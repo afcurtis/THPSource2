@@ -1,5 +1,8 @@
+#include "anim_subframe.hpp"
 #include "frame_pacing.hpp"
 #include "skater_views.hpp"
+
+#include <unordered_map>
 
 // Milestone 10g: the heading update (physics.cpp, 0x00492f20 Skater_UpdateHeading), written from the machine code. The turn accumulator mirror (+0x3148) picks the lean animation of a grounded
 // skater: the frame word +0xf4 of the animation (6 or 7, by the side, with the board flag +0xd8 bit 1 swapping them) is moved toward a target the size of the turn, and the animation is restarted on
@@ -33,6 +36,40 @@ std::int32_t approach_frame(std::int32_t current, std::int32_t target) {
     return static_cast<std::int32_t>(static_cast<Word>(current) + static_cast<Word>(sign * step));
 }
 
+// Above 30 fps (count_30hz): the stepper above moves 5, 3 or 1 frames per 30 Hz frame. Run once per 30 Hz frame it holds the lean for two or four frames and then jumps; here it runs
+// every frame, the step scaled by the frame scale (256 a 30 Hz frame) and kept in Q16 per skater, host-side, so a 30 Hz frame of time still moves what retail moves. The whole
+// frame goes into the frame word as before; the part of a frame is handed to the renderer (animsubframe) to draw between the frame and the next. `extra` is the one frame the
+// flagged side adds before the stepper (retail: once a 30 Hz frame, so it is scaled with the step).
+struct LeanPosition {
+    std::uint32_t anim = 0xffffffffu;
+    std::int64_t position = 0;   // Q16 frames
+};
+
+std::unordered_map<std::uint32_t, LeanPosition>& lean_positions() {
+    static std::unordered_map<std::uint32_t, LeanPosition> value;
+    return value;
+}
+
+std::int64_t approach_scaled(LeanPosition& lean, std::int32_t current, std::int32_t target, std::int32_t extra, std::int32_t scale) {
+    if (static_cast<std::int32_t>(lean.position >> 16) != current) {   // the frame word was set elsewhere (a new animation, the 9/10 takeover): start from it
+        lean.position = static_cast<std::int64_t>(current) << 16;
+    }
+    const std::int64_t goal = static_cast<std::int64_t>(target) << 16;
+    if (lean.position == goal || scale <= 0) {
+        return lean.position;
+    }
+    const std::int32_t gap = target - current;
+    const std::int32_t magnitude = gap >= 0 ? gap : -gap;
+    const std::int32_t step = (magnitude > 12 ? 5 : (magnitude > 3 ? 3 : 1)) + (gap > 0 ? extra : 0);
+    const std::int64_t move = static_cast<std::int64_t>(step) * scale * 256;   // frames x (scale / 256) in Q16
+    if (lean.position < goal) {
+        lean.position = lean.position + move > goal ? goal : lean.position + move;
+    } else {
+        lean.position = lean.position - move < goal ? goal : lean.position - move;
+    }
+    return lean.position;
+}
+
 }  // namespace
 
 // 0x00492f20 (thiscall)
@@ -47,11 +84,27 @@ void SkaterKit::update_heading(Word self) {
     };
     const auto frame = [&]() { return static_cast<std::int32_t>(static_cast<std::int16_t>(skater_at(m_, self).field_f4())); };
     const auto within = [](Word animation) { return animation == 0 || (animation > 5 && animation <= 10); };
-    const auto restart = [&](Word animation, Word line, std::int32_t target) {
-        const std::int32_t moved = framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }) != 0 ? approach_frame(frame(), target) : frame();      // the stepper moves once per 30 Hz frame
-        skater_at(m_, self).set_field_f4(static_cast<std::uint16_t>(u(moved)));
+    const bool smooth = framepacing::pacing().count_30hz;
+    animsubframe::clear_override(self);   // a lean drawn between frames lasts one frame: set again below while the lean runs
+    const auto restart = [&](Word animation, Word line, std::int32_t target, std::int32_t extra = 0) {
+        std::uint16_t part = 0;
+        if (smooth) {
+            LeanPosition& lean = lean_positions()[self];
+            if (lean.anim != animation) {
+                lean.anim = animation;
+                lean.position = static_cast<std::int64_t>(frame()) << 16;
+            }
+            const std::int64_t position = approach_scaled(lean, frame(), target, extra, global_int(m_, globals::kAnimationTimeScale));
+            skater_at(m_, self).set_field_f4(static_cast<std::uint16_t>(u(static_cast<std::int32_t>(position >> 16))));
+            part = static_cast<std::uint16_t>(position & 0xffff);
+        } else {
+            skater_at(m_, self).set_field_f4(static_cast<std::uint16_t>(u(approach_frame(frame(), target))));
+        }
         const Word word = u(static_cast<std::int32_t>(static_cast<std::int16_t>(skater_at(m_, self).field_f4())));
         engine(kRequestRange, {self, animation, word, word, line});
+        if (smooth) {
+            animsubframe::set_override(self, static_cast<std::uint16_t>(animation), static_cast<std::int16_t>(word), part);
+        }
     };
 
     // ---- the plain lean animations (6 and 7) ----
@@ -72,14 +125,14 @@ void SkaterKit::update_heading(Word self) {
             if (animation != wanted) {
                 skater_at(m_, self).set_field_f4(0);
             }
-            if (flagged) {
+            if (flagged && !smooth) {
                 // (only this side counts the frame up by one before the stepper)
                 const Word current = skater_at(m_, self).field_f4();
                 if (static_cast<std::int16_t>(current) < target) {
                     skater_at(m_, self).set_field_f4(static_cast<std::uint16_t>(current + 1));
                 }
             }
-            restart(wanted, flagged ? 0x10de : 0x10f4, target);
+            restart(wanted, flagged ? 0x10de : 0x10f4, target, flagged ? 1 : 0);   // (above 30 fps: the flagged side's extra frame is part of the scaled step)
         }
     }
 

@@ -1,3 +1,4 @@
+#include "anim_subframe.hpp"
 #include "auto_views.hpp"
 #include "render_kit.hpp"
 
@@ -28,6 +29,9 @@ constexpr Word kCachedAnim = 0xf2;                  // byte: the animation decod
 constexpr Word kCachedFrame = 0xf3;                 // byte: the frame whose matrices are in the pose data
 constexpr Word kFrame = 0xf4;                       // short
 constexpr Word kAnim = 0xf6;                        // short
+constexpr Word kMode = 0xf8;                        // byte: the cursor's playback mode
+constexpr Word kEndpoint = 0x101;                   // signed byte: the cursor's endpoint
+constexpr Word kFraction = 0x104;                   // short: the cursor's fraction of a frame (Q16)
 
 }  // namespace obj
 
@@ -178,7 +182,46 @@ Word RenderKit::anim_pose(Word model) {
             interpolate_animation_pose(model);
             return kPoseBuffer;
         }
-        return anims + word_at(m_, anims + anim * 8 + 4) + static_cast<Word>(frame) * frame_length * 0x18;
+        const Word raw_frames = anims + word_at(m_, anims + anim * 8 + 4);
+        const Word here = raw_frames + static_cast<Word>(frame) * frame_length * 0x18;
+        // above 30 fps: the stored transforms of this frame and the next, blended into the tween buffer (nine matrix shorts and three translation shorts a bone)
+        const animsubframe::SubFrame sub = animsubframe::sub_frame(model, frame, static_cast<std::uint16_t>(anim), static_cast<std::uint8_t>(byte_at(m_, model + obj::kMode)),
+                                                                   static_cast<std::int8_t>(byte_at(m_, model + obj::kEndpoint)), static_cast<std::uint16_t>(half_at(m_, model + obj::kFraction)),
+                                                                   static_cast<std::int32_t>(word_at(m_, anims + anim * 8 + 8) & 0xffff));
+        if (sub.weight == 0 || frame_length == 0 || frame_length > 0x1e) {
+            return here;
+        }
+        const Word there = raw_frames + static_cast<Word>(sub.next) * frame_length * 0x18;
+        for (Word bone = 0; bone < frame_length; ++bone) {
+            const Word a = here + bone * 0x18;
+            const Word b = there + bone * 0x18;
+            const Word out = kPoseBuffer + bone * 0x18;
+            std::int16_t from[9];
+            std::int16_t to[9];
+            std::int16_t mixed[9];
+            for (Word k = 0; k < 9; ++k) {
+                from[k] = static_cast<std::int16_t>(half_at(m_, a + k * 2));
+                to[k] = static_cast<std::int16_t>(half_at(m_, b + k * 2));
+            }
+            std::int16_t offset_a[3];
+            std::int16_t offset_b[3];
+            for (Word k = 0; k < 3; ++k) {
+                offset_a[k] = static_cast<std::int16_t>(half_at(m_, a + 0x12 + k * 2));
+                offset_b[k] = static_cast<std::int16_t>(half_at(m_, b + 0x12 + k * 2));
+            }
+            const bool turned_ok = animsubframe::blend_rotation(from, to, sub.weight, mixed);   // the matrix as a rotation
+            const bool jumped = bone != 0 && animsubframe::offset_jumps(offset_a, offset_b);
+            const bool ok = turned_ok && !jumped;   // a cut keeps this frame's rotation and offset
+            for (Word k = 0; k < 9; ++k) {
+                set_half_at(m_, out + k * 2, static_cast<std::uint16_t>(ok ? mixed[k] : from[k]));
+            }
+            for (Word k = 9; k < 12; ++k) {   // the translation, linearly
+                const auto ta = static_cast<std::int16_t>(half_at(m_, a + k * 2));
+                const auto tb = static_cast<std::int16_t>(half_at(m_, b + k * 2));
+                set_half_at(m_, out + k * 2, static_cast<std::uint16_t>(ok ? animsubframe::blend_linear(ta, tb, sub.weight) : ta));
+            }
+        }
+        return kPoseBuffer;
     }
     if (kind != 0x2c) {
         check(false, 0x00527fa0);
@@ -244,36 +287,83 @@ Word RenderKit::anim_pose(Word model) {
         decoded = true;
         set_byte_at(m_, model + obj::kCachedAnim, anim);
     }
-    if (static_cast<std::int16_t>(static_cast<std::int8_t>(byte_at(m_, model + obj::kCachedFrame))) != static_cast<std::int16_t>(half_at(m_, model + obj::kFrame)) || decoded) {
+    // above 30 fps: the share of the next frame the cursor has moved (0 at 30 fps, where this is retail's path unchanged)
+    const std::int32_t current = static_cast<std::int16_t>(half_at(m_, model + obj::kFrame));
+    const animsubframe::SubFrame sub = animsubframe::sub_frame(model, current, static_cast<std::uint16_t>(anim), static_cast<std::uint8_t>(byte_at(m_, model + obj::kMode)),
+                                                               static_cast<std::int8_t>(byte_at(m_, model + obj::kEndpoint)), static_cast<std::uint16_t>(half_at(m_, model + obj::kFraction)),
+                                                               static_cast<std::int32_t>(word_at(m_, anims + anim * 8 + 8)));
+    const bool blended = sub.weight != 0;
+    if (blended || static_cast<std::int16_t>(static_cast<std::int8_t>(byte_at(m_, model + obj::kCachedFrame))) != static_cast<std::int16_t>(half_at(m_, model + obj::kFrame)) || decoded) {
         const Word data = word_at(m_, model + obj::kPoseData);
         const Word frame_base = data + (static_cast<Word>(static_cast<std::int16_t>(half_at(m_, model + obj::kFrame))) + 2) * count * 12;
+        const Word next_base = blended ? data + (static_cast<Word>(sub.next) + 2) * count * 12 : frame_base;
+        bool cut = false;   // the bone's rotation (built just before its offset) turned too far to be motion: its offset keeps this frame's too
+        // a bone record's offset short (6, 8, 10): blended linearly; as stored when not blended
+        const auto channel = [&](Word bone, Word offset) -> Word {
+            const Word stored = half_at(m_, frame_base + bone * 12 + offset);
+            if (!blended || cut) {
+                return stored;
+            }
+            const auto a = static_cast<std::int16_t>(stored);
+            const auto b = static_cast<std::int16_t>(half_at(m_, next_base + bone * 12 + offset));
+            return static_cast<std::uint16_t>(animsubframe::blend_linear(a, b, sub.weight));
+        };
+        // a bone's rotation matrix from its angles (0, 2, 4), by the game's own routine; when blended, the next frame's too, and the two blended as rotations (not angle by angle)
+        const auto bone_rotation = [&](Word bone, Word angles, Word matrix) {
+            const auto build = [&](Word base) {
+                set_half_at(m_, angles, half_at(m_, base + bone * 12));
+                set_half_at(m_, angles + 2, half_at(m_, base + bone * 12 + 2));
+                set_half_at(m_, angles + 4, half_at(m_, base + bone * 12 + 4));
+                math().rotation_from_angles(angles, matrix);
+            };
+            cut = false;
+            build(frame_base);
+            if (!blended) {
+                return;
+            }
+            std::int16_t from[9];
+            std::int16_t to[9];
+            std::int16_t mixed[9];
+            for (Word k = 0; k < 9; ++k) {
+                from[k] = static_cast<std::int16_t>(half_at(m_, matrix + k * 2));
+            }
+            build(next_base);
+            for (Word k = 0; k < 9; ++k) {
+                to[k] = static_cast<std::int16_t>(half_at(m_, matrix + k * 2));
+            }
+            std::int16_t offset_a[3];
+            std::int16_t offset_b[3];
+            for (Word k = 0; k < 3; ++k) {
+                offset_a[k] = static_cast<std::int16_t>(half_at(m_, frame_base + bone * 12 + 6 + k * 2));
+                offset_b[k] = static_cast<std::int16_t>(half_at(m_, next_base + bone * 12 + 6 + k * 2));
+            }
+            const bool turned_ok = animsubframe::blend_rotation(from, to, sub.weight, mixed);
+            const bool jumped = bone != half_at(m_, model + obj::kRoot) && animsubframe::offset_jumps(offset_a, offset_b);
+            const bool ok = turned_ok && !jumped;
+            cut = !ok;
+            for (Word k = 0; k < 9; ++k) {
+                set_half_at(m_, matrix + k * 2, static_cast<std::uint16_t>(ok ? mixed[k] : from[k]));
+            }
+        };
         const Word root = half_at(m_, model + obj::kRoot);
-        const Word root_record = frame_base + root * 12;
         const Word angles = kScratch + 0x40;
         const Word hierarchy = word_at(m_, record + 0x20);
         const Word root_matrix = data + root * 0x18;
-        set_half_at(m_, angles, half_at(m_, root_record));
-        set_half_at(m_, angles + 2, half_at(m_, root_record + 2));
-        set_half_at(m_, angles + 4, half_at(m_, root_record + 4));
-        math().rotation_from_angles(angles, root_matrix);
-        set_half_at(m_, root_matrix + 0x12, half_at(m_, root_record + 6));
-        set_half_at(m_, root_matrix + 0x14, half_at(m_, root_record + 8));
-        set_half_at(m_, root_matrix + 0x16, half_at(m_, root_record + 10));
+        bone_rotation(root, angles, root_matrix);
+        set_half_at(m_, root_matrix + 0x12, channel(root, 6));
+        set_half_at(m_, root_matrix + 0x14, channel(root, 8));
+        set_half_at(m_, root_matrix + 0x16, channel(root, 10));
         Word order = word_at(m_, model + obj::kCalcOrder) + 2;
         for (Word k = count - 1; count > 1 && k != 0; --k) {
             const Word bone = half_at(m_, order);
             order += 2;
             const Word parent_matrix = data + half_at(m_, hierarchy + bone * 2) * 0x18;
             const Word matrix = data + bone * 0x18;
-            const Word bone_record = frame_base + bone * 12;
-            set_half_at(m_, angles, half_at(m_, bone_record));
-            set_half_at(m_, angles + 2, half_at(m_, bone_record + 2));
-            set_half_at(m_, angles + 4, half_at(m_, bone_record + 4));
-            math().rotation_from_angles(angles, matrix);
+            bone_rotation(bone, angles, matrix);
             check(true, 0x00527eac);
-            set_global_half(m_, kGteVector, half_at(m_, bone_record + 6));
-            set_global_half(m_, kGteVector + 2, half_at(m_, bone_record + 8));
-            set_global_half(m_, kGteVector + 4, half_at(m_, bone_record + 10));
+            set_global_half(m_, kGteVector, channel(bone, 6));
+            set_global_half(m_, kGteVector + 2, channel(bone, 8));
+            set_global_half(m_, kGteVector + 4, channel(bone, 10));
             for (Word i = 0; i < 18; i += 2) {
                 set_half_at(m_, kGteRotation + i, half_at(m_, parent_matrix + i));
             }
@@ -285,7 +375,8 @@ Word RenderKit::anim_pose(Word model) {
             set_half_at(m_, matrix + 0x14, half_at(m_, matrix + 0x14) + half_at(m_, parent_matrix + 0x14));
             set_half_at(m_, matrix + 0x16, half_at(m_, matrix + 0x16) + half_at(m_, parent_matrix + 0x16));
         }
-        set_byte_at(m_, model + obj::kCachedFrame, byte_at(m_, model + obj::kFrame));
+        // a blended pose is not the frame's own: the cache gets a byte that can never equal the frame (its top bit flipped), so the next call builds again
+        set_byte_at(m_, model + obj::kCachedFrame, blended ? (byte_at(m_, model + obj::kFrame) ^ 0x80u) : byte_at(m_, model + obj::kFrame));
     }
     return word_at(m_, model + obj::kPoseData);
 }

@@ -1,3 +1,4 @@
+#include "anim_subframe.hpp"
 #include "auto_views.hpp"
 #include "render_kit.hpp"
 
@@ -161,13 +162,17 @@ void RenderKit::tween_animation_buffer(Word vectors, Word segments, Word anims, 
     const std::int32_t frames = static_cast<std::int32_t>(word_at(m_, anims + anim * 8 + 8) & 0xffff);
     const Word data = word_at(m_, anims + anim * 8 + 4) + anims;
     const std::int32_t span = static_cast<std::int32_t>(segments);
+    // above 30 fps: the cursor's share of the way to the next frame (Q12), added to the frame's distance from the key frame before it; 0 at 30 fps (retail)
+    const animsubframe::SubFrame sub = animsubframe::sub_frame(model, frame, static_cast<std::uint16_t>(anim), static_cast<std::uint8_t>(byte_at(m_, model + 0xf8)),
+                                                               static_cast<std::int8_t>(byte_at(m_, model + 0x101)), static_cast<std::uint16_t>(half_at(m_, model + 0x104)), frames);
+    const std::int32_t sub12 = static_cast<std::int32_t>(sub.weight >> 4);
     std::int32_t start = frame - frame % span;
     std::int32_t next = start + span;
     std::int32_t fraction;
     if (next >= frames) {
         if (byte_at(m_, model + 0xf8) == 1) {
             next = 0;
-            fraction = ((frame - start) << 12) / (frames - start);
+            fraction = (((frame - start) << 12) + sub12) / (frames - start);
         } else {
             start -= span;
             if (start < 0) {
@@ -177,11 +182,14 @@ void RenderKit::tween_animation_buffer(Word vectors, Word segments, Word anims, 
             if (next == 0) {
                 fraction = 0;
             } else {
-                fraction = ((frame - start) << 12) / (next - start);
+                fraction = (((frame - start) << 12) + sub12) / (next - start);
             }
         }
     } else {
-        fraction = ((frame - start) << 12) / (next - start);
+        fraction = (((frame - start) << 12) + sub12) / (next - start);
+    }
+    if (sub12 != 0 && fraction > 0x1000) {   // (only a blended fraction: retail's own values are left as they are)
+        fraction = 0x1000;
     }
     Word dest = kPoseBuffer + first_bone * 24;
     const std::int32_t key_a = start * static_cast<std::int32_t>(bones) / span;
