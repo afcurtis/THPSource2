@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "frame_pacing.hpp"
 #include "frontend_effects.hpp"
 
 #include <string>
@@ -10,6 +11,7 @@ using namespace opentony::runtime::autoviews;
 namespace {
 
 constexpr std::uint32_t kEffVtRoot = 0x005184b4;   // the root class: every destructor ends here
+constexpr std::uint32_t kPublicTick = 0x0056e31c;  // the public tick word: 60 a second of play (framepacing::object_steps counts the effects' steps on it)
 
 std::uint32_t u(std::int32_t v) { return static_cast<std::uint32_t>(v); }
 
@@ -117,12 +119,16 @@ void TextEffects::falling_update(std::uint32_t self) {
     if (word_at(m_, self + kEffEnabled) == 0) {
         return;
     }
+    // a step a 30 Hz frame of time above 30 fps (retail: a step a call); the clock runs while paused, so a pause adds no steps
+    const std::uint32_t steps = framepacing::object_steps(self, [&] { return global_word(m_, kPublicTick); });
     if (byte_at(m_, self + kEffRunsPaused) == 0 || (global_word(m_, kPausedA) == 0 && global_word(m_, kPausedB) == 0)) {
-        for (std::uint32_t i = 0; i < kFallSlotCount; ++i) {
-            const std::uint32_t at = self + kFallSlots + i * kFallSlotStride;
-            set_half_at(m_, at, half_at(m_, at) - 1u);
+        for (std::uint32_t step = 0; step < steps; ++step) {
+            for (std::uint32_t i = 0; i < kFallSlotCount; ++i) {
+                const std::uint32_t at = self + kFallSlots + i * kFallSlotStride;
+                set_half_at(m_, at, half_at(m_, at) - 1u);
+            }
+            set_word_at(m_, self + kFallFrame, word_at(m_, self + kFallFrame) + 1);
         }
-        set_word_at(m_, self + kFallFrame, word_at(m_, self + kFallFrame) + 1);
     }
 }
 
@@ -374,8 +380,10 @@ void TextEffects::zoom_update(std::uint32_t self) {
     if (word_at(m_, self + kEffEnabled) == 0) {
         return;
     }
+    // a step a 30 Hz frame of time above 30 fps (retail: a step a call)
+    const std::uint32_t steps = framepacing::object_steps(self, [&] { return global_word(m_, kPublicTick); });
     if (byte_at(m_, self + kEffRunsPaused) == 0 || (global_word(m_, kPausedA) == 0 && global_word(m_, kPausedB) == 0)) {
-        set_word_at(m_, self + kZoomCounter, word_at(m_, self + kZoomCounter) + 1);
+        set_word_at(m_, self + kZoomCounter, word_at(m_, self + kZoomCounter) + steps);
     }
 }
 

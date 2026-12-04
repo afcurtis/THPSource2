@@ -366,6 +366,35 @@ inline std::uint32_t hold_steps(HoldClock& clock, bool first, Tick&& tick_of) { 
     return whole;
 }
 
+// The HUD's text effects (ZoomTextEffect_Update 0x004ba450, FallingTextEffect_Update 0x004b9820): retail moves each one a step a call, a call being a 30 fps frame, and their
+// lengths are counts of steps (the trick list grows over 10, holds for 30 and shrinks over 10; a bail's letters wait 15 to 44 and then fall). They are called once a scene, so
+// at 120 the list was gone four times sooner. With count_30hz an effect moves a step per two ticks of the public tick word since its own last call (a 30 Hz frame of time;
+// a longer gap, or the first call, counts as one step, as retail's one call), the odd tick carried; per effect, host-side, since several update in one frame. Flag off: 1.
+struct ObjectClock {
+    std::uint32_t last = 0;
+    std::uint32_t carry = 0;
+};
+
+template <typename Tick>
+inline std::uint32_t object_steps(std::uint32_t object, Tick&& tick_of) {   // lazy: retail's path reads nothing new
+    if (!pacing().count_30hz) {
+        return 1u;
+    }
+    static std::unordered_map<std::uint32_t, ObjectClock> clocks;
+    const std::uint32_t tick = static_cast<std::uint32_t>(tick_of());
+    const auto [found, fresh] = clocks.try_emplace(object);
+    ObjectClock& clock = found->second;
+    std::uint32_t gap = fresh ? 2u : tick - clock.last;
+    clock.last = tick;
+    if (gap > 2) {
+        gap = 2;
+    }
+    clock.carry += gap;
+    const std::uint32_t whole = clock.carry / 2;
+    clock.carry -= whole * 2;
+    return whole;
+}
+
 // Cars and platforms at 60 and 120 fps. The gate above makes them move in 30 Hz steps, which shows as choppiness. Their real state is left alone (so their speed is retail's); on the frames
 // the gate skips, the object is drawn from the point between where it stood before its last update and where it stands now. `MotionSnap` is the state before the update (host-side).
 struct MotionSnap {
