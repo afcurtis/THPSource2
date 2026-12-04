@@ -1,4 +1,6 @@
 #include "camera_views.hpp"
+#include "frame_pacing.hpp"
+#include "free_look.hpp"
 
 // Milestone 10e: Camera_ApplyEffects (camera.cpp / camera.h, 0x0040c370..0x0040dff0, thiscall on the camera, called by Camera_SmoothAndValidate twice per frame): the collision-driven lean of the camera.
 // Every third call (the phase byte +0x550) casts a ray from the camera down and, with the tripod's mode word (+0x30c4) set, behind it; the hit distances become the shorts the camera leans by
@@ -438,7 +440,7 @@ void CameraKit::apply_effects(Word self) {
     } else {
         if (cam_at(m_, self).transform_valid() == 0 && cam_at(m_, self).effect_sample_distance() > -1) {
             // the saved transform starts from the render quaternion, a step of the clock towards the target
-            const std::int32_t factor = sar(s(shl(global_word(m_, kTimeScale) * 3u, 9)), 8);
+            const std::int32_t factor = freelook::slerp_factor(freelook::SlerpSite::effects_start, self, 0x600, s(global_word(m_, kTimeScale)));   // retail: (scale x 3 << 9) >> 8 = scale x 0x600 >> 8 (F2G)
             slerp(copy_quaternion(self + kRender), copy_quaternion(target), factor, self + kSaved);
             cam_at(m_, self).set_transform_valid(1);
         }
@@ -456,7 +458,7 @@ void CameraKit::apply_effects(Word self) {
             if (!held) {
                 cam_at(m_, self).set_field_4a9(static_cast<std::uint8_t>((int_at(m_, tripod() + kTripodMode) == 8 || word_at(m_, tripod() + kTripodHeld) != 0) ? 0 : 1));
                 if (global_byte(m_, kSavedLatch) == 0) {
-                    const std::int32_t factor = s(global_word(m_, kTimeScale) * 1511u) >> 8;
+                    const std::int32_t factor = freelook::slerp_factor(freelook::SlerpSite::effects_hold, self, 1511, s(global_word(m_, kTimeScale)));   // retail: scale x 1511 >> 8 (F2G)
                     slerp(copy_quaternion(self + kRender), copy_quaternion(target), factor, self + kSaved);
                 }
             }

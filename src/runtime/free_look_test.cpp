@@ -387,6 +387,42 @@ int main() {
     }
     fl::reset();
 
+    {
+        // F2G: the game camera's slerp factors (the follow 222, the close follow 711, the effects 1511) leave the same share of a swing after one second (30 frames of
+        // 30 Hz) at every frame rate (within 2 % of it, the integer roots of frame_share), with the frame scales the game really gives each rate (framepacing::pacing_for, sub_tick_scale); at 30 fps, retail's product
+        namespace fp = opentony::runtime::framepacing;
+        for (const std::int32_t factor30 : {222, 711, 1511}) {
+            double at30 = 1.0;
+            for (int frame = 0; frame < 30; ++frame) {
+                at30 *= 1.0 - fl::slerp_factor(fl::SlerpSite::follow, 0x30, factor30, 256) / 4096.0;
+            }
+            for (const int rate : {60, 120, 144, 165, 240}) {
+                fp::set_pacing(fp::pacing_for(rate));
+                fp::sub_tick_state() = fp::SubTick{};
+                double game = 0.0;
+                fp::sub_tick_restart(game);
+                for (int frame = 0; frame < 3; ++frame) {   // (the start: see frame_pacing_test)
+                    game += fp::pacing().period_ticks;
+                    (void)fp::frame_length(game, false);
+                    (void)fp::sub_tick_scale();
+                }
+                double left = 1.0;
+                double linear = 1.0;
+                for (int frame = 0; frame < rate; ++frame) {
+                    game += fp::pacing().period_ticks;
+                    (void)fp::frame_length(game, false);
+                    const std::int32_t scale = rate == 60 ? 128 : static_cast<std::int32_t>(fp::sub_tick_scale());
+                    left *= 1.0 - fl::slerp_factor(fl::SlerpSite::follow, static_cast<std::uint32_t>(rate * 4096 + factor30), factor30, scale) / 4096.0;
+                    linear *= 1.0 - ((scale * factor30) >> 8) / 4096.0;
+                }
+                std::printf("free_look_test: camera factor %d at %d fps: %.3f %% of a swing left after 1 s (30 fps: %.3f %%, the product before: %.3f %%)\n", factor30, rate,
+                            left * 100.0, at30 * 100.0, linear * 100.0);
+                CHECK(std::fabs(left / at30 - 1.0) < 0.02);
+            }
+        }
+        fp::set_pacing(fp::Pacing{});
+    }
+
     if (g_failures == 0) {
         std::printf("free_look_test: all checks passed\n");
     }

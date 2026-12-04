@@ -2,6 +2,8 @@
 #include "frame_pacing.hpp"
 #include "free_look.hpp"
 
+#include <cmath>
+
 // Phase 4.15b: the follow, death and point camera modes and the orientation helpers they share (camera.cpp, 0x004103e0..0x00411870 and 0x0040be70, 0x0040c1a0). A camera (CCamera) keeps its position at
 // +8, the look-at point history at +0x3b0 / +0x3c0, the look direction at +0x5b8 / +0x5c4 / +0x610, the quaternion it renders with at +0x444 and the one it is steering towards at +0x458. The vector
 // helpers (Vector3_Subtract and friends) are the 4.14c native ones, called on small vectors in the scratch area exactly as the retail code calls them on its stack locals.
@@ -51,6 +53,47 @@ constexpr Word quat(Word n) { return kQuat + 0x20 * n; }
 
 constexpr Word kCompetitionStartDisplay = 0x0041b8b0;
 constexpr Word kObjectAi = 0x00480ff0;
+
+}  // namespace
+
+namespace {
+
+// F2I (above 30 fps). The follow modes take the travel direction from the target's move since the last frame, but only when that move is at least 5 whole units: at 240 fps a
+// skater at an ordinary speed moves under 3 units a frame, so the camera stopped turning after the travel (in the air, and always in the simpler mode). With count_30hz the
+// test is 5 units per 30 Hz frame of time, on the move in 1/4096 units (`retail` is the game's own answer, kept at 30 fps).
+template <typename Memory>
+bool moved_enough(Memory& m, std::uint32_t delta, bool retail) {
+    if (!framepacing::pacing().count_30hz) {
+        return retail;
+    }
+    double squared = 0.0;
+    for (std::uint32_t k = 0; k < 3; ++k) {
+        const double c = static_cast<double>(static_cast<std::int32_t>(word_at(m, delta + 4 * k))) / 4096.0;
+        squared += c * c;
+    }
+    const std::int32_t scale = static_cast<std::int32_t>(global_word(m, 0x0056865c));
+    const double needed = 5.0 * (scale >= 256 ? 256 : scale) / 256.0;
+    return std::sqrt(squared) >= needed;
+}
+
+// F2I (above 30 fps): the direction is halved towards its target each frame ((old + target) >> 1); per 30 Hz frame of time with count_30hz (freelook::frame_share), so it turns as
+// fast as at 30 fps. Retail's expression at 30 fps and for a frame as long as a 30 Hz frame.
+template <typename Memory>
+void half_way(Memory& m, std::uint32_t out, std::uint32_t old, std::uint32_t target, std::uint32_t retail_half) {
+    const std::int32_t scale = static_cast<std::int32_t>(global_word(m, 0x0056865c));
+    if (!framepacing::pacing().count_30hz || scale >= 256 || scale <= 0) {
+        for (std::uint32_t k = 0; k < 3; ++k) {
+            set_word_at(m, out + 4 * k, word_at(m, retail_half + 4 * k));
+        }
+        return;
+    }
+    const std::int64_t share = freelook::frame_share(0x8000, scale);   // of 0x10000
+    for (std::uint32_t k = 0; k < 3; ++k) {
+        const std::int64_t from = static_cast<std::int32_t>(word_at(m, old + 4 * k));
+        const std::int64_t to = static_cast<std::int32_t>(word_at(m, target + 4 * k));
+        set_word_at(m, out + 4 * k, static_cast<std::uint32_t>(static_cast<std::int32_t>(from + (to - from) * share / 0x10000)));
+    }
+}
 
 }  // namespace
 
@@ -199,7 +242,7 @@ void CameraKit::follow_target(Word self) {
         }
     } else {
         const std::int32_t alignment2 = abs_wrap(dot2) & static_cast<std::int32_t>(0xfffff000);
-        if (alignment2 <= 0x7d0000 && s(core_.vector_length(delta)) >= 5) {
+        if (alignment2 <= 0x7d0000 && moved_enough(m_, delta, s(core_.vector_length(delta)) >= 5)) {
             cam_at(m_, self).set_follow_preparation_counter(0);
             core_.direction_from_angles(self + kDirectionTarget, 0x1000, angles);
             if (!(up_alignment >= 0xdf4) && cam_at(m_, self).follow_transition_active() == 1) {
@@ -218,7 +261,7 @@ void CameraKit::follow_target(Word self) {
     if (!vectors_equal(self + kLookAt, self + kLookAtPrevious) && cam_at(m_, self).field_4a9() == 0) {
         const Word sum = core_.vector_add_out(vec(8), self + kDirectionPrevious, self + kDirectionTarget);
         const Word half = core_.vector_shift_right_out(vec(9), sum, constant(14, 1));
-        copy_vector(self + kDirection, half);
+        half_way(m_, self + kDirection, self + kDirectionPrevious, self + kDirectionTarget, half);
     } else {
         copy_vector(self + kDirection, self + kDirectionPrevious);
     }
@@ -268,7 +311,7 @@ void CameraKit::mode_2(Word self) {
     }
     core_.direction_from_angles(direction, 0x1000, angles);
     const std::int32_t alignment = abs_wrap(math_.dot_q12(direction, up)) & static_cast<std::int32_t>(0xfffff000);
-    if (alignment <= 0x7d0000 && s(core_.vector_length(delta)) >= 5) {
+    if (alignment <= 0x7d0000 && moved_enough(m_, delta, s(core_.vector_length(delta)) >= 5)) {
         cam_at(m_, self).set_follow_transition_active(0);
         core_.direction_from_angles(self + kDirectionTarget, 0x1000, angles);
     } else {
@@ -278,7 +321,7 @@ void CameraKit::mode_2(Word self) {
     if (!vectors_equal(self + kLookAt, self + kLookAtPrevious)) {
         const Word sum = core_.vector_add_out(vec(8), self + kDirectionPrevious, self + kDirectionTarget);
         const Word half = core_.vector_shift_right_out(vec(9), sum, constant(14, 1));
-        copy_vector(self + kDirection, half);
+        half_way(m_, self + kDirection, self + kDirectionPrevious, self + kDirectionTarget, half);
     } else {
         copy_vector(self + kDirection, self + kDirectionPrevious);
     }

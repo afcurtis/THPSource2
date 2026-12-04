@@ -14,7 +14,10 @@
 // The standalone sets the configuration (hooks/kits/standalone_freelook.cpp); the hooked build never does, so it reads the game's values everywhere.
 #pragma once
 
+#include "frame_pacing.hpp"
+
 #include <cstdint>
+#include <unordered_map>
 
 namespace opentony::runtime::freelook {
 
@@ -198,6 +201,23 @@ struct Stick {
         }
     }
     return static_cast<std::int32_t>(0x10000 - power);
+}
+
+// F2G: the game camera's own slerp factor (out of 0x1000) for a share `factor30` / 0x1000 of the gap a 30 Hz frame. Retail writes it `time scale x factor30 >> 8`, linear in the
+// scale, so a frame of a half, a quarter or an eighth of a 30 Hz frame closed less than its part of the gap (after half a second of the follow, 43.4 % of a swing was left
+// at 30 fps, 45.2 % at 240). With count_30hz the share is the exact one (frame_share), its part below 1/0x1000 carried per site and camera (host-side) so a small factor at
+// 240 is not rounded away; at 30 fps, or a frame as long as a 30 Hz frame, retail's expression. The sites (camera_smooth.cpp, camera_effects.cpp) each have a slot.
+enum class SlerpSite : std::uint32_t { follow, follow_close, follow_ramp, follow_steer, effects_start, effects_hold };
+
+[[nodiscard]] inline std::int32_t slerp_factor(SlerpSite site, std::uint32_t camera, std::int32_t factor30, std::int32_t time_scale) {
+    if (!framepacing::pacing().count_30hz || time_scale >= 256 || time_scale <= 0 || factor30 <= 0 || factor30 >= 0x1000) {
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(time_scale) * static_cast<std::uint32_t>(factor30)) >> 8;
+    }
+    static std::unordered_map<std::uint64_t, std::int32_t> carry;
+    std::int32_t& kept = carry[(static_cast<std::uint64_t>(site) << 32) | camera];
+    const std::int32_t total = frame_share(factor30 * 16, time_scale) + kept;   // in 1/0x10000
+    kept = total & 0xf;
+    return total >> 4;
 }
 
 constexpr std::int32_t kEaseShare = 0x6000;   // the look follows the wanted look by 3/8 of the gap a 30 Hz frame (before the camera's own steering, below)

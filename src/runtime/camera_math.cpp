@@ -1,4 +1,8 @@
 #include "camera_views.hpp"
+#include "frame_pacing.hpp"
+
+#include <cmath>
+#include <unordered_map>
 
 // Phase 4.15b: the camera's quaternion math (camera.h, 0x004a9650..0x004a9bf0 in the middle of pre.cpp's neighbourhood): composition, conversion to and from a rotation matrix, and the spherical
 // interpolation the camera modes blend with. A quaternion is five dwords {vtable, x, y, z, w} in Q12; a matrix is nine shorts (Q12), row major, with six more shorts after it that the conversion clears.
@@ -200,6 +204,68 @@ void CameraKit::from_matrix(Word matrix, Word quat) {
 // 0x004a9bf0: the spherical interpolation of two quaternions (each passed whole: vtable, x, y, z, w) at t / 4096, into `out`. Both are first scaled to unit length; the shorter way round is taken (the
 // first one negated when the dot product is negative); nearly opposite ones are blended through the perpendicular, nearly equal ones linearly, the rest by the sine ratios; the result is scaled to unit length again.
 void CameraKit::slerp(const std::array<Word, 5>& a, const std::array<Word, 5>& b, std::int32_t t, Word out) {
+    if (framepacing::pacing().count_30hz) {
+        // F2I (above 30 fps). The cameras slerp a share of the way a frame, and when the two are close the retail blend is linear in Q12 with every component rounded down:
+        // a component moves only when share x gap reaches 1/4096. At 30 fps (share 222) a gap under 18 units stays put (half a degree, and only one way round); at 240 the
+        // share is an eighth of that and the camera stopped some four degrees short of centred. Here the blend is a true slerp in doubles, and the result is kept host-side
+        // per output: while the start is what was written there last frame, the next step starts from the exact value, so the steps add up and the camera reaches its target.
+        struct Kept {
+            std::int32_t written[4] = {0, 0, 0, 0};
+            double exact[4] = {0, 0, 0, 0};
+        };
+        static std::unordered_map<Word, Kept> kept;
+        const auto unit = [](double (&q)[4]) {
+            const double n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+            if (n > 0.0) {
+                for (double& c : q) {
+                    c /= n;
+                }
+            } else {
+                q[0] = q[1] = q[2] = 0.0;
+                q[3] = 1.0;
+            }
+        };
+        double qa[4] = {static_cast<double>(s(a[1])), static_cast<double>(s(a[2])), static_cast<double>(s(a[3])), static_cast<double>(s(a[4]))};
+        double qb[4] = {static_cast<double>(s(b[1])), static_cast<double>(s(b[2])), static_cast<double>(s(b[3])), static_cast<double>(s(b[4]))};
+        const auto found = kept.find(out);
+        if (found != kept.end() && found->second.written[0] == s(a[1]) && found->second.written[1] == s(a[2]) && found->second.written[2] == s(a[3]) &&
+            found->second.written[3] == s(a[4])) {
+            for (int k = 0; k < 4; ++k) {
+                qa[k] = found->second.exact[k];
+            }
+        }
+        unit(qa);
+        unit(qb);
+        double dot = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+        if (dot < 0.0) {   // the shorter way round, as retail
+            dot = -dot;
+            for (double& c : qa) {
+                c = -c;
+            }
+        }
+        const double share = static_cast<double>(t) / 4096.0;
+        double from = 1.0 - share;
+        double to = share;
+        if (dot < 0.9999) {
+            const double angle = std::acos(dot > 1.0 ? 1.0 : dot);
+            const double sine = std::sin(angle);
+            from = std::sin((1.0 - share) * angle) / sine;
+            to = std::sin(share * angle) / sine;
+        }
+        double r[4];
+        for (int k = 0; k < 4; ++k) {
+            r[k] = from * qa[k] + to * qb[k];
+        }
+        unit(r);
+        Kept& keep = kept[out];
+        static constexpr Word kFields[4] = {quaternion::kX, quaternion::kY, quaternion::kZ, quaternion::kW};
+        for (int k = 0; k < 4; ++k) {
+            keep.exact[k] = r[k];
+            keep.written[k] = static_cast<std::int32_t>(std::lround(r[k] * 4096.0));
+            set_word_at(m_, out + kFields[k], u(keep.written[k]));
+        }
+        return;
+    }
     const auto length = [&](std::int32_t x, std::int32_t y, std::int32_t z, std::int32_t w) {
         const std::int32_t root = math_.isqrt(s(u(w) * u(w) + u(z) * u(z) + u(y) * u(y) + u(x) * u(x)));
         return root == 0 ? 1 : root;

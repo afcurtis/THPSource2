@@ -2,6 +2,8 @@
 #include "frame_pacing.hpp"
 #include "free_look.hpp"
 
+#include <unordered_map>
+
 // Phase 4.15b: Camera_SmoothAndValidate (camera.cpp, 0x0040e090..0x0040ed6e): the end of the camera's per-frame update. Without a target the camera looks along the line to its look target and settles
 // there; with one it keeps a running average of the target's speed, derives the distance and the shake from it, steers the render quaternion (+0x444) to the one the follow mode chose (+0x458) with a
 // factor that depends on the situation, runs the effects (the Y-lean raycast, owned by the 4.3 camera model) and finally derives the position and the velocity from the quaternion.
@@ -157,7 +159,9 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
     copy_vector(velocity, tripod + 0x4c);
     const std::int32_t state = static_cast<std::int32_t>(followed_at(m_, tripod).physics_state());
     if (state == 0 || state == 4) {
-        for (Word k = 5; k > 0; --k) {
+        // the last six speeds (the newest at +0x620): F2I, above 30 fps the list moves on once per 30 Hz frame of time and the newest slot follows the speed in between, so the
+        // six cover 0.2 s as at 30 fps, not six frames (25 ms at 240)
+        for (Word k = 5; k > 0 && frames_worth != 0; --k) {
             set_word_at(m_, self + 0x620 + 4 * k, word_at(m_, self + 0x620 + 4 * (k - 1)));
         }
         if (s(core_.vector_length(velocity)) > 0x64) {
@@ -178,7 +182,21 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
     const std::int32_t speed_factor = (s(u(scaled) * 0xe10u) / 0x149e) >> 12;
     cam_at(m_, self).set_field_61c(static_cast<Word>(u(speed_factor)));
     const auto player = [&] { return cam_at(m_, self).field_0c8(); };   // (the free look's offsets, free_look.hpp: each is the game's value while the look is at rest)
-    const std::int32_t distance = s(static_cast<Word>(cam_at(m_, self).camera_distance_q4()) + u(speed_factor) * 4u + freelook::distance(global_word(m_, 0x00524a98), player)) >> 1;
+    std::int32_t distance = s(static_cast<Word>(cam_at(m_, self).camera_distance_q4()) + u(speed_factor) * 4u + freelook::distance(global_word(m_, 0x00524a98), player)) >> 1;
+    {
+        // F2I: the distance goes half way to the one the speed asks for each frame; above 30 fps half way per 30 Hz frame of time (freelook::frame_share), the part below a unit
+        // carried per camera (host-side), so it moves out and in as fast as at 30 fps
+        const std::int32_t scale = s(global_word(m_, kTimeScale));
+        if (framepacing::pacing().count_30hz && scale > 0 && scale < 256) {
+            static std::unordered_map<Word, std::int64_t> carry;
+            const std::int64_t old = static_cast<std::int32_t>(cam_at(m_, self).camera_distance_q4());
+            const std::int64_t wanted = s(u(speed_factor) * 4u + freelook::distance(global_word(m_, 0x00524a98), player));
+            const std::int64_t moved = (wanted - old) * freelook::frame_share(0x8000, scale) + carry[self];   // of 0x10000
+            const std::int64_t whole = moved >= 0 ? moved / 0x10000 : -((-moved) / 0x10000);
+            carry[self] = moved - whole * 0x10000;
+            distance = static_cast<std::int32_t>(old + whole);
+        }
+    }
     cam_at(m_, self).set_camera_distance_q4(static_cast<std::int32_t>(u(distance)));
     const Word pull = vec(10);                        // (0, 0, -distance) in Q12: the camera's offset
     set_word_at(m_, pull, 0);
@@ -248,15 +266,18 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
         std::int32_t factor;
         const std::int32_t frames = static_cast<std::int32_t>(cam_at(m_, self).follow_distance_counter());
         if (frames > 1 && frames < 0x14) {
-            // ((scale * 5 << 4) - scale) * 9 = 711 * scale, shifted right (arithmetic) by 8
-            factor = sar(s(u(((global_word(m_, kTimeScale) * 5u) << 4) - global_word(m_, kTimeScale)) * 9u), 8);
+            // ((scale * 5 << 4) - scale) * 9 = 711 * scale, shifted right (arithmetic) by 8 (F2G: the exact share above 30 fps, freelook::slerp_factor)
+            factor = freelook::slerp_factor(freelook::SlerpSite::follow_close, self, 711, s(global_word(m_, kTimeScale)));
         } else if (counting) {
             const std::int32_t left = static_cast<std::int32_t>(cam_at(m_, self).field_670());
             const std::int32_t ramp = s(u(0x14 - left) * 65u * 4u);
             std::int32_t quotient = ramp / 20;
-            factor = sar(s(global_word(m_, kTimeScale) * u(quotient + 0x33)), 8);
+            factor = freelook::slerp_factor(freelook::SlerpSite::follow_ramp, self, quotient + 0x33, s(global_word(m_, kTimeScale)));   // retail: scale x (quotient + 0x33) >> 8
         } else {
-            factor = s((global_word(m_, kTimeScale) * freelook::step(step, player)) >> 8);
+            // the game's step: the exact share above 30 fps (F2G); a step of the free look's is already made right for the frame rate (freelook::step_for), so it keeps the product
+            const Word steering = freelook::step(step, player);
+            factor = steering == step ? freelook::slerp_factor(freelook::SlerpSite::follow_steer, self, s(step), s(global_word(m_, kTimeScale)))
+                                      : s((global_word(m_, kTimeScale) * steering) >> 8);
         }
         slerp(copy_quaternion(self + 0x46c), copy_quaternion(target), factor, render);
     } else {
@@ -323,7 +344,7 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
                 set_word_at(m_, self + 0x45c + 4 * k, word_at(m_, composed + 4 + 4 * k));
             }
         }
-        const std::int32_t factor = sar(s(global_word(m_, kTimeScale) * 222u), 8);
+        const std::int32_t factor = freelook::slerp_factor(freelook::SlerpSite::follow, self, 222, s(global_word(m_, kTimeScale)));   // retail: scale x 222 >> 8 (F2G)
         slerp(copy_quaternion(self + 0x46c), copy_quaternion(target), factor, render);
         cam_at(m_, self).set_smoothing_counter_a(static_cast<std::int32_t>(static_cast<Word>(cam_at(m_, self).smoothing_counter_a()) + frames_worth));
     }
