@@ -708,8 +708,8 @@ private:
     int stats_level = -1;           // the Levels sub-page's open level (-1 the grid of every level), the Skaters' open skater
     int stats_skater = -1;
     bool board_loaded = false;
-    static constexpr int kAllLevels = -1;   // board_level: the best run of each level, best first
-    static constexpr std::size_t kBoardRows = 10;   // a level's table: its top 10 (the file keeps every run); All levels shows each level's best
+    static constexpr int kAllLevels = -1;   // board_level: every level (Scores and Combos: the top 10 overall; Speed Runs and Competitions: each level's best)
+    static constexpr std::size_t kBoardRows = 10;   // a table's rows: a level's top 10, or the overall top 10 on All (the file keeps every run)
     int board_kind = 0;   // 0 Scores, 1 Speed Runs, 2 Competitions, 3 Combos (board_index)
     bool board_cash = false;   // the speed runs shown: false every goal, true 100%
     int board_level = kAllLevels;
@@ -4401,7 +4401,9 @@ private:
         }
         const bool all = board_level == kAllLevels;
         std::vector<sc::Record> rows;
-        if (!none && all) {   // the best run of each level, best first; a row opens its level's table
+        if (!none && all && (kind == sc::Board::Scores || kind == sc::Board::Combos)) {   // the top 10 whatever the level (a level can fill several rows); a row opens its level's table
+            rows = sc::best_overall(board.records, kind, kBoardRows);
+        } else if (!none && all) {   // times and placings don't compare across levels: the best run of each level, best first; a row opens its level's table
             rows = sc::best_per_level(board.records, kind);
             std::stable_sort(rows.begin(), rows.end(), [kind](const sc::Record& a, const sc::Record& b) { return sc::better_on(kind, a, b); });
         } else if (!none) {

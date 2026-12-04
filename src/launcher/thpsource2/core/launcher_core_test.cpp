@@ -2103,6 +2103,10 @@ void test_scores(const fs::path& scratch) {
         CHECK(sc::best(file.records, 12, sc::Board::Scores, 10).size() == 1);   // a combo is not a run's score
         const auto per_level = sc::best_per_level(file.records, sc::Board::Combos);
         CHECK(per_level.size() == 2 && per_level[0].level == 0 && per_level[1].score == 31000);
+        // All on Combos: the top runs whatever the level, so Warehouse's two both come before Hangar's, and the count caps it
+        const auto overall = sc::best_overall(file.records, sc::Board::Combos, 10);
+        CHECK(overall.size() == 3 && overall[0].score == 31000 && overall[1].score == 24560 && overall[2].level == 0);
+        CHECK(sc::best_overall(file.records, sc::Board::Combos, 2).size() == 2);
         // the new bests of the session from the second combo on: Warehouse's 31,000 and Hangar's first
         const auto fresh = sc::new_bests(file.records, 2);
         CHECK(fresh.size() == 2 && fresh[0].mode == sc::Mode::Combo && fresh[0].level == 0 && fresh[1].score == 31000);

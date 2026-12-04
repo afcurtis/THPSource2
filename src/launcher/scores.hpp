@@ -446,6 +446,21 @@ inline std::vector<Record> best(const std::vector<Record>& records, int level, B
     return out;
 }
 
+// The best `count` runs on a board whatever their level, best first: the All view of the boards whose values compare across levels (Scores, Combos)
+inline std::vector<Record> best_overall(const std::vector<Record>& records, Board board, std::size_t count) {
+    std::vector<Record> out;
+    for (const Record& r : records) {
+        if (on_board(r, board)) {
+            out.push_back(r);
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), [board](const Record& a, const Record& b) { return better_on(board, a, b); });
+    if (out.size() > count) {
+        out.resize(count);
+    }
+    return out;
+}
+
 // The best run of every level that has one on a board, by level number
 inline std::vector<Record> best_per_level(const std::vector<Record>& records, Board board) {
     std::vector<Record> out;
