@@ -318,6 +318,7 @@ void SkaterKit::do_air_physics(Word self) {
         set_global_half(m_, kAngles, static_cast<std::uint16_t>(half_at(m_, self + 0x2e84) & 0xfff));
         math_.rotation_from_angles(kAngles, kTurnMatrix);
         multiply_columns(matrix, kTurnMatrix, matrix);
+        keep_orientation_unit(self);   // F2J (above 30 fps)
         math_.convert_vector(matrix, kPivot, kAfter);
         if (sx(half_at(m_, self + 0x2e60)) < 1) {
             for (Word k = 0; k < 12; k += 4) {
@@ -356,6 +357,7 @@ void SkaterKit::do_air_physics(Word self) {
             set_global_half(m_, kAngles + 2, static_cast<std::uint16_t>(angle & 0xfff));
             math_.rotation_from_angles(kAngles, kTurnMatrix);
             multiply_columns(matrix, kTurnMatrix, matrix);
+            keep_orientation_unit(self);   // F2J (above 30 fps)
             if (!cheat(10)) {
                 amount = stepped;
             }

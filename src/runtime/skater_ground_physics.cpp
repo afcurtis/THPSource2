@@ -716,6 +716,7 @@ void SkaterKit::apply_turn_velocity_phase(Word self, Word amount, Word follow, W
     };
     turn_matrix(amount);
     multiply_columns(orientation, kTurnMatrix, orientation);
+    keep_orientation_unit(self);   // F2J (above 30 fps)
     fru_from_rotation_matrix(self);
     if (follow == 0) {
         return;
@@ -989,6 +990,7 @@ void SkaterKit::collision_response(Word self, Word normal_xy, Word normal_z, Wor
     set_half_at(m_, kResponseAngles + 2, static_cast<std::uint16_t>(side > 0 ? ((bump - 0x400) & 0xfff) : ((0x400 - bump) & 0xfff)));
     math_.rotation_from_angles(kResponseAngles, kResponseMatrix);
     multiply_columns(orientation, kResponseMatrix, orientation);
+    keep_orientation_unit(self);   // F2J (above 30 fps)
     fru_from_rotation_matrix(self);
     normalize_fixed12(self + 0x30f4);
     normalize_fixed12(self + 0x310c);

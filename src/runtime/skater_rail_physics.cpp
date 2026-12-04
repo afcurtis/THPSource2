@@ -350,6 +350,7 @@ void SkaterKit::update_rail_physics(Word self) {
                     set_global_half(m_, kAngles + 4, 0);
                     math_.rotation_from_angles(kAngles, kMatrix);
                     rotate_orientation(self, kMatrix);
+                    keep_orientation_unit(self);   // F2J (above 30 fps)
                     fru_from_rotation_matrix(self);
                     set_half_at(m_, self + 0x80, half_at(m_, info + kNormal));
                     set_half_at(m_, self + 0x82, half_at(m_, info + kNormal + 2));
@@ -388,6 +389,7 @@ void SkaterKit::update_rail_physics(Word self) {
     set_global_half(m_, kAngles + 4, u(s(read(0x2ef0)) / 10) & 0xfff);
     math_.rotation_from_angles(kAngles, kMatrix);
     rotate_orientation(self, kMatrix);
+    keep_orientation_unit(self);   // F2J (above 30 fps)
     fru_from_rotation_matrix(self);
 
     // ---- a wall in the way: off the rail ----

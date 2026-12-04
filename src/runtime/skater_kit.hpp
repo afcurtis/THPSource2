@@ -298,6 +298,7 @@ private:
     static std::int32_t s(Word v) { return static_cast<std::int32_t>(v); }
     void request_animation(Word self, Word animation, Word from, Word to, Word blend);
     void rotate_orientation(Word self, Word source);
+    void keep_orientation_unit(Word self);                                             // F2J (above 30 fps): the orientation shorts made orthonormal again after a turn
     void multiply_columns(Word source, Word factor, Word target);                      // the GTE's rotation from 'source' (nine shorts), then column c of 'target' = that rotation times column c of 'factor' (rtir)
     void cast_line(Word info);
     void zone_query(Word info);

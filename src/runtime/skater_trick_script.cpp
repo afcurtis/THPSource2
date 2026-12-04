@@ -323,6 +323,7 @@ void SkaterKit::trick_script_execute(Word self) {
             set_global_half(m_, kAngles + 4, 0);
             math_.rotation_from_angles(kAngles, kTurnMatrix);
             multiply_columns(self + 0x2e58, kTurnMatrix, self + 0x2e58);
+            keep_orientation_unit(self);   // F2J (above 30 fps)
             fru_from_rotation_matrix(self);
             break;
         }

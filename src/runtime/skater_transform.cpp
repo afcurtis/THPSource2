@@ -1,4 +1,8 @@
+#include "frame_pacing.hpp"
 #include "skater_views.hpp"
+
+#include <cmath>
+#include <unordered_map>
 
 // Phase 4.15a: the temporary transform of a skater (physics.cpp, 0x0048ec00): the orientation and position are saved, then the orientation is turned by the rotation the skater's pending tricks ask for (the
 // matrix is multiplied by a rotation about the skater's own centre, 0x46000 units above the feet, and the position moved to keep the centre in place), and by a lean that follows the balance bar. The
@@ -92,6 +96,57 @@ void SkaterKit::temp_transform(Word self) {
     engine(kBuildTransform, {self});
 }
 
+// F2J (above 30 fps): the orientation (nine Q12 shorts at +0x2e58: the right, up and forward axes as columns) made orthonormal again. Every turn multiplies it by a rotation
+// through the GTE: the rotation's cosine is truncated (4095 for a small angle, not 4096) and each product rounded down, so the axes lose length with every turn and nothing on
+// flat ground puts it back. At 30 fps a skater riding circles for half a minute shrinks by a tenth; the turns above 30 fps are smaller and many more, and at 165 fps the
+// skater lost almost half its size (a wall or a ramp rebuilds the axes from the surface, which is when it came back). The up axis keeps its direction, the forward axis is
+// made square to it, the right axis is their cross product (with the matrix's own handedness), each at length 0x1000, rounded to nearest. At 30 fps nothing is done.
+void SkaterKit::keep_orientation_unit(Word self) {
+    if (!framepacing::pacing().count_30hz) {
+        return;
+    }
+    const Word matrix = self + 0x2e58;
+    const auto at = [&](int row, int column) { return matrix + static_cast<Word>(2 * (3 * row + column)); };
+    double right[3];
+    double up[3];
+    double forward[3];
+    for (int r = 0; r < 3; ++r) {
+        right[r] = static_cast<std::int16_t>(half_at(m_, at(r, 0)));
+        up[r] = static_cast<std::int16_t>(half_at(m_, at(r, 1)));
+        forward[r] = static_cast<std::int16_t>(half_at(m_, at(r, 2)));
+    }
+    const auto length = [](const double (&v)[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); };
+    const double lu = length(up);
+    if (lu < 1.0) {
+        return;
+    }
+    for (double& c : up) {
+        c /= lu;
+    }
+    const double along = forward[0] * up[0] + forward[1] * up[1] + forward[2] * up[2];
+    for (int k = 0; k < 3; ++k) {
+        forward[k] -= along * up[k];
+    }
+    const double lf = length(forward);
+    if (lf < 1.0) {
+        return;
+    }
+    for (double& c : forward) {
+        c /= lf;
+    }
+    double side[3] = {forward[1] * up[2] - forward[2] * up[1], forward[2] * up[0] - forward[0] * up[2], forward[0] * up[1] - forward[1] * up[0]};   // forward x up, the game's right
+    if (side[0] * right[0] + side[1] * right[1] + side[2] * right[2] < 0.0) {
+        for (double& c : side) {
+            c = -c;
+        }
+    }
+    for (int r = 0; r < 3; ++r) {
+        set_half_at(m_, at(r, 0), static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(side[r] * 4096.0))));
+        set_half_at(m_, at(r, 1), static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(up[r] * 4096.0))));
+        set_half_at(m_, at(r, 2), static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(forward[r] * 4096.0))));
+    }
+}
+
 // 0x0049c330 (fastcall): the skater is turned upright a little: the cross product of its forward vector (+0x30f4) with the world's up vector (0x0056b7c0) gives a sideways vector and its dot product with the
 // skater's up vector (+0x310c) says which way the skater leans; beyond +-41 (Q12) the orientation is turned by a fixed angle about z (0xb, or -0xb) through the GTE, then the basis is rebuilt from
 // the matrix. Neither the state 2 nor the state 0 should get here (assertions)
@@ -119,6 +174,7 @@ void SkaterKit::upright_correction(Word self) {
         set_global_half(m_, kAngles + 4, lean > 0x29 ? 0xb : 0xff5);
         math_.rotation_from_angles(kAngles, kRotation);
         rotate_orientation(self, kRotation);
+        keep_orientation_unit(self);
     } else {
         math_.dot_q12(self + 0x310c, kWorldUp);       // (the answer is not used)
     }
