@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "render_kit.hpp"
 #include "host_options.hpp"
+#include "model_subunit.hpp"
 
 // Phase 4.15e: the scene renderer's frame functions (`m3d.cpp` / `m3dzone.cpp` / `main.cpp` tail, 0x0045f3f0, 0x00460a90, 0x004667e0, 0x00466a00): the full-screen rectangle that closes a view, the object
 // list submission of a view, the zone blockmap loader and the loading banner of a replay. The values the frame keeps in its globals (the viewport edges at 0x00563a38, the buckets at 0x0056433c, the
@@ -275,6 +276,22 @@ void RenderKit::render_super_item(Word object) {
     set_word_at(m_, product + 0x14, global_word(m_, 0x006a3eb8));
     set_word_at(m_, product + 0x18, global_word(m_, 0x006a3ebc));
     set_word_at(m_, product + 0x1c, global_word(m_, 0x006a3ec0));
+    {
+        // F2H (above 30 fps): what the whole-unit place above left out, for M3D_SubmitModelState to add (model_subunit.hpp)
+        std::int32_t fine[3];
+        std::int16_t whole[3];
+        std::int16_t rotation[9];
+        std::int32_t made[3];
+        for (Word k = 0; k < 3; ++k) {
+            fine[k] = static_cast<std::int32_t>(word_at(m_, object + 8 + 4 * k));
+            whole[k] = static_cast<std::int16_t>(static_cast<std::uint16_t>((fine[k] >> 12) - static_cast<std::int32_t>(word_at(m_, view + 4 + 4 * k))));   // the IR the game set (16 bits)
+            made[k] = static_cast<std::int32_t>(global_word(m_, 0x006a3eb8 + 4 * k));
+        }
+        for (Word k = 0; k < 9; ++k) {
+            rotation[k] = static_cast<std::int16_t>(half_at(m_, view + 0x74 + 2 * k));
+        }
+        subunit::set(fine, whole, rotation, made);
+    }
     set_global_word(m_, 0x00563a48, 0);
     check(half_at(m_, object + 0x1a) == 0, 0x0053394c);
     const Word bones = half_at(m_, record + 0x38);
@@ -331,6 +348,7 @@ void RenderKit::render_super_item(Word object) {
             engine(0x00461b10, {model, state});
         }
     }
+    subunit::clear();
     if ((byte_at(m_, object + 0xd8) & 2) != 0) {
         for (Word offset : {0x118u, 0x11eu, 0x124u}) {
             set_half_at(m_, object + offset, 0u - half_at(m_, object + offset));
@@ -389,6 +407,22 @@ void RenderKit::render_model(Word object) {
     set_word_at(m_, product + 0x14, global_word(m_, 0x006a3eb8));
     set_word_at(m_, product + 0x18, global_word(m_, 0x006a3ebc));
     set_word_at(m_, product + 0x1c, global_word(m_, 0x006a3ec0));
+    {
+        // F2H (above 30 fps): what the whole-unit place above left out, for M3D_SubmitModelState to add (model_subunit.hpp)
+        std::int32_t fine[3];
+        std::int16_t whole[3];
+        std::int16_t rotation[9];
+        std::int32_t made[3];
+        for (Word k = 0; k < 3; ++k) {
+            fine[k] = static_cast<std::int32_t>(word_at(m_, object + 8 + 4 * k));
+            whole[k] = static_cast<std::int16_t>(static_cast<std::uint16_t>((fine[k] >> 12) - static_cast<std::int32_t>(word_at(m_, view + 4 + 4 * k))));   // the IR the game set (16 bits)
+            made[k] = static_cast<std::int32_t>(global_word(m_, 0x006a3eb8 + 4 * k));
+        }
+        for (Word k = 0; k < 9; ++k) {
+            rotation[k] = static_cast<std::int16_t>(half_at(m_, view + 0x74 + 2 * k));
+        }
+        subunit::set(fine, whole, rotation, made);
+    }
     set_global_word(m_, 0x00563a48, 0);
     for (Word k = 0; k < 32; k += 4) {
         set_word_at(m_, 0x00563b10 + k, word_at(m_, product + k));
@@ -464,6 +498,7 @@ void RenderKit::render_model(Word object) {
             m3d_.load_rotation_and_rotate(object + 0x118);
         }
     }
+    subunit::clear();
     if ((byte_at(m_, object + 0xd8) & 2) != 0) {
         for (Word offset : {0x118u, 0x11eu, 0x124u}) {
             set_half_at(m_, object + offset, 0u - half_at(m_, object + offset));

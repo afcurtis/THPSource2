@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "host_options.hpp"
 #include "render_kit.hpp"
+#include "model_subunit.hpp"
 #include "render_presentation.hpp"
 
 #include <algorithm>
@@ -198,9 +199,11 @@ void RenderKit::model_submit_state(Word model, Word flags) {
         for (Word k = 0; k < 9; ++k) {
             m1[k] = mulf(short_at(m_, kMatrixB + 2 * k), kInv4096);
         }
-        const double tx = global_int(m_, kTranslationB);
-        const float ty = static_cast<float>(global_int(m_, kTranslationB + 4));   // stored through fstp
-        const double tz = global_int(m_, kTranslationB + 8);
+        // F2H (above 30 fps): a multi-part model at its exact place, not the whole units it was given (model_subunit.hpp); nothing added at 30 fps
+        const subunit::Offset& exact = subunit::offset();
+        const double tx = global_int(m_, kTranslationB) + (exact.active ? exact.d[0] : 0.0);
+        const float ty = static_cast<float>(global_int(m_, kTranslationB + 4) + (exact.active ? exact.d[1] : 0.0));   // stored through fstp
+        const double tz = global_int(m_, kTranslationB + 8) + (exact.active ? exact.d[2] : 0.0);
         for (Word k = 0; k < 9; ++k) {
             m2[k] = mulf(short_at(m_, kMatrixC + 2 * k), kInv65536);
         }
