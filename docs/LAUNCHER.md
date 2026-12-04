@@ -617,7 +617,7 @@ the game returns, and always opens on All. Four boards: Scores (career levels an
 (by time, the fastest first; a second row chooses "All goals" or "100%", the two kept apart) and Competitions (by the judges' total, then the trick score; the
 medal and the best heat shown; career contests and quick starts together, each level judged by one set of rules). Combos (each visit's biggest combo, by points, with its trick count; a new best on a level flashes the button like the
 others: "New combo record! 24,560 on Warehouse"). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores. On each board the level list shows All
-(the best run of each level, best first; clicking a row shows that level's table and sets the level list to it) or one level's top 10 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them) (the 13 levels, and Custom
+(Scores and Combos: the top 20 runs whatever the level, so one level can fill several rows; Speed Runs and Competitions: the best run of each level, best first, since times and placings don't compare across levels; clicking a row shows that level's table and sets the level list to it) or one level's top 20 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them) (the 13 levels, and Custom
 park when the file has one), with a "Back to All" button beside the list. There is no list of recent runs. The runs of the session that just ended are marked "New". There is no delete: the
 file (`Saves\highscores.tsv`) is plain text. The initials are on the home page's Player rows.
 
