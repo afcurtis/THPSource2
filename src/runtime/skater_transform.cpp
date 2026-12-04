@@ -147,6 +147,56 @@ void SkaterKit::keep_orientation_unit(Word self) {
     }
 }
 
+// F2K (above 30 fps): the matrix of a turn about one axis (`angles`: three 12-bit angles, one of them set), as math_.rotation_from_angles makes it, but turning by the angle
+// asked. Retail's cosine and sine are truncated to Q12, so a small turn turns a little less than asked (a step of 5 units turns 4.8): at 30 fps the steps are large and it
+// hardly shows, above 30 fps there are many more, smaller ones, and the skater turned 1 % less at 120 and 2 % less at 240 (a wider circle on the ground, a 360 short of
+// round in the air). Here the cosine and sine are rounded to nearest from the angle plus what the earlier turns of this slot left over, and what this one leaves over (the
+// angle asked less the angle the rounded matrix turns) is kept for the next, per skater and slot (host-side). At 30 fps retail's matrix is all.
+void SkaterKit::exact_turn(Word angles, Word out, Word self, std::uint32_t slot) {
+    math_.rotation_from_angles(angles, out);
+    if (!framepacing::pacing().count_30hz) {
+        return;
+    }
+    int axis = -1;
+    std::int32_t amount = 0;
+    for (int k = 0; k < 3; ++k) {
+        std::int32_t a = static_cast<std::int32_t>(half_at(m_, angles + 2 * static_cast<Word>(k)) & 0xfffu);
+        if (a > 0x7ff) {
+            a -= 0x1000;
+        }
+        if (a != 0) {
+            if (axis >= 0) {
+                return;   // (a turn about two axes: retail's matrix)
+            }
+            axis = k;
+            amount = a;
+        }
+    }
+    if (axis < 0) {
+        return;
+    }
+    static std::unordered_map<std::uint64_t, double> left;
+    double& rest = left[(static_cast<std::uint64_t>(slot) << 32) | self];
+    constexpr double kUnit = 6.283185307179586 / 4096.0;
+    const double wanted = amount + rest;
+    const std::int32_t c = static_cast<std::int32_t>(std::lround(std::cos(wanted * kUnit) * 4096.0));
+    const std::int32_t s = static_cast<std::int32_t>(std::lround(std::sin(wanted * kUnit) * 4096.0));
+    // where math_.rotate_matrix_x / _y / _z put the cosine and sine (row-major nine shorts): x: (1,1) c (2,1) s (1,2) -s (2,2) c; y: (0,0) c (2,0) -s (0,2) s (2,2) c;
+    // z: (0,0) c (1,0) s (0,1) -s (1,1) c
+    static constexpr int kCos[3][2] = {{4, 8}, {0, 8}, {0, 4}};
+    static constexpr int kSin[3] = {7, 2, 3};
+    static constexpr int kMinusSin[3] = {5, 6, 1};
+    const auto put = [&](int index, std::int32_t value) { set_half_at(m_, out + 2 * static_cast<Word>(index), static_cast<std::uint16_t>(static_cast<std::int16_t>(value))); };
+    put(kCos[axis][0], c);
+    put(kCos[axis][1], c);
+    put(kSin[axis], s);
+    put(kMinusSin[axis], -s);
+    rest = wanted - std::atan2(static_cast<double>(s), static_cast<double>(c)) / kUnit;
+    if (rest > 4.0 || rest < -4.0) {   // (never in a run of turns: start again rather than carry a jump)
+        rest = 0.0;
+    }
+}
+
 // 0x0049c330 (fastcall): the skater is turned upright a little: the cross product of its forward vector (+0x30f4) with the world's up vector (0x0056b7c0) gives a sideways vector and its dot product with the
 // skater's up vector (+0x310c) says which way the skater leans; beyond +-41 (Q12) the orientation is turned by a fixed angle about z (0xb, or -0xb) through the GTE, then the basis is rebuilt from
 // the matrix. Neither the state 2 nor the state 0 should get here (assertions)
@@ -168,7 +218,11 @@ void SkaterKit::upright_correction(Word self) {
     set_global_word(m_, kSideways + 4, global_word(m_, gte::kMac + 4));
     set_global_word(m_, kSideways + 8, global_word(m_, gte::kMac + 8));
     const std::int32_t lean = math_.dot_q12(self + 0x310c, kSideways);
-    if (lean > 0x29 || lean < -0x29) {
+    // F2F: retail turns 0xb a call and calls once a 30 Hz frame. Above 30 fps it is called every frame, and a correction 2, 4 or 8 times as strong does not just level the
+    // skater faster: with a spin it cancels the sideways lean every frame, so the lean backwards turns round with the spin instead of being worked off (at 240 fps a jump
+    // off a ramp landed tilted 26 degrees back; at 120 the skater was upright far sooner than at 30). With count_30hz the turn is made once per 30 Hz frame of time.
+    const bool due = framepacing::runs_30hz_frame([&] { return global_word(m_, 0x0056a940); });
+    if (due && (lean > 0x29 || lean < -0x29)) {
         set_global_half(m_, kAngles, 0);
         set_global_half(m_, kAngles + 2, 0);
         set_global_half(m_, kAngles + 4, lean > 0x29 ? 0xb : 0xff5);

@@ -299,6 +299,7 @@ private:
     void request_animation(Word self, Word animation, Word from, Word to, Word blend);
     void rotate_orientation(Word self, Word source);
     void keep_orientation_unit(Word self);                                             // F2J (above 30 fps): the orientation shorts made orthonormal again after a turn
+    void exact_turn(Word angles, Word out, Word self, std::uint32_t slot);           // F2K (above 30 fps): a per-frame turn matrix that turns by the angle asked, the rounding carried
     void multiply_columns(Word source, Word factor, Word target);                      // the GTE's rotation from 'source' (nine shorts), then column c of 'target' = that rotation times column c of 'factor' (rtir)
     void cast_line(Word info);
     void zone_query(Word info);

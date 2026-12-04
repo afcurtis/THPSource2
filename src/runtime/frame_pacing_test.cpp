@@ -289,6 +289,30 @@ int main() {
             std::printf("frame_pacing: %d fps: scale %u..%u, ten seconds = %lld scale (%+lld) and %lld step (%+lld)\n", rate, lowest, highest, static_cast<long long>(scales),
                         static_cast<long long>(scale_error), static_cast<long long>(steps), static_cast<long long>(step_error));
         }
+        // F2E: the spin (150 a 30 Hz frame) and the air lean and balance shove (20) add up per second to what 30 fps gives (4500 and 600) at 120 fps and above, with the
+        // frame scale each rate really has (120 lost 1.3 % of the spin to the shift before: 37 a frame, not 37.5)
+        for (const int rate : {120, 144, 165, 240}) {
+            fp::set_pacing(fp::pacing_for(rate));
+            fp::sub_tick_state() = fp::SubTick{};
+            double game = 0.0;
+            fp::sub_tick_restart(game);
+            for (int frame = 0; frame < 3; ++frame) {
+                game += fp::pacing().period_ticks;
+                (void)fp::frame_length(game, false);
+                (void)fp::sub_tick_scale();
+            }
+            std::int64_t spin = 0;
+            std::int64_t lean = 0;
+            for (int frame = 0; frame < rate * 10; ++frame) {
+                game += fp::pacing().period_ticks;
+                (void)fp::frame_length(game, false);
+                const std::int32_t scale = static_cast<std::int32_t>(fp::sub_tick_scale());
+                spin += fp::scaled_carry(fp::CarrySite::spin_turn, 0x1234, 150 * scale);
+                lean += fp::scaled_carry(fp::CarrySite::air_lean, 0x1234, 20 * scale);
+            }
+            CHECK(spin >= 44999 && spin <= 45000 && lean >= 5999 && lean <= 6000);
+            std::printf("frame_pacing: %d fps: ten seconds of spin %lld (30 fps: 45000), of lean %lld (6000)\n", rate, static_cast<long long>(spin), static_cast<long long>(lean));
+        }
         // the pacing of each rate: 30 is retail's; 60 the whole-tick clock; unknown rates are 30
         CHECK(fp::pacing_for(30).limiter_ticks == 2 && !fp::pacing_for(30).count_30hz);
         CHECK(fp::pacing_for(60).period_ticks == 1.0 && !fp::pacing_for(60).sub_tick && !fp::pacing_for(60).carry_fraction);

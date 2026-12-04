@@ -273,7 +273,9 @@ inline std::int32_t scaled_step(std::int32_t amount, Scale&& scale_of) {      //
 // a turn of 45 a retail frame became 4 x 11 = 44 to the right and 4 x 12 = 48 to the left, and a balance bar's small terms vanished one way and quadrupled the other. With
 // `carry_fraction` (set from 120 up: 30 and 60 keep retail's expression) the low 8 bits are kept for the next call, per site and object, host-side, so the frames of a retail frame
 // add up to retail's value. `product` is retail's value x scale.
-enum class CarrySite : std::uint32_t { ground_turn, air_spin, rail_swing, rail_push, manual_lean, manual_push };
+// F2E: the spin of a 180 and the air lean / balance shove (150 and 20 a retail frame) are carried too: the spin is 37.5 a frame at 120 (37 lost 1.3 %), 18.75 at 240; the lean
+// and the shove 2.5 at 240 (2 lost a fifth). At 120 the lean and the shove are whole (5), so carrying changes nothing for them there.
+enum class CarrySite : std::uint32_t { ground_turn, air_spin, rail_swing, rail_push, manual_lean, manual_push, spin_turn, air_lean, balance_shove };
 
 inline std::int32_t scaled_carry(CarrySite site, std::uint32_t object, std::int32_t product) {
     if (!pacing().carry_fraction) {

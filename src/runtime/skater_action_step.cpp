@@ -146,9 +146,11 @@ void SkaterKit::action_physics_step(Word self) {
             }
         }
         const std::int32_t count = static_cast<std::int32_t>(skater_at(m_, self).field_2e80());
+        // the spin a frame: 150 a 30 Hz frame times the scale (retail: >> 8, at both uses; from 120 fps the fraction is carried, frame_pacing.hpp scaled_carry)
+        const std::int32_t spin = count != 0 ? framepacing::scaled_carry(framepacing::CarrySite::spin_turn, self, mul(global_int(m_, kTimeScale), 150)) : 0;
         if (count > 0) {
-            engine(kTurnPhase, {self, u(sar(mul(global_int(m_, kTimeScale), 150), 8)), 0, 0});
-            const std::int32_t angle = plus(static_cast<std::int32_t>(skater_at(m_, self).field_3068()), sar(mul(global_int(m_, kTimeScale), 150), 8));
+            engine(kTurnPhase, {self, u(spin), 0, 0});
+            const std::int32_t angle = plus(static_cast<std::int32_t>(skater_at(m_, self).field_3068()), spin);
             skater_at(m_, self).set_field_3068(static_cast<Word>(u(angle)));
             if (angle >= 0x800) {
                 skater_at(m_, self).set_field_2e80(static_cast<Word>(skater_at(m_, self).field_2e80() - 1));
@@ -159,8 +161,8 @@ void SkaterKit::action_physics_step(Word self) {
                 }
             }
         } else if (count < 0) {
-            engine(kTurnPhase, {self, u(minus(0, sar(mul(global_int(m_, kTimeScale), 150), 8))), 0, 0});
-            const std::int32_t angle = minus(static_cast<std::int32_t>(skater_at(m_, self).field_3068()), sar(mul(global_int(m_, kTimeScale), 150), 8));
+            engine(kTurnPhase, {self, u(minus(0, spin)), 0, 0});
+            const std::int32_t angle = minus(static_cast<std::int32_t>(skater_at(m_, self).field_3068()), spin);
             skater_at(m_, self).set_field_3068(static_cast<Word>(u(angle)));
             if (angle <= -0x800) {
                 skater_at(m_, self).set_field_2e80(static_cast<Word>(skater_at(m_, self).field_2e80() + 1));
@@ -359,7 +361,7 @@ void SkaterKit::action_physics_step(Word self) {
     if (byte_at(m_, profile + 0x10) != 0 || byte_at(m_, profile + 0x20) != 0) {
         return;
     }
-    const std::int32_t lean_step = sar(mul(global_int(m_, kTimeScale), 20), 8);
+    const std::int32_t lean_step = framepacing::scaled_carry(framepacing::CarrySite::air_lean, self, mul(global_int(m_, kTimeScale), 20));   // retail: >> 8 (F2E: carried from 120 fps)
     if (byte_at(m_, profile + 0xa0) != 0 || static_cast<std::int8_t>(skater_at(m_, self).field_31a2()) < -40) {
         set_word_at(m_, self + 0x2e84, u(minus(0, lean_step)));
     }

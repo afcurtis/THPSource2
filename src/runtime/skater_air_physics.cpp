@@ -316,7 +316,7 @@ void SkaterKit::do_air_physics(Word self) {
         set_global_half(m_, kAngles + 4, 0);
         set_global_half(m_, kAngles + 2, 0);
         set_global_half(m_, kAngles, static_cast<std::uint16_t>(half_at(m_, self + 0x2e84) & 0xfff));
-        math_.rotation_from_angles(kAngles, kTurnMatrix);
+        exact_turn(kAngles, kTurnMatrix, self, 3);   // retail: math_.rotation_from_angles (F2K: the angle asked above 30 fps)
         multiply_columns(matrix, kTurnMatrix, matrix);
         keep_orientation_unit(self);   // F2J (above 30 fps)
         math_.convert_vector(matrix, kPivot, kAfter);
@@ -355,7 +355,7 @@ void SkaterKit::do_air_physics(Word self) {
             const std::int32_t stepped = framepacing::scaled_carry(framepacing::CarrySite::air_spin, self, mul(amount, global_int(m_, kTimeScale)));   // retail: >> 8, at both uses (frame_pacing.hpp)
             const Word angle = cheat(10) ? u(amount) : u(stepped);
             set_global_half(m_, kAngles + 2, static_cast<std::uint16_t>(angle & 0xfff));
-            math_.rotation_from_angles(kAngles, kTurnMatrix);
+            exact_turn(kAngles, kTurnMatrix, self, 2);   // retail: math_.rotation_from_angles (F2K: the angle asked above 30 fps)
             multiply_columns(matrix, kTurnMatrix, matrix);
             keep_orientation_unit(self);   // F2J (above 30 fps)
             if (!cheat(10)) {

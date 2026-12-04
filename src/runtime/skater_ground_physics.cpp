@@ -708,13 +708,13 @@ void SkaterKit::apply_turn_velocity_phase(Word self, Word amount, Word follow, W
     const Word orientation = self + 0x2e58;
     const Word saved = self + 0x2e38;
     const Word velocity = self + 0x4c;
-    const auto turn_matrix = [&](Word angle) {
+    const auto turn_matrix = [&](Word angle, std::uint32_t slot) {
         set_half_at(m_, kTurnAngles + 4, 0);
         set_global_half(m_, kTurnAngles, 0);
         set_half_at(m_, kTurnAngles + 2, static_cast<std::uint16_t>(angle & 0xfff));
-        math_.rotation_from_angles(kTurnAngles, kTurnMatrix);
+        exact_turn(kTurnAngles, kTurnMatrix, self, slot);   // retail: math_.rotation_from_angles (F2K: the angle asked above 30 fps)
     };
-    turn_matrix(amount);
+    turn_matrix(amount, 0);
     multiply_columns(orientation, kTurnMatrix, orientation);
     keep_orientation_unit(self);   // F2J (above 30 fps)
     fru_from_rotation_matrix(self);
@@ -723,7 +723,7 @@ void SkaterKit::apply_turn_velocity_phase(Word self, Word amount, Word follow, W
     }
     const std::int32_t length_before = s(u(integer_sqrt(math_.dot_q12(velocity, velocity))) << 6);
     math_.matrix_transpose(saved, kTurnSaved);
-    turn_matrix(amount - second);
+    turn_matrix(amount - second, 1);
     multiply_columns(kTurnSaved, kTurnMatrix, kTurnSaved);
     // the saved record (retail copies it to a local first; nothing writes it meanwhile) times the turned transpose: row r of the result is (column 0, 1, 2 of the product's row r)
     for (Word k = 0; k < 9; ++k) {
@@ -1366,7 +1366,7 @@ void SkaterKit::ground_post_collision(Word self) {
     if (!left_flag && lean >= -40 && !right_flag && lean <= 40) {
         sk.set_field_2f10(1);
     }
-    const std::int32_t shove = mul(20, global_int(m_, kTimeScale)) >> 8;
+    const std::int32_t shove = framepacing::scaled_carry(framepacing::CarrySite::balance_shove, self, mul(20, global_int(m_, kTimeScale)));   // retail: >> 8 (F2E: carried from 120 fps)
     if ((left_flag || lean < -40) && sk.field_2f10() != 0) {
         sk.set_field_2f18(sk.field_2f18() - u(shove));
     } else if ((right_flag || lean > 40) && sk.field_2f10() != 0) {
