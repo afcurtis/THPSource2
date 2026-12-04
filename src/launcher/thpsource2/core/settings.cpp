@@ -342,7 +342,6 @@ const std::array<const char*, kPresetCount> kPresetNames = {"Enhanced", "Origina
 
 void copy_preset_options(const Settings& from, Settings& to) {
     to.aspect = from.aspect;
-    to.fov_adjust = from.fov_adjust;
     to.hud_anchor = from.hud_anchor;
     to.hud_size = from.hud_size;
     to.grind_meter = from.grind_meter;
@@ -375,7 +374,7 @@ void copy_preset_options(const Settings& from, Settings& to) {
 namespace {
 // the preset options as compared: the fog by the option it shows (a distance beyond the last is Off), every other value as it is
 auto preset_options(const Settings& s) {
-    return std::make_tuple(s.aspect, s.fov_adjust, s.hud_anchor, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
+    return std::make_tuple(s.aspect, s.hud_anchor, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
                            fog_option_index(s.fog_distance), s.detail_distance, s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
                            s.autokick, s.vibration, s.default_camera, s.play_movies);
@@ -387,7 +386,7 @@ struct PresetKey {
     const char* key;
 };
 constexpr PresetKey kPresetKeys[] = {
-    {kWindow, "FrameRate"},          {kWindow, "Aspect"},           {kWindow, "HudAnchor"},          {kWindow, "HudSize"},         {kWindow, "FovAdjust"},
+    {kWindow, "FrameRate"},          {kWindow, "Aspect"},           {kWindow, "HudAnchor"},          {kWindow, "HudSize"},
     {kGraphics, "PSXColor"},         {kGraphics, "MSAA"},           {kGraphics, "SmoothCutouts"},    {kGraphics, "Supersample"},   {kGraphics, "Scaling"},         {kGraphics, "CrtCurve"},
     {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "DetailDistance"},   {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
@@ -400,10 +399,9 @@ bool same_preset_options(const Settings& a, const Settings& b) { return preset_o
 
 void apply_preset(Settings& s, int preset, bool upscaled_available) {
     const bool enhanced = preset == 0, psx = preset == 2;
-    // Display: Enhanced the window's own shape, the wide view and the HUD at the edges, 60 fps (every display holds it) and the song title; the originals 4:3, the
-    // 4:3 view and HUD at the game's own size and 30 fps; none of them shows the balance meter (a player can tick it)
+    // Display: Enhanced the window's own shape and the HUD at the edges, 60 fps (every display holds it) and the song title; the originals 4:3, the
+    // HUD at the game's own size and 30 fps; none of them shows the balance meter (a player can tick it)
     s.aspect = enhanced ? 0 : 1;
-    s.fov_adjust = enhanced;
     s.hud_anchor = enhanced;
     s.hud_size = enhanced ? 0 : 100;
     s.grind_meter = false;
@@ -516,7 +514,7 @@ Settings read_settings(const IniFile& ini) {
     s.hud_size = ini.get_int(kWindow, "HudSize", d.hud_size);
     s.hud_size = s.hud_size == 0 ? 0 : std::clamp(s.hud_size, kHudSizeMin, kHudSizeMax);
     s.hud_margin = std::clamp(ini.get_int(kWindow, "HudMargin", d.hud_margin), 0, kHudMarginMax);
-    s.fov_adjust = ini.get_bool(kWindow, "FovAdjust", d.fov_adjust);
+    s.fov_fixed = ini.get_bool(kWindow, "FovFixed", d.fov_fixed);
     s.psx_colour = ini.get_bool(kGraphics, "PSXColor", d.psx_colour);
     s.msaa = ini.get_int(kGraphics, "MSAA", d.msaa);
     if (s.msaa != 0 && s.msaa != 2 && s.msaa != 4 && s.msaa != 8) {
@@ -700,7 +698,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kWindow, "HudAnchor", s.hud_anchor);
     ini.set_int(kWindow, "HudSize", s.hud_size);
     ini.set_int(kWindow, "HudMargin", s.hud_margin);
-    ini.set_bool(kWindow, "FovAdjust", s.fov_adjust);
+    ini.set_bool(kWindow, "FovFixed", s.fov_fixed);
     ini.set_bool(kGraphics, "PSXColor", s.psx_colour);
     ini.set_int(kGraphics, "MSAA", s.msaa);
     ini.set_bool(kGraphics, "SmoothCutouts", s.smooth_cutouts);
@@ -834,7 +832,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_HUD_ANCHOR", s.hud_anchor ? "1" : "0");
     env.emplace_back("OT_HUD_SCALE", std::to_string(s.hud_size == 0 ? auto_hud_size(s.resolution_y > 0 ? s.resolution_y : display_height) : std::clamp(s.hud_size, kHudSizeMin, kHudSizeMax)));
     env.emplace_back("OT_HUD_MARGIN", std::to_string(std::clamp(s.hud_margin, 0, kHudMarginMax)));
-    env.emplace_back("OT_FOV", s.fov_adjust ? "adjust" : "fixed");
+    env.emplace_back("OT_FOV", s.fov_fixed ? "fixed" : "adjust");
     env.emplace_back("OT_PSX_TEXTURES", s.use_psx_textures ? "1" : "0");
     env.emplace_back("OT_PSX_COLOR", s.psx_colour ? "1" : "0");
     env.emplace_back("OT_FOG_DISTANCE", s.fog_distance >= kFogOffDistance ? "off" : std::to_string(s.fog_distance));

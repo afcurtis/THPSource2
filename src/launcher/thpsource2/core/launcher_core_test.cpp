@@ -170,7 +170,7 @@ void test_settings() {
 
     // the enhanced defaults of a new file, and what each reaches the game as
     const Settings enhanced = default_settings();
-    CHECK(enhanced.aspect == 0 && enhanced.fov_adjust && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
+    CHECK(enhanced.aspect == 0 && !enhanced.fov_fixed && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
           enhanced.internal_resolution == 2 && enhanced.msaa == 4 && enhanced.supersample == 200 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 1 && enhanced.vibration == 1 && !enhanced.quick_start &&
           enhanced.music_now_playing && !enhanced.grind_meter && enhanced.frame_rate == 60 && enhanced.vsync == 0);
     Settings game = enhanced;
@@ -366,6 +366,13 @@ void test_settings() {
         const Settings hud_back = read_settings(hud_file);
         CHECK(!hud_back.hud_anchor && hud_back.hud_size == kHudSizeMax && hud_back.hud_margin == kHudMarginMax);
         CHECK(read_settings(IniFile::parse("[Window]\nHudSize=10\n")).hud_size == kHudSizeMin && read_settings(IniFile::parse("[Window]\n")).hud_anchor);   // an old file: the defaults
+        // the field of view: Hor+ unless FovFixed is set by hand; the older FovAdjust (an Original preset saved it off) is not read
+        CHECK(hud_value(sized, "OT_FOV", 0) == "adjust");
+        sized.fov_fixed = true;
+        CHECK(hud_value(sized, "OT_FOV", 0) == "fixed");
+        IniFile fov_file;
+        write_settings(fov_file, sized);
+        CHECK(read_settings(fov_file).fov_fixed && !read_settings(IniFile::parse("[Window]\nFovAdjust=0\n")).fov_fixed);
     }
     // the options survive a save and a load; a file from before they did anything gets the new defaults for the three that changed meaning
     IniFile saved;
@@ -2211,13 +2218,13 @@ void test_scores(const fs::path& scratch) {
         Settings d = default_settings();
         CHECK(preset_of(d) == 0);
         apply_preset(d, 1);
-        CHECK(d.aspect == 1 && !d.fov_adjust && !d.hud_anchor && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
+        CHECK(d.aspect == 1 && !d.fov_fixed && !d.hud_anchor && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
         CHECK(!d.camera_stick && d.autokick == 2 && d.vibration == 2 && !d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
         apply_preset(d, 2);
         CHECK(d.aspect == 1 && !d.grind_meter && d.frame_rate == 30 && preset_of(d) == 2);
         CHECK(!d.camera_stick && d.scaling == 3 && d.psx_dither && d.internal_resolution == 0 && d.use_psx_textures && d.texture_filter == 0);
         apply_preset(d, 0);
-        CHECK(d.aspect == 0 && d.fov_adjust && d.hud_anchor && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
+        CHECK(d.aspect == 0 && !d.fov_fixed && d.hud_anchor && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
         CHECK(d.camera_stick && d.autokick == 1 && !d.play_movies);
         d.frame_rate = 120;
         CHECK(preset_of(d) == -1);   // the frame rate is part of the match

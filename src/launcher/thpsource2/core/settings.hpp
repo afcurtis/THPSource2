@@ -105,7 +105,9 @@ struct Settings {
     // [Window] (THPSource2): the picture's shape. 0 follows the window or display, 1 the original 4:3, then widescreen shapes (a 5 from an older file, the 4:3 picture
     // stretched to fill, is read as 0: the launcher no longer offers it; OT_ASPECT=stretch still works by hand)
     int aspect = 0;
-    bool fov_adjust = true;        // widen the view with the picture (Hor+, the height is kept); off: the 4:3 view's field of view for every shape
+    bool fov_fixed = false;        // off: a wide picture widens the view (Hor+, the 4:3 view's height is kept); on: the 4:3 view's horizontal angle at every shape,
+                                   // cropped above and below; OT_FOV. Not on a launcher page or in a preset: set [Window] FovFixed in the file by hand. The
+                                   // older FovAdjust key is not read: the Original presets saved it off, and with no row left nothing could turn it back on
     bool hud_anchor = true;        // in a level, a wide picture's HUD goes to the picture's edges (score and special meter left, switch icon right) instead of the 4:3 middle; OT_HUD_ANCHOR
     int hud_size = 0;              // the in-level HUD's size: 0 Auto (from the picture's height, auto_hud_size), else a percent, kHudSizeMin..kHudSizeMax; OT_HUD_SCALE
     int hud_margin = 0;            // percent (0..kHudMarginMax) of the picture kept clear at the edges the HUD is anchored to, for a TV that overscans; OT_HUD_MARGIN. Not on a
