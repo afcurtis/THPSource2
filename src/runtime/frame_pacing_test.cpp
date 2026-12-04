@@ -248,6 +248,56 @@ int main() {
         CHECK(thirty == 16 && fp::hold_steps(clock, false, [] { return 2100u; }) == 1u);   // a long gap counts as one frame
         fp::set_pacing(fp::Pacing{});
     }
+    {
+        // F2E: at every frame rate above 60 the frame scale (256 a 30 Hz frame) and the frame step (2048 a tick) of ten seconds of frames (after the start) add up to ten
+        // seconds of game time (600 ticks: 76800 and 1228800) to within one unit; 120 and 240, whose values are whole, give the same value every frame (nothing carried)
+        for (const int rate : {120, 144, 165, 240}) {
+            const fp::Pacing pacing = fp::pacing_for(rate);
+            CHECK(pacing.sub_tick && pacing.count_30hz && pacing.carry_fraction && pacing.limiter_ticks == 1);
+            fp::set_pacing(pacing);
+            fp::sub_tick_state() = fp::SubTick{};
+            double game = 0.0;
+            fp::sub_tick_restart(game);
+            std::int64_t scales = 0;
+            std::int64_t steps = 0;
+            std::uint32_t lowest = 0xffffffffu;
+            std::uint32_t highest = 0;
+            for (int frame = 0; frame < 3; ++frame) {   // the start (sub_tick_restart: the last frame a period before the restart, as retail's two ticks), not measured
+                game += pacing.period_ticks;
+                const double length = fp::frame_length(game, false);
+                (void)fp::sub_tick_scale();
+                (void)fp::sub_tick_step(length);
+            }
+            for (int frame = 0; frame < rate * 10; ++frame) {
+                game += pacing.period_ticks;
+                const double length = fp::frame_length(game, false);
+                const std::uint32_t scale = fp::sub_tick_scale();
+                scales += scale;
+                steps += fp::sub_tick_step(length);
+                lowest = scale < lowest ? scale : lowest;
+                highest = scale > highest ? scale : highest;
+            }
+            const std::int64_t scale_error = scales - 76800;
+            const std::int64_t step_error = steps - 1228800;
+            CHECK(scale_error >= -1 && scale_error <= 1);
+            CHECK(step_error >= -1 && step_error <= 1);
+            if (rate == 120 || rate == 240) {
+                CHECK(lowest == highest && lowest == static_cast<std::uint32_t>(7680 / rate));
+            } else {
+                CHECK(highest - lowest == 1);   // two neighbouring whole numbers, alternating to the exact average
+            }
+            std::printf("frame_pacing: %d fps: scale %u..%u, ten seconds = %lld scale (%+lld) and %lld step (%+lld)\n", rate, lowest, highest, static_cast<long long>(scales),
+                        static_cast<long long>(scale_error), static_cast<long long>(steps), static_cast<long long>(step_error));
+        }
+        // the pacing of each rate: 30 is retail's; 60 the whole-tick clock; unknown rates are 30
+        CHECK(fp::pacing_for(30).limiter_ticks == 2 && !fp::pacing_for(30).count_30hz);
+        CHECK(fp::pacing_for(60).period_ticks == 1.0 && !fp::pacing_for(60).sub_tick && !fp::pacing_for(60).carry_fraction);
+        CHECK(fp::pacing_for(100).limiter_ticks == 2 && !fp::supported_frame_rate(100));
+        // a value within a millionth of a whole number carries nothing
+        double carry = 0.0;
+        CHECK(fp::carried_round(64.0000000001, carry) == 64 && carry == 0.0);
+        fp::set_pacing(fp::Pacing{});
+    }
     if (g_failures == 0) {
         std::printf("frame_pacing: ok\n");
     }

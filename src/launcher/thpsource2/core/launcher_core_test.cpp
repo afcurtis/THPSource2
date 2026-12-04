@@ -111,8 +111,21 @@ void test_settings() {
         bool found = false;
         for (const auto& kv : env120) { found = found || (kv.first == "OT_FRAME_RATE" && kv.second == "120"); }
         CHECK(found);
-        ini120.set_int("Window", "FrameRate", 144);
+        ini120.set_int("Window", "FrameRate", 100);
         CHECK(read_settings(ini120).frame_rate == 30);
+    }
+    {   // F2E: 144, 165 and 240 round-trip and reach the game as themselves
+        for (const int rate : {144, 165, 240}) {
+            Settings sr = s;
+            sr.frame_rate = rate;
+            IniFile ini;
+            write_settings(ini, sr);
+            CHECK(read_settings(ini).frame_rate == rate);
+            bool found = false;
+            for (const auto& kv : launch_environment(sr, "")) { found = found || (kv.first == "OT_FRAME_RATE" && kv.second == std::to_string(rate)); }
+            CHECK(found);
+        }
+        CHECK(supported_frame_rate(30) && supported_frame_rate(240) && !supported_frame_rate(100) && !supported_frame_rate(0));
     }
     // the judder warning: vertical sync on or the driver's default, a refresh that is not a whole multiple of the rate; 119.88 counts as 120; off or unknown never warns
     CHECK(frame_rate_judders(120, 1, 144.0f) && frame_rate_judders(120, -1, 144.0f) && frame_rate_judders(60, 1, 144.0f) && frame_rate_judders(120, 1, 60.0f));

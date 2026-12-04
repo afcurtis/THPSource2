@@ -43,7 +43,7 @@ struct GameOptions {
     QuickMode quick_mode = QuickMode::FreeSkate;   // OT_QUICK_MODE=single | speedrun | competition
     bool speed_run_cash = false;   // OT_SPEED_RUN_CASH=1: the speed run ends at all ten goals, the 100% goal (every cash icon) too; unset at the other nine
     int quick_look = -1;           // OT_QUICK_LOOK=0..3: the skater's style A to D; -1 the game's
-    int frame_rate = 30;           // OT_FRAME_RATE: 30 (the game's, unset), 60 (F1: levels; the limiter waits one tick, the clock is exact in realtime) or 120 (F2: half a tick, the sub-tick clock)
+    int frame_rate = 30;           // OT_FRAME_RATE: 30 (the game's, unset), 60 (F1: levels; the limiter waits one tick, the clock is exact in realtime), or 120, 144, 165, 240 (F2: a scene of 60 / rate ticks on the sub-tick clock; framepacing::pacing_for)
     bool max_stats = false;       // OT_MAX_STATS=1: every skater's ten stats at 10 when the quick start launches its level
     bool has_quick_tricks = false;   // OT_QUICK_TRICKS=<106 hex digits>: the launcher's trick set, the 0x35-byte binding block every skater gets when the quick start
     std::uint8_t quick_tricks[0x35] = {};   // launches its level (src/launcher/thpsource2/core/trick_sets.hpp); only with OT_QUICK_START

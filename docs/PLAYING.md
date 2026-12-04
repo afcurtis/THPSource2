@@ -41,7 +41,7 @@ Keep a copy of `Saves\` before you try a new build; a save the program cannot re
 
 ## Options
 
-The launcher's tabs: **Display** (window, resolution, aspect ratio, frame rate up to 120, V-Sync, HUD), **Graphics** (every setting on its own),
+The launcher's tabs: **Display** (window, resolution, aspect ratio, frame rate up to 240, V-Sync, HUD), **Graphics** (every setting on its own),
 **Audio** (volume, your own soundtrack), **Controls** (controller, keyboard, hotkeys), **Gameplay** (autokick, camera, unlocks),
 and **System** (game files, logs). Hover over an option to see what it does. Every change is saved as you make it; there is no Save button. The green **Quick Start** button beside PLAY goes straight into a level as
 any skater, without touching your save; the gold **Leaderboards** button at the top right shows every run you finished. The Quick Start page has two tabs, Session and

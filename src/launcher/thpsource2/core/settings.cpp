@@ -505,7 +505,7 @@ Settings read_settings(const IniFile& ini) {
         s.vsync = -1;
     }
     s.frame_rate = ini.get_int(kWindow, "FrameRate", d.frame_rate);
-    if (s.frame_rate != 60 && s.frame_rate != 120) {
+    if (!supported_frame_rate(s.frame_rate)) {
         s.frame_rate = 30;   // anything else is 30
     }
     // A file from before these options did anything holds their placeholder defaults, not choices: it gets the new defaults for the three that changed
@@ -819,7 +819,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_WINDOW_MODE", mode == WindowMode::Fullscreen ? "fullscreen" : mode == WindowMode::Borderless ? "borderless" : "windowed");
     env.emplace_back("OT_WINDOW_SIZE", s.resolution_x != 0 ? std::to_string(s.resolution_x) + "x" + std::to_string(s.resolution_y) : "");
     env.emplace_back("OT_VSYNC", s.vsync < 0 ? "" : std::to_string(s.vsync));
-    env.emplace_back("OT_FRAME_RATE", s.frame_rate == 60 ? "60" : s.frame_rate == 120 ? "120" : "");
+    env.emplace_back("OT_FRAME_RATE", s.frame_rate != 30 && supported_frame_rate(s.frame_rate) ? std::to_string(s.frame_rate) : "");
     env.emplace_back("OT_WINDOW_TITLE", "THPSource2");
     env.emplace_back("OT_PAD_STICK", s.movement_stick == MovementStick::Right ? "right" : s.movement_stick == MovementStick::None ? "none" : "left");
     // the free look (standalone_freelook.cpp): the stick that does not move the skater; empty variables are unset

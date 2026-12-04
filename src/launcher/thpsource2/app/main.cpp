@@ -2293,11 +2293,17 @@ private:
         ImGui::EndDisabled();
         note_if(settings.aspect == 1, "Not used at 4:3");
 
-        static const char* const kRates[] = {"30 (original)", "60", "120"};
-        int rate = settings.frame_rate == 120 ? 2 : settings.frame_rate == 60 ? 1 : 0;
+        static const char* const kRates[] = {"30 (original)", "60", "120", "144", "165", "240"};   // in the order of kFrameRates (settings.hpp)
+        static_assert(sizeof(kRates) / sizeof(kRates[0]) == kFrameRateCount, "a label for every frame rate");
+        int rate = 0;
+        for (int k = 0; k < kFrameRateCount; ++k) {
+            if (kFrameRates[k] == settings.frame_rate) {
+                rate = k;
+            }
+        }
         const char* rate_tip = "Gameplay speed is unaffected. Menus run at 30 fps.";
-        if (combo_row("Frame rate", rate_tip, rate, kRates, 3)) {
-            settings.frame_rate = rate == 2 ? 120 : rate == 1 ? 60 : 30;
+        if (combo_row("Frame rate", rate_tip, rate, kRates, kFrameRateCount)) {
+            settings.frame_rate = kFrameRates[rate];
         }
         const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
         const float refresh = desktop != nullptr ? desktop->refresh_rate : 0.0f;

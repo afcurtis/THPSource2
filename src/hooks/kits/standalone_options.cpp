@@ -282,26 +282,22 @@ void read_options() {
         runtime::host_options().hud_margin = static_cast<float>(percent("OT_HUD_MARGIN", 0.0, 10.0, 0.0) / 100.0);
     }
     if (const char* rate = std::getenv("OT_FRAME_RATE"); rate != nullptr && *rate != '\0') {
-        if (std::strcmp(rate, "60") == 0) {
-            o.frame_rate = 60;
-        } else if (std::strcmp(rate, "120") == 0) {
-            o.frame_rate = 120;
-        } else if (std::strcmp(rate, "30") != 0) {
-            std::printf("options: frame rate '%s' is not supported (30, 60 or 120); staying at 30\n", rate);
+        char* end = nullptr;
+        const long value = std::strtol(rate, &end, 10);
+        if (end != rate && *end == '\0' && runtime::framepacing::supported_frame_rate(static_cast<int>(value))) {
+            o.frame_rate = static_cast<int>(value);
+        } else {
+            std::printf("options: frame rate '%s' is not supported (30, 60, 120, 144, 165 or 240); staying at 30\n", rate);
             std::fflush(stdout);
         }
     }
     {
-        runtime::framepacing::Pacing pacing;
-        if (o.frame_rate != 30) {
-            pacing.limiter_ticks = 1;
-            pacing.exact_clock = true;
-            pacing.count_30hz = true;
-            pacing.period_ticks = o.frame_rate == 120 ? 0.5 : 1.0;
-            // F2A: 120 runs on the sub-tick clock; OT_SUB_TICK=1 puts 60 on it too (a measurement switch: it must give what 60 gives on whole ticks)
-            pacing.sub_tick = o.frame_rate == 120 || flag("OT_SUB_TICK");
-            // F2B: at 120 a small value times the frame scale (64) keeps its fraction for the next frame; OT_CARRY=0 switches that off (a measurement switch)
-            pacing.carry_fraction = o.frame_rate == 120 && !(std::getenv("OT_CARRY") != nullptr && std::strcmp(std::getenv("OT_CARRY"), "0") == 0);
+        runtime::framepacing::Pacing pacing = runtime::framepacing::pacing_for(o.frame_rate);
+        if (o.frame_rate == 60 && flag("OT_SUB_TICK")) {
+            pacing.sub_tick = true;   // F2A: OT_SUB_TICK=1 puts 60 on the sub-tick clock too (a measurement switch: it must give what 60 gives on whole ticks)
+        }
+        if (pacing.carry_fraction && std::getenv("OT_CARRY") != nullptr && std::strcmp(std::getenv("OT_CARRY"), "0") == 0) {
+            pacing.carry_fraction = false;   // F2B: OT_CARRY=0 switches the carried fractions off (a measurement switch)
         }
         runtime::framepacing::set_pacing(pacing);
     }

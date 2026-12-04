@@ -473,9 +473,9 @@ void music_each_poll() {
     if (!g.pending || !g.in_level) {
         return;
     }
-    // (a level polls once a frame: the delay is as long in seconds at 60 and 120)
+    // (a level polls once a frame: the delay is as long in seconds at every frame rate; the polls of a 30 fps delay times rate / 30, 4.8 at 144)
     const std::uint32_t rate = static_cast<std::uint32_t>(game_options().frame_rate);
-    if (platform_input_polls() - g.pending_poll < kAnnounceDelayPolls * (rate >= 60 ? rate / 30 : 1u)) {
+    if (platform_input_polls() - g.pending_poll < (rate >= 60 ? kAnnounceDelayPolls * rate / 30u : kAnnounceDelayPolls)) {
         return;
     }
     // shown when the level is on screen again: not under the pause menu (a skip there is announced as it closes), not before the HUD's font is loaded

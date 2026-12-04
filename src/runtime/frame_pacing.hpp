@@ -12,9 +12,9 @@ struct Pacing {
     std::uint32_t limiter_ticks = 2;   // PcSystem::begin_scene waits until this many ticks have passed since the last scene
     bool exact_clock = false;          // realtime delivery: the tick words follow the wall clock exactly, not 0.96 a timer call
     bool count_30hz = false;           // a counter the game keeps in frames adds the 30 Hz frames this frame is worth (0x0056a940: 1 at 30 fps, 0 or 1 at 60), not 1
-    double period_ticks = 2.0;         // a scene in ticks: 2 (30 fps), 1 (60), 0.5 (120)
-    bool sub_tick = false;             // F2 (120 fps): a scene is shorter than a tick, so the limiter and the time step read the tick accumulators (doubles), not the whole tick words
-    bool carry_fraction = false;       // F2B (120 fps only): a small value times the frame scale keeps the part the shift drops for the next frame (scaled_carry)
+    double period_ticks = 2.0;         // a scene in ticks (60 / the frame rate): 2 (30 fps), 1 (60), 0.5 (120), 0.4167 (144), 0.3636 (165), 0.25 (240)
+    bool sub_tick = false;             // F2 (above 60 fps): a scene is shorter than a tick, so the limiter and the time step read the tick accumulators (doubles), not the whole tick words
+    bool carry_fraction = false;       // F2B (120 fps and above): a small value times the frame scale keeps the part the shift drops for the next frame (scaled_carry)
 };
 
 inline Pacing& pacing() {
@@ -36,6 +36,8 @@ struct SubTick {
     double last_game = 0.0;                  // the game accumulator at the last time step
     double lengths[3] = {0.0, 0.0, 0.0};     // the last three frame lengths in ticks (not stored while paused, as retail)
     std::uint32_t index = 0;
+    double scale_carry = 0.0;                // F2E: the part of the frame scale the rounding left out, given to the next frame (see sub_tick_scale)
+    double step_carry = 0.0;                 // and of the frame step (sub_tick_step)
     bool held = false;                       // lockstep: a delivery since the last scene was already held (see lockstep_holds)
 };
 
@@ -123,6 +125,24 @@ inline void sub_tick_restart(double game_time) {
     state.index = 0;
     state.frame_known = true;
     state.last_game = game_time - pacing().period_ticks;
+    state.scale_carry = 0.0;
+    state.step_carry = 0.0;
+}
+
+// F2E: a whole number for a quantity that is `exact` a frame, the rounding's remainder carried to the next frame, so the frames add up to the exact total. At 144 fps the frame
+// scale is 53.33: rounded alone it is 53 every frame and the game runs 0.6 % slow (165: 46.55 rounds to 47, 1 % fast); carried it is 53, 53, 54, ... and averages 53.33.
+// A value within a millionth of a whole number is taken as that number, so 60, 120 and 240 fps, whose values are whole, come out exactly as before and nothing is carried.
+inline long carried_round(double exact, double& carry) {
+    const double nearest = std::round(exact);
+    if (std::fabs(exact - nearest) < 1e-6) {
+        return static_cast<long>(nearest);
+    }
+    const long whole = std::lround(exact + carry);
+    carry += exact - static_cast<double>(whole);
+    if (carry > 1.0 || carry < -1.0) {   // (a jump in the frame lengths: start the remainder again rather than pay it back over many frames)
+        carry = 0.0;
+    }
+    return whole;
 }
 
 // the length of this frame in ticks (the game time since the last call), stored as one of the three unless paused
@@ -141,19 +161,42 @@ inline double frame_length(double game_time, bool paused) {
     return length;
 }
 
-// the frame scale (0x0056865c) from the three lengths: retail is sum x 256 / 6 with a sum above 15 counted as 15 and an empty sum as 1 tick; here rounded, and at least 1
+// the frame scale (0x0056865c) from the three lengths: retail is sum x 256 / 6 with a sum above 15 counted as 15 and an empty sum as 1 tick; here rounded with the remainder
+// carried (F2E), and at least 1. Called once a frame (not while paused).
 inline std::uint32_t sub_tick_scale() {
-    const SubTick& state = sub_tick_state();
+    SubTick& state = sub_tick_state();
     double sum = state.lengths[0] + state.lengths[1] + state.lengths[2];
     if (sum > 15.0) {
         sum = 15.0;
     }
-    const long scale = std::lround(sum * 256.0 / 6.0);
+    const long scale = carried_round(sum * 256.0 / 6.0, state.scale_carry);
     return scale < 1 ? 1u : static_cast<std::uint32_t>(scale);
 }
 
-// the frame step (0x0056a93c): retail is whole ticks << 11
-inline std::uint32_t sub_tick_step(double length) { return static_cast<std::uint32_t>(std::lround(length * 2048.0)); }
+// the frame step (0x0056a93c): retail is whole ticks << 11; here the length x 2048, rounded with the remainder carried (F2E). Called once a frame.
+inline std::uint32_t sub_tick_step(double length) {
+    const long step = carried_round(length * 2048.0, sub_tick_state().step_carry);
+    return step < 0 ? 0u : static_cast<std::uint32_t>(step);
+}
+
+// The frame rates the standalone runs at (OT_FRAME_RATE): 30 is the game's own; the others draw a scene every 60 / rate ticks.
+inline bool supported_frame_rate(int rate) { return rate == 30 || rate == 60 || rate == 120 || rate == 144 || rate == 165 || rate == 240; }
+
+// The pacing for a frame rate. 60 keeps the whole-tick clock (F1); above it the scene is shorter than a tick and runs on the sub-tick clock (F2A), with the fractions of small
+// scaled values carried (F2B) from 120 up.
+inline Pacing pacing_for(int rate) {
+    Pacing value;
+    if (rate == 30 || !supported_frame_rate(rate)) {
+        return value;
+    }
+    value.limiter_ticks = 1;
+    value.exact_clock = true;
+    value.count_30hz = true;
+    value.period_ticks = 60.0 / static_cast<double>(rate);
+    value.sub_tick = rate > 60;
+    value.carry_fraction = rate >= 120;
+    return value;
+}
 
 // What a frame counter adds each frame. Retail adds 1 (every frame is two ticks); with the flag, the whole 30 Hz frames this frame is worth, which the game's own clock
 // (CoreKit::animation_clock_update) keeps in `frames_this_frame`, the odd tick carried to the next frame.
@@ -228,7 +271,7 @@ inline std::int32_t scaled_step(std::int32_t amount, Scale&& scale_of) {      //
 
 // F2B (120 fps). Retail's `value x scale >> 8` on a small value. At scale 64 the shift drops up to three quarters of a unit every frame and floors a negative value a whole unit down:
 // a turn of 45 a retail frame became 4 x 11 = 44 to the right and 4 x 12 = 48 to the left, and a balance bar's small terms vanished one way and quadrupled the other. With
-// `carry_fraction` (set at 120 only: 30 and 60 keep retail's expression) the low 8 bits are kept for the next call, per site and object, host-side, so the frames of a retail frame
+// `carry_fraction` (set from 120 up: 30 and 60 keep retail's expression) the low 8 bits are kept for the next call, per site and object, host-side, so the frames of a retail frame
 // add up to retail's value. `product` is retail's value x scale.
 enum class CarrySite : std::uint32_t { ground_turn, air_spin, rail_swing, rail_push, manual_lean, manual_push };
 

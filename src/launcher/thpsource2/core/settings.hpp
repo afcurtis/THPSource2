@@ -99,7 +99,7 @@ struct Settings {
     int resolution_y = 0;
     bool windowed = false;     // fullscreen, as PARTYMOD's default and the first run of a new file
     bool borderless = false;
-    int frame_rate = 60;       // OpenTony: 30 (the game's), 60 or 120; reaches the game as OT_FRAME_RATE (empty at 30)
+    int frame_rate = 60;       // OpenTony: 30 (the game's), 60, 120, 144, 165 or 240 (kFrameRates); reaches the game as OT_FRAME_RATE (empty at 30)
     int vsync = 0;            // OpenTony: -1 = the driver's default, 0 = off, 1 = on
 
     // [Window] (THPSource2): the picture's shape. 0 follows the window or display, 1 the original 4:3, then widescreen shapes (a 5 from an older file, the 4:3 picture
@@ -299,6 +299,18 @@ extern const std::array<const char*, 20> kSkaterNames;   // the game's skater ro
 
 // PARTYMOD's saveSettings: a set resolution is at least 640 x 480
 void clamp_resolution(Settings& settings);
+
+// The frame rates the launcher offers and the game accepts (framepacing::supported_frame_rate), in the order of the Frame rate list; 30 is the game's own.
+inline constexpr int kFrameRates[] = {30, 60, 120, 144, 165, 240};
+inline constexpr int kFrameRateCount = static_cast<int>(sizeof(kFrameRates) / sizeof(kFrameRates[0]));
+inline bool supported_frame_rate(int rate) {
+    for (const int r : kFrameRates) {
+        if (r == rate) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // True when the frame rate cannot be shown evenly: vertical sync is not off (on, or the driver's default, usually on) and the display's refresh rate (Hz, 0 = unknown) is not a
 // whole multiple of it, so some frames stay up for one more refresh than others (120 on 144 Hz: 24 a second; 60 on 144 Hz too). A variable-refresh display does not judder, but

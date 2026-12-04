@@ -1,6 +1,8 @@
 #include "core_views.hpp"
 #include "seam_addresses_generated.hpp"
 #include "frame_pacing.hpp"
+
+#include <cmath>
 #include "host_options.hpp"
 
 #include <bit>
@@ -109,8 +111,17 @@ void CoreKit::draw_dim_overlay() {
     }
     if (static_cast<std::int32_t>(global_word(m_, kFadeLevel)) < 0x28) {
         // F1.5E: a step per drawn frame; at a one-tick scene half of it, at half a tick (F2A) a quarter (the fade is 10 frames of 30 Hz; the frame clock is stopped while paused, so the
-        // scene period gives the length)
-        set_global_word(m_, kFadeLevel, global_word(m_, kFadeLevel) + (framepacing::pacing().count_30hz ? static_cast<Word>(2.0 * framepacing::pacing().period_ticks + 0.5) : 4u));
+        // scene period gives the length). F2E: 2 x the period a frame is a whole number only at 60 and 120; the remainder is carried (host-side), so 144, 165 and 240 fade in
+        // the same time (rounding it gave 1 a frame: a fifth too fast at 144, twice as fast at 240).
+        Word step = 4u;
+        if (framepacing::pacing().count_30hz) {
+            static double carry = 0.0;
+            carry += 2.0 * framepacing::pacing().period_ticks;
+            const double whole = std::floor(carry + 1e-9);
+            carry -= whole;
+            step = static_cast<Word>(whole);
+        }
+        set_global_word(m_, kFadeLevel, global_word(m_, kFadeLevel) + step);
     }
     const Word cursor = global_word(m_, kArenaCursor);
     const Word second = cursor + 0x1c;
