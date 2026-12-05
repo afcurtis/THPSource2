@@ -2436,7 +2436,7 @@ void test_trick_sets(const char* tricks_bin) {
     const int grind_special = find_special_combo("Down,Left+Grind");
     CHECK(catalog->fits_special(grab_special, the_900) && !catalog->fits_special(grind_special, the_900) && catalog->fits_special(grab_special, casper));
     CHECK(catalog->fits_special(grind_special, overturn) && !catalog->fits_special(grab_special, overturn) && !catalog->fits_special(grab_special, kickflip));
-    CHECK(catalog->fits_special(grind_special, casper));   // a manual special on any button, a Grind combination too
+    CHECK(!catalog->fits_special(grind_special, casper));   // a manual special on Flip or Grab only: on Grind it never starts
     {   // the Grinds page is fixed: Nosebluntslide and Bluntslide whatever the set says
         TrickSet grinds;
         grinds.combos[static_cast<std::size_t>(find_trick_combo("Up,Up+Grind"))] = "bluntslide";

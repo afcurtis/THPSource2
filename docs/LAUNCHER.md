@@ -485,8 +485,9 @@ career's records are never written in a quick start (the save lock above), so no
   (from 2026-12-05): every set has Up, Up + Grind Nosebluntslide and Down, Down + Grind Bluntslide (`apply_fixed_grinds`: on reading a set, a skater's set, a Shuffle
   and the block). The tricks each row offers
   are the menu's (`TrickMenu_BuildPageList`, `0x004c21a0`): the flip and grab pages take every flip and grab trick, the lip page the lip tricks, the grinds page the grinds,
-  never a special. A special on a combination ending in Grind is a grind, lip or manual special, on one ending in Flip or Grab an air or manual special (a manual special
-  on any button from 2026-12-05: the game starts one from a Grind combination, checked in the game; an air special on Grind would never start); a special trick is on one slot only and a
+  never a special. A special on a combination ending in Grind is a grind or lip special, on one ending in Flip or Grab an air or manual special (as the game's menu; a manual
+  special on Grind was offered for a day on 2026-12-05 and never started: the game keeps a sequence ending in Grind in the grind button's slot, `+0x29dc`
+  (`TrickScript_QueueStart`, `0x00492290`), which only a rail or lip starts); a special trick is on one slot only and a
   special combination holds one special. A trick is on one row of the set only: each list greys a trick another row or special holds ("already in set").
 - **Locks**: a padlock left of each dropdown (every Flip, Grab and Lip row and each special slot) locks it: its dropdowns and the slot's X are greyed, and
   Shuffle, Clear and Use their tricks keep it. Stored as the set's `Locked` key (`Up+Flip|Special2`). The game's requirement for the hidden characters' tricks is met by a quick start, which opens every skater, so every trick of

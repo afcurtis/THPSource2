@@ -84,8 +84,8 @@ public:
     // The tricks the game's menu lists for an ordinary combination: on the flip and grab pages every flip and grab trick, on the lip page the lip tricks, on the grind
     // page the grinds; never a special
     bool fits(int combo, int trick) const;
-    // A special combination ending in Grind takes the grind and lip specials, one ending in Flip or Grab the air specials; a manual special goes on any (the game
-    // starts a manual special from a Grind combination too, checked in the game 2026-12-05)
+    // A special combination ending in Grind takes the grind and lip specials, one ending in Flip or Grab the air and manual specials (TrickMenu_BuildPageList,
+    // 0x004c21a0): a manual special on Grind never starts, the game keeps a sequence ending in Grind for a rail or lip (TrickScript_QueueStart, 0x00492290)
     bool fits_special(int special_combo, int trick) const;
 
     // The skater's own set, as a new career starts it (TrickConfig_InitializeCharacter: the skater's key stream in TRICKS.BIN); named after the skater

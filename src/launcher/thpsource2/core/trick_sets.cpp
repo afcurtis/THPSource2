@@ -279,9 +279,8 @@ bool TrickCatalog::fits_special(int special_combo, int trick) const {
     if ((flags & kFlagSpecial) == 0) {
         return false;
     }
-    if (kind_of(flags) == TrickKind::Manual) {
-        return true;   // a manual special on any button
-    }
+    // a manual special too goes on Flip or Grab only: a sequence ending in Grind goes to the grind button's slot (+0x29dc, TrickScript_QueueStart 0x00492290), which
+    // starts only on a rail or lip, so a manual there never starts
     return ((flags & (kFlagGrind | kFlagLip)) != 0) == grind_button;
 }
 
