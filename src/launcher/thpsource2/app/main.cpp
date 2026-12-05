@@ -92,7 +92,6 @@ const ImVec4 kGold = ImVec4(0.93f, 0.72f, 0.14f, 1.0f);
 const ImVec4 kGoldHover = ImVec4(0.98f, 0.80f, 0.26f, 1.0f);
 const ImVec4 kGoldActive = ImVec4(0.80f, 0.60f, 0.08f, 1.0f);
 const ImVec4 kGoldText = ImVec4(0.10f, 0.07f, 0.01f, 1.0f);
-const ImVec4 kBonus = ImVec4(0.66f, 0.58f, 0.92f, 1.0f);   // the bonus levels' and skaters' soft violet: apart from the golds, so it does not read as a medal
 
 // The headings' font (Segoe UI Semibold, when the system has it)
 ImFont* g_heading_font = nullptr;
@@ -3532,7 +3531,7 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
-    // A card's small "Bonus" badge in the violet, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
+    // A card's small "Bonus" badge, shaded gold, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
     void place_tag(const char* text, float top, float bottom, bool at_bottom = false) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
@@ -3541,9 +3540,11 @@ private:
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ImGui::GetStyle().WindowPadding.x;
         const float y = std::floor(at_bottom ? bottom - h : (top + bottom - h) * 0.5f);
         const ImVec2 a(right - text_size.x - pad_x * 2.0f, y), b(right, y + h);
-        const ImVec4 tone = light() ? ImVec4(0.40f, 0.30f, 0.72f, 1.0f) : kBonus;
-        draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.14f)), h * 0.5f);
-        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.50f)), h * 0.5f);
+        const ImVec4 tone = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;   // the tiles' gold (the light theme's darker one)
+        const ImU32 top_fill = ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.30f)), bottom_fill = ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.10f));
+        draw->AddRectFilled(a, b, top_fill, h * 0.5f);   // the pill, then a shade from top to bottom inside its straight middle
+        draw->AddRectFilledMultiColor(ImVec2(a.x + h * 0.5f, a.y), ImVec2(b.x - h * 0.5f, b.y), top_fill, top_fill, bottom_fill, bottom_fill);
+        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.65f)), h * 0.5f);
         draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(tone), text);
     }
 
@@ -3569,16 +3570,9 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // the bonus levels (Chopper Drop on) and the bonus skaters (the created and secret ones) wear the violet and a "Bonus" badge
+            // the bonus levels (Chopper Drop on) and the bonus skaters (the created and secret ones) wear a "Bonus" badge
             const bool bonus = levels ? (p.id >= 8 && p.id != opentony::scores::kCustomParkLevel) : p.id >= 13;
-            if (bonus) {
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(kBonus.x, kBonus.y, kBonus.z, 0.55f));
-            }
             stats_card("##card", nullptr, card_h, [&]() {
-                if (bonus) {   // a faint violet wash under the card's own colour
-                    const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-                    ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImVec4(kBonus.x, kBonus.y, kBonus.z, 0.06f)), px(6.0f));
-                }
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
                 ImGui::TextUnformatted(p.name.c_str());
                 ImGui::PopFont();
@@ -3631,9 +3625,6 @@ private:
                     }
                 }
             });
-            if (bonus) {
-                ImGui::PopStyleColor();
-            }
             const bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             if (p.any() && ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
