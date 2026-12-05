@@ -3531,7 +3531,7 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
-    // A card's small "Bonus" badge, shaded gold, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
+    // A card's small "Bonus" badge, a solid gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
     void place_tag(const char* text, float top, float bottom, bool at_bottom = false) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
@@ -3540,12 +3540,8 @@ private:
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ImGui::GetStyle().WindowPadding.x;
         const float y = std::floor(at_bottom ? bottom - h : (top + bottom - h) * 0.5f);
         const ImVec2 a(right - text_size.x - pad_x * 2.0f, y), b(right, y + h);
-        const ImVec4 tone = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;   // the tiles' gold (the light theme's darker one)
-        const ImU32 top_fill = ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.30f)), bottom_fill = ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.10f));
-        draw->AddRectFilled(a, b, top_fill, h * 0.5f);   // the pill, then a shade from top to bottom inside its straight middle
-        draw->AddRectFilledMultiColor(ImVec2(a.x + h * 0.5f, a.y), ImVec2(b.x - h * 0.5f, b.y), top_fill, top_fill, bottom_fill, bottom_fill);
-        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.65f)), h * 0.5f);
-        draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(tone), text);
+        draw->AddRectFilled(a, b, ImGui::GetColorU32(kGold), h * 0.5f);   // a solid gold pill, the dark text of the gold buttons
+        draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(kGoldText), text);
     }
 
     // The grid of cards of the Levels and Skaters sub-pages: a click opens the one's page
