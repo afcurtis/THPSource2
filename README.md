@@ -72,10 +72,10 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ### Fixes to the original game
 
-- No crash from the polygon buffer overflowing in large scenes
-- Chopper Drop Single Sessions last two minutes, like every other level, instead of one
-- Sound panning works as on the PlayStation: sounds no longer jump between ears as they pass in front of you
-- Philadelphia's buses no longer buzz, and their engines loop smoothly
+- Stability: memory overflows that could crash the original in busy scenes are fixed
+- Accurate timers across every mode and level
+- Correct stereo positioning, matching the PlayStation version
+- Cleaner world audio, with level sound glitches fixed
 
 ### Portable
 
