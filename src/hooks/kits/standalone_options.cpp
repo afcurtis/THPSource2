@@ -315,6 +315,8 @@ void read_options() {
         o.quick_mode = QuickMode::Single;
     }
     runtime::host_options().speed_run = o.quick_level >= 0 && o.quick_mode == QuickMode::SpeedRun;
+    // a Quick Start that is not a competition plays a level's opening shot without the heat title (host_options.hpp plain_intro); a Split Screen has two players, where the shot never plays
+    runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
     o.speed_run_cash = flag("OT_SPEED_RUN_CASH");
     if (const char* look = std::getenv("OT_QUICK_LOOK"); look != nullptr && (look[0] >= '0' && look[0] <= '3' && look[1] == '\0')) {
         o.quick_look = *look - '0';

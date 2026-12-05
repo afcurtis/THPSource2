@@ -62,9 +62,13 @@ struct HostOptions {
     //   judge_level   the level whose judging Competition::judge_score uses (its three score thresholds and its deduction rule), -1 the level in play: 7, The Bullring.
     //                 Set, GoalScreens::loading_start gives a contest that is not one of the three the plain loading picture (retail leaves its lines unset there)
     //   hold_intro    the level has no point for the competition's opening shot (its record's position and turns are all 0, as on every level that is not a contest but
-    //                 Chopper Drop): CameraKit::point_mode keeps the shot where the first frame put it, behind the skater, instead of swinging in from the world's origin
+    //                 Chopper Drop): CameraKit::point_mode swoops in from high up and further back, looking down at the skater, instead of swinging in from the world's origin
     int judge_level = -1;
     bool hold_intro = false;
+    // A Quick Start that is not a competition (single session, free skate): on a level whose record has an opening shot (Marseille, Skate Street, The Bullring,
+    // Chopper Drop) the shot plays at the start (CoreKit's level start: retail plays it there only in a contest or on Chopper Drop), and CameraKit::start_competition_intro
+    // leaves out the heat title ("level - heat 1"): the fly-in without a competition's words
+    bool plain_intro = false;
     // The custom soundtrack plays (standalone_music.cpp): the pause menu's Sound > TRACK line (FrontScreens::display, status 0x2f) shows "--" in place of the game's track
     // number, which names a disc track the playlist has replaced. The line still skips songs
     bool custom_soundtrack = false;

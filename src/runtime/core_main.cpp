@@ -967,7 +967,14 @@ void CoreKit::create_skater_objects() {
         skater_at(m_, global_word(m_, kPlayer0)).set_peer_skater(GuestPtr<RuntimeGameplaySkater>{second});
     }
     if (global_word(m_, globals::kNumberOfPlayers) == 1) {
-        if ((engine_value(0x00419420) & 0xff) != 0 || global_word(m_, kCurrentLevel) == 8) {
+        // (host_options.hpp plain_intro: a Quick Start that is not a competition plays the opening shot of every level that has one)
+        // (the record is read only then: retail's own path reads none of it)
+        const auto shot = [&] {
+            const Word record = 0x0053c240 + global_word(m_, kCurrentLevel) * 0x1ac;
+            return word_at(m_, record + 0x54) != 0 || word_at(m_, record + 0x58) != 0 || word_at(m_, record + 0x5c) != 0 || half_at(m_, record + 0x60) != 0 ||
+                   half_at(m_, record + 0x62) != 0 || half_at(m_, record + 0x64) != 0;
+        };
+        if ((engine_value(0x00419420) & 0xff) != 0 || global_word(m_, kCurrentLevel) == 8 || (host_options().plain_intro && shot())) {
             if (global_half(m_, kReplayPlayers) == 0 && global_word(m_, kReplayCursor) == 0) {
                 engine(0x00410bb0, {skater_at(m_, global_word(m_, kPlayer0)).camera().address});
             }

@@ -188,6 +188,15 @@ void CameraKit::point_mode(Word self) {
         double frames = 0.0;
     };
     static std::unordered_map<Word, Exact> exact_counts;
+    // host_options.hpp hold_intro (a competition on a level with no shot of its own): the shot swoops in from high up and further back along the camera's own line
+    // to the skater, where retail's would swing in from the world's origin. Kept per camera from the first frame: the point the travel starts from
+    struct Swoop {
+        std::int32_t at[3] = {};
+    };
+    static std::unordered_map<Word, Swoop> swoops;
+    constexpr std::int32_t kSwoopBack = 3;     // the start: the camera's offset from the skater this many times over
+    constexpr std::int32_t kSwoopRise2 = 3;    // and this many half camera distances higher (y is down)
+    constexpr std::int32_t kSwoopPitch = 0x130;   // looking this far down at the start (4096 a turn), level again as the shot ends
     const bool by_time = framepacing::pacing().count_30hz;
     double exact = static_cast<double>(word_at(m_, counter));
     if (by_time) {
@@ -232,6 +241,13 @@ void CameraKit::point_mode(Word self) {
         set_word_at(m_, self + 0x564, x);
         set_word_at(m_, self + 0x568, y);
         set_word_at(m_, self + 0x56c, z);
+        if (host_options().hold_intro) {
+            Swoop& swoop = swoops[self];
+            const std::int64_t rise = static_cast<std::int64_t>(distance) * 0x1000 * kSwoopRise2 / 2;
+            swoop.at[0] = static_cast<std::int32_t>(s(x) + static_cast<std::int64_t>(s(word_at(m_, first))) * (kSwoopBack - 1));
+            swoop.at[1] = static_cast<std::int32_t>(s(y) + static_cast<std::int64_t>(s(word_at(m_, first + 4))) * (kSwoopBack - 1) - std::abs(rise));
+            swoop.at[2] = static_cast<std::int32_t>(s(z) + static_cast<std::int64_t>(s(word_at(m_, first + 8))) * (kSwoopBack - 1));
+        }
     }
     // the orientation the level asks for: turns about z, x and y composed, then blended with the camera's current one
     const Word record = kLevelRecords + global_word(m_, kCurrentLevel) * kLevelStride;
@@ -249,10 +265,15 @@ void CameraKit::point_mode(Word self) {
     about_y(quat(4), half_at(m_, record + 0x62));
     const Word turned_yx = compose(quat(5), quat(4), quat(3));
     const Word turned_all = compose(quat(6), turned_yx, quat(2));
-    // (host_options.hpp hold_intro: a level with no shot of its own keeps the camera's orientation, so the slerp below holds it)
+    // (host_options.hpp hold_intro: a level with no shot of its own swoops in: from the camera's orientation turned down to its own, the slerp below)
     const bool hold = host_options().hold_intro;
+    Word from = turned_all;
+    if (hold) {   // (the swoop: the camera's own orientation turned down about its x)
+        about_x(quat(2), kSwoopPitch);
+        from = compose(quat(5), quat(1), quat(2));
+    }
     for (Word k = 0; k < 4; ++k) {
-        set_word_at(m_, quat(0) + 4 + 4 * k, word_at(m_, hold ? self + 0x45c + 4 * k : turned_all + 4 + 4 * k));
+        set_word_at(m_, quat(0) + 4 + 4 * k, word_at(m_, from + 4 + 4 * k));
     }
     Word t = static_cast<Word>((static_cast<std::uint64_t>(word_at(m_, counter) << 12) * 0xfc0fc0fdull) >> 39);   // (counter << 12) / 130
     if (by_time) {
@@ -265,9 +286,10 @@ void CameraKit::point_mode(Word self) {
     }
     engine(kCompetitionStartDisplay, {kCompetition});
     const Word end = vec(1);
-    set_word_at(m_, end, hold ? word_at(m_, self + 0x564) : word_at(m_, record + 0x54) << 12);   // (hold: the level's point is where the shot starts)
-    set_word_at(m_, end + 4, hold ? word_at(m_, self + 0x568) : word_at(m_, record + 0x58) << 12);
-    set_word_at(m_, end + 8, hold ? word_at(m_, self + 0x56c) : word_at(m_, record + 0x5c) << 12);
+    const Swoop swoop = hold ? swoops[self] : Swoop{};   // (hold: the swoop's start is where the shot starts, in place of the level's point)
+    set_word_at(m_, end, hold ? u(swoop.at[0]) : word_at(m_, record + 0x54) << 12);
+    set_word_at(m_, end + 4, hold ? u(swoop.at[1]) : word_at(m_, record + 0x58) << 12);
+    set_word_at(m_, end + 8, hold ? u(swoop.at[2]) : word_at(m_, record + 0x5c) << 12);
     const Word difference = core_.vector_subtract_out(vec(2), end, self + 0x564);
     const Word quotient = core_.vector_div_out(vec(3), difference, constant(5, 0x82));
     copy_vector(vec(4), quotient);
@@ -314,7 +336,8 @@ void CameraKit::start_competition_intro(Word self) {
     const Word record = level * kLevelStride;
     engine(kSprintf, {0x0055ff40, 0x00524c40, record + 0x0053c1f8, word_at(m_, record + 0x0053c238), (heat & 0xffu) + 1u});
     take_filled(0x0055ff40, 16, pcplatform::engine_name(kSprintf));
-    set_global_word(m_, 0x0055ff3c, 0x0055ff40);
+    // (host_options.hpp plain_intro: no title outside a competition; GoalScreens::comp_start_display draws nothing while the pointer is 0)
+    set_global_word(m_, 0x0055ff3c, host_options().plain_intro ? 0u : 0x0055ff40u);
 }
 
 // 0x0040f200: when the debug flag is set, two bars are drawn: a short one at the camera's mode and view and a long frame
