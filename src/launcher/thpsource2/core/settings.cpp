@@ -228,7 +228,7 @@ void shuffle_quick_start(Settings& s, std::uint32_t random) {
         int skaters[kSkaterNames.size()];
         int count = 0;
         for (int k = 0; k < static_cast<int>(kSkaterNames.size()); ++k) {
-            if (!skater_is_custom(k)) {
+            if (quick_skater_offered(k)) {
                 skaters[count++] = k;
             }
         }
@@ -267,14 +267,15 @@ float time_of_day_hour(int time_of_day) {
 }
 const std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston", "Bucky Lasek",
                                                   "Rodney Mullen", "Chad Muska", "Andrew Reynolds", "Geoff Rowley", "Elissa Steamer", "Jamie Thomas",
-                                                  "Custom Skater 1", "Custom Skater 2", "Custom Skater 3", "Custom Skater 4", "Officer Dick", "Private Carrera",
+                                                  "Custom Skater A", "Custom Skater B", "Custom Skater C", "Custom Skater D", "Officer Dick", "Private Carrera",
                                                   "Spider-Man"};
 
 bool skater_is_custom(int skater) { return skater >= 13 && skater <= 16; }
+bool quick_skater_offered(int skater) { return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) && skater != 16; }
 
 bool speed_run_level(int level) { return level == 0 || level == 1 || level == 3 || level == 4 || level == 6; }
 
-int skater_style_count(int skater) { return skater == 0 ? 3 : skater == 19 ? 4 : 2; }
+int skater_style_count(int skater) { return skater == 0 ? 3 : skater == 19 ? 4 : skater_is_custom(skater) ? 1 : 2; }   // a created skater has one look, its own
 
 int fog_option_index(int distance) {
     for (std::size_t k = 0; k + 1 < kFogOptions.size(); ++k) {
@@ -580,7 +581,7 @@ Settings read_settings(const IniFile& ini) {
     s.quick_mode = std::clamp(ini.get_int(kGame, "QuickMode", d.quick_mode), 0, 3);
     s.quick_level = std::clamp(ini.get_int(kGame, "QuickLevel", d.quick_level), 0, static_cast<int>(kLevelNames.size()) - 1);
     s.quick_skater = std::clamp(ini.get_int(kGame, "QuickSkater", d.quick_skater), 0, static_cast<int>(kSkaterNames.size()) - 1);   // an old -1 (the game's choice) becomes Tony
-    if (skater_is_custom(s.quick_skater)) {
+    if (!quick_skater_offered(s.quick_skater)) {
         s.quick_skater = 0;
     }
     s.quick_look = std::clamp(ini.get_int(kGame, "QuickLook", d.quick_look), 0, skater_style_count(s.quick_skater) - 1);

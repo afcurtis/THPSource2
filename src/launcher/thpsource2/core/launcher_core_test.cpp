@@ -390,7 +390,12 @@ void test_settings() {
           reloaded.quick_mode == 1 && reloaded.quick_look == 3);
     CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && reloaded.weather_intensity == 8 && reloaded.weather_wind == -4 && reloaded.wet_ground == 7 && reloaded.snow_cover == 2 && reloaded.day_length == 17 && default_settings().day_length == 10 && default_settings().time_of_day == 0 && default_settings().weather == 0);
     CHECK(read_settings(IniFile::parse("[Atmosphere]\nTimeOfDay=99\nWeather=-4\n")).time_of_day == 5 && read_settings(IniFile::parse("[Atmosphere]\nWeather=-4\n")).weather == 0);
-    // the Shuffle boxes: stored, off by default; each pick is in range, never a custom skater or Default, and every choice turns up; the boxes that are off keep the choice
+    // the created skaters A..C are Quick Start choices that keep (2026-12-05); the fourth (16) is never offered and becomes Tony; one look each; files written with the
+    // old names read them as the new
+    CHECK(read_settings(IniFile::parse("[Game]\nQuickSkater=14\n")).quick_skater == 14 && read_settings(IniFile::parse("[Game]\nQuickSkater=16\n")).quick_skater == 0);
+    CHECK(skater_style_count(13) == 1 && std::string(kSkaterNames[13]) == "Custom Skater A" && std::string(kSkaterNames[15]) == "Custom Skater C");
+    CHECK(opentony::scores::current_skater_name("Custom Skater 2") == "Custom Skater B" && opentony::scores::current_skater_name("Tony Hawk") == "Tony Hawk");
+    // the Shuffle boxes: stored, off by default; each pick is in range, never the fourth created skater or Default, and every choice turns up; the boxes that are off keep the choice
     {
         Settings boxes = default_settings();
         CHECK(!boxes.shuffle_level && !boxes.shuffle_skater && !boxes.shuffle_time_of_day && !boxes.shuffle_weather && !boxes.weather_advanced);
@@ -407,7 +412,7 @@ void test_settings() {
         for (std::uint32_t k = 0; k < 2000; ++k) {
             Settings pick = boxes;
             shuffle_quick_start(pick, k * 2654435761u);
-            picks_ok = picks_ok && !skater_is_custom(pick.quick_skater) && pick.quick_look >= 0 && pick.quick_look < skater_style_count(pick.quick_skater) &&
+            picks_ok = picks_ok && quick_skater_offered(pick.quick_skater) && pick.quick_look >= 0 && pick.quick_look < skater_style_count(pick.quick_skater) &&
                        pick.time_of_day >= 0 && pick.time_of_day <= kDayToNight && pick.weather >= 1 && pick.weather < static_cast<int>(kWeatherNames.size()) && pick.quick_level >= 0 && pick.quick_level <= 12;
             seen_skater[pick.quick_skater] = seen_hour[pick.time_of_day] = seen_weather[pick.weather] = seen_level[pick.quick_level] = true;
         }
@@ -432,7 +437,7 @@ void test_settings() {
         }
         CHECK(speed_ok);
         for (int k = 0; k < static_cast<int>(kSkaterNames.size()); ++k) {
-            CHECK(seen_skater[k] != skater_is_custom(k));
+            CHECK(seen_skater[k] == quick_skater_offered(k));   // the created skaters A..C too, never the fourth (16)
         }
         Settings kept = default_settings();
         kept.quick_level = 4;

@@ -21,7 +21,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cctype>
 #include <cstring>
+#include <filesystem>
 #include <random>
 #include <string>
 #include <vector>
@@ -326,6 +328,8 @@ void read_options() {
     }
     // a Quick Start that is not a competition plays a level's opening shot without the heat title (host_options.hpp plain_intro); a Split Screen has two players, where the shot never plays
     runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
+    // a Quick Start that is not a competition: no crowd cheers, roars, groans or boos (host_options.hpp quiet_crowd); the Split Screen and Career keep them
+    runtime::host_options().quiet_crowd = o.quick_level >= 0 && o.quick_mode != QuickMode::Competition && !split_options().active;
     o.speed_run_cash = flag("OT_SPEED_RUN_CASH");
     o.quick_wait = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::Competition) && flag("OT_QUICK_WAIT");
     runtime::host_options().quick_wait_play = o.quick_wait;
@@ -726,6 +730,68 @@ void options_before_bindings() {
     }
 }
 
+// The created skaters of the player's newest career save, for a Quick Start that chose one (characters 13..16). A quick start loads no save, so the game has the
+// created skaters a fresh image makes (its own "Skater A" .. "Skater D", each slot a look of its own); this copies the three parts of the save's career image that
+// make them (re/evidence/functions/career-save-runtime.md): their career records (rows 13..16, 0x104 bytes each: stats, tricks, the appearance blob), the four custom
+// records (image +0x1a20, 0x200: name, valid byte, parts) and the appearance staging block (+0x1c64, 0x160). The file is only read. The level builds the skater from
+// these when it loads, as after the main menu's Load Game. No usable save: nothing is copied and the game's own created skaters play.
+void load_saved_custom_skaters() {
+    constexpr std::uint32_t kImage = 0x00568a68;           // the career image (Career, career_save.cpp)
+    constexpr std::size_t kPayload = 0x200;                // the image's place in a .SAV, after the memory card header
+    constexpr std::size_t kImageSize = 0x1dc4;
+    constexpr std::uint32_t kMagic = 0x101500;
+    constexpr std::size_t kValid = 0x1a46;                 // custom record 0's valid byte (0 or 1; Career_ApplyLoadedSave)
+    struct Part {
+        std::size_t offset, size;
+    };
+    static constexpr Part kParts[] = {{4 + 13 * 0x104, 4 * 0x104}, {0x1a20, 0x200}, {0x1c64, 0x160}};
+    const char* folder = std::getenv("OPENTONY_SAVES_DIR");
+    std::error_code error;
+    const std::filesystem::path dir = folder != nullptr && *folder != '\0' ? std::filesystem::u8path(folder) : std::filesystem::current_path(error);
+    std::vector<std::uint8_t> best;
+    std::filesystem::path best_path;
+    std::filesystem::file_time_type best_time{};
+    for (std::filesystem::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
+        std::string ext = it->path().extension().string();
+        for (char& c : ext) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (ext != ".sav" || !it->is_regular_file(error)) {
+            continue;
+        }
+        const std::filesystem::file_time_type time = it->last_write_time(error);
+        if (error || (!best.empty() && time <= best_time)) {
+            continue;
+        }
+        std::FILE* file = _wfopen(it->path().c_str(), L"rb");
+        if (file == nullptr) {
+            continue;
+        }
+        std::vector<std::uint8_t> bytes(kPayload + kImageSize);
+        const bool whole = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
+        std::fclose(file);
+        std::uint32_t magic = 0;
+        std::memcpy(&magic, bytes.data() + kPayload, 4);
+        if (whole && magic == kMagic && bytes[kPayload + kValid] <= 1) {   // a career save (a replay or a park has no such image) that the game itself would load
+            best = std::move(bytes);
+            best_path = it->path();
+            best_time = time;
+        }
+    }
+    if (best.empty()) {
+        std::printf("options: quick start: no career save with created skaters; the game's own\n");
+        std::fflush(stdout);
+        return;
+    }
+    for (const Part& part : kParts) {
+        for (std::size_t k = 0; k < part.size; ++k) {
+            retail<std::uint8_t>(kImage + static_cast<std::uint32_t>(part.offset + k)) = best[kPayload + part.offset + k];
+        }
+    }
+    std::printf("options: quick start: created skaters from %s\n", reinterpret_cast<const char*>(best_path.filename().u8string().c_str()));
+    std::fflush(stdout);
+}
+
 int options_choose_skater(int skater, int look) {
     if (skater >= 0 && skater < 20 && retail<std::uint32_t>(kSkaterRows + static_cast<std::uint32_t>(skater) * kSkaterRowStride + kSkaterRowUnlocked) != 0) {
         call_native_or_seam(kSelectCharacter, {static_cast<std::uint32_t>(skater), 0});
@@ -771,6 +837,9 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
             write_max_stats();
         }
         shuffle_first_song();
+        if (o.quick_skater >= 13 && o.quick_skater <= 16 && !split_options().active) {   // a created skater: the player's own, from their newest career save
+            load_saved_custom_skaters();
+        }
         options_choose_skater(o.quick_skater, o.quick_look);
         if (o.has_quick_tricks && !split_options().active) {
             write_quick_tricks(o.quick_tricks);   // after the choice, so nothing the select does can set the record's tricks again

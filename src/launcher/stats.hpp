@@ -236,7 +236,7 @@ inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>
     v.level_name = f[5].empty() ? opentony::scores::level_name(v.level) : opentony::scores::current_level_name(f[5]);
     const auto skater = detail::number(f[6]);
     v.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
-    v.skater_name = f[7].empty() ? opentony::scores::skater_name(v.skater) : std::string(f[7]);
+    v.skater_name = f[7].empty() ? opentony::scores::skater_name(v.skater) : opentony::scores::current_skater_name(f[7]);
     v.cheat = f[8] == "1";
     v.millis = *millis;
     for (std::size_t k = 10; k < f.size(); ++k) {

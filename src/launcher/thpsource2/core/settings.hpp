@@ -290,6 +290,9 @@ float time_of_day_hour(int time_of_day);   // the clock hour of a stop (0..24), 
 void shuffle_quick_start(Settings& settings, std::uint32_t random);
 void shuffle_split_screen(Settings& settings, std::uint32_t random);   // the Split Screen page's time of day and weather Shuffle boxes, on the launch's copy
 bool skater_is_custom(int skater);      // rows 13..16, the four custom skaters (placeholder models until the player makes one)
+// The Quick Start's Skater list (and its Shuffle): every row but the fourth created skater (16), which the game's create screens never offer. A created skater
+// (13..15, Custom Skater A..C) plays as the player's newest career save has it, or as the game makes one (standalone_options.cpp load_saved_custom_skaters)
+bool quick_skater_offered(int skater);
 // The Quick Start's Goals Speed Run takes a level with ten goals of its own: Hangar, School II, New York City, Venice Beach, Philadelphia (not the three
 // competitions, not Chopper Drop and Skatepark Heaven, which have none, nor Downhill Jam, Skate Park and Warehouse, whose rows are Hangar's copied and whose
 // items the game never shows). The game's DLL has the same list (standalone_challenge.cpp speed_run_level).

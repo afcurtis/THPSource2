@@ -586,8 +586,8 @@ public:
 
 private:
     enum class Screen { Setup, Main };
-    // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the player and the level on the left, the ways to
-    // start on the right (the quick starts first, Career under them). The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
+    // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the ways to start on the left (Play's row, the quick
+    // starts under it), the player and the level on the right. The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
     // header's buttons) and the trick sets' editor (the Tricks row's Edit Tricks)
     enum class View { Home, Settings, Scores, Stats, Tricks, Split };
     View view = View::Home;
@@ -605,8 +605,9 @@ private:
     int settings_tab_request = -1;
     bool quit_request = false;
     // the home page's two columns for the controller and the arrow keys: where each row's control and each way to start sit, which has the focus, and a jump
-    // across when the menu's own move finds nothing that way (home_nav_fallback). Side 0 is the left column's rows (0 initials, 1 skater, 2 style, 3 tricks,
-    // 4 level, 5 time, 6 weather, 7 the Last run card), side 1 the right's (0 Career, 1..4 the quick starts, 5 and 6 the speed run's pair)
+    // across when the menu's own move finds nothing that way (home_nav_fallback). Side 0 is the right column's rows (7 the Last run card at the top, then 0 initials,
+    // 1 skater, 2 style, 3 tricks, 4 level, 5 time, 6 weather), side 1 the left's (0 Career and 8 Split Screen in the Play row, 1..4 the quick starts, 5 and 6 the
+    // speed run's pair)
     static constexpr int kNavSpots = 9;   // side 1's 8: the Play section's Split Screen tile
     struct HomeNav {
         int side = -1;
@@ -1332,7 +1333,10 @@ private:
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label);
         tooltip(tip);
-        ImGui::SameLine(x + label_width());
+        // SetCursorPosX, not SameLine(offset): SameLine's offset adds the table column's own start again, which put the controls off the page in the home page's
+        // right column
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(x + label_width());
         ImGui::SetNextItemWidth(control_width());
     }
 
@@ -3568,8 +3572,8 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // the bonus levels (Chopper Drop on) and the bonus skaters (the created and secret ones) wear a "Bonus" badge
-            const bool bonus = levels ? (p.id >= 8 && p.id != opentony::scores::kCustomParkLevel) : p.id >= 13;
+            // the bonus levels (Chopper Drop on) and the bonus skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
+            const bool bonus = levels ? (p.id >= 8 && p.id != opentony::scores::kCustomParkLevel) : p.id >= 17;
             stats_card("##card", nullptr, card_h, [&]() {
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
                 ImGui::TextUnformatted(p.name.c_str());
@@ -4407,14 +4411,21 @@ private:
         }
         ImGui::Spacing();
 
-        {   // the runs of the session that just ended, record or not, newest first: each with where it stands on its level (the board below shows only the best)
-            const std::vector<sc::Record> session = sc::session_runs(board.records, board_before_play);
+        {   // the runs of the session that just ended that place on their level's table (its top 20), newest first, each with its place there; a run that does not
+            // place is left out, and no run placing leaves the heading out too
+            std::vector<std::pair<sc::Record, sc::Placing>> session;
+            for (const sc::Record& r : sc::session_runs(board.records, board_before_play)) {
+                const sc::Placing at = sc::placing(board.records, r);
+                if (at.rank >= 1 && at.rank <= static_cast<int>(kBoardRows)) {
+                    session.emplace_back(r, sc::Placing{at.rank, std::min(at.of, static_cast<int>(kBoardRows))});   // "#3 of 20": the table shows 20 at most
+                }
+            }
             if (!session.empty()) {
                 ImGui::TextColored(kDim, "This session");
                 constexpr std::size_t kSessionRows = 5;
                 for (std::size_t k = 0; k < session.size() && k < kSessionRows; ++k) {
-                    const sc::Record& r = session[session.size() - 1 - k];
-                    const sc::Placing at = sc::placing(board.records, r);
+                    const sc::Record& r = session[session.size() - 1 - k].first;
+                    const sc::Placing& at = session[session.size() - 1 - k].second;
                     std::string value = run_value(r);
                     if (r.mode == sc::Mode::Combo && r.tricks >= 0) {
                         value += " (" + std::to_string(r.tricks) + (r.tricks == 1 ? " trick)" : " tricks)");
@@ -4640,7 +4651,7 @@ private:
             jump_index = -1;
         }
     }
-    // Left on a way to start, or right at the end of a form row: the menu's own move is tried first; when the focus has not moved two frames on (nothing that
+    // Right on a way to start, or left on a settings row: the menu's own move is tried first; when the focus has not moved two frames on (nothing that
     // way: a row with nothing level beside it), the nearest item on the other side by height takes it
     void home_nav_fallback() {
         if (screen != Screen::Main || view != View::Home || capture.active || initials_edit >= 0 || ImGui::IsAnyItemActive() ||
@@ -4695,10 +4706,10 @@ private:
             pending_side = -1;
             return;
         }
-        if (pending_side < 0 && nav_now.side >= 0 && nav_now.edge) {
+        if (pending_side < 0 && nav_now.side >= 0) {   // any item: the jump is made only when the menu's own move found nothing that way
             const bool left = pressed(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft, ImGuiKey_LeftArrow);
             const bool right = pressed(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight, ImGuiKey_RightArrow);
-            if ((left && nav_now.side == 1) || (right && nav_now.side == 0)) {
+            if ((right && nav_now.side == 1) || (left && nav_now.side == 0)) {   // the ways to start (side 1) are on the left, the settings (side 0) on the right
                 pending_side = nav_now.side;
                 pending_index = nav_now.index;
                 pending_y = nav_now.y[static_cast<std::size_t>(nav_now.side)][static_cast<std::size_t>(nav_now.index)];
@@ -4707,8 +4718,9 @@ private:
         }
     }
 
-    // The home page: who and where on the left (the player, the level, the time and weather), the ways to start on the right, the quick starts first. On a narrow window
-    // the two are one column, the ways to start under the form.
+    // The home page: the ways to start on the left (Play's three tiles in a row at the top, the four quick starts under them), the quick starts' settings on the right
+    // (the player, the level, the time and weather), level with the quick starts, and the Last run card above the settings, beside Play (the room stays empty without
+    // one). On a narrow window it is one column: Play, the quick starts, their settings, the Last run card.
     void home_page() {
         if (!board_loaded) {   // the mode buttons' "Best" lines
             load_scores();
@@ -4717,41 +4729,50 @@ private:
         for (auto& side : nav_now.y) {
             side.fill(-1.0f);
         }
+        // Console mode: the way last started has the focus when the page comes back, so A starts it again
+        home_focus = console && focus_home;
+        focus_home = false;
         // one scrolling area, the two columns a table in it: both are items of one window, so the menu's own left and right moves see both sides
         const float avail = ImGui::GetContentRegionAvail().x;
         ImGui::BeginChild("##homeall", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
         if (avail >= px(760.0f)) {
             ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(14.0f), 0.0f));
             if (ImGui::BeginTable("##homecols", 2, ImGuiTableFlags_SizingStretchProp)) {
-                ImGui::TableSetupColumn("##setup", ImGuiTableColumnFlags_WidthStretch, 0.56f);
                 ImGui::TableSetupColumn("##modes", ImGuiTableColumnFlags_WidthStretch, 0.44f);
+                ImGui::TableSetupColumn("##setup", ImGuiTableColumnFlags_WidthStretch, 0.56f);
+                // the top row: Play, and the Last run card beside it
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                const float left_top = ImGui::GetCursorPosY();
-                const float left_room = ImGui::GetContentRegionAvail().y;
-                home_setup(ImGui::GetContentRegionAvail().x);
-                form_bottom = ImGui::GetCursorPosY();   // the quick starts end level with the form's last row
-                if (last_card) {   // the Last run card: at the bottom of the left column, in the room under the form (or under it when there is none)
-                    ImGui::Spacing();
-                    const float bottom = left_top + left_room - last_card_height() - ImGui::GetStyle().ItemSpacing.y * 2.0f - px(2.0f);
-                    ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), bottom));
+                home_play();
+                ImGui::TableSetColumnIndex(1);
+                if (last_card) {
                     last_run_card(ImGui::GetContentRegionAvail().x);
                     ImGui::Dummy(ImVec2(0.0f, 0.0f));   // the card leaves the cursor set by hand: an item after it, as ImGui wants
                 }
+                // the second row: the settings first (the quick starts beside them end level with their last row), then the quick starts
+                ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(1);
-                home_modes(true);
+                ImGui::Spacing();
+                home_setup(ImGui::GetContentRegionAvail().x);
+                form_bottom = ImGui::GetCursorPosY();
+                ImGui::TableSetColumnIndex(0);
+                ImGui::Spacing();
+                home_quick(true);
                 ImGui::EndTable();
             }
             ImGui::PopStyleVar();
         } else {
-            home_setup(avail);
+            form_bottom = 0.0f;
+            home_play();
             ImGui::Spacing();
+            home_quick();
+            ImGui::Spacing();
+            home_setup(avail);
             if (last_card) {
+                ImGui::Spacing();
                 last_run_card(ImGui::GetContentRegionAvail().x);
                 ImGui::Dummy(ImVec2(0.0f, 0.0f));
-                ImGui::Spacing();
             }
-            home_modes();
         }
         ImGui::EndChild();
     }
@@ -4778,13 +4799,14 @@ private:
                 ImGui::EndDisabled();
             } else {
                 nav_target(0, 1);
-                // the dropdown's own names: the skaters who are not one of the 13 pros marked (bonus), as the bonus levels are
-                const auto quick_skater_name = [](std::size_t k) { return std::string(kSkaterNames[k]) + (k >= 13 ? " (bonus)" : ""); };
+                // the dropdown's own names: the secret skaters (Officer Dick on) marked (bonus), as the bonus levels are; the created ones (Custom Skater A..C, between the
+                // pros and the secret ones) are the player's own and not marked
+                const auto quick_skater_name = [](std::size_t k) { return std::string(kSkaterNames[k]) + (k >= 17 ? " (bonus)" : ""); };
                 const bool open = ImGui::BeginCombo("##v", quick_skater_name(static_cast<std::size_t>(value)).c_str());
                 nav_spot(0, 1, false);
                 if (open) {
                     for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
-                        if (skater_is_custom(static_cast<int>(k))) {
+                        if (!quick_skater_offered(static_cast<int>(k))) {
                             continue;
                         }
                         if (ImGui::Selectable(quick_skater_name(k).c_str(), value == static_cast<int>(k))) {
@@ -4836,30 +4858,15 @@ private:
         row("Time of day", kTimeTip);
         shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTimeTip);
         shuffle_box("time", settings.shuffle_time_of_day, "Random time of day each Quick Start.");
-        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Not available on indoor levels.";
+        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
         nav_row = 6;
         row("Weather", kWeatherTip);
-        weather_row("weather", weather_inert(settings.quick_level, settings.shuffle_level), settings.weather, settings.shuffle_weather, kWeatherTip,
-                    "Random weather each Quick Start.");
+        // live on every level, indoor ones too: the end-of-run Level Select can move the run to an outdoor level, which then takes it
+        shuffle_combo("weather", settings.weather, kWeatherNames.data(), kWeatherNames.size(), settings.shuffle_weather, kWeatherTip);
+        shuffle_box("weather", settings.shuffle_weather, "Random weather each Quick Start.");
         nav_row = -1;
         form_label = 0.0f;
         form_control = 0.0f;
-    }
-
-    // the levels the weather does nothing on (the engine's indoor levels, runtime/atmosphere.cpp level_info): Hangar, Skate Street, Skatepark Heaven, Skate Park, Warehouse.
-    // A shuffled level may be any, so the row stays live then.
-    // The Weather dropdown and its Shuffle box. On a level the weather does nothing on, both are greyed and show Default (off), unshuffled; the saved choice
-    // is kept for the next outdoor level
-    void weather_row(const char* id, bool inert, int& weather, bool& shuffled, const char* tip, const char* shuffle_tip) {
-        int off = 0;
-        bool unshuffled = false;
-        ImGui::BeginDisabled(inert);
-        shuffle_combo(id, inert ? off : weather, kWeatherNames.data(), kWeatherNames.size(), inert ? unshuffled : shuffled, tip);
-        shuffle_box(id, inert ? unshuffled : shuffled, shuffle_tip);
-        ImGui::EndDisabled();
-    }
-    static bool weather_inert(int level, bool shuffled) {
-        return !shuffled && (level == 0 || level == 5 || level == 9 || level == 11 || level == 12);
     }
 
     // The Advanced tab (the settings' last): the weather's finer settings for a Quick Start with a weather or a time of day, every row shown so they can be set
@@ -4913,63 +4920,123 @@ private:
         const float y = lo.y + (hi.y - lo.y - (title_size + gap + what_size)) * 0.5f;
         ImGui::PushFont(g_heading_font, title_size);
         draw->AddText(ImVec2(lo.x + pad, y), ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f)), title);
+        const float title_right = lo.x + pad + ImGui::CalcTextSize(title).x + px(12.0f);   // the best at the right is left out where it would run into the title
         ImGui::PopFont();
         ImGui::PushFont(nullptr, what_size);
         draw->AddText(ImVec2(lo.x + pad, y + title_size + gap), ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.78f)), what);
         if (!best.empty()) {
             const std::string text = std::string(kLevelNames[static_cast<std::size_t>(settings.quick_level)]) +  " " + best_label + " " + best;   // as "Marseille High Score 27,770"
             const ImVec2 extent = ImGui::CalcTextSize(text.c_str());
+            if (hi.x - pad - extent.x >= title_right)
             draw->AddText(ImVec2(hi.x - pad - extent.x, y + (title_size - what_size) * 0.5f), ImGui::GetColorU32(ImVec4(1.0f, 0.93f, 0.70f, 0.95f)), text.c_str());
         } else if (none != nullptr && !settings.shuffle_level) {
             const std::string text = std::string(kLevelNames[static_cast<std::size_t>(settings.quick_level)]) + "  \xc2\xb7  " + none;   // as "Marseille  ·  No high score yet"
             const ImVec2 extent = ImGui::CalcTextSize(text.c_str());
+            if (hi.x - pad - extent.x >= title_right)
             draw->AddText(ImVec2(hi.x - pad - extent.x, y + (title_size - what_size) * 0.5f), ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.5f)), text.c_str());
         }
         ImGui::PopFont();
         return pressed;
     }
 
-    // The home page's right column: the four quick starts (level with the form beside them), then Play: Career and the two-player pair. `fit` (the two-column page): the
-    // buttons are as tall as lets the whole column show without scrolling (Console mode's sizes on a 16:9 screen), between a low and their usual height
-    float form_bottom = 0.0f;   // the home page's form's last row's bottom last drawn (the quick starts end level with it), 0 one column
-    float quick_tile = 0.0f;    // a quick start's height last drawn, and the other buttons'
-    float modes_height = 0.0f;
-    float modes_fixed = -1.0f;   // the column's height less its buttons' (measured the last frame: the cards, headings, gaps and lines), -1 not yet
-    void home_modes(bool fit = false) {
+    // The home page's ways to start, on the left: Play (Career, Split Screen, Network Play in a row) at the top, then the four quick starts, which on the two-column page
+    // (`fit`) end level with the settings beside them
+    float form_bottom = 0.0f;   // the home page's settings' last row's bottom last drawn (the quick starts end level with it), 0 one column
+    float quick_tile = 0.0f;    // a quick start's height last drawn
+    bool home_focus = false;    // this frame: Console mode's focus on the way last started (home_page)
+    // the buttons' usual height: lower on a short window
+    float mode_height() const { return std::floor(ImGui::GetFrameHeight() * (ImGui::GetContentRegionAvail().y < px(520.0f) ? 1.95f : 2.3f)); }
+    bool starts_blocked() const { return tables && bindings_dirty() && !conflicts().empty(); }
+    void focus_mode(int mode) {   // before a way to start: where a jump from the settings may land (side 1: the mode + 1), and Console mode's return focus
+        nav_target(1, mode + 1);
+        if (home_focus && last_mode == mode) {
+            ImGui::SetKeyboardFocusHere();
+        }
+    }
+    // A Play tile: narrower than a quick start (three to a row), its title centred and made to fit, the line under it only where it fits (the tooltip has it too)
+    bool play_tile(const char* id, const char* title, const char* what, const ImVec4& colour, const ImVec4& hover, const ImVec4& active, ImVec2 size, bool arrow = false) {
+        ImGui::PushStyleColor(ImGuiCol_Button, colour);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, active);
+        const bool pressed = ImGui::Button(id, size);
+        ImGui::PopStyleColor(3);
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        float title_size = ImGui::GetStyle().FontSizeBase * 1.2f;
+        ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        const float title_w = heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x;
+        // room for the chevron at the right, the same at the left so the words stay centred; a tile too narrow for both leaves the chevron out
+        if (arrow && title_w > hi.x - lo.x - px(60.0f)) {
+            arrow = false;
+        }
+        const float pad = px(arrow ? 30.0f : 10.0f);
+        const float room = std::max(hi.x - lo.x - pad * 2.0f, px(20.0f));
+        if (title_w > room) {
+            title_size = std::max(title_size * room / title_w, ImGui::GetStyle().FontSizeBase * 0.8f);
+        }
+        const float what_size = ImGui::GetStyle().FontSizeBase * 0.85f;
+        const float what_w = ImGui::GetFont()->CalcTextSizeA(what_size, FLT_MAX, 0.0f, what).x;
+        const bool show_what = what_w <= room && hi.y - lo.y >= title_size + what_size + px(10.0f);
+        const float gap = px(2.0f);
+        const float block = title_size + (show_what ? gap + what_size : 0.0f);
+        const float y = lo.y + (hi.y - lo.y - block) * 0.5f;
+        const float cx = (lo.x + hi.x) * 0.5f;
+        const ImU32 white = ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+        draw->AddText(heading, title_size, ImVec2(cx - heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x * 0.5f, y), white, title);
+        if (show_what) {
+            draw->AddText(ImGui::GetFont(), what_size, ImVec2(cx - what_w * 0.5f, y + title_size + gap), ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.78f)), what);
+        }
+        if (arrow) {
+            chevron();
+        }
+        return pressed;
+    }
+    // Play: Career, then the ways to play with someone else, in a row of three set apart from the quick starts by a heading and colours of their own
+    void home_play() {
+        const float width = ImGui::GetContentRegionAvail().x;
+        const bool blocked = starts_blocked();
+        const bool running = task.kind == Task::Kind::Play && task.running;
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const ImVec2 size(std::floor((width - spacing * 2.0f) / 3.0f), std::floor(mode_height() * 1.12f));
+        section("Play");
+        ImGui::BeginDisabled(task.running || blocked || !check.usable());
+        focus_mode(-1);
+        if (play_tile("##career", running ? "Running" : "Career", "Menus and saves", kCareer, kCareerHover, kCareerActive, size)) {
+            start_play();
+        }
+        nav_spot(1, 0, true);
+        tooltip("The original game, menus and saves: start the full game from the title screen.");
+        ImGui::SameLine();
+        nav_target(1, 8);
+        if (home_focus && last_mode == kLastModeSplit) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        if (play_tile("##split", "Split Screen", "Two players", kSplit, kSplitHover, kSplitActive, size, true)) {
+            view = View::Split;
+        }
+        nav_spot(1, 8, true);
+        tooltip("Two players, one screen: Trick Attack, Graffiti, Tag, Horse and more.");
+        ImGui::SameLine();
+        // not made yet: greyed with a "Coming soon" tooltip, as the header's Trophies (no keyboard or pad stop)
+        ImGui::BeginDisabled();
+        const ImVec4 grey = ImVec4(0.42f, 0.44f, 0.47f, 1.0f);
+        play_tile("##network", "Network Play", "Two PCs", grey, grey, grey, ImVec2(width - 2.0f * (size.x + spacing), size.y));
+        ImGui::EndDisabled();
+        tooltip("Two players, two PCs. Coming soon.");
+        ImGui::EndDisabled();
+        if (blocked) {
+            ImGui::TextColored(kBad, "%s", "Resolve binding conflicts in Settings > Controls to start.");
+        }
+    }
+    void home_quick(bool fit = false) {
         namespace sc = opentony::scores;
         const float width = ImGui::GetContentRegionAvail().x;
-        const float column_top = ImGui::GetCursorPosY();
-        const float column_room = ImGui::GetContentRegionAvail().y;
-        const bool blocked = tables && bindings_dirty() && !conflicts().empty();
-        const bool running = task.kind == Task::Kind::Play && task.running;
-        // a short window gets lower buttons, so the column still shows whole: Career's (1.12) and the six others' heights are what scales
-        constexpr float kButtons = 1.12f + 6.0f;
-        const float tall = ImGui::GetFrameHeight() * 2.3f;
-        float height = ImGui::GetFrameHeight() * (ImGui::GetContentRegionAvail().y < px(520.0f) ? 1.95f : 2.3f);
-        if (fit && modes_fixed >= 0.0f) {
-            if (quick_tile > modes_height + 0.5f) {   // the quick starts as tall as the form: the other three scale
-                height = std::clamp((column_room - modes_fixed - 4.0f * quick_tile - px(2.0f)) / (kButtons - 4.0f), ImGui::GetFrameHeight() * 1.6f, tall);
-            } else {
-                height = std::clamp((column_room - modes_fixed - px(2.0f)) / kButtons, ImGui::GetFrameHeight() * 1.6f, tall);
-            }
-        }
-        // whole pixels: ImGui floors each item's position, so a fractional height would change the measured rest of the column with the height itself, and
-        // the fit above would chase it from frame to frame (the column shook when the Last run card squeezed the buttons)
-        height = std::floor(height);
-        const float career_height = std::floor(height * 1.12f);
-        ImGui::BeginDisabled(task.running || blocked || !check.usable());
-        // Console mode: the way last started has the focus when the page comes back, so A starts it again
-        const bool focus = console && focus_home;
-        focus_home = false;
-        const auto focus_on = [&](int mode) {   // also where a jump from the left column may land (side 1: the mode + 1)
-            nav_target(1, mode + 1);
-            if (focus && last_mode == mode) {
-                ImGui::SetKeyboardFocusHere();
-            }
-        };
+        const float height = mode_height();
+        ImGui::BeginDisabled(task.running || starts_blocked() || !check.usable());
+        const auto focus_on = [&](int mode) { focus_mode(mode); };
         section("Quick Start");
         tooltip("Jump straight into a level. All levels and skaters unlocked. Your save is not affected.");
-        // on the two-column page the four stand as tall as the form beside them (a little taller than usual at most), its first and last rows level
+        // on the two-column page the four stand as tall as the settings beside them (a little taller than usual at most), its first and last rows level
         // with theirs
         float tile = height;
         if (fit && form_bottom > 0.0f) {
@@ -5048,38 +5115,7 @@ private:
         }
         nav_spot(1, 4, true);
         tooltip("Three one-minute heats in front of the judges.");
-        // Play: Career, then the ways to play with someone else, set apart from the quick starts by a heading and a colour of their own; each opens a page
-        ImGui::Spacing();
-        section("Play");
-        focus_on(-1);
-        if (mode_button("##career", running ? "Running" : "Career", "The original game, menus and saves", "", {}, kCareer, kCareerHover, kCareerActive,
-                        ImVec2(width, career_height), 1.3f)) {
-            start_play();
-        }
-        nav_spot(1, 0, true);
-        tooltip("Start the full game from the title screen.");
-        nav_target(1, 8);
-        if (focus && last_mode == kLastModeSplit) {
-            ImGui::SetKeyboardFocusHere();
-        }
-        if (mode_button("##split", "Split Screen", "Two players, one screen", "", {}, kSplit, kSplitHover, kSplitActive, size)) {
-            view = View::Split;
-        }
-        chevron();
-        nav_spot(1, 8, true);
-        tooltip("Trick Attack, Graffiti, Tag, Horse and more for two players.");
-        // not made yet: greyed with a "Coming soon" tooltip, as the header's Trophies (no keyboard or pad stop)
-        ImGui::BeginDisabled();
-        const ImVec4 grey = ImVec4(0.42f, 0.44f, 0.47f, 1.0f);
-        mode_button("##network", "Network Play", "Two players, two PCs", "", {}, grey, grey, grey, size);
         ImGui::EndDisabled();
-        tooltip("Coming soon.");
-        ImGui::EndDisabled();
-        if (blocked) {
-            ImGui::TextColored(kBad, "%s", "Resolve binding conflicts in Settings > Controls to start.");
-        }
-        modes_fixed = ImGui::GetCursorPosY() - column_top - career_height - 4.0f * quick_tile - 2.0f * height;
-        modes_height = height;
     }
 
     // After the game returns: the runs the session wrote (records or not) and how long it was played, for the Last run card
@@ -5152,7 +5188,7 @@ private:
         namespace sr = opentony::splitrounds;
         const LastCardLayout l = last_card_layout();
         const ImVec2 min = ImGui::GetCursorScreenPos();
-        nav_target(0, 7);   // the left column's last stop, under the form
+        nav_target(0, 7);   // the right column's first stop, above the settings
         ImGui::SetNextItemAllowOverlap();   // the x over it takes the pointer first
         const bool open = ImGui::InvisibleButton("##lastrun", ImVec2(width, l.height)) && !last_card_runs.empty();
         nav_spot(0, 7, true);
@@ -5377,10 +5413,10 @@ private:
         row("Time of day", kTimeTip);
         shuffle_combo("splittime", settings.split_time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.split_shuffle_time_of_day, kTimeTip);
         shuffle_box("splittime", settings.split_shuffle_time_of_day, "Random time of day each start.");
-        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Not available on indoor levels.";
+        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
         row("Weather", kWeatherTip);
-        weather_row("splitweather", weather_inert(settings.split_level, settings.split_shuffle_level), settings.split_weather, settings.split_shuffle_weather,
-                    kWeatherTip, "Random weather each start.");
+        shuffle_combo("splitweather", settings.split_weather, kWeatherNames.data(), kWeatherNames.size(), settings.split_shuffle_weather, kWeatherTip);
+        shuffle_box("splitweather", settings.split_shuffle_weather, "Random weather each start.");
         for (int p = 0; p < 2; ++p) {
             SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)];
             ImGui::PushID(p);

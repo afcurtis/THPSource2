@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "audio_game.hpp"
+#include "host_options.hpp"
 
 namespace opentony::runtime::pcplatform {
 
@@ -19,6 +20,13 @@ constexpr std::int32_t kFull = 0x4000;
 constexpr std::int32_t kRoarScore = 0x3a98;      // 15000
 
 }  // namespace
+
+std::int32_t AudioGame::reaction(std::int32_t sound, std::int32_t volume, std::int32_t extra) {
+    return host_options().quiet_crowd ? -1 : sfx_play(sound, volume, extra);
+}
+std::int32_t AudioGame::reaction_lr(std::int32_t sound, std::int32_t left, std::int32_t right, std::int32_t extra) {
+    return host_options().quiet_crowd ? -1 : sfx_play_lr(sound, left, right, extra);
+}
 
 // 0x0042f300: in a level with a crowd and the game type at 1, start the crowd's looping sound (0x2c) and reset its levels and the boo count
 void AudioGame::crowd_start() {
@@ -100,7 +108,7 @@ void AudioGame::crowd_react_to_score(std::int32_t score) {
         if (volume > kFull) {
             volume = kFull;
         }
-        sfx_play(0xde, volume, 0);
+        reaction(0xde, volume, 0);
     }
     if (global_int(m_, audio::kModeA) != 1) {
         return;
@@ -114,15 +122,15 @@ void AudioGame::crowd_react_to_score(std::int32_t score) {
     }
     const std::int32_t cheer = (rnd(2) != 0 ? 0xed : 0) + 0x30;
     if (volume > 0x800) {
-        sfx_play(cheer, volume, 0);
-        sfx_play(0x2e, volume, 0);
+        reaction(cheer, volume, 0);
+        reaction(0x2e, volume, 0);
         if (score >= 0x1f40) {
-            sfx_play(0x31, volume, 0);
+            reaction(0x31, volume, 0);
         }
         return;
     }
     if (score >= 0x190) {
-        sfx_play(0x2e, mul32(volume, 4), 0);
+        reaction(0x2e, mul32(volume, 4), 0);
     }
 }
 
@@ -138,7 +146,7 @@ void AudioGame::crowd_react_to_bail(std::int32_t score) {
     } else if (volume < 0x800) {
         volume = 0x800;
     }
-    sfx_play(0x31, volume, 0);
+    reaction(0x31, volume, 0);
 }
 
 // 0x0042f700: a trick scored: like a score, with its own cheer sounds
@@ -152,7 +160,7 @@ void AudioGame::crowd_react_to_trick(std::int32_t score) {
         if (volume > kFull) {
             volume = kFull;
         }
-        sfx_play(0xdf, volume, 0);
+        reaction(0xdf, volume, 0);
     }
     if (global_int(m_, audio::kModeA) != 1) {
         return;
@@ -167,11 +175,11 @@ void AudioGame::crowd_react_to_trick(std::int32_t score) {
         volume = kFull;
     } else if (volume < 0x1000) {
         volume = 0x1000;
-        sfx_play(0x2f + (rnd(2) != 0 ? 3 : 0), volume, 0);
+        reaction(0x2f + (rnd(2) != 0 ? 3 : 0), volume, 0);
         return;
     }
-    sfx_play(0x2e, (volume - (volume >> 31)) >> 1, 0);
-    sfx_play(0x2f + (rnd(2) != 0 ? 3 : 0), volume, 0);
+    reaction(0x2e, (volume - (volume >> 31)) >> 1, 0);
+    reaction(0x2f + (rnd(2) != 0 ? 3 : 0), volume, 0);
 }
 
 // 0x0042f800: a boo from the crowd, panned to a random side
@@ -182,7 +190,7 @@ void AudioGame::crowd_boo(std::int32_t strength) {
     auto level = [&] { return round_zero(mulhi(0x51eb851f, mul32(add32(rnd(0x14), 0x5a), strength)) >> 5); };
     const std::int32_t first = level();
     const std::int32_t second = level();
-    sfx_play_lr(0x32, second, first, 0);
+    reaction_lr(0x32, second, first, 0);
 }
 
 }  // namespace opentony::runtime::pcplatform

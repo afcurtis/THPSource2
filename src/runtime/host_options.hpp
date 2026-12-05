@@ -78,6 +78,10 @@ struct HostOptions {
     // Chopper Drop) the shot plays at the start (CoreKit's level start: retail plays it there only in a contest or on Chopper Drop), and CameraKit::start_competition_intro
     // leaves out the heat title ("level - heat 1"): the fly-in without a competition's words
     bool plain_intro = false;
+    // A Quick Start that is not a competition (free skate, single session, goals speed run): the crowd's reactions to a trick, a score, a bail and its boos are not
+    // heard (AudioGame's crowd_react_*, crowd_boo; retail cheers on the levels with a crowd, Skate Street's too, in every mode). The reactions still draw their random
+    // numbers, so the run is the same run; only the sounds are left out. Career, the Split Screen and a competition quick start keep them.
+    bool quiet_crowd = false;
     // The custom soundtrack plays (standalone_music.cpp): the pause menu's Sound > TRACK line (FrontScreens::display, status 0x2f) shows "--" in place of the game's track
     // number, which names a disc track the playlist has replaced. The line still skips songs
     bool custom_soundtrack = false;

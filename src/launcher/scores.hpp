@@ -54,7 +54,7 @@ inline constexpr std::array<const char*, kLevelCount> kLevelNames = {"Hangar", "
                                                                      "Vans Skatepark", "Warehouse", "Custom park"};
 inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston",
                                                              "Bucky Lasek", "Rodney Mullen", "Chad Muska", "Andrew Reynolds", "Geoff Rowley", "Elissa Steamer",
-                                                             "Jamie Thomas", "Custom Skater 1", "Custom Skater 2", "Custom Skater 3", "Custom Skater 4",
+                                                             "Jamie Thomas", "Custom Skater A", "Custom Skater B", "Custom Skater C", "Custom Skater D",
                                                              "Officer Dick", "Private Carrera", "Spider-Man"};
 
 inline const char* level_name(int level) { return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level"; }
@@ -62,6 +62,14 @@ inline const char* level_name(int level) { return level >= 0 && level < kLevelCo
 inline std::string current_level_name(std::string_view stored) {
     if (stored == "Skate Street") return "Skatestreet";
     if (stored == "Skate Park") return "Vans Skatepark";
+    return std::string(stored);
+}
+// a skater's name a file carries, under the launcher's current name: files written before the created skaters were named A, B, C (and D) as the game's create screens
+// letter them
+inline std::string current_skater_name(std::string_view stored) {
+    if (stored.size() == 15 && stored.substr(0, 14) == "Custom Skater " && stored[14] >= '1' && stored[14] <= '4') {
+        return std::string("Custom Skater ") + static_cast<char>('A' + (stored[14] - '1'));
+    }
     return std::string(stored);
 }
 inline const char* skater_name(int skater) {
@@ -292,7 +300,7 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.level_name = field(3) && !field(3)->empty() ? current_level_name(*field(3)) : level_name(r.level);
     const auto skater = field(4) ? detail::number(*field(4)) : std::nullopt;
     r.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
-    r.skater_name = field(5) && !field(5)->empty() ? std::string(*field(5)) : skater_name(r.skater);
+    r.skater_name = field(5) && !field(5)->empty() ? current_skater_name(*field(5)) : skater_name(r.skater);
     r.initials = std::string(field(6).value_or(""));
     return r;
 }

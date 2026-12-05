@@ -157,6 +157,9 @@ private:
         s_.note("rnd", {static_cast<std::uint32_t>(limit)});
         return s_.value("rnd");
     }
+    // the crowd's reaction sounds (audio_crowd.cpp): left out in a Quick Start that is not a competition (host_options.hpp quiet_crowd); the caller's random draws stay
+    std::int32_t reaction(std::int32_t sound, std::int32_t volume, std::int32_t extra);
+    std::int32_t reaction_lr(std::int32_t sound, std::int32_t left, std::int32_t right, std::int32_t extra);
     std::uint32_t level_record() { return audio::kLevelRecords + audio::kLevelRecordSize * guest::read_scalar<std::uint32_t>(m_, audio::kCurrentLevel); }
     std::uint32_t bank_record(std::int32_t sound) { return guest::read_scalar<std::uint32_t>(m_, audio::kBankTable + 4u * static_cast<std::uint32_t>(sound)); }
     void store_pitch(std::uint32_t record);
