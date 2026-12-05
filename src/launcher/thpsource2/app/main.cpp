@@ -4801,7 +4801,11 @@ private:
         section("Level");
         nav_row = 4;
         row("Level", nullptr);
-        shuffle_combo("level", settings.quick_level, kLevelNames.data(), kLevelNames.size(), settings.shuffle_level, nullptr);
+        // the dropdown's own names: the levels after The Bullring marked (bonus); kLevelNames stays the plain names everything else shows
+        static const std::array<const char*, 13> quick_level_names = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skate Street",
+            "Philadelphia", "The Bullring", "Chopper Drop (bonus)", "Skatepark Heaven (bonus)", "Downhill Jam (bonus)", "Skate Park (bonus)",
+            "Warehouse (bonus)"};
+        shuffle_combo("level", settings.quick_level, quick_level_names.data(), quick_level_names.size(), settings.shuffle_level, nullptr);
         shuffle_box("level", settings.shuffle_level, "Random level each Quick Start.");
         // Experimental (the weather plan): drawn by the game's own program over the level, only for the Quick Start buttons; Career and the rest never get it
         section("Time and weather");
