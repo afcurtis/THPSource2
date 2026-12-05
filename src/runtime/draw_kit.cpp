@@ -1026,7 +1026,7 @@ void DrawKit::walk(std::uint32_t list) {
 void DrawKit::general_polygon(std::uint32_t packet) {
     const std::uint32_t flags = word_at(m_, packet + 8);
     if ((flags & 0x30000000u) != 0) {
-        unsupported(0xb0, kOutline);   // outline passes (line strips): not in the Warehouse census
+        general_outline(packet);   // 0x004d68d5 / 0x004d68e9: the outline first; mode 1 is the outline alone (the park editor's piece under the cursor)
         if ((flags & 0x30000000u) == 0x10000000u) {
             return;
         }
@@ -1163,6 +1163,49 @@ void DrawKit::general_polygon(std::uint32_t packet) {
     }
     emit(state, OT_HAL_TRIANGLE_FAN, count);
     double_colour_ = false;
+    view_shift_ = 0.0f;
+}
+
+// 0x004d71f0: a general polygon's outline. Each vertex's position, depth and colour as the packet holds them (before the polygon's alpha, fog and levels: retail draws the
+// outline first), the first again to close it, as an untextured line strip: the untextured caches (handler_tail), colour blend 1, depth test and write, and a depth bias
+// of 4 (D3DRENDERSTATE_ZBIAS) so the polygon drawn over it (modes 2 and 3) leaves the line in front. Retail's buffer holds 32 vertices; a longer packet is not drawn.
+void DrawKit::general_outline(std::uint32_t packet) {
+    const std::uint32_t count = word_at(m_, packet + 0x14);
+    if (count == 0 || count + 1 > 32) {
+        unsupported(0xb0, kOutline);
+        return;
+    }
+    const std::uint32_t stride = word_at(m_, packet + 0x10) != 0 ? 28u : 20u;
+    bool flat = true;
+    for (std::uint32_t k = 0; k <= count; ++k) {
+        const std::uint32_t source = packet + 0x18 + (k % count) * stride;
+        OtHalVertex& vertex = fan_[k];
+        vertex.x = f32(source);
+        vertex.y = f32(source + 4);
+        vertex.z = f32(source + 8);
+        vertex.rhw = f32(source + 12);
+        vertex.color = word_at(m_, source + 16);
+        vertex.specular = 0xff000000u;
+        vertex.u = 0.0f;
+        vertex.v = 0.0f;
+        flat = flat && word_at(m_, source + 12) == 0x3f800000u;
+    }
+    handler_tail(0);
+    colour_blend_mode(1);
+    depth_mode(kDepthWrite);
+    OtHalDrawState state{};
+    colour_blend(state, 1);
+    depth(state, kDepthWrite);
+    // the bias: 4 units of the 16-bit depth buffer retail's D3D device has, toward the eye (DEPTH_GREATER: a larger z is nearer)
+    for (std::uint32_t k = 0; k <= count; ++k) {
+        fan_[k].z += 4.0f / 65536.0f;
+    }
+    if (flat) {
+        fit_flat(count + 1);
+    } else {
+        view_shift_ = view_polygon_shift(packet);
+    }
+    emit(state, OT_HAL_LINE_STRIP, count + 1);
     view_shift_ = 0.0f;
 }
 

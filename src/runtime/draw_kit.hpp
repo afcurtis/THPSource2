@@ -165,6 +165,7 @@ private:
     void place_hud_group(HostOptions::HudGroup& group, float screen, float hud, float height);   // the point an element of the in-level HUD is placed about (host_options.hpp)
     void fit_viewport(OtHalRect& area);                                // Presentation: a part-width view's rectangle to its place in the squeezed 2D layout
     void unsupported(std::uint32_t command, std::uint32_t reason);
+    void general_outline(std::uint32_t packet);                         // 0x004d71f0: a general polygon's outline (a line strip)
     void colour_blend_mode(std::uint32_t mode);                         // D3D_SetColorBlendMode's cache
     void depth_mode(std::uint32_t mode);                                // D3D_SetTextureBlendMode's cache
     [[nodiscard]] std::uint32_t level(std::uint32_t colour) const;
