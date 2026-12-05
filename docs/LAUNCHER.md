@@ -271,7 +271,7 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
   folders) and listed in `sessions.txt`, `crashes.txt` gets the output of every stopped run, `notes.txt` gets a line at each start and end, and the game runs with `OT_TEXTURE_DUMP=Data\TextureDump`
   (every texture it draws, and the census), `OT_TEXTURE_PACK_LOG=1` (run.txt: which textures a pack replaced or missed; a key logged `missed` and then `replaced` got its picture from the worker thread a few frames late) and `OT_DIAG=1` (the frame times by scene, slow frames, scene summaries, the driver's messages, the light profile: "Diagnostics" below). Off: only the active session is logged: `Logs\runs` keeps the session, the one
   before it (`OPENTONY_KEEP_LOGS` has no say) and the newest three crashed ones, `sessions.txt` holds the last run's line only, and there is no `notes.txt`, `crashes.txt` or texture dump. Both modes
-  write `run.txt`, `opentony.log`, `input.txt`, `build.txt`, `result.txt` and, on a hang, `watchdog.txt` and `hang.dmp` to the run's folder. A variable already set in the environment (`OT_TEXTURE_DUMP`) still wins.
+  write `run.txt`, `opentony.log`, `input.txt`, `build.txt`, `result.txt` and, on a hang, `watchdog.txt` and `hang.dmp` (`hang.txt` on Linux, docs/LINUX.md) to the run's folder. A variable already set in the environment (`OT_TEXTURE_DUMP`) still wins.
 - **Starting camera.** The in-level camera choice (`0x0056a860`, flipped by the view button in `CoreKit::display`) is reset to 0 as a level starts; with `OT_CAMERA=2` it is reset
   to 1, the second position.
 - **Volume.** Attenuation in millibels added to what the game asks of the HAL: effect voices get master x effects (`params_of`), the CD music master x music and a
@@ -800,7 +800,7 @@ session answers it without a second run with a timer added (`src/hooks/kits/stan
   names the functions (the shipped DLLs keep their symbols). `OT_PROFILE=<file>` (every sample, 1 ms apart) replaces it.
 - **Which build.** `tony hooks build` writes `build_info.txt` beside the programs (the commit, how many tracked files had changes, the time); the release ships it in
   `Build\`, and `opentony.exe` copies it into every run's `build.txt`, followed by the game's environment: every `OT_`, `OPENTONY_` and `XTR_` variable it ran with,
-  the user's profile folder written as `%USERPROFILE%`.
+  the user's profile folder written as `%USERPROFILE%` (on Linux the home folder, as `~`).
 
 The cost: every frame is timed (the FPS log's timers) and the scene's words are read; the times include it. Measured headless (School II at 120 fps under Wine
 and llvmpipe, `perf/compare.py` over the heavy half seconds, two rounds each): the FPS log alone 8.56 and 8.75 ms a frame; the diagnostics without the light profile

@@ -28,6 +28,7 @@
 
 #include <csignal>
 #include <pthread.h>
+#include <sys/prctl.h>
 #include <ucontext.h>
 #include <unistd.h>
 #endif
@@ -292,6 +293,9 @@ void install_crash_handlers() {
         pthread_attr_destroy(&attributes);
     }
     g_main_thread = pthread_self();
+    // the process that started this one (the launcher, opentony) and its children may attach a debugger: on a hang it runs gdb or eu-stack for every
+    // thread's stack (hang.txt, opentony_launcher.cpp). Yama's ptrace_scope 1 (Ubuntu's default) otherwise allows only this process's ancestors
+    prctl(PR_SET_PTRACER, static_cast<unsigned long>(getppid()), 0, 0, 0);
 }
 #endif
 

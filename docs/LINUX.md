@@ -67,7 +67,10 @@ are in `src/platform`:
 
 The game names its files as a case-insensitive file system lets it (`data\tricks.bin` for `DATA/TRICKS.BIN`): every open of a game file resolves the name
 without regard to case. Crashes and `OT_HANG_DUMP` are reported from signal handlers with the same `CRASH`/`HANG:` lines; the runner's hang watchdog uses a
-POSIX shared memory heartbeat. There is no minidump.
+POSIX shared memory heartbeat. In place of the Windows minidump (`hang.dmp`), a hang leaves `hang.txt` in the run's folder: every thread of the game
+with its state and the kernel function it waits in (from `/proc`: a thread stuck in the graphics driver, as after a GPU hang, shows there), then every
+thread's stack from `gdb`, else `eu-stack`, when one is installed (the game lets the launcher's children attach, `PR_SET_PTRACER`; the debugger detaches
+and the game goes on). `build.txt` writes the home folder as `~` where Windows writes `%USERPROFILE%`.
 
 The launcher: fonts are the system's Noto Sans, Ubuntu, DejaVu Sans or Liberation Sans (Segoe UI on Windows); "show in folder" asks the desktop's file
 manager over D-Bus, else opens the folder; a crash report is zipped with `zip` or `bsdtar`; the texture upscaler downloads upscayl-bin's Linux build
