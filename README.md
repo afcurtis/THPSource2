@@ -6,13 +6,16 @@
 
 **A full decompilation of Tony Hawk's Pro Skater 2 rebuilt into a native modern game** [x32|PC|2000] → [x64|PC|Portable]. Any resolution or aspect ratio, up to 240fps, unlimited draw distance, texture upscaling, new game modes and much more. Bring your own copy of the game.
 
-<img src="docs/images/enhanced.jpg" alt="THPSource2 Enhanced: New York City in ultrawide, no fog, the skyline in full view">
-
-*Enhanced: 4K, 21:9, 120 fps, upscaled textures, unlimited draw distance, and scaled FOV and HUD.*
-
-<img src="docs/images/gameplay.gif" alt="New free camera control like later games in the series" width="640">
-
-*New free camera control like later games in the series.*
+<table>
+<tr>
+<td width="50%"><img src="docs/images/readme-2.gif" alt="THPSource2 gameplay clip 2"></td>
+<td width="50%"><img src="docs/images/readme-3.gif" alt="THPSource2 gameplay clip 3"></td>
+</tr>
+<tr>
+<td><img src="docs/images/readme-1.gif" alt="THPSource2 gameplay clip 1"></td>
+<td><img src="docs/images/readme-4.gif" alt="THPSource2 gameplay clip 4"></td>
+</tr>
+</table>
 
 **[Download the latest release](https://github.com/afcurtis/THPSource2/releases/latest)** · Windows 10/11 or Linux, 64-bit
 
@@ -35,46 +38,60 @@
 Both originals are presets in the launcher, so you can still play it exactly the way it was. Every setting can be tweaked, so
 you can also keep the look you love and add what you want: a higher frame rate, widescreen, a CRT filter, or anything in between.
 
-## What you get
+## Features
 
-- **Up to 240 fps, physics decoupled across the board.** Skating, timers and the world all run at the game's own speed, whatever the
-  frame rate.
-- **Unlimited draw distance.** No fog and no pop-in: the whole level is in view, all the time.
-- **Any resolution, any aspect ratio.** Widescreen and ultrawide with the field of view to match.
-- **It has never looked better.** Supersampling, anti-aliasing, ambient occlusion and anisotropic filtering.
-- **Textures in full colour.** The game's textures are 24-bit pictures that the original cut down to 15-bit colour. THPSource2 draws them
-  as they are, and can AI-upscale them from those 24-bit sources on your own PC with one button.
-- **Free camera.** Swing the camera round your skater with the second stick, like the later THPS games.
-- **Modern controllers, natively.** Xbox and other pads work with no setup; rebind every button and key in the launcher.
-- **Your own soundtrack**, with now-playing titles. Drop in `.bik` songs; RETHAWED music packs work as they come.
-- **New game modes.** Goals Speed Runs with a clock that counts up, Competitions on any level, and Free Skate or a Single Session as any
-  skater, independently of your career save but with centralised high scores.
-- **Split Screen.** Two players side by side on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, and the new Combo Duel and Gap Hunt.
-- **Time of day and weather.** Any level at dawn, midday, sunset or night, or a Day to Night run that passes from morning to night. Clear, Overcast,
-  Rainy or Snowy, with the sound to match.
-- **Progress.** Every session is recorded: completion for each level and skater, records, your top tricks, gaps found and career goals.
-- **A high score board in the launcher**: scores, combos, speed-run times and competition medals, level by level.
-- **The HUD your way.** Scale it, hide it, or add the hidden grind balance meter and a new now playing music visual.
-- **Play it as intended.** Original PC and Original PSX presets + a curved CRT screen filter.
-- **Fully portable.** Your install becomes a native x86-64 application in one folder: unzip it anywhere, and settings, saves and mods
-  stay with it.
-- **Handy hotkeys, all configurable.** Hold L3+R3 for one second to quit the game back to the launcher, F8 for a screenshot, Alt+Enter to
-  toggle full screen.
+### Graphics and performance
+
+- Up to 240 fps, with physics, timers and the world running at the original speed at any frame rate
+- Any resolution and aspect ratio, including widescreen and ultrawide
+- Unlimited draw distance: no fog, no pop-in
+- Supersampling, anti-aliasing, ambient occlusion and anisotropic filtering
+- Full-colour textures: drawn from the 24-bit originals instead of the 15-bit versions the game used
+- One-button AI texture upscaling, run locally on your PC
+- Original PC and Original PSX presets, plus a curved CRT screen filter
+
+### Gameplay
+
+- New Quick Start modes: Goals Speed Run, Competition on any level, Single Session and Free Skate
+- Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
+- Time of day: dawn, midday, sunset, night, or Day to Night
+- Weather: Clear, Overcast, Rainy or Snowy, with matching sound
+- Free camera on the right stick
+
+### Launcher
+
+- Progress tracking: completion per level and skater, records, top tricks, gaps found and career goals
+- Leaderboard: scores, combos, speed-run times and competition medals for each level
+- Native controller support (Xbox and others) with full button and key rebinding
+- Configurable hotkeys
+
+### Music
+
+- Custom soundtrack: drop in `.bik` songs; RETHAWED music packs work as-is
+- Now-playing titles with an optional music visualiser
+
+### Fixes to the original game
+
+- No crash from the polygon buffer overflowing in large scenes
+- Chopper Drop Single Sessions last two minutes, like every other level, instead of one
+- Sound panning works as on the PlayStation: sounds no longer jump between ears as they pass in front of you
+- Philadelphia's buses no longer buzz, and their engines loop smoothly
+
+### Portable
+
+- Native 64-bit build for Windows and Linux (no Wine)
+- One self-contained folder: settings, saves and mods stay with it
 
 ## The launcher
 
-<img src="docs/images/launcher-graphics.png" alt="The THPSource2 launcher, Graphics tab" width="720">
-
-*Every graphics option in one place, with a tooltip for each, and presets to start from: Enhanced, PC or PSX.*
-
 <table>
 <tr>
-<td width="50%"><img src="docs/images/launcher-high-scores.png" alt="The launcher's Leaderboards page"></td>
-<td width="50%"><img src="docs/images/launcher-quick-start.png" alt="The launcher's Quick Start page"></td>
+<td width="50%"><img src="docs/images/launcher-main.png" alt="The THPSource2 launcher's main page"></td>
+<td width="50%"><img src="docs/images/launcher-progress.png" alt="The launcher's Progress page"></td>
 </tr>
 <tr>
-<td><em>One high score board for every run you finish</em></td>
-<td><em>New game modes: straight into a Goals Speed Run, a Competition, a session or Free Skate on any level, as any skater.</em></td>
+<td><img src="docs/images/launcher-leaderboard.png" alt="The launcher's Leaderboard page"></td>
+<td><img src="docs/images/launcher-graphics-settings.png" alt="The launcher's Graphics settings"></td>
 </tr>
 </table>
 
@@ -85,14 +102,6 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux) and point it at your game: an installed copy, the disc, or a disc image (`.iso`, `.bin`, `.img`).
 3. Press **PLAY**.
 
-**Linux:** a native build, no Wine. It runs on any 64-bit distribution with glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, SteamOS
-3.6, Arch and newer) and brings its own SDL3 and FFmpeg. What differs from Windows is in [docs/LINUX.md](docs/LINUX.md).
-
-The first run takes a moment to unpack your game files. After that, your settings and saves stay in the THPSource2 folder.
-
-**Windows warning on first run?** THPSource2 isn't code-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**,
-then **Run anyway**. The full source is in this repository.
-
 **Which copy of the game?** The PC version of Tony Hawk's Pro Skater 2: the Activision Value re-release, or the original 2000 release with its
 unprotected `THawk2.exe` (the copy-protected one on the original disc cannot be read). The player's guide, [docs/PLAYING.md](docs/PLAYING.md),
 has the details.
@@ -100,34 +109,24 @@ has the details.
 ## Coming soon
 
 - **Network Play**: two players on two PCs, over LAN and then the internet
-- **Split Screen on the full levels**, in place of the game's cut-down two-player versions
 - **Trophies**
 - **More levels**, and **custom levels**
 - **Later-series mechanics**, such as keeping a combo going through a revert
-- **An Android build**
-- **Tougher competitions**
-- **An in-game mod menu**
+- **Android build**
 
-## Something wrong?
+## Something wrong? or a good idea?
 
 If the game crashes, the launcher's **Report on GitHub** button zips the logs and opens the bug report form: drag the zip in. Nothing is sent
 for you. For anything else, please [open an issue](https://github.com/afcurtis/THPSource2/issues/new?template=bug.md) and attach the logs from
-`Logs/runs` in the THPSource2 folder. By default the last two runs and the last three crashes are kept; turn on System > Debug logging to keep
-up to 100.
+`Logs/runs` in the THPSource2 folder. By default the last two runs and the last three crashes are kept.
 
-## For developers
-
-THPSource2 is the game's code reconstructed function by function from the retail executable, on a portable platform layer (SDL3). The
-build runs on Linux or WSL2, for Windows and for Linux. Start with [docs/BUILDING.md](docs/BUILDING.md), [docs/DEVELOPING.md](docs/DEVELOPING.md) and
-[CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas and suggestions are welcome: post them in [Discussions](https://github.com/afcurtis/THPSource2/discussions).
 
 ## Credits
 
 - **[OpenTony](https://github.com/tritao/OpenTony)** by João Matos (tritao). THPSource2 is based on it and continues its work.
 - **PARTYMOD for THPS2** by PARTYMANX: the launcher's settings come from it.
 - **thps2-tools** by JayFoxRox, the **THPS2 Cumulative Patch** and **thps2-demo-decomp**: research and cross-checks.
-- **[ellisgl](https://github.com/ellisgl/THPSource2)**: the native Linux port. **[sxdot](https://github.com/sxdot/THPSource2)**: the first Linux host
-  and the sound-effect fix both builds use.
 - **SDL3**, **Dear ImGui**, **FFmpeg**, **zlib** and **llvm-mingw**.
 
 The full credits are in [docs/DEVELOPING.md](docs/DEVELOPING.md#credits-in-full), and the licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
