@@ -99,17 +99,25 @@ struct Json {
     enum class Kind { Null, Bool, Number, String, Array, Object } kind = Kind::Null;
     std::string text;   // a string's value, a number's digits
     std::vector<Json> items;
-    std::vector<std::pair<std::string, Json>> members;
+    struct Member;      // a vector of an incomplete type is fine; a std::pair of one is not (libstdc++ 13, the Linux build's)
+    std::vector<Member> members;
 
-    const Json* find(std::string_view key) const {
-        for (const auto& [name, value] : members) {
-            if (name == key) {
-                return &value;
-            }
-        }
-        return nullptr;
-    }
+    const Json* find(std::string_view key) const;
 };
+
+struct Json::Member {
+    std::string name;
+    Json value;
+};
+
+const Json* Json::find(std::string_view key) const {
+    for (const Member& member : members) {
+        if (member.name == key) {
+            return &member.value;
+        }
+    }
+    return nullptr;
+}
 
 class JsonReader {
 public:
@@ -258,7 +266,7 @@ private:
                 if (!parse(member, depth + 1)) {
                     return false;
                 }
-                value.members.emplace_back(std::move(key), std::move(member));
+                value.members.push_back(Json::Member{std::move(key), std::move(member)});
                 skip();
                 if (at_ < text_.size() && text_[at_] == ',') {
                     ++at_;

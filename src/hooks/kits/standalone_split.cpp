@@ -5,7 +5,11 @@
 #include "../../launcher/split_rounds.hpp"
 #include "../../runtime/host_options.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "win32_posix.h"
+#endif
 
 #include <array>
 #include <cstdio>

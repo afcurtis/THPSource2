@@ -9,9 +9,14 @@
 #include "kit_bridge.hpp"
 #include "seam_addresses_generated.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "win32_posix.h"
+#endif
 
 #include <algorithm>
+#include <ctime>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -62,6 +67,25 @@ std::uint64_t now_micros() { return platform_realtime() ? wall_micros() : g_cloc
 // the yield.
 std::uint64_t g_limiter_wait_micros = 0;   // the time spent in wait_until, in all (ot_standalone_limiter_wait_us: the FPS log's frame split)
 
+#ifndef _WIN32
+// Linux: nanosleep is accurate to tens of microseconds, so a sleep to 1 ms before the deadline, then the yield, does what the timer does on Windows
+void wait_until(std::uint64_t deadline) {
+    const std::uint64_t began = wall_micros();
+    struct Count {
+        std::uint64_t began;
+        ~Count() { g_limiter_wait_micros += wall_micros() - began; }
+    } count{began};
+    for (std::uint64_t at = began; at < deadline; at = wall_micros()) {
+        if (deadline - at > 1500) {
+            const std::uint64_t sleep = deadline - at - 1000;
+            timespec time{static_cast<time_t>(sleep / 1000000), static_cast<long>(sleep % 1000000) * 1000L};
+            nanosleep(&time, nullptr);
+        } else {
+            SwitchToThread();
+        }
+    }
+}
+#else
 void wait_until(std::uint64_t deadline) {
     static HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2, TIMER_ALL_ACCESS);
     const std::uint64_t began = wall_micros();
@@ -85,6 +109,7 @@ void wait_until(std::uint64_t deadline) {
         }
     }
 }
+#endif
 
 std::uint32_t g_frames = 0;
 
@@ -215,11 +240,13 @@ std::uint32_t deliver_tick(const char* site) {
         static bool timer_period_raised = false;
         if (!timer_period_raised) {
             timer_period_raised = true;
+#ifdef _WIN32
             if (HMODULE winmm = LoadLibraryA("winmm.dll")) {   // Sleep(1) lasts a whole 15.6 ms timer period otherwise
                 if (auto begin = reinterpret_cast<UINT(WINAPI*)(UINT)>(GetProcAddress(winmm, "timeBeginPeriod"))) {
                     begin(1);
                 }
             }
+#endif   // (Linux sleeps are already as fine as a millisecond)
         }
         const std::uint64_t now = wall_micros();
         if (arena::at<std::uint32_t>(kTimerState) != 0) {

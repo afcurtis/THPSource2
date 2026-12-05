@@ -13,7 +13,13 @@
 #include "../../runtime/draw_kit.hpp"
 #include "../../runtime/weather_sound.hpp"
 
+#include "../../platform/path_separator.h"
+
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "win32_posix.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -96,7 +102,7 @@ void make_sounds(const OtHalAudioBackend* audio) {
         if (dump != nullptr && *dump != '\0') {
             std::string name = ws::loop_name(k);
             std::replace(name.begin(), name.end(), ' ', '_');
-            write_wav(std::string(dump) + "\\" + name + ".wav", pcm);
+            write_wav(std::string(dump) + OT_PATH_SEPARATOR + name + ".wav", pcm);
         }
         OtHalSoundDesc desc{};
         desc.format.sample_rate = ws::kSampleRate;

@@ -43,6 +43,7 @@
 //   OT_SCREENSHOTS=<dir>    F8 writes the frame as a PNG there
 //   OT_SCREENSHOT_AT=<n>    (tests) the n-th presented frame is saved too, as the key would
 //   OT_TEXTURE_DUMP=<dir>   write the game's textures there as PNGs named by key, with an index (standalone_texture_dump.hpp); needs no window
+#include "../../platform/path_separator.h"
 #include "../../hal/sdl/sdl_api.h"
 #include "../../hal/sdl/sdl_backends.h"
 #include "../../hal/sdl/sdl_video.h"
@@ -53,7 +54,11 @@
 #include "standalone_png.hpp"
 #include "standalone_texture_dump.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "win32_posix.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -531,7 +536,7 @@ void screenshot_key() {
         char name[64];
         std::snprintf(name, sizeof name, "THPS2_%04d-%02d-%02d_%02d-%02d-%02d%s%s.png", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond, n != 0 ? "_" : "",
                       n != 0 ? std::to_string(n).c_str() : "");
-        const std::string path = g_screenshots + "\\" + name;
+        const std::string path = g_screenshots + OT_PATH_SEPARATOR + name;
         // the name is taken now (an empty file), so a second F8 in the same second, while this one is still being written, gets the next
         const HANDLE taken = CreateFileA(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (taken == INVALID_HANDLE_VALUE) {
@@ -645,7 +650,7 @@ bool write_image(const std::string& path, const OtHalImage& image) {
 void __cdecl on_present(std::uint32_t frame, void*) {
     char name[32];
     std::snprintf(name, sizeof name, "frame_%05u", static_cast<unsigned>(frame));
-    const std::string base = g_directory + "\\" + name;
+    const std::string base = g_directory + OT_PATH_SEPARATOR + name;
     if (g_draw_stream != nullptr) {
         std::vector<std::uint8_t> stream(g_draw_stream(frame, nullptr, 0));
         g_draw_stream(frame, stream.data(), static_cast<std::uint32_t>(stream.size()));
@@ -1049,10 +1054,16 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         }
         // W4: the lit textures. OT_LIT_TEXTURES names the player's overrides file (`+<key>` / `-<key>` lines); the list itself is built into the backend
         std::string lit_text;
+#ifdef _WIN32
         wchar_t lit_path[1024] = {};
         const DWORD lit_length = GetEnvironmentVariableW(L"OT_LIT_TEXTURES", lit_path, 1024);
         if (lit_length != 0 && lit_length < 1024) {
             if (FILE* file = _wfopen(lit_path, L"rb")) {
+#else
+        const char* lit_path = std::getenv("OT_LIT_TEXTURES");
+        if (lit_path != nullptr && *lit_path != '\0') {
+            if (FILE* file = std::fopen(lit_path, "rb")) {
+#endif
                 char chunk[4096];
                 std::size_t got;
                 while ((got = std::fread(chunk, 1, sizeof chunk, file)) > 0 && lit_text.size() < (1u << 20)) {

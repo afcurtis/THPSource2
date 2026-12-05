@@ -4,7 +4,11 @@
 // go to profile.txt beside run.txt (OPENTONY_LOG_DIR). Unset, nothing is started and the frame is not timed for it.
 #pragma once
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "win32_posix.h"   // HMODULE
+#endif
 
 #include <cstdint>
 

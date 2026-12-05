@@ -15,7 +15,11 @@
 #include "../../runtime/trick_database.hpp"
 #include "guest_arena.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "win32_posix.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +28,7 @@
 #include <cctype>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <random>
 #include <string>
 #include <vector>
@@ -763,13 +768,12 @@ void load_saved_custom_skaters() {
         if (error || (!best.empty() && time <= best_time)) {
             continue;
         }
-        std::FILE* file = _wfopen(it->path().c_str(), L"rb");
-        if (file == nullptr) {
+        std::ifstream file(it->path(), std::ios::binary);   // a path, so the name is wide on Windows and bytes elsewhere
+        if (!file) {
             continue;
         }
         std::vector<std::uint8_t> bytes(kPayload + kImageSize);
-        const bool whole = std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
-        std::fclose(file);
+        const bool whole = static_cast<bool>(file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())));
         std::uint32_t magic = 0;
         std::memcpy(&magic, bytes.data() + kPayload, 4);
         if (whole && magic == kMagic && bytes[kPayload + kValid] <= 1) {   // a career save (a replay or a park has no such image) that the game itself would load

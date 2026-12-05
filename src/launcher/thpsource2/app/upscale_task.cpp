@@ -1,11 +1,14 @@
 // THPSource2 launcher: the "Upscale textures" button's work (upscale_task.hpp).
 #include "upscale_task.hpp"
+#include "launcher/layout.hpp"
 
 #include "platform.hpp"
 #include "true_colour.hpp"
 #include "upscale_setup.hpp"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -41,11 +44,24 @@ bool download_all(const opentony::layout::Layout& where, const upscale::Options&
     std::error_code ec;
     fs::create_directories(folder / "models", ec);
     const fs::path curl = system_program("curl.exe");
+#ifdef _WIN32
     const fs::path tar = system_program("tar.exe");
     if (!fs::is_regular_file(curl, ec) || !fs::is_regular_file(tar, ec)) {
         error = "curl.exe or tar.exe is missing from Windows (both come with Windows 10 1803 and later).";
         return false;
     }
+#else
+    // GNU tar does not read a zip: unzip, or bsdtar (libarchive), whichever the system has
+    fs::path tar = system_program("unzip");
+    const bool use_unzip = fs::is_regular_file(tar, ec);
+    if (!use_unzip) {
+        tar = system_program("bsdtar");
+    }
+    if (!fs::is_regular_file(curl, ec) || !fs::is_regular_file(tar, ec)) {
+        error = "curl and unzip (or bsdtar) are needed to download the upscaler: install them with the system's package manager.";
+        return false;
+    }
+#endif
     for (const us::Fetch& fetch : plan) {
         if (progress.cancel) {
             error = "Cancelled. Start continues where it stopped.";
@@ -69,13 +85,22 @@ bool download_all(const opentony::layout::Layout& where, const upscale::Options&
             const fs::path unpack = folder / "unpack";
             fs::remove_all(unpack, ec);
             fs::create_directories(unpack, ec);
+#ifdef _WIN32
             const long unzip = run_process(tar, {"-xf", utf8_of(fetch.to), "-C", utf8_of(unpack)}, folder, {}, nullptr, nullptr, run_error);
+#else
+            const std::vector<std::string> unzip_arguments = use_unzip ? std::vector<std::string>{"-q", "-o", utf8_of(fetch.to), "-d", utf8_of(unpack)}
+                                                                       : std::vector<std::string>{"-xf", utf8_of(fetch.to), "-C", utf8_of(unpack)};
+            const long unzip = run_process(tar, unzip_arguments, folder, {}, nullptr, nullptr, run_error);
+#endif
             const fs::path member = unpack / fs::path(fetch.member).make_preferred();
             if (unzip != 0 || !fs::is_regular_file(member, ec)) {
                 error = fetch.what + ": the zip could not be unpacked (" + (run_error.empty() ? "tar exit " + std::to_string(unzip) : run_error) + ")";
                 return false;
             }
             fs::rename(member, fetch.program, ec);
+#ifndef _WIN32
+            fs::permissions(fetch.program, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec, fs::perm_options::add, ec);
+#endif
             const fs::path licence = member.parent_path() / "LICENSE";
             if (fs::is_regular_file(licence, ec)) {
                 fs::copy_file(licence, folder / "LICENSE-upscayl-bin.txt", fs::copy_options::overwrite_existing, ec);
@@ -105,13 +130,13 @@ bool run_census(const opentony::layout::Layout& where, const fs::path& game, int
     std::error_code ec;
     const fs::path dump = where.texture_dump();
     const fs::path runs_root = dump / "runs";
-    const fs::path spike = where.build() / "opentony_spike.exe";
-    const fs::path standalone = where.build() / "opentony_standalone.dll";
+    const fs::path spike = where.build() / opentony::layout::program_file("opentony_spike");
+    const fs::path standalone = where.build() / opentony::layout::module_file("opentony_standalone");
     const fs::path image = where.static_image();
     const fs::path empty = where.unpacked() / "empty.tsv";
     const fs::path pkr = fs::is_regular_file(game / "ALL.PKR", ec) ? game / "ALL.PKR" : game / "all.pkr";
     if (!fs::is_regular_file(spike, ec) || !fs::is_regular_file(standalone, ec)) {
-        error = "opentony_spike.exe or opentony_standalone.dll is missing from " + utf8_of(where.build());
+        error = utf8_of(spike.filename()) + " or " + utf8_of(standalone.filename()) + " is missing from " + utf8_of(where.build());
         return false;
     }
     if (!fs::is_regular_file(image, ec) || !fs::is_directory(where.package_data(), ec)) {
@@ -350,7 +375,7 @@ bool run_upscale_task(const opentony::layout::Layout& where, const fs::path& gam
             options.originals = where.true_colour();
         }
     }
-    const fs::path tool = where.upscaler() / "upscayl-bin.exe";
+    const fs::path tool = where.upscaler() / opentony::layout::program_file("upscayl-bin");
     // inside a batch (the tool's run over up to `batch` textures, many minutes on a small GPU): the share of the folder's pictures written so far, on top of
     // the textures done before the batch; the pipeline sets the exact count when the batch ends
     std::uint64_t batch_base = 0;
