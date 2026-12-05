@@ -292,7 +292,10 @@ bool device_up() { return retail<std::uint32_t>(kDevice) != 0; }
 // cars the voice stops and starts every frame: a rapidly repeating stutter (NYC, Philadelphia; PARTYMOD's README: "vehicle sounds constantly resetting").
 // OT_VEHICLE_SOUND_FIX=1 (the launcher's default) arbitrates the shared voice, PARTYMOD's way (sfx.c: only the nearest emitter moves the sound), without knowing the emitters: the
 // loudest call of a tick is the nearest emitter's (the levels come from the distance), so it alone is applied, and a silent call on a playing voice only mutes it and is carried out
-// when a whole tick went by with nobody in range. One-shots and a run without the variable keep retail's behaviour.
+// when a whole tick went by with nobody in range. A run without the variable keeps retail's behaviour.
+// Not only looping sounds: Philadelphia's buses share a one-shot (sound 82 of the level bank) that each bus keeps starting with its volume call. With a near bus and a far one, every
+// tick started it from its first sample at full volume and stopped it a moment later (the far bus's silence); the SDL mixer played whatever it caught in between, a loud buzz of the
+// sample's first milliseconds (12-05). The same arbitration keeps it playing at the near bus's level.
 struct SharedVoice {
     std::uint64_t stamp = ~0ull;   // the tick of the calls below
     std::int32_t best = -1;        // the loudest level asked for in that tick
@@ -509,9 +512,10 @@ std::uint32_t play_sound(const Args& args) {
 // True when the call must not reach the retail code (see "vehicles that share a sound"): a quieter call than the tick's loudest, or a silent one on a voice that is playing
 bool shared_voice_skips(std::uint32_t slot, std::uint32_t dup, std::int32_t left, std::int32_t right) {
     const std::uint32_t record = record_of(slot);
-    if (record == 0 || retail<std::uint8_t>(record + 0x2c) == 0) {
-        return false;   // a one-shot: nothing to keep playing
+    if (record == 0) {
+        return false;
     }
+    const bool looping = retail<std::uint8_t>(record + 0x2c) != 0;
     SharedVoice& shared = g_shared[slot];
     const std::uint64_t stamp = tick_stamp();
     if (shared.pending && shared.stamp != stamp) {
@@ -530,11 +534,13 @@ bool shared_voice_skips(std::uint32_t slot, std::uint32_t dup, std::int32_t left
         shared.pending = false;
         return false;
     }
-    if ((flags_of(slot) & 1) == 0) {
+    Buffer& buffer = g_slots[slot].buffers[dup];
+    // a looping sound's flag says it plays; a one-shot the emitters keep starting (Philadelphia's bus) has no flag: its buffer says it
+    const bool sounding = looping ? (flags_of(slot) & 1) != 0 : buffer.exists && busy(buffer);
+    if (!sounding) {
         return false;   // already stopped: retail's stop changes nothing
     }
     shared.pending = true;
-    Buffer& buffer = g_slots[slot].buffers[dup];
     if (buffer.exists) {
         buffer.volume_mb = OT_HAL_VOLUME_SILENT;
         apply(g_slots[slot], buffer);

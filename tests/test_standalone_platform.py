@@ -92,6 +92,27 @@ def test_a_shared_looping_voice_keeps_playing_when_a_far_emitter_asks_for_silenc
     assert [line.split()[2] for line in lines] == ["voice_play"]
 
 
+def _shared_one_shot_calls(extra: dict[str, str]) -> list[str]:
+    """Philadelphia's buses: one one-shot shared by two emitters, each tick the near one asks for its volume (which starts the sound again), then the far one for silence."""
+
+    setup = f"{INIT},{LOAD}(0),poke:0x006a6964=1,{PLAY}(144,100,100)"
+    _, returned = _audio_run(setup)
+    voice = f"0x{returned[-1]}"
+    hal, _ = _audio_run(f"{setup},{SET_VOLUME}({voice},100,100),{SET_VOLUME}({voice},0,0),{SET_VOLUME}({voice},100,100),{SET_VOLUME}({voice},0,0)", extra)
+    return [line.split()[2] for line in hal if "voice_play" in line or "voice_stop" in line]
+
+
+@needs_wine
+def test_retail_stops_a_shared_one_shot_when_a_far_emitter_asks_for_silence():
+    assert _shared_one_shot_calls({}) == ["voice_play", "voice_stop", "voice_play", "voice_stop"]
+
+
+@needs_wine
+def test_a_shared_one_shot_keeps_playing_beside_a_near_emitter():
+    # OT_VEHICLE_SOUND_FIX: the far bus's silence no longer cuts the near bus's sound, so it is not started from its first sample every tick
+    assert _shared_one_shot_calls({"OT_VEHICLE_SOUND_FIX": "1"}) == ["voice_play"]
+
+
 @needs_wine
 def test_the_frequency_is_computed_at_the_precision_the_game_set():
     # 44100 x (1 / 44100) x 60 truncates to 59 at 53 bits and is exactly 60 at the 24 bits D3D sets
