@@ -20,20 +20,12 @@ endif()
 
 get_filename_component(OPENTONY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 include("${OPENTONY_ROOT}/cmake/opentony_sources.cmake")
+include("${OPENTONY_ROOT}/cmake/opentony_standalone_sources.cmake")   # the programs' sources, shared with src/linux
 
-# Milestone 8c (Phase 5.3c): upstream zlib, compiled from the pinned source (re/config/zlib.yml, `tony hooks build` fetches and checks it) as a static library.
-# It stands in for the retail executable's zlib 1.1.2 (0x004f9c80..0x004ffd39): the zlib seams of the standalone (standalone_host.cpp) and pkr_asset.cpp (the
-# PKR archive reader) use it. An archive member that nothing references is not linked, so opentony_native.dll (the hooked build) carries none of it.
+# Milestone 8c (Phase 5.3c): upstream zlib, compiled from the pinned source (re/config/zlib.yml, `tony hooks build` fetches and checks it): opentony_add_zlib in
+# cmake/opentony_standalone_sources.cmake. opentony_native.dll (the hooked build) carries none of it.
 set(OPENTONY_ZLIB_SOURCE "" CACHE PATH "the pinned zlib source directory (tony hooks build passes it)")
-if(NOT EXISTS "${OPENTONY_ZLIB_SOURCE}/zlib.h")
-    message(FATAL_ERROR "OPENTONY_ZLIB_SOURCE must contain zlib.h (re/config/zlib.yml; `tony hooks build` passes it)")
-endif()
-set(OPENTONY_ZLIB_FILES adler32 compress crc32 deflate inflate infback inffast inftrees trees uncompr zutil)
-list(TRANSFORM OPENTONY_ZLIB_FILES PREPEND "${OPENTONY_ZLIB_SOURCE}/")
-list(TRANSFORM OPENTONY_ZLIB_FILES APPEND ".c")
-add_library(opentony_zlib STATIC ${OPENTONY_ZLIB_FILES})
-target_include_directories(opentony_zlib SYSTEM PUBLIC "${OPENTONY_ZLIB_SOURCE}")
-target_compile_options(opentony_zlib PRIVATE -w)   # upstream code, built as shipped
+opentony_add_zlib("${OPENTONY_ZLIB_SOURCE}")
 
 # The portable reconstruction, as one archive: the DLL links only what the
 # Kit hooks reach.
@@ -58,7 +50,7 @@ function(opentony_kits_runtime_library name)
 endfunction()
 opentony_kits_runtime_library(opentony_kits_runtime)
 target_compile_definitions(opentony_kits_runtime PUBLIC OPENTONY_GUEST_MEMORY_FLAT=1)
-target_compile_options(opentony_kits_runtime PRIVATE -fwrapv)
+target_compile_options(opentony_kits_runtime PRIVATE ${OPENTONY_KITS_RUNTIME_OPTIONS})
 opentony_kits_runtime_library(opentony_kits_runtime_fixture EXCLUDE_FROM_ALL)
 
 if(NOT OPENTONY_KITS64)
@@ -97,32 +89,7 @@ endif()
 # (kit_dll.cpp with OPENTONY_STANDALONE) over EVERY native by retail address (standalone_kits_generated.cpp) and the
 # seams (standalone_seams.cpp). A separate DLL because the hooked build is the differential reference: linking all the
 # natives into opentony_native.dll (4.6 -> 8.4 MB) changed the stress-clock session scenarios of the retail process.
-add_library(opentony_standalone SHARED
-    kit_dll.cpp
-    standalone_kits_generated.cpp
-    guest_arena.cpp                         # 11b: the guest arena and the guest heap, docs/PORT64_AUDIT.md section 5
-    standalone_seams.cpp
-    standalone_movie.cpp
-    standalone_files.cpp
-    standalone_surfaces.cpp
-    standalone_platform.cpp
-    standalone_music.cpp                    # the custom soundtrack (docs/LAUNCHER.md): the player's Bink files in Mods\Music for the level songs
-    standalone_options.cpp                  # the player's options (docs/LAUNCHER.md): the display, fog, colour, controller options
-    standalone_scores.cpp                   # the score file (docs/LAUNCHER.md, "Scores"): every finished run appended to OT_SCORES_FILE
-    standalone_stats.cpp                    # the stats file (docs/LAUNCHER.md, "Stats"): every visit to a level appended to OT_STATS_FILE
-    standalone_challenge.cpp                # the quick start's Goals Speed Run and Competition Session (docs/LAUNCHER.md, "Quick start")
-    standalone_split.cpp                    # the launcher's Split Screen (docs/LAUNCHER.md, "Split Screen"): two players' launch and devices
-    standalone_freelook.cpp                # the free look's switches (runtime/free_look.hpp)
-    standalone_audio.cpp
-    standalone_ambience.cpp                 # W7 of the weather plan: the weather's sound (runtime/weather_sound.*) on the HAL
-    standalone_host.cpp
-    standalone_boot.cpp                     # 9: the cold boot
-    standalone_static_init_generated.cpp    # 9: scripts/static_init_transcribe.py
-    standalone_session.cpp                  # 9: the session recorder
-    standalone_scenario.cpp                 # 10f: a Warehouse scenario (the retail capture's frontend bootstrap, input and frame recorder)
-    ../../capture/win32/shared_buffer.cpp   # 10f: the capture's own frame writer, so the wire layout is the retail recorder's
-    ../mod_overlay.cpp   # the loose-file overlay of 5.2, the code of the hooked build, in front of the file backend (standalone_files.cpp)
-)
+add_library(opentony_standalone SHARED ${OPENTONY_STANDALONE_SOURCES})   # cmake/opentony_standalone_sources.cmake
 target_compile_definitions(opentony_standalone PRIVATE OPENTONY_STANDALONE=1)
 target_link_libraries(opentony_standalone PRIVATE opentony_kits_runtime opentony_movie_source opentony_zlib)
 target_include_directories(opentony_standalone PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_CURRENT_SOURCE_DIR}/../../capture/win32")
@@ -133,7 +100,7 @@ target_link_options(opentony_standalone PRIVATE -Wl,--no-insert-timestamp)
 # Phase 5.4a: a program with no retail image. It reserves the retail address range itself (the
 # executable is linked far above it), copies the data sections out of THawk2.exe as a file and
 # runs Kit hooks over that memory (PHASE_5_SUMMARY.md, "5.4a result").
-add_executable(opentony_spike standalone_spike.cpp ../oracle_script.cpp)
+add_executable(opentony_spike ${OPENTONY_SPIKE_SOURCES})
 set_target_properties(opentony_spike PROPERTIES OUTPUT_NAME opentony_spike)
 # Milestone 7c: the program's video (standalone_video.cpp): a recording layer over the HAL's SDL GL backend, SDL3.dll loaded at run time (OT_VIDEO_SDL). A DLL
 # of its own that the spike loads only when OT_VIDEO_DIR is set: linked into the executable, it moved the executable's zero-filled section past 0x00524000.
@@ -142,23 +109,7 @@ if(NOT EXISTS "${OPENTONY_SDL3_INCLUDE}/SDL3/SDL.h")
     message(FATAL_ERROR "OPENTONY_SDL3_INCLUDE must contain SDL3/SDL.h (run `tony setup sdl3`; `tony hooks build` passes it)")
 endif()
 set(OPENTONY_HAL_DIR "${OPENTONY_ROOT}/src/hal")
-add_library(opentony_spike_video SHARED
-    standalone_video.cpp
-    standalone_diag.cpp                     # the diagnostics (OT_DIAG, the launcher's Debug mode) and the sampling profiler (OT_PROFILE)
-    standalone_png.cpp
-    standalone_texture_dump.cpp
-    "${OPENTONY_HAL_DIR}/video.cpp"
-    "${OPENTONY_HAL_DIR}/keymap.cpp"
-    "${OPENTONY_HAL_DIR}/sdl/sdl_loader.cpp"
-    "${OPENTONY_HAL_DIR}/sdl/sdl_window.cpp"
-    "${OPENTONY_HAL_DIR}/sdl/sdl_input.cpp"
-    "${OPENTONY_HAL_DIR}/sdl/sdl_audio.cpp"
-    "${OPENTONY_HAL_DIR}/audio.cpp"
-    "${OPENTONY_HAL_DIR}/movie_video.cpp"
-    "${OPENTONY_HAL_DIR}/sdl/sdl_video_gl.cpp"
-    "${OPENTONY_HAL_DIR}/sdl/sdl_video_gpu.cpp"
-    "${OPENTONY_HAL_DIR}/oracle/video_gpu.cpp"
-)
+add_library(opentony_spike_video SHARED ${OPENTONY_SPIKE_VIDEO_MAIN} ${OPENTONY_SPIKE_VIDEO_DIAG_WINDOWS} ${OPENTONY_SPIKE_VIDEO_SOURCES})
 set_target_properties(opentony_spike_video PROPERTIES PREFIX "" OUTPUT_NAME opentony_spike_video)
 target_include_directories(opentony_spike_video SYSTEM PRIVATE "${OPENTONY_SDL3_INCLUDE}")
 target_compile_definitions(opentony_spike_video PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -169,7 +120,7 @@ add_dependencies(opentony_spike opentony_spike_video)
 
 # Milestone 12: what a player starts. It writes the static-data image from THawk2.exe and unpacks ALL.PKR once, then runs opentony_spike.exe with the window,
 # the input, the sound and the real-time clock on (src/launcher/opentony_launcher.cpp). An ordinary executable: the spike's link constraints are not its own.
-add_executable(opentony ../../launcher/opentony_launcher.cpp ../../assets/pkr_asset.cpp utf8_manifest.rc)   # the UTF-8 code page (utf8.manifest)
+add_executable(opentony ${OPENTONY_RUNNER_SOURCES} utf8_manifest.rc)   # the UTF-8 code page (utf8.manifest)
 target_include_directories(opentony PRIVATE "${OPENTONY_ROOT}/src")
 target_compile_features(opentony PRIVATE cxx_std_20)
 target_compile_options(opentony PRIVATE -Wall -Wextra)
@@ -184,17 +135,7 @@ set(OPENTONY_IMGUI_SOURCE "" CACHE PATH "the pinned Dear ImGui source directory 
 if(NOT EXISTS "${OPENTONY_IMGUI_SOURCE}/imgui.h")
     message(FATAL_ERROR "OPENTONY_IMGUI_SOURCE must contain imgui.h (re/config/imgui.yml; `tony hooks build` passes it)")
 endif()
-add_library(opentony_imgui STATIC
-    "${OPENTONY_IMGUI_SOURCE}/imgui.cpp"
-    "${OPENTONY_IMGUI_SOURCE}/imgui_draw.cpp"
-    "${OPENTONY_IMGUI_SOURCE}/imgui_tables.cpp"
-    "${OPENTONY_IMGUI_SOURCE}/imgui_widgets.cpp"
-    "${OPENTONY_IMGUI_SOURCE}/backends/imgui_impl_sdl3.cpp"
-    "${OPENTONY_IMGUI_SOURCE}/backends/imgui_impl_sdlrenderer3.cpp"
-)
-target_include_directories(opentony_imgui SYSTEM PUBLIC "${OPENTONY_IMGUI_SOURCE}" "${OPENTONY_IMGUI_SOURCE}/backends" "${OPENTONY_SDL3_INCLUDE}")
-target_compile_definitions(opentony_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
-target_compile_options(opentony_imgui PRIVATE -w)   # upstream code, built as shipped
+opentony_add_imgui("${OPENTONY_IMGUI_SOURCE}" "${OPENTONY_SDL3_INCLUDE}")
 get_filename_component(OPENTONY_SDL3_ROOT "${OPENTONY_SDL3_INCLUDE}" DIRECTORY)
 if(OPENTONY_KITS64)
     set(OPENTONY_SDL3_IMPORT "${OPENTONY_SDL3_ROOT}/lib/x64/SDL3.lib")
@@ -206,26 +147,10 @@ set(OPENTONY_LAUNCHER_DIR "${OPENTONY_ROOT}/src/launcher/thpsource2")
 set_source_files_properties("${OPENTONY_LAUNCHER_DIR}/app/launcher.rc" PROPERTIES
     OBJECT_DEPENDS "${OPENTONY_LAUNCHER_DIR}/app/thpsource2.ico;${OPENTONY_LAUNCHER_DIR}/app/header.png")
 add_executable(THPSource2 WIN32
-    "${OPENTONY_LAUNCHER_DIR}/app/main.cpp"
+    ${OPENTONY_LAUNCHER_MAIN}
     "${OPENTONY_LAUNCHER_DIR}/app/platform.cpp"
     "${OPENTONY_LAUNCHER_DIR}/app/launcher.rc"
-    "${OPENTONY_LAUNCHER_DIR}/core/ini.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/settings.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/bindings.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/iso9660.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/game_files.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/png.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/true_colour.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/upscale.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/upscale_setup.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/trick_sets.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/core/update_check.cpp"
-    "${OPENTONY_ROOT}/src/runtime/trick_database.cpp"
-    "${OPENTONY_ROOT}/src/runtime/trick_combo_tables.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/app/upscale_command.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/app/upscale_task.cpp"
-    "${OPENTONY_LAUNCHER_DIR}/app/update_task.cpp"
-    "${OPENTONY_HAL_DIR}/keymap.cpp"
+    ${OPENTONY_LAUNCHER_SOURCES}
 )
 target_include_directories(THPSource2 PRIVATE "${OPENTONY_ROOT}/src" "${OPENTONY_LAUNCHER_DIR}/core" "${OPENTONY_LAUNCHER_DIR}/app")
 target_compile_features(THPSource2 PRIVATE cxx_std_20)

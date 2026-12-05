@@ -1,0 +1,125 @@
+# The native Linux build (docs/LINUX.md): `tony setup linux` provisions everything it needs without root, from pins.
+#
+# sysroot: the Ubuntu 24.04 (noble) packages the programs are compiled and linked against, so the release needs glibc 2.39 or later (Ubuntu
+#   24.04, Debian 13, Fedora 40, SteamOS 3.6 and newer) whatever the machine that builds it runs. libstdc++ and libgcc are linked statically.
+#   The X11, Wayland, GL and sound packages are SDL3's build inputs (headers, pkg-config files); SDL loads those libraries at run time.
+#   scripts/linux/make_sysroot_lock.py resolves this list into re/config/linux_sysroot.lock.yml (file, size, SHA-256 of each .deb).
+# sdl3: SDL's release source, built against the sysroot into the shared library the release ships beside the game (Build/libSDL3.so.0).
+# ffmpeg: the pinned FFmpeg source of re/config/ffmpeg.yml with its options, built for x86-64 Linux into Build/ (libavcodec.so.62 ...).
+version: 1
+sysroot:
+  release: noble
+  mirror: https://snapshot.ubuntu.com/ubuntu/20261205T000000Z   # a dated snapshot: a pinned file never leaves it
+  suites: [noble, noble-updates, noble-security]
+  components: [main, universe]
+  dir: .tools/linux/sysroot-noble
+  gcc: "13"
+  packages:
+    # the C and C++ libraries
+    - libc6
+    - libc6-dev
+    - linux-libc-dev
+    - libcrypt-dev
+    - libcrypt1
+    - gcc-13-base      # the GCC runtime licence (GPL 3 with the Runtime Library Exception) the release ships
+    - libgcc-13-dev
+    - libstdc++-13-dev
+    - libgcc-s1
+    - libstdc++6
+    - zlib1g
+    - zlib1g-dev
+    # SDL3's window, GL and input backends
+    - libx11-dev
+    - libx11-6
+    - libx11-xcb1
+    - libx11-xcb-dev
+    - x11proto-dev
+    - xorg-sgml-doctools
+    - xtrans-dev
+    - libxau-dev
+    - libxau6
+    - libxdmcp-dev
+    - libxdmcp6
+    - libbsd0
+    - libmd0
+    - libxcb1-dev
+    - libxcb1
+    - libxext-dev
+    - libxext6
+    - libxrandr-dev
+    - libxrandr2
+    - libxrender-dev
+    - libxrender1
+    - libxcursor-dev
+    - libxcursor1
+    - libxfixes-dev
+    - libxfixes3
+    - libxi-dev
+    - libxi6
+    - libxss-dev
+    - libxss1
+    - libxtst-dev
+    - libxtst6
+    - libxkbcommon-dev
+    - libxkbcommon0
+    - libwayland-dev
+    - libwayland-bin
+    - libwayland-client0
+    - libwayland-cursor0
+    - libwayland-egl1
+    - libwayland-server0
+    - libexpat1
+    - libxml2          # wayland-scanner's, run at build time through the sysroot's own loader (tony/linux.py)
+    - libicu74
+    - liblzma5
+    - libffi8
+    - libffi-dev
+    - wayland-protocols
+    - libdecor-0-dev
+    - libdecor-0-0
+    - libegl-dev
+    - libegl1
+    - libgl-dev
+    - libgl1
+    - libglx-dev
+    - libglx0
+    - libgles-dev
+    - libgles1
+    - libgles2
+    - libopengl-dev
+    - libopengl0
+    - libglvnd0
+    - libdrm-dev
+    - libdrm2
+    - libgbm-dev
+    - libgbm1
+    - libudev-dev
+    - libudev1
+    - libdbus-1-dev
+    - libdbus-1-3
+    # SDL3's sound backends
+    - libasound2-dev
+    - libasound2t64
+    - libpulse-dev
+    - libpulse0
+    - libpulse-mainloop-glib0
+    - libpipewire-0.3-dev
+    - libpipewire-0.3-0t64
+    - libspa-0.2-dev
+sdl3:
+  release: "3.4.16"
+  url: https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz
+  path: .tools/media/sdl3/SDL3-3.4.16.tar.gz
+  size: 15640667
+  sha256: 7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68
+  source_dir: .tools/linux/sdl3-src
+  root: SDL3-3.4.16
+  build_dir: .tools/linux/sdl3-build
+  install_dir: .tools/linux/sdl3
+ffmpeg:
+  build_dir: .tools/ffmpeg/build-linux-x86_64
+  install_dir: .tools/ffmpeg/linux-x86_64
+  configure_target:
+    - --arch=x86_64
+    - --target-os=linux
+    - --enable-pic

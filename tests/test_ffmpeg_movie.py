@@ -68,7 +68,9 @@ def test_ffmpeg_is_linked_into_the_standalone_and_the_tools_never_the_hooked_dll
     native = re.search(r"add_library\(opentony_native SHARED(.*?)\)\n", cmake, re.DOTALL).group(1)
     assert "movie" not in native
     assert "target_link_libraries(opentony_native PRIVATE opentony_kits_runtime)" in cmake
-    assert "standalone_movie.cpp" in re.search(r"add_library\(opentony_standalone SHARED(.*?)\)\n", cmake, re.DOTALL).group(1)
+    assert "${OPENTONY_STANDALONE_SOURCES}" in re.search(r"add_library\(opentony_standalone SHARED(.*?)\)\n", cmake, re.DOTALL).group(1)
+    shared = (ROOT / "cmake/opentony_standalone_sources.cmake").read_text()   # the programs' sources, shared with the Linux build
+    assert "standalone_movie.cpp" in re.search(r"set\(OPENTONY_STANDALONE_SOURCES(.*?)\n\)\n", shared, re.DOTALL).group(1)
     assert "target_link_libraries(opentony_standalone PRIVATE opentony_kits_runtime opentony_movie_source opentony_zlib)" in cmake
 
 

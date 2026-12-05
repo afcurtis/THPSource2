@@ -10,7 +10,8 @@ The install folder holds the launcher and README.md; everything else is in a fol
     Saves/  Mods/  Screenshots/  Logs/                                                                          (the player's)
     Licenses/    THIRD_PARTY_NOTICES.md and the licence texts (the LGPL text and the source pointer FFmpeg's licence asks for)
 
-`tony release package [--arch 32|64]` collects what a player needs from the build directories into `build/release/thpsource2-win<arch>/` and a zip beside it. It contains
+`tony release package [--arch 32|64|linux64]` collects what a player needs from the build directories into `build/release/thpsource2-win<arch>/` and a zip beside it
+(`linux64`: `build/release/thpsource2-linux-x86_64/` from `tony linux build`, the same layout with the Linux programs, and a .tar.gz). It contains
 no game data. `tony release install --to DIR [--game-files DIR]` makes the same folder anywhere (an empty DIR gets the whole tree; an existing install gets only Build/,
 Licenses/, the launcher and the README replaced, and nothing of the player's is touched), and copies a game's files into Data/Game when asked. Build first with
 `tony hooks build --arch 64` (see docs/BUILDING.md).
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -42,12 +44,27 @@ class ReleaseError(RuntimeError):
     pass
 
 
-def build_dir(arch: int) -> Path:
-    return resolve("build/hooks/kits64" if arch == 64 else "build/hooks/kits")
+LINUX = "linux64"
+LINUX_LAUNCHER = "THPSource2"
+LINUX_BUILD_PROGRAMS = ("opentony", "opentony_spike", "opentony_standalone.so", "opentony_spike_video.so")
 
 
-def release_name(arch: int) -> str:
-    return f"thpsource2-win{arch}"
+def _arch(arch) -> int | str:
+    """64 and 32 are the Windows builds; "linux64" the native Linux one (docs/LINUX.md)."""
+
+    return LINUX if str(arch) == LINUX else int(arch)
+
+
+def build_dir(arch) -> Path:
+    if _arch(arch) == LINUX:
+        from . import linux
+
+        return resolve(linux.BUILD_DIR)
+    return resolve("build/hooks/kits64" if _arch(arch) == 64 else "build/hooks/kits")
+
+
+def release_name(arch) -> str:
+    return "thpsource2-linux-x86_64" if _arch(arch) == LINUX else f"thpsource2-win{arch}"
 
 
 def sdl_dll(arch: int) -> Path:
@@ -73,9 +90,39 @@ def license_files(arch: int) -> dict[str, Path]:
     }
 
 
-def layout_files(arch: int) -> dict[str, Path]:
+def linux_layout_files() -> dict[str, Path]:
+    """The Linux release: the launcher, the programs, the pinned SDL3 and FFmpeg builds in Build/ (re/config/linux.yml) and the licences."""
+
+    from . import linux
+
+    source = build_dir(LINUX)
+    files: dict[str, Path] = {LINUX_LAUNCHER: source / LINUX_LAUNCHER, "README.md": README_SOURCE}
+    for name in LINUX_BUILD_PROGRAMS:
+        files[f"Build/{name}"] = source / name
+    if (source / "build_info.txt").is_file():
+        files["Build/build_info.txt"] = source / "build_info.txt"
+    files["Build/libSDL3.so.0"] = linux.sdl3_library()
+    for library in linux.ffmpeg_libraries():
+        files[f"Build/{library.name}"] = library
+    sdl_source = resolve(linux.spec()["sdl3"]["source_dir"]) / linux.spec()["sdl3"]["root"]
+    gcc = linux.sysroot() / "usr/share/doc"
+    for name, path in license_files(64).items():
+        if not name.startswith(("llvm-", "mingw-w64-", "SDL3-")):
+            files[f"Licenses/{name}"] = path
+    files["Licenses/SDL3-LICENSE.txt"] = sdl_source / "LICENSE.txt"
+    # libstdc++ and libgcc are linked into the programs: GPL 3 with the GCC Runtime Library Exception
+    files["Licenses/libstdc++-copyright.txt"] = gcc / "gcc-13-base" / "copyright"
+    missing = [f"{name} <- {path}" for name, path in files.items() if not path.is_file()]
+    if missing:
+        raise ReleaseError("not built or not set up (`tony linux build`, docs/LINUX.md):\n  " + "\n  ".join(missing))
+    return files
+
+
+def layout_files(arch) -> dict[str, Path]:
     """Every file of a release: its place in the install folder (forward slashes) -> the source file."""
 
+    if _arch(arch) == LINUX:
+        return linux_layout_files()
     target = "x86_64" if arch == 64 else "i686"
     source = build_dir(arch)
     files: dict[str, Path] = {LAUNCHER: source / LAUNCHER, "README.md": README_SOURCE}
@@ -98,9 +145,11 @@ def _copy(files: dict[str, Path], out: Path) -> None:
     for name, path in files.items():
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, out / name)
+        if path.stat().st_mode & 0o111:   # a Linux program or library keeps its execute bits
+            (out / name).chmod(0o755)
 
 
-def package(arch: int = 64, *, zip_it: bool = True) -> Path:
+def package(arch=64, *, zip_it: bool = True) -> Path:
     files = layout_files(arch)
     out = resolve("build/release") / release_name(arch)
     if out.exists():
@@ -108,7 +157,13 @@ def package(arch: int = 64, *, zip_it: bool = True) -> Path:
     _copy(files, out)
     for folder in PLAYER_FOLDERS:
         (out / folder).mkdir(parents=True, exist_ok=True)
-    if zip_it:
+    if zip_it and _arch(arch) == LINUX:
+        archive = out.parent / f"{out.name}.tar.gz"
+        archive.unlink(missing_ok=True)
+        with tarfile.open(archive, "w:gz") as bundle:
+            bundle.add(out, arcname=out.name, filter=lambda info: _owned_by_nobody(info))
+        write_checksum(archive)
+    elif zip_it:
         archive = out.with_suffix(".zip")
         archive.unlink(missing_ok=True)
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
@@ -120,6 +175,14 @@ def package(arch: int = 64, *, zip_it: bool = True) -> Path:
                     bundle.writestr(arcname + "/", "")   # the empty folders of the player's files
         write_checksum(archive)
     return out
+
+
+def _owned_by_nobody(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    """No user or group of the machine that built it in the archive."""
+
+    info.uid = info.gid = 0
+    info.uname = info.gname = ""
+    return info
 
 
 def write_checksum(archive: Path) -> Path:
@@ -184,7 +247,7 @@ def copy_game_files(source: Path, destination: Path) -> list[str]:
     return copied
 
 
-def install(arch: int, target: Path, game_files: Path | None = None) -> Path:
+def install(arch, target: Path, game_files: Path | None = None) -> Path:
     """The release's layout in `target`. A new folder gets everything; an existing install gets Build/, Licenses/, the launcher and the README replaced and its
     player's folders left as they are."""
 
@@ -205,7 +268,7 @@ def install(arch: int, target: Path, game_files: Path | None = None) -> Path:
 
 def release_package(args) -> int:
     try:
-        out = package(int(args.arch), zip_it=not args.no_zip)
+        out = package(_arch(args.arch), zip_it=not args.no_zip)
     except ReleaseError as exc:
         print(f"release: {exc}")
         return 1
@@ -215,7 +278,7 @@ def release_package(args) -> int:
 
 def release_install(args) -> int:
     try:
-        out = install(int(args.arch), Path(args.to), Path(args.game_files) if args.game_files else None)
+        out = install(_arch(args.arch), Path(args.to), Path(args.game_files) if args.game_files else None)
     except ReleaseError as exc:
         print(f"release: {exc}")
         return 1
@@ -226,12 +289,12 @@ def release_install(args) -> int:
 def register(subparsers) -> None:
     release = subparsers.add_parser("release", help="the Windows release folder (milestone 12)")
     sub = release.add_subparsers(dest="release_command", required=True)
-    p = sub.add_parser("package", help="collect the built programs, DLLs and licences into build/release/thpsource2-winNN (and a zip)")
-    p.add_argument("--arch", choices=("32", "64"), default="64")
+    p = sub.add_parser("package", help="collect the built programs, DLLs and licences into build/release/thpsource2-winNN (and a zip); linux64: thpsource2-linux-x86_64 (and a .tar.gz)")
+    p.add_argument("--arch", choices=("32", "64", LINUX), default="64")
     p.add_argument("--no-zip", action="store_true")
     p.set_defaults(func=release_package)
     p = sub.add_parser("install", help="lay the release out in a folder (a new one gets everything; an existing install keeps the player's files)")
     p.add_argument("--to", required=True, help="the install folder")
-    p.add_argument("--arch", choices=("32", "64"), default="64")
+    p.add_argument("--arch", choices=("32", "64", LINUX), default="64")
     p.add_argument("--game-files", help="a folder with THawk2.exe, ALL.PKR, Music and med/Movies (an installed game, or a copy of the disc) to copy into Data/Game")
     p.set_defaults(func=release_install)

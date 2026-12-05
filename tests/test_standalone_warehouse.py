@@ -132,7 +132,7 @@ def test_standalone_warehouse_is_a_command():
 
 
 def test_the_recorder_is_part_of_the_standalone_library():
-    cmake = (KITS_DIR / "CMakeLists.txt").read_text()
+    cmake = (KITS_DIR.parents[2] / "cmake/opentony_standalone_sources.cmake").read_text()   # the standalone's sources, shared with the Linux build
     assert "standalone_scenario.cpp" in cmake and "capture/win32/shared_buffer.cpp" in cmake
 
 

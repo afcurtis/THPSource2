@@ -39,7 +39,10 @@ def test_the_getters_are_argument_less_kit_hooks_that_reach_no_service():
 
 def test_the_spike_is_built_by_the_kit_build_at_the_retail_base():
     cmake = (ROOT / "src/hooks/kits/CMakeLists.txt").read_text()
-    assert "add_executable(opentony_spike standalone_spike.cpp ../oracle_script.cpp)" in cmake  # (the function-level oracle's interpreter is linked in: 7b, part 3)
+    assert "add_executable(opentony_spike ${OPENTONY_SPIKE_SOURCES})" in cmake
+    shared = (ROOT / "cmake/opentony_standalone_sources.cmake").read_text()   # the programs' sources, shared with the Linux build
+    # (the function-level oracle's interpreter is linked in: 7b, part 3)
+    assert 'set(OPENTONY_SPIKE_SOURCES "${_kits}/standalone_spike.cpp" "${OPENTONY_ROOT}/src/hooks/oracle_script.cpp")' in shared
     assert "--image-base=0x00400000" in cmake  # the loader reserves the retail range: a VirtualAlloc there fails under Wine
 
 

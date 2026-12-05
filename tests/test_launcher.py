@@ -49,7 +49,9 @@ def test_release_lists_only_what_a_player_needs() -> None:
     assert release.README_SOURCE.is_file()
     # the spike is the standalone's own program (linked at the retail base); the launcher is a separate executable, in both architectures
     cmake = (ROOT / "src/hooks/kits/CMakeLists.txt").read_text()
-    assert "add_executable(opentony ../../launcher/opentony_launcher.cpp" in cmake
+    shared = (ROOT / "cmake/opentony_standalone_sources.cmake").read_text()   # the programs' sources, shared with the Linux build
+    assert "add_executable(opentony ${OPENTONY_RUNNER_SOURCES}" in cmake
+    assert re.search(r'set\(OPENTONY_RUNNER_SOURCES "\$\{OPENTONY_ROOT\}/src/launcher/opentony_launcher.cpp"', shared)
     assert "add_executable(THPSource2 WIN32" in cmake
     assert (ROOT / "src/launcher/thpsource2/LICENSE-PARTYMOD.txt").read_text().count("Copyright (c) 2024 PARTYMANX") == 1
 

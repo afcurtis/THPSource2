@@ -40,6 +40,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = setup_sub.add_parser("ffmpeg", help="download, verify and cross-build the pinned decode-only FFmpeg (movies and music)")
     p.add_argument("--arch", choices=("32", "64"), default="32", help="the 32-bit build (default) or the x86-64 one for the 64-bit standalone (milestone 11b)")
     p.set_defaults(func=setup_ffmpeg)
+    from .linux import setup_linux
+
+    p = setup_sub.add_parser("linux", help="the native Linux build's pinned Ubuntu 24.04 sysroot, SDL3 and FFmpeg (docs/LINUX.md)")
+    p.set_defaults(func=setup_linux)
 
     prerequisites = sub.add_parser("prerequisites", help="bootstrap shared reversing prerequisites")
     prerequisites_sub = prerequisites.add_subparsers(dest="prerequisites_command", required=True)
@@ -422,6 +426,9 @@ def build_parser() -> argparse.ArgumentParser:
     from .release import register as register_release
 
     register_release(sub)
+    from .linux import register as register_linux
+
+    register_linux(sub)
 
     from .gates import register as register_gates
 

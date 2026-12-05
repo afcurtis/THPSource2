@@ -311,6 +311,20 @@ def changed_test_files(root: Path = ROOT) -> list[str]:
     return sorted(test for test in tests if (root / test).is_file())
 
 
+def _linux_steps() -> list[Step]:
+    """The native Linux build (docs/LINUX.md) and a headless Hangar quick start on it: the shared sources still build and run on Linux. Skipped, with the reason,
+    on a machine without `tony setup linux` (it downloads the pinned sysroot, SDL3 and FFmpeg)."""
+
+    from . import linux
+
+    skip = None if linux.ready() else "the Linux build is not set up (run `tony setup linux`)"
+    jobs = str(max(2, (os.cpu_count() or 4) // 2))
+    return [
+        Step("linux-build", tony("linux", "build", "--jobs", jobs), lane="cpu", timeout=2400, skip=skip),
+        Step("linux-smoke", tony("linux", "smoke"), needs=("linux-build",), lane="cpu", timeout=900, skip=skip),
+    ]
+
+
 def plan_quick(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: str | None = None) -> list[Step]:
     """`hooks verify`, build, smoke, two Warehouse scenarios, `boot-menu`, the tests of what changed."""
 
@@ -332,6 +346,7 @@ def plan_quick(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: s
         steps += _parity_steps(scenario, needs=base, priority=10)
     steps.append(Step("pytest-changed", tony("gates", "unit", "pytest", *tests) if tests else [], lane="cpu",
                       skip=None if tests else "no changed test files", timeout=900))
+    steps += _linux_steps()
     if native_hooks:
         for step in steps:
             if step.name.endswith("/native-all"):
@@ -389,6 +404,7 @@ def plan_full(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: st
                           needs=(*base, "hooks-build-64", f"standalone-warehouse/{name}"), lane="wine", priority=20, timeout=1800))
     for scenario in scenarios:
         steps += _parity_steps(scenario, needs=base, priority=10)
+    steps += _linux_steps()
     return steps
 
 
