@@ -3531,7 +3531,7 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
-    // A card's small "Bonus" badge, a solid gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
+    // A card's small "Bonus" badge, a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
     void place_tag(const char* text, float top, float bottom, bool at_bottom = false) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
@@ -3540,8 +3540,11 @@ private:
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ImGui::GetStyle().WindowPadding.x;
         const float y = std::floor(at_bottom ? bottom - h : (top + bottom - h) * 0.5f);
         const ImVec2 a(right - text_size.x - pad_x * 2.0f, y), b(right, y + h);
-        draw->AddRectFilled(a, b, ImGui::GetColorU32(kGold), h * 0.5f);   // a solid gold pill, the dark text of the gold buttons
-        draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(kGoldText), text);
+        // one soft gold fill (a single shape, so nothing overlaps), a fine gold edge and gold text (the light theme's darker gold, as on the tiles)
+        const ImVec4 text_gold = light() ? ImVec4(0.55f, 0.38f, 0.02f, 1.0f) : kGold;
+        draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.20f)), h * 0.5f);
+        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.55f)), h * 0.5f);
+        draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(text_gold), text);
     }
 
     // The grid of cards of the Levels and Skaters sub-pages: a click opens the one's page
