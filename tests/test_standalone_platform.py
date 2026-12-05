@@ -124,6 +124,30 @@ def test_a_shared_one_shot_keeps_playing_beside_a_near_emitter():
     assert _shared_one_shot_calls({"OT_VEHICLE_SOUND_FIX": "1"}) == ["voice_play"]
 
 
+def _kept_one_shot_flags(calls: str, extra: dict[str, str]) -> list[str]:
+    """The HAL voice flags (1: loops) of each update a one-shot's volume calls make."""
+
+    setup = f"{INIT},{LOAD}(0),poke:0x006a6964=1,{PLAY}(144,100,100)"
+    _, returned = _audio_run(setup)
+    voice = f"0x{returned[-1]}"
+    hal, _ = _audio_run(f"{setup},{calls.replace('V', voice)}", extra)
+    return [line.split()[11] for line in hal if "voice_update" in line]
+
+
+@needs_wine
+def test_retail_plays_a_one_shot_the_emitter_keeps_starting_once():
+    # Philadelphia's bus: retail plays it to its end and starts it again at the next volume call
+    assert set(_kept_one_shot_flags(f"{SET_VOLUME}(V,100,100),{SET_VOLUME}(V,90,90)", {})) == {"0"}
+
+
+@needs_wine
+def test_a_one_shot_the_emitter_keeps_starting_loops_and_the_pause_lets_it_end():
+    # OT_VEHICLE_SOUND_FIX: the voice loops while the volume calls come (no gap, no restart from the first sample); the pause lets it play to its end, as retail's would
+    flags = _kept_one_shot_flags(f"{SET_VOLUME}(V,100,100),{SET_VOLUME}(V,90,90),{PAUSE}", {"OT_VEHICLE_SOUND_FIX": "1"})
+    assert flags[-2:] == ["1", "0"]
+    assert "1" in flags[:-1]
+
+
 @needs_wine
 def test_the_frequency_is_computed_at_the_precision_the_game_set():
     # 44100 x (1 / 44100) x 60 truncates to 59 at 53 bits and is exactly 60 at the 24 bits D3D sets
