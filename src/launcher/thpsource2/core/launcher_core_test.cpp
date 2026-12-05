@@ -266,9 +266,9 @@ void test_settings() {
         quick.time_of_day = 4;
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear");
         quick.time_of_day = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=18.5,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear");
         quick.time_of_day = 1;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=7.0,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear");
         quick.time_of_day = 0;
         quick.weather = 2;
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0");
@@ -317,14 +317,14 @@ void test_settings() {
         quick.weather = 0;
         CHECK(time_of_day_hour(0) < 0.0f && time_of_day_hour(2) == 12.5f && time_of_day_hour(99) < 0.0f);
         // Day to Night: Morning's hour, the passing and the day length in seconds (a countdown's own length wins in the game)
-        CHECK(time_of_day_hour(kDayToNight) == 7.0f && std::string(kTimeOfDayNames[kDayToNight]) == "Day to Night Transition");
+        CHECK(time_of_day_hour(kDayToNight) == 6.0f && std::string(kTimeOfDayNames[kDayToNight]) == "Day to Night Transition");
         quick.time_of_day = kDayToNight;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=7.0,weather=clear,pass=day,day=600");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=600");
         quick.day_length = 25;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=7.0,weather=clear,pass=day,day=1500");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=1500");
         const int mode_was = quick.quick_mode;
         quick.quick_mode = 2;   // a Goals Speed Run's day is two minutes whatever the day length
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=7.0,weather=clear,pass=day,day=120");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120");
         quick.quick_mode = mode_was;
         quick.time_of_day = 0;
         quick.day_length = 10;
@@ -1846,8 +1846,9 @@ void test_stats(const fs::path& scratch) {
         c.counters["points"] = 999999;   // a cheat's
         CHECK(st::total_points({a, b, c}) == 1500250 && st::total_points({}) == 0);
         CHECK(st::has_points({a}) && !st::has_points({make(93, "d", "free", 0, 0, 1000)}));
-        CHECK(st::points_text(0) == "0" && st::points_text(999999) == "999,999" && st::points_text(1000000) == "1.0m" && st::points_text(1999999) == "1.9m" &&
-              st::points_text(12345678) == "12.3m" && st::points_text(1200000000) == "1.2b" && st::points_text(25000000000LL) == "25.0b");
+        CHECK(st::points_text(0) == "0" && st::points_text(999999) == "999,999" && st::points_text(1000000) == "1.00m" && st::points_text(1999999) == "1.99m" &&
+              st::points_text(12345678) == "12.34m" && st::points_text(1205000000) == "1.20b" && st::points_text(25000000000LL) == "25.00b" &&
+              st::counter_text("cash", 2130000) == "$2.13m" && st::counter_text("points", 2134567) == "2.13m");
     }
     // a gap's name in sentence case: acronyms and the game's places and people kept, a new sentence after "!", not after "Co."
     CHECK(st::gap_case("[TC'S ROOF GAP]") == "TC's roof gap" && st::gap_case("[Table Transfer]") == "Table transfer" &&

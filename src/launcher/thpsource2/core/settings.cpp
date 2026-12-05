@@ -262,7 +262,7 @@ void shuffle_split_screen(Settings& s, std::uint32_t random) {
 }
 
 float time_of_day_hour(int time_of_day) {
-    static constexpr float kHours[6] = {-1.0f, 7.0f, 12.5f, 18.5f, 23.5f, 7.0f};   // between the stops of runtime/atmosphere.cpp; Day to Night starts at Morning
+    static constexpr float kHours[6] = {-1.0f, 6.0f, 12.5f, 19.5f, 23.5f, 6.0f};   // between the stops of runtime/atmosphere.cpp (Morning and Sunset as set with the hour keys, 2026-12-05); Day to Night starts at Morning
     return time_of_day >= 0 && time_of_day < 6 ? kHours[time_of_day] : -1.0f;
 }
 const std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston", "Bucky Lasek",

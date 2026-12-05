@@ -43,9 +43,9 @@ int main() {
     // Day to Night: a session's clock takes the hour from morning to night and holds it there; a free skate goes on round at its day length; the hour keys nudge it
     {
         atmo::State parsed;
-        CHECK(atmo::parse("hour=7.0,weather=clear,pass=day,day=300", parsed));
+        CHECK(atmo::parse("hour=6.0,weather=clear,pass=day,day=300", parsed));
         CHECK(parsed.passing && std::fabs(parsed.day_seconds - 300.0f) < 1e-3f);
-        CHECK(atmo::parse("hour=7.0,day=1", parsed) && !parsed.passing && parsed.day_seconds == 30.0f);   // clamped
+        CHECK(atmo::parse("hour=6.0,day=1", parsed) && !parsed.passing && parsed.day_seconds == 30.0f);   // clamped
         atmo::DayClock clock;
         atmo::DayRun session;
         session.counts_down = true;
@@ -55,7 +55,7 @@ int main() {
         CHECK(std::fabs(atmo::day_progress(session, clock, 0.016f, false, 600.0f) - 0.5f) < 1e-5f);
         session.remaining = -40;   // past the end: night, held
         CHECK(atmo::day_progress(session, clock, 0.016f, false, 600.0f) == 1.0f);
-        CHECK(std::fabs(atmo::passing_hour(0.0f) - 7.0f) < 1e-5f && std::fabs(atmo::passing_hour(1.0f) - 23.5f) < 1e-5f && std::fabs(atmo::passing_hour(0.5f) - 15.25f) < 1e-5f);
+        CHECK(std::fabs(atmo::passing_hour(0.0f) - 6.0f) < 1e-5f && std::fabs(atmo::passing_hour(1.0f) - 23.5f) < 1e-5f && std::fabs(atmo::passing_hour(0.5f) - 14.75f) < 1e-5f);
         // the competition: three heats are one day, each heat a third of it
         atmo::DayRun heat;
         heat.counts_down = true;
@@ -73,12 +73,12 @@ int main() {
         CHECK(std::fabs(atmo::day_progress(heat, clock, 0.016f, false, 600.0f) - 2.0f / 3.0f) < 1e-5f);
         heat.remaining = 1800;
         CHECK(std::fabs(atmo::day_progress(heat, clock, 0.016f, false, 600.0f) - 2.5f / 3.0f) < 1e-5f);
-        // free skate: the game's seconds over the day length, and on round past night (night 23.5 to the next morning's 7 at the same pace)
+        // free skate: the game's seconds over the day length, and on round past night (night 23.5 to the next morning's 6 at the same pace)
         atmo::DayRun free;
         CHECK(atmo::day_progress(free, clock, 0.0f, true, 600.0f) == 0.0f);
         CHECK(std::fabs(atmo::day_progress(free, clock, 300.0f, false, 600.0f) - 0.5f) < 1e-5f);
-        const float later = atmo::day_progress(free, clock, 300.0f + 600.0f * 7.5f / 16.5f, false, 600.0f);
-        CHECK(std::fabs(atmo::passing_hour(later) - 7.0f) < 1e-3f);
+        const float later = atmo::day_progress(free, clock, 300.0f + 600.0f * 6.5f / 17.5f, false, 600.0f);
+        CHECK(std::fabs(atmo::passing_hour(later) - 6.0f) < 1e-3f);
         // pass_hour sets the hour (the revision moves only when it changes); a step of the keys while it passes is kept over the next scenes
         atmo::state() = atmo::State{};
         atmo::pass_hour(0.5f);
@@ -86,12 +86,12 @@ int main() {
         atmo::state().passing = true;
         atmo::pass_hour(0.5f);
         const std::uint32_t at = atmo::state().revision;
-        CHECK(std::fabs(atmo::state().hour - 15.25f) < 1e-5f);
+        CHECK(std::fabs(atmo::state().hour - 14.75f) < 1e-5f);
         atmo::pass_hour(0.5f);
         CHECK(atmo::state().revision == at);
         atmo::step_hour(-0.5f);
         atmo::pass_hour(0.5f);
-        CHECK(std::fabs(atmo::state().hour - 14.75f) < 1e-5f);
+        CHECK(std::fabs(atmo::state().hour - 14.25f) < 1e-5f);
         atmo::pass_hour(1.0f);
         CHECK(std::fabs(atmo::state().hour - 23.0f) < 1e-5f);
         atmo::state() = atmo::State{};

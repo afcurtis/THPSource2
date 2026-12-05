@@ -3184,10 +3184,7 @@ private:
         const std::vector<st::Visit>& visits = stat_file.visits;
         // the style mix: the bar alone (no archetype title, taken off 2026-12-03)
         const st::StyleMix mix = st::style_mix(visits);
-        style_bar(mix);
-        ImGui::Spacing();
-        ImGui::Spacing();
-        stats_overview_cards(units);
+        stats_overview_cards(units, mix);
     }
 
     // The style mix as one stacked bar with its legend (the Overview, a level's and a skater's page)
@@ -3241,7 +3238,7 @@ private:
         }
     }
 
-    void stats_overview_cards(opentony::stats::Units units) {
+    void stats_overview_cards(opentony::stats::Units units, const opentony::stats::StyleMix& mix) {
         namespace st = opentony::stats;
         namespace sc = opentony::scores;
         const std::vector<st::Visit>& visits = stat_file.visits;
@@ -3276,6 +3273,8 @@ private:
                  "Your most-played skater.");
             ImGui::EndTable();
         }
+        ImGui::Spacing();
+        style_bar(mix);   // under the four cards, as on Tricks
         ImGui::Spacing();
         ImGui::Spacing();
         stats_heading("Records");
@@ -3851,6 +3850,9 @@ private:
                 const std::vector<st::GoalRow> goals = st::goal_checklist(mine, id);
                 const auto got = std::count_if(goals.begin(), goals.end(), [](const st::GoalRow& g) { return g.got; });
                 stats_heading(("Career goals: " + std::to_string(got) + " / " + std::to_string(goals.size())).c_str());
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", "Goals count from a normal career or a speed run.\nComplete with all 19 skaters!");
+                }
                 for (const st::GoalRow& g : goals) {
                     const int who = st::skater_count(g.time.skater_ids);
                     stats_mark(!g.got ? 0 : who >= st::kSkaterCount ? 2 : 1);   // a tick: every skater got it; a dot: someone did
@@ -4001,7 +4003,7 @@ private:
         const st::Career career = st::skater_career(stat_file.visits, skater, board.records);
         stats_heading(("Career: " + std::to_string(career.got) + " / " + std::to_string(career.total)).c_str());
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", "The goals this skater got and the contests won with gold,\nas recorded since the stats began.");
+            ImGui::SetTooltip("%s", "Goals count from a normal career or a speed run.");
         }
         if (!ImGui::BeginTable("##career", 3, ImGuiTableFlags_SizingStretchProp)) {
             return;

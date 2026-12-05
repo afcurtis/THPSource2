@@ -46,7 +46,7 @@ void set_weather(int weather);
 // ---- Day to Night: the hour that passes ------------------------------------------------------------------------------------------------------------------------------
 // A run that counts down (a single session's two minutes, the competition's heats) goes from the morning stop to the night stop over its clock; a run without one (free
 // skate, a speed run's clock that counts up) takes `day_seconds` of the game's time (a pause holds it) and goes on round through the small hours to the morning at that pace.
-constexpr float kDayStart = 7.0f;    // Morning (the launcher's stop)
+constexpr float kDayStart = 6.0f;    // Morning (the launcher's stop)
 constexpr float kDayEnd = 23.5f;     // Night
 struct DayRun {
     bool counts_down = false;   // the run has a time limit the HUD counts down

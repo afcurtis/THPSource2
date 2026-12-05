@@ -1035,6 +1035,7 @@ struct Row {
 // How a counter's or a record's number reads: `_ms` ones are milliseconds (a total as "1 h 2 min", a moment as "3.4 s"), `_s` seconds, distances (`dist`,
 // `grind_dist`, `longest_grind_dist`, `longest_manual_dist`, `highest_air`) the game's units, `top_speed` units a second, `cash` dollars, `longest_line` tricks, the rest counts with
 // thousands separators
+inline std::string points_text(std::int64_t points);
 inline std::string counter_text(const std::string& key, std::int64_t value, Units u = Units::metric) {
     const auto ends = [&key](const char* tail) {
         const std::size_t n = std::char_traits<char>::length(tail);
@@ -1053,7 +1054,10 @@ inline std::string counter_text(const std::string& key, std::int64_t value, Unit
         return speed_text(value, u);
     }
     if (key == "cash") {
-        return "$" + opentony::scores::thousands(value);
+        return "$" + points_text(value);   // $999,999, then $2.13m
+    }
+    if (key == "points") {
+        return points_text(value);
     }
     if (key == "longest_line") {
         return opentony::scores::thousands(value) + (value == 1 ? " trick" : " tricks");
@@ -2425,14 +2429,15 @@ inline std::int64_t total_points(const std::vector<Visit>& visits) {
 inline bool has_points(const std::vector<Visit>& visits) {
     return std::any_of(visits.begin(), visits.end(), [](const Visit& v) { return v.counters.count("points") != 0; });
 }
-// 999,999, then 1.2m, then 1.2b (one decimal, rounded down, so 1,999,999 is 1.9m)
+// 999,999, then 2.13m, then 2.13b (two decimals, rounded down, so 1,999,999 is 1.99m)
 inline std::string points_text(std::int64_t points) {
     if (points < 1000000) {
         return opentony::scores::thousands(points);
     }
     const bool billions = points >= 1000000000;
-    const std::int64_t tenths = points / (billions ? 100000000 : 100000);
-    return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + (billions ? "b" : "m");
+    const std::int64_t hundredths = points / (billions ? 10000000 : 10000);
+    const std::int64_t frac = hundredths % 100;
+    return std::to_string(hundredths / 100) + "." + (frac < 10 ? "0" : "") + std::to_string(frac) + (billions ? "b" : "m");
 }
 
 // ---- where you skate and bail (S13) ----
