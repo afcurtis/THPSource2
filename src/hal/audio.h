@@ -100,6 +100,15 @@ void OT_HAL_CALL ot_hal_audio_gains(int32_t volume_mb, int32_t pan_mb, float *le
 uint32_t OT_HAL_CALL ot_hal_audio_render(const OtHalPcmFormat *format, const void *data, uint32_t size,
     uint32_t *position, int loop, float left, float right, float *out, uint32_t frames);
 
+/* The mix's peak limiter. Scales interleaved float `samples` (`frames` x
+ * `channels`) by `makeup`, then keeps every sample within +-`ceiling`: the
+ * gain drops at once to what holds a frame's loudest channel at the ceiling
+ * and recovers toward 1 by `release` of the gap each frame. `*gain` carries
+ * from call to call (start it at 1). A mix that stays under the ceiling comes
+ * out scaled by `makeup` alone. Returns the frames it turned down. */
+uint32_t OT_HAL_CALL ot_hal_audio_limit(float *samples, uint32_t frames, uint32_t channels, float makeup, float ceiling,
+    float release, float *gain);
+
 #ifdef __cplusplus
 }
 #endif

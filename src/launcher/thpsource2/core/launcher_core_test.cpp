@@ -2569,7 +2569,7 @@ void test_update_release() {
         R"({"url":"https://api.github.com/repos/afcurtis/THPSource2/releases/1","tag_name":"v0.8","draft":false,"author":{"login":"afcurtis","body":"not this"},)"
         R"("body":"## What's new\r\n\r\n* **Faster** menus — see [the README](https://example.com/x#y)\r\n* `OT_X` is gone 😀\r\n\r\n\r\n\r\nThanks é","assets":[)"
         R"({"name":"thpsource2-win64.zip.sha256","size":87},{"name":"thpsource2-win64.zip","size":8156075,"browser_download_url":"https://evil.example/x.zip"}]})";
-    const std::optional<up::Release> release = up::parse_release(json, "v0.8");
+    const std::optional<up::Release> release = up::parse_release(json, "v0.8", up::kWindowsPackageName);
     CHECK(release && release->tag == "v0.8" && release->zip_size == 8156075);
     CHECK(release && release->notes == "What's new\n\n- Faster menus - see the README\n- OT_X is gone\n\nThanks \xc3\xa9");
     CHECK(!up::parse_release(json, "v0.9") && !up::parse_release("", "v0.8") && !up::parse_release("[]", "v0.8") && !up::parse_release(R"({"tag_name":"v0.8"} x)", "v0.8") &&
@@ -2581,14 +2581,14 @@ void test_update_release() {
     CHECK(up::plain_notes("a\n\n\n\n\nb") == "a\n\nb" && up::plain_notes("\n\n") .empty() && up::plain_notes("**bold** __x__ ~~y~~") == "bold x y");
     CHECK(up::plain_notes(std::string(500, 'x') + "\n" + std::string(500, 'y'), 600) == std::string(500, 'x') + "\n...");
     const std::string hash = "73c05042bb96cff977a5e53fd953bcfb91d453de906293ae87add109f7ef82da";
-    CHECK(up::checksum_from_file(hash + "  thpsource2-win64.zip\n", up::kPackageName) == std::optional<std::string>(hash));
-    CHECK(up::checksum_from_file(hash + " *thpsource2-win64.zip\r\n", up::kPackageName) == std::optional<std::string>(hash));
-    CHECK(up::checksum_from_file("73C05042BB96CFF977A5E53FD953BCFB91D453DE906293AE87ADD109F7EF82DA  thpsource2-win64.zip", up::kPackageName) == std::optional<std::string>(hash));
-    CHECK(!up::checksum_from_file(hash + "  other.zip\n", up::kPackageName) && !up::checksum_from_file(hash.substr(1) + "  thpsource2-win64.zip", up::kPackageName) &&
-          !up::checksum_from_file("zz" + hash.substr(2) + "  thpsource2-win64.zip", up::kPackageName) && !up::checksum_from_file(hash + "thpsource2-win64.zip", up::kPackageName) &&
-          !up::checksum_from_file("", up::kPackageName));
+    CHECK(up::checksum_from_file(hash + "  thpsource2-win64.zip\n", up::kWindowsPackageName) == std::optional<std::string>(hash));
+    CHECK(up::checksum_from_file(hash + " *thpsource2-win64.zip\r\n", up::kWindowsPackageName) == std::optional<std::string>(hash));
+    CHECK(up::checksum_from_file("73C05042BB96CFF977A5E53FD953BCFB91D453DE906293AE87ADD109F7EF82DA  thpsource2-win64.zip", up::kWindowsPackageName) == std::optional<std::string>(hash));
+    CHECK(!up::checksum_from_file(hash + "  other.zip\n", up::kWindowsPackageName) && !up::checksum_from_file(hash.substr(1) + "  thpsource2-win64.zip", up::kWindowsPackageName) &&
+          !up::checksum_from_file("zz" + hash.substr(2) + "  thpsource2-win64.zip", up::kWindowsPackageName) && !up::checksum_from_file(hash + "thpsource2-win64.zip", up::kWindowsPackageName) &&
+          !up::checksum_from_file("", up::kWindowsPackageName));
     CHECK(up::api_url(repo, "v0.8") == "https://api.github.com/repos/afcurtis/THPSource2/releases/tags/v0.8" && up::api_url("http://elsewhere/x/y", "v0.8").empty());
-    CHECK(up::asset_url(repo + "/", "v0.8", up::kPackageName) == repo + "/releases/download/v0.8/thpsource2-win64.zip");
+    CHECK(up::asset_url(repo + "/", "v0.8", up::kWindowsPackageName) == repo + "/releases/download/v0.8/thpsource2-win64.zip");
     const std::string script = up::apply_script("v0.8");
     CHECK(script.find("@TAG@") == std::string::npos && script.find("@PACKAGE@") == std::string::npos && script.find("updated to v0.8") != std::string::npos && script.find("thpsource2-win64.zip") != std::string::npos);
     CHECK(script.find("Build /MIR") != std::string::npos && script.find("Licenses /MIR") != std::string::npos && script.find("failed.txt") != std::string::npos);
@@ -2599,6 +2599,22 @@ void test_update_release() {
         ++mirrors;
     }
     CHECK(mirrors == 2 && script.find("\r\n") != std::string::npos && script.find("\n") == script.find("\r\n") + 1);
+    // Linux: its own package (the size read from its asset, its own checksum line) and a /bin/sh updater with the same promises
+    const std::string linux_json = R"({"tag_name":"v0.8","assets":[{"name":"thpsource2-win64.zip","size":8156075},{"name":"thpsource2-linux-x86_64.tar.gz","size":9000001}]})";
+    const std::optional<up::Release> linux_release = up::parse_release(linux_json, "v0.8", up::kLinuxPackageName);
+    CHECK(linux_release && linux_release->zip_size == 9000001);
+    CHECK(up::checksum_from_file(hash + "  thpsource2-linux-x86_64.tar.gz\n", up::kLinuxPackageName) == std::optional<std::string>(hash));
+#ifndef _WIN32
+    CHECK(std::string(up::kPackageName) == up::kLinuxPackageName && std::string(up::kChecksumName) == std::string(up::kLinuxPackageName) + ".sha256" &&
+          std::string(up::kScriptName) == "apply.sh" && std::string(up::kPackageFolder) == "thpsource2-linux-x86_64");
+#endif
+    const std::string shell = up::apply_shell_script("v0.8");
+    CHECK(shell.rfind("#!/bin/sh\n", 0) == 0 && shell.find("\r") == std::string::npos && shell.find('@') == std::string::npos);
+    CHECK(shell.find("updated to v0.8") != std::string::npos && shell.find("unpack/thpsource2-linux-x86_64") != std::string::npos &&
+          shell.find("thpsource2-linux-x86_64.tar.gz") != std::string::npos && shell.find("failed.txt") != std::string::npos);
+    CHECK(shell.find("replace Build\n") != std::string::npos && shell.find("replace Licenses\n") != std::string::npos && shell.find("kill -0") != std::string::npos);
+    CHECK(shell.find("Saves", shell.find("Saves") + 1) == std::string::npos && shell.find("Mods", shell.find("Mods") + 1) == std::string::npos &&
+          shell.find("Config", shell.find("Config") + 1) == std::string::npos && shell.find("Screenshots", shell.find("Screenshots") + 1) == std::string::npos);
 }
 
 }  // namespace

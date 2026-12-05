@@ -30,6 +30,7 @@ typedef struct OtHalSdlAudioStats {
     uint32_t voices_live;
     uint32_t sound_writes;
     uint32_t frames_rendered;
+    uint32_t frames_limited; /* output frames the mix's limiter turned down */
 } OtHalSdlAudioStats;
 const OtHalSdlAudioStats *ot_hal_sdl_audio_stats(void);
 

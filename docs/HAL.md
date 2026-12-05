@@ -580,6 +580,24 @@ consumes in real time. `OPENTONY_AUDIO_DRIVER` picks the driver;
 `OPENTONY_AUDIO_FILE` with `disk` writes the mixed output (float32 stereo)
 to a file, which is how the output is checked headless.
 
+The mix does not clip. SDL adds a device's streams one at a time and clamps
+the running sum to +-1 after each, so loud voices over the music clipped
+before anything could catch them (2,680 samples at full scale in a minute of
+a Hangar quick start, both platforms). The device's gain is 0.25 (-12 dB,
+applied to each stream before it is added) and the postmix callback
+(`limit_mix`) multiplies by 4 again and runs `ot_hal_audio_limit` (portable,
+host-tested): a peak limiter with no look-ahead, its gain dropping at once to
+hold the frame's loudest channel at 0.98 and recovering with an 80 ms time
+constant. A mix that stays under the ceiling comes out as before, sample for
+sample (the limiter only acts on a peak and the 80 ms after it); the same
+run now peaks at 0.98 with none at full scale, its loudness within 0.2 dB. The run
+summary's `limited=` counts the frames it turned down. Check with
+`SDL_AUDIO_DRIVER=disk` (`SDL_AUDIO_DISK_OUTPUT_FILE`) and count samples at
++-1. sxdot's Linux-only variants were not taken: a flat 6 dB cut (quieter
+throughout), the loudest request for a shared looping voice
+(`OT_VEHICLE_SOUND_FIX`) and a low-pass on `humlights1.wav` (both change
+retail's own sound).
+
 `audio=sdl` (`src/hooks/hal/audio_hal.cpp`) replaces `Audio_Init` only:
 `AudioDevice` becomes a stand-in `IDirectSound` whose buffers are HAL
 sounds and voices, and everything else in pc\soundlib.cpp (loading, the

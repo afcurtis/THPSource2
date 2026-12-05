@@ -73,9 +73,15 @@ The launcher: fonts are the system's Noto Sans, Ubuntu, DejaVu Sans or Liberatio
 manager over D-Bus, else opens the folder; a crash report is zipped with `zip` or `bsdtar`; the texture upscaler downloads upscayl-bin's Linux build
 (pinned in `core/upscale_tables.inc`) and needs `curl`, `unzip` (or `bsdtar`) and a Vulkan driver.
 
+The update notice's Update now (docs/LAUNCHER.md, "Updates") works on an install folder (`THPSource2` beside `Build/`): it downloads
+`thpsource2-linux-x86_64.tar.gz` and its `.sha256` with the system's `curl`, checks the size and hash, unpacks it with `tar`, and Restart and install runs
+`Data/Update/apply.sh <pid>` (`update::apply_shell_script`, `/bin/sh` in a session of its own). The script waits for the launcher to close, copies
+`Build/` and `Licenses/` in beside the old ones and swaps them (a failed copy leaves the old folder whole), renames the new launcher over the old one, and
+starts it again; `Logs/update.txt` and `Data/Update/failed.txt` as on Windows. A release without the Linux package (v0.9.2 and before) fails at its
+checksum file with a message, and the Release page button still works.
+
 ## Not yet
 
-- The launcher cannot update itself on Linux: the update notice opens the release page.
 - The diagnostics and the sampling profiler (`OT_DIAG`, the launcher's Debug mode, and `OT_PROFILE`): `standalone_diag.cpp` samples the game's thread
   with `SuspendThread`/`GetThreadContext`, so the Linux build has `standalone_diag_stub.cpp` instead, which says so in run.txt and leaves them off.
 - The recorded scenarios (`tony gates full`'s session and parity steps) run the Windows build under Wine; the Linux build has the smoke test only, not a

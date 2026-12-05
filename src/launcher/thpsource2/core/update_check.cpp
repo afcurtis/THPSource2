@@ -324,7 +324,7 @@ private:
 
 }  // namespace
 
-std::optional<Release> parse_release(std::string_view json, std::string_view expected_tag) {
+std::optional<Release> parse_release(std::string_view json, std::string_view expected_tag, std::string_view package) {
     if (json.size() > (1u << 20)) {
         return std::nullopt;
     }
@@ -345,7 +345,7 @@ std::optional<Release> parse_release(std::string_view json, std::string_view exp
         for (const Json& asset : assets->items) {
             const Json* name = asset.find("name");
             const Json* size = asset.find("size");
-            if (name != nullptr && name->text == kPackageName && size != nullptr && size->kind == Json::Kind::Number) {
+            if (name != nullptr && name->text == package && size != nullptr && size->kind == Json::Kind::Number) {
                 release.zip_size = std::strtoull(size->text.c_str(), nullptr, 10);
             }
         }
@@ -539,7 +539,57 @@ std::string apply_script(std::string_view tag) {
         "echo failed>\"%~dp0failed.txt\"\r\n"
         "if exist THPSource2.exe start \"\" THPSource2.exe\r\n"
         "exit /b 1\r\n";
-    for (const auto& [from, to] : {std::pair<std::string_view, std::string_view>{"@TAG@", tag}, {"@PACKAGE@", kPackageName}}) {
+    for (const auto& [from, to] : {std::pair<std::string_view, std::string_view>{"@TAG@", tag}, {"@PACKAGE@", kWindowsPackageName}}) {
+        for (std::size_t at = script.find(from); at != std::string::npos; at = script.find(from, at + to.size())) {
+            script.replace(at, from.size(), to);
+        }
+    }
+    return script;
+}
+
+std::string apply_shell_script(std::string_view tag) {
+    std::string script =
+        "#!/bin/sh\n"
+        "# THPSource2's updater (docs/LAUNCHER.md, \"Updates\"): run by the launcher with its process id, it waits for the launcher to close, puts the unpacked release\n"
+        "# over this install and starts the launcher again. It never touches Config, Data, Saves, Mods, Screenshots or Logs.\n"
+        "HERE=$(cd \"$(dirname \"$0\")\" && pwd) || exit 1\n"
+        "STAGE=\"$HERE/unpack/@FOLDER@\"\n"
+        "cd \"$HERE/../..\" || exit 1\n"
+        "mkdir -p Logs\n"
+        "LOG=Logs/update.txt\n"
+        "rm -f \"$HERE/failed.txt\"\n"
+        "say() { echo \"$(date '+%Y-%m-%d %H:%M:%S') $*\" >>\"$LOG\"; }\n"
+        "start_launcher() { if [ -x ./THPSource2 ]; then ./THPSource2 </dev/null >/dev/null 2>&1 & fi; }\n"
+        "fail() {\n"
+        "    say \"FAILED: the update to @TAG@ did not finish ($1); the files that were being replaced may be a mix of both versions, extract the release over this folder\"\n"
+        "    echo failed >\"$HERE/failed.txt\"\n"
+        "    start_launcher\n"
+        "    exit 1\n"
+        "}\n"
+        "say \"update to @TAG@: waiting for the launcher to close\"\n"
+        "waited=0\n"
+        "while kill -0 \"$1\" 2>/dev/null; do\n"
+        "    waited=$((waited + 1))\n"
+        "    [ \"$waited\" -gt 60 ] && fail \"the launcher did not close\"\n"
+        "    sleep 1\n"
+        "done\n"
+        "# a folder the release owns: copied in beside the old one, then swapped, so a failed copy leaves the old one whole\n"
+        "replace() {\n"
+        "    rm -rf \"$1.new\" \"$1.old\"\n"
+        "    cp -R \"$STAGE/$1\" \"$1.new\" || fail \"copying $1\"\n"
+        "    if [ -e \"$1\" ]; then mv \"$1\" \"$1.old\" || fail \"moving the old $1 aside\"; fi\n"
+        "    mv \"$1.new\" \"$1\" || { mv \"$1.old\" \"$1\"; fail \"putting the new $1 in place\"; }\n"
+        "    rm -rf \"$1.old\"\n"
+        "}\n"
+        "replace Build\n"
+        "replace Licenses\n"
+        "cp \"$STAGE/README.md\" README.md 2>/dev/null\n"
+        "cp \"$STAGE/THPSource2\" THPSource2.new && chmod 755 THPSource2.new && mv -f THPSource2.new THPSource2 || fail \"replacing the launcher\"\n"
+        "say \"updated to @TAG@\"\n"
+        "rm -rf \"$HERE/unpack\" \"$HERE/@PACKAGE@\"\n"
+        "start_launcher\n"
+        "exit 0\n";
+    for (const auto& [from, to] : {std::pair<std::string_view, std::string_view>{"@TAG@", tag}, {"@PACKAGE@", kLinuxPackageName}, {"@FOLDER@", "thpsource2-linux-x86_64"}}) {
         for (std::size_t at = script.find(from); at != std::string::npos; at = script.find(from, at + to.size())) {
             script.replace(at, from.size(), to);
         }

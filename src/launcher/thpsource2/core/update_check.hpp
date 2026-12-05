@@ -36,20 +36,32 @@ bool is_newer(std::string_view latest_tag, std::string_view running);
 
 // ---- the release itself: its notes, its package, and the script that installs it (docs/LAUNCHER.md, "Updates") ----
 
-// The release's zip and its checksum file, as `tony release package` and docs/BUILDING.md "Releasing" name them
-inline constexpr const char* kPackageName = "thpsource2-win64.zip";
+// The release's packages and their checksum files, as `tony release package` and docs/BUILDING.md "Releasing" name them: each holds one folder (kPackageFolder) with
+// the launcher, Build and Licenses in it. A launcher installs its own platform's package, with its own platform's updater script (kScriptName)
+inline constexpr const char* kWindowsPackageName = "thpsource2-win64.zip";
+inline constexpr const char* kLinuxPackageName = "thpsource2-linux-x86_64.tar.gz";
+#ifdef _WIN32
+inline constexpr const char* kPackageName = kWindowsPackageName;
 inline constexpr const char* kChecksumName = "thpsource2-win64.zip.sha256";
+inline constexpr const char* kPackageFolder = "thpsource2-win64";
+inline constexpr const char* kScriptName = "apply.cmd";
+#else
+inline constexpr const char* kPackageName = kLinuxPackageName;
+inline constexpr const char* kChecksumName = "thpsource2-linux-x86_64.tar.gz.sha256";
+inline constexpr const char* kPackageFolder = "thpsource2-linux-x86_64";
+inline constexpr const char* kScriptName = "apply.sh";
+#endif
 
 // What the launcher shows about a release. The notes are optional (the API may be out of reach: the update still installs)
 struct Release {
     std::string tag;            // "v0.8"
     std::string notes;          // the release text with the Markdown marks taken out (plain_notes)
-    std::uint64_t zip_size = 0; // bytes of kPackageName, 0 when not listed
+    std::uint64_t zip_size = 0; // bytes of the package (kPackageName), 0 when not listed
 };
 
 // The GitHub API's answer for one release (`api_url`). It is data from the network: only the tag (which must be `expected_tag`), the text and the package's size are read,
-// nothing in it is opened or downloaded. nullopt when it is not a release object of that tag
-std::optional<Release> parse_release(std::string_view json, std::string_view expected_tag);
+// nothing in it is opened or downloaded. nullopt when it is not a release object of that tag. `package` is the asset whose size is read
+std::optional<Release> parse_release(std::string_view json, std::string_view expected_tag, std::string_view package = kPackageName);
 
 // Markdown to the plain text a launcher label can show: no `#`, `**`, backticks, quote marks or link addresses ("[text](url)" is "text"), "*" bullets as "-", curly
 // quotes and dashes as plain ones, emoji dropped, runs of blank lines as one, at most `limit` bytes (cut at a line, "..." after)
@@ -67,5 +79,10 @@ std::string asset_url(std::string_view repository_url, std::string_view tag, std
 // Config, Data, Saves, Mods, Screenshots and Logs are never touched. A failure writes `failed.txt` beside it and Logs\update.txt says why. Everything is
 // relative to the script's own folder, so no path of the player's is in it; `tag` is only written into the log
 std::string apply_script(std::string_view tag);
+
+// The same for Linux: a /bin/sh script, `<install>/Data/Update/apply.sh`, beside `unpack/thpsource2-linux-x86_64/`, run with the launcher's process id. It waits for
+// the launcher to close, replaces Build/ and Licenses/ whole (each copied beside the old one, then swapped in), the launcher (copied, then renamed over it) and
+// README.md, and starts the launcher again. The same promises: the player's folders are never touched, `failed.txt` and Logs/update.txt on a failure
+std::string apply_shell_script(std::string_view tag);
 
 }  // namespace thpsource2::update

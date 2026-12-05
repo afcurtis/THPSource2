@@ -885,9 +885,9 @@ int ot_hal_describe_services(char *out, int size) {
     }
     if (g_audio_ran) {
         const OtHalSdlAudioStats *audio = ot_hal_sdl_audio_stats();
-        length += wsprintfA(line + length, " audio=sdl driver=%s sounds=%u voices=%u live=%u writes=%u frames=%u ",
+        length += wsprintfA(line + length, " audio=sdl driver=%s sounds=%u voices=%u live=%u writes=%u frames=%u limited=%u ",
             ot_hal_sdl_audio_driver(), audio->sounds, audio->voices, audio->voices_live, audio->sound_writes,
-            audio->frames_rendered);
+            audio->frames_rendered, audio->frames_limited);
         length += ot_audio_hal_describe(line + length, static_cast<int>(sizeof(line)) - length);
     }
     if (g_movie_ran) {

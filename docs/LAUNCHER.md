@@ -264,6 +264,9 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
   the launcher's own version, so the real newest release counts as an update and the whole path (API, download, checks, restart) runs against GitHub; `--update-now` then
   does the two clicks itself. Do it on a throwaway install (`tony release install --to DIR`), never the one you play: the update replaces `THPSource2.exe` and `Build\` with the
   published ones. `Logs\update.txt` and the files' hashes against the zip's say what happened.
+  **Linux:** the same path with the Linux package (`kPackageName` and the rest are per platform in `core/update_check.hpp`): `thpsource2-linux-x86_64.tar.gz`,
+  the system's `curl` and `tar`, the unpacked release refused unless it holds `THPSource2`, `Build/opentony`, `Build/opentony_standalone.so` and
+  `Build/libSDL3.so.0`, and `Data/Update/apply.sh` (`update::apply_shell_script`) in place of `apply.cmd` (docs/LINUX.md).
 - **Debug mode** (System > Debug logging, `[Launcher] DebugMode`, off by default; the launcher sets `OPENTONY_DEBUG=1`, `opentony.exe` reads it). On: every run is kept in `Logs\runs` (the newest 100 normal and 200 crashed
   folders) and listed in `sessions.txt`, `crashes.txt` gets the output of every stopped run, `notes.txt` gets a line at each start and end, and the game runs with `OT_TEXTURE_DUMP=Data\TextureDump`
   (every texture it draws, and the census), `OT_TEXTURE_PACK_LOG=1` (run.txt: which textures a pack replaced or missed; a key logged `missed` and then `replaced` got its picture from the worker thread a few frames late) and `OT_DIAG=1` (the frame times by scene, slow frames, scene summaries, the driver's messages, the light profile: "Diagnostics" below). Off: only the active session is logged: `Logs\runs` keeps the session, the one

@@ -1,6 +1,7 @@
 #include "audio.h"
 
 #include <math.h>
+#include <stddef.h>
 
 // Portable audio helpers (audio.h).
 
@@ -47,4 +48,32 @@ uint32_t OT_HAL_CALL ot_hal_audio_render(const OtHalPcmFormat *format, const voi
     }
     *position = at;
     return written;
+}
+
+uint32_t OT_HAL_CALL ot_hal_audio_limit(float *samples, uint32_t frames, uint32_t channels, float makeup, float ceiling,
+    float release, float *gain) {
+    uint32_t limited = 0;
+    float level = *gain;
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+        float *at = samples + static_cast<size_t>(frame) * channels;
+        float peak = 0.0f;
+        for (uint32_t channel = 0; channel < channels; ++channel) {
+            at[channel] *= makeup;
+            const float magnitude = fabsf(at[channel]);
+            peak = magnitude > peak ? magnitude : peak;
+        }
+        level += (1.0f - level) * release;
+        level = level > 0.9999f ? 1.0f : level; // the recovery is asymptotic: snap the last 0.001 dB
+        if (peak * level > ceiling) {
+            level = ceiling / peak;
+        }
+        if (level < 1.0f) {
+            ++limited;
+            for (uint32_t channel = 0; channel < channels; ++channel) {
+                at[channel] *= level;
+            }
+        }
+    }
+    *gain = level;
+    return limited;
 }

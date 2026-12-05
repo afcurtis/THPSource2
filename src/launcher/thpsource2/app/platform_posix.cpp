@@ -295,11 +295,36 @@ bool zip_folder(const fs::path& folder, const fs::path& zip_file, std::string& e
     return true;
 }
 
-// The in-app update installs the Windows release (an apply.cmd over thpsource2-win64): there is no Linux package to put over this install yet, so
-// can_self_update() is false here and this is reached only by --update-now
-bool start_batch(const fs::path& script, const std::string&, std::string& error) {
-    error = "The launcher cannot update itself on Linux yet (" + script.filename().string() + " is a Windows script): download the release instead.";
-    return false;
+// The updater (Data/Update/apply.sh, update::apply_shell_script) under /bin/sh with the launcher's process id, in a session of its own with no terminal, so it
+// outlives the launcher, which quits right after. It is not waited for: once the launcher is gone, init reaps it
+bool start_batch(const fs::path& script, const std::string& argument, std::string& error) {
+    std::vector<std::string> storage = {"/bin/sh", script.string(), argument};
+    std::vector<char*> argv;
+    for (std::string& part : storage) {
+        argv.push_back(part.data());
+    }
+    argv.push_back(nullptr);
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    posix_spawnattr_t attributes;
+    posix_spawnattr_init(&attributes);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID);
+    pid_t child = 0;
+    const int failed = posix_spawn(&child, "/bin/sh", &actions, &attributes, argv.data(), environ);
+    posix_spawnattr_destroy(&attributes);
+    posix_spawn_file_actions_destroy(&actions);
+    if (failed != 0) {
+        error = "The updater did not start (" + std::string(std::strerror(failed)) + ").";
+        return false;
+    }
+    std::thread([child] {
+        int status = 0;
+        waitpid(child, &status, 0);   // only if the launcher is still open when it ends (it is not: it quits)
+    }).detach();
+    return true;
 }
 
 // the region's measurement system as the locale has it (LC_MEASUREMENT, else LC_ALL / LANG): glibc's 1 is metric, 2 US units. A locale it cannot load is metric

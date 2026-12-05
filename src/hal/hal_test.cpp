@@ -269,11 +269,40 @@ void test_audio_render() {
     CHECK(near(out[0], 127.0f / 128.0f) && near(out[1], 127.0f / 128.0f) && near(out[2], -1.0f) && position == 3);
 }
 
+// The mix's limiter: under the ceiling only the makeup gain; a peak is held
+// at the ceiling at once, the gain then recovers to exactly 1.
+void test_audio_limit() {
+    float gain = 1.0f;
+    float quiet[4] = {0.1f, -0.2f, 0.2f, 0.24f};
+    CHECK(ot_hal_audio_limit(quiet, 2, 2, 4.0f, 0.98f, 0.5f, &gain) == 0);
+    CHECK(quiet[0] == 0.4f && quiet[1] == -0.8f && quiet[3] == 0.96f && gain == 1.0f);
+    // A frame at twice the ceiling: both channels down by the same gain.
+    float loud[8] = {0.49f, 0.1f, 0.1f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f};
+    CHECK(ot_hal_audio_limit(loud, 4, 2, 4.0f, 0.98f, 0.5f, &gain) == 4);
+    CHECK(near(loud[0], 0.98f) && near(loud[1], 0.2f)); // 1.96 held at 0.98: a gain of 0.5
+    CHECK(near(loud[2], 0.3f) && near(loud[3], 0.3f));  // recovering: half the gap a frame here, 0.75
+    CHECK(near(gain, 0.9375f));
+    // Nothing exceeds the ceiling, whatever comes in.
+    float burst[64];
+    for (int index = 0; index < 64; ++index) {
+        burst[index] = (index % 3 == 0 ? 1.0f : -0.7f) * static_cast<float>(index % 7);
+    }
+    ot_hal_audio_limit(burst, 32, 2, 4.0f, 0.98f, 0.01f, &gain);
+    for (int index = 0; index < 64; ++index) {
+        CHECK(burst[index] <= 0.98f + 1e-6f && burst[index] >= -0.98f - 1e-6f);
+    }
+    // Silence lets it recover fully (not to 0.9999...).
+    float silence[512] = {};
+    ot_hal_audio_limit(silence, 256, 2, 4.0f, 0.98f, 0.1f, &gain);
+    CHECK(gain == 1.0f);
+}
+
 } // namespace
 
 int main() {
     test_audio_gains();
     test_audio_render();
+    test_audio_limit();
     test_movie_on_video();
     test_keymap();
     test_service_names();

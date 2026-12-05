@@ -12,6 +12,14 @@
 // Locking: g_lock guards sounds and voices, held briefly by the game side and
 // by the stream callbacks (which SDL runs with the stream locked). The game
 // side never calls an SDL stream function while holding g_lock.
+//
+// Headroom: SDL adds the streams one by one and clamps the running sum to
+// +-1 after each, so overlapping loud voices and the music clip and nothing
+// after the mix can undo it. The device's gain (kHeadroom, applied to each
+// stream before it is added) keeps the sum well under 1; the postmix
+// callback restores the level (1 / kHeadroom, exact: a power of two) and
+// limits the peaks to kCeiling. A mix that never reached full scale is
+// heard exactly as before.
 
 namespace {
 
@@ -19,6 +27,9 @@ const uint32_t kMaxSounds = 1024;
 const uint32_t kMaxVoices = 256; // slots 1..255; handle = generation << 8 | slot
 const uint32_t kMaxStreams = 8;
 const uint32_t kChunkFrames = 512;
+const float kHeadroom = 0.25f;       // -12 dB before SDL's clamping mix
+const float kCeiling = 0.98f;        // the limiter's output peak (-0.18 dBFS)
+const float kReleaseSeconds = 0.08f; // the limiter's recovery time constant
 
 struct Sound {
     unsigned char *data;
@@ -54,6 +65,7 @@ Voice g_voices[kMaxVoices];
 Stream g_streams[kMaxStreams];
 char g_driver[32];
 OtHalSdlAudioStats g_stats;
+float g_limiter_gain = 1.0f; // the postmix callback's own (SDL's audio thread)
 
 struct Held {
     Held() { OT_SDL(SDL_LockMutex)(g_lock); }
@@ -121,6 +133,13 @@ void SDLCALL feed_voice(void *userdata, SDL_AudioStream *stream, int additional,
     }
 }
 
+void SDLCALL limit_mix(void *, const SDL_AudioSpec *spec, float *buffer, int buflen) {
+    const uint32_t channels = spec->channels > 0 ? static_cast<uint32_t>(spec->channels) : 1u;
+    const uint32_t frames = static_cast<uint32_t>(buflen) / (channels * sizeof(float));
+    const float release = spec->freq > 0 ? 1.0f - expf(-1.0f / (kReleaseSeconds * static_cast<float>(spec->freq))) : 1.0f;
+    g_stats.frames_limited += ot_hal_audio_limit(buffer, frames, channels, 1.0f / kHeadroom, kCeiling, release, &g_limiter_gain);
+}
+
 bool open_device() {
     SDL_AudioSpec wanted;
     wanted.format = SDL_AUDIO_F32;
@@ -129,6 +148,11 @@ bool open_device() {
     g_device = OT_SDL(SDL_OpenAudioDevice)(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &wanted);
     if (g_device == 0) {
         return false;
+    }
+    g_limiter_gain = 1.0f;
+    OT_SDL(SDL_SetAudioDeviceGain)(g_device, kHeadroom);
+    if (!OT_SDL(SDL_SetAudioPostmixCallback)(g_device, limit_mix, 0)) {
+        OT_SDL(SDL_SetAudioDeviceGain)(g_device, 1.0f); // no limiter: no headroom either, the level stays the game's
     }
     if (!OT_SDL(SDL_GetAudioDeviceFormat)(g_device, &g_device_spec, 0)) {
         g_device_spec = wanted;

@@ -1837,14 +1837,16 @@ private:
         update = UpdateCheck::start(kRepoUrl, running_version);
     }
 
-    // This launcher is the one of an install folder (THPSource2.exe beside Build\), so a newer release can be put over it. A launcher run from a build tree only
-    // points at the release page
+    // This launcher is the one of an install folder (THPSource2.exe, on Linux THPSource2, beside Build\), so a newer release of its own platform can be put over it.
+    // A launcher run from a build tree only points at the release page
     bool can_self_update() const {
-#ifndef _WIN32
-        return false;   // the update installs the Windows release (docs/LINUX.md): on Linux, the release page
+#ifdef _WIN32
+        const char* const launcher = "THPSource2.exe";
+#else
+        const char* const launcher = "THPSource2";
 #endif
         std::error_code ec;
-        return fs::equivalent(executable_directory(), where.root, ec) && fs::is_regular_file(where.root / "THPSource2.exe", ec) && fs::is_directory(where.build(), ec);
+        return fs::equivalent(executable_directory(), where.root, ec) && fs::is_regular_file(where.root / launcher, ec) && fs::is_directory(where.build(), ec);
     }
 
     void start_update_install() {
@@ -1906,7 +1908,11 @@ private:
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(kBad, "The last update did not finish.");
             ImGui::SameLine();
+            #ifdef _WIN32
             ImGui::TextColored(kDim, "Details are in Logs\\update.txt. Your settings, saves and game files are unchanged.");
+#else
+            ImGui::TextColored(kDim, "Details are in Logs/update.txt. Your settings, saves and game files are unchanged.");
+#endif
             ImGui::SameLine(0.0f, ImGui::GetFontSize());
             if (button("OK##updatefailed", "Hides this message.")) {
                 std::error_code ec;
@@ -1954,11 +1960,7 @@ private:
             if (install) {
                 ImGui::TextColored(kBad, "%s", install->error().c_str());
             } else if (!can_self_update()) {
-#ifdef _WIN32
                 dim_wrapped("This copy can't update itself. Download the release and extract it over this folder.");
-#else
-                dim_wrapped("On Linux, the launcher can't update itself. Download the new Linux release, or build it from source (docs/LINUX.md).");
-#endif
             }
         } else if (phase == UpdateInstall::State::Downloading) {
             const std::uint64_t done = install->done(), all = install->total();

@@ -124,7 +124,7 @@ void UpdateInstall::discard(const fs::path& install_folder) {
     fs::remove_all(folder / "unpack", ec);
     fs::remove(folder / update::kPackageName, ec);
     fs::remove(folder / update::kChecksumName, ec);
-    fs::remove(folder / "apply.cmd", ec);
+    fs::remove(folder / update::kScriptName, ec);
     fs::remove(folder / "curl.txt", ec);
     fs::remove(folder, ec);   // only when it is empty (failed.txt, the updater's own note, stays until the launcher has shown it)
 }
@@ -144,7 +144,11 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
         const fs::path curl = system_program("curl.exe");
         const fs::path tar = system_program("tar.exe");
         if (!fs::is_regular_file(curl, ec) || !fs::is_regular_file(tar, ec)) {
+#ifdef _WIN32
             install->finish(State::Failed, "curl.exe or tar.exe is missing from Windows (both come with Windows 10 1803 and later).");
+#else
+            install->finish(State::Failed, "The update needs curl and tar: install them with your package manager, or download the release.");
+#endif
             return;
         }
         if (!fs::is_directory(folder, ec)) {
@@ -227,21 +231,33 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
             fail("The download does not match the release's checksum, so it was thrown away. Try again, or download it from the release page.");
             return;
         }
-        // 3. unpack: a package holds one folder, thpsource2-win64, with the launcher, Build and Licenses in it
+        // 3. unpack: a package holds one folder (thpsource2-win64, thpsource2-linux-x86_64) with the launcher, Build and Licenses in it
         install->finish(State::Unpacking, {});
         const fs::path unpack = folder / "unpack";
         fs::create_directories(unpack, ec);
         std::string run_error;
         const long code = run_process(tar, {"-xf", utf8_of(zip), "-C", utf8_of(unpack)}, folder, {}, nullptr, nullptr, run_error);
-        const fs::path release_root = unpack / "thpsource2-win64";
-        if (code != 0 || !fs::is_regular_file(release_root / "THPSource2.exe", ec) || !fs::is_regular_file(release_root / "Build" / "opentony.exe", ec) ||
-            !fs::is_regular_file(release_root / "Build" / "SDL3.dll", ec)) {
+        const fs::path release_root = unpack / update::kPackageFolder;
+#ifdef _WIN32
+        const char* const needed[] = {"THPSource2.exe", "Build/opentony.exe", "Build/SDL3.dll"};
+#else
+        const char* const needed[] = {"THPSource2", "Build/opentony", "Build/opentony_standalone.so", "Build/libSDL3.so.0"};
+#endif
+        bool complete = code == 0;
+        for (const char* file : needed) {
+            complete = complete && fs::is_regular_file(release_root / file, ec);
+        }
+        if (!complete) {
             fail("The download could not be unpacked (" + (run_error.empty() ? "tar exit " + std::to_string(code) : run_error) + "), or it is not a THPSource2 release.");
             return;
         }
         // 4. the script
-        std::ofstream script(folder / "apply.cmd", std::ios::binary | std::ios::trunc);
+        std::ofstream script(folder / update::kScriptName, std::ios::binary | std::ios::trunc);
+#ifdef _WIN32
         script << update::apply_script(release.tag);
+#else
+        script << update::apply_shell_script(release.tag);
+#endif
         script.close();
         if (!script) {
             fail("Cannot write the updater script in " + utf8_of(folder) + ".");
@@ -273,7 +289,7 @@ bool UpdateInstall::apply(std::string& error) {
         error = "The update is not ready.";
         return false;
     }
-    return start_batch(staging(install_) / "apply.cmd", std::to_string(current_process_id()), error);
+    return start_batch(staging(install_) / update::kScriptName, std::to_string(current_process_id()), error);
 }
 
 }  // namespace thpsource2
