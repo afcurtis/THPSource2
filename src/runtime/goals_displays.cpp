@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "frame_pacing.hpp"
 #include "goals.hpp"
 
 #include <algorithm>
@@ -509,7 +510,14 @@ void GoalScreens::comp_start_display(std::uint32_t self) {
         goals_displays_comp_at(m_, self).set_field_164(0);
     }
     mess_text(0x200 - static_cast<std::int32_t>(goals_displays_comp_at(m_, self).field_164()), 0xc8, goals_displays_comp_at(m_, self).field_114());
-    goals_displays_comp_at(m_, self).set_field_164(static_cast<Word>(goals_displays_comp_at(m_, self).field_164() + 5));
+    // above 30 fps (count_30hz) the 5 a call is 5 a 30 Hz frame of game time (the frame scale, 256 a 30 Hz frame), the part below a whole step carried: retail's 5 a
+    // drawn frame slid the title across and called "go" 4.8 times too soon at 144 fps
+    std::uint32_t step = 5;
+    if (framepacing::pacing().count_30hz) {
+        static double carry = 0.0;
+        step = static_cast<std::uint32_t>(framepacing::carried_round(5.0 * static_cast<double>(static_cast<std::int32_t>(global_word(m_, 0x0056865c))) / 256.0, carry));
+    }
+    goals_displays_comp_at(m_, self).set_field_164(static_cast<Word>(goals_displays_comp_at(m_, self).field_164() + step));
 }
 
 // 0x0041ba50: the prize money: six digits settle one at a time from the left, then the cash is paid

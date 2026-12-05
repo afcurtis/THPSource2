@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "host_options.hpp"
 #include "world_views.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -386,7 +387,10 @@ void WorldKit::skater_update(Word self) {
     skater_view(m_, self).set_field_2a(static_cast<std::uint16_t>(scale));
     skater_view(m_, self).set_field_2c(static_cast<std::uint16_t>(scale));
     if ((thiscall_value(kInCompetitionIntro, global_word(m_, kCompetitionCamera)) & 0xff) != 0) {
-        skater_view(m_, self).set_field_2cc8(static_cast<Word>(global_word(m_, kFrameClock) + 0xe2e));
+        // retail stamps a heat's minute whatever the mode, so a single session on Chopper Drop (the one level that is not a contest but has an opening shot) gets one
+        // minute, not the session's two. retail_fixes: a single session (game mode 3) keeps the two minutes WorldKit::skater_construct gave it (0x1c3e)
+        const bool session = host_options().retail_fixes && global_word(m_, 0x00533f38) == 3;
+        skater_view(m_, self).set_field_2cc8(static_cast<Word>(global_word(m_, kFrameClock) + (session ? 0x1c3eu : 0xe2eu)));
         return;
     }
     set_global_word(m_, kCurrentSkater, self);

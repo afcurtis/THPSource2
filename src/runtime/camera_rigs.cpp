@@ -1,7 +1,10 @@
 #include "camera_views.hpp"
+#include "frame_pacing.hpp"
 #include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
 
+#include <cmath>
+#include <unordered_map>
 #include <vector>
 
 // Phase 4.15b: the camera rigs' evaluation and blending (camera.cpp, 0x00411a00..0x00411ebe), the point camera mode (0x00410f70), the competition intro and the debug bars. A rig (0x94 bytes) holds a
@@ -33,6 +36,7 @@ constexpr Word kCompetitionInit = 0x00419600;
 constexpr Word kCompetition = 0x0055fe28;
 constexpr Word kCompetitionStartDisplay = 0x0041b8b0;
 constexpr Word kDrawBar = 0x0048b620;
+constexpr Word kTimeScale = 0x0056865c;   // the frame scale: 256 a 30 Hz frame
 constexpr Word kSprintf = seam::crt::CRT_sprintf;
 
 }  // namespace
@@ -176,6 +180,22 @@ void CameraKit::rig_blend(Word a, Word b, Word t, Word out) {
 // 0x00410f70 (fastcall): the point camera: from a point of the level the camera swings to the skater over 130 frames; the first frame places it
 void CameraKit::point_mode(Word self) {
     const Word counter = self + 0x55c;
+    // Above 30 fps (count_30hz) the counter is a count of 30 Hz frames of game time, not of drawn frames: retail adds 1 a frame, which at 144 fps ran the 130-frame shot
+    // (a contest's opening and Chopper Drop's drop-in) in under a second. The exact count is kept host-side per camera while the word is what was written last (the word is
+    // its whole part, so the tests on it keep retail's timing), and the swing and the travel follow the exact count, smoothly. At 30 fps nothing here is read.
+    struct Exact {
+        Word written = 0;
+        double frames = 0.0;
+    };
+    static std::unordered_map<Word, Exact> exact_counts;
+    const bool by_time = framepacing::pacing().count_30hz;
+    double exact = static_cast<double>(word_at(m_, counter));
+    if (by_time) {
+        const auto found = exact_counts.find(self);
+        if (found != exact_counts.end() && found->second.written == word_at(m_, counter)) {
+            exact = found->second.frames;
+        }
+    }
     if (word_at(m_, counter) == 0) {
         cam_at(m_, self).set_camera_mode(1);
         for (Word axis = 0; axis < 3; ++axis) {
@@ -234,7 +254,10 @@ void CameraKit::point_mode(Word self) {
     for (Word k = 0; k < 4; ++k) {
         set_word_at(m_, quat(0) + 4 + 4 * k, word_at(m_, hold ? self + 0x45c + 4 * k : turned_all + 4 + 4 * k));
     }
-    const Word t = static_cast<Word>((static_cast<std::uint64_t>(word_at(m_, counter) << 12) * 0xfc0fc0fdull) >> 39);
+    Word t = static_cast<Word>((static_cast<std::uint64_t>(word_at(m_, counter) << 12) * 0xfc0fc0fdull) >> 39);   // (counter << 12) / 130
+    if (by_time) {
+        t = static_cast<Word>(std::floor(exact * 4096.0 / 130.0));
+    }
     slerp(copy_quaternion(quat(0)), copy_quaternion(quat(1)), s(t), self + 0x444);
     if (word_at(m_, counter) > 0x82) {
         cam_at(m_, self).set_camera_mode(1);
@@ -251,6 +274,12 @@ void CameraKit::point_mode(Word self) {
     const Word travelled = core_.scalar_mul_out(vec(3), counter, vec(4));
     const Word whole = core_.vector_mul_out(vec(2), vec(4), constant(5, 0x82));
     const Word remaining = core_.vector_subtract_out(vec(6), whole, travelled);
+    if (by_time) {   // the travel at the exact count (at a whole count, retail's integers)
+        for (Word k = 0; k < 3; ++k) {
+            const double moved = exact * static_cast<double>(s(word_at(m_, vec(4) + 4 * k)));
+            set_word_at(m_, remaining + 4 * k, u(s(word_at(m_, whole + 4 * k)) - static_cast<std::int32_t>(std::floor(moved))));
+        }
+    }
     set_word_at(m_, self + 8, word_at(m_, remaining) + word_at(m_, self + 0x564));
     set_word_at(m_, self + 0xc, word_at(m_, self + 0x568) + word_at(m_, remaining + 4));
     const Word frames = word_at(m_, counter);
@@ -258,7 +287,16 @@ void CameraKit::point_mode(Word self) {
     if (s(frames) > 10 && (global_word(m_, 0x0056b028) & 0xffu) != 0) {
         cam_at(m_, self).set_point_acceleration_flag(1);
     }
-    set_word_at(m_, counter, cam_at(m_, self).point_acceleration_flag() != 0 ? frames + 6 : frames + 1);
+    const Word step = cam_at(m_, self).point_acceleration_flag() != 0 ? 6u : 1u;
+    if (by_time) {
+        Exact& kept = exact_counts[self];
+        // (the first frame, which set the shot up at a count of 0, ends at 1 as retail's does: the set-up must not run again)
+        kept.frames = frames == 0 ? 1.0 : exact + static_cast<double>(step) * static_cast<double>(s(global_word(m_, kTimeScale))) / 256.0;
+        kept.written = static_cast<Word>(std::floor(kept.frames));
+        set_word_at(m_, counter, kept.written);
+        return;
+    }
+    set_word_at(m_, counter, frames + step);
 }
 
 // 0x00410bb0 (fastcall): the competition intro shot: the mode, the competition set up on first use, and the heat title ("level - heat n") built into the global text
