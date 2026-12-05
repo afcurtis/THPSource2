@@ -57,6 +57,17 @@ def test_a_sound_bank_loads_and_a_sound_plays_with_the_volume_pan_and_frequency_
 
 
 @needs_wine
+def test_the_pan_follows_the_sides_levels_with_the_retail_fixes():
+    # retail's pan is the ratio times 10000: nearly equal sides put the sound in one ear, one silent side in the middle. OT_RETAIL_FIXES: the quieter side is 20 log10(ratio) dB down.
+    def pans(extra: dict[str, str]) -> list[str]:
+        hal, _ = _audio_run(f"{INIT},{LOAD}(0),poke:0x006a6964=0,{PLAY}(145,100,50),{PLAY}(145,90,100),{PLAY}(145,100,1)", extra)
+        return [line.split()[8] for line in hal if "voice_play" in line]
+
+    assert pans({}) == ["-5000", "9000", "-100"]
+    assert pans({"OT_RETAIL_FIXES": "1"}) == ["-602", "92", "-4000"]
+
+
+@needs_wine
 def test_a_looping_sound_is_flagged_paused_and_resume_stops_it_as_retail_does():
     # bank 4 is a level's: id 1 is rollwoodA (loops, scale 0.5, pitch 60), id 0 rollconcrete2 (loops, scale 0.2, pitch 100)
     hal, _ = _audio_run(f"{INIT},{LOAD}(4),poke:0x006a6964=0,{PLAY}(1,100,100),{PAUSE},{RESUME},{PLAY}(0,100,100),{PAUSE}")

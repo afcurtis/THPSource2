@@ -29,6 +29,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -351,8 +352,26 @@ std::int32_t volume_mb(std::uint32_t record, std::int32_t left, std::int32_t rig
     }
     return ftol(stored) - kVolumeFloor;
 }
+bool pan_fix() {
+    static const bool on = [] {
+        const char* value = std::getenv("OT_RETAIL_FIXES");
+        return value != nullptr && value[0] == '1';
+    }();
+    return on;
+}
+
 // the pan: the quieter side over the louder, scaled to +-10000 (0x004f30b7..0x004f30f1)
+// A retail mistake (OT_RETAIL_FIXES corrects it): DirectSound's pan is the quieter side's attenuation in millibels, and the ratio times 10000 is not that. Two nearly equal sides
+// (a ratio of 0.9) became -9000, the quieter side 90 dB down, so a sound in front of the skater was in one ear and flipped to the other as it crossed; a sound wholly on one side
+// (a ratio near 0) came out in the middle. The fix is the PlayStation's: the sides' levels are amplitudes, so the quieter one is 20 log10(ratio) dB down.
 std::int32_t pan_mb(std::int32_t left, std::int32_t right) {
+    if (pan_fix() && left != right) {
+        const std::int32_t quieter = (std::min)(left, right);
+        const std::int32_t louder = (std::max)(left, right);
+        const std::int32_t attenuation = quieter <= 0 ? 10000
+            : (std::min)(10000, static_cast<std::int32_t>(std::lround(-2000.0 * std::log10(static_cast<double>(quieter) / louder))));
+        return right < left ? -attenuation : attenuation;
+    }
     if (right < left) {
         return ftol(rounded(rounded(static_cast<long double>(right) / left) * constant(kConstPanLeft)));
     }
