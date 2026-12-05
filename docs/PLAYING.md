@@ -18,7 +18,7 @@ into `Data\Game` if needed, unpacks them once, and keeps your settings: window, 
 
 **On Linux** the programs have no `.exe` (`THPSource2`, `Build/opentony`), the folders below are written with `/`, and the libraries are `.so` files
 (`libSDL3.so.0`, `libavcodec.so.62` ...). It needs glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, SteamOS 3.6 or newer) and OpenGL 3.3. The
-launcher cannot update itself on Linux: the update notice opens the release page. The rest of this guide is the same.
+launcher updates itself as on Windows, with the system's `curl` and `tar`. The rest of this guide is the same.
 
 ## The folders
 
