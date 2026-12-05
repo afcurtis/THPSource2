@@ -268,9 +268,13 @@ void FrontScreens::init() {
     }
     if (host_options().quick_play) {
         // the quick start: shown but greyed, never chosen (the cursor passes over them); its run stays in the level and never writes the save file. Spend Some Cash
-        // (a career's menu: the speed run, the competition) leaves the level for the shell's screens, as Level Select does
-        for (std::uint32_t cell : {kLevelSelect, kUpdateSave, kSaveCareer, kSpendCash}) {
+        // (a career's menu: the speed run, the competition) leaves the level for the shell's screens. Level Select opens the quick start's own level list
+        // (FrontScreens::update_late, status kStatusQuickLevels), greyed when the host offers no level (the Split Screen)
+        for (std::uint32_t cell : {kUpdateSave, kSaveCareer, kSpendCash}) {
             cmenu_disable(menu, str(cell));
+        }
+        if (host_options().quick_levels == 0) {
+            cmenu_disable(menu, str(kLevelSelect));
         }
     }
     if (host_options().split_screen) {

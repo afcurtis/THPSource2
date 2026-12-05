@@ -181,6 +181,12 @@ void FrontScreens::display() {
             hint_text(str(kTxtSelect), 0);
         }
         return;
+    case front::kStatusQuickLevels:   // the quick start's level list (FrontScreens::update_late)
+        if (global_word(m_, front::kMenuRestart) != 0) {
+            cmenu_display(global_word(m_, front::kMenuRestart));
+            hint_text(str(kTxtSelect), 0);
+        }
+        return;
     case 0xf:
         if (ready()) {
             cmenu_entry_off(global_word(m_, front::kMenuReplayFull), str(0x0052e538));

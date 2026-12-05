@@ -310,11 +310,18 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
   on and the score file is set, and only read: the line goes to the same board (`competition`), with the medal of this place whatever the save already holds. A new record starts at
   another level, or back at the first heat after a written one.
 - **Quick play keeps the save file safe.** With `OT_QUICK_START` the player stays in the level and the save file is never written (`HostOptions::quick_play`, off for PLAY
-  and for every gate). The end-of-run menu (`FrontScreens::init`, `0x0044be50`) shows Level Select, Update save file, Save Career and Spend Some Cash (a career's line: the speed run and the competition, which would leave for the shell's screens) greyed (CMenu's own "cannot be
+  and for every gate). The end-of-run menu (`FrontScreens::init`, `0x0044be50`) shows Update save file, Save Career and Spend Some Cash (a career's line: the speed run and the competition, which would leave for the shell's screens) greyed (CMenu's own "cannot be
   chosen" byte, `+0x26`: drawn at half brightness, the cursor passes over it), and the replay menus' Save Replay the same. The career's "Save Career?" questions after an
   unlock message (statuses 7 and `0xc`) take their No without being shown. The pause menu gets a Quit line after End Run. Quit there ("really quit ?", status 3) or on the
   end-of-run menu ("Are you sure?", status `0x11`, always asked, also where retail's network test would quit at once) sets `quit_to_launcher` on Yes, and the next input poll
-  ends the program with exit code 0, as the Quit hotkey does, so the launcher comes back. Behind the menus the file calls refuse to create, write or delete a `*.SAV` or
+  ends the program with exit code 0, as the Quit hotkey does, so the launcher comes back.
+- **Level Select in a quick start** (from 2026-12-05; greyed before) opens a list of the levels in the end menu's own font and colours (the game's names from its level
+  table, The Hangar to Warehouse, no custom park; the current level under the cursor; status `0x40`, `front_update_late.cpp`, a CMenu held in the skip-to-restart list's
+  variable with 17 lines apart so thirteen fit). A Goals Speed Run lists only the levels with goals (Hangar, School II, NY City, Venice Beach, Philadelphia:
+  `speed_run_level`); the other modes list all thirteen. Back (the menus' Back, Triangle / numpad 8) returns to the end menu. A level takes retail's own Level Select way out
+  of the level (`0x00561b9c` = 1, status 8) and the shell's level select, which the quick start passes over again with that level (`HostOptions::quick_levels`,
+  `quick_next_level`; `options_each_poll` re-arms the pass): the mode, skater, look, trick set, stats, the competition's set-up and judging, the speed run's goals and
+  clock, and the time of day and weather all come along, in the same process. The Split Screen keeps the line greyed. Behind the menus the file calls refuse to create, write or delete a `*.SAV` or
   `*.PRK` (`user_file_locked`): the memory card's update opens become read-only, `PCcreate`, `PCwrite`, `PCremove`, the C runtime's write opens and `remove` fail, and
   run.txt logs the first refusal. Every level and skater is opened as `OT_UNLOCK` levels and skaters would, which is safe because nothing reaches the career.
 - **Custom soundtrack.** Every folder under `Mods\Music` (and the folder itself) that holds a `.bik` file is a pack with a tick box; a RETHAWED music pack works as it
@@ -424,7 +431,7 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
 - **The round's end.** Trick Attack and Graffiti show the game's GAME OVER (player one's and two's scores, the winner); Enter there goes to the end-of-run menu
   (`front_update_late.cpp` case 0xd: retail leaves for the shell, which a quick play never reaches) with the time select's flag set again. Tag goes to the end menu
   as the game does. Horse's results are its own, between turns. On the end menu Retry plays again (same mode, rules, skaters and level) and Quit comes back to the
-  launcher's page; Level Select and Main Menu are greyed.
+  launcher's page; Level Select and Main Menu are greyed (the quick start's level list is not offered there).
 - **The new modes** (`mode=combo`, `mode=gaps` in `OT_SPLIT_SCREEN`; `split_each_poll` in `standalone_split.cpp`; the plan's SS5 and SS6) are Trick Attack (the
   game's mode 5: its clock, HUD, GAME OVER and end menu) with another measure in each skater's score word (`+0x16c`), written at each poll when it differs and
   again just before each frame's draw (`HostOptions::before_level_draw`, called by `CoreKit::game_display`: the frame's play comes after the poll and adds a landed

@@ -25,12 +25,18 @@ struct HostOptions {
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own
     //   3 retry, menu up (set by the update itself)
     int request = 0;
-    // The launcher's quick start (OT_QUICK_START): the player is kept out of anything that writes the save file or leads back to the shell. The end-of-run menu's Level
-    // Select, Update save file, Save Career and Spend Some Cash lines and the replay menus' Save Replay are greyed (CMenu's own "cannot be chosen", the cursor passes over them), the
+    // The launcher's quick start (OT_QUICK_START): the player is kept out of anything that writes the save file or leads back to the shell. The end-of-run menu's Update
+    // save file, Save Career and Spend Some Cash lines and the replay menus' Save Replay are greyed (CMenu's own "cannot be chosen", the cursor passes over them), the
     // career's "Save Career?" questions after an unlock message are answered No without being asked, and the pause menu has a Quit line: Quit there or on the end-of-run
     // menu, once confirmed, sets quit_to_launcher, and the host ends the program at its next poll (the launcher comes back, as with the Quit hotkey).
     bool quick_play = false;
     bool quit_to_launcher = false;
+    // The quick start's Level Select (the end-of-run menu's line): a list of the levels in the menu's own font (FrontScreens status kStatusQuickLevels, the game's names from
+    // its level table), the current one under the cursor. quick_levels has bit L set for each level L offered (the host's choice: a Goals Speed Run offers only the levels
+    // with goals); 0 keeps the line greyed (the Split Screen). The chosen level goes to quick_next_level and the menu takes retail's Level Select way out of the level
+    // (the shell's level select, which the host passes over as at the start, answering that level with everything else the launcher set: mode, skater, tricks, weather).
+    std::uint32_t quick_levels = 0;
+    int quick_next_level = -1;
     // The launcher's Split Screen (OT_SPLIT_SCREEN; docs/LAUNCHER.md "Split Screen"): a quick play of one of the game's own two-player modes. The game's split screen is
     // switched off by CoreKit::display, which writes layout 0 to the viewport word every frame; with split_screen it keeps the word LaunchGame set (never one it did not:
     // Horse's one view has a single skater, and a second view of a null player faults). LaunchGame sets split_layout (1 side by side, 2 top / bottom) where retail sets 1.

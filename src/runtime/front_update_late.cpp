@@ -327,6 +327,28 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
                 find_line(front::kMenuYesNo, kYes);
                 set_status(0xe09, 5);
             } else if (choice(front::kMenuEnd, 0x0052e558)) {
+                if (host_options().quick_play) {
+                    // the quick start's Level Select: its own list of levels (status kStatusQuickLevels), not the shell's screen
+                    delete_menu(front::kMenuRestart);
+                    const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
+                    set_word_at(m_, list + 0x14, 0x11);   // thirteen lines fit the 240-line screen at 17 apart (the default 22 does not)
+                    const std::uint32_t current = global_word(m_, front::kCurrentLevel);
+                    std::uint32_t line = 0;
+                    std::uint32_t count = 0;
+                    for (std::uint32_t level = 0; level < 13 && count < front::kMenuEntries; ++level) {
+                        if ((host_options().quick_levels >> level & 1) != 0) {
+                            if (level == current) {
+                                line = count;
+                            }
+                            cmenu_add_entry(list, kLevelRecords + level * 0x1ac);   // the level table's own name
+                            ++count;
+                        }
+                    }
+                    cmenu_centre_y(list);
+                    cmenu_set_line(list, line);
+                    set_status(0xe0f, front::kStatusQuickLevels);
+                    break;
+                }
                 set_global_word(m_, 0x00561b9c, 1);
                 set_status(0xe0f, 8);
             } else if (choice(front::kMenuEnd, 0x0052e560)) {
@@ -367,6 +389,29 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         } else {
             find_line(front::kMenuYesNo, kNo);
             set_status(0xdf1, 0x11);
+        }
+        break;
+    }
+    case front::kStatusQuickLevels: {
+        // the quick start's level list (host_options.hpp quick_levels): a level leaves this one as retail's Level Select does, and the host launches the chosen level
+        // at the shell's level select; Back is the end-of-run menu again
+        const std::uint32_t list = word_at(m_, front::kMenuRestart);
+        if (list == 0) {
+            set_status(0xe0f, 0xe);
+            break;
+        }
+        update_menu(front::kMenuRestart);
+        if (b.accept != 0) {
+            const std::uint32_t name = word_at(m_, list + 0x18 * (byte_at(m_, list + 6) + 1u));
+            delete_menu(front::kMenuRestart);
+            host_options().quick_next_level = static_cast<int>((name - kLevelRecords) / 0x1ac);
+            play(5);
+            set_global_word(m_, 0x00561b9c, 1);
+            set_status(0xe0f, 8);
+        } else if (b.back != 0) {
+            delete_menu(front::kMenuRestart);
+            play(2);
+            set_status(0xe0f, 0xe);
         }
         break;
     }

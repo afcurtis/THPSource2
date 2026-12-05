@@ -315,6 +315,15 @@ void read_options() {
         o.quick_mode = QuickMode::Single;
     }
     runtime::host_options().speed_run = o.quick_level >= 0 && o.quick_mode == QuickMode::SpeedRun;
+    // the end-of-run menu's Level Select (host_options.hpp quick_levels): every level of the game (not a custom park); a speed run only the levels with goals, where a
+    // speed run stays one. The Split Screen keeps the line greyed (its players and rules are chosen for its level in the launcher)
+    if (o.quick_level >= 0 && !split_options().active) {
+        for (int level = 0; level <= 12; ++level) {
+            if (o.quick_mode != QuickMode::SpeedRun || speed_run_level(level)) {
+                runtime::host_options().quick_levels |= 1u << level;
+            }
+        }
+    }
     // a Quick Start that is not a competition plays a level's opening shot without the heat title (host_options.hpp plain_intro); a Split Screen has two players, where the shot never plays
     runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
     o.speed_run_cash = flag("OT_SPEED_RUN_CASH");
@@ -655,6 +664,18 @@ void options_each_poll() {
         stats_shutdown();
         ExitProcess(0);
     }
+    if (int& next = runtime::host_options().quick_next_level; next >= 0) {
+        // the end-of-run menu's level list chose a level (FrontScreens::update_late): the game leaves the level for the shell's level select, which the quick start
+        // passes over again as at the start (options_before_call), now answering this level; the mode, skater, look, tricks, stats and the atmosphere stay the launcher's
+        std::printf("options: quick start: level select, level %d next\n", next);
+        std::fflush(stdout);
+        g_options.quick_level = next;
+        next = -1;
+        g_quick.level_select = 0;
+        g_quick.summary_armed = true;
+        g_quick.summary_active = false;
+        g_quick.summary_ticks = 0;
+    }
     write_wide_aspect();
     write_unlocks(o);
     write_initials(o);
@@ -691,7 +712,7 @@ void options_each_poll() {
 
 // The quick start is the scenario bootstrap's way into a level (standalone_scenario.cpp: the retail capture's own, run thousands of times) with the free skate's mode
 // and the player's skater: the main menu sees its confirm key and its answer becomes "level select"; the level select is passed over, its answer the level.
-// After that the game is on its own: End Run leads back to the shell as it always does.
+// After that the game is on its own, until the end-of-run menu's level list picks another level (options_each_poll): the level select is passed over once more.
 bool options_watch_calls() { return game_options().quick_level >= 0 && !g_quick.finished(); }
 
 bool options_watch_call(std::uint32_t address) { return options_watch_calls() || challenge_watches(address); }

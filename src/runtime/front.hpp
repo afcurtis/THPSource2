@@ -48,6 +48,10 @@ constexpr std::uint32_t kMenuSound = 0x00561c3c;
 constexpr std::uint32_t kMenuPaused = 0x00561c40;
 constexpr std::uint32_t kMenuRestart = 0x00561c44;
 
+// Host side, not retail's: the quick start's level list (host_options.hpp quick_levels), a status number retail never uses. Its menu is held in kMenuRestart, the pause
+// menu's skip-to-restart list, which cannot be open at the same time (that list lives in status 2 and is deleted on leaving it)
+constexpr std::uint32_t kStatusQuickLevels = 0x40;
+
 }  // namespace front
 
 class FrontScreens final : public ScreenKit {
