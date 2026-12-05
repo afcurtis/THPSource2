@@ -75,7 +75,7 @@ games from the launcher.
 
 Time of day and weather (Quick Start, experimental): Morning, Midday, Sunset, Night, or **Day to Night**, which passes from morning to night over the run
 (a Single Session's two minutes; a Competition's three heats; in Free Skate the Day length on Settings > Advanced, 10 minutes by default). Weather: Overcast,
-Rainy, Snowy or Sunny. In a level, `[` and `]` move the hour and `/` changes the weather (Controls > Hotkeys).
+Rainy, Snowy or Clear. In a level, `[` and `]` move the hour and `/` changes the weather (Controls > Hotkeys).
 
 Progress: every session is recorded in `Saves\stats.tsv`, and the launcher's **Progress** page shows it: completion for every level and skater, records,
 top tricks, gaps found, career goals and contest golds.

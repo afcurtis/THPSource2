@@ -203,7 +203,7 @@ std::string split_device_clash(const Settings& s) {
 const std::array<const char*, 13> kLevelNames = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skatestreet", "Philadelphia",
                                                  "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
 const std::array<const char*, 6> kTimeOfDayNames = {"Default (off)", "Morning", "Midday", "Sunset", "Night", "Day to Night Transition"};
-const std::array<const char*, 5> kWeatherNames = {"Default (off)", "Overcast", "Rainy", "Snowy", "Sunny"};
+const std::array<const char*, 5> kWeatherNames = {"Default (off)", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
     // a small mixer of its own (splitmix32): every pick its own draw from the one number
     const auto draw = [&random](int count) {

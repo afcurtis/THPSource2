@@ -4816,14 +4816,30 @@ private:
         row("Time of day", kTimeTip);
         shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTimeTip);
         shuffle_box("time", settings.shuffle_time_of_day, "Random time of day each Quick Start.");
-        static constexpr const char* kWeatherTip = "Add overcast skies, rain, snow or sun. Sunny fades out as it gets dark. Indoor levels are unaffected.";
+        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Not available on indoor levels.";
         nav_row = 6;
         row("Weather", kWeatherTip);
-        shuffle_combo("weather", settings.weather, kWeatherNames.data(), kWeatherNames.size(), settings.shuffle_weather, kWeatherTip);
-        shuffle_box("weather", settings.shuffle_weather, "Random weather each Quick Start.");
+        weather_row("weather", weather_inert(settings.quick_level, settings.shuffle_level), settings.weather, settings.shuffle_weather, kWeatherTip,
+                    "Random weather each Quick Start.");
         nav_row = -1;
         form_label = 0.0f;
         form_control = 0.0f;
+    }
+
+    // the levels the weather does nothing on (the engine's indoor levels, runtime/atmosphere.cpp level_info): Hangar, Skate Street, Skatepark Heaven, Skate Park, Warehouse.
+    // A shuffled level may be any, so the row stays live then.
+    // The Weather dropdown and its Shuffle box. On a level the weather does nothing on, both are greyed and show Default (off), unshuffled; the saved choice
+    // is kept for the next outdoor level
+    void weather_row(const char* id, bool inert, int& weather, bool& shuffled, const char* tip, const char* shuffle_tip) {
+        int off = 0;
+        bool unshuffled = false;
+        ImGui::BeginDisabled(inert);
+        shuffle_combo(id, inert ? off : weather, kWeatherNames.data(), kWeatherNames.size(), inert ? unshuffled : shuffled, tip);
+        shuffle_box(id, inert ? unshuffled : shuffled, shuffle_tip);
+        ImGui::EndDisabled();
+    }
+    static bool weather_inert(int level, bool shuffled) {
+        return !shuffled && (level == 0 || level == 5 || level == 9 || level == 11 || level == 12);
     }
 
     // The Advanced tab (the settings' last): the weather's finer settings for a Quick Start with a weather or a time of day, every row shown so they can be set
@@ -5337,10 +5353,10 @@ private:
         row("Time of day", kTimeTip);
         shuffle_combo("splittime", settings.split_time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.split_shuffle_time_of_day, kTimeTip);
         shuffle_box("splittime", settings.split_shuffle_time_of_day, "Random time of day each start.");
-        static constexpr const char* kWeatherTip = "Add overcast skies, rain, snow or sun. Sunny fades out as it gets dark. Indoor levels are unaffected.";
+        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Not available on indoor levels.";
         row("Weather", kWeatherTip);
-        shuffle_combo("splitweather", settings.split_weather, kWeatherNames.data(), kWeatherNames.size(), settings.split_shuffle_weather, kWeatherTip);
-        shuffle_box("splitweather", settings.split_shuffle_weather, "Random weather each start.");
+        weather_row("splitweather", weather_inert(settings.split_level, settings.split_shuffle_level), settings.split_weather, settings.split_shuffle_weather,
+                    kWeatherTip, "Random weather each start.");
         for (int p = 0; p < 2; ++p) {
             SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)];
             ImGui::PushID(p);
