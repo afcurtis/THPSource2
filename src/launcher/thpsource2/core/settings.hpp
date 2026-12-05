@@ -126,7 +126,7 @@ struct Settings {
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
     int msaa = 4;                  // 0 off, 2, 4 or 8 samples
     bool smooth_cutouts = true;    // with multisampling: fences and leaves (cut-out textures) get smooth edges (alpha-to-coverage)
-    int supersample = 200;         // x100: 100 off, 150, 200, 300, 400 times the internal resolution's size; PSX and PC ignore it (the backend lowers a factor the GPU cannot hold)
+    int supersample = 100;         // x100: 100 off, 150, 200, 300, 400 times the internal resolution's size; PSX and PC ignore it (the backend lowers a factor the GPU cannot hold)
     int scaling = 0;               // how the picture is scaled to the window: 0 smooth, 1 sharp (whole pixels, soft edges), 2 nearest, 3 CRT (scanlines, soft columns, a faint mask); only at the PSX and PC render resolutions (Native always sends smooth)
     bool crt_curve = false;        // the picture bent as on a curved tube, with rounded corners; with any output and any render resolution. On in Original PlayStation only
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
@@ -153,7 +153,7 @@ struct Settings {
     int default_camera = 0;        // the camera each level starts on: 0 the game's first position, 1 the second (what its view button switches to)
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch
     int quick_mode = 0;            // 0 free skate, 1 single session, 2 goals speed run, 3 competition session (the button that started it)
-    int quick_level = 12;          // the game's level numbers: 0 Hangar .. 12 Warehouse
+    int quick_level = 0;           // the game's level numbers: 0 Hangar .. 12 Warehouse
     int quick_skater = 0;          // the game's skater rows 0..19
     int quick_look = 0;            // the skater's style: 0 A, 1 B, 2 C, 3 D (a skater without it keeps the style it has)
     // the Quick Start page's Shuffle boxes: each Quick Start button picks again (shuffle_quick_start, on the launch's copy: the stored choice is kept); a restart in the game
