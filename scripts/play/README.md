@@ -106,6 +106,13 @@ they are tracked now.
 | `w10/paint.py PREFIX [STOP]` | W10: each level's world colour in those frames (lower 45 %, the skater's columns out) and the paint gain toward the open levels' mean (`LevelInfo.paint`); with a stop, how alike that hour looks |
 | `daynight/pass.sh LEVEL PREFIX` | Day to Night: a 30-second day headless (free skate, 30 fps: frame 900 is night), frames 120, 900 and 1800 over the fixed hours 7, 15 and 23.5 -> `build/w2/<PREFIX>_sheet.png` (about 2 minutes) |
 
+## Night: daylight indoors (play fix 2026-12-05)
+
+| Script | Does |
+|---|---|
+| `night/replay.sh RUN_FOLDER TAG POLLS FRAMES [VAR=..]` | a player's Quick Start run (its `input.txt`, and level, skater, camera, free look and tricks from its `build.txt`) replayed headless at Night (`OT_ATMOSPHERE=hour=23.5` unless given) through `w4/run.py`: `build/w4/shots/TAG/frame_NNNNN.png`. It drifts from the run, but passes the same places: shoot every 100 frames, pick the screenshot's view |
+| `night/pixel_probe.py apply\|remove` (+ `pixel_probe.inc`) | a probe, **not for commit**, in the GL backend: with `OT_PIXEL_PROBE="x,y;x,y"` and `OT_PIXEL_PROBE_FRAMES=a-b` every draw over those pixels is printed (texture key, flags, blend, depth, colour). How the panes and beams of `lit_textures.h` were found; `remove` is a `git checkout` of `sdl_video_gl.cpp` |
+
 ## Split screen SS1: the two-player probe (plan `Splitscreen.md`)
 
 | Script | Does |

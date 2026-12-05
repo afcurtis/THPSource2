@@ -265,25 +265,26 @@ void set_weather(int weather) {
 
 LevelInfo level_info(int level) {
     //                          own    indoor  replace  sky band (the no-fog draws are only sky models: W1's table, distant scenery in Philadelphia and Chopper Drop)  paint (W10: scripts/play/w10/paint.py)
+    //                          sky outside (an indoor level's sky class is the world outside; not Skatepark Heaven's space), sun shafts (2026-12-05)
     static const LevelInfo table[] = {
-        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}},    // 0 Hangar
-        {12.5f, false, 1.0f, true, {0.83f, 0.81f, 0.81f}},    // 1 School II
-        {19.0f, false, 1.0f, true, {1.15f, 1.15f, 1.05f}},    // 2 Marseille: sunset
-        {23.0f, false, 1.0f, true, {1.34f, 1.36f, 1.32f}},    // 3 New York: night
-        {12.5f, false, 1.0f, true, {0.90f, 0.93f, 0.99f}},    // 4 Venice Beach: day
-        {12.5f, true, 0.0f, false, {0.96f, 1.06f, 1.26f}},    // 5 Skate Street: a covered street
-        {13.5f, false, 0.8f, false, {0.95f, 0.92f, 0.91f}},   // 6 Philadelphia: an overcast day
-        {12.5f, true, 0.0f, false, {0.82f, 0.93f, 1.15f}},    // 7 The Bullring: floodlit
-        {19.5f, false, 0.4f, false, {1.34f, 1.25f, 1.23f}},   // 8 Chopper Drop: grey dusk at sea
-        {12.5f, true, 0.0f, false, {0.96f, 1.01f, 0.91f}},    // 9 Skatepark Heaven: space, a time of day means little
-        {13.0f, false, 1.0f, true, {0.83f, 0.86f, 0.90f}},    // 10 Downhill Jam: hazy day
-        {12.5f, true, 0.0f, false, {1.46f, 1.50f, 1.58f}},    // 11 Skate Park (Vans)
-        {12.5f, true, 0.0f, false, {1.30f, 1.40f, 1.55f}},    // 12 Warehouse
+        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},    // 0 Hangar
+        {12.5f, false, 1.0f, true, {0.83f, 0.81f, 0.81f}, false, false},    // 1 School II
+        {19.0f, false, 1.0f, true, {1.15f, 1.15f, 1.05f}, false, false},    // 2 Marseille: sunset
+        {23.0f, false, 1.0f, true, {1.34f, 1.36f, 1.32f}, false, false},    // 3 New York: night
+        {12.5f, false, 1.0f, true, {0.90f, 0.93f, 0.99f}, false, false},    // 4 Venice Beach: day
+        {12.5f, true, 0.0f, false, {0.96f, 1.06f, 1.26f}, true, false},    // 5 Skate Street: a covered street
+        {13.5f, false, 0.8f, false, {0.95f, 0.92f, 0.91f}, false, false},   // 6 Philadelphia: an overcast day
+        {12.5f, true, 0.0f, false, {0.82f, 0.93f, 1.15f}, true, false},    // 7 The Bullring: floodlit
+        {19.5f, false, 0.4f, false, {1.34f, 1.25f, 1.23f}, false, false},   // 8 Chopper Drop: grey dusk at sea
+        {12.5f, true, 0.0f, false, {0.96f, 1.01f, 0.91f}, false, false},    // 9 Skatepark Heaven: space, a time of day means little
+        {13.0f, false, 1.0f, true, {0.83f, 0.86f, 0.90f}, false, false},    // 10 Downhill Jam: hazy day
+        {12.5f, true, 0.0f, false, {1.46f, 1.50f, 1.58f}, true, false},    // 11 Skate Park (Vans)
+        {12.5f, true, 0.0f, false, {1.30f, 1.40f, 1.55f}, true, true},    // 12 Warehouse
     };
     if (level >= 0 && level < static_cast<int>(sizeof(table) / sizeof(table[0]))) {
         return table[level];
     }
-    return {12.5f, true, 0.0f, false, {1.00f, 1.00f, 1.00f}};   // the park editor's parks and anything else: no way to know
+    return {12.5f, true, 0.0f, false, {1.00f, 1.00f, 1.00f}, false, false};   // the park editor's parks and anything else: no way to know
 }
 
 float lights_on(float hour) {
@@ -355,8 +356,16 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     look.lit[1] = 1.0f - lights;
     look.lit[2] = 0.35f * lights;
     look.lit[3] = lights;
+    // 2026-12-05: daylight indoors. The windows, skylights and painted views of the outside (the program's pane list) take the sky's grade below, and the sunbeams fade out
+    // with the lights coming on (the person's play: the Warehouse's lit windows and beams, Skate Street's skylight and blue sky, all at Night)
+    look.daylight[0] = lights;
+    look.daylight[1] = info.sun_shafts ? 1.0f : 0.0f;
     const auto absolute = [strength](float v) { return lerp(1.0f, v, strength); };
-    const auto relative = [strength](float a, float b, float lo, float hi) { return lerp(1.0f, clampf(a / b, lo, hi), strength); };
+    // the sky class (and the panes, which take its grade) is the world outside: an indoor level's own lights do not reach it, so it takes the whole curve (Skatepark Heaven's
+    // space keeps the indoor half)
+    const float sky_strength = info.sky_outside ? 1.0f : strength;
+    const auto sky_absolute = [sky_strength](float v) { return lerp(1.0f, v, sky_strength); };
+    const auto sky_relative = [sky_strength](float a, float b, float lo, float hi) { return lerp(1.0f, clampf(a / b, lo, hi), sky_strength); };
     // The world's light is absolute: every level's painted vertex colours are a neutral mid grey whatever hour its art shows (W1), so the hour is in the textures, the sky and
     // the fog and the curve is the hour's own (a ratio to the level's hour would tint a night level's paint yellow at noon). The sky models are textures with the hour in them:
     // their brightness is the ratio to the level's own, their tint the hour's.
@@ -365,13 +374,13 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     float sky_gain[3];
     for (int c = 0; c < 3; ++c) {
         look.grade[OT_HAL_ATMOSPHERE_WORLD][c] = absolute(target.world[c] * info.paint[c]);
-        sky_gain[c] = absolute(sky_level * target.sky[c] / luma(target.sky));
+        sky_gain[c] = sky_absolute(sky_level * target.sky[c] / luma(target.sky));
         look.grade[OT_HAL_ATMOSPHERE_SKY][c] = sky_gain[c];
     }
     look.grade[OT_HAL_ATMOSPHERE_WORLD][3] = absolute(target.gamma);
     look.tone[OT_HAL_ATMOSPHERE_WORLD][0] = absolute(target.saturation);
-    look.grade[OT_HAL_ATMOSPHERE_SKY][3] = relative(target.sky_gamma, own.sky_gamma, 0.6f, 2.2f);
-    look.tone[OT_HAL_ATMOSPHERE_SKY][0] = relative(target.sky_saturation, own.sky_saturation, 0.3f, 1.6f);
+    look.grade[OT_HAL_ATMOSPHERE_SKY][3] = sky_relative(target.sky_gamma, own.sky_gamma, 0.6f, 2.2f);
+    look.tone[OT_HAL_ATMOSPHERE_SKY][0] = sky_relative(target.sky_saturation, own.sky_saturation, 0.3f, 1.6f);
     // the skater: the world's curve, softened (a character is lit by the game's own light and has to stay readable), with a floor on how dark it goes
     float lum = 0.0f;
     for (int c = 0; c < 3; ++c) {

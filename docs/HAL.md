@@ -519,6 +519,20 @@ preferred backend, OpenGL 3.3 the fallback.
   `colour x (1 - d / 650)^2 x facing` for each, with its place from its depth and its face's
   direction from the screen derivatives. Nothing of this runs without the option, and with
   the level's own hour (`lit` zero) a lit texture is drawn as any other.
+- **Daylight indoors** (play fix 2026-12-05, same list). Two more lists in `lit_textures.h`,
+  found by replaying the person's Night runs with a pixel probe: **panes** (a window, a
+  skylight, a painted view of the outside: the Warehouse's high windows, Skate Street's
+  skylight, hills and sea, the Skate Park's view through its windows) are drawn with the sky
+  class's grade, so at night they go the night sky's dark blue; **beams** (daylight drawn
+  additively: Skate Street's skylight beam, the glare on the Skate Park's windows) are faded
+  out by `OtHalAtmosphere::daylight[0]` (the lights' `lights_on`) when drawn additive
+  (SRC_ALPHA or any source, ONE, add) and only then (Skate Street's beam uses a plank texture
+  that is also its ceiling). `daylight[1]` (the Warehouse: `LevelInfo::sun_shafts`) fades
+  every untextured additive world draw of the level the same way: its sunbeams have no
+  texture. The player's file adds one with `+<key> pane` or `+<key> beam`; `-<key>` takes a
+  key off every list. Indoor levels whose sky class is the outside (`LevelInfo::sky_outside`:
+  all of them but Skatepark Heaven) grade that class, and the panes, with the hour's whole
+  curve, while the inside keeps the indoor half (its own lights are on).
 - **Wet ground and settled snow** (weather plan W6, same option, rain or snow in an outdoor
   level). `ot_hal_sdl_video_gl_cover(cover)` (registered by `standalone_video.cpp` as the
   draw path's cover sink, `ot_standalone_set_cover_sink`) copies the level's cover map

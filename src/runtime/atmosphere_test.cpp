@@ -143,6 +143,29 @@ int main() {
     CHECK(warehouse_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0] > venice_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0]);
     CHECK(warehouse_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0] < 1.0f);
     CHECK(warehouse_night.clear == 0u);
+    // 2026-12-05: daylight indoors. The sky class (Skate Street's treeline and buildings beyond the fence; the panes take its grade) is the world outside: an indoor level's
+    // night sky is as dark as an open level's, not the indoor half; Skatepark Heaven's space keeps the half. The beams fade with the lights; only the Warehouse's untextured
+    // additive draws are sun shafts; at the level's own hour nothing changes
+    {
+        const auto skate_street_night = atmo::evaluate(night, 5, 0x000f0b05, 0x000f0b05, 0.5f);
+        const auto heaven_night = atmo::evaluate(night, 9, 0x00000000, 0x00000000, 0.5f);
+        for (int c = 0; c < 4; ++c) {
+            CHECK(std::fabs(skate_street_night.look.grade[OT_HAL_ATMOSPHERE_SKY][c] - venice_night.look.grade[OT_HAL_ATMOSPHERE_SKY][c]) < 1e-5f);
+            CHECK(std::fabs(warehouse_night.look.grade[OT_HAL_ATMOSPHERE_SKY][c] - venice_night.look.grade[OT_HAL_ATMOSPHERE_SKY][c]) < 1e-5f);
+        }
+        CHECK(skate_street_night.look.grade[OT_HAL_ATMOSPHERE_SKY][0] < 0.2f && skate_street_night.look.grade[OT_HAL_ATMOSPHERE_SKY][2] > skate_street_night.look.grade[OT_HAL_ATMOSPHERE_SKY][0]);
+        CHECK(heaven_night.look.grade[OT_HAL_ATMOSPHERE_SKY][0] > skate_street_night.look.grade[OT_HAL_ATMOSPHERE_SKY][0]);
+        CHECK(skate_street_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0] > venice_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0]);   // the inside keeps its lights: half the curve
+        CHECK(warehouse_night.look.daylight[0] == 1.0f && warehouse_night.look.daylight[1] == 1.0f);
+        CHECK(skate_street_night.look.daylight[0] == 1.0f && skate_street_night.look.daylight[1] == 0.0f);
+        CHECK(atmo::evaluate(noon, 12, 0x00000000, 0x80000000, 0.5f).look.daylight[0] == 0.0f);
+        atmo::State own_hour;
+        own_hour.on = true;
+        own_hour.hour = -1.0f;
+        const auto warehouse_own = atmo::evaluate(own_hour, 12, 0x00000000, 0x80000000, 0.5f);
+        CHECK(warehouse_own.look.daylight[0] == 0.0f && warehouse_own.look.daylight[1] == 0.0f);
+        CHECK(!atmo::level_info(9).sky_outside && atmo::level_info(5).sky_outside && atmo::level_info(12).sun_shafts && !atmo::level_info(5).sun_shafts);
+    }
     CHECK(warehouse_night.look.fog[3] == 0.0f);
     const auto chopper = atmo::evaluate(night, 8, 0x00000000, 0x80000000, 0.5f);
     CHECK(chopper.look.fog[3] == 0.0f);

@@ -160,7 +160,7 @@ const char *kAtmosphereFragmentShader =
     "uniform vec4 u_tone;\n"     // saturation, floor
     "uniform vec4 u_fog;\n"      // fog colour rgb, haze strength (0 for the sky: it has no fog)
     "uniform float u_distance;\n" // a pixel's distance as a part of the far plane = w * u_distance
-    "uniform vec4 u_lit;\n"      // this draw's lit texture (W4): lights on (this texture's own), lights off, gain, kind (0 none, 1 a lit texture, 2 a blended one)
+    "uniform vec4 u_lit;\n"      // this draw's lit texture (W4): lights on (this texture's own), lights off, gain, kind (0 none, 1 a lit texture, 2 a blended one, 3 daylight that fades by night: .y)
     "uniform vec4 u_view_pos;\n" // the camera in the world
     "uniform vec4 u_view_inv[3];\n" // the inverse of the view matrix, a row each
     "uniform vec4 u_proj;\n"     // focal, cx, cy, the sky models' y stretch (0: none)
@@ -295,7 +295,10 @@ const char *kAtmosphereFragmentShader =
     "    else if (u_mode == 3) result = tex * lit * vec4(2.0, 2.0, 2.0, 1.0);\n"
     // a lit texture (a window, a lamp, a sign): its bright texels keep the art's light, not the night's, and gain a little; with the lights off they are dimmed, and a blended one
     // (a glow) is faded out
-    "    if (u_lit.w > 0.5 && u_mode >= 2) {\n"
+    // daylight drawn additively indoors (a sunbeam, the glare on a window): faded out by the night (2026-12-05)
+    "    if (u_lit.w > 2.5) {\n"
+    "        result.rgb *= 1.0 - u_lit.y;\n"
+    "    } else if (u_lit.w > 0.5 && u_mode >= 2) {\n"
     "        float blended = step(1.5, u_lit.w);\n"
     "        float mask = mix(smoothstep(0.55, 0.85, max(tex.r, max(tex.g, tex.b))), 1.0, blended);\n"
     "        vec3 emit = tex.rgb * (raw * (1.0 + 1.5 * u_lit.z) + vec3(0.2 * u_lit.z * (1.0 - fog))) * (u_mode == 3 ? 2.0 : 1.0);\n"
@@ -640,6 +643,7 @@ struct Texture {
     uint8_t lit;
     uint8_t lit_offset;       // 0..255 from the key: this texture's lights come on a little before or after the rest at dusk
     float lit_rgb[3];         // the mean colour of its bright texels (the colour of the light it throws on what is near it)
+    uint8_t daylight;         // 2026-12-05 (with the lit list on): 1 a pane (a window, a painted view of the outside: the sky's grade), 2 a beam (daylight drawn additive: faded at night)
     GLint set_filter;         // the filter and wrap last set on the GL texture by a draw (0: not set); only flush_draws sets them
     GLint set_wrap;
 };
@@ -765,6 +769,7 @@ const float kLampReach = 650.0f;      // world units (the skater is about 164 ta
 bool g_lit_watch = false;
 uint64_t g_lit_override_key[kMaxLitOverrides];
 int8_t g_lit_override_sign[kMaxLitOverrides];
+uint8_t g_lit_override_kind[kMaxLitOverrides];   // 0 a lit texture, 1 a pane, 2 a beam (the word after the key: `+<key> pane`, `+<key> beam`); `-<key>` takes the key off every list
 int g_lit_override_count = 0;
 struct Lamp {
     float pos[3];
@@ -2860,6 +2865,7 @@ OtHalHandle OT_HAL_CALL video_texture_create(const OtHalTextureDesc *desc) {
         texture.cutout = 0;
         texture.lit = 0;
         texture.lit_offset = 0;
+        texture.daylight = 0;
         texture.set_filter = 0;
         texture.set_wrap = 0;
         if (desc->format == OT_HAL_PIXEL_INDEX8 || desc->format == OT_HAL_PIXEL_INDEX4) {
@@ -2897,6 +2903,7 @@ void upload_indexed(Texture &texture) {
 // Whether a whole upload is a light source (W4): its key is on the list, as the player's file has changed it. The mean colour of its bright texels is the colour of the light.
 void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
     texture.lit = 0;
+    texture.daylight = 0;
     if (texture.indices != 0 || texture.width <= 0 || texture.height <= 0) {
         return;
     }
@@ -2908,16 +2915,37 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
     }
     const uint64_t key = ot_hal_texture_key(texture.width, texture.height, texture.format, pixels, static_cast<size_t>(texture.width) * texture.height * bytes);
     int lit = 0;
+    int daylight = 0;
     for (unsigned int entry = 0; entry < sizeof(kLitDefaultKeys) / sizeof(kLitDefaultKeys[0]); ++entry) {
         if (kLitDefaultKeys[entry] == key) {
             lit = 1;
         }
     }
-    for (int over = 0; over < g_lit_override_count; ++over) {
-        if (g_lit_override_key[over] == key) {
-            lit = g_lit_override_sign[over] > 0 ? 1 : 0;
+    for (unsigned int entry = 0; entry < sizeof(kPaneDefaultKeys) / sizeof(kPaneDefaultKeys[0]); ++entry) {
+        if (kPaneDefaultKeys[entry] == key) {
+            daylight = 1;
         }
     }
+    for (unsigned int entry = 0; entry < sizeof(kBeamDefaultKeys) / sizeof(kBeamDefaultKeys[0]); ++entry) {
+        if (kBeamDefaultKeys[entry] == key) {
+            daylight = 2;
+        }
+    }
+    for (int over = 0; over < g_lit_override_count; ++over) {
+        if (g_lit_override_key[over] == key) {
+            if (g_lit_override_sign[over] < 0) {
+                lit = 0;
+                daylight = 0;
+            } else if (g_lit_override_kind[over] == 0) {
+                lit = 1;
+                daylight = 0;
+            } else {
+                lit = 0;
+                daylight = g_lit_override_kind[over];
+            }
+        }
+    }
+    texture.daylight = static_cast<uint8_t>(daylight);
     if (!lit) {
         return;
     }
@@ -3324,6 +3352,17 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
         lit[2] = g_atmo_look.lit[2];
         lit[3] = (state->flags & OT_HAL_DRAW_BLEND) ? 2.0f : 1.0f;
     }
+    // daylight indoors (2026-12-05): an additive world draw of a beam texture, or with the level's sun shafts any untextured one, fades out by the night
+    if (cls == OT_HAL_ATMOSPHERE_WORLD && g_atmo_look.daylight[0] > 0.0f && (state->flags & OT_HAL_DRAW_BLEND) && state->dst_factor == OT_HAL_FACTOR_ONE &&
+        state->blend_op == OT_HAL_BLEND_OP_ADD) {
+        const bool textured = state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures;
+        if ((textured && g_lit_watch && g_textures[state->texture].daylight == 2) || (!textured && g_atmo_look.daylight[1] > 0.5f)) {
+            lit[0] = 0.0f;
+            lit[1] = g_atmo_look.daylight[0];
+            lit[2] = 0.0f;
+            lit[3] = 3.0f;
+        }
+    }
     if (lit[0] != c.atmo_lit[0] || lit[1] != c.atmo_lit[1] || lit[2] != c.atmo_lit[2] || lit[3] != c.atmo_lit[3]) {
         memcpy(c.atmo_lit, lit, sizeof(lit));
         gl.glUniform4f(g_atmo_lit, lit[0], lit[1], lit[2], lit[3]);
@@ -3391,7 +3430,11 @@ void set_atmosphere_uniforms(const OtHalDrawState *state, int mode, bool coverag
     uniform_float(g_atmo_alpha_ref, state->alpha_ref / 255.0f, c.atmo_alpha_ref);
     uniform_int(g_atmo_coverage, coverage ? 1 : 0, c.atmo_coverage);
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
-    const int clamped = cls > 2 ? 0 : cls;
+    int clamped = cls > 2 ? 0 : cls;
+    // a pane (a window, a skylight, a painted view of the outside: 2026-12-05) is the world outside: the sky's grade
+    if (clamped == OT_HAL_ATMOSPHERE_WORLD && g_lit_watch && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures && g_textures[state->texture].daylight == 1) {
+        clamped = OT_HAL_ATMOSPHERE_SKY;
+    }
     if (g_atmo_look_dirty || g_atmo_class_set != clamped) {
         const float *grade = g_atmo_look.grade[clamped];
         const float *tone = g_atmo_look.tone[clamped];
@@ -4360,9 +4403,14 @@ extern "C" void ot_hal_sdl_video_gl_lit_textures(const char *overrides) {
                 ++digits;
                 ++at;
             }
+            while (*at == ' ' || *at == '\t') {
+                ++at;
+            }
+            const uint8_t kind = (strncmp(at, "pane", 4) == 0) ? 1 : (strncmp(at, "beam", 4) == 0) ? 2 : 0;
             if (digits == 16) {
                 g_lit_override_key[g_lit_override_count] = key;
                 g_lit_override_sign[g_lit_override_count] = sign;
+                g_lit_override_kind[g_lit_override_count] = kind;
                 ++g_lit_override_count;
             }
         }

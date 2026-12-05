@@ -74,6 +74,8 @@ struct LevelInfo {
     float sky_replace;     // 0..1: how far a chosen hour replaces the level's sky and fog colours with the clock's (W10: whatever the level's own hour)
     bool sky_band;         // its no-fog draws are only its sky models (no distant scenery, W1): at a chosen hour they are left out and the program's sky drawn instead (W10)
     float paint[3];        // W10: the gain that brings the level's textures to the levels' mean at a chosen hour (measured: weather.md, W10), so an hour looks alike everywhere
+    bool sky_outside;      // an indoor level whose sky class is the world outside (Skate Street's treeline and buildings): it takes the hour's whole curve, not the indoor half
+    bool sun_shafts;       // its untextured additive world draws are sunlight through the windows (the Warehouse's beams): faded out at night
 };
 [[nodiscard]] LevelInfo level_info(int level);
 
