@@ -1055,6 +1055,18 @@ void DrawKit::general_polygon(std::uint32_t packet) {
     }
     const std::uint32_t texture_record = word_at(m_, packet + 0x10);
     const std::uint32_t count = word_at(m_, packet + 0x14);
+    if (host_options().retail_fixes && (flags & 0x1c0u) == 0x40u && texture_record != 0 && g_output.texture_solid != nullptr) {
+        // retail_fixes: a half-and-half polygon of a solid thing's texture (HalTextureCache kSolidKeys: Philadelphia's THPS sculpture) is drawn as an opaque one. The
+        // PlayStation blends only its texels with the semi-transparency bit; the PC port blends the whole polygon and the sculpture is see-through
+        const std::uint32_t descriptor = word_at(m_, texture_record + 0x14);
+        if (descriptor != 0 && g_output.texture_solid(word_at(m_, descriptor))) {
+            alpha = 0xff000000u;
+            colour_blend(state, 1);
+            colour_blend_mode(1);
+            depth_mode(kDepthWrite);
+            depth_rule = kDepthWrite;
+        }
+    }
     if (count == 0 || count > 64) {
         unsupported(0xb0, kUnknownPacket);
         return;

@@ -99,6 +99,11 @@ std::uint32_t draw_texture_for(std::uint32_t surface) {
     return g_store_memory == nullptr ? OT_HAL_INVALID_HANDLE : hal_texture_for(*g_store_memory, surface);
 }
 
+// ... and whether its semi-transparent polygons are drawn solid (drawkit::Output::texture_solid, retail_fixes)
+bool draw_texture_solid(std::uint32_t surface) {
+    return g_store_memory != nullptr && hal_texture_for(*g_store_memory, surface) != OT_HAL_INVALID_HANDLE && g_textures && g_textures->solid(surface);
+}
+
 }  // namespace
 
 // The surface services of the texture layer (ddraw_*), and the one a draw handler asks: ddraw_hal_texture_for(surface) answers the HAL texture to draw the surface
@@ -136,6 +141,7 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_video_hal(const 
     opentony::kitdll::g_draw_output.video = video;
     opentony::kitdll::g_draw_output.movie_texture = &opentony::kitdll::movie_overlay_texture;   // the level select's video box
     opentony::kitdll::g_draw_output.texture_for = &opentony::kitdll::draw_texture_for;
+    opentony::kitdll::g_draw_output.texture_solid = &opentony::kitdll::draw_texture_solid;
     opentony::runtime::drawkit::set_output(opentony::kitdll::g_draw_output);
 }
 

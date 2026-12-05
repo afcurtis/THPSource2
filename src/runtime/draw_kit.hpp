@@ -94,6 +94,8 @@ struct Output {
     // The HAL texture of a game surface, asked once a textured draw: the program's surface layer answers it directly (the same answer as the service
     // `ddraw_hal_texture_for`, without the named call's strings and copies). Null: the draw asks the service (a test's host, a program that sets none).
     std::uint32_t (*texture_for)(std::uint32_t surface) = nullptr;
+    // retail_fixes: whether a game surface's semi-transparent polygons are drawn solid (HalTextureCache::solid). Null: never
+    bool (*texture_solid)(std::uint32_t surface) = nullptr;
 };
 void set_output(const Output& output);
 // W7: the weather's sound. The program's player (standalone_ambience.cpp) takes the mix once a scene while the atmosphere is on: in a level what to play, out of one (the

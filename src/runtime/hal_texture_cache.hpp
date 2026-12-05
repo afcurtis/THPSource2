@@ -42,6 +42,9 @@ public:
     static constexpr std::size_t kRecent = 512;   // the slots of the recent answers (handle % kRecent): more than the textures a level's frame draws
     [[nodiscard]] std::uint32_t uploads() const noexcept { return uploads_; }    // textures created or updated so far
 
+    // retail_fixes: whether the surface's texture is one whose semi-transparent polygons are drawn solid (kSolidKeys in the .cpp): uploads it first if needed
+    [[nodiscard]] bool solid(std::uint32_t surface);
+
     // The HAL's name for a DDPIXELFORMAT (the 0x20 bytes of Surface::format); 0 when there is none
     [[nodiscard]] static std::uint32_t hal_format(const std::uint8_t (&format)[kFormatSize]);
 
@@ -52,6 +55,7 @@ private:
         std::uint32_t width = 0;
         std::uint32_t height = 0;
         std::uint32_t format = 0;
+        bool solid = false;   // its key is in kSolidKeys (worked out at each upload with retail_fixes only)
     };
     struct Recent {
         std::uint32_t handle = 0;               // 0: empty (surface 0 is never asked for)

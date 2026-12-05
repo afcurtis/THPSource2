@@ -1,5 +1,8 @@
 #include "hal_texture_cache.hpp"
 
+#include "../hal/texture_key_hash.h"
+#include "host_options.hpp"
+
 #include <cstring>
 
 namespace opentony::runtime::surfaces {
@@ -11,6 +14,11 @@ std::uint32_t word(const std::uint8_t (&format)[kFormatSize], std::uint32_t offs
     std::memcpy(&value, format + offset, sizeof value);
     return value;
 }
+
+// retail_fixes: textures (texture_key_hash.h keys, the PC set's 1555 upload) of solid things whose polygons the level marks semi-transparent (mode 0, half and half). The
+// PlayStation blends only the texels with the semi-transparency bit and draws the rest solid; the PC port used that bit as its colour key and blends the whole polygon, so
+// these come out see-through. Philadelphia's THPS sculpture (the LOVE statue's place): 64 x 64, the letters solid, the rest cut out.
+constexpr std::uint64_t kSolidKeys[] = {0xa474e6478dd88679ull};
 
 }  // namespace
 
@@ -62,6 +70,13 @@ bool HalTextureCache::upload(const Surface& surface, std::uint32_t format, Entry
     }
     const OtHalRect area = {0, 0, static_cast<std::int32_t>(surface.width), static_cast<std::int32_t>(surface.height)};
     video_.texture_update(entry.texture, &area, packed.data(), static_cast<std::int32_t>(row_bytes));
+    entry.solid = false;
+    if (host_options().retail_fixes) {
+        const std::uint64_t key = ot_hal_texture_key(static_cast<std::int32_t>(surface.width), static_cast<std::int32_t>(surface.height), format, packed.data(), packed.size());
+        for (const std::uint64_t solid : kSolidKeys) {
+            entry.solid = entry.solid || key == solid;
+        }
+    }
     entry.version = surface.version;
     ++uploads_;
     return true;
@@ -100,6 +115,14 @@ OtHalHandle HalTextureCache::texture_for(std::uint32_t handle) {
     }
     remember(handle, *surface, entry.texture);
     return entry.texture;
+}
+
+bool HalTextureCache::solid(std::uint32_t surface) {
+    if (texture_for(surface) == OT_HAL_INVALID_HANDLE) {
+        return false;
+    }
+    const auto it = entries_.find(surface);
+    return it != entries_.end() && it->second.solid;
 }
 
 void HalTextureCache::forget(std::uint32_t surface) {
