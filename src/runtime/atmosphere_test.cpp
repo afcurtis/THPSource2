@@ -440,7 +440,8 @@ int main() {
         CHECK((bottom.color & 0x00ffffffu) == (ny.clear & 0x00ffffffu) && (top.color & 0x00ffffffu) != (ny.clear & 0x00ffffffu) && (top.color >> 24) == 0xffu);
         const atmo::Scene phl = atmo::evaluate(clock, 6, 0x7080a0, 0x7477aa, 1.0f);
         CHECK(phl.look.sky_horizon[3] == 0.0f && phl.look.sky_zenith[3] == 0.0f && phl.look.sky_horizon[0] > 0.0f);   // the gradient, not the recolour
-        CHECK(!phl.own_sky_hidden && phl.clouds.cover == 0.0f);   // its distant scenery is in the sky class: it keeps its sky models
+        CHECK(phl.own_sky_hidden && phl.clouds.cover > 0.0f);   // 2026-12-05: Philadelphia, Chopper Drop and the Bullring take the program's sky too
+        CHECK(atmo::evaluate(clock, 8, 0x7080a0, 0x7477aa, 1.0f).own_sky_hidden && atmo::evaluate(clock, 7, 0x7080a0, 0x7477aa, 1.0f).own_sky_hidden && !atmo::level_info(7).indoor);
         const atmo::Scene hangar = atmo::evaluate(clock, 0, 0x04080a, 0x80000000u, 1.0f);
         CHECK(hangar.look.sky_horizon[0] == 0.0f && hangar.look.sky_horizon[3] == 0.0f && !hangar.own_sky_hidden);   // indoors: no sky behind
         CHECK(!own.own_sky_hidden);   // Default keeps the level's own sky models
