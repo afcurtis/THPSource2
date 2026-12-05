@@ -198,6 +198,20 @@ def test_a_movie_from_a_level_plays_full_screen_and_returns(tmp_path):
 
 @needs_wine
 @pytest.mark.skipif(not (KITS / "opentony_movie_player.exe").is_file(), reason="opentony_movie_player.exe not built")
+def test_a_skipped_full_screen_movie_ends_early_and_the_game_carries_on(tmp_path):
+    # GitHub issue 5, reopened: the player skips the bails video after a medal. A key after the 30th frame ends the loop with the movie open, then
+    # the full screen path's SetTexture on the stand-in device and CloseBinkMovie mid-stream; a second skip reuses the stand-in.
+    out = tmp_path / "skip"
+    out.mkdir()
+    output = _run("opentony_movie_player.exe", _winepath(KITS / "opentony_standalone.dll"), _winepath(out), "skip", "BAILS01", "BAILS02")
+    assert "FATAL" not in output and "CRASH" not in output, output[-2000:]
+    assert "skip BAILS01: played" in output and "skip BAILS02: played" in output, output[-2000:]
+    decoded = int(re.search(r"RESULT (\d+) frames decoded", output).group(1))
+    assert decoded < 100, output[-2000:]   # both were cut short: a bails video runs to well over a thousand frames
+
+
+@needs_wine
+@pytest.mark.skipif(not (KITS / "opentony_movie_player.exe").is_file(), reason="opentony_movie_player.exe not built")
 def test_a_level_select_clip_plays_a_frame_per_update_and_loops_and_music_streams_to_its_end(tmp_path):
     clip = tmp_path / "clip"
     clip.mkdir()

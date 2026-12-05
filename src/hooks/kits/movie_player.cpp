@@ -3,6 +3,7 @@
 //   opentony_movie_player.exe <opentony_standalone.dll> <out-dir> startup NAME...   PCMovie_PlayStartupMedia(`\NAME.STR;1`) for each
 //   opentony_movie_player.exe <opentony_standalone.dll> <out-dir> fullscreen NAME...   the same with the control mode 0 of a level (the bails
 //                                                                                     video after a medal): the full screen path, SetTexture at the end
+//   opentony_movie_player.exe <opentony_standalone.dll> <out-dir> skip NAME...         fullscreen, with Return down after the 30th frame: the movie is skipped
 //   opentony_movie_player.exe <opentony_standalone.dll> <out-dir> music N...        start_music of `LTIXnn.DAT`, run to its end
 //   opentony_movie_player.exe <opentony_standalone.dll> <out-dir> clip NAME FRAMES  a level-select clip (looping, one BinkMovieUpdate per tick)
 //
@@ -43,6 +44,8 @@ constexpr std::uint32_t kCreateBinkSurface = 0x004e6020u;
 constexpr std::uint32_t kBinkMovieUpdate = 0x004e6e50u;
 constexpr std::uint32_t kCloseBinkMovie = 0x004e6da0u;
 constexpr std::uint32_t kGameFrameTick = 0x004f7ce0u;
+constexpr std::uint32_t kKeyState = 0x006a43e4u;     // PCInput's 256 key bytes (0x80: down), what PCInput_FirstKeyDown reads
+constexpr std::uint32_t kKeyReturn = 0x1cu;
 constexpr std::uint32_t kScratch = 0x00580000u;      // names for the calls (inside the zero-filled retail range)
 
 void log_line(const char* line) {
@@ -60,6 +63,8 @@ struct Recording {
     std::uint32_t format = 0;
     std::uint64_t presented = 0;  // frames decoded into the target
     std::uint64_t shown = 0;      // present calls
+    std::uint64_t skip_at = 0;    // skip mode: the present (of this movie) after which Return is down, as a player skipping the bails video
+    std::uint64_t shown_at_start = 0;
     std::uint64_t pcm_bytes = 0;
     std::uint32_t pcm_rate = 0;
     std::uint16_t pcm_channels = 0;
@@ -101,7 +106,12 @@ void OT_HAL_CALL movie_unlock() {  // a frame has been decoded into the target
                  static_cast<unsigned long long>(hash_bgr(g.target.data(), g.width, g.height, g.width * 4)));
     ++g.presented;
 }
-void OT_HAL_CALL movie_present(const OtHalRect*) { ++g.shown; }
+void OT_HAL_CALL movie_present(const OtHalRect*) {
+    ++g.shown;
+    if (g.skip_at != 0 && g.shown - g.shown_at_start == g.skip_at) {
+        *reinterpret_cast<volatile std::uint8_t*>(kKeyState + kKeyReturn) = 0x80;
+    }
+}
 void OT_HAL_CALL movie_close() { std::fprintf(g.frames, "close\n"); }
 
 const OtHalMovieBackend kMovie = {"recording", &movie_open, &movie_lock, &movie_unlock, &movie_present, &movie_close, nullptr};
@@ -143,7 +153,7 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS* info) {
 
 int main(int argc, char** argv) {
     if (argc < 5) {
-        std::fprintf(stderr, "usage: opentony_movie_player <opentony_standalone.dll> <out-dir> startup|fullscreen|music|clip NAME...\n");
+        std::fprintf(stderr, "usage: opentony_movie_player <opentony_standalone.dll> <out-dir> startup|fullscreen|skip|music|clip NAME...\n");
         return 64;
     }
     SetUnhandledExceptionFilter(&crash_filter);
@@ -191,12 +201,14 @@ int main(int argc, char** argv) {
     static OtHalAudioBackend audio = make_audio();
     set_hal(&kMovie, &audio);
     const std::string mode = argv[3];
-    *reinterpret_cast<volatile std::uint32_t*>(kControlMode) = mode == "fullscreen" ? 0 : 1;
+    *reinterpret_cast<volatile std::uint32_t*>(kControlMode) = mode == "fullscreen" || mode == "skip" ? 0 : 1;
+    if (mode == "skip") g.skip_at = 30;
 
     int status = 0;
     for (int index = 4; index < argc; ++index) {
         char* name = reinterpret_cast<char*>(kScratch);
-        if (mode == "startup" || mode == "fullscreen") {
+        if (mode == "startup" || mode == "fullscreen" || mode == "skip") {
+            g.shown_at_start = g.shown;
             std::snprintf(name, 0x100, "\\%s.STR;1", argv[index]);
             std::fprintf(g.frames, "movie %s\n", argv[index]);
             const std::uint32_t arguments[1] = {kScratch};
@@ -204,6 +216,7 @@ int main(int argc, char** argv) {
             std::printf("%s %s: %s, %llu frames decoded so far\n", mode.c_str(), argv[index], (played & 0xff) != 0 ? "played" : "NOT PLAYED",
                         static_cast<unsigned long long>(g.presented));
             if ((played & 0xff) == 0) status = 1;
+            *reinterpret_cast<volatile std::uint8_t*>(kKeyState + kKeyReturn) = 0;  // the key is let go before the next movie
         } else if (mode == "music") {
             std::snprintf(name, 0x100, "LTIX%02d.DAT", std::atoi(argv[index]));
             std::fprintf(g.frames, "music %s\n", name);
