@@ -2373,6 +2373,8 @@ void test_trick_sets(const char* tricks_bin) {
     other.name = "Second";
     TrickSet bad;
     bad.name = "bad]";
+    apply_fixed_grinds(set);   // every set read has the fixed grinds
+    apply_fixed_grinds(other);
     const std::vector<TrickSet> sets = {set, other, bad};
     const IniFile file = write_trick_sets(sets);
     const std::vector<TrickSet> back = read_trick_sets(IniFile::parse(file.text()));
@@ -2380,7 +2382,7 @@ void test_trick_sets(const char* tricks_bin) {
     CHECK(file.text().find("[Mine]\r\nUp+Grind=\r\n") != std::string::npos && file.text().find("Up+Flip=kickflip\r\n") != std::string::npos);
     CHECK(file.text().find("Special2=Right,Down+Grab: the 900\r\n") != std::string::npos);
     const std::vector<TrickSet> edited = read_trick_sets(IniFile::parse("[Hand]\nup+flip = Kickflip\nSpecial1 = right,down+grab : The 900\n"));
-    CHECK(edited.size() == 1 && edited[0].combos[6] == "kickflip");
+    CHECK(edited.size() == 1 && edited[0].combos[6] == "kickflip" && edited[0].combos[4] == "nosebluntslide");
     CHECK(edited[0].specials[0].combo == "Right,Down+Grab" && edited[0].specials[0].trick == "the 900");
 
     // the set chosen on the Quick Start page is stored; the block reaches the game only with a quick start (PLAY never passes it)
@@ -2434,6 +2436,14 @@ void test_trick_sets(const char* tricks_bin) {
     const int grind_special = find_special_combo("Down,Left+Grind");
     CHECK(catalog->fits_special(grab_special, the_900) && !catalog->fits_special(grind_special, the_900) && catalog->fits_special(grab_special, casper));
     CHECK(catalog->fits_special(grind_special, overturn) && !catalog->fits_special(grab_special, overturn) && !catalog->fits_special(grab_special, kickflip));
+    CHECK(catalog->fits_special(grind_special, casper));   // a manual special on any button, a Grind combination too
+    {   // the Grinds page is fixed: Nosebluntslide and Bluntslide whatever the set says
+        TrickSet grinds;
+        grinds.combos[static_cast<std::size_t>(find_trick_combo("Up,Up+Grind"))] = "bluntslide";
+        const auto fixed = catalog->block(grinds);
+        CHECK(fixed[static_cast<std::size_t>(find_trick_combo("Up,Up+Grind"))] == catalog->find_trick("nosebluntslide") &&
+              fixed[static_cast<std::size_t>(find_trick_combo("Down,Down+Grind"))] == bluntslide);
+    }
     // Tony Hawk's own set as a new career starts it: the 900 on Right, Down + Grab, three specials, Kickflip on Left + Flip
     const TrickSet hawk = catalog->skater_set(0);
     CHECK(hawk.combos[12] == "kickflip" && hawk.combos[23].empty());
@@ -2523,6 +2533,25 @@ void test_trick_sets(const char* tricks_bin) {
         for (const TrickSet::Special& special : empty.specials) {
             CHECK(!special.combo.empty() && !special.trick.empty());
         }
+    }
+    {   // locks: a locked row and a locked special are kept by every Shuffle, and no shuffled trick repeats one held elsewhere in the set
+        TrickSet held = catalog->skater_set(0);
+        held.combo_locked[12] = true;
+        held.special_locked[1] = true;
+        for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+            TrickSet mixed = held;
+            for (std::size_t page = 0; page < kTrickPageCount; ++page) {
+                catalog->shuffle(mixed, static_cast<TrickPage>(page), seed);
+            }
+            CHECK(mixed.combos[12] == held.combos[12] && mixed.specials[1] == held.specials[1]);
+            std::vector<std::string> seen;
+            for (const std::string& name : mixed.combos) {
+                CHECK(std::find(seen.begin(), seen.end(), name) == seen.end());
+                seen.push_back(name);
+            }
+        }
+        const std::vector<TrickSet> back = read_trick_sets(IniFile::parse(write_trick_sets({[&] { TrickSet n = held; n.name = "L"; return n; }()}).text()));
+        CHECK(back.size() == 1 && back[0].combo_locked == held.combo_locked && back[0].special_locked == held.special_locked);
     }
     {   // the same seed, the same set
         TrickSet a = hawk, b = hawk;

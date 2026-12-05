@@ -67,6 +67,9 @@ struct TrickSet {
         bool operator==(const Special&) const = default;
     };
     std::array<Special, kSpecialSlots> specials;
+    // the editor's locks: a locked row or special slot is kept by Shuffle, Clear and "Use their tricks", and its dropdowns are greyed until it is unlocked
+    std::array<bool, kTrickCombos> combo_locked{};
+    std::array<bool, kSpecialSlots> special_locked{};
     bool operator==(const TrickSet&) const = default;
 };
 
@@ -81,7 +84,8 @@ public:
     // The tricks the game's menu lists for an ordinary combination: on the flip and grab pages every flip and grab trick, on the lip page the lip tricks, on the grind
     // page the grinds; never a special
     bool fits(int combo, int trick) const;
-    // A special combination ending in Grind takes the grind and lip specials, one ending in Flip or Grab the others (TrickMenu_BuildPageList, 0x004c21a0)
+    // A special combination ending in Grind takes the grind and lip specials, one ending in Flip or Grab the air specials; a manual special goes on any (the game
+    // starts a manual special from a Grind combination too, checked in the game 2026-12-05)
     bool fits_special(int special_combo, int trick) const;
 
     // The skater's own set, as a new career starts it (TrickConfig_InitializeCharacter: the skater's key stream in TRICKS.BIN); named after the skater
@@ -93,12 +97,18 @@ public:
     // on the Grab page, a lip trick, a grind), none twice on the page and, where the list allows, not the one it had. The Specials: each slot keeps its buttons and
     // gets another special of its kind (an air special, flip or grab, stays air; a grind, a lip trick and a manual stay one), none on two slots. An empty row gets a
     // trick and an empty slot buttons and a special: a Shuffle leaves no None. The same seed gives the same set.
+    // A trick held anywhere else in the set (another row or another special) is not chosen, and locked rows and slots are kept.
     void shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) const;
 
 private:
     std::vector<TrickInfo> tricks_;
     std::vector<TrickSet> skater_sets_;   // 20, from the key streams
 };
+
+// The Grinds page is not offered: every set has Up, Up + Grind Nosebluntslide and Down, Down + Grind Bluntslide (the read, a skater's set and the block all apply it)
+constexpr std::string_view kFixedUpUpGrind = "nosebluntslide";
+constexpr std::string_view kFixedDownDownGrind = "bluntslide";
+void apply_fixed_grinds(TrickSet& set);
 
 std::string trick_label(std::string_view name);   // "kickflip to indy" -> "Kickflip to Indy", "fs shove it" -> "FS Shove It"
 std::string trick_block_hex(const std::array<std::uint8_t, kTrickBlockSize>& block);

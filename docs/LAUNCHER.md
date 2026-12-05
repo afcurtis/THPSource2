@@ -481,15 +481,19 @@ each one of the 36 special combinations (`0x00540e30`) with a special trick. One
 career's records are never written in a quick start (the save lock above), so nothing outside the quick start changes.
 
 - **The pages** are the game's: Flip tricks (a direction or a double tap with Flip: 12), Grab tricks (with Grab: 12), Lip tricks (a direction with Grind: 4) and
-  Specials, plus Grinds (Up, Up and Down, Down with Grind: 2), a page the game's menu has a label for (`0x0052e7e4`) but leaves out of its list. The tricks each row offers
+  Specials. The two grinds (Up, Up and Down, Down with Grind, a page the game's menu has a label for, `0x0052e7e4`, but leaves out of its list) are not offered
+  (from 2026-12-05): every set has Up, Up + Grind Nosebluntslide and Down, Down + Grind Bluntslide (`apply_fixed_grinds`: on reading a set, a skater's set, a Shuffle
+  and the block). The tricks each row offers
   are the menu's (`TrickMenu_BuildPageList`, `0x004c21a0`): the flip and grab pages take every flip and grab trick, the lip page the lip tricks, the grinds page the grinds,
-  never a special. A special on a combination ending in Grind is a grind or lip special, on one ending in Flip or Grab any other (the game's own rule: the Grind button
-  selects scripts that wait for the skater to land a grind, so an air or manual special there would never start); a special trick is on one slot only and a
-  special combination holds one special. The game's requirement for the hidden characters' tricks is met by a quick start, which opens every skater, so every trick of
+  never a special. A special on a combination ending in Grind is a grind, lip or manual special, on one ending in Flip or Grab an air or manual special (a manual special
+  on any button from 2026-12-05: the game starts one from a Grind combination, checked in the game; an air special on Grind would never start); a special trick is on one slot only and a
+  special combination holds one special. A trick is on one row of the set only: each list greys a trick another row or special holds ("already in set").
+- **Locks**: a padlock left of each dropdown (every Flip, Grab and Lip row and each special slot) locks it: its dropdowns and the slot's X are greyed, and
+  Shuffle, Clear and Use their tricks keep it. Stored as the set's `Locked` key (`Up+Flip|Special2`). The game's requirement for the hidden characters' tricks is met by a quick start, which opens every skater, so every trick of
   TRICKS.BIN is offered (105, 54 of them specials); buying does not apply. Each trick shows its base score, "Kickflip (100)", "The 900 (8,000)" (`TrickInfo::points`: the
   word of the first score command, `0x0a`, in the trick's script; the shop's price at `+0x22` is not it), and each section of a list is ordered by it, the most first, then by name.
 - **Shuffle**, at the top of each page (`TrickCatalog::shuffle`): every row of the page that has a trick gets another of the page's own kind (Flip tricks only flip
-  tricks, though the row also takes grabs; Grab tricks only grabs; lip tricks; grinds), none twice on the page and not the one it had where the list allows. On Specials
+  tricks, though the row also takes grabs; Grab tricks only grabs; lip tricks), none held elsewhere in the set and not the one it had where the list allows. On Specials
   each slot keeps its buttons and gets another special of its kind: an air special (flip or grab) stays air, a grind, a lip trick and a manual stay one; none on two
   slots. An empty row gets a trick, and an empty slot a free special combination and a special of any kind its buttons take: a Shuffle leaves no None. **Clear**,
   beside it, asks "Set every trick on this page to None?" (on Specials, empties every slot). Both are kept at once, like every change (no undo).

@@ -5660,7 +5660,7 @@ private:
     }
 
     // A trick list: a search box (Enter takes the first match), None, then the tricks `fits` takes under a heading for each kind in `kinds`' order, A to Z. `taken`
-    // marks a trick another slot holds (a special is on one slot only). Returns true when `value` (a trick's database name, "" none) changed.
+    // marks a trick another row or slot of the set holds (greyed: a trick is on one row only). Returns true when `value` (a trick's database name, "" none) changed.
     bool trick_picker(const char* id, std::string& value, const TrickCatalog& catalog, const std::function<bool(int)>& fits, const std::vector<TrickKind>& kinds,
                       const std::function<bool(int)>& taken = {}) {
         const int current = value.empty() ? -1 : catalog.find_trick(value);
@@ -5706,7 +5706,7 @@ private:
                 for (int t : list) {
                     const TrickInfo& info = catalog.tricks()[static_cast<std::size_t>(t)];
                     const bool busy = taken && t != current && taken(t);
-                    const std::string label = with_points(info) + (busy ? "  (on another special)" : "") + "##" + std::to_string(t);
+                    const std::string label = with_points(info) + (busy ? "  (already in set)" : "") + "##" + std::to_string(t);
                     if (!busy && first < 0) {
                         first = t;
                     }
@@ -5748,7 +5748,7 @@ private:
                 if (combos[c].button != button) {
                     button = combos[c].button;
                     ImGui::PushStyleColor(ImGuiCol_Text, kDim);
-                    ImGui::SeparatorText(button == 12 ? "Ending in Grind: grind and lip specials" : button == 10 ? "Ending in Flip" : "Ending in Grab");
+                    ImGui::SeparatorText(button == 12 ? "Ending in Grind: grind, lip and manual specials" : button == 10 ? "Ending in Flip" : "Ending in Grab");
                     ImGui::PopStyleColor();
                 }
                 const bool busy = static_cast<int>(c) != current && taken(static_cast<int>(c));
@@ -5842,6 +5842,18 @@ private:
             if (ImGui::Button("Replace", ImVec2(width, 0))) {
                 TrickSet own = catalog->skater_set(trick_start_skater);
                 own.name = set->name;
+                for (std::size_t k = 0; k < kTrickCombos; ++k) {   // a locked row keeps its trick
+                    if (set->combo_locked[k]) {
+                        own.combos[k] = set->combos[k];
+                    }
+                }
+                for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+                    if (set->special_locked[k]) {
+                        own.specials[k] = set->specials[k];
+                    }
+                }
+                own.combo_locked = set->combo_locked;
+                own.special_locked = set->special_locked;
                 *set = own;
                 ImGui::CloseCurrentPopup();
             }
@@ -5855,6 +5867,9 @@ private:
         ImGui::Spacing();
         sub_tabs("##trickpages", [&] {
             for (std::size_t page = 0; page < kTrickPageCount; ++page) {
+                if (static_cast<TrickPage>(page) == TrickPage::Grind) {
+                    continue;   // fixed: Up, Up + Grind Nosebluntslide, Down, Down + Grind Bluntslide (apply_fixed_grinds)
+                }
                 const ImGuiTabItemFlags flags = trick_page_request == static_cast<int>(page) ? ImGuiTabItemFlags_SetSelected : 0;
                 if (ImGui::BeginTabItem(kTrickPageNames[page], nullptr, flags)) {
                     ImGui::Spacing();
@@ -5874,15 +5889,15 @@ private:
     void shuffle_page_button(const TrickCatalog& catalog, TrickSet& set, TrickPage page) {
         static constexpr const char* kTips[kTrickPageCount] = {
             "Swap each trick on this page for a random flip trick.", "Swap each trick on this page for a random grab trick.",
-            "Swap each lip trick for a random one.", "Swap each grind for a random one.",
-            "Swap each special for a random one of the same kind: air stays air, grind stays grind, manual stays manual. The buttons stay."};
+            "Swap each lip trick for a random one.", "",
+            "Swap each special for a random one of the same kind: air stays air, grind stays grind, manual stays manual. The buttons stay. Locked specials are kept."};
         ImGui::AlignTextToFramePadding();
         if (button("Shuffle", kTips[static_cast<std::size_t>(page)])) {
             catalog.shuffle(set, page, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS()));
         }
         // Clear: every trick of the page to None, asked first
         ImGui::SameLine(0.0f, px(8.0f));
-        if (button("Clear", page == TrickPage::Special ? "Empty every special slot." : "Set every trick on this page to None.")) {
+        if (button("Clear", page == TrickPage::Special ? "Empty every special slot that is not locked." : "Set every trick on this page that is not locked to None.")) {
             ImGui::OpenPopup("Clear all tricks?");
         }
         if (ImGui::BeginPopupModal("Clear all tricks?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
@@ -5894,10 +5909,14 @@ private:
             }
             if (ImGui::Button("Clear", size)) {
                 if (page == TrickPage::Special) {
-                    set.specials.fill(TrickSet::Special{});
+                    for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+                        if (!set.special_locked[k]) {
+                            set.specials[k] = {};
+                        }
+                    }
                 } else {
                     for (std::size_t k = 0; k < kTrickCombos; ++k) {
-                        if (trick_combos()[k].page == page) {
+                        if (trick_combos()[k].page == page && !set.combo_locked[k]) {
                             set.combos[k].clear();
                         }
                     }
@@ -5913,11 +5932,52 @@ private:
         }
     }
 
+    // Whether trick `t` is on a row or special of the set other than row `row` / slot `slot` (-1: none): the pickers grey it, so no trick is set twice
+    static bool trick_held_elsewhere(const TrickCatalog& catalog, const TrickSet& set, int t, int row, int slot) {
+        for (std::size_t k = 0; k < kTrickCombos; ++k) {
+            if (static_cast<int>(k) != row && !set.combos[k].empty() && catalog.find_trick(set.combos[k]) == t) {
+                return true;
+            }
+        }
+        for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+            if (static_cast<int>(k) != slot && !set.specials[k].trick.empty() && catalog.find_trick(set.specials[k].trick) == t) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The padlock left of a row's dropdown: a square button with a drawn lock (closed and bright when locked, open and dim when not); a click toggles it
+    void lock_button(bool& locked) {
+        const float size = ImGui::GetFrameHeight();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##lock", ImVec2(size, size))) {
+            locked = !locked;
+        }
+        const bool hovered = ImGui::IsItemHovered();
+        tooltip(locked ? "Locked: Shuffle and Clear keep this trick, and it can't be changed. Click to unlock." : "Lock this trick so Shuffle and Clear keep it.");
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        if (hovered) {
+            draw->AddRectFilled(at, ImVec2(at.x + size, at.y + size), ImGui::GetColorU32(ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
+        }
+        const ImU32 colour = ImGui::GetColorU32(locked ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kDim);
+        const float w = size * 0.42f, h = size * 0.30f;
+        const ImVec2 body_min(at.x + (size - w) * 0.5f, at.y + size * 0.48f);
+        const ImVec2 body_max(body_min.x + w, body_min.y + h);
+        draw->AddRectFilled(body_min, body_max, colour, size * 0.05f);
+        const float r = w * 0.32f, thick = std::max(1.5f, size * 0.07f);
+        const float cx = locked ? (body_min.x + body_max.x) * 0.5f : body_max.x - r * 0.2f;   // open: the shackle swings right
+        const float top = body_min.y - (locked ? r * 1.0f : r * 1.5f);
+        draw->PathArcTo(ImVec2(cx, top), r, 3.14159265f, 6.28318531f, 12);
+        draw->PathLineTo(ImVec2(cx + r, locked ? body_min.y : top + r * 0.4f));
+        draw->PathStroke(colour, thick);
+        draw->AddLine(ImVec2(cx - r, top), ImVec2(cx - r, body_min.y), colour, thick);
+    }
+
     void combos_tab(const TrickCatalog& catalog, TrickSet& set, TrickPage page) {
         const char* note = page == TrickPage::Flip   ? "Direction + Flip. Grab tricks can go here too."
                            : page == TrickPage::Grab ? "Direction + Grab. Flip tricks can go here too."
-                           : page == TrickPage::Lip  ? "Direction + Grind on a ramp's lip."
-                                                     : "Double-tap + Grind on a rail or ledge.";
+                                                     : "Direction + Grind on a ramp's lip.";
         shuffle_page_button(catalog, set, page);
         ImGui::SameLine(0.0f, px(12.0f));
         ImGui::TextColored(kDim, "%s", note);
@@ -5926,8 +5986,9 @@ private:
                                              : page == TrickPage::Grab ? std::vector<TrickKind>{TrickKind::Grab, TrickKind::Flip}
                                              : page == TrickPage::Lip  ? std::vector<TrickKind>{TrickKind::Lip}
                                                                        : std::vector<TrickKind>{TrickKind::Grind};
-        if (ImGui::BeginTable("##combos", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        if (ImGui::BeginTable("##combos", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
             ImGui::TableSetupColumn("Buttons", ImGuiTableColumnFlags_WidthFixed, label_width());
+            ImGui::TableSetupColumn("Lock", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
             ImGui::TableSetupColumn("Trick", ImGuiTableColumnFlags_WidthFixed, control_width());
             for (std::size_t k = 0; k < kTrickCombos; ++k) {
                 const TrickCombo& combo = trick_combos()[k];
@@ -5938,10 +5999,15 @@ private:
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextUnformatted(combo.label.c_str());
-                ImGui::TableNextColumn();
                 ImGui::PushID(static_cast<int>(k));
+                ImGui::TableNextColumn();
+                lock_button(set.combo_locked[k]);
+                ImGui::TableNextColumn();
+                ImGui::BeginDisabled(set.combo_locked[k]);
                 ImGui::SetNextItemWidth(-FLT_MIN);
-                trick_picker("##trick", set.combos[k], catalog, [&](int t) { return catalog.fits(static_cast<int>(k), t); }, kinds);
+                trick_picker("##trick", set.combos[k], catalog, [&](int t) { return catalog.fits(static_cast<int>(k), t); }, kinds,
+                             [&](int t) { return trick_held_elsewhere(catalog, set, t, static_cast<int>(k), -1); });
+                ImGui::EndDisabled();
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -5958,8 +6024,9 @@ private:
         ImGui::TextColored(kDim, "%d of %d specials. Specials require a full special meter.", used, static_cast<int>(kSpecialSlots));
         ImGui::Spacing();
         const float combo_width = px(240.0f);
-        if (ImGui::BeginTable("##specials", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        if (ImGui::BeginTable("##specials", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
             ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, px(24.0f));
+            ImGui::TableSetupColumn("Lock", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
             ImGui::TableSetupColumn("Buttons", ImGuiTableColumnFlags_WidthFixed, combo_width);
             ImGui::TableSetupColumn("Trick", ImGuiTableColumnFlags_WidthFixed, control_width());
             ImGui::TableSetupColumn("Clear", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight());
@@ -5971,6 +6038,10 @@ private:
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(kDim, "%d", static_cast<int>(slot) + 1);
                 ImGui::TableNextColumn();
+                lock_button(set.special_locked[slot]);
+                const bool locked = set.special_locked[slot];
+                ImGui::TableNextColumn();
+                ImGui::BeginDisabled(locked);
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 const auto combo_taken = [&](int c) {
                     for (std::size_t other = 0; other < kSpecialSlots; ++other) {
@@ -5989,18 +6060,12 @@ private:
                 ImGui::TableNextColumn();
                 const int combo = find_special_combo(special.combo);
                 const bool grind = combo >= 0 && special_trick_combos()[static_cast<std::size_t>(combo)].button == 12;
-                const auto trick_taken = [&](int t) {
-                    for (std::size_t other = 0; other < kSpecialSlots; ++other) {
-                        if (other != slot && catalog.find_trick(set.specials[other].trick) == t) {
-                            return true;
-                        }
-                    }
-                    return false;
-                };
-                ImGui::BeginDisabled(combo < 0);
+                const auto trick_taken = [&](int t) { return trick_held_elsewhere(catalog, set, t, -1, static_cast<int>(slot)); };
+                ImGui::EndDisabled();
+                ImGui::BeginDisabled(combo < 0 || locked);
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 trick_picker("##trick", special.trick, catalog, [&](int t) { return catalog.fits_special(combo, t); },
-                             grind ? std::vector<TrickKind>{TrickKind::Grind, TrickKind::Lip}
+                             grind ? std::vector<TrickKind>{TrickKind::Grind, TrickKind::Lip, TrickKind::Manual}
                                    : std::vector<TrickKind>{TrickKind::Flip, TrickKind::Grab, TrickKind::Manual},
                              trick_taken);
                 ImGui::EndDisabled();
@@ -6008,7 +6073,7 @@ private:
                     tooltip("Choose the buttons first.");
                 }
                 ImGui::TableNextColumn();
-                ImGui::BeginDisabled(special.combo.empty() && special.trick.empty());
+                ImGui::BeginDisabled(locked || (special.combo.empty() && special.trick.empty()));
                 if (ImGui::Button("X", ImVec2(ImGui::GetFrameHeight(), 0))) {
                     special = {};
                 }

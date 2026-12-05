@@ -276,10 +276,20 @@ bool TrickCatalog::fits_special(int special_combo, int trick) const {
     }
     const std::uint16_t flags = tricks_[static_cast<std::size_t>(trick)].flags;
     const bool grind_button = special_trick_combos()[static_cast<std::size_t>(special_combo)].button == kGrindButton;
-    return (flags & kFlagSpecial) != 0 && ((flags & (kFlagGrind | kFlagLip)) != 0) == grind_button;
+    if ((flags & kFlagSpecial) == 0) {
+        return false;
+    }
+    if (kind_of(flags) == TrickKind::Manual) {
+        return true;   // a manual special on any button
+    }
+    return ((flags & (kFlagGrind | kFlagLip)) != 0) == grind_button;
 }
 
 void TrickCatalog::shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) const {
+    apply_fixed_grinds(set);
+    if (page == TrickPage::Grind) {
+        return;   // fixed
+    }
     std::mt19937 random(seed);
     std::vector<int> pool(tricks_.size());
     for (std::size_t t = 0; t < pool.size(); ++t) {
@@ -287,6 +297,22 @@ void TrickCatalog::shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) co
     }
     std::shuffle(pool.begin(), pool.end(), random);
     std::vector<bool> used(tricks_.size(), false);
+    const auto mark = [&](const std::string& name) {
+        if (const int t = name.empty() ? -1 : find_trick(name); t >= 0) {
+            used[static_cast<std::size_t>(t)] = true;
+        }
+    };
+    // what the shuffle keeps is taken: every row of another page, the locked rows of this one, the specials it does not touch
+    for (std::size_t k = 0; k < kTrickCombos; ++k) {
+        if (page == TrickPage::Special || trick_combos()[k].page != page || set.combo_locked[k]) {
+            mark(set.combos[k]);
+        }
+    }
+    for (std::size_t slot = 0; slot < kSpecialSlots; ++slot) {
+        if (page != TrickPage::Special || set.special_locked[slot]) {
+            mark(set.specials[slot].trick);
+        }
+    }
     // the first unused trick of the shuffled list that `fits` and is not `current`; failing that, `current` itself when it fits; -1 for none
     const auto pick = [&](const auto& fits, int current) {
         for (const int t : pool) {
@@ -297,9 +323,9 @@ void TrickCatalog::shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) co
         return current >= 0 && !used[static_cast<std::size_t>(current)] && fits(current) ? current : -1;
     };
     if (page != TrickPage::Special) {
-        const TrickKind kind = page == TrickPage::Flip ? TrickKind::Flip : page == TrickPage::Grab ? TrickKind::Grab : page == TrickPage::Lip ? TrickKind::Lip : TrickKind::Grind;
+        const TrickKind kind = page == TrickPage::Flip ? TrickKind::Flip : page == TrickPage::Grab ? TrickKind::Grab : TrickKind::Lip;
         for (std::size_t k = 0; k < kTrickCombos; ++k) {
-            if (trick_combos()[k].page != page) {   // an empty row gets a trick too
+            if (trick_combos()[k].page != page || set.combo_locked[k]) {   // an empty row gets a trick too
                 continue;
             }
             const int current = find_trick(set.combos[k]);
@@ -324,8 +350,9 @@ void TrickCatalog::shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) co
         combo_pool[c] = static_cast<int>(c);
     }
     std::shuffle(combo_pool.begin(), combo_pool.end(), random);
-    for (TrickSet::Special& special : set.specials) {
-        if (find_special_combo(special.combo) >= 0) {
+    for (std::size_t slot = 0; slot < kSpecialSlots; ++slot) {
+        TrickSet::Special& special = set.specials[slot];
+        if (set.special_locked[slot] || find_special_combo(special.combo) >= 0) {
             continue;
         }
         for (const int c : combo_pool) {
@@ -337,10 +364,11 @@ void TrickCatalog::shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) co
             }
         }
     }
-    for (TrickSet::Special& special : set.specials) {
+    for (std::size_t slot = 0; slot < kSpecialSlots; ++slot) {
+        TrickSet::Special& special = set.specials[slot];
         const int combo = find_special_combo(special.combo);
         const int current = special.trick.empty() ? -1 : find_trick(special.trick);
-        if (combo < 0) {
+        if (set.special_locked[slot] || combo < 0) {
             continue;
         }
         // a slot with a trick keeps its kind; an empty one takes any special its buttons take
@@ -354,15 +382,29 @@ void TrickCatalog::shuffle(TrickSet& set, TrickPage page, std::uint32_t seed) co
     }
 }
 
+void apply_fixed_grinds(TrickSet& set) {
+    static const int up_up = find_trick_combo("Up,Up+Grind");
+    static const int down_down = find_trick_combo("Down,Down+Grind");
+    if (up_up >= 0) {
+        set.combos[static_cast<std::size_t>(up_up)] = std::string(kFixedUpUpGrind);
+    }
+    if (down_down >= 0) {
+        set.combos[static_cast<std::size_t>(down_down)] = std::string(kFixedDownDownGrind);
+    }
+}
+
 TrickSet TrickCatalog::skater_set(int skater) const {
     TrickSet set;
     if (skater >= 0 && skater < static_cast<int>(skater_sets_.size())) {
         set = skater_sets_[static_cast<std::size_t>(skater)];
     }
+    apply_fixed_grinds(set);
     return set;
 }
 
-std::array<std::uint8_t, kTrickBlockSize> TrickCatalog::block(const TrickSet& set, std::vector<std::string>* problems) const {
+std::array<std::uint8_t, kTrickBlockSize> TrickCatalog::block(const TrickSet& given, std::vector<std::string>* problems) const {
+    TrickSet set = given;
+    apply_fixed_grinds(set);
     std::array<std::uint8_t, kTrickBlockSize> out;
     out.fill(rt::kBindingEmpty);
     const auto note = [problems](std::string text) {
@@ -452,6 +494,22 @@ std::vector<TrickSet> read_trick_sets(const IniFile& ini) {
                 set.specials[k].trick = lower(trim(std::string_view(value).substr(colon + 1)));
             }
         }
+        // Locked: the locked rows' keys and SpecialN, separated by '|'
+        const std::string locked = ini.get_string(section, "Locked");
+        for (std::size_t at = 0; at <= locked.size();) {
+            const std::size_t bar = std::min(locked.find('|', at), locked.size());
+            const std::string item = trim(std::string_view(locked).substr(at, bar - at));
+            if (const int combo = find_trick_combo(item); combo >= 0) {
+                set.combo_locked[static_cast<std::size_t>(combo)] = true;
+            }
+            for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+                if (lower(item) == lower(special_key(static_cast<int>(k)))) {
+                    set.special_locked[k] = true;
+                }
+            }
+            at = bar + 1;
+        }
+        apply_fixed_grinds(set);
         sets.push_back(std::move(set));
     }
     return sets;
@@ -471,6 +529,20 @@ IniFile write_trick_sets(const std::vector<TrickSet>& sets) {
         for (std::size_t k = 0; k < kSpecialSlots; ++k) {
             const TrickSet::Special& special = set.specials[k];
             ini.set(set.name, special_key(static_cast<int>(k)), special.combo.empty() && special.trick.empty() ? std::string() : special.combo + ": " + special.trick);
+        }
+        std::string locked;
+        for (std::size_t k = 0; k < kTrickCombos; ++k) {
+            if (set.combo_locked[k]) {
+                locked += (locked.empty() ? "" : "|") + trick_combos()[k].key;
+            }
+        }
+        for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+            if (set.special_locked[k]) {
+                locked += (locked.empty() ? "" : "|") + special_key(static_cast<int>(k));
+            }
+        }
+        if (!locked.empty()) {
+            ini.set(set.name, "Locked", locked);
         }
     }
     return ini;
