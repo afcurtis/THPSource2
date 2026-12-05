@@ -2061,6 +2061,29 @@ inline Pick most_attempted(const std::vector<Visit>& visits) {
     return out;
 }
 
+// Go-To Grind: the most-landed grind or lip trick. Go-To Air: the most-landed air trick (grabs and flips) but the Signature Trick, so the two cards differ.
+// A tie goes to the trick_counts order (most landed, then by name).
+inline Pick go_to_trick(const std::vector<Visit>& visits, bool grinds) {
+    Pick out;
+    const std::vector<TrickCount> counts = trick_counts(visits);
+    const Pick sig = signature_trick(visits);
+    for (const TrickCount& t : counts) {
+        if (t.landed <= 0 || !is_pick_trick(t.name)) {
+            continue;
+        }
+        const TrickKind kind = trick_kind(t.name);
+        const bool fits = grinds ? (kind == TrickKind::grind || kind == TrickKind::lip) : (kind == TrickKind::air && !(sig.any && shown_name(t.name) == sig.name));
+        if (fits) {
+            out.any = true;
+            out.name = shown_name(t.name);
+            out.value = t.landed;
+            return out;
+        }
+    }
+    out.need = grinds ? "your first grind" : "a second air trick";
+    return out;
+}
+
 // ---- career goals (S12) ----
 
 // Each goal got (the `goal` records: the ms of skating into the visit), one a level and goal, by level and goal number: the fastest, the times got (a career save

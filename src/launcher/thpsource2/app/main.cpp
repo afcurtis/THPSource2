@@ -92,6 +92,7 @@ const ImVec4 kGold = ImVec4(0.93f, 0.72f, 0.14f, 1.0f);
 const ImVec4 kGoldHover = ImVec4(0.98f, 0.80f, 0.26f, 1.0f);
 const ImVec4 kGoldActive = ImVec4(0.80f, 0.60f, 0.08f, 1.0f);
 const ImVec4 kGoldText = ImVec4(0.10f, 0.07f, 0.01f, 1.0f);
+const ImVec4 kBonus = ImVec4(0.78f, 0.64f, 0.38f, 1.0f);   // the bonus levels' and skaters' muted gold: softer than kGold, so it does not read as a medal
 
 // The headings' font (Segoe UI Semibold, when the system has it)
 ImFont* g_heading_font = nullptr;
@@ -3268,11 +3269,11 @@ private:
             };
             const st::Pick home = st::home_turf(visits), foe = st::nemesis(visits), trick = st::signature_trick(visits), skater = st::main_skater(visits);
             card("##home", "Home Turf", home, st::duration_text(home.millis) + " skated", "Your most-skated level.");
-            card("##nemesis", "Nemesis", foe, st::per_minute_text(foe.value, foe.millis) + " bails a minute (" + sc::thousands(foe.value) + ")",
-                 "Highest bail rate (levels with 10+ minutes).");
+            card("##nemesis", "Nemesis", foe, st::per_minute_text(foe.value, foe.millis) + " bails a minute",
+                 "Highest bail rate.");
             card("##trick", "Signature Trick", trick, "landed " + sc::thousands(trick.value) + (trick.value == 1 ? " time" : " times"),
                  "Your most-landed trick.");
-            card("##skater", "Main Skater", skater, "Loyalty " + st::percent_text(skater.value) + ", " + st::duration_text(skater.millis),
+            card("##skater", "Main Skater", skater, "Loyalty " + st::percent_text(skater.value) + ", " + st::duration_text(skater.millis) + " skated",
                  "Your most-played skater.");
             ImGui::EndTable();
         }
@@ -3531,6 +3532,21 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
+    // A card's small badge ("Pro", "Bonus Skater", "Bonus Level"), right-aligned in the card on the row from top to bottom; a bonus one in the muted gold
+    void place_tag(const char* text, bool bonus, float top, float bottom) {
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const float size = ImGui::GetFontSize() * 0.78f;
+        const ImVec2 text_size = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
+        const float pad_x = px(6.0f), h = text_size.y + px(4.0f);
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ImGui::GetStyle().WindowPadding.x;
+        const float y = std::floor((top + bottom - h) * 0.5f);
+        const ImVec2 a(right - text_size.x - pad_x * 2.0f, y), b(right, y + h);
+        const ImVec4 tone = bonus ? (light() ? ImVec4(0.55f, 0.42f, 0.14f, 1.0f) : kBonus) : kDim;
+        draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.14f)), h * 0.5f);
+        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.50f)), h * 0.5f);
+        draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(tone), text);
+    }
+
     // The grid of cards of the Levels and Skaters sub-pages: a click opens the one's page
     void stats_place_cards(const std::vector<opentony::stats::Place>& places, bool levels, opentony::stats::Units units) {
         namespace st = opentony::stats;
@@ -3540,9 +3556,9 @@ private:
             load_scores();
         }
         const int columns = std::max(2, static_cast<int>(ImGui::GetContentRegionAvail().x / px(250.0f)));
-        // a level's card has the tiles of its bests, a skater's the signature (no title line: the name is the heading)
+        // a level's card has the tiles of its bests (no title line: the name is the heading)
         const float tiles_h = px(12.0f) + ImGui::GetFontSize() * 1.9f + px(2.0f) + ImGui::GetStyle().ItemSpacing.y;
-        const float card_h = ImGui::GetTextLineHeightWithSpacing() * (levels ? 2.0f : 3.0f) + ImGui::GetFontSize() * 1.15f + px(22.0f) + (levels ? tiles_h : 0.0f);
+        const float card_h = ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFontSize() * 1.15f + px(22.0f) + (levels ? tiles_h : 0.0f);
         if (!ImGui::BeginTable(levels ? "##levelcards" : "##skatercards", columns, ImGuiTableFlags_SizingStretchSame)) {
             return;
         }
@@ -3553,7 +3569,17 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
+            // the bonus levels (Chopper Drop on) and the bonus skaters (the created and secret ones) wear a muted gold; the pros a plain "Pro" badge
+            const bool bonus = levels ? (p.id >= 8 && p.id != opentony::scores::kCustomParkLevel) : p.id >= 13;
+            const char* tag = levels ? (bonus ? "Bonus Level" : nullptr) : (bonus ? "Bonus Skater" : "Pro");
+            if (bonus) {
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(kBonus.x, kBonus.y, kBonus.z, 0.55f));
+            }
             stats_card("##card", nullptr, card_h, [&]() {
+                if (bonus) {   // a faint gold wash under the card's own colour
+                    const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+                    ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImVec4(kBonus.x, kBonus.y, kBonus.z, 0.06f)), px(6.0f));
+                }
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
                 ImGui::TextUnformatted(p.name.c_str());
                 ImGui::PopFont();
@@ -3578,39 +3604,34 @@ private:
                         ImGui::SetTooltip("%s", levels ? "Level complete: every gap, goal and gold." : "Career complete: every goal and gold.");
                     }
                 }
+                // the same two lines on both: every point scored there or with them, then the time skated and the distance (a placeholder when never skated)
+                const std::vector<st::Visit> theirs = levels ? st::level_visits(visits, p.id) : st::skater_visits(visits, p.id);
+                ImGui::Text("%s total points", st::has_points(theirs) ? st::points_text(st::total_points(theirs)).c_str() : "0");
                 if (dim) {
                     ImGui::TextColored(kDim, "%s", levels ? "Never skated" : "Never played");
-                    return;
-                }
-                if (levels) {
-                    ImGui::TextUnformatted(st::duration_text(p.millis).c_str());
-                } else {   // a skater's time and every point scored with them
-                    const std::vector<st::Visit> theirs = st::skater_visits(visits, p.id);
-                    if (st::has_points(theirs)) {
-                        ImGui::Text("%s points", st::points_text(st::total_points(theirs)).c_str());
+                } else {
+                    std::string line = st::duration_text(p.millis) + " skated";   // time first, then distance
+                    if (p.has_dist) {
+                        line += " \xC2\xB7 " + st::distance_text(p.dist, units);
                     }
+                    ImGui::TextColored(kDim, "%s", line.c_str());
+                }
+                if (tag != nullptr) {   // the badge, at the right of the second line
+                    const ImVec2 line_min = ImGui::GetItemRectMin(), line_max = ImGui::GetItemRectMax();
+                    place_tag(tag, bonus, line_min.y, line_max.y);
                 }
                 if (levels) {
-                    ImGui::TextColored(kDim, "%s bails a minute", st::per_minute_text(p.bails, p.millis).c_str());
                     const std::vector<sc::Record> score = sc::best(board.records, p.id, sc::Board::Scores, 1);
                     const std::vector<sc::Record> speed = sc::best(board.records, p.id, sc::Board::SpeedRuns, 1);
                     const std::int64_t combo = st::level_best_combo(visits, p.id);
                     stats_mini_tiles({{"SCORE", score.empty() ? std::string("-") : sc::thousands(score.front().score)},
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
                                       {speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
-                } else {
-                    const std::vector<st::Visit> mine = st::skater_visits(visits, p.id);
-                    const st::Pick trick = st::signature_trick(mine);
-                    std::string line = st::duration_text(p.millis) + " skating";   // time first, then distance
-                    if (p.has_dist) {
-                        line += " \xC2\xB7 " + st::distance_text(p.dist, units);
-                    }
-                    ImGui::TextColored(kDim, "%s", line.c_str());
-                    if (trick.any) {
-                        ImGui::TextColored(kDim, "Signature: %s", trick.name.c_str());
-                    }
                 }
             });
+            if (bonus) {
+                ImGui::PopStyleColor();
+            }
             const bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             if (p.any() && ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -3717,7 +3738,7 @@ private:
             of = career.total;
             done_tip = "Career goals and contest golds: " + std::to_string(done) + " / " + std::to_string(of);
         }
-        if (ImGui::BeginTable("##placenumbers", (of > 0 ? 1 : 0) + 4, ImGuiTableFlags_SizingStretchSame)) {
+        if (ImGui::BeginTable("##placenumbers", (of > 0 ? 1 : 0) + (level ? 5 : 4), ImGuiTableFlags_SizingStretchSame)) {
             const auto cell = [this](const char* label, const std::string& value) {
                 ImGui::TableNextColumn();
                 big_number(label, value);
@@ -3740,6 +3761,7 @@ private:
             if (level) {   // a level's pace says something about the level; a skater's mixes every level they skated
                 const std::int64_t pace = st::average_speed(mine);
                 cell("Average speed", pace >= 0 ? st::speed_text(pace, units) : std::string("-"));
+                cell("Bails a minute", t.millis > 0 ? st::per_minute_text(std::max<std::int64_t>(t.counter("bails"), 0), t.millis) : std::string("-"));
             }
             ImGui::EndTable();
         }
@@ -3795,11 +3817,11 @@ private:
             if (shown == 0) {
                 ImGui::TextColored(kDim, "%s", "No trick line landed yet.");
             }
-            if (st::has_bailed_tricks(mine)) {   // Kryptonite once it has one (no "unlocks after" line before); the specials list was taken off 2026-12-03
+            if (st::has_bailed_tricks(mine)) {   // Achilles' Heel (the kryptonite) once it has one (no "unlocks after" line before); the specials list was taken off 2026-12-03
                 const st::Pick k = st::kryptonite(mine);
                 if (k.any) {
                     ImGui::Spacing();
-                    ImGui::TextColored(kBad, "Kryptonite");
+                    ImGui::TextColored(kBad, "Achilles' Heel");
                     ImGui::SameLine();
                     ImGui::Text("%s: bailed on %s, landed %s", k.name.c_str(), sc::thousands(k.value).c_str(), sc::thousands(k.millis).c_str());
                 }
@@ -4081,7 +4103,7 @@ private:
         const std::vector<st::Visit>& visits = stat_file.visits;
         const std::vector<st::TrickCount> counts = st::trick_counts(visits);
         const bool bailed = st::has_bailed_tricks(visits);
-        // the cards: Signature, the pony, Kryptonite and Most attempted
+        // the cards: Signature, Go-To Grind, Achilles' Heel and Go-To Air
         const float card_h = ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFontSize() * 1.3f + px(26.0f);
         if (ImGui::BeginTable("##trickcards", 4, ImGuiTableFlags_SizingStretchSame)) {
             const auto card = [&](const char* id, const char* title, bool any, const std::string& big, const std::string& line, const std::string& need, const char* tip) {
@@ -4107,17 +4129,15 @@ private:
             const st::Pick sig = st::signature_trick(visits);
             card("##sig", "Signature Trick", sig.any, sig.name, "landed " + sc::thousands(sig.value) + (sig.value == 1 ? " time" : " times"), sig.need,
                  "Your most-landed trick.");
-            const st::Pony pony = st::one_trick_pony(visits);
-            card("##pony", "One-Trick Pony index", pony.known, pony.known ? st::percent_text(pony.permille) : std::string(),
-                 pony.title + " (" + pony.trick + ")", pony.need,
-                 "How much of your game is one trick.");
-            const st::Pick kr = st::kryptonite(visits), att = st::most_attempted(visits);
-            card("##kryptonite", "Kryptonite", bailed && kr.any, kr.name, "bailed on " + sc::thousands(kr.value) + ", landed " + sc::thousands(kr.millis),
+            const st::Pick grind = st::go_to_trick(visits, true), air = st::go_to_trick(visits, false);
+            card("##grind", "Go-To Grind", grind.any, grind.name, "landed " + sc::thousands(grind.value) + (grind.value == 1 ? " time" : " times"), grind.need,
+                 "Your most-landed grind or lip trick.");
+            const st::Pick kr = st::kryptonite(visits);
+            card("##kryptonite", "Achilles' Heel", bailed && kr.any, kr.name, "bailed on " + sc::thousands(kr.value) + ", landed " + sc::thousands(kr.millis),
                  bailed ? kr.need : "a session on this version",
                  "The trick you bail on most (5+ bails).");
-            card("##attempted", "Most attempted", bailed && att.any, att.name,
-                 sc::thousands(att.value) + " tries, " + st::percent_text(att.value > 0 ? (att.millis * 1000 + att.value / 2) / att.value : 0) + " landed",
-                 bailed ? att.need : "a session on this version", "The trick you attempt most, landed or bailed.");
+            card("##air", "Go-To Air", air.any, air.name, "landed " + sc::thousands(air.value) + (air.value == 1 ? " time" : " times"), air.need,
+                 "Your most-landed air trick after your Signature Trick.");
             ImGui::EndTable();
         }
         ImGui::Spacing();

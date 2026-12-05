@@ -1689,6 +1689,11 @@ void test_stats(const fs::path& scratch) {
         CHECK(st::is_pick_trick("kickflip") && !st::is_pick_trick("nose manual") && !st::is_pick_trick("BIG DROP"));
         CHECK(st::signature_trick({tv}).name == "kickflip" && st::one_trick_pony({tv}).trick == "kickflip" && st::one_trick_pony({tv}).permille == 600 &&
               st::kryptonite({tv}).name == "kickflip" && st::most_attempted({tv}).name == "kickflip");
+        // Go-To Grind: the most-landed grind or lip trick; Go-To Air: the most-landed air trick but the signature
+        CHECK(!st::go_to_trick({tv}, true).any && st::go_to_trick({tv}, true).need == "your first grind");
+        CHECK(st::go_to_trick({tv}, false).name == "melon" && st::go_to_trick({tv}, false).value == 10);
+        tv.tricks.push_back({"50-50", 3, 0});
+        CHECK(st::go_to_trick({tv}, true).name == "50-50" && st::go_to_trick({tv}, true).value == 3);
     }
     // records and history (S10): days across a month end and a year end, a visit just after midnight, timelines and ties
     {
