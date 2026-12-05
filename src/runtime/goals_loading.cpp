@@ -28,6 +28,7 @@ constexpr std::uint32_t kBarTotal = 0x00562088;
 constexpr std::uint32_t kBarActive = 0x0056208c;
 constexpr std::uint32_t kBarColour = 0x00562090;
 constexpr std::uint32_t kModeFlag = 0x00562078;
+constexpr std::uint32_t kLoadWaiting = 0x005618c8;     // FrontScreens::wait_for_button's latch: the back button was pressed while the level loads
 constexpr std::uint32_t kGoalsMode = 0x00562079;
 constexpr std::uint32_t kPromptBack = 0x00562058;
 constexpr std::uint32_t kPromptPlay = 0x0056206c;
@@ -257,6 +258,8 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
     }
     const std::int32_t mode_again = global_int(m_, career::kGameMode);
     auto bar = [&](std::int32_t seconds) { loading_begin_progress(seconds, 0xd2, 0xc8, 3); };
+    // the launcher's single session or competition (host_options.hpp quick_wait_play): the rules screen's prompts are PLAY alone (mode 2), never Back
+    auto prompts = [&](std::uint32_t retail_mode) { return host_options().quick_wait_play ? 2u : retail_mode; };
     if (global_byte(m_, 0x00561ca9) != 0) {                                         // the park editor
         loading_show(0x0052e0ec, 0x0052e188, 2);
         bar(0xa);
@@ -296,22 +299,22 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
     }
     if (contest && mode_again == 1) {
         if (level == 2) {
-            loading_show(0x0052e0b0, 0x0052e08c, mode_flag);              // "s2bgd7.bmp"
+            loading_show(0x0052e0b0, 0x0052e08c, prompts(mode_flag));              // "s2bgd7.bmp"
         } else if (level == 5) {
-            loading_show(0x0052e0bc, 0x0052e08c, mode_flag);              // "s2bgd8.bmp"
+            loading_show(0x0052e0bc, 0x0052e08c, prompts(mode_flag));              // "s2bgd8.bmp"
         } else if (level == 7) {
-            loading_show(0x0052e0c8, 0x0052e08c, mode_flag);              // "s2bgd9.bmp"
+            loading_show(0x0052e0c8, 0x0052e08c, prompts(mode_flag));              // "s2bgd9.bmp"
         } else if (host_options().judge_level >= 0) {
             // the quick start's Competition Session on a level that is not one of the three contests (host_options.hpp judge_level): retail shows nothing here and
             // leaves the lines unset, which the goals screen then reads at 0; the plain loading picture with the empty lines, as the replays have
-            loading_show(0x0052e0ec, 0x0052e08c, mode_flag);              // "loadingg.bmp"
+            loading_show(0x0052e0ec, 0x0052e08c, prompts(mode_flag));     // "loadingg.bmp"
         }
         bar(0xd);
         return;
     }
     static const std::uint32_t captions[9] = {0x0052e1cc, 0x0052e1e8, 0x0052e1cc, 0x0052e204, 0, 0x0052e224, 0x0052e244, 0x0052e264, 0x0052e288};
     if (mode_again >= 2 && mode_again <= 10 && captions[mode_again - 2] != 0) {
-        loading_show(0x0052e0ec, captions[mode_again - 2], 0);
+        loading_show(0x0052e0ec, captions[mode_again - 2], prompts(0));
     }
     bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
 }
@@ -531,9 +534,16 @@ void GoalScreens::goals_run() {
             return;
         }
         bool leave = (engine_value(0x0047fad0) & 0xff) != 0;
+        const std::uint32_t waiting_before = global_word(m_, kLoadWaiting);
         if (!leave) {
             const std::uint32_t arg = (global_byte(m_, kModeFlag) != 2 && global_word(m_, 0x00561c98) == 0) ? 0u : 1u;
             leave = engine_value(0x00452430, {arg}) != 0;
+        }
+        if (leave && host_options().quick_wait_play) {
+            // the launcher's single session or competition: PLAY is the screen's only way on (it shows no Back). The back button's latch (FrontScreens::wait_for_button)
+            // is put back too, or the load would read it once the screen is gone and leave for the shell
+            leave = false;
+            set_global_word(m_, kLoadWaiting, waiting_before);
         }
         if (leave && host_options().quick_play) {
             // the screen's Back, in a quick start, which has no shell to go back to: the way back to the launcher (the host ends the program at its next poll, as the pause

@@ -233,7 +233,7 @@ void test_settings() {
         const auto plain = launch_environment(enhanced, "");
         for (const auto& [key, text] : plain) {
             if (key == "OT_QUICK_START" || key == "OT_QUICK_MODE" || key == "OT_QUICK_LOOK" || key == "OT_UNLOCK" || key == "OT_FPS" || key == "OT_CAMERA" || key == "OT_HIDE_HUD" || key == "OT_GRIND_METER" ||
-                key == "OT_SPEED_RUN_CASH") {
+                key == "OT_SPEED_RUN_CASH" || key == "OT_QUICK_WAIT") {
                 CHECK(text.empty());   // off: unset, so nothing of an earlier run leaks
             }
         }
@@ -253,14 +253,16 @@ void test_settings() {
         quick.quick_level = 0;
         quick.speed_run_cash = true;
         quick.quick_mode = 0;
-        CHECK(env_of(quick, "OT_QUICK_MODE").empty() && env_of(quick, "OT_SPEED_RUN_CASH").empty());
+        CHECK(env_of(quick, "OT_QUICK_MODE").empty() && env_of(quick, "OT_SPEED_RUN_CASH").empty() && env_of(quick, "OT_QUICK_WAIT").empty());
+        quick.quick_mode = 1;   // a single session's rules screen waits for PLAY, as a competition's does
+        CHECK(env_of(quick, "OT_QUICK_MODE") == "single" && env_of(quick, "OT_QUICK_WAIT") == "1");
         quick.quick_mode = 2;
-        CHECK(env_of(quick, "OT_QUICK_MODE") == "speedrun" && env_of(quick, "OT_SPEED_RUN_CASH") == "1");
+        CHECK(env_of(quick, "OT_QUICK_MODE") == "speedrun" && env_of(quick, "OT_SPEED_RUN_CASH") == "1" && env_of(quick, "OT_QUICK_WAIT").empty());
         quick.speed_run_cash = false;
         CHECK(env_of(quick, "OT_SPEED_RUN_CASH").empty());
         quick.quick_mode = 3;
         quick.speed_run_cash = true;
-        CHECK(env_of(quick, "OT_QUICK_MODE") == "competition" && env_of(quick, "OT_SPEED_RUN_CASH").empty());
+        CHECK(env_of(quick, "OT_QUICK_MODE") == "competition" && env_of(quick, "OT_SPEED_RUN_CASH").empty() && env_of(quick, "OT_QUICK_WAIT") == "1");
         // the Experimental dropdowns: nothing for the level's own time and a clear sky, and nothing at all outside a quick start
         CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
         quick.time_of_day = 4;

@@ -60,6 +60,9 @@ struct HostOptions {
     // The goals screen (the career's level checklist, GoalScreens::goals_run) is up and waiting for the player. A Goals Speed Run waits there for Play instead of passing
     // the screen by itself (standalone_options.cpp); its clock starts once the screen is gone. In a quick start the screen's Back goes to the launcher, not to the shell.
     bool goals_screen_up = false;
+    // A Single Session or Competition quick start from the launcher (OT_QUICK_WAIT): its rules screen (GoalScreens::loading_start, then goals_run) shows PLAY alone, in the
+    // middle (retail's prompt mode 2), and waits for it; the screen's Back (Esc, the pad's back button) does nothing there. Off: the quick start presses PLAY itself.
+    bool quick_wait_play = false;
     // The quick start's Goals Speed Run (OT_QUICK_MODE=speedrun): a career run whose clock counts up (the skater's +0x2cc8 holds the time so far, the count-up byte
     // 0x029da3a4 set: retail's own mode of the clock, standalone_options.cpp writes both every poll). Panel::display_holding draws it without the last-ten-seconds flash
     // and beep, which retail's count-up keeps from the countdown and which would sound in the run's first ten seconds.

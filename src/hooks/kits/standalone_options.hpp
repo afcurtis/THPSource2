@@ -41,6 +41,7 @@ struct GameOptions {
     int quick_level = -1;          // OT_QUICK_START=<level>[,<skater>]: straight into a free skate (OT_QUICK_MODE: another mode) of that level
     int quick_skater = -1;
     QuickMode quick_mode = QuickMode::FreeSkate;   // OT_QUICK_MODE=single | speedrun | competition
+    bool quick_wait = false;       // OT_QUICK_WAIT=1 (the launcher, a single session or competition): the rules screen waits for the player's PLAY; unset, the quick start presses it
     bool speed_run_cash = false;   // OT_SPEED_RUN_CASH=1: the speed run ends at all ten goals, the 100% goal (every cash icon) too; unset at the other nine
     int quick_look = -1;           // OT_QUICK_LOOK=0..3: the skater's style A to D; -1 the game's
     int frame_rate = 30;           // OT_FRAME_RATE: 30 (the game's, unset), 60 (F1: levels; the limiter waits one tick, the clock is exact in realtime), or 120, 144, 165, 240 (F2: a scene of 60 / rate ticks on the sub-tick clock; framepacing::pacing_for)

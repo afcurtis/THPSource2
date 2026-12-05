@@ -967,6 +967,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // the quick start's trick set (trick_sets.hpp): the binding block every skater's career record gets before the level builds its trick table
     env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
     env.emplace_back("OT_SPEED_RUN_CASH", s.quick_start && s.quick_mode == 2 && s.speed_run_cash ? "1" : "");
+    env.emplace_back("OT_QUICK_WAIT", s.quick_start && (s.quick_mode == 1 || s.quick_mode == 3) ? "1" : "");   // the rules screen waits for the player's PLAY (no Back)
     env.emplace_back("OT_FPS", s.show_fps ? "1" : "");
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");
     env.emplace_back("OT_GRIND_METER", s.grind_meter ? "1" : "");

@@ -327,6 +327,8 @@ void read_options() {
     // a Quick Start that is not a competition plays a level's opening shot without the heat title (host_options.hpp plain_intro); a Split Screen has two players, where the shot never plays
     runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
     o.speed_run_cash = flag("OT_SPEED_RUN_CASH");
+    o.quick_wait = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::Competition) && flag("OT_QUICK_WAIT");
+    runtime::host_options().quick_wait_play = o.quick_wait;
     if (const char* look = std::getenv("OT_QUICK_LOOK"); look != nullptr && (look[0] >= '0' && look[0] <= '3' && look[1] == '\0')) {
         o.quick_look = *look - '0';
     }
@@ -537,11 +539,12 @@ void shuffle_first_song() {
     std::fflush(stdout);
 }
 
-// A Goals Speed Run waits on its goals screen (the level's checklist, with Play and Back) so the player can read the goals; every other quick start presses Play itself,
-// and so does a speed run under OT_SPEED_RUN_TEST (a headless check has no one to press it)
+// A Goals Speed Run waits on its goals screen (the level's checklist, with Play and Back) so the player can read the goals, and a single session or competition from the
+// launcher (OT_QUICK_WAIT) on its rules screen, which then has PLAY alone (GoalScreens::loading_start); every other quick start presses Play itself, and so does a speed
+// run under OT_SPEED_RUN_TEST (a headless check has no one to press it)
 bool player_starts_run() {
     static const bool test = std::getenv("OT_SPEED_RUN_TEST") != nullptr;
-    return game_options().quick_mode == QuickMode::SpeedRun && !test;
+    return (game_options().quick_mode == QuickMode::SpeedRun && !test) || game_options().quick_wait;
 }
 
 // Enter for the first five tests of the key since the rules screen came up, then up (standalone_scenario.cpp's summary_tick)

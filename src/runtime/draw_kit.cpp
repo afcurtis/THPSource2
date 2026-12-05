@@ -603,6 +603,12 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
     atmosphere_scene(fog_colour, graded_clear);
     const bool wide = g_presentation.hud_width > 0 && g_presentation.screen_width > g_presentation.hud_width;
     const bool dark_sides = wide && !scene_projected_;
+    if (dark_sides) {
+        // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides
+        backdrop_pending_ = false;
+        sky_pending_ = false;
+        precipitation_pending_ = false;
+    }
     scene_projected_ = false;
     flat_next_ = false;
     if (g_output.video != nullptr) {
