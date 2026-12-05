@@ -16,6 +16,10 @@ Run **THPSource2.exe**. It asks where your game files are (an installed game fol
 into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen, resolution, VSync, keyboard and controller bindings. Press PLAY.
 `THPSource2.exe --play` starts the game straight away (a desktop shortcut can use it).
 
+**On Linux** the programs have no `.exe` (`THPSource2`, `Build/opentony`), the folders below are written with `/`, and the libraries are `.so` files
+(`libSDL3.so.0`, `libavcodec.so.62` ...). It needs glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, SteamOS 3.6 or newer) and OpenGL 3.3. The
+launcher cannot update itself on Linux: the update notice opens the release page. The rest of this guide is the same.
+
 ## The folders
 
 ```

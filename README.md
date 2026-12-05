@@ -2,7 +2,7 @@
 
 [![Latest release](https://badgen.net/github/release/afcurtis/THPSource2)](https://github.com/afcurtis/THPSource2/releases/latest)
 [![Licence: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-![Platform: Windows 10/11 64-bit](https://img.shields.io/badge/platform-Windows%2010%2F11%20(64--bit)-blue)
+![Platforms: Windows 10/11 and Linux, 64-bit](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20(64--bit)-blue)
 
 **A full decompilation of Tony Hawk's Pro Skater 2 rebuilt into a native modern game** [x32|PC|2000] → [x64|PC|Portable]. Any resolution or aspect ratio, up to 240fps, unlimited draw distance, texture upscaling, new game modes and much more. Bring your own copy of the game.
 
@@ -14,7 +14,7 @@
 
 *New free camera control like later games in the series.*
 
-**[Download the latest release](https://github.com/afcurtis/THPSource2/releases/latest)** · Windows 10/11, 64-bit
+**[Download the latest release](https://github.com/afcurtis/THPSource2/releases/latest)** · Windows 10/11 or Linux, 64-bit
 
 > **No game files are included.** You need your own copy of the PC game. THPSource2 is a fan project, not affiliated with or endorsed by
 > Activision, Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
@@ -80,9 +80,13 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ## Get playing
 
-1. Download `thpsource2-win64.zip` from the [latest release](https://github.com/afcurtis/THPSource2/releases/latest) and unzip it anywhere.
-2. Run `THPSource2.exe` and point it at your game: an installed copy, the disc, or a disc image (`.iso`, `.bin`, `.img`).
+1. Download `thpsource2-win64.zip` (Windows) or `thpsource2-linux-x86_64.tar.gz` (Linux) from the
+   [latest release](https://github.com/afcurtis/THPSource2/releases/latest) and unpack it anywhere.
+2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux) and point it at your game: an installed copy, the disc, or a disc image (`.iso`, `.bin`, `.img`).
 3. Press **PLAY**.
+
+**Linux:** a native build, no Wine. It runs on any 64-bit distribution with glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, SteamOS
+3.6, Arch and newer) and brings its own SDL3 and FFmpeg. What differs from Windows is in [docs/LINUX.md](docs/LINUX.md).
 
 The first run takes a moment to unpack your game files. After that, your settings and saves stay in the THPSource2 folder.
 
@@ -100,7 +104,7 @@ has the details.
 - **Trophies**
 - **More levels**, and **custom levels**
 - **Later-series mechanics**, such as keeping a combo going through a revert
-- **Linux and Android builds**
+- **An Android build**
 - **Tougher competitions**
 - **An in-game mod menu**
 
@@ -108,13 +112,13 @@ has the details.
 
 If the game crashes, the launcher's **Report on GitHub** button zips the logs and opens the bug report form: drag the zip in. Nothing is sent
 for you. For anything else, please [open an issue](https://github.com/afcurtis/THPSource2/issues/new?template=bug.md) and attach the logs from
-`Logs\runs` in the THPSource2 folder. By default the last two runs and the last three crashes are kept; turn on System > Debug logging to keep
+`Logs/runs` in the THPSource2 folder. By default the last two runs and the last three crashes are kept; turn on System > Debug logging to keep
 up to 100.
 
 ## For developers
 
 THPSource2 is the game's code reconstructed function by function from the retail executable, on a portable platform layer (SDL3). The
-build runs on Linux or WSL2. Start with [docs/BUILDING.md](docs/BUILDING.md), [docs/DEVELOPING.md](docs/DEVELOPING.md) and
+build runs on Linux or WSL2, for Windows and for Linux. Start with [docs/BUILDING.md](docs/BUILDING.md), [docs/DEVELOPING.md](docs/DEVELOPING.md) and
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
@@ -122,6 +126,8 @@ build runs on Linux or WSL2. Start with [docs/BUILDING.md](docs/BUILDING.md), [d
 - **[OpenTony](https://github.com/tritao/OpenTony)** by João Matos (tritao). THPSource2 is based on it and continues its work.
 - **PARTYMOD for THPS2** by PARTYMANX: the launcher's settings come from it.
 - **thps2-tools** by JayFoxRox, the **THPS2 Cumulative Patch** and **thps2-demo-decomp**: research and cross-checks.
+- **[ellisgl](https://github.com/ellisgl/THPSource2)**: the native Linux port. **[sxdot](https://github.com/sxdot/THPSource2)**: the first Linux host
+  and the sound-effect fix both builds use.
 - **SDL3**, **Dear ImGui**, **FFmpeg**, **zlib** and **llvm-mingw**.
 
 The full credits are in [docs/DEVELOPING.md](docs/DEVELOPING.md#credits-in-full), and the licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

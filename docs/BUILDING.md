@@ -1,6 +1,7 @@
 # Building and running THPSource2
 
 This is the whole path from a clean checkout to the game running on Windows. `.github/workflows/native.yml` runs the same commands (steps 1-3 and 5).
+The native Linux build is built from the same checkout: [docs/LINUX.md](LINUX.md).
 
 THPSource2 contains no game data. You supply your own copy of the PC game: the **Activision Value re-release** (the one on the Value disc, `SETUP\data`):
 
@@ -75,13 +76,16 @@ The launcher's update notice (docs/LAUNCHER.md, "Updates") finds the newest rele
 
 1. Set `kVersion` in `src/launcher/thpsource2/app/main.cpp` to the new version: `v` and one to four numbers (`v0.8`, `v1.0.2`). The release's tag is the same string. A tag with a
    suffix (`v0.8-rc1`) is not read as a version; publish a pre-release as a GitHub *pre-release*, which `releases/latest` skips anyway.
-2. `./tony.sh hooks build --arch 64`, then `./tony.sh release package --arch 64`: `build/release/thpsource2-win64.zip` and its `.sha256`. Write the release notes in a file of your own
-   (`build/release/RELEASE_NOTES.md` is untracked).
+2. `./tony.sh hooks build --arch 64`, then `./tony.sh release package --arch 64`: `build/release/thpsource2-win64.zip` and its `.sha256`. For Linux,
+   `./tony.sh linux build`, then `./tony.sh release package --arch linux64`: `build/release/thpsource2-linux-x86_64.tar.gz` and its `.sha256` (docs/LINUX.md).
+   Write the release notes in a file of your own (`build/release/RELEASE_NOTES.md` is untracked).
 3. Commit, tag and push: `git tag v0.8 && git push origin main v0.8`.
 4. Publish it as a release (not a draft), on a public repository:
 
    ```bash
-   gh release create v0.8 build/release/thpsource2-win64.zip build/release/thpsource2-win64.zip.sha256 --title "THPSource2 v0.8" --notes-file build/release/RELEASE_NOTES.md
+   gh release create v0.8 build/release/thpsource2-win64.zip build/release/thpsource2-win64.zip.sha256 \
+       build/release/thpsource2-linux-x86_64.tar.gz build/release/thpsource2-linux-x86_64.tar.gz.sha256 \
+       --title "THPSource2 v0.8" --notes-file build/release/RELEASE_NOTES.md
    ```
 
 5. Check what a launcher will see (it installs `thpsource2-win64.zip` after checking it against `thpsource2-win64.zip.sha256`, so both files must be on the release, under

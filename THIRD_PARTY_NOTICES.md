@@ -11,7 +11,8 @@ DLLs; their licenses follow.
 The SDL3 backend (`src/hal/sdl/`) compiles against the SDL3 headers and
 loads SDL3.dll at run time. `tony setup sdl3` downloads the pinned official
 release (re/config/sdl3.yml, SDL 3.4.16); `tony hooks stage` copies SDL3.dll
-next to the game.
+next to the game. The Linux build ships `libSDL3.so.0`, built by `tony setup linux`
+from the same release's unmodified source (re/config/linux.yml), under the same licence.
 
 ```
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -103,6 +104,12 @@ runtime statically into them:
   release. `tony release package` (milestone 12) ships that file and LLVM's
   `LICENSE.TXT` in the release folder's `licenses\`.
 
+## GCC runtime (the Linux build)
+
+The Linux programs (docs/LINUX.md) link GCC 13's libstdc++ and libgcc statically, from Ubuntu 24.04's packages (re/config/linux.yml). They are GPL 3
+with the **GCC Runtime Library Exception**, which allows the runtime compiled into a program to be distributed under the program's own terms. The
+packages' copyright file ships in a Linux release as `Licenses/libstdc++-copyright.txt`. The programs link the system's glibc (LGPL 2.1 or later) dynamically.
+
 ## FFmpeg (movie and music decoding)
 
 The game's movies and music are Bink files (`Movies/*.dat`, `Music/LTIX*.dat`, magic `BIKi`). The HAL's movie and music backend
@@ -118,6 +125,8 @@ distributed with THPSource2 is that tarball, **unmodified**.
   the `file` protocol; no encoders, no filters, no network, no assembly. It is configured **without** `--enable-gpl`,
   `--enable-nonfree` and `--enable-version3` and with no external library, so no GPL or non-free code is compiled in; `tony setup
   ffmpeg` refuses a build whose `config.h` turns one of them on.
+- **The Linux build** (`tony setup linux`): the same source and options, built by clang for x86-64 Linux into `libavutil.so.60`,
+  `libavcodec.so.62` and `libavformat.so.62`, shipped in the release's `Build/` and loaded the same way.
 - **How it is linked**: dynamically. `avutil-60.dll`, `avcodec-62.dll` and `avformat-62.dll` keep FFmpeg's own names and are loaded at
   run time by `movie_source.cpp` (`OPENTONY_FFMPEG_DIR`, else beside the program); a player may replace them with their own build of
   the same major versions. THPSource2's code is not linked into them.

@@ -224,6 +224,10 @@ before doing substantial RE or reconstruction work.
   original-vs-reimplementation differential tests. From Quicky: exact binary provenance and hashes before giving addresses a meaning,
   a strict separation of observation, inference and confirmation, controlled experiments on copies (never on the canonical inputs),
   and reproducible command lines with small validation tools. No game-specific code or tools are copied from either project.
+- **The Linux build**: ported by **ellisgl** ([ellisgl/THPSource2](https://github.com/ellisgl/THPSource2), branch `linux-native`, merged with its
+  history): `src/platform`, the POSIX paths of the shared sources, `src/linux` and the Linux launcher. **sxdot**
+  ([sxdot/THPSource2](https://github.com/sxdot/THPSource2), PR #9) made the first native Linux host and the SDL fix that lets a sound effect play
+  to its end (`src/hal/sdl/sdl_audio.cpp`). docs/LINUX.md.
 - **thps2-tools** by JayFoxRox: file-format research, and the independent extractor `tests/test_pkr_crosscheck.py` checks against.
 - The **THPS2 Cumulative Patch** and **thps2-demo-decomp**: reference only. Names, addresses and struct facts were cross-checked
   against them; none of their code is included.

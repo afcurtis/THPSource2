@@ -35,6 +35,10 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
 - **Mods:** the loose-file overlay (`src/hooks/mod_overlay*`, `docs/HOOKS.md`): `<game dir>\Mods`, `mod.ini`, exact paths below `data`;
   `Mods\Music` is the custom soundtrack.
 - **The 64-bit build** keeps guest memory in a 4 GiB arena; every guest/host pointer conversion goes through `arena::` (`docs/PORT64_AUDIT.md`).
+- **The Linux build** (`docs/LINUX.md`) is the same programs from the same sources (`cmake/opentony_standalone_sources.cmake`), the OS calls in
+  `src/platform` behind `#ifdef _WIN32`, compiled against a pinned Ubuntu 24.04 sysroot (GCC 13's libstdc++). A Win32 call outside `#ifdef _WIN32`, a
+  `wchar_t` path API (`_wfopen`: open a `std::filesystem::path` with `std::ifstream`), or C++ that only a newer libstdc++ takes fails the gates' `linux-build`.
+  A new source file goes in the shared list, not in one build's CMake. `tony linux smoke` plays a Hangar quick start on it headless.
 
 ## A new player option, end to end
 

@@ -1,48 +1,61 @@
 # The native Linux build (x86-64)
 
-The standalone game built as Linux programs, from the same sources as the Windows 64-bit standalone. It needs the Activision Value re-release's
-`THawk2.exe` and `ALL.PKR` (docs/BUILDING.md); the music and movies are optional.
+The game and the launcher built as Linux programs, from the same sources as the Windows 64-bit build: no Wine. It needs the same game files as Windows
+(docs/BUILDING.md: the Activision Value re-release's or the original release's `THawk2.exe` and `ALL.PKR`; the music and movies are optional).
 
-## Build
+## Playing it
 
-What you need: a distribution that packages SDL 3.4 or later (the video uses `SDL_LoadPNG`, new in 3.4; tested on Ubuntu 26.04, and current Arch and Fedora 44
-have it; Debian 13 and Ubuntu 25.04/25.10 ship SDL 3.2, too old), and
-
-```bash
-sudo apt-get install -y git cmake ninja-build g++ zlib1g-dev curl libsdl3-0 libavcodec62 libavformat62   # or your release's libavcodec/libavformat
-```
-
-The `libav*` major version only has to match the headers you build against (the script below takes them from the same release).
+The release is `thpsource2-linux-x86_64.tar.gz`, beside the Windows zip on the [releases page](https://github.com/afcurtis/THPSource2/releases/latest). It runs on
+any x86-64 distribution with **glibc 2.39 or later** (Ubuntu 24.04, Debian 13, Fedora 40, SteamOS 3.6, Arch and newer) and an OpenGL 3.3 driver; SDL3 and
+FFmpeg come with it, so nothing else needs installing. Unpack it anywhere and start `THPSource2`:
 
 ```bash
-scripts/linux/fetch-headers.sh        # SDL3 and FFmpeg headers into .tools/linux/sysroot (or: sudo apt-get install libsdl3-dev libavcodec-dev libavformat-dev)
-scripts/linux/fetch-imgui.sh          # the pinned Dear ImGui source, for the launcher
-cmake -S src/linux -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build/linux
-cmake --install build/linux --prefix <install folder>   # THPSource2 in it, the game's programs in Build/
+tar -xzf thpsource2-linux-x86_64.tar.gz -C ~/Games
+~/Games/thpsource2-linux-x86_64/THPSource2
 ```
 
-Run time needs the system's `libSDL3.so.0` and FFmpeg (`libavcodec`/`libavformat`/`libavutil` of the major versions the headers name), both loaded with
-`dlopen` as the Windows build loads its DLLs, and OpenGL.
-
-## Run
-
-Start `<install folder>/THPSource2`, the launcher (docs/LAUNCHER.md): it finds or imports the game's files on its first start (an installed game, the disc
-folder or a disc image, through the desktop's file dialog), keeps every setting in `Config/THPSource2.ini`, and PLAY starts the game. Or without it:
+The launcher finds or imports the game's files (an installed game, the disc folder or a disc image, through the desktop's file dialog), keeps every setting in
+`Config/THPSource2.ini`, and PLAY starts the game, as on Windows (docs/PLAYING.md, docs/LAUNCHER.md). The game alone, without the launcher:
 
 ```bash
-<install folder>/Build/opentony --game-dir <folder with THawk2.exe, ALL.PKR, Music, med/Movies>
+~/Games/thpsource2-linux-x86_64/Build/opentony --game-dir <folder with THawk2.exe, ALL.PKR, Music, med/Movies>
 ```
 
-The first run checks `THawk2.exe` (SHA-256), writes `Data/Unpacked/thawk2_static.img` and unpacks `ALL.PKR` into `Data/Unpacked/data`, as on Windows; the
-install folder's `Config`, `Saves`, `Mods`, `Logs` are made beside it. `--prepare` does only that. Every environment option of docs/LAUNCHER.md and
-`src/hooks/kits/standalone_video.cpp` (`OT_ASPECT`, `OT_INTERNAL_RESOLUTION`, `OT_FPS`, ...) works the same.
+The first run checks `THawk2.exe`, writes `Data/Unpacked/thawk2_static.img` and unpacks `ALL.PKR`; `--prepare` does only that. Every environment option of
+docs/LAUNCHER.md works the same. The window and sound go through SDL3: X11 or Wayland, and PipeWire, PulseAudio or ALSA, whichever the desktop has
+(`SDL_VIDEODRIVER`, `SDL_AUDIO_DRIVER` choose).
 
-## What differs from Windows
+## Building it
 
-The programs and their process layout are the Windows build's: `opentony` (the first-run reads, then the game) starts `opentony_spike`, which reserves the 4 GiB
-guest arena and loads `opentony_standalone.so` (the Kits) and `opentony_spike_video.so` (SDL3: window, input, sound) beside it. The OS differences are in
-`src/platform`:
+From a checkout (docs/BUILDING.md, section 1, for the venv), on any recent x86-64 Linux or WSL2, with clang, lld, CMake, Ninja, make and `dpkg-deb`
+(`sudo apt-get install clang lld cmake ninja-build make dpkg`). No root and no `-dev` packages: everything else is pinned.
+
+```bash
+./tony.sh setup linux                         # once: the Ubuntu 24.04 sysroot, SDL3 and FFmpeg (re/config/linux.yml), about 5 minutes
+./tony.sh linux build                         # build/linux: THPSource2, opentony, opentony_spike, opentony_standalone.so, opentony_spike_video.so
+./tony.sh release package --arch linux64      # build/release/thpsource2-linux-x86_64/ and .tar.gz (+ .sha256)
+./tony.sh release install --arch linux64 --to ~/Games/thpsource2 [--game-files <game folder>]
+./tony.sh linux smoke                         # the release, installed in build/linux-smoke, plays a Hangar quick start headless
+```
+
+- **The sysroot** (`tony setup linux`): the Ubuntu 24.04 packages of `re/config/linux.yml` (glibc, libstdc++ 13, and the X11, Wayland, GL and sound headers
+  SDL3 builds against), each `.deb` downloaded from a dated `snapshot.ubuntu.com` and checked against `re/config/linux_sysroot.lock.yml`, unpacked into
+  `.tools/linux/sysroot-noble`. The host's clang and lld compile against it (`cmake/toolchains/linux-x86_64.cmake`), with libstdc++ and libgcc linked
+  statically, so the programs need glibc 2.39 whatever the building machine runs. To move a pin: edit `re/config/linux.yml`, run
+  `scripts/linux/make_sysroot_lock.py`, then `tony setup linux`.
+- **SDL3** 3.4.16 from its release source (the version the Windows build ships), with the X11, Wayland (libdecor), KMSDRM, PipeWire, PulseAudio and ALSA
+  backends, each loaded at run time. **FFmpeg** 8.1.3 from the pinned source of `re/config/ffmpeg.yml`, the same decode-only LGPL options as Windows.
+  Both go in the release's `Build/`; a player can replace them with builds of the same major versions.
+- **The sources** are one list for both builds (`cmake/opentony_standalone_sources.cmake`): a file added there is built on both. A platform-only file goes in
+  the build's own CMake (`src/hooks/kits/CMakeLists.txt` for Windows, `src/linux/CMakeLists.txt` for Linux).
+- **The gates** build and smoke-test Linux in both tiers (`linux-build`, `linux-smoke`; skipped with the reason on a machine without `tony setup linux`).
+  A change to shared code that does not compile with GCC's libstdc++ 13 or uses a Win32 call outside `#ifdef _WIN32` fails `linux-build`.
+
+## How it differs from Windows
+
+The programs and their process layout are the Windows build's: `opentony` (the first-run reads, then the game) starts `opentony_spike`, which reserves the
+4 GiB guest arena and loads `opentony_standalone.so` (the Kits) and `opentony_spike_video.so` (SDL3: window, input, sound) beside it. The OS differences
+are in `src/platform`:
 
 | | |
 |---|---|
@@ -56,15 +69,20 @@ The game names its files as a case-insensitive file system lets it (`data\tricks
 without regard to case. Crashes and `OT_HANG_DUMP` are reported from signal handlers with the same `CRASH`/`HANG:` lines; the runner's hang watchdog uses a
 POSIX shared memory heartbeat. There is no minidump.
 
+The launcher: fonts are the system's Noto Sans, Ubuntu, DejaVu Sans or Liberation Sans (Segoe UI on Windows); "show in folder" asks the desktop's file
+manager over D-Bus, else opens the folder; a crash report is zipped with `zip` or `bsdtar`; the texture upscaler downloads upscayl-bin's Linux build
+(pinned in `core/upscale_tables.inc`) and needs `curl`, `unzip` (or `bsdtar`) and a Vulkan driver.
+
 ## Not yet
 
-- The launcher on Linux: fonts are the system's Noto Sans, Ubuntu, DejaVu Sans or Liberation Sans (Segoe UI on Windows); "show in folder" asks the
-  desktop's file manager over D-Bus, else opens the folder; a crash report is zipped with `zip` or `bsdtar`; the texture upscaler downloads upscayl-bin's
-  Linux build (pinned in `core/upscale_tables.inc`) and needs `curl` and `unzip` (or `bsdtar`) and a Vulkan driver. The upscaler has run on Linux (Intel
-  UHD: about 2 s a texture, so hours for the full set; progress counts the textures inside a batch, and Cancel stops the tool). The update check reads
-  this fork's releases (`<upstream version>-linux.<build>`, `core/update_check.hpp`), not upstream's. The launcher cannot update itself on Linux (the
-  in-app update installs the Windows release); it points at the release page.
+- The launcher cannot update itself on Linux: the update notice opens the release page.
 - The diagnostics and the sampling profiler (`OT_DIAG`, the launcher's Debug mode, and `OT_PROFILE`): `standalone_diag.cpp` samples the game's thread
   with `SuspendThread`/`GetThreadContext`, so the Linux build has `standalone_diag_stub.cpp` instead, which says so in run.txt and leaves them off.
-- The scenario gates (`tony gates full`) have not been run against this build: two runs of a scenario give the same trace byte for byte, but the comparison
-  with retail under Wine is still to do.
+- The recorded scenarios (`tony gates full`'s session and parity steps) run the Windows build under Wine; the Linux build has the smoke test only, not a
+  trace comparison with retail.
+
+## Credits
+
+The port is **ellisgl**'s ([ellisgl/THPSource2](https://github.com/ellisgl/THPSource2), branch `linux-native`): `src/platform`, the POSIX paths of the
+shared sources, `src/linux` and the Linux launcher, merged with its history. **sxdot** ([sxdot/THPSource2](https://github.com/sxdot/THPSource2), PR #9)
+made the first native Linux host and found the SDL sound-effect fix both builds use.
