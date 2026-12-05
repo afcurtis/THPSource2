@@ -233,7 +233,7 @@ inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>
     v.date = std::string(f[2]);
     v.mode = std::string(f[3]);
     v.level = static_cast<int>(*level);
-    v.level_name = f[5].empty() ? opentony::scores::level_name(v.level) : std::string(f[5]);
+    v.level_name = f[5].empty() ? opentony::scores::level_name(v.level) : opentony::scores::current_level_name(f[5]);
     const auto skater = detail::number(f[6]);
     v.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
     v.skater_name = f[7].empty() ? opentony::scores::skater_name(v.skater) : std::string(f[7]);

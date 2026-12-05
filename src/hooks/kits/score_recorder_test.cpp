@@ -122,7 +122,7 @@ void test_runs(const fs::path& scratch) {
         CHECK(back.records[0].mode == sc::Mode::Single && back.records[0].level == 12 && back.records[0].score == 48210 && back.records[0].initials == "AFC" &&
               back.records[0].skater_name == "Bob Burnquist");
         CHECK(back.records[1].mode == sc::Mode::Career && back.records[1].level == 0 && back.records[1].level_name == "Hangar");
-        CHECK(back.records[2].score == 1234 && back.records[3].score == 4321 && back.records[3].level_name == "Skate Street");
+        CHECK(back.records[2].score == 1234 && back.records[3].score == 4321 && back.records[3].level_name == "Skatestreet");
         CHECK(back.records[4].level == 13 && back.records[4].level_name == "Custom park");
     }
 }

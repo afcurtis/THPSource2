@@ -49,15 +49,21 @@ inline constexpr int kCustomParkLevel = 13;
 
 // The level and skater names the file carries, so it reads on its own. The launcher's own lists (core/settings.cpp kLevelNames, kSkaterNames: a test keeps
 // them equal) plus "Custom park" for table 13.
-inline constexpr std::array<const char*, kLevelCount> kLevelNames = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skate Street",
+inline constexpr std::array<const char*, kLevelCount> kLevelNames = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skatestreet",
                                                                      "Philadelphia", "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam",
-                                                                     "Skate Park", "Warehouse", "Custom park"};
+                                                                     "Vans Skatepark", "Warehouse", "Custom park"};
 inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston",
                                                              "Bucky Lasek", "Rodney Mullen", "Chad Muska", "Andrew Reynolds", "Geoff Rowley", "Elissa Steamer",
                                                              "Jamie Thomas", "Custom Skater 1", "Custom Skater 2", "Custom Skater 3", "Custom Skater 4",
                                                              "Officer Dick", "Private Carrera", "Spider-Man"};
 
 inline const char* level_name(int level) { return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level"; }
+// a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Vans Skatepark
+inline std::string current_level_name(std::string_view stored) {
+    if (stored == "Skate Street") return "Skatestreet";
+    if (stored == "Skate Park") return "Vans Skatepark";
+    return std::string(stored);
+}
 inline const char* skater_name(int skater) {
     return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : "Unknown skater";
 }
@@ -283,7 +289,7 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.level = static_cast<int>(*level);
     r.score = *score;
     r.date = std::string(field(0).value_or(""));
-    r.level_name = field(3) && !field(3)->empty() ? std::string(*field(3)) : level_name(r.level);
+    r.level_name = field(3) && !field(3)->empty() ? current_level_name(*field(3)) : level_name(r.level);
     const auto skater = field(4) ? detail::number(*field(4)) : std::nullopt;
     r.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
     r.skater_name = field(5) && !field(5)->empty() ? std::string(*field(5)) : skater_name(r.skater);
