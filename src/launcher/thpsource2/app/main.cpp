@@ -92,7 +92,7 @@ const ImVec4 kGold = ImVec4(0.93f, 0.72f, 0.14f, 1.0f);
 const ImVec4 kGoldHover = ImVec4(0.98f, 0.80f, 0.26f, 1.0f);
 const ImVec4 kGoldActive = ImVec4(0.80f, 0.60f, 0.08f, 1.0f);
 const ImVec4 kGoldText = ImVec4(0.10f, 0.07f, 0.01f, 1.0f);
-const ImVec4 kBonus = ImVec4(0.78f, 0.64f, 0.38f, 1.0f);   // the bonus levels' and skaters' muted gold: softer than kGold, so it does not read as a medal
+const ImVec4 kBonus = ImVec4(0.66f, 0.58f, 0.92f, 1.0f);   // the bonus levels' and skaters' soft violet: apart from the golds, so it does not read as a medal
 
 // The headings' font (Segoe UI Semibold, when the system has it)
 ImFont* g_heading_font = nullptr;
@@ -3532,16 +3532,16 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
-    // A card's small badge ("Pro", "Bonus Skater", "Bonus Level"), right-aligned in the card on the row from top to bottom; a bonus one in the muted gold
-    void place_tag(const char* text, bool bonus, float top, float bottom) {
+    // A card's small "Bonus" badge in the violet, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
+    void place_tag(const char* text, float top, float bottom, bool at_bottom = false) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
         const ImVec2 text_size = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
         const float pad_x = px(6.0f), h = text_size.y + px(4.0f);
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ImGui::GetStyle().WindowPadding.x;
-        const float y = std::floor((top + bottom - h) * 0.5f);
+        const float y = std::floor(at_bottom ? bottom - h : (top + bottom - h) * 0.5f);
         const ImVec2 a(right - text_size.x - pad_x * 2.0f, y), b(right, y + h);
-        const ImVec4 tone = bonus ? (light() ? ImVec4(0.55f, 0.42f, 0.14f, 1.0f) : kBonus) : kDim;
+        const ImVec4 tone = light() ? ImVec4(0.40f, 0.30f, 0.72f, 1.0f) : kBonus;
         draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.14f)), h * 0.5f);
         draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(tone.x, tone.y, tone.z, 0.50f)), h * 0.5f);
         draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(tone), text);
@@ -3569,14 +3569,13 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // the bonus levels (Chopper Drop on) and the bonus skaters (the created and secret ones) wear a muted gold; the pros a plain "Pro" badge
+            // the bonus levels (Chopper Drop on) and the bonus skaters (the created and secret ones) wear the violet and a "Bonus" badge
             const bool bonus = levels ? (p.id >= 8 && p.id != opentony::scores::kCustomParkLevel) : p.id >= 13;
-            const char* tag = levels ? (bonus ? "Bonus Level" : nullptr) : (bonus ? "Bonus Skater" : "Pro");
             if (bonus) {
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(kBonus.x, kBonus.y, kBonus.z, 0.55f));
             }
             stats_card("##card", nullptr, card_h, [&]() {
-                if (bonus) {   // a faint gold wash under the card's own colour
+                if (bonus) {   // a faint violet wash under the card's own colour
                     const ImVec2 at = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
                     ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(ImVec4(kBonus.x, kBonus.y, kBonus.z, 0.06f)), px(6.0f));
                 }
@@ -3616,9 +3615,9 @@ private:
                     }
                     ImGui::TextColored(kDim, "%s", line.c_str());
                 }
-                if (tag != nullptr) {   // the badge, at the right of the second line
+                if (bonus && !levels) {   // a skater's badge, at the right of the second line
                     const ImVec2 line_min = ImGui::GetItemRectMin(), line_max = ImGui::GetItemRectMax();
-                    place_tag(tag, bonus, line_min.y, line_max.y);
+                    place_tag("Bonus", line_min.y, line_max.y);
                 }
                 if (levels) {
                     const std::vector<sc::Record> score = sc::best(board.records, p.id, sc::Board::Scores, 1);
@@ -3627,6 +3626,9 @@ private:
                     stats_mini_tiles({{"SCORE", score.empty() ? std::string("-") : sc::thousands(score.front().score)},
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
                                       {speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
+                    if (bonus) {   // a bonus level has no speed run: its badge at the bottom right, in the blank tile's room
+                        place_tag("Bonus", ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y, true);
+                    }
                 }
             });
             if (bonus) {
