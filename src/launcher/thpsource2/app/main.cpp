@@ -1243,7 +1243,7 @@ private:
     float control_width() const { return form_control > 0.0f ? form_control : px(330.0f); }
 
     // What the item just drawn does: a tooltip while the pointer is on it
-    static void tooltip(const char* text) {
+    static void tooltip(const char* text, ImGuiHoveredFlags extra = ImGuiHoveredFlags_None) {
         if (text == nullptr || text[0] == '\0') {
             return;
         }
@@ -1253,7 +1253,7 @@ private:
             }
             return;
         }
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled | extra)) {
             ImGui::BeginTooltip();
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
             ImGui::TextUnformatted(text);
@@ -4778,14 +4778,16 @@ private:
                 ImGui::EndDisabled();
             } else {
                 nav_target(0, 1);
-                const bool open = ImGui::BeginCombo("##v", kSkaterNames[static_cast<std::size_t>(value)]);
+                // the dropdown's own names: the skaters who are not one of the 13 pros marked (bonus), as the bonus levels are
+                const auto quick_skater_name = [](std::size_t k) { return std::string(kSkaterNames[k]) + (k >= 13 ? " (bonus)" : ""); };
+                const bool open = ImGui::BeginCombo("##v", quick_skater_name(static_cast<std::size_t>(value)).c_str());
                 nav_spot(0, 1, false);
                 if (open) {
                     for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
                         if (skater_is_custom(static_cast<int>(k))) {
                             continue;
                         }
-                        if (ImGui::Selectable(kSkaterNames[k], value == static_cast<int>(k))) {
+                        if (ImGui::Selectable(quick_skater_name(k).c_str(), value == static_cast<int>(k))) {
                             settings.quick_skater = static_cast<int>(k);
                         }
                     }
@@ -4827,8 +4829,8 @@ private:
             "Warehouse (bonus)"};
         shuffle_combo("level", settings.quick_level, quick_level_names.data(), quick_level_names.size(), settings.shuffle_level, nullptr);
         shuffle_box("level", settings.shuffle_level, "Random level each Quick Start.");
-        // Experimental (the weather plan): drawn by the game's own program over the level, only for the Quick Start buttons; Career and the rest never get it
-        section("Time and weather");
+        // Experimental (the weather plan): drawn by the game's own program over the level, only for the Quick Start buttons; Career and the rest never get it.
+        // In the Level section, under the level
         static constexpr const char* kTimeTip = "Change the lighting and sky. Day to Night Transition runs from morning to night over the session.";
         nav_row = 5;
         row("Time of day", kTimeTip);
@@ -4971,8 +4973,11 @@ private:
         // with theirs
         float tile = height;
         if (fit && form_bottom > 0.0f) {
-            const float spare = form_bottom - ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y * 4.0f;
-            tile = std::floor(std::clamp(spare / 4.0f, height, height * 1.3f));
+            // the speed run's open row takes its room from the four, so the column keeps its height: grown past the window, the scroll bar
+            // it brings narrows the columns, the form reflows and the bar goes again, a flicker every frame
+            const float open_row = speed_run_open ? ImGui::GetFrameHeight() * 1.6f + ImGui::GetStyle().ItemSpacing.y : 0.0f;
+            const float spare = form_bottom - ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y * 4.0f - open_row;
+            tile = std::floor(std::clamp(spare / 4.0f, speed_run_open ? height * 0.8f : height, height * 1.3f));
         }
         quick_tile = tile;
         const ImVec2 size(width, tile);
@@ -5024,7 +5029,8 @@ private:
                 start_play(2);
             }
             nav_spot(1, 5, true);
-            tooltip("Every goal except the 100% goal. No cash required.");
+            // the mouse's own: the click that opened the row leaves the menu's focus on the speed run, which would keep these two from their tooltips
+            tooltip("Every goal but 100% Goals and Cash. The clock stops on the last one.", ImGuiHoveredFlags_NoNavOverride);
             ImGui::SameLine();
             nav_target(1, 6);
             if (ImGui::Button("Goals and cash", half)) {
@@ -5032,7 +5038,7 @@ private:
                 start_play(2);
             }
             nav_spot(1, 6, false);
-            tooltip("Every goal and every cash icon.");
+            tooltip("Every goal, 100% Goals and Cash too: every cash icon. The clock stops on the last one.", ImGuiHoveredFlags_NoNavOverride);
             ImGui::PopStyleColor(4);
         }
         focus_on(3);
