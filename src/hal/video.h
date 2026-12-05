@@ -137,7 +137,7 @@ typedef struct OtHalAtmosphere {
     float surface[4];
     float reflect[4];
     /* Daylight in an indoor level at night (play fix 2026-12-05). `daylight`: {night 0..1 (the lit textures' `lights_on`), sun shafts 0/1, 0, 0}. A texture on the program's
-     * pane list (a window, a skylight, a painted view of the outside) takes the sky class's grade, so it goes the night sky's dark blue; an additive draw of a texture on its
+     * pane list (a window, a skylight; not a mural painted on an inside wall) takes the sky class's grade, so it goes the night sky's dark blue; an additive draw of a texture on its
      * beam list (a sunbeam, daylight on glass) is faded out by `night`, and with `sun shafts` 1 so is every untextured additive world draw of the level (the Warehouse's beams
      * under its windows). All zero: nothing changes (the level's own hour). */
     float daylight[4];

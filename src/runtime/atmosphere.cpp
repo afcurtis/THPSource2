@@ -356,7 +356,7 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     look.lit[1] = 1.0f - lights;
     look.lit[2] = 0.35f * lights;
     look.lit[3] = lights;
-    // 2026-12-05: daylight indoors. The windows, skylights and painted views of the outside (the program's pane list) take the sky's grade below, and the sunbeams fade out
+    // 2026-12-05: daylight indoors. The windows and skylights (the program's pane list; murals on inside walls are not on it) take the sky's grade below, and the sunbeams fade out
     // with the lights coming on (the person's play: the Warehouse's lit windows and beams, Skate Street's skylight and blue sky, all at Night)
     look.daylight[0] = lights;
     look.daylight[1] = info.sun_shafts ? 1.0f : 0.0f;
