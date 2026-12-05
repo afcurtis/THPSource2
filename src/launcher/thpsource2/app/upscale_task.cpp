@@ -7,6 +7,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
@@ -222,8 +223,9 @@ bool run_census(const opentony::layout::Layout& where, const fs::path& game, int
 
 }  // namespace
 
-upscale::ModelRunner upscaler_model_runner(const fs::path& tool, const fs::path& models) {
-    return [tool, models](const std::string& name, const fs::path& input, const fs::path& output, std::string& error) {
+upscale::ModelRunner upscaler_model_runner(const fs::path& tool, const fs::path& models, const std::atomic<bool>* cancel,
+                                           std::function<void(std::size_t, std::size_t)> on_files) {
+    return [tool, models, cancel, on_files](const std::string& name, const fs::path& input, const fs::path& output, std::string& error) {
         std::error_code ec;
         if (!fs::is_regular_file(tool, ec)) {
             error = "no upscaler at " + utf8_of(tool);
@@ -233,17 +235,48 @@ upscale::ModelRunner upscaler_model_runner(const fs::path& tool, const fs::path&
             error = "no model " + name + " in " + utf8_of(models);
             return false;
         }
+        // the pictures of the input folder, and how many of them are in the output folder yet (counted twice a second while the tool runs)
+        const auto count_pngs = [](const fs::path& folder) {
+            std::error_code e;
+            std::size_t n = 0;
+            for (const auto& entry : fs::directory_iterator(folder, e)) {
+                n += entry.path().extension() == ".png" ? 1 : 0;
+            }
+            return n;
+        };
+        const std::size_t inputs = count_pngs(input);
+        if (on_files) {
+            on_files(0, inputs);
+        }
+        // the tool's own output goes to a file beside the folders (its per-file progress lines are many): its last lines say why it stopped
+        const fs::path log = output.parent_path() / "upscaler.txt";
+        const auto keep_going = [&]() {
+            if (on_files) {
+                on_files(count_pngs(output), inputs);
+            }
+            return cancel == nullptr || !cancel->load();
+        };
+        const long code = run_isolated(tool, {"-i", utf8_of(input), "-o", utf8_of(output), "-m", utf8_of(models), "-n", name, "-s", "4", "-f", "png"},
+                                       tool.parent_path(), {}, log, keep_going, error);
+        if (cancel != nullptr && cancel->load()) {
+            error = "cancelled";
+            return false;
+        }
         std::vector<std::string> tail;
-        const long code = run_process(tool, {"-i", utf8_of(input), "-o", utf8_of(output), "-m", utf8_of(models), "-n", name, "-s", "4", "-f", "png"},
-                                      tool.parent_path(), {}, [&tail](const std::string& line) {
-                                          if (!line.empty() && line.find('%') == std::string::npos) {   // not its per-file progress
-                                              tail.push_back(line);
-                                              if (tail.size() > 6) {
-                                                  tail.erase(tail.begin());
-                                              }
-                                          }
-                                      },
-                                      nullptr, error);
+        {
+            std::ifstream said_file(log);
+            for (std::string line; std::getline(said_file, line);) {
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                if (!line.empty() && line.find('%') == std::string::npos) {   // not its per-file progress
+                    tail.push_back(line);
+                    if (tail.size() > 6) {
+                        tail.erase(tail.begin());
+                    }
+                }
+            }
+        }
         if (code != 0) {
             std::string said;
             for (const std::string& line : tail) {
@@ -318,9 +351,23 @@ bool run_upscale_task(const opentony::layout::Layout& where, const fs::path& gam
         }
     }
     const fs::path tool = where.upscaler() / "upscayl-bin.exe";
+    // inside a batch (the tool's run over up to `batch` textures, many minutes on a small GPU): the share of the folder's pictures written so far, on top of
+    // the textures done before the batch; the pipeline sets the exact count when the batch ends
+    std::uint64_t batch_base = 0;
+    const auto batch_progress = [&progress, &batch_base, &options](std::size_t done, std::size_t of) {
+        if (done == 0) {
+            batch_base = progress.done.load();
+        }
+        const std::uint64_t total = progress.total.load();
+        const std::uint64_t left = total > batch_base ? total - batch_base : 0;
+        const std::uint64_t span = std::min<std::uint64_t>({static_cast<std::uint64_t>(std::max(options.batch, 1)), left, static_cast<std::uint64_t>(of)});
+        if (of != 0) {
+            progress.done = batch_base + std::min<std::uint64_t>(span, static_cast<std::uint64_t>(done) * span / of);
+        }
+    };
     say("upscale: world " + options.model_world + ", 2d " + options.model_2d + ", scale " + std::to_string(options.scale) + " into " + utf8_of(where.upscaled()));
     const upscale::Report report = upscale::run(where.texture_dump(), table, where.upscaled(), options, upscaler_stamp_name(tool),
-                                                upscaler_model_runner(tool, where.upscaler() / "models"), say, &progress.cancel, [&progress](int done, int total) {
+                                                upscaler_model_runner(tool, where.upscaler() / "models", &progress.cancel, batch_progress), say, &progress.cancel, [&progress](int done, int total) {
                                                     progress.total = static_cast<std::uint64_t>(total);
                                                     progress.done = static_cast<std::uint64_t>(done);
                                                 });
