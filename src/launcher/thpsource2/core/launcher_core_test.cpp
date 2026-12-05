@@ -1436,7 +1436,7 @@ void test_stats(const fs::path& scratch) {
             }
             return std::string("<absent>");
         };
-        CHECK(row("Trick lines landed") == "8" && row("Lines bailed") == "20 %" && row("Gaps landed") == "4" && row("Unique gaps") == "3");
+        CHECK(row("Trick lines landed") == "8" && row("Lines bailed") == "20 %" && row("Gaps landed") == "4" && row("Unique gaps") == "<absent>");
         CHECK(st::gaps_found({}).empty() && row("Bails") == "52");
         st::Visit marked = g2;   // a gap landed with a cheat on is not found
         marked.cheat = true;
@@ -1448,10 +1448,12 @@ void test_stats(const fs::path& scratch) {
         g4.tricks = {{"[TABLE TRANSFER]", 3, 0}};
         const std::vector<st::Row> rows4 = st::lifetime_rows({g1, g2, g3, g4});
         CHECK(std::any_of(rows4.begin(), rows4.end(), [](const st::Row& r) { return r.label == "Gaps landed" && r.value == "7"; }));   // 3 + 1 + the 3 of the trick line
+        // the most gaps in one timed run: Free Skate and cheats left out
+        CHECK(!st::most_gaps_in_run(std::vector<st::Visit>{}) && !st::most_gaps_in_run(std::vector<st::Visit>{g4, marked}));
     }
     {
         const std::vector<st::Row> rows = st::lifetime_rows(all);
-        // every tile from the start: the four totals, the 19 counters (a dash for one nothing counted), Average speed, Lines bailed, Unique gaps; then any other counter
+        // every tile from the start: the four totals, the 19 counters (a dash for one nothing counted), Average speed, Lines bailed; then any other counter
         const auto value_of = [&rows](const char* label) {
             for (const st::Row& r : rows) {
                 if (r.label == label) {
@@ -1460,11 +1462,11 @@ void test_stats(const fs::path& scratch) {
             }
             return std::string("<absent>");
         };
-        CHECK(rows.size() == 27 && rows[0].label == "Time skating" && rows[0].value == "10 min" && rows[1].value == "4" && rows[2].label == "Sessions played" && rows[2].value == "3" &&
-              rows[3].label == "Days played" && rows[3].value == "2" && value_of("Tricks landed") == "75" && value_of("Bails") != "-" && value_of("Distance") == "-" &&
+        CHECK(rows.size() == 24 && rows[0].label == "Time skating" && rows[0].value == "10 min" && rows[1].label == "Level visits" && rows[1].value == "4" &&
+              value_of("Sessions played") == "<absent>" && value_of("Days played") == "<absent>" && value_of("Tricks landed") == "75" && value_of("Bails") != "-" && value_of("Distance") == "-" &&
               value_of("Average speed") == "-" && value_of("Total points") == "-" && rows.back().label == "future_thing");
         const std::vector<st::Row> none = st::lifetime_rows({});
-        CHECK(none.size() == 26 && none[0].value == "0 s" && none[1].value == "0" && none[4].label == "Distance" && none[4].value == "-");
+        CHECK(none.size() == 23 && none[0].value == "0 s" && none[1].value == "0" && none[2].label == "Distance" && none[2].value == "-");
         // the records: every one the pages know, unset ones empty
         const auto slots = st::record_slots({});
         CHECK(slots.size() == std::size(st::kRecordKeys) && slots.size() == 9 && !slots[3].second && slots[3].first == "longest_manual_dist");

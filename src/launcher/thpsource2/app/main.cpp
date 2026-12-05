@@ -3747,7 +3747,7 @@ private:
                     ImGui::SetTooltip("%s points scored with this skater (cheats not counted).", sc::thousands(st::total_points(mine)).c_str());
                 }
             }
-            cell("Sessions", sc::thousands(static_cast<std::int64_t>(st::sessions(mine).size())));
+            cell("Level visits", sc::thousands(t.visits));
             cell("Distance", t.counters.count("dist") != 0 ? st::distance_text(t.counter("dist"), units) : std::string("-"));
             if (level) {   // a level's pace says something about the level; a skater's mixes every level they skated
                 const std::int64_t pace = st::average_speed(mine);
@@ -4256,8 +4256,26 @@ private:
     // Personal bests: a tile per record (its value, then where, who and when), as dense as the Lifetime tiles
     void stats_records(opentony::stats::Units units) {
         namespace st = opentony::stats;
-        const auto records = st::record_slots(stat_file.visits);   // every record, a dash until it is set
-        // at most three across: the nine records make a full 3 x 3
+        namespace sc = opentony::scores;
+        // the run records first: the best 2-minute score (the Scores board's top, as the level cards'), the biggest combo, the most gaps in one timed run;
+        // then the moments. Twelve: a full 4 x 3
+        if (!board_loaded) {
+            load_scores();
+        }
+        std::vector<std::pair<std::string, std::optional<st::BestRecord>>> records;
+        const std::vector<sc::Record> top = sc::best_overall(board.records, sc::Board::Scores, 1);
+        records.emplace_back("top_score", top.empty() ? std::nullopt
+                                                      : std::optional<st::BestRecord>(st::BestRecord{top.front().score, std::string(), 0, top.front().date,
+                                                                                                     top.front().level, top.front().level_name,
+                                                                                                     top.front().skater, top.front().skater_name}));
+        const auto all_best = st::best_records(stat_file.visits);
+        const auto combo = all_best.find("best_combo");
+        records.emplace_back("best_combo", combo != all_best.end() ? std::optional<st::BestRecord>(combo->second) : std::nullopt);
+        records.emplace_back("run_gaps", st::most_gaps_in_run(stat_file.visits));
+        for (auto& slot : st::record_slots(stat_file.visits)) {   // every record, a dash until it is set
+            records.push_back(std::move(slot));
+        }
+        // at most three across
         const int columns = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / px(250.0f)), 1, 3);
         const float tile_h = ImGui::GetTextLineHeightWithSpacing() * 3.0f + ImGui::GetFontSize() * 1.5f + px(24.0f);
         if (!ImGui::BeginTable("##records", columns, ImGuiTableFlags_SizingStretchSame)) {

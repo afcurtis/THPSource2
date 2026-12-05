@@ -766,6 +766,22 @@ inline std::map<std::string, BestRecord> best_records(const std::vector<Visit>& 
     return best;
 }
 
+// The most gaps landed in one timed run (a `single` or `career` visit, not Free Skate; no cheat): the You page's "Most gaps in a run" record, nullopt
+// until a timed run lands one
+inline std::optional<BestRecord> most_gaps_in_run(const std::vector<Visit>& visits) {
+    std::optional<BestRecord> best;
+    for (const Visit& v : visits) {
+        if (v.cheat || v.mode == "free") {
+            continue;
+        }
+        const std::int64_t gaps = v.counter("gaps");
+        if (gaps > 0 && (!best || gaps > best->value)) {
+            best = BestRecord{gaps, std::string(), v.id, v.date, v.level, v.level_name, v.skater, v.skater_name};
+        }
+    }
+    return best;
+}
+
 // Visits a day ("2026-11-26"), oldest day first; a visit with no date is left out
 inline std::vector<std::pair<std::string, int>> visits_per_day(const std::vector<Visit>& visits) {
     std::map<std::string, int> days;
@@ -1015,7 +1031,7 @@ inline std::string key_label(const std::string& key) {
         {"top_speed", "Top speed"}, {"biggest_drop", "Biggest drop"}, {"highest_air", "Highest air"}, {"longest_air_ms", "Longest air"}, {"longest_grind_ms", "Longest grind"},
         {"longest_grind_dist", "Furthest grind"}, {"longest_manual_ms", "Longest manual"}, {"longest_manual_dist", "Furthest manual"}, {"longest_clean_ms", "Longest clean run"},
         {"lines_landed", "Trick lines landed"}, {"perfect", "Perfect landings"}, {"sloppy", "Sloppy landings"}, {"switch", "Switch tricks"},
-        {"gaps", "Gaps landed"}, {"cash", "Cash collected"}, {"longest_line", "Longest trick line"}, {"best_combo", "Biggest combo"},
+        {"gaps", "Gaps landed"}, {"cash", "Cash collected"}, {"longest_line", "Longest trick line"}, {"best_combo", "Biggest combo"}, {"top_score", "Top 2-min score"}, {"run_gaps", "Most gaps in a run"},
         {"specials", "Specials landed"}, {"special_ms", "Time with special"}, {"goals", "Career goals completed"}, {"points", "Total points"},
     };
     for (const auto& [k, name] : kNames) {
@@ -1087,8 +1103,6 @@ inline std::vector<Row> lifetime_rows(const std::vector<Visit>& visits, Units u 
     std::vector<Row> rows;
     rows.push_back({"Time skating", duration_text(t.millis)});
     rows.push_back({"Level visits", opentony::scores::thousands(t.visits)});
-    rows.push_back({"Sessions played", opentony::scores::thousands(static_cast<std::int64_t>(sessions(visits).size()))});
-    rows.push_back({"Days played", opentony::scores::thousands(static_cast<std::int64_t>(visits_per_day(visits).size()))});
     static const char* const kFirst[] = {"dist", "grind_dist", "air_ms", "grind_ms", "manual_ms", "wall_ms", "lip_ms", "tricks", "bails", "lines_landed",
                                          "perfect", "sloppy", "switch", "gaps", "specials", "special_ms", "cash", "goals", "points"};
     // every tile shows from the start: a total nothing has counted yet reads "-"
@@ -1125,10 +1139,6 @@ inline std::vector<Row> lifetime_rows(const std::vector<Visit>& visits, Units u 
                 }
             }
             rows.push_back({"Lines bailed", landed + bailed > 0 ? std::to_string((bailed * 100 + (landed + bailed) / 2) / (landed + bailed)) + " %" : std::string("-")});
-        }
-        if (std::string_view(key) == "gaps") {
-            const std::size_t distinct = gaps_found(visits).size();
-            rows.push_back({"Unique gaps", distinct > 0 ? opentony::scores::thousands(static_cast<std::int64_t>(distinct)) : std::string("-")});
         }
     }
     for (const auto& [key, value] : t.counters) {
