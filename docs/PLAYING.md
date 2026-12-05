@@ -48,12 +48,14 @@ any skater, without touching your save; the gold **Leaderboards** button at the 
 Tricks; Back to settings (or Esc) returns. The Leaderboards page is a page of its own, so Quick Start and PLAY stay where they are. When the game returns after a run that set a new high score, the gold Leaderboards button pulses and names the score beside
 it for a few seconds.
 
-The Session tab has four ways in: **Free Skate**, **Single Session**, **Goals Speed Run** and **Competition**. A Goals Speed Run is a career run on Hangar, School II,
-New York City, Venice Beach or Philadelphia with no goals done and no time limit: the clock counts up (it stops while paused). Clicking it shows how the clock
+The Session tab has four ways in: **Free Skate**, **Single Session**, **Goals Speed Run** and **Competition**. A Goals Speed Run is a career run on The Hangar, School II,
+NY City, Venice Beach or Philadelphia with no goals done and no time limit: the clock counts up (it stops while paused). Clicking it shows how the clock
 stops, and the button you click there starts the run: **All goals** (every goal but the 100% one) or **Goals and cash** (100%: every goal and every cash icon). The
 level loads to its goals screen and waits there, so you can read the goals first: **Play** starts the run (the clock starts then), **Back** returns to the launcher. A
-Competition is three one-minute heats on any level, with that level's goals and cash hidden. Marseille, Skate Street and The Bullring are judged by their own
-rules, as in the career; every other level is judged as hard as The Bullring. Neither touches your save.
+Competition is three one-minute heats on any level, with that level's goals and cash hidden. Marseille, Skatestreet and The Bullring are judged by their own
+rules, as in the career; every other level is judged as hard as The Bullring. Neither touches your save. A Single Session or Competition waits on its rules
+screen until you press PLAY. When a quick start ends, the menu's **Level Select** picks another level and keeps the mode, skater, tricks and weather.
+The skater list has Custom Skater A, B and C after the pros: the skaters you created, taken from your newest career save.
 
 The game's Edit Tricks cannot be reached from a quick start, so Quick Start has its own: the Session tab's **Tricks** row chooses a trick set (or each skater's own), and
 **Edit Tricks...** (or the Tricks tab) opens the editor. A set is the trick on every button combination (Flip tricks, Grab tricks, Lip tricks, Grinds) and up to five specials, any trick of
@@ -61,8 +63,8 @@ the game on any skater; "Start from" fills it with a skater's own tricks. Whoeve
 `Config\TrickSets.ini`; PLAY and your career never use them.
 
 Scores: every career level, single session, speed run and competition you finish is written to `Saves\highscores.tsv` the moment it ends, with no save needed
-(quick starts too, and the career's own contests on Marseille, Skate Street and The Bullring; not free skate, and not a run with a cheat on). The Leaderboards page has three boards: Scores (career levels and single sessions), Speed Runs
-(the fastest times; All goals and 100% apart) and Competitions (the judges' total and the medal of your place; career contests and quick starts together). Each shows the best run of every level (click one for that
+(quick starts too, and the career's own contests on Marseille, Skatestreet and The Bullring; not free skate, and not a run with a cheat on). The Leaderboards page has four boards: Scores (career levels and single sessions), Combos (the biggest combo of each run), Speed Runs
+(the fastest times; All goals and 100% apart) and Competitions (the judges' total and the medal of your place; career contests and quick starts together). All on Scores and Combos lists the 20 best runs whatever the level; on Speed Runs and Competitions it lists the best run of every level (click one for that
 level's best 20). "Scores in the game" puts your best career and single runs into the
 game's own high score tables (Options > Leaderboards) as well. The file is plain text: open it in a spreadsheet, or edit it.
 
@@ -87,7 +89,7 @@ Upscaled textures: Graphics > "Upscale textures..." downloads an AI upscaler (ab
 sharper ones on your PC (a graphics card with Vulkan is needed; 15 to 30 minutes the first time). Then tick "Upscaled textures". The world gets the AI model's
 version, the HUD and menus their own pixels at 4x.
 
-Presets (bottom left, beside Save as... and Delete...): **Enhanced** (the default) turns everything up, including 2x supersampling, 4x anti-aliasing, at 60 fps by default for broad compatibility (raise it to 120 on the **Display** tab if your PC can handle it); on a slower GPU,
+Presets (bottom left, beside Save as... and Delete...): **Enhanced** (the default) turns everything up, including 2x supersampling, 4x anti-aliasing, at 60 fps by default for broad compatibility (raise it to 120, 144, 165 or 240 on the **Display** tab if your PC can handle it); on a slower GPU,
 lower Supersampling first. **Original PC** is the game as it ran on a PC; **Original PlayStation** is the console on a TV (its own textures, dither and a CRT picture on a curved screen).
 A preset sets the picture, HUD, frame rate, graphics and a few gameplay options (camera stick, autokick, vibration, intro movies), never your window, V-Sync, sound,
 controls or unlocks. Change anything and Save as... keeps it as a preset of your own.
