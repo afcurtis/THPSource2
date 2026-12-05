@@ -4095,7 +4095,7 @@ private:
         const std::vector<st::Visit>& visits = stat_file.visits;
         const std::vector<st::TrickCount> counts = st::trick_counts(visits);
         const bool bailed = st::has_bailed_tricks(visits);
-        // the cards: Signature, Go-To Grind, Achilles' Heel and Go-To Air
+        // the cards: Signature Special, Grind, Flip and Grab
         const float card_h = ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFontSize() * 1.3f + px(26.0f);
         if (ImGui::BeginTable("##trickcards", 4, ImGuiTableFlags_SizingStretchSame)) {
             const auto card = [&](const char* id, const char* title, bool any, const std::string& big, const std::string& line, const std::string& need, const char* tip) {
@@ -4118,24 +4118,22 @@ private:
                     ImGui::SetTooltip("%s", tip);
                 }
             };
-            const st::Pick sig = st::signature_trick(visits);
-            card("##sig", "Signature Trick", sig.any, sig.name, "landed " + sc::thousands(sig.value) + (sig.value == 1 ? " time" : " times"), sig.need,
-                 "Your most-landed trick.");
-            const st::Pick grind = st::go_to_trick(visits, true), air = st::go_to_trick(visits, false);
-            card("##grind", "Go-To Grind", grind.any, grind.name, "landed " + sc::thousands(grind.value) + (grind.value == 1 ? " time" : " times"), grind.need,
-                 "Your most-landed grind or lip trick.");
-            const st::Pick kr = st::kryptonite(visits);
-            card("##kryptonite", "Achilles' Heel", bailed && kr.any, kr.name, "bailed on " + sc::thousands(kr.value) + ", landed " + sc::thousands(kr.millis),
-                 bailed ? kr.need : "a session on this version",
-                 "The trick you bail on most (5+ bails).");
-            card("##air", "Go-To Air", air.any, air.name, "landed " + sc::thousands(air.value) + (air.value == 1 ? " time" : " times"), air.need,
-                 "Your most-landed air trick after your Signature Trick.");
+            const std::vector<st::CatalogTrick> cards_catalog = stats_catalog();
+            const auto landed = [&](const char* id, const char* title, st::SignatureKind which, const char* tip) {
+                const st::Pick p = st::signature_of(visits, which, cards_catalog);
+                card(id, title, p.any, p.name, "landed " + sc::thousands(p.value) + (p.value == 1 ? " time" : " times"), p.need, tip);
+            };
+            landed("##sigspecial", "Signature Special", st::SignatureKind::special, "Your most-landed special.");
+            landed("##siggrind", "Signature Grind", st::SignatureKind::grind, "Your most-landed grind (lip tricks and specials not counted).");
+            landed("##sigflip", "Signature Flip", st::SignatureKind::flip, "Your most-landed flip trick (specials not counted).");
+            landed("##siggrab", "Signature Grab", st::SignatureKind::grab, "Your most-landed grab (specials not counted).");
             ImGui::EndTable();
         }
         ImGui::Spacing();
         // the split by kind, as one stacked bar; gaps are left out (each level's page has them)
         st::TrickSplit split = st::trick_split(visits);
         split.landed[static_cast<int>(st::TrickKind::gap)] = 0;
+        split.landed[static_cast<int>(st::TrickKind::bonus)] = 0;   // nor bonuses ("BIG DROP")
         if (split.total() > 0) {   // no heading: the bar and its legend say it (the "What you land" line was taken off 2026-12-03)
             ImGui::Spacing();
             static const ImVec4 kKinds[st::kTrickKindCount] = {ImVec4(0.30f, 0.62f, 0.95f, 1.0f), kAccent, ImVec4(0.36f, 0.74f, 0.40f, 1.0f), kGold,
@@ -4144,10 +4142,11 @@ private:
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const float width = ImGui::GetContentRegionAvail().x, height = px(16.0f);
             float x = at.x;
-            for (int k = 0; k < st::kTrickKindCount; ++k) {
-                const float w = width * static_cast<float>(split.landed[k]) / static_cast<float>(split.total());
+            for (int k = 0; k <= st::kTrickKindCount; ++k) {   // the kinds, then the specials on their own
+                const std::int64_t n = k < st::kTrickKindCount ? split.landed[k] : split.specials;
+                const float w = width * static_cast<float>(n) / static_cast<float>(split.total());
                 if (w > 0.0f) {
-                    draw->AddRectFilled(ImVec2(x, at.y), ImVec2(x + w, at.y + height), ImGui::GetColorU32(kKinds[k]));
+                    draw->AddRectFilled(ImVec2(x, at.y), ImVec2(x + w, at.y + height), ImGui::GetColorU32(k < st::kTrickKindCount ? kKinds[k] : kNote));
                     x += w;
                 }
             }
@@ -4163,15 +4162,17 @@ private:
                 }
             }
             if (split.specials > 0) {
-                ImGui::SameLine(0.0f, px(16.0f));
-                ImGui::TextColored(kNote, "of them specials %s", sc::thousands(split.specials).c_str());
+                if (!first) {
+                    ImGui::SameLine(0.0f, px(16.0f));
+                }
+                ImGui::TextColored(kNote, "Specials %s", sc::thousands(split.specials).c_str());
             }
             ImGui::Spacing();
         }
-        // the top ten: bars of landings, the times and (S11 on) the landing rate
+        // the top five: bars of landings, the times and (S11 on) the landing rate; then the five bailed on most
         if (ImGui::BeginTable("##trickcols", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
             ImGui::TableNextColumn();
-            stats_heading("Top ten");
+            stats_heading("Top 5 landed");
             const float bar_w = ImGui::GetContentRegionAvail().x - px(8.0f);
             std::int64_t top = 1;
             int shown = 0;
@@ -4186,14 +4187,28 @@ private:
                     right += " \xc2\xb7 " + st::percent_text(st::landing_rate(t)) + " landed";
                 }
                 share_bar(static_cast<float>(t.landed) / static_cast<float>(top), st::shown_name(t.name), ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.55f), bar_w, right);
-                if (++shown == 10) {
+                if (++shown == 5) {
                     break;
                 }
             }
             if (shown == 0) {
                 ImGui::TextColored(kDim, "%s", "No trick line landed yet.");
             }
-            // the specials, under the top ten: every special of the game, lit when landed
+            ImGui::Spacing();
+            ImGui::Spacing();
+            stats_heading("Top 5 bailed");
+            const std::vector<st::TrickCount> bails = st::most_bailed(visits, 5);
+            for (const st::TrickCount& t : bails) {
+                // "Heelflip" at the left, "12 bails · 60% landed" at the right
+                const std::string right = sc::thousands(t.bailed_on) + (t.bailed_on == 1 ? " bail" : " bails") + " \xc2\xb7 " +
+                                          st::percent_text(st::landing_rate(t)) + " landed";
+                share_bar(static_cast<float>(t.bailed_on) / static_cast<float>(bails.front().bailed_on), st::shown_name(t.name),
+                          ImVec4(0.90f, 0.40f, 0.40f, 0.55f), bar_w, right);
+            }
+            if (bails.empty()) {
+                ImGui::TextColored(kDim, "%s", bailed ? "No bails yet." : "Unlocks after a session on this version.");
+            }
+            // the specials, under the top lists: every special of the game, lit when landed
             const std::vector<st::CatalogTrick> catalog = stats_catalog();
             const float wide = ImGui::GetContentRegionAvail().x - px(8.0f);
             if (!catalog.empty()) {

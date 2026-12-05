@@ -1727,9 +1727,9 @@ inline std::map<std::pair<int, int>, GridCell> skater_level_grid(const std::vect
 // The landings by kind (air, grind, manual, lip, wall, bonus) from the trick lines, and the gaps from gaps_found
 struct TrickSplit {
     std::int64_t landed[kTrickKindCount] = {};
-    std::int64_t specials = 0;   // of all of them, specials (a special is also an air trick, a grind, ...)
+    std::int64_t specials = 0;   // specials, counted on their own: not in landed[] under their kind
     std::int64_t total() const {
-        std::int64_t n = 0;
+        std::int64_t n = specials;
         for (const std::int64_t k : landed) {
             n += k;
         }
@@ -1742,8 +1742,7 @@ inline TrickSplit trick_split(const std::vector<Visit>& visits) {
     for (const Visit& v : visits) {
         for (const Trick& t : v.tricks) {
             if (!is_gap_name(t.name)) {
-                out.landed[static_cast<int>(trick_kind(t.name))] += t.landed;
-                out.specials += is_special_name(t.name) ? t.landed : 0;
+                (is_special_name(t.name) ? out.specials : out.landed[static_cast<int>(trick_kind(t.name))]) += t.landed;
             }
         }
     }
@@ -2081,6 +2080,64 @@ inline Pick go_to_trick(const std::vector<Visit>& visits, bool grinds) {
         }
     }
     out.need = grinds ? "your first grind" : "a second air trick";
+    return out;
+}
+
+// The Tricks tab's Signature cards: the most-landed special, grind (lip tricks not), flip and grab. Grind, flip and grab leave specials out. Flip or grab is the
+// catalog's page for the trick; a trick the catalog does not have (or no catalog) is a grab when its name has a grab's word, else a flip. Ties: trick_counts' order.
+enum class SignatureKind { special, grind, flip, grab };
+inline bool is_grab_name(std::string_view name, const std::vector<CatalogTrick>& catalog) {
+    for (const CatalogTrick& c : catalog) {
+        if ((c.group == "Flip" || c.group == "Grab") && catalog_matches(c.name, name)) {
+            return c.group == "Grab";
+        }
+    }
+    static const char* const kGrabWords[] = {"grab", "air", "indy", "melon", "method", "madonna", "benihana", "japan", "judo", "crossbone", "stalefish",
+                                             "rocket", "nosebone", "tuck knee", "salad", "stiffy", "900", "kick flip mute"};
+    const std::string key = match_key(name);
+    return std::any_of(std::begin(kGrabWords), std::end(kGrabWords), [&key](const char* w) { return key.find(w) != std::string::npos; });
+}
+inline Pick signature_of(const std::vector<Visit>& visits, SignatureKind which, const std::vector<CatalogTrick>& catalog = {}) {
+    Pick out;
+    for (const TrickCount& t : trick_counts(visits)) {
+        if (t.landed <= 0 || !is_pick_trick(t.name)) {
+            continue;
+        }
+        const bool special = is_special_name(t.name);
+        const TrickKind kind = trick_kind(t.name);
+        bool fits = false;
+        switch (which) {
+            case SignatureKind::special: fits = special; break;
+            case SignatureKind::grind: fits = !special && kind == TrickKind::grind; break;
+            case SignatureKind::flip: fits = !special && kind == TrickKind::air && !is_grab_name(t.name, catalog); break;
+            case SignatureKind::grab: fits = !special && kind == TrickKind::air && is_grab_name(t.name, catalog); break;
+        }
+        if (fits) {
+            out.any = true;
+            out.name = shown_name(t.name);
+            out.value = t.landed;
+            return out;
+        }
+    }
+    static constexpr const char* kNeed[] = {"your first special", "your first grind", "your first flip", "your first grab"};
+    out.need = kNeed[static_cast<int>(which)];
+    return out;
+}
+
+// The tricks bailed on most (the last trick of a bailed line), most first; a tie to the one landed less, then by name. At most `count`.
+inline std::vector<TrickCount> most_bailed(const std::vector<Visit>& visits, std::size_t count) {
+    std::vector<TrickCount> out;
+    for (const TrickCount& t : trick_counts(visits)) {
+        if (t.bailed_on > 0 && is_pick_trick(t.name)) {
+            out.push_back(t);
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), [](const TrickCount& a, const TrickCount& b) {
+        return a.bailed_on != b.bailed_on ? a.bailed_on > b.bailed_on : a.landed < b.landed;
+    });
+    if (out.size() > count) {
+        out.resize(count);
+    }
     return out;
 }
 

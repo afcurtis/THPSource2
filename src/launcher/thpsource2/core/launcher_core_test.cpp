@@ -1668,7 +1668,7 @@ void test_stats(const fs::path& scratch) {
         CHECK(st::special_checklist({cheated}, catalog)[0].landed == 0 && st::trick_checklist({cheated}, catalog)[0].got() == 0 &&
               st::own_specials({cheated}, catalog, 0, {"layback grind"})[0].landed == 0 && st::special_checklist({gv, cheated}, catalog)[0].landed == 2);
         const st::TrickSplit split = st::trick_split({tv});
-        CHECK(split.landed[static_cast<int>(st::TrickKind::air)] == 12 && split.landed[static_cast<int>(st::TrickKind::grind)] == 2 &&
+        CHECK(split.landed[static_cast<int>(st::TrickKind::air)] == 12 && split.landed[static_cast<int>(st::TrickKind::grind)] == 0 &&
               split.landed[static_cast<int>(st::TrickKind::bonus)] == 9 && split.landed[static_cast<int>(st::TrickKind::gap)] == 4 && split.specials == 2 && split.total() == 27);
         // the signature trick is never a bonus; the pony needs 20 landings and leaves bonuses out
         CHECK(st::signature_trick({tv}).name == "KICKFLIP" && st::signature_trick({tv}).value == 10);
@@ -1694,6 +1694,15 @@ void test_stats(const fs::path& scratch) {
         CHECK(st::go_to_trick({tv}, false).name == "melon" && st::go_to_trick({tv}, false).value == 10);
         tv.tricks.push_back({"50-50", 3, 0});
         CHECK(st::go_to_trick({tv}, true).name == "50-50" && st::go_to_trick({tv}, true).value == 3);
+        // the Signature cards: special, grind (no lip tricks, no specials), flip and grab (the catalog's page, else the name)
+        tv.tricks = {{"{the 900}", 4, 0}, {"kickflip", 9, 0}, {"melon", 6, 0}, {"Indy Nosebone", 7, 0}, {"nosestall", 20, 0}, {"BS 50-50", 3, 0},
+                     {"{layback grind}", 30, 0}, {"heelflip", 1, 0, 8, 8}, {"melon", 0, 0, 2, 2}};
+        const std::vector<st::CatalogTrick> cat = {{"melon", "Melon", st::TrickKind::air, false, "Grab"}, {"kickflip", "Kickflip", st::TrickKind::air, false, "Flip"}};
+        CHECK(st::signature_of({tv}, st::SignatureKind::special).name == "layback grind" && st::signature_of({tv}, st::SignatureKind::grind).name == "BS 50-50");
+        CHECK(st::signature_of({tv}, st::SignatureKind::flip, cat).name == "kickflip" && st::signature_of({tv}, st::SignatureKind::grab, cat).name == "Indy Nosebone");
+        CHECK(!st::signature_of({}, st::SignatureKind::grab).any && st::signature_of({}, st::SignatureKind::grab).need == "your first grab");
+        const auto bails = st::most_bailed({tv}, 5);
+        CHECK(bails.size() == 2 && bails[0].name == "heelflip" && bails[0].bailed_on == 8 && bails[1].name == "melon");
     }
     // records and history (S10): days across a month end and a year end, a visit just after midnight, timelines and ties
     {
