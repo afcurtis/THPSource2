@@ -1094,11 +1094,11 @@ private:
                 shuffled_last = "Split Screen: " + picked;
             }
         }
+        launch.quick_mode = quick >= 0 ? quick : launch.quick_mode;   // before the shuffle: a Goals Speed Run draws only from the levels with goals
         if (quick >= 0) {   // the Shuffle boxes pick again for every Quick Start button (a restart in the game keeps the run's picks: the launcher is not asked)
             shuffle_quick_start(launch, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS()));
             shuffled_last = shuffle_summary(launch);
         }
-        launch.quick_mode = quick >= 0 ? quick : launch.quick_mode;
         if (console && launch.window_mode() != WindowMode::Fullscreen) {   // Console mode plays full screen at the desktop's size (this launch only; Display keeps its own)
             launch.set_window_mode(WindowMode::Fullscreen);
             launch.resolution_x = 0;
