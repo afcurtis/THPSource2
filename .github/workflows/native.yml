@@ -1,8 +1,9 @@
-name: Native build and Windows package
+name: Native build, Windows and Linux packages
 
 # What CI can do without the player's game files: the portable reconstruction on the host compiler (ctest; the cases that replay a retail fixture are
 # disabled, the fixtures are not in the repository), and the cross-build of the Windows program (x86-64, llvm-mingw) packaged as a zip with no game data
-# in it. The scenarios (retail against the standalone, frame for frame) need THawk2.exe, ALL.PKR and Wine: run `tony gates full` on a machine that has them.
+# in it, and the Linux release (x86-64, clang against the pinned Ubuntu 24.04 sysroot, re/config/linux.yml) packaged as a .tar.gz. The scenarios
+# (retail against the standalone, frame for frame) need THawk2.exe, ALL.PKR and Wine: run `tony gates full` on a machine that has them.
 # docs/BUILDING.md is the same list of steps for a person.
 
 on:
@@ -59,4 +60,35 @@ jobs:
         with:
           name: opentony-win64
           path: build/release/thpsource2-win64.zip
+          if-no-files-found: error
+
+  linux-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build make dpkg
+      - name: Install tony
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+      - name: Cache the sysroot, SDL3 and FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: |
+            .tools/linux
+            .tools/downloads
+            .tools/media
+          key: linux-${{ hashFiles('re/config/linux.yml', 're/config/linux_sysroot.lock.yml', 're/config/sdl3.yml', 're/config/ffmpeg.yml', 're/config/imgui.yml') }}
+      - name: Provision the sysroot, SDL3, FFmpeg
+        run: tony setup linux
+      - name: Build (the launcher, opentony, the standalone)
+        run: tony linux build
+      - name: Package
+        run: tony release package --arch linux64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thpsource2-linux-x86_64
+          path: build/release/thpsource2-linux-x86_64.tar.gz
           if-no-files-found: error
