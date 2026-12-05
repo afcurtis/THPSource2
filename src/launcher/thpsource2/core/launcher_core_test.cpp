@@ -1314,7 +1314,7 @@ void test_stats(const fs::path& scratch) {
     CHECK(f.visits.size() == 2 && f.bad_lines == 7 && f.unknown_lines == 2);
     CHECK(f.visits[0].id == 1 && f.visits[0].counter("tricks") == 3 && f.visits[0].counter("more") == 1 && f.visits[0].counters.size() == 2 && f.visits[0].millis == 60000);
     CHECK(f.visits[0].tricks.size() == 1 && f.visits[0].records.size() == 1 && f.visits[0].records[0].value == 300);
-    CHECK(f.visits[1].level_name == "Hangar" && f.visits[1].skater_name == "Unknown skater" && f.visits[1].millis == 1500);   // empty names come from the lists
+    CHECK(f.visits[1].level_name == "The Hangar" && f.visits[1].skater_name == "Unknown skater" && f.visits[1].millis == 1500);   // empty names come from the lists
     CHECK(st::parse_text("").visits.empty() && st::parse_text("garbage without tabs\n").bad_lines == 0 && st::parse_text("garbage without tabs\n").unknown_lines == 1);
     // seconds: whole and decimals; a value this writer never makes is refused
     CHECK(st::format_visit_line(make(1, "d", "free", 0, 0, 5)).find("\t0.005") != std::string::npos && st::format_visit_line(make(1, "d", "free", 0, 0, 3600000)).find("\t3600.000") != std::string::npos);
@@ -2036,7 +2036,7 @@ void test_scores(const fs::path& scratch) {
         "# THPSource2 scores v2\r\nscore\tcombo\tmode\tlevel\tinitials\tdate\r\n120\t9\tcareer\t3\tZZ \t2027-01-01 00:00:00\r\n\r\n# a remark\r\n77\t1\tsingle\t13\tQQQ\t\r\n");
     CHECK(later.bad_lines == 0 && later.records.size() == 2);
     CHECK(later.records.size() == 2 && later.records[0].score == 120 && later.records[0].level == 3 && later.records[0].initials == "ZZ " &&
-          later.records[0].level_name == "New York City" && later.records[0].skater == -1 && later.records[1].level_name == "Custom park");
+          later.records[0].level_name == "NY City" && later.records[0].skater == -1 && later.records[1].level_name == "Custom park");
     // v1's order without a column line, and extra columns at the end
     const sc::File bare = sc::parse_text("2026-11-15 21:04:33\tsingle\t12\tWarehouse\t0\tTony Hawk\tAFC\t48210\textra\n");
     CHECK(bare.records.size() == 1 && bare.records[0].score == 48210);
@@ -2047,7 +2047,7 @@ void test_scores(const fs::path& scratch) {
         sc::Record speed = sc::make_record(sc::Mode::SpeedRun, 0, 0, "AFC", 912400, 0);
         speed.date = "2026-11-20 18:02:10";
         speed.time_ms = 245320;
-        CHECK(sc::format_line(speed) == "2026-11-20 18:02:10\tspeedrun\t0\tHangar\t0\tTony Hawk\tAFC\t912400\t245320\t\t");
+        CHECK(sc::format_line(speed) == "2026-11-20 18:02:10\tspeedrun\t0\tThe Hangar\t0\tTony Hawk\tAFC\t912400\t245320\t\t");
         const auto speed_back = sc::parse_line(sc::format_line(speed));
         CHECK(speed_back && speed_back->mode == sc::Mode::SpeedRun && speed_back->time_ms == 245320 && speed_back->judged == -1);
         CHECK(!sc::parse_line("2026-11-20 18:02:10\tspeedrun\t0\tHangar\t0\tTony Hawk\tAFC\t912400"));   // a speed run without its time

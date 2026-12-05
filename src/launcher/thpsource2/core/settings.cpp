@@ -200,7 +200,7 @@ std::string split_device_clash(const Settings& s) {
     return "";
 }
 
-const std::array<const char*, 13> kLevelNames = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skatestreet", "Philadelphia",
+const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
                                                  "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
 const std::array<const char*, 6> kTimeOfDayNames = {"Default (off)", "Morning", "Midday", "Sunset", "Night", "Day to Night Transition"};
 const std::array<const char*, 5> kWeatherNames = {"Default (off)", "Overcast", "Rainy", "Snowy", "Clear"};

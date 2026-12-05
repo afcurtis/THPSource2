@@ -200,7 +200,7 @@ void test_a_plain_visit() {
     CHECK(f.bad_lines == 0);
     const st::Visit& v = f.visits.at(0);
     CHECK(v.mode == "free");
-    CHECK(v.level == 0 && v.level_name == "Hangar");
+    CHECK(v.level == 0 && v.level_name == "The Hangar");
     CHECK(v.skater == 1 && v.skater_name == "Bob Burnquist");
     CHECK(!v.cheat);
     CHECK(v.date == sc::local_date(kStart + 30));

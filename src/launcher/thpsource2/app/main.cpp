@@ -4846,7 +4846,7 @@ private:
         nav_row = 4;
         row("Level", nullptr);
         // the dropdown's own names: the levels after The Bullring marked (bonus); kLevelNames stays the plain names everything else shows
-        static const std::array<const char*, 13> quick_level_names = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skatestreet",
+        static const std::array<const char*, 13> quick_level_names = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet",
             "Philadelphia", "The Bullring", "Chopper Drop (bonus)", "Skatepark Heaven (bonus)", "Downhill Jam (bonus)", "Vans Skatepark (bonus)",
             "Warehouse (bonus)"};
         shuffle_combo("level", settings.quick_level, quick_level_names.data(), quick_level_names.size(), settings.shuffle_level, nullptr);
@@ -5083,7 +5083,7 @@ private:
         }
         ImGui::EndDisabled();
         tooltip(goals ? "Complete the level's goals as fast as you can."
-                      : "This level has no goals. Choose Hangar, School II, New York City, Venice Beach or Philadelphia.");
+                      : "This level has no goals. Choose The Hangar, School II, NY City, Venice Beach or Philadelphia.");
         if (speed_run_open) {
             const ImVec2 half((width - ImGui::GetStyle().ItemSpacing.x) * 0.5f, ImGui::GetFrameHeight() * 1.6f);
             ImGui::PushStyleColor(ImGuiCol_Button, kGo);

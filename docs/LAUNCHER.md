@@ -321,8 +321,8 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
   unlock message (statuses 7 and `0xc`) take their No without being shown. The pause menu gets a Quit line after End Run. Quit there ("really quit ?", status 3) or on the
   end-of-run menu ("Are you sure?", status `0x11`, always asked, also where retail's network test would quit at once) sets `quit_to_launcher` on Yes, and the next input poll
   ends the program with exit code 0, as the Quit hotkey does, so the launcher comes back.
-- **Level Select in a quick start** (from 2026-12-05; greyed before) opens a list of the levels in the end menu's own font and colours (the game's names from its level
-  table, The Hangar to Warehouse, no custom park; the current level under the cursor; status `0x40`, `front_update_late.cpp`, a CMenu held in the skip-to-restart list's
+- **Level Select in a quick start** (from 2026-12-05; greyed before) opens a list of the levels in the end menu's own font and colours (the launcher's names, `scores.hpp`
+  `kLevelNames`, Hangar to Warehouse, from 2026-12-05, word for word the launcher's dropdowns; the level table's own, "SkateStreet", "Skate Heaven", "Skate Park", before; no custom park; the current level under the cursor; status `0x40`, `front_update_late.cpp`, a CMenu held in the skip-to-restart list's
   variable with 17 lines apart so thirteen fit). A Goals Speed Run lists only the levels with goals (Hangar, School II, NY City, Venice Beach, Philadelphia:
   `speed_run_level`); the other modes list all thirteen. Back (the menus' Back, Triangle / numpad 8) returns to the end menu. A level takes retail's own Level Select way out
   of the level (`0x00561b9c` = 1, status 8) and the shell's level select, which the quick start passes over again with that level (`HostOptions::quick_levels`,

@@ -121,7 +121,7 @@ void test_runs(const fs::path& scratch) {
     if (back.records.size() == 5) {
         CHECK(back.records[0].mode == sc::Mode::Single && back.records[0].level == 12 && back.records[0].score == 48210 && back.records[0].initials == "AFC" &&
               back.records[0].skater_name == "Bob Burnquist");
-        CHECK(back.records[1].mode == sc::Mode::Career && back.records[1].level == 0 && back.records[1].level_name == "Hangar");
+        CHECK(back.records[1].mode == sc::Mode::Career && back.records[1].level == 0 && back.records[1].level_name == "The Hangar");
         CHECK(back.records[2].score == 1234 && back.records[3].score == 4321 && back.records[3].level_name == "Skatestreet");
         CHECK(back.records[4].level == 13 && back.records[4].level_name == "Custom park");
     }
@@ -191,7 +191,7 @@ void test_sessions(const fs::path& scratch) {
     sc::Record speed = sc::make_record(sc::Mode::SpeedRun, 0, 1, "AFC", 912400, 0);
     speed.time_ms = 245320;
     recorder.session(speed, false);
-    CHECK(log.back() == "scores: recorded speedrun Hangar 4:05.32 (score 912400) 'AFC'");
+    CHECK(log.back() == "scores: recorded speedrun The Hangar 4:05.32 (score 912400) 'AFC'");
     recorder.session(speed, true);
     CHECK(log.back() == "scores: speedrun not recorded (cheat on)");
     sc::Record comp = sc::make_record(sc::Mode::Competition, 3, 1, "AFC", 151230, 0);
@@ -204,7 +204,7 @@ void test_sessions(const fs::path& scratch) {
     CHECK(recorder.has_pending());
     recorder.session(comp, false);
     CHECK(!recorder.has_pending());
-    CHECK(log.back() == "scores: recorded competition New York City 178.6 gold (best heat 151230) 'AFC'");
+    CHECK(log.back() == "scores: recorded competition NY City 178.6 gold (best heat 151230) 'AFC'");
     const sc::File back = sc::load(file);
     CHECK(back.bad_lines == 0 && back.records.size() == 4 && written.size() == 4);
     if (back.records.size() == 4) {

@@ -39,8 +39,8 @@ void scenes() {
     loading.loop_exit = 7;
     CHECK(dg::scene_of(loading).kind == dg::SceneKind::kLoading && dg::scene_of(loading).label == "loading");
     CHECK(dg::scene_of(level(1, 3)).label == "School II single");
-    CHECK(dg::scene_of(level(0, 1)).label == "Hangar career");
-    CHECK(dg::scene_of(level(3, 2)).label == "New York City free skate");
+    CHECK(dg::scene_of(level(0, 1)).label == "The Hangar career");
+    CHECK(dg::scene_of(level(3, 2)).label == "NY City free skate");
     CHECK(dg::scene_of(level(13, 2)).label == "Custom park free skate");
     CHECK(dg::scene_of(level(12, 7)).label == "Warehouse mode 7");
     dg::SceneWords demo = level(2, 1);

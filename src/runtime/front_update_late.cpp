@@ -2,6 +2,9 @@
 #include "front.hpp"
 #include "host_options.hpp"
 #include "score_hooks.hpp"
+#include "../launcher/scores.hpp"   // kLevelNames: the launcher's level names, which the quick start's Level Select shows
+
+#include <cstring>
 
 namespace opentony::runtime::frontend {
 
@@ -30,6 +33,11 @@ constexpr std::uint32_t kQuit = 0x0052e970;
 constexpr std::uint32_t kYes = 0x0052e410;
 constexpr std::uint32_t kNo = 0x0052e414;
 constexpr std::uint32_t kSoundBackCell = 0x0052e5d8;
+
+// The quick start's Level Select shows the launcher's names (scores.hpp kLevelNames: "Skatestreet", "Skatepark Heaven", "Vans Skatepark"), not the level table's
+// ("SkateStreet", "Skate Heaven", "Skate Park"): written once each time the list opens into pc_platform's scratch window, a slot of 0x20 bytes a level (the menu keeps the pointer while open).
+constexpr std::uint32_t kQuickLevelNames = 0x7ff0fc00;   // 13 x 0x20 bytes, to 0x7ff0fda0
+constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 
 }  // namespace
 
@@ -340,7 +348,10 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
                             if (level == current) {
                                 line = count;
                             }
-                            cmenu_add_entry(list, kLevelRecords + level * 0x1ac);   // the level table's own name
+                            const std::uint32_t text = kQuickLevelNames + level * kQuickLevelNameBytes;
+                            const char* name = opentony::scores::kLevelNames[level];
+                            m_.write(text, {reinterpret_cast<const std::uint8_t*>(name), std::strlen(name) + 1});   // the launcher's name
+                            cmenu_add_entry(list, text);
                             ++count;
                         }
                     }
@@ -404,7 +415,7 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         if (b.accept != 0) {
             const std::uint32_t name = word_at(m_, list + 0x18 * (byte_at(m_, list + 6) + 1u));
             delete_menu(front::kMenuRestart);
-            host_options().quick_next_level = static_cast<int>((name - kLevelRecords) / 0x1ac);
+            host_options().quick_next_level = static_cast<int>((name - kQuickLevelNames) / kQuickLevelNameBytes);
             play(5);
             set_global_word(m_, 0x00561b9c, 1);
             set_status(0xe0f, 8);

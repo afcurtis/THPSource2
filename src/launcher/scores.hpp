@@ -49,7 +49,7 @@ inline constexpr int kCustomParkLevel = 13;
 
 // The level and skater names the file carries, so it reads on its own. The launcher's own lists (core/settings.cpp kLevelNames, kSkaterNames: a test keeps
 // them equal) plus "Custom park" for table 13.
-inline constexpr std::array<const char*, kLevelCount> kLevelNames = {"Hangar", "School II", "Marseille", "New York City", "Venice Beach", "Skatestreet",
+inline constexpr std::array<const char*, kLevelCount> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet",
                                                                      "Philadelphia", "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam",
                                                                      "Vans Skatepark", "Warehouse", "Custom park"};
 inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston",
@@ -58,8 +58,11 @@ inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob B
                                                              "Officer Dick", "Private Carrera", "Spider-Man"};
 
 inline const char* level_name(int level) { return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level"; }
-// a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Vans Skatepark
+// a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Vans Skatepark, and
+// before Hangar and New York City took the game's own The Hangar and NY City (2026-12-05)
 inline std::string current_level_name(std::string_view stored) {
+    if (stored == "Hangar") return "The Hangar";
+    if (stored == "New York City") return "NY City";
     if (stored == "Skate Street") return "Skatestreet";
     if (stored == "Skate Park") return "Vans Skatepark";
     return std::string(stored);
