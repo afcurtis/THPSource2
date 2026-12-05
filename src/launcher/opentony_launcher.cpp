@@ -324,7 +324,81 @@ void extract_package(const fs::path& pkr, const fs::path& directory) {
     }
 }
 
-// The game's OT_ and OPENTONY_ variables as NAME=value lines, sorted, with the user's profile folder (a user name) written as %USERPROFILE%
+#ifdef _WIN32
+#define HANG_FILE "hang.dmp"
+#else
+#define HANG_FILE "hang.txt"
+// A hang's report (hang.txt), the Linux stand-in for the Windows minidump. Every thread of the game: its name, state and the kernel function it waits in
+// (/proc; a thread stuck in the graphics driver shows it here, as after a GPU hang), then every thread's stack from gdb, else eu-stack, when one is installed.
+// This process started the game, so it may attach to it (Yama ptrace_scope 1 allows a parent); the debugger detaches and the game goes on. At most 30 s.
+void write_hang_report(pid_t game, const fs::path& file) {
+    {
+        std::ofstream out(file);
+        out << "the game, process " << game << ", every thread (/proc/" << game << "/task): id, name, state, kernel wait channel, system call\n";
+        const fs::path tasks = "/proc/" + std::to_string(game) + "/task";
+        std::error_code ec;
+        for (const auto& task : fs::directory_iterator(tasks, ec)) {
+            const auto read_first_line = [&](const char* name) {
+                std::ifstream in(task.path() / name);
+                std::string line;
+                std::getline(in, line);
+                return line;
+            };
+            std::string state = read_first_line("stat");
+            const std::size_t close = state.rfind(')');   // "id (name) S ...": the state is the field after the name
+            state = close != std::string::npos && close + 2 < state.size() ? state.substr(close + 2, 1) : "?";
+            out << "  " << task.path().filename().string() << "  " << read_first_line("comm") << "  " << state << "  wchan " << read_first_line("wchan")
+                << "  syscall " << read_first_line("syscall") << '\n';
+        }
+        out << "\nstacks:\n";
+    }
+    const std::string pid = std::to_string(game);
+    const std::vector<std::vector<std::string>> debuggers = {
+        {"gdb", "-p", pid, "-batch", "-nx", "-iex", "set debuginfod enabled off", "-ex", "set pagination off", "-ex", "thread apply all bt 40"},
+        {"eu-stack", "-p", pid},
+    };
+    for (const std::vector<std::string>& command : debuggers) {
+        std::vector<char*> argv;
+        for (const std::string& part : command) {
+            argv.push_back(const_cast<char*>(part.c_str()));
+        }
+        argv.push_back(nullptr);
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+        posix_spawn_file_actions_addopen(&actions, 1, file.c_str(), O_WRONLY | O_APPEND, 0644);
+        posix_spawn_file_actions_adddup2(&actions, 1, 2);
+        pid_t tool = 0;
+        const int spawned = posix_spawnp(&tool, argv[0], &actions, nullptr, argv.data(), environ);
+        posix_spawn_file_actions_destroy(&actions);
+        if (spawned != 0) {
+            continue;   // not installed: the next one
+        }
+        int status = 0;
+        bool done = false;
+        for (int tenth = 0; tenth < 300 && !done; ++tenth) {
+            const pid_t got = ::waitpid(tool, &status, WNOHANG);
+            done = got == tool || (got < 0 && errno != EINTR);
+            if (!done) {
+                Sleep(100);
+            }
+        }
+        if (!done) {
+            ::kill(tool, SIGKILL);   // the debugger itself is stuck (a thread the kernel will not stop): what it wrote so far stays
+            ::waitpid(tool, &status, 0);
+            std::ofstream(file, std::ios::app) << "\n(" << argv[0] << " did not finish in 30 s and was stopped)\n";
+        }
+        if (done && WIFEXITED(status) && WEXITSTATUS(status) == 127) {
+            continue;   // the shell's "not found"
+        }
+        return;
+    }
+    std::ofstream(file, std::ios::app) << "(no stacks: install gdb or elfutils' eu-stack for them)\n";
+}
+#endif
+
+// The game's OT_ and OPENTONY_ variables as NAME=value lines, sorted, with the user's profile folder (a user name) written as %USERPROFILE% (on Linux the
+// home folder, written as ~)
 std::vector<std::string> game_environment() {
     std::vector<std::string> lines;
     char profile[MAX_PATH] = {};
@@ -350,7 +424,11 @@ std::vector<std::string> game_environment() {
                 continue;   // a name with this process's id: says nothing about the run
             }
             for (std::size_t at; !home.empty() && (at = line.find(home)) != std::string::npos;) {
+#ifdef _WIN32
                 line.replace(at, home.size(), "%USERPROFILE%");
+#else
+                line.replace(at, home.size(), "~");
+#endif
             }
             if (line.size() > 400) {
                 line = line.substr(0, 400) + "...";   // the quick start's trick set is 212 hex digits; nothing needs more
@@ -628,6 +706,11 @@ int main(int argc, char** argv) {
     };
 #endif
     constexpr ULONGLONG kHangSeconds = 60;
+#ifdef _WIN32
+    constexpr const char* kHangDump = "hang.dmp holds every thread's stack.";
+#else
+    constexpr const char* kHangDump = "hang.txt holds every thread's state, and its stack when gdb or eu-stack is installed.";
+#endif
     bool hang_suspected = false;
     LONG last_beat = heartbeat != nullptr ? *heartbeat : 0;
     ULONGLONG last_beat_at = GetTickCount64();
@@ -646,7 +729,7 @@ int main(int argc, char** argv) {
         } else if (!hang_suspected && GetTickCount64() - last_beat_at > kHangSeconds * 1000) {
             hang_suspected = true;
             std::ofstream(run_dir / "watchdog.txt") << "HANG SUSPECTED: the game pumped no events for " << kHangSeconds << " s, " << (GetTickCount64() - began) / 1000
-                << " s after it started (pump count " << beat << "). hang.dmp holds every thread's stack.\n";
+                << " s after it started (pump count " << beat << "). " << kHangDump << "\n";
 #ifdef _WIN32
             if (HMODULE dbghelp = LoadLibraryA("dbghelp.dll")) {
                 using Writer = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, int, void*, void*, void*);
@@ -658,7 +741,9 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-#endif   // (Linux: no minidump; OT_HANG_DUMP=SECONDS makes the game report its own stack, standalone_spike.cpp)
+#else
+            write_hang_report(child, run_dir / "hang.txt");   // the game is left running, as on Windows
+#endif
         }
     }
 #ifdef _WIN32
@@ -752,7 +837,7 @@ int main(int argc, char** argv) {
     }
     const unsigned long long seconds = (GetTickCount64() - began) / 1000;
     const std::string verdict = crashed ? "CRASH / abnormal stop, exit code 0x" + std::string(exit_hex)
-        : hang_suspected ? "HANG SUSPECTED (no frame for 60 s; see watchdog.txt, hang.dmp), then quit with exit code 0" : "NORMAL QUIT (exit code 0, not a crash)";
+        : hang_suspected ? "HANG SUSPECTED (no frame for 60 s; see watchdog.txt, " HANG_FILE "), then quit with exit code 0" : "NORMAL QUIT (exit code 0, not a crash)";
     const std::string summary = std::string(stamp) + " | " + verdict + " | played " + std::to_string(seconds) + "s | folder runs\\" + final_dir.filename().string() + " | build " + build_stamp + " | " + (crashed ? reason.substr(0, 300) : "no error");
     note(std::string("[") + run_name + "] run ended: " + verdict + ", played " + std::to_string(seconds) + "s -> Logs\\runs\\" + final_dir.filename().string() + "\n");
     // result.txt in the folder, and one line per run in sessions.txt (never overwritten)
