@@ -1821,13 +1821,11 @@ private:
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
         ImGui::TextUnformatted("Find your game files");
         ImGui::PopFont();
-        dim_wrapped("THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. Show it whatever you have and it finds the game inside: an "
-                    "installed game, the disc, a disc image, a zip, an installer, or the whole folder you downloaded them to. Nothing needs unzipping or "
-                    "mounting first.");
+        dim_wrapped("THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC.");
         ImGui::Spacing();
         const bool busy = task.running || scanning.valid();
         drop_zone(busy);
-        dim_wrapped("Works with the English PC release: the Activision Value re-release (best) or the original 2000 release.");
+        dim_wrapped("Works with the English PC release (US or European): the original 2000 release or the Activision Value re-release.");
 
         if (!setup_message.empty()) {
             ImGui::Spacing();
@@ -2548,15 +2546,12 @@ private:
         }
 
         section("HUD");
-        const bool wide_hud = settings.aspect != 1;
-        ImGui::BeginDisabled(!wide_hud);
-        static const char* const kLayouts[] = {"Centered 4:3", "Anchored to edges"};
-        int layout = settings.hud_anchor ? 1 : 0;
-        if (combo_row("HUD layout", "Anchored moves HUD elements to the screen edges on wide displays.", layout, kLayouts, 2)) {
-            settings.hud_anchor = layout == 1;
+        bool show_hud = !settings.hide_hud;
+        if (check_row("Show HUD", "Turn off for a clean picture for screenshots and video. Hides everything below.", show_hud)) {
+            settings.hide_hud = !show_hud;
         }
-        ImGui::EndDisabled();
-        note_if(!wide_hud, "Requires a widescreen aspect ratio");
+        // the elements below keep their ticks while the master switch is off: turning the HUD back on brings back the same mix
+        ImGui::BeginDisabled(settings.hide_hud);
         {
             const SDL_DisplayMode* display = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
             const int height = settings.resolution_y > 0 ? settings.resolution_y : display != nullptr ? display->h : 0;
@@ -2577,14 +2572,15 @@ private:
             ImGui::EndDisabled();
             tooltip(tip);
         }
-        bool show_hud = !settings.hide_hud;
-        if (check_row("Show HUD", "Hide the HUD for screenshots and video.", show_hud)) {
-            settings.hide_hud = !show_hud;
-        }
-        check_row("Grind balance meter", "Shows the PlayStation grind balance bar.", settings.grind_meter);
-        check_row("Show song title", "Shows the artist and title when a new song starts.",
-                  settings.music_now_playing);
+        check_row("Score and special meter", "Your score and the special meter, top left.", settings.hud_score);
+        check_row("Timer", "The session clock.", settings.hud_clock);
+        check_row("Trick string", "The names and points of the tricks in your current combo.", settings.hud_trick_string);
+        check_row("Switch / fakie icon", "Shows when you are riding switch or fakie.", settings.hud_switch_icon);
+        check_row("Manual balance meter", "The balance bar while you hold a manual.", settings.hud_manual_meter);
+        check_row("Grind balance meter", "Adds the PlayStation version's grind balance bar, which the PC game never showed.", settings.grind_meter);
+        check_row("Show song title", "Shows the artist and title when a new song starts.", settings.music_now_playing);
         check_row("FPS counter", nullptr, settings.show_fps);
+        ImGui::EndDisabled();
     }
 
     void graphics_tab() {
