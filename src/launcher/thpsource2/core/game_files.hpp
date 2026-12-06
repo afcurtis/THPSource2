@@ -118,6 +118,10 @@ struct ImportProgress {
     std::atomic<bool> cancel{false};
     std::function<void(const std::string&)> log;   // the import's steps for the player (set before the import starts; may be empty)
 };
+// Why the plan's THawk2.exe cannot be used, found before anything is imported: read straight out of a folder, disc image or zip, taken alone out of an
+// installer, or (a disc image or installer inside a zip) unpacked into `scratch` only as far as needed and removed after. Empty when it can be used or
+// could not be read. `stop` (may be null) ends it early.
+std::string check_planned_exe(const ImportPlan& plan, const std::filesystem::path& scratch, const std::atomic<bool>* stop = nullptr);
 // copies the plan's files into `destination` (existing files of the same size are kept); false with `error` on the first failure
 bool run_import(const ImportPlan& plan, const std::filesystem::path& destination, ImportProgress& progress, std::string& error);
 

@@ -1042,7 +1042,7 @@ void test_disc_image(const fs::path& scratch) {
         ImportProgress progress;
         std::string import_error;
         const fs::path game = scratch / (std::string(layout.name) + ".game");
-        CHECK(!run_import(plan, game, progress, import_error) && import_error.find("is not a supported version") != std::string::npos);
+        CHECK(!run_import(plan, game, progress, import_error) && import_error.find("isn't a version THPSource2 can use") != std::string::npos);
         CHECK(read_file(game / "THawk2.exe") == exe && !fs::exists(game / "ALL.PKR"));
     }
     std::string not_an_image;
@@ -1091,7 +1091,7 @@ void test_folder_import(const fs::path& scratch) {
     CHECK(!missing.usable() && missing.summary() == "ALL.PKR is missing");
     const GameCheck wrong = check_game_folder(disc / "Setup" / "DATA", scratch / "unpacked");
     CHECK(!wrong.exe.empty() && !wrong.pkr.empty() && !wrong.exe_supported() && !wrong.usable() && wrong.music);
-    CHECK(wrong.build == GameBuild::Unknown && wrong.summary().find("not a supported version") != std::string::npos);
+    CHECK(wrong.build == GameBuild::Unknown && wrong.summary().find("isn't a version THPSource2 can use") != std::string::npos);
 
     // the builds by their SHA-256: the Value re-release and the original 2000 release's unprotected executable run, the 2000 disc's own is named
     CHECK(build_of_sha256(kCanonicalSha256) == GameBuild::ValueRerelease && build_of_sha256(kOriginal2000Sha256) == GameBuild::Original2000);
@@ -1209,9 +1209,11 @@ void test_zip(const fs::path& scratch) {
     ImportPlan plan = plan_import(scratch / "game.zip");
     CHECK(plan.error.empty() && plan.kind == ImportSource::Zip && plan.unpack.empty() && plan.items.size() == 4 && plan.items[0].target == "THawk2.exe");
     CHECK(std::any_of(plan.items.begin(), plan.items.end(), [](const ImportItem& i) { return i.target == "med/Movies/Intro.dat"; }));
+    // checked before anything is imported: the exe read straight out of the zip
+    CHECK(check_planned_exe(plan, scratch / "check").find("isn't a version THPSource2 can use") != std::string::npos);
     ImportProgress progress;
     const fs::path game = scratch / "zip.game";
-    CHECK(!run_import(plan, game, progress, error) && error.find("is not a supported version") != std::string::npos);
+    CHECK(!run_import(plan, game, progress, error) && error.find("isn't a version THPSource2 can use") != std::string::npos);
     CHECK(read_file(game / "THawk2.exe") == "MZ not the game" && !fs::exists(game / "ALL.PKR"));
 
     // a zip of a disc set: the data track its cue sheet names is unpacked into the destination for a moment, read, and removed
@@ -1220,10 +1222,12 @@ void test_zip(const fs::path& scratch) {
                                      {"Game (Track 1).bin", read_file(scratch / "zip-track.bin"), true}});
     plan = plan_import(scratch / "disc.zip");
     CHECK(plan.error.empty() && plan.kind == ImportSource::Zip && plan.inner == "Game (Track 1).bin" && plan.unpack.size() == 1 && !plan.note.empty());
+    // and out of a disc image inside a zip, unpacked only for the check and removed after
+    CHECK(check_planned_exe(plan, scratch / "check").find("isn't a version THPSource2 can use") != std::string::npos && !fs::exists(scratch / "check"));
     const fs::path disc_game = scratch / "disc.game";
     std::vector<std::string> said;
     progress.log = [&said](const std::string& line) { said.push_back(line); };
-    CHECK(!run_import(plan, disc_game, progress, error) && error.find("is not a supported version") != std::string::npos);
+    CHECK(!run_import(plan, disc_game, progress, error) && error.find("isn't a version THPSource2 can use") != std::string::npos);
     CHECK(read_file(disc_game / "THawk2.exe") == "MZ disc exe" && !fs::exists(disc_game / ".unpacking") && said.size() == 2);
 
     write_zip(scratch / "nothing.zip", {{"readme.txt", "hi", true}});
@@ -1267,7 +1271,7 @@ void test_scan_folder(const fs::path& scratch) {
     }
     if (scan.refused.size() == 2) {   // the installed game (a folder ranks first), then the disc set's data track, once; both refused by THawk2.exe
         CHECK(scan.refused[0].path == downloads / "Installed" / "THPS2" && scan.refused[1].path.filename() == "Game (Track 1).bin");
-        CHECK(scan.refused[1].problem.find("not a supported version") != std::string::npos);
+        CHECK(scan.refused[1].problem.find("isn't a version THPSource2 can use") != std::string::npos);
     }
     CHECK(scan.skipped.size() == 1 && scan.skipped[0] == "Tony Hawk 2.7z");
     // picked from its parent, and a folder with nothing of the game finds nothing

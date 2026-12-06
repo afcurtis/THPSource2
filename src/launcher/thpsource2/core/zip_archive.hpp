@@ -33,9 +33,11 @@ public:
     // The entry's bytes in memory (for a small one: a .cue sheet, a setup program's head)
     bool read(const Entry& entry, std::vector<std::uint8_t>& out, std::uint64_t limit, std::string& error);
 
+    // The entry's bytes, in order, to `sink` (up to `limit`); a sink answering false stops it (false is returned)
+    bool stream(const Entry& entry, const std::function<bool(const std::uint8_t*, std::size_t)>& sink, std::uint64_t limit, std::string& error);
+
 private:
     ZipArchive() = default;
-    bool stream(const Entry& entry, const std::function<bool(const std::uint8_t*, std::size_t)>& sink, std::uint64_t limit, std::string& error);
     std::filesystem::path file_;
     std::vector<Entry> entries_;
 };

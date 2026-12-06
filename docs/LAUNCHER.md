@@ -75,9 +75,12 @@ The launcher itself sits in the root while `SDL3.dll` is in `Build\`: `SDL3.dll`
    `scripts/exe_variants.py` from the variant and its base) become their base by a few bytes put back, and the result must then hash to the base's data
    image: the Value exe built again a day later (the THPS2 Cumulative Patch's `THawk2.exe.bak`: build date strings and the debug time stamp, 7 bytes), and
    the original 2000 disc's copy-protected exe in the pressing whose SafeDisc leaves `.text` and `.data` readable (its import tables, 412 runs; the
-   common "Win_ISO_EN" image). Any other is refused after the 1.4 MB exe is copied and before the 190 MB package, with the German and Korean releases named,
-   except a copy-protected one whose data cannot be read (the SafeDisc 2 pressing, or any unknown exe with SafeDisc's `BoG_` marker): that import copies
-   everything else and then says to put the unprotected exe in its place.
+   common "Win_ISO_EN" image). Any other, a copy-protected one whose data cannot be read included (the SafeDisc 2 pressing, or any unknown exe with
+   SafeDisc's `BoG_` marker), is refused before anything is imported, with the German and Korean releases named and the player pointed to another
+   release: `check_planned_exe` (on another thread, "Checking the game files...") reads the exe straight out of a folder, disc image or zip, takes it
+   alone out of an installer, and unpacks a disc image inside a zip into `Data\Game\.checking` only until its `SETUP\data\THawk2.exe` can be read (then
+   removes it). Only a copy that passes is offered: the **To** line shows `Data\Game` (fixed, not editable) and **Import** starts it; picking another file
+   or folder replaces it. The import checks the exe again as soon as it is copied.
    The launcher then runs `opentony.exe --prepare` once.
 2. **Settings.** These are kept in `Config\THPSource2.ini`, using PARTYMOD's `partymod.ini` layout (sections `[Window]`, `[Graphics]`,
    `[Gamepad] MovementStick`) plus `[Game]` and `[Launcher]` sections of its own. The launcher does not import a `partymod.ini`.

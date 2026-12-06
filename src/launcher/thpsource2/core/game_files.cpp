@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <system_error>
 
 namespace thpsource2 {
@@ -209,8 +210,8 @@ std::string build_problem(GameBuild build, const std::string& sha256) {
     case GameBuild::Original2000:
         return {};
     case GameBuild::Original2000Protected:
-        return "This THawk2.exe is copy-protected (SafeDisc) and its data can't be read. Replace it with an unprotected THawk2.exe or use the Activision Value "
-               "release";
+        return "This is the copy-protected (SafeDisc) original 2000 release, which THPSource2 can't read. Use the Activision Value release or another "
+               "English PC copy instead";
     case GameBuild::Unknown:
         break;
     }
@@ -224,11 +225,12 @@ std::string build_problem(GameBuild build, const std::string& sha256) {
     };
     for (const auto& other : kOtherReleases) {
         if (sha256 == other.sha256) {
-            return std::string("This THawk2.exe is from the ") + other.release + " release, which is not a supported version: THPSource2 needs the English PC "
-                   "release (the Activision Value re-release or the original 2000 release)";
+            return std::string("This is the ") + other.release + " release, which THPSource2 can't use. It needs the English PC release (the Activision "
+                   "Value release or the original 2000 release)";
         }
     }
-    return "THawk2.exe (sha256 " + sha256.substr(0, 16) + "...) is not a supported version";
+    return "This isn't a version THPSource2 can use (THawk2.exe sha256 " + sha256.substr(0, 16) + "...). It needs the English PC release (the Activision "
+           "Value release or the original 2000 release)";
 }
 
 std::string GameCheck::summary() const {
@@ -956,15 +958,12 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
 
     progress.total = plan.total_bytes();
     progress.done = 0;
-    std::string deferred;   // a refusal reported after the rest is copied
-    // THawk2.exe is checked as soon as it is there: a build that cannot be used stops the import before the package (the original disc's
-    // copy-protected one excepted: everything else on that disc is usable, so the copy goes on and only the executable has to be replaced)
+    // THawk2.exe is checked as soon as it is there (check_planned_exe has normally refused it already): a build that cannot be used stops the import
+    // before the package
     auto check_exe = [&](const fs::path& target) {
         std::string found;
         const GameBuild build = build_of_exe(target, found);
-        if (build == GameBuild::Original2000Protected) {
-            deferred = build_problem(build, found) + " (in " + destination.string() + ").";
-        } else if (!build_supported(build)) {
+        if (!build_supported(build)) {
             error = build_problem(build, found) + ".";
             return false;
         }
@@ -1001,10 +1000,6 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
             if (progress.cancel) {
                 error = "cancelled";
             }
-            return false;
-        }
-        if (!deferred.empty()) {
-            error = deferred;
             return false;
         }
         return true;
@@ -1077,11 +1072,120 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
             return false;
         }
     }
-    if (!deferred.empty()) {
-        error = deferred;
-        return false;
-    }
     return true;
+}
+
+namespace {
+
+// THawk2.exe of the plan, from wherever it is; `scratch` holds what had to be unpacked to get at it (the caller removes it)
+std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop) {
+    std::vector<std::uint8_t> bytes = planned_exe(plan);
+    if (!bytes.empty()) {
+        return bytes;
+    }
+    std::error_code ec;
+    std::string error;
+    const auto going = [stop](std::uint64_t) { return stop == nullptr || !stop->load(); };
+    auto read_file = [&](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    if (plan.kind == ImportSource::Installer) {
+        auto installer = InnoInstaller::open(plan.source, error);
+        const auto exe = std::find_if(plan.items.begin(), plan.items.end(), [](const ImportItem& item) { return item.target == "THawk2.exe"; });
+        if (!installer || exe == plan.items.end()) {
+            return bytes;
+        }
+        for (std::size_t k = 0; k < installer->files().size(); ++k) {
+            if (installer->files()[k].path == exe->source) {
+                fs::create_directories(scratch, ec);
+                if (installer->extract({{k, scratch / "THawk2.exe"}}, going, error)) {
+                    read_file(scratch / "THawk2.exe");
+                }
+                break;
+            }
+        }
+        return bytes;
+    }
+    if (plan.kind != ImportSource::Zip || plan.unpack.empty()) {
+        return bytes;
+    }
+    auto zip = ZipArchive::open(plan.source, error);
+    if (!zip) {
+        return bytes;
+    }
+    fs::create_directories(scratch, ec);
+    const fs::path inner = scratch / fs::path(plan.inner).filename();
+    if (extension_of(plan.inner) == ".exe") {
+        // an installer: its setup program and data files, then the executable alone out of it
+        for (const std::string& name : plan.unpack) {
+            const ZipArchive::Entry* entry = zip->find(name);
+            if (entry == nullptr || !zip->extract(*entry, scratch / fs::path(name).filename(), going, error)) {
+                return bytes;
+            }
+        }
+        const ImportPlan installer = plan_installer(inner);
+        return installer.error.empty() ? exe_of_plan(installer, scratch / "exe", stop) : bytes;
+    }
+    // a disc image: unpacked only until its SETUP\data\THawk2.exe can be read out of the part written so far
+    const ZipArchive::Entry* entry = zip->find(plan.inner);
+    if (entry == nullptr) {
+        return bytes;
+    }
+    std::ofstream out(inner, std::ios::binary | std::ios::trunc);
+    std::uint64_t written = 0, next_try = 4u << 20;
+    std::optional<DiscImage::Entry> exe;
+    auto try_read = [&] {
+        out.flush();
+        std::string ignored;
+        auto image = DiscImage::open(inner, ignored);
+        if (!image) {
+            return false;
+        }
+        if (!exe) {
+            exe = image->find("SETUP/data/THawk2.exe");
+            if (!exe) {
+                return false;
+            }
+        }
+        return image->read(*exe, bytes, 16u << 20);
+    };
+    zip->stream(
+        *entry,
+        [&](const std::uint8_t* data, std::size_t n) {
+            out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(n));
+            written += n;
+            if (!out || (stop != nullptr && stop->load())) {
+                return false;
+            }
+            if (written >= next_try) {
+                next_try = written + (8u << 20);
+                if (try_read()) {
+                    return false;   // got it: the rest is not needed
+                }
+                bytes.clear();
+            }
+            return true;
+        },
+        entry->size, error);
+    if (bytes.empty() && out && written == entry->size) {
+        try_read();
+    }
+    return bytes;
+}
+
+}  // namespace
+
+std::string check_planned_exe(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop) {
+    std::vector<std::uint8_t> bytes = exe_of_plan(plan, scratch, stop);
+    std::error_code ec;
+    fs::remove_all(scratch, ec);
+    if (bytes.empty()) {
+        return {};
+    }
+    std::string sha256;
+    const GameBuild build = build_of_exe_bytes(std::move(bytes), sha256);
+    return build_supported(build) ? std::string() : build_problem(build, sha256);
 }
 
 }  // namespace thpsource2
