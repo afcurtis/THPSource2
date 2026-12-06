@@ -417,8 +417,9 @@ std::vector<std::string> game_environment() {
             const char* entry = *each;
 #endif
             std::string line = entry;
-            if (line.rfind("OT_", 0) != 0 && line.rfind("OPENTONY_", 0) != 0 && line.rfind("XTR_", 0) != 0) {
-                continue;
+            if (line.rfind("OT_", 0) != 0 && line.rfind("OPENTONY_", 0) != 0 && line.rfind("XTR_", 0) != 0 &&
+                line.rfind("MESA_LOADER_DRIVER_OVERRIDE=", 0) != 0 && line.rfind("GALLIUM_DRIVER=", 0) != 0 && line.rfind("LIBGL_ALWAYS_SOFTWARE=", 0) != 0) {
+                continue;   // the OpenGL driver's choice is kept too: which driver drew is a run's first question when the GPU hangs
             }
             if (line.rfind("OT_HEARTBEAT=", 0) == 0) {
                 continue;   // a name with this process's id: says nothing about the run
@@ -448,6 +449,81 @@ void set_default(const char* name, const std::string& value) {
         SetEnvironmentVariableA(name, value.c_str());
     }
 }
+
+#ifndef _WIN32
+// Intel's OpenGL driver (Mesa's iris) hangs the GPU on a Tiger Lake laptop in the park editor's menus (Load, Delete and its confirmation): the kernel resets the
+// render engine for a stopped heartbeat, the reset fails and the whole desktop goes with it. The game's draws are all valid (OT_GL_CHECK on the software renderer
+// found nothing in them) and the same runs through Mesa's zink (OpenGL on Intel's Vulkan driver) do not hang (2026-12-06). So on Linux, when the main GPU is
+// Intel and zink and Intel's Vulkan driver are both installed, the game's OpenGL goes through zink. Not when the player chose a driver already
+// (MESA_LOADER_DRIVER_OVERRIDE, GALLIUM_DRIVER, LIBGL_ALWAYS_SOFTWARE) or turned it off (OT_INTEL_ZINK=0); OT_INTEL_ZINK=1 forces it on any GPU.
+bool main_gpu_is_intel() {
+    std::error_code ec;
+    std::string fallback;   // the first card with a vendor, when none says it is the boot VGA device
+    for (const fs::directory_entry& entry : fs::directory_iterator("/sys/class/drm", ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("card", 0) != 0 || name.find('-') != std::string::npos) {
+            continue;   // card0-eDP-1 and the like are connectors
+        }
+        std::string vendor = read_text(entry.path() / "device" / "vendor");
+        vendor.erase(std::remove_if(vendor.begin(), vendor.end(), [](unsigned char c) { return std::isspace(c) != 0; }), vendor.end());
+        if (vendor.empty()) {
+            continue;
+        }
+        std::string boot = read_text(entry.path() / "device" / "boot_vga");
+        if (!boot.empty() && boot[0] == '1') {
+            return vendor == "0x8086";
+        }
+        if (fallback.empty()) {
+            fallback = vendor;
+        }
+    }
+    return fallback == "0x8086";
+}
+
+bool zink_installed() {
+    std::error_code ec;
+    std::vector<std::string> folders;
+    if (const char* given = std::getenv("LIBGL_DRIVERS_PATH"); given != nullptr && *given != '\0') {
+        std::string rest = given;
+        for (std::size_t at; (at = rest.find(':')) != std::string::npos; rest.erase(0, at + 1)) {
+            folders.push_back(rest.substr(0, at));
+        }
+        folders.push_back(rest);
+    }
+    for (const char* folder : {"/usr/lib/x86_64-linux-gnu/dri", "/usr/lib64/dri", "/usr/lib/dri", "/usr/local/lib/x86_64-linux-gnu/dri", "/usr/local/lib/dri"}) {
+        folders.push_back(folder);
+    }
+    bool zink = false;
+    for (const std::string& folder : folders) {
+        zink = zink || fs::exists(fs::path(folder) / "zink_dri.so", ec);
+    }
+    bool vulkan = false;
+    for (const char* folder : {"/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d", "/usr/local/share/vulkan/icd.d"}) {
+        for (const fs::directory_entry& entry : fs::directory_iterator(folder, ec)) {
+            const std::string name = entry.path().filename().string();
+            vulkan = vulkan || (name.rfind("intel_icd", 0) == 0 && name.find(".json") != std::string::npos);   // ANV, not intel_hasvk (older GPUs)
+        }
+    }
+    return zink && vulkan;
+}
+
+void choose_gl_driver() {
+    const char* choice = std::getenv("OT_INTEL_ZINK");
+    const std::string wanted = choice != nullptr ? choice : "";
+    if (wanted == "0") {
+        return;
+    }
+    for (const char* name : {"MESA_LOADER_DRIVER_OVERRIDE", "GALLIUM_DRIVER", "LIBGL_ALWAYS_SOFTWARE"}) {
+        if (const char* set = std::getenv(name); set != nullptr && *set != '\0') {
+            return;
+        }
+    }
+    if (wanted == "1" || (main_gpu_is_intel() && zink_installed())) {
+        ::setenv("MESA_LOADER_DRIVER_OVERRIDE", "zink", 1);
+        std::printf("opentony: Intel GPU: OpenGL through zink (OT_INTEL_ZINK=0 uses iris, which can hang the GPU)\n");
+    }
+}
+#endif
 
 // The game's own pad bindings leave Pause and Camera unbound (PAUSE=-1, CAMERA=-1 in [JOYPAD]), so a pad could not pause. Once, when the settings file exists and has
 // them unbound, Start becomes Pause (button 9) and Back (Select) the camera (8); the buttons are numbered as standalone_platform.cpp's write_joystick does. A later
@@ -639,6 +715,9 @@ int main(int argc, char** argv) {
     if (heartbeat != nullptr) {
         SetEnvironmentVariableA("OT_HEARTBEAT", heartbeat_name.c_str());
     }
+#ifndef _WIN32
+    choose_gl_driver();
+#endif
     set_default("OT_VIDEO_SDL", with_separator(bin));
     set_default("OT_VIDEO_SHOW", "1");
     set_default("OT_WINDOW_SCALE", "auto");   // the largest whole multiple of 640 x 480 the desktop holds (4x on a 4K screen); set a number to choose

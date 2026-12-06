@@ -72,6 +72,14 @@ with its state and the kernel function it waits in (from `/proc`: a thread stuck
 thread's stack from `gdb`, else `eu-stack`, when one is installed (the game lets the launcher's children attach, `PR_SET_PTRACER`; the debugger detaches
 and the game goes on). `build.txt` writes the home folder as `~` where Windows writes `%USERPROFILE%`.
 
+The OpenGL driver: on an Intel GPU, `opentony` runs the game's OpenGL through Mesa's zink (on Intel's Vulkan driver) in place of iris
+(`choose_gl_driver` in `src/launcher/opentony_launcher.cpp`). On a Tiger Lake laptop (Mesa 26.2.4), iris hung the GPU in the park editor's menus (Load,
+Delete and its confirmation): the kernel reset the render engine for a stopped heartbeat, the reset itself timed out, and the whole desktop froze. The
+game's draws, textures and rectangles were all valid (checked on the software renderer), the hang came with every graphics option off, and the same steps
+through zink did not hang. The launcher leaves the driver alone when the player chose one (`MESA_LOADER_DRIVER_OVERRIDE`, `GALLIUM_DRIVER`,
+`LIBGL_ALWAYS_SOFTWARE`) and when zink or Intel's Vulkan driver (`intel_icd*.json`) is not installed; `OT_INTEL_ZINK=0` keeps iris, `OT_INTEL_ZINK=1`
+asks for zink on any GPU. `build.txt` lists these variables with the `OT_` ones.
+
 The launcher: fonts are the system's Noto Sans, Ubuntu, DejaVu Sans or Liberation Sans (Segoe UI on Windows); "show in folder" asks the desktop's file
 manager over D-Bus, else opens the folder; a crash report is zipped with `zip` or `bsdtar`; the texture upscaler downloads upscayl-bin's Linux build
 (pinned in `core/upscale_tables.inc`) and needs `curl`, `unzip` (or `bsdtar`) and a Vulkan driver.
