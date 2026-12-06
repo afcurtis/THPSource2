@@ -130,8 +130,7 @@ struct Settings {
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
     // The Graphical Enhancements (enhancedgraphics.md): off in a new file, after Reset and for a file from before the key; no preset ticks or unticks them, and preset_of
     // ignores them. The strength is kept while the box is unticked.
-    bool haze = false;             // E2, distance haze: OT_HAZE = haze_strength when ticked, else empty
-    int haze_strength = 60;        // 1..100 percent of the tuned most
+    bool haze = true;              // E2, distance haze: OT_HAZE = 60 (percent of the tuned most) when ticked, else empty
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)
@@ -164,16 +163,9 @@ struct Settings {
     bool shuffle_skater = false;      // any skater but the four custom rows, and any of that skater's styles
     bool shuffle_time_of_day = false; // any of the six, Default and Day to Night too
     bool shuffle_weather = false;     // any of the five, Default too
-    bool weather_advanced = false;    // the page shows the weather's sliders (intensity, wind, ground, sound)
     // [Atmosphere] (the weather plan, W2): the Quick Start page's Experimental dropdowns. Read only for a quick start launch (a PLAY launch gets no OT_ATMOSPHERE at all)
     int time_of_day = 0;           // kTimeOfDayNames: 0 Default (the game's own picture), then morning, midday, sunset, night, 5 Day to Night (morning to night over the run)
-    int day_length = 10;           // Day to Night where the run has no countdown (Free Skate, a Goals Speed Run): minutes from morning to night, 2..30
     int weather = 0;               // kWeatherNames: 0 Default (the game's own: no weather added), 1 Overcast, 2 Rainy, 3 Snowy, 4 Clear (the engine's sunny) (warmer by day, none of it at night)
-    int weather_intensity = 5;     // 0..10 (tenths): how hard it rains or snows
-    int weather_wind = 0;          // -10..10 (tenths): the slant of the rain and the drift of the snow, along the level's x axis
-    int wet_ground = 10;           // 0..10 (tenths): how strongly rain wets the open ground (0: no wet ground)
-    int snow_cover = 10;           // 0..10 (tenths): how strongly snow settles on the open ground (0: none settles)
-    int weather_sound = 10;        // W7: 0..10 (tenths): the weather's sound (rain, wind, a clear night's crickets) under the game's effects level (0: none)
     std::string quick_trick_set;   // quick start only: the trick set (Config\TrickSets.ini, trick_sets.hpp) every skater gets; empty: each skater's own tricks
     std::string quick_tricks;      // the chosen set as the game takes it (106 hex digits, trick_block_hex); never stored: the launch sets it from the set
     // [SplitScreen]: the Split Screen page. split_start is never stored: its Start sets it for one launch (with split_tricks, player two's set as the game takes it)
@@ -291,6 +283,7 @@ extern const std::array<const char*, 3> kSwitchOptions;   // Off, On, Leave to t
 extern const std::array<const char*, 13> kLevelNames;
 extern const std::array<const char*, 6> kTimeOfDayNames;
 constexpr int kDayToNight = 5;   // kTimeOfDayNames: the hour passes from Morning to Night
+constexpr int kDayLengthMinutes = 8;   // Day to Night with no countdown (Free Skate): minutes from morning to night
 extern const std::array<const char*, 5> kWeatherNames;
 float time_of_day_hour(int time_of_day);   // the clock hour of a stop (0..24), or -1 for "the level's own"
 // A Quick Start launch's picks for the Shuffle boxes that are on, from `random` (any 32-bit number: the launcher gives a fresh one each launch); the level's pick follows

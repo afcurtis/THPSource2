@@ -136,6 +136,7 @@ public:
 
     // ---- the trigger command interpreter and its helpers (world_trig_commands.cpp, milestone 10c) ----
     void trg_send_pulse(std::uint32_t index);                                                   // 0x004c58b0 TRG_SendPulse (cdecl)
+    std::string guest_name(std::uint32_t at);   // (host diagnostic) a guest string, printable characters only
     void trg_execute_command_list(std::uint32_t links);                                         // 0x004c5b00 TRG_ExecuteCommandList (cdecl)
     void send_signal_to_node(std::uint32_t list, std::uint32_t index);                          // 0x004c5b30 SendSignalToNode (cdecl)
     void trg_send_signal_to_nodes(std::uint32_t links);                                         // 0x004c5b60 TRG_SendSignalToNodes (cdecl)

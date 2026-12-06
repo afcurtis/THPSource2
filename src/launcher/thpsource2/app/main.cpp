@@ -621,7 +621,7 @@ private:
     int last_mode = -1;           // the way to start last used: -1 Career, 0..3 the quick starts, kLastModeSplit the Split Screen (Console mode focuses it on the home page)
     static constexpr int kLastModeSplit = 4;
     bool focus_home = false;      // focus last_mode's button at the next home page
-    static constexpr int kSettingsTabs = 7;   // Display, Graphics, Audio, Controls, Gameplay, System, Advanced
+    static constexpr int kSettingsTabs = 6;   // Display, Graphics, Audio, Controls, Gameplay, System
     int settings_tab = 0;         // the settings' tab shown, and one to show (the bumpers), once
     int settings_tab_request = -1;
     bool quit_request = false;
@@ -2362,7 +2362,7 @@ private:
             }
         }
         // a settings tab named by --page (above, or as given) opens the settings on it
-        for (const char* tab_key : {"display", "graphics", "audio", "controls", "gameplay", "system", "advanced"}) {
+        for (const char* tab_key : {"display", "graphics", "audio", "controls", "gameplay", "system"}) {
             if (page == tab_key) {
                 view = View::Settings;
             }
@@ -2447,7 +2447,6 @@ private:
             tab("Controls", "controls", &App::controls_tab);
             tab("Gameplay", "gameplay", &App::gameplay_tab);
             tab("System", "system", &App::system_tab);
-            tab("Advanced", "advanced", &App::advanced_tab);
             page.clear();
             settings_tab_request = -1;
             ImGui::EndTabBar();
@@ -2677,24 +2676,9 @@ private:
         note_if(settings.texture_filter == 0, "Requires Smooth filtering");
         upscaled_rows();
 
-        // enhancedgraphics.md: one row per effect, a box and its strength (greyed until ticked, kept while unticked); off by default, no preset touches them
+        // enhancedgraphics.md: one box per effect at a fixed strength; no preset touches them
         section("Graphical Enhancements");
-        enhancement_row("Distance haze", "Soft haze over distant scenery.", settings.haze, settings.haze_strength);
-    }
-
-    // A Graphical Enhancements row: the box, then the strength slider beside it, greyed until the box is ticked
-    void enhancement_row(const char* label, const char* tip, bool& on, int& strength) {
-        row(label, tip);
-        ImGui::PushID(label);
-        ImGui::Checkbox("##on", &on);
-        tooltip(tip);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(control_width() - (ImGui::GetCursorPosX() - ImGui::GetCursorStartPos().x - label_width()));
-        ImGui::BeginDisabled(!on);
-        ImGui::SliderInt("##strength", &strength, 1, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::EndDisabled();
-        tooltip(tip);
-        ImGui::PopID();
+        check_row("Distance haze", "Soft haze over distant scenery.", settings.haze);
     }
 
     void binding_problems_box() {
@@ -5061,25 +5045,6 @@ private:
         form_control = 0.0f;
     }
 
-    // The Advanced tab (the settings' last): the weather's finer settings for a Quick Start with a weather or a time of day, every row shown so they can be set
-    // before one is chosen (Quick Start's Time of day and Weather are on the home page, Split Screen's on its page)
-    void advanced_tab() {
-        section("Time of day");
-        slider_row("Day length", "Length of a Day to Night Transition in Free Skate. A Goals Speed Run's day is two minutes.", settings.day_length, 2, 30, "%d min");
-        section("Rain and snow");
-        slider_row("Intensity", "How heavy the rain or snow is.", settings.weather_intensity, 0, 10);
-        slider_row("Wind", "Wind strength and direction. 0 is calm.", settings.weather_wind, -10, 10);
-        section("Rain");
-        slider_row("Wet ground", "Puddles and wet surfaces in the rain. 0 is off.", settings.wet_ground, 0, 10);
-        section("Snow");
-        slider_row("Snow cover", "Snow that builds up on the ground. 0 is off.", settings.snow_cover, 0, 10);
-        // W7: the weather's sound (rain, wind, crickets), made by the program
-        section("Sound");
-        slider_row("Weather sound", "Rain, wind and, on a clear night outdoors, crickets. 0 is off.", settings.weather_sound, 0, 10);
-        ImGui::Spacing();
-        dim_wrapped("Applies to Quick Start and Split Screen with a time of day or weather set. Not used in Career.");
-    }
-
     // The chosen level's best on a board, as a mode button's corner shows it ("" none, or the level shuffled)
     std::string best_on_level(opentony::scores::Board kind) const {
         namespace sc = opentony::scores;
@@ -6422,12 +6387,6 @@ private:
         fresh.quick_look = settings.quick_look;
         fresh.time_of_day = settings.time_of_day;
         fresh.weather = settings.weather;
-        fresh.weather_intensity = settings.weather_intensity;
-        fresh.weather_wind = settings.weather_wind;
-        fresh.wet_ground = settings.wet_ground;
-        fresh.snow_cover = settings.snow_cover;
-        fresh.weather_sound = settings.weather_sound;
-        fresh.day_length = settings.day_length;
         fresh.quick_trick_set = settings.quick_trick_set;
         fresh.speed_run_cash = settings.speed_run_cash;
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults

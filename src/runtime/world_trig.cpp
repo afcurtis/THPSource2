@@ -2,6 +2,8 @@
 
 #include "host_options.hpp"
 
+#include <cstdio>
+
 // Phase 4.15c: the trigger file (`trig.cpp`): the loaded `_TRG` image and its table of records, the list of command points and its 256 buckets, the restart points the player is put at, the
 // decoding of a record's position and the links of a record. `self`-less: everything lives in globals at their retail addresses.
 
@@ -149,6 +151,22 @@ void WorldKit::trig_find_restart_by_name(Word name) {
         }
     }
     check(false, 0x005477f4);
+    // (host diagnostic: the game's own assert names neither the restart nor the file)
+    std::fprintf(stderr, "trig: restart '%s' not found: %d records, trigger image at %08x, record table at %08x\n", guest_name(name).c_str(), count,
+                 static_cast<unsigned>(global_word(m_, kImage)), static_cast<unsigned>(global_word(m_, kRecords)));
+}
+
+// (host diagnostic) up to 31 printable characters of a guest string
+std::string WorldKit::guest_name(Word at) {
+    std::string text;
+    for (Word k = 0; k < 31 && at != 0; ++k) {
+        const unsigned char c = static_cast<unsigned char>(byte_at(m_, at + k));
+        if (c == 0) {
+            break;
+        }
+        text.push_back(c >= 0x20 && c < 0x7f ? static_cast<char>(c) : '?');
+    }
+    return text;
 }
 
 // 0x004c4d10: the two unit vectors of the view angle (a quarter turn off the player's heading), kept as words and as sign-extended dwords for the camera and the physics
@@ -514,6 +532,8 @@ Word WorldKit::trg_get_node_links(Word index) {
         return record + 2;
     }
     check(false, 0x00548048);
+    std::fprintf(stderr, "trig: node %u has no links (type %u at %08x; %d records, trigger image at %08x)\n", static_cast<unsigned>(index), static_cast<unsigned>(type),
+                 static_cast<unsigned>(record), static_cast<int>(s(global_word(m_, kRecordCount))), static_cast<unsigned>(global_word(m_, kImage)));   // (host diagnostic)
     return 0;
 }
 

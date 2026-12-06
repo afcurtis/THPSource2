@@ -1,5 +1,6 @@
 #include "world_views.hpp"
 
+#include <cstdio>
 #include <map>
 
 // Milestone 10c: the trigger command interpreter of `trig.cpp` on the retail memory (TRG_InterpretCommandStream 0x004c5dc0) and the helpers under it that had only the value-owned model of
@@ -185,6 +186,12 @@ void WorldKit::trg_send_pulse(Word index) {
 
 // 0x004c5b00 (cdecl): a pulse to every node of a link list (a count word, then the node indexes)
 void WorldKit::trg_execute_command_list(Word links) {
+    // (host guard: a node of an unknown type has no link list, TRG_GetNodeLinks answers 0 after its assert, and retail read guest address 0 here and crashed; a
+    // corrupt trigger image did it in play, 2026-12-06. Nothing to pulse instead.)
+    if (links == 0) {
+        std::fprintf(stderr, "trig: a command list at address 0 passed over (the node had no links)\n");
+        return;
+    }
     const Word count = half_at(m_, links);
     for (Word k = 1; k <= count; ++k) {
         trg_send_pulse(half_at(m_, links + 2 * k));

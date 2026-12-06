@@ -174,20 +174,19 @@ bool parse(const char* text, State& out) {
                 s.moon_full = value == "full";
                 any = true;
             }
-        } else if (key == "rare" || key == "crickets") {
+        } else if (key == "rare") {
             if (value == "off" || value == "on") {
-                (key == "rare" ? s.rare : s.crickets) = value == "on";
+                s.rare = value == "on";
                 any = true;
             }
-        } else if (key == "intensity" || key == "wind" || key == "wet" || key == "cover" || key == "sound") {
+        } else if (key == "intensity" || key == "wind" || key == "wet" || key == "cover") {
             char* stop = nullptr;
             const float number = std::strtof(value.c_str(), &stop);
             if (stop != value.c_str() && number == number) {
                 float& target = key == "intensity" ? s.intensity
                                 : key == "wind"    ? s.wind
                                 : key == "wet"     ? s.wet_ground
-                                : key == "cover"   ? s.snow_cover
-                                                   : s.sound;
+                                                   : s.snow_cover;
                 target = clampf(number, key == "wind" ? -1.0f : 0.0f, 1.0f);
                 any = true;
             }

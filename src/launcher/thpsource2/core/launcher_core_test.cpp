@@ -200,11 +200,6 @@ void test_settings() {
     game.quick_look = 3;
     game.time_of_day = 3;
     game.weather = 2;
-    game.weather_intensity = 8;
-    game.weather_wind = -4;
-    game.wet_ground = 7;
-    game.snow_cover = 2;
-    game.day_length = 17;
     game.show_fps = true;
     game.hide_hud = true;
     game.directinput_pads = true;
@@ -295,37 +290,18 @@ void test_settings() {
         // the Experimental dropdowns: nothing for the level's own time and a clear sky, and nothing at all outside a quick start
         CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
         quick.time_of_day = 4;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 1;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 0;
+        // the weather's settings are fixed (the Advanced tab was taken out, 2026-12-06), the same with every weather; no weather sound
+        for (const char* name : {"overcast", "rain", "snow", "sunny"}) {
+            quick.weather = name == std::string("overcast") ? 1 : name == std::string("rain") ? 2 : name == std::string("snow") ? 3 : 4;
+            CHECK(env_of(quick, "OT_ATMOSPHERE") == std::string("hour=own,weather=") + name + ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
+        }
         quick.weather = 2;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0");
-        quick.weather = 1;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=overcast,intensity=0.5,wind=0.0");
-        quick.weather = 4;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=sunny,intensity=0.5,wind=0.0");
-        quick.weather = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=snow,intensity=0.5,wind=0.0,cover=1.0");
-        quick.snow_cover = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=snow,intensity=0.5,wind=0.0,cover=0.3");
-        quick.snow_cover = 10;
-        quick.weather = 2;
-        quick.weather_intensity = 10;
-        quick.weather_wind = -3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=1.0,wind=-0.3,wet=1.0");
-        quick.wet_ground = 0;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=1.0,wind=-0.3,wet=0.0");
-        quick.wet_ground = 10;
-        quick.weather_intensity = 5;
-        quick.weather_wind = 0;
-        // W7: the weather's sound only when it is not the default
-        quick.weather_sound = 4;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0,sound=0.4");
-        quick.weather_sound = 10;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0");
         {   // the lit textures' overrides file (W4): handed over with an atmosphere, never without one
             const std::string lit = "C:\\Games\\THPS2\\Config\\Atmosphere\\lit_textures.txt";
             const auto with_lit = [&](const Settings& value) {
@@ -350,15 +326,12 @@ void test_settings() {
         // Day to Night: Morning's hour, the passing and the day length in seconds (a countdown's own length wins in the game)
         CHECK(time_of_day_hour(kDayToNight) == 6.0f && std::string(kTimeOfDayNames[kDayToNight]) == "Day to Night Transition");
         quick.time_of_day = kDayToNight;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=600");
-        quick.day_length = 25;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=1500");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=480,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         const int mode_was = quick.quick_mode;
         quick.quick_mode = 2;   // a Goals Speed Run's day is two minutes whatever the day length
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.quick_mode = mode_was;
         quick.time_of_day = 0;
-        quick.day_length = 10;
         // the speed run's levels: the five with goals of their own
         int levels = 0;
         for (int level = 0; level < 13; ++level) {
@@ -416,7 +389,7 @@ void test_settings() {
           std::any_of(old_env.begin(), old_env.end(), [](const auto& entry) { return entry.first == "OT_ASPECT" && entry.second == "window"; }));
     CHECK(reloaded.unlock_cheats && reloaded.unlock_movies && !reloaded.quick_start && reloaded.quick_level == 12 && reloaded.quick_skater == 19 &&
           reloaded.quick_mode == 1 && reloaded.quick_look == 3);
-    CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && reloaded.weather_intensity == 8 && reloaded.weather_wind == -4 && reloaded.wet_ground == 7 && reloaded.snow_cover == 2 && reloaded.day_length == 17 && default_settings().day_length == 10 && default_settings().time_of_day == 0 && default_settings().weather == 0);
+    CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && default_settings().time_of_day == 0 && default_settings().weather == 0);
     CHECK(read_settings(IniFile::parse("[Atmosphere]\nTimeOfDay=99\nWeather=-4\n")).time_of_day == 5 && read_settings(IniFile::parse("[Atmosphere]\nWeather=-4\n")).weather == 0);
     // the created skaters A..C are Quick Start choices that keep (2026-12-05); the fourth (16) is never offered and becomes Tony; one look each; files written with the
     // old names read them as the new
@@ -426,12 +399,12 @@ void test_settings() {
     // the Shuffle boxes: stored, off by default; each pick is in range, never the fourth created skater or Default, and every choice turns up; the boxes that are off keep the choice
     {
         Settings boxes = default_settings();
-        CHECK(!boxes.shuffle_level && !boxes.shuffle_skater && !boxes.shuffle_time_of_day && !boxes.shuffle_weather && !boxes.weather_advanced);
-        boxes.shuffle_level = boxes.shuffle_skater = boxes.shuffle_time_of_day = boxes.shuffle_weather = boxes.weather_advanced = true;
+        CHECK(!boxes.shuffle_level && !boxes.shuffle_skater && !boxes.shuffle_time_of_day && !boxes.shuffle_weather);
+        boxes.shuffle_level = boxes.shuffle_skater = boxes.shuffle_time_of_day = boxes.shuffle_weather = true;
         IniFile box_file;
         write_settings(box_file, boxes);
         const Settings box_back = read_settings(box_file);
-        CHECK(box_back.shuffle_level && box_back.shuffle_skater && box_back.shuffle_time_of_day && box_back.shuffle_weather && box_back.weather_advanced);
+        CHECK(box_back.shuffle_level && box_back.shuffle_skater && box_back.shuffle_time_of_day && box_back.shuffle_weather);
         bool seen_skater[kSkaterNames.size()] = {};
         bool seen_level[kLevelNames.size()] = {};
         bool seen_hour[kTimeOfDayNames.size()] = {};
@@ -2638,30 +2611,25 @@ void test_scores(const fs::path& scratch) {
     apply_preset(ao, 0);
     ao.ambient_occlusion = 0;
     CHECK(preset_of(ao) == -1 && preset_of(default_settings()) == 0);   // part of a preset's match
-    // the Graphical Enhancements (enhancedgraphics.md): distance haze off in a new file and an old one, no preset ticks or unticks it, preset_of ignores it,
-    // unticked sends nothing, ticked sends its strength, the strength is kept and clamped
+    // the Graphical Enhancements (enhancedgraphics.md): distance haze on in a new file and an old one, no preset ticks or unticks it, preset_of ignores it,
+    // ticked sends 60, unticked sends nothing, the box round-trips
     {
         Settings hz = default_settings();
-        CHECK(!hz.haze && hz.haze_strength == 60 && value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE").empty());
-        CHECK(!read_settings(IniFile{}).haze && !read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n")).haze);
+        CHECK(hz.haze && value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE") == "60");
+        CHECK(read_settings(IniFile{}).haze && read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n")).haze);
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = default_settings();
             apply_preset(p, preset);
-            CHECK(!p.haze);
-            p.haze = true;
+            CHECK(p.haze);
+            p.haze = false;
             apply_preset(p, preset);
-            CHECK(p.haze && preset_of(p) == preset);
+            CHECK(!p.haze && preset_of(p) == preset);
         }
-        hz.haze = true;
-        hz.haze_strength = 35;
-        CHECK(value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE") == "35");
-        IniFile hz_ini;
-        write_settings(hz_ini, hz);
-        const Settings back = read_settings(hz_ini);
-        CHECK(back.haze && back.haze_strength == 35 && hz_ini.get_string("Graphics", "Haze") == "1" && hz_ini.get_string("Graphics", "HazeStrength") == "35");
-        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nHazeStrength=400\n")).haze_strength == 100);
         hz.haze = false;
         CHECK(value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE").empty());
+        IniFile hz_ini;
+        write_settings(hz_ini, hz);
+        CHECK(!read_settings(hz_ini).haze && hz_ini.get_string("Graphics", "Haze") == "0" && hz_ini.get_string("Graphics", "HazeStrength").empty());
     }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {

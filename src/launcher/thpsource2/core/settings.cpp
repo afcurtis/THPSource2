@@ -520,7 +520,6 @@ Settings read_settings(const IniFile& ini) {
     s.crt_curve = ini.get_bool(kGraphics, "CrtCurve", d.crt_curve);
     s.psx_dither = ini.get_bool(kGraphics, "PSXDither", d.psx_dither);
     s.haze = ini.get_bool(kGraphics, "Haze", d.haze);
-    s.haze_strength = std::clamp(ini.get_int(kGraphics, "HazeStrength", d.haze_strength), 1, 100);
     s.ambient_occlusion = std::clamp(ini.get_int(kGraphics, "AmbientOcclusion", chosen ? 0 : d.ambient_occlusion), 0, static_cast<int>(kAmbientOcclusionOptions.size()) - 1);
     s.use_psx_textures = chosen ? ini.get_bool(kGraphics, "UsePSXTextures", d.use_psx_textures) : d.use_psx_textures;
     s.fog_distance = ini.get_int(kGraphics, "FogDistance", d.fog_distance);
@@ -577,15 +576,8 @@ Settings read_settings(const IniFile& ini) {
     s.shuffle_skater = ini.get_bool(kGame, "ShuffleSkater", d.shuffle_skater);
     s.shuffle_time_of_day = ini.get_bool(kAtmosphere, "ShuffleTimeOfDay", d.shuffle_time_of_day);
     s.shuffle_weather = ini.get_bool(kAtmosphere, "ShuffleWeather", d.shuffle_weather);
-    s.weather_advanced = ini.get_bool(kAtmosphere, "Advanced", d.weather_advanced);
     s.time_of_day = std::clamp(ini.get_int(kAtmosphere, "TimeOfDay", d.time_of_day), 0, static_cast<int>(kTimeOfDayNames.size()) - 1);
     s.weather = std::clamp(ini.get_int(kAtmosphere, "Weather", d.weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
-    s.weather_intensity = std::clamp(ini.get_int(kAtmosphere, "WeatherIntensity", d.weather_intensity), 0, 10);
-    s.weather_wind = std::clamp(ini.get_int(kAtmosphere, "WeatherWind", d.weather_wind), -10, 10);
-    s.wet_ground = std::clamp(ini.get_int(kAtmosphere, "WetGround", d.wet_ground), 0, 10);
-    s.snow_cover = std::clamp(ini.get_int(kAtmosphere, "SnowCover", d.snow_cover), 0, 10);
-    s.weather_sound = std::clamp(ini.get_int(kAtmosphere, "WeatherSound", d.weather_sound), 0, 10);
-    s.day_length = std::clamp(ini.get_int(kAtmosphere, "DayLength", d.day_length), 2, 30);
     s.quick_trick_set = ini.get_string(kGame, "QuickTrickSet", d.quick_trick_set);
     // the Split Screen page ([SplitScreen]) and the two players' devices
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
@@ -707,7 +699,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "TrueColour", s.true_colour);
     ini.set_bool(kGraphics, "PSXDither", s.psx_dither);
     ini.set_bool(kGraphics, "Haze", s.haze);
-    ini.set_int(kGraphics, "HazeStrength", s.haze_strength);
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
@@ -737,15 +728,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGame, "ShuffleSkater", s.shuffle_skater);
     ini.set_bool(kAtmosphere, "ShuffleTimeOfDay", s.shuffle_time_of_day);
     ini.set_bool(kAtmosphere, "ShuffleWeather", s.shuffle_weather);
-    ini.set_bool(kAtmosphere, "Advanced", s.weather_advanced);
     ini.set_int(kAtmosphere, "TimeOfDay", s.time_of_day);
     ini.set_int(kAtmosphere, "Weather", s.weather);
-    ini.set_int(kAtmosphere, "WeatherIntensity", s.weather_intensity);
-    ini.set_int(kAtmosphere, "WeatherWind", s.weather_wind);
-    ini.set_int(kAtmosphere, "WetGround", s.wet_ground);
-    ini.set_int(kAtmosphere, "SnowCover", s.snow_cover);
-    ini.set_int(kAtmosphere, "WeatherSound", s.weather_sound);
-    ini.set_int(kAtmosphere, "DayLength", s.day_length);
     ini.set(kGame, "QuickTrickSet", s.quick_trick_set);
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
@@ -864,7 +848,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_PSX_DITHER", s.psx_dither && s.internal_resolution == 0 ? "1" : "0");   // the dither is the PlayStation's 240 lines': only at that size
     static const char* const kOcclusion[] = {"off", "low", "high"};
     env.emplace_back("OT_AMBIENT_OCCLUSION", kOcclusion[std::clamp(s.ambient_occlusion, 0, 2)]);
-    env.emplace_back("OT_HAZE", s.haze ? std::to_string(std::clamp(s.haze_strength, 1, 100)) : "");   // the Graphical Enhancements: unticked sends nothing
+    env.emplace_back("OT_HAZE", s.haze ? "60" : "");   // the Graphical Enhancements: unticked sends nothing
     env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter
@@ -928,7 +912,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         env.emplace_back("OT_P2_INPUT", !split ? "" : two_pad >= 0 ? "pad" + std::to_string(two_pad + 1) : "keys:" + key_set_text(s.player_two_keys));
     }
     // the Experimental dropdowns (docs/LAUNCHER.md, "Atmosphere"): a quick start or a Split Screen (the page's own pair) only, and nothing at all for the level's own time and
-    // a clear sky, so that launch is today's. The Advanced tab's rows are shared.
+    // a clear sky, so that launch is today's.
     {
         std::string atmosphere;
         const int time_of_day = split ? s.split_time_of_day : s.time_of_day;
@@ -942,25 +926,10 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             // round after; else the day length, in seconds)
             if (time_of_day == kDayToNight) {
                 const bool speed_run = !split && s.quick_mode == 2;
-                atmosphere += ",pass=day,day=" + std::to_string(speed_run ? 120 : std::clamp(s.day_length, 2, 30) * 60);
+                atmosphere += ",pass=day,day=" + std::to_string(speed_run ? 120 : kDayLengthMinutes * 60);
             }
-            // tenths to a decimal: how hard (0 to 1) and which way the wind blows (-1 to 1)
-            const auto tenths = [](int v) { return (v < 0 ? "-" : "") + std::to_string(std::abs(v) / 10) + "." + std::to_string(std::abs(v) % 10); };
-            // the weather's rows: with that weather, or when they are not the engine's defaults (the Next weather key can bring any weather in during the run)
-            if (weather > 0 || s.weather_intensity != 5 || s.weather_wind != 0) {
-                atmosphere += ",intensity=" + tenths(std::clamp(s.weather_intensity, 0, 10)) + ",wind=" + tenths(std::clamp(s.weather_wind, -10, 10));
-            }
-            // W6: what the weather leaves on the ground (rain: wet, snow: settled)
-            if (weather == 2 || s.wet_ground != 10) {
-                atmosphere += ",wet=" + tenths(std::clamp(s.wet_ground, 0, 10));
-            }
-            if (weather == 3 || s.snow_cover != 10) {
-                atmosphere += ",cover=" + tenths(std::clamp(s.snow_cover, 0, 10));
-            }
-            // W7: the weather's sound, only when it is not the default (full); the crickets come with it (no switch of their own since 2026-12-03)
-            if (s.weather_sound != 10) {
-                atmosphere += ",sound=" + tenths(std::clamp(s.weather_sound, 0, 10));
-            }
+            // the weather's fixed settings (the Advanced tab's sliders were taken out on 2026-12-06): moderate rain or snow, no wind, the ground wet or white at 60 %
+            atmosphere += ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6";
         }
         env.emplace_back("OT_ATMOSPHERE", atmosphere);
         env.emplace_back("OT_LIT_TEXTURES", !atmosphere.empty() ? lit_textures_file : "");   // the lit textures' overrides (W4): read only with an atmosphere
