@@ -666,8 +666,11 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
     std::uint32_t graded_clear = clear;
     atmosphere_scene(fog_colour, graded_clear);
     const bool wide = g_presentation.hud_width > 0 && g_presentation.screen_width > g_presentation.hud_width;
-    const bool dark_sides = wide && !scene_projected_;
-    look_scene(fog_colour, graded_clear, !scene_projected_);
+    // a lone scene without a projected draw in play does not turn the haze and the sky off (a flash in School II, 2026-12-06)
+    flat_scenes_ = scene_projected_ ? 0 : (flat_scenes_ < kFlatScenes ? flat_scenes_ + 1 : kFlatScenes);
+    const bool flat_screen = flat_scenes_ >= kFlatScenes;
+    const bool dark_sides = wide && flat_screen;
+    look_scene(fog_colour, graded_clear, flat_screen);
     if (dark_sides) {
         // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides,
         // and so would the haze (look_scene sends no level for such a screen)

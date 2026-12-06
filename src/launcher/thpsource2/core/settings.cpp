@@ -403,7 +403,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     // Graphics: Enhanced everything at its most but supersampling (off: 2x took a laptop i5-8250U from 60 to 15 fps), with the PC's sharper textures (the upscaled set once it has been made); Original PC as it ran (640 x 480, PC
     // colour and fog); Original PSX the console on a TV (512 x 240, its own textures unfiltered, its colour, fog and dither, through the CRT)
     s.internal_resolution = enhanced ? 2 : psx ? 0 : 1;
-    s.msaa = enhanced ? 4 : 0;
+    s.msaa = enhanced ? 2 : 0;
     s.smooth_cutouts = enhanced;
     s.supersample = 100;
     s.texture_filter = psx ? 0 : 1;
@@ -848,7 +848,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_PSX_DITHER", s.psx_dither && s.internal_resolution == 0 ? "1" : "0");   // the dither is the PlayStation's 240 lines': only at that size
     static const char* const kOcclusion[] = {"off", "low", "high"};
     env.emplace_back("OT_AMBIENT_OCCLUSION", kOcclusion[std::clamp(s.ambient_occlusion, 0, 2)]);
-    env.emplace_back("OT_HAZE", s.haze ? "60" : "");   // the Graphical Enhancements: unticked sends nothing
+    env.emplace_back("OT_HAZE", s.haze ? "70" : "");   // the Graphical Enhancements: unticked sends nothing
     env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter

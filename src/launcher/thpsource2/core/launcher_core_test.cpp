@@ -180,7 +180,7 @@ void test_settings() {
     // the enhanced defaults of a new file, and what each reaches the game as
     const Settings enhanced = default_settings();
     CHECK(enhanced.aspect == 0 && !enhanced.fov_fixed && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
-          enhanced.internal_resolution == 2 && enhanced.msaa == 4 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 1 && enhanced.vibration == 1 && !enhanced.quick_start &&
+          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 1 && enhanced.vibration == 1 && !enhanced.quick_start &&
           enhanced.music_now_playing && !enhanced.grind_meter && enhanced.frame_rate == 60 && enhanced.vsync == 0);
     Settings game = enhanced;
     game.aspect = 2;
@@ -749,7 +749,7 @@ void test_settings() {
         apply_preset(preset, 2);
         CHECK(preset.anisotropy == 0 && preset.texture_filter == 0 && preset.use_psx_textures && preset.fog_distance == 100);
         apply_preset(preset, 0);
-        CHECK(preset.anisotropy == 16 && preset.texture_filter == 1 && preset.msaa == 4 && preset.supersample == 100 && preset.internal_resolution == 2);
+        CHECK(preset.anisotropy == 16 && preset.texture_filter == 1 && preset.msaa == 2 && preset.supersample == 100 && preset.internal_resolution == 2);
         CHECK(!preset.use_psx_textures && preset.psx_colour && preset.fog_distance == kFogOffDistance);   // Enhanced is everything at its most, with the PC's sharper textures
         // the preset the values match, or none; a setting no preset holds (the window, sound, unlocks) does not change the match
         for (int k = 0; k < kPresetCount; ++k) {
@@ -768,9 +768,9 @@ void test_settings() {
             named.aspect = 3;
             CHECK(preset_of(named) == -1);
         }
-        preset.msaa = 2;
-        CHECK(preset_of(preset) == -1);
         preset.msaa = 4;
+        CHECK(preset_of(preset) == -1);
+        preset.msaa = 2;
         preset.fog_distance = 900;   // shown as Off: still Enhanced
         CHECK(preset_of(preset) == 0);
         CHECK(launch_environment(game, "")[0].first == "OT_WINDOW_MODE");
@@ -2615,7 +2615,7 @@ void test_scores(const fs::path& scratch) {
     // ticked sends 60, unticked sends nothing, the box round-trips
     {
         Settings hz = default_settings();
-        CHECK(hz.haze && value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE") == "60");
+        CHECK(hz.haze && value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE") == "70");
         CHECK(read_settings(IniFile{}).haze && read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n")).haze);
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = default_settings();

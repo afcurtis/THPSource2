@@ -135,6 +135,7 @@ struct Counters {
 
 class DrawKit final {
 public:
+    static constexpr int kFlatScenes = 4;   // scenes in a row with no projected draw before a scene counts as a screen of the 2D layer alone (a loading or menu screen lasts far longer)
     DrawKit(RetailMemory& memory, RetailServices& services) : m_(memory), s_(services) {}
 
     void clear_ordering_table(std::uint32_t table, std::uint32_t count);   // 0x004d3b00 Db_ClearOrderingTable
@@ -183,6 +184,7 @@ private:
     std::int32_t hud_group_ = -1;  // the HUD element (host_options().hud_groups) of the packet being walked, or -1
     bool flat_next_ = false;      // fit_flat ran for the draw about to be emitted: it is a 2D layer primitive
     bool scene_projected_ = false;  // the scene being drawn has had a draw that is not of the 2D layer (a level, a model): the next scene's clear keeps the game's colour across a wide screen
+    int flat_scenes_ = kFlatScenes;  // (the first scene counts as one) scenes in a row without such a draw: a screen of the 2D layer alone only once there are kFlatScenes, so one scene drawn without the level in play (a flash: no haze, no sky) is not taken for one
     bool double_colour_ = false;  // Presentation::psx_colour: the draw being emitted is a PlayStation texture, texel x colour x 2
     std::uint32_t plain_[64]{};    // its vertex colours before the PC port's colour levels
     // The atmosphere (atmosphere.hpp): a level's world draws carry the light before the fog, the fog amount and their class to the video, which grades them per pixel. Only the
