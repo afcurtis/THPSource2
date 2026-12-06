@@ -343,7 +343,6 @@ const std::array<const char*, kPresetCount> kPresetNames = {"Enhanced", "Origina
 
 void copy_preset_options(const Settings& from, Settings& to) {
     to.aspect = from.aspect;
-    to.hud_anchor = from.hud_anchor;
     to.hud_size = from.hud_size;
     to.grind_meter = from.grind_meter;
     to.music_now_playing = from.music_now_playing;
@@ -375,7 +374,7 @@ void copy_preset_options(const Settings& from, Settings& to) {
 namespace {
 // the preset options as compared: the fog by the option it shows (a distance beyond the last is Off), every other value as it is
 auto preset_options(const Settings& s) {
-    return std::make_tuple(s.aspect, s.hud_anchor, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
+    return std::make_tuple(s.aspect, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
                            fog_option_index(s.fog_distance), s.detail_distance, s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
                            s.autokick, s.vibration, s.default_camera, s.play_movies);
@@ -387,7 +386,7 @@ struct PresetKey {
     const char* key;
 };
 constexpr PresetKey kPresetKeys[] = {
-    {kWindow, "FrameRate"},          {kWindow, "Aspect"},           {kWindow, "HudAnchor"},          {kWindow, "HudSize"},
+    {kWindow, "FrameRate"},          {kWindow, "Aspect"},           {kWindow, "HudSize"},
     {kGraphics, "PSXColor"},         {kGraphics, "MSAA"},           {kGraphics, "SmoothCutouts"},    {kGraphics, "Supersample"},   {kGraphics, "Scaling"},         {kGraphics, "CrtCurve"},
     {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "DetailDistance"},   {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
@@ -403,7 +402,6 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     // Display: Enhanced the window's own shape and the HUD at the edges, 60 fps (every display holds it) and the song title; the originals 4:3, the
     // HUD at the game's own size and 30 fps; none of them shows the balance meter (a player can tick it)
     s.aspect = enhanced ? 0 : 1;
-    s.hud_anchor = enhanced;
     s.hud_size = enhanced ? 0 : 100;
     s.grind_meter = false;
     s.music_now_playing = enhanced;
@@ -511,7 +509,6 @@ Settings read_settings(const IniFile& ini) {
     const bool chosen = ini.get_int(kLauncher, "SettingsVersion", 0) >= 2;
     s.aspect = ini.get_int(kWindow, "Aspect", d.aspect);
     s.aspect = s.aspect >= 0 && s.aspect < static_cast<int>(kAspectOptions.size()) ? s.aspect : d.aspect;   // 5, the old 4:3 stretched, is Auto
-    s.hud_anchor = ini.get_bool(kWindow, "HudAnchor", d.hud_anchor);
     s.hud_size = ini.get_int(kWindow, "HudSize", d.hud_size);
     s.hud_size = s.hud_size == 0 ? 0 : std::clamp(s.hud_size, kHudSizeMin, kHudSizeMax);
     s.hud_margin = std::clamp(ini.get_int(kWindow, "HudMargin", d.hud_margin), 0, kHudMarginMax);
@@ -626,6 +623,11 @@ Settings read_settings(const IniFile& ini) {
     s.speed_run_cash = ini.get_bool(kGame, "SpeedRunCash", d.speed_run_cash);
     s.show_fps = ini.get_bool(kGame, "ShowFPS", d.show_fps);
     s.hide_hud = ini.get_bool(kGame, "HideHUD", d.hide_hud);
+    s.hud_score = ini.get_bool(kGame, "HudScore", d.hud_score);
+    s.hud_clock = ini.get_bool(kGame, "HudClock", d.hud_clock);
+    s.hud_switch_icon = ini.get_bool(kGame, "HudSwitchIcon", d.hud_switch_icon);
+    s.hud_trick_string = ini.get_bool(kGame, "HudTrickString", d.hud_trick_string);
+    s.hud_manual_meter = ini.get_bool(kGame, "HudManualMeter", d.hud_manual_meter);
     s.grind_meter = ini.get_bool(kGame, "GrindMeter", d.grind_meter);
     s.initials = normalize_initials(ini.get_string(kGame, "Initials", d.initials));
     for (std::size_t k = 0; k < kHotkeyCount; ++k) {
@@ -696,7 +698,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kWindow, "VSync", s.vsync);
     ini.set_int(kWindow, "FrameRate", s.frame_rate);
     ini.set_int(kWindow, "Aspect", s.aspect);
-    ini.set_bool(kWindow, "HudAnchor", s.hud_anchor);
     ini.set_int(kWindow, "HudSize", s.hud_size);
     ini.set_int(kWindow, "HudMargin", s.hud_margin);
     ini.set_bool(kWindow, "FovFixed", s.fov_fixed);
@@ -776,6 +777,11 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGame, "SpeedRunCash", s.speed_run_cash);
     ini.set_bool(kGame, "ShowFPS", s.show_fps);
     ini.set_bool(kGame, "HideHUD", s.hide_hud);
+    ini.set_bool(kGame, "HudScore", s.hud_score);
+    ini.set_bool(kGame, "HudClock", s.hud_clock);
+    ini.set_bool(kGame, "HudSwitchIcon", s.hud_switch_icon);
+    ini.set_bool(kGame, "HudTrickString", s.hud_trick_string);
+    ini.set_bool(kGame, "HudManualMeter", s.hud_manual_meter);
     ini.set_bool(kGame, "GrindMeter", s.grind_meter);
     const std::string initials = normalize_initials(s.initials);
     ini.set(kGame, "Initials", initials.empty() ? "" : "\"" + initials + "\"");   // quoted: the file's reader trims a trailing space
@@ -830,7 +836,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // the renderer (standalone_video.cpp, sdl_video_gl.cpp, draw_kit.cpp) and the game's own switches (standalone_options.cpp)
     static const char* const kAspects[] = {"window", "4:3", "16:9", "16:10", "21:9"};
     env.emplace_back("OT_ASPECT", kAspects[std::clamp(s.aspect, 0, 4)]);
-    env.emplace_back("OT_HUD_ANCHOR", s.hud_anchor ? "1" : "0");
+    env.emplace_back("OT_HUD_ANCHOR", "1");   // a wide picture's HUD always goes to its edges (no 4:3 middle; the old [Window] HudAnchor is not read)
     env.emplace_back("OT_HUD_SCALE", std::to_string(s.hud_size == 0 ? auto_hud_size(s.resolution_y > 0 ? s.resolution_y : display_height) : std::clamp(s.hud_size, kHudSizeMin, kHudSizeMax)));
     env.emplace_back("OT_HUD_MARGIN", std::to_string(std::clamp(s.hud_margin, 0, kHudMarginMax)));
     env.emplace_back("OT_FOV", s.fov_fixed ? "fixed" : "adjust");
@@ -969,8 +975,18 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
     env.emplace_back("OT_SPEED_RUN_CASH", s.quick_start && s.quick_mode == 2 && s.speed_run_cash ? "1" : "");
     env.emplace_back("OT_QUICK_WAIT", s.quick_start && (s.quick_mode == 1 || s.quick_mode == 3) ? "1" : "");   // the rules screen waits for the player's PLAY (no Back)
-    env.emplace_back("OT_FPS", s.show_fps ? "1" : "");
+    env.emplace_back("OT_FPS", s.show_fps && !s.hide_hud ? "1" : "");   // the HUD's master switch hides the counter too
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");
+    {
+        std::string hidden;
+        for (const auto& [shown, name] : {std::pair{s.hud_score, "score"}, std::pair{s.hud_clock, "clock"}, std::pair{s.hud_switch_icon, "switch"},
+                                          std::pair{s.hud_trick_string, "tricks"}, std::pair{s.hud_manual_meter, "manual"}}) {
+            if (!shown) {
+                hidden += (hidden.empty() ? "" : ",") + std::string(name);
+            }
+        }
+        env.emplace_back("OT_HUD_HIDE", hidden);   // the HUD's elements left out (standalone_options.cpp); empty: all drawn
+    }
     env.emplace_back("OT_GRIND_METER", s.grind_meter ? "1" : "");
     env.emplace_back("OT_INITIALS", normalize_initials(s.initials));
     env.emplace_back("OT_SCORES_FILE", scores_file);   // every finished career level and single session appended (standalone_scores.cpp); not a setting: always kept

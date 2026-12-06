@@ -222,9 +222,29 @@ void test_settings() {
     CHECK(gvalue("OT_ASPECT") == "16:9" && gvalue("OT_HUD") == "<absent>" && gvalue("OT_FOG_DISTANCE") == "off" && gvalue("OT_INTERNAL_RESOLUTION") == "pc");
     CHECK(gvalue("SDL_JOYSTICK_DIRECTINPUT").empty());   // on: unset, SDL's default
     CHECK(gvalue("OT_MSAA") == "8" && gvalue("OT_SCALING") == "sharp" && gvalue("OT_AUTOKICK").empty() && gvalue("OT_VIBRATION") == "0");
-    CHECK(gvalue("OT_UNLOCK") == "cheats,movies" && gvalue("OT_QUICK_START") == "12,19" && gvalue("OT_FPS") == "1" && gvalue("OT_PSX_COLOR") == "1");
+    CHECK(gvalue("OT_UNLOCK") == "cheats,movies" && gvalue("OT_QUICK_START") == "12,19" && gvalue("OT_FPS").empty() && gvalue("OT_PSX_COLOR") == "1");
     CHECK(gvalue("OT_QUICK_MODE") == "single" && gvalue("OT_QUICK_LOOK") == "3" && gvalue("OT_HIDE_HUD") == "1" && gvalue("OT_GRIND_METER") == "1");
     CHECK(gvalue("OT_SCREENSHOTS") == "C:\\Games\\THPS2\\Screenshots");
+    CHECK(gvalue("OT_HUD_HIDE").empty());   // every element on by default
+    {
+        Settings parts = game;   // the HUD's master switch hides the FPS counter; each element on its own
+        parts.hide_hud = false;
+        parts.hud_clock = false;
+        parts.hud_manual_meter = false;
+        parts.hud_switch_icon = false;
+        std::string fps, hidden;
+        for (const auto& [key, text] : launch_environment(parts, "")) {
+            fps = key == "OT_FPS" ? text : fps;
+            hidden = key == "OT_HUD_HIDE" ? text : hidden;
+        }
+        CHECK(fps == "1" && hidden == "clock,switch,manual");
+        IniFile parts_file;
+        write_settings(parts_file, parts);
+        const Settings parts_back = read_settings(parts_file);
+        CHECK(parts_back.hud_score && !parts_back.hud_clock && !parts_back.hud_switch_icon && parts_back.hud_trick_string && !parts_back.hud_manual_meter);
+        const Settings fresh_parts = default_settings();
+        CHECK(fresh_parts.hud_score && fresh_parts.hud_clock && fresh_parts.hud_switch_icon && fresh_parts.hud_trick_string && fresh_parts.hud_manual_meter);
+    }
     CHECK(gvalue("OT_VEHICLE_SOUND_FIX") == "1" && gvalue("OT_RETAIL_FIXES") == "1");
     CHECK(gvalue("OT_TRICK_TIPS") == "0");   // trick tips start off every launch; no setting
     CHECK(gvalue("OT_CAMERA") == "2" && gvalue("OT_MUSIC_LEVEL") == "3" && gvalue("OT_SFX_LEVEL") == "10" && default_settings().music_level == 5);
@@ -348,7 +368,7 @@ void test_settings() {
         CHECK(!speed_run_level(2) && !speed_run_level(5) && !speed_run_level(7) && !speed_run_level(12) && !speed_run_level(13));
     }
     // the in-level HUD's layout: anchored and sized Auto by default (the game's size up to 1080 lines, smaller beyond), a size or a margin of the player's
-    CHECK(enhanced.hud_anchor && enhanced.hud_size == 0 && enhanced.hud_margin == 0);
+    CHECK(enhanced.hud_size == 0 && enhanced.hud_margin == 0);
     CHECK(auto_hud_size(0) == 100 && auto_hud_size(720) == 100 && auto_hud_size(1080) == 100 && auto_hud_size(1440) == 85 && auto_hud_size(2160) == 70 && auto_hud_size(4320) == 70);
     {
         const auto hud_value = [](const Settings& s, const char* name, int display_height) {
@@ -365,18 +385,17 @@ void test_settings() {
         sized.resolution_x = 1920;
         sized.resolution_y = 1080;
         CHECK(hud_value(sized, "OT_HUD_SCALE", 2160) == "100");     // ... the set window's when it is
-        sized.hud_anchor = false;
         sized.hud_size = 80;
         sized.hud_margin = 5;
-        CHECK(hud_value(sized, "OT_HUD_ANCHOR", 0) == "0" && hud_value(sized, "OT_HUD_SCALE", 2160) == "80" && hud_value(sized, "OT_HUD_MARGIN", 0) == "5");
+        CHECK(hud_value(sized, "OT_HUD_ANCHOR", 0) == "1" && hud_value(sized, "OT_HUD_SCALE", 2160) == "80" && hud_value(sized, "OT_HUD_MARGIN", 0) == "5");
         sized.hud_size = 500;
         sized.hud_margin = 90;
         CHECK(hud_value(sized, "OT_HUD_SCALE", 0) == std::to_string(kHudSizeMax) && hud_value(sized, "OT_HUD_MARGIN", 0) == std::to_string(kHudMarginMax));
         IniFile hud_file;
         write_settings(hud_file, sized);
         const Settings hud_back = read_settings(hud_file);
-        CHECK(!hud_back.hud_anchor && hud_back.hud_size == kHudSizeMax && hud_back.hud_margin == kHudMarginMax);
-        CHECK(read_settings(IniFile::parse("[Window]\nHudSize=10\n")).hud_size == kHudSizeMin && read_settings(IniFile::parse("[Window]\n")).hud_anchor);   // an old file: the defaults
+        CHECK(hud_back.hud_size == kHudSizeMax && hud_back.hud_margin == kHudMarginMax);
+        CHECK(read_settings(IniFile::parse("[Window]\nHudSize=10\n")).hud_size == kHudSizeMin);   // an old file: the defaults
         // the field of view: Hor+ unless FovFixed is set by hand; the older FovAdjust (an Original preset saved it off) is not read
         CHECK(hud_value(sized, "OT_FOV", 0) == "adjust");
         sized.fov_fixed = true;
@@ -2619,13 +2638,13 @@ void test_scores(const fs::path& scratch) {
         Settings d = default_settings();
         CHECK(preset_of(d) == 0);
         apply_preset(d, 1);
-        CHECK(d.aspect == 1 && !d.fov_fixed && !d.hud_anchor && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
+        CHECK(d.aspect == 1 && !d.fov_fixed && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
         CHECK(!d.camera_stick && d.autokick == 2 && d.vibration == 2 && !d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
         apply_preset(d, 2);
         CHECK(d.aspect == 1 && !d.grind_meter && d.frame_rate == 30 && preset_of(d) == 2);
         CHECK(!d.camera_stick && d.scaling == 3 && d.psx_dither && d.internal_resolution == 0 && d.use_psx_textures && d.texture_filter == 0);
         apply_preset(d, 0);
-        CHECK(d.aspect == 0 && !d.fov_fixed && d.hud_anchor && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
+        CHECK(d.aspect == 0 && !d.fov_fixed && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
         CHECK(d.camera_stick && d.autokick == 1 && !d.play_movies);
         d.frame_rate = 120;
         CHECK(preset_of(d) == -1);   // the frame rate is part of the match

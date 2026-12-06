@@ -90,6 +90,17 @@ struct HostOptions {
     // stick or trigger pushed, and clears it when the mouse moves or a mouse button goes down (standalone_platform.cpp). Only the draw is dropped: the pointer's position, its
     // drag state and the menus' hit tests go on as retail's.
     bool pointer_hidden = false;
+    // Single elements of the in-level HUD left out (the launcher's Display > HUD toggles, OT_HUD_HIDE): their draws are muted the way hide_hud mutes the whole HUD
+    // (hidden_packets), their code still runs. 0 = every element drawn, as retail.
+    enum HudPart : std::uint32_t {
+        kHudScore = 1u << 0,       // the score block: the score and the special meter (Panel::display_score)
+        kHudClock = 1u << 1,       // the clock (Panel::display_holding)
+        kHudSwitch = 1u << 2,      // the switch / fakie icon (Panel::draw_switch_icon)
+        kHudTricks = 1u << 3,      // the trick string: the trick names and their points (Panel::display_trick_names, display_trick_points)
+        kHudManual = 1u << 4,      // the manual balance meter (CoreKit::display's 0x0048ac60) and the balance icon (Panel::draw_balance_icon)
+    };
+    std::uint32_t hud_hidden = 0;
+    [[nodiscard]] bool hud_part_hidden(std::uint32_t part) const { return hide_hud || (hud_hidden & part) != 0; }
     bool grind_meter = false;     // a horizontal balance bar is drawn while a skater grinds (CoreKit::display): the PlayStation game's, which the PC game's panel code has but never calls
     bool draws_muted = false;    // DrawKit::walk sets it while it takes a hidden packet: the packet is walked as usual (its state carries on) but DrawKit::emit draws nothing
     // The HUD's polygons are packets written to the polygon arena and drawn later, when the frame's ordering table is walked: the arena range Panel::display wrote with hide_hud

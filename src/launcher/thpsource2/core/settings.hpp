@@ -108,7 +108,6 @@ struct Settings {
     bool fov_fixed = false;        // off: a wide picture widens the view (Hor+, the 4:3 view's height is kept); on: the 4:3 view's horizontal angle at every shape,
                                    // cropped above and below; OT_FOV. Not on a launcher page or in a preset: set [Window] FovFixed in the file by hand. The
                                    // older FovAdjust key is not read: the Original presets saved it off, and with no row left nothing could turn it back on
-    bool hud_anchor = true;        // in a level, a wide picture's HUD goes to the picture's edges (score and special meter left, switch icon right) instead of the 4:3 middle; OT_HUD_ANCHOR
     int hud_size = 0;              // the in-level HUD's size: 0 Auto (from the picture's height, auto_hud_size), else a percent, kHudSizeMin..kHudSizeMax; OT_HUD_SCALE
     int hud_margin = 0;            // percent (0..kHudMarginMax) of the picture kept clear at the edges the HUD is anchored to, for a TV that overscans; OT_HUD_MARGIN. Not on a
                                    // launcher page: set [Window] HudMargin in the file by hand
@@ -194,7 +193,13 @@ struct Settings {
     KeySet player_two_keys = default_player_two_keys();
     bool speed_run_cash = false;   // the Goals Speed Run ends at all ten goals, the 100% one (every cash icon) too; off: at the other nine
     bool show_fps = false;
-    bool hide_hud = false;         // the in-level HUD is not drawn (screenshots and video)
+    bool hide_hud = false;         // the in-level HUD is not drawn (screenshots and video): the master switch, over every element below, the grind meter, the song title and the FPS counter
+    // the in-level HUD's elements, each on its own (Display > HUD; [Game] HudScore and so on; OT_HUD_HIDE lists the ones off). Not in a preset: the player's own
+    bool hud_score = true;         // the score and the special meter
+    bool hud_clock = true;         // the clock
+    bool hud_switch_icon = true;   // the switch / fakie icon
+    bool hud_trick_string = true;  // the trick names and their points
+    bool hud_manual_meter = true;  // the manual balance meter
     bool grind_meter = false;      // a balance bar is drawn while a skater grinds
     Theme theme = Theme::System;   // the launcher's own colours (System > Appearance): following the system (the default; dark when the system cannot say), dark or light. [Launcher] Theme
     std::string initials;          // score initials: exactly three of A to Z or a space, or empty (leave the game's own); every score entry starts from them

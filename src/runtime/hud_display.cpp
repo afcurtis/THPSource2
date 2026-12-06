@@ -76,6 +76,30 @@ private:
     std::uint32_t begin_;
 };
 
+// One element the host leaves out (HostOptions::hud_hidden): the arena range its draws write while this is alive goes to hidden_packets, which DrawKit::walk does not draw.
+// The whole HUD hidden is Panel::display's own PacketMute.
+class PartMute {
+public:
+    PartMute(RetailMemory& memory, std::uint32_t part)
+        : m_(memory), on_(!host_options().hide_hud && (host_options().hud_hidden & part) != 0), begin_(on_ ? global_word(memory, kArenaCursor) : 0) {}
+    PartMute(const PartMute&) = delete;
+    PartMute& operator=(const PartMute&) = delete;
+    ~PartMute() {
+        if (!on_) {
+            return;
+        }
+        const std::uint32_t end = global_word(m_, kArenaCursor);
+        if (end > begin_) {
+            host_options().hidden_packets.emplace_back(begin_, end);
+        }
+    }
+
+private:
+    RetailMemory& m_;
+    bool on_;
+    std::uint32_t begin_;
+};
+
 }  // namespace
 
 // ---- polygons ---------------------------------------------------------------------------------------------
@@ -797,15 +821,22 @@ void Panel::display() {
     // fit_viewport): each player's HUD is placed within its own half. Retail's side by side (the views in the 4:3 middle) keeps the 4:3 layout.
     const std::uint32_t layout_view = uns(get(kViewportMode));
     const bool lay = host_options().hud_layout() && (layout_view == 0 || layout_view == 2 || (layout_view == 1 && host_options().split_screen));
-    const auto element = [&](std::int32_t x, std::int32_t y, const auto& draw) {
+    // `part`: the element's HostOptions::HudPart, which the host may leave out (0: always drawn)
+    const auto element = [&](std::uint32_t part, std::int32_t x, std::int32_t y, const auto& draw) {
+        PartMute mute(m_, part);
         ElementScope scope(m_, lay, x, y);
         draw();
     };
-    const auto half_element = [&](int half, std::int32_t x, std::int32_t y, const auto& draw, std::int32_t lay_x = -1) {
+    const auto half_element = [&](std::uint32_t part, int half, std::int32_t x, std::int32_t y, const auto& draw, std::int32_t lay_x = -1) {
+        PartMute mute(m_, part);
         ElementScope scope(m_, lay, x, y, half, lay_x);
         draw();
     };
-    element(0x100, 0xe8, [&] { replay_instructions(); });
+    const auto part_of = [&](std::uint32_t part, const auto& draw) {   // retail's layouts the host does not lay out (cases 6 and 7)
+        PartMute mute(m_, part);
+        draw();
+    };
+    element(0, 0x100, 0xe8, [&] { replay_instructions(); });
     s_.note(kSvcVersusUpdate);
     if (skater == 0) {
         return;
@@ -813,8 +844,8 @@ void Panel::display() {
     while (true) {
         vcall(kSvcEffectUpdate, skater + 0x6b0);
         vcall(kSvcEffectUpdate, skater + 0x7d4);
-        element(0x100, 0x50, [&] { display_level_message(skater, 0x100, 0x50); });
-        element(0x1f0, 0x82, [&] { display_tapes(); });
+        element(0, 0x100, 0x50, [&] { display_level_message(skater, 0x100, 0x50); });
+        element(0, 0x1f0, 0x82, [&] { display_tapes(); });
         if (global_word(m_, kPausedHud) != 0) {
             if (get(kGameStatus) == 1) {
                 put(kTapeTimerA, 0x1e);
@@ -834,78 +865,78 @@ void Panel::display() {
             case 1:
                 if (!net_remote_player(skater)) {
                     s_.note(kSvcTrickTips);
-                    element(0x1ae, 5, [&] { draw_switch_icon(skater, 0x1ae, 5); });
-                    element(200, 0x50, [&] { draw_balance_icon(skater, 200, 0x50); });
-                    element(0x100, 0xe0, [&] { display_trick_points(skater, 0x100, 0xe0); });
-                    element(0x100, 0xcd, [&] { display_trick_names(panel, skater, 0x100, 0xcd); });
-                    element((mode == 9 ? 0xdc : 0x100), 0x30, [&] { display_holding(skater, mode == 9 ? 0xdc : 0x100, 0x30); });
+                    element(HostOptions::kHudSwitch, 0x1ae, 5, [&] { draw_switch_icon(skater, 0x1ae, 5); });
+                    element(HostOptions::kHudManual, 200, 0x50, [&] { draw_balance_icon(skater, 200, 0x50); });
+                    element(HostOptions::kHudTricks, 0x100, 0xe0, [&] { display_trick_points(skater, 0x100, 0xe0); });
+                    element(HostOptions::kHudTricks, 0x100, 0xcd, [&] { display_trick_names(panel, skater, 0x100, 0xcd); });
+                    element(HostOptions::kHudClock, (mode == 9 ? 0xdc : 0x100), 0x30, [&] { display_holding(skater, mode == 9 ? 0xdc : 0x100, 0x30); });
                 } else if (mode == 9) {
-                    element(0x138, 0x30, [&] { display_holding(skater, 0x138, 0x30); });
+                    element(HostOptions::kHudClock, 0x138, 0x30, [&] { display_holding(skater, 0x138, 0x30); });
                 }
                 if (net_remote_player(skater)) {
-                    element(0x166, 0x2d, [&] { display_score(skater, 0x166, 0x2d); });
+                    element(HostOptions::kHudScore, 0x166, 0x2d, [&] { display_score(skater, 0x166, 0x2d); });
                 } else {
                     // (the horse game draws both players' words here: they record an element per player, host_options.hpp)
                     host_options().hud_horse_words = lay && mode == 7;
-                    element(0x19, 0x2d, [&] { display_score(skater, 0x19, 0x2d); });
+                    element(HostOptions::kHudScore, 0x19, 0x2d, [&] { display_score(skater, 0x19, 0x2d); });
                     host_options().hud_horse_words = false;
                 }
                 break;
             case 2:   // (side by side: this player's view is the right half)
-                half_element(2, 0x150, 0x50, [&] { draw_balance_icon(skater, 0x150, 0x50); });
-                half_element(2, 0x180, 0xe0, [&] { display_trick_points(skater, 0x180, 0xe0); });
-                half_element(2, 0x180, 0xcd, [&] { display_trick_names(panel, skater, 0x180, 0xcd); });
-                half_element(2, 0x1bb, 0x42, [&] { draw_switch_icon(skater, 0x1bb, 0x42); });
+                half_element(HostOptions::kHudManual, 2, 0x150, 0x50, [&] { draw_balance_icon(skater, 0x150, 0x50); });
+                half_element(HostOptions::kHudTricks, 2, 0x180, 0xe0, [&] { display_trick_points(skater, 0x180, 0xe0); });
+                half_element(HostOptions::kHudTricks, 2, 0x180, 0xcd, [&] { display_trick_names(panel, skater, 0x180, 0xcd); });
+                half_element(HostOptions::kHudSwitch, 2, 0x1bb, 0x42, [&] { draw_switch_icon(skater, 0x1bb, 0x42); });
                 // (retail draws this score 0x66 into the half, not at its edge: the layout places it as the left player's, 0x19 into the half, so both follow the outer-left edge)
-                half_element(2, 0x166, 0x2d, [&] { display_score(skater, 0x166, 0x2d); }, 0x119);
+                half_element(HostOptions::kHudScore, 2, 0x166, 0x2d, [&] { display_score(skater, 0x166, 0x2d); }, 0x119);
                 if (mode == 9 && get(kVersusState) == 2) {
-                    half_element(2, 0x132, clock_y, [&] { display_holding(skater, 0x132, uns(clock_y)); });
+                    half_element(HostOptions::kHudClock, 2, 0x132, clock_y, [&] { display_holding(skater, 0x132, uns(clock_y)); });
                 }
                 break;
             case 3:   // (the left half)
-                half_element(1, 0x80, 0xe0, [&] { display_trick_points(skater, 0x80, 0xe0); });
-                half_element(1, 0x50, 0x50, [&] { draw_balance_icon(skater, 0x50, 0x50); });
-                half_element(1, 0x80, 0xcd, [&] { display_trick_names(panel, skater, 0x80, 0xcd); });
-                half_element(1, 0x14, 0x42, [&] { draw_switch_icon(skater, 0x14, 0x42); });
-                half_element(1, 0x19, 0x2d, [&] { display_score(skater, 0x19, 0x2d); });
+                half_element(HostOptions::kHudTricks, 1, 0x80, 0xe0, [&] { display_trick_points(skater, 0x80, 0xe0); });
+                half_element(HostOptions::kHudManual, 1, 0x50, 0x50, [&] { draw_balance_icon(skater, 0x50, 0x50); });
+                half_element(HostOptions::kHudTricks, 1, 0x80, 0xcd, [&] { display_trick_names(panel, skater, 0x80, 0xcd); });
+                half_element(HostOptions::kHudSwitch, 1, 0x14, 0x42, [&] { draw_switch_icon(skater, 0x14, 0x42); });
+                half_element(HostOptions::kHudScore, 1, 0x19, 0x2d, [&] { display_score(skater, 0x19, 0x2d); });
                 if (mode == 9 && get(kVersusState) == 2) {
-                    half_element(1, 0xc9, clock_y, [&] { display_holding(skater, 0xc9, uns(clock_y)); });
+                    half_element(HostOptions::kHudClock, 1, 0xc9, clock_y, [&] { display_holding(skater, 0xc9, uns(clock_y)); });
                 } else {
-                    element(0x100, clock_y, [&] { display_holding(skater, 0x100, uns(clock_y)); });   // (at the divider: the picture's middle)
+                    element(HostOptions::kHudClock, 0x100, clock_y, [&] { display_holding(skater, 0x100, uns(clock_y)); });   // (at the divider: the picture's middle)
                 }
                 break;
             case 4:
-                element(0x100, 0xcd, [&] { display_trick_names(panel, skater, 0x100, 0xcd); });
-                element(0x1bb, (get(kScreenHeight) - 0x23), [&] { draw_switch_icon(skater, 0x1bb, uns(get(kScreenHeight) - 0x23)); });
-                element(200, (h2 + 0x28), [&] { draw_balance_icon(skater, 200, uns(h2 + 0x28)); });
-                element(0x100, 0xe0, [&] { display_trick_points(skater, 0x100, 0xe0); });
-                element(0x19, (h2 + 0x19), [&] { display_score(skater, 0x19, uns(h2 + 0x19)); });
-                element(0x1c4, (h2 + 0x19), [&] { display_holding(skater, 0x1c4, uns(h2 + 0x19)); });
+                element(HostOptions::kHudTricks, 0x100, 0xcd, [&] { display_trick_names(panel, skater, 0x100, 0xcd); });
+                element(HostOptions::kHudSwitch, 0x1bb, (get(kScreenHeight) - 0x23), [&] { draw_switch_icon(skater, 0x1bb, uns(get(kScreenHeight) - 0x23)); });
+                element(HostOptions::kHudManual, 200, (h2 + 0x28), [&] { draw_balance_icon(skater, 200, uns(h2 + 0x28)); });
+                element(HostOptions::kHudTricks, 0x100, 0xe0, [&] { display_trick_points(skater, 0x100, 0xe0); });
+                element(HostOptions::kHudScore, 0x19, (h2 + 0x19), [&] { display_score(skater, 0x19, uns(h2 + 0x19)); });
+                element(HostOptions::kHudClock, 0x1c4, (h2 + 0x19), [&] { display_holding(skater, 0x1c4, uns(h2 + 0x19)); });
                 break;
             case 5:
-                element(0x100, (0xcd - h2), [&] { display_trick_names(panel, skater, 0x100, uns(0xcd - h2)); });
-                element(0x1bb, (0xd7 - h2), [&] { draw_switch_icon(skater, 0x1bb, uns(0xd7 - h2)); });
-                element(0x100, (0xe0 - h2), [&] { display_trick_points(skater, 0x100, uns(0xe0 - h2)); });
-                element(200, 0x28, [&] { draw_balance_icon(skater, 200, 0x28); });
-                element(0x19, 0x23, [&] { display_score(skater, 0x19, 0x23); });
-                element(0x1c4, 0x23, [&] { display_holding(skater, 0x1c4, 0x23); });
+                element(HostOptions::kHudTricks, 0x100, (0xcd - h2), [&] { display_trick_names(panel, skater, 0x100, uns(0xcd - h2)); });
+                element(HostOptions::kHudSwitch, 0x1bb, (0xd7 - h2), [&] { draw_switch_icon(skater, 0x1bb, uns(0xd7 - h2)); });
+                element(HostOptions::kHudTricks, 0x100, (0xe0 - h2), [&] { display_trick_points(skater, 0x100, uns(0xe0 - h2)); });
+                element(HostOptions::kHudManual, 200, 0x28, [&] { draw_balance_icon(skater, 200, 0x28); });
+                element(HostOptions::kHudScore, 0x19, 0x23, [&] { display_score(skater, 0x19, 0x23); });
+                element(HostOptions::kHudClock, 0x1c4, 0x23, [&] { display_holding(skater, 0x1c4, 0x23); });
                 break;
             case 6:
-                display_trick_points(skater, 0x80, 0xea);
-                draw_balance_icon(skater, 0x150, uns(h2 + 0x28));
-                display_trick_names(panel, skater, 0x80, 0xd7);
-                draw_switch_icon(skater, 0x37, uns(h2 + 0x1e));
-                display_score(skater, 0x70, uns(h2 + 0x1e));
-                display_holding(skater, 0x37, uns(h2 + 0x19));
+                part_of(HostOptions::kHudTricks, [&] { display_trick_points(skater, 0x80, 0xea); });
+                part_of(HostOptions::kHudManual, [&] { draw_balance_icon(skater, 0x150, uns(h2 + 0x28)); });
+                part_of(HostOptions::kHudTricks, [&] { display_trick_names(panel, skater, 0x80, 0xd7); });
+                part_of(HostOptions::kHudSwitch, [&] { draw_switch_icon(skater, 0x37, uns(h2 + 0x1e)); });
+                part_of(HostOptions::kHudScore, [&] { display_score(skater, 0x70, uns(h2 + 0x1e)); });
+                part_of(HostOptions::kHudClock, [&] { display_holding(skater, 0x37, uns(h2 + 0x19)); });
                 (void)draw_flat_poly(0x100, 0, 0x100, h2, 0x1e, 0x1e, 0x1e, 1);
                 break;
             case 7:
-                display_trick_points(skater, 0x180, uns(0xef - h2));
-                draw_balance_icon(skater, 0x50, 0x28);
-                display_trick_names(panel, skater, 0x180, uns(0xda - h2));
-                draw_switch_icon(skater, 0x1c9, 0x23);
-                display_score(skater, 0x114, 0x23);
-                display_holding(skater, 0x1c9, 0x1e);
+                part_of(HostOptions::kHudTricks, [&] { display_trick_points(skater, 0x180, uns(0xef - h2)); });
+                part_of(HostOptions::kHudManual, [&] { draw_balance_icon(skater, 0x50, 0x28); });
+                part_of(HostOptions::kHudTricks, [&] { display_trick_names(panel, skater, 0x180, uns(0xda - h2)); });
+                part_of(HostOptions::kHudSwitch, [&] { draw_switch_icon(skater, 0x1c9, 0x23); });
+                part_of(HostOptions::kHudScore, [&] { display_score(skater, 0x114, 0x23); });
+                part_of(HostOptions::kHudClock, [&] { display_holding(skater, 0x1c9, 0x1e); });
                 (void)draw_flat_poly(0, h2, 0x101, 2, 0x1e, 0x1e, 0x1e, 1);
                 (void)draw_flat_poly(0, h2, 0x101, h2, 0x14, 0x14, 0x14, 1);
                 (void)draw_flat_poly(0x100, h2 - 1, 0x200, 2, 0x1e, 0x1e, 0x1e, 1);
