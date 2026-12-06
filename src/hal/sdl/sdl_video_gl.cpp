@@ -625,7 +625,8 @@ const char *kAoCompositeFragmentShader =
 // E2, distance haze (enhancedgraphics.md; OtHalLook): air over the world, from the depth copy alone, blended over the world's pixels before the 2D layer. A pixel's
 // view-space position is (x - cx, y - cy, focal) Z / focal with Z / focal = (near / focal) / z (as the debug view); its place relative to the camera is view_inv times that.
 // h = 1 - exp(-(max(0, d - start) x density)^2), the density thinned with the height of the ray's middle above the camera (world y points down); the sky (cleared depth, or
-// beyond u_shape's far edge: the sky models at the background's depth) gets a band at the horizon only, so it keeps its colours. Towards the sun (view space) the colour
+// beyond u_shape's far edge: the sky models at the background's depth) gets a band at the horizon only, so it keeps its colours. The band is broad (about 30 degrees):
+// the distant scenery shares the sky's depth, and a narrow one drew a hard line across a backdrop building at the camera's eye level that rode up and down with it. Towards the sun (view space) the colour
 // warms. Output alpha is the haze amount (u_haze.a the most: the strength), blended over the colour; the target's alpha is kept.
 const char *kHazeFragmentShader =
     "#version 330 core\n"
@@ -649,7 +650,7 @@ const char *kHazeFragmentShader =
     "    float h;\n"
     "    if (d > far_edge) {\n"
     "        float up = -normalize(world_ray).y;\n"
-    "        h = 0.85 * (1.0 - smoothstep(-0.02, 0.10, up));\n"
+    "        h = 0.85 * (1.0 - smoothstep(-0.08, 0.45, up));\n"
     "    } else {\n"
     "        float above = -world_ray.y * (d / length(ray));\n"
     "        float density = u_shape.y * exp(-max(0.0, 0.5 * above) / u_shape.z) * (above < 0.0 ? 1.2 : 1.0);\n"

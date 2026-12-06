@@ -2672,7 +2672,7 @@ private:
             return names;
         }();
         int fog = fog_option_index(settings.fog_distance);
-        if (combo_row("Fog", "How far you can see before the fog. PSX and PC keep the original object pop-in; farther draws every object in full detail.",
+        if (combo_row("Draw distance", "How far you can see before the fog. PSX and PC keep the original object pop-in; farther draws every object in full detail.",
                       fog, fog_names.data(), fog_names.size())) {
             settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
         }
