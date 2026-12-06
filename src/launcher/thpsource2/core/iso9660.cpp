@@ -197,6 +197,24 @@ std::optional<DiscImage::Entry> DiscImage::find(std::string_view path) {
     return current;
 }
 
+bool DiscImage::read(const Entry& file, std::vector<std::uint8_t>& out, std::uint64_t limit) {
+    out.clear();
+    if (file.directory || file.size > limit) {
+        return false;
+    }
+    out.resize(file.size);
+    std::uint8_t sector[kSector];
+    std::uint32_t lba = file.extent;
+    for (std::uint64_t at = 0; at < file.size; at += kSector) {
+        if (!read_sector(lba++, sector)) {
+            out.clear();
+            return false;
+        }
+        std::memcpy(out.data() + at, sector, std::min<std::uint64_t>(kSector, file.size - at));
+    }
+    return true;
+}
+
 bool DiscImage::extract(const Entry& file, const std::filesystem::path& to, const std::function<bool(std::uint64_t)>& progress) {
     std::error_code ec;
     std::filesystem::create_directories(to.parent_path(), ec);

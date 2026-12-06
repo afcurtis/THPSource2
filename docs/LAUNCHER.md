@@ -36,8 +36,11 @@ The launcher itself sits in the root while `SDL3.dll` is in `Build\`: `SDL3.dll`
 
 ## What the launcher does
 
-1. **Finding the game files.** One button, **Find game files...**, opens a file dialog for anything the game can come from; **Choose a folder
-   instead...** opens a folder dialog; a file or folder dropped on the window (`SDL_EVENT_DROP_FILE`) counts the same. `resolve_pick`
+1. **Finding the game files.** The setup screen is a drop zone (a dashed box that lights up while a file is dragged over the window:
+   `SDL_EVENT_DROP_BEGIN`/`POSITION`) with two buttons of the same size in it: **Choose a file...** opens a file dialog for anything the game can come
+   from, **Choose a folder...** a folder dialog; a file or folder dropped on the window (`SDL_EVENT_DROP_FILE`) counts the same. The dialogs open in the
+   folder of the last pick, else the game folder, else Downloads. `--drop PATH` acts as a drop at start (with `--page setup --screenshot`, the
+   picture waits for the folder search). `resolve_pick`
    (`core/game_files.hpp`) turns the pick into a folder or a file, and says what it did:
    - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`; movies in `med\Movies` or `Movies`), used where it is, or the disc as a drive letter or a
      copy of it (`SETUP\data`, `SETUP\med`), which is imported. `THawk2.exe` or `ALL.PKR` stands for its folder (the disc's `SETUP\data` for `SETUP`),
@@ -55,6 +58,13 @@ The launcher itself sits in the root while `SDL3.dll` is in `Build\`: `SDL3.dll`
    - a `.zip` (`core/zip_archive.cpp`: stored, deflate, LZMA, Zip64): a zipped installed game or disc copy is read straight out of it; a zip holding a
      disc image (its cue sheet's data track, or a `Track 1` file, or the largest image) or an installer is unpacked into `<destination>\.unpacking`
      first, imported from there and removed. A `.7z` or `.rar` is refused with "unpack it first".
+   - a folder that is not a game itself (a Downloads folder, a folder of disc images): `scan_folder` searches it on another thread for every copy of the
+     game in it and its subfolders (a game folder is recognised one level further down), each once (a cue sheet and its tracks, an installer and its
+     slices). Each is planned, and its `THawk2.exe` read where that is quick (a folder, a disc image, a zip of the game's files) to name the release.
+     The best is planned: the Value release, then the original 2000 release, then copies that could not be checked (an installer, an image inside a
+     zip; a name with another language's tag, `DE`, `KO` ..., after the rest); among those, the one with nothing to unpack first. The others are
+     listed under **From** to switch to. A copy whose `THawk2.exe` is of no supported build is left out, and named with the reason when it is the only
+     one; a `.7z`/`.rar` named as the game is named as needing unpacking.
 
    An import copies `THawk2.exe`, `ALL.PKR`, `Music\` and `med\Movies\` into `Data\Game` (the default; `[Launcher] GameDir` is empty then, so a moved install
    still finds its files). Two builds of `THawk2.exe` are used: the Activision Value re-release's (the SHA-256 in `re/config/native_hooks.yml`) and the

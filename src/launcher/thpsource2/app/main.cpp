@@ -46,6 +46,7 @@
 #include <fstream>
 #include <iterator>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -285,12 +286,15 @@ public:
     // the window left full screen by other means (Windows' keys, a display change): back to the desktop's look, remembered
     // a file or folder dropped on the window: the game's files, whatever page is open
     void dropped(const char* path) {
-        if (path == nullptr || task.running || game_running()) {
+        drag_seen_at = 0;
+        if (path == nullptr || task.running || game_running() || scanning.valid()) {
             return;
         }
         screen = Screen::Setup;
         use_pick(path_from_utf8(path));
     }
+    void dragging(bool over) { drag_seen_at = over ? SDL_GetTicks() : 0; }
+    bool searching() const { return scanning.valid(); }
 
     void window_left_fullscreen() {
         if (console && !console_screenshot) {
@@ -469,6 +473,7 @@ public:
             apply_theme(theme_light);
         }
         poll_dialog();
+        poll_scan();
         poll_task();
         console_keys();
         if (console) {
@@ -704,6 +709,14 @@ private:
     std::string destination;
     std::string setup_message;
     bool setup_message_bad = false;
+    // a picked folder that is not a game itself is searched for copies of the game (scan_folder) on another thread; the copies found, best first, and
+    // the one the plan is made from (the Import section's From list switches between them)
+    std::future<FolderScan> scanning;
+    fs::path scanning_folder;
+    std::vector<FoundSource> found_sources;
+    int found_choice = 0;
+    fs::path last_pick_folder;   // where the file dialogs open next: the folder of the last pick
+    Uint64 drag_seen_at = 0;     // a file dragged over the window (SDL_EVENT_DROP_BEGIN / POSITION): the drop zone lights up
 
     Task task;
     Capture capture;
@@ -892,7 +905,15 @@ private:
 
     void open_dialog(Pick purpose) {
         void* userdata = reinterpret_cast<void*>(static_cast<std::intptr_t>(purpose));
-        const std::string start = !game_dir.empty() ? utf8_of(game_dir) : utf8_of(where.root);
+        // the folder of the last pick, else the game folder, else Downloads (where most copies of the game are), else the launcher's folder
+        std::string start = !last_pick_folder.empty() ? utf8_of(last_pick_folder) : !game_dir.empty() ? utf8_of(game_dir) : std::string();
+        if (start.empty() && purpose != Pick::Destination) {
+            const char* downloads = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
+            start = downloads != nullptr ? downloads : "";
+        }
+        if (start.empty()) {
+            start = utf8_of(where.root);
+        }
         if (purpose == Pick::GameFiles) {
             static const SDL_DialogFileFilter filters[] = {
                 {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;zip;pkr"}, {"All files", "*"}};
@@ -934,6 +955,9 @@ private:
     // A file or folder the player picked or dropped on the window (core/game_files.hpp resolve_pick): an installed game is used where it is, anything else
     // is planned as an import (a disc, a disc image, an installer, a zip)
     void use_pick(const fs::path& picked) {
+        found_sources.clear();
+        std::error_code ec;
+        last_pick_folder = fs::is_directory(picked, ec) ? picked : picked.parent_path();
         const PickedSource pick = resolve_pick(picked);
         if (!pick.error.empty()) {
             plan.reset();
@@ -950,10 +974,14 @@ private:
                 return;
             }
             const ImportPlan p = plan_import(folder);
-            if ((!found.exe.empty() && !found.exe_supported() && found.build != GameBuild::Original2000Protected) || !p.error.empty()) {
+            if (!found.exe.empty() && ((!found.exe_supported() && found.build != GameBuild::Original2000Protected) || !p.error.empty())) {
                 // (the original 2000 disc's protected THawk2.exe: the folder is imported, so that only the executable is left to replace)
                 plan.reset();
-                show_setup_message(utf8_of(folder) + ": " + (!found.exe.empty() || p.error.empty() ? found.summary() : p.error), true);
+                show_setup_message(utf8_of(folder) + ": " + found.summary(), true);
+                return;
+            }
+            if (!p.error.empty()) {
+                start_scan(folder);   // not a game folder: a folder of downloads, disc images or installed games
                 return;
             }
             prepare_import(folder);   // a disc layout, or a folder with a game in it that is not usable where it is: import it
@@ -965,6 +993,75 @@ private:
         }
     }
 
+
+    void start_scan(const fs::path& folder) {
+        plan.reset();
+        scanning_folder = folder;
+        scanning = std::async(std::launch::async, [folder] { return scan_folder(folder); });
+        show_setup_message("Looking for the game in " + utf8_of(folder) + "...", false);
+    }
+
+    void poll_scan() {
+        if (!scanning.valid() || scanning.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return;
+        }
+        FolderScan scan = scanning.get();
+        const std::string where_name = utf8_of(scanning_folder.filename().empty() ? scanning_folder : scanning_folder.filename());
+        if (!scan.found.empty()) {
+            found_sources = std::move(scan.found);
+            use_found(0);
+            return;
+        }
+        std::error_code ec;
+        std::string text;
+        if (!scan.refused.empty()) {
+            text = "Found " + utf8_of(scan.refused.front().path.filename()) + " in " + where_name + ", but it can't be used. " + scan.refused.front().problem + ".";
+        } else if (fs::equivalent(scanning_folder, where.root, ec)) {
+            text = "That's THPSource2's own folder. Pick the folder your copy of the game is in instead: where it is installed, or where you downloaded it.";
+        } else {
+            text = "Tony Hawk's Pro Skater 2 isn't in " + where_name + " or the folders in it. Looked for an installed game, a copy of the disc, disc images, "
+                   "zips and installers.";
+        }
+        if (!scan.skipped.empty()) {
+            std::string names;
+            for (const std::string& name : scan.skipped) {
+                names += (names.empty() ? "" : ", ") + name;
+            }
+            text += " " + names + (scan.skipped.size() == 1 ? " is" : " are") + " in a format this launcher can't open: unzip it with 7-Zip first, then "
+                    "drop what's inside here.";
+        }
+        show_setup_message(text, true);
+    }
+
+    // plans the import from found_sources[k] and says what was picked
+    void use_found(int k) {
+        found_choice = k;
+        const FoundSource& chosen = found_sources[static_cast<std::size_t>(k)];
+        std::error_code ec;
+        if (k == 0 && fs::is_directory(chosen.path, ec) && check_game_folder(chosen.path, where.unpacked()).usable()) {
+            // an installed game: used where it is, as when its folder is picked
+            const fs::path folder = chosen.path;
+            found_sources.clear();
+            plan.reset();
+            show_setup_message("", false);
+            use_game_folder(folder);
+            return;
+        }
+        prepare_import(chosen.path);
+        if (!plan) {
+            return;
+        }
+        const std::string name = utf8_of(chosen.path.filename());
+        const std::string release = chosen.release.empty() ? "" : " (the " + chosen.release + ")";
+        const std::string text = found_sources.size() == 1 ? "Found the game: " + name + release + "."
+                                 : k == 0 ? "Found " + std::to_string(found_sources.size()) + " copies of the game. Using the best one, " + name + release + "."
+                                          : "Using " + name + release + ".";
+        show_setup_message(text, false);
+    }
+
+    static std::string found_label(const FoundSource& source) {
+        return utf8_of(source.path.filename()) + (source.release.empty() ? "" : "  (" + source.release + ")");
+    }
 
     void show_setup_message(const std::string& text, bool bad) {
         setup_message = text;
@@ -1657,28 +1754,80 @@ private:
         ImGui::SetCursorPosY(top + size + ImGui::GetStyle().ItemSpacing.y);
     }
 
+    // The setup screen's drop zone: a dashed box that lights up while a file is dragged over the window, with the two ways to pick inside it
+    void drop_zone(bool busy) {
+        const bool hover = drag_seen_at != 0 && SDL_GetTicks() - drag_seen_at < 400 && !busy;
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float height = px(128.0f);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 end(origin.x + width, origin.y + height);
+        const ImVec4 edge = hover ? kAccent : kDim;
+        if (hover) {
+            draw->AddRectFilled(origin, end, ImGui::GetColorU32(ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.10f)), px(8.0f));
+        }
+        // dashed edge: ImGui draws no dashes, so each side is laid in short segments
+        const ImU32 colour = ImGui::GetColorU32(ImVec4(edge.x, edge.y, edge.z, hover ? 1.0f : 0.6f));
+        const float dash = px(8.0f), gap = px(6.0f), thick = px(hover ? 2.0f : 1.5f), inset = px(1.0f);
+        auto dashed = [&](ImVec2 a, ImVec2 b) {
+            const float length = std::hypot(b.x - a.x, b.y - a.y);
+            const ImVec2 step((b.x - a.x) / length, (b.y - a.y) / length);
+            for (float at = 0.0f; at < length; at += dash + gap) {
+                const float stop = std::min(at + dash, length);
+                draw->AddLine(ImVec2(a.x + step.x * at, a.y + step.y * at), ImVec2(a.x + step.x * stop, a.y + step.y * stop), colour, thick);
+            }
+        };
+        const ImVec2 lo(origin.x + inset, origin.y + inset), hi(end.x - inset, end.y - inset);
+        dashed(lo, ImVec2(hi.x, lo.y));
+        dashed(ImVec2(hi.x, lo.y), hi);
+        dashed(hi, ImVec2(lo.x, hi.y));
+        dashed(ImVec2(lo.x, hi.y), lo);
+
+        auto centred = [&](const char* text, const ImVec4* colour_of) {
+            const float w = ImGui::CalcTextSize(text).x;
+            ImGui::SetCursorScreenPos(ImVec2(origin.x + std::max(0.0f, (width - w) * 0.5f), ImGui::GetCursorScreenPos().y));
+            if (colour_of != nullptr) {
+                ImGui::TextColored(*colour_of, "%s", text);
+            } else {
+                ImGui::TextUnformatted(text);
+            }
+        };
+        ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + px(24.0f)));
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
+        centred(busy && scanning.valid() ? "Looking for the game..." : hover ? "Drop it here" : "Drop your game files or their folder here", hover ? &kAccent : nullptr);
+        ImGui::PopFont();
+        centred("or", &kDim);
+        ImGui::Spacing();
+        const float button_width = px(230.0f);
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + std::max(0.0f, (width - 2.0f * button_width - spacing) * 0.5f), ImGui::GetCursorScreenPos().y));
+        ImGui::BeginDisabled(busy);
+        if (button("Choose a file...", "A disc image (.iso, .bin, .img, .cue), a .zip, an installer (Setup.exe), or THawk2.exe in an installed game.",
+                   button_width)) {
+            open_dialog(Pick::GameFiles);
+        }
+        ImGui::SameLine();
+        if (button("Choose a folder...", "The folder you downloaded the game to, the folder it is installed in, or the disc's drive.", button_width)) {
+            open_dialog(Pick::GameFolder);
+        }
+        ImGui::EndDisabled();
+        ImGui::SetCursorScreenPos(ImVec2(origin.x, end.y));
+        ImGui::Dummy(ImVec2(width, ImGui::GetStyle().ItemSpacing.y));
+    }
+
     void setup_screen() {
         ImGui::Separator();
         ImGui::Spacing();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
         ImGui::TextUnformatted("Find your game files");
         ImGui::PopFont();
-        dim_wrapped("THPSource2 needs your copy of Tony Hawk's Pro Skater 2 for PC (English): the Activision Value release or the original 2000 release, "
-                    "installed, on disc, or as a download.");
+        dim_wrapped("THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. Show it whatever you have and it finds the game inside: an "
+                    "installed game, the disc, a disc image, a zip, an installer, or the whole folder you downloaded them to. Nothing needs unzipping or "
+                    "mounting first.");
         ImGui::Spacing();
-        const bool busy = task.running;
-        ImGui::BeginDisabled(busy);
-        if (button("Find game files...", "Pick THawk2.exe in an installed game, a disc image (.iso, .bin, .cue), an installer (Setup.exe), or a .zip of any of "
-                                         "these. A disc image or a zip is read directly: no mounting or unzipping needed.",
-                   px(300.0f))) {
-            open_dialog(Pick::GameFiles);
-        }
-        ImGui::SameLine();
-        if (button("Choose a folder instead...", "Pick the installed game's folder, or the disc: its drive letter or a copy of it.")) {
-            open_dialog(Pick::GameFolder);
-        }
-        ImGui::EndDisabled();
-        dim_wrapped("Or drag the file or folder onto this window.");
+        const bool busy = task.running || scanning.valid();
+        drop_zone(busy);
+        dim_wrapped("Works with the English PC release: the Activision Value re-release (best) or the original 2000 release.");
 
         if (!setup_message.empty()) {
             ImGui::Spacing();
@@ -1694,7 +1843,26 @@ private:
                 music += item.target.rfind("Music/", 0) == 0 ? 1 : 0;
                 movies += item.target.rfind("med/Movies/", 0) == 0 ? 1 : 0;
             }
-            row("From", nullptr);
+            row("From", found_sources.size() > 1 ? "Every copy of the game found in the folder, the best to import from first." : nullptr);
+            if (found_sources.size() > 1) {
+                ImGui::BeginDisabled(busy);
+                ImGui::SetNextItemWidth(std::max(control_width() * 1.4f, ImGui::GetContentRegionAvail().x - px(8.0f)));
+                if (ImGui::BeginCombo("##from", found_label(found_sources[static_cast<std::size_t>(found_choice)]).c_str())) {
+                    for (int k = 0; k < static_cast<int>(found_sources.size()); ++k) {
+                        if (ImGui::Selectable(found_label(found_sources[static_cast<std::size_t>(k)]).c_str(), k == found_choice) && k != found_choice) {
+                            use_found(k);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::EndDisabled();
+            }
+            if (!plan) {
+                return;   // (use_found's plan failed: the message says why)
+            }
+            if (found_sources.size() > 1) {
+                indent_to_control();
+            }
             ImGui::TextUnformatted(utf8_of(plan->source).c_str());
             row("Contents", nullptr);
             if (!plan->unpack.empty()) {
@@ -7104,6 +7272,7 @@ int main(int argc, char** argv) {
     bool no_update_check = false;   // --no-update-check: no web request at start (a --screenshot makes none either)
     std::string pretend_version;    // --pretend-version v0.1: the update check compares the newest release with this instead of the launcher's own version (a test of the update)
     bool update_now = false;        // --update-now: with a newer release, download it and restart into it without a click (a test of the update)
+    std::string drop;               // --drop PATH: as if PATH were dragged onto the window at start (a --screenshot of the setup screen's search)
     for (int k = 1; k < argc; ++k) {
         const std::string argument = argv[k];
         if (argument == "--page" && k + 1 < argc) {
@@ -7122,6 +7291,8 @@ int main(int argc, char** argv) {
             pretend_version = argv[++k];
         } else if (argument == "--update-now") {
             update_now = true;
+        } else if (argument == "--drop" && k + 1 < argc) {
+            drop = argv[++k];
         }
     }
     // the install folder is the launcher's own; SDL3.dll is in Build\ (delay-loaded: nothing of SDL runs before this)
@@ -7257,6 +7428,10 @@ int main(int argc, char** argv) {
         app.set_console(true, false);
     }
 
+    if (!drop.empty()) {
+        app.dropped(drop.c_str());
+    }
+
     bool hidden = false;
     int frames = 0;
     while (!app.quit) {
@@ -7275,6 +7450,10 @@ int main(int argc, char** argv) {
             }
             if (event.type == SDL_EVENT_DROP_FILE) {
                 app.dropped(event.drop.data);   // the game's files dragged onto the window (a file or a folder)
+            } else if (event.type == SDL_EVENT_DROP_BEGIN || event.type == SDL_EVENT_DROP_POSITION) {
+                app.dragging(true);   // lights the setup screen's drop zone
+            } else if (event.type == SDL_EVENT_DROP_COMPLETE) {
+                app.dragging(false);
             }
         }
         // while the game runs the launcher steps aside, and comes back when it ends (it reads the run's result, the crash panel and the new scores then)
@@ -7313,7 +7492,7 @@ int main(int argc, char** argv) {
         }
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (!screenshot.empty() && ++frames == 8) {
+        if (!screenshot.empty() && !app.searching() && ++frames == 8) {   // (after a --drop's search)
             if (SDL_Surface* picture = SDL_RenderReadPixels(renderer, nullptr)) {
                 SDL_SaveBMP(picture, screenshot.c_str());
                 SDL_DestroySurface(picture);

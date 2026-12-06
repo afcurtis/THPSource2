@@ -16,15 +16,16 @@ places the re-release keeps them.
 
 ## Start
 
-Run **THPSource2.exe** and press **Find game files**. Pick whichever you have:
+Run **THPSource2.exe** and drop your copy of the game onto the window, or press **Choose a file...**. Any of these will do:
 
 - `THawk2.exe` in an installed game (it is used where it is);
 - a disc image: `.iso`, `.bin`/`.img`/`.mdf` (any track, or the `.cue` sheet), read directly with no mounting;
 - an installer, such as a download site's "repack" (`Setup.exe` beside `Setup-1.bin`): its game files are read out of it, nothing is installed or run;
 - a `.zip` of any of these, read without unzipping it first (a disc image or installer inside it is unpacked for a moment, which needs its size free).
 
-**Choose a folder instead** picks the installed game's folder or the disc itself (its drive letter, or a copy of it). You can also drag a file or folder
-onto the window. The launcher copies the game's files into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen,
+**Choose a folder...** picks the installed game's folder, the disc itself (its drive letter, or a copy of it), or a folder of downloads: the
+launcher looks through it and its subfolders, picks the best copy of the game (the Activision Value release first) and lists the others under
+**From** to switch to. The launcher copies the game's files into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen,
 resolution, VSync, keyboard and controller bindings. Press PLAY.
 `THPSource2.exe --play` starts the game straight away (a desktop shortcut can use it).
 

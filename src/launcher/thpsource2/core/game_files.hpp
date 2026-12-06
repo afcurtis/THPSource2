@@ -91,6 +91,24 @@ struct PickedSource {
     std::string error;
 };
 PickedSource resolve_pick(const std::filesystem::path& picked);
+// A folder that is not a game itself (a Downloads folder, a folder of disc images): every copy of the game in it and in its subfolders, one level down.
+// Each is planned (plan_import) and, where that is quick (a game folder, a disc image, a zip of the game's files), its THawk2.exe is read to say which
+// release it is. `found` holds the usable ones, best first: the Activision Value release, then the original 2000 release, then copies that could not be
+// checked without unpacking (an installer, a disc image inside a zip); and by kind, one that needs nothing unpacked first. `refused` holds copies of
+// the game that cannot be used, with the reason (another language's release, a copy-protected THawk2.exe). `skipped` names archives this launcher
+// cannot open (.7z, .rar) whose names say they are the game.
+struct FoundSource {
+    std::filesystem::path path;   // what to plan the import from: a folder, a disc image, an installer's setup program or a zip
+    std::string release;          // "Activision Value release", "original 2000 release", or empty when it was not checked
+    std::string problem;          // why it cannot be used (only in `refused`)
+    int rank = 0;                 // lower is better
+};
+struct FolderScan {
+    std::vector<FoundSource> found;
+    std::vector<FoundSource> refused;
+    std::vector<std::string> skipped;
+};
+FolderScan scan_folder(const std::filesystem::path& folder);
 // The data track's file name in a cue sheet (the FILE before the first MODE1/MODE2 track); empty when it has none
 std::string cue_data_file(const std::string& cue_text);
 

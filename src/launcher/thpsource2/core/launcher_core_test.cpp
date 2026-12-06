@@ -1219,6 +1219,45 @@ void test_zip(const fs::path& scratch) {
     CHECK(zip && !zip->extract(*zip->find("THPS2/THawk2.exe"), scratch / "damaged.exe", {}, error) && error.find("CRC") != std::string::npos);
 }
 
+// A folder of downloads: every copy of the game in it and one level down is found once (a cue sheet, its tracks), the ones that cannot be checked
+// without unpacking ranked by kind and by a name that says another language last, the ones whose THawk2.exe is of no supported build refused with
+// the reason, and an archive this launcher cannot open named only when it is named as the game. Run after test_zip (zip-track.bin).
+void test_scan_folder(const fs::path& scratch) {
+    const fs::path downloads = scratch / "downloads";
+    fs::create_directories(downloads / "Disc set");
+    fs::create_directories(downloads / "Installed" / "THPS2");
+    const std::string track = read_file(scratch / "zip-track.bin");
+    write_zip(downloads / "THPS2_Win_DE_CD.zip", {{"Game.bin", track, true}});
+    write_zip(downloads / "THPS2_Win_EN_CD.zip", {{"Game.bin", track, true}});
+    write_zip(downloads / "photos.zip", {{"readme.txt", "hi", true}});
+    std::ofstream(downloads / "Disc set" / "Game (Track 1).bin", std::ios::binary) << track;
+    std::ofstream(downloads / "Disc set" / "Game (Track 2).bin") << std::string(5000, '\0');
+    std::ofstream(downloads / "Disc set" / "Game.cue") << "FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n"
+                                                       << "FILE \"Game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n";
+    std::ofstream(downloads / "Installed" / "THPS2" / "THawk2.exe") << "MZ not the game";   // a game folder in a subfolder: found
+    std::ofstream(downloads / "Installed" / "THPS2" / "ALL.PKR") << "pkr";
+    std::ofstream(downloads / "Tony Hawk 2.7z") << "7z";
+    std::ofstream(downloads / "holiday.7z") << "7z";
+    std::ofstream(downloads / "notes.txt") << "hi";
+
+    const FolderScan scan = scan_folder(downloads);
+    CHECK(scan.found.size() == 2 && scan.refused.size() == 2 && scan.skipped.size() == 1);
+    if (scan.found.size() == 2) {
+        CHECK(scan.found[0].path.filename() == "THPS2_Win_EN_CD.zip" && scan.found[1].path.filename() == "THPS2_Win_DE_CD.zip");
+        CHECK(scan.found[0].release.empty() && scan.found[0].rank < scan.found[1].rank);
+    }
+    if (scan.refused.size() == 2) {   // the installed game (a folder ranks first), then the disc set's data track, once; both refused by THawk2.exe
+        CHECK(scan.refused[0].path == downloads / "Installed" / "THPS2" && scan.refused[1].path.filename() == "Game (Track 1).bin");
+        CHECK(scan.refused[1].problem.find("not a supported version") != std::string::npos);
+    }
+    CHECK(scan.skipped.size() == 1 && scan.skipped[0] == "Tony Hawk 2.7z");
+    // picked from its parent, and a folder with nothing of the game finds nothing
+    const FolderScan installed = scan_folder(downloads / "Installed");
+    CHECK(installed.found.empty() && installed.refused.size() == 1 && installed.refused[0].path == downloads / "Installed" / "THPS2");
+    const FolderScan empty = scan_folder(scratch / "nothing-here");
+    CHECK(empty.found.empty() && empty.refused.empty() && empty.skipped.empty());
+}
+
 std::vector<std::uint8_t> lzma_plain() {
     std::vector<std::uint8_t> out;
     const char* phrase = "Tony Hawk's Pro Skater 2 ";
@@ -3178,6 +3217,7 @@ int main(int argc, char** argv) {
     test_disc_image(scratch);
     test_folder_import(scratch);
     test_zip(scratch);
+    test_scan_folder(scratch);
     test_compression();
     test_exe_identity();
     test_real_installer(scratch);

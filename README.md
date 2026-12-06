@@ -99,8 +99,9 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 1. Download `thpsource2-win64.zip` (Windows) or `thpsource2-linux-x86_64.tar.gz` (Linux) from the
    [latest release](https://github.com/afcurtis/THPSource2/releases/latest) and unpack it anywhere.
-2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux), press **Find game files** and pick your game: `THawk2.exe` in an installed copy, a disc
-   image (`.iso`, `.bin`, `.cue`), an installer, or a `.zip` of any of these. You can also drag it onto the window.
+2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux), and drop your game onto the window (or **Choose a file...** / **Choose a folder...**):
+   `THawk2.exe` in an installed copy, a disc image (`.iso`, `.bin`, `.cue`), an installer, a `.zip` of any of these, or just the folder you downloaded
+   them to: the launcher looks through it and picks the best copy.
 3. Press **PLAY**.
 
 **Which copy of the game?** The English PC version of Tony Hawk's Pro Skater 2: the Activision Value re-release or the original 2000 release, as an
