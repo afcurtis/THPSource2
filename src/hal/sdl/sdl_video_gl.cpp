@@ -4112,6 +4112,29 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
                 }
             }
         }
+        // the world pass reads the depth (distance haze, ambient occlusion): a cut-out (a tree's leaves, a fence) is a blended draw that tests the depth but does not
+        // write it, so the pass took the distance of what is behind it and hazed the sky over the leaves. Its solid texels write the depth (its clear ones are discarded;
+        // with alpha-to-coverage the coverage decides). Only whole-alpha draws: a cut-out the fog fades stays as it was. Without the world pass nothing changes.
+        if (g_world_ready && (state->flags & OT_HAL_DRAW_BLEND) && state->src_factor == OT_HAL_FACTOR_SRC_ALPHA && state->dst_factor == OT_HAL_FACTOR_INV_SRC_ALPHA &&
+            (state->flags & OT_HAL_DRAW_DEPTH_TEST) && !(state->flags & (OT_HAL_DRAW_DEPTH_WRITE | OT_HAL_DRAW_ALPHA_TEST))) {
+            bool solid_world = count != 0;
+            for (uint32_t k = 0; k < count && solid_world; ++k) {
+                solid_world = vertices[k].rhw != 1.0f && (vertices[k].color >> 24) == 0xffu;
+            }
+            if (solid_world) {
+                if (texture.cutout == 0) {
+                    gl.glActiveTexture(GL_TEXTURE0);
+                    gl.glBindTexture(GL_TEXTURE_2D, texture.name);   // is_cutout reads the bound texture
+                }
+                if (is_cutout(texture)) {
+                    run.state.flags |= OT_HAL_DRAW_DEPTH_WRITE;
+                    if (!run.coverage) {
+                        run.state.flags |= OT_HAL_DRAW_ALPHA_TEST;
+                        run.state.alpha_ref = 127;   // discards alpha below one half
+                    }
+                }
+            }
+        }
         // sharp 2D: a 2D draw (every reciprocal depth exactly 1) that filters keeps whole texels, blending only the last output pixel at each texel edge
         // (a replaced texture keeps its picture's texels: with the logical size it would snap back to the original's and throw the upscale away)
         if (g_options.sharp_2d && !world && filter == GL_LINEAR && texture.width > 0 && texture.height > 0) {

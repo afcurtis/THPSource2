@@ -41,6 +41,7 @@ they are tracked now.
 | `qs/career.py NAME DELIVERIES SCORE KEYS` | PLAY's career headless through the real menus (levels unlocked); `ENTERS=4` and `right,right` start Marseille's career contest |
 | `qp/run.py SCRIPT TAG MODE` | a headless quick start replaying a script, frames 300..2400 |
 | `fr/sweep.py`, `fr/trick.py`, `fr/trf.py` | frame-rate checks: parallel sweeps (4 workers, staggered), tricks at 30/60, traffic and platforms per delivery |
+| `stp/ab.sh [FRAMES] [LEVEL]` | School II's opening view headless with the player's graphics, one option changed a run (edit its `run` lines): which option changes a picture; `OT_WORLD_DEBUG=distance` shows what reached the depth |
 | `g4/census.py`, `sweep.py`, `table.py`; `t1/census.py` | level-of-detail census over levels and its table; texture census (texture dump on) |
 | `stats/gap_totals.py [IMAGE]` | each level's gap count from the retail gap checklist in a static image (the launcher's `kLevelGapTotals`, Stats > Levels) |
 | `stats/goal_names.py [IMAGE]` | each level's ten career goals as the level table words them, from a static image (the launcher's `level_goals`, a level's page in Stats) |
