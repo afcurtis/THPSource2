@@ -653,7 +653,8 @@ const char *kHazeFragmentShader =
     "        h = 0.85 * (1.0 - smoothstep(-0.08, 0.45, up));\n"
     "    } else {\n"
     "        float above = -world_ray.y * (d / length(ray));\n"
-    "        float density = u_shape.y * exp(-max(0.0, 0.5 * above) / u_shape.z) * (above < 0.0 ? 1.2 : 1.0);\n"
+    "        float density = u_shape.y * min(1.2, exp(-0.5 * above / u_shape.z));\n"   // smooth through the camera's height (a step there drew a line at eye level)
+
     "        float t = max(0.0, d - u_shape.x) * density;\n"
     "        h = 1.0 - exp(-t * t);\n"
     "    }\n"
