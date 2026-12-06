@@ -2669,7 +2669,7 @@ private:
         note_if(settings.texture_filter == 0, "Requires Smooth filtering");
         upscaled_rows();
 
-        section("Distance and detail");
+        section("Fog");
         static const auto fog_names = [] {
             std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
             for (std::size_t k = 0; k < kFogOptions.size(); ++k) {
@@ -2678,12 +2678,9 @@ private:
             return names;
         }();
         int fog = fog_option_index(settings.fog_distance);
-        if (combo_row("Fog", "How far you can see before the fog.", fog, fog_names.data(), fog_names.size())) {
+        if (combo_row("Fog", "How far you can see before the fog. PlayStation and PC keep the original object pop-in; farther draws every object in full detail.",
+                      fog, fog_names.data(), fog_names.size())) {
             settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
-        }
-        int detail = detail_option_index(settings.detail_distance);
-        if (combo_row("Object detail", "How far away objects stay visible and fully detailed.", detail, kDetailOptions.data(), kDetailOptions.size())) {
-            settings.detail_distance = kDetailValues[static_cast<std::size_t>(detail)];
         }
     }
 

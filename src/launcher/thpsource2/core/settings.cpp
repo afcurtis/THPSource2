@@ -93,8 +93,6 @@ const std::array<FogOption, 5> kFogOptions = {{
     {"Off (no fog)", kFogOffDistance},
 }};
 
-const std::array<const char*, 4> kDetailOptions = {"Original", "2x", "4x", "Maximum"};
-const std::array<int, 4> kDetailValues = {100, 200, 400, kDetailMaxDistance};
 const std::array<const char*, 3> kInternalResolutionOptions = {"PlayStation (512 x 240)", "PC (640 x 480)", "Native"};
 const std::array<const char*, 2> kTextureFilterOptions = {"Sharp", "Smooth"};
 const std::array<const char*, 6> kAnisotropyOptions = {"Off", "Trilinear", "2x", "4x", "8x", "16x"};
@@ -295,13 +293,10 @@ int anisotropy_option_index(int value) {
     return static_cast<int>(kAnisotropyValues.size() - 1);
 }
 
-int detail_option_index(int value) {
-    for (std::size_t k = 0; k < kDetailValues.size(); ++k) {
-        if (kDetailValues[k] == value) {
-            return static_cast<int>(k);
-        }
-    }
-    return static_cast<int>(kDetailValues.size() - 1);
+// the fog sets object detail too: the PlayStation and PC fog keep the game's own distances (100: its pop-in and rougher models, as the originals),
+// any farther fog or none draws every object at full detail as far as it can (OT_DETAIL_DISTANCE=max)
+int detail_distance_for_fog(int fog_distance) {
+    return fog_distance <= 150 ? 100 : kDetailMaxDistance;
 }
 
 bool frame_rate_judders(int frame_rate, int vsync, float refresh_hz) {
@@ -359,7 +354,6 @@ void copy_preset_options(const Settings& from, Settings& to) {
     to.psx_colour = from.psx_colour;
     to.use_psx_textures = from.use_psx_textures;
     to.fog_distance = from.fog_distance;
-    to.detail_distance = from.detail_distance;
     to.psx_dither = from.psx_dither;
     to.ambient_occlusion = from.ambient_occlusion;
     to.true_colour = from.true_colour;
@@ -376,7 +370,7 @@ namespace {
 auto preset_options(const Settings& s) {
     return std::make_tuple(s.aspect, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
-                           fog_option_index(s.fog_distance), s.detail_distance, s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
+                           fog_option_index(s.fog_distance), s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
                            s.autokick, s.vibration, s.default_camera, s.play_movies);
 }
 
@@ -388,7 +382,7 @@ struct PresetKey {
 constexpr PresetKey kPresetKeys[] = {
     {kWindow, "FrameRate"},          {kWindow, "Aspect"},           {kWindow, "HudSize"},
     {kGraphics, "PSXColor"},         {kGraphics, "MSAA"},           {kGraphics, "SmoothCutouts"},    {kGraphics, "Supersample"},   {kGraphics, "Scaling"},         {kGraphics, "CrtCurve"},
-    {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "DetailDistance"},   {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
+    {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
     {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "DefaultCamera"},
     {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},
@@ -420,7 +414,6 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.psx_colour = preset != 1;
     s.use_psx_textures = psx;
     s.fog_distance = enhanced ? kFogOffDistance : psx ? 100 : 150;
-    s.detail_distance = enhanced ? kDetailMaxDistance : 100;
     s.psx_dither = psx;
     s.ambient_occlusion = enhanced ? 2 : 0;
     s.true_colour = enhanced;
@@ -533,11 +526,7 @@ Settings read_settings(const IniFile& ini) {
     if (s.fog_distance <= 1) {
         s.fog_distance = 150;
     }
-    // a file without the key (made before object detail existed) gets the default; a value that is not one of the options does too
-    s.detail_distance = ini.get_int(kGraphics, "DetailDistance", d.detail_distance);
-    if (kDetailValues[static_cast<std::size_t>(detail_option_index(s.detail_distance))] != s.detail_distance) {
-        s.detail_distance = d.detail_distance;
-    }
+    // DetailDistance, a row of its own once, is not read: the fog sets object detail (detail_distance_for_fog)
     s.texture_filter = chosen ? ini.get_int(kGraphics, "TextureFilter", d.texture_filter) : d.texture_filter;
     if (s.texture_filter < 0 || s.texture_filter >= static_cast<int>(kTextureFilterOptions.size())) {
         s.texture_filter = 0;
@@ -709,7 +698,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "CrtCurve", s.crt_curve);
     ini.set_bool(kGraphics, "UsePSXTextures", s.use_psx_textures);
     ini.set_int(kGraphics, "FogDistance", s.fog_distance);
-    ini.set_int(kGraphics, "DetailDistance", s.detail_distance);
     ini.set_int(kGraphics, "TextureFilter", s.texture_filter);
     ini.set_int(kGraphics, "Anisotropy", s.anisotropy);
     ini.set_bool(kGraphics, "SharpHud", s.sharp_hud);
@@ -843,7 +831,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_PSX_TEXTURES", s.use_psx_textures ? "1" : "0");
     env.emplace_back("OT_PSX_COLOR", s.psx_colour ? "1" : "0");
     env.emplace_back("OT_FOG_DISTANCE", s.fog_distance >= kFogOffDistance ? "off" : std::to_string(s.fog_distance));
-    env.emplace_back("OT_DETAIL_DISTANCE", s.detail_distance >= kDetailMaxDistance ? "max" : std::to_string(s.detail_distance));
+    const int detail_distance = detail_distance_for_fog(s.fog_distance);
+    env.emplace_back("OT_DETAIL_DISTANCE", detail_distance >= kDetailMaxDistance ? "max" : std::to_string(detail_distance));
     env.emplace_back("OT_TEXTURE_FILTER", s.texture_filter == 1 ? "smooth" : "sharp");
     // texture detail applies to smooth textures only: sharp ones are nearest, which no mip map or anisotropic filter changes
     env.emplace_back("OT_ANISOTROPY", s.texture_filter != 1 || s.anisotropy == 0 ? "0" : s.anisotropy == 1 ? "trilinear" : std::to_string(s.anisotropy));

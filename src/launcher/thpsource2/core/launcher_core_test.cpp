@@ -733,7 +733,7 @@ void test_settings() {
         CHECK(hud.sharp_hud);
     }
 
-    // G4: object detail distance. The default (a new file, a file without the key) is the most; the game's own is 100; it reaches the game as OT_DETAIL_DISTANCE
+    // G4: object detail follows the fog. The PlayStation and PC fog keep the game's own 100; farther fog or none is the most; it reaches the game as OT_DETAIL_DISTANCE
     {
         const auto detail_env = [](const Settings& s) {
             for (const auto& [key, text] : launch_environment(s, "")) {
@@ -744,26 +744,27 @@ void test_settings() {
             return std::string("<absent>");
         };
         Settings detail = enhanced;
-        CHECK(detail.detail_distance == kDetailMaxDistance && detail_env(detail) == "max");
-        detail.detail_distance = 200;
-        CHECK(detail_env(detail) == "200");
-        detail.detail_distance = 100;
+        CHECK(detail.fog_distance == kFogOffDistance && detail_env(detail) == "max");
+        detail.fog_distance = 500;
+        CHECK(detail_env(detail) == "max");
+        detail.fog_distance = 275;
+        CHECK(detail_env(detail) == "max");
+        detail.fog_distance = 150;
         CHECK(detail_env(detail) == "100");
+        detail.fog_distance = 100;
+        CHECK(detail_env(detail) == "100");
+        // the old key is neither read nor written
+        const IniFile old = IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nFogDistance=1000\nDetailDistance=100\n");
+        CHECK(detail_env(read_settings(old)) == "max");
         IniFile file;
         write_settings(file, detail);
-        CHECK(read_settings(file).detail_distance == 100);
-        detail.detail_distance = 400;
-        write_settings(file, detail);
-        CHECK(read_settings(file).detail_distance == 400);
-        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nTextureFilter=1\n")).detail_distance == kDetailMaxDistance);
-        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nDetailDistance=250\n")).detail_distance == kDetailMaxDistance);   // not one of the options
-        CHECK(detail_option_index(100) == 0 && detail_option_index(200) == 1 && detail_option_index(400) == 2 && detail_option_index(kDetailMaxDistance) == 3);
+        CHECK(file.get_string("Graphics", "DetailDistance").empty());
         apply_preset(detail, 1);
-        CHECK(detail.detail_distance == 100);
+        CHECK(detail_env(detail) == "100");
         apply_preset(detail, 2);
-        CHECK(detail.detail_distance == 100);
+        CHECK(detail_env(detail) == "100");
         apply_preset(detail, 0);
-        CHECK(detail.detail_distance == kDetailMaxDistance);
+        CHECK(detail_env(detail) == "max");
     }
 
     // the presets: Enhanced 16x, the original PC game and the PlayStation look off (nearest, no mips)

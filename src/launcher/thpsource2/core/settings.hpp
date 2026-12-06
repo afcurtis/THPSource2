@@ -16,7 +16,7 @@
 
 namespace thpsource2 {
 
-constexpr int kDetailMaxDistance = 1000;   // Settings::detail_distance at its most: OT_DETAIL_DISTANCE=max
+constexpr int kDetailMaxDistance = 1000;   // object detail at its most: OT_DETAIL_DISTANCE=max
 constexpr int kFogOffDistance = 1000;      // Settings::fog_distance with no fog: OT_FOG_DISTANCE=off
 
 enum class WindowMode { Windowed = 0, Borderless = 1, Fullscreen = 2 };
@@ -116,7 +116,6 @@ struct Settings {
     bool use_psx_textures = false; // the PlayStation textures of the level files, not the PC port's replacement bitmaps (PARTYMOD: on)
     bool psx_colour = true;        // PlayStation-style colour (texel x colour x 2) for the PlayStation's own textures, not the PC port's gamma curve
     int fog_distance = kFogOffDistance;   // 100 PSX, 150 PC, 275 Dreamcast, 500 max, kFogOffDistance none
-    int detail_distance = kDetailMaxDistance;   // how far objects keep their detailed model and stay drawn, percent of the game's (100 its own, 200, 400, kDetailMaxDistance the most); OT_DETAIL_DISTANCE
     int texture_filter = 1;        // 0 sharp, 1 smooth
     int anisotropy = 16;           // texture detail for the 3D world's smooth textures: 0 off, 1 mip maps (trilinear), 2, 4, 8 or 16 taps; unused with sharp textures
     bool sharp_hud = true;         // with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
@@ -269,9 +268,9 @@ struct FogOption {
     int distance;
 };
 extern const std::array<FogOption, 5> kFogOptions;
-extern const std::array<const char*, 4> kDetailOptions;   // The game, 2x, 4x, Maximum, in the order of kDetailValues
-extern const std::array<int, 4> kDetailValues;            // Settings::detail_distance for each
-int detail_option_index(int value);
+// How far objects keep their detailed model and stay drawn (OT_DETAIL_DISTANCE, percent of the game's) for a fog distance: the game's own 100
+// with the PlayStation or PC fog, kDetailMaxDistance with any farther fog or none
+int detail_distance_for_fog(int fog_distance);
 int fog_option_index(int distance);   // PARTYMOD's update_general_page: the first option at or above the distance
 extern const std::array<const char*, 3> kInternalResolutionOptions;
 extern const std::array<const char*, 2> kTextureFilterOptions;
