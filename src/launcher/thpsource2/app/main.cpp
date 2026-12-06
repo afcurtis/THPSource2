@@ -2630,6 +2630,18 @@ private:
         combo_row("Ambient occlusion",
                   "Adds soft shadowing where surfaces meet, for extra depth.",
                   settings.ambient_occlusion, kAmbientOcclusionOptions.data(), kAmbientOcclusionOptions.size());
+        static const auto fog_names = [] {
+            std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
+            for (std::size_t k = 0; k < kFogOptions.size(); ++k) {
+                names[k] = kFogOptions[k].label;
+            }
+            return names;
+        }();
+        int fog = fog_option_index(settings.fog_distance);
+        if (combo_row("Draw distance", "How far you can see before the fog. PSX and PC keep the original object pop-in; farther draws every object in full detail.",
+                      fog, fog_names.data(), fog_names.size())) {
+            settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
+        }
 
         section("Textures");
         static const char* const kTextureSets[] = {"PC (higher quality)", "PSX (lower quality)"};
@@ -2664,18 +2676,6 @@ private:
         ImGui::EndDisabled();
         note_if(settings.texture_filter == 0, "Requires Smooth filtering");
         upscaled_rows();
-        static const auto fog_names = [] {
-            std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
-            for (std::size_t k = 0; k < kFogOptions.size(); ++k) {
-                names[k] = kFogOptions[k].label;
-            }
-            return names;
-        }();
-        int fog = fog_option_index(settings.fog_distance);
-        if (combo_row("Draw distance", "How far you can see before the fog. PSX and PC keep the original object pop-in; farther draws every object in full detail.",
-                      fog, fog_names.data(), fog_names.size())) {
-            settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
-        }
 
         // enhancedgraphics.md: one row per effect, a box and its strength (greyed until ticked, kept while unticked); off by default, no preset touches them
         section("Graphical Enhancements");

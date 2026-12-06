@@ -90,7 +90,7 @@ const std::array<FogOption, 5> kFogOptions = {{
     {"PC (1.5x)", 150},
     {"Dreamcast (2.75x)", 275},
     {"Far (5x)", 500},
-    {"Off (no fog)", kFogOffDistance},
+    {"Unlimited (no fog)", kFogOffDistance},
 }};
 
 const std::array<const char*, 3> kInternalResolutionOptions = {"PSX (512 x 240)", "PC (640 x 480)", "Native"};
