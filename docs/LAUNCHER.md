@@ -36,16 +36,38 @@ The launcher itself sits in the root while `SDL3.dll` is in `Build\`: `SDL3.dll`
 
 ## What the launcher does
 
-1. **Finding the game files.** The player points the launcher at one of two sources:
-   - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`), used where it is, or the disc as a drive letter or a copy of it
-     (`SETUP\data`, `SETUP\med`), which is imported;
-   - a disc image (`.iso`, or a raw `.bin`/`.img` with Mode 1 or Mode 2 sectors), read directly with no mounting.
+1. **Finding the game files.** One button, **Find game files...**, opens a file dialog for anything the game can come from; **Choose a folder
+   instead...** opens a folder dialog; a file or folder dropped on the window (`SDL_EVENT_DROP_FILE`) counts the same. `resolve_pick`
+   (`core/game_files.hpp`) turns the pick into a folder or a file, and says what it did:
+   - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`; movies in `med\Movies` or `Movies`), used where it is, or the disc as a drive letter or a
+     copy of it (`SETUP\data`, `SETUP\med`), which is imported. `THawk2.exe` or `ALL.PKR` stands for its folder (the disc's `SETUP\data` for `SETUP`),
+     a disc's `SETUP.EXE` or `AUTORUN.INF` for the disc;
+   - a disc image, read directly with no mounting (`core/iso9660.cpp`): 2048-byte sectors (`.iso`), raw 2352-byte Mode 1 or Mode 2 (`.bin`, `.img`,
+     `.mdf`), 2336-byte Mode 2 or 2448 bytes with the subchannel; an image that starts late (a pregap, a container header such as `.nrg`) is found by
+     searching its first 8 MB for the volume descriptor. A `.cue` sheet stands for its data track (the `FILE` before the first `MODE1`/`MODE2` track);
+     an audio track (`Track 2.bin`) for the data track a cue sheet beside it names, or its own name points to (`Track 1`/`Track 01`);
+   - an Inno Setup installer, such as the "repacks" of download sites (`core/inno_setup.cpp`, Inno Setup 5.0 to 6.x): its files are read out of it,
+     nothing is installed or run. The loader table gives the setup header; its two CRC-checked LZMA blocks are the entries and the data entries. The
+     launcher finds the file entries by their destination string (`{app}\...` after an empty source), unpacks each file's chunk (`zlb\x1a`, LZMA1,
+     LZMA2 or zlib, in the setup program or its `-N.bin` slices; `core/lzma.cpp` is the decoder), undoes the x86 call filter, and checks the file
+     against the installer's own SHA-1/MD5/CRC32 (SHA-256 from 6.4), so a misread is refused. An installer's `-1.bin` stands for its setup program.
+     Password-protected installers and bzip2 chunks are refused with the reason;
+   - a `.zip` (`core/zip_archive.cpp`: stored, deflate, LZMA, Zip64): a zipped installed game or disc copy is read straight out of it; a zip holding a
+     disc image (its cue sheet's data track, or a `Track 1` file, or the largest image) or an installer is unpacked into `<destination>\.unpacking`
+     first, imported from there and removed. A `.7z` or `.rar` is refused with "unpack it first".
 
    An import copies `THawk2.exe`, `ALL.PKR`, `Music\` and `med\Movies\` into `Data\Game` (the default; `[Launcher] GameDir` is empty then, so a moved install
    still finds its files). Two builds of `THawk2.exe` are used: the Activision Value re-release's (the SHA-256 in `re/config/native_hooks.yml`) and the
    original 2000 release's unprotected one (`re/xref/config.yml` `variants.original_2000`; `opentony.exe --prepare` rebuilds its static data at the
-   re-release's addresses from `src/launcher/original_2000_static.inc`). Any other is refused after the 1.4 MB exe is copied and before the 190 MB
-   package, except the original 2000 disc's copy-protected one: that import copies everything else and then says to put the unprotected exe in its place.
+   re-release's addresses from `src/launcher/original_2000_static.inc`). A build is known by the SHA-256 of its *data image* (the sections that are not
+   code, in the static-data format: `src/launcher/static_image.hpp`, shared by the launcher and `opentony.exe`), since that is all `--prepare` reads: an
+   executable that differs only in its code or headers is the same build. Known variants (`src/launcher/exe_variants.inc`, written by
+   `scripts/exe_variants.py` from the variant and its base) become their base by a few bytes put back, and the result must then hash to the base's data
+   image: the Value exe built again a day later (the THPS2 Cumulative Patch's `THawk2.exe.bak`: build date strings and the debug time stamp, 7 bytes), and
+   the original 2000 disc's copy-protected exe in the pressing whose SafeDisc leaves `.text` and `.data` readable (its import tables, 412 runs; the
+   common "Win_ISO_EN" image). Any other is refused after the 1.4 MB exe is copied and before the 190 MB package, with the German and Korean releases named,
+   except a copy-protected one whose data cannot be read (the SafeDisc 2 pressing, or any unknown exe with SafeDisc's `BoG_` marker): that import copies
+   everything else and then says to put the unprotected exe in its place.
    The launcher then runs `opentony.exe --prepare` once.
 2. **Settings.** These are kept in `Config\THPSource2.ini`, using PARTYMOD's `partymod.ini` layout (sections `[Window]`, `[Graphics]`,
    `[Gamepad] MovementStick`) plus `[Game]` and `[Launcher]` sections of its own. The launcher does not import a `partymod.ini`.

@@ -2,6 +2,7 @@
 
 #include "ini.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <system_error>
 
@@ -59,19 +60,49 @@ std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, st
         error = "cannot open " + path.string();
         return nullptr;
     }
-    // the first volume descriptor is sector 16; its "CD001" says how the sectors are laid out
-    const struct { std::uint32_t size, offset; } layouts[] = {{2048, 0}, {2352, 16}, {2352, 24}};
-    bool found = false;
-    for (const auto& layout : layouts) {
+    // the first volume descriptor is sector 16; its "CD001" says how the sectors are laid out: 2048-byte sectors (.iso), raw 2352-byte ones in Mode 1
+    // (data at 16) or Mode 2 (at 24, .bin/.img/.mdf), 2336-byte Mode 2 ones, or 2448 bytes with the subchannel; an image may also start late (a
+    // pregap, or a container's header: .nrg, some .mdf), so the first megabytes are searched for the descriptor when no layout fits at once
+    struct Layout {
+        std::uint32_t size, offset;
+    };
+    static constexpr Layout kLayouts[] = {{2048, 0}, {2352, 16}, {2352, 24}, {2336, 8}, {2448, 16}, {2448, 24}};
+    auto descriptor_at = [&](std::uint64_t at) {
         std::uint8_t header[8] = {};
         image->file_.clear();
-        image->file_.seekg(static_cast<std::streamoff>(16) * layout.size + layout.offset);
+        image->file_.seekg(static_cast<std::streamoff>(at));
         image->file_.read(reinterpret_cast<char*>(header), sizeof header);
-        if (image->file_ && std::memcmp(header + 1, "CD001", 5) == 0) {
+        return image->file_ && header[0] >= 1 && std::memcmp(header + 1, "CD001", 5) == 0;
+    };
+    bool found = false;
+    for (const Layout& layout : kLayouts) {
+        if (descriptor_at(16ull * layout.size + layout.offset)) {
             image->sector_size_ = layout.size;
             image->data_offset_ = layout.offset;
             found = true;
             break;
+        }
+    }
+    if (!found) {
+        constexpr std::size_t kSearch = 8u << 20;
+        std::vector<std::uint8_t> head(kSearch);
+        image->file_.clear();
+        image->file_.seekg(0);
+        image->file_.read(reinterpret_cast<char*>(head.data()), static_cast<std::streamsize>(head.size()));
+        head.resize(static_cast<std::size_t>(std::max<std::streamsize>(image->file_.gcount(), 0)));
+        for (std::size_t at = 0; !found && at + 6 <= head.size(); ++at) {
+            if (head[at] != 1 || std::memcmp(head.data() + at + 1, "CD001", 5) != 0) {
+                continue;
+            }
+            for (const Layout& layout : kLayouts) {
+                const std::uint64_t first = 16ull * layout.size + layout.offset;
+                if (at >= first && descriptor_at(at + layout.size)) {   // the next sector is a descriptor too (a terminator at least)
+                    image->sector_size_ = layout.size;
+                    image->data_offset_ = static_cast<std::uint32_t>(at - first) + layout.offset;
+                    found = true;
+                    break;
+                }
+            }
         }
     }
     if (!found) {

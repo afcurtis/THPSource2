@@ -3,17 +3,29 @@
 THPSource2 contains no game data. You need your own copy of the PC "Tony Hawk's Pro Skater 2", either release:
 
 - **The Activision Value re-release**: `THawk2.exe` with SHA-256 `f2c7ca7cbc31abd8f748bd4afdc1e30aa1a6700ce91893b618450fd16172669c` (on the Value disc, in `SETUP\data`).
-- **The original 2000 release**, with its *unprotected* `THawk2.exe` (SHA-256 `003152194111a3e564c1a458da2a02cc1187a4f47c147a4126f5d37913cfee8a`, 1,460,224
-  bytes; the one PARTYMOD and the THPS2 Cumulative Patch use). The `THawk2.exe` on the original disc itself is copy-protected (SafeDisc), its data is encrypted
-  and it cannot be read: import the disc anyway (everything else on it is used) and put the unprotected `THawk2.exe` in `Data\Game` in its place.
+- **The original 2000 release**: its *unprotected* `THawk2.exe` (SHA-256 `003152194111a3e564c1a458da2a02cc1187a4f47c147a4126f5d37913cfee8a`, 1,460,224
+  bytes; the one PARTYMOD and the THPS2 Cumulative Patch use), or the copy-protected `THawk2.exe` of an original disc whose data can be read (the common
+  English disc image online is one). One pressing of the original disc has its data encrypted (SafeDisc 2) and cannot be read: import the disc anyway
+  (everything else on it is used) and put the unprotected `THawk2.exe` in `Data\Game` in its place.
+
+A `THawk2.exe` is recognised by its data, not the whole file: one that differs only in its code (a no-CD copy) or its build stamps is the same build. The
+German and Korean releases are different builds and are not supported yet.
 
 Both play the same game: the levels, music and movies on the two discs are the same files, and THPSource2 reads the original release's tables and text at the
 places the re-release keeps them.
 
 ## Start
 
-Run **THPSource2.exe**. It asks where your game files are (an installed game folder, the disc, or a disc image: `.iso`, `.bin`, `.img`), copies them
-into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen, resolution, VSync, keyboard and controller bindings. Press PLAY.
+Run **THPSource2.exe** and press **Find game files**. Pick whichever you have:
+
+- `THawk2.exe` in an installed game (it is used where it is);
+- a disc image: `.iso`, `.bin`/`.img`/`.mdf` (any track, or the `.cue` sheet), read directly with no mounting;
+- an installer, such as a download site's "repack" (`Setup.exe` beside `Setup-1.bin`): its game files are read out of it, nothing is installed or run;
+- a `.zip` of any of these, read without unzipping it first (a disc image or installer inside it is unpacked for a moment, which needs its size free).
+
+**Choose a folder instead** picks the installed game's folder or the disc itself (its drive letter, or a copy of it). You can also drag a file or folder
+onto the window. The launcher copies the game's files into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen,
+resolution, VSync, keyboard and controller bindings. Press PLAY.
 `THPSource2.exe --play` starts the game straight away (a desktop shortcut can use it).
 
 **On Linux** the programs have no `.exe` (`THPSource2`, `Build/opentony`), the folders below are written with `/`, and the libraries are `.so` files

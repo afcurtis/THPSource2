@@ -144,7 +144,9 @@ struct Task {
 
 // ---------------------------------------------------------------- dialogs (SDL calls back on any thread)
 
-enum class Pick { None, GameFolder, DiscImage, Destination };
+// GameFiles: one file dialog for anything the game can come from (THawk2.exe, a disc image, an installer, a zip); GameFolder: a folder dialog (a drive
+// letter, a copied disc, an installed game)
+enum class Pick { None, GameFiles, GameFolder, Destination };
 
 struct DialogSlot {
     std::mutex mutex;
@@ -281,6 +283,15 @@ public:
     }
     bool opens_in_console() const { return settings.console_mode || settings.start_in_console; }
     // the window left full screen by other means (Windows' keys, a display change): back to the desktop's look, remembered
+    // a file or folder dropped on the window: the game's files, whatever page is open
+    void dropped(const char* path) {
+        if (path == nullptr || task.running || game_running()) {
+            return;
+        }
+        screen = Screen::Setup;
+        use_pick(path_from_utf8(path));
+    }
+
     void window_left_fullscreen() {
         if (console && !console_screenshot) {
             set_console(false);
@@ -882,8 +893,9 @@ private:
     void open_dialog(Pick purpose) {
         void* userdata = reinterpret_cast<void*>(static_cast<std::intptr_t>(purpose));
         const std::string start = !game_dir.empty() ? utf8_of(game_dir) : utf8_of(where.root);
-        if (purpose == Pick::DiscImage) {
-            static const SDL_DialogFileFilter filters[] = {{"Disc images (*.iso, *.bin, *.img)", "iso;bin;img"}, {"All files", "*"}};
+        if (purpose == Pick::GameFiles) {
+            static const SDL_DialogFileFilter filters[] = {
+                {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;zip;pkr"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
@@ -907,20 +919,9 @@ private:
         }
         const fs::path chosen = path_from_utf8(path);
         switch (purpose) {
-        case Pick::GameFolder: {
-            const GameCheck found = check_game_folder(chosen, where.unpacked());
-            if (found.usable()) {
-                use_game_folder(chosen);
-            } else if ((!found.exe.empty() && !found.exe_supported() && found.build != GameBuild::Original2000Protected) || !plan_import(chosen).error.empty()) {
-                // (the original 2000 disc's protected THawk2.exe: the folder is imported, so that only the executable is left to replace)
-                show_setup_message(utf8_of(chosen) + ": " + found.summary(), true);
-            } else {
-                prepare_import(chosen);   // a disc layout picked as a game folder: import it
-            }
-            break;
-        }
-        case Pick::DiscImage:
-            prepare_import(chosen);
+        case Pick::GameFiles:
+        case Pick::GameFolder:
+            use_pick(chosen);
             break;
         case Pick::Destination:
             destination = path;
@@ -929,6 +930,41 @@ private:
             break;
         }
     }
+
+    // A file or folder the player picked or dropped on the window (core/game_files.hpp resolve_pick): an installed game is used where it is, anything else
+    // is planned as an import (a disc, a disc image, an installer, a zip)
+    void use_pick(const fs::path& picked) {
+        const PickedSource pick = resolve_pick(picked);
+        if (!pick.error.empty()) {
+            plan.reset();
+            show_setup_message(pick.error, true);
+            return;
+        }
+        if (pick.file.empty()) {
+            const fs::path& folder = pick.folder;
+            const GameCheck found = check_game_folder(folder, where.unpacked());
+            if (found.usable()) {
+                plan.reset();
+                show_setup_message(pick.note, false);
+                use_game_folder(folder);
+                return;
+            }
+            const ImportPlan p = plan_import(folder);
+            if ((!found.exe.empty() && !found.exe_supported() && found.build != GameBuild::Original2000Protected) || !p.error.empty()) {
+                // (the original 2000 disc's protected THawk2.exe: the folder is imported, so that only the executable is left to replace)
+                plan.reset();
+                show_setup_message(utf8_of(folder) + ": " + (!found.exe.empty() || p.error.empty() ? found.summary() : p.error), true);
+                return;
+            }
+            prepare_import(folder);   // a disc layout, or a folder with a game in it that is not usable where it is: import it
+        } else {
+            prepare_import(pick.file);
+        }
+        if (plan && !pick.note.empty()) {
+            show_setup_message(pick.note, false);
+        }
+    }
+
 
     void show_setup_message(const std::string& text, bool bad) {
         setup_message = text;
@@ -1027,8 +1063,10 @@ private:
         const fs::path target = path_from_utf8(destination);
         const fs::path exe = opentony_exe();
         const fs::path root = where.root;
+        task.progress.log = [this](const std::string& line) { task.add(line); };
         task.thread = std::thread([this, p, target, exe, root] {
-            task.add("Copying " + std::to_string(p.items.size()) + " files from " + utf8_of(p.source) + " to " + utf8_of(target) + "...");
+            task.add(p.unpack.empty() ? "Copying " + std::to_string(p.items.size()) + " files from " + utf8_of(p.source) + " to " + utf8_of(target) + "..."
+                                      : "Importing from " + utf8_of(p.source) + " to " + utf8_of(target) + "...");
             std::string error;
             bool ok = run_import(p, target, task.progress, error);
             if (!ok) {
@@ -1625,19 +1663,22 @@ private:
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
         ImGui::TextUnformatted("Find your game files");
         ImGui::PopFont();
-        dim_wrapped("THPSource2 needs your copy of Tony Hawk's Pro Skater 2 for PC: the Activision Value release, or the 2000 release with an unprotected THawk2.exe.");
+        dim_wrapped("THPSource2 needs your copy of Tony Hawk's Pro Skater 2 for PC (English): the Activision Value release or the original 2000 release, "
+                    "installed, on disc, or as a download.");
         ImGui::Spacing();
         const bool busy = task.running;
-        const float width = px(300.0f);
         ImGui::BeginDisabled(busy);
-        if (button("Game or disc folder...", "Select an installed game or a disc. Discs are imported.", width)) {
-            open_dialog(Pick::GameFolder);
+        if (button("Find game files...", "Pick THawk2.exe in an installed game, a disc image (.iso, .bin, .cue), an installer (Setup.exe), or a .zip of any of "
+                                         "these. A disc image or a zip is read directly: no mounting or unzipping needed.",
+                   px(300.0f))) {
+            open_dialog(Pick::GameFiles);
         }
         ImGui::SameLine();
-        if (button("Disc image...", "Select an .iso, .bin or .img file. No mounting needed.", width)) {
-            open_dialog(Pick::DiscImage);
+        if (button("Choose a folder instead...", "Pick the installed game's folder, or the disc: its drive letter or a copy of it.")) {
+            open_dialog(Pick::GameFolder);
         }
         ImGui::EndDisabled();
+        dim_wrapped("Or drag the file or folder onto this window.");
 
         if (!setup_message.empty()) {
             ImGui::Spacing();
@@ -1656,7 +1697,17 @@ private:
             row("From", nullptr);
             ImGui::TextUnformatted(utf8_of(plan->source).c_str());
             row("Contents", nullptr);
-            ImGui::Text("Game, %zu music tracks, %zu movies (%.0f MB)", music, movies, static_cast<double>(plan->total_bytes()) / 1048576.0);
+            if (!plan->unpack.empty()) {
+                ImGui::TextUnformatted("Read after unpacking (see below)");
+            } else {
+                ImGui::Text("Game, %zu music tracks, %zu movies (%.0f MB)", music, movies, static_cast<double>(plan->total_bytes()) / 1048576.0);
+            }
+            if (!plan->note.empty()) {
+                indent_to_control();
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextColored(kDim, "%s", plan->note.c_str());
+                ImGui::PopTextWrapPos();
+            }
             ImGui::BeginDisabled(busy);
             row("To", "Default: Data\\Game in the launcher folder.");
             ImGui::SetNextItemWidth(control_width() * 1.4f);
@@ -7221,6 +7272,9 @@ int main(int argc, char** argv) {
             }
             if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))) {
                 app.quit = true;
+            }
+            if (event.type == SDL_EVENT_DROP_FILE) {
+                app.dropped(event.drop.data);   // the game's files dragged onto the window (a file or a folder)
             }
         }
         // while the game runs the launcher steps aside, and comes back when it ends (it reads the run's result, the crash panel and the new scores then)

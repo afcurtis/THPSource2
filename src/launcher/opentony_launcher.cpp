@@ -16,6 +16,7 @@
 #include "assets/pkr_asset.hpp"
 #include "launcher/layout.hpp"
 #include "launcher/original_2000_static.inc"
+#include "launcher/static_image.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -60,10 +61,9 @@ namespace {
 
 // re/config/native_hooks.yml builds.canonical (tests/test_launcher.py keeps these equal)
 constexpr const char* kCanonicalSha256 = "f2c7ca7cbc31abd8f748bd4afdc1e30aa1a6700ce91893b618450fd16172669c";
-constexpr std::uint32_t kImageBase = 0x00400000u;
-constexpr std::uint32_t kTimestamp = 0x3a54c1f6u;
-constexpr std::uint32_t kSizeOfImage = 0x025de000u;
-constexpr std::uint32_t kStaticVersion = 1;
+using opentony::static_image::kImageBase;   // the canonical build's base, timestamp and size of image are in static_image.hpp
+// re/xref/config.yml variants.original_2000: the original 2000 release's SizeOfImage (the recipe's address words lie below its end)
+constexpr std::uint32_t kOriginal2000SizeOfImage = 0x025e0000u;
 // re/xref/config.yml variants.original_2000.protected_disc_executable: the original disc's own THawk2.exe, named when it is refused
 constexpr const char* kProtectedDiscSha256 = "bca39d172fff978c270a065903a394260de45f171f67ad00d9a094f66b35a9d9";
 
@@ -146,59 +146,18 @@ std::string read_text(const fs::path& path) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
-struct Part {
-    std::uint32_t va;
-    const std::uint8_t* bytes;
-    std::uint32_t size;
-};
-
-// The sections of a PE file that are not code, with their initialised bytes (the smaller of the raw and the virtual size)
-std::vector<Part> data_sections(const std::vector<std::uint8_t>& exe, const IMAGE_NT_HEADERS32* nt) {
-    std::vector<Part> parts;
-    const auto* section = IMAGE_FIRST_SECTION(nt);
-    for (unsigned k = 0; k < nt->FileHeader.NumberOfSections; ++k, ++section) {
-        if ((section->Characteristics & IMAGE_SCN_CNT_CODE) != 0) {
-            continue;
-        }
-        const std::uint32_t size = std::min(section->SizeOfRawData, section->Misc.VirtualSize);
-        if (static_cast<std::size_t>(section->PointerToRawData) + size > exe.size()) {
-            continue;
-        }
-        parts.push_back({kImageBase + section->VirtualAddress, exe.data() + section->PointerToRawData, size});
-    }
-    return parts;
-}
-
-// "OTSD", version, image base, timestamp, size of image, section count, a (va, size) table, and the bytes of every part, in order
-std::vector<std::uint8_t> static_image_of(const std::vector<Part>& parts) {
-    std::vector<std::uint8_t> out;
-    auto put32 = [&](std::uint32_t value) {
-        for (int k = 0; k < 4; ++k) {
-            out.push_back(static_cast<std::uint8_t>(value >> (8 * k)));
-        }
-    };
-    out.insert(out.end(), {'O', 'T', 'S', 'D'});
-    put32(kStaticVersion);
-    put32(kImageBase);
-    put32(kTimestamp);
-    put32(kSizeOfImage);
-    put32(static_cast<std::uint32_t>(parts.size()));
-    for (const Part& part : parts) {
-        put32(part.va);
-        put32(part.size);
-    }
-    for (const Part& part : parts) {
-        out.insert(out.end(), part.bytes, part.bytes + part.size);
-    }
-    return out;
-}
+using opentony::static_image::Part;
+using opentony::static_image::Section;
+using opentony::static_image::data_sections;
+using opentony::static_image::image_of;
 
 // The original 2000 release's data, rebuilt at the canonical addresses by the recipe tony/static_variant.py applies (re/xref/original_2000_static.yml;
 // original_2000_static.inc is its copy): copies, the address words of the copies moved by the breakpoints, zeros, then the literal bytes.
-std::vector<std::uint8_t> rebuild_original_2000(const std::vector<std::uint8_t>& exe, const IMAGE_NT_HEADERS32* nt) {
+// The address words the copies carry are those below the build's own end of image (its SizeOfImage, a constant: a variant's header may say otherwise).
+std::vector<std::uint8_t> rebuild_original_2000(const std::vector<std::uint8_t>& exe, const std::vector<Section>& table) {
     namespace recipe = opentony::original_2000;
-    const std::vector<Part> sources = data_sections(exe, nt);
-    const std::uint32_t image_end = kImageBase + nt->OptionalHeader.SizeOfImage;
+    const std::vector<Part> sources = data_sections(exe, table);
+    const std::uint32_t image_end = kImageBase + kOriginal2000SizeOfImage;
     std::vector<std::vector<std::uint8_t>> sections;
     for (const auto& range : recipe::kSections) {
         sections.emplace_back(range.size, 0);
@@ -250,42 +209,49 @@ std::vector<std::uint8_t> rebuild_original_2000(const std::vector<std::uint8_t>&
     for (std::size_t k = 0; k < sections.size(); ++k) {
         parts.push_back({recipe::kSections[k].va, sections[k].data(), recipe::kSections[k].size});
     }
-    std::vector<std::uint8_t> image = static_image_of(parts);
+    std::vector<std::uint8_t> image = image_of(parts);
     if (sha256_hex(image) != recipe::kImageSha256) {
         fail("the data rebuilt from the original 2000 release's THawk2.exe is not the expected image (sha256 " + sha256_hex(image) + ")", 2);
     }
     return image;
 }
 
-// The static-data image, byte for byte what tony/static_data.py writes. From the Activision Value re-release: the bytes of every section that is not code. From
-// the original 2000 release (its unprotected THawk2.exe): the same image rebuilt by the recipe, with the CD check's key zeroed.
+// The static-data image, byte for byte what tony/static_data.py writes. A build is known by the SHA-256 of its data image (static_image.hpp), so a THawk2.exe
+// that differs from a supported one only in its code or headers is the same build here. From the Activision Value re-release: the bytes of every section
+// that is not code. From the original 2000 release (its unprotected THawk2.exe): the same image rebuilt by the recipe, with the CD check's key zeroed. A
+// variant of either (exe_variants.inc: a rebuilt Value exe, a disc pressing whose SafeDisc leaves the data readable) first has its few differing bytes put back.
 std::vector<std::uint8_t> build_static_image(const fs::path& exe_path) {
-    const std::vector<std::uint8_t> exe = read_all(exe_path);
+    std::vector<std::uint8_t> exe = read_all(exe_path);
+    std::string problem;
+    const std::vector<Section> table = opentony::static_image::sections_of(exe, problem);
+    if (table.empty()) {
+        fail(exe_path.string() + " " + (problem.empty() ? "has no sections" : problem), 2);
+    }
+    std::string data = sha256_hex(image_of(data_sections(exe, table)));
+    if (const auto* variant = opentony::static_image::find_variant(data)) {
+        std::printf("opentony: %s is %s; using its data\n", exe_path.filename().string().c_str(), variant->description);
+        if (!opentony::static_image::apply_variant(exe, table, *variant)) {
+            fail("the bytes of the " + std::string(variant->name) + " variant fall outside " + exe_path.string() + "'s data", 2);
+        }
+        data = sha256_hex(image_of(data_sections(exe, table)));
+    }
+    if (data == opentony::exe_variants::kValueDataSha256) {
+        return image_of(data_sections(exe, table));
+    }
+    if (data == opentony::exe_variants::kOriginal2000DataSha256) {
+        return rebuild_original_2000(exe, table);
+    }
     const std::string found = sha256_hex(exe);
-    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(exe.data());
-    if (exe.size() < sizeof(IMAGE_DOS_HEADER) || dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0 ||
-        static_cast<std::size_t>(dos->e_lfanew) + sizeof(IMAGE_NT_HEADERS32) > exe.size()) {
-        fail(exe_path.string() + " is not a PE file", 2);
-    }
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(exe.data() + dos->e_lfanew);
-    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.ImageBase != kImageBase) {
-        fail(exe_path.string() + " is not a THawk2.exe of Tony Hawk's Pro Skater 2", 2);
-    }
-    if (found == opentony::original_2000::kVariantSha256) {
-        return rebuild_original_2000(exe, nt);
-    }
-    if (found == kProtectedDiscSha256) {
-        fail(exe_path.string() + " is the copy-protected THawk2.exe of the original 2000 disc (SafeDisc 2: its data is encrypted). Use the original release's "
-                                 "unprotected THawk2.exe (sha256 " + std::string(opentony::original_2000::kVariantSha256) +
+    if (found == kProtectedDiscSha256 || opentony::static_image::has_safedisc_marker(exe)) {
+        fail(exe_path.string() + " is a copy-protected THawk2.exe (SafeDisc) whose data cannot be read" +
+                 (found == kProtectedDiscSha256 ? " (the original 2000 disc's: its data is encrypted)" : "") +
+                 ". Use the original release's unprotected THawk2.exe (sha256 " + std::string(opentony::original_2000::kVariantSha256) +
                  ") or the Activision Value re-release's.",
              2);
     }
-    if (found != kCanonicalSha256 || nt->FileHeader.TimeDateStamp != kTimestamp || nt->OptionalHeader.SizeOfImage != kSizeOfImage) {
-        fail(exe_path.string() + " is not a build the natives can use: the Activision Value re-release's THawk2.exe (sha256 " + kCanonicalSha256 +
-                 ") or the original 2000 release's unprotected one (sha256 " + opentony::original_2000::kVariantSha256 + "); it has sha256 " + found + ".",
-             2);
-    }
-    return static_image_of(data_sections(exe, nt));
+    fail(exe_path.string() + " is not a build the natives can use: the Activision Value re-release's THawk2.exe (sha256 " + kCanonicalSha256 +
+             ") or the original 2000 release's unprotected one (sha256 " + opentony::original_2000::kVariantSha256 + "); it has sha256 " + found + ".",
+         2);
 }
 
 // The package's files at <directory>\<archive path>, written to a sibling directory first and renamed, so an interrupted run leaves nothing half done.

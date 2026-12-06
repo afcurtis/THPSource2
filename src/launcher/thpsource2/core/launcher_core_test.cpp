@@ -6,9 +6,15 @@
 #include "launcher/stats.hpp"
 #include "launcher/split_rounds.hpp"
 #include "bindings.hpp"
+#include "digest.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
+#include "inno_setup.hpp"
 #include "iso9660.hpp"
+#include "launcher/static_image.hpp"
+#include "lzma.hpp"
+#include "lzma_test_vectors.inc"
+#include "zip_archive.hpp"
 #include "settings.hpp"
 #include "trick_sets.hpp"
 #include "update_check.hpp"
@@ -21,8 +27,11 @@
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <tuple>
 #include <string>
 #include <vector>
+
+#include <zlib.h>
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
@@ -985,10 +994,16 @@ void test_disc_image(const fs::path& scratch) {
     std::string pkr(3000, 'p');
     pkr[2999] = 'q';
     const auto sectors = build_iso(exe, pkr);
-    const struct { const char* name; std::uint32_t size, offset; } layouts[] = {{"plain.iso", 2048, 0}, {"mode1.bin", 2352, 16}, {"mode2.img", 2352, 24}};
+    // .iso, raw Mode 1 and Mode 2, Mode 2 at 2336 bytes, 2448 with the subchannel, and an image that starts late (a 150-sector pregap: the descriptor
+    // is searched for)
+    const struct { const char* name; std::uint32_t size, offset, lead; } layouts[] = {
+        {"plain.iso", 2048, 0, 0}, {"mode1.bin", 2352, 16, 0}, {"mode2.img", 2352, 24, 0}, {"form.bin", 2336, 8, 0}, {"sub.img", 2448, 24, 0},
+        {"pregap.mdf", 2352, 24, 150}};
     for (const auto& layout : layouts) {
         const fs::path image_path = scratch / layout.name;
-        write_image(image_path, sectors, layout.size, layout.offset);
+        auto lead = sectors;
+        lead.insert(lead.begin(), layout.lead, std::vector<std::uint8_t>(2048, 0));
+        write_image(image_path, layout.lead == 0 ? sectors : lead, layout.size, layout.offset);
         std::string error;
         auto image = DiscImage::open(image_path, error);
         CHECK(image != nullptr);
@@ -1004,7 +1019,7 @@ void test_disc_image(const fs::path& scratch) {
 
         // the import of a disc image: the plan, and the refusal of a THawk2.exe of no supported build (after the copy of the exe only)
         const ImportPlan plan = plan_import(image_path);
-        CHECK(plan.error.empty() && plan.from_image && plan.items.size() == 2 && plan.total_bytes() == exe.size() + pkr.size());
+        CHECK(plan.error.empty() && plan.kind == ImportSource::DiscImage && plan.items.size() == 2 && plan.total_bytes() == exe.size() + pkr.size());
         ImportProgress progress;
         std::string import_error;
         const fs::path game = scratch / (std::string(layout.name) + ".game");
@@ -1013,6 +1028,25 @@ void test_disc_image(const fs::path& scratch) {
     }
     std::string not_an_image;
     CHECK(DiscImage::open(scratch / "plain.iso.pkr", not_an_image) == nullptr && !not_an_image.empty());
+
+    // a cue sheet stands for its data track; an audio track for the data track the cue sheet beside it names, or the one its own name points to
+    const fs::path set = scratch / "set";
+    fs::create_directories(set);
+    fs::copy_file(scratch / "mode2.img", set / "Game (Track 1).bin");
+    std::ofstream(set / "Game (Track 2).bin") << std::string(5000, '\0');
+    std::ofstream(set / "Game.cue") << "FILE \"Game (Track 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"
+                                    << "FILE \"Game (Track 2).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 01 00:00:00\r\n";
+    CHECK(cue_data_file("FILE \"a b.bin\" BINARY\n TRACK 01 AUDIO\nFILE c.bin BINARY\n  TRACK 02 MODE1/2352\n") == "c.bin");
+    CHECK(cue_data_file("FILE x.bin BINARY\n TRACK 01 AUDIO\n").empty());
+    PickedSource pick = resolve_pick(set / "Game.cue");
+    CHECK(pick.error.empty() && pick.file == set / "Game (Track 1).bin" && pick.note.empty());
+    pick = resolve_pick(set / "Game (Track 2).bin");
+    CHECK(pick.error.empty() && pick.file == set / "Game (Track 1).bin" && pick.note.find("audio track") != std::string::npos);
+    fs::remove(set / "Game.cue");
+    pick = resolve_pick(set / "Game (Track 2).bin");   // no cue sheet: by the name
+    CHECK(pick.error.empty() && pick.file == set / "Game (Track 1).bin");
+    std::ofstream(set / "Broken.cue") << "FILE \"missing.bin\" BINARY\n TRACK 01 MODE1/2352\n";
+    CHECK(resolve_pick(set / "Broken.cue").error.find("not beside it") != std::string::npos);
 }
 
 void test_folder_import(const fs::path& scratch) {
@@ -1025,7 +1059,7 @@ void test_folder_import(const fs::path& scratch) {
     std::ofstream(disc / "Setup" / "DATA" / "Music" / "LTIX01.DAT") << "music";
     std::ofstream(disc / "Setup" / "med" / "movies" / "intro.bik") << "movie";
     const ImportPlan plan = plan_import(disc);
-    CHECK(plan.error.empty() && !plan.from_image && plan.items.size() == 4 && plan.total_bytes() == 3 + 4 + 5 + 5);
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Folder && plan.items.size() == 4 && plan.total_bytes() == 3 + 4 + 5 + 5);
     bool music = false, movies = false;
     for (const ImportItem& item : plan.items) {
         music = music || item.target == "Music/LTIX01.DAT";
@@ -1047,6 +1081,310 @@ void test_folder_import(const fs::path& scratch) {
     CHECK(!build_supported(GameBuild::Original2000Protected) && !build_supported(GameBuild::Unknown));
     CHECK(build_problem(GameBuild::Original2000, kOriginal2000Sha256).empty());
     CHECK(build_problem(GameBuild::Original2000Protected, kProtectedDiscSha256).find("copy-protected") != std::string::npos);
+
+    // a picked file: THawk2.exe or ALL.PKR stands for its folder, the disc's SETUP\data for the SETUP folder, the disc's SETUP.EXE for the disc
+    std::ofstream(disc / "SETUP.EXE") << "MZ";
+    CHECK(resolve_pick(disc / "Setup" / "DATA" / "thawk2.EXE").folder == disc / "Setup");
+    CHECK(resolve_pick(disc / "SETUP.EXE").folder == disc);
+    CHECK(resolve_pick(disc).folder == disc);
+    std::ofstream(scratch / "other.exe") << "MZ not an installer";
+    std::ofstream(scratch / "game.7z") << "7z";
+    CHECK(resolve_pick(scratch / "other.exe").error.find("is a program") != std::string::npos);
+    CHECK(resolve_pick(scratch / "game.7z").error.find("unpack it first") != std::string::npos);
+    CHECK(!resolve_pick(scratch / "missing.iso").error.empty());
+
+    // an installed game with its movies beside it in Movies (as a repack installs it): used where it is, the movies found
+    const fs::path repack = scratch / "repack";
+    fs::create_directories(repack / "Music");
+    fs::create_directories(repack / "Movies");
+    std::ofstream(repack / "THawk2.exe") << "exe";
+    std::ofstream(repack / "ALL.PKR") << "pkr!";
+    std::ofstream(repack / "Music" / "LTIX00.dat") << "music";
+    std::ofstream(repack / "Movies" / "Intro.dat") << "movie";
+    const GameCheck installed = check_game_folder(repack, scratch / "unpacked");
+    CHECK(installed.music && installed.movies);
+    CHECK(resolve_pick(repack / "THawk2.exe").folder == repack);
+    const ImportPlan copy = plan_import(repack);
+    CHECK(copy.error.empty() && copy.items.size() == 4 &&
+          std::any_of(copy.items.begin(), copy.items.end(), [](const ImportItem& i) { return i.target == "med/Movies/Intro.dat"; }));
+}
+
+// A zip of `files` (name, bytes, deflated or stored)
+void write_zip(const fs::path& path, const std::vector<std::tuple<std::string, std::string, bool>>& files) {
+    std::string out, directory;
+    auto put16 = [](std::string& s, unsigned v) {
+        s += static_cast<char>(v & 0xff);
+        s += static_cast<char>((v >> 8) & 0xff);
+    };
+    auto put32 = [&](std::string& s, std::uint32_t v) {
+        put16(s, v & 0xffff);
+        put16(s, v >> 16);
+    };
+    for (const auto& [name, data, packs] : files) {
+        std::string packed = data;
+        if (packs) {
+            z_stream z{};
+            deflateInit2(&z, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+            packed.assign(deflateBound(&z, static_cast<uLong>(data.size())), '\0');
+            z.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data()));
+            z.avail_in = static_cast<uInt>(data.size());
+            z.next_out = reinterpret_cast<Bytef*>(packed.data());
+            z.avail_out = static_cast<uInt>(packed.size());
+            deflate(&z, Z_FINISH);
+            packed.resize(z.total_out);
+            deflateEnd(&z);
+        }
+        const std::uint32_t crc = crc32(0, reinterpret_cast<const Bytef*>(data.data()), static_cast<uInt>(data.size()));
+        const std::uint32_t offset = static_cast<std::uint32_t>(out.size());
+        out += "PK\x03\x04";
+        put16(out, 20);
+        put16(out, 0);
+        put16(out, packs ? 8 : 0);
+        put32(out, 0);
+        put32(out, crc);
+        put32(out, static_cast<std::uint32_t>(packed.size()));
+        put32(out, static_cast<std::uint32_t>(data.size()));
+        put16(out, static_cast<unsigned>(name.size()));
+        put16(out, 0);
+        out += name + packed;
+        directory += "PK\x01\x02";
+        put16(directory, 20);
+        put16(directory, 20);
+        put16(directory, 0);
+        put16(directory, packs ? 8 : 0);
+        put32(directory, 0);
+        put32(directory, crc);
+        put32(directory, static_cast<std::uint32_t>(packed.size()));
+        put32(directory, static_cast<std::uint32_t>(data.size()));
+        put16(directory, static_cast<unsigned>(name.size()));
+        put16(directory, 0);
+        put16(directory, 0);
+        put16(directory, 0);
+        put16(directory, 0);
+        put32(directory, 0);
+        put32(directory, offset);
+        directory += name;
+    }
+    const std::uint32_t start = static_cast<std::uint32_t>(out.size());
+    out += directory + "PK\x05\x06";
+    put32(out, 0);
+    put16(out, static_cast<unsigned>(files.size()));
+    put16(out, static_cast<unsigned>(files.size()));
+    put32(out, static_cast<std::uint32_t>(directory.size()));
+    put32(out, start);
+    put16(out, 0);
+    std::ofstream(path, std::ios::binary) << out;
+}
+
+void test_zip(const fs::path& scratch) {
+    // an installed game, zipped: its files are taken straight out of the zip (the exe checked first, as from a folder)
+    const std::string pkr(70000, 'k');
+    write_zip(scratch / "game.zip", {{"THPS2/ALL.PKR", pkr, true}, {"THPS2/THawk2.exe", "MZ not the game", false},
+                                     {"THPS2/Music/LTIX00.dat", "music", true}, {"THPS2/Movies/Intro.dat", "movie", false}, {"readme.txt", "hi", true}});
+    std::string error;
+    auto zip = ZipArchive::open(scratch / "game.zip", error);
+    CHECK(zip && zip->entries().size() == 5 && zip->find("thps2/all.pkr") != nullptr);
+    std::vector<std::uint8_t> bytes;
+    CHECK(zip && zip->read(*zip->find("THPS2/ALL.PKR"), bytes, ~0ull, error) && std::string(bytes.begin(), bytes.end()) == pkr);
+    CHECK(resolve_pick(scratch / "game.zip").file == scratch / "game.zip");
+    ImportPlan plan = plan_import(scratch / "game.zip");
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Zip && plan.unpack.empty() && plan.items.size() == 4 && plan.items[0].target == "THawk2.exe");
+    CHECK(std::any_of(plan.items.begin(), plan.items.end(), [](const ImportItem& i) { return i.target == "med/Movies/Intro.dat"; }));
+    ImportProgress progress;
+    const fs::path game = scratch / "zip.game";
+    CHECK(!run_import(plan, game, progress, error) && error.find("is not a supported version") != std::string::npos);
+    CHECK(read_file(game / "THawk2.exe") == "MZ not the game" && !fs::exists(game / "ALL.PKR"));
+
+    // a zip of a disc set: the data track its cue sheet names is unpacked into the destination for a moment, read, and removed
+    write_image(scratch / "zip-track.bin", build_iso("MZ disc exe", "pkr"), 2352, 24);
+    write_zip(scratch / "disc.zip", {{"Game (Track 2).bin", std::string(3000, '\0'), true}, {"Game.cue", "FILE \"Game (Track 1).bin\" BINARY\n TRACK 01 MODE2/2352\n", true},
+                                     {"Game (Track 1).bin", read_file(scratch / "zip-track.bin"), true}});
+    plan = plan_import(scratch / "disc.zip");
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Zip && plan.inner == "Game (Track 1).bin" && plan.unpack.size() == 1 && !plan.note.empty());
+    const fs::path disc_game = scratch / "disc.game";
+    std::vector<std::string> said;
+    progress.log = [&said](const std::string& line) { said.push_back(line); };
+    CHECK(!run_import(plan, disc_game, progress, error) && error.find("is not a supported version") != std::string::npos);
+    CHECK(read_file(disc_game / "THawk2.exe") == "MZ disc exe" && !fs::exists(disc_game / ".unpacking") && said.size() == 2);
+
+    write_zip(scratch / "nothing.zip", {{"readme.txt", "hi", true}});
+    CHECK(plan_import(scratch / "nothing.zip").error.find("no game files") != std::string::npos);
+    write_zip(scratch / "nested.zip", {{"THPS2.7z", "7z", false}});
+    CHECK(plan_import(scratch / "nested.zip").error.find("unpack it first") != std::string::npos);
+    // a damaged entry is refused by its CRC
+    std::string damaged = read_file(scratch / "game.zip");
+    damaged[damaged.find("MZ not the game")] = 'X';
+    std::ofstream(scratch / "damaged.zip", std::ios::binary) << damaged;
+    zip = ZipArchive::open(scratch / "damaged.zip", error);
+    CHECK(zip && !zip->extract(*zip->find("THPS2/THawk2.exe"), scratch / "damaged.exe", {}, error) && error.find("CRC") != std::string::npos);
+}
+
+std::vector<std::uint8_t> lzma_plain() {
+    std::vector<std::uint8_t> out;
+    const char* phrase = "Tony Hawk's Pro Skater 2 ";
+    for (int i = 0; i < 24000; ++i) {
+        out.push_back((i / 600) % 3 ? static_cast<std::uint8_t>(((i * 7) ^ (i >> 5) ^ (i / 97)) & 0xFF) : static_cast<std::uint8_t>(phrase[i % 25]));
+    }
+    return out;
+}
+
+void test_compression() {
+    const std::vector<std::uint8_t> plain = lzma_plain();
+    for (const bool two : {false, true}) {
+        const std::uint8_t* data = two ? kLzma2Vector : kLzma1Vector;
+        const std::size_t size = two ? sizeof kLzma2Vector : sizeof kLzma1Vector;
+        for (const std::uint64_t limit : {~0ull, 1000ull, 23999ull}) {
+            std::size_t at = 0;
+            std::vector<std::uint8_t> out;
+            std::string error;
+            const LzmaRead read = [&](std::uint8_t* o, std::size_t n) {
+                n = std::min(n, size - at);
+                std::memcpy(o, data + at, n);
+                at += n;
+                return n;
+            };
+            const LzmaWrite write = [&](const std::uint8_t* d, std::size_t n) {
+                out.insert(out.end(), d, d + n);
+                return true;
+            };
+            const bool ok = two ? lzma2_decode(read, write, limit, error) : lzma1_decode(read, write, limit, error);
+            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(limit, plain.size()));
+            CHECK(ok && out.size() == want && std::equal(out.begin(), out.end(), plain.begin()));
+        }
+        // cut short: what came before is written and the reason given
+        std::size_t at = 0;
+        std::vector<std::uint8_t> out;
+        std::string error;
+        const LzmaRead half = [&](std::uint8_t* o, std::size_t n) {
+            n = std::min(n, size / 2 - at);
+            std::memcpy(o, data + at, n);
+            at += n;
+            return n;
+        };
+        const LzmaWrite write = [&](const std::uint8_t* d, std::size_t n) {
+            out.insert(out.end(), d, d + n);
+            return true;
+        };
+        CHECK(!(two ? lzma2_decode(half, write, ~0ull, error) : lzma1_decode(half, write, ~0ull, error)) && error.find("cut short") != std::string::npos);
+        CHECK(!out.empty() && out.size() < plain.size() && std::equal(out.begin(), out.end(), plain.begin()));
+    }
+    // the digests an installer keeps of its files
+    auto sha1 = [](const std::string& s) {
+        Sha1 h;
+        h.update(s.data(), s.size());
+        return hex_of(h.digest());
+    };
+    auto md5 = [](const std::string& s) {
+        Md5 h;
+        h.update(s.data(), s.size());
+        return hex_of(h.digest());
+    };
+    CHECK(sha1("") == "da39a3ee5e6b4b0d3255bfef95601890afd80709" && sha1("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d");
+    CHECK(sha1(std::string(1000000, 'a')) == "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+    CHECK(md5("") == "d41d8cd98f00b204e9800998ecf8427e" && md5("abc") == "900150983cd24fb0d6963f7d28e17f72");
+    CHECK(md5(std::string(1000000, 'a')) == "7707d6ae4e027c70eea2a935c2296f21");
+}
+
+// A 32-bit PE file based at 0x00400000 with a code section and a data section holding `data`
+std::vector<std::uint8_t> synthetic_pe(const std::string& data) {
+    std::vector<std::uint8_t> pe(0x400 + 0x200 + 0x200, 0);
+    auto put32 = [&](std::size_t at, std::uint32_t v) { std::memcpy(pe.data() + at, &v, 4); };
+    auto put16 = [&](std::size_t at, std::uint16_t v) { std::memcpy(pe.data() + at, &v, 2); };
+    pe[0] = 'M';
+    pe[1] = 'Z';
+    put32(0x3c, 0x80);
+    std::memcpy(pe.data() + 0x80, "PE\0\0", 4);
+    put16(0x80 + 4, 0x14c);
+    put16(0x80 + 6, 2);
+    put16(0x80 + 20, 0xe0);
+    put16(0x80 + 24, 0x10b);
+    put32(0x80 + 24 + 28, 0x00400000u);
+    const std::size_t table = 0x80 + 24 + 0xe0;
+    std::memcpy(pe.data() + table, ".text", 5);
+    put32(table + 8, 0x200);
+    put32(table + 12, 0x1000);
+    put32(table + 16, 0x200);
+    put32(table + 20, 0x400);
+    put32(table + 36, 0x60000020u);
+    std::memcpy(pe.data() + table + 40, ".data", 5);
+    put32(table + 48, 0x200);
+    put32(table + 52, 0x2000);
+    put32(table + 56, 0x200);
+    put32(table + 60, 0x600);
+    put32(table + 76, 0xc0000040u);
+    std::memcpy(pe.data() + 0x600, data.data(), std::min<std::size_t>(data.size(), 0x200));
+    return pe;
+}
+
+void test_exe_identity() {
+    namespace image = opentony::static_image;
+    std::string error, sha;
+    const std::vector<std::uint8_t> plain = synthetic_pe("tables");
+    const auto table = image::sections_of(plain, error);
+    CHECK(table.size() == 2 && error.empty());
+    const auto parts = image::data_sections(plain, table);
+    CHECK(parts.size() == 1 && parts[0].va == 0x00402000u && parts[0].size == 0x200);
+    const std::vector<std::uint8_t> img = image::image_of(parts);
+    CHECK(img.size() == 4 + 5 * 4 + 8 + 0x200 && std::memcmp(img.data(), "OTSD", 4) == 0);
+    CHECK(build_of_exe_bytes(plain, sha) == GameBuild::Unknown && sha.size() == 64);
+    // a wrapped executable of no known build: named copy-protected
+    CHECK(build_of_exe_bytes(synthetic_pe(std::string("xx") + "BoG_ *90.0&!!  Yy>"), sha) == GameBuild::Original2000Protected);
+    std::vector<std::uint8_t> other_base = plain;
+    other_base[0x80 + 24 + 28 + 2] = 0x10;   // based at 0x00100000... not the game
+    CHECK(image::sections_of(other_base, error).empty() && !error.empty());
+    CHECK(build_of_exe_bytes({'M', 'Z'}, sha) == GameBuild::Unknown);
+    // the variants table names real builds only
+    CHECK(image::find_variant(std::string(64, '0')) == nullptr);
+    for (const auto& v : opentony::exe_variants::kVariants) {
+        CHECK(image::find_variant(v.data_sha256) == &v && v.first_patch + v.patch_count <= std::size(opentony::exe_variants::kPatches));
+    }
+    // OPENTONY_THAWK2_VARIANTS: THawk2.exe files (';' between them) that must each be a supported build (a rebuilt Value exe, the 2000 disc's readable one)
+    if (const char* list = std::getenv("OPENTONY_THAWK2_VARIANTS"); list != nullptr && *list != '\0') {
+        std::string all = list;
+        for (std::size_t start = 0; start <= all.size();) {
+            std::size_t end = all.find(';', start);
+            if (end == std::string::npos) {
+                end = all.size();
+            }
+            const std::string one = all.substr(start, end - start);
+            start = end + 1;
+            if (one.empty()) {
+                continue;
+            }
+            std::string variant;
+            const GameBuild build = build_of_exe(one, sha, &variant);
+            CHECK(build_supported(build));
+            std::printf("launcher_core_test: %s: build %d %s\n", one.c_str(), static_cast<int>(build), variant.c_str());
+        }
+    }
+}
+
+// OPENTONY_INNO_SETUP: an Inno Setup installer of the game (a repack's Setup.exe beside its -1.bin): its file list, the plan, and its THawk2.exe out
+void test_real_installer(const fs::path& scratch) {
+    const char* path = std::getenv("OPENTONY_INNO_SETUP");
+    if (path == nullptr || *path == '\0') {
+        std::printf("launcher_core_test: OPENTONY_INNO_SETUP not set, the installer reader is not checked\n");
+        return;
+    }
+    CHECK(InnoInstaller::is_installer(path));
+    std::string error;
+    auto installer = InnoInstaller::open(path, error);
+    CHECK(installer != nullptr);
+    if (!installer) {
+        std::fprintf(stderr, "  %s\n", error.c_str());
+        return;
+    }
+    const ImportPlan plan = plan_import(path);
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Installer && plan.items.size() > 2 && plan.items[0].target == "THawk2.exe");
+    std::size_t exe = installer->files().size();
+    for (std::size_t k = 0; k < installer->files().size(); ++k) {
+        if (installer->files()[k].path == plan.items[0].source) {
+            exe = k;
+        }
+    }
+    CHECK(exe < installer->files().size() && installer->extract({{exe, scratch / "inno" / "THawk2.exe"}}, {}, error));
+    std::string sha;
+    CHECK(build_supported(build_of_exe(scratch / "inno" / "THawk2.exe", sha)));
 }
 
 void test_real_tables() {
@@ -1086,7 +1424,7 @@ void test_real_disc(const fs::path& scratch) {
         return;
     }
     const ImportPlan plan = plan_import(path);
-    CHECK(plan.error.empty() && plan.from_image);
+    CHECK(plan.error.empty() && plan.kind == ImportSource::DiscImage);
     bool pkr = false, music = false, movies = false;
     for (const ImportItem& item : plan.items) {
         pkr = pkr || (item.target == "ALL.PKR" && item.size > 100000000);
@@ -2839,6 +3177,10 @@ int main(int argc, char** argv) {
     test_stats(scratch);
     test_disc_image(scratch);
     test_folder_import(scratch);
+    test_zip(scratch);
+    test_compression();
+    test_exe_identity();
+    test_real_installer(scratch);
     test_real_tables();
     test_real_disc(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
