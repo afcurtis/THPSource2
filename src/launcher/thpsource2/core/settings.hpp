@@ -61,7 +61,7 @@ inline constexpr int kHudMarginMax = 10;
 int auto_hud_size(int picture_height);
 
 // Split Screen (the home page's Together section opens its page; docs/LAUNCHER.md "Split Screen"): a quick play of one of the game's own two-player modes. The page's
-// choices are [SplitScreen] in THPSource2.ini; player two's device and second key set are [Player2] (Controls > Player 2), player one's device [Gamepad] Player1Device.
+// choices are [SplitScreen] in THPSource2.ini; player two's device and second key set are [Player2] (Controls > Players), player one's device [Gamepad] Player1Device.
 constexpr int kHandicapMin = -7;   // a Split Screen handicap: every stat starts at 10 and -7 reaches the game's floor of 3 (two-player stats are (level + 2 + handicap) x 10, at least 30)
 constexpr std::size_t kSplitModeCount = 7;
 extern const std::array<const char*, kSplitModeCount> kSplitModeNames;   // Free Skate, Trick Attack, Graffiti, Tag, Horse, then the new modes Combo Duel and Gap Hunt

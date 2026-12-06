@@ -173,7 +173,7 @@ struct Capture {
     std::size_t slot = 0;
     std::string message;
     int hotkey = -1;                // >= 0: the capture is for that hotkey of the Hotkeys tab (a key with its modifiers, or a combination of controller buttons)
-    bool player_two = false;        // the key is for player two's second key set (Controls > Player 2), not the game's [KEYBOARD]
+    bool player_two = false;        // the key is for player two's second key set (Controls > Players), not the game's [KEYBOARD]
     std::uint32_t pad_mask = 0;     // a combination being pressed: every button seen
     std::uint32_t pad_held = 0;     // and those still down; the combination is taken when the last one comes up
 };
@@ -2311,9 +2311,9 @@ private:
         } else if (page == "split") {   // --page split: the Split Screen page (the home page's Play section tile)
             page.clear();
             view = View::Split;
-        } else if (page == "player2") {   // --page player2: Controls > Player 2
+        } else if (page == "players" || page == "player2") {   // --page players (player2, its old name): Controls > Players
             page = "controls";
-            controls_page = "player2";
+            controls_page = "players";
         } else if (page == "reset") {   // --page reset: the System tab with the "Reset all settings?" question open
             page = "system";
             reset_dialog_request = true;
@@ -2715,9 +2715,8 @@ private:
                     ImGui::EndTabItem();
                 }
             };
+            sub("Players", "players", &App::players_tab);
             sub("Controller", "gamepad", &App::gamepad_tab);
-            sub("Keyboard", "keyboard", &App::keyboard_tab);
-            sub("Player 2", "player2", &App::player_two_tab);
             sub("Hotkeys", "hotkeys", &App::hotkeys_tab);
             controls_page.clear();
         });
@@ -2747,6 +2746,7 @@ private:
         int count = 0;
         SDL_JoystickID* pads = SDL_GetGamepads(&count);
         const char* name = count > 0 ? SDL_GetGamepadNameForID(pads[0]) : nullptr;
+        dim_wrapped("These settings apply to every controller, for both players. Choose who uses which controller in Players.");
         section("Controller");
         row("Connected", "Xbox, PlayStation, Switch Pro and most other controllers are supported.");
         if (count == 0) {
@@ -2764,8 +2764,6 @@ private:
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
         combo_row("Vibration", "Game setting uses the in-game option.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
-        combo_row("Player 1 in Split Screen", "Player 1's input device in Split Screen.",
-                  settings.player_one_device, kPlayerOneDevices.data(), kPlayerOneDevices.size());
         check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. May slow startup by up to 20 seconds. Takes effect on restart.", settings.directinput_pads);
 
         section("Camera stick");
@@ -2814,51 +2812,6 @@ private:
         ImGui::Spacing();
         if (button("Reset buttons", "Restore default buttons.")) {
             bindings.pad = tables->default_pad;
-        }
-        binding_problems_box();
-    }
-
-    void keyboard_tab() {
-        if (!tables_ready()) {
-            return;
-        }
-        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
-        dim_wrapped("Click to change, right-click to clear. Up to three keys per action.");
-        ImGui::Spacing();
-        const auto problems = conflicts();
-        if (ImGui::BeginTable("##keys", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(10.0f));
-            ImGui::TableSetupColumn("Primary");
-            ImGui::TableSetupColumn("Secondary");
-            ImGui::TableSetupColumn("Third");
-            ImGui::TableHeadersRow();
-            for (std::size_t a = 0; a < kActionCount; ++a) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                const bool in_conflict = std::any_of(problems.begin(), problems.end(), [a](const Conflict& c) { return c.action_a == a || c.action_b == a; });
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(in_conflict ? kBad : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", kActions[a].label);
-                for (std::size_t slot = 0; slot < kKeysPerAction; ++slot) {
-                    ImGui::TableNextColumn();
-                    const std::uint8_t code = bindings.keys[a][slot];
-                    // a slot after an empty one is not offered: the game reads a chord up to its first empty slot
-                    if (slot != 0 && bindings.keys[a][slot - 1] == 0) {
-                        continue;
-                    }
-                    const std::string label = (code != 0 ? key_label(tables->key_names[code]) : std::string("+")) + "##k" + std::to_string(a) + "_" + std::to_string(slot);
-                    if (button(label.c_str(), tip, -FLT_MIN)) {
-                        capture = Capture{true, false, a, slot, ""};
-                    }
-                    if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-                        assign_key(bindings, a, slot, 0);
-                    }
-                }
-            }
-            ImGui::EndTable();
-        }
-        ImGui::Spacing();
-        if (button("Reset keys", "Restore default keys.")) {
-            bindings.keys = tables->default_keys;
         }
         binding_problems_box();
     }
@@ -5672,7 +5625,7 @@ private:
             ImGui::TextUnformatted(device_text(p).c_str());
             ImGui::SameLine();
             if (button("Change...", "Settings > Controls")) {
-                controls_page = p == 0 ? "gamepad" : "player2";
+                controls_page = "players";
                 page = "controls";
                 view = View::Settings;
             }
@@ -5684,7 +5637,7 @@ private:
             ImGui::TextColored(kBad, "%s", clash.c_str());
         }
         if (settings.player_two_device == kPlayerTwoKeyboard && settings.player_one_device != 2 && settings.player_one_device != 3) {
-            dim_wrapped("Both players share the keyboard. Player 2's keys are set in Settings > Controls > Player 2. Some keyboards limit how many keys can be held at once.");
+            dim_wrapped("Both players share the keyboard. Player 2's keys are set in Settings > Controls > Players. Some keyboards limit how many keys can be held at once.");
         }
         if (settings.split_players[0].skater == settings.split_players[1].skater && settings.split_players[0].trick_set != settings.split_players[1].trick_set) {
             dim_wrapped("Same skater for both players: they share player 1's tricks.");
@@ -5736,74 +5689,157 @@ private:
         }
     }
 
-    // Controls > Player 2: player two's device in a Split Screen and the second key set
-    void player_two_tab() {
-        section("Player 2");
-        dim_wrapped("Player 2's input device in Split Screen.");
-        ImGui::Spacing();
-        combo_row("Device", "With the keyboard, player 2 uses the keys below.",
-                  settings.player_two_device, kPlayerTwoDevices.data(), kPlayerTwoDevices.size());
-        if (const std::string clash = split_device_clash(settings); !clash.empty()) {
-            indent_to_control();
-            ImGui::TextColored(kBad, "%s", "Player 1 is already using this controller");
+    // Controls > Players: each player's device as a card, then one key table with a column per player
+    // The controller (0 or 1) a player's device uses, or -1 when it is the keyboard alone
+    int player_controller(int p) const {
+        if (p == 0) {
+            return settings.player_one_device == 1 ? -1 : settings.player_one_device == 3 ? 1 : 0;
         }
+        return settings.player_two_device == 0 ? 1 : settings.player_two_device == 1 ? 0 : -1;
+    }
+    bool player_keyboard(int p) const {
+        return p == 0 ? settings.player_one_device == 0 || settings.player_one_device == 1 : settings.player_two_device == kPlayerTwoKeyboard;
+    }
+
+    void player_card(int p, const std::array<std::string, 2>& pads, float width, float height) {
+        ImGui::BeginChild(p == 0 ? "##p1card" : "##p2card", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::TextUnformatted(p == 0 ? "Player 1" : "Player 2");
+        ImGui::SameLine();
+        ImGui::TextColored(kDim, "%s", p == 0 ? "(Split Screen; alone, every device works)" : "(Split Screen)");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (p == 0) {
+            combo("##p1device", settings.player_one_device, kPlayerOneDevices.data(), kPlayerOneDevices.size());
+        } else {
+            combo("##p2device", settings.player_two_device, kPlayerTwoDevices.data(), kPlayerTwoDevices.size());
+        }
+        tooltip(p == 0 ? "Player 1's input device in Split Screen." : "Player 2's input device in Split Screen. With the keyboard, player 2 uses the second key set below.");
+        const int pad = player_controller(p);
+        if (pad >= 0) {
+            if (!pads[static_cast<std::size_t>(pad)].empty()) {
+                ImGui::TextColored(kGood, "Controller %d: %s", pad + 1, pads[static_cast<std::size_t>(pad)].c_str());
+            } else {
+                ImGui::TextColored(kDim, "Controller %d: not connected", pad + 1);
+            }
+        }
+        if (player_keyboard(p)) {
+            ImGui::TextColored(kGood, "%s", p == 0 ? "Keyboard: player 1's keys" : "Keyboard: second key set");
+        }
+        ImGui::EndChild();
+    }
+
+    // One player's keys for an action: up to three buttons side by side in the current table cell
+    void key_cell(std::size_t a, int p, bool in_conflict) {
+        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
+        const auto& keys = p == 0 ? bindings.keys[a] : settings.player_two_keys[a];
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
+        for (std::size_t slot = 0; slot < kKeysPerAction; ++slot) {
+            // a slot after an empty one is not offered: the game reads a chord up to its first empty slot
+            if (slot != 0 && keys[slot - 1] == 0) {
+                break;
+            }
+            if (slot != 0) {
+                ImGui::SameLine(0.0f, spacing);
+            }
+            const std::uint8_t code = keys[slot];
+            char hex[8];
+            std::snprintf(hex, sizeof hex, "%02X", static_cast<unsigned>(code));
+            const std::string name = code == 0 ? std::string("+") : tables ? key_label(tables->key_names[code]) : std::string("Key ") + hex;
+            const std::string label = name + "##k" + std::to_string(p) + "_" + std::to_string(a) + "_" + std::to_string(slot);
+            // player 2's key that is also one of player 1's: in Split Screen it goes to player 2
+            bool shared = false;
+            if (p == 1 && code != 0 && player_keyboard(0) && player_keyboard(1)) {
+                for (const auto& row : bindings.keys) {
+                    shared = shared || std::find(row.begin(), row.end(), code) != row.end();
+                }
+            }
+            const bool tinted = in_conflict || shared;
+            if (tinted) {
+                ImGui::PushStyleColor(ImGuiCol_Text, in_conflict ? kBad : kNote);
+            }
+            if (button(label.c_str(), shared ? "Also one of player 1's keys: in Split Screen it goes to player 2. Click to change, right-click to clear." : tip, width)) {
+                capture = Capture{true, false, a, slot, ""};
+                capture.player_two = p == 1;
+            }
+            if (tinted) {
+                ImGui::PopStyleColor();
+            }
+            if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                if (p == 0) {
+                    assign_key(bindings, a, slot, 0);
+                } else {
+                    settings.player_two_keys[a][slot] = 0;
+                    assign_player_two_key(kActionCount, 0, 0);   // (packs the slots)
+                }
+            }
+        }
+    }
+
+    void players_tab() {
+        if (!tables_ready()) {
+            return;
+        }
+        std::array<std::string, 2> pads;
         {
             int count = 0;
-            SDL_JoystickID* pads = SDL_GetGamepads(&count);
-            row("Connected", nullptr);
-            if (count == 0) {
-                ImGui::TextColored(kDim, "No controller connected");
-            } else {
-                std::string names;
-                for (int k = 0; k < count && k < 2; ++k) {
-                    const char* name = SDL_GetGamepadNameForID(pads[k]);
-                    names += (k == 0 ? "" : "    ") + std::string("Controller ") + std::to_string(k + 1) + ": " + (name != nullptr ? name : "connected");
-                }
-                ImGui::TextColored(kGood, "%s", names.c_str());
+            SDL_JoystickID* ids = SDL_GetGamepads(&count);
+            for (int k = 0; k < count && k < 2; ++k) {
+                const char* name = SDL_GetGamepadNameForID(ids[k]);
+                pads[static_cast<std::size_t>(k)] = name != nullptr ? name : "connected";
             }
-            SDL_free(pads);
+            SDL_free(ids);
         }
-        section("Second key set");
-        dim_wrapped("Click to change, right-click to clear. These keys override player 1's in Split Screen. If an input doesn't register, try keys further apart.");
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float width = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) / 2.0f;
+        const float height = ImGui::GetTextLineHeightWithSpacing() * 3.0f + ImGui::GetFrameHeightWithSpacing() + 2.0f * style.WindowPadding.y;
+        player_card(0, pads, width, height);
+        ImGui::SameLine();
+        player_card(1, pads, width, height);
+
+        if (const std::string clash = split_device_clash(settings); !clash.empty()) {
+            ImGui::TextColored(kBad, "%s", "Both players are on the same controller: choose another device for one of them.");
+        }
+        const bool p2_keys = player_keyboard(1);
+        if (p2_keys && player_keyboard(0)) {
+            ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+            ImGui::TextWrapped("%s", "Both players are on the keyboard. Some keyboards can't register many keys held at once: if an input doesn't register, try keys further apart.");
+            ImGui::PopStyleColor();
+        }
+
+        section("Keys");
+        dim_wrapped(p2_keys ? "Click to change, right-click to clear. Up to three keys per action, pressed together."
+                            : "Click to change, right-click to clear. Up to three keys per action, pressed together. Player 2 is on a controller, so their keys are not used.");
         ImGui::Spacing();
-        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
-        if (ImGui::BeginTable("##p2keys", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(10.0f));
-            ImGui::TableSetupColumn("Primary");
-            ImGui::TableSetupColumn("Secondary");
-            ImGui::TableSetupColumn("Third");
+        const auto problems = conflicts();
+        if (ImGui::BeginTable("##keys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(60.0f));
+            ImGui::TableSetupColumn("Player 1");
+            ImGui::TableSetupColumn("Player 2 (second key set)");
             ImGui::TableHeadersRow();
             for (std::size_t a = 0; a < kActionCount; ++a) {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
+                const bool in_conflict = std::any_of(problems.begin(), problems.end(), [a](const Conflict& c) { return c.action_a == a || c.action_b == a; });
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted(kActions[a].label);
-                for (std::size_t slot = 0; slot < 3; ++slot) {
-                    ImGui::TableNextColumn();
-                    const std::uint8_t code = settings.player_two_keys[a][slot];
-                    if (slot != 0 && settings.player_two_keys[a][slot - 1] == 0) {
-                        continue;
-                    }
-                    char hex[8];
-                    std::snprintf(hex, sizeof hex, "%02X", static_cast<unsigned>(code));
-                    const std::string name = code == 0 ? std::string("+") : tables ? key_label(tables->key_names[code]) : std::string("Key ") + hex;
-                    const std::string label = name + "##p2k" + std::to_string(a) + "_" + std::to_string(slot);
-                    if (button(label.c_str(), tip, -FLT_MIN)) {
-                        capture = Capture{true, false, a, slot, ""};
-                        capture.player_two = true;
-                    }
-                    if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-                        settings.player_two_keys[a][slot] = 0;
-                        assign_player_two_key(kActionCount, 0, 0);   // (packs the slots)
-                    }
-                }
+                ImGui::TextColored(in_conflict ? kBad : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", kActions[a].label);
+                ImGui::TableNextColumn();
+                key_cell(a, 0, in_conflict);
+                ImGui::TableNextColumn();
+                ImGui::BeginDisabled(!p2_keys);
+                key_cell(a, 1, false);
+                ImGui::EndDisabled();
             }
             ImGui::EndTable();
         }
         ImGui::Spacing();
-        if (button("Reset keys", "Restore player 2's default keys.")) {
+        if (button("Reset player 1's keys", "Restore player 1's default keys.")) {
+            bindings.keys = tables->default_keys;
+        }
+        ImGui::SameLine();
+        if (button("Reset player 2's keys", "Restore player 2's default keys.")) {
             settings.player_two_keys = default_player_two_keys();
         }
+        binding_problems_box();
     }
 
     void trick_set_row() {

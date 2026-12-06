@@ -20,7 +20,7 @@ constexpr const char* kSound = "Sound";
 constexpr const char* kAtmosphere = "Atmosphere";
 constexpr const char* kHotkeysSection = "Hotkeys";
 constexpr const char* kSplitScreen = "SplitScreen";   // the Split Screen page's choices
-constexpr const char* kPlayer2 = "Player2";           // player two's device and second key set (Controls > Player 2)
+constexpr const char* kPlayer2 = "Player2";           // player two's device and second key set (Controls > Players)
 }  // namespace
 
 const std::array<HotkeyInfo, kHotkeyCount> kHotkeys = {{
@@ -195,7 +195,7 @@ std::string split_device_clash(const Settings& s) {
     const int one = player_one_pad(s.player_one_device);
     const int two = player_two_pad(s.player_two_device);
     if (one >= 0 && one == two) {
-        return std::string("Both players are on Controller ") + std::to_string(one + 1) + ". Choose another device for player 2 in Settings > Controls > Player 2.";
+        return std::string("Both players are on Controller ") + std::to_string(one + 1) + ". Choose another device for player 2 in Settings > Controls > Players.";
     }
     return "";
 }
