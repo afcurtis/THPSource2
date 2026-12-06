@@ -275,6 +275,7 @@ void read_options() {
     runtime::host_options().disable_controls = flag("OT_DISABLE_CONTROLS_MENU");
     runtime::host_options().disable_multiplayer = flag("OT_DISABLE_MULTIPLAYER_MENU");
     runtime::host_options().default_camera = o.camera == 2 ? 1 : 0;
+    runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher
     runtime::host_options().hide_hud = flag("OT_HIDE_HUD");
     runtime::host_options().grind_meter = flag("OT_GRIND_METER");
     // single HUD elements left out (the launcher's Display > HUD toggles): OT_HUD_HIDE is a comma list of score, clock, switch, tricks and manual. Unset: all drawn

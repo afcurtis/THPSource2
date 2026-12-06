@@ -45,6 +45,13 @@ struct HostOptions {
     // to the end-of-run menu (Retry plays again, Quit goes back to the launcher) instead of the shell, and the end menu's Main Menu is greyed.
     // The level's music plays as in a single session (CoreKit::game_level_loop and game_display; retail stops it in modes 5..9).
     bool split_screen = false;
+    // A two-player game plays the level as one player does (WorldKit, world_trig.cpp): the one-player autoexec (type 4: the full objects and vehicles) instead of the
+    // two-player one (type 15), the one-player start (its full geometry, fog and visibility boxes) instead of the two-player restart (SetRestart2 0xb2 and its `<Level>_2`
+    // geometry with nearer fog), player two at the level's second-player marker when it is beside that start (otherwise a step ahead of player one, retail's fallback),
+    // and Horse's home restarts load the one-player start's files instead of their `_2` / `_H` ones. retail_two_player_levels (OT_RETAIL_2P_LEVELS=1, not in the
+    // launcher: for comparisons) keeps retail's cut-down two-player levels. Retail by default (the retail-call tests, the hooks in the retail program); the standalone
+    // clears it at its boot unless that variable is set.
+    bool retail_two_player_levels = true;
     int split_layout = 1;
     std::uint32_t split_time = 0;
     std::string split_word;

@@ -465,6 +465,13 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
   (`SkaterManager_SelectCharacterChecked(skater, 1)`, then the style in slot 1's costume word), max stats (every character's ten two-player stat levels, `0x0053a4fc` + 0x170 a
   character, at 8, the highest any skater has: `OT_MAX_STATS` writes the career records, which only one player reads), the handicaps (`0x0056a2f0` / `+4`), each player's trick set to their own
   skater's record. The game's own skater select and handicap screens are not shown.
+- **The level** (from 2026-12-06): a two-player game plays the full one-player level, no option. Retail loads cut-down two-player levels (`<Level>_2` geometry, about
+  half; most objects and the vehicles gone; nearer fog) through the trigger file: the type-15 autoexec, `SetRestart2` (`0xb2`) to a two-player start, and Horse's `Ho_`
+  restarts. Here (`WorldKit`, world_trig.cpp, world_trig_commands.cpp): the type-4 autoexec runs, `0xb2` is passed over (not in Horse), so player one starts at the
+  one-player start with its fog and visibility boxes, and player two at the level's `RE_2P` marker when it is within 1,024 units of that start (68 to 685 units on the levels that put it beside),
+  else a step ahead (retail's fallback: Bullring, Burnside, Downtown, Philadelphia, School, San Francisco, Warehouse); a Horse home restart loads the one-player
+  start's files instead of its `_2` / `_H` ones. `Db_Init` gives a two-player game at least the 4x polygon arena (retail's two-player size overflows on the full level).
+  `OT_RETAIL_2P_LEVELS=1` (not in the launcher) keeps retail's cut-down levels, for comparisons.
 - **The draw** (`CoreKit::display`): retail writes layout 0 to the viewport word (`0x0056a928`) every frame, which is what switches the split screen off; with
   `HostOptions::split_screen` it keeps the word `LaunchGame` set: 1 side by side or 2 top / bottom where retail sets 1 (two players, not Horse). Horse keeps 0: it
   has one skater, and a second view of a null player faults.
