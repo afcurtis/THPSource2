@@ -156,6 +156,27 @@ typedef struct OtHalCover {
     const int16_t *top; /* width x height heights, row by row along x */
 } OtHalCover;
 
+/* The Graphical Enhancements' scene values (enhancedgraphics.md): handed to the GL backend once a view, before that view's draws, and only while one of the section's options
+ * is on (no call at all otherwise: no GL call differs). The backend's world pass (E1) reads it. `view_pos`, `view_inv` and `projection` are as in OtHalAtmosphere ({focal, cx, cy,
+ * near / focal}: the game's z is near / Z, so a pixel's Z is projection[3] * focal / z); `level` the game's number, -1 outside a level (nothing is changed then).
+ * E2, distance haze: `haze` {r, g, b (0..1), strength 0..1}; `haze_shape` {start (world units), density (1 / world units), height falloff (world units), sun warmth 0..1};
+ * `sun` {direction in view space (x right, y down, z ahead), 1 when above the horizon}. Strength 0: no haze. The later fields are the plan's, all zero until their milestones. */
+typedef struct OtHalLook {
+    uint32_t serial;
+    float haze[4];
+    float haze_shape[4];
+    float sun[4];
+    float glow[4];
+    float shafts[4];
+    float lens[4];
+    float weather[4];
+    float view_pos[4];
+    float view_inv[3][4];
+    float projection[4];
+    int32_t look;
+    int32_t level;
+} OtHalLook;
+
 typedef struct OtHalDrawState {
     OtHalHandle texture;  /* OT_HAL_INVALID_HANDLE = untextured */
     uint32_t flags;       /* OtHalDrawFlags */

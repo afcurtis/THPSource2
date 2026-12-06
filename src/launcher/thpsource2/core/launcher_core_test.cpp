@@ -2638,6 +2638,31 @@ void test_scores(const fs::path& scratch) {
     apply_preset(ao, 0);
     ao.ambient_occlusion = 0;
     CHECK(preset_of(ao) == -1 && preset_of(default_settings()) == 0);   // part of a preset's match
+    // the Graphical Enhancements (enhancedgraphics.md): distance haze off in a new file and an old one, no preset ticks or unticks it, preset_of ignores it,
+    // unticked sends nothing, ticked sends its strength, the strength is kept and clamped
+    {
+        Settings hz = default_settings();
+        CHECK(!hz.haze && hz.haze_strength == 60 && value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE").empty());
+        CHECK(!read_settings(IniFile{}).haze && !read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n")).haze);
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = default_settings();
+            apply_preset(p, preset);
+            CHECK(!p.haze);
+            p.haze = true;
+            apply_preset(p, preset);
+            CHECK(p.haze && preset_of(p) == preset);
+        }
+        hz.haze = true;
+        hz.haze_strength = 35;
+        CHECK(value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE") == "35");
+        IniFile hz_ini;
+        write_settings(hz_ini, hz);
+        const Settings back = read_settings(hz_ini);
+        CHECK(back.haze && back.haze_strength == 35 && hz_ini.get_string("Graphics", "Haze") == "1" && hz_ini.get_string("Graphics", "HazeStrength") == "35");
+        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nHazeStrength=400\n")).haze_strength == 100);
+        hz.haze = false;
+        CHECK(value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE").empty());
+    }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {
         Settings d = default_settings();
@@ -2657,7 +2682,7 @@ void test_scores(const fs::path& scratch) {
         d.aspect = 3;
         CHECK(preset_of(d) == -1);
         // names: not empty, not a built-in's, no brackets or surrounding spaces
-        CHECK(preset_name_valid("My look") && !preset_name_valid("") && !preset_name_valid("enhanced") && !preset_name_valid("Original PlayStation") &&
+        CHECK(preset_name_valid("My look") && !preset_name_valid("") && !preset_name_valid("enhanced") && !preset_name_valid("Original PSX") &&
               !preset_name_valid(" a") && !preset_name_valid("[a]") && !preset_name_valid(std::string(kPresetNameMax + 1, 'x')));
         // the custom presets' file: the preset options round-trip, nothing else is kept, a key a preset lacks is the default, a bad name is skipped
         Settings mine = default_settings();

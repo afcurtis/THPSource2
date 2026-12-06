@@ -167,6 +167,13 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_cover_sink(void(
     opentony::runtime::drawkit::set_output(opentony::kitdll::g_draw_output);
 }
 
+// The Graphical Enhancements (enhancedgraphics.md): the video's world pass takes the scene's look (OtHalLook) once a view while one of them is on (OT_HAZE); without a sink
+// nothing is worked out.
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_look_sink(void(__cdecl* sink)(const OtHalLook* look)) {
+    opentony::kitdll::g_draw_output.look = sink;
+    opentony::runtime::drawkit::set_output(opentony::kitdll::g_draw_output);
+}
+
 // The draw path's counts since the start (draw_kit.hpp, Counters): draws, unsupported, presents, packets, no texture, oversized, faded
 extern "C" __declspec(dllexport) void __cdecl ot_standalone_draw_counters(std::uint32_t out[7]) {
     const auto& c = opentony::runtime::drawkit::counters();

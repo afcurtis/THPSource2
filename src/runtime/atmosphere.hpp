@@ -78,6 +78,16 @@ struct LevelInfo {
     bool sun_shafts;       // its untextured additive world draws are sunlight through the windows (the Warehouse's beams): faded out at night
 };
 [[nodiscard]] LevelInfo level_info(int level);
+// E2, distance haze (enhancedgraphics.md): a level's haze in world units, independent of the fog option. `start` where it begins, `reach` the distance past the start at which
+// it reaches 63% of its most (h = 1 - exp(-((d - start) / reach)^2)), `falloff` the height above the camera over which it thins to 37%, `warmth` how far it turns warm towards the
+// sun. reach 0: no haze in that level (Skatepark Heaven's space, the park editor's parks).
+struct HazeShape {
+    float start;
+    float reach;
+    float falloff;
+    float warmth;
+};
+[[nodiscard]] HazeShape haze_shape(int level);
 
 // The grade for a scene: `look` for the video, the clear colour (0x00RRGGBB, the level's sky word graded) and the fog colour (graded, in `look.fog`). The colours go in as
 // the game has them after its colour levels. `level` is the game's number (0 Hangar .. 12 Warehouse); the state's hour negative gives the identity. `fog_scale` is the video's

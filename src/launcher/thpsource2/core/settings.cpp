@@ -86,14 +86,14 @@ std::string hotkey_env_value(const HotkeyBinding& binding) {
 
 // the multiples are of each level's own fog distance (the PlayStation's, OT_FOG_DISTANCE 100)
 const std::array<FogOption, 5> kFogOptions = {{
-    {"PlayStation (1x)", 100},
+    {"PSX (1x)", 100},
     {"PC (1.5x)", 150},
     {"Dreamcast (2.75x)", 275},
     {"Far (5x)", 500},
     {"Off (no fog)", kFogOffDistance},
 }};
 
-const std::array<const char*, 3> kInternalResolutionOptions = {"PlayStation (512 x 240)", "PC (640 x 480)", "Native"};
+const std::array<const char*, 3> kInternalResolutionOptions = {"PSX (512 x 240)", "PC (640 x 480)", "Native"};
 const std::array<const char*, 2> kTextureFilterOptions = {"Sharp", "Smooth"};
 const std::array<const char*, 6> kAnisotropyOptions = {"Off", "Trilinear", "2x", "4x", "8x", "16x"};
 const std::array<int, 6> kAnisotropyValues = {0, 1, 2, 4, 8, 16};
@@ -334,7 +334,7 @@ Settings default_settings() {
     return Settings{};
 }
 
-const std::array<const char*, kPresetCount> kPresetNames = {"Enhanced", "Original PC", "Original PlayStation"};
+const std::array<const char*, kPresetCount> kPresetNames = {"Enhanced", "Original PC", "Original PSX"};
 
 void copy_preset_options(const Settings& from, Settings& to) {
     to.aspect = from.aspect;
@@ -401,7 +401,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.music_now_playing = enhanced;
     s.frame_rate = enhanced ? 60 : 30;
     // Graphics: Enhanced everything at its most but supersampling (off: 2x took a laptop i5-8250U from 60 to 15 fps), with the PC's sharper textures (the upscaled set once it has been made); Original PC as it ran (640 x 480, PC
-    // colour and fog); Original PlayStation the console on a TV (512 x 240, its own textures unfiltered, its colour, fog and dither, through the CRT)
+    // colour and fog); Original PSX the console on a TV (512 x 240, its own textures unfiltered, its colour, fog and dither, through the CRT)
     s.internal_resolution = enhanced ? 2 : psx ? 0 : 1;
     s.msaa = enhanced ? 4 : 0;
     s.smooth_cutouts = enhanced;
@@ -468,7 +468,7 @@ std::vector<CustomPreset> read_presets(const IniFile& ini) {
 
 IniFile write_presets(const std::vector<CustomPreset>& presets) {
     IniFile ini = IniFile::parse(
-        "; THPSource2's own presets (the launcher's Presets list, under Enhanced, Original PC and Original PlayStation). One section a preset, holding the keys of\r\n"
+        "; THPSource2's own presets (the launcher's Presets list, under Enhanced, Original PC and Original PSX). One section a preset, holding the keys of\r\n"
         "; THPSource2.ini that a preset sets.\r\n");
     for (const CustomPreset& preset : presets) {
         if (!preset_name_valid(preset.name)) {
@@ -519,6 +519,8 @@ Settings read_settings(const IniFile& ini) {
     s.scaling = std::clamp(ini.get_int(kGraphics, "Scaling", d.scaling), 0, static_cast<int>(kScalingOptions.size()) - 1);
     s.crt_curve = ini.get_bool(kGraphics, "CrtCurve", d.crt_curve);
     s.psx_dither = ini.get_bool(kGraphics, "PSXDither", d.psx_dither);
+    s.haze = ini.get_bool(kGraphics, "Haze", d.haze);
+    s.haze_strength = std::clamp(ini.get_int(kGraphics, "HazeStrength", d.haze_strength), 1, 100);
     s.ambient_occlusion = std::clamp(ini.get_int(kGraphics, "AmbientOcclusion", chosen ? 0 : d.ambient_occlusion), 0, static_cast<int>(kAmbientOcclusionOptions.size()) - 1);
     s.use_psx_textures = chosen ? ini.get_bool(kGraphics, "UsePSXTextures", d.use_psx_textures) : d.use_psx_textures;
     s.fog_distance = ini.get_int(kGraphics, "FogDistance", d.fog_distance);
@@ -704,6 +706,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "UpscaledTextures", s.upscaled_textures);
     ini.set_bool(kGraphics, "TrueColour", s.true_colour);
     ini.set_bool(kGraphics, "PSXDither", s.psx_dither);
+    ini.set_bool(kGraphics, "Haze", s.haze);
+    ini.set_int(kGraphics, "HazeStrength", s.haze_strength);
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
@@ -860,6 +864,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_PSX_DITHER", s.psx_dither && s.internal_resolution == 0 ? "1" : "0");   // the dither is the PlayStation's 240 lines': only at that size
     static const char* const kOcclusion[] = {"off", "low", "high"};
     env.emplace_back("OT_AMBIENT_OCCLUSION", kOcclusion[std::clamp(s.ambient_occlusion, 0, 2)]);
+    env.emplace_back("OT_HAZE", s.haze ? std::to_string(std::clamp(s.haze_strength, 1, 100)) : "");   // the Graphical Enhancements: unticked sends nothing
     env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter

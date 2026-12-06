@@ -287,6 +287,29 @@ LevelInfo level_info(int level) {
     return {12.5f, true, 0.0f, false, {1.00f, 1.00f, 1.00f}, false, false};   // the park editor's parks and anything else: no way to know
 }
 
+HazeShape haze_shape(int level) {
+    // tuned by eye at fog Off (enhancedgraphics.md, E2): the open levels a long hazy reach, the indoor ones a faint one over their far walls
+    static const HazeShape table[] = {
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 0 Hangar: indoor
+        {2000.0f, 16000.0f, 5000.0f, 0.6f},    // 1 School II
+        {2000.0f, 14000.0f, 5000.0f, 1.0f},    // 2 Marseille: sunset
+        {2000.0f, 16000.0f, 5000.0f, 0.0f},    // 3 New York: night, no sun
+        {2000.0f, 18000.0f, 5000.0f, 0.6f},    // 4 Venice Beach
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 5 Skate Street: covered
+        {2000.0f, 14000.0f, 5000.0f, 0.3f},    // 6 Philadelphia: overcast
+        {2000.0f, 18000.0f, 5000.0f, 0.5f},    // 7 The Bullring
+        {2000.0f, 12000.0f, 4000.0f, 0.8f},    // 8 Chopper Drop: sea fog at dusk
+        {0.0f, 0.0f, 1.0f, 0.0f},              // 9 Skatepark Heaven: space
+        {3000.0f, 20000.0f, 6000.0f, 0.6f},    // 10 Downhill Jam
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 11 Skate Park: indoor
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 12 Warehouse: indoor
+    };
+    if (level >= 0 && level < static_cast<int>(sizeof(table) / sizeof(table[0]))) {
+        return table[level];
+    }
+    return {0.0f, 0.0f, 1.0f, 0.0f};
+}
+
 float lights_on(float hour) {
     hour = std::fmod(hour, 24.0f);
     if (hour < 0.0f) {

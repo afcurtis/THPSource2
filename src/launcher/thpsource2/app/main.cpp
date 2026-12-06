@@ -2582,7 +2582,7 @@ private:
         check_row("Trick string", "The names and points of the tricks in your current combo.", settings.hud_trick_string);
         check_row("Switch / fakie icon", "Shows when you are riding switch or fakie.", settings.hud_switch_icon);
         check_row("Manual balance meter", "The balance bar while you hold a manual.", settings.hud_manual_meter);
-        check_row("Grind balance meter", "Adds the PlayStation version's grind balance bar, which the PC game never showed.", settings.grind_meter);
+        check_row("Grind balance meter", "Adds the PSX version's grind balance bar, which the PC game never showed.", settings.grind_meter);
         check_row("Show song title", "Shows the artist and title when a new song starts.", settings.music_now_playing);
         check_row("FPS counter", nullptr, settings.show_fps);
         ImGui::EndDisabled();
@@ -2593,25 +2593,21 @@ private:
         combo_row("Render resolution", "The resolution the game renders at. Native matches the window.", settings.internal_resolution, kInternalResolutionOptions.data(),
                   kInternalResolutionOptions.size());
         // the output looks scale a picture smaller than the window, so they exist at the two original sizes only: at Native the target is the window's own (or a
-        // supersampled one that comes down through its own filter) and the look is always Clean. The stored choice is kept for the PlayStation and PC sizes
+        // supersampled one that comes down through its own filter) and the look is always Clean. The stored choice is kept for the PSX and PC sizes. The Output and the
+        // PSX dither rows are shown only at those sizes
         const bool native = settings.internal_resolution >= 2;
-        int look = native ? 0 : settings.scaling;
-        ImGui::BeginDisabled(native);
-        if (combo_row("Output",
-                      "How the image is scaled to the window. CRT adds scanlines and a phosphor mask.",
-                      look, kScalingOptions.data(), kScalingOptions.size())) {
-            settings.scaling = look;
+        if (!native) {
+            combo_row("Output", "How the image is scaled to the window. CRT adds scanlines and a phosphor mask.", settings.scaling, kScalingOptions.data(),
+                      kScalingOptions.size());
         }
-        ImGui::EndDisabled();
-        note_if(native, "Requires PlayStation or PC render resolution");
         check_row("Curved screen",
                   "Curves the image like a CRT screen.", settings.crt_curve);
-        ImGui::BeginDisabled(settings.internal_resolution != 0);
-        check_row("PlayStation dither",
-                  "Recreates the PlayStation's dithered 15-bit colour. Requires PlayStation render resolution.",
-                  settings.psx_dither);
-        ImGui::EndDisabled();
-        note_if(settings.internal_resolution != 0, "Requires PlayStation render resolution");
+        if (!native) {
+            ImGui::BeginDisabled(settings.internal_resolution != 0);
+            check_row("PSX dither", "Recreates the PSX's dithered 15-bit colour. Requires PSX render resolution.", settings.psx_dither);
+            ImGui::EndDisabled();
+            note_if(settings.internal_resolution != 0, "Requires PSX render resolution");
+        }
 
         section("Quality");
         ImGui::BeginDisabled(!native);
@@ -2636,15 +2632,15 @@ private:
                   settings.ambient_occlusion, kAmbientOcclusionOptions.data(), kAmbientOcclusionOptions.size());
 
         section("Textures");
-        static const char* const kTextureSets[] = {"PC (higher quality)", "PlayStation (lower quality)"};
+        static const char* const kTextureSets[] = {"PC (higher quality)", "PSX (lower quality)"};
         int texture_set = settings.use_psx_textures ? 1 : 0;
-        if (combo_row("Texture set", "PC textures are higher resolution. PlayStation uses the console originals.",
+        if (combo_row("Texture set", "PC textures are higher resolution. PSX uses the console originals.",
                       texture_set, kTextureSets, 2)) {
             settings.use_psx_textures = texture_set == 1;
         }
-        static const char* const kColours[] = {"PC (lighter)", "PlayStation (richer colour)"};
+        static const char* const kColours[] = {"PC (lighter)", "PSX (richer colour)"};
         int colour = settings.psx_colour ? 1 : 0;
-        if (combo_row("Colour balance", "PC is brighter. PlayStation is richer and darker.", colour, kColours, 2)) {
+        if (combo_row("Colour balance", "PC is brighter. PSX is richer and darker.", colour, kColours, 2)) {
             settings.psx_colour = colour == 1;
         }
         ImGui::BeginDisabled(settings.use_psx_textures);
@@ -2652,7 +2648,7 @@ private:
                   "Full 24-bit colour for PC textures, removing banding. The first launch after a change takes a few seconds longer.",
                   settings.true_colour);
         ImGui::EndDisabled();
-        note_if(settings.use_psx_textures, "Not available with PlayStation textures");
+        note_if(settings.use_psx_textures, "Not available with PSX textures");
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);
@@ -2668,8 +2664,6 @@ private:
         ImGui::EndDisabled();
         note_if(settings.texture_filter == 0, "Requires Smooth filtering");
         upscaled_rows();
-
-        section("Fog");
         static const auto fog_names = [] {
             std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
             for (std::size_t k = 0; k < kFogOptions.size(); ++k) {
@@ -2678,10 +2672,29 @@ private:
             return names;
         }();
         int fog = fog_option_index(settings.fog_distance);
-        if (combo_row("Fog", "How far you can see before the fog. PlayStation and PC keep the original object pop-in; farther draws every object in full detail.",
+        if (combo_row("Fog", "How far you can see before the fog. PSX and PC keep the original object pop-in; farther draws every object in full detail.",
                       fog, fog_names.data(), fog_names.size())) {
             settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
         }
+
+        // enhancedgraphics.md: one row per effect, a box and its strength (greyed until ticked, kept while unticked); off by default, no preset touches them
+        section("Graphical Enhancements");
+        enhancement_row("Distance haze", "Soft haze over distant scenery.", settings.haze, settings.haze_strength);
+    }
+
+    // A Graphical Enhancements row: the box, then the strength slider beside it, greyed until the box is ticked
+    void enhancement_row(const char* label, const char* tip, bool& on, int& strength) {
+        row(label, tip);
+        ImGui::PushID(label);
+        ImGui::Checkbox("##on", &on);
+        tooltip(tip);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(control_width() - (ImGui::GetCursorPosX() - ImGui::GetCursorStartPos().x - label_width()));
+        ImGui::BeginDisabled(!on);
+        ImGui::SliderInt("##strength", &strength, 1, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::EndDisabled();
+        tooltip(tip);
+        ImGui::PopID();
     }
 
     void binding_problems_box() {
@@ -6612,7 +6625,7 @@ private:
         tooltip("Visit the project on GitHub.");
     }
 
-    // The footer's Presets: Enhanced, Original PC, Original PlayStation and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
+    // The footer's Presets: Enhanced, Original PC, Original PSX and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
     // the look and feel, not the window, sound, controls or unlocks), and like every change it is saved at once. The list shows the preset the options match, or
     // "Custom (not saved)". Save as... names the options as a preset of the person's own (or replaces one of that name); Delete removes the own preset shown.
     void presets_bar() {
@@ -6620,7 +6633,7 @@ private:
         static constexpr const char* kBuiltInTips[kPresetCount] = {
             "Maximum quality: widescreen, 60 fps, supersampling, anti-aliasing, no fog, maximum detail and free camera.",
             "The original PC release: 640 x 480, 4:3, 30 fps.",
-            "The PlayStation on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither."};
+            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither."};
         const bool upscaled = upscale_setup::set_exists(upscale_state());
         const int built_in = preset_of(settings, upscaled);
         int own = -1;

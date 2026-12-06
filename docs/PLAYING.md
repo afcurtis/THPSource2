@@ -107,7 +107,7 @@ sharper ones on your PC (a graphics card with Vulkan is needed; 15 to 30 minutes
 version, the HUD and menus their own pixels at 4x.
 
 Presets (bottom left, beside Save as... and Delete...): **Enhanced** (the default) turns everything up, including 2x supersampling, 4x anti-aliasing, at 60 fps by default for broad compatibility (raise it to 120, 144, 165 or 240 on the **Display** tab if your PC can handle it); on a slower GPU,
-lower Supersampling first. **Original PC** is the game as it ran on a PC; **Original PlayStation** is the console on a TV (its own textures, dither and a CRT picture on a curved screen).
+lower Supersampling first. **Original PC** is the game as it ran on a PC; **Original PSX** is the console on a TV (its own textures, dither and a CRT picture on a curved screen).
 A preset sets the picture, HUD, frame rate, graphics and a few gameplay options (camera stick, autokick, vibration, intro movies), never your window, V-Sync, sound,
 controls or unlocks. Change anything and Save as... keeps it as a preset of your own.
 

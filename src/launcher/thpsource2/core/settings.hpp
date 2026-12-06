@@ -128,6 +128,10 @@ struct Settings {
     int scaling = 0;               // how the picture is scaled to the window: 0 smooth, 1 sharp (whole pixels, soft edges), 2 nearest, 3 CRT (scanlines, soft columns, a faint mask); only at the PSX and PC render resolutions (Native always sends smooth)
     bool crt_curve = false;        // the picture bent as on a curved tube, with rounded corners; with any output and any render resolution. On in Original PlayStation only
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
+    // The Graphical Enhancements (enhancedgraphics.md): off in a new file, after Reset and for a file from before the key; no preset ticks or unticks them, and preset_of
+    // ignores them. The strength is kept while the box is unticked.
+    bool haze = false;             // E2, distance haze: OT_HAZE = haze_strength when ticked, else empty
+    int haze_strength = 60;        // 1..100 percent of the tuned most
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)

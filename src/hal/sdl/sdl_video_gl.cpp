@@ -622,6 +622,46 @@ const char *kAoCompositeFragmentShader =
 // focal / Z (weather.cpp), so Z = near / z, and the pixel's view-space position is (x - cx, y - cy, focal) Z / focal (W1). u_proj: focal, cx, cy (game pixels),
 // near / focal; u_size: target width, height, game width, height. Bands of 4096 world units: red fract(d / 4096), green the band number's parity, blue the
 // depth along the view axis with a focal of 320 assumed. Without the projection (no atmosphere scene) only blue is drawn. The sky (cleared depth) is left black.
+// E2, distance haze (enhancedgraphics.md; OtHalLook): air over the world, from the depth copy alone, blended over the world's pixels before the 2D layer. A pixel's
+// view-space position is (x - cx, y - cy, focal) Z / focal with Z / focal = (near / focal) / z (as the debug view); its place relative to the camera is view_inv times that.
+// h = 1 - exp(-(max(0, d - start) x density)^2), the density thinned with the height of the ray's middle above the camera (world y points down); the sky (cleared depth, or
+// beyond u_shape's far edge: the sky models at the background's depth) gets a band at the horizon only, so it keeps its colours. Towards the sun (view space) the colour
+// warms. Output alpha is the haze amount (u_haze.a the most: the strength), blended over the colour; the target's alpha is kept.
+const char *kHazeFragmentShader =
+    "#version 330 core\n"
+    "uniform sampler2D u_depth;\n"
+    "uniform vec4 u_size;\n"      // target width, height, game width, height
+    "uniform vec4 u_proj;\n"      // focal, cx, cy, near / focal
+    "uniform vec4 u_inv0;\n"
+    "uniform vec4 u_inv1;\n"
+    "uniform vec4 u_inv2;\n"
+    "uniform vec4 u_haze;\n"      // rgb, the most
+    "uniform vec4 u_shape;\n"     // start, density, height falloff, sun warmth
+    "uniform vec4 u_sun;\n"       // view-space direction, above the horizon
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    float z = texelFetch(u_depth, ivec2(gl_FragCoord.xy), 0).r;\n"
+    "    vec2 px = vec2(gl_FragCoord.x / u_size.x * u_size.z, (1.0 - gl_FragCoord.y / u_size.y) * u_size.w) - vec2(0.5);\n"
+    "    vec3 ray = vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x);\n"
+    "    vec3 world_ray = vec3(dot(u_inv0.xyz, ray), dot(u_inv1.xyz, ray), dot(u_inv2.xyz, ray));\n"
+    "    float d = z > 1e-6 ? length(ray) * u_proj.w / z : 1e30;\n"
+    "    float far_edge = u_shape.x + 6.0 / u_shape.y;\n"
+    "    float h;\n"
+    "    if (d > far_edge) {\n"
+    "        float up = -normalize(world_ray).y;\n"
+    "        h = 0.85 * (1.0 - smoothstep(-0.02, 0.10, up));\n"
+    "    } else {\n"
+    "        float above = -world_ray.y * (d / length(ray));\n"
+    "        float density = u_shape.y * exp(-max(0.0, 0.5 * above) / u_shape.z) * (above < 0.0 ? 1.2 : 1.0);\n"
+    "        float t = max(0.0, d - u_shape.x) * density;\n"
+    "        h = 1.0 - exp(-t * t);\n"
+    "    }\n"
+    "    float towards = max(0.0, dot(normalize(ray), u_sun.xyz));\n"
+    "    float warm = towards * towards * towards * towards * u_shape.w * u_sun.w;\n"
+    "    vec3 colour = mix(u_haze.rgb, clamp(u_haze.rgb * vec3(1.20, 1.0, 0.72) + vec3(0.10, 0.05, 0.0), 0.0, 1.0), warm);\n"
+    "    o_color = vec4(colour, h * u_haze.a);\n"
+    "}\n";
+
 const char *kWorldDebugFragmentShader =
     "#version 330 core\n"
     "uniform sampler2D u_depth;\n"
@@ -820,6 +860,19 @@ GLint g_debug_u_size = -1;
 GLint g_debug_u_proj = -1;
 bool g_debug_tried = false;
 bool g_debug_ready = false;
+// E2, distance haze (g_options.haze, OT_HAZE): the look of the view being drawn (ot_hal_sdl_video_gl_look) and the haze program
+OtHalLook g_look;
+bool g_look_valid = false;
+GLuint g_haze_program = 0;
+GLint g_haze_u_size = -1;
+GLint g_haze_u_proj = -1;
+GLint g_haze_u_inv[3] = {-1, -1, -1};
+GLint g_haze_u_haze = -1;
+GLint g_haze_u_shape = -1;
+GLint g_haze_u_sun = -1;
+bool g_haze_tried = false;
+bool g_haze_ready = false;
+const float kHazeMost = 0.6f;     // the haze's most at 100%: distant buildings soften but stay
 float g_near_over_focal = 0.0f;   // z / rhw of the world's vertices (the game's z is near / Z and rhw focal / Z): the near plane in units of the focal length
 // Ambient occlusion state (only touched with g_options.ambient_occlusion)
 GLuint g_ao_texture[2] = {0, 0};  // half resolution, RG16F: occlusion and depth
@@ -1340,6 +1393,7 @@ void release_target() {
     }
     g_ao_ready = false;
     g_debug_ready = false;
+    g_haze_ready = false;
     g_world_ready = false;
     g_world_pending = false;
     if (g_dither_fbo != 0) {
@@ -1463,6 +1517,32 @@ GLuint make_ao_texture(GLenum internal_format, GLenum format, GLenum type, int32
 }
 
 // The world pass's debug program, made at the first target that wants it (never with OT_WORLD_DEBUG unset)
+bool ensure_haze_program() {
+    if (!g_haze_tried) {
+        g_haze_tried = true;
+        g_haze_program = make_program(kPresentVertexShader, kHazeFragmentShader);
+        if (g_haze_program == 0) {
+            printf("video: distance haze unavailable: %s\n", g_error);
+            return false;
+        }
+        gl.glUseProgram(g_haze_program);
+        gl.glUniform1i(gl.glGetUniformLocation(g_haze_program, "u_depth"), 0);
+        g_haze_u_size = gl.glGetUniformLocation(g_haze_program, "u_size");
+        g_haze_u_proj = gl.glGetUniformLocation(g_haze_program, "u_proj");
+        g_haze_u_inv[0] = gl.glGetUniformLocation(g_haze_program, "u_inv0");
+        g_haze_u_inv[1] = gl.glGetUniformLocation(g_haze_program, "u_inv1");
+        g_haze_u_inv[2] = gl.glGetUniformLocation(g_haze_program, "u_inv2");
+        g_haze_u_haze = gl.glGetUniformLocation(g_haze_program, "u_haze");
+        g_haze_u_shape = gl.glGetUniformLocation(g_haze_program, "u_shape");
+        g_haze_u_sun = gl.glGetUniformLocation(g_haze_program, "u_sun");
+        gl.glUseProgram(g_program);
+        if (g_present_array == 0) {
+            gl.glGenVertexArrays(1, &g_present_array);
+        }
+    }
+    return g_haze_program != 0;
+}
+
 bool ensure_debug_program() {
     if (!g_debug_tried) {
         g_debug_tried = true;
@@ -1485,7 +1565,7 @@ bool ensure_debug_program() {
 
 // Some option of the world pass is on: the target's depth is a texture and the passes run
 bool world_pass_wanted() {
-    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0;
+    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0;
 }
 
 // The single-sample depth copy every pass reads, then the buffers of the passes that are on (the occlusion's two half-resolution ones). False (the passes stay off)
@@ -1593,7 +1673,8 @@ bool create_target(int32_t width, int32_t height) {
     g_target_world = world_pass_wanted();
     const bool ao_on = g_options.ambient_occlusion != 0 && ensure_ao_programs();
     const bool debug_on = g_options.world_debug != 0 && ensure_debug_program();
-    const bool occlusion = ao_on || debug_on;   // the depth is a texture
+    const bool haze_on = g_options.haze != 0 && ensure_haze_program();
+    const bool occlusion = ao_on || debug_on || haze_on;   // the depth is a texture
     gl.glGenFramebuffers(1, &g_framebuffer);
     gl.glGenRenderbuffers(1, &g_color_buffer);
     gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
@@ -1636,8 +1717,9 @@ bool create_target(int32_t width, int32_t height) {
     if (occlusion) {
         g_world_ready = create_world_buffers(width, height, ao_on);
         g_debug_ready = g_world_ready && debug_on;
+        g_haze_ready = g_world_ready && haze_on;
         g_ao_ready = g_world_ready && g_ao_ready;
-        g_world_ready = g_ao_ready || g_debug_ready;
+        g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready;
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         if (ao_on && !g_ao_ready) {
             printf("video: ambient occlusion unavailable: incomplete buffers\n");
@@ -2095,6 +2177,31 @@ void ao_pass(int32_t half_width, int32_t half_height) {
 }
 
 // The debug view (OT_WORLD_DEBUG=distance): the world's pixels replaced by their distance bands (kWorldDebugFragmentShader)
+// E2, distance haze: blended over the world's pixels by the look of this view (kHazeFragmentShader). Not run outside a level or without a camera (g_look.level -1).
+void haze_pass() {
+    if (!g_look_valid || g_look.level < 0 || !(g_look.haze[3] > 0.0f) || !(g_look.projection[0] > 0.0f) || !(g_look.projection[3] > 0.0f) || !(g_look.haze_shape[1] > 0.0f)) {
+        return;
+    }
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+    scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glEnable(GL_BLEND);
+    gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    gl.glUseProgram(g_haze_program);
+    gl.glUniform4f(g_haze_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), static_cast<float>(g_mode.width), static_cast<float>(g_mode.height));
+    gl.glUniform4fv(g_haze_u_proj, 1, g_look.projection);
+    for (int row = 0; row < 3; ++row) {
+        gl.glUniform4fv(g_haze_u_inv[row], 1, g_look.view_inv[row]);
+    }
+    gl.glUniform4f(g_haze_u_haze, g_look.haze[0], g_look.haze[1], g_look.haze[2], g_look.haze[3] * kHazeMost);
+    gl.glUniform4f(g_haze_u_shape, g_look.haze_shape[0], g_look.haze_shape[1], g_look.haze_shape[2] > 1.0f ? g_look.haze_shape[2] : 1.0f, g_look.haze_shape[3]);
+    gl.glUniform4fv(g_haze_u_sun, 1, g_look.sun);
+    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glDisable(GL_BLEND);
+}
+
 void debug_pass() {
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     gl.glViewport(0, 0, g_target_width, g_target_height);
@@ -2148,6 +2255,9 @@ void world_pass_apply() {
     gl.glActiveTexture(GL_TEXTURE0);
     if (g_ao_ready) {
         ao_pass(half_width, half_height);
+    }
+    if (g_haze_ready) {
+        haze_pass();
     }
     if (g_debug_ready) {
         debug_pass();
@@ -2306,6 +2416,9 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     g_anisotropy_limit = 1.0f;
     g_debug_tried = false;
     g_debug_program = 0;
+    g_haze_tried = false;
+    g_haze_program = 0;
+    g_look_valid = false;
     g_ao_programs_tried = false;
     g_ao_program = 0;
     g_ao_blur_program = 0;
@@ -2403,7 +2516,7 @@ void OT_HAL_CALL video_shutdown(void) {
     g_pack_count = 0;
     release_samplers();
     release_target();
-    GLuint *const ao_programs[4] = {&g_ao_program, &g_ao_blur_program, &g_ao_composite_program, &g_debug_program};
+    GLuint *const ao_programs[5] = {&g_ao_program, &g_ao_blur_program, &g_ao_composite_program, &g_debug_program, &g_haze_program};
     for (GLuint *program : ao_programs) {
         if (*program != 0) {
             gl.glDeleteProgram(*program);
@@ -4445,6 +4558,18 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
 
 // W6: the level's cover map (video.h, OtHalCover) into a float texture on unit 2 (the heights as they are; 32767 none), read by the atmosphere program with texelFetch. Unit 0
 // stays the active one.
+// The Graphical Enhancements' look of the view about to be drawn (video.h, OtHalLook): the world drawn so far is the view before, so its passes run first with its own look
+extern "C" void ot_hal_sdl_video_gl_look(const OtHalLook *look) {
+    if (look == 0) {
+        return;
+    }
+    if (g_world_pending) {
+        world_pass_apply();   // flushes the queued draws first
+    }
+    g_look = *look;
+    g_look_valid = true;
+}
+
 extern "C" void ot_hal_sdl_video_gl_cover(const OtHalCover *cover) {
     if (cover == 0 || cover->top == 0 || cover->width <= 0 || cover->height <= 0 || !(cover->cell > 0.0f)) {
         return;

@@ -278,6 +278,11 @@ void read_options() {
     runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher
     runtime::host_options().hide_hud = flag("OT_HIDE_HUD");
     runtime::host_options().grind_meter = flag("OT_GRIND_METER");
+    // E2, distance haze (enhancedgraphics.md): OT_HAZE = 1..100 percent of its tuned strength; unset, empty or 0: off
+    if (const char* haze = std::getenv("OT_HAZE"); haze != nullptr && *haze != '\0') {
+        const int strength = std::atoi(haze);
+        runtime::host_options().haze = strength < 0 ? 0 : strength > 100 ? 100 : strength;
+    }
     // single HUD elements left out (the launcher's Display > HUD toggles): OT_HUD_HIDE is a comma list of score, clock, switch, tricks and manual. Unset: all drawn
     if (const char* hide = std::getenv("OT_HUD_HIDE")) {
         using Opts = runtime::HostOptions;

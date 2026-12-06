@@ -91,6 +91,7 @@ struct Output {
     std::uint32_t (*movie_texture)() = nullptr;                // the HAL texture of the open in-game clip, current, or 0: what the quad of the movie's record (0x006a69f8) shows
     void (*atmosphere)(const OtHalAtmosphere* look) = nullptr; // the video's atmosphere program takes the grade of the scene about to be drawn (atmosphere.hpp); null: it has none
     void (*cover)(const OtHalCover* cover) = nullptr;          // W6: ... and the level's cover map, once a level, for wet ground and settled snow; null: no surface
+    void (*look)(const OtHalLook* look) = nullptr;             // the Graphical Enhancements' scene values, once a view, only while one of them is on (look_scene); null: none
     // The HAL texture of a game surface, asked once a textured draw: the program's surface layer answers it directly (the same answer as the service
     // `ddraw_hal_texture_for`, without the named call's strings and copies). Null: the draw asks the service (a test's host, a program that sets none).
     std::uint32_t (*texture_for)(std::uint32_t surface) = nullptr;
@@ -233,6 +234,13 @@ private:
     bool split_sky_ = false;
     bool split_rain_ = false;
     OtHalAtmosphere split_look_{};
+    // The Graphical Enhancements (enhancedgraphics.md): the scene's look (colours, the level's haze, the sun in the world), sent once a view with that view's camera
+    OtHalLook look_{};
+    float look_sun_[3] = {0.0f, 0.0f, 0.0f};
+    float atmo_fog_[3] = {0.0f, 0.0f, 0.0f};   // the atmosphere's graded fog colour of this scene (when atmosphere_active_)
+    bool look_split_ = false;
+    void look_scene(std::uint32_t fog_colour, std::uint32_t clear);
+    void look_view(std::uint32_t view, std::uint32_t edges);
     void split_view_ends();                                                              // before a viewport change: the view being left gets its rain
     void split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h);   // after it: a player's view gets its camera, backdrop and sky
     void precipitation_pass();
