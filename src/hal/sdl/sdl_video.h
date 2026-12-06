@@ -68,6 +68,9 @@ typedef struct OtHalSdlVideoOptions {
                                present filter and the target's size. Off: the picture is as it was before the option */
     int32_t diagnostics;       /* 1 (OT_DIAG, the launcher's Debug mode): the driver's debug messages (KHR_debug) are asked for, asynchronous so the game never waits on
                                them; each is counted (driver_messages) and the first of each kind kept for ot_hal_sdl_video_gl_driver_message. Off: no GL call differs */
+    int32_t world_debug;       /* a check of the world pass (enhancedgraphics.md, E1; OT_WORLD_DEBUG=distance): 1 replaces the world's pixels, at the world pass's moment (as ambient
+                               occlusion), by bands of their distance from the camera, 4096 world units each (red; needs an atmosphere scene for the projection, else
+                               blue bands of the depth along the view axis). Off: no GL call differs */
 } OtHalSdlVideoOptions;
 void ot_hal_sdl_video_gl_options(const OtHalSdlVideoOptions *options);
 /* The grade of the scene about to be drawn (weather.md): the first call builds a second shader program, which only the draws that carry OT_HAL_DRAW_ATMOSPHERE use (a
