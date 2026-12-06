@@ -57,7 +57,7 @@ const GameOptions& game_options();
 std::int32_t movie_volume_offset_mb();                    // (standalone_movie.cpp)
 
 void read_freelook_options();   // the free look's switches (standalone_freelook.cpp), read once with the options
-void freelook_each_poll(bool connected, const std::int16_t axes[4]);   // every input poll, after the scripted input: player one's look stick (axes: lx ly rx ry)
+void freelook_each_poll(int player, bool connected, const std::int16_t axes[4]);   // every input poll, after the scripted input: a player's look stick (axes: lx ly rx ry)
 
 void options_after_load();      // the boot, after WINMAIN_LoadOptions has read the options file
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them

@@ -222,15 +222,16 @@ void Mess::display() {
     }
 }
 
-// A message of the host's that follows the HUD's layout (HostOptions::hud_messages), or null: none asked for, no layout, or a split screen side by side (whose HUD
-// keeps the 4:3 layout, as Panel::display's does)
+// A message of the host's that follows the HUD's layout (HostOptions::hud_messages), or null: none asked for, no layout, or retail's split screen side by side (whose
+// HUD keeps the 4:3 layout, as Panel::display's does). The launcher's side by side lays it out over the whole picture, as with one player: the song's name is
+// neither player's.
 const HostOptions::HudMessage* Mess::hud_message(std::uint32_t text) const {
     const HostOptions& host = host_options();
     if (host.hud_messages.empty() || !host.hud_layout()) {
         return nullptr;
     }
     const std::uint32_t view = global_word(m_, kMessViewportMode);
-    if (view != 0 && view != 2) {
+    if (view != 0 && view != 2 && !(view == 1 && host.split_screen)) {
         return nullptr;
     }
     for (const HostOptions::HudMessage& message : host.hud_messages) {
