@@ -27,6 +27,7 @@ struct State {
     bool rare = true;         // W3: a shooting star at night (OT_ATMOSPHERE rare=off is the plain sky)
     bool passing = false;     // Day to Night: the hour passes from morning to night over the run (OT_ATMOSPHERE pass=day; day_progress, pass_hour)
     float day_seconds = 600.0f;   // its morning to night where the run has no clock that counts down (free skate, a speed run): OT_ATMOSPHERE day=<seconds>
+    float mist = 0.0f;        // E9 (enhancedgraphics.md): the player's ground mist, 0..1 (OT_ATMOSPHERE mist=; 0 none)
     float hour_offset = 0.0f; // the hour keys' nudge while it passes (step_hour), kept over the run's own hour
     std::uint32_t revision = 0;   // incremented by every change: a look is worked out again when it differs
 };
@@ -124,6 +125,9 @@ struct WeatherLook {
 [[nodiscard]] WeatherLook weather_look(const State& state);
 // How bright the day is in a level at the state's hour (the level's own when none), 0..1: the colour of the drops follows it
 [[nodiscard]] float daylight(const State& state, int level);
+// E9, ground mist: how thick the low mist lies over a level's open ground at the state's hour and weather, 0..1 before the player's strength: thick at dawn and in rain,
+// some at night and under overcast or snow, none at midday in clear or sunny weather and none indoors
+[[nodiscard]] float mist_density(const State& state, int level);
 
 // ---- W6: wet ground and settled snow ---------------------------------------------------------------------------------------------------------------------------------
 // How wet the open ground is and how much snow lies on it, 0..1 each, stepped once a scene on the game's own time. Rain wets the ground within half a minute and it drains over

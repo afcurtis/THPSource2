@@ -174,6 +174,13 @@ bool parse(const char* text, State& out) {
                 s.moon_full = value == "full";
                 any = true;
             }
+        } else if (key == "mist") {
+            char* stop = nullptr;
+            const float number = std::strtof(value.c_str(), &stop);
+            if (stop != value.c_str() && number == number) {
+                s.mist = clampf(number, 0.0f, 1.0f);
+                any = true;
+            }
         } else if (key == "rare") {
             if (value == "off" || value == "on") {
                 s.rare = value == "on";
@@ -1180,6 +1187,31 @@ Surface surface_step(const State& st, int level, Surface now, float seconds, boo
 float daylight(const State& st, int level) {
     const float hour = st.hour < 0.0f ? level_info(level).own_hour : st.hour;
     return smooth_between(-6.0f, 14.0f, sky_bodies(hour, level).sun_elevation);
+}
+
+float mist_density(const State& st, int level) {
+    const LevelInfo info = level_info(level);
+    if (info.indoor) {
+        return 0.0f;
+    }
+    float h = st.hour < 0.0f ? info.own_hour : st.hour;
+    h = std::fmod(h, 24.0f);
+    if (h < 0.0f) {
+        h += 24.0f;
+    }
+    // the dawn mist: rising from 4 h, thickest from 5.5 h to 8 h, burnt off by 10.5 h; a thinner one lies in the night, from the evening to the small hours
+    const float dawn = smooth_between(4.0f, 5.5f, h) * (1.0f - smooth_between(8.0f, 10.5f, h));
+    const float night = 0.3f * std::max(smooth_between(18.5f, 21.0f, h), 1.0f - smooth_between(3.0f, 5.0f, h));
+    float time = std::max(dawn, night);
+    float weather = 0.0f;
+    switch (st.weather) {
+        case kRain: weather = 1.0f; break;
+        case kSnow: weather = 0.55f; break;
+        case kOvercast: weather = 0.5f; break;
+        case kSunny: time *= 0.4f; break;   // a sunny day burns it off sooner
+        default: break;
+    }
+    return clampf(std::max(time, weather), 0.0f, 1.0f);
 }
 
 // The weather over the clock's picture: the light grey and darker, the sky and the clear colour toward grey, the fog nearer and paler. The level's own picture (no hour) takes the same

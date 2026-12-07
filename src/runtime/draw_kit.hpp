@@ -248,7 +248,12 @@ private:
     // dust is wanted; the motes are drawn with the rain's pass, from the same camera, and the beams forgotten there (one view's beams light that view's dust).
     void ambient_scene(bool flat_screen);
     void particle_camera(std::uint32_t view, std::uint32_t edges);
-    [[nodiscard]] bool particles_pending() const { return precipitation_pending_ || dust_pending_; }
+    [[nodiscard]] bool particles_pending() const { return precipitation_pending_ || dust_pending_ || mist_pending_; }
+    // E9, ground mist (the atmosphere's mist=, weather only): wisps over the open ground, drawn with the rain's pass from the same camera
+    bool mist_pending_ = false;
+    bool split_mist_ = false;
+    particles::Mist mist_{};
+    double mist_seconds_ = 0.0;
     bool dust_pending_ = false;
     bool split_dust_ = false;
     bool beams_wanted_ = false;

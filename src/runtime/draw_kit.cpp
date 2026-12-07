@@ -210,6 +210,8 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     sky_pending_ = false;
     backdrop_pending_ = false;
     precipitation_pending_ = false;
+    mist_pending_ = false;
+    split_mist_ = false;
     own_sky_hidden_ = false;
     shadow_fade_ = 1.0f;
     const atmosphere::State& state = atmosphere::state();
@@ -285,8 +287,13 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     } else {
         scene.look.lit[3] = 0.0f;
     }
-    // W5: the level's cover map (stops the drops; W6: keeps the ground under a roof dry), read from the game's memory once a level
-    if (in_view && precipitation_wanted) {
+    // E9, ground mist: thick at dawn and in rain over the open ground; the player's strength (mist=) times the hour's and the weather's. Off (no mist=): nothing differs.
+    const float mist_amount = state.mist > 0.0f && g_output.video != nullptr && level_number != 9 && view != 0 && edges != 0
+                                  ? state.mist * atmosphere::mist_density(state, static_cast<int>(level_number))
+                                  : 0.0f;
+    const bool mist_wanted = mist_amount > 0.005f;
+    // W5: the level's cover map (stops the drops; W6: keeps the ground under a roof dry; E9: lays the mist on the ground), read from the game's memory once a level
+    if ((in_view && precipitation_wanted) || mist_wanted) {
         const std::uint32_t head = weather::environment_head(m_);
         if (!cover_.built() || head != cover_head_ || cover_level_ != static_cast<int>(level_number)) {
             if (weather::collect_cover(m_, cover_)) {   // an empty list (a load not done) is tried again next scene
@@ -362,6 +369,29 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         camera.near_depth = static_cast<float>(half_at(m_, edges + 8));
         precipitation_pending_ = camera.focal > 0.0f && camera.near_depth > 0.0f;
     }
+    if (mist_wanted) {
+        if (global_word(m_, kPausedWord) == 0) {
+            mist_seconds_ += framepacing::pacing().period_ticks / 60.0;
+        }
+        mist_.amount = mist_amount;
+        mist_.wind = state.wind;
+        mist_.seconds = mist_seconds_;
+        // the scene's light: a pale blue-grey at night to a soft white by day, a little warm at dawn in a clear sky
+        const float day = atmosphere::daylight(state, static_cast<int>(level_number));
+        const bool clear_sky = state.weather == atmosphere::kClear || state.weather == atmosphere::kSunny;
+        const float warm = clear_sky ? 0.08f * day * (1.0f - day) * 4.0f : 0.0f;
+        const float night[3] = {0.26f, 0.29f, 0.36f};
+        const float noon[3] = {0.84f, 0.85f, 0.87f};
+        for (int k = 0; k < 3; ++k) {
+            mist_.rgb[k] = night[k] + (noon[k] - night[k]) * day;
+        }
+        mist_.rgb[0] += warm;
+        mist_.rgb[2] -= warm;
+        if (cover_.built() && cover_level_ == static_cast<int>(level_number)) {
+            particle_camera(view, edges);
+            mist_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
+        }
+    }
     if (in_view && g_output.video != nullptr && !atmosphere::level_info(static_cast<int>(level_number)).indoor) {
         sky_view_ = seen;
         sky_pending_ = sky_view_.focal > 0.0f;
@@ -373,6 +403,10 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     // the Split Screen: the passes wait for each view's viewport (split_view_begins), drawn there from that view's camera
     split_views_ = false;
     const std::uint32_t layout = global_word(m_, kSplitViewportMode);
+    if (mist_pending_ && host_options().split_screen && (layout == 1 || layout == 2)) {
+        split_mist_ = true;   // each view's own camera at its viewport (split_view_begins)
+        mist_pending_ = false;
+    }
     if (in_view && host_options().split_screen && (layout == 1 || layout == 2)) {
         split_views_ = true;
         split_layout_ = layout;
@@ -387,13 +421,13 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
 }
 
 void DrawKit::split_view_ends() {
-    if ((split_views_ || split_dust_) && particles_pending()) {
+    if ((split_views_ || split_dust_ || split_mist_) && particles_pending()) {
         precipitation_pass();   // under the view's own viewport, against its own world
     }
 }
 
 void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
-    if ((!split_views_ && !look_split_ && !split_dust_) || g_output.video == nullptr) {
+    if ((!split_views_ && !look_split_ && !split_dust_ && !split_mist_) || g_output.video == nullptr) {
         return;
     }
     if (!split_views_) {
@@ -423,6 +457,10 @@ void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, 
         particle_camera(view, edges);   // E7: this view's dust, from its camera (the rain's below fills the same camera the same way)
         beams_.clear();
         dust_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
+    }
+    if (split_mist_) {
+        particle_camera(view, edges);   // E9: this view's mist
+        mist_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
     }
     if (!split_views_) {
         return;
@@ -669,8 +707,10 @@ void DrawKit::backdrop_pass() {
 void DrawKit::precipitation_pass() {
     const bool rain = precipitation_pending_;
     const bool dust = dust_pending_;
+    const bool mist = mist_pending_;
     precipitation_pending_ = false;
     dust_pending_ = false;
+    mist_pending_ = false;
     if (g_output.video == nullptr || host_options().draws_muted) {
         beams_.clear();
         return;
@@ -682,6 +722,7 @@ void DrawKit::precipitation_pass() {
     layer.cover = &cover_;
     layer.dust = dust ? &dust_ : nullptr;
     layer.beams = &beams_;
+    layer.mist = mist ? &mist_ : nullptr;
     particles::build(layer, precipitation_camera_, precipitation_vertices_, particle_additive_);
     beams_.clear();
     if (!particle_additive_.empty()) {
@@ -792,6 +833,7 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
         sky_pending_ = false;
         precipitation_pending_ = false;
         dust_pending_ = false;
+        mist_pending_ = false;
     }
     scene_projected_ = false;
     flat_next_ = false;

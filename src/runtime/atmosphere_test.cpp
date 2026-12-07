@@ -283,6 +283,36 @@ int main() {
         CHECK(atmo::daylight(noon, 4) > 0.95f && atmo::daylight(night, 4) < 0.05f);
     }
 
+    // E9: the ground mist's field and how thick the hour and the weather make it
+    {
+        atmo::State m;
+        CHECK(atmo::parse("hour=6.0,weather=clear,mist=0.40", m) && std::fabs(m.mist - 0.4f) < 1e-6f);
+        CHECK(atmo::parse("hour=6.0,mist=7", m) && m.mist == 1.0f);
+        CHECK(atmo::parse("hour=6.0", m) && m.mist == 0.0f);
+        atmo::State dawn;
+        dawn.on = true;
+        dawn.hour = 6.5f;
+        CHECK(atmo::mist_density(dawn, 1) > 0.95f);    // School II at dawn: thick
+        CHECK(atmo::mist_density(dawn, 12) == 0.0f);   // the Warehouse: indoors, none
+        atmo::State noon = dawn;
+        noon.hour = 13.0f;
+        CHECK(atmo::mist_density(noon, 1) == 0.0f);    // midday, clear: none
+        noon.weather = atmo::kSunny;
+        CHECK(atmo::mist_density(noon, 1) == 0.0f);
+        noon.weather = atmo::kRain;
+        CHECK(atmo::mist_density(noon, 1) > 0.95f);    // rain: thick at any hour
+        noon.weather = atmo::kOvercast;
+        CHECK(atmo::mist_density(noon, 1) > 0.3f && atmo::mist_density(noon, 1) < 0.7f);
+        atmo::State night = dawn;
+        night.hour = 23.5f;
+        CHECK(atmo::mist_density(night, 4) > 0.2f && atmo::mist_density(night, 4) < 0.5f);
+        atmo::State own = dawn;
+        own.hour = -1.0f;   // the level's own hour: School II's 12.5 h, none
+        CHECK(atmo::mist_density(own, 1) == 0.0f);
+        dawn.weather = atmo::kSunny;
+        CHECK(atmo::mist_density(dawn, 1) < 0.5f);
+    }
+
     // W3: the sky
     CHECK(atmo::parse("hour=23.5,moon=full,rare=off", s) && s.moon_full && !s.rare);
     CHECK(atmo::parse("hour=23.5,moon=real", s) && !s.moon_full && s.rare);

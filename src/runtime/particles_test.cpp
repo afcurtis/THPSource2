@@ -160,6 +160,60 @@ int main() {
         CHECK(same(old_way, blended) && same(additive, motes));
         CHECK(blended.size() + additive.size() <= particles::kVertexBudget);
     }
+    // ---- E9, the ground mist: wisps on open ground, none under a roof, none near the camera, none without a cover map; the layer's drops unchanged with it ----
+    {
+        weather::Cover open_ground;
+        open_ground.begin(-5000.0f, -5000.0f, 5000.0f, 5000.0f, 128.0f);
+        const float g[4][3] = {{-5000, 200, -5000}, {5000, 200, -5000}, {5000, 200, 5000}, {-5000, 200, 5000}};
+        open_ground.add_triangle(g[0], g[1], g[2]);
+        open_ground.add_triangle(g[0], g[2], g[3]);
+        open_ground.finish();
+        particles::Mist mist;
+        mist.amount = 0.8f;
+        mist.seconds = 10.0;
+        std::vector<OtHalVertex> wisps;
+        particles::build_mist(mist, cam, open_ground, wisps);
+        CHECK(!wisps.empty() && wisps.size() % particles::kWispVertices == 0);
+        CHECK(wisps.size() <= static_cast<std::size_t>(particles::kMostWisps) * particles::kWispVertices);
+        for (std::size_t k = 0; k < wisps.size(); k += 9) {
+            const float depth = 16.0f / wisps[k].z;   // the core's centre: in front, not at the camera, below its eye (the ground is 200 under it)
+            CHECK(depth > 80.0f && depth < particles::kMistReach * 1.5f && wisps[k].y > cam.cy);
+        }
+        std::vector<OtHalVertex> again, none, roofed, thin;
+        particles::build_mist(mist, cam, open_ground, again);
+        CHECK(same(wisps, again));
+        particles::build_mist(mist, cam, weather::Cover{}, none);
+        CHECK(none.empty());
+        mist.amount = 0.0f;
+        particles::build_mist(mist, cam, open_ground, none);
+        CHECK(none.empty());
+        mist.amount = 0.1f;
+        particles::build_mist(mist, cam, open_ground, thin);
+        CHECK(thin.size() < wisps.size());
+        // a roof over the ground: no wisps
+        weather::Cover roof = open_ground;
+        const float r[4][3] = {{-5000, -600, -5000}, {5000, -600, -5000}, {5000, -600, 5000}, {-5000, -600, 5000}};
+        roof.add_triangle(r[0], r[1], r[2]);
+        roof.add_triangle(r[0], r[2], r[3]);
+        roof.finish();
+        mist.amount = 0.8f;
+        particles::build_mist(mist, cam, roof, roofed);
+        CHECK(roofed.empty());
+        // in the layer: the mist goes first in the blended list, the drops after it as before
+        weather::Precipitation rain;
+        rain.kind = weather::kRain;
+        rain.seconds = 3.0;
+        std::vector<OtHalVertex> old_way, blended, additive;
+        weather::build_precipitation(rain, cam, &open_ground, old_way);
+        particles::Layer layer;
+        layer.precipitation = &rain;
+        layer.cover = &open_ground;
+        layer.mist = &mist;
+        particles::build(layer, cam, blended, additive);
+        CHECK(blended.size() == wisps.size() + old_way.size());
+        CHECK(std::memcmp(blended.data() + wisps.size(), old_way.data(), old_way.size() * sizeof(OtHalVertex)) == 0);
+        CHECK(blended.size() + additive.size() <= particles::kVertexBudget);
+    }
     std::cout << "particles_test passed\n";
     return 0;
 }

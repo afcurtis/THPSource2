@@ -530,6 +530,8 @@ Settings read_settings(const IniFile& ini) {
     s.sun_shafts_strength = std::clamp(ini.get_int(kGraphics, "SunShaftsStrength", d.sun_shafts_strength), 1, 100);
     s.ambient_effects = ini.get_bool(kGraphics, "AmbientEffects", d.ambient_effects);
     s.ambient_effects_amount = std::clamp(ini.get_int(kGraphics, "AmbientEffectsAmount", d.ambient_effects_amount), 1, 100);
+    s.ground_mist = ini.get_bool(kGraphics, "GroundMist", d.ground_mist);
+    s.ground_mist_strength = std::clamp(ini.get_int(kGraphics, "GroundMistStrength", d.ground_mist_strength), 1, 100);
     s.ambient_occlusion = std::clamp(ini.get_int(kGraphics, "AmbientOcclusion", chosen ? 0 : d.ambient_occlusion), 0, static_cast<int>(kAmbientOcclusionOptions.size()) - 1);
     s.use_psx_textures = chosen ? ini.get_bool(kGraphics, "UsePSXTextures", d.use_psx_textures) : d.use_psx_textures;
     s.fog_distance = ini.get_int(kGraphics, "FogDistance", d.fog_distance);
@@ -719,6 +721,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGraphics, "SunShaftsStrength", s.sun_shafts_strength);
     ini.set_bool(kGraphics, "AmbientEffects", s.ambient_effects);
     ini.set_int(kGraphics, "AmbientEffectsAmount", s.ambient_effects_amount);
+    ini.set_bool(kGraphics, "GroundMist", s.ground_mist);
+    ini.set_int(kGraphics, "GroundMistStrength", s.ground_mist_strength);
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
@@ -955,6 +959,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             }
             // the weather's fixed settings (the Advanced tab's sliders were taken out on 2026-12-06): moderate rain or snow, no wind, the ground wet or white at 60 %
             atmosphere += ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6";
+            // E9, ground mist (Graphical Enhancements): only when ticked, so an unticked launch is today's
+            if (s.ground_mist) {
+                const int mist = std::clamp(s.ground_mist_strength, 1, 100);
+                atmosphere += std::string(",mist=") + std::to_string(mist / 100) + "." + (mist % 100 < 10 ? "0" : "") + std::to_string(mist % 100);
+            }
         }
         env.emplace_back("OT_ATMOSPHERE", atmosphere);
         env.emplace_back("OT_LIT_TEXTURES", !atmosphere.empty() || s.glow ? lit_textures_file : "");   // the lit textures' overrides (W4): read only with an atmosphere or the glow (E4)

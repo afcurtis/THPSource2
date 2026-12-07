@@ -2699,6 +2699,10 @@ private:
         ImGui::BeginDisabled(!settings.ambient_effects);
         slider_row("Ambient effects amount", "50 is the suggested middle.", settings.ambient_effects_amount, 1, 100);
         ImGui::EndDisabled();
+        check_row("Ground mist", "Low mist over open ground at dawn and in rain. Only with weather (Quick Start).", settings.ground_mist);
+        ImGui::BeginDisabled(!settings.ground_mist);
+        slider_row("Ground mist strength", "50 is the suggested middle.", settings.ground_mist_strength, 1, 100);
+        ImGui::EndDisabled();
     }
 
     void binding_problems_box() {

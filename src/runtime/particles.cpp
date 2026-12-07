@@ -297,6 +297,110 @@ void beam_dust(const Dust& dust, const weather::Camera& cam, const Beams& beams,
 
 }  // namespace
 
+// ---- the ground mist (E9) ----------------------------------------------------------------------------------------------------------------------------------------------------
+
+// A wisp a cell (by a hash of the cell, more of them the thicker the mist), its place in the cell fixed, swaying slowly about it and drifting with the wind inside a span that
+// fades it out at the ends (so it never jumps). It stands on the ground under it (the cover map), its middle a third of its height above it, and is drawn as a soft ellipse
+// facing the camera: a core at full alpha to half its size, then a ring to nothing at the rim, so where the ground cuts it the edge is already faint.
+void build_mist(const Mist& mist, const weather::Camera& cam, const weather::Cover& cover, std::vector<OtHalVertex>& out) {
+    const float amount = clampf(mist.amount, 0.0f, 1.0f);
+    if (!(amount > 0.005f) || !cover.built() || !(cam.focal > 0.0f) || !(cam.near_depth > 0.0f)) {
+        return;
+    }
+    const float t = static_cast<float>(mist.seconds);
+    const float scale = cam.height / 480.0f;
+    const int first_x = static_cast<int>(std::floor((cam.position[0] - kMistReach) / kMistCell));
+    const int last_x = static_cast<int>(std::floor((cam.position[0] + kMistReach) / kMistCell));
+    const int first_z = static_cast<int>(std::floor((cam.position[2] - kMistReach) / kMistCell));
+    const int last_z = static_cast<int>(std::floor((cam.position[2] + kMistReach) / kMistCell));
+    const float share = 0.25f + 0.6f * amount;   // the cells with a wisp
+    const float most_alpha = 0.10f + 0.22f * amount;
+    int wisps = 0;
+    for (int ix = first_x; ix <= last_x; ++ix) {
+        for (int iz = first_z; iz <= last_z; ++iz) {
+            const std::uint32_t n = hash(static_cast<std::uint32_t>(ix) * 73856093u ^ static_cast<std::uint32_t>(iz) * 83492791u ^ 0x2545f491u);
+            if (draw_of(n, 0) >= share) {
+                continue;
+            }
+            if (wisps >= kMostWisps) {
+                return;
+            }
+            // the drift: along the wind (and a little without one) over a span of 1.5 cells, faded in and out at its ends; the next pass starts again at the far end, unseen
+            const float speed = 6.0f + 10.0f * draw_of(n, 1) + 60.0f * std::fabs(mist.wind);
+            const float span = 1.5f * kMistCell;
+            const float travel = positive_mod(draw_of(n, 2) * span + speed * t, span);
+            const float life = smooth(travel / (0.25f * span)) * (1.0f - smooth((travel - 0.75f * span) / (0.25f * span)));
+            const float way = mist.wind < 0.0f ? -1.0f : 1.0f;
+            const float sway = 6.2831853f * (t * (0.01f + 0.02f * draw_of(n, 3)) + draw_of(n, 4));
+            const float wx = (static_cast<float>(ix) + draw_of(n, 5)) * kMistCell + way * (travel - 0.5f * span) + 60.0f * std::sin(sway);
+            const float wz = (static_cast<float>(iz) + draw_of(n, 6)) * kMistCell + 60.0f * std::cos(sway * 0.8f);
+            const float dx = wx - cam.position[0];
+            const float dz = wz - cam.position[2];
+            const float distance = std::sqrt(dx * dx + dz * dz);
+            const float fade = smooth((distance - kMistNear) / kMistNear) * (1.0f - smooth((distance - kMistFar) / (kMistReach - kMistFar))) * life;
+            if (fade < 0.02f) {
+                continue;
+            }
+            // the ground under it, from a little above the camera down (up is -y); none, too far below, or under a roof: no wisp
+            const float ground = cover.surface_below(wx, cam.position[1] - 300.0f, wz);
+            if (ground >= weather::Cover::kNone * 0.5f || ground - cam.position[1] > 2000.0f || cover.covered(wx, ground, wz, 150.0f)) {
+                continue;
+            }
+            const float width = 420.0f + 380.0f * draw_of(n, 7);
+            const float height = 90.0f + 90.0f * draw_of(n, 3);
+            const float wy = ground - height * 0.33f;
+            float sx, sy, depth;
+            const float dy = wy - cam.position[1];
+            depth = cam.rot[6] * dx + cam.rot[7] * dy + cam.rot[8] * dz;
+            if (!(depth > 80.0f)) {
+                continue;
+            }
+            sx = cam.cx + cam.focal * (cam.rot[0] * dx + cam.rot[1] * dy + cam.rot[2] * dz) / depth + cam.shift;
+            sy = cam.cy + cam.focal * (cam.rot[3] * dx + cam.rot[4] * dy + cam.rot[5] * dz) / depth;
+            const float rx = 0.5f * width * cam.focal / depth;
+            const float ry = 0.5f * height * cam.focal / depth;
+            if (sx + rx < 0.0f || sx - rx > cam.width || sy + ry < 0.0f || sy - ry > cam.height || rx < 2.0f * scale) {
+                continue;
+            }
+            const float a = most_alpha * fade * (0.6f + 0.4f * draw_of(n, 5));
+            OtHalVertex centre{};
+            centre.x = sx;
+            centre.y = sy;
+            centre.z = std::min(0.99f, cam.near_depth / depth);
+            centre.rhw = cam.focal / depth;
+            centre.color = colour(mist.rgb[0], mist.rgb[1], mist.rgb[2], a);
+            centre.specular = 0xff000000u;
+            OtHalVertex inner[8], rim[8];
+            for (int k = 0; k < 8; ++k) {
+                const float angle = 0.78539816f * static_cast<float>(k);
+                const float c = std::cos(angle);
+                const float s = std::sin(angle);
+                inner[k] = centre;
+                inner[k].x = sx + 0.5f * rx * c;
+                inner[k].y = sy + 0.5f * ry * s;
+                inner[k].color = colour(mist.rgb[0], mist.rgb[1], mist.rgb[2], a * 0.7f);
+                rim[k] = centre;
+                rim[k].x = sx + rx * c;
+                rim[k].y = sy + ry * s;
+                rim[k].color = colour(mist.rgb[0], mist.rgb[1], mist.rgb[2], 0.0f);
+            }
+            for (int k = 0; k < 8; ++k) {
+                const int j = (k + 1) % 8;
+                out.push_back(centre);
+                out.push_back(inner[k]);
+                out.push_back(inner[j]);
+                out.push_back(inner[k]);
+                out.push_back(rim[k]);
+                out.push_back(rim[j]);
+                out.push_back(inner[k]);
+                out.push_back(rim[j]);
+                out.push_back(inner[j]);
+            }
+            ++wisps;
+        }
+    }
+}
+
 void build_dust(const Dust& dust, const weather::Camera& cam, const Beams& beams, std::vector<OtHalVertex>& out) {
     if (!(cam.focal > 0.0f) || !(cam.near_depth > 0.0f) || !(dust.light > 0.01f) || !(dust.amount > 0.0f)) {
         return;
@@ -309,6 +413,9 @@ void build_dust(const Dust& dust, const weather::Camera& cam, const Beams& beams
 }
 
 void build(const Layer& layer, const weather::Camera& camera, std::vector<OtHalVertex>& blended, std::vector<OtHalVertex>& additive) {
+    if (layer.mist != nullptr && layer.cover != nullptr) {
+        build_mist(*layer.mist, camera, *layer.cover, blended);
+    }
     if (layer.precipitation != nullptr) {
         weather::build_precipitation(*layer.precipitation, camera, layer.cover, blended);
     }

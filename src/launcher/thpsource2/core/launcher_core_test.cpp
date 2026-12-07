@@ -295,7 +295,17 @@ void test_settings() {
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 1;
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
+        // E9: ground mist adds its field only when ticked, and only to a weather that is sent
+        quick.ground_mist = true;
+        quick.ground_mist_strength = 40;
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6,mist=0.40");
+        quick.ground_mist_strength = 5;
+        CHECK(env_of(quick, "OT_ATMOSPHERE").ends_with(",mist=0.05"));
+        quick.ground_mist_strength = 100;
+        CHECK(env_of(quick, "OT_ATMOSPHERE").ends_with(",mist=1.00"));
         quick.time_of_day = 0;
+        CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
+        quick.ground_mist = false;
         // the weather's settings are fixed (the Advanced tab was taken out, 2026-12-06), the same with every weather; no weather sound
         for (const char* name : {"overcast", "rain", "snow", "sunny"}) {
             quick.weather = name == std::string("overcast") ? 1 : name == std::string("rain") ? 2 : name == std::string("snow") ? 3 : 4;
@@ -2702,6 +2712,22 @@ void test_scores(const fs::path& scratch) {
         IniFile ae_ini;
         write_settings(ae_ini, ae);
         CHECK(read_settings(ae_ini).ambient_effects && read_settings(ae_ini).ambient_effects_amount == 30 && !read_settings(IniFile{}).ambient_effects);
+    }
+    // E9: ground mist off in a new file, no preset touches it, round-trips
+    {
+        Settings gm = default_settings();
+        CHECK(!gm.ground_mist && gm.ground_mist_strength == 50);
+        gm.ground_mist = true;
+        gm.ground_mist_strength = 30;
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = gm;
+            apply_preset(p, preset);
+            CHECK(p.ground_mist && p.ground_mist_strength == 30);
+        }
+        CHECK(preset_of(gm) == preset_of(default_settings()));
+        IniFile gm_ini;
+        write_settings(gm_ini, gm);
+        CHECK(read_settings(gm_ini).ground_mist && read_settings(gm_ini).ground_mist_strength == 30 && !read_settings(IniFile{}).ground_mist);
     }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {
