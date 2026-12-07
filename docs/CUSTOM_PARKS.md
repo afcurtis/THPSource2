@@ -20,7 +20,8 @@ That leaves 99 free model ids (`0x97`–`0xf9`) and 108 free positions (48 after
 In this format they are not stored at all. A file names its pieces by **content hash**. Ids and
 positions are handed out each time a park loads, and they are valid only while it stays loaded. Two
 parks can both use id `0x97` for different pieces. What remains is a per-session limit: **at most 99
-custom pieces loaded at once**.
+custom pieces loaded at once** in version 1. Nothing in the file holds that limit (a park's pieces are
+counted in 16 bits), so raising it later is game work only (see "Raising the limit").
 
 What the prototype has already shown in the game (2026-12-06, Linux):
 
@@ -33,7 +34,7 @@ What the prototype has already shown in the game (2026-12-06, Linux):
 
 ## The file
 
-Extension: `.prkx` for a park, `.prkp` for a piece pack (open question 1). All numbers are little
+Extension: `.prkx` for a park, `.prkp` for a piece pack. All numbers are little
 endian. Text is ASCII, NUL-padded to its field's size.
 
 ```text
@@ -110,11 +111,25 @@ then, for each model:
 4     length
 n     the model, laid out as in a PSX model table: the 28-byte header, the vertices, the normals and
       the faces. A face's texture index counts in the piece's texture list above, not in a library's
-4     rails length: 0 (rails are for a later version, open question 4)
+then the rails of each model, in the same order as the models:
+2     rail count r
+r times:
+  2   point count p (2..64)
+  1   node type: the TRG node type the retail rail nodes of SKED<n>_T.TRG have (the editor keeps it in
+      each rail point, +0x10)
+  1   flags: bit 0 closed (the last point joins the first); the rest 0
+  6*p the points: x, y, z as signed 16-bit model units, relative to the piece's origin (y down)
 ```
 
+Rails are the edges the skater grinds. Retail pieces get theirs from `SKED<n>_T.TRG`: rail nodes that
+link to a model node (type `0xc`) whose key is the model's name checksum, with positions relative to
+the piece (`LevelGen::load_rails`, `0x0043bcd0`). A piece's rails go into the same file when it loads
+(see "Loading a park"). A model with no rails has a rail count of 0.
+
+In the game, a loaded piece's model is named `prkx/<32 hex digits of its id>`, so its rails find it.
+
 The id leaves out the name and the category. Renaming a piece keeps its identity, and two copies of
-the same model are the same piece. Any change to its shape, textures or kind gives it a new id.
+the same model are the same piece. Any change to its shape, textures, rails or kind gives it a new id.
 
 What the loader checks for each model: at most 255 vertices, coordinates within ±16000, every face's
 vertex, normal and texture indices in range, and its length matching its flags. A
@@ -147,7 +162,8 @@ Each entry has a different (cell, layer). Its `PARK` reference must be `0xff`.
 At any time the game has one **piece set**: the custom pieces the editor and the level generator can
 use. It is built in this order, keeping the first copy of each id:
 
-1. the pieces of the open park (its `PIEC` chunks, in file order);
+1. the pieces of the open park (its `PIEC` chunks, in file order): all the pieces it was edited
+   with, used or not (see "Saving a park");
 2. the pieces of the enabled piece packs, in the launcher's pack order.
 
 At most 99 pieces fit. Past that, the pack pieces that don't fit are left out and logged. A park whose
@@ -166,9 +182,11 @@ category per distinct category name, in order of first appearance, after the ret
 2. Build the piece set and install the tables (`custom_pieces::set_addresses`).
 3. Hand the game the `PARK` image with each `CREF` entry written into its cell as the piece's
    position, so the game's own `parse_buffer` (`0x0043c050`) reads it unchanged.
-4. When the game opens `SkEd<n>.PSX` and `SkEd<n>_L.PSX`, the file backend serves the retail file
-   with the set's models appended at their ids and its textures appended. This is what the
-   prototype did with whole files from a mod; here the copies are made in memory.
+4. When the game opens `SkEd<n>.PSX`, `SkEd<n>_L.PSX` and `SkEd<n>_T.TRG`, the file backend serves
+   the retail file with the set's models appended at their ids, its textures appended, and its
+   rails added as rail nodes linked to each model's node. This is what the prototype did with whole
+   files from a mod (models and textures); here the copies are made in memory. The TRG's node layout
+   for rails must be pinned against the retail `_T.TRG` files when this is built.
 
 A different piece set means the theme library must be loaded again. `select_variant` (`0x0043a280`)
 reloads only when the theme or size changes, so the host has to force a reload when the set changes,
@@ -180,8 +198,10 @@ The game builds its retail `.prk` image as it does now. On the host's write of a
 
 - If no cell refers to a custom position, the plain `.prk` is written, the same file retail writes.
 - Otherwise a `.prkx` is written. Custom references become `CREF` entries and are set to `0xff` in
-  `PARK`. The file gets the `PIEC` of every piece the park uses (not the whole set) and the `TEXR` of
-  every texture those pieces use.
+  `PARK`. **The park remembers its pieces:** the file gets the `PIEC` of every piece in the session's
+  set, used or not, and the `TEXR` of every texture they use. Opened anywhere later, even without
+  the packs it was made with, the editor offers the same pieces. ParkEd can drop the pieces a park
+  does not use, to make a smaller file to share.
 
 The park list shows `.prk` and `.prkx` files together under their names. If a park exists as both, the
 `.prkx` wins.
@@ -224,16 +244,36 @@ The park list shows `.prk` and `.prkx` files together under their names. If a pa
 
 A `.prkx` can always be turned into a retail park without its custom pieces: its `PARK` chunk is one.
 
+## Raising the limit
+
+Version 1 loads at most 99 custom pieces at once. The file has no such limit, so a later version of
+the game can raise it without changing the format. What sets the limit today:
+
+- **Model slots.** `LevelGen` keeps 250 in-models inside its own object (`0x24` bytes each from
+  `+0x18`; `load_models` refuses more than `0xfa`), and `level_gen_maps.cpp` (`kModelSlots`) sizes
+  its tables by the same number. These would have to move to the guest heap, as the piece tables
+  were.
+- **Byte ids.** The piece records, the list, the categories and the rotation table hold ids and
+  positions in single bytes, with `0xfe` and `0xff` as markers. The park cells in memory already hold
+  16-bit ids. Wider ids mean new table layouts and every reader of them (`gen_piece_tables.cpp`,
+  `level_editor_ui.cpp`, `level_editor_object.cpp`, `level_editor_cursor.cpp`).
+- **Positions.** A retail `.prk` keeps a position in one byte. `.prkx` does not need one (its custom
+  pieces are in `CREF`), so past 108 the loader can write ids into the cells directly instead of
+  going through positions.
+- **Models in a theme library.** The engine's PSX loader and its object and model tables must take
+  more than 250 entries.
+
+Plan: build version 1 at 99, then raise the limit as its own step, with these four items as the
+work list.
+
+## Decided (2026-12-06)
+
+1. The extensions are `.prkx` (park) and `.prkp` (piece pack).
+2. A park remembers its pieces: it carries every piece it was edited with, not only those placed.
+3. The 99-piece limit should be raised, after version 1 ("Raising the limit").
+4. Pieces have rails from version 1.
+
 ## Open questions
 
-1. **Extensions.** `.prkx` and `.prkp`, or names that say THPSource2?
-2. **Pack choice per park.** Should a park remember which packs were enabled when it was made, so the
-   editor offers them again on the next load (a `meta` line)? Or should the packs always be the
-   launcher's?
-3. **More than 99.** The model-slot arrays (250 in `LevelGen`, `level_gen_maps.cpp` `kModelSlots`)
-   and the byte ids in the piece tables set this limit. Raising it means moving those arrays the way
-   the piece tables were moved. Leave it for later, unless parks hit it.
-4. **Rails.** Retail pieces get their rails from `SKED<n>_T.TRG`, linked by model name. A piece's
-   rails could be a list of points per model, written into the served `_T.TRG`. Version 1 has none.
-5. **Smooth shading.** ParkEd's builder writes flat faces only. Gouraud faces (`0x800`) need nothing
+1. **Smooth shading.** ParkEd's builder writes flat faces only. Gouraud faces (`0x800`) need nothing
    from this format; the model bytes carry them as they are.
