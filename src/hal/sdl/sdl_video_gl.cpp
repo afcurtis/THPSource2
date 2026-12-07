@@ -3929,6 +3929,11 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
             lit = 1;
         }
     }
+    for (unsigned int entry = 0; entry < sizeof(kLitBulbKeys) / sizeof(kLitBulbKeys[0]); ++entry) {
+        if (kLitBulbKeys[entry] == key) {
+            lit = 1;   // a bulb is lit by its own list (not also in kLitDefaultKeys)
+        }
+    }
     for (unsigned int entry = 0; entry < sizeof(kPaneDefaultKeys) / sizeof(kPaneDefaultKeys[0]); ++entry) {
         if (kPaneDefaultKeys[entry] == key) {
             daylight = 1;
