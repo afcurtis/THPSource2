@@ -191,10 +191,7 @@ struct Settings {
     int split_level = 0;
     bool split_shuffle_level = false;
     // always side by side (layout=side): the page's Top / bottom choice was taken out on 2026-12-03 (a wide screen suits side by side)
-    int split_time_of_day = 0;     // the page's own Time of day and Weather (kTimeOfDayNames, kWeatherNames), as the home page's but kept apart; the Advanced tab's rows are shared
-    int split_weather = 0;
-    bool split_shuffle_time_of_day = false;
-    bool split_shuffle_weather = false;
+    // the page's own Time of day and Weather were taken out on 2026-12-07: the home page's pair is used by every mode (an old file's keys are ignored)
     int split_time = 1;            // kSplitTimeNames: Two Minutes, the game's own first choice
     std::string split_word = "HORSE";
     std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0}, SplitPlayer{1, 0, "", 0}};
@@ -309,7 +306,7 @@ float time_of_day_hour(int time_of_day);   // the clock hour of a stop (0..24), 
 // A Quick Start launch's picks for the Shuffle boxes that are on, from `random` (any 32-bit number: the launcher gives a fresh one each launch); the level's pick follows
 // settings.quick_mode (set it first)
 void shuffle_quick_start(Settings& settings, std::uint32_t random);
-void shuffle_split_screen(Settings& settings, std::uint32_t random);   // the Split Screen page's time of day and weather Shuffle boxes, on the launch's copy
+void shuffle_atmosphere(Settings& settings, std::uint32_t random);   // the home page's time of day and weather Shuffle boxes, on the launch's copy (Career and Split Screen)
 bool skater_is_custom(int skater);      // rows 13..16, the four custom skaters (placeholder models until the player makes one)
 // The Quick Start's Skater list (and its Shuffle): every row but the fourth created skater (16), which the game's create screens never offer. A created skater
 // (13..15, Custom Skater A..C) plays as the player's newest career save has it, or as the game makes one (standalone_options.cpp load_saved_custom_skaters)

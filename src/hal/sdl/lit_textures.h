@@ -75,6 +75,13 @@ static const unsigned long long kLitWarmKeys[] = {
     0xf115c6517dd00a02ull, /* New York (PSX): a window strip */
     0xfe9e7640ccd32ccfull  /* New York (PSX): pale window panes */
 };
+/* Street lamps' bulbs (2026-12-07): warm at night with a pool wide enough to reach the ground from the top of a pole, their own paint by day (not darkened as a lamp's
+ * glass is). The player's lit_textures.txt adds one with `+<key> bulb`. */
+static const unsigned long long kLitBulbKeys[] = {
+    // Marseille's T-lamps (2026-12-07, checked in play: white by day, warm at night with a wide pool)
+    0x0a2aaa78c0af7363ull, 0x653e630fc6f35fc2ull, 0x6666526435e17a81ull,
+    0x7a1c02fe11dfd1bdull, 0x92c24e8d222d2b65ull, 0x9a25e834e01fc5cbull,
+};
 static const unsigned long long kLitSteadyKeys[] = {
     0x7138a0523db5f304ull, /* Skate Street: a traffic light */
     0xd684c99241fe8855ull  /* New York (PSX): a traffic light */

@@ -914,7 +914,7 @@ struct Texture {
     uint8_t lit;
     uint8_t lit_offset;       // 0..255 from the key: this texture's lights come on a little before or after the rest at dusk
     float lit_rgb[3];         // the mean colour of its bright texels (the colour of the light it throws on what is near it)
-    uint8_t lit_kind;         // E4b: 0 the art's colour (a sign), 1 warm (a lamp, a window: warm light, off by day outdoors), 2 steady (on at every hour)
+    uint8_t lit_kind;         // E4b: 0 the art's colour (a sign), 1 warm (a lamp, a window: warm light, off by day outdoors), 2 steady (on at every hour), 3 a bulb (warm at night, its own paint by day, a wider pool: 2026-12-07)
     uint8_t daylight;         // 2026-12-05 (with the lit list on): 1 a pane (a window, a painted view of the outside: the sky's grade), 2 a beam (daylight drawn additive: faded at night)
     GLint set_filter;         // the filter and wrap last set on the GL texture by a draw (0: not set); only flush_draws sets them
     GLint set_wrap;
@@ -1039,6 +1039,7 @@ const int kMaxLitOverrides = 512;
 const int kMaxLamps = 768;
 const int kLampsShown = 8;
 const float kLampReach = 650.0f;      // world units (the skater is about 164 tall)
+const float kBulbReach = 1900.0f;     // a street lamp's bulb sits high on its pole: its pool reaches the ground (2026-12-07, Marseille's T-lamps)
 bool g_lit_watch = false;
 uint64_t g_lit_override_key[kMaxLitOverrides];
 int8_t g_lit_override_sign[kMaxLitOverrides];
@@ -1050,10 +1051,18 @@ struct Lamp {
     float rgb[3];
     uint32_t seen;    // scenes it was drawn in (once a scene)
     uint32_t last;    // the scene it was last drawn in (g_atmo_scene_serial)
+    uint64_t first_ms;   // when its present unbroken run of sightings began
+    uint64_t last_ms;    // when it was last drawn
+    float reach;         // its pool's radius: kLampReach, a bulb's kBulbReach
+    bool confirmed;      // a lamp for good: kLampConfirm scenes over kLampConfirmMs without a break of kLampBreakMs
 };
-// A lamp lights nothing until it was drawn in the same place in kLampConfirm scenes: a moving light (a cart's headlights) is never in one place that long, so it leaves
-// no trail of pools behind it. One not confirmed and not drawn for kLampForget scenes is dropped.
+// A lamp lights nothing until it was drawn in the same place in kLampConfirm scenes over kLampConfirmMs of the clock, unbroken (a gap of kLampBreakMs starts the count
+// again): a moving light (a cart's headlights, a taxi's) is never in one place that long, so it leaves no trail of pools behind it. In time, not scenes, from 2026-12-07:
+// at 144 fps 45 scenes were 0.3 s, and a taxi passing at speed confirmed itself; a taxi going round its loop added to the same points on every pass.
+// One not confirmed and not drawn for kLampForget scenes is dropped.
 const uint32_t kLampConfirm = 45;
+const uint64_t kLampConfirmMs = 1500;
+const uint64_t kLampBreakMs = 500;
 const uint32_t kLampForget = 300;
 Lamp g_lamps[kMaxLamps];             // what the lit faces drawn so far in this level are: points on them
 int g_lamp_count = 0;
@@ -4004,12 +4013,15 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
     for (unsigned int entry = 0; entry < sizeof(kLitSteadyKeys) / sizeof(kLitSteadyKeys[0]); ++entry) {
         texture.lit_kind = kLitSteadyKeys[entry] == key ? 2 : texture.lit_kind;
     }
+    for (unsigned int entry = 0; entry < sizeof(kLitBulbKeys) / sizeof(kLitBulbKeys[0]); ++entry) {
+        texture.lit_kind = kLitBulbKeys[entry] == key ? 3 : texture.lit_kind;
+    }
     for (int over = 0; over < g_lit_override_count; ++over) {
         if (g_lit_override_key[over] == key && g_lit_override_sign[over] > 0 && g_lit_override_kind[over] >= 3) {
             texture.lit_kind = static_cast<uint8_t>(g_lit_override_kind[over] - 2);
         }
     }
-    if (texture.lit_kind == 1) {
+    if (texture.lit_kind == 1 || texture.lit_kind == 3) {
         const float bright = 0.299f * texture.lit_rgb[0] + 0.587f * texture.lit_rgb[1] + 0.114f * texture.lit_rgb[2];
         texture.lit_rgb[0] = bright * kWarmLight[0];
         texture.lit_rgb[1] = bright * kWarmLight[1];
@@ -4401,13 +4413,16 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
             on = 1.0f;
             off = 0.0f;
         }
+        if (texture.lit_kind == 3) {
+            off = 0.0f;   // a bulb keeps its paint by day, blended or not (a blended draw ignores u_lit_kind.y)
+        }
         lit[0] = on;
         lit[1] = off;
         lit[2] = g_atmo_look.lit[2] > 0.0f || on < 1.0f ? g_atmo_look.lit[2] : 0.35f;
         lit[3] = (state->flags & OT_HAL_DRAW_BLEND) ? 2.0f : 1.0f;
         // a lamp or a window: warm, and dark by day (a sign keeps some of its paint)
-        kind[0] = texture.lit_kind == 1 ? 1.0f : 0.0f;
-        kind[1] = texture.lit_kind == 1 ? 0.85f : 0.45f;
+        kind[0] = texture.lit_kind == 1 || texture.lit_kind == 3 ? 1.0f : 0.0f;
+        kind[1] = texture.lit_kind == 1 ? 0.85f : texture.lit_kind == 3 ? 0.0f : 0.45f;   // a bulb keeps its paint by day (a lamp's glass goes dark)
     }
     if (kind[0] != c.atmo_lit_kind[0] || kind[1] != c.atmo_lit_kind[1]) {
         c.atmo_lit_kind[0] = kind[0];
@@ -4577,15 +4592,22 @@ bool lit_unproject(const OtHalVertex &vertex, float out[3]) {
     return true;
 }
 
-void lit_add_lamp(const float pos[3], const float rgb[3]) {
+void lit_add_lamp(const float pos[3], const float rgb[3], float reach) {
     const uint32_t now = g_atmo_scene_serial;
+    const uint64_t now_ms = OT_SDL(SDL_GetTicksNS)() / 1000000u;
     for (int existing = 0; existing < g_lamp_count; ++existing) {
         Lamp &lamp = g_lamps[existing];
         const float dx = lamp.pos[0] - pos[0], dy = lamp.pos[1] - pos[1], dz = lamp.pos[2] - pos[2];
         if (dx * dx + dy * dy + dz * dz < 140.0f * 140.0f) {
             if (lamp.last != now) {
+                if (!lamp.confirmed && now_ms - lamp.last_ms > kLampBreakMs) {
+                    lamp.seen = 0;   // a break: whatever passed here before (a taxi on its last lap) does not count
+                    lamp.first_ms = now_ms;
+                }
                 lamp.last = now;
+                lamp.last_ms = now_ms;
                 lamp.seen += lamp.seen < 0xffffu ? 1u : 0u;
+                lamp.confirmed = lamp.confirmed || (lamp.seen >= kLampConfirm && now_ms - lamp.first_ms >= kLampConfirmMs);
             }
             return;
         }
@@ -4593,7 +4615,7 @@ void lit_add_lamp(const float pos[3], const float rgb[3]) {
     int slot = g_lamp_count;
     // full, or a candidate gone stale: reuse a lamp never confirmed that has not been drawn for a while
     for (int existing = 0; existing < g_lamp_count; ++existing) {
-        if (g_lamps[existing].seen < kLampConfirm && now - g_lamps[existing].last > kLampForget) {
+        if (!g_lamps[existing].confirmed && now - g_lamps[existing].last > kLampForget) {
             slot = existing;
             break;
         }
@@ -4613,7 +4635,11 @@ void lit_add_lamp(const float pos[3], const float rgb[3]) {
         lamp.rgb[c] = rgb[c];
     }
     lamp.seen = 1;
+    lamp.reach = reach;
     lamp.last = now;
+    lamp.first_ms = now_ms;
+    lamp.last_ms = now_ms;
+    lamp.confirmed = false;
 }
 
 // The faces of a lit texture drawn in a level are where its light is: a point on each, more on a face larger than a lamp's pool (a facade of windows is a row of them). Kept
@@ -4662,7 +4688,7 @@ void lit_harvest(const Texture &texture, uint32_t topology, const OtHalVertex *v
                         point[c] = (corner[0][c] + corner[1][c] + corner[2][c]) / 3.0f;
                     }
                 }
-                lit_add_lamp(point, texture.lit_rgb);
+                lit_add_lamp(point, texture.lit_rgb, texture.lit_kind == 3 ? kBulbReach : kLampReach);
             }
         }
     }
@@ -5456,7 +5482,7 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
         float best = 1e30f;
         int pick = -1;
         for (int lamp = 0; lamp < g_lamp_count; ++lamp) {
-            if (g_lamps[lamp].seen < kLampConfirm) {
+            if (!g_lamps[lamp].confirmed) {
                 continue;   // not yet seen in one place long enough (or a moving light)
             }
             const float dx = g_lamps[lamp].pos[0] - look->view_pos[0], dy = g_lamps[lamp].pos[1] - look->view_pos[1], dz = g_lamps[lamp].pos[2] - look->view_pos[2];
@@ -5492,10 +5518,10 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
         g_lamp_pos[slot * 4 + 0] = g_lamps[pick].pos[0];
         g_lamp_pos[slot * 4 + 1] = g_lamps[pick].pos[1];
         g_lamp_pos[slot * 4 + 2] = g_lamps[pick].pos[2];
-        g_lamp_pos[slot * 4 + 3] = kLampReach;
+        g_lamp_pos[slot * 4 + 3] = g_lamps[pick].reach;
         // a lamp's colour: the light the texture's bright texels have, a little saturated up, by the night's strength
         for (int c = 0; c < 3; ++c) {
-            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade;   // a third of the way to white: a lit window is not sodium
+            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade * (g_lamps[pick].reach > kLampReach ? 2.4f : 1.0f);   // a bulb a little brighter   // a third of the way to white: a lit window is not sodium
         }
         g_lamp_col[slot * 4 + 3] = 0.0f;
         ++g_lamps_shown;
@@ -5587,6 +5613,7 @@ extern "C" void ot_hal_sdl_video_gl_lit_textures(const char *overrides) {
                                  : (strncmp(at, "beam", 4) == 0)   ? 2
                                  : (strncmp(at, "lamp", 4) == 0)   ? 3   // E4b: a warm lamp or window
                                  : (strncmp(at, "steady", 6) == 0) ? 4   // E4b: on at every hour
+                                 : (strncmp(at, "bulb", 4) == 0)   ? 5   // a street lamp's bulb: warm at night, its paint by day, a wider pool
                                                                    : 0;
             if (digits == 16) {
                 g_lit_override_key[g_lit_override_count] = key;

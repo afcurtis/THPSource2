@@ -170,8 +170,8 @@ bool parse(const char* text, State& out) {
                 any = true;
             }
         } else if (key == "moon") {
+            // the moon is fixed from 2026-12-07; an old moon=full|real is accepted and changes nothing
             if (value == "full" || value == "real") {
-                s.moon_full = value == "full";
                 any = true;
             }
         } else if (key == "mist") {
@@ -734,8 +734,9 @@ SkyBodies sky_bodies(float hour, int level) {
     const float base = sun_heading(level);
     const float heading = base + (h <= 19.5f ? 10.0f * (h - 19.5f) : 22.0f * (h - 19.5f)) * kDeg;
     const Vec3 sun = direction(elevation, heading);
-    const float moon_elevation = -0.5f * elevation;   // at most 31 degrees: the skate camera hardly ever frames the sky higher
-    const Vec3 moon = direction(moon_elevation, heading + kPi);
+    // the moon is fixed: the same place every night, opposite the level's sunset, low enough for the skate camera to frame
+    const float moon_elevation = kMoonElevation;
+    const Vec3 moon = direction(moon_elevation, base + kPi);
     out.sun[0] = sun.x;
     out.sun[1] = sun.y;
     out.sun[2] = sun.z;
@@ -748,14 +749,6 @@ SkyBodies sky_bodies(float hour, int level) {
     return out;
 }
 
-float moon_phase(double unix_seconds) {
-    constexpr double kNewMoon = 947182440.0;   // 2000-01-06 18:14 UTC
-    constexpr double kMonth = 29.530588853 * 86400.0;
-    double cycles = (unix_seconds - kNewMoon) / kMonth;
-    cycles -= std::floor(cycles);
-    return static_cast<float>(cycles);
-}
-
 float shadow_strength(const State& st, int level) {
     const float cloudy = 1.0f - 0.7f * weather_look(st).cloud;   // under clouds the shadow is faint
     if (st.hour < 0.0f || level_info(level).indoor) {
@@ -764,7 +757,7 @@ float shadow_strength(const State& st, int level) {
     return smooth_between(-3.0f, 22.0f, sky_bodies(st.hour, level).sun_elevation) * cloudy;
 }
 
-void build_sky(const State& st, int level, const SkyView& view, double seconds, double now, std::vector<OtHalVertex>& out) {
+void build_sky(const State& st, int level, const SkyView& view, double seconds, double /*now: the moon is fixed*/, std::vector<OtHalVertex>& out) {
     if (!st.on || st.hour < 0.0f || level_info(level).indoor) {
         return;
     }
@@ -823,10 +816,10 @@ void build_sky(const State& st, int level, const SkyView& view, double seconds, 
         rings(mesh, sun, centre, ring, 4, 28);
     }
 
-    // the moon, the real date's phase unless the setting says full: the lit part is a strip of scanlines between the limb and the terminator, over a faint earthlit disc
+    // the moon, a fixed waxing gibbous (kMoonPhase): the lit part is a strip of scanlines between the limb and the terminator, over a faint earthlit disc
     const float moon_alpha = smooth_between(0.0f, 10.0f, -e) * smooth_between(-3.0f, 1.0f, bodies.moon_elevation);
     if (moon_alpha > 0.0f) {
-        const float phase = st.moon_full ? 0.5f : moon_phase(now);
+        const float phase = kMoonPhase;
         const float radius = 3.6f;
         const Vec3 helper = {0.0f, -1.0f, 0.0f};
         const Vec3 right = normalise(cross(helper, moon));   // the sky's right as seen from the ground, facing the moon

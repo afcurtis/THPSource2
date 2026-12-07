@@ -1230,21 +1230,21 @@ private:
         Settings launch = settings;   // the quick start is for this launch only: it is neither saved nor set by PLAY
         launch.quick_start = quick >= 0;
         launch.split_start = split;
-        if (split) {   // the page's Shuffle boxes: picked again at every Start (Retry in the game keeps them)
+        if (quick < 0) {   // Split Screen's level box, and the home page's time of day and weather boxes for Career and Split Screen: picked again at every start (Retry keeps them)
             std::string picked;
-            if (launch.split_shuffle_level) {
+            if (split && launch.split_shuffle_level) {
                 launch.split_level = static_cast<int>((std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS())) % kLevelNames.size());
                 picked = kLevelNames[static_cast<std::size_t>(launch.split_level)];
             }
-            shuffle_split_screen(launch, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS() >> 7));
-            if (launch.split_shuffle_time_of_day) {
-                picked += (picked.empty() ? "" : ", ") + std::string(kTimeOfDayNames[static_cast<std::size_t>(launch.split_time_of_day)]);
+            shuffle_atmosphere(launch, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS() >> 7));
+            if (launch.shuffle_time_of_day) {
+                picked += (picked.empty() ? "" : ", ") + std::string(kTimeOfDayNames[static_cast<std::size_t>(launch.time_of_day)]);
             }
-            if (launch.split_shuffle_weather) {
-                picked += (picked.empty() ? "" : ", ") + std::string(kWeatherNames[static_cast<std::size_t>(launch.split_weather)]);
+            if (launch.shuffle_weather) {
+                picked += (picked.empty() ? "" : ", ") + std::string(kWeatherNames[static_cast<std::size_t>(launch.weather)]);
             }
             if (!picked.empty()) {
-                shuffled_last = "Split Screen: " + picked;
+                shuffled_last = std::string(split ? "Split Screen: " : "Career: ") + picked;
             }
         }
         launch.quick_mode = quick >= 0 ? quick : launch.quick_mode;   // before the shuffle: a Goals Speed Run draws only from the levels with goals
@@ -5015,14 +5015,37 @@ private:
         ImGui::EndChild();
     }
 
-    // The home page's form: the player (initials, skater, style, tricks), the level, and the experimental time of day and weather
+    // The home page's form, two sections (2026-12-07, a player found the old one confusing): You (initials, time of day, weather: every mode takes them,
+    // Career and Split Screen too) and Quick Start (level, skater, style, tricks: only the Quick Start buttons take them)
     void home_setup(float width) {
         form_label = px(112.0f);
         form_control = std::clamp(width - form_label - px(10.0f), px(220.0f), px(460.0f));
-        section("Player");
+        section("You");
         nav_row = 0;
         initials_row();
+        // the weather plan's atmosphere, drawn by the game's own program over the level: every mode takes it (Career, Quick Start, Split Screen) from 2026-12-07
+        static constexpr const char* kTimeTip = "Change the lighting and sky. Day to Night Transition runs from morning to night over the session.";
         nav_row = 1;
+        row("Time of day", kTimeTip);
+        shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTimeTip);
+        shuffle_box("time", settings.shuffle_time_of_day, "Random time of day each start.");
+        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
+        nav_row = 2;
+        row("Weather", kWeatherTip);
+        // live on every level, indoor ones too: the end-of-run Level Select can move the run to an outdoor level, which then takes it
+        shuffle_combo("weather", settings.weather, kWeatherNames.data(), kWeatherNames.size(), settings.shuffle_weather, kWeatherTip);
+        shuffle_box("weather", settings.shuffle_weather, "Random weather each start.");
+        ImGui::TextColored(kDim, "Used by every mode: Career, Quick Start and Split Screen.");
+        section("Quick Start");
+        nav_row = 3;
+        row("Level", nullptr);
+        // the dropdown's own names: the levels after The Bullring marked (bonus); kLevelNames stays the plain names everything else shows
+        static const std::array<const char*, 13> quick_level_names = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet",
+            "Philadelphia", "The Bullring", "Chopper Drop (bonus)", "Skatepark Heaven (bonus)", "Downhill Jam (bonus)", "Vans Skatepark (bonus)",
+            "Warehouse (bonus)"};
+        shuffle_combo("level", settings.quick_level, quick_level_names.data(), quick_level_names.size(), settings.shuffle_level, nullptr);
+        shuffle_box("level", settings.shuffle_level, "Random level each Quick Start.");
+        nav_row = 4;
         row("Skater", nullptr);
         {
             // the custom skaters are not offered (placeholder models until the player makes one)
@@ -5036,12 +5059,12 @@ private:
                 }
                 ImGui::EndDisabled();
             } else {
-                nav_target(0, 1);
+                nav_target(0, 4);
                 // the dropdown's own names: the secret skaters (Officer Dick on) marked (bonus), as the bonus levels are; the created ones (Custom Skater A..C, between the
                 // pros and the secret ones) are the player's own and not marked
                 const auto quick_skater_name = [](std::size_t k) { return std::string(kSkaterNames[k]) + (k >= 17 ? " (bonus)" : ""); };
                 const bool open = ImGui::BeginCombo("##v", quick_skater_name(static_cast<std::size_t>(value)).c_str());
-                nav_spot(0, 1, false);
+                nav_spot(0, 4, false);
                 if (open) {
                     for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
                         if (!quick_skater_offered(static_cast<int>(k))) {
@@ -5073,35 +5096,14 @@ private:
             static constexpr const char* kLooks[] = {"Style A", "Style B", "Style C", "Style D"};
             row("Style", nullptr);
             ImGui::SetNextItemWidth(narrow);
-            nav_row = 2;
-            nav_target(0, 2);
+            nav_row = 5;
+            nav_target(0, 5);
             combo("##style", settings.quick_look, kLooks, static_cast<std::size_t>(styles));
-            nav_spot(0, 2, true);
+            nav_spot(0, 5, true);
         }
-        nav_row = 3;
-        trick_set_row();
-        section("Level");
-        nav_row = 4;
-        row("Level", nullptr);
-        // the dropdown's own names: the levels after The Bullring marked (bonus); kLevelNames stays the plain names everything else shows
-        static const std::array<const char*, 13> quick_level_names = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet",
-            "Philadelphia", "The Bullring", "Chopper Drop (bonus)", "Skatepark Heaven (bonus)", "Downhill Jam (bonus)", "Vans Skatepark (bonus)",
-            "Warehouse (bonus)"};
-        shuffle_combo("level", settings.quick_level, quick_level_names.data(), quick_level_names.size(), settings.shuffle_level, nullptr);
-        shuffle_box("level", settings.shuffle_level, "Random level each Quick Start.");
-        // Experimental (the weather plan): drawn by the game's own program over the level, only for the Quick Start buttons; Career and the rest never get it.
-        // In the Level section, under the level
-        static constexpr const char* kTimeTip = "Change the lighting and sky. Day to Night Transition runs from morning to night over the session.";
-        nav_row = 5;
-        row("Time of day", kTimeTip);
-        shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTimeTip);
-        shuffle_box("time", settings.shuffle_time_of_day, "Random time of day each Quick Start.");
-        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
         nav_row = 6;
-        row("Weather", kWeatherTip);
-        // live on every level, indoor ones too: the end-of-run Level Select can move the run to an outdoor level, which then takes it
-        shuffle_combo("weather", settings.weather, kWeatherNames.data(), kWeatherNames.size(), settings.shuffle_weather, kWeatherTip);
-        shuffle_box("weather", settings.shuffle_weather, "Random weather each Quick Start.");
+        trick_set_row();
+        ImGui::TextColored(kDim, "Only for the Quick Start buttons.");
         nav_row = -1;
         form_label = 0.0f;
         form_control = 0.0f;
@@ -5220,7 +5222,7 @@ private:
         section("Play");
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
         focus_mode(-1);
-        if (play_tile("##career", running ? "Running" : "Career", "Menus and saves", kCareer, kCareerHover, kCareerActive, size)) {
+        if (play_tile("##career", running ? "Running" : "Career", "The original game", kCareer, kCareerHover, kCareerActive, size)) {
             start_play();
         }
         nav_spot(1, 0, true);
@@ -5454,6 +5456,9 @@ private:
             draw->AddRect(lo, hi, tint(0.70f), ph * 0.5f);
             draw->AddText(heading, size, ImVec2(lo.x + px(8.0f), mid - size * 0.5f), tint(1.0f), text);
         };
+        // where each run stands on its level's table (2026-12-07): "#1 of 20" in gold for a new best, "#4 of 12" or "Not in top 20" dim
+        const auto at_of = [this](const sc::Record& r) { return sc::placing(board.records, r); };
+        const auto place_text = [&at_of](const sc::Record& r) { return sc::placing_text(at_of(r), static_cast<int>(kBoardRows)); };
         const auto is_best = [this](const sc::Record& r) {
             return std::any_of(last_card_bests.begin(), last_card_bests.end(), [&r](const sc::Record& b) { return b.order == r.order; });
         };
@@ -5471,7 +5476,7 @@ private:
         if (!l.hero) {
             draw->AddText(ImVec2(left, y + px(4.0f)), dim, "No results recorded for this session.");
         } else {
-            std::string big, under;
+            std::string big, under, place;
             bool fresh = false;
             if (!last_card_rounds.empty()) {
                 big = sr::round_text(last_card_rounds.back());
@@ -5481,11 +5486,17 @@ private:
                 big = run_value(r);
                 under = run_where(r);
                 fresh = is_best(r);
+                place = place_text(r);
             }
             const float hero_y = y + px(6.0f);
             draw->AddText(heading, l.hero_size, ImVec2(left, hero_y), ink, big.c_str());
-            if (fresh) {
-                pill(left + heading->CalcTextSizeA(l.hero_size, FLT_MAX, 0.0f, big.c_str()).x + px(12.0f), hero_y + l.hero_size * 0.55f, "NEW BEST");
+            if (!place.empty()) {   // the run's place on its level's table: gold for a new best ("NEW BEST · #1 of 20"), else a plain dim label
+                const float x = left + heading->CalcTextSizeA(l.hero_size, FLT_MAX, 0.0f, big.c_str()).x + px(12.0f);
+                if (fresh) {
+                    pill(x, hero_y + l.hero_size * 0.55f, ("NEW BEST \xc2\xb7 " + place).c_str());
+                } else {
+                    draw->AddText(heading, base * 0.9f, ImVec2(x, hero_y + l.hero_size * 0.55f - base * 0.45f), dim, place.c_str());
+                }
             }
             draw->AddText(ImVec2(left, hero_y + l.hero_size + px(2.0f)), dim, under.c_str());
         }
@@ -5496,21 +5507,20 @@ private:
             draw->AddLine(ImVec2(left, rule_y), ImVec2(max.x - l.pad, rule_y), tint(0.25f), 1.0f);
             y += l.rule_h;
             const float value_w = heading->CalcTextSizeA(base, FLT_MAX, 0.0f, "00:00.00").x + px(14.0f);
-            const auto row = [&](const std::string& value, const std::string& where, bool best) {
+            const auto row = [&](const std::string& value, const std::string& where, bool best, const std::string& place) {
                 draw->AddText(heading, base, ImVec2(left, y), ink, value.c_str());
                 const float x = left + std::max(value_w, heading->CalcTextSizeA(base, FLT_MAX, 0.0f, value.c_str()).x + px(10.0f));
                 draw->AddText(ImVec2(x, y), dim, where.c_str());
-                if (best) {
-                    const char* mark = "New best";
-                    const float w = heading->CalcTextSizeA(base * 0.85f, FLT_MAX, 0.0f, mark).x;
-                    draw->AddText(heading, base * 0.85f, ImVec2(max.x - l.pad - w, y + base * 0.08f), tint(1.0f), mark);
+                if (!place.empty()) {   // the run's place, gold for a new best
+                    const float w = heading->CalcTextSizeA(base * 0.85f, FLT_MAX, 0.0f, place.c_str()).x;
+                    draw->AddText(heading, base * 0.85f, ImVec2(max.x - l.pad - w, y + base * 0.08f), best ? tint(1.0f) : dim, place.c_str());
                 }
                 y += l.line_h;
             };
             if (!last_card_rounds.empty()) {
                 const std::size_t end = last_card_rounds.size() - 1;
                 for (std::size_t k = end > 3 ? end - 3 : 0; k < end; ++k) {
-                    row(sr::round_text(last_card_rounds[k]), round_where(last_card_rounds[k]), false);
+                    row(sr::round_text(last_card_rounds[k]), round_where(last_card_rounds[k]), false, std::string());
                 }
                 const std::string tally = sr::tally_text(last_card_rounds);
                 if (!tally.empty()) {
@@ -5520,7 +5530,7 @@ private:
             } else {
                 const std::size_t end = last_card_runs.size() - 1;
                 for (std::size_t k = end; k-- > (end > 3 ? end - 3 : 0);) {   // newest first, under the newest of all
-                    row(run_value(last_card_runs[k]), run_where(last_card_runs[k]), is_best(last_card_runs[k]));
+                    row(run_value(last_card_runs[k]), run_where(last_card_runs[k]), is_best(last_card_runs[k]), place_text(last_card_runs[k]));
                 }
             }
         }
@@ -5626,16 +5636,19 @@ private:
         shuffle_combo("splitlevel", settings.split_level, kLevelNames.data(), kLevelNames.size(), settings.split_shuffle_level, nullptr);
         shuffle_box("splitlevel", settings.split_shuffle_level, "Random level each start.");
         note_if(horse, "Horse is played full screen, one turn at a time");
-        // the home page's experimental pair, the page's own choices (the Advanced tab's finer rows are shared)
-        section("Time and weather");
-        static constexpr const char* kTimeTip = "Change the lighting and sky. Day to Night Transition runs from morning to night over the round. Use [ and ] in-game to change the hour.";
-        row("Time of day", kTimeTip);
-        shuffle_combo("splittime", settings.split_time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.split_shuffle_time_of_day, kTimeTip);
-        shuffle_box("splittime", settings.split_shuffle_time_of_day, "Random time of day each start.");
-        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
-        row("Weather", kWeatherTip);
-        shuffle_combo("splitweather", settings.split_weather, kWeatherNames.data(), kWeatherNames.size(), settings.split_shuffle_weather, kWeatherTip);
-        shuffle_box("splitweather", settings.split_shuffle_weather, "Random weather each start.");
+        // the time of day and weather are the home page's (every mode takes them, 2026-12-07): shown here, set there
+        {
+            const std::string time = settings.shuffle_time_of_day ? std::string("Random") : kTimeOfDayNames[static_cast<std::size_t>(settings.time_of_day)];
+            const std::string weather = settings.shuffle_weather ? std::string("Random") : kWeatherNames[static_cast<std::size_t>(settings.weather)];
+            row("Time, weather", nullptr);
+            ImGui::AlignTextToFramePadding();
+            const bool own = !settings.shuffle_time_of_day && !settings.shuffle_weather && settings.time_of_day == 0 && settings.weather == 0;
+            if (own) {
+                ImGui::TextColored(kDim, "The level's own (set on Home)");
+            } else {
+                ImGui::TextColored(kDim, "%s, %s (set on Home)", time.c_str(), weather.c_str());
+            }
+        }
         for (int p = 0; p < 2; ++p) {
             SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)];
             ImGui::PushID(p);
@@ -6453,8 +6466,6 @@ private:
         fresh.split_mode = settings.split_mode;
         fresh.split_level = settings.split_level;
         fresh.split_shuffle_level = settings.split_shuffle_level;
-        fresh.split_time_of_day = settings.split_time_of_day;
-        fresh.split_weather = settings.split_weather;
         fresh.split_time = settings.split_time;
         fresh.split_word = settings.split_word;
         fresh.split_players = settings.split_players;

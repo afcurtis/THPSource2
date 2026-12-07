@@ -314,8 +314,8 @@ int main() {
     }
 
     // W3: the sky
-    CHECK(atmo::parse("hour=23.5,moon=full,rare=off", s) && s.moon_full && !s.rare);
-    CHECK(atmo::parse("hour=23.5,moon=real", s) && !s.moon_full && s.rare);
+    CHECK(atmo::parse("hour=23.5,moon=full,rare=off", s) && !s.rare);   // moon= is accepted and ignored
+    CHECK(atmo::parse("hour=23.5,moon=real", s) && s.rare);
     {
         // the sun crosses in 14 hours, is up at noon and down at night, and sets on the side the level's own light comes from (Philadelphia: +X)
         const auto noon_bodies = atmo::sky_bodies(12.5f, 6);
@@ -331,9 +331,9 @@ int main() {
         const auto before_rise = atmo::sky_bodies(5.49f, 6);
         const auto after_rise = atmo::sky_bodies(5.51f, 6);
         CHECK(std::fabs(before_rise.sun[0] - after_rise.sun[0]) < 0.01f && std::fabs(before_rise.sun[2] - after_rise.sun[2]) < 0.01f);
-        // the moon's phase: new on 2000-01-06, full on 2000-01-21, new again a month on
-        CHECK(std::fabs(atmo::moon_phase(947182440.0)) < 1e-3f || std::fabs(atmo::moon_phase(947182440.0) - 1.0f) < 1e-3f);
-        CHECK(std::fabs(atmo::moon_phase(947182440.0 + 14.765 * 86400.0) - 0.5f) < 1e-3f);
+        // the moon is fixed: the same place at every hour of the night
+        const auto late = atmo::sky_bodies(2.0f, 6);
+        CHECK(std::fabs(late.moon[0] - night_bodies.moon[0]) < 1e-5f && std::fabs(late.moon[1] - night_bodies.moon[1]) < 1e-5f && std::fabs(late.moon_elevation - atmo::kMoonElevation) < 1e-5f);
 
         // the shadow: whole at noon and wherever the clock is off, gone at night; an indoor level keeps it
         atmo::State off;

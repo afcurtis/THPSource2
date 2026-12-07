@@ -28,9 +28,9 @@ const std::array<HotkeyInfo, kHotkeyCount> kHotkeys = {{
     {"Retry", "Retry", "RETRY", "Restart the current run."},
     {"Quit to launcher", "Quit", "QUIT", "Quit to the launcher."},
     {"Toggle fullscreen", "Fullscreen", "FULLSCREEN", "Toggle fullscreen."},
-    {"Hour back", "HourBack", "HOUR_BACK", "Move the time of day back. Quick Start or Split Screen with time or weather only."},
-    {"Hour forward", "HourForward", "HOUR_FORWARD", "Move the time of day forward. Quick Start or Split Screen with time or weather only."},
-    {"Next weather", "Weather", "WEATHER", "Cycle the weather. Quick Start or Split Screen with time or weather only."},
+    {"Hour back", "HourBack", "HOUR_BACK", "Move the time of day back. With a time of day or weather chosen."},
+    {"Hour forward", "HourForward", "HOUR_FORWARD", "Move the time of day forward. With a time of day or weather chosen."},
+    {"Next weather", "Weather", "WEATHER", "Cycle the weather. With a time of day or weather chosen."},
 }};
 
 HotkeyBinding default_hotkey(Hotkey which) {
@@ -200,8 +200,8 @@ std::string split_device_clash(const Settings& s) {
 
 const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
                                                  "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
-const std::array<const char*, 6> kTimeOfDayNames = {"Default (off)", "Morning", "Midday", "Sunset", "Night", "Day to Night Transition"};
-const std::array<const char*, 5> kWeatherNames = {"Default (off)", "Overcast", "Rainy", "Snowy", "Clear"};
+const std::array<const char*, 6> kTimeOfDayNames = {"Level default", "Morning", "Midday", "Sunset", "Night", "Day to Night Transition"};
+const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
     // a small mixer of its own (splitmix32): every pick its own draw from the one number
     const auto draw = [&random](int count) {
@@ -241,8 +241,8 @@ void shuffle_quick_start(Settings& s, std::uint32_t random) {
     }
 }
 
-void shuffle_split_screen(Settings& s, std::uint32_t random) {
-    // the Split Screen page's Shuffle boxes for its time of day and weather (its level is picked by the page's Start itself), drawn as shuffle_quick_start draws
+void shuffle_atmosphere(Settings& s, std::uint32_t random) {
+    // the home page's time of day and weather Shuffle boxes for a launch that is not a Quick Start (Career, Split Screen), drawn as shuffle_quick_start draws
     const auto draw = [&random](int count) {
         random += 0x9e3779b9u;
         std::uint32_t z = random;
@@ -251,11 +251,11 @@ void shuffle_split_screen(Settings& s, std::uint32_t random) {
         z ^= z >> 16;
         return static_cast<int>(z % static_cast<std::uint32_t>(count));
     };
-    if (s.split_shuffle_time_of_day) {
-        s.split_time_of_day = draw(static_cast<int>(kTimeOfDayNames.size()));
+    if (s.shuffle_time_of_day) {
+        s.time_of_day = draw(static_cast<int>(kTimeOfDayNames.size()));
     }
-    if (s.split_shuffle_weather) {   // never Default (off)
-        s.split_weather = 1 + draw(static_cast<int>(kWeatherNames.size()) - 1);
+    if (s.shuffle_weather) {   // never Default (off)
+        s.weather = 1 + draw(static_cast<int>(kWeatherNames.size()) - 1);
     }
 }
 
@@ -599,10 +599,6 @@ Settings read_settings(const IniFile& ini) {
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
     s.split_level = std::clamp(ini.get_int(kSplitScreen, "Level", d.split_level), 0, static_cast<int>(kLevelNames.size()) - 1);
     s.split_shuffle_level = ini.get_bool(kSplitScreen, "ShuffleLevel", d.split_shuffle_level);
-    s.split_time_of_day = std::clamp(ini.get_int(kSplitScreen, "TimeOfDay", d.split_time_of_day), 0, static_cast<int>(kTimeOfDayNames.size()) - 1);
-    s.split_weather = std::clamp(ini.get_int(kSplitScreen, "Weather", d.split_weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
-    s.split_shuffle_time_of_day = ini.get_bool(kSplitScreen, "ShuffleTimeOfDay", d.split_shuffle_time_of_day);
-    s.split_shuffle_weather = ini.get_bool(kSplitScreen, "ShuffleWeather", d.split_shuffle_weather);
     s.split_time = std::clamp(ini.get_int(kSplitScreen, "Time", d.split_time), 0, static_cast<int>(kSplitTimeNames.size()) - 1);
     s.split_word = normalize_horse_word(ini.get_string(kSplitScreen, "Word", d.split_word));
     for (std::size_t p = 0; p < 2; ++p) {
@@ -765,10 +761,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
     ini.set_bool(kSplitScreen, "ShuffleLevel", s.split_shuffle_level);
-    ini.set_int(kSplitScreen, "TimeOfDay", s.split_time_of_day);
-    ini.set_int(kSplitScreen, "Weather", s.split_weather);
-    ini.set_bool(kSplitScreen, "ShuffleTimeOfDay", s.split_shuffle_time_of_day);
-    ini.set_bool(kSplitScreen, "ShuffleWeather", s.split_shuffle_weather);
     ini.set_int(kSplitScreen, "Time", s.split_time);
     ini.set(kSplitScreen, "Word", normalize_horse_word(s.split_word));
     for (std::size_t p = 0; p < 2; ++p) {
@@ -951,13 +943,13 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         const int two_pad = player_two_pad(s.player_two_device);
         env.emplace_back("OT_P2_INPUT", !split ? "" : two_pad >= 0 ? "pad" + std::to_string(two_pad + 1) : "keys:" + key_set_text(s.player_two_keys));
     }
-    // the Experimental dropdowns (docs/LAUNCHER.md, "Atmosphere"): a quick start or a Split Screen (the page's own pair) only, and nothing at all for the level's own time and
-    // a clear sky, so that launch is today's.
+    // the home page's Time of day and Weather (docs/LAUNCHER.md, "Atmosphere"): every launch takes them, Career, Quick Start and Split Screen alike (from 2026-12-07),
+    // and nothing at all for the level's own time and a clear sky, so that launch is the game's own.
     {
         std::string atmosphere;
-        const int time_of_day = split ? s.split_time_of_day : s.time_of_day;
-        const int weather = split ? s.split_weather : s.weather;
-        if ((s.quick_start || split) && (time_of_day > 0 || weather > 0)) {
+        const int time_of_day = s.time_of_day;
+        const int weather = s.weather;
+        if (time_of_day > 0 || weather > 0) {
             const float hour = time_of_day_hour(time_of_day);
             static constexpr const char* kWeatherKeys[] = {"clear", "overcast", "rain", "snow", "sunny"};
             atmosphere = std::string("hour=") + (hour < 0.0f ? std::string("own") : std::to_string(hour).substr(0, std::to_string(hour).find('.') + 2)) + ",weather=" +
@@ -965,7 +957,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             // Day to Night: the hour passes from Morning over the run (a countdown's own length; a Goals Speed Run's day is two minutes, as a Single Session's, and goes
             // round after; else the day length, in seconds)
             if (time_of_day == kDayToNight) {
-                const bool speed_run = !split && s.quick_mode == 2;
+                const bool speed_run = s.quick_start && s.quick_mode == 2;
                 atmosphere += ",pass=day,day=" + std::to_string(speed_run ? 120 : kDayLengthMinutes * 60);
             }
             // the weather's fixed settings (the Advanced tab's sliders were taken out on 2026-12-06): moderate rain or snow, no wind, the ground wet or white at 60 %

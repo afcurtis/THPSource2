@@ -547,6 +547,14 @@ inline Placing placing(const std::vector<Record>& records, const Record& run) {
     return out;
 }
 
+// A placing as the Last run card shows it: "#3 of 20" while the run is on its level's table (`rows` long, so `of` stops there), else "Not in top 20"
+inline std::string placing_text(const Placing& at, int rows) {
+    if (at.rank < 1 || at.rank > rows) {
+        return "Not in top " + std::to_string(rows);
+    }
+    return "#" + std::to_string(at.rank) + " of " + std::to_string(at.of < rows ? at.of : rows);
+}
+
 // The last `count` runs of a board, the newest first
 inline std::vector<Record> recent(const std::vector<Record>& records, Board board, std::size_t count) {
     std::vector<Record> out;

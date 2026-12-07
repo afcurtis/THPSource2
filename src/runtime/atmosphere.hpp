@@ -23,7 +23,6 @@ struct State {
     float wind = 0.0f;        // (W5)
     float wet_ground = 1.0f;  // W6: how strongly rain wets the open ground, 0..1 (0: W5's picture)
     float snow_cover = 1.0f;  // W6: how strongly snow settles on the open ground, 0..1 (0: W5's picture)
-    bool moon_full = false;   // W3: the moon is always full; otherwise it has the real date's phase (OT_ATMOSPHERE moon=full|real)
     bool rare = true;         // W3: a shooting star at night (OT_ATMOSPHERE rare=off is the plain sky)
     bool passing = false;     // Day to Night: the hour passes from morning to night over the run (OT_ATMOSPHERE pass=day; day_progress, pass_hour)
     float day_seconds = 600.0f;   // its morning to night where the run has no clock that counts down (free skate, a speed run): OT_ATMOSPHERE day=<seconds>
@@ -177,7 +176,9 @@ struct SkyBodies {
 // Where the sun and the moon are at an hour in a level (the sun rises, crosses and sets in 14 hours, and sets on the side the level's own light comes from)
 [[nodiscard]] SkyBodies sky_bodies(float hour, int level);
 // The moon's phase in 0..1 (0 new, 0.5 full) at a Unix time
-[[nodiscard]] float moon_phase(double unix_seconds);
+// the moon is fixed (2026-12-07): a waxing gibbous, about 85 percent lit, at the same place every night
+inline constexpr float kMoonPhase = 0.37f;
+inline constexpr float kMoonElevation = 28.0f;
 // How strong the skater's shadow is, 0..1: 1 at noon and anywhere the clock is off, gone at night (an indoor level keeps it)
 [[nodiscard]] float shadow_strength(const State& state, int level);
 // The sky's draw: one additive triangle list (the vertices' colours are the light to add, alpha 255), empty when there is no sky to show (the level's own hour, an indoor level).
