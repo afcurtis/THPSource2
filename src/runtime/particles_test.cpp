@@ -199,20 +199,7 @@ int main() {
         mist.amount = 0.8f;
         particles::build_mist(mist, cam, roof, roofed);
         CHECK(roofed.empty());
-        // in the layer: the mist goes first in the blended list, the drops after it as before
-        weather::Precipitation rain;
-        rain.kind = weather::kRain;
-        rain.seconds = 3.0;
-        std::vector<OtHalVertex> old_way, blended, additive;
-        weather::build_precipitation(rain, cam, &open_ground, old_way);
-        particles::Layer layer;
-        layer.precipitation = &rain;
-        layer.cover = &open_ground;
-        layer.mist = &mist;
-        particles::build(layer, cam, blended, additive);
-        CHECK(blended.size() == wisps.size() + old_way.size());
-        CHECK(std::memcmp(blended.data() + wisps.size(), old_way.data(), old_way.size() * sizeof(OtHalVertex)) == 0);
-        CHECK(blended.size() + additive.size() <= particles::kVertexBudget);
+        CHECK(wisps.size() + 36000 + static_cast<std::size_t>(particles::kMostLitMotes) * 12 <= particles::kVertexBudget);
     }
     std::cout << "particles_test passed\n";
     return 0;

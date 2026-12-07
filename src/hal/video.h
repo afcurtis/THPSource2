@@ -95,8 +95,10 @@ enum OtHalDrawFlags {
                                              255 minus the fog amount, and the class (OtHalAtmosphereClass << OT_HAL_ATMOSPHERE_CLASS_SHIFT) says which grade it gets.
                                              Backends without an atmosphere program draw it as a plain draw */
     OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK = 3u << 13,
-    OT_HAL_DRAW_SKY_LIGHT = 1u << 15      /* the host's sky of an atmosphere (W3: the sun, the moon, the stars): lights, for a backend's glow (enhancedgraphics.md, E4b);
+    OT_HAL_DRAW_SKY_LIGHT = 1u << 15,     /* the host's sky of an atmosphere (W3: the sun, the moon, the stars): lights, for a backend's glow (enhancedgraphics.md, E4b);
                                              otherwise drawn as the other flags say. Never in the game's own stream */
+    OT_HAL_DRAW_SOFT = 1u << 16           /* a host particle draw (enhancedgraphics.md, E9: the ground mist) that fades out as it nears the surface behind it, where the backend
+                                             can read the depth; otherwise drawn as the other flags say. Never in the game's own stream */
 };
 #define OT_HAL_ATMOSPHERE_CLASS_SHIFT 13
 

@@ -1063,6 +1063,7 @@ float g_sharp_height = 0.0f;
 GLuint g_depth_texture = 0;       // the target's depth when it is a texture (multisampled with the target); else 0 and g_depth_buffer is a renderbuffer
 GLuint g_world_depth = 0;         // a single-sample copy of it, made when the passes run
 GLuint g_world_depth_fbo = 0;
+bool g_soft_ready = false;        // E9: the depth copy for the soft draws exists (g_soft_programs)
 bool g_world_ready = false;       // the depth copy and at least one pass exist for the current target
 // The debug view (g_options.world_debug, OT_WORLD_DEBUG): 1 colours each world pixel by fract(distance / 4096), distance from the depth and the atmosphere's projection
 GLuint g_debug_program = 0;
@@ -1265,6 +1266,7 @@ struct DrawRun {
     bool atmosphere;       // in the atmosphere's program
     bool open;             // a later draw with the same state may join
     float glow[2];         // E4, u_glow: the whole draw's light weight, a lit texture's (0 0 without the glow)
+    float soft;            // E9, u_soft: the soft fade of a draw with OT_HAL_DRAW_SOFT (0 none)
     uint32_t first;        // its vertices in the queue
     uint32_t count;
 };
@@ -1652,6 +1654,7 @@ void release_target() {
     release_glow_buffers();
     release_shaft_buffers();
     g_world_ready = false;
+    g_soft_ready = false;
     g_world_pending = false;
     if (g_dither_fbo != 0) {
         gl.glDeleteFramebuffers(1, &g_dither_fbo);
@@ -1757,6 +1760,41 @@ const char *glow_variant(const char *source, const char *mask, char *out, size_t
     return out;
 }
 char g_glow_source[32768];
+
+// E9, soft particles (the ground mist): the plain program's fragment shader with u_soft and u_soft_depth (unit 1, a single-sample copy of the depth made just before the
+// draw). A pixel of a draw with u_soft > 0 loses its alpha as it nears the surface behind it: the game's reversed depth is near / Z, so the ratio of the pixel's depth to the
+// surface's is how many times farther the surface is; within 1 + u_soft of it the pixel fades to nothing, so a wisp has no hard line where the ground cuts it. Without
+// g_options.soft_particles at video_init the program is built from the plain text and no GL call differs.
+const char *soft_variant(const char *source, char *out, size_t room) {
+    const char *decl = "out vec4 o_color;\n";
+    const char *write = "    o_color = result;\n";
+    const char *extra_decl = "uniform float u_soft;\nuniform sampler2D u_soft_depth;\n";
+    const char *fade = "    if (u_soft > 0.0) { float soft_s = texelFetch(u_soft_depth, ivec2(gl_FragCoord.xy), 0).r;"
+                       " result.a *= soft_s <= 0.0 ? 1.0 : smoothstep(0.0, 1.0, (gl_FragCoord.z / soft_s - 1.0) / u_soft); }\n";
+    const char *at_decl = strstr(source, decl);
+    const char *at_write = at_decl != 0 ? strstr(at_decl, write) : 0;
+    if (at_write == 0 || strlen(source) + strlen(extra_decl) + strlen(fade) + 1 > room) {
+        return source;
+    }
+    const size_t head = static_cast<size_t>(at_decl - source) + strlen(decl);
+    const size_t middle = static_cast<size_t>(at_write - source) - head;
+    size_t used = 0;
+    memcpy(out, source, head);
+    used = head;
+    memcpy(out + used, extra_decl, strlen(extra_decl));
+    used += strlen(extra_decl);
+    memcpy(out + used, source + head, middle);
+    used += middle;
+    memcpy(out + used, fade, strlen(fade));
+    used += strlen(fade);
+    memcpy(out + used, at_write, strlen(at_write) + 1);
+    return out;
+}
+char g_soft_source[32768];
+bool g_soft_programs = false;   // the plain program was built with u_soft (g_options.soft_particles at video_init)
+GLint g_uniform_soft = -1;
+float g_soft_current = 0.0f;
+constexpr float kSoftRange = 0.12f;   // the fade: over the last 12% of the distance to the surface behind
 
 bool ensure_ao_programs() {
     if (!g_ao_programs_tried) {
@@ -2058,7 +2096,7 @@ bool ensure_debug_program() {
 
 // Some option of the world pass is on: the target's depth is a texture and the passes run
 bool world_pass_wanted() {
-    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0 || g_options.film_grain != 0 || g_options.vignette != 0 ||
+    return g_options.soft_particles != 0 || g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0 || g_options.film_grain != 0 || g_options.vignette != 0 ||
            (g_options.glow != 0 && g_glow_programs) || g_options.sun_shafts != 0;
 }
 
@@ -2171,7 +2209,7 @@ bool create_target(int32_t width, int32_t height) {
     const bool lens_on = (g_options.film_grain != 0 || g_options.vignette != 0) && ensure_lens_program();
     const bool glow_on = g_options.glow != 0 && g_glow_programs && ensure_glow_programs();
     const bool shafts_on = g_options.sun_shafts != 0 && ensure_shaft_programs();
-    const bool occlusion = ao_on || debug_on || haze_on || lens_on || glow_on || shafts_on;   // the depth is a texture
+    const bool occlusion = ao_on || debug_on || haze_on || lens_on || glow_on || shafts_on || g_soft_programs;   // the depth is a texture (E9: the soft draws read its copy)
     gl.glGenFramebuffers(1, &g_framebuffer);
     gl.glGenRenderbuffers(1, &g_color_buffer);
     gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
@@ -2242,6 +2280,7 @@ bool create_target(int32_t width, int32_t height) {
             printf("video: sun shafts on, strength %d\n", static_cast<int>(g_options.sun_shafts));
         }
         g_ao_ready = g_world_ready && g_ao_ready;
+        g_soft_ready = g_world_ready && g_soft_programs;   // E9: the depth copy alone is enough for the soft draws
         g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready || g_lens_ready || g_glow_ready || g_shaft_ready;
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         if (ao_on && !g_ao_ready) {
@@ -3055,7 +3094,12 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     start_driver_messages();
     GLuint vertex = compile(GL_VERTEX_SHADER, kVertexShader);
     g_glow_programs = g_options.glow != 0;   // E4: the draw programs get the light mask's output
-    GLuint fragment = compile(GL_FRAGMENT_SHADER, g_glow_programs ? glow_variant(kFragmentShader, kGlowMaskPlain, g_glow_source, sizeof(g_glow_source)) : kFragmentShader);
+    g_soft_programs = g_options.soft_particles != 0;   // E9: the plain program gets the soft fade
+    const char *plain_source = g_glow_programs ? glow_variant(kFragmentShader, kGlowMaskPlain, g_glow_source, sizeof(g_glow_source)) : kFragmentShader;
+    if (g_soft_programs) {
+        plain_source = soft_variant(plain_source, g_soft_source, sizeof(g_soft_source));
+    }
+    GLuint fragment = compile(GL_FRAGMENT_SHADER, plain_source);
     if (vertex == 0 || fragment == 0) {
         return 0;
     }
@@ -3082,6 +3126,12 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     g_uniform_glow = g_glow_programs ? gl.glGetUniformLocation(g_program, "u_glow") : -1;
     if (g_glow_programs) {
         gl.glUniform4f(g_uniform_glow, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    g_uniform_soft = g_soft_programs ? gl.glGetUniformLocation(g_program, "u_soft") : -1;
+    g_soft_current = 0.0f;
+    if (g_soft_programs) {
+        gl.glUniform1f(g_uniform_soft, 0.0f);
+        gl.glUniform1i(gl.glGetUniformLocation(g_program, "u_soft_depth"), 1);
     }
     g_sharp_width = 0.0f;
     g_sharp_height = 0.0f;
@@ -4693,6 +4743,10 @@ void apply_run(const DrawRun &run, ReplayState &c) {
             c.plain_glow[1] = run.glow[1];
             gl.glUniform4f(g_uniform_glow, run.glow[0], run.glow[1], 0.0f, 0.0f);
         }
+        if (g_soft_programs && run.soft != g_soft_current) {
+            g_soft_current = run.soft;
+            gl.glUniform1f(g_uniform_soft, run.soft);
+        }
     }
     if (g_options.alpha_to_coverage && g_samples != 0) {
         if (g_coverage_state != (run.coverage ? 1 : 0)) {
@@ -4837,6 +4891,20 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     memset(&run, 0, sizeof(run));
     run.state = *state;
     run.sampler = -1;
+    if ((state->flags & OT_HAL_DRAW_SOFT) && g_soft_ready) {
+        // E9: the depth the world has so far, copied for the draw to read (it tests the live one): what is queued is drawn first
+        flush_draws();
+        gl.glDisable(GL_SCISSOR_TEST);
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_world_depth_fbo);
+        gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+        gl.glEnable(GL_SCISSOR_TEST);
+        gl.glActiveTexture(GL_TEXTURE1);
+        gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+        gl.glActiveTexture(GL_TEXTURE0);
+        run.soft = kSoftRange;
+    }
     if (state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures &&
         g_textures[state->texture].name != 0) {
         Texture &texture = g_textures[state->texture];

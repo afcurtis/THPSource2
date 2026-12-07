@@ -413,9 +413,6 @@ void build_dust(const Dust& dust, const weather::Camera& cam, const Beams& beams
 }
 
 void build(const Layer& layer, const weather::Camera& camera, std::vector<OtHalVertex>& blended, std::vector<OtHalVertex>& additive) {
-    if (layer.mist != nullptr && layer.cover != nullptr) {
-        build_mist(*layer.mist, camera, *layer.cover, blended);
-    }
     if (layer.precipitation != nullptr) {
         weather::build_precipitation(*layer.precipitation, camera, layer.cover, blended);
     }

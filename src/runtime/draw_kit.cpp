@@ -722,9 +722,23 @@ void DrawKit::precipitation_pass() {
     layer.cover = &cover_;
     layer.dust = dust ? &dust_ : nullptr;
     layer.beams = &beams_;
-    layer.mist = mist ? &mist_ : nullptr;
     particles::build(layer, precipitation_camera_, precipitation_vertices_, particle_additive_);
     beams_.clear();
+    if (mist) {
+        // E9: the ground mist, alone and first (behind the drops and the dust), blended and depth-tested as the drops are; OT_HAL_DRAW_SOFT has the GL backend fade it
+        // where it meets the ground
+        mist_vertices_.clear();
+        particles::build_mist(mist_, precipitation_camera_, cover_, mist_vertices_);
+        if (!mist_vertices_.empty()) {
+            OtHalDrawState soft{};
+            soft.texture = OT_HAL_INVALID_HANDLE;
+            soft.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_GREATER | OT_HAL_DRAW_SOFT;
+            soft.src_factor = OT_HAL_FACTOR_SRC_ALPHA;
+            soft.dst_factor = OT_HAL_FACTOR_INV_SRC_ALPHA;
+            soft.blend_op = OT_HAL_BLEND_OP_ADD;
+            g_output.video->draw(&soft, OT_HAL_TRIANGLES, mist_vertices_.data(), static_cast<std::uint32_t>(mist_vertices_.size()));
+        }
+    }
     if (!particle_additive_.empty()) {
         // E7: the dust, added (SRC_ALPHA, ONE) and depth-tested as the drops are
         OtHalDrawState glow{};

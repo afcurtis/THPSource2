@@ -61,7 +61,8 @@ constexpr float kMistNear = 300.0f;    // fully faded in by twice this: the skat
 constexpr int kMostWisps = 260;
 constexpr int kWispVertices = 72;      // a core fan and a soft ring, eight sides each
 
-// The wisps as alpha-blended triangles (SRC_ALPHA / INV_SRC_ALPHA, depth-tested, not written); appended to `out`. Nothing without a built cover map.
+// The wisps as alpha-blended triangles (SRC_ALPHA / INV_SRC_ALPHA, depth-tested, not written); appended to `out`. Nothing without a built cover map. DrawKit draws them
+// alone, before the layer, with OT_HAL_DRAW_SOFT: the GL backend fades them where they meet the ground.
 void build_mist(const Mist& mist, const weather::Camera& camera, const weather::Cover& cover, std::vector<OtHalVertex>& out);
 
 // The box the motes fill and their number
@@ -88,10 +89,9 @@ struct Layer {
     const weather::Cover* cover = nullptr;
     const Dust* dust = nullptr;
     const Beams* beams = nullptr;
-    const Mist* mist = nullptr;
 };
 
-// The layer's triangles: `blended` (alpha, SRC_ALPHA / INV_SRC_ALPHA: the mist first, behind the drops, then rain, snow) and `additive` (SRC_ALPHA / ONE: dust). Both are appended to.
+// The layer's triangles: `blended` (alpha, SRC_ALPHA / INV_SRC_ALPHA: rain, snow) and `additive` (SRC_ALPHA / ONE: dust). Both are appended to.
 void build(const Layer& layer, const weather::Camera& camera, std::vector<OtHalVertex>& blended, std::vector<OtHalVertex>& additive);
 
 // The dust alone (for the tests); in the open the beams are not read

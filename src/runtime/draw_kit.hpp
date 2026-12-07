@@ -254,6 +254,7 @@ private:
     bool split_mist_ = false;
     particles::Mist mist_{};
     double mist_seconds_ = 0.0;
+    std::vector<OtHalVertex> mist_vertices_;
     bool dust_pending_ = false;
     bool split_dust_ = false;
     bool beams_wanted_ = false;

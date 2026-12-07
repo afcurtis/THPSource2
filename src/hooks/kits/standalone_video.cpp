@@ -962,6 +962,10 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
             const int strength = std::atoi(shafts);
             options.sun_shafts = strength < 0 ? 0 : strength > 100 ? 100 : strength;
         }
+        // E9: the ground mist's soft edges where it meets the ground (mist= in the atmosphere, from the launcher's Ground mist box)
+        if (const char* atmosphere = std::getenv("OT_ATMOSPHERE"); atmosphere != nullptr && std::strstr(atmosphere, "mist=") != nullptr) {
+            options.soft_particles = 1;
+        }
         if (const char* hud = std::getenv("OT_HUD_FILTER")) {
             options.sharp_2d = std::strcmp(hud, "sharp") == 0 ? 1 : 0;
         }

@@ -79,6 +79,8 @@ typedef struct OtHalSdlVideoOptions {
                                   0: no GL call differs, and the programs are built as before. Read at video_init: it decides the programs' second output */
     int32_t sun_shafts;        /* E5 (OT_SUN_SHAFTS): 1..100, rays from the sun through gaps in the level (the sky round the sun blurred towards it by the world pass), only with a
                                   chosen hour outdoors and a sky clear of cloud; 0: no GL call differs */
+    int32_t soft_particles;    /* E9 (mist= in OT_ATMOSPHERE): 1, the depth becomes a texture and a draw with OT_HAL_DRAW_SOFT fades where it meets the world (a copy of the
+                                  depth read by the plain program); 0: no GL call differs. Read at video_init */
 } OtHalSdlVideoOptions;
 void ot_hal_sdl_video_gl_options(const OtHalSdlVideoOptions *options);
 /* The grade of the scene about to be drawn (weather.md): the first call builds a second shader program, which only the draws that carry OT_HAL_DRAW_ATMOSPHERE use (a
