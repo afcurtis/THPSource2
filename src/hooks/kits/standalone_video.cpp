@@ -522,17 +522,43 @@ void draw_shot_mark() {
     if (std::chrono::steady_clock::now() >= g_shot_mark_until) {
         return;
     }
-    static constexpr const char* kCamera[] = {"..###....", "#########", "###...###", "##.....##", "###...###", "#########"};
-    const float cell = 2.0f;
-    const float width = 9.0f * cell;
-    const float left = static_cast<float>(g_picture_width) - width - 6.0f;
-    const float top = g_show_fps ? 6.0f + 8.0f * cell : 6.0f;
+    // an 18 x 13 picture worked out per pixel: a rounded light body with a viewfinder bump, a dark ringed lens with blue glass and a glint, an amber flash light,
+    // and a dark outline round all of it instead of a box
+    constexpr int kW = 20, kH = 15;   // the picture and its outline
+    const auto body = [](int x, int y) {
+        if (x < 1 || x > 18 || y < 1 || y > 13) {
+            return false;
+        }
+        if (y <= 3) {
+            return x >= 5 && x <= 10 && !(y == 1 && (x == 5 || x == 10));   // the bump
+        }
+        return !((x == 1 || x == 18) && (y == 4 || y == 13));                // the body, its corners cut
+    };
+    const float cell = 1.5f;
+    const float width = static_cast<float>(kW) * cell;
+    const float left = static_cast<float>(g_picture_width) - width - 5.0f;
+    const float top = g_show_fps ? 4.0f + 8.0f * 2.0f : 4.0f;
     std::vector<OtHalVertex> quads;
-    put_rectangle(quads, left - cell, top - cell, width + 2.0f * cell, 8.0f * cell, 0xff000000u);
-    for (int row = 0; row < 6; ++row) {
-        for (int column = 0; column < 9; ++column) {
-            if (kCamera[row][column] == '#') {
-                put_rectangle(quads, left + static_cast<float>(column) * cell - 0.5f, top + static_cast<float>(row) * cell - 0.5f, cell, cell, 0xffffffffu);
+    for (int y = 0; y < kH; ++y) {
+        for (int x = 0; x < kW; ++x) {
+            std::uint32_t colour = 0;
+            if (body(x, y)) {
+                const float dx = static_cast<float>(x) - 9.5f, dy = static_cast<float>(y) - 8.5f;
+                const float r2 = dx * dx + dy * dy;
+                if (r2 <= 4.5f) {
+                    colour = (x == 8 && y == 7) ? 0xffd8ecffu : 0xff3c6e9cu;   // the glass, the glint
+                } else if (r2 <= 13.0f) {
+                    colour = 0xff26262au;                                       // the lens ring
+                } else if (y == 5 && (x == 15 || x == 16)) {
+                    colour = 0xffffb020u;                                       // the flash
+                } else {
+                    colour = y <= 4 ? 0xfff4f4f4u : 0xffdcdce0u;                // the body, lit from above
+                }
+            } else if (body(x - 1, y) || body(x + 1, y) || body(x, y - 1) || body(x, y + 1)) {
+                colour = 0xff101014u;                                           // the outline
+            }
+            if (colour != 0) {
+                put_rectangle(quads, left + static_cast<float>(x) * cell, top + static_cast<float>(y) * cell, cell, cell, colour);
             }
         }
     }

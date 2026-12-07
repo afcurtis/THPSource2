@@ -245,6 +245,8 @@ public:
     using Log = std::function<void(const std::string&)>;
     // a visit's biggest combo, when the visit closes: its level, skater, points and tricks
     using ComboSink = std::function<void(std::int32_t level, std::int32_t skater, std::int64_t points, std::uint32_t tricks)>;
+    // each gap of a landed line with no cheat on in the visit so far (the "NEW GAP!" message, standalone_stats.cpp): the level and the name as the stack has it
+    using GapSink = std::function<void(std::int32_t level, const std::string& name)>;
 
     // `session` is the game start in unix time (the visits of one start share it)
     Collector(std::filesystem::path file, Log log, std::time_t session) : file_(std::move(file)), log_(std::move(log)), session_(session) {}
@@ -271,6 +273,7 @@ public:
     void shutdown() { close(); }
 
     void set_combo_sink(ComboSink sink) { combo_sink_ = std::move(sink); }
+    void set_gap_sink(GapSink sink) { gap_sink_ = std::move(sink); }
 
     bool open() const { return open_; }
     std::int64_t visits_written() const { return written_; }
@@ -643,6 +646,9 @@ private:
                 ++gaps_;
                 if (!name.empty()) {
                     count_name(gaps_seen_, gap_at_, name, false);
+                    if (gap_sink_ && !visit_.cheat) {
+                        gap_sink_(level_, name);
+                    }
                 }
                 continue;
             }
@@ -884,6 +890,7 @@ private:
     std::uint32_t best_combo_tricks_ = 0;
     std::string best_combo_text_;
     ComboSink combo_sink_;
+    GapSink gap_sink_;
     std::uint32_t cash_seen_ = 0;
     std::int64_t cash_ = 0;
 

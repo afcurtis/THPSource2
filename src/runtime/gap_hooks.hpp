@@ -1,6 +1,6 @@
 // The gap checklist's hook (docs/LAUNCHER.md, "Gaps in the game"): a host-side function pointer, null by default, that OptionsScreen::gaps_update (0x00484c10,
-// options_gaps.cpp) asks in place of Career_AnyoneGotGap (0x00414b10) when it is set. Nothing in guest memory, nothing written to the career: the checklist shows
-// the stats file's gaps (every save's, kept across saves) and the save's own bits are left as they are. Null (the hooked build, every gate, a standalone without
+// options_gaps.cpp) asks after Career_AnyoneGotGap (0x00414b10) when it is set: a gap is found when the career has it or the stats file does (every save's,
+// kept across saves). Nothing in guest memory, nothing written to the career. Null (the hooked build, every gate, a standalone without
 // OT_STATS_FILE): retail's call.
 //
 // The standalone sets it (hooks/kits/standalone_stats.cpp).

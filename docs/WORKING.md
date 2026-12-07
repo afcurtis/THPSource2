@@ -74,6 +74,7 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
      the kept folder. If it fails in one go every time again, run the two lanes apart, `gates full --only smoke session standalone parity` and
      `gates full --only native-build ctest verify-all pytest selftest replay32 hooks-build-64`.
    - Orphaned Wine `services.exe` from an earlier run can fail `smoke/session` repeatedly: kill them by PID, rerun.
+   - `linux-smoke` with `CRASH ... access of (nil)` in `MathKit::matrix_set_translation` after `NETGAME_SetupPlayer` (12-07): passed on an `--only linux-smoke` rerun.
    - `native-default DIVERGE ... first block 2 @ 00544000 record 3` in all four `session/boot-*` steps at once, every other variant MATCH (12-05, a change gated only above 30 fps): passed on `--only` reruns.
 3. Before committing matching work: `tony verify --all` and `pytest -q` (`AGENTS.md`).
    - `pytest -q` skips the Wine tests. With `OPENTONY_WINE_TESTS=1` they run under `-n auto` on one shared headless prefix at once, and the
