@@ -242,6 +242,19 @@ void test_settings() {
     }
     CHECK(gvalue("OT_VEHICLE_SOUND_FIX") == "1" && gvalue("OT_RETAIL_FIXES") == "1");
     CHECK(gvalue("OT_TRICK_TIPS") == "0");   // trick tips off by default (Display > HUD)
+    CHECK(gvalue("OT_NEW_GAP") == "1");   // the NEW GAP! message on by default (Display > HUD)
+    {
+        Settings quiet = game;
+        quiet.new_gap_message = false;
+        std::string gap = "<absent>";
+        for (const auto& [key, text] : launch_environment(quiet, "")) {
+            gap = key == "OT_NEW_GAP" ? text : gap;
+        }
+        CHECK(gap.empty());
+        IniFile quiet_file;
+        write_settings(quiet_file, quiet);
+        CHECK(!read_settings(quiet_file).new_gap_message && default_settings().new_gap_message);
+    }
     CHECK(gvalue("OT_CAMERA_VIEWS") == "5");   // the five cameras by default
     {
         Settings two = game;   // the game's two cameras: a new starting camera is not sent

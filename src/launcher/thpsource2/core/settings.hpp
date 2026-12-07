@@ -214,6 +214,7 @@ struct Settings {
     bool hud_trick_string = true;  // the trick names and their points
     bool hud_manual_meter = true;  // the manual balance meter
     bool trick_tips = false;       // the game's trick tips ([Game] TrickTips; the game's Options > Display Options is greyed, so this is the one switch)
+    bool new_gap_message = true;   // NEW GAP! with the level's count and the gap's name when a gap lands for the first time ([Game] NewGapMessage; not in retail)
     bool grind_meter = false;      // a balance bar is drawn while a skater grinds
     Theme theme = Theme::System;   // the launcher's own colours (System > Appearance): following the system (the default; dark when the system cannot say), dark or light. [Launcher] Theme
     std::string initials;          // score initials: exactly three of A to Z or a space, or empty (leave the game's own); every score entry starts from them

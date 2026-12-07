@@ -120,7 +120,7 @@ and switch it on in the launcher's Audio tab. They play in levels in place of th
 soundtrack". In a level, the pause menu's Sound > TRACK skips to the next song (left: the one
 before). The menus keep the game's music.
 
-Song titles: the launcher's Display > HUD > "Show song title" puts the band and title at the bottom left when a song starts in a level, for the game's own
+Song titles: the launcher's Display > HUD > "Song title" puts the band and title at the bottom left when a song starts in a level, for the game's own
 songs as well as your own.
 
 ## Updating

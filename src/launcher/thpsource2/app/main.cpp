@@ -2576,15 +2576,47 @@ private:
             ImGui::EndDisabled();
             tooltip(tip);
         }
-        check_row("Score and special meter", "Your score and the special meter, top left.", settings.hud_score);
-        check_row("Timer", "The session clock.", settings.hud_clock);
-        check_row("Trick string", "The names and points of the tricks in your current combo.", settings.hud_trick_string);
-        check_row("Switch / fakie icon", "Shows when you are riding switch or fakie.", settings.hud_switch_icon);
-        check_row("Manual balance meter", "The balance bar while you hold a manual.", settings.hud_manual_meter);
-        check_row("Trick tips", "The game's tips that pop up while you skate.", settings.trick_tips);
-        check_row("Grind balance meter", "Adds the PSX version's grind balance bar, which the PC game never showed.", settings.grind_meter);
-        check_row("Show song title", "Shows the artist and title when a new song starts.", settings.music_now_playing);
-        check_row("FPS counter", nullptr, settings.show_fps);
+        // the elements as two columns of ticks under a small heading each, not one long form: what is always on screen, and what comes and goes
+        struct Tick {
+            const char* label;
+            const char* tip;
+            bool* value;
+        };
+        const Tick on_screen[] = {
+            {"Score and special meter", "Your score and the special meter, top left.", &settings.hud_score},
+            {"Timer", "The session clock.", &settings.hud_clock},
+            {"Trick string", "The names and points of the tricks in your current combo.", &settings.hud_trick_string},
+            {"Switch / fakie icon", "Shows when you are riding switch or fakie.", &settings.hud_switch_icon},
+            {"FPS counter", "Frames per second, top right.", &settings.show_fps},
+        };
+        const Tick pop_ups[] = {
+            {"Manual balance meter", "The balance bar while you hold a manual.", &settings.hud_manual_meter},
+            {"Grind balance meter", "Adds the PSX version's grind balance bar, which the PC game never showed.", &settings.grind_meter},
+            {"Trick tips", "The game's tips that pop up while you skate.", &settings.trick_tips},
+            {"Song title", "Shows the artist and title when a new song starts.", &settings.music_now_playing},
+            {"New gap message", "NEW GAP! with how many of the level's gaps you have found and the gap's name, the first time you land one. Not in the original game.",
+             &settings.new_gap_message},
+        };
+        ImGui::Spacing();
+        // the second column starts where the controls above start
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, ImGui::GetStyle().CellPadding.y));
+        if (ImGui::BeginTable("##hudticks", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX)) {
+            ImGui::TableSetupColumn("##on", ImGuiTableColumnFlags_WidthFixed, label_width());
+            ImGui::TableSetupColumn("##pop", ImGuiTableColumnFlags_WidthFixed, control_width());
+            const auto column = [this](const char* heading, const Tick* ticks, std::size_t count) {
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(kDim, "%s", heading);
+                for (std::size_t k = 0; k < count; ++k) {
+                    ImGui::Checkbox(ticks[k].label, ticks[k].value);
+                    tooltip(ticks[k].tip);
+                }
+            };
+            column("On screen", on_screen, std::size(on_screen));
+            column("Meters and pop-ups", pop_ups, std::size(pop_ups));
+            ImGui::EndTable();
+        }
+        ImGui::PopStyleVar();
         ImGui::EndDisabled();
     }
 

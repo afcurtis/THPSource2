@@ -572,6 +572,7 @@ Settings read_settings(const IniFile& ini) {
     s.default_camera = std::clamp(ini.get_int(kGame, "DefaultCamera", d.default_camera), 0, 4);
     s.camera_views = std::clamp(ini.get_int(kGame, "CameraViews", d.camera_views), 0, 1);
     s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
+    s.new_gap_message = ini.get_bool(kGame, "NewGapMessage", d.new_gap_message);
     s.music_level = std::clamp(ini.get_int(kSound, "MusicLevel", d.music_level), 0, 10);
     s.sfx_level = std::clamp(ini.get_int(kSound, "SfxLevel", d.sfx_level), 0, 10);
     s.custom_music = ini.get_bool(kSound, "CustomMusic", d.custom_music);
@@ -742,6 +743,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGame, "DefaultCamera", s.default_camera);
     ini.set_int(kGame, "CameraViews", s.camera_views);
     ini.set_bool(kGame, "TrickTips", s.trick_tips);
+    ini.set_bool(kGame, "NewGapMessage", s.new_gap_message);
     ini.set_int(kSound, "MusicLevel", s.music_level);
     ini.set_int(kSound, "SfxLevel", s.sfx_level);
     ini.set_bool(kSound, "CustomMusic", s.custom_music);
@@ -983,6 +985,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_QUICK_WAIT", s.quick_start && (s.quick_mode == 1 || s.quick_mode == 3) ? "1" : "");   // the rules screen waits for the player's PLAY (no Back)
     env.emplace_back("OT_FPS", s.show_fps && !s.hide_hud ? "1" : "");   // the HUD's master switch hides the counter too
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");
+    env.emplace_back("OT_NEW_GAP", s.new_gap_message ? "1" : "");   // Display > HUD's New gap message (standalone_stats.cpp, gap_landed); unset (every gate) shows none
     {
         std::string hidden;
         for (const auto& [shown, name] : {std::pair{s.hud_score, "score"}, std::pair{s.hud_clock, "clock"}, std::pair{s.hud_switch_icon, "switch"},
