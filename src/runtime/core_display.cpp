@@ -68,7 +68,12 @@ void CoreKit::display() {
                 set_global_word(m_, 0x00534084, 0);
                 const Word mode = global_word(m_, globals::kGameMode);
                 if (global_word(m_, globals::kNumberOfPlayers) != 2 || mode == 7 || mode == 10) {
-                    set_global_word(m_, 0x0056a860, global_word(m_, 0x0056a860) ^ 1);
+                    if (host_options().camera_views > 2) {   // the launcher's five cameras: round them all; the game's word stays 1 on the far one alone
+                        camera_view_ = (camera_view_ + 1) % host_options().camera_views;
+                        set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
+                    } else {
+                        set_global_word(m_, 0x0056a860, global_word(m_, 0x0056a860) ^ 1);
+                    }
                 }
             }
         } else {
@@ -102,7 +107,16 @@ void CoreKit::display() {
     switch (global_word(m_, kViewportMode)) {
     case 0:
         if (!free_camera) {
-            if (global_word(m_, 0x0056a860) != 0) {
+            // the launcher's three extra cameras (host_options.hpp camera_views), framed as the game's: the framing distance, height and look offset
+            static constexpr Word kExtraCameras[3][3] = {
+                {0x1a0, 0xe6, 0xffffffa6u},   // High: farther up, looking down on the lines
+                {0x100, 0x12, 0xffffff80u},   // Low: close behind and near the ground
+                {0x230, 0x60, 0xffffff70u},   // Wide: well back, the park around the skater
+            };
+            if (host_options().camera_views > 2 && camera_view_ >= 2 && camera_view_ < 5) {
+                const Word* extra = kExtraCameras[camera_view_ - 2];
+                camera(extra[0], extra[1], extra[2]);
+            } else if (global_word(m_, 0x0056a860) != 0) {
                 camera(0x182, 0x1e, 0xffffff60u);
             } else {
                 camera(0x122, 0x96, 0xffffff94u);
@@ -545,7 +559,8 @@ void CoreKit::launch_game(Word level) {
                 set_global_byte(m_, 0x0056b029, 0);
                 set_global_byte(m_, 0x0056b194, 1);
                 set_global_byte(m_, 0x0056b195, 0);
-                set_global_word(m_, 0x0056a860, host_options().default_camera != 0 ? 1u : 0u);   // the level's camera: the first position unless the host asks for the second
+                camera_view_ = host_options().default_camera;   // the level's camera: the first position unless the host asks for another
+                set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
                 set_global_word(m_, kViewportMode, 0);
                 const Word mode = global_word(m_, globals::kGameMode);
                 if (global_word(m_, globals::kNumberOfPlayers) == 2 && mode != 7 && mode != 10) {

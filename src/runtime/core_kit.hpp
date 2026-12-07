@@ -207,6 +207,7 @@ public:
     bool set_native_square_root(bool on) { const bool before = native_square_root_; native_square_root_ = on; return before; }   // (a function that owns the root for its duration)
 
 private:
+    int camera_view_ = 0;   // not retail: which of the launcher's five cameras is up (host_options.hpp camera_views; with two, the game's word alone)
     using Word = std::uint32_t;
     static Word u(std::int32_t v) { return static_cast<Word>(v); }
     static std::int32_t s(Word v) { return static_cast<std::int32_t>(v); }

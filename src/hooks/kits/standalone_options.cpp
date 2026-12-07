@@ -263,7 +263,7 @@ void read_options() {
         }
     }
     if (const char* camera = std::getenv("OT_CAMERA")) {
-        o.camera = std::strcmp(camera, "2") == 0 ? 2 : 1;
+        o.camera = static_cast<int>((std::clamp)(std::strtol(camera, nullptr, 10), 1L, 5L));   // 1 the first camera .. 5 (2 the game's far one)
     }
     const auto level = [](const char* name) {
         const char* text = std::getenv(name);
@@ -274,7 +274,9 @@ void read_options() {
     runtime::host_options().unlock_movies = o.unlock_movies;
     runtime::host_options().disable_controls = flag("OT_DISABLE_CONTROLS_MENU");
     runtime::host_options().disable_multiplayer = flag("OT_DISABLE_MULTIPLAYER_MENU");
-    runtime::host_options().default_camera = o.camera == 2 ? 1 : 0;
+    runtime::host_options().disable_display = flag("OT_DISABLE_DISPLAY_MENU");
+    runtime::host_options().camera_views = flag("OT_CAMERA_VIEWS") ? 5 : 2;
+    runtime::host_options().default_camera = std::clamp(o.camera - 1, 0, runtime::host_options().camera_views - 1);
     runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher
     runtime::host_options().hide_hud = flag("OT_HIDE_HUD");
     runtime::host_options().grind_meter = flag("OT_GRIND_METER");

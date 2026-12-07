@@ -168,7 +168,8 @@ struct Settings {
     // (every level and skater has no switch: a quick start opens them itself and cannot write the save, so PLAY keeps the career as it was earned)
     bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)
     bool unlock_movies = false;    // every movie of the Options > Movies list playable
-    int default_camera = 0;        // the camera each level starts on: 0 the game's first position, 1 the second (what its view button switches to)
+    int default_camera = 0;        // the camera each level starts on: 0 the game's first position (close), 1 its second (far), 2..4 the new ones (with camera_views 1)
+    int camera_views = 1;          // the cameras the view button goes round: 0 the game's two, 1 all five ([Game] CameraViews)
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch
     int quick_mode = 0;            // 0 free skate, 1 single session, 2 goals speed run, 3 competition session (the button that started it)
     int quick_level = 0;           // the game's level numbers: 0 Hangar .. 12 Warehouse
@@ -212,6 +213,7 @@ struct Settings {
     bool hud_switch_icon = true;   // the switch / fakie icon
     bool hud_trick_string = true;  // the trick names and their points
     bool hud_manual_meter = true;  // the manual balance meter
+    bool trick_tips = false;       // the game's trick tips ([Game] TrickTips; the game's Options > Display Options is greyed, so this is the one switch)
     bool grind_meter = false;      // a balance bar is drawn while a skater grinds
     Theme theme = Theme::System;   // the launcher's own colours (System > Appearance): following the system (the default; dark when the system cannot say), dark or light. [Launcher] Theme
     std::string initials;          // score initials: exactly three of A to Z or a space, or empty (leave the game's own); every score entry starts from them

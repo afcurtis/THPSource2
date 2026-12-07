@@ -241,7 +241,21 @@ void test_settings() {
         CHECK(fresh_parts.hud_score && fresh_parts.hud_clock && fresh_parts.hud_switch_icon && fresh_parts.hud_trick_string && fresh_parts.hud_manual_meter);
     }
     CHECK(gvalue("OT_VEHICLE_SOUND_FIX") == "1" && gvalue("OT_RETAIL_FIXES") == "1");
-    CHECK(gvalue("OT_TRICK_TIPS") == "0");   // trick tips start off every launch; no setting
+    CHECK(gvalue("OT_TRICK_TIPS") == "0");   // trick tips off by default (Display > HUD)
+    CHECK(gvalue("OT_CAMERA_VIEWS") == "5");   // the five cameras by default
+    {
+        Settings two = game;   // the game's two cameras: a new starting camera is not sent
+        two.camera_views = 0;
+        two.default_camera = 3;
+        two.trick_tips = true;
+        std::string camera, views, tips;
+        for (const auto& [key, value] : launch_environment(two, "")) {
+            camera = key == "OT_CAMERA" ? value : camera;
+            views = key == "OT_CAMERA_VIEWS" ? value : views;
+            tips = key == "OT_TRICK_TIPS" ? value : tips;
+        }
+        CHECK(camera.empty() && views.empty() && tips == "1");
+    }
     CHECK(gvalue("OT_CAMERA") == "2" && gvalue("OT_MUSIC_LEVEL") == "3" && gvalue("OT_SFX_LEVEL") == "10" && default_settings().music_level == 5);
     CHECK(launch_environment(enhanced, "")[0].first == "OT_WINDOW_MODE" && launch_environment(enhanced, "")[1].first == "OT_WINDOW_SIZE");
     {
@@ -292,7 +306,7 @@ void test_settings() {
         quick.time_of_day = 4;
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.0,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 1;
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         // E9: ground mist adds its field only when ticked, and only to a weather that is sent

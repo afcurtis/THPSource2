@@ -2581,6 +2581,7 @@ private:
         check_row("Trick string", "The names and points of the tricks in your current combo.", settings.hud_trick_string);
         check_row("Switch / fakie icon", "Shows when you are riding switch or fakie.", settings.hud_switch_icon);
         check_row("Manual balance meter", "The balance bar while you hold a manual.", settings.hud_manual_meter);
+        check_row("Trick tips", "The game's tips that pop up while you skate.", settings.trick_tips);
         check_row("Grind balance meter", "Adds the PSX version's grind balance bar, which the PC game never showed.", settings.grind_meter);
         check_row("Show song title", "Shows the artist and title when a new song starts.", settings.music_now_playing);
         check_row("FPS counter", nullptr, settings.show_fps);
@@ -3023,8 +3024,13 @@ private:
         section("Skating");
         combo_row("Autokick", "Keeps the skater rolling without pushing. Game setting uses the in-game option.", settings.autokick, kSwitchOptions.data(),
                   kSwitchOptions.size());
-        static const char* const kCameras[] = {"Default (close)", "Alternate (far)"};
-        combo_row("Starting camera", "The camera used at the start of each level.", settings.default_camera, kCameras, 2);
+        static const char* const kViews[] = {"Default two", "All five"};
+        combo_row("Camera views", "The cameras the in-game camera button switches between.", settings.camera_views, kViews, 2);
+        static const char* const kCameras[] = {"Default Camera (close)", "Default Camera (far)", "New Camera (High)", "New Camera (Low)", "New Camera (Wide)"};
+        if (settings.camera_views == 0 && settings.default_camera > 1) {
+            settings.default_camera = 0;
+        }
+        combo_row("Starting camera", "The camera used at the start of each level.", settings.default_camera, kCameras, settings.camera_views == 1 ? 5 : 2);
 
         section("Game");
         check_row("Pause when unfocused", "Pause when the game window loses focus.", settings.pause_on_focus_loss);
@@ -5708,8 +5714,6 @@ private:
     void player_card(int p, const std::array<std::string, 2>& pads, float width, float height) {
         ImGui::BeginChild(p == 0 ? "##p1card" : "##p2card", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
         ImGui::TextUnformatted(p == 0 ? "Player 1" : "Player 2");
-        ImGui::SameLine();
-        ImGui::TextColored(kDim, "%s", p == 0 ? "(Split Screen; alone, every device works)" : "(Split Screen)");
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (p == 0) {
             combo("##p1device", settings.player_one_device, kPlayerOneDevices.data(), kPlayerOneDevices.size());

@@ -196,9 +196,10 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
             std::string run_error;
             const long code = run_isolated(curl, arguments, folder, {}, folder / "curl.txt",
                                            [&install, &zip] {
-                                               std::error_code size_ec;
-                                               const std::uintmax_t size = fs::file_size(zip, size_ec);
-                                               install->done_ = size_ec ? 0 : size;
+                                               // the size through an open handle: Windows' directory entry (fs::file_size) stays at 0 while curl holds the file open
+                                               std::ifstream growing(zip, std::ios::binary | std::ios::ate);
+                                               const std::streamoff size = growing ? static_cast<std::streamoff>(growing.tellg()) : 0;
+                                               install->done_ = size > 0 ? static_cast<std::uint64_t>(size) : 0;
                                                return !install->cancel_;
                                            },
                                            run_error);

@@ -301,7 +301,10 @@ std::uint32_t OptionsScreen::menu_construct(std::uint32_t self) {
     set_byte_at(m_, cheats_row + 0xc, cheats_available() ? 1 : 0);
     text_row(kRowsMain + 0x18, 0xc, 0x0052e780);
     text_row(kRowsMain + 0x1c, 0xd, 0x0052e7a0);
-    text_row(kRowsMain + 0x20, 0x12, 0x0052e31c);
+    const std::uint32_t display_options_row = text_row(kRowsMain + 0x20, 0x12, 0x0052e31c);
+    if (host_options().disable_display) {
+        set_byte_at(m_, display_options_row + 0xc, 0);   // greyed like the controls rows: the launcher's HUD options have trick tips and the score
+    }
     text_row(kRowsMain + 0x28, 0x13, 0x0052e5d8);
     title_row(kRowsDisplay, 0x0052e31c);
     stepper_row(kRowsDisplay + 4, kTipsRow, 6, 0x0052e784);
@@ -697,7 +700,7 @@ std::uint32_t OptionsScreen::step_main(std::uint32_t self) {
         return 2;
     }
     const std::uint32_t chosen = menu_.list_highlighted_id(options_menu_step_at(m_, self).field_34c());
-    if (host_options().disable_controls && (chosen == 1 || chosen == 2)) {
+    if ((host_options().disable_controls && (chosen == 1 || chosen == 2)) || (host_options().disable_display && chosen == 0x12)) {
         sfx(0x92);
         set_global_byte(m_, kPadConfirmEdge, 0);
         set_global_byte(m_, kPadConfirmEdge + kPadStride, 0);

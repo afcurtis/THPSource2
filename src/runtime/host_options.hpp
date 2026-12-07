@@ -19,7 +19,10 @@ struct HostOptions {
     // The main menu wheel's Multiplayer entry (row 0, answer 0x27, the network lobby) is dimmed and answers with the error sound: retail's own state for it with no second
     // pad (MainMenu::poll_to, wheel_update). The network game does not work; the launcher has the Split Screen.
     bool disable_multiplayer = false;
-    int default_camera = 0;       // the in-level camera the game starts each level on: 0 its first position, 1 the second (the one the pad's view toggle switches to)
+    bool disable_display = false;   // Options > Display Options (trick tips, score display) is greyed and answers with the error sound: the launcher's HUD options have them
+    // The cameras the view toggle goes round: 2, the game's close and far; 5 (OT_CAMERA_VIEWS), those and three more framings (core_display.cpp, kExtraCameras).
+    int camera_views = 2;
+    int default_camera = 0;       // the in-level camera the game starts each level on: 0 its first position, 1 the second (the one the pad's view toggle switches to), 2..4 the extra ones
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
     //   1 pause: puts up the pause menu as the Start button does (the window lost its focus)
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own

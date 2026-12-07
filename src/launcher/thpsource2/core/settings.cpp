@@ -260,7 +260,7 @@ void shuffle_split_screen(Settings& s, std::uint32_t random) {
 }
 
 float time_of_day_hour(int time_of_day) {
-    static constexpr float kHours[6] = {-1.0f, 6.0f, 12.5f, 19.5f, 23.5f, 6.0f};   // between the stops of runtime/atmosphere.cpp (Morning and Sunset as set with the hour keys, 2026-12-05); Day to Night starts at Morning
+    static constexpr float kHours[6] = {-1.0f, 6.0f, 12.5f, 19.0f, 23.5f, 6.0f};   // between the stops of runtime/atmosphere.cpp (Morning as set with the hour keys, 2026-12-05; Sunset one [ tap before the 19.5 stop, 2026-12-07); Day to Night starts at Morning
     return time_of_day >= 0 && time_of_day < 6 ? kHours[time_of_day] : -1.0f;
 }
 const std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston", "Bucky Lasek",
@@ -362,6 +362,7 @@ void copy_preset_options(const Settings& from, Settings& to) {
     to.autokick = from.autokick;
     to.vibration = from.vibration;
     to.default_camera = from.default_camera;
+    to.camera_views = from.camera_views;
     to.play_movies = from.play_movies;
 }
 
@@ -568,7 +569,9 @@ Settings read_settings(const IniFile& ini) {
     s.vibration = std::clamp(ini.get_int(kGame, "Vibration", d.vibration), 0, 2);
     s.unlock_cheats = ini.get_bool(kGame, "UnlockCheats", d.unlock_cheats);
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
-    s.default_camera = std::clamp(ini.get_int(kGame, "DefaultCamera", d.default_camera), 0, 1);
+    s.default_camera = std::clamp(ini.get_int(kGame, "DefaultCamera", d.default_camera), 0, 4);
+    s.camera_views = std::clamp(ini.get_int(kGame, "CameraViews", d.camera_views), 0, 1);
+    s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
     s.music_level = std::clamp(ini.get_int(kSound, "MusicLevel", d.music_level), 0, 10);
     s.sfx_level = std::clamp(ini.get_int(kSound, "SfxLevel", d.sfx_level), 0, 10);
     s.custom_music = ini.get_bool(kSound, "CustomMusic", d.custom_music);
@@ -737,6 +740,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGame, "UnlockCheats", s.unlock_cheats);
     ini.set_bool(kGame, "UnlockMovies", s.unlock_movies);
     ini.set_int(kGame, "DefaultCamera", s.default_camera);
+    ini.set_int(kGame, "CameraViews", s.camera_views);
+    ini.set_bool(kGame, "TrickTips", s.trick_tips);
     ini.set_int(kSound, "MusicLevel", s.music_level);
     ini.set_int(kSound, "SfxLevel", s.sfx_level);
     ini.set_bool(kSound, "CustomMusic", s.custom_music);
@@ -882,7 +887,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter
     env.emplace_back("OT_RETAIL_FIXES", "1");        // the retail game's other mistakes corrected (runtime/host_options.hpp retail_fixes); no menu entry, for the same reason
-    env.emplace_back("OT_TRICK_TIPS", "0");          // trick tips start off every launch (standalone_options.cpp); Options > Display Options in the game still turns them on
+    env.emplace_back("OT_TRICK_TIPS", s.trick_tips ? "1" : "0");   // Display > HUD's Trick tips, every launch (standalone_options.cpp); the game's Display Options is greyed
     std::string unlock;
     const std::pair<bool, const char*> unlocks[] = {{s.unlock_cheats, "cheats"}, {s.unlock_movies, "movies"}};   // levels and skaters: a quick start opens them itself
     for (const auto& [on, name] : unlocks) {
@@ -891,7 +896,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         }
     }
     env.emplace_back("OT_UNLOCK", unlock);
-    env.emplace_back("OT_CAMERA", s.default_camera == 1 ? "2" : "");
+    env.emplace_back("OT_CAMERA_VIEWS", s.camera_views == 1 ? "5" : "");   // the view button goes round the five cameras (runtime/core_display.cpp); unset: the game's two
+    {
+        const int start = s.camera_views == 1 ? std::clamp(s.default_camera, 0, 4) : (s.default_camera == 1 ? 1 : 0);   // with two, a new camera falls back to the first, as the page shows
+        env.emplace_back("OT_CAMERA", start == 0 ? "" : std::to_string(start + 1));   // 2 the far camera, 3..5 the new ones
+    }
     // the game's own Options > Sound levels (0..10) start at these every launch (standalone_options.cpp); the movies follow the music
     env.emplace_back("OT_MUSIC_LEVEL", std::to_string(std::clamp(s.music_level, 0, 10)));
     env.emplace_back("OT_SFX_LEVEL", std::to_string(std::clamp(s.sfx_level, 0, 10)));
