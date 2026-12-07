@@ -1048,7 +1048,13 @@ int g_lit_override_count = 0;
 struct Lamp {
     float pos[3];
     float rgb[3];
+    uint32_t seen;    // scenes it was drawn in (once a scene)
+    uint32_t last;    // the scene it was last drawn in (g_atmo_scene_serial)
 };
+// A lamp lights nothing until it was drawn in the same place in kLampConfirm scenes: a moving light (a cart's headlights) is never in one place that long, so it leaves
+// no trail of pools behind it. One not confirmed and not drawn for kLampForget scenes is dropped.
+const uint32_t kLampConfirm = 45;
+const uint32_t kLampForget = 300;
 Lamp g_lamps[kMaxLamps];             // what the lit faces drawn so far in this level are: points on them
 int g_lamp_count = 0;
 int32_t g_lamp_level = -2;
@@ -4572,23 +4578,42 @@ bool lit_unproject(const OtHalVertex &vertex, float out[3]) {
 }
 
 void lit_add_lamp(const float pos[3], const float rgb[3]) {
+    const uint32_t now = g_atmo_scene_serial;
     for (int existing = 0; existing < g_lamp_count; ++existing) {
-        const float dx = g_lamps[existing].pos[0] - pos[0], dy = g_lamps[existing].pos[1] - pos[1], dz = g_lamps[existing].pos[2] - pos[2];
+        Lamp &lamp = g_lamps[existing];
+        const float dx = lamp.pos[0] - pos[0], dy = lamp.pos[1] - pos[1], dz = lamp.pos[2] - pos[2];
         if (dx * dx + dy * dy + dz * dz < 140.0f * 140.0f) {
+            if (lamp.last != now) {
+                lamp.last = now;
+                lamp.seen += lamp.seen < 0xffffu ? 1u : 0u;
+            }
             return;
         }
     }
-    if (g_lamp_count >= kMaxLamps) {
+    int slot = g_lamp_count;
+    // full, or a candidate gone stale: reuse a lamp never confirmed that has not been drawn for a while
+    for (int existing = 0; existing < g_lamp_count; ++existing) {
+        if (g_lamps[existing].seen < kLampConfirm && now - g_lamps[existing].last > kLampForget) {
+            slot = existing;
+            break;
+        }
+    }
+    if (slot >= kMaxLamps) {
         return;
     }
-    Lamp &lamp = g_lamps[g_lamp_count++];
-    if (g_lamp_count == 1 || g_lamp_count == 8 || g_lamp_count == 32 || g_lamp_count == 128 || g_lamp_count == 512) {
-        printf("video: lit lamps %d (level %d)\n", g_lamp_count, static_cast<int>(g_lamp_level));
+    if (slot == g_lamp_count) {
+        ++g_lamp_count;
+        if (g_lamp_count == 1 || g_lamp_count == 8 || g_lamp_count == 32 || g_lamp_count == 128 || g_lamp_count == 512) {
+            printf("video: lit lamps %d (level %d)\n", g_lamp_count, static_cast<int>(g_lamp_level));
+        }
     }
+    Lamp &lamp = g_lamps[slot];
     for (int c = 0; c < 3; ++c) {
         lamp.pos[c] = pos[c];
         lamp.rgb[c] = rgb[c];
     }
+    lamp.seen = 1;
+    lamp.last = now;
 }
 
 // The faces of a lit texture drawn in a level are where its light is: a point on each, more on a face larger than a lamp's pool (a facade of windows is a row of them). Kept
@@ -5421,12 +5446,19 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
     if (look->lit[3] <= 0.0f || look->projection[0] <= 0.0f) {
         return;
     }
-    float taken[kLampsShown];
-    int chosen[kLampsShown];
-    for (int slot = 0; slot < kLampsShown; ++slot) {
+    // the nearest confirmed lamps, one more than are shown: the one left out sets the edge the shown ones fade out at, so a lamp's light goes smoothly as another
+    // takes its place instead of popping off as the camera moves
+    const int kPicks = kLampsShown + 1;
+    float taken[kPicks];
+    int chosen[kPicks];
+    int picked = 0;
+    for (int slot = 0; slot < kPicks; ++slot) {
         float best = 1e30f;
         int pick = -1;
         for (int lamp = 0; lamp < g_lamp_count; ++lamp) {
+            if (g_lamps[lamp].seen < kLampConfirm) {
+                continue;   // not yet seen in one place long enough (or a moving light)
+            }
             const float dx = g_lamps[lamp].pos[0] - look->view_pos[0], dy = g_lamps[lamp].pos[1] - look->view_pos[1], dz = g_lamps[lamp].pos[2] - look->view_pos[2];
             const float d = dx * dx + dy * dy + dz * dz;
             bool used = false;
@@ -5442,21 +5474,32 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
             break;
         }
         chosen[slot] = pick;
-        taken[slot] = best;
+        taken[slot] = sqrtf(best);
+        ++picked;
+    }
+    const int shown = picked > kLampsShown ? kLampsShown : picked;
+    const float edge = picked > kLampsShown ? taken[kLampsShown] : -1.0f;
+    const float strength = 0.4f * look->lit[3];
+    const float warm[3] = {1.0f, 0.88f, 0.7f};
+    for (int slot = 0; slot < shown; ++slot) {
+        const int pick = chosen[slot];
+        // 1 well inside the edge, 0 at it (the lamp the next one replaces is as far as that one)
+        float fade = 1.0f;
+        if (edge > 0.0f) {
+            fade = (edge - taken[slot]) / (0.25f * edge + 1.0f);
+            fade = fade < 0.0f ? 0.0f : (fade > 1.0f ? 1.0f : fade);
+        }
         g_lamp_pos[slot * 4 + 0] = g_lamps[pick].pos[0];
         g_lamp_pos[slot * 4 + 1] = g_lamps[pick].pos[1];
         g_lamp_pos[slot * 4 + 2] = g_lamps[pick].pos[2];
         g_lamp_pos[slot * 4 + 3] = kLampReach;
         // a lamp's colour: the light the texture's bright texels have, a little saturated up, by the night's strength
-        const float strength = 0.4f * look->lit[3];
-        const float warm[3] = {1.0f, 0.88f, 0.7f};
         for (int c = 0; c < 3; ++c) {
-            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength;   // a third of the way to white: a lit window is not sodium
+            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade;   // a third of the way to white: a lit window is not sodium
         }
         g_lamp_col[slot * 4 + 3] = 0.0f;
         ++g_lamps_shown;
     }
-    (void)taken;
 }
 
 // W6: the level's cover map (video.h, OtHalCover) into a float texture on unit 2 (the heights as they are; 32767 none), read by the atmosphere program with texelFetch. Unit 0
