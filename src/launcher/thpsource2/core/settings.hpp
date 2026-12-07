@@ -131,6 +131,11 @@ struct Settings {
     // The Graphical Enhancements (enhancedgraphics.md): on in a new file and after Reset; no preset ticks or unticks them, and preset_of
     // ignores them. The strength is kept while the box is unticked.
     bool haze = true;              // E2, distance haze: OT_HAZE = 70 (percent of the tuned most) when ticked, else empty
+    // E3, film grain and vignette: off in a new file; each sends its slider (1..100, 50 the middle) when ticked, else empty. The sliders are for tuning and will go
+    bool film_grain = false;       // OT_FILM_GRAIN
+    int film_grain_strength = 50;
+    bool vignette = false;         // OT_VIGNETTE
+    int vignette_strength = 50;
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)

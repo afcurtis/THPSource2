@@ -2679,6 +2679,14 @@ private:
         // enhancedgraphics.md: one box per effect at a fixed strength; no preset touches them
         section("Graphical Enhancements");
         check_row("Distance haze", "Soft haze over distant scenery.", settings.haze);
+        check_row("Film grain", "Fine moving grain over the picture, as on film.", settings.film_grain);
+        ImGui::BeginDisabled(!settings.film_grain);
+        slider_row("Film grain strength", "50 is the suggested middle.", settings.film_grain_strength, 1, 100);
+        ImGui::EndDisabled();
+        check_row("Vignette", "Gently darkens the corners of the picture.", settings.vignette);
+        ImGui::BeginDisabled(!settings.vignette);
+        slider_row("Vignette strength", "50 is the suggested middle.", settings.vignette_strength, 1, 100);
+        ImGui::EndDisabled();
     }
 
     void binding_problems_box() {

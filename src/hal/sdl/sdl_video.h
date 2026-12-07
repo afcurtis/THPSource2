@@ -73,6 +73,8 @@ typedef struct OtHalSdlVideoOptions {
                                blue bands of the depth along the view axis). Off: no GL call differs */
     int32_t haze;              /* distance haze (enhancedgraphics.md, E2; OT_HAZE): 1..100, the depth becomes a texture and the world pass hazes the world by the look
                                   (ot_hal_sdl_video_gl_look) of each view. 0: no GL call differs */
+    int32_t film_grain;        /* E3 (OT_FILM_GRAIN): 1..100, moving grain multiplied over the world in a level (the world pass, with the look); 0: no GL call differs */
+    int32_t vignette;          /* E3 (OT_VIGNETTE): 1..100, the world's corners darkened in a level, per view; 0: no GL call differs */
 } OtHalSdlVideoOptions;
 void ot_hal_sdl_video_gl_options(const OtHalSdlVideoOptions *options);
 /* The grade of the scene about to be drawn (weather.md): the first call builds a second shader program, which only the draws that carry OT_HAL_DRAW_ATMOSPHERE use (a

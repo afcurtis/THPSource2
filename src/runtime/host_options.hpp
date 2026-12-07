@@ -48,6 +48,8 @@ struct HostOptions {
     // E2, distance haze (enhancedgraphics.md; OT_HAZE, the launcher's Graphical Enhancements): 1..100 percent of the tuned strength, 0 off. On, DrawKit hands the video an
     // OtHalLook once a view (look_scene); off, nothing is worked out or called.
     int haze = 0;
+    // E3, film grain and vignette (OT_FILM_GRAIN, OT_VIGNETTE; drawn by the video): either on, DrawKit sends the look as for the haze, so the video knows a level is in view
+    bool lens = false;
     // A two-player game plays the level as one player does (WorldKit, world_trig.cpp): the one-player autoexec (type 4: the full objects and vehicles) instead of the
     // two-player one (type 15), the one-player start (its full geometry, fog and visibility boxes) instead of the two-player restart (SetRestart2 0xb2 and its `<Level>_2`
     // geometry with nearer fog), player two at the level's second-player marker when it is beside that start (otherwise a step ahead of player one, retail's fallback),

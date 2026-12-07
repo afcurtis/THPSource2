@@ -283,6 +283,12 @@ void read_options() {
         const int strength = std::atoi(haze);
         runtime::host_options().haze = strength < 0 ? 0 : strength > 100 ? 100 : strength;
     }
+    // E3: film grain and vignette are drawn by the video; the runtime only sends the look while one is on
+    for (const char* name : {"OT_FILM_GRAIN", "OT_VIGNETTE"}) {
+        if (const char* text = std::getenv(name); text != nullptr && std::atoi(text) > 0) {
+            runtime::host_options().lens = true;
+        }
+    }
     // single HUD elements left out (the launcher's Display > HUD toggles): OT_HUD_HIDE is a comma list of score, clock, switch, tricks and manual. Unset: all drawn
     if (const char* hide = std::getenv("OT_HUD_HIDE")) {
         using Opts = runtime::HostOptions;

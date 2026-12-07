@@ -2631,6 +2631,26 @@ void test_scores(const fs::path& scratch) {
         write_settings(hz_ini, hz);
         CHECK(!read_settings(hz_ini).haze && hz_ini.get_string("Graphics", "Haze") == "0" && hz_ini.get_string("Graphics", "HazeStrength").empty());
     }
+    // E3: film grain and vignette off in a new file, ticked sends the slider, unticked nothing, both round-trip, no preset touches them
+    {
+        Settings fg = default_settings();
+        CHECK(!fg.film_grain && !fg.vignette && fg.film_grain_strength == 50 && fg.vignette_strength == 50);
+        CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_FILM_GRAIN").empty() && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_VIGNETTE").empty());
+        fg.film_grain = true;
+        fg.film_grain_strength = 35;
+        fg.vignette = true;
+        CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_FILM_GRAIN") == "35" && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_VIGNETTE") == "50");
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = fg;
+            apply_preset(p, preset);
+            CHECK(p.film_grain && p.vignette);
+        }
+        IniFile fg_ini;
+        write_settings(fg_ini, fg);
+        const Settings back = read_settings(fg_ini);
+        CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette && back.vignette_strength == 50);
+        CHECK(!read_settings(IniFile{}).film_grain && !read_settings(IniFile{}).vignette);
+    }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {
         Settings d = default_settings();

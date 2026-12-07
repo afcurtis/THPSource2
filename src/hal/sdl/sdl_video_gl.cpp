@@ -664,6 +664,30 @@ const char *kHazeFragmentShader =
     "    o_color = vec4(colour, h * u_haze.a);\n"
     "}\n";
 
+// E3, film grain and vignette (enhancedgraphics.md): one draw over the view's world (u_rect, target pixels), blended as dst x 2 x src (GL_DST_COLOR, GL_SRC_COLOR), so
+// src 0.5 keeps the pixel: no colour copy. The vignette is a soft oval of the view, darkening its corners by at most u_params.y; the grain is monochrome hash noise in cells
+// of u_params.z target pixels (about one output pixel, so a supersampled target's downsample does not average it away), new u_params.w times a second (film's 24), at most
+// +-u_params.x. Multiplied, so it is strongest in the light parts and leaves black black.
+const char *kLensFragmentShader =
+    "#version 330 core\n"
+    "uniform vec4 u_rect;\n"     // view left, bottom, width, height in target pixels
+    "uniform vec4 u_params;\n"   // grain amount, vignette amount, grain cell, seed
+    "out vec4 o_color;\n"
+    "float hash(vec3 p) {\n"
+    "    p = fract(p * vec3(0.1031, 0.1030, 0.0973));\n"
+    "    p += dot(p, p.yxz + 33.33);\n"
+    "    return fract((p.x + p.y) * p.z);\n"
+    "}\n"
+    "void main() {\n"
+    "    vec2 uv = (gl_FragCoord.xy - u_rect.xy) / u_rect.zw * 2.0 - 1.0;\n"
+    "    float r = length(uv) * 0.7071;\n"
+    "    float v = 1.0 - u_params.y * smoothstep(0.35, 1.0, r);\n"
+    "    vec2 cell = floor(gl_FragCoord.xy / u_params.z);\n"
+    "    float n = hash(vec3(cell, u_params.w)) + hash(vec3(cell + 17.0, u_params.w + 0.5)) - 1.0;\n"   // triangular, -1..1
+    "    float k = v * (1.0 + n * u_params.x);\n"
+    "    o_color = vec4(vec3(0.5 * k), 1.0);\n"
+    "}\n";
+
 const char *kWorldDebugFragmentShader =
     "#version 330 core\n"
     "uniform sampler2D u_depth;\n"
@@ -874,6 +898,14 @@ GLint g_haze_u_shape = -1;
 GLint g_haze_u_sun = -1;
 bool g_haze_tried = false;
 bool g_haze_ready = false;
+// E3, film grain and vignette (g_options.film_grain, g_options.vignette): one program, drawn after the haze in a level only (the look's level)
+GLuint g_lens_program = 0;
+GLint g_lens_u_rect = -1;
+GLint g_lens_u_params = -1;
+bool g_lens_tried = false;
+bool g_lens_ready = false;
+const float kGrainMost = 0.12f;      // the grain's most at 100: +-12% (50, the middle: +-6%)
+const float kVignetteMost = 0.6f;    // the corners' darkening at 100: 60% (50: 30%)
 const float kHazeMost = 0.6f;     // the haze's most at 100%: distant buildings soften but stay
 float g_near_over_focal = 0.0f;   // z / rhw of the world's vertices (the game's z is near / Z and rhw focal / Z): the near plane in units of the focal length
 // Ambient occlusion state (only touched with g_options.ambient_occlusion)
@@ -1396,6 +1428,7 @@ void release_target() {
     g_ao_ready = false;
     g_debug_ready = false;
     g_haze_ready = false;
+    g_lens_ready = false;
     g_world_ready = false;
     g_world_pending = false;
     if (g_dither_fbo != 0) {
@@ -1545,6 +1578,23 @@ bool ensure_haze_program() {
     return g_haze_program != 0;
 }
 
+bool ensure_lens_program() {
+    if (!g_lens_tried) {
+        g_lens_tried = true;
+        g_lens_program = make_program(kPresentVertexShader, kLensFragmentShader);
+        if (g_lens_program == 0) {
+            printf("video: film grain and vignette unavailable: %s\n", g_error);
+            return false;
+        }
+        g_lens_u_rect = gl.glGetUniformLocation(g_lens_program, "u_rect");
+        g_lens_u_params = gl.glGetUniformLocation(g_lens_program, "u_params");
+        if (g_present_array == 0) {
+            gl.glGenVertexArrays(1, &g_present_array);
+        }
+    }
+    return g_lens_program != 0;
+}
+
 bool ensure_debug_program() {
     if (!g_debug_tried) {
         g_debug_tried = true;
@@ -1567,7 +1617,7 @@ bool ensure_debug_program() {
 
 // Some option of the world pass is on: the target's depth is a texture and the passes run
 bool world_pass_wanted() {
-    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0;
+    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0 || g_options.film_grain != 0 || g_options.vignette != 0;
 }
 
 // The single-sample depth copy every pass reads, then the buffers of the passes that are on (the occlusion's two half-resolution ones). False (the passes stay off)
@@ -1676,7 +1726,8 @@ bool create_target(int32_t width, int32_t height) {
     const bool ao_on = g_options.ambient_occlusion != 0 && ensure_ao_programs();
     const bool debug_on = g_options.world_debug != 0 && ensure_debug_program();
     const bool haze_on = g_options.haze != 0 && ensure_haze_program();
-    const bool occlusion = ao_on || debug_on || haze_on;   // the depth is a texture
+    const bool lens_on = (g_options.film_grain != 0 || g_options.vignette != 0) && ensure_lens_program();
+    const bool occlusion = ao_on || debug_on || haze_on || lens_on;   // the depth is a texture
     gl.glGenFramebuffers(1, &g_framebuffer);
     gl.glGenRenderbuffers(1, &g_color_buffer);
     gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
@@ -1720,8 +1771,9 @@ bool create_target(int32_t width, int32_t height) {
         g_world_ready = create_world_buffers(width, height, ao_on);
         g_debug_ready = g_world_ready && debug_on;
         g_haze_ready = g_world_ready && haze_on;
+        g_lens_ready = g_world_ready && lens_on;
         g_ao_ready = g_world_ready && g_ao_ready;
-        g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready;
+        g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready || g_lens_ready;
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         if (ao_on && !g_ao_ready) {
             printf("video: ambient occlusion unavailable: incomplete buffers\n");
@@ -2204,6 +2256,35 @@ void haze_pass() {
     gl.glDisable(GL_BLEND);
 }
 
+// E3: film grain and vignette over this view's world, in a level only (the look's level; the menus' 3D skater has none)
+void lens_pass() {
+    if (!g_look_valid || g_look.level < 0 || g_world_rect[2] <= g_world_rect[0] || g_world_rect[3] <= g_world_rect[1]) {
+        return;
+    }
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+    scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glEnable(GL_BLEND);
+    gl.glBlendFuncSeparate(GL_DST_COLOR, GL_SRC_COLOR, GL_ZERO, GL_ONE);
+    gl.glBlendEquation(GL_FUNC_ADD);
+    gl.glUseProgram(g_lens_program);
+    const float sx = static_cast<float>(g_target_width) / static_cast<float>(g_mode.width);
+    const float sy = static_cast<float>(g_target_height) / static_cast<float>(g_mode.height);
+    const float left = g_world_rect[0] * sx;
+    const float width = (g_world_rect[2] - g_world_rect[0]) * sx;
+    const float height = (g_world_rect[3] - g_world_rect[1]) * sy;
+    const float bottom = static_cast<float>(g_target_height) - g_world_rect[3] * sy;
+    gl.glUniform4f(g_lens_u_rect, left, bottom, width, height);
+    // the grain's cell: about one pixel of a 1080-line output (a 2x supersampled 1080p target: 2 target pixels)
+    const float cell = g_target_height > 1080 ? static_cast<float>(g_target_height) / 1080.0f : 1.0f;
+    const uint64_t ticks = OT_SDL(SDL_GetTicksNS)() / 1000000u;
+    const float seed = static_cast<float>((ticks * 24u / 1000u) % 4096u);
+    gl.glUniform4f(g_lens_u_params, kGrainMost * static_cast<float>(g_options.film_grain) / 100.0f, kVignetteMost * static_cast<float>(g_options.vignette) / 100.0f, cell, seed);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glDisable(GL_BLEND);
+}
+
 void debug_pass() {
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     gl.glViewport(0, 0, g_target_width, g_target_height);
@@ -2260,6 +2341,9 @@ void world_pass_apply() {
     }
     if (g_haze_ready) {
         haze_pass();
+    }
+    if (g_lens_ready) {
+        lens_pass();
     }
     if (g_debug_ready) {
         debug_pass();

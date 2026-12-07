@@ -520,6 +520,10 @@ Settings read_settings(const IniFile& ini) {
     s.crt_curve = ini.get_bool(kGraphics, "CrtCurve", d.crt_curve);
     s.psx_dither = ini.get_bool(kGraphics, "PSXDither", d.psx_dither);
     s.haze = ini.get_bool(kGraphics, "Haze", d.haze);
+    s.film_grain = ini.get_bool(kGraphics, "FilmGrain", d.film_grain);
+    s.film_grain_strength = std::clamp(ini.get_int(kGraphics, "FilmGrainStrength", d.film_grain_strength), 1, 100);
+    s.vignette = ini.get_bool(kGraphics, "Vignette", d.vignette);
+    s.vignette_strength = std::clamp(ini.get_int(kGraphics, "VignetteStrength", d.vignette_strength), 1, 100);
     s.ambient_occlusion = std::clamp(ini.get_int(kGraphics, "AmbientOcclusion", chosen ? 0 : d.ambient_occlusion), 0, static_cast<int>(kAmbientOcclusionOptions.size()) - 1);
     s.use_psx_textures = chosen ? ini.get_bool(kGraphics, "UsePSXTextures", d.use_psx_textures) : d.use_psx_textures;
     s.fog_distance = ini.get_int(kGraphics, "FogDistance", d.fog_distance);
@@ -699,6 +703,10 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "TrueColour", s.true_colour);
     ini.set_bool(kGraphics, "PSXDither", s.psx_dither);
     ini.set_bool(kGraphics, "Haze", s.haze);
+    ini.set_bool(kGraphics, "FilmGrain", s.film_grain);
+    ini.set_int(kGraphics, "FilmGrainStrength", s.film_grain_strength);
+    ini.set_bool(kGraphics, "Vignette", s.vignette);
+    ini.set_int(kGraphics, "VignetteStrength", s.vignette_strength);
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
@@ -849,6 +857,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     static const char* const kOcclusion[] = {"off", "low", "high"};
     env.emplace_back("OT_AMBIENT_OCCLUSION", kOcclusion[std::clamp(s.ambient_occlusion, 0, 2)]);
     env.emplace_back("OT_HAZE", s.haze ? "70" : "");   // the Graphical Enhancements: unticked sends nothing
+    env.emplace_back("OT_FILM_GRAIN", s.film_grain ? std::to_string(std::clamp(s.film_grain_strength, 1, 100)) : "");
+    env.emplace_back("OT_VIGNETTE", s.vignette ? std::to_string(std::clamp(s.vignette_strength, 1, 100)) : "");
     env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter

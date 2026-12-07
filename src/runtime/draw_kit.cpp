@@ -469,7 +469,7 @@ void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, 
 // the look says level -1 and the video changes nothing. In the Split Screen each view sends it again with its own camera (split_view_begins). Read only.
 void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool flat_screen) {
     look_split_ = false;
-    if (host_options().haze <= 0 || g_output.look == nullptr) {
+    if ((host_options().haze <= 0 && !host_options().lens) || g_output.look == nullptr) {
         return;
     }
     look_ = OtHalLook{};
@@ -478,7 +478,7 @@ void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool fla
     const std::uint32_t view = global_word(m_, kViewRecord);
     const std::uint32_t edges = global_word(m_, kViewportEdges);
     const atmosphere::HazeShape shape = atmosphere::haze_shape(static_cast<int>(level_number));
-    if (flat_screen || global_word(m_, kSkaterCamera) == 0 || level_number > 12 || view == 0 || edges == 0 || !(shape.reach > 0.0f)) {
+    if (flat_screen || global_word(m_, kSkaterCamera) == 0 || level_number > 12 || view == 0 || edges == 0 || (!(shape.reach > 0.0f) && !host_options().lens)) {
         g_output.look(&look_);
         return;
     }
@@ -505,9 +505,9 @@ void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool fla
     for (int k = 0; k < 3; ++k) {
         look_.haze[k] = fog[k] * 0.65f + sky[k] * 0.35f;
     }
-    look_.haze[3] = static_cast<float>(host_options().haze > 100 ? 100 : host_options().haze) / 100.0f;
+    look_.haze[3] = shape.reach > 0.0f ? static_cast<float>(host_options().haze > 100 ? 100 : host_options().haze) / 100.0f : 0.0f;   // 0: no haze (off, or E3's lens alone)
     look_.haze_shape[0] = shape.start;
-    look_.haze_shape[1] = 1.0f / shape.reach;
+    look_.haze_shape[1] = shape.reach > 0.0f ? 1.0f / shape.reach : 0.0f;
     look_.haze_shape[2] = shape.falloff;
     look_.haze_shape[3] = shape.warmth;
     const atmosphere::State& state = atmosphere::state();
