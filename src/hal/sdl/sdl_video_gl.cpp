@@ -56,7 +56,8 @@ namespace {
     X(glProvokingVertex) X(glDrawArrays) X(glGetIntegerv) X(glRenderbufferStorageMultisample)                      \
     X(glFramebufferTexture2D) X(glUniform2f)                                                                       \
     X(glGenerateMipmap) X(glGetFloatv) X(glGetStringi) X(glGenSamplers) X(glDeleteSamplers) X(glBindSampler)      \
-    X(glSamplerParameteri) X(glSamplerParameterf) X(glGetTexImage) X(glTexImage2DMultisample) X(glDrawBuffer) X(glReadBuffer) X(glUniform2i) X(glUniform4fv)
+    X(glSamplerParameteri) X(glSamplerParameterf) X(glGetTexImage) X(glTexImage2DMultisample) X(glDrawBuffer) X(glReadBuffer) X(glUniform2i) X(glUniform4fv) \
+    X(glDrawBuffers) X(glClearBufferfv)
 
 struct GlApi {
 #define OT_GL_POINTER(name) decltype(&::name) name;
@@ -688,6 +689,91 @@ const char *kLensFragmentShader =
     "    o_color = vec4(vec3(0.5 * k), 1.0);\n"
     "}\n";
 
+// E4, glow (enhancedgraphics.md): what gives off light glows, chosen by the light mask, never by brightness alone. With g_options.glow the two draw programs get a second
+// output (glow_variant): o_mask, the draw's light weight, written to the target's second colour attachment with the draw's own blend (additive lights add, glass over a light
+// lowers it, an opaque face puts 0 over what it hides). u_glow: x the weight of the whole draw (an additive world draw: the game's glows, sparks, beams), y that of a lit
+// texture's bright texels (lit_textures.h). The pass: the colour times the mask, plus the sky round the sun (from the look), at half resolution, then a dual-filter blur
+// (kGlowLevels levels down and up again) added back over the world.
+const char *kGlowMaskPlain =
+    "    float glow_m = u_glow.x * max(result.r, max(result.g, result.b));\n"
+    "    if (u_glow.y > 0.0 && u_mode >= 1) { vec4 glow_t = texture(u_texture, uv); glow_m = max(glow_m, u_glow.y * smoothstep(0.55, 0.85, max(glow_t.r, max(glow_t.g, glow_t.b)))); }\n"
+    "    o_mask = vec4(glow_m, glow_m, glow_m, result.a);\n";
+// with an atmosphere a lit texture glows as much as its lights are on (u_lit.x, the night's `on`)
+const char *kGlowMaskAtmosphere =
+    "    float glow_m = u_glow.x * max(result.r, max(result.g, result.b));\n"
+    "    if (u_glow.y > 0.0 && u_mode >= 1) glow_m = max(glow_m, u_glow.y * smoothstep(0.55, 0.85, max(tex.r, max(tex.g, tex.b))) * (u_lit.w > 0.5 && u_lit.w < 2.5 ? u_lit.x : 1.0));\n"
+    "    o_mask = vec4(glow_m, glow_m, glow_m, result.a);\n";
+
+// The source at half resolution: each half pixel averages its 2 x 2 (bilinear between the texel centres) of colour x mask. Sky pixels (the far depth) round the sun add
+// the sky's own colour: a small bright core and a broad soft halo, u_params.y of it. A soft knee drops what is too dim to show.
+const char *kGlowPrefilterFragmentShader =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_color;\n"
+    "uniform sampler2D u_mask;\n"
+    "uniform sampler2D u_depth;\n"
+    "uniform vec4 u_size;\n"     // target width, height, game width, height
+    "uniform vec4 u_proj;\n"     // focal, cx, cy, near / focal
+    "uniform vec4 u_sun;\n"      // view-space direction, above the horizon
+    "uniform vec4 u_params;\n"   // knee, sun share
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    vec3 c = texture(u_color, v_uv).rgb;\n"
+    "    vec3 src = c * clamp(texture(u_mask, v_uv).r, 0.0, 1.0);\n"
+    "    if (u_sun.w > 0.0 && u_proj.x > 0.0 && u_params.y > 0.0) {\n"
+    "        float z = texture(u_depth, v_uv).r;\n"
+    "        float sky = 1.0 - smoothstep(0.0015, 0.003, z);\n"
+    "        vec2 px = vec2(v_uv.x * u_size.z, (1.0 - v_uv.y) * u_size.w) - vec2(0.5);\n"
+    "        float t = max(0.0, dot(normalize(vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x)), u_sun.xyz));\n"
+    "        float near_sun = pow(t, 600.0) + 0.35 * pow(t, 40.0);\n"
+    "        src += c * (sky * near_sun * u_params.y);\n"
+    "    }\n"
+    "    float b = max(src.r, max(src.g, src.b));\n"
+    "    o_color = vec4(src * smoothstep(0.0, u_params.x, b), 1.0);\n"
+    "}\n";
+
+// Dual filter, down: the centre and four diagonal taps of the larger level (u_texel: its texel)
+const char *kGlowDownFragmentShader =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_src;\n"
+    "uniform vec2 u_texel;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    vec2 h = u_texel;\n"
+    "    vec3 s = texture(u_src, v_uv).rgb * 4.0;\n"
+    "    s += texture(u_src, v_uv + vec2(-h.x, -h.y)).rgb + texture(u_src, v_uv + vec2(h.x, -h.y)).rgb;\n"
+    "    s += texture(u_src, v_uv + vec2(-h.x, h.y)).rgb + texture(u_src, v_uv + vec2(h.x, h.y)).rgb;\n"
+    "    o_color = vec4(s / 8.0, 1.0);\n"
+    "}\n";
+
+// Dual filter, up: eight taps of the smaller level (u_texel: its texel), added to the larger one's own (blend ONE, ONE)
+const char *kGlowUpFragmentShader =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_src;\n"
+    "uniform vec2 u_texel;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    vec2 h = u_texel;\n"
+    "    vec3 s = texture(u_src, v_uv + vec2(-2.0 * h.x, 0.0)).rgb + texture(u_src, v_uv + vec2(2.0 * h.x, 0.0)).rgb;\n"
+    "    s += texture(u_src, v_uv + vec2(0.0, -2.0 * h.y)).rgb + texture(u_src, v_uv + vec2(0.0, 2.0 * h.y)).rgb;\n"
+    "    s += (texture(u_src, v_uv + vec2(-h.x, h.y)).rgb + texture(u_src, v_uv + vec2(h.x, h.y)).rgb) * 2.0;\n"
+    "    s += (texture(u_src, v_uv + vec2(-h.x, -h.y)).rgb + texture(u_src, v_uv + vec2(h.x, -h.y)).rgb) * 2.0;\n"
+    "    o_color = vec4(s / 12.0, 1.0);\n"
+    "}\n";
+
+// The blurred light over the world (blend ONE, ONE inside the view's world)
+const char *kGlowCompositeFragmentShader =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_src;\n"
+    "uniform float u_strength;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    o_color = vec4(texture(u_src, v_uv).rgb * u_strength, 0.0);\n"
+    "}\n";
+
 const char *kWorldDebugFragmentShader =
     "#version 330 core\n"
     "uniform sampler2D u_depth;\n"
@@ -904,6 +990,26 @@ GLint g_lens_u_rect = -1;
 GLint g_lens_u_params = -1;
 bool g_lens_tried = false;
 bool g_lens_ready = false;
+// E4, glow (g_options.glow): the draw programs' second output and the target's second attachment, the copies the pass reads, its levels and programs
+const int kGlowLevels = 5;           // half, quarter ... 1/32 of the target
+const float kGlowMost = 2.4f;        // the composite's strength at 100 (of the levels' sum; 50: 1.2)
+const float kGlowKnee = 0.12f;       // a light dimmer than this (colour x mask) fades out
+const float kGlowSun = 0.5f;         // the sky round the sun, as a share of a light
+bool g_glow_programs = false;        // the draw programs were built with o_mask and u_glow (g_options.glow at video_init)
+GLint g_uniform_glow = -1;           // u_glow of the plain program
+GLint g_atmo_glow = -1;              // of the atmosphere program
+GLuint g_mask_buffer = 0;            // the target's second colour attachment (multisampled with it)
+GLuint g_glow_copy[2] = {0, 0};      // single-sample copies of the colour and the mask
+GLuint g_glow_copy_fbo[2] = {0, 0};
+GLuint g_glow_tex[kGlowLevels] = {};
+GLuint g_glow_fbo[kGlowLevels] = {};
+int32_t g_glow_size[kGlowLevels][2] = {};
+GLuint g_glow_prefilter = 0, g_glow_down = 0, g_glow_up = 0, g_glow_composite = 0;
+GLint g_glow_u_size = -1, g_glow_u_proj = -1, g_glow_u_sun = -1, g_glow_u_params = -1, g_glow_u_down_texel = -1, g_glow_u_up_texel = -1, g_glow_u_strength = -1;
+bool g_glow_tried = false;
+bool g_glow_ready = false;
+void release_glow_buffers();
+void ensure_present_array();
 const float kGrainMost = 0.12f;      // the grain's most at 100: +-12% (50, the middle: +-6%)
 const float kVignetteMost = 0.6f;    // the corners' darkening at 100: 60% (50: 30%)
 const float kHazeMost = 0.6f;     // the haze's most at 100%: distant buildings soften but stay
@@ -1045,6 +1151,7 @@ struct DrawRun {
     bool coverage;         // alpha-to-coverage
     bool atmosphere;       // in the atmosphere's program
     bool open;             // a later draw with the same state may join
+    float glow[2];         // E4, u_glow: the whole draw's light weight, a lit texture's (0 0 without the glow)
     uint32_t first;        // its vertices in the queue
     uint32_t count;
 };
@@ -1429,6 +1536,7 @@ void release_target() {
     g_debug_ready = false;
     g_haze_ready = false;
     g_lens_ready = false;
+    release_glow_buffers();
     g_world_ready = false;
     g_world_pending = false;
     if (g_dither_fbo != 0) {
@@ -1507,6 +1615,34 @@ GLuint make_program(const char *vertex_source, const char *fragment_source) {
     }
     return program;
 }
+
+// A draw program's fragment shader with the glow's second output (E4): o_mask and u_glow declared after o_color, the mask written after the colour. The text is the
+// same shader otherwise; without g_options.glow at video_init the programs are built from the plain text and no GL call differs.
+const char *glow_variant(const char *source, const char *mask, char *out, size_t room) {
+    const char *decl = "out vec4 o_color;\n";
+    const char *write = "    o_color = result;\n";
+    const char *at_decl = strstr(source, decl);
+    const char *at_write = at_decl != 0 ? strstr(at_decl, write) : 0;
+    const char *extra_decl = "layout(location = 1) out vec4 o_mask;\nuniform vec4 u_glow;\n";
+    if (at_write == 0 || strlen(source) + strlen(extra_decl) + strlen(mask) + 1 > room) {
+        return source;
+    }
+    size_t used = 0;
+    const size_t head = static_cast<size_t>(at_decl - source) + strlen(decl);
+    memcpy(out, source, head);
+    used = head;
+    memcpy(out + used, extra_decl, strlen(extra_decl));
+    used += strlen(extra_decl);
+    const size_t middle = static_cast<size_t>(at_write - source) + strlen(write) - head;
+    memcpy(out + used, source + head, middle);
+    used += middle;
+    memcpy(out + used, mask, strlen(mask));
+    used += strlen(mask);
+    const size_t rest = strlen(source) - (head + middle);
+    memcpy(out + used, source + head + middle, rest + 1);
+    return out;
+}
+char g_glow_source[32768];
 
 bool ensure_ao_programs() {
     if (!g_ao_programs_tried) {
@@ -1595,6 +1731,99 @@ bool ensure_lens_program() {
     return g_lens_program != 0;
 }
 
+bool ensure_glow_programs() {
+    if (!g_glow_tried) {
+        g_glow_tried = true;
+        g_glow_prefilter = make_program(kPresentVertexShader, kGlowPrefilterFragmentShader);
+        g_glow_down = make_program(kPresentVertexShader, kGlowDownFragmentShader);
+        g_glow_up = make_program(kPresentVertexShader, kGlowUpFragmentShader);
+        g_glow_composite = make_program(kPresentVertexShader, kGlowCompositeFragmentShader);
+        if (g_glow_prefilter == 0 || g_glow_down == 0 || g_glow_up == 0 || g_glow_composite == 0) {
+            printf("video: glow unavailable: %s\n", g_error);
+            return false;
+        }
+        gl.glUseProgram(g_glow_prefilter);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_prefilter, "u_color"), 0);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_prefilter, "u_mask"), 1);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_prefilter, "u_depth"), 3);
+        g_glow_u_size = gl.glGetUniformLocation(g_glow_prefilter, "u_size");
+        g_glow_u_proj = gl.glGetUniformLocation(g_glow_prefilter, "u_proj");
+        g_glow_u_sun = gl.glGetUniformLocation(g_glow_prefilter, "u_sun");
+        g_glow_u_params = gl.glGetUniformLocation(g_glow_prefilter, "u_params");
+        gl.glUseProgram(g_glow_down);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_down, "u_src"), 0);
+        g_glow_u_down_texel = gl.glGetUniformLocation(g_glow_down, "u_texel");
+        gl.glUseProgram(g_glow_up);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_up, "u_src"), 0);
+        g_glow_u_up_texel = gl.glGetUniformLocation(g_glow_up, "u_texel");
+        gl.glUseProgram(g_glow_composite);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_composite, "u_src"), 0);
+        g_glow_u_strength = gl.glGetUniformLocation(g_glow_composite, "u_strength");
+        gl.glUseProgram(g_program);
+        ensure_present_array();
+    }
+    return g_glow_prefilter != 0 && g_glow_down != 0 && g_glow_up != 0 && g_glow_composite != 0;
+}
+
+// The glow's buffers: the copies at full size, the levels from half down. False when one is incomplete (the glow stays off)
+bool create_glow_buffers(int32_t width, int32_t height) {
+    bool complete = true;
+    gl.glGenFramebuffers(2, g_glow_copy_fbo);
+    for (int k = 0; k < 2; ++k) {
+        gl.glGenTextures(1, &g_glow_copy[k]);
+        gl.glBindTexture(GL_TEXTURE_2D, g_glow_copy[k]);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_copy_fbo[k]);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_glow_copy[k], 0);
+        complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    gl.glGenFramebuffers(kGlowLevels, g_glow_fbo);
+    gl.glGenTextures(kGlowLevels, g_glow_tex);
+    int32_t w = width, h = height;
+    for (int k = 0; k < kGlowLevels; ++k) {
+        w = (w + 1) / 2;
+        h = (h + 1) / 2;
+        g_glow_size[k][0] = w;
+        g_glow_size[k][1] = h;
+        gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[k]);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, 0);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_fbo[k]);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_glow_tex[k], 0);
+        complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    return complete;
+}
+
+void release_glow_buffers() {
+    if (g_glow_copy_fbo[0] != 0) {
+        gl.glDeleteFramebuffers(2, g_glow_copy_fbo);
+        gl.glDeleteTextures(2, g_glow_copy);
+        gl.glDeleteFramebuffers(kGlowLevels, g_glow_fbo);
+        gl.glDeleteTextures(kGlowLevels, g_glow_tex);
+        for (int k = 0; k < 2; ++k) {
+            g_glow_copy_fbo[k] = 0;
+            g_glow_copy[k] = 0;
+        }
+        for (int k = 0; k < kGlowLevels; ++k) {
+            g_glow_fbo[k] = 0;
+            g_glow_tex[k] = 0;
+        }
+    }
+    if (g_mask_buffer != 0) {
+        gl.glDeleteRenderbuffers(1, &g_mask_buffer);
+        g_mask_buffer = 0;
+    }
+    g_glow_ready = false;
+}
+
 bool ensure_debug_program() {
     if (!g_debug_tried) {
         g_debug_tried = true;
@@ -1617,7 +1846,8 @@ bool ensure_debug_program() {
 
 // Some option of the world pass is on: the target's depth is a texture and the passes run
 bool world_pass_wanted() {
-    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0 || g_options.film_grain != 0 || g_options.vignette != 0;
+    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0 || g_options.film_grain != 0 || g_options.vignette != 0 ||
+           (g_options.glow != 0 && g_glow_programs);
 }
 
 // The single-sample depth copy every pass reads, then the buffers of the passes that are on (the occlusion's two half-resolution ones). False (the passes stay off)
@@ -1727,7 +1957,8 @@ bool create_target(int32_t width, int32_t height) {
     const bool debug_on = g_options.world_debug != 0 && ensure_debug_program();
     const bool haze_on = g_options.haze != 0 && ensure_haze_program();
     const bool lens_on = (g_options.film_grain != 0 || g_options.vignette != 0) && ensure_lens_program();
-    const bool occlusion = ao_on || debug_on || haze_on || lens_on;   // the depth is a texture
+    const bool glow_on = g_options.glow != 0 && g_glow_programs && ensure_glow_programs();
+    const bool occlusion = ao_on || debug_on || haze_on || lens_on || glow_on;   // the depth is a texture
     gl.glGenFramebuffers(1, &g_framebuffer);
     gl.glGenRenderbuffers(1, &g_color_buffer);
     gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
@@ -1758,6 +1989,19 @@ bool create_target(int32_t width, int32_t height) {
     }
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g_color_buffer);
+    if (glow_on) {
+        // E4: the light mask, the draws' second output
+        gl.glGenRenderbuffers(1, &g_mask_buffer);
+        gl.glBindRenderbuffer(GL_RENDERBUFFER, g_mask_buffer);
+        if (g_samples != 0) {
+            gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
+        } else {
+            gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+        }
+        gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, g_mask_buffer);
+        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+        gl.glDrawBuffers(2, both);
+    }
     if (occlusion) {
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, g_samples != 0 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D, g_depth_texture, 0);
     } else {
@@ -1772,8 +2016,14 @@ bool create_target(int32_t width, int32_t height) {
         g_debug_ready = g_world_ready && debug_on;
         g_haze_ready = g_world_ready && haze_on;
         g_lens_ready = g_world_ready && lens_on;
+        g_glow_ready = g_world_ready && glow_on && create_glow_buffers(width, height);
+        if (glow_on && !g_glow_ready) {
+            printf("video: glow unavailable: incomplete buffers\n");
+        } else if (g_glow_ready) {
+            printf("video: glow on, strength %d\n", static_cast<int>(g_options.glow));
+        }
         g_ao_ready = g_world_ready && g_ao_ready;
-        g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready || g_lens_ready;
+        g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready || g_lens_ready || g_glow_ready;
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         if (ao_on && !g_ao_ready) {
             printf("video: ambient occlusion unavailable: incomplete buffers\n");
@@ -2285,6 +2535,70 @@ void lens_pass() {
     gl.glDisable(GL_BLEND);
 }
 
+// E4: the glow of this view, in a level only. The colour and the mask are copied out of the target (resolved), the source made at half resolution, blurred down and up
+// again through the levels, and added over the view's world. Called with the target's draw buffers cut to the colour alone (world_pass_apply).
+void glow_pass() {
+    if (!g_look_valid || g_look.level < 0 || g_world_rect[2] <= g_world_rect[0] || g_world_rect[3] <= g_world_rect[1]) {
+        return;
+    }
+    gl.glDisable(GL_SCISSOR_TEST);
+    gl.glDisable(GL_BLEND);
+    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+    for (int k = 0; k < 2; ++k) {
+        gl.glReadBuffer(k == 0 ? GL_COLOR_ATTACHMENT0 : GL_COLOR_ATTACHMENT1);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_glow_copy_fbo[k]);
+        gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
+    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+    gl.glReadBuffer(GL_COLOR_ATTACHMENT0);
+    // the source, at half resolution
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_fbo[0]);
+    gl.glViewport(0, 0, g_glow_size[0][0], g_glow_size[0][1]);
+    gl.glUseProgram(g_glow_prefilter);
+    gl.glUniform4f(g_glow_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), static_cast<float>(g_mode.width), static_cast<float>(g_mode.height));
+    gl.glUniform4fv(g_glow_u_proj, 1, g_look.projection);
+    gl.glUniform4fv(g_glow_u_sun, 1, g_look.sun);
+    gl.glUniform4f(g_glow_u_params, kGlowKnee, kGlowSun, 0.0f, 0.0f);
+    gl.glActiveTexture(GL_TEXTURE3);
+    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glActiveTexture(GL_TEXTURE1);
+    gl.glBindTexture(GL_TEXTURE_2D, g_glow_copy[1]);
+    gl.glActiveTexture(GL_TEXTURE0);
+    gl.glBindTexture(GL_TEXTURE_2D, g_glow_copy[0]);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    // down
+    gl.glUseProgram(g_glow_down);
+    for (int k = 1; k < kGlowLevels; ++k) {
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_fbo[k]);
+        gl.glViewport(0, 0, g_glow_size[k][0], g_glow_size[k][1]);
+        gl.glUniform2f(g_glow_u_down_texel, 1.0f / g_glow_size[k - 1][0], 1.0f / g_glow_size[k - 1][1]);
+        gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[k - 1]);
+        gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    // up, each level added to the one above it
+    gl.glEnable(GL_BLEND);
+    gl.glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
+    gl.glBlendEquation(GL_FUNC_ADD);
+    gl.glUseProgram(g_glow_up);
+    for (int k = kGlowLevels - 2; k >= 0; --k) {
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_fbo[k]);
+        gl.glViewport(0, 0, g_glow_size[k][0], g_glow_size[k][1]);
+        gl.glUniform2f(g_glow_u_up_texel, 1.0f / g_glow_size[k + 1][0], 1.0f / g_glow_size[k + 1][1]);
+        gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[k + 1]);
+        gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    // over the view's world
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+    scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glUseProgram(g_glow_composite);
+    gl.glUniform1f(g_glow_u_strength, kGlowMost * static_cast<float>(g_options.glow) / 100.0f);
+    gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[0]);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glDisable(GL_BLEND);
+}
+
 void debug_pass() {
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     gl.glViewport(0, 0, g_target_width, g_target_height);
@@ -2336,17 +2650,30 @@ void world_pass_apply() {
     gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     gl.glBindVertexArray(g_present_array);
     gl.glActiveTexture(GL_TEXTURE0);
+    const GLenum colour_only = GL_COLOR_ATTACHMENT0;
+    if (g_mask_buffer != 0) {   // the passes write the colour alone: the mask keeps the draws' lights until the glow has read it
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+        gl.glDrawBuffers(1, &colour_only);
+    }
     if (g_ao_ready) {
         ao_pass(half_width, half_height);
     }
     if (g_haze_ready) {
         haze_pass();
     }
+    if (g_glow_ready) {
+        glow_pass();
+    }
     if (g_lens_ready) {
         lens_pass();
     }
     if (g_debug_ready) {
         debug_pass();
+    }
+    if (g_mask_buffer != 0) {
+        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+        gl.glDrawBuffers(2, both);
     }
     gl.glUseProgram(g_program);
     gl.glBindVertexArray(g_vertex_array);
@@ -2418,7 +2745,8 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     g_shader_ticks = 0;
     start_driver_messages();
     GLuint vertex = compile(GL_VERTEX_SHADER, kVertexShader);
-    GLuint fragment = compile(GL_FRAGMENT_SHADER, kFragmentShader);
+    g_glow_programs = g_options.glow != 0;   // E4: the draw programs get the light mask's output
+    GLuint fragment = compile(GL_FRAGMENT_SHADER, g_glow_programs ? glow_variant(kFragmentShader, kGlowMaskPlain, g_glow_source, sizeof(g_glow_source)) : kFragmentShader);
     if (vertex == 0 || fragment == 0) {
         return 0;
     }
@@ -2442,6 +2770,10 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     g_uniform_alpha_ref = gl.glGetUniformLocation(g_program, "u_alpha_ref");
     g_uniform_coverage = gl.glGetUniformLocation(g_program, "u_coverage");
     g_uniform_sharp = gl.glGetUniformLocation(g_program, "u_sharp");
+    g_uniform_glow = g_glow_programs ? gl.glGetUniformLocation(g_program, "u_glow") : -1;
+    if (g_glow_programs) {
+        gl.glUniform4f(g_uniform_glow, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
     g_sharp_width = 0.0f;
     g_sharp_height = 0.0f;
     g_coverage_state = -1;
@@ -3412,6 +3744,13 @@ void OT_HAL_CALL video_begin_frame(void) {
         scissor_mode(0, 0, g_mode.width, g_mode.height);
     }
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    if (g_mask_buffer != 0) {
+        // E4: a frame starts with no light in the mask, whether or not the game clears its colour
+        const GLfloat none[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        gl.glDisable(GL_SCISSOR_TEST);
+        gl.glClearBufferfv(GL_COLOR, 1, none);
+        gl.glEnable(GL_SCISSOR_TEST);
+    }
     ++g_stats.frames;
     g_world_after_pass = false;
     gpu_frame_start();
@@ -3440,7 +3779,18 @@ void OT_HAL_CALL video_clear(uint32_t flags, uint32_t color, float depth, const 
         mask |= GL_DEPTH_BUFFER_BIT;
     }
     if (mask != 0) {
-        gl.glClear(mask);
+        if (g_mask_buffer != 0 && (mask & GL_COLOR_BUFFER_BIT)) {
+            // E4: glClear would give the mask the clear colour; it gets none (no light)
+            const GLenum colour_only = GL_COLOR_ATTACHMENT0;
+            const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+            const GLfloat none[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            gl.glDrawBuffers(1, &colour_only);
+            gl.glClear(mask);
+            gl.glDrawBuffers(2, both);
+            gl.glClearBufferfv(GL_COLOR, 1, none);
+        } else {
+            gl.glClear(mask);
+        }
     }
     scissor_mode(0, 0, g_mode.width, g_mode.height);
 }
@@ -3522,7 +3872,8 @@ bool build_atmosphere_program() {
     }
     g_atmo_tried = true;
     GLuint vertex = compile(GL_VERTEX_SHADER, kAtmosphereVertexShader);
-    GLuint fragment = compile(GL_FRAGMENT_SHADER, kAtmosphereFragmentShader);
+    GLuint fragment = compile(GL_FRAGMENT_SHADER, g_glow_programs ? glow_variant(kAtmosphereFragmentShader, kGlowMaskAtmosphere, g_glow_source, sizeof(g_glow_source))
+                                                                  : kAtmosphereFragmentShader);
     if (vertex == 0 || fragment == 0) {
         fprintf(stderr, "video: atmosphere shader: %s\n", g_error);
         return false;
@@ -3570,6 +3921,10 @@ bool build_atmosphere_program() {
     g_atmo_surface = gl.glGetUniformLocation(g_atmo_program, "u_surface");
     g_atmo_reflect = gl.glGetUniformLocation(g_atmo_program, "u_reflect");
     g_atmo_cover_at = gl.glGetUniformLocation(g_atmo_program, "u_cover_at");
+    g_atmo_glow = g_glow_programs ? gl.glGetUniformLocation(g_atmo_program, "u_glow") : -1;
+    if (g_glow_programs) {
+        gl.glUniform4f(g_atmo_glow, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
     gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_texture"), 0);
     gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_cover"), 2);
     if (g_cover_texture == 0) {   // until the level's cover map is made (cover_upload binds it to unit 2)
@@ -3607,6 +3962,7 @@ struct ReplayState {
     int atmo_mode, atmo_perspective, atmo_flat, atmo_alpha_test, atmo_coverage, atmo_lamps, atmo_sky, atmo_surf;   // the atmosphere program's
     float atmo_alpha_ref, atmo_lamp_gain;
     float atmo_lit[4];
+    float plain_glow[2], atmo_glow[2];   // E4's u_glow in each program
 };
 
 void replay_reset(ReplayState &c) {
@@ -3623,6 +3979,7 @@ void replay_reset(ReplayState &c) {
     for (float &value : c.atmo_lit) {
         value = kUnset;
     }
+    c.plain_glow[0] = c.plain_glow[1] = c.atmo_glow[0] = c.atmo_glow[1] = kUnset;
 }
 
 // a uniform of the current program, set when it differs from what the replay last gave it
@@ -3894,7 +4251,7 @@ bool same_run(const DrawRun &a, const DrawRun &b) {
     return a.state.texture == b.state.texture && a.state.flags == b.state.flags && a.state.src_factor == b.state.src_factor && a.state.dst_factor == b.state.dst_factor &&
            a.state.blend_op == b.state.blend_op && a.state.alpha_ref == b.state.alpha_ref && a.state.fog_color == b.state.fog_color && a.topology == b.topology &&
            a.mode == b.mode && a.sampler == b.sampler && a.filter == b.filter && a.wrap == b.wrap && a.sharp_width == b.sharp_width && a.sharp_height == b.sharp_height &&
-           a.textured == b.textured && a.coverage == b.coverage && a.atmosphere == b.atmosphere;
+           a.textured == b.textured && a.coverage == b.coverage && a.atmosphere == b.atmosphere && a.glow[0] == b.glow[0] && a.glow[1] == b.glow[1];
 }
 
 // Room for `more` items in a growing array holding `used`; false when it could not be made
@@ -3984,6 +4341,11 @@ void apply_run(const DrawRun &run, ReplayState &c) {
         uniform_int(g_uniform_flat, (state->flags & OT_HAL_DRAW_FLAT) ? 1 : 0, c.plain_flat);
         uniform_int(g_uniform_alpha_test, (state->flags & OT_HAL_DRAW_ALPHA_TEST) ? 1 : 0, c.plain_alpha_test);
         uniform_float(g_uniform_alpha_ref, state->alpha_ref / 255.0f, c.plain_alpha_ref);
+        if (g_glow_programs && (run.glow[0] != c.plain_glow[0] || run.glow[1] != c.plain_glow[1])) {
+            c.plain_glow[0] = run.glow[0];
+            c.plain_glow[1] = run.glow[1];
+            gl.glUniform4f(g_uniform_glow, run.glow[0], run.glow[1], 0.0f, 0.0f);
+        }
     }
     if (g_options.alpha_to_coverage && g_samples != 0) {
         if (g_coverage_state != (run.coverage ? 1 : 0)) {
@@ -4048,6 +4410,11 @@ void apply_run(const DrawRun &run, ReplayState &c) {
             ++g_stats.program_switches;
         }
         set_atmosphere_uniforms(state, run.mode, run.coverage, c);
+        if (g_glow_programs && (run.glow[0] != c.atmo_glow[0] || run.glow[1] != c.atmo_glow[1])) {
+            c.atmo_glow[0] = run.glow[0];
+            c.atmo_glow[1] = run.glow[1];
+            gl.glUniform4f(g_atmo_glow, run.glow[0], run.glow[1], 0.0f, 0.0f);
+        }
     }
 }
 
@@ -4079,6 +4446,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (count == 0) {
         return;
     }
+    bool glow_world = false;   // E4: a world draw (the world pass's own test below)
     if (g_world_ready) {
         // the world pass: the world is what has a reciprocal depth other than 1; its occlusion is made before the 2D layer (HUD, menus) is drawn over it
         // A draw laid out in screen pixels (every rhw exactly 1) that tests depth against a real depth is part of the world too: the shattering glass of a level's
@@ -4094,6 +4462,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
             g_near_over_focal = vertices[0].z / vertices[0].rhw;   // the debug view's scale (not under the game's 0.99 cap)
         }
         world_draw = world_draw || flat_in_world;
+        glow_world = world_draw;
         if (world_draw) {
             if (!g_world_pending) {
                 g_world_pending = true;
@@ -4228,6 +4597,12 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
         run.mode = (state->flags & OT_HAL_DRAW_MODULATE) ? ((state->flags & OT_HAL_DRAW_MODULATE_2X) ? 3 : 2) : 1;
     }
     run.atmosphere = (state->flags & OT_HAL_DRAW_ATMOSPHERE) != 0 && g_atmo_program != 0 && g_atmo_look_valid;
+    // E4: what in the world gives off light. An additive world draw glows whole (the game's glows, sparks, beams); a lit texture its bright texels
+    if (g_glow_ready && glow_world) {
+        const bool additive = (state->flags & OT_HAL_DRAW_BLEND) && state->dst_factor == OT_HAL_FACTOR_ONE && state->blend_op == OT_HAL_BLEND_OP_ADD;
+        run.glow[0] = additive ? 1.0f : 0.0f;
+        run.glow[1] = run.textured && g_textures[state->texture].lit ? 1.0f : 0.0f;
+    }
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
     // a sky draw widens the band its own uniform shows (each one sees the draws before it and itself): it is a run of its own, drawn at once
     const bool sky = run.atmosphere && cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f;

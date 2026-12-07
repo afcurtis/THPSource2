@@ -302,7 +302,7 @@ void test_settings() {
             CHECK(env_of(quick, "OT_ATMOSPHERE") == std::string("hour=own,weather=") + name + ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         }
         quick.weather = 2;
-        {   // the lit textures' overrides file (W4): handed over with an atmosphere, never without one
+        {   // the lit textures' overrides file (W4): handed over with an atmosphere or the glow, never without one
             const std::string lit = "C:\\Games\\THPS2\\Config\\Atmosphere\\lit_textures.txt";
             const auto with_lit = [&](const Settings& value) {
                 for (const auto& [key, text] : launch_environment(value, "", 0, "", "", "", "", lit)) {
@@ -316,6 +316,8 @@ void test_settings() {
             Settings plain = quick;
             plain.weather = 0;
             CHECK(with_lit(plain).empty());   // the level's own time and a clear sky: today's launch
+            plain.glow = true;
+            CHECK(with_lit(plain) == lit);   // E4: the glow reads the lit textures too
         }
         quick.quick_start = false;
         CHECK(env_of(quick, "OT_ATMOSPHERE").empty());   // PLAY gets no atmosphere variable at all
@@ -2650,6 +2652,22 @@ void test_scores(const fs::path& scratch) {
         const Settings back = read_settings(fg_ini);
         CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette && back.vignette_strength == 50);
         CHECK(!read_settings(IniFile{}).film_grain && !read_settings(IniFile{}).vignette);
+    }
+    // E4: glow off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
+    {
+        Settings gl = default_settings();
+        CHECK(!gl.glow && gl.glow_strength == 50 && value(launch_environment(gl, "", 0, "", "", "", ""), "OT_GLOW").empty());
+        gl.glow = true;
+        gl.glow_strength = 65;
+        CHECK(value(launch_environment(gl, "", 0, "", "", "", ""), "OT_GLOW") == "65");
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = gl;
+            apply_preset(p, preset);
+            CHECK(p.glow && p.glow_strength == 65);
+        }
+        IniFile gl_ini;
+        write_settings(gl_ini, gl);
+        CHECK(read_settings(gl_ini).glow && read_settings(gl_ini).glow_strength == 65 && !read_settings(IniFile{}).glow);
     }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {

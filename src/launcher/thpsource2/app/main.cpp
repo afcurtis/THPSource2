@@ -2687,6 +2687,10 @@ private:
         ImGui::BeginDisabled(!settings.vignette);
         slider_row("Vignette strength", "50 is the suggested middle.", settings.vignette_strength, 1, 100);
         ImGui::EndDisabled();
+        check_row("Glow", "Lights, sparks and the sun glow softly.", settings.glow);
+        ImGui::BeginDisabled(!settings.glow);
+        slider_row("Glow strength", "50 is the suggested middle.", settings.glow_strength, 1, 100);
+        ImGui::EndDisabled();
     }
 
     void binding_problems_box() {

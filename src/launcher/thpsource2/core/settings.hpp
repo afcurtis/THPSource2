@@ -136,6 +136,9 @@ struct Settings {
     int film_grain_strength = 50;
     bool vignette = false;         // OT_VIGNETTE
     int vignette_strength = 50;
+    // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
+    bool glow = false;             // OT_GLOW
+    int glow_strength = 50;
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)

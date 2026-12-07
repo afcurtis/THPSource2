@@ -34,6 +34,7 @@
 //   OT_AMBIENT_OCCLUSION=low|high   an experiment, not part of the original look: soft darkening where surfaces meet, from the depth buffer, applied to the 3D world before the 2D layer (8 or 12 taps); unset: none
 //   OT_FILM_GRAIN=1..100            film grain over the world in a level (enhancedgraphics.md, E3); unset: none
 //   OT_VIGNETTE=1..100              darkened corners of the world in a level (E3); unset: none
+//   OT_GLOW=1..100                  lights, sparks and the sun glow softly in a level (E4); with no OT_ATMOSPHERE it also turns the lit-texture list on; unset: none
 //   OT_HAZE=1..100                  distance haze (enhancedgraphics.md, E2): soft air over distant scenery, from the depth, in the level's fog colour; unset: none
 //   OT_WORLD_DEBUG=distance         a check of the world pass (enhancedgraphics.md, E1): the world's pixels become bands of their distance, 4096 units each; unset: none
 //   OT_SCALING=smooth|sharp|nearest|crt    how the target is scaled to the window: bilinear (the default), whole pixels with antialiased edges, nearest, or a CRT (scanlines that follow the
@@ -951,6 +952,10 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
             const int strength = std::atoi(vignette);
             options.vignette = strength < 0 ? 0 : strength > 100 ? 100 : strength;
         }
+        if (const char* glow = std::getenv("OT_GLOW")) {
+            const int strength = std::atoi(glow);
+            options.glow = strength < 0 ? 0 : strength > 100 ? 100 : strength;
+        }
         if (const char* hud = std::getenv("OT_HUD_FILTER")) {
             options.sharp_2d = std::strcmp(hud, "sharp") == 0 ? 1 : 0;
         }
@@ -1065,7 +1070,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     set_output(record ? 1 : 0, record ? &on_present : nullptr, nullptr);
     // OT_HAZE (the Graphical Enhancements, enhancedgraphics.md): the draw path hands the GL backend the look of each view; without it the backend is never asked
     const auto positive = [](const char* name) { const char* text = std::getenv(name); return text != nullptr && std::atoi(text) > 0; };
-    if ((positive("OT_HAZE") || positive("OT_FILM_GRAIN") || positive("OT_VIGNETTE")) && g_inner != nullptr) {
+    if ((positive("OT_HAZE") || positive("OT_FILM_GRAIN") || positive("OT_VIGNETTE") || positive("OT_GLOW")) && g_inner != nullptr) {
         if (const auto set_look = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalLook*))>(GetProcAddress(kits, "ot_standalone_set_look_sink"))) {
             set_look(&ot_hal_sdl_video_gl_look);
         }
@@ -1078,7 +1083,11 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         if (const auto set_cover = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalCover*))>(GetProcAddress(kits, "ot_standalone_set_cover_sink"))) {
             set_cover(&ot_hal_sdl_video_gl_cover);   // W6: the level's cover map, for the wet ground and the settled snow
         }
-        // W4: the lit textures. OT_LIT_TEXTURES names the player's overrides file (`+<key>` / `-<key>` lines); the list itself is built into the backend
+    }
+    // W4: the lit textures, with an atmosphere or the glow (E4: a lit texture's bright texels glow)
+    const char* lit_atmosphere = std::getenv("OT_ATMOSPHERE");
+    if (((lit_atmosphere != nullptr && *lit_atmosphere != '\0') || positive("OT_GLOW")) && g_inner != nullptr) {
+        // OT_LIT_TEXTURES names the player's overrides file (`+<key>` / `-<key>` lines); the list itself is built into the backend
         std::string lit_text;
 #ifdef _WIN32
         wchar_t lit_path[1024] = {};
