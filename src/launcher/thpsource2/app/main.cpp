@@ -2691,6 +2691,10 @@ private:
         ImGui::BeginDisabled(!settings.glow);
         slider_row("Glow strength", "50 is the suggested middle.", settings.glow_strength, 1, 100);
         ImGui::EndDisabled();
+        check_row("Sun shafts", "Light rays from the sun. Only with a chosen time of day.", settings.sun_shafts);
+        ImGui::BeginDisabled(!settings.sun_shafts);
+        slider_row("Sun shafts strength", "50 is the suggested middle.", settings.sun_shafts_strength, 1, 100);
+        ImGui::EndDisabled();
     }
 
     void binding_problems_box() {

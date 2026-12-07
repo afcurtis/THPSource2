@@ -139,6 +139,9 @@ struct Settings {
     // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
     bool glow = false;             // OT_GLOW
     int glow_strength = 50;
+    // E5, sun shafts: off in a new file; sends its slider when ticked, else empty. Only shows with a chosen hour (Quick Start), outdoors
+    bool sun_shafts = false;       // OT_SUN_SHAFTS
+    int sun_shafts_strength = 50;
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)

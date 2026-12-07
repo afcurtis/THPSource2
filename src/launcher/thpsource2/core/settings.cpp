@@ -526,6 +526,8 @@ Settings read_settings(const IniFile& ini) {
     s.vignette_strength = std::clamp(ini.get_int(kGraphics, "VignetteStrength", d.vignette_strength), 1, 100);
     s.glow = ini.get_bool(kGraphics, "Glow", d.glow);
     s.glow_strength = std::clamp(ini.get_int(kGraphics, "GlowStrength", d.glow_strength), 1, 100);
+    s.sun_shafts = ini.get_bool(kGraphics, "SunShafts", d.sun_shafts);
+    s.sun_shafts_strength = std::clamp(ini.get_int(kGraphics, "SunShaftsStrength", d.sun_shafts_strength), 1, 100);
     s.ambient_occlusion = std::clamp(ini.get_int(kGraphics, "AmbientOcclusion", chosen ? 0 : d.ambient_occlusion), 0, static_cast<int>(kAmbientOcclusionOptions.size()) - 1);
     s.use_psx_textures = chosen ? ini.get_bool(kGraphics, "UsePSXTextures", d.use_psx_textures) : d.use_psx_textures;
     s.fog_distance = ini.get_int(kGraphics, "FogDistance", d.fog_distance);
@@ -711,6 +713,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGraphics, "VignetteStrength", s.vignette_strength);
     ini.set_bool(kGraphics, "Glow", s.glow);
     ini.set_int(kGraphics, "GlowStrength", s.glow_strength);
+    ini.set_bool(kGraphics, "SunShafts", s.sun_shafts);
+    ini.set_int(kGraphics, "SunShaftsStrength", s.sun_shafts_strength);
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
@@ -864,6 +868,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_FILM_GRAIN", s.film_grain ? std::to_string(std::clamp(s.film_grain_strength, 1, 100)) : "");
     env.emplace_back("OT_VIGNETTE", s.vignette ? std::to_string(std::clamp(s.vignette_strength, 1, 100)) : "");
     env.emplace_back("OT_GLOW", s.glow ? std::to_string(std::clamp(s.glow_strength, 1, 100)) : "");
+    env.emplace_back("OT_SUN_SHAFTS", s.sun_shafts ? std::to_string(std::clamp(s.sun_shafts_strength, 1, 100)) : "");
     env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter

@@ -283,8 +283,8 @@ void read_options() {
         const int strength = std::atoi(haze);
         runtime::host_options().haze = strength < 0 ? 0 : strength > 100 ? 100 : strength;
     }
-    // E3, E4: film grain, vignette and glow are drawn by the video; the runtime only sends the look while one is on
-    for (const char* name : {"OT_FILM_GRAIN", "OT_VIGNETTE", "OT_GLOW"}) {
+    // E3, E4, E5: film grain, vignette, glow and sun shafts are drawn by the video; the runtime only sends the look while one is on
+    for (const char* name : {"OT_FILM_GRAIN", "OT_VIGNETTE", "OT_GLOW", "OT_SUN_SHAFTS"}) {
         if (const char* text = std::getenv(name); text != nullptr && std::atoi(text) > 0) {
             runtime::host_options().lens = true;
         }

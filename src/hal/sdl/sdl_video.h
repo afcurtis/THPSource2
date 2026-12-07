@@ -77,6 +77,8 @@ typedef struct OtHalSdlVideoOptions {
     int32_t vignette;          /* E3 (OT_VIGNETTE): 1..100, the world's corners darkened in a level, per view; 0: no GL call differs */
     int32_t glow;              /* E4 (OT_GLOW): 1..100, what gives off light glows softly in a level (a light mask the draws write, blurred and added back by the world pass);
                                   0: no GL call differs, and the programs are built as before. Read at video_init: it decides the programs' second output */
+    int32_t sun_shafts;        /* E5 (OT_SUN_SHAFTS): 1..100, rays from the sun through gaps in the level (the sky round the sun blurred towards it by the world pass), only with a
+                                  chosen hour outdoors and a sky clear of cloud; 0: no GL call differs */
 } OtHalSdlVideoOptions;
 void ot_hal_sdl_video_gl_options(const OtHalSdlVideoOptions *options);
 /* The grade of the scene about to be drawn (weather.md): the first call builds a second shader program, which only the draws that carry OT_HAL_DRAW_ATMOSPHERE use (a

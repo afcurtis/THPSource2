@@ -35,6 +35,7 @@
 //   OT_FILM_GRAIN=1..100            film grain over the world in a level (enhancedgraphics.md, E3); unset: none
 //   OT_VIGNETTE=1..100              darkened corners of the world in a level (E3); unset: none
 //   OT_GLOW=1..100                  lights, sparks and the sun glow softly in a level (E4); with no OT_ATMOSPHERE it also turns the lit-texture list on; unset: none
+//   OT_SUN_SHAFTS=1..100            rays from the sun through gaps in the level (E5), only with a chosen hour (OT_ATMOSPHERE) outdoors and no cloud over the sun; unset: none
 //   OT_HAZE=1..100                  distance haze (enhancedgraphics.md, E2): soft air over distant scenery, from the depth, in the level's fog colour; unset: none
 //   OT_WORLD_DEBUG=distance         a check of the world pass (enhancedgraphics.md, E1): the world's pixels become bands of their distance, 4096 units each; unset: none
 //   OT_SCALING=smooth|sharp|nearest|crt    how the target is scaled to the window: bilinear (the default), whole pixels with antialiased edges, nearest, or a CRT (scanlines that follow the
@@ -956,6 +957,10 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
             const int strength = std::atoi(glow);
             options.glow = strength < 0 ? 0 : strength > 100 ? 100 : strength;
         }
+        if (const char* shafts = std::getenv("OT_SUN_SHAFTS")) {
+            const int strength = std::atoi(shafts);
+            options.sun_shafts = strength < 0 ? 0 : strength > 100 ? 100 : strength;
+        }
         if (const char* hud = std::getenv("OT_HUD_FILTER")) {
             options.sharp_2d = std::strcmp(hud, "sharp") == 0 ? 1 : 0;
         }
@@ -1070,7 +1075,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     set_output(record ? 1 : 0, record ? &on_present : nullptr, nullptr);
     // OT_HAZE (the Graphical Enhancements, enhancedgraphics.md): the draw path hands the GL backend the look of each view; without it the backend is never asked
     const auto positive = [](const char* name) { const char* text = std::getenv(name); return text != nullptr && std::atoi(text) > 0; };
-    if ((positive("OT_HAZE") || positive("OT_FILM_GRAIN") || positive("OT_VIGNETTE") || positive("OT_GLOW")) && g_inner != nullptr) {
+    if ((positive("OT_HAZE") || positive("OT_FILM_GRAIN") || positive("OT_VIGNETTE") || positive("OT_GLOW") || positive("OT_SUN_SHAFTS")) && g_inner != nullptr) {
         if (const auto set_look = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalLook*))>(GetProcAddress(kits, "ot_standalone_set_look_sink"))) {
             set_look(&ot_hal_sdl_video_gl_look);
         }

@@ -2669,6 +2669,23 @@ void test_scores(const fs::path& scratch) {
         write_settings(gl_ini, gl);
         CHECK(read_settings(gl_ini).glow && read_settings(gl_ini).glow_strength == 65 && !read_settings(IniFile{}).glow);
     }
+    // E5: sun shafts off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
+    {
+        Settings ss = default_settings();
+        CHECK(!ss.sun_shafts && ss.sun_shafts_strength == 50 && value(launch_environment(ss, "", 0, "", "", "", ""), "OT_SUN_SHAFTS").empty());
+        ss.sun_shafts = true;
+        ss.sun_shafts_strength = 70;
+        CHECK(value(launch_environment(ss, "", 0, "", "", "", ""), "OT_SUN_SHAFTS") == "70");
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = ss;
+            apply_preset(p, preset);
+            CHECK(p.sun_shafts && p.sun_shafts_strength == 70);
+        }
+        CHECK(preset_of(ss) == preset_of(default_settings()));
+        IniFile ss_ini;
+        write_settings(ss_ini, ss);
+        CHECK(read_settings(ss_ini).sun_shafts && read_settings(ss_ini).sun_shafts_strength == 70 && !read_settings(IniFile{}).sun_shafts);
+    }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {
         Settings d = default_settings();
