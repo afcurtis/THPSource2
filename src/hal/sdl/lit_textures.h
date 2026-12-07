@@ -6,7 +6,7 @@
  *
  * Picked by eye from contact sheets of the person's texture dump (scripts/play/w4_litscore.py makes them, with a score that finds candidates). The score alone was tried first and
  * is not the rule: outside New York it picks coins, graffiti, wood and a cream car's parts (the weather plan's Standing facts, W4). A texture the list gets wrong, or lacks, is
- * put right per player in Config\Atmosphere\lit_textures.txt (`+<key>` adds one, `-<key>` takes one off). Only what the game draws in a level is here: New York, Skate Street. The panes and beams below are kept the same way.
+ * put right per player in Config\Atmosphere\lit_textures.txt (`+<key>` adds one, `-<key>` takes one off). New York and Skate Street; E4b (2026-12-07) added lamps of School II, Marseille, Skate Street, the Bullring and Downhill Jam from contact sheets of every level's bright textures (build/e4/wide.py). The panes and beams below are kept the same way.
  * Plain C: this file is also compiled into the Visual C++ 6 build. */
 
 static const unsigned long long kLitDefaultKeys[] = {
@@ -28,6 +28,14 @@ static const unsigned long long kLitDefaultKeys[] = {
     0xd38cd8e14d9d9b6bull, /* New York: a glowing ball (a lamp or a car's light) */
     0xe2f67677b0ade7a3ull, /* New York: a window strip */
     0xfbfef832ceffa5a8ull, /* New York: a window */
+    0x14c8d4f6c83040dfull, /* School II: a wall light (E4b) */
+    0x956e69acb7d4aed3ull, /* School II: a wall light, from below (E4b) */
+    0x36162237db561364ull, /* Marseille: a globe lamp (E4b) */
+    0x9c277c7f7fff1fa6ull, /* Marseille: an amber light (E4b) */
+    0x6e052c639668f7f6ull, /* Skate Street: a ceiling lamp (E4b) */
+    0xa1b439c488cf1312ull, /* The Bullring: a floodlight bank (E4b) */
+    0xe2b4dc3cad30c4d8ull, /* Downhill Jam: an amber globe (E4b) */
+    0xf60521c3b5a6e65full, /* New York: a hanging lamp (E4b) */
     /* the PlayStation's */
     0x16210b89d4536f52ull, /* New York: a window grid */
     0x16cecb9c6807cef4ull, /* New York: CLOSED sign */
@@ -38,6 +46,38 @@ static const unsigned long long kLitDefaultKeys[] = {
     0xec0cb7429dd7c72cull, /* New York: SNAK BOY sign */
     0xf115c6517dd00a02ull, /* New York: a window strip */
     0xfe9e7640ccd32ccfull  /* New York: pale window panes */
+};
+
+/* What kind of light a lit texture is (enhancedgraphics.md, E4b), with a chosen hour or weather only. Warm: a lamp or a window, its light the warm glow of a bulb whatever
+ * colour the art painted it (the art's blue-white), and in an outdoor level off by day. Steady: on at every hour (a traffic light). The rest of the list (neon, shop signs,
+ * a taxi's sign, a car's lights) keeps the art's colour. In an indoor level every lit texture stays on by day (a covered room's lamps). The player's lit_textures.txt
+ * adds one with `+<key> lamp` (warm) or `+<key> steady`. */
+static const unsigned long long kLitWarmKeys[] = {
+    0x14c8d4f6c83040dfull, /* School II: a wall light */
+    0x956e69acb7d4aed3ull, /* School II: a wall light, from below */
+    0x36162237db561364ull, /* Marseille: a globe lamp */
+    0x9c277c7f7fff1fa6ull, /* Marseille: an amber light */
+    0x6e052c639668f7f6ull, /* Skate Street: a ceiling lamp */
+    0xa1b439c488cf1312ull, /* The Bullring: a floodlight bank */
+    0xe2b4dc3cad30c4d8ull, /* Downhill Jam: an amber globe */
+    0xf60521c3b5a6e65full, /* New York: a hanging lamp */
+    0x5979839bdc7a5d8bull, /* New York: pale window panes */
+    0x7f012eadc3a2fbc2ull, /* New York: a lamp's glow, gradient */
+    0x9e818f1cf38af25bull, /* New York: a lamp shade */
+    0xb4bf4a0d154725feull, /* New York: an amber lamp */
+    0xbf2ba13f00e33771ull, /* New York: a bulb */
+    0xc96fe940fc4117d7ull, /* New York: a window grid */
+    0xd38cd8e14d9d9b6bull, /* New York: a glowing ball */
+    0xe2f67677b0ade7a3ull, /* New York: a window strip */
+    0xfbfef832ceffa5a8ull, /* New York: a window */
+    0x16210b89d4536f52ull, /* New York (PSX): a window grid */
+    0x95095ee657cc6480ull, /* New York (PSX): a window */
+    0xf115c6517dd00a02ull, /* New York (PSX): a window strip */
+    0xfe9e7640ccd32ccfull  /* New York (PSX): pale window panes */
+};
+static const unsigned long long kLitSteadyKeys[] = {
+    0x7138a0523db5f304ull, /* Skate Street: a traffic light */
+    0xd684c99241fe8855ull  /* New York (PSX): a traffic light */
 };
 
 /* Daylight in the indoor levels (play fix 2026-12-05, the person's Night pictures of the Warehouse, Skate Street and the Skate Park). Found by replaying their runs headless

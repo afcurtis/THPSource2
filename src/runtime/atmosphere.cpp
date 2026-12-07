@@ -382,6 +382,7 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     // with the lights coming on (the person's play: the Warehouse's lit windows and beams, Skate Street's skylight and blue sky, all at Night)
     look.daylight[0] = lights;
     look.daylight[1] = info.sun_shafts ? 1.0f : 0.0f;
+    look.daylight[2] = info.indoor ? 1.0f : 0.0f;   // E4b: an indoor level's lamps stay on by day
     const auto absolute = [strength](float v) { return lerp(1.0f, v, strength); };
     // the sky class (and the panes, which take its grade) is the world outside: an indoor level's own lights do not reach it, so it takes the whole curve (Skatepark Heaven's
     // space keeps the indoor half)

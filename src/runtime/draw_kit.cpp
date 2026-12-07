@@ -518,6 +518,19 @@ void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool fla
     look_sun_[2] = bodies.sun[2];
     // up near the horizon at most a little, gone once it has set
     look_.sun[3] = bodies.sun_elevation <= -2.0f ? 0.0f : bodies.sun_elevation >= 4.0f ? 1.0f : (bodies.sun_elevation + 2.0f) / 6.0f;
+    // E4b, the glow by the hour and the weather: warm and wide low in the sky, gone behind cloud, wider halos in wet air; the host's sky draws the bodies with a chosen hour
+    const float low = (25.0f - bodies.sun_elevation) / 21.0f;
+    look_.glow[0] = low < 0.0f ? 0.0f : low > 1.0f ? 1.0f : low;
+    look_.glow[1] = 1.0f;
+    look_.glow[2] = 1.0f;
+    if (atmosphere_active_ && state.on && state.hour >= 0.0f) {
+        const atmosphere::WeatherLook weather = atmosphere::weather_look(state);
+        const float cloud = weather.cloud * 1.25f;
+        look_.glow[1] = cloud > 1.0f ? 0.0f : 1.0f - cloud;
+        const float wet_air = weather.haze * 1.6f;
+        look_.glow[2] = 1.0f + (wet_air > 0.8f ? 0.8f : wet_air);
+        look_.glow[3] = atmosphere::level_info(static_cast<int>(level_number)).indoor ? 0.0f : 1.0f;
+    }
     look_view(view, edges);
     const std::uint32_t layout = global_word(m_, kSplitViewportMode);
     look_split_ = host_options().split_screen && (layout == 1 || layout == 2);
@@ -606,7 +619,7 @@ void DrawKit::sky_pass() {
     if (!sky_vertices_.empty()) {
         OtHalDrawState state{};
         state.texture = OT_HAL_INVALID_HANDLE;
-        state.flags = OT_HAL_DRAW_BLEND;
+        state.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_SKY_LIGHT;   // E4b: the glow knows the sun, the moon and the stars by it
         state.src_factor = OT_HAL_FACTOR_ONE;
         state.dst_factor = OT_HAL_FACTOR_ONE;
         state.blend_op = OT_HAL_BLEND_OP_ADD;

@@ -157,7 +157,8 @@ int main() {
         CHECK(heaven_night.look.grade[OT_HAL_ATMOSPHERE_SKY][0] > skate_street_night.look.grade[OT_HAL_ATMOSPHERE_SKY][0]);
         CHECK(skate_street_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0] > venice_night.look.grade[OT_HAL_ATMOSPHERE_WORLD][0]);   // the inside keeps its lights: half the curve
         CHECK(warehouse_night.look.daylight[0] == 1.0f && warehouse_night.look.daylight[1] == 1.0f);
-        CHECK(skate_street_night.look.daylight[0] == 1.0f && skate_street_night.look.daylight[1] == 0.0f);
+        CHECK(skate_street_night.look.daylight[0] == 1.0f && skate_street_night.look.daylight[1] == 0.0f && skate_street_night.look.daylight[2] == 1.0f);
+        CHECK(atmo::evaluate(noon, 3, 0x00000000, 0x80000000, 0.5f).look.daylight[2] == 0.0f);   // E4b: New York is outdoors
         CHECK(atmo::evaluate(noon, 12, 0x00000000, 0x80000000, 0.5f).look.daylight[0] == 0.0f);
         atmo::State own_hour;
         own_hour.on = true;

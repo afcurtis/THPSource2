@@ -162,6 +162,7 @@ const char *kAtmosphereFragmentShader =
     "uniform vec4 u_fog;\n"      // fog colour rgb, haze strength (0 for the sky: it has no fog)
     "uniform float u_distance;\n" // a pixel's distance as a part of the far plane = w * u_distance
     "uniform vec4 u_lit;\n"      // this draw's lit texture (W4): lights on (this texture's own), lights off, gain, kind (0 none, 1 a lit texture, 2 a blended one, 3 daylight that fades by night: .y)
+    "uniform vec4 u_lit_kind;\n" // E4b: warm (1: the light is a lamp's warm orange), how much the light dims when off (0.45 a sign's, 1 a lamp's), 0, 0
     "uniform vec4 u_view_pos;\n" // the camera in the world
     "uniform vec4 u_view_inv[3];\n" // the inverse of the view matrix, a row each
     "uniform vec4 u_proj;\n"     // focal, cx, cy, the sky models' y stretch (0: none)
@@ -303,8 +304,10 @@ const char *kAtmosphereFragmentShader =
     "        float blended = step(1.5, u_lit.w);\n"
     "        float mask = mix(smoothstep(0.55, 0.85, max(tex.r, max(tex.g, tex.b))), 1.0, blended);\n"
     "        vec3 emit = tex.rgb * (raw * (1.0 + 1.5 * u_lit.z) + vec3(0.2 * u_lit.z * (1.0 - fog))) * (u_mode == 3 ? 2.0 : 1.0);\n"
+    // E4b: a lamp or a window lights warm whatever colour the art painted it (its brightness kept, a little more)
+    "        if (u_lit_kind.x > 0.5) emit = vec3(1.0, 0.70, 0.38) * (dot(emit, vec3(0.299, 0.587, 0.114)) * 1.25);\n"
     "        result.rgb = mix(result.rgb, emit, mask * u_lit.x);\n"
-    "        result.rgb *= 1.0 - mix(0.45, 1.0, blended) * u_lit.y * mask;\n"
+    "        result.rgb *= 1.0 - mix(u_lit_kind.y, 1.0, blended) * u_lit.y * mask;\n"
     "    }\n"
     // W6: the snow, lit as the ground is and fogged as a texture is (the paint shows faintly through it); then the wet ground's sheen: the sky's colour (and the lamps' light)
     // at grazing angles (Schlick's curve), stronger on the puddles, with the rings of the rain on them near the camera
@@ -695,17 +698,21 @@ const char *kLensFragmentShader =
 // texture's bright texels (lit_textures.h). The pass: the colour times the mask, plus the sky round the sun (from the look), at half resolution, then a dual-filter blur
 // (kGlowLevels levels down and up again) added back over the world.
 const char *kGlowMaskPlain =
-    "    float glow_m = u_glow.x * max(result.r, max(result.g, result.b));\n"
+    "    float glow_b = max(result.r, max(result.g, result.b));\n"
+    "    float glow_m = u_glow.x >= 0.0 ? u_glow.x * glow_b : -u_glow.x * smoothstep(0.45, 0.9, glow_b);\n"
     "    if (u_glow.y > 0.0 && u_mode >= 1) { vec4 glow_t = texture(u_texture, uv); glow_m = max(glow_m, u_glow.y * smoothstep(0.55, 0.85, max(glow_t.r, max(glow_t.g, glow_t.b)))); }\n"
     "    o_mask = vec4(glow_m, glow_m, glow_m, result.a);\n";
 // with an atmosphere a lit texture glows as much as its lights are on (u_lit.x, the night's `on`)
 const char *kGlowMaskAtmosphere =
-    "    float glow_m = u_glow.x * max(result.r, max(result.g, result.b));\n"
+    "    float glow_b = max(result.r, max(result.g, result.b));\n"
+    "    float glow_m = u_glow.x >= 0.0 ? u_glow.x * glow_b : -u_glow.x * smoothstep(0.45, 0.9, glow_b);\n"
     "    if (u_glow.y > 0.0 && u_mode >= 1) glow_m = max(glow_m, u_glow.y * smoothstep(0.55, 0.85, max(tex.r, max(tex.g, tex.b))) * (u_lit.w > 0.5 && u_lit.w < 2.5 ? u_lit.x : 1.0));\n"
     "    o_mask = vec4(glow_m, glow_m, glow_m, result.a);\n";
 
 // The source at half resolution: each half pixel averages its 2 x 2 (bilinear between the texel centres) of colour x mask. Sky pixels (the far depth) round the sun add
 // the sky's own colour: a small bright core and a broad soft halo, u_params.y of it. A soft knee drops what is too dim to show.
+// E4b: u_look is the look's glow: the sun's warmth (1 low in the sky), how clear the sky is (0 overcast, rain, snow), the halo's spread, 1 when the host's sky draws the
+// sun and the moon itself (they are in the mask then: only the halo is made here, never the core).
 const char *kGlowPrefilterFragmentShader =
     "#version 330 core\n"
     "in vec2 v_uv;\n"
@@ -716,6 +723,7 @@ const char *kGlowPrefilterFragmentShader =
     "uniform vec4 u_proj;\n"     // focal, cx, cy, near / focal
     "uniform vec4 u_sun;\n"      // view-space direction, above the horizon
     "uniform vec4 u_params;\n"   // knee, sun share
+    "uniform vec4 u_look;\n"     // warmth, clear, spread, the host draws the bodies
     "out vec4 o_color;\n"
     "void main() {\n"
     "    vec3 c = texture(u_color, v_uv).rgb;\n"
@@ -725,11 +733,34 @@ const char *kGlowPrefilterFragmentShader =
     "        float sky = 1.0 - smoothstep(0.0015, 0.003, z);\n"
     "        vec2 px = vec2(v_uv.x * u_size.z, (1.0 - v_uv.y) * u_size.w) - vec2(0.5);\n"
     "        float t = max(0.0, dot(normalize(vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x)), u_sun.xyz));\n"
-    "        float near_sun = pow(t, 600.0) + 0.35 * pow(t, 40.0);\n"
-    "        src += c * (sky * near_sun * u_params.y);\n"
+    // low in the sky the halo is wide and orange; overcast leaves only a faint broad brightening where the sun is behind the cloud
+    "        float warm = u_look.x;\n"
+    "        float core = u_look.w > 0.5 ? 0.0 : pow(t, 600.0) * u_look.y;\n"
+    "        float halo = pow(t, mix(40.0, 16.0, warm)) * mix(0.3, 0.4, warm) * u_look.y;\n"
+    "        float veil = pow(t, 6.0) * 0.25 * (1.0 - u_look.y);\n"
+    "        vec3 tint = mix(vec3(1.0), vec3(1.35, 0.85, 0.45), warm);\n"
+    "        src += c * tint * (sky * (core + halo + veil) * u_params.y * u_sun.w);\n"
     "    }\n"
     "    float b = max(src.r, max(src.g, src.b));\n"
     "    o_color = vec4(src * smoothstep(0.0, u_params.x, b), 1.0);\n"
+    "}\n";
+
+// E4b, the lights on wet ground: a streak below each light (a reflection's smear on a wet street), from the half-resolution source: taps going down the screen, fading
+const char *kGlowStreakFragmentShader =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_src;\n"
+    "uniform vec2 u_texel;\n"   // a tap's step (the streak's length / taps), in uv
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    vec3 s = vec3(0.0);\n"
+    "    float total = 0.0;\n"
+    "    for (int k = 1; k <= 32; ++k) {\n"
+    "        float w = exp(-float(k) / 12.0);\n"
+    "        s += texture(u_src, v_uv + vec2(0.0, float(k) * u_texel.y)).rgb * w;\n"   // what is above this pixel smears down onto it
+    "        total += w;\n"
+    "    }\n"
+    "    o_color = vec4(s / total * 2.0, 1.0);\n"
     "}\n";
 
 // Dual filter, down: the centre and four diagonal taps of the larger level (u_texel: its texel)
@@ -753,6 +784,7 @@ const char *kGlowUpFragmentShader =
     "in vec2 v_uv;\n"
     "uniform sampler2D u_src;\n"
     "uniform vec2 u_texel;\n"
+    "uniform float u_gain;\n"   // E4b: the halo's spread (more of the wider levels in mist, rain and snow)
     "out vec4 o_color;\n"
     "void main() {\n"
     "    vec2 h = u_texel;\n"
@@ -760,7 +792,7 @@ const char *kGlowUpFragmentShader =
     "    s += texture(u_src, v_uv + vec2(0.0, -2.0 * h.y)).rgb + texture(u_src, v_uv + vec2(0.0, 2.0 * h.y)).rgb;\n"
     "    s += (texture(u_src, v_uv + vec2(-h.x, h.y)).rgb + texture(u_src, v_uv + vec2(h.x, h.y)).rgb) * 2.0;\n"
     "    s += (texture(u_src, v_uv + vec2(-h.x, -h.y)).rgb + texture(u_src, v_uv + vec2(h.x, -h.y)).rgb) * 2.0;\n"
-    "    o_color = vec4(s / 12.0, 1.0);\n"
+    "    o_color = vec4(s / 12.0 * u_gain, 1.0);\n"
     "}\n";
 
 // The blurred light over the world (blend ONE, ONE inside the view's world)
@@ -768,10 +800,14 @@ const char *kGlowCompositeFragmentShader =
     "#version 330 core\n"
     "in vec2 v_uv;\n"
     "uniform sampler2D u_src;\n"
+    "uniform sampler2D u_streak;\n"
     "uniform float u_strength;\n"
+    "uniform float u_wet;\n"   // E4b: the streaks' share (0: none)
     "out vec4 o_color;\n"
     "void main() {\n"
-    "    o_color = vec4(texture(u_src, v_uv).rgb * u_strength, 0.0);\n"
+    "    vec3 g = texture(u_src, v_uv).rgb;\n"
+    "    if (u_wet > 0.0) g += texture(u_streak, v_uv).rgb * u_wet;\n"
+    "    o_color = vec4(g * u_strength, 0.0);\n"
     "}\n";
 
 const char *kWorldDebugFragmentShader =
@@ -819,6 +855,7 @@ struct Texture {
     uint8_t lit;
     uint8_t lit_offset;       // 0..255 from the key: this texture's lights come on a little before or after the rest at dusk
     float lit_rgb[3];         // the mean colour of its bright texels (the colour of the light it throws on what is near it)
+    uint8_t lit_kind;         // E4b: 0 the art's colour (a sign), 1 warm (a lamp, a window: warm light, off by day outdoors), 2 steady (on at every hour)
     uint8_t daylight;         // 2026-12-05 (with the lit list on): 1 a pane (a window, a painted view of the outside: the sky's grade), 2 a beam (daylight drawn additive: faded at night)
     GLint set_filter;         // the filter and wrap last set on the GL texture by a draw (0: not set); only flush_draws sets them
     GLint set_wrap;
@@ -936,6 +973,7 @@ const float kCoverRoof = 240.0f;      // a surface this far above a pixel (world
 const int kSkyBins = 128;
 float g_sky_band[kSkyBins * 2];
 int32_t g_sky_level = -2;
+GLint g_atmo_lit_kind = -1;   // E4b
 GLint g_atmo_lamp_gain = -1, g_atmo_lit = -1, g_atmo_view_pos = -1, g_atmo_view_inv = -1, g_atmo_proj = -1, g_atmo_screen = -1, g_atmo_lamps = -1, g_atmo_lamp_pos = -1, g_atmo_lamp_col = -1;
 // The lit textures and the lamps the lit faces make (W4). The list is the file's (lit_textures.h) with the player's `+` / `-` lines on it; off until the host asks for it.
 const int kMaxLitOverrides = 512;
@@ -945,7 +983,8 @@ const float kLampReach = 650.0f;      // world units (the skater is about 164 ta
 bool g_lit_watch = false;
 uint64_t g_lit_override_key[kMaxLitOverrides];
 int8_t g_lit_override_sign[kMaxLitOverrides];
-uint8_t g_lit_override_kind[kMaxLitOverrides];   // 0 a lit texture, 1 a pane, 2 a beam (the word after the key: `+<key> pane`, `+<key> beam`); `-<key>` takes the key off every list
+uint8_t g_lit_override_kind[kMaxLitOverrides];   // E4b: 3 a warm lamp (`+<key> lamp`), 4 a steady light (`+<key> steady`)
+const float kWarmLight[3] = {1.0f, 0.70f, 0.38f};   // E4b: a warm lamp's light, a sodium and tungsten orange (brightness kept)   // 0 a lit texture, 1 a pane, 2 a beam (the word after the key: `+<key> pane`, `+<key> beam`); `-<key>` takes the key off every list
 int g_lit_override_count = 0;
 struct Lamp {
     float pos[3];
@@ -995,6 +1034,10 @@ const int kGlowLevels = 5;           // half, quarter ... 1/32 of the target
 const float kGlowMost = 2.4f;        // the composite's strength at 100 (of the levels' sum; 50: 1.2)
 const float kGlowKnee = 0.12f;       // a light dimmer than this (colour x mask) fades out
 const float kGlowSun = 0.5f;         // the sky round the sun, as a share of a light
+const float kGlowSkyLight = 1.6f;    // E4b: the sky's sun, moon and stars in the mask (small discs: a lamp's weight left them faint)
+const float kGlowStreak = 0.9f;      // E4b: the wet ground's streaks under the lights, at full wet
+GLuint g_glow_streak = 0, g_glow_streak_fbo = 0, g_glow_streak_program = 0;   // half resolution, like level 0
+GLint g_glow_u_streak_texel = -1, g_glow_u_gain = -1, g_glow_u_wet = -1, g_glow_u_look = -1;
 bool g_glow_programs = false;        // the draw programs were built with o_mask and u_glow (g_options.glow at video_init)
 GLint g_uniform_glow = -1;           // u_glow of the plain program
 GLint g_atmo_glow = -1;              // of the atmosphere program
@@ -1738,7 +1781,8 @@ bool ensure_glow_programs() {
         g_glow_down = make_program(kPresentVertexShader, kGlowDownFragmentShader);
         g_glow_up = make_program(kPresentVertexShader, kGlowUpFragmentShader);
         g_glow_composite = make_program(kPresentVertexShader, kGlowCompositeFragmentShader);
-        if (g_glow_prefilter == 0 || g_glow_down == 0 || g_glow_up == 0 || g_glow_composite == 0) {
+        g_glow_streak_program = make_program(kPresentVertexShader, kGlowStreakFragmentShader);
+        if (g_glow_prefilter == 0 || g_glow_down == 0 || g_glow_up == 0 || g_glow_composite == 0 || g_glow_streak_program == 0) {
             printf("video: glow unavailable: %s\n", g_error);
             return false;
         }
@@ -1750,19 +1794,26 @@ bool ensure_glow_programs() {
         g_glow_u_proj = gl.glGetUniformLocation(g_glow_prefilter, "u_proj");
         g_glow_u_sun = gl.glGetUniformLocation(g_glow_prefilter, "u_sun");
         g_glow_u_params = gl.glGetUniformLocation(g_glow_prefilter, "u_params");
+        g_glow_u_look = gl.glGetUniformLocation(g_glow_prefilter, "u_look");
         gl.glUseProgram(g_glow_down);
         gl.glUniform1i(gl.glGetUniformLocation(g_glow_down, "u_src"), 0);
         g_glow_u_down_texel = gl.glGetUniformLocation(g_glow_down, "u_texel");
         gl.glUseProgram(g_glow_up);
         gl.glUniform1i(gl.glGetUniformLocation(g_glow_up, "u_src"), 0);
         g_glow_u_up_texel = gl.glGetUniformLocation(g_glow_up, "u_texel");
+        g_glow_u_gain = gl.glGetUniformLocation(g_glow_up, "u_gain");
+        gl.glUseProgram(g_glow_streak_program);
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_streak_program, "u_src"), 0);
+        g_glow_u_streak_texel = gl.glGetUniformLocation(g_glow_streak_program, "u_texel");
         gl.glUseProgram(g_glow_composite);
         gl.glUniform1i(gl.glGetUniformLocation(g_glow_composite, "u_src"), 0);
         g_glow_u_strength = gl.glGetUniformLocation(g_glow_composite, "u_strength");
+        gl.glUniform1i(gl.glGetUniformLocation(g_glow_composite, "u_streak"), 1);
+        g_glow_u_wet = gl.glGetUniformLocation(g_glow_composite, "u_wet");
         gl.glUseProgram(g_program);
         ensure_present_array();
     }
-    return g_glow_prefilter != 0 && g_glow_down != 0 && g_glow_up != 0 && g_glow_composite != 0;
+    return g_glow_prefilter != 0 && g_glow_down != 0 && g_glow_up != 0 && g_glow_composite != 0 && g_glow_streak_program != 0;
 }
 
 // The glow's buffers: the copies at full size, the levels from half down. False when one is incomplete (the glow stays off)
@@ -1799,6 +1850,18 @@ bool create_glow_buffers(int32_t width, int32_t height) {
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_glow_tex[k], 0);
         complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
+    // E4b: the streaks, at the size of level 0
+    gl.glGenFramebuffers(1, &g_glow_streak_fbo);
+    gl.glGenTextures(1, &g_glow_streak);
+    gl.glBindTexture(GL_TEXTURE_2D, g_glow_streak);
+    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, g_glow_size[0][0], g_glow_size[0][1], 0, GL_RGBA, GL_FLOAT, 0);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_streak_fbo);
+    gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_glow_streak, 0);
+    complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     return complete;
 }
 
@@ -1816,6 +1879,10 @@ void release_glow_buffers() {
             g_glow_fbo[k] = 0;
             g_glow_tex[k] = 0;
         }
+        gl.glDeleteFramebuffers(1, &g_glow_streak_fbo);
+        gl.glDeleteTextures(1, &g_glow_streak);
+        g_glow_streak_fbo = 0;
+        g_glow_streak = 0;
     }
     if (g_mask_buffer != 0) {
         gl.glDeleteRenderbuffers(1, &g_mask_buffer);
@@ -2559,6 +2626,10 @@ void glow_pass() {
     gl.glUniform4fv(g_glow_u_proj, 1, g_look.projection);
     gl.glUniform4fv(g_glow_u_sun, 1, g_look.sun);
     gl.glUniform4f(g_glow_u_params, kGlowKnee, kGlowSun, 0.0f, 0.0f);
+    // the look's glow (E4b), or a clear sky of the level's own hour when the host sent none
+    const bool told = g_look.glow[1] > 0.0f || g_look.glow[2] > 0.0f;
+    const float spread = told && g_look.glow[2] > 0.0f ? g_look.glow[2] : 1.0f;
+    gl.glUniform4f(g_glow_u_look, g_look.glow[0], told ? g_look.glow[1] : 1.0f, spread, g_look.glow[3]);
     gl.glActiveTexture(GL_TEXTURE3);
     gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
     gl.glActiveTexture(GL_TEXTURE1);
@@ -2575,11 +2646,22 @@ void glow_pass() {
         gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[k - 1]);
         gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     }
+    // E4b: the streaks on wet ground, from the source before the levels are added onto it
+    const float wet = g_atmo_look_valid ? g_atmo_look.surface[0] : 0.0f;
+    if (wet > 0.0f) {
+        gl.glUseProgram(g_glow_streak_program);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_streak_fbo);
+        gl.glViewport(0, 0, g_glow_size[0][0], g_glow_size[0][1]);
+        gl.glUniform2f(g_glow_u_streak_texel, 0.0f, 0.28f / 32.0f);   // over 28% of the view's height
+        gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[0]);
+        gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
     // up, each level added to the one above it
     gl.glEnable(GL_BLEND);
     gl.glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
     gl.glBlendEquation(GL_FUNC_ADD);
     gl.glUseProgram(g_glow_up);
+    gl.glUniform1f(g_glow_u_gain, spread);
     for (int k = kGlowLevels - 2; k >= 0; --k) {
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_fbo[k]);
         gl.glViewport(0, 0, g_glow_size[k][0], g_glow_size[k][1]);
@@ -2594,6 +2676,10 @@ void glow_pass() {
     gl.glEnable(GL_SCISSOR_TEST);
     gl.glUseProgram(g_glow_composite);
     gl.glUniform1f(g_glow_u_strength, kGlowMost * static_cast<float>(g_options.glow) / 100.0f);
+    gl.glUniform1f(g_glow_u_wet, wet * kGlowStreak);
+    gl.glActiveTexture(GL_TEXTURE1);
+    gl.glBindTexture(GL_TEXTURE_2D, wet > 0.0f ? g_glow_streak : g_glow_tex[0]);
+    gl.glActiveTexture(GL_TEXTURE0);
     gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[0]);
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     gl.glDisable(GL_BLEND);
@@ -3570,7 +3656,7 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
             if (g_lit_override_sign[over] < 0) {
                 lit = 0;
                 daylight = 0;
-            } else if (g_lit_override_kind[over] == 0) {
+            } else if (g_lit_override_kind[over] == 0 || g_lit_override_kind[over] >= 3) {
                 lit = 1;
                 daylight = 0;
             } else {
@@ -3630,6 +3716,25 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
         texture.lit_rgb[0] = 1.0f;
         texture.lit_rgb[1] = 0.8f;
         texture.lit_rgb[2] = 0.5f;
+    }
+    // E4b: the kind of light (lit_textures.h); a warm one throws warm light on what is near it too
+    texture.lit_kind = 0;
+    for (unsigned int entry = 0; entry < sizeof(kLitWarmKeys) / sizeof(kLitWarmKeys[0]); ++entry) {
+        texture.lit_kind = kLitWarmKeys[entry] == key ? 1 : texture.lit_kind;
+    }
+    for (unsigned int entry = 0; entry < sizeof(kLitSteadyKeys) / sizeof(kLitSteadyKeys[0]); ++entry) {
+        texture.lit_kind = kLitSteadyKeys[entry] == key ? 2 : texture.lit_kind;
+    }
+    for (int over = 0; over < g_lit_override_count; ++over) {
+        if (g_lit_override_key[over] == key && g_lit_override_sign[over] > 0 && g_lit_override_kind[over] >= 3) {
+            texture.lit_kind = static_cast<uint8_t>(g_lit_override_kind[over] - 2);
+        }
+    }
+    if (texture.lit_kind == 1) {
+        const float bright = 0.299f * texture.lit_rgb[0] + 0.587f * texture.lit_rgb[1] + 0.114f * texture.lit_rgb[2];
+        texture.lit_rgb[0] = bright * kWarmLight[0];
+        texture.lit_rgb[1] = bright * kWarmLight[1];
+        texture.lit_rgb[2] = bright * kWarmLight[2];
     }
 }
 
@@ -3905,6 +4010,7 @@ bool build_atmosphere_program() {
     g_atmo_fog = gl.glGetUniformLocation(g_atmo_program, "u_fog");
     g_atmo_distance = gl.glGetUniformLocation(g_atmo_program, "u_distance");
     g_atmo_lit = gl.glGetUniformLocation(g_atmo_program, "u_lit");
+    g_atmo_lit_kind = gl.glGetUniformLocation(g_atmo_program, "u_lit_kind");
     g_atmo_view_pos = gl.glGetUniformLocation(g_atmo_program, "u_view_pos");
     g_atmo_view_inv = gl.glGetUniformLocation(g_atmo_program, "u_view_inv");
     g_atmo_proj = gl.glGetUniformLocation(g_atmo_program, "u_proj");
@@ -3963,6 +4069,7 @@ struct ReplayState {
     float atmo_alpha_ref, atmo_lamp_gain;
     float atmo_lit[4];
     float plain_glow[2], atmo_glow[2];   // E4's u_glow in each program
+    float atmo_lit_kind[2];              // E4b's u_lit_kind
 };
 
 void replay_reset(ReplayState &c) {
@@ -3980,6 +4087,7 @@ void replay_reset(ReplayState &c) {
         value = kUnset;
     }
     c.plain_glow[0] = c.plain_glow[1] = c.atmo_glow[0] = c.atmo_glow[1] = kUnset;
+    c.atmo_lit_kind[0] = c.atmo_lit_kind[1] = kUnset;
 }
 
 // a uniform of the current program, set when it differs from what the replay last gave it
@@ -4002,14 +4110,30 @@ void uniform_float(GLint location, float value, float &known) {
 void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
     float lit[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float kind[2] = {0.0f, 0.45f};
     if (g_lit_watch && cls == OT_HAL_ATMOSPHERE_WORLD && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures && g_textures[state->texture].lit) {
-        const float stagger = static_cast<float>(g_textures[state->texture].lit_offset) / 255.0f;
+        const Texture &texture = g_textures[state->texture];
+        const float stagger = static_cast<float>(texture.lit_offset) / 255.0f;
         float on = g_atmo_look.lit[0] * 1.6f - stagger * 0.6f;
         on = on < 0.0f ? 0.0f : (on > 1.0f ? 1.0f : on);
+        float off = g_atmo_look.lit[1];
+        // E4b: a steady light (a traffic light), and every light of an indoor level (daylight[2]), is on at every hour
+        if (texture.lit_kind == 2 || g_atmo_look.daylight[2] > 0.5f) {
+            on = 1.0f;
+            off = 0.0f;
+        }
         lit[0] = on;
-        lit[1] = g_atmo_look.lit[1];
-        lit[2] = g_atmo_look.lit[2];
+        lit[1] = off;
+        lit[2] = g_atmo_look.lit[2] > 0.0f || on < 1.0f ? g_atmo_look.lit[2] : 0.35f;
         lit[3] = (state->flags & OT_HAL_DRAW_BLEND) ? 2.0f : 1.0f;
+        // a lamp or a window: warm, and dark by day (a sign keeps some of its paint)
+        kind[0] = texture.lit_kind == 1 ? 1.0f : 0.0f;
+        kind[1] = texture.lit_kind == 1 ? 0.85f : 0.45f;
+    }
+    if (kind[0] != c.atmo_lit_kind[0] || kind[1] != c.atmo_lit_kind[1]) {
+        c.atmo_lit_kind[0] = kind[0];
+        c.atmo_lit_kind[1] = kind[1];
+        gl.glUniform4f(g_atmo_lit_kind, kind[0], kind[1], 0.0f, 0.0f);
     }
     // daylight indoors (2026-12-05): an additive world draw of a beam texture, or with the level's sun shafts any untextured one, fades out by the night
     if (cls == OT_HAL_ATMOSPHERE_WORLD && g_atmo_look.daylight[0] > 0.0f && (state->flags & OT_HAL_DRAW_BLEND) && state->dst_factor == OT_HAL_FACTOR_ONE &&
@@ -4603,6 +4727,10 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
         run.glow[0] = additive ? 1.0f : 0.0f;
         run.glow[1] = run.textured && g_textures[state->texture].lit ? 1.0f : 0.0f;
     }
+    // E4b: the host's sun, moon and stars (the W3 sky's list) are lights; the clouds drawn over them write no light, so they hide it
+    if (g_glow_ready && (state->flags & OT_HAL_DRAW_SKY_LIGHT)) {
+        run.glow[0] = -kGlowSkyLight;   // negative: only its brightest parts (the discs and the stars), not the sky's gradient, which the same list draws
+    }
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
     // a sky draw widens the band its own uniform shows (each one sees the draws before it and itself): it is a run of its own, drawn at once
     const bool sky = run.atmosphere && cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f;
@@ -5121,7 +5249,11 @@ extern "C" void ot_hal_sdl_video_gl_lit_textures(const char *overrides) {
             while (*at == ' ' || *at == '\t') {
                 ++at;
             }
-            const uint8_t kind = (strncmp(at, "pane", 4) == 0) ? 1 : (strncmp(at, "beam", 4) == 0) ? 2 : 0;
+            const uint8_t kind = (strncmp(at, "pane", 4) == 0)     ? 1
+                                 : (strncmp(at, "beam", 4) == 0)   ? 2
+                                 : (strncmp(at, "lamp", 4) == 0)   ? 3   // E4b: a warm lamp or window
+                                 : (strncmp(at, "steady", 6) == 0) ? 4   // E4b: on at every hour
+                                                                   : 0;
             if (digits == 16) {
                 g_lit_override_key[g_lit_override_count] = key;
                 g_lit_override_sign[g_lit_override_count] = sign;
