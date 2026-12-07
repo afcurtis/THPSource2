@@ -50,6 +50,9 @@ struct HostOptions {
     int haze = 0;
     // E3, film grain and vignette (OT_FILM_GRAIN, OT_VIGNETTE; drawn by the video): either on, DrawKit sends the look as for the haze, so the video knows a level is in view
     bool lens = false;
+    // E7, ambient effects (OT_AMBIENT_FX, the launcher's Graphical Enhancements): 1..100 percent of the most motes, 0 off. On, DrawKit keeps the scene's additive world draws
+    // as light beams and draws dust in them (particles.hpp) in the indoor levels; off, nothing is kept or drawn.
+    int ambient = 0;
     // A two-player game plays the level as one player does (WorldKit, world_trig.cpp): the one-player autoexec (type 4: the full objects and vehicles) instead of the
     // two-player one (type 15), the one-player start (its full geometry, fog and visibility boxes) instead of the two-player restart (SetRestart2 0xb2 and its `<Level>_2`
     // geometry with nearer fog), player two at the level's second-player marker when it is beside that start (otherwise a step ahead of player one, retail's fallback),

@@ -5,6 +5,7 @@
 #include "host_options.hpp"
 #include "retail_memory.hpp"
 #include "retail_services.hpp"
+#include "particles.hpp"
 #include "weather.hpp"
 
 #include <cstdint>
@@ -241,8 +242,20 @@ private:
     void look_view(std::uint32_t view, std::uint32_t edges);
     void split_view_ends();                                                              // before a viewport change: the view being left gets its rain
     void split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h);   // after it: a player's view gets its camera, backdrop and sky
-    void precipitation_pass();
+    void precipitation_pass();   // E7: the particle layer (particles.hpp): the rain and snow, and the dust in the beams
     void backdrop_pass();
+    // E7, ambient effects (host_options().ambient): dust in the indoor levels' light beams. The beams are the scene's additive world draws, kept as they go by (emit) while
+    // dust is wanted; the motes are drawn with the rain's pass, from the same camera, and the beams forgotten there (one view's beams light that view's dust).
+    void ambient_scene(bool flat_screen);
+    void particle_camera(std::uint32_t view, std::uint32_t edges);
+    [[nodiscard]] bool particles_pending() const { return precipitation_pending_ || dust_pending_; }
+    bool dust_pending_ = false;
+    bool split_dust_ = false;
+    bool beams_wanted_ = false;
+    double dust_seconds_ = 0.0;
+    particles::Dust dust_{};
+    particles::Beams beams_;
+    std::vector<OtHalVertex> particle_additive_;
     void sky_pass();
     void atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear);   // start_scene: the grade of this scene, handed to the video; the clear colour graded
     [[nodiscard]] bool psx_texture(std::uint32_t descriptor) const;   // Presentation::psx_colour and the texture record is not one of the PC port's bitmaps

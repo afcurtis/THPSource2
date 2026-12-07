@@ -8,6 +8,7 @@
 #include "math_kit.hpp"
 #include "render_presentation.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -386,13 +387,13 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
 }
 
 void DrawKit::split_view_ends() {
-    if (split_views_ && precipitation_pending_) {
+    if ((split_views_ || split_dust_) && particles_pending()) {
         precipitation_pass();   // under the view's own viewport, against its own world
     }
 }
 
 void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
-    if ((!split_views_ && !look_split_) || g_output.video == nullptr) {
+    if ((!split_views_ && !look_split_ && !split_dust_) || g_output.video == nullptr) {
         return;
     }
     if (!split_views_) {
@@ -417,6 +418,11 @@ void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, 
     const std::uint32_t edges = kSplitViewportEdges + 0x18 * (2 * split_layout_ - 1 + index);
     if (look_split_) {
         look_view(view, edges);
+    }
+    if (split_dust_) {
+        particle_camera(view, edges);   // E7: this view's dust, from its camera (the rain's below fills the same camera the same way)
+        beams_.clear();
+        dust_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
     }
     if (!split_views_) {
         return;
@@ -568,6 +574,79 @@ void DrawKit::look_view(std::uint32_t view, std::uint32_t edges) {
     g_output.look(&look);
 }
 
+// E7, ambient effects (enhancedgraphics.md): dust in the light beams of the indoor levels (not Skatepark Heaven's space), sun-lit dust in the open air of the outdoor ones,
+// with or without an atmosphere. The game's time runs
+// while the pause menu is not up. Read only.
+void DrawKit::ambient_scene(bool flat_screen) {
+    dust_pending_ = false;
+    split_dust_ = false;
+    beams_wanted_ = false;
+    beams_.clear();
+    if (host_options().ambient <= 0 || g_output.video == nullptr) {
+        return;
+    }
+    if (global_word(m_, kPausedWord) == 0) {
+        dust_seconds_ += framepacing::pacing().period_ticks / 60.0;
+    }
+    const std::uint32_t level_number = global_word(m_, kCurrentLevel);
+    const std::uint32_t view = global_word(m_, kViewRecord);
+    const std::uint32_t edges = global_word(m_, kViewportEdges);
+    if (flat_screen || global_word(m_, kSkaterCamera) == 0 || level_number > 12 || level_number == 9 || view == 0 || edges == 0) {
+        return;
+    }
+    const int level_index = static_cast<int>(level_number);
+    dust_.amount = static_cast<float>(host_options().ambient > 100 ? 100 : host_options().ambient) / 100.0f;
+    dust_.seconds = dust_seconds_;
+    dust_.light = 1.0f;
+    const atmosphere::State& state = atmosphere::state();
+    dust_.open = !atmosphere::level_info(level_index).indoor;
+    if (dust_.open) {
+        // the outdoor levels: sun-lit dust and pollen in the open air, at the hour shown (the level's own without an atmosphere); none at night, in rain or snow, thinner under cloud
+        const float hour = atmosphere_active_ && state.on && state.hour >= 0.0f ? state.hour : atmosphere::level_info(level_index).own_hour;
+        const atmosphere::SkyBodies bodies = atmosphere::sky_bodies(hour, level_index);
+        for (int k = 0; k < 3; ++k) {
+            dust_.sun[k] = bodies.sun[k];
+        }
+        dust_.light = bodies.sun_elevation <= -2.0f ? 0.0f : bodies.sun_elevation >= 10.0f ? 1.0f : (bodies.sun_elevation + 2.0f) / 12.0f;
+        if (atmosphere_active_ && state.on) {
+            const atmosphere::WeatherLook weather = atmosphere::weather_look(state);
+            dust_.light = weather.precipitation != 0 ? 0.0f : dust_.light * (1.0f - 0.8f * std::min(1.0f, weather.cloud));
+        }
+        if (!(dust_.light > 0.01f)) {
+            return;
+        }
+    } else {
+        if (atmosphere_active_ && state.on && state.hour >= 0.0f && atmosphere::level_info(level_index).sun_shafts) {
+            dust_.light = atmosphere::daylight(state, level_index);   // the Warehouse's sunbeams fade out at night, and their dust with them
+        }
+        beams_wanted_ = true;
+    }
+    const std::uint32_t layout = global_word(m_, kSplitViewportMode);
+    if (host_options().split_screen && (layout == 1 || layout == 2)) {
+        split_dust_ = true;   // each view's camera at its viewport (split_view_begins)
+        return;
+    }
+    particle_camera(view, edges);
+    dust_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
+}
+
+// The particle layer's camera from a view's record and viewport edges (as atmosphere_scene fills it for the rain)
+void DrawKit::particle_camera(std::uint32_t view, std::uint32_t edges) {
+    weather::Camera& camera = precipitation_camera_;
+    for (std::uint32_t k = 0; k < 9; ++k) {
+        camera.rot[k] = static_cast<float>(static_cast<std::int16_t>(half_at(m_, view + 0x74 + 2 * k))) / 4096.0f;
+    }
+    camera.position[0] = static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 4)));
+    camera.position[1] = static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 8)));
+    camera.position[2] = static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 0xc)));
+    camera.focal = static_cast<float>(half_at(m_, edges + 0xe));
+    camera.cx = static_cast<float>(half_at(m_, edges + 0x10));
+    camera.cy = static_cast<float>(half_at(m_, edges + 0x12));
+    camera.width = static_cast<float>(global_int(m_, kScreenWidth));
+    camera.height = static_cast<float>(global_int(m_, kScreenHeight));
+    camera.near_depth = static_cast<float>(half_at(m_, edges + 8));
+}
+
 // W3 follow-up: the sky behind the sky models, drawn right after the clear (before the sky models and everything else of the scene): a gradient by elevation from the clear colour
 // at the horizon to the hour's zenith, placed by the camera's view rays. Opaque, no depth test or write; not in the recorded stream, nothing of the game's memory written.
 void DrawKit::backdrop_pass() {
@@ -588,12 +667,33 @@ void DrawKit::backdrop_pass() {
 // W5: rain and snow: one alpha-blended list of triangles, depth-tested against the world (the game's reversed depth: a drop passes where it is nearer) and not written, drawn
 // before the 2D layer. Placed by the game's own camera words; not in the recorded stream, nothing of the game's memory written.
 void DrawKit::precipitation_pass() {
+    const bool rain = precipitation_pending_;
+    const bool dust = dust_pending_;
     precipitation_pending_ = false;
+    dust_pending_ = false;
     if (g_output.video == nullptr || host_options().draws_muted) {
+        beams_.clear();
         return;
     }
     precipitation_vertices_.clear();
-    weather::build_precipitation(precipitation_, precipitation_camera_, &cover_, precipitation_vertices_);
+    particle_additive_.clear();
+    particles::Layer layer;
+    layer.precipitation = rain ? &precipitation_ : nullptr;
+    layer.cover = &cover_;
+    layer.dust = dust ? &dust_ : nullptr;
+    layer.beams = &beams_;
+    particles::build(layer, precipitation_camera_, precipitation_vertices_, particle_additive_);
+    beams_.clear();
+    if (!particle_additive_.empty()) {
+        // E7: the dust, added (SRC_ALPHA, ONE) and depth-tested as the drops are
+        OtHalDrawState glow{};
+        glow.texture = OT_HAL_INVALID_HANDLE;
+        glow.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_GREATER;
+        glow.src_factor = OT_HAL_FACTOR_SRC_ALPHA;
+        glow.dst_factor = OT_HAL_FACTOR_ONE;
+        glow.blend_op = OT_HAL_BLEND_OP_ADD;
+        g_output.video->draw(&glow, OT_HAL_TRIANGLES, particle_additive_.data(), static_cast<std::uint32_t>(particle_additive_.size()));
+    }
     if (precipitation_vertices_.empty()) {
         return;
     }
@@ -684,12 +784,14 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
     const bool flat_screen = flat_scenes_ >= kFlatScenes;
     const bool dark_sides = wide && flat_screen;
     look_scene(fog_colour, graded_clear, flat_screen);
+    ambient_scene(flat_screen);
     if (dark_sides) {
         // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides,
         // and so would the haze (look_scene sends no level for such a screen)
         backdrop_pending_ = false;
         sky_pending_ = false;
         precipitation_pending_ = false;
+        dust_pending_ = false;
     }
     scene_projected_ = false;
     flat_next_ = false;
@@ -721,7 +823,7 @@ void DrawKit::present_frame() {
     s_.note("engine_004d40d0");
     (void)s_.value("engine_004d40d0");
     software_renderer_check();
-    if (precipitation_pending_) {
+    if (particles_pending()) {
         precipitation_pass();   // a scene with no 2D layer draw: the drops go last
     }
     if (g_output.video != nullptr) {
@@ -822,8 +924,13 @@ void DrawKit::emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t c
         if (sky_pending_ && (atmosphere_class == OT_HAL_ATMOSPHERE_WORLD || atmosphere_class == OT_HAL_ATMOSPHERE_SKATER)) {
             sky_pass();
         }
-        if (precipitation_pending_ && flat_draw) {
+        if (particles_pending() && flat_draw) {
             precipitation_pass();
+        }
+        if (beams_wanted_ && !flat_draw && (state.flags & OT_HAL_DRAW_BLEND) != 0 && state.dst_factor == OT_HAL_FACTOR_ONE && fan_[0].z != 1.0f) {
+            // E7: an additive world draw is a beam for the dust; textured ones (Skate Street's, the Skate Park's) only when large, so a spark or a lamp's glow is not one
+            const float screen = static_cast<float>(global_int(m_, kScreenWidth)) * static_cast<float>(global_int(m_, kScreenHeight));
+            beams_.add(fan_, topology, count, screen * (state.texture == 0 ? 0.002f : 0.012f));
         }
         if (atmosphere_class == OT_HAL_ATMOSPHERE_SKY && own_sky_hidden_) {
             ++g_counters.draws;   // W10: the level's sky model is left out; the program's sky stands in (the recorded stream keeps it)

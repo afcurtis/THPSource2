@@ -2695,6 +2695,10 @@ private:
         ImGui::BeginDisabled(!settings.sun_shafts);
         slider_row("Sun shafts strength", "50 is the suggested middle.", settings.sun_shafts_strength, 1, 100);
         ImGui::EndDisabled();
+        check_row("Ambient effects", "Dust, steam and moths in the levels.", settings.ambient_effects);
+        ImGui::BeginDisabled(!settings.ambient_effects);
+        slider_row("Ambient effects amount", "50 is the suggested middle.", settings.ambient_effects_amount, 1, 100);
+        ImGui::EndDisabled();
     }
 
     void binding_problems_box() {

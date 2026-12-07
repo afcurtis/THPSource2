@@ -2686,6 +2686,23 @@ void test_scores(const fs::path& scratch) {
         write_settings(ss_ini, ss);
         CHECK(read_settings(ss_ini).sun_shafts && read_settings(ss_ini).sun_shafts_strength == 70 && !read_settings(IniFile{}).sun_shafts);
     }
+    // E7: ambient effects off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
+    {
+        Settings ae = default_settings();
+        CHECK(!ae.ambient_effects && ae.ambient_effects_amount == 50 && value(launch_environment(ae, "", 0, "", "", "", ""), "OT_AMBIENT_FX").empty());
+        ae.ambient_effects = true;
+        ae.ambient_effects_amount = 30;
+        CHECK(value(launch_environment(ae, "", 0, "", "", "", ""), "OT_AMBIENT_FX") == "30");
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = ae;
+            apply_preset(p, preset);
+            CHECK(p.ambient_effects && p.ambient_effects_amount == 30);
+        }
+        CHECK(preset_of(ae) == preset_of(default_settings()));
+        IniFile ae_ini;
+        write_settings(ae_ini, ae);
+        CHECK(read_settings(ae_ini).ambient_effects && read_settings(ae_ini).ambient_effects_amount == 30 && !read_settings(IniFile{}).ambient_effects);
+    }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {
         Settings d = default_settings();

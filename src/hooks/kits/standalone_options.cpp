@@ -283,6 +283,11 @@ void read_options() {
         const int strength = std::atoi(haze);
         runtime::host_options().haze = strength < 0 ? 0 : strength > 100 ? 100 : strength;
     }
+    // E7, ambient effects: OT_AMBIENT_FX = 1..100 percent of the most motes; unset, empty or 0: off
+    if (const char* ambient = std::getenv("OT_AMBIENT_FX"); ambient != nullptr && *ambient != '\0') {
+        const int amount = std::atoi(ambient);
+        runtime::host_options().ambient = amount < 0 ? 0 : amount > 100 ? 100 : amount;
+    }
     // E3, E4, E5: film grain, vignette, glow and sun shafts are drawn by the video; the runtime only sends the look while one is on
     for (const char* name : {"OT_FILM_GRAIN", "OT_VIGNETTE", "OT_GLOW", "OT_SUN_SHAFTS"}) {
         if (const char* text = std::getenv(name); text != nullptr && std::atoi(text) > 0) {

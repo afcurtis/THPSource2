@@ -35,6 +35,7 @@
 //   OT_FILM_GRAIN=1..100            film grain over the world in a level (enhancedgraphics.md, E3); unset: none
 //   OT_VIGNETTE=1..100              darkened corners of the world in a level (E3); unset: none
 //   OT_GLOW=1..100                  lights, sparks and the sun glow softly in a level (E4); with no OT_ATMOSPHERE it also turns the lit-texture list on; unset: none
+//   OT_AMBIENT_FX=1..100            dust in the indoor levels' light beams (E7; read by the runtime, drawn with the rain's pass); unset: none
 //   OT_SUN_SHAFTS=1..100            rays from the sun through gaps in the level (E5), only with a chosen hour (OT_ATMOSPHERE) outdoors and no cloud over the sun; unset: none
 //   OT_HAZE=1..100                  distance haze (enhancedgraphics.md, E2): soft air over distant scenery, from the depth, in the level's fog colour; unset: none
 //   OT_WORLD_DEBUG=distance         a check of the world pass (enhancedgraphics.md, E1): the world's pixels become bands of their distance, 4096 units each; unset: none
