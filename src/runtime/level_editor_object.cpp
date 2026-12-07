@@ -372,8 +372,8 @@ std::uint32_t LevelEditor::ui_construct(std::uint32_t self) {
     engine(0x00449ca0, {font});
     engine(0x00449ca0, {font2});
     std::uint32_t count = 0;
-    if (global_byte(m_, kPieceNames) != 0xff) {
-        std::uint32_t at = kPieceNames;
+    if (global_byte(m_, piece_names()) != 0xff) {
+        std::uint32_t at = piece_names();
         do {
             at += kPieceBytes;
             ++count;
@@ -381,8 +381,8 @@ std::uint32_t LevelEditor::ui_construct(std::uint32_t self) {
     }
     set_word_at(m_, self + 0x174, count);
     count = 0;
-    if (global_byte(m_, kCategoryNames) != 0xff) {
-        std::uint32_t at = kCategoryNames;
+    if (global_byte(m_, category_names()) != 0xff) {
+        std::uint32_t at = category_names();
         do {
             at += kCategoryBytes;
             ++count;

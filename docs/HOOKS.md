@@ -209,6 +209,56 @@ through), `default: "off"` in the manifest and **turned on by the runtime when a
   byte-identical `SkWare_T.trg` in a mod records the same game state as the packaged script in the `portable` scope; the
   full-scope comparison differs only in heap pointers, because the mod index is an allocation the other run lacks).
 
+### Custom pieces
+
+A mod can add new pieces to the park editor. The native builds (Linux and win64) support it, but the hooked 32-bit build
+does not, because there the retail code reads the piece tables at their retail addresses. A custom piece needs:
+
+- **A model in each theme library.** These are `Data\SKED1.PSX` to `Data\SKED4.PSX`, the libraries of the four park themes.
+  Model *n* (placed by object *n*) is the piece whose id is *n*. Each library can hold at most 250 models, so ids go up to
+  `0xf9`, and the retail pieces use `0x00`–`0x96`.
+- **The textures it uses.** They go in the libraries' texture files `Data\SKED1_L.PSX` to `Data\SKED4_L.PSX`.
+- **An entry in `Data\CustomPieces.ini`**, which tells the editor about the piece:
+
+```ini
+; a line starting with ; or # is a comment
+[category]
+name = Custom
+[piece]
+id = 0x97
+position = 0xce
+kind = 0x00
+name = Funbox Ramp
+```
+
+- `[category]` is optional. Its `name` (1 to 31 characters) defaults to `Custom`.
+- `id` is the model's index in all four libraries.
+- `position` is the piece's place in the editor's list. A park file (.prk) stores this byte.
+- `kind` is optional (default 0). It is the kind byte, the same as the retail pieces' byte `+0x24`.
+- `name` is 1 to 31 printable ASCII characters.
+- Numbers are decimal or `0x` hex. Comments go on their own lines.
+
+At boot the standalone (`src/hooks/kits/standalone_pieces.cpp`, after `PCinit`) reads the file through the overlay. It
+copies the editor's three tables into the guest heap with the pieces added:
+
+- the piece records (`0x00528820`), with one id for all four themes;
+- the list of positions (`0x0052a0c0`);
+- the categories (`0x00529e38`), with one more category after the retail ones, holding the custom pieces.
+
+It then points the editor's code at these copies (`src/runtime/custom_pieces.hpp`).
+
+The rules for the file:
+
+- An id must not be a retail piece's id in any theme, and must be at most `0xf9`.
+- A position must be an empty retail position or one after the retail list, and at most `0xfd`.
+- No id or position can be used twice.
+
+A file that breaks any rule is left out completely, and every mistake is logged (`pieces: ...`). Without the file, the
+tables are the retail ones. A park that uses custom pieces needs the same mod to load.
+
+Tests: `src/runtime/custom_pieces_test.cpp` (ctest) covers the parser, the checks, and the built tables, walked the way the
+editor walks them.
+
 ## Lockstep clock
 
 Retail paces itself with a 16 ms `timeSetEvent` callback

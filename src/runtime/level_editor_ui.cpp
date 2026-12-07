@@ -223,7 +223,7 @@ void LevelEditor::ui_update(std::uint32_t self) {
 
 // 0x00436e00: can the piece be chosen (a piece with bit 7 of its flags is not, in the library of kind 4)
 bool LevelEditor::piece_selectable(std::uint32_t self, std::uint32_t index) {
-    if (word_at(m_, self + 0x168) == 4 && (byte_at(m_, kPieceFlags + index * kPieceBytes) & 0x80) != 0) {
+    if (word_at(m_, self + 0x168) == 4 && (byte_at(m_, piece_flags() + index * kPieceBytes) & 0x80) != 0) {
         return false;
     }
     return true;
@@ -236,9 +236,9 @@ void LevelEditor::select_piece(std::uint32_t self, std::uint32_t index) {
         index = word_at(m_, self + 0x17c);
     }
     set_word_at(m_, self + 0x170, index);
-    set_byte_at(m_, kCategoryNames + 0x21 + word_at(m_, self + 0x16c) * kCategoryBytes, byte_at(m_, kPieceNames + word_at(m_, self + 0x164) + index * kPieceBytes));
+    set_byte_at(m_, category_names() + 0x21 + word_at(m_, self + 0x16c) * kCategoryBytes, byte_at(m_, piece_names() + word_at(m_, self + 0x164) + index * kPieceBytes));
     sprintf_list(self + 0x74, kFmtPiece, {(word_at(m_, self + 0x170) - word_at(m_, self + 0x17c)) + 1, word_at(m_, self + 0x180)});
-    sprintf_list(self + 0x9c, kFmtName, {kPieceNames + 4 + word_at(m_, self + 0x170) * kPieceBytes});
+    sprintf_list(self + 0x9c, kFmtName, {piece_names() + 4 + word_at(m_, self + 0x170) * kPieceBytes});
     const std::uint32_t font = self + kFontObject;
     const std::uint32_t line = self + 0x74;
     const std::uint32_t width = engine_value(0x0044a4d0, {font, line}, m_.cstring(line, 0x100));
@@ -280,14 +280,14 @@ void LevelEditor::select_category(std::uint32_t self, std::uint32_t category) {
     std::int32_t found = -1;
     const std::int32_t count = int_at(m_, self + 0x174) + 1;
     for (std::int32_t i = 0; i < count; ++i) {
-        const std::uint32_t piece_byte = kPieceNames + static_cast<std::uint32_t>(i) * kPieceBytes;
-        if (byte_at(m_, word_at(m_, self + 0x164) + piece_byte) == byte_at(m_, kCategoryNames + 0x21 + category * kCategoryBytes)) {
+        const std::uint32_t piece_byte = piece_names() + static_cast<std::uint32_t>(i) * kPieceBytes;
+        if (byte_at(m_, word_at(m_, self + 0x164) + piece_byte) == byte_at(m_, category_names() + 0x21 + category * kCategoryBytes)) {
             found = i;
         }
-        if (byte_at(m_, piece_byte) == byte_at(m_, kCategoryNames + category * kCategoryBytes)) {
+        if (byte_at(m_, piece_byte) == byte_at(m_, category_names() + category * kCategoryBytes)) {
             set_word_at(m_, self + 0x17c, static_cast<std::uint32_t>(i));
         }
-        if (byte_at(m_, piece_byte) == byte_at(m_, kCategoryNames + 0x22 + category * kCategoryBytes)) {
+        if (byte_at(m_, piece_byte) == byte_at(m_, category_names() + 0x22 + category * kCategoryBytes)) {
             set_word_at(m_, self + 0x180, static_cast<std::uint32_t>(i) - word_at(m_, self + 0x17c));
             break;
         }
@@ -296,7 +296,7 @@ void LevelEditor::select_category(std::uint32_t self, std::uint32_t category) {
     set_word_at(m_, self + 0x16c, category);
     select_piece(self, static_cast<std::uint32_t>(found));
     sprintf_list(self + 0x14, kFmtSet, {word_at(m_, self + 0x16c) + 1, word_at(m_, self + 0x178)});
-    sprintf_list(self + 0x3c, kFmtName, {kCategoryNames + 1 + word_at(m_, self + 0x16c) * kCategoryBytes});
+    sprintf_list(self + 0x3c, kFmtName, {category_names() + 1 + word_at(m_, self + 0x16c) * kCategoryBytes});
     const std::uint32_t height_base = word_at(m_, self + 0xc);
     const std::uint32_t left = word_at(m_, self + 0x138) + 6;
     set_word_at(m_, self + 0x64, left);
@@ -370,7 +370,7 @@ void LevelEditor::ui_layout(std::uint32_t self, std::uint32_t layout) {
 }
 
 // 0x004371d0: the character that names the piece in hand
-std::uint32_t LevelEditor::piece_char(std::uint32_t self) { return byte_at(m_, kPieceNames + word_at(m_, self + 0x164) + word_at(m_, self + 0x170) * kPieceBytes); }
+std::uint32_t LevelEditor::piece_char(std::uint32_t self) { return byte_at(m_, piece_names() + word_at(m_, self + 0x164) + word_at(m_, self + 0x170) * kPieceBytes); }
 
 // 0x004371f0: which of the library's names the interface shows
 void LevelEditor::set_library(std::uint32_t self, std::uint32_t first, std::uint32_t second) {

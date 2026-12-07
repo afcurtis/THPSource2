@@ -1,0 +1,10 @@
+// What the standalone's file backend (standalone_files.cpp) offers the other standalone modules.
+#pragma once
+
+namespace opentony::kitdll {
+
+// Finds the mods (docs/HOOKS.md, "Mods") once; later calls do nothing. The file backend calls it at the first open; a module that looks up a mod's file before
+// then (standalone_pieces.cpp, at boot) calls it first.
+void configure_mod_overlay();
+
+}  // namespace opentony::kitdll
