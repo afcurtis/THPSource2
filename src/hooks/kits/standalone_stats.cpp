@@ -7,6 +7,7 @@
 #include "stats_collector.hpp"
 
 #include "guest_arena.hpp"
+#include "../../runtime/gap_hooks.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -19,6 +20,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <memory>
+#include <set>
+#include <utility>
 #include <string>
 
 namespace opentony::kitdll {
@@ -94,6 +97,29 @@ std::wstring environment_wide(const wchar_t* name) {
     return value;
 }
 
+// The game's gap checklist (Options > Gaps, options_gaps.cpp) asks here whether a gap was found: the stats file's gaps (stats::gaps_found, by level and name
+// without case, as the launcher's level page counts them), so the checklist is the same in every save and a new career starts with the gaps already found.
+// The file is read again when its size or time changed (a visit written since); the save's own bits are not read and not changed.
+std::filesystem::path g_stats_path;
+std::uintmax_t g_gaps_size = static_cast<std::uintmax_t>(-1);
+std::filesystem::file_time_type g_gaps_time{};
+std::set<std::pair<int, std::string>> g_gaps;
+
+bool gap_found(std::int32_t level, const char* name) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(g_stats_path, ec);
+    const auto time = ec ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(g_stats_path, ec);
+    if (!ec && (size != g_gaps_size || time != g_gaps_time)) {
+        g_gaps_size = size;
+        g_gaps_time = time;
+        g_gaps.clear();
+        for (const stats::GapFound& g : stats::gaps_found(stats::load(g_stats_path).visits)) {
+            g_gaps.emplace(g.level, stats::detail::lower(g.name));
+        }
+    }
+    return g_gaps.count({level, stats::detail::lower(stats::gap_case(name != nullptr ? name : ""))}) != 0;
+}
+
 void install() {
     g_checked = true;
     const std::wstring file = environment_wide(L"OT_STATS_FILE");
@@ -104,6 +130,8 @@ void install() {
     g_collector->set_combo_sink([](std::int32_t level, std::int32_t skater, std::int64_t points, std::uint32_t tricks) {
         scores_combo(level, skater, points, static_cast<int>(tricks));
     });
+    g_stats_path = std::filesystem::path(file);
+    opentony::runtime::gaphooks::hooks().gap_found = gap_found;
     std::atexit([] { stats_shutdown(); });   // ExitProcess runs the DLL's exit list: a visit still open is written
     log_line("options: stats: " + std::string(reinterpret_cast<const char*>(std::filesystem::path(file).u8string().c_str())) + " (visits to a level are appended)");
 }

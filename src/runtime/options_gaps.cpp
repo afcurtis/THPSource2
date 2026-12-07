@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "gap_hooks.hpp"
 #include "options.hpp"
 
 namespace opentony::runtime::frontend {
@@ -424,8 +425,11 @@ void OptionsScreen::gaps_update(std::uint32_t self) {
                     }
                 } else if (engine_value(0x00414770, {entry}) != 0) {
                     check(rows < 0x60, kMsgTooManyGaps);
-                    const bool got = engine_value(0x00414b10, {entry}) != 0;
                     std::string name = m_.cstring(entry + 8, 0x100);
+                    // with the gap hook (the standalone's stats file) the checklist shows the gaps landed in any save; else the career's bits, retail's call
+                    const auto gap_found = gaphooks::hooks().gap_found;
+                    const bool got = gap_found != nullptr ? gap_found(static_cast<std::int32_t>(options_gaps_gaps_at(m_, self).field_4dc()), name.c_str())
+                                                          : engine_value(0x00414b10, {entry}) != 0;
                     std::string number;
                     if (got) {
                         number = retail_format(m_.cstring(kFormatNumber), {}, {short_at(m_, entry + 6)});

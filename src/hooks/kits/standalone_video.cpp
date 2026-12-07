@@ -70,6 +70,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -513,6 +514,33 @@ bool write_png(const std::string& path, const OtHalImage& image, bool as_shown =
     return standalone_write_png(path, width, height, 3, rows.data());
 }
 
+// A screenshot taken by the key is marked for a moment: a small camera at the top right of the picture (under the frame counter when that is shown), drawn after
+// the picture was copied, so it is never in the file
+std::chrono::steady_clock::time_point g_shot_mark_until{};
+
+void draw_shot_mark() {
+    if (std::chrono::steady_clock::now() >= g_shot_mark_until) {
+        return;
+    }
+    static constexpr const char* kCamera[] = {"..###....", "#########", "###...###", "##.....##", "###...###", "#########"};
+    const float cell = 2.0f;
+    const float width = 9.0f * cell;
+    const float left = static_cast<float>(g_picture_width) - width - 6.0f;
+    const float top = g_show_fps ? 6.0f + 8.0f * cell : 6.0f;
+    std::vector<OtHalVertex> quads;
+    put_rectangle(quads, left - cell, top - cell, width + 2.0f * cell, 8.0f * cell, 0xff000000u);
+    for (int row = 0; row < 6; ++row) {
+        for (int column = 0; column < 9; ++column) {
+            if (kCamera[row][column] == '#') {
+                put_rectangle(quads, left + static_cast<float>(column) * cell - 0.5f, top + static_cast<float>(row) * cell - 0.5f, cell, cell, 0xffffffffu);
+            }
+        }
+    }
+    const OtHalDrawState state = {OT_HAL_INVALID_HANDLE, 0u, 0, 0, 0, 0, 0u};
+    g_inner->set_scissor(nullptr);
+    g_inner->draw(&state, OT_HAL_TRIANGLES, quads.data(), static_cast<std::uint32_t>(quads.size()));
+}
+
 // F8 (retail's F9, D3D_SaveScreenshot 0x004d0d00, is not reproduced), on the press: the frame as it was drawn, THPS2_<date>_<time>[_n].png. With the CRT scaling, the
 // curved screen or the dither on it is the frame as the window shows it, at the window's resolution (the present's own pass over it); otherwise the render target's picture
 void screenshot_key() {
@@ -555,6 +583,9 @@ void screenshot_key() {
             return;
         }
         CloseHandle(taken);
+        if (by_key) {
+            g_shot_mark_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(1200);   // the mark in the corner (draw_shot_mark); not on a test's shot
+        }
         ++g_shots_writing;
         std::thread([path, copy, pixels, as_shown] {
             const bool saved = write_png(path, copy, as_shown);
@@ -618,6 +649,9 @@ void OT_HAL_CALL rec_present() {
     }
     if (g_show_fps) {
         draw_fps();
+    }
+    if (!g_screenshots.empty()) {
+        draw_shot_mark();
     }
     g_inner->present();
 }
