@@ -68,6 +68,11 @@ typedef struct OtHalSdlVideoOptions {
                                present filter and the target's size. Off: the picture is as it was before the option */
     int32_t diagnostics;       /* 1 (OT_DIAG, the launcher's Debug mode): the driver's debug messages (KHR_debug) are asked for, asynchronous so the game never waits on
                                them; each is counted (driver_messages) and the first of each kind kept for ot_hal_sdl_video_gl_driver_message. Off: no GL call differs */
+    int32_t world_debug;       /* a check of the world pass (enhancedgraphics.md, E1; OT_WORLD_DEBUG=distance): 1 replaces the world's pixels, at the world pass's moment (as ambient
+                               occlusion), by bands of their distance from the camera, 4096 world units each (red; needs an atmosphere scene for the projection, else
+                               blue bands of the depth along the view axis). Off: no GL call differs */
+    int32_t haze;              /* distance haze (enhancedgraphics.md, E2; OT_HAZE): 1..100, the depth becomes a texture and the world pass hazes the world by the look
+                                  (ot_hal_sdl_video_gl_look) of each view. 0: no GL call differs */
 } OtHalSdlVideoOptions;
 void ot_hal_sdl_video_gl_options(const OtHalSdlVideoOptions *options);
 /* The grade of the scene about to be drawn (weather.md): the first call builds a second shader program, which only the draws that carry OT_HAL_DRAW_ATMOSPHERE use (a
@@ -76,6 +81,8 @@ void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look);
 /* W6: the level's cover map (video.h, OtHalCover), for wet ground and settled snow: copied into a texture the atmosphere program reads. Given again when the level changes;
  * never called, the program has no surface. */
 void ot_hal_sdl_video_gl_cover(const OtHalCover *cover);
+/* The Graphical Enhancements' scene values of the view about to be drawn (video.h, OtHalLook; enhancedgraphics.md): read by the world pass. Never called, nothing changes. */
+void ot_hal_sdl_video_gl_look(const OtHalLook *look);
 /* The lit textures are on (weather.md, W4): windows, lamps and signs on the built-in list (sdl_video.h's lit_textures.h) keep their light at night, a car's headlights are off by
  * day, and the lit faces light the ground near them. `overrides` is the text of the player's Config\Atmosphere\lit_textures.txt (a line `+<key>` adds a texture, `-<key>` takes one
  * off; `#` starts a comment), or 0. Call it before the textures are uploaded, once; never called, no texture is looked at. */

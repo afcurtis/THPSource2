@@ -32,6 +32,8 @@
 //                           a picture decoded later on the worker thread logs its texture again (`missed`, then `replaced`)
 //   OT_HUD_FILTER=sharp     with smooth textures: the 2D layer (HUD, fonts, menus) keeps whole texels, blending only the last output pixel at each texel edge; unset: bilinear
 //   OT_AMBIENT_OCCLUSION=low|high   an experiment, not part of the original look: soft darkening where surfaces meet, from the depth buffer, applied to the 3D world before the 2D layer (8 or 12 taps); unset: none
+//   OT_HAZE=1..100                  distance haze (enhancedgraphics.md, E2): soft air over distant scenery, from the depth, in the level's fog colour; unset: none
+//   OT_WORLD_DEBUG=distance         a check of the world pass (enhancedgraphics.md, E1): the world's pixels become bands of their distance, 4096 units each; unset: none
 //   OT_SCALING=smooth|sharp|nearest|crt    how the target is scaled to the window: bilinear (the default), whole pixels with antialiased edges, nearest, or a CRT (scanlines that follow the
 //                           target's lines, a soft blur across them, a faint aperture mask from four output pixels a line; a target larger than the window is box-filtered instead)
 //   OT_CRT_CURVE=1          the picture bent as on a curved tube (a barrel warp, rounded corners, black outside), with any OT_SCALING and any target size
@@ -932,6 +934,13 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         if (const char* occlusion = std::getenv("OT_AMBIENT_OCCLUSION")) {
             options.ambient_occlusion = std::strcmp(occlusion, "high") == 0 ? 2 : std::strcmp(occlusion, "low") == 0 ? 1 : 0;
         }
+        if (const char* world_debug = std::getenv("OT_WORLD_DEBUG")) {
+            options.world_debug = std::strcmp(world_debug, "distance") == 0 ? 1 : 0;
+        }
+        if (const char* haze = std::getenv("OT_HAZE")) {
+            const int strength = std::atoi(haze);
+            options.haze = strength < 0 ? 0 : strength > 100 ? 100 : strength;
+        }
         if (const char* hud = std::getenv("OT_HUD_FILTER")) {
             options.sharp_2d = std::strcmp(hud, "sharp") == 0 ? 1 : 0;
         }
@@ -1044,6 +1053,12 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     // OT_VIDEO_NORECORD=1 (with OT_VIDEO_DIR, which a headless run needs to start the SDL video): no frame stream is kept, as in the player's run (perf/run.py times the game with it)
     const bool record = directory != nullptr && std::getenv("OT_VIDEO_NORECORD") == nullptr;
     set_output(record ? 1 : 0, record ? &on_present : nullptr, nullptr);
+    // OT_HAZE (the Graphical Enhancements, enhancedgraphics.md): the draw path hands the GL backend the look of each view; without it the backend is never asked
+    if (const char* haze = std::getenv("OT_HAZE"); haze != nullptr && std::atoi(haze) > 0 && g_inner != nullptr) {
+        if (const auto set_look = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalLook*))>(GetProcAddress(kits, "ot_standalone_set_look_sink"))) {
+            set_look(&ot_hal_sdl_video_gl_look);
+        }
+    }
     // OT_ATMOSPHERE: the draw path hands the GL backend the grade of each level scene (weather.md); without the option the backend is never asked for it
     if (const char* atmosphere = std::getenv("OT_ATMOSPHERE"); atmosphere != nullptr && *atmosphere != '\0' && g_inner != nullptr) {
         if (const auto set_sink = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalAtmosphere*))>(GetProcAddress(kits, "ot_standalone_set_atmosphere_sink"))) {

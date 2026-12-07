@@ -1,5 +1,9 @@
 #include "world_views.hpp"
 
+#include "host_options.hpp"
+
+#include <cstdio>
+
 // Phase 4.15c: the trigger file (`trig.cpp`): the loaded `_TRG` image and its table of records, the list of command points and its 256 buckets, the restart points the player is put at, the
 // decoding of a record's position and the links of a record. `self`-less: everything lives in globals at their retail addresses.
 
@@ -44,6 +48,7 @@ constexpr Word kPlayerRecord = 0x0056a960;
 constexpr Word kPlayerRecordBytes = 0x2cc4;            // the per-owner counter the command points compare with
 
 constexpr Word kImageMagic = 0x4752545f;               // "_TRG"
+constexpr std::int64_t kBesideStart = 1024;            // host: a second-player marker this near the one-player start is beside it (every level's: 68..685 units, or 1,777+)
 
 // the fake locals of the port (the retail code keeps them in its frame)
 constexpr Word kLocalVector = kScratch + 0x100;        // an out vector of three dwords
@@ -146,6 +151,22 @@ void WorldKit::trig_find_restart_by_name(Word name) {
         }
     }
     check(false, 0x005477f4);
+    // (host diagnostic: the game's own assert names neither the restart nor the file)
+    std::fprintf(stderr, "trig: restart '%s' not found: %d records, trigger image at %08x, record table at %08x\n", guest_name(name).c_str(), count,
+                 static_cast<unsigned>(global_word(m_, kImage)), static_cast<unsigned>(global_word(m_, kRecords)));
+}
+
+// (host diagnostic) up to 31 printable characters of a guest string
+std::string WorldKit::guest_name(Word at) {
+    std::string text;
+    for (Word k = 0; k < 31 && at != 0; ++k) {
+        const unsigned char c = static_cast<unsigned char>(byte_at(m_, at + k));
+        if (c == 0) {
+            break;
+        }
+        text.push_back(c >= 0x20 && c < 0x7f ? static_cast<char>(c) : '?');
+    }
+    return text;
 }
 
 // 0x004c4d10: the two unit vectors of the view angle (a quarter turn off the player's heading), kept as words and as sign-extended dwords for the camera and the physics
@@ -203,6 +224,7 @@ void WorldKit::trig_execute_restart() {
         set_word_at(m_, kLocalVector + 4 * k, 0);
     }
     const Word node = trg_decode_node_position(kLocalVector, index);
+    const std::array<std::int32_t, 3> start{s(word_at(m_, kLocalVector)), s(word_at(m_, kLocalVector + 4)), s(word_at(m_, kLocalVector + 8))};
     for (Word skater = global_word(m_, kPlayerRecord); skater != 0; skater = word_at(m_, skater + object::kNext)) {
         for (Word k = 0; k < 3; ++k) {
             set_word_at(m_, skater + 8 + 4 * k, word_at(m_, kLocalVector + 4 * k));
@@ -243,6 +265,18 @@ void WorldKit::trig_execute_restart() {
             set_word_at(m_, kLocalSecond + 4 * k, 0);
         }
         const Word place = trg_decode_node_position(kLocalSecond, static_cast<Word>(record));
+        // (host: on the full level player one is at the one-player start, and a level's marker belongs to its two-player start; where that is not beside the one-player
+        // start (Bullring, Burnside, Downtown, Philadelphia, School, San Francisco, Warehouse: 1,700 units and more), player two stays a step ahead, retail's fallback)
+        if (two_player_full_level()) {
+            std::int64_t squared = 0;
+            for (Word k = 0; k < 3; ++k) {
+                const std::int64_t d = (static_cast<std::int64_t>(s(word_at(m_, kLocalSecond + 4 * k))) - start[k]) >> 12;
+                squared += d * d;
+            }
+            if (squared > kBesideStart * kBesideStart) {
+                continue;
+            }
+        }
         for (Word k = 0; k < 3; ++k) {
             set_word_at(m_, second + 8 + 4 * k, word_at(m_, kLocalSecond + 4 * k));
             set_word_at(m_, second + 0xbc + 4 * k, word_at(m_, kLocalSecond + 4 * k));
@@ -434,7 +468,7 @@ void WorldKit::trg_execute_autoexec() {
     trig_scan_restart();
     bool ran = false;
     set_global_word(m_, kRestartIndex, 0xffff);
-    if (global_word(m_, kNumberOfPlayers) == 2) {
+    if (global_word(m_, kNumberOfPlayers) == 2 && !two_player_full_level()) {   // (the full level runs the one-player autoexec: host_options.hpp retail_two_player_levels)
         for (std::int32_t index = 0; index < s(global_word(m_, kRecordCount)); ++index) {
             const Word record = word_at(m_, global_word(m_, kRecords) + 4u * static_cast<Word>(index));
             if (half_at(m_, record) == 0xf) {
@@ -453,6 +487,11 @@ void WorldKit::trg_execute_autoexec() {
         }
     }
     check(ran, 0x00547fe0);
+}
+
+// host (host_options.hpp retail_two_player_levels): a two-player game that plays the one-player level
+bool WorldKit::two_player_full_level() const {
+    return global_word(m_, kNumberOfPlayers) == 2 && !host_options().retail_two_player_levels;
 }
 
 // 0x004c84d0: a new command point at the head of the list and of its id's bucket
@@ -493,6 +532,8 @@ Word WorldKit::trg_get_node_links(Word index) {
         return record + 2;
     }
     check(false, 0x00548048);
+    std::fprintf(stderr, "trig: node %u has no links (type %u at %08x; %d records, trigger image at %08x)\n", static_cast<unsigned>(index), static_cast<unsigned>(type),
+                 static_cast<unsigned>(record), static_cast<int>(s(global_word(m_, kRecordCount))), static_cast<unsigned>(global_word(m_, kImage)));   // (host diagnostic)
     return 0;
 }
 

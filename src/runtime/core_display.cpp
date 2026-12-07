@@ -158,6 +158,8 @@ void CoreKit::display() {
     const Word second = global_word(m_, kPlayer1);
     const Word first = global_word(m_, kPlayer0);
     auto balance = [&](Word player, Word y) { engine(0x0048ac60, {skater_at(m_, player).field_2f14(), 0xfa0, 0x19, y, 0x78, 0xff, 0xff00}); };
+    // The manual balance meter, left out by the host (HUD hidden, or its own toggle: HostOptions::kHudManual): drawn as retail, its packets not walked (hidden_packets)
+    const Word manual_begin = global_word(m_, kArenaCursor);
     if (second == 0) {
         if (skater_at(m_, first).field_2dd4() != 0 && skater_at(m_, first).field_3210() != 0) {
             engine(0x0048ac60, {skater_at(m_, first).field_2f14(), 0xfa0, 0x1e, 0xc8, 0x78, 0xff, 0xff00});
@@ -169,6 +171,9 @@ void CoreKit::display() {
         if (skater_at(m_, second).field_2dd4() != 0 && skater_at(m_, second).field_3210() != 0) {
             balance(second, 0x150);
         }
+    }
+    if (host_options().hud_part_hidden(HostOptions::kHudManual) && global_word(m_, kArenaCursor) > manual_begin) {
+        host_options().hidden_packets.emplace_back(manual_begin, global_word(m_, kArenaCursor));
     }
     // The host's grind meter (HostOptions::grind_meter): the PC game ported the PlayStation game's horizontal meter (0x0048abf0) but never calls it, so a rail's balance bar (+0x2ef0, a bail
     // at 4000) is invisible. Drawn above each grinding skater's trick names, at the spot of the HUD that names the viewport's layout (Panel::display's own coordinates); not with the HUD off or paused.

@@ -107,8 +107,9 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_physics_state_machine_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_physics_state_machine_test COMMAND opentony_physics_state_machine_test)
 
-    # The THPSource2 launcher's portable core (docs/LAUNCHER.md): settings, the game's binding rules, disc images, the import.
-    # OPENTONY_THAWK2_EXE / OPENTONY_DISC_IMAGE in the environment add the checks on the player's own THawk2.exe and disc image.
+    # The THPSource2 launcher's portable core (docs/LAUNCHER.md): settings, the game's binding rules, disc images, installers, zips, the import.
+    # OPENTONY_THAWK2_EXE / OPENTONY_DISC_IMAGE / OPENTONY_INNO_SETUP / OPENTONY_THAWK2_VARIANTS in the environment add the checks on the player's own
+    # THawk2.exe, disc image, a repack's installer and other builds of THawk2.exe.
     add_executable(opentony_launcher_core_test
         src/launcher/thpsource2/core/launcher_core_test.cpp
         src/launcher/thpsource2/core/ini.cpp
@@ -116,13 +117,17 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/bindings.cpp
         src/launcher/thpsource2/core/iso9660.cpp
         src/launcher/thpsource2/core/game_files.cpp
+        src/launcher/thpsource2/core/inno_setup.cpp
+        src/launcher/thpsource2/core/zip_archive.cpp
+        src/launcher/thpsource2/core/lzma.cpp
+        src/launcher/thpsource2/core/digest.cpp
         src/launcher/thpsource2/core/trick_sets.cpp
         src/launcher/thpsource2/core/update_check.cpp
         src/runtime/trick_database.cpp
         src/runtime/trick_combo_tables.cpp
     )
     target_include_directories(opentony_launcher_core_test PRIVATE src src/launcher/thpsource2/core)
-    target_link_libraries(opentony_launcher_core_test PRIVATE opentony_hal)
+    target_link_libraries(opentony_launcher_core_test PRIVATE opentony_hal ZLIB::ZLIB)
     target_compile_features(opentony_launcher_core_test PRIVATE cxx_std_20)
     target_compile_options(opentony_launcher_core_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_launcher_core_test COMMAND opentony_launcher_core_test ${CMAKE_SOURCE_DIR}/build/assets/all-pkr/files/data/TRICKS.BIN)
@@ -133,6 +138,10 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/upscale.cpp
         src/launcher/thpsource2/core/upscale_setup.cpp
         src/launcher/thpsource2/core/game_files.cpp
+        src/launcher/thpsource2/core/inno_setup.cpp
+        src/launcher/thpsource2/core/zip_archive.cpp
+        src/launcher/thpsource2/core/lzma.cpp
+        src/launcher/thpsource2/core/digest.cpp
         src/launcher/thpsource2/core/iso9660.cpp
         src/launcher/thpsource2/core/ini.cpp
         src/launcher/thpsource2/core/png.cpp
@@ -580,14 +589,6 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_features(opentony_weather_test PRIVATE cxx_std_20)
     target_compile_options(opentony_weather_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_weather_test COMMAND opentony_weather_test)
-
-    add_executable(opentony_weather_sound_test
-        src/runtime/weather_sound_test.cpp
-    )
-    target_link_libraries(opentony_weather_sound_test PRIVATE opentony_runtime)
-    target_compile_features(opentony_weather_sound_test PRIVATE cxx_std_20)
-    target_compile_options(opentony_weather_sound_test PRIVATE -Wall -Wextra -Wpedantic)
-    ot_add_test(NAME opentony_weather_sound_test COMMAND opentony_weather_sound_test)
 
     add_executable(opentony_render_model_kit_trace_test
         src/runtime/render_model_kit_trace_test.cpp

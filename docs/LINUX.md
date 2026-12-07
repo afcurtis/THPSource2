@@ -14,7 +14,8 @@ tar -xzf thpsource2-linux-x86_64.tar.gz -C ~/Games
 ~/Games/thpsource2-linux-x86_64/THPSource2
 ```
 
-The launcher finds or imports the game's files (an installed game, the disc folder or a disc image, through the desktop's file dialog), keeps every setting in
+The launcher finds or imports the game's files (an installed game, the disc folder, a disc image, an installer or a zip, through the desktop's file
+dialog or dropped on its window), keeps every setting in
 `Config/THPSource2.ini`, and PLAY starts the game, as on Windows (docs/PLAYING.md, docs/LAUNCHER.md). The game alone, without the launcher:
 
 ```bash

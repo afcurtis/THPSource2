@@ -275,8 +275,33 @@ void read_options() {
     runtime::host_options().disable_controls = flag("OT_DISABLE_CONTROLS_MENU");
     runtime::host_options().disable_multiplayer = flag("OT_DISABLE_MULTIPLAYER_MENU");
     runtime::host_options().default_camera = o.camera == 2 ? 1 : 0;
+    runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher
     runtime::host_options().hide_hud = flag("OT_HIDE_HUD");
     runtime::host_options().grind_meter = flag("OT_GRIND_METER");
+    // E2, distance haze (enhancedgraphics.md): OT_HAZE = 1..100 percent of its tuned strength; unset, empty or 0: off
+    if (const char* haze = std::getenv("OT_HAZE"); haze != nullptr && *haze != '\0') {
+        const int strength = std::atoi(haze);
+        runtime::host_options().haze = strength < 0 ? 0 : strength > 100 ? 100 : strength;
+    }
+    // single HUD elements left out (the launcher's Display > HUD toggles): OT_HUD_HIDE is a comma list of score, clock, switch, tricks and manual. Unset: all drawn
+    if (const char* hide = std::getenv("OT_HUD_HIDE")) {
+        using Opts = runtime::HostOptions;
+        static constexpr std::pair<const char*, std::uint32_t> kParts[] = {
+            {"score", Opts::kHudScore}, {"clock", Opts::kHudClock}, {"switch", Opts::kHudSwitch}, {"tricks", Opts::kHudTricks}, {"manual", Opts::kHudManual}};
+        std::uint32_t hidden = 0;
+        const std::string list = hide;
+        for (std::size_t at = 0; at <= list.size();) {
+            const std::size_t comma = (std::min)(list.find(',', at), list.size());
+            const std::string name = list.substr(at, comma - at);
+            for (const auto& [word, part] : kParts) {
+                if (name == word) {
+                    hidden |= part;
+                }
+            }
+            at = comma + 1;
+        }
+        runtime::host_options().hud_hidden = hidden;
+    }
     // the in-level HUD's layout (host_options.hpp): OT_HUD_ANCHOR 1 puts the elements by the left and right edges of a wide picture, OT_HUD_SCALE is its size in percent
     // (the launcher works out its Auto), OT_HUD_MARGIN the part of the picture in percent kept clear at the edges. Unset: the game's layout.
     {

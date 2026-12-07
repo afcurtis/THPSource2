@@ -331,7 +331,7 @@ int main() {
         const Row rows[] = {
             {{0, true, 2, false, false}, true},       // the simpler follow
             {{0, true, 0x19, false, false}, true},    // the landing follow
-            {{1, true, 1, false, false}, false},      // player two (the standalone writes only the first pad)
+            {{1, true, 1, false, false}, true},       // player two (a Split Screen's second camera)
             {{0, false, 1, false, false}, false},     // no skater followed (a replay's point shot)
             {{0, true, 0x17, false, false}, false},   // the point camera: a level point swings to the skater
             {{0, true, 0x18, false, false}, false},   // the death camera

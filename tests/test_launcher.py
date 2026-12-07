@@ -6,13 +6,14 @@ import hashlib
 import os
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from tony import release, static_data
-from tony.common import load_yaml, wine_env
+from tony.common import load_yaml, resolve, wine_env
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "src/launcher/opentony_launcher.cpp").read_text()
@@ -28,9 +29,14 @@ def test_launcher_pins_the_canonical_build() -> None:
 
     want = load_yaml("re/config/native_hooks.yml")["builds"]["canonical"]
     assert re.search(r'kCanonicalSha256 = "([0-9a-f]{64})"', SOURCE).group(1) == want["sha256"]
-    assert int(re.search(r"kTimestamp = (0x[0-9a-f]+)u", SOURCE).group(1), 16) == int(want["pe_timestamp"])
-    assert int(re.search(r"kSizeOfImage = (0x[0-9a-f]+)u", SOURCE).group(1), 16) == int(want["size_of_image"])
-    assert int(re.search(r"kStaticVersion = (\d+)", SOURCE).group(1)) == static_data.VERSION
+    image = (ROOT / "src/launcher/static_image.hpp").read_text()
+    assert int(re.search(r"kTimestamp = (0x[0-9a-f]+)u", image).group(1), 16) == int(want["pe_timestamp"])
+    assert int(re.search(r"kSizeOfImage = (0x[0-9a-f]+)u", image).group(1), 16) == int(want["size_of_image"])
+    assert int(re.search(r"kStaticVersion = (\d+)", image).group(1)) == static_data.VERSION
+    variant = resolve(load_yaml("re/xref/config.yml")["variants"]["original_2000"]["path"])
+    if variant.is_file():   # the original 2000 build's own SizeOfImage: the recipe's address words lie below it
+        size = struct.unpack_from("<I", variant.read_bytes(), struct.unpack_from("<I", variant.read_bytes(), 0x3C)[0] + 24 + 56)[0]
+        assert int(re.search(r"kOriginal2000SizeOfImage = (0x[0-9a-f]+)u", SOURCE).group(1), 16) == size
 
 
 def test_release_checksum_matches_the_zip(tmp_path: Path) -> None:

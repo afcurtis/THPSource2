@@ -31,6 +31,8 @@ public:
     std::optional<Entry> find(std::string_view path);
     // false when the image cannot be read or `keep_going` answers false (the partial file is removed)
     bool extract(const Entry& file, const std::filesystem::path& to, const std::function<bool(std::uint64_t)>& progress);
+    // a small file's bytes in memory (THawk2.exe, to tell which release the image is); false when it is over `limit` or cannot be read
+    bool read(const Entry& file, std::vector<std::uint8_t>& out, std::uint64_t limit);
 
 private:
     bool read_sector(std::uint32_t lba, std::uint8_t* out);

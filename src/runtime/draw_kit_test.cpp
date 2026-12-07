@@ -380,11 +380,18 @@ void dark_sides() {
     rig.kit.start_scene(0, 0x00ff8040);
     expect_eq(static_cast<std::uint32_t>(g_clears.size()), 1, "a scene after a projected one: one clear");
     expect_eq(g_clears.empty() ? 1 : g_clears[0].has_area, 0, "of the whole width");
-    // and a 2D-only scene again
+    // one scene without a projected draw in play (a flash): still the whole width
     rig.memory.set8(kSceneActive, 0);
     g_clears.clear();
     rig.kit.start_scene(0, 0x00ff8040);
-    expect_eq(static_cast<std::uint32_t>(g_clears.size()), 2, "no draw in between: black sides again");
+    expect_eq(static_cast<std::uint32_t>(g_clears.size()), 1, "one scene with no draw: still the whole width");
+    // and a 2D-only screen again: black sides once it has lasted kFlatScenes scenes
+    for (int k = 1; k < DrawKit::kFlatScenes; ++k) {
+        rig.memory.set8(kSceneActive, 0);
+        g_clears.clear();
+        rig.kit.start_scene(0, 0x00ff8040);
+    }
+    expect_eq(static_cast<std::uint32_t>(g_clears.size()), 2, "no draw for kFlatScenes scenes: black sides again");
     set_presentation(Presentation{});
 }
 

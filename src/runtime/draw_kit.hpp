@@ -6,7 +6,6 @@
 #include "retail_memory.hpp"
 #include "retail_services.hpp"
 #include "weather.hpp"
-#include "weather_sound.hpp"
 
 #include <cstdint>
 #include <vector>
@@ -91,6 +90,7 @@ struct Output {
     std::uint32_t (*movie_texture)() = nullptr;                // the HAL texture of the open in-game clip, current, or 0: what the quad of the movie's record (0x006a69f8) shows
     void (*atmosphere)(const OtHalAtmosphere* look) = nullptr; // the video's atmosphere program takes the grade of the scene about to be drawn (atmosphere.hpp); null: it has none
     void (*cover)(const OtHalCover* cover) = nullptr;          // W6: ... and the level's cover map, once a level, for wet ground and settled snow; null: no surface
+    void (*look)(const OtHalLook* look) = nullptr;             // the Graphical Enhancements' scene values, once a view, only while one of them is on (look_scene); null: none
     // The HAL texture of a game surface, asked once a textured draw: the program's surface layer answers it directly (the same answer as the service
     // `ddraw_hal_texture_for`, without the named call's strings and copies). Null: the draw asks the service (a test's host, a program that sets none).
     std::uint32_t (*texture_for)(std::uint32_t surface) = nullptr;
@@ -98,9 +98,6 @@ struct Output {
     bool (*texture_solid)(std::uint32_t surface) = nullptr;
 };
 void set_output(const Output& output);
-// W7: the weather's sound. The program's player (standalone_ambience.cpp) takes the mix once a scene while the atmosphere is on: in a level what to play, out of one (the
-// menus, a load) silence. Null (the default, and with the option off): nothing is worked out or called.
-void set_ambience(void (*ambience)(const weather_sound::Mix* mix));
 
 // What the program changes of the game's picture on its way to the video (the launcher's options, standalone_options.cpp). The default changes nothing: the draws are
 // retail's. None of it touches the game's memory.
@@ -138,6 +135,7 @@ struct Counters {
 
 class DrawKit final {
 public:
+    static constexpr int kFlatScenes = 4;   // scenes in a row with no projected draw before a scene counts as a screen of the 2D layer alone (a loading or menu screen lasts far longer)
     DrawKit(RetailMemory& memory, RetailServices& services) : m_(memory), s_(services) {}
 
     void clear_ordering_table(std::uint32_t table, std::uint32_t count);   // 0x004d3b00 Db_ClearOrderingTable
@@ -186,6 +184,7 @@ private:
     std::int32_t hud_group_ = -1;  // the HUD element (host_options().hud_groups) of the packet being walked, or -1
     bool flat_next_ = false;      // fit_flat ran for the draw about to be emitted: it is a 2D layer primitive
     bool scene_projected_ = false;  // the scene being drawn has had a draw that is not of the 2D layer (a level, a model): the next scene's clear keeps the game's colour across a wide screen
+    int flat_scenes_ = kFlatScenes;  // (the first scene counts as one) scenes in a row without such a draw: a screen of the 2D layer alone only once there are kFlatScenes, so one scene drawn without the level in play (a flash: no haze, no sky) is not taken for one
     bool double_colour_ = false;  // Presentation::psx_colour: the draw being emitted is a PlayStation texture, texel x colour x 2
     std::uint32_t plain_[64]{};    // its vertex colours before the PC port's colour levels
     // The atmosphere (atmosphere.hpp): a level's world draws carry the light before the fog, the fog amount and their class to the video, which grades them per pixel. Only the
@@ -233,13 +232,19 @@ private:
     bool split_sky_ = false;
     bool split_rain_ = false;
     OtHalAtmosphere split_look_{};
+    // The Graphical Enhancements (enhancedgraphics.md): the scene's look (colours, the level's haze, the sun in the world), sent once a view with that view's camera
+    OtHalLook look_{};
+    float look_sun_[3] = {0.0f, 0.0f, 0.0f};
+    float atmo_fog_[3] = {0.0f, 0.0f, 0.0f};   // the atmosphere's graded fog colour of this scene (when atmosphere_active_)
+    bool look_split_ = false;
+    void look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool flat_screen);   // flat_screen: a screen of the 2D layer alone (no haze)
+    void look_view(std::uint32_t view, std::uint32_t edges);
     void split_view_ends();                                                              // before a viewport change: the view being left gets its rain
     void split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h);   // after it: a player's view gets its camera, backdrop and sky
     void precipitation_pass();
     void backdrop_pass();
     void sky_pass();
     void atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear);   // start_scene: the grade of this scene, handed to the video; the clear colour graded
-    void ambience_scene(int level, std::uint32_t view);   // W7: the weather's sound for this scene (level -1: not in a level)
     [[nodiscard]] bool psx_texture(std::uint32_t descriptor) const;   // Presentation::psx_colour and the texture record is not one of the PC port's bitmaps
 };
 

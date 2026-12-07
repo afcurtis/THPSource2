@@ -3,17 +3,30 @@
 THPSource2 contains no game data. You need your own copy of the PC "Tony Hawk's Pro Skater 2", either release:
 
 - **The Activision Value re-release**: `THawk2.exe` with SHA-256 `f2c7ca7cbc31abd8f748bd4afdc1e30aa1a6700ce91893b618450fd16172669c` (on the Value disc, in `SETUP\data`).
-- **The original 2000 release**, with its *unprotected* `THawk2.exe` (SHA-256 `003152194111a3e564c1a458da2a02cc1187a4f47c147a4126f5d37913cfee8a`, 1,460,224
-  bytes; the one PARTYMOD and the THPS2 Cumulative Patch use). The `THawk2.exe` on the original disc itself is copy-protected (SafeDisc), its data is encrypted
-  and it cannot be read: import the disc anyway (everything else on it is used) and put the unprotected `THawk2.exe` in `Data\Game` in its place.
+- **The original 2000 release**: its *unprotected* `THawk2.exe` (SHA-256 `003152194111a3e564c1a458da2a02cc1187a4f47c147a4126f5d37913cfee8a`, 1,460,224
+  bytes; the one PARTYMOD and the THPS2 Cumulative Patch use), or the copy-protected `THawk2.exe` of an original disc whose data can be read (the common
+  English disc image online is one). One pressing of the original disc has its data encrypted (SafeDisc 2) and cannot be read: import the disc anyway
+  (everything else on it is used) and put the unprotected `THawk2.exe` in `Data\Game` in its place.
+
+A `THawk2.exe` is recognised by its data, not the whole file: one that differs only in its code (a no-CD copy) or its build stamps is the same build. The
+German and Korean releases are different builds and are not supported yet.
 
 Both play the same game: the levels, music and movies on the two discs are the same files, and THPSource2 reads the original release's tables and text at the
 places the re-release keeps them.
 
 ## Start
 
-Run **THPSource2.exe**. It asks where your game files are (an installed game folder, the disc, or a disc image: `.iso`, `.bin`, `.img`), copies them
-into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen, resolution, VSync, keyboard and controller bindings. Press PLAY.
+Run **THPSource2.exe** and drop your copy of the game onto the window, or press **Choose a file...**. Any of these will do:
+
+- `THawk2.exe` in an installed game (it is used where it is);
+- a disc image: `.iso`, `.bin`/`.img`/`.mdf` (any track, or the `.cue` sheet), read directly with no mounting;
+- an installer, such as a download site's "repack" (`Setup.exe` beside `Setup-1.bin`): its game files are read out of it, nothing is installed or run;
+- a `.zip` of any of these, read without unzipping it first (a disc image or installer inside it is unpacked for a moment, which needs its size free).
+
+**Choose a folder...** picks the installed game's folder, the disc itself (its drive letter, or a copy of it), or a folder of downloads: the
+launcher looks through it and its subfolders, picks the best copy of the game (the Activision Value release first) and lists the others under
+**From** to switch to. The launcher copies the game's files into `Data\Game` if needed, unpacks them once, and keeps your settings: window, fullscreen,
+resolution, VSync, keyboard and controller bindings. Press PLAY.
 `THPSource2.exe --play` starts the game straight away (a desktop shortcut can use it).
 
 **On Linux** the programs have no `.exe` (`THPSource2`, `Build/opentony`), the folders below are written with `/`, and the libraries are `.so` files
@@ -74,7 +87,7 @@ game's own high score tables (Options > Leaderboards) as well. The file is plain
 
 Split Screen: the orange **Split Screen** tile on the home page starts a two-player game on one PC, side by side. Modes: Free Skate, Trick Attack, Graffiti,
 Tag, Horse (full screen, one turn at a time), **Combo Duel** (the biggest single combo wins) and **Gap Hunt** (the most different gaps landed wins). Each player
-picks a skater, style, tricks, handicap and device: a controller, or the second key set (Controls > Player 2). The page has its own time of day and weather.
+picks a skater, style, tricks, handicap and device: a controller, or the second key set (Controls > Players). The page has its own time of day and weather.
 Each round is kept in `Saves\splitscreen.txt`; the Last run card shows the rounds and the tally. For now it plays the game's own two-player levels, which are
 cut-down versions of most levels; the full levels, and Network Play on two PCs, are coming. The game's own main menu Multiplayer is dimmed: start two-player
 games from the launcher.
@@ -94,7 +107,7 @@ sharper ones on your PC (a graphics card with Vulkan is needed; 15 to 30 minutes
 version, the HUD and menus their own pixels at 4x.
 
 Presets (bottom left, beside Save as... and Delete...): **Enhanced** (the default) turns everything up, including 2x supersampling, 4x anti-aliasing, at 60 fps by default for broad compatibility (raise it to 120, 144, 165 or 240 on the **Display** tab if your PC can handle it); on a slower GPU,
-lower Supersampling first. **Original PC** is the game as it ran on a PC; **Original PlayStation** is the console on a TV (its own textures, dither and a CRT picture on a curved screen).
+lower Supersampling first. **Original PC** is the game as it ran on a PC; **Original PSX** is the console on a TV (its own textures, dither and a CRT picture on a curved screen).
 A preset sets the picture, HUD, frame rate, graphics and a few gameplay options (camera stick, autokick, vibration, intro movies), never your window, V-Sync, sound,
 controls or unlocks. Change anything and Save as... keeps it as a preset of your own.
 

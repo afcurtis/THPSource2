@@ -59,6 +59,17 @@ alignas(4096) std::uint8_t g_retail_reserve[0x9d00000];
 #else
 // 11b (docs/PORT64_AUDIT.md 5.2, 5.4 item 5): the guest memory of a 64-bit process is one reservation of 4 GiB (and a guard) made at start, below
 std::uintptr_t g_arena_base = 0;
+
+// A crash's game state (host diagnostic, 2026-12-06): the level and the loaded trigger file, read from the arena (retail globals: the current level, the _TRG image,
+// its record table and count). A corrupt trigger file read garbage commands before a crash in play; these say which level and what was loaded.
+void print_game_state() {
+    if (g_arena_base == 0) {
+        return;
+    }
+    const auto word = [](std::uint32_t address) { return *reinterpret_cast<const volatile std::uint32_t*>(g_arena_base + address); };
+    std::printf("  game state: level %u, trigger image %08x, record table %08x, %d records\n", static_cast<unsigned>(word(0x0056a898)),
+                static_cast<unsigned>(word(0x0056e20c)), static_cast<unsigned>(word(0x0056e210)), static_cast<int>(word(0x0056e214)));
+}
 #endif
 
 constexpr std::uint32_t kExpectedTimestamp = 0x3a54c1f6u;  // re/config/native_hooks.yml builds.canonical
@@ -134,6 +145,7 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS* info) {
     if (record->NumberParameters >= 2 && record->ExceptionInformation[1] >= g_arena_base && record->ExceptionInformation[1] - g_arena_base <= 0xffffffffull) {
         std::printf("  guest address %08x (arena at %p)\n", static_cast<unsigned>(record->ExceptionInformation[1] - g_arena_base), reinterpret_cast<void*>(g_arena_base));
     }
+    print_game_state();
 #endif
     // 9a: the words of the stack that point into the standalone's code, nearest first (the callers, by `llvm-nm --numeric-sort` on the DLL)
     HMODULE standalone = GetModuleHandleA("opentony_standalone.dll");
@@ -220,6 +232,7 @@ void report(int code, const void* pc, const void* fault, bool write, std::uintpt
     if (g_arena_base != 0 && at >= g_arena_base && at - g_arena_base <= 0xffffffffull) {
         std::printf("  guest address %08x (arena at %p)\n", static_cast<unsigned>(at - g_arena_base), reinterpret_cast<void*>(g_arena_base));
     }
+    print_game_state();
     if (g_standalone_base != 0 && sp >= g_stack_low && sp < g_stack_high) {
         int printed = 0;
         for (auto word = reinterpret_cast<const std::uintptr_t*>(sp); reinterpret_cast<std::uintptr_t>(word + 1) <= g_stack_high && printed < 40; ++word) {

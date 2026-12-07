@@ -16,7 +16,7 @@
 
 namespace thpsource2 {
 
-constexpr int kDetailMaxDistance = 1000;   // Settings::detail_distance at its most: OT_DETAIL_DISTANCE=max
+constexpr int kDetailMaxDistance = 1000;   // object detail at its most: OT_DETAIL_DISTANCE=max
 constexpr int kFogOffDistance = 1000;      // Settings::fog_distance with no fog: OT_FOG_DISTANCE=off
 
 enum class WindowMode { Windowed = 0, Borderless = 1, Fullscreen = 2 };
@@ -61,7 +61,7 @@ inline constexpr int kHudMarginMax = 10;
 int auto_hud_size(int picture_height);
 
 // Split Screen (the home page's Together section opens its page; docs/LAUNCHER.md "Split Screen"): a quick play of one of the game's own two-player modes. The page's
-// choices are [SplitScreen] in THPSource2.ini; player two's device and second key set are [Player2] (Controls > Player 2), player one's device [Gamepad] Player1Device.
+// choices are [SplitScreen] in THPSource2.ini; player two's device and second key set are [Player2] (Controls > Players), player one's device [Gamepad] Player1Device.
 constexpr int kHandicapMin = -7;   // a Split Screen handicap: every stat starts at 10 and -7 reaches the game's floor of 3 (two-player stats are (level + 2 + handicap) x 10, at least 30)
 constexpr std::size_t kSplitModeCount = 7;
 extern const std::array<const char*, kSplitModeCount> kSplitModeNames;   // Free Skate, Trick Attack, Graffiti, Tag, Horse, then the new modes Combo Duel and Gap Hunt
@@ -108,7 +108,6 @@ struct Settings {
     bool fov_fixed = false;        // off: a wide picture widens the view (Hor+, the 4:3 view's height is kept); on: the 4:3 view's horizontal angle at every shape,
                                    // cropped above and below; OT_FOV. Not on a launcher page or in a preset: set [Window] FovFixed in the file by hand. The
                                    // older FovAdjust key is not read: the Original presets saved it off, and with no row left nothing could turn it back on
-    bool hud_anchor = true;        // in a level, a wide picture's HUD goes to the picture's edges (score and special meter left, switch icon right) instead of the 4:3 middle; OT_HUD_ANCHOR
     int hud_size = 0;              // the in-level HUD's size: 0 Auto (from the picture's height, auto_hud_size), else a percent, kHudSizeMin..kHudSizeMax; OT_HUD_SCALE
     int hud_margin = 0;            // percent (0..kHudMarginMax) of the picture kept clear at the edges the HUD is anchored to, for a TV that overscans; OT_HUD_MARGIN. Not on a
                                    // launcher page: set [Window] HudMargin in the file by hand
@@ -117,19 +116,21 @@ struct Settings {
     bool use_psx_textures = false; // the PlayStation textures of the level files, not the PC port's replacement bitmaps (PARTYMOD: on)
     bool psx_colour = true;        // PlayStation-style colour (texel x colour x 2) for the PlayStation's own textures, not the PC port's gamma curve
     int fog_distance = kFogOffDistance;   // 100 PSX, 150 PC, 275 Dreamcast, 500 max, kFogOffDistance none
-    int detail_distance = kDetailMaxDistance;   // how far objects keep their detailed model and stay drawn, percent of the game's (100 its own, 200, 400, kDetailMaxDistance the most); OT_DETAIL_DISTANCE
     int texture_filter = 1;        // 0 sharp, 1 smooth
     int anisotropy = 16;           // texture detail for the 3D world's smooth textures: 0 off, 1 mip maps (trilinear), 2, 4, 8 or 16 taps; unused with sharp textures
     bool sharp_hud = true;         // with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
     bool true_colour = true;       // the PC port's 24-bit bitmaps are drawn in all 24 bits, not cut to 15 (Data\TrueColour, made from the unpacked game files); unused with PSX textures
     bool upscaled_textures = false; // the upscaled set (Data\Upscaled, made by "Upscale textures...") is drawn; needs smooth textures with texture detail (mip maps)
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
-    int msaa = 4;                  // 0 off, 2, 4 or 8 samples
+    int msaa = 2;                  // 0 off, 2, 4 or 8 samples
     bool smooth_cutouts = true;    // with multisampling: fences and leaves (cut-out textures) get smooth edges (alpha-to-coverage)
     int supersample = 100;         // x100: 100 off, 150, 200, 300, 400 times the internal resolution's size; PSX and PC ignore it (the backend lowers a factor the GPU cannot hold)
     int scaling = 0;               // how the picture is scaled to the window: 0 smooth, 1 sharp (whole pixels, soft edges), 2 nearest, 3 CRT (scanlines, soft columns, a faint mask); only at the PSX and PC render resolutions (Native always sends smooth)
     bool crt_curve = false;        // the picture bent as on a curved tube, with rounded corners; with any output and any render resolution. On in Original PlayStation only
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
+    // The Graphical Enhancements (enhancedgraphics.md): on in a new file and after Reset; no preset ticks or unticks them, and preset_of
+    // ignores them. The strength is kept while the box is unticked.
+    bool haze = true;              // E2, distance haze: OT_HAZE = 70 (percent of the tuned most) when ticked, else empty
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)
@@ -162,16 +163,9 @@ struct Settings {
     bool shuffle_skater = false;      // any skater but the four custom rows, and any of that skater's styles
     bool shuffle_time_of_day = false; // any of the six, Default and Day to Night too
     bool shuffle_weather = false;     // any of the five, Default too
-    bool weather_advanced = false;    // the page shows the weather's sliders (intensity, wind, ground, sound)
     // [Atmosphere] (the weather plan, W2): the Quick Start page's Experimental dropdowns. Read only for a quick start launch (a PLAY launch gets no OT_ATMOSPHERE at all)
     int time_of_day = 0;           // kTimeOfDayNames: 0 Default (the game's own picture), then morning, midday, sunset, night, 5 Day to Night (morning to night over the run)
-    int day_length = 10;           // Day to Night where the run has no countdown (Free Skate, a Goals Speed Run): minutes from morning to night, 2..30
     int weather = 0;               // kWeatherNames: 0 Default (the game's own: no weather added), 1 Overcast, 2 Rainy, 3 Snowy, 4 Clear (the engine's sunny) (warmer by day, none of it at night)
-    int weather_intensity = 5;     // 0..10 (tenths): how hard it rains or snows
-    int weather_wind = 0;          // -10..10 (tenths): the slant of the rain and the drift of the snow, along the level's x axis
-    int wet_ground = 10;           // 0..10 (tenths): how strongly rain wets the open ground (0: no wet ground)
-    int snow_cover = 10;           // 0..10 (tenths): how strongly snow settles on the open ground (0: none settles)
-    int weather_sound = 10;        // W7: 0..10 (tenths): the weather's sound (rain, wind, a clear night's crickets) under the game's effects level (0: none)
     std::string quick_trick_set;   // quick start only: the trick set (Config\TrickSets.ini, trick_sets.hpp) every skater gets; empty: each skater's own tricks
     std::string quick_tricks;      // the chosen set as the game takes it (106 hex digits, trick_block_hex); never stored: the launch sets it from the set
     // [SplitScreen]: the Split Screen page. split_start is never stored: its Start sets it for one launch (with split_tricks, player two's set as the game takes it)
@@ -194,7 +188,13 @@ struct Settings {
     KeySet player_two_keys = default_player_two_keys();
     bool speed_run_cash = false;   // the Goals Speed Run ends at all ten goals, the 100% one (every cash icon) too; off: at the other nine
     bool show_fps = false;
-    bool hide_hud = false;         // the in-level HUD is not drawn (screenshots and video)
+    bool hide_hud = false;         // the in-level HUD is not drawn (screenshots and video): the master switch, over every element below, the grind meter, the song title and the FPS counter
+    // the in-level HUD's elements, each on its own (Display > HUD; [Game] HudScore and so on; OT_HUD_HIDE lists the ones off). Not in a preset: the player's own
+    bool hud_score = true;         // the score and the special meter
+    bool hud_clock = true;         // the clock
+    bool hud_switch_icon = true;   // the switch / fakie icon
+    bool hud_trick_string = true;  // the trick names and their points
+    bool hud_manual_meter = true;  // the manual balance meter
     bool grind_meter = false;      // a balance bar is drawn while a skater grinds
     Theme theme = Theme::System;   // the launcher's own colours (System > Appearance): following the system (the default; dark when the system cannot say), dark or light. [Launcher] Theme
     std::string initials;          // score initials: exactly three of A to Z or a space, or empty (leave the game's own); every score entry starts from them
@@ -264,9 +264,9 @@ struct FogOption {
     int distance;
 };
 extern const std::array<FogOption, 5> kFogOptions;
-extern const std::array<const char*, 4> kDetailOptions;   // The game, 2x, 4x, Maximum, in the order of kDetailValues
-extern const std::array<int, 4> kDetailValues;            // Settings::detail_distance for each
-int detail_option_index(int value);
+// How far objects keep their detailed model and stay drawn (OT_DETAIL_DISTANCE, percent of the game's) for a fog distance: the game's own 100
+// with the PlayStation or PC fog, kDetailMaxDistance with any farther fog or none
+int detail_distance_for_fog(int fog_distance);
 int fog_option_index(int distance);   // PARTYMOD's update_general_page: the first option at or above the distance
 extern const std::array<const char*, 3> kInternalResolutionOptions;
 extern const std::array<const char*, 2> kTextureFilterOptions;
@@ -283,6 +283,7 @@ extern const std::array<const char*, 3> kSwitchOptions;   // Off, On, Leave to t
 extern const std::array<const char*, 13> kLevelNames;
 extern const std::array<const char*, 6> kTimeOfDayNames;
 constexpr int kDayToNight = 5;   // kTimeOfDayNames: the hour passes from Morning to Night
+constexpr int kDayLengthMinutes = 8;   // Day to Night with no countdown (Free Skate): minutes from morning to night
 extern const std::array<const char*, 5> kWeatherNames;
 float time_of_day_hour(int time_of_day);   // the clock hour of a stop (0..24), or -1 for "the level's own"
 // A Quick Start launch's picks for the Shuffle boxes that are on, from `random` (any 32-bit number: the launcher gives a fresh one each launch); the level's pick follows

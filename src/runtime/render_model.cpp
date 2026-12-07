@@ -81,6 +81,7 @@ constexpr Word kBucketHeads = 0x0056433c;         // RenderBucketHeads (a pointe
 constexpr Word kDepthOffset2000 = 0x00563a64;     // shorts: the depth offsets of the selector's 0x6000 field
 constexpr Word kDepthOffset4000 = 0x00563a7c;
 constexpr Word kDepthOffset6000 = 0x00563a88;
+constexpr Word kNumberOfPlayers = 0x00533f3c;    // GNumberOfPlayers
 constexpr Word kTextureMode = 0x006a6964;         // D3DTextureMode
 constexpr Word kWindingThreshold = 0x00518484;    // RenderWindingThreshold (float)
 constexpr Word kUnitScale = 0x00518d70;           // RenderProjectionUnitScale (float, 1.0)
@@ -99,6 +100,10 @@ constexpr float kHalf = std::bit_cast<float>(0x3f000000u);           // 0x005199
 constexpr Word kReciprocalCap = 0x3f7d70a4u;                         // 0x0051994c
 constexpr float kModeTwoScale = std::bit_cast<float>(0x3f333333u);   // 0x00519950
 constexpr float kModeOneScale = std::bit_cast<float>(0x3f733333u);   // 0x00519954
+// A two-player game on the full level (host_options.hpp retail_two_player_levels): a skater's polygons (mode 2, the 0.7 above) are drawn at 70% of their depth, retail's way of keeping
+// the skater over the rail or ledge it rides. Your own skater is 150 to 650 units from its camera; the other player, across the full level with no fog, is thousands away and the
+// 30% pulled it through walls and floors. Past this depth the pull stops growing (at most 0.3 x 512), so up to it the depth is retail's
+constexpr float kSkaterPullDepth = 512.0f;
 constexpr float kForcedDepth = std::bit_cast<float>(0x467ff000u);    // 0x00519958 (16380)
 
 // precision control 24: each operation rounds to binary32 (a double holds every operand exactly, and 53 >= 2 * 24 + 2 bits keep the double rounding innocuous)
@@ -805,9 +810,11 @@ Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, 
             nearest = false;
         }
         const float near_depth = float_at(kNearDepth);
+        const bool pull_capped = mode == 2 && global_word(m_, kNumberOfPlayers) == 2 && !host_options().retail_two_player_levels;
         for (std::int32_t k = 0; k < count; ++k) {
             const Word z = polygon + 0x18 + stride * static_cast<Word>(k) + 8;
-            const float depth = mulf(addf(adjust, float_at(z)), scale);
+            const float raw = addf(adjust, float_at(z));
+            const float depth = pull_capped && raw > kSkaterPullDepth ? addf(subf(raw, kSkaterPullDepth), mulf(kSkaterPullDepth, scale)) : mulf(raw, scale);
             set_word_at(m_, z, float_bits(depth));
             if (depth_bits != 0) {
                 set_word_at(m_, z + 8, depth_bits);

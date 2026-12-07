@@ -221,7 +221,11 @@ void RenderKit::db_init(Word, Word, Word flag) {
     bytes += 0x145000;
     HostOptions& host = host_options();
     const bool held = global_word(m_, kPrimitiveArea) != 0;
-    const int scale = held ? host.poly_buffer_area_scale : host.poly_buffer_scale;
+    int scale = held ? host.poly_buffer_area_scale : host.poly_buffer_scale;
+    // (a two-player game on the full level, host_options.hpp retail_two_player_levels, draws the one-player level twice: retail's two-player size, made for the `_2` levels, overflows)
+    if (!held && count == 2 && !host.retail_two_player_levels && scale < kPolyBufferScaleAuto) {
+        scale = kPolyBufferScaleAuto;
+    }
     if (scale > 1) {
         bytes *= static_cast<Word>(scale);
     }

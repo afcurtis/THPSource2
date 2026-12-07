@@ -535,8 +535,13 @@ void poll_devices() {
     const int p1_pad = split_p1_pad();
     static const OtHalGamepadState kNoPad{};
     const OtHalGamepadState& pad_one = p1_pad >= 0 && static_cast<std::uint32_t>(p1_pad) < OT_HAL_MAX_GAMEPADS ? state.pads[p1_pad] : kNoPad;
-    // the free look's stick (standalone_freelook.cpp); nothing unless OT_FREELOOK, and not in a Split Screen (one camera: player one's)
-    freelook_each_poll(pad_one.connected != 0 && !split_options().active, pad_one.axes);
+    // the free look's sticks (standalone_freelook.cpp); nothing unless OT_FREELOOK. Each camera's player has their own controller's stick (split_rumble_pad: in Horse
+    // the one camera is the player's whose turn it is)
+    for (std::uint32_t player = 0; player < 2; ++player) {
+        const int pad = split_rumble_pad(player);
+        const OtHalGamepadState& look_pad = pad >= 0 && static_cast<std::uint32_t>(pad) < OT_HAL_MAX_GAMEPADS ? state.pads[pad] : kNoPad;
+        freelook_each_poll(static_cast<int>(player), look_pad.connected != 0, look_pad.axes);
+    }
 
     // the keyboard: DirectInput only updates the key bytes while the window has the focus
     if (state.focused) {

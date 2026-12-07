@@ -570,6 +570,16 @@ int main() {
         CHECK(atmo::surface_target(snow, 1).snow == 0.0f);
     }
 
+    // enhancedgraphics.md, E1: the sun's direction at each level's own hour needs nothing of the atmosphere (no state, no hour set): sky_bodies is called
+    // with level_info's own hour (build_sky itself draws nothing at hour = own). A unit vector; above the horizon (up is -y) by day, below at New York's night.
+    for (int level = 0; level <= 12; ++level) {
+        const atmo::SkyBodies own = atmo::sky_bodies(atmo::level_info(level).own_hour, level);
+        const float length = std::sqrt(own.sun[0] * own.sun[0] + own.sun[1] * own.sun[1] + own.sun[2] * own.sun[2]);
+        CHECK(std::fabs(length - 1.0f) < 1e-4f);
+        CHECK(std::fabs(own.sun_elevation) < 1e-3f || (own.sun_elevation > 0.0f) == (own.sun[1] < 0.0f));
+        CHECK(level == 3 ? own.sun_elevation < 0.0f : own.sun_elevation > -1e-3f);   // Chopper Drop (19.5 h) sits on the horizon
+    }
+
     std::cout << "atmosphere test ok\n";
     return 0;
 }

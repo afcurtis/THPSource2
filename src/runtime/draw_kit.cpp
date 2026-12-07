@@ -142,8 +142,6 @@ bool oversized(const OtHalVertex* vertices, std::uint32_t count) {
 void set_output(const Output& output) { g_output = output; }
 
 namespace {
-void (*g_ambience)(const weather_sound::Mix* mix) = nullptr;
-constexpr std::uint32_t kEffectsLevel = 0x0055fb3c;   // Options > Sound's effects level, 0..12 (standalone_options.cpp kSfxLevel; OT_SFX_LEVEL sets it)
 // Day to Night reads the run's clock as the HUD does (SkaterKit::handle_timer, Panel::display_holding); read only
 constexpr std::uint32_t kGameModeSelector = 0x00533f38;   // LevelEventGameModeSelector: 2 and 4 have no clock
 constexpr std::uint32_t kTimeless = 0x0056a89c;           // dword: no time limit
@@ -153,7 +151,6 @@ constexpr std::uint32_t kPlayerOneSkater = 0x0056a960;    // the player-one skat
 constexpr std::uint32_t kCompetitionHeat = 0x0055fe28 + 0xf4;   // byte: the competition object's heat, 0..2
 constexpr std::uint32_t kLevelRecords = 0x0053c240;       // 0x1ac bytes a level; +0x48 the contest byte (a competition's three 60-second heats)
 }  // namespace
-void set_ambience(void (*ambience)(const weather_sound::Mix* mix)) { g_ambience = ambience; }
 void set_presentation(const Presentation& presentation) {
     g_presentation = presentation;
     set_view_polygon_screen(presentation.screen_width, presentation.hud_width);
@@ -216,14 +213,10 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     shadow_fade_ = 1.0f;
     const atmosphere::State& state = atmosphere::state();
     if (!state.on || g_output.atmosphere == nullptr || global_word(m_, kSkaterCamera) == 0) {
-        if (state.on) {
-            ambience_scene(-1, 0);
-        }
         return;
     }
     const std::uint32_t level_number = global_word(m_, kCurrentLevel);
     if (level_number > 12) {
-        ambience_scene(-1, 0);
         return;
     }
     // the fog's own scale: a pixel's distance as a part of the far plane, which fog_level works out from the reciprocal depth (far edge / (span x yon scale) / rhw)
@@ -257,6 +250,9 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     }
     atmosphere::Scene scene = atmosphere::evaluate(state, static_cast<int>(level_number), clear & 0x00ffffffu, fog, scale);
     atmosphere_active_ = true;
+    atmo_fog_[0] = scene.look.fog[0];
+    atmo_fog_[1] = scene.look.fog[1];
+    atmo_fog_[2] = scene.look.fog[2];
     clear = scene.clear | (clear & 0xff000000u);
     // The camera's rotation, position and projection (they are the same at the first draw): the sky is placed by the rotation, the video gives a pixel its place in the world from
     // all of it (W4: lamp light on the ground). Read only; the game's words are not written.
@@ -339,7 +335,6 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         }
     }
     g_output.atmosphere(&scene.look);
-    ambience_scene(static_cast<int>(level_number), in_view ? view : 0);
     // W3: the sky and the shadow. The game's time runs while the pause menu is not up.
     if (global_word(m_, kPausedWord) == 0) {
         sky_seconds_ += framepacing::pacing().period_ticks / 60.0;
@@ -397,8 +392,11 @@ void DrawKit::split_view_ends() {
 }
 
 void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
-    if (!split_views_ || g_output.video == nullptr) {
+    if ((!split_views_ && !look_split_) || g_output.video == nullptr) {
         return;
+    }
+    if (!split_views_) {
+        split_layout_ = global_word(m_, kSplitViewportMode);   // the look alone (no atmosphere): the layout as atmosphere_scene would have kept it
     }
     const std::int32_t screen_w = global_int(m_, kScreenWidth);
     const std::int32_t screen_h = global_int(m_, kScreenHeight);
@@ -417,6 +415,12 @@ void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, 
     // the view's record and its viewport edges, as CoreKit::display handed them to M3D_BeginRenderView (render_stage)
     const std::uint32_t view = kSplitViews + index * kSplitViewStride;
     const std::uint32_t edges = kSplitViewportEdges + 0x18 * (2 * split_layout_ - 1 + index);
+    if (look_split_) {
+        look_view(view, edges);
+    }
+    if (!split_views_) {
+        return;
+    }
     atmosphere::SkyView seen{};
     for (std::uint32_t k = 0; k < 9; ++k) {
         seen.rot[k] = static_cast<float>(static_cast<std::int16_t>(half_at(m_, view + 0x74 + 2 * k))) / 4096.0f;
@@ -460,35 +464,95 @@ void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, 
     }
 }
 
-// W7: the weather's sound. How much open sky is around the camera comes from the cover map (a roof or a bridge above it: the rain is heard on it), from nine places within
-// 260 units of the camera, the middle counted twice; with no map for the level (overcast, a clear night) all is open. Read only.
-void DrawKit::ambience_scene(int level, std::uint32_t view) {
-    if (g_ambience == nullptr) {
+// The Graphical Enhancements' scene values (enhancedgraphics.md; video.h, OtHalLook), only while one of them is on: the level, the haze's colour (the level's fog colour, or
+// the atmosphere's graded one, lifted towards the sky's), its shape (atmosphere::haze_shape) and the sun at the hour shown, then the view's camera (look_view). Outside a level
+// the look says level -1 and the video changes nothing. In the Split Screen each view sends it again with its own camera (split_view_begins). Read only.
+void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool flat_screen) {
+    look_split_ = false;
+    if (host_options().haze <= 0 || g_output.look == nullptr) {
         return;
     }
-    weather_sound::Mix mix{};
-    mix.audible = weather_sound::audible(atmosphere::state());
-    if (level >= 0) {
-        float open = 1.0f;
-        if (view != 0 && cover_.built() && cover_level_ == level) {
-            const float x = static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 4)));
-            const float y = static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 8)));
-            const float z = static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 0xc)));
-            float covered = 0.0f;
-            float weight = 0.0f;
-            for (int dz = -1; dz <= 1; ++dz) {
-                for (int dx = -1; dx <= 1; ++dx) {
-                    const float w = dx == 0 && dz == 0 ? 2.0f : 1.0f;
-                    covered += cover_.covered(x + 260.0f * static_cast<float>(dx), y, z + 260.0f * static_cast<float>(dz), 64.0f) ? w : 0.0f;
-                    weight += w;
-                }
-            }
-            open = 1.0f - covered / weight;
-        }
-        mix = weather_sound::mix(atmosphere::state(), level, open, global_int(m_, kEffectsLevel));
-        mix.paused = global_word(m_, kPausedWord) != 0;
+    look_ = OtHalLook{};
+    look_.level = -1;
+    const std::uint32_t level_number = global_word(m_, kCurrentLevel);
+    const std::uint32_t view = global_word(m_, kViewRecord);
+    const std::uint32_t edges = global_word(m_, kViewportEdges);
+    const atmosphere::HazeShape shape = atmosphere::haze_shape(static_cast<int>(level_number));
+    if (flat_screen || global_word(m_, kSkaterCamera) == 0 || level_number > 12 || view == 0 || edges == 0 || !(shape.reach > 0.0f)) {
+        g_output.look(&look_);
+        return;
     }
-    g_ambience(&mix);
+    look_.level = static_cast<int32_t>(level_number);
+    float sky[3];
+    float fog[3];
+    for (int k = 0; k < 3; ++k) {
+        sky[k] = static_cast<float>((clear >> (16 - 8 * k)) & 0xffu) / 255.0f;
+    }
+    if (atmosphere_active_) {
+        fog[0] = atmo_fog_[0];
+        fog[1] = atmo_fog_[1];
+        fog[2] = atmo_fog_[2];
+    } else if (fog_colour == 0x80000000u) {   // the level's fog is off: the sky's colour
+        fog[0] = sky[0];
+        fog[1] = sky[1];
+        fog[2] = sky[2];
+    } else {
+        const std::uint32_t shown = level(fog_colour);
+        for (int k = 0; k < 3; ++k) {
+            fog[k] = static_cast<float>((shown >> (16 - 8 * k)) & 0xffu) / 255.0f;
+        }
+    }
+    for (int k = 0; k < 3; ++k) {
+        look_.haze[k] = fog[k] * 0.65f + sky[k] * 0.35f;
+    }
+    look_.haze[3] = static_cast<float>(host_options().haze > 100 ? 100 : host_options().haze) / 100.0f;
+    look_.haze_shape[0] = shape.start;
+    look_.haze_shape[1] = 1.0f / shape.reach;
+    look_.haze_shape[2] = shape.falloff;
+    look_.haze_shape[3] = shape.warmth;
+    const atmosphere::State& state = atmosphere::state();
+    const float hour = state.on && state.hour >= 0.0f ? state.hour : atmosphere::level_info(static_cast<int>(level_number)).own_hour;
+    const atmosphere::SkyBodies bodies = atmosphere::sky_bodies(hour, static_cast<int>(level_number));
+    look_sun_[0] = bodies.sun[0];
+    look_sun_[1] = bodies.sun[1];
+    look_sun_[2] = bodies.sun[2];
+    // up near the horizon at most a little, gone once it has set
+    look_.sun[3] = bodies.sun_elevation <= -2.0f ? 0.0f : bodies.sun_elevation >= 4.0f ? 1.0f : (bodies.sun_elevation + 2.0f) / 6.0f;
+    look_view(view, edges);
+    const std::uint32_t layout = global_word(m_, kSplitViewportMode);
+    look_split_ = host_options().split_screen && (layout == 1 || layout == 2);
+}
+
+// The look with this view's camera (its record and viewport edges), sent to the video
+void DrawKit::look_view(std::uint32_t view, std::uint32_t edges) {
+    float rot[9];
+    for (std::uint32_t k = 0; k < 9; ++k) {
+        rot[k] = static_cast<float>(static_cast<std::int16_t>(half_at(m_, view + 0x74 + 2 * k))) / 4096.0f;
+    }
+    const float position[3] = {static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 4))), static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 8))),
+                               static_cast<float>(static_cast<std::int32_t>(word_at(m_, view + 0xc)))};
+    const float focal = static_cast<float>(half_at(m_, edges + 0xe));
+    const float near_depth = static_cast<float>(half_at(m_, edges + 8));
+    OtHalAtmosphere placed{};
+    OtHalLook look = look_;
+    if (!atmosphere::fill_view(placed, position, rot, focal, static_cast<float>(half_at(m_, edges + 0x10)), static_cast<float>(half_at(m_, edges + 0x12))) ||
+        !(near_depth > 0.0f)) {
+        look.level = -1;   // no way to place a pixel: no haze in this view
+    } else {
+        for (int k = 0; k < 4; ++k) {
+            look.view_pos[k] = placed.view_pos[k];
+            look.projection[k] = placed.projection[k];
+            for (int row = 0; row < 3; ++row) {
+                look.view_inv[row][k] = placed.view_inv[row][k];
+            }
+        }
+        look.projection[3] = near_depth / focal;
+        for (int row = 0; row < 3; ++row) {
+            look.sun[row] = rot[row * 3] * look_sun_[0] + rot[row * 3 + 1] * look_sun_[1] + rot[row * 3 + 2] * look_sun_[2];
+        }
+    }
+    look.serial = ++look_.serial;
+    g_output.look(&look);
 }
 
 // W3 follow-up: the sky behind the sky models, drawn right after the clear (before the sky models and everything else of the scene): a gradient by elevation from the clear colour
@@ -602,9 +666,14 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
     std::uint32_t graded_clear = clear;
     atmosphere_scene(fog_colour, graded_clear);
     const bool wide = g_presentation.hud_width > 0 && g_presentation.screen_width > g_presentation.hud_width;
-    const bool dark_sides = wide && !scene_projected_;
+    // a lone scene without a projected draw in play does not turn the haze and the sky off (a flash in School II, 2026-12-06)
+    flat_scenes_ = scene_projected_ ? 0 : (flat_scenes_ < kFlatScenes ? flat_scenes_ + 1 : kFlatScenes);
+    const bool flat_screen = flat_scenes_ >= kFlatScenes;
+    const bool dark_sides = wide && flat_screen;
+    look_scene(fog_colour, graded_clear, flat_screen);
     if (dark_sides) {
-        // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides
+        // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides,
+        // and so would the haze (look_scene sends no level for such a screen)
         backdrop_pending_ = false;
         sky_pending_ = false;
         precipitation_pending_ = false;

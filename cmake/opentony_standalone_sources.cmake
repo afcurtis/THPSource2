@@ -44,7 +44,6 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_split.cpp"                 # the launcher's Split Screen (docs/LAUNCHER.md, "Split Screen"): two players' launch and devices
     "${_kits}/standalone_freelook.cpp"              # the free look's switches (runtime/free_look.hpp)
     "${_kits}/standalone_audio.cpp"
-    "${_kits}/standalone_ambience.cpp"              # W7 of the weather plan: the weather's sound (runtime/weather_sound.*) on the HAL
     "${_kits}/standalone_host.cpp"
     "${_kits}/standalone_boot.cpp"                  # 9: the cold boot
     "${_kits}/standalone_static_init_generated.cpp" # 9: scripts/static_init_transcribe.py
@@ -92,6 +91,10 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/bindings.cpp"
     "${_launcher}/core/iso9660.cpp"
     "${_launcher}/core/game_files.cpp"
+    "${_launcher}/core/inno_setup.cpp"
+    "${_launcher}/core/zip_archive.cpp"
+    "${_launcher}/core/lzma.cpp"
+    "${_launcher}/core/digest.cpp"
     "${_launcher}/core/png.cpp"
     "${_launcher}/core/true_colour.cpp"
     "${_launcher}/core/upscale.cpp"

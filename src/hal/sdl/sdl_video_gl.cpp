@@ -618,6 +618,72 @@ const char *kAoCompositeFragmentShader =
     "    o_color = vec4(ao, ao, ao, 1.0);\n"
     "}\n";
 
+// The world pass's debug view (OT_WORLD_DEBUG=distance): each world pixel's distance from the camera, from the depth copy alone. The game's z is near / Z and rhw
+// focal / Z (weather.cpp), so Z = near / z, and the pixel's view-space position is (x - cx, y - cy, focal) Z / focal (W1). u_proj: focal, cx, cy (game pixels),
+// near / focal; u_size: target width, height, game width, height. Bands of 4096 world units: red fract(d / 4096), green the band number's parity, blue the
+// depth along the view axis with a focal of 320 assumed. Without the projection (no atmosphere scene) only blue is drawn. The sky (cleared depth) is left black.
+// E2, distance haze (enhancedgraphics.md; OtHalLook): air over the world, from the depth copy alone, blended over the world's pixels before the 2D layer. A pixel's
+// view-space position is (x - cx, y - cy, focal) Z / focal with Z / focal = (near / focal) / z (as the debug view); its place relative to the camera is view_inv times that.
+// h = 1 - exp(-(max(0, d - start) x density)^2), the density thinned with the height of the ray's middle above the camera (world y points down); the sky (cleared depth, or
+// beyond u_shape's far edge: the sky models at the background's depth) gets a band at the horizon only, so it keeps its colours. The band is broad (about 30 degrees):
+// the distant scenery shares the sky's depth, and a narrow one drew a hard line across a backdrop building at the camera's eye level that rode up and down with it. Towards the sun (view space) the colour
+// warms. Output alpha is the haze amount (u_haze.a the most: the strength), blended over the colour; the target's alpha is kept.
+const char *kHazeFragmentShader =
+    "#version 330 core\n"
+    "uniform sampler2D u_depth;\n"
+    "uniform vec4 u_size;\n"      // target width, height, game width, height
+    "uniform vec4 u_proj;\n"      // focal, cx, cy, near / focal
+    "uniform vec4 u_inv0;\n"
+    "uniform vec4 u_inv1;\n"
+    "uniform vec4 u_inv2;\n"
+    "uniform vec4 u_haze;\n"      // rgb, the most
+    "uniform vec4 u_shape;\n"     // start, density, height falloff, sun warmth
+    "uniform vec4 u_sun;\n"       // view-space direction, above the horizon
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    float z = texelFetch(u_depth, ivec2(gl_FragCoord.xy), 0).r;\n"
+    "    vec2 px = vec2(gl_FragCoord.x / u_size.x * u_size.z, (1.0 - gl_FragCoord.y / u_size.y) * u_size.w) - vec2(0.5);\n"
+    "    vec3 ray = vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x);\n"
+    "    vec3 world_ray = vec3(dot(u_inv0.xyz, ray), dot(u_inv1.xyz, ray), dot(u_inv2.xyz, ray));\n"
+    "    float d = z > 1e-6 ? length(ray) * u_proj.w / z : 1e30;\n"
+    "    float far_edge = u_shape.x + 6.0 / u_shape.y;\n"
+    "    float h;\n"
+    "    if (d > far_edge) {\n"
+    "        float up = -normalize(world_ray).y;\n"
+    "        h = 0.85 * (1.0 - smoothstep(-0.08, 0.45, up));\n"
+    "    } else {\n"
+    "        float above = -world_ray.y * (d / length(ray));\n"
+    "        float density = u_shape.y * min(1.2, exp(-0.5 * above / u_shape.z));\n"   // smooth through the camera's height (a step there drew a line at eye level)
+
+    "        float t = max(0.0, d - u_shape.x) * density;\n"
+    "        h = 1.0 - exp(-t * t);\n"
+    "    }\n"
+    "    float towards = max(0.0, dot(normalize(ray), u_sun.xyz));\n"
+    "    float warm = towards * towards * towards * towards * u_shape.w * u_sun.w;\n"
+    "    vec3 colour = mix(u_haze.rgb, clamp(u_haze.rgb * vec3(1.20, 1.0, 0.72) + vec3(0.10, 0.05, 0.0), 0.0, 1.0), warm);\n"
+    "    o_color = vec4(colour, h * u_haze.a);\n"
+    "}\n";
+
+const char *kWorldDebugFragmentShader =
+    "#version 330 core\n"
+    "uniform sampler2D u_depth;\n"
+    "uniform vec4 u_size;\n"
+    "uniform vec4 u_proj;\n"
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    ivec2 p = ivec2(gl_FragCoord.xy);\n"
+    "    float z = texelFetch(u_depth, p, 0).r;\n"
+    "    if (z <= 1e-5 || u_proj.w <= 0.0) { o_color = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "    float zf = u_proj.w / z;\n"   // Z / focal
+    "    vec2 px = vec2(gl_FragCoord.x / u_size.x * u_size.z, (1.0 - gl_FragCoord.y / u_size.y) * u_size.w) - vec2(0.5);\n"
+    "    float axis = zf * (u_proj.x > 0.0 ? u_proj.x : 320.0);\n"
+    "    float blue = fract(axis / 4096.0);\n"
+    "    if (u_proj.x <= 0.0) { o_color = vec4(0.0, 0.0, blue, 1.0); return; }\n"
+    "    float d = length(vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x)) * zf;\n"
+    "    float band = floor(d / 4096.0);\n"
+    "    o_color = vec4(fract(d / 4096.0), mod(band, 2.0) * 0.6, 0.0, 1.0);\n"
+    "}\n";
+
 const uint32_t kMaxTextures = 8192;
 const uint32_t kMaxPalettes = 1024;
 
@@ -783,10 +849,34 @@ float g_lamp_pos[kLampsShown * 4];
 float g_lamp_col[kLampsShown * 4];
 float g_sharp_width = 0.0f;       // u_sharp as last set (the texture's size, 0 = off); only touched with g_options.sharp_2d
 float g_sharp_height = 0.0f;
-// Ambient occlusion state (only touched with g_options.ambient_occlusion)
+// The world pass (enhancedgraphics.md, E1): once per viewport, before the first 2D draw that follows a world draw (and at a depth clear and at the present), the
+// depth is copied to a single-sample texture and a list of full-screen passes runs over the part of the frame the world covered: ambient occlusion, then the
+// debug view. The 2D layer is drawn after it and is never touched. Only touched when world_pass_wanted(); otherwise no GL call differs.
 GLuint g_depth_texture = 0;       // the target's depth when it is a texture (multisampled with the target); else 0 and g_depth_buffer is a renderbuffer
-GLuint g_ao_depth_texture = 0;    // a single-sample copy of it, made when a pass runs
-GLuint g_ao_depth_fbo = 0;
+GLuint g_world_depth = 0;         // a single-sample copy of it, made when the passes run
+GLuint g_world_depth_fbo = 0;
+bool g_world_ready = false;       // the depth copy and at least one pass exist for the current target
+// The debug view (g_options.world_debug, OT_WORLD_DEBUG): 1 colours each world pixel by fract(distance / 4096), distance from the depth and the atmosphere's projection
+GLuint g_debug_program = 0;
+GLint g_debug_u_size = -1;
+GLint g_debug_u_proj = -1;
+bool g_debug_tried = false;
+bool g_debug_ready = false;
+// E2, distance haze (g_options.haze, OT_HAZE): the look of the view being drawn (ot_hal_sdl_video_gl_look) and the haze program
+OtHalLook g_look;
+bool g_look_valid = false;
+GLuint g_haze_program = 0;
+GLint g_haze_u_size = -1;
+GLint g_haze_u_proj = -1;
+GLint g_haze_u_inv[3] = {-1, -1, -1};
+GLint g_haze_u_haze = -1;
+GLint g_haze_u_shape = -1;
+GLint g_haze_u_sun = -1;
+bool g_haze_tried = false;
+bool g_haze_ready = false;
+const float kHazeMost = 0.6f;     // the haze's most at 100%: distant buildings soften but stay
+float g_near_over_focal = 0.0f;   // z / rhw of the world's vertices (the game's z is near / Z and rhw focal / Z): the near plane in units of the focal length
+// Ambient occlusion state (only touched with g_options.ambient_occlusion)
 GLuint g_ao_texture[2] = {0, 0};  // half resolution, RG16F: occlusion and depth
 GLuint g_ao_fbo[2] = {0, 0};
 GLuint g_ao_program = 0;
@@ -797,12 +887,12 @@ GLint g_ao_u_params = -1;
 GLint g_ao_u_taps = -1;
 GLint g_ao_u_dir = -1;
 GLint g_ao_u_fade = -1;
-bool g_target_ao = false;         // the target was made for ambient occlusion (the option was on)
-bool g_ao_ready = false;          // the programs and buffers exist for the current target
-bool g_ao_pending = false;        // a world draw since the last pass
+bool g_target_world = false;      // the target was made for the world pass (an option of it was on)
+bool g_ao_ready = false;          // the occlusion's programs and buffers exist for the current target
+bool g_world_pending = false;     // a world draw since the last pass
 bool g_ao_programs_tried = false;
-bool g_ao_after_pass = false;     // a pass ran in this frame (for ao_late)
-int32_t g_ao_rect[4] = {0, 0, 0, 0}; // the union of the scissors of those draws, mode pixels: left, top, right, bottom
+bool g_world_after_pass = false;  // a pass ran in this frame (for ao_late)
+int32_t g_world_rect[4] = {0, 0, 0, 0}; // the union of the scissors of those draws, mode pixels: left, top, right, bottom
 int32_t g_scissor[4] = {0, 0, 0, 0}; // the scissor as last set, mode pixels: x, y, w, h
 // Tuned by eye (see the header comment of the shaders): the radius in near units, the strength, tan of half the vertical field of view, the bias, and the depths
 // (reciprocal) between which the occlusion fades in (the far scenery, and the sky drawn at a fixed depth, get none).
@@ -1293,16 +1383,21 @@ void release_target() {
         }
         g_framebuffer = 0;
     }
-    if (g_ao_depth_fbo != 0) {
-        gl.glDeleteFramebuffers(1, &g_ao_depth_fbo);
-        gl.glDeleteTextures(1, &g_ao_depth_texture);
+    if (g_world_depth_fbo != 0) {
+        gl.glDeleteFramebuffers(1, &g_world_depth_fbo);
+        gl.glDeleteTextures(1, &g_world_depth);
         gl.glDeleteFramebuffers(2, g_ao_fbo);
         gl.glDeleteTextures(2, g_ao_texture);
-        g_ao_depth_fbo = 0;
-        g_ao_depth_texture = 0;
+        g_world_depth_fbo = 0;
+        g_world_depth = 0;
+        g_ao_fbo[0] = g_ao_fbo[1] = 0;
+        g_ao_texture[0] = g_ao_texture[1] = 0;
     }
     g_ao_ready = false;
-    g_ao_pending = false;
+    g_debug_ready = false;
+    g_haze_ready = false;
+    g_world_ready = false;
+    g_world_pending = false;
     if (g_dither_fbo != 0) {
         gl.glDeleteFramebuffers(1, &g_dither_fbo);
         gl.glDeleteTextures(1, &g_dither_texture);
@@ -1423,17 +1518,74 @@ GLuint make_ao_texture(GLenum internal_format, GLenum format, GLenum type, int32
     return texture;
 }
 
-// The single-sample depth copy and the two half-resolution occlusion buffers of a target of this size. False (the passes stay off) when one is incomplete.
-bool create_ao_buffers(int32_t width, int32_t height) {
+// The world pass's debug program, made at the first target that wants it (never with OT_WORLD_DEBUG unset)
+bool ensure_haze_program() {
+    if (!g_haze_tried) {
+        g_haze_tried = true;
+        g_haze_program = make_program(kPresentVertexShader, kHazeFragmentShader);
+        if (g_haze_program == 0) {
+            printf("video: distance haze unavailable: %s\n", g_error);
+            return false;
+        }
+        gl.glUseProgram(g_haze_program);
+        gl.glUniform1i(gl.glGetUniformLocation(g_haze_program, "u_depth"), 0);
+        g_haze_u_size = gl.glGetUniformLocation(g_haze_program, "u_size");
+        g_haze_u_proj = gl.glGetUniformLocation(g_haze_program, "u_proj");
+        g_haze_u_inv[0] = gl.glGetUniformLocation(g_haze_program, "u_inv0");
+        g_haze_u_inv[1] = gl.glGetUniformLocation(g_haze_program, "u_inv1");
+        g_haze_u_inv[2] = gl.glGetUniformLocation(g_haze_program, "u_inv2");
+        g_haze_u_haze = gl.glGetUniformLocation(g_haze_program, "u_haze");
+        g_haze_u_shape = gl.glGetUniformLocation(g_haze_program, "u_shape");
+        g_haze_u_sun = gl.glGetUniformLocation(g_haze_program, "u_sun");
+        gl.glUseProgram(g_program);
+        if (g_present_array == 0) {
+            gl.glGenVertexArrays(1, &g_present_array);
+        }
+    }
+    return g_haze_program != 0;
+}
+
+bool ensure_debug_program() {
+    if (!g_debug_tried) {
+        g_debug_tried = true;
+        g_debug_program = make_program(kPresentVertexShader, kWorldDebugFragmentShader);
+        if (g_debug_program == 0) {
+            printf("video: world debug view unavailable: %s\n", g_error);
+            return false;
+        }
+        gl.glUseProgram(g_debug_program);
+        gl.glUniform1i(gl.glGetUniformLocation(g_debug_program, "u_depth"), 0);
+        g_debug_u_size = gl.glGetUniformLocation(g_debug_program, "u_size");
+        g_debug_u_proj = gl.glGetUniformLocation(g_debug_program, "u_proj");
+        gl.glUseProgram(g_program);
+        if (g_present_array == 0) {
+            gl.glGenVertexArrays(1, &g_present_array);
+        }
+    }
+    return g_debug_program != 0;
+}
+
+// Some option of the world pass is on: the target's depth is a texture and the passes run
+bool world_pass_wanted() {
+    return g_options.ambient_occlusion != 0 || g_options.world_debug != 0 || g_options.haze != 0;
+}
+
+// The single-sample depth copy every pass reads, then the buffers of the passes that are on (the occlusion's two half-resolution ones). False (the passes stay off)
+// when the copy is incomplete; a pass whose own buffers are incomplete stays off alone.
+bool create_world_buffers(int32_t width, int32_t height, bool occlusion) {
     const int32_t half_width = (width + 1) / 2;
     const int32_t half_height = (height + 1) / 2;
-    g_ao_depth_texture = make_ao_texture(GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, width, height);
-    gl.glGenFramebuffers(1, &g_ao_depth_fbo);
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_depth_fbo);
-    gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_ao_depth_texture, 0);
+    g_world_depth = make_ao_texture(GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, width, height);
+    gl.glGenFramebuffers(1, &g_world_depth_fbo);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_world_depth_fbo);
+    gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, g_world_depth, 0);
     gl.glDrawBuffer(GL_NONE);
     gl.glReadBuffer(GL_NONE);
-    bool complete = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    const bool depth_complete = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (!occlusion) {
+        return depth_complete;
+    }
+    bool complete = depth_complete;
     gl.glGenFramebuffers(2, g_ao_fbo);
     for (int index = 0; index < 2; ++index) {
         g_ao_texture[index] = make_ao_texture(GL_RG16F, GL_RG, GL_FLOAT, half_width, half_height);
@@ -1441,7 +1593,8 @@ bool create_ao_buffers(int32_t width, int32_t height) {
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_ao_texture[index], 0);
         complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
-    return complete;
+    g_ao_ready = complete;
+    return depth_complete;
 }
 
 // The CRT present's and the dither pass's programs, made the first time a target or a present wants them (never with their options off)
@@ -1518,9 +1671,12 @@ bool create_target(int32_t width, int32_t height) {
     if (g_samples < 2) {
         g_samples = 0;
     }
-    // ambient occlusion needs the depth as a texture; with the option off the depth is the renderbuffer it always was
-    g_target_ao = g_options.ambient_occlusion != 0;
-    const bool occlusion = g_target_ao && ensure_ao_programs();
+    // the world pass needs the depth as a texture; with its options off the depth is the renderbuffer it always was
+    g_target_world = world_pass_wanted();
+    const bool ao_on = g_options.ambient_occlusion != 0 && ensure_ao_programs();
+    const bool debug_on = g_options.world_debug != 0 && ensure_debug_program();
+    const bool haze_on = g_options.haze != 0 && ensure_haze_program();
+    const bool occlusion = ao_on || debug_on || haze_on;   // the depth is a texture
     gl.glGenFramebuffers(1, &g_framebuffer);
     gl.glGenRenderbuffers(1, &g_color_buffer);
     gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
@@ -1561,9 +1717,13 @@ bool create_target(int32_t width, int32_t height) {
         return false;
     }
     if (occlusion) {
-        g_ao_ready = create_ao_buffers(width, height);
+        g_world_ready = create_world_buffers(width, height, ao_on);
+        g_debug_ready = g_world_ready && debug_on;
+        g_haze_ready = g_world_ready && haze_on;
+        g_ao_ready = g_world_ready && g_ao_ready;
+        g_world_ready = g_ao_ready || g_debug_ready || g_haze_ready;
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
-        if (!g_ao_ready) {
+        if (ao_on && !g_ao_ready) {
             printf("video: ambient occlusion unavailable: incomplete buffers\n");
         }
     }
@@ -1978,16 +2138,95 @@ GLuint resolved_target() {
     return g_resolve_framebuffer;
 }
 
-// The ambient occlusion passes over the part of the frame the world draws since the last pass covered (g_ao_rect). Leaves the state a draw expects: the target
-// bound, the main program and vertex array, the full viewport, the scissor as it was.
-void ao_apply() {
-    if (!g_ao_pending) {
+// The ambient occlusion: from the depth copy, at half resolution, blurred, then multiplied onto the colour inside the part of the frame the world covered. Called by
+// world_pass_apply with the present's vertex array bound, unit 0 active, blending, depth and scissor off; leaves blending off and the target bound.
+void ao_pass(int32_t half_width, int32_t half_height) {
+    // 1: the occlusion, from the depth copy
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_fbo[0]);
+    gl.glViewport(0, 0, half_width, half_height);
+    gl.glUseProgram(g_ao_program);
+    gl.glUniform4f(g_ao_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), 0.0f, 0.0f);
+    gl.glUniform4f(g_ao_u_params, kAoRadius, kAoStrength, kAoTan, kAoBias);
+    gl.glUniform1i(g_ao_u_taps, g_options.ambient_occlusion >= 2 ? 12 : 8);
+    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    // 2: the blur, across and then down (the result is in the first buffer again)
+    gl.glUseProgram(g_ao_blur_program);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_fbo[1]);
+    gl.glUniform2i(g_ao_u_dir, 1, 0);
+    gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[0]);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_fbo[0]);
+    gl.glUniform2i(g_ao_u_dir, 0, 1);
+    gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[1]);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    // 3: multiplied onto the colour, inside the part of the frame the world covered
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+    scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glEnable(GL_BLEND);
+    gl.glBlendFuncSeparate(GL_DST_COLOR, GL_ZERO, GL_ZERO, GL_ONE);
+    gl.glBlendEquation(GL_FUNC_ADD);
+    gl.glUseProgram(g_ao_composite_program);
+    gl.glUniform2f(g_ao_u_fade, kAoFadeFrom, kAoFadeTo);
+    gl.glActiveTexture(GL_TEXTURE1);
+    gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[0]);
+    gl.glActiveTexture(GL_TEXTURE0);
+    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glDisable(GL_BLEND);
+}
+
+// The debug view (OT_WORLD_DEBUG=distance): the world's pixels replaced by their distance bands (kWorldDebugFragmentShader)
+// E2, distance haze: blended over the world's pixels by the look of this view (kHazeFragmentShader). Not run outside a level or without a camera (g_look.level -1).
+void haze_pass() {
+    if (!g_look_valid || g_look.level < 0 || !(g_look.haze[3] > 0.0f) || !(g_look.projection[0] > 0.0f) || !(g_look.projection[3] > 0.0f) || !(g_look.haze_shape[1] > 0.0f)) {
         return;
     }
-    flush_draws();   // the world draws queued are part of what the pass darkens
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+    scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glEnable(GL_BLEND);
+    gl.glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    gl.glUseProgram(g_haze_program);
+    gl.glUniform4f(g_haze_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), static_cast<float>(g_mode.width), static_cast<float>(g_mode.height));
+    gl.glUniform4fv(g_haze_u_proj, 1, g_look.projection);
+    for (int row = 0; row < 3; ++row) {
+        gl.glUniform4fv(g_haze_u_inv[row], 1, g_look.view_inv[row]);
+    }
+    gl.glUniform4f(g_haze_u_haze, g_look.haze[0], g_look.haze[1], g_look.haze[2], g_look.haze[3] * kHazeMost);
+    gl.glUniform4f(g_haze_u_shape, g_look.haze_shape[0], g_look.haze_shape[1], g_look.haze_shape[2] > 1.0f ? g_look.haze_shape[2] : 1.0f, g_look.haze_shape[3]);
+    gl.glUniform4fv(g_haze_u_sun, 1, g_look.sun);
+    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glDisable(GL_BLEND);
+}
+
+void debug_pass() {
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+    scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glUseProgram(g_debug_program);
+    gl.glUniform4f(g_debug_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), static_cast<float>(g_mode.width), static_cast<float>(g_mode.height));
+    const bool placed = g_atmo_look_valid && g_atmo_look.projection[0] > 0.0f;
+    gl.glUniform4f(g_debug_u_proj, placed ? g_atmo_look.projection[0] : 0.0f, placed ? g_atmo_look.projection[1] : 0.0f, placed ? g_atmo_look.projection[2] : 0.0f, g_near_over_focal);
+    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+// The world pass (see g_world_depth): over the part of the frame the world draws since the last pass covered (g_world_rect), a single-sample copy of the depth, then
+// each pass that is on, in order. Leaves the state a draw expects: the target bound, the main program and vertex array, the full viewport, the scissor as it was.
+void world_pass_apply() {
+    if (!g_world_pending) {
+        return;
+    }
+    flush_draws();   // the world draws queued are part of what the passes change
     leave_atmosphere();
-    g_ao_pending = false;
-    if (!g_ao_ready) {
+    g_world_pending = false;
+    if (!g_world_ready) {
         return;
     }
     const uint64_t timed_from = g_options.time_draws ? OT_SDL(SDL_GetPerformanceCounter)() : 0;
@@ -2012,50 +2251,24 @@ void ao_apply() {
     gl.glDepthMask(GL_FALSE);
     // a single-sample copy of the depth (the multisampled one is resolved by taking a sample)
     gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
-    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_ao_depth_fbo);
+    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_world_depth_fbo);
     gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     gl.glBindVertexArray(g_present_array);
     gl.glActiveTexture(GL_TEXTURE0);
-    // 1: the occlusion, from the depth copy
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_fbo[0]);
-    gl.glViewport(0, 0, half_width, half_height);
-    gl.glUseProgram(g_ao_program);
-    gl.glUniform4f(g_ao_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), 0.0f, 0.0f);
-    gl.glUniform4f(g_ao_u_params, kAoRadius, kAoStrength, kAoTan, kAoBias);
-    gl.glUniform1i(g_ao_u_taps, g_options.ambient_occlusion >= 2 ? 12 : 8);
-    gl.glBindTexture(GL_TEXTURE_2D, g_ao_depth_texture);
-    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
-    // 2: the blur, across and then down (the result is in the first buffer again)
-    gl.glUseProgram(g_ao_blur_program);
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_fbo[1]);
-    gl.glUniform2i(g_ao_u_dir, 1, 0);
-    gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[0]);
-    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_ao_fbo[0]);
-    gl.glUniform2i(g_ao_u_dir, 0, 1);
-    gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[1]);
-    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
-    // 3: multiplied onto the colour, inside the part of the frame the world covered
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
-    gl.glViewport(0, 0, g_target_width, g_target_height);
-    scissor_mode(g_ao_rect[0], g_ao_rect[1], g_ao_rect[2] - g_ao_rect[0], g_ao_rect[3] - g_ao_rect[1]);
-    gl.glEnable(GL_SCISSOR_TEST);
-    gl.glEnable(GL_BLEND);
-    gl.glBlendFuncSeparate(GL_DST_COLOR, GL_ZERO, GL_ZERO, GL_ONE);
-    gl.glBlendEquation(GL_FUNC_ADD);
-    gl.glUseProgram(g_ao_composite_program);
-    gl.glUniform2f(g_ao_u_fade, kAoFadeFrom, kAoFadeTo);
-    gl.glActiveTexture(GL_TEXTURE1);
-    gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[0]);
-    gl.glActiveTexture(GL_TEXTURE0);
-    gl.glBindTexture(GL_TEXTURE_2D, g_ao_depth_texture);
-    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
-    gl.glDisable(GL_BLEND);
+    if (g_ao_ready) {
+        ao_pass(half_width, half_height);
+    }
+    if (g_haze_ready) {
+        haze_pass();
+    }
+    if (g_debug_ready) {
+        debug_pass();
+    }
     gl.glUseProgram(g_program);
     gl.glBindVertexArray(g_vertex_array);
     scissor_mode(saved[0], saved[1], saved[2], saved[3]);
     ++g_stats.ao_passes;
-    g_ao_after_pass = true;
+    g_world_after_pass = true;
     if (gpu_timed) {
         gpu_ao_end();
     }
@@ -2203,6 +2416,11 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     g_sampler_bound = false;
     g_anisotropy_checked = false;
     g_anisotropy_limit = 1.0f;
+    g_debug_tried = false;
+    g_debug_program = 0;
+    g_haze_tried = false;
+    g_haze_program = 0;
+    g_look_valid = false;
     g_ao_programs_tried = false;
     g_ao_program = 0;
     g_ao_blur_program = 0;
@@ -2300,7 +2518,7 @@ void OT_HAL_CALL video_shutdown(void) {
     g_pack_count = 0;
     release_samplers();
     release_target();
-    GLuint *const ao_programs[3] = {&g_ao_program, &g_ao_blur_program, &g_ao_composite_program};
+    GLuint *const ao_programs[5] = {&g_ao_program, &g_ao_blur_program, &g_ao_composite_program, &g_debug_program, &g_haze_program};
     for (GLuint *program : ao_programs) {
         if (*program != 0) {
             gl.glDeleteProgram(*program);
@@ -3103,7 +3321,7 @@ void OT_HAL_CALL video_begin_frame(void) {
     const int32_t samples = g_options.samples < 2 ? 0 : g_options.samples;
     const bool resolve = samples != 0 || wants_resolve(width, height);
     if (width != g_target_width || height != g_target_height || (samples == 0) != (g_samples == 0) || resolve != (g_resolve_framebuffer != 0) ||
-        (g_options.ambient_occlusion != 0) != g_target_ao) {
+        world_pass_wanted() != g_target_world) {
         if (!create_target(width, height)) {
             create_target(g_mode.width, g_mode.height);
         }
@@ -3111,15 +3329,15 @@ void OT_HAL_CALL video_begin_frame(void) {
     }
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     ++g_stats.frames;
-    g_ao_after_pass = false;
+    g_world_after_pass = false;
     gpu_frame_start();
 }
 
 void OT_HAL_CALL video_clear(uint32_t flags, uint32_t color, float depth, const OtHalRect *area) {
     flush_draws();
     GLbitfield mask = 0;
-    if (g_ao_pending && (flags & OT_HAL_CLEAR_DEPTH)) {
-        ao_apply(); // the world drawn so far is about to lose its depth: its occlusion is made now
+    if (g_world_pending && (flags & OT_HAL_CLEAR_DEPTH)) {
+        world_pass_apply(); // the world drawn so far is about to lose its depth: its occlusion is made now
     }
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     if (area != 0) {
@@ -3777,8 +3995,8 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (count == 0) {
         return;
     }
-    if (g_ao_ready) {
-        // ambient occlusion: the world is what has a reciprocal depth other than 1; its occlusion is made before the 2D layer (HUD, menus) is drawn over it
+    if (g_world_ready) {
+        // the world pass: the world is what has a reciprocal depth other than 1; its occlusion is made before the 2D layer (HUD, menus) is drawn over it
         // A draw laid out in screen pixels (every rhw exactly 1) that tests depth against a real depth is part of the world too: the shattering glass of a level's
         // start is made of such polygons, drawn between the world's own. The 2D layer's draws test no depth, or sit at depth 0 (a sprite's).
         bool world_draw = false;
@@ -3788,23 +4006,26 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
             any_z = any_z || vertices[k].z != 0.0f;
         }
         const bool flat_in_world = !world_draw && (state->flags & OT_HAL_DRAW_DEPTH_TEST) && any_z;
+        if (g_debug_ready && world_draw && vertices[0].rhw > 0.0f && vertices[0].z > 0.0f && vertices[0].z < 0.99f) {
+            g_near_over_focal = vertices[0].z / vertices[0].rhw;   // the debug view's scale (not under the game's 0.99 cap)
+        }
         world_draw = world_draw || flat_in_world;
         if (world_draw) {
-            if (!g_ao_pending) {
-                g_ao_pending = true;
-                g_ao_rect[0] = g_scissor[0];
-                g_ao_rect[1] = g_scissor[1];
-                g_ao_rect[2] = g_scissor[0] + g_scissor[2];
-                g_ao_rect[3] = g_scissor[1] + g_scissor[3];
-                g_stats.ao_late += g_ao_after_pass ? 1u : 0u;
+            if (!g_world_pending) {
+                g_world_pending = true;
+                g_world_rect[0] = g_scissor[0];
+                g_world_rect[1] = g_scissor[1];
+                g_world_rect[2] = g_scissor[0] + g_scissor[2];
+                g_world_rect[3] = g_scissor[1] + g_scissor[3];
+                g_stats.ao_late += g_world_after_pass ? 1u : 0u;
             } else {
-                g_ao_rect[0] = g_scissor[0] < g_ao_rect[0] ? g_scissor[0] : g_ao_rect[0];
-                g_ao_rect[1] = g_scissor[1] < g_ao_rect[1] ? g_scissor[1] : g_ao_rect[1];
-                g_ao_rect[2] = g_scissor[0] + g_scissor[2] > g_ao_rect[2] ? g_scissor[0] + g_scissor[2] : g_ao_rect[2];
-                g_ao_rect[3] = g_scissor[1] + g_scissor[3] > g_ao_rect[3] ? g_scissor[1] + g_scissor[3] : g_ao_rect[3];
+                g_world_rect[0] = g_scissor[0] < g_world_rect[0] ? g_scissor[0] : g_world_rect[0];
+                g_world_rect[1] = g_scissor[1] < g_world_rect[1] ? g_scissor[1] : g_world_rect[1];
+                g_world_rect[2] = g_scissor[0] + g_scissor[2] > g_world_rect[2] ? g_scissor[0] + g_scissor[2] : g_world_rect[2];
+                g_world_rect[3] = g_scissor[1] + g_scissor[3] > g_world_rect[3] ? g_scissor[1] + g_scissor[3] : g_world_rect[3];
             }
-        } else if (g_ao_pending) {
-            ao_apply();   // the queued world draws are flushed first
+        } else if (g_world_pending) {
+            world_pass_apply();   // the queued world draws are flushed first
         }
     }
     if (const uint32_t widened = widen_lines(topology, vertices, count)) {
@@ -3888,6 +4109,29 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
                 run.coverage = true;
                 for (uint32_t k = 0; k < count && run.coverage; ++k) {
                     run.coverage = (vertices[k].color >> 24) == 0xffu;
+                }
+            }
+        }
+        // the world pass reads the depth (distance haze, ambient occlusion): a cut-out (a tree's leaves, a fence) is a blended draw that tests the depth but does not
+        // write it, so the pass took the distance of what is behind it and hazed the sky over the leaves. Its solid texels write the depth (its clear ones are discarded;
+        // with alpha-to-coverage the coverage decides). Only whole-alpha draws: a cut-out the fog fades stays as it was. Without the world pass nothing changes.
+        if (g_world_ready && (state->flags & OT_HAL_DRAW_BLEND) && state->src_factor == OT_HAL_FACTOR_SRC_ALPHA && state->dst_factor == OT_HAL_FACTOR_INV_SRC_ALPHA &&
+            (state->flags & OT_HAL_DRAW_DEPTH_TEST) && !(state->flags & (OT_HAL_DRAW_DEPTH_WRITE | OT_HAL_DRAW_ALPHA_TEST))) {
+            bool solid_world = count != 0;
+            for (uint32_t k = 0; k < count && solid_world; ++k) {
+                solid_world = vertices[k].rhw != 1.0f && (vertices[k].color >> 24) == 0xffu;
+            }
+            if (solid_world) {
+                if (texture.cutout == 0) {
+                    gl.glActiveTexture(GL_TEXTURE0);
+                    gl.glBindTexture(GL_TEXTURE_2D, texture.name);   // is_cutout reads the bound texture
+                }
+                if (is_cutout(texture)) {
+                    run.state.flags |= OT_HAL_DRAW_DEPTH_WRITE;
+                    if (!run.coverage) {
+                        run.state.flags |= OT_HAL_DRAW_ALPHA_TEST;
+                        run.state.alpha_ref = 127;   // discards alpha below one half
+                    }
                 }
             }
         }
@@ -4044,7 +4288,7 @@ void OT_HAL_CALL video_present(void) {
     int shown_width = 0;
     int shown_height = 0;
     shown_rectangle(width, height, &left, &bottom, &shown_width, &shown_height);
-    ao_apply(); // a frame with no 2D layer after the world (the HUD hidden)
+    world_pass_apply(); // a frame with no 2D layer after the world (the HUD hidden)
     if (!g_capturing) {
         gpu_present_start();
     }
@@ -4202,7 +4446,7 @@ int OT_HAL_CALL video_read_back(OtHalImage *image) {
     if (g_read_back == 0) {
         return 0;
     }
-    ao_apply();
+    world_pass_apply();
     const int32_t width = g_target_width;
     const int32_t height = g_target_height;
     uint32_t *flipped = g_read_back + static_cast<size_t>(width) * height;
@@ -4339,6 +4583,18 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
 
 // W6: the level's cover map (video.h, OtHalCover) into a float texture on unit 2 (the heights as they are; 32767 none), read by the atmosphere program with texelFetch. Unit 0
 // stays the active one.
+// The Graphical Enhancements' look of the view about to be drawn (video.h, OtHalLook): the world drawn so far is the view before, so its passes run first with its own look
+extern "C" void ot_hal_sdl_video_gl_look(const OtHalLook *look) {
+    if (look == 0) {
+        return;
+    }
+    if (g_world_pending) {
+        world_pass_apply();   // flushes the queued draws first
+    }
+    g_look = *look;
+    g_look_valid = true;
+}
+
 extern "C" void ot_hal_sdl_video_gl_cover(const OtHalCover *cover) {
     if (cover == 0 || cover->top == 0 || cover->width <= 0 || cover->height <= 0 || !(cover->cell > 0.0f)) {
         return;

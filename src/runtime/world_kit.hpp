@@ -126,12 +126,17 @@ public:
     void trig_remove_dual_buffer();                                                             // 0x004c5da0
     void trig_scan_restart();                                                                   // 0x004c7ea0
     void trg_execute_autoexec();                                                                // 0x004c8050 TRG_ExecuteAutoexec
+    // host: a two-player game on the full level (host_options.hpp retail_two_player_levels), and the record of the level's one-player start (the restart the type-4
+    // autoexec's first SetRestart 0x8c names; 0xffff for none). world_trig.cpp, world_trig_commands.cpp
+    bool two_player_full_level() const;
+    std::uint32_t one_player_start();
     std::uint32_t trg_create_link_record(std::uint32_t key, std::uint32_t index, std::uint32_t stream);   // 0x004c84d0 TRG_CreateLinkRecord (cdecl)
     std::uint32_t trg_get_node_links(std::uint32_t index);                                      // 0x004c8550 TRG_GetNodeLinks (cdecl)
     std::uint32_t trg_decode_node_position(std::uint32_t out, std::uint32_t index);             // 0x004c8650 TRG_DecodeNodePosition (cdecl)
 
     // ---- the trigger command interpreter and its helpers (world_trig_commands.cpp, milestone 10c) ----
     void trg_send_pulse(std::uint32_t index);                                                   // 0x004c58b0 TRG_SendPulse (cdecl)
+    std::string guest_name(std::uint32_t at);   // (host diagnostic) a guest string, printable characters only
     void trg_execute_command_list(std::uint32_t links);                                         // 0x004c5b00 TRG_ExecuteCommandList (cdecl)
     void send_signal_to_node(std::uint32_t list, std::uint32_t index);                          // 0x004c5b30 SendSignalToNode (cdecl)
     void trg_send_signal_to_nodes(std::uint32_t links);                                         // 0x004c5b60 TRG_SendSignalToNodes (cdecl)

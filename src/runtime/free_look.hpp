@@ -267,11 +267,11 @@ struct Situation {
     bool settling = false;       // the camera's first 12 ticks (+0x510 < 0xc: the level start's warm-up and first frames, where smooth_and_validate copies the target into the picture)
 };
 
-// Player one's camera while it follows its skater in one of the follow modes, once settled, outside the end-of-run swing and the replays. (The front end, the skate shop, the
+// A player's camera (one, or either in a Split Screen) while it follows its skater in one of the follow modes, once settled, outside the end-of-run swing and the replays. (The front end, the skate shop, the
 // menu model views and the park editor's edit mode never run CameraKit::update; the editor's Test Play runs the normal camera, so the look works there as in a level. C1.)
 [[nodiscard]] inline bool allowed(const Situation& situation) {
     const bool follow_mode = situation.mode == 1 || situation.mode == 2 || situation.mode == 0x19;
-    return situation.player == 0 && situation.following && follow_mode && !situation.end_swing && !situation.replay && !situation.settling;
+    return situation.player >= 0 && situation.player < kPlayers && situation.following && follow_mode && !situation.end_swing && !situation.replay && !situation.settling;
 }
 
 // Once per camera update, for the camera's player; the look steps only when an input poll came since its last step (one poll per update in play at 30 and at 60 fps; the

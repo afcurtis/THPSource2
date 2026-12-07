@@ -46,6 +46,7 @@
 #include <fstream>
 #include <iterator>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -63,7 +64,7 @@ using namespace thpsource2;
 namespace {
 
 constexpr const char* kTitle = "THPSource2";
-constexpr const char* kVersion = "v0.9.4";
+constexpr const char* kVersion = "v0.9.5";
 constexpr const char* kRepoUrl = "https://github.com/afcurtis/THPSource2";
 // the pages the launcher sends the player to, all under kRepoUrl (tests/test_launcher.py checks that): the bug report form (.github/ISSUE_TEMPLATE/bug.md) and
 // the newest release. The update notice opens the second and never an address that came over the network (core/update_check.hpp)
@@ -144,7 +145,9 @@ struct Task {
 
 // ---------------------------------------------------------------- dialogs (SDL calls back on any thread)
 
-enum class Pick { None, GameFolder, DiscImage, Destination };
+// GameFiles: one file dialog for anything the game can come from (THawk2.exe, a disc image, an installer, a zip); GameFolder: a folder dialog (a drive
+// letter, a copied disc, an installed game)
+enum class Pick { None, GameFiles, GameFolder };
 
 struct DialogSlot {
     std::mutex mutex;
@@ -170,7 +173,7 @@ struct Capture {
     std::size_t slot = 0;
     std::string message;
     int hotkey = -1;                // >= 0: the capture is for that hotkey of the Hotkeys tab (a key with its modifiers, or a combination of controller buttons)
-    bool player_two = false;        // the key is for player two's second key set (Controls > Player 2), not the game's [KEYBOARD]
+    bool player_two = false;        // the key is for player two's second key set (Controls > Players), not the game's [KEYBOARD]
     std::uint32_t pad_mask = 0;     // a combination being pressed: every button seen
     std::uint32_t pad_held = 0;     // and those still down; the combination is taken when the last one comes up
 };
@@ -281,6 +284,18 @@ public:
     }
     bool opens_in_console() const { return settings.console_mode || settings.start_in_console; }
     // the window left full screen by other means (Windows' keys, a display change): back to the desktop's look, remembered
+    // a file or folder dropped on the window: the game's files, whatever page is open
+    void dropped(const char* path) {
+        drag_seen_at = 0;
+        if (path == nullptr || task.running || game_running() || searching()) {
+            return;
+        }
+        screen = Screen::Setup;
+        use_pick(path_from_utf8(path));
+    }
+    void dragging(bool over) { drag_seen_at = over ? SDL_GetTicks() : 0; }
+    bool searching() const { return scanning.valid() || checking.valid(); }
+
     void window_left_fullscreen() {
         if (console && !console_screenshot) {
             set_console(false);
@@ -325,6 +340,10 @@ public:
         }
         task.progress.cancel = true;
         task.upscale.cancel = true;   // the census stops its runs, the pipeline its batch
+        stop_checking = true;
+        if (checking.valid()) {
+            checking.wait();
+        }
         if (task.thread.joinable()) {
             task.thread.join();   // an import stops at the cancel; the launcher cannot be closed while the game runs (its window is hidden then)
         }
@@ -458,6 +477,8 @@ public:
             apply_theme(theme_light);
         }
         poll_dialog();
+        poll_scan();
+        poll_check();
         poll_task();
         console_keys();
         if (console) {
@@ -600,7 +621,7 @@ private:
     int last_mode = -1;           // the way to start last used: -1 Career, 0..3 the quick starts, kLastModeSplit the Split Screen (Console mode focuses it on the home page)
     static constexpr int kLastModeSplit = 4;
     bool focus_home = false;      // focus last_mode's button at the next home page
-    static constexpr int kSettingsTabs = 7;   // Display, Graphics, Audio, Controls, Gameplay, System, Advanced
+    static constexpr int kSettingsTabs = 6;   // Display, Graphics, Audio, Controls, Gameplay, System
     int settings_tab = 0;         // the settings' tab shown, and one to show (the bumpers), once
     int settings_tab_request = -1;
     bool quit_request = false;
@@ -693,6 +714,18 @@ private:
     std::string destination;
     std::string setup_message;
     bool setup_message_bad = false;
+    // a picked folder that is not a game itself is searched for copies of the game (scan_folder) on another thread; the copies found, best first, and
+    // the one the plan is made from (the Import section's From list switches between them)
+    std::future<FolderScan> scanning;
+    // the picked copy's THawk2.exe checked before it is offered for import (prepare_import): on another thread, as a zipped disc image is partly unpacked
+    std::future<ImportPlan> checking;
+    std::atomic<bool> stop_checking{false};
+    std::string checked_message;   // shown when the check passes
+    fs::path scanning_folder;
+    std::vector<FoundSource> found_sources;
+    int found_choice = 0;
+    fs::path last_pick_folder;   // where the file dialogs open next: the folder of the last pick
+    Uint64 drag_seen_at = 0;     // a file dragged over the window (SDL_EVENT_DROP_BEGIN / POSITION): the drop zone lights up
 
     Task task;
     Capture capture;
@@ -881,9 +914,18 @@ private:
 
     void open_dialog(Pick purpose) {
         void* userdata = reinterpret_cast<void*>(static_cast<std::intptr_t>(purpose));
-        const std::string start = !game_dir.empty() ? utf8_of(game_dir) : utf8_of(where.root);
-        if (purpose == Pick::DiscImage) {
-            static const SDL_DialogFileFilter filters[] = {{"Disc images (*.iso, *.bin, *.img)", "iso;bin;img"}, {"All files", "*"}};
+        // the folder of the last pick, else the game folder, else Downloads (where most copies of the game are), else the launcher's folder
+        std::string start = !last_pick_folder.empty() ? utf8_of(last_pick_folder) : !game_dir.empty() ? utf8_of(game_dir) : std::string();
+        if (start.empty()) {
+            const char* downloads = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS);
+            start = downloads != nullptr ? downloads : "";
+        }
+        if (start.empty()) {
+            start = utf8_of(where.root);
+        }
+        if (purpose == Pick::GameFiles) {
+            static const SDL_DialogFileFilter filters[] = {
+                {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;zip;pkr"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
@@ -907,27 +949,116 @@ private:
         }
         const fs::path chosen = path_from_utf8(path);
         switch (purpose) {
-        case Pick::GameFolder: {
-            const GameCheck found = check_game_folder(chosen, where.unpacked());
-            if (found.usable()) {
-                use_game_folder(chosen);
-            } else if ((!found.exe.empty() && !found.exe_supported() && found.build != GameBuild::Original2000Protected) || !plan_import(chosen).error.empty()) {
-                // (the original 2000 disc's protected THawk2.exe: the folder is imported, so that only the executable is left to replace)
-                show_setup_message(utf8_of(chosen) + ": " + found.summary(), true);
-            } else {
-                prepare_import(chosen);   // a disc layout picked as a game folder: import it
-            }
-            break;
-        }
-        case Pick::DiscImage:
-            prepare_import(chosen);
-            break;
-        case Pick::Destination:
-            destination = path;
+        case Pick::GameFiles:
+        case Pick::GameFolder:
+            use_pick(chosen);
             break;
         case Pick::None:
             break;
         }
+    }
+
+    // A file or folder the player picked or dropped on the window (core/game_files.hpp resolve_pick): an installed game is used where it is, anything else
+    // is planned as an import (a disc, a disc image, an installer, a zip)
+    void use_pick(const fs::path& picked) {
+        found_sources.clear();
+        std::error_code ec;
+        last_pick_folder = fs::is_directory(picked, ec) ? picked : picked.parent_path();
+        const PickedSource pick = resolve_pick(picked);
+        if (!pick.error.empty()) {
+            plan.reset();
+            show_setup_message(pick.error, true);
+            return;
+        }
+        if (pick.file.empty()) {
+            const fs::path& folder = pick.folder;
+            const GameCheck found = check_game_folder(folder, where.unpacked());
+            if (found.usable()) {
+                plan.reset();
+                show_setup_message(pick.note, false);
+                use_game_folder(folder);
+                return;
+            }
+            const ImportPlan p = plan_import(folder);
+            if (!found.exe.empty() && (!found.exe_supported() || !p.error.empty())) {
+                plan.reset();
+                show_setup_message(utf8_of(folder) + ": " + found.summary(), true);
+                return;
+            }
+            if (!p.error.empty()) {
+                start_scan(folder);   // not a game folder: a folder of downloads, disc images or installed games
+                return;
+            }
+            prepare_import(folder, pick.note);   // a disc layout, or a folder with a game in it that is not usable where it is: import it
+        } else {
+            prepare_import(pick.file, pick.note);
+        }
+    }
+
+
+    void start_scan(const fs::path& folder) {
+        plan.reset();
+        scanning_folder = folder;
+        scanning = std::async(std::launch::async, [folder] { return scan_folder(folder); });
+        show_setup_message("Looking for the game in " + utf8_of(folder) + "...", false);
+    }
+
+    void poll_scan() {
+        if (!scanning.valid() || scanning.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return;
+        }
+        FolderScan scan = scanning.get();
+        const std::string where_name = utf8_of(scanning_folder.filename().empty() ? scanning_folder : scanning_folder.filename());
+        if (!scan.found.empty()) {
+            found_sources = std::move(scan.found);
+            use_found(0);
+            return;
+        }
+        std::error_code ec;
+        std::string text;
+        if (!scan.refused.empty()) {
+            text = "Found " + utf8_of(scan.refused.front().path.filename()) + " in " + where_name + ", but it can't be used. " + scan.refused.front().problem + ".";
+        } else if (fs::equivalent(scanning_folder, where.root, ec)) {
+            text = "That's THPSource2's own folder. Pick the folder your copy of the game is in instead: where it is installed, or where you downloaded it.";
+        } else {
+            text = "Tony Hawk's Pro Skater 2 isn't in " + where_name + " or the folders in it. Looked for an installed game, a copy of the disc, disc images, "
+                   "zips and installers.";
+        }
+        if (!scan.skipped.empty()) {
+            std::string names;
+            for (const std::string& name : scan.skipped) {
+                names += (names.empty() ? "" : ", ") + name;
+            }
+            text += " " + names + (scan.skipped.size() == 1 ? " is" : " are") + " in a format this launcher can't open: unzip it with 7-Zip first, then "
+                    "drop what's inside here.";
+        }
+        show_setup_message(text, true);
+    }
+
+    // plans the import from found_sources[k] and says what was picked
+    void use_found(int k) {
+        found_choice = k;
+        const FoundSource& chosen = found_sources[static_cast<std::size_t>(k)];
+        std::error_code ec;
+        if (k == 0 && fs::is_directory(chosen.path, ec) && check_game_folder(chosen.path, where.unpacked()).usable()) {
+            // an installed game: used where it is, as when its folder is picked
+            const fs::path folder = chosen.path;
+            found_sources.clear();
+            plan.reset();
+            show_setup_message("", false);
+            use_game_folder(folder);
+            return;
+        }
+        const std::string name = utf8_of(chosen.path.filename());
+        const std::string release = chosen.release.empty() ? "" : " (the " + chosen.release + ")";
+        const std::string text = found_sources.size() == 1 ? "Found the game: " + name + release + "."
+                                 : k == 0 ? "Found " + std::to_string(found_sources.size()) + " copies of the game. Using the best one, " + name + release + "."
+                                          : "Using " + name + release + ".";
+        prepare_import(chosen.path, text);
+    }
+
+    static std::string found_label(const FoundSource& source) {
+        return utf8_of(source.path.filename()) + (source.release.empty() ? "" : "  (" + source.release + ")");
     }
 
     void show_setup_message(const std::string& text, bool bad) {
@@ -935,14 +1066,34 @@ private:
         setup_message_bad = bad;
     }
 
-    void prepare_import(const fs::path& source) {
-        ImportPlan p = plan_import(source);
+    // plans the import and checks its THawk2.exe first (on another thread): only a copy that will work is offered; `message` is shown when it is
+    void prepare_import(const fs::path& source, const std::string& message) {
+        plan.reset();
+        checked_message = message;
+        stop_checking = false;
+        show_setup_message("Checking " + utf8_of(source.filename().empty() ? source : source.filename()) + "...", false);
+        const fs::path scratch = where.game() / ".checking";
+        checking = std::async(std::launch::async, [source, scratch, this] {
+            ImportPlan p = plan_import(source);
+            if (p.error.empty()) {
+                if (std::string problem = check_planned_exe(p, scratch, &stop_checking); !problem.empty()) {
+                    p.error = problem + ".";
+                }
+            }
+            return p;
+        });
+    }
+
+    void poll_check() {
+        if (!checking.valid() || checking.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return;
+        }
+        ImportPlan p = checking.get();
         if (!p.error.empty()) {
-            plan.reset();
             show_setup_message(p.error, true);
             return;
         }
-        show_setup_message("", false);
+        show_setup_message(checked_message, false);
         plan = std::move(p);
     }
 
@@ -1027,8 +1178,10 @@ private:
         const fs::path target = path_from_utf8(destination);
         const fs::path exe = opentony_exe();
         const fs::path root = where.root;
+        task.progress.log = [this](const std::string& line) { task.add(line); };
         task.thread = std::thread([this, p, target, exe, root] {
-            task.add("Copying " + std::to_string(p.items.size()) + " files from " + utf8_of(p.source) + " to " + utf8_of(target) + "...");
+            task.add(p.unpack.empty() ? "Copying " + std::to_string(p.items.size()) + " files from " + utf8_of(p.source) + " to " + utf8_of(target) + "..."
+                                      : "Importing from " + utf8_of(p.source) + " to " + utf8_of(target) + "...");
             std::string error;
             bool ok = run_import(p, target, task.progress, error);
             if (!ok) {
@@ -1619,25 +1772,78 @@ private:
         ImGui::SetCursorPosY(top + size + ImGui::GetStyle().ItemSpacing.y);
     }
 
+    // The setup screen's drop zone: a dashed box that lights up while a file is dragged over the window, with the two ways to pick inside it
+    void drop_zone(bool busy) {
+        const bool hover = drag_seen_at != 0 && SDL_GetTicks() - drag_seen_at < 400 && !busy;
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        const float height = px(128.0f);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 end(origin.x + width, origin.y + height);
+        const ImVec4 edge = hover ? kAccent : kDim;
+        if (hover) {
+            draw->AddRectFilled(origin, end, ImGui::GetColorU32(ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.10f)), px(8.0f));
+        }
+        // dashed edge: ImGui draws no dashes, so each side is laid in short segments
+        const ImU32 colour = ImGui::GetColorU32(ImVec4(edge.x, edge.y, edge.z, hover ? 1.0f : 0.6f));
+        const float dash = px(8.0f), gap = px(6.0f), thick = px(hover ? 2.0f : 1.5f), inset = px(1.0f);
+        auto dashed = [&](ImVec2 a, ImVec2 b) {
+            const float length = std::hypot(b.x - a.x, b.y - a.y);
+            const ImVec2 step((b.x - a.x) / length, (b.y - a.y) / length);
+            for (float at = 0.0f; at < length; at += dash + gap) {
+                const float stop = std::min(at + dash, length);
+                draw->AddLine(ImVec2(a.x + step.x * at, a.y + step.y * at), ImVec2(a.x + step.x * stop, a.y + step.y * stop), colour, thick);
+            }
+        };
+        const ImVec2 lo(origin.x + inset, origin.y + inset), hi(end.x - inset, end.y - inset);
+        dashed(lo, ImVec2(hi.x, lo.y));
+        dashed(ImVec2(hi.x, lo.y), hi);
+        dashed(hi, ImVec2(lo.x, hi.y));
+        dashed(ImVec2(lo.x, hi.y), lo);
+
+        auto centred = [&](const char* text, const ImVec4* colour_of) {
+            const float w = ImGui::CalcTextSize(text).x;
+            ImGui::SetCursorScreenPos(ImVec2(origin.x + std::max(0.0f, (width - w) * 0.5f), ImGui::GetCursorScreenPos().y));
+            if (colour_of != nullptr) {
+                ImGui::TextColored(*colour_of, "%s", text);
+            } else {
+                ImGui::TextUnformatted(text);
+            }
+        };
+        ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + px(24.0f)));
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
+        centred(busy && scanning.valid() ? "Looking for the game..." : busy && checking.valid() ? "Checking the game files..." : hover ? "Drop it here" : "Drop your game files or their folder here", hover ? &kAccent : nullptr);
+        ImGui::PopFont();
+        centred("or", &kDim);
+        ImGui::Spacing();
+        const float button_width = px(230.0f);
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + std::max(0.0f, (width - 2.0f * button_width - spacing) * 0.5f), ImGui::GetCursorScreenPos().y));
+        ImGui::BeginDisabled(busy);
+        if (button("Choose a file...", "A disc image (.iso, .bin, .img, .cue), a .zip, an installer (Setup.exe), or THawk2.exe in an installed game.",
+                   button_width)) {
+            open_dialog(Pick::GameFiles);
+        }
+        ImGui::SameLine();
+        if (button("Choose a folder...", "The folder you downloaded the game to, the folder it is installed in, or the disc's drive.", button_width)) {
+            open_dialog(Pick::GameFolder);
+        }
+        ImGui::EndDisabled();
+        ImGui::SetCursorScreenPos(ImVec2(origin.x, end.y));
+        ImGui::Dummy(ImVec2(width, ImGui::GetStyle().ItemSpacing.y));
+    }
+
     void setup_screen() {
         ImGui::Separator();
         ImGui::Spacing();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
         ImGui::TextUnformatted("Find your game files");
         ImGui::PopFont();
-        dim_wrapped("THPSource2 needs your copy of Tony Hawk's Pro Skater 2 for PC: the Activision Value release, or the 2000 release with an unprotected THawk2.exe.");
+        dim_wrapped("THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC.");
         ImGui::Spacing();
-        const bool busy = task.running;
-        const float width = px(300.0f);
-        ImGui::BeginDisabled(busy);
-        if (button("Game or disc folder...", "Select an installed game or a disc. Discs are imported.", width)) {
-            open_dialog(Pick::GameFolder);
-        }
-        ImGui::SameLine();
-        if (button("Disc image...", "Select an .iso, .bin or .img file. No mounting needed.", width)) {
-            open_dialog(Pick::DiscImage);
-        }
-        ImGui::EndDisabled();
+        const bool busy = task.running || searching();
+        drop_zone(busy);
+        dim_wrapped("Works with the English PC release (US or European): the original 2000 release or the Activision Value re-release.");
 
         if (!setup_message.empty()) {
             ImGui::Spacing();
@@ -1653,30 +1859,46 @@ private:
                 music += item.target.rfind("Music/", 0) == 0 ? 1 : 0;
                 movies += item.target.rfind("med/Movies/", 0) == 0 ? 1 : 0;
             }
-            row("From", nullptr);
+            row("From", found_sources.size() > 1 ? "Every copy of the game found in the folder, the best to import from first." : nullptr);
+            if (found_sources.size() > 1) {
+                ImGui::BeginDisabled(busy);
+                ImGui::SetNextItemWidth(std::max(control_width() * 1.4f, ImGui::GetContentRegionAvail().x - px(8.0f)));
+                if (ImGui::BeginCombo("##from", found_label(found_sources[static_cast<std::size_t>(found_choice)]).c_str())) {
+                    for (int k = 0; k < static_cast<int>(found_sources.size()); ++k) {
+                        if (ImGui::Selectable(found_label(found_sources[static_cast<std::size_t>(k)]).c_str(), k == found_choice) && k != found_choice) {
+                            use_found(k);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::EndDisabled();
+            }
+            if (!plan) {
+                return;   // (use_found's plan failed: the message says why)
+            }
+            if (found_sources.size() > 1) {
+                indent_to_control();
+            }
             ImGui::TextUnformatted(utf8_of(plan->source).c_str());
             row("Contents", nullptr);
-            ImGui::Text("Game, %zu music tracks, %zu movies (%.0f MB)", music, movies, static_cast<double>(plan->total_bytes()) / 1048576.0);
-            ImGui::BeginDisabled(busy);
-            row("To", "Default: Data\\Game in the launcher folder.");
-            ImGui::SetNextItemWidth(control_width() * 1.4f);
-            char buffer[1024];
-            std::snprintf(buffer, sizeof buffer, "%s", destination.c_str());
-            if (ImGui::InputText("##destination", buffer, sizeof buffer)) {
-                destination = buffer;
+            if (!plan->unpack.empty()) {
+                ImGui::TextUnformatted("Read after unpacking (see below)");
+            } else {
+                ImGui::Text("Game, %zu music tracks, %zu movies (%.0f MB)", music, movies, static_cast<double>(plan->total_bytes()) / 1048576.0);
             }
-            ImGui::SameLine();
-            if (button("Browse...")) {
-                open_dialog(Pick::Destination);
+            if (!plan->note.empty()) {
+                indent_to_control();
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextColored(kDim, "%s", plan->note.c_str());
+                ImGui::PopTextWrapPos();
             }
+            row("To", nullptr);
+            ImGui::TextColored(kDim, "%s", destination.c_str());
             ImGui::Spacing();
             indent_to_control();
+            ImGui::BeginDisabled(busy);
             if (button("Import", nullptr, px(140.0f))) {
                 start_import();
-            }
-            ImGui::SameLine();
-            if (button("Cancel", nullptr, px(140.0f))) {
-                plan.reset();
             }
             ImGui::EndDisabled();
         }
@@ -2094,9 +2316,9 @@ private:
         } else if (page == "split") {   // --page split: the Split Screen page (the home page's Play section tile)
             page.clear();
             view = View::Split;
-        } else if (page == "player2") {   // --page player2: Controls > Player 2
+        } else if (page == "players" || page == "player2") {   // --page players (player2, its old name): Controls > Players
             page = "controls";
-            controls_page = "player2";
+            controls_page = "players";
         } else if (page == "reset") {   // --page reset: the System tab with the "Reset all settings?" question open
             page = "system";
             reset_dialog_request = true;
@@ -2140,7 +2362,7 @@ private:
             }
         }
         // a settings tab named by --page (above, or as given) opens the settings on it
-        for (const char* tab_key : {"display", "graphics", "audio", "controls", "gameplay", "system", "advanced"}) {
+        for (const char* tab_key : {"display", "graphics", "audio", "controls", "gameplay", "system"}) {
             if (page == tab_key) {
                 view = View::Settings;
             }
@@ -2225,7 +2447,6 @@ private:
             tab("Controls", "controls", &App::controls_tab);
             tab("Gameplay", "gameplay", &App::gameplay_tab);
             tab("System", "system", &App::system_tab);
-            tab("Advanced", "advanced", &App::advanced_tab);
             page.clear();
             settings_tab_request = -1;
             ImGui::EndTabBar();
@@ -2329,15 +2550,12 @@ private:
         }
 
         section("HUD");
-        const bool wide_hud = settings.aspect != 1;
-        ImGui::BeginDisabled(!wide_hud);
-        static const char* const kLayouts[] = {"Centered 4:3", "Anchored to edges"};
-        int layout = settings.hud_anchor ? 1 : 0;
-        if (combo_row("HUD layout", "Anchored moves HUD elements to the screen edges on wide displays.", layout, kLayouts, 2)) {
-            settings.hud_anchor = layout == 1;
+        bool show_hud = !settings.hide_hud;
+        if (check_row("Show HUD", "Turn off for a clean picture for screenshots and video. Hides everything below.", show_hud)) {
+            settings.hide_hud = !show_hud;
         }
-        ImGui::EndDisabled();
-        note_if(!wide_hud, "Requires a widescreen aspect ratio");
+        // the elements below keep their ticks while the master switch is off: turning the HUD back on brings back the same mix
+        ImGui::BeginDisabled(settings.hide_hud);
         {
             const SDL_DisplayMode* display = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
             const int height = settings.resolution_y > 0 ? settings.resolution_y : display != nullptr ? display->h : 0;
@@ -2358,14 +2576,15 @@ private:
             ImGui::EndDisabled();
             tooltip(tip);
         }
-        bool show_hud = !settings.hide_hud;
-        if (check_row("Show HUD", "Hide the HUD for screenshots and video.", show_hud)) {
-            settings.hide_hud = !show_hud;
-        }
-        check_row("Grind balance meter", "Shows the PlayStation grind balance bar.", settings.grind_meter);
-        check_row("Show song title", "Shows the artist and title when a new song starts.",
-                  settings.music_now_playing);
+        check_row("Score and special meter", "Your score and the special meter, top left.", settings.hud_score);
+        check_row("Timer", "The session clock.", settings.hud_clock);
+        check_row("Trick string", "The names and points of the tricks in your current combo.", settings.hud_trick_string);
+        check_row("Switch / fakie icon", "Shows when you are riding switch or fakie.", settings.hud_switch_icon);
+        check_row("Manual balance meter", "The balance bar while you hold a manual.", settings.hud_manual_meter);
+        check_row("Grind balance meter", "Adds the PSX version's grind balance bar, which the PC game never showed.", settings.grind_meter);
+        check_row("Show song title", "Shows the artist and title when a new song starts.", settings.music_now_playing);
         check_row("FPS counter", nullptr, settings.show_fps);
+        ImGui::EndDisabled();
     }
 
     void graphics_tab() {
@@ -2373,25 +2592,21 @@ private:
         combo_row("Render resolution", "The resolution the game renders at. Native matches the window.", settings.internal_resolution, kInternalResolutionOptions.data(),
                   kInternalResolutionOptions.size());
         // the output looks scale a picture smaller than the window, so they exist at the two original sizes only: at Native the target is the window's own (or a
-        // supersampled one that comes down through its own filter) and the look is always Clean. The stored choice is kept for the PlayStation and PC sizes
+        // supersampled one that comes down through its own filter) and the look is always Clean. The stored choice is kept for the PSX and PC sizes. The Output and the
+        // PSX dither rows are shown only at those sizes
         const bool native = settings.internal_resolution >= 2;
-        int look = native ? 0 : settings.scaling;
-        ImGui::BeginDisabled(native);
-        if (combo_row("Output",
-                      "How the image is scaled to the window. CRT adds scanlines and a phosphor mask.",
-                      look, kScalingOptions.data(), kScalingOptions.size())) {
-            settings.scaling = look;
+        if (!native) {
+            combo_row("Output", "How the image is scaled to the window. CRT adds scanlines and a phosphor mask.", settings.scaling, kScalingOptions.data(),
+                      kScalingOptions.size());
         }
-        ImGui::EndDisabled();
-        note_if(native, "Requires PlayStation or PC render resolution");
         check_row("Curved screen",
                   "Curves the image like a CRT screen.", settings.crt_curve);
-        ImGui::BeginDisabled(settings.internal_resolution != 0);
-        check_row("PlayStation dither",
-                  "Recreates the PlayStation's dithered 15-bit colour. Requires PlayStation render resolution.",
-                  settings.psx_dither);
-        ImGui::EndDisabled();
-        note_if(settings.internal_resolution != 0, "Requires PlayStation render resolution");
+        if (!native) {
+            ImGui::BeginDisabled(settings.internal_resolution != 0);
+            check_row("PSX dither", "Recreates the PSX's dithered 15-bit colour. Requires PSX render resolution.", settings.psx_dither);
+            ImGui::EndDisabled();
+            note_if(settings.internal_resolution != 0, "Requires PSX render resolution");
+        }
 
         section("Quality");
         ImGui::BeginDisabled(!native);
@@ -2414,17 +2629,29 @@ private:
         combo_row("Ambient occlusion",
                   "Adds soft shadowing where surfaces meet, for extra depth.",
                   settings.ambient_occlusion, kAmbientOcclusionOptions.data(), kAmbientOcclusionOptions.size());
+        static const auto fog_names = [] {
+            std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
+            for (std::size_t k = 0; k < kFogOptions.size(); ++k) {
+                names[k] = kFogOptions[k].label;
+            }
+            return names;
+        }();
+        int fog = fog_option_index(settings.fog_distance);
+        if (combo_row("Draw distance", "How far you can see before the fog. PSX and PC keep the original object pop-in; farther draws every object in full detail.",
+                      fog, fog_names.data(), fog_names.size())) {
+            settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
+        }
 
         section("Textures");
-        static const char* const kTextureSets[] = {"PC (higher quality)", "PlayStation (lower quality)"};
+        static const char* const kTextureSets[] = {"PC (higher quality)", "PSX (lower quality)"};
         int texture_set = settings.use_psx_textures ? 1 : 0;
-        if (combo_row("Texture set", "PC textures are higher resolution. PlayStation uses the console originals.",
+        if (combo_row("Texture set", "PC textures are higher resolution. PSX uses the console originals.",
                       texture_set, kTextureSets, 2)) {
             settings.use_psx_textures = texture_set == 1;
         }
-        static const char* const kColours[] = {"PC (lighter)", "PlayStation (richer colour)"};
+        static const char* const kColours[] = {"PC (lighter)", "PSX (richer colour)"};
         int colour = settings.psx_colour ? 1 : 0;
-        if (combo_row("Colour balance", "PC is brighter. PlayStation is richer and darker.", colour, kColours, 2)) {
+        if (combo_row("Colour balance", "PC is brighter. PSX is richer and darker.", colour, kColours, 2)) {
             settings.psx_colour = colour == 1;
         }
         ImGui::BeginDisabled(settings.use_psx_textures);
@@ -2432,7 +2659,7 @@ private:
                   "Full 24-bit colour for PC textures, removing banding. The first launch after a change takes a few seconds longer.",
                   settings.true_colour);
         ImGui::EndDisabled();
-        note_if(settings.use_psx_textures, "Not available with PlayStation textures");
+        note_if(settings.use_psx_textures, "Not available with PSX textures");
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);
@@ -2449,22 +2676,9 @@ private:
         note_if(settings.texture_filter == 0, "Requires Smooth filtering");
         upscaled_rows();
 
-        section("Distance and detail");
-        static const auto fog_names = [] {
-            std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
-            for (std::size_t k = 0; k < kFogOptions.size(); ++k) {
-                names[k] = kFogOptions[k].label;
-            }
-            return names;
-        }();
-        int fog = fog_option_index(settings.fog_distance);
-        if (combo_row("Fog", "How far you can see before the fog.", fog, fog_names.data(), fog_names.size())) {
-            settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
-        }
-        int detail = detail_option_index(settings.detail_distance);
-        if (combo_row("Object detail", "How far away objects stay visible and fully detailed.", detail, kDetailOptions.data(), kDetailOptions.size())) {
-            settings.detail_distance = kDetailValues[static_cast<std::size_t>(detail)];
-        }
+        // enhancedgraphics.md: one box per effect at a fixed strength; no preset touches them
+        section("Graphical Enhancements");
+        check_row("Distance haze", "Soft haze over distant scenery.", settings.haze);
     }
 
     void binding_problems_box() {
@@ -2500,9 +2714,8 @@ private:
                     ImGui::EndTabItem();
                 }
             };
+            sub("Players", "players", &App::players_tab);
             sub("Controller", "gamepad", &App::gamepad_tab);
-            sub("Keyboard", "keyboard", &App::keyboard_tab);
-            sub("Player 2", "player2", &App::player_two_tab);
             sub("Hotkeys", "hotkeys", &App::hotkeys_tab);
             controls_page.clear();
         });
@@ -2532,6 +2745,7 @@ private:
         int count = 0;
         SDL_JoystickID* pads = SDL_GetGamepads(&count);
         const char* name = count > 0 ? SDL_GetGamepadNameForID(pads[0]) : nullptr;
+        dim_wrapped("These settings apply to every controller, for both players. Choose who uses which controller in Players.");
         section("Controller");
         row("Connected", "Xbox, PlayStation, Switch Pro and most other controllers are supported.");
         if (count == 0) {
@@ -2549,8 +2763,6 @@ private:
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
         combo_row("Vibration", "Game setting uses the in-game option.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
-        combo_row("Player 1 in Split Screen", "Player 1's input device in Split Screen.",
-                  settings.player_one_device, kPlayerOneDevices.data(), kPlayerOneDevices.size());
         check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. May slow startup by up to 20 seconds. Takes effect on restart.", settings.directinput_pads);
 
         section("Camera stick");
@@ -2599,51 +2811,6 @@ private:
         ImGui::Spacing();
         if (button("Reset buttons", "Restore default buttons.")) {
             bindings.pad = tables->default_pad;
-        }
-        binding_problems_box();
-    }
-
-    void keyboard_tab() {
-        if (!tables_ready()) {
-            return;
-        }
-        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
-        dim_wrapped("Click to change, right-click to clear. Up to three keys per action.");
-        ImGui::Spacing();
-        const auto problems = conflicts();
-        if (ImGui::BeginTable("##keys", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(10.0f));
-            ImGui::TableSetupColumn("Primary");
-            ImGui::TableSetupColumn("Secondary");
-            ImGui::TableSetupColumn("Third");
-            ImGui::TableHeadersRow();
-            for (std::size_t a = 0; a < kActionCount; ++a) {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                const bool in_conflict = std::any_of(problems.begin(), problems.end(), [a](const Conflict& c) { return c.action_a == a || c.action_b == a; });
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(in_conflict ? kBad : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", kActions[a].label);
-                for (std::size_t slot = 0; slot < kKeysPerAction; ++slot) {
-                    ImGui::TableNextColumn();
-                    const std::uint8_t code = bindings.keys[a][slot];
-                    // a slot after an empty one is not offered: the game reads a chord up to its first empty slot
-                    if (slot != 0 && bindings.keys[a][slot - 1] == 0) {
-                        continue;
-                    }
-                    const std::string label = (code != 0 ? key_label(tables->key_names[code]) : std::string("+")) + "##k" + std::to_string(a) + "_" + std::to_string(slot);
-                    if (button(label.c_str(), tip, -FLT_MIN)) {
-                        capture = Capture{true, false, a, slot, ""};
-                    }
-                    if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-                        assign_key(bindings, a, slot, 0);
-                    }
-                }
-            }
-            ImGui::EndTable();
-        }
-        ImGui::Spacing();
-        if (button("Reset keys", "Restore default keys.")) {
-            bindings.keys = tables->default_keys;
         }
         binding_problems_box();
     }
@@ -4878,25 +5045,6 @@ private:
         form_control = 0.0f;
     }
 
-    // The Advanced tab (the settings' last): the weather's finer settings for a Quick Start with a weather or a time of day, every row shown so they can be set
-    // before one is chosen (Quick Start's Time of day and Weather are on the home page, Split Screen's on its page)
-    void advanced_tab() {
-        section("Time of day");
-        slider_row("Day length", "Length of a Day to Night Transition in Free Skate. A Goals Speed Run's day is two minutes.", settings.day_length, 2, 30, "%d min");
-        section("Rain and snow");
-        slider_row("Intensity", "How heavy the rain or snow is.", settings.weather_intensity, 0, 10);
-        slider_row("Wind", "Wind strength and direction. 0 is calm.", settings.weather_wind, -10, 10);
-        section("Rain");
-        slider_row("Wet ground", "Puddles and wet surfaces in the rain. 0 is off.", settings.wet_ground, 0, 10);
-        section("Snow");
-        slider_row("Snow cover", "Snow that builds up on the ground. 0 is off.", settings.snow_cover, 0, 10);
-        // W7: the weather's sound (rain, wind, crickets), made by the program
-        section("Sound");
-        slider_row("Weather sound", "Rain, wind and, on a clear night outdoors, crickets. 0 is off.", settings.weather_sound, 0, 10);
-        ImGui::Spacing();
-        dim_wrapped("Applies to Quick Start and Split Screen with a time of day or weather set. Not used in Career.");
-    }
-
     // The chosen level's best on a board, as a mode button's corner shows it ("" none, or the level shuffled)
     std::string best_on_level(opentony::scores::Board kind) const {
         namespace sc = opentony::scores;
@@ -5457,7 +5605,7 @@ private:
             ImGui::TextUnformatted(device_text(p).c_str());
             ImGui::SameLine();
             if (button("Change...", "Settings > Controls")) {
-                controls_page = p == 0 ? "gamepad" : "player2";
+                controls_page = "players";
                 page = "controls";
                 view = View::Settings;
             }
@@ -5469,7 +5617,7 @@ private:
             ImGui::TextColored(kBad, "%s", clash.c_str());
         }
         if (settings.player_two_device == kPlayerTwoKeyboard && settings.player_one_device != 2 && settings.player_one_device != 3) {
-            dim_wrapped("Both players share the keyboard. Player 2's keys are set in Settings > Controls > Player 2. Some keyboards limit how many keys can be held at once.");
+            dim_wrapped("Both players share the keyboard. Player 2's keys are set in Settings > Controls > Players. Some keyboards limit how many keys can be held at once.");
         }
         if (settings.split_players[0].skater == settings.split_players[1].skater && settings.split_players[0].trick_set != settings.split_players[1].trick_set) {
             dim_wrapped("Same skater for both players: they share player 1's tricks.");
@@ -5521,74 +5669,157 @@ private:
         }
     }
 
-    // Controls > Player 2: player two's device in a Split Screen and the second key set
-    void player_two_tab() {
-        section("Player 2");
-        dim_wrapped("Player 2's input device in Split Screen.");
-        ImGui::Spacing();
-        combo_row("Device", "With the keyboard, player 2 uses the keys below.",
-                  settings.player_two_device, kPlayerTwoDevices.data(), kPlayerTwoDevices.size());
-        if (const std::string clash = split_device_clash(settings); !clash.empty()) {
-            indent_to_control();
-            ImGui::TextColored(kBad, "%s", "Player 1 is already using this controller");
+    // Controls > Players: each player's device as a card, then one key table with a column per player
+    // The controller (0 or 1) a player's device uses, or -1 when it is the keyboard alone
+    int player_controller(int p) const {
+        if (p == 0) {
+            return settings.player_one_device == 1 ? -1 : settings.player_one_device == 3 ? 1 : 0;
         }
+        return settings.player_two_device == 0 ? 1 : settings.player_two_device == 1 ? 0 : -1;
+    }
+    bool player_keyboard(int p) const {
+        return p == 0 ? settings.player_one_device == 0 || settings.player_one_device == 1 : settings.player_two_device == kPlayerTwoKeyboard;
+    }
+
+    void player_card(int p, const std::array<std::string, 2>& pads, float width, float height) {
+        ImGui::BeginChild(p == 0 ? "##p1card" : "##p2card", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::TextUnformatted(p == 0 ? "Player 1" : "Player 2");
+        ImGui::SameLine();
+        ImGui::TextColored(kDim, "%s", p == 0 ? "(Split Screen; alone, every device works)" : "(Split Screen)");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (p == 0) {
+            combo("##p1device", settings.player_one_device, kPlayerOneDevices.data(), kPlayerOneDevices.size());
+        } else {
+            combo("##p2device", settings.player_two_device, kPlayerTwoDevices.data(), kPlayerTwoDevices.size());
+        }
+        tooltip(p == 0 ? "Player 1's input device in Split Screen." : "Player 2's input device in Split Screen. With the keyboard, player 2 uses the second key set below.");
+        const int pad = player_controller(p);
+        if (pad >= 0) {
+            if (!pads[static_cast<std::size_t>(pad)].empty()) {
+                ImGui::TextColored(kGood, "Controller %d: %s", pad + 1, pads[static_cast<std::size_t>(pad)].c_str());
+            } else {
+                ImGui::TextColored(kDim, "Controller %d: not connected", pad + 1);
+            }
+        }
+        if (player_keyboard(p)) {
+            ImGui::TextColored(kGood, "%s", p == 0 ? "Keyboard: player 1's keys" : "Keyboard: second key set");
+        }
+        ImGui::EndChild();
+    }
+
+    // One player's keys for an action: up to three buttons side by side in the current table cell
+    void key_cell(std::size_t a, int p, bool in_conflict) {
+        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
+        const auto& keys = p == 0 ? bindings.keys[a] : settings.player_two_keys[a];
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
+        for (std::size_t slot = 0; slot < kKeysPerAction; ++slot) {
+            // a slot after an empty one is not offered: the game reads a chord up to its first empty slot
+            if (slot != 0 && keys[slot - 1] == 0) {
+                break;
+            }
+            if (slot != 0) {
+                ImGui::SameLine(0.0f, spacing);
+            }
+            const std::uint8_t code = keys[slot];
+            char hex[8];
+            std::snprintf(hex, sizeof hex, "%02X", static_cast<unsigned>(code));
+            const std::string name = code == 0 ? std::string("+") : tables ? key_label(tables->key_names[code]) : std::string("Key ") + hex;
+            const std::string label = name + "##k" + std::to_string(p) + "_" + std::to_string(a) + "_" + std::to_string(slot);
+            // player 2's key that is also one of player 1's: in Split Screen it goes to player 2
+            bool shared = false;
+            if (p == 1 && code != 0 && player_keyboard(0) && player_keyboard(1)) {
+                for (const auto& row : bindings.keys) {
+                    shared = shared || std::find(row.begin(), row.end(), code) != row.end();
+                }
+            }
+            const bool tinted = in_conflict || shared;
+            if (tinted) {
+                ImGui::PushStyleColor(ImGuiCol_Text, in_conflict ? kBad : kNote);
+            }
+            if (button(label.c_str(), shared ? "Also one of player 1's keys: in Split Screen it goes to player 2. Click to change, right-click to clear." : tip, width)) {
+                capture = Capture{true, false, a, slot, ""};
+                capture.player_two = p == 1;
+            }
+            if (tinted) {
+                ImGui::PopStyleColor();
+            }
+            if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                if (p == 0) {
+                    assign_key(bindings, a, slot, 0);
+                } else {
+                    settings.player_two_keys[a][slot] = 0;
+                    assign_player_two_key(kActionCount, 0, 0);   // (packs the slots)
+                }
+            }
+        }
+    }
+
+    void players_tab() {
+        if (!tables_ready()) {
+            return;
+        }
+        std::array<std::string, 2> pads;
         {
             int count = 0;
-            SDL_JoystickID* pads = SDL_GetGamepads(&count);
-            row("Connected", nullptr);
-            if (count == 0) {
-                ImGui::TextColored(kDim, "No controller connected");
-            } else {
-                std::string names;
-                for (int k = 0; k < count && k < 2; ++k) {
-                    const char* name = SDL_GetGamepadNameForID(pads[k]);
-                    names += (k == 0 ? "" : "    ") + std::string("Controller ") + std::to_string(k + 1) + ": " + (name != nullptr ? name : "connected");
-                }
-                ImGui::TextColored(kGood, "%s", names.c_str());
+            SDL_JoystickID* ids = SDL_GetGamepads(&count);
+            for (int k = 0; k < count && k < 2; ++k) {
+                const char* name = SDL_GetGamepadNameForID(ids[k]);
+                pads[static_cast<std::size_t>(k)] = name != nullptr ? name : "connected";
             }
-            SDL_free(pads);
+            SDL_free(ids);
         }
-        section("Second key set");
-        dim_wrapped("Click to change, right-click to clear. These keys override player 1's in Split Screen. If an input doesn't register, try keys further apart.");
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float width = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) / 2.0f;
+        const float height = ImGui::GetTextLineHeightWithSpacing() * 3.0f + ImGui::GetFrameHeightWithSpacing() + 2.0f * style.WindowPadding.y;
+        player_card(0, pads, width, height);
+        ImGui::SameLine();
+        player_card(1, pads, width, height);
+
+        if (const std::string clash = split_device_clash(settings); !clash.empty()) {
+            ImGui::TextColored(kBad, "%s", "Both players are on the same controller: choose another device for one of them.");
+        }
+        const bool p2_keys = player_keyboard(1);
+        if (p2_keys && player_keyboard(0)) {
+            ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+            ImGui::TextWrapped("%s", "Both players are on the keyboard. Some keyboards can't register many keys held at once: if an input doesn't register, try keys further apart.");
+            ImGui::PopStyleColor();
+        }
+
+        section("Keys");
+        dim_wrapped(p2_keys ? "Click to change, right-click to clear. Up to three keys per action, pressed together."
+                            : "Click to change, right-click to clear. Up to three keys per action, pressed together. Player 2 is on a controller, so their keys are not used.");
         ImGui::Spacing();
-        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
-        if (ImGui::BeginTable("##p2keys", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
-            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(10.0f));
-            ImGui::TableSetupColumn("Primary");
-            ImGui::TableSetupColumn("Secondary");
-            ImGui::TableSetupColumn("Third");
+        const auto problems = conflicts();
+        if (ImGui::BeginTable("##keys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(60.0f));
+            ImGui::TableSetupColumn("Player 1");
+            ImGui::TableSetupColumn("Player 2 (second key set)");
             ImGui::TableHeadersRow();
             for (std::size_t a = 0; a < kActionCount; ++a) {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
+                const bool in_conflict = std::any_of(problems.begin(), problems.end(), [a](const Conflict& c) { return c.action_a == a || c.action_b == a; });
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextUnformatted(kActions[a].label);
-                for (std::size_t slot = 0; slot < 3; ++slot) {
-                    ImGui::TableNextColumn();
-                    const std::uint8_t code = settings.player_two_keys[a][slot];
-                    if (slot != 0 && settings.player_two_keys[a][slot - 1] == 0) {
-                        continue;
-                    }
-                    char hex[8];
-                    std::snprintf(hex, sizeof hex, "%02X", static_cast<unsigned>(code));
-                    const std::string name = code == 0 ? std::string("+") : tables ? key_label(tables->key_names[code]) : std::string("Key ") + hex;
-                    const std::string label = name + "##p2k" + std::to_string(a) + "_" + std::to_string(slot);
-                    if (button(label.c_str(), tip, -FLT_MIN)) {
-                        capture = Capture{true, false, a, slot, ""};
-                        capture.player_two = true;
-                    }
-                    if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-                        settings.player_two_keys[a][slot] = 0;
-                        assign_player_two_key(kActionCount, 0, 0);   // (packs the slots)
-                    }
-                }
+                ImGui::TextColored(in_conflict ? kBad : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", kActions[a].label);
+                ImGui::TableNextColumn();
+                key_cell(a, 0, in_conflict);
+                ImGui::TableNextColumn();
+                ImGui::BeginDisabled(!p2_keys);
+                key_cell(a, 1, false);
+                ImGui::EndDisabled();
             }
             ImGui::EndTable();
         }
         ImGui::Spacing();
-        if (button("Reset keys", "Restore player 2's default keys.")) {
+        if (button("Reset player 1's keys", "Restore player 1's default keys.")) {
+            bindings.keys = tables->default_keys;
+        }
+        ImGui::SameLine();
+        if (button("Reset player 2's keys", "Restore player 2's default keys.")) {
             settings.player_two_keys = default_player_two_keys();
         }
+        binding_problems_box();
     }
 
     void trick_set_row() {
@@ -6156,12 +6387,6 @@ private:
         fresh.quick_look = settings.quick_look;
         fresh.time_of_day = settings.time_of_day;
         fresh.weather = settings.weather;
-        fresh.weather_intensity = settings.weather_intensity;
-        fresh.weather_wind = settings.weather_wind;
-        fresh.wet_ground = settings.wet_ground;
-        fresh.snow_cover = settings.snow_cover;
-        fresh.weather_sound = settings.weather_sound;
-        fresh.day_length = settings.day_length;
         fresh.quick_trick_set = settings.quick_trick_set;
         fresh.speed_run_cash = settings.speed_run_cash;
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults
@@ -6359,7 +6584,7 @@ private:
         tooltip("Visit the project on GitHub.");
     }
 
-    // The footer's Presets: Enhanced, Original PC, Original PlayStation and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
+    // The footer's Presets: Enhanced, Original PC, Original PSX and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
     // the look and feel, not the window, sound, controls or unlocks), and like every change it is saved at once. The list shows the preset the options match, or
     // "Custom (not saved)". Save as... names the options as a preset of the person's own (or replaces one of that name); Delete removes the own preset shown.
     void presets_bar() {
@@ -6367,7 +6592,7 @@ private:
         static constexpr const char* kBuiltInTips[kPresetCount] = {
             "Maximum quality: widescreen, 60 fps, supersampling, anti-aliasing, no fog, maximum detail and free camera.",
             "The original PC release: 640 x 480, 4:3, 30 fps.",
-            "The PlayStation on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither."};
+            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither."};
         const bool upscaled = upscale_setup::set_exists(upscale_state());
         const int built_in = preset_of(settings, upscaled);
         int own = -1;
@@ -7053,6 +7278,7 @@ int main(int argc, char** argv) {
     bool no_update_check = false;   // --no-update-check: no web request at start (a --screenshot makes none either)
     std::string pretend_version;    // --pretend-version v0.1: the update check compares the newest release with this instead of the launcher's own version (a test of the update)
     bool update_now = false;        // --update-now: with a newer release, download it and restart into it without a click (a test of the update)
+    std::string drop;               // --drop PATH: as if PATH were dragged onto the window at start (a --screenshot of the setup screen's search)
     for (int k = 1; k < argc; ++k) {
         const std::string argument = argv[k];
         if (argument == "--page" && k + 1 < argc) {
@@ -7071,6 +7297,8 @@ int main(int argc, char** argv) {
             pretend_version = argv[++k];
         } else if (argument == "--update-now") {
             update_now = true;
+        } else if (argument == "--drop" && k + 1 < argc) {
+            drop = argv[++k];
         }
     }
     // the install folder is the launcher's own; SDL3.dll is in Build\ (delay-loaded: nothing of SDL runs before this)
@@ -7206,6 +7434,10 @@ int main(int argc, char** argv) {
         app.set_console(true, false);
     }
 
+    if (!drop.empty()) {
+        app.dropped(drop.c_str());
+    }
+
     bool hidden = false;
     int frames = 0;
     while (!app.quit) {
@@ -7221,6 +7453,13 @@ int main(int argc, char** argv) {
             }
             if (event.type == SDL_EVENT_QUIT || (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))) {
                 app.quit = true;
+            }
+            if (event.type == SDL_EVENT_DROP_FILE) {
+                app.dropped(event.drop.data);   // the game's files dragged onto the window (a file or a folder)
+            } else if (event.type == SDL_EVENT_DROP_BEGIN || event.type == SDL_EVENT_DROP_POSITION) {
+                app.dragging(true);   // lights the setup screen's drop zone
+            } else if (event.type == SDL_EVENT_DROP_COMPLETE) {
+                app.dragging(false);
             }
         }
         // while the game runs the launcher steps aside, and comes back when it ends (it reads the run's result, the crash panel and the new scores then)
@@ -7259,7 +7498,7 @@ int main(int argc, char** argv) {
         }
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (!screenshot.empty() && ++frames == 8) {
+        if (!screenshot.empty() && !app.searching() && ++frames == 8) {   // (after a --drop's search)
             if (SDL_Surface* picture = SDL_RenderReadPixels(renderer, nullptr)) {
                 SDL_SaveBMP(picture, screenshot.c_str());
                 SDL_DestroySurface(picture);

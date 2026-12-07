@@ -6,9 +6,15 @@
 #include "launcher/stats.hpp"
 #include "launcher/split_rounds.hpp"
 #include "bindings.hpp"
+#include "digest.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
+#include "inno_setup.hpp"
 #include "iso9660.hpp"
+#include "launcher/static_image.hpp"
+#include "lzma.hpp"
+#include "lzma_test_vectors.inc"
+#include "zip_archive.hpp"
 #include "settings.hpp"
 #include "trick_sets.hpp"
 #include "update_check.hpp"
@@ -21,8 +27,11 @@
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <tuple>
 #include <string>
 #include <vector>
+
+#include <zlib.h>
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
@@ -171,7 +180,7 @@ void test_settings() {
     // the enhanced defaults of a new file, and what each reaches the game as
     const Settings enhanced = default_settings();
     CHECK(enhanced.aspect == 0 && !enhanced.fov_fixed && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
-          enhanced.internal_resolution == 2 && enhanced.msaa == 4 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 1 && enhanced.vibration == 1 && !enhanced.quick_start &&
+          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 1 && enhanced.vibration == 1 && !enhanced.quick_start &&
           enhanced.music_now_playing && !enhanced.grind_meter && enhanced.frame_rate == 60 && enhanced.vsync == 0);
     Settings game = enhanced;
     game.aspect = 2;
@@ -191,11 +200,6 @@ void test_settings() {
     game.quick_look = 3;
     game.time_of_day = 3;
     game.weather = 2;
-    game.weather_intensity = 8;
-    game.weather_wind = -4;
-    game.wet_ground = 7;
-    game.snow_cover = 2;
-    game.day_length = 17;
     game.show_fps = true;
     game.hide_hud = true;
     game.directinput_pads = true;
@@ -213,9 +217,29 @@ void test_settings() {
     CHECK(gvalue("OT_ASPECT") == "16:9" && gvalue("OT_HUD") == "<absent>" && gvalue("OT_FOG_DISTANCE") == "off" && gvalue("OT_INTERNAL_RESOLUTION") == "pc");
     CHECK(gvalue("SDL_JOYSTICK_DIRECTINPUT").empty());   // on: unset, SDL's default
     CHECK(gvalue("OT_MSAA") == "8" && gvalue("OT_SCALING") == "sharp" && gvalue("OT_AUTOKICK").empty() && gvalue("OT_VIBRATION") == "0");
-    CHECK(gvalue("OT_UNLOCK") == "cheats,movies" && gvalue("OT_QUICK_START") == "12,19" && gvalue("OT_FPS") == "1" && gvalue("OT_PSX_COLOR") == "1");
+    CHECK(gvalue("OT_UNLOCK") == "cheats,movies" && gvalue("OT_QUICK_START") == "12,19" && gvalue("OT_FPS").empty() && gvalue("OT_PSX_COLOR") == "1");
     CHECK(gvalue("OT_QUICK_MODE") == "single" && gvalue("OT_QUICK_LOOK") == "3" && gvalue("OT_HIDE_HUD") == "1" && gvalue("OT_GRIND_METER") == "1");
     CHECK(gvalue("OT_SCREENSHOTS") == "C:\\Games\\THPS2\\Screenshots");
+    CHECK(gvalue("OT_HUD_HIDE").empty());   // every element on by default
+    {
+        Settings parts = game;   // the HUD's master switch hides the FPS counter; each element on its own
+        parts.hide_hud = false;
+        parts.hud_clock = false;
+        parts.hud_manual_meter = false;
+        parts.hud_switch_icon = false;
+        std::string fps, hidden;
+        for (const auto& [key, text] : launch_environment(parts, "")) {
+            fps = key == "OT_FPS" ? text : fps;
+            hidden = key == "OT_HUD_HIDE" ? text : hidden;
+        }
+        CHECK(fps == "1" && hidden == "clock,switch,manual");
+        IniFile parts_file;
+        write_settings(parts_file, parts);
+        const Settings parts_back = read_settings(parts_file);
+        CHECK(parts_back.hud_score && !parts_back.hud_clock && !parts_back.hud_switch_icon && parts_back.hud_trick_string && !parts_back.hud_manual_meter);
+        const Settings fresh_parts = default_settings();
+        CHECK(fresh_parts.hud_score && fresh_parts.hud_clock && fresh_parts.hud_switch_icon && fresh_parts.hud_trick_string && fresh_parts.hud_manual_meter);
+    }
     CHECK(gvalue("OT_VEHICLE_SOUND_FIX") == "1" && gvalue("OT_RETAIL_FIXES") == "1");
     CHECK(gvalue("OT_TRICK_TIPS") == "0");   // trick tips start off every launch; no setting
     CHECK(gvalue("OT_CAMERA") == "2" && gvalue("OT_MUSIC_LEVEL") == "3" && gvalue("OT_SFX_LEVEL") == "10" && default_settings().music_level == 5);
@@ -266,37 +290,18 @@ void test_settings() {
         // the Experimental dropdowns: nothing for the level's own time and a clear sky, and nothing at all outside a quick start
         CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
         quick.time_of_day = 4;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=19.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 1;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 0;
+        // the weather's settings are fixed (the Advanced tab was taken out, 2026-12-06), the same with every weather; no weather sound
+        for (const char* name : {"overcast", "rain", "snow", "sunny"}) {
+            quick.weather = name == std::string("overcast") ? 1 : name == std::string("rain") ? 2 : name == std::string("snow") ? 3 : 4;
+            CHECK(env_of(quick, "OT_ATMOSPHERE") == std::string("hour=own,weather=") + name + ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
+        }
         quick.weather = 2;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0");
-        quick.weather = 1;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=overcast,intensity=0.5,wind=0.0");
-        quick.weather = 4;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=sunny,intensity=0.5,wind=0.0");
-        quick.weather = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=snow,intensity=0.5,wind=0.0,cover=1.0");
-        quick.snow_cover = 3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=snow,intensity=0.5,wind=0.0,cover=0.3");
-        quick.snow_cover = 10;
-        quick.weather = 2;
-        quick.weather_intensity = 10;
-        quick.weather_wind = -3;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=1.0,wind=-0.3,wet=1.0");
-        quick.wet_ground = 0;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=1.0,wind=-0.3,wet=0.0");
-        quick.wet_ground = 10;
-        quick.weather_intensity = 5;
-        quick.weather_wind = 0;
-        // W7: the weather's sound only when it is not the default
-        quick.weather_sound = 4;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0,sound=0.4");
-        quick.weather_sound = 10;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=rain,intensity=0.5,wind=0.0,wet=1.0");
         {   // the lit textures' overrides file (W4): handed over with an atmosphere, never without one
             const std::string lit = "C:\\Games\\THPS2\\Config\\Atmosphere\\lit_textures.txt";
             const auto with_lit = [&](const Settings& value) {
@@ -321,15 +326,12 @@ void test_settings() {
         // Day to Night: Morning's hour, the passing and the day length in seconds (a countdown's own length wins in the game)
         CHECK(time_of_day_hour(kDayToNight) == 6.0f && std::string(kTimeOfDayNames[kDayToNight]) == "Day to Night Transition");
         quick.time_of_day = kDayToNight;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=600");
-        quick.day_length = 25;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=1500");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=480,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         const int mode_was = quick.quick_mode;
         quick.quick_mode = 2;   // a Goals Speed Run's day is two minutes whatever the day length
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.quick_mode = mode_was;
         quick.time_of_day = 0;
-        quick.day_length = 10;
         // the speed run's levels: the five with goals of their own
         int levels = 0;
         for (int level = 0; level < 13; ++level) {
@@ -339,7 +341,7 @@ void test_settings() {
         CHECK(!speed_run_level(2) && !speed_run_level(5) && !speed_run_level(7) && !speed_run_level(12) && !speed_run_level(13));
     }
     // the in-level HUD's layout: anchored and sized Auto by default (the game's size up to 1080 lines, smaller beyond), a size or a margin of the player's
-    CHECK(enhanced.hud_anchor && enhanced.hud_size == 0 && enhanced.hud_margin == 0);
+    CHECK(enhanced.hud_size == 0 && enhanced.hud_margin == 0);
     CHECK(auto_hud_size(0) == 100 && auto_hud_size(720) == 100 && auto_hud_size(1080) == 100 && auto_hud_size(1440) == 85 && auto_hud_size(2160) == 70 && auto_hud_size(4320) == 70);
     {
         const auto hud_value = [](const Settings& s, const char* name, int display_height) {
@@ -356,18 +358,17 @@ void test_settings() {
         sized.resolution_x = 1920;
         sized.resolution_y = 1080;
         CHECK(hud_value(sized, "OT_HUD_SCALE", 2160) == "100");     // ... the set window's when it is
-        sized.hud_anchor = false;
         sized.hud_size = 80;
         sized.hud_margin = 5;
-        CHECK(hud_value(sized, "OT_HUD_ANCHOR", 0) == "0" && hud_value(sized, "OT_HUD_SCALE", 2160) == "80" && hud_value(sized, "OT_HUD_MARGIN", 0) == "5");
+        CHECK(hud_value(sized, "OT_HUD_ANCHOR", 0) == "1" && hud_value(sized, "OT_HUD_SCALE", 2160) == "80" && hud_value(sized, "OT_HUD_MARGIN", 0) == "5");
         sized.hud_size = 500;
         sized.hud_margin = 90;
         CHECK(hud_value(sized, "OT_HUD_SCALE", 0) == std::to_string(kHudSizeMax) && hud_value(sized, "OT_HUD_MARGIN", 0) == std::to_string(kHudMarginMax));
         IniFile hud_file;
         write_settings(hud_file, sized);
         const Settings hud_back = read_settings(hud_file);
-        CHECK(!hud_back.hud_anchor && hud_back.hud_size == kHudSizeMax && hud_back.hud_margin == kHudMarginMax);
-        CHECK(read_settings(IniFile::parse("[Window]\nHudSize=10\n")).hud_size == kHudSizeMin && read_settings(IniFile::parse("[Window]\n")).hud_anchor);   // an old file: the defaults
+        CHECK(hud_back.hud_size == kHudSizeMax && hud_back.hud_margin == kHudMarginMax);
+        CHECK(read_settings(IniFile::parse("[Window]\nHudSize=10\n")).hud_size == kHudSizeMin);   // an old file: the defaults
         // the field of view: Hor+ unless FovFixed is set by hand; the older FovAdjust (an Original preset saved it off) is not read
         CHECK(hud_value(sized, "OT_FOV", 0) == "adjust");
         sized.fov_fixed = true;
@@ -388,7 +389,7 @@ void test_settings() {
           std::any_of(old_env.begin(), old_env.end(), [](const auto& entry) { return entry.first == "OT_ASPECT" && entry.second == "window"; }));
     CHECK(reloaded.unlock_cheats && reloaded.unlock_movies && !reloaded.quick_start && reloaded.quick_level == 12 && reloaded.quick_skater == 19 &&
           reloaded.quick_mode == 1 && reloaded.quick_look == 3);
-    CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && reloaded.weather_intensity == 8 && reloaded.weather_wind == -4 && reloaded.wet_ground == 7 && reloaded.snow_cover == 2 && reloaded.day_length == 17 && default_settings().day_length == 10 && default_settings().time_of_day == 0 && default_settings().weather == 0);
+    CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && default_settings().time_of_day == 0 && default_settings().weather == 0);
     CHECK(read_settings(IniFile::parse("[Atmosphere]\nTimeOfDay=99\nWeather=-4\n")).time_of_day == 5 && read_settings(IniFile::parse("[Atmosphere]\nWeather=-4\n")).weather == 0);
     // the created skaters A..C are Quick Start choices that keep (2026-12-05); the fourth (16) is never offered and becomes Tony; one look each; files written with the
     // old names read them as the new
@@ -398,12 +399,12 @@ void test_settings() {
     // the Shuffle boxes: stored, off by default; each pick is in range, never the fourth created skater or Default, and every choice turns up; the boxes that are off keep the choice
     {
         Settings boxes = default_settings();
-        CHECK(!boxes.shuffle_level && !boxes.shuffle_skater && !boxes.shuffle_time_of_day && !boxes.shuffle_weather && !boxes.weather_advanced);
-        boxes.shuffle_level = boxes.shuffle_skater = boxes.shuffle_time_of_day = boxes.shuffle_weather = boxes.weather_advanced = true;
+        CHECK(!boxes.shuffle_level && !boxes.shuffle_skater && !boxes.shuffle_time_of_day && !boxes.shuffle_weather);
+        boxes.shuffle_level = boxes.shuffle_skater = boxes.shuffle_time_of_day = boxes.shuffle_weather = true;
         IniFile box_file;
         write_settings(box_file, boxes);
         const Settings box_back = read_settings(box_file);
-        CHECK(box_back.shuffle_level && box_back.shuffle_skater && box_back.shuffle_time_of_day && box_back.shuffle_weather && box_back.weather_advanced);
+        CHECK(box_back.shuffle_level && box_back.shuffle_skater && box_back.shuffle_time_of_day && box_back.shuffle_weather);
         bool seen_skater[kSkaterNames.size()] = {};
         bool seen_level[kLevelNames.size()] = {};
         bool seen_hour[kTimeOfDayNames.size()] = {};
@@ -705,7 +706,7 @@ void test_settings() {
         CHECK(hud.sharp_hud);
     }
 
-    // G4: object detail distance. The default (a new file, a file without the key) is the most; the game's own is 100; it reaches the game as OT_DETAIL_DISTANCE
+    // G4: object detail follows the fog. The PlayStation and PC fog keep the game's own 100; farther fog or none is the most; it reaches the game as OT_DETAIL_DISTANCE
     {
         const auto detail_env = [](const Settings& s) {
             for (const auto& [key, text] : launch_environment(s, "")) {
@@ -716,26 +717,27 @@ void test_settings() {
             return std::string("<absent>");
         };
         Settings detail = enhanced;
-        CHECK(detail.detail_distance == kDetailMaxDistance && detail_env(detail) == "max");
-        detail.detail_distance = 200;
-        CHECK(detail_env(detail) == "200");
-        detail.detail_distance = 100;
+        CHECK(detail.fog_distance == kFogOffDistance && detail_env(detail) == "max");
+        detail.fog_distance = 500;
+        CHECK(detail_env(detail) == "max");
+        detail.fog_distance = 275;
+        CHECK(detail_env(detail) == "max");
+        detail.fog_distance = 150;
         CHECK(detail_env(detail) == "100");
+        detail.fog_distance = 100;
+        CHECK(detail_env(detail) == "100");
+        // the old key is neither read nor written
+        const IniFile old = IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nFogDistance=1000\nDetailDistance=100\n");
+        CHECK(detail_env(read_settings(old)) == "max");
         IniFile file;
         write_settings(file, detail);
-        CHECK(read_settings(file).detail_distance == 100);
-        detail.detail_distance = 400;
-        write_settings(file, detail);
-        CHECK(read_settings(file).detail_distance == 400);
-        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nTextureFilter=1\n")).detail_distance == kDetailMaxDistance);
-        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nDetailDistance=250\n")).detail_distance == kDetailMaxDistance);   // not one of the options
-        CHECK(detail_option_index(100) == 0 && detail_option_index(200) == 1 && detail_option_index(400) == 2 && detail_option_index(kDetailMaxDistance) == 3);
+        CHECK(file.get_string("Graphics", "DetailDistance").empty());
         apply_preset(detail, 1);
-        CHECK(detail.detail_distance == 100);
+        CHECK(detail_env(detail) == "100");
         apply_preset(detail, 2);
-        CHECK(detail.detail_distance == 100);
+        CHECK(detail_env(detail) == "100");
         apply_preset(detail, 0);
-        CHECK(detail.detail_distance == kDetailMaxDistance);
+        CHECK(detail_env(detail) == "max");
     }
 
     // the presets: Enhanced 16x, the original PC game and the PlayStation look off (nearest, no mips)
@@ -747,7 +749,7 @@ void test_settings() {
         apply_preset(preset, 2);
         CHECK(preset.anisotropy == 0 && preset.texture_filter == 0 && preset.use_psx_textures && preset.fog_distance == 100);
         apply_preset(preset, 0);
-        CHECK(preset.anisotropy == 16 && preset.texture_filter == 1 && preset.msaa == 4 && preset.supersample == 100 && preset.internal_resolution == 2);
+        CHECK(preset.anisotropy == 16 && preset.texture_filter == 1 && preset.msaa == 2 && preset.supersample == 100 && preset.internal_resolution == 2);
         CHECK(!preset.use_psx_textures && preset.psx_colour && preset.fog_distance == kFogOffDistance);   // Enhanced is everything at its most, with the PC's sharper textures
         // the preset the values match, or none; a setting no preset holds (the window, sound, unlocks) does not change the match
         for (int k = 0; k < kPresetCount; ++k) {
@@ -766,9 +768,9 @@ void test_settings() {
             named.aspect = 3;
             CHECK(preset_of(named) == -1);
         }
-        preset.msaa = 2;
-        CHECK(preset_of(preset) == -1);
         preset.msaa = 4;
+        CHECK(preset_of(preset) == -1);
+        preset.msaa = 2;
         preset.fog_distance = 900;   // shown as Off: still Enhanced
         CHECK(preset_of(preset) == 0);
         CHECK(launch_environment(game, "")[0].first == "OT_WINDOW_MODE");
@@ -985,10 +987,16 @@ void test_disc_image(const fs::path& scratch) {
     std::string pkr(3000, 'p');
     pkr[2999] = 'q';
     const auto sectors = build_iso(exe, pkr);
-    const struct { const char* name; std::uint32_t size, offset; } layouts[] = {{"plain.iso", 2048, 0}, {"mode1.bin", 2352, 16}, {"mode2.img", 2352, 24}};
+    // .iso, raw Mode 1 and Mode 2, Mode 2 at 2336 bytes, 2448 with the subchannel, and an image that starts late (a 150-sector pregap: the descriptor
+    // is searched for)
+    const struct { const char* name; std::uint32_t size, offset, lead; } layouts[] = {
+        {"plain.iso", 2048, 0, 0}, {"mode1.bin", 2352, 16, 0}, {"mode2.img", 2352, 24, 0}, {"form.bin", 2336, 8, 0}, {"sub.img", 2448, 24, 0},
+        {"pregap.mdf", 2352, 24, 150}};
     for (const auto& layout : layouts) {
         const fs::path image_path = scratch / layout.name;
-        write_image(image_path, sectors, layout.size, layout.offset);
+        auto lead = sectors;
+        lead.insert(lead.begin(), layout.lead, std::vector<std::uint8_t>(2048, 0));
+        write_image(image_path, layout.lead == 0 ? sectors : lead, layout.size, layout.offset);
         std::string error;
         auto image = DiscImage::open(image_path, error);
         CHECK(image != nullptr);
@@ -1004,15 +1012,34 @@ void test_disc_image(const fs::path& scratch) {
 
         // the import of a disc image: the plan, and the refusal of a THawk2.exe of no supported build (after the copy of the exe only)
         const ImportPlan plan = plan_import(image_path);
-        CHECK(plan.error.empty() && plan.from_image && plan.items.size() == 2 && plan.total_bytes() == exe.size() + pkr.size());
+        CHECK(plan.error.empty() && plan.kind == ImportSource::DiscImage && plan.items.size() == 2 && plan.total_bytes() == exe.size() + pkr.size());
         ImportProgress progress;
         std::string import_error;
         const fs::path game = scratch / (std::string(layout.name) + ".game");
-        CHECK(!run_import(plan, game, progress, import_error) && import_error.find("is not a supported version") != std::string::npos);
+        CHECK(!run_import(plan, game, progress, import_error) && import_error.find("isn't a version THPSource2 can use") != std::string::npos);
         CHECK(read_file(game / "THawk2.exe") == exe && !fs::exists(game / "ALL.PKR"));
     }
     std::string not_an_image;
     CHECK(DiscImage::open(scratch / "plain.iso.pkr", not_an_image) == nullptr && !not_an_image.empty());
+
+    // a cue sheet stands for its data track; an audio track for the data track the cue sheet beside it names, or the one its own name points to
+    const fs::path set = scratch / "set";
+    fs::create_directories(set);
+    fs::copy_file(scratch / "mode2.img", set / "Game (Track 1).bin");
+    std::ofstream(set / "Game (Track 2).bin") << std::string(5000, '\0');
+    std::ofstream(set / "Game.cue") << "FILE \"Game (Track 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"
+                                    << "FILE \"Game (Track 2).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 01 00:00:00\r\n";
+    CHECK(cue_data_file("FILE \"a b.bin\" BINARY\n TRACK 01 AUDIO\nFILE c.bin BINARY\n  TRACK 02 MODE1/2352\n") == "c.bin");
+    CHECK(cue_data_file("FILE x.bin BINARY\n TRACK 01 AUDIO\n").empty());
+    PickedSource pick = resolve_pick(set / "Game.cue");
+    CHECK(pick.error.empty() && pick.file == set / "Game (Track 1).bin" && pick.note.empty());
+    pick = resolve_pick(set / "Game (Track 2).bin");
+    CHECK(pick.error.empty() && pick.file == set / "Game (Track 1).bin" && pick.note.find("audio track") != std::string::npos);
+    fs::remove(set / "Game.cue");
+    pick = resolve_pick(set / "Game (Track 2).bin");   // no cue sheet: by the name
+    CHECK(pick.error.empty() && pick.file == set / "Game (Track 1).bin");
+    std::ofstream(set / "Broken.cue") << "FILE \"missing.bin\" BINARY\n TRACK 01 MODE1/2352\n";
+    CHECK(resolve_pick(set / "Broken.cue").error.find("not beside it") != std::string::npos);
 }
 
 void test_folder_import(const fs::path& scratch) {
@@ -1025,7 +1052,7 @@ void test_folder_import(const fs::path& scratch) {
     std::ofstream(disc / "Setup" / "DATA" / "Music" / "LTIX01.DAT") << "music";
     std::ofstream(disc / "Setup" / "med" / "movies" / "intro.bik") << "movie";
     const ImportPlan plan = plan_import(disc);
-    CHECK(plan.error.empty() && !plan.from_image && plan.items.size() == 4 && plan.total_bytes() == 3 + 4 + 5 + 5);
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Folder && plan.items.size() == 4 && plan.total_bytes() == 3 + 4 + 5 + 5);
     bool music = false, movies = false;
     for (const ImportItem& item : plan.items) {
         music = music || item.target == "Music/LTIX01.DAT";
@@ -1038,7 +1065,7 @@ void test_folder_import(const fs::path& scratch) {
     CHECK(!missing.usable() && missing.summary() == "ALL.PKR is missing");
     const GameCheck wrong = check_game_folder(disc / "Setup" / "DATA", scratch / "unpacked");
     CHECK(!wrong.exe.empty() && !wrong.pkr.empty() && !wrong.exe_supported() && !wrong.usable() && wrong.music);
-    CHECK(wrong.build == GameBuild::Unknown && wrong.summary().find("not a supported version") != std::string::npos);
+    CHECK(wrong.build == GameBuild::Unknown && wrong.summary().find("isn't a version THPSource2 can use") != std::string::npos);
 
     // the builds by their SHA-256: the Value re-release and the original 2000 release's unprotected executable run, the 2000 disc's own is named
     CHECK(build_of_sha256(kCanonicalSha256) == GameBuild::ValueRerelease && build_of_sha256(kOriginal2000Sha256) == GameBuild::Original2000);
@@ -1047,6 +1074,353 @@ void test_folder_import(const fs::path& scratch) {
     CHECK(!build_supported(GameBuild::Original2000Protected) && !build_supported(GameBuild::Unknown));
     CHECK(build_problem(GameBuild::Original2000, kOriginal2000Sha256).empty());
     CHECK(build_problem(GameBuild::Original2000Protected, kProtectedDiscSha256).find("copy-protected") != std::string::npos);
+
+    // a picked file: THawk2.exe or ALL.PKR stands for its folder, the disc's SETUP\data for the SETUP folder, the disc's SETUP.EXE for the disc
+    std::ofstream(disc / "SETUP.EXE") << "MZ";
+    CHECK(resolve_pick(disc / "Setup" / "DATA" / "thawk2.EXE").folder == disc / "Setup");
+    CHECK(resolve_pick(disc / "SETUP.EXE").folder == disc);
+    CHECK(resolve_pick(disc).folder == disc);
+    std::ofstream(scratch / "other.exe") << "MZ not an installer";
+    std::ofstream(scratch / "game.7z") << "7z";
+    CHECK(resolve_pick(scratch / "other.exe").error.find("is a program") != std::string::npos);
+    CHECK(resolve_pick(scratch / "game.7z").error.find("unpack it first") != std::string::npos);
+    CHECK(!resolve_pick(scratch / "missing.iso").error.empty());
+
+    // an installed game with its movies beside it in Movies (as a repack installs it): used where it is, the movies found
+    const fs::path repack = scratch / "repack";
+    fs::create_directories(repack / "Music");
+    fs::create_directories(repack / "Movies");
+    std::ofstream(repack / "THawk2.exe") << "exe";
+    std::ofstream(repack / "ALL.PKR") << "pkr!";
+    std::ofstream(repack / "Music" / "LTIX00.dat") << "music";
+    std::ofstream(repack / "Movies" / "Intro.dat") << "movie";
+    const GameCheck installed = check_game_folder(repack, scratch / "unpacked");
+    CHECK(installed.music && installed.movies);
+    CHECK(resolve_pick(repack / "THawk2.exe").folder == repack);
+    const ImportPlan copy = plan_import(repack);
+    CHECK(copy.error.empty() && copy.items.size() == 4 &&
+          std::any_of(copy.items.begin(), copy.items.end(), [](const ImportItem& i) { return i.target == "med/Movies/Intro.dat"; }));
+}
+
+// A zip of `files` (name, bytes, deflated or stored)
+void write_zip(const fs::path& path, const std::vector<std::tuple<std::string, std::string, bool>>& files) {
+    std::string out, directory;
+    auto put16 = [](std::string& s, unsigned v) {
+        s += static_cast<char>(v & 0xff);
+        s += static_cast<char>((v >> 8) & 0xff);
+    };
+    auto put32 = [&](std::string& s, std::uint32_t v) {
+        put16(s, v & 0xffff);
+        put16(s, v >> 16);
+    };
+    for (const auto& [name, data, packs] : files) {
+        std::string packed = data;
+        if (packs) {
+            z_stream z{};
+            deflateInit2(&z, 6, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+            packed.assign(deflateBound(&z, static_cast<uLong>(data.size())), '\0');
+            z.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(data.data()));
+            z.avail_in = static_cast<uInt>(data.size());
+            z.next_out = reinterpret_cast<Bytef*>(packed.data());
+            z.avail_out = static_cast<uInt>(packed.size());
+            deflate(&z, Z_FINISH);
+            packed.resize(z.total_out);
+            deflateEnd(&z);
+        }
+        const std::uint32_t crc = crc32(0, reinterpret_cast<const Bytef*>(data.data()), static_cast<uInt>(data.size()));
+        const std::uint32_t offset = static_cast<std::uint32_t>(out.size());
+        out += "PK\x03\x04";
+        put16(out, 20);
+        put16(out, 0);
+        put16(out, packs ? 8 : 0);
+        put32(out, 0);
+        put32(out, crc);
+        put32(out, static_cast<std::uint32_t>(packed.size()));
+        put32(out, static_cast<std::uint32_t>(data.size()));
+        put16(out, static_cast<unsigned>(name.size()));
+        put16(out, 0);
+        out += name + packed;
+        directory += "PK\x01\x02";
+        put16(directory, 20);
+        put16(directory, 20);
+        put16(directory, 0);
+        put16(directory, packs ? 8 : 0);
+        put32(directory, 0);
+        put32(directory, crc);
+        put32(directory, static_cast<std::uint32_t>(packed.size()));
+        put32(directory, static_cast<std::uint32_t>(data.size()));
+        put16(directory, static_cast<unsigned>(name.size()));
+        put16(directory, 0);
+        put16(directory, 0);
+        put16(directory, 0);
+        put16(directory, 0);
+        put32(directory, 0);
+        put32(directory, offset);
+        directory += name;
+    }
+    const std::uint32_t start = static_cast<std::uint32_t>(out.size());
+    out += directory + "PK\x05\x06";
+    put32(out, 0);
+    put16(out, static_cast<unsigned>(files.size()));
+    put16(out, static_cast<unsigned>(files.size()));
+    put32(out, static_cast<std::uint32_t>(directory.size()));
+    put32(out, start);
+    put16(out, 0);
+    std::ofstream(path, std::ios::binary) << out;
+}
+
+void test_zip(const fs::path& scratch) {
+    // an installed game, zipped: its files are taken straight out of the zip (the exe checked first, as from a folder)
+    const std::string pkr(70000, 'k');
+    write_zip(scratch / "game.zip", {{"THPS2/ALL.PKR", pkr, true}, {"THPS2/THawk2.exe", "MZ not the game", false},
+                                     {"THPS2/Music/LTIX00.dat", "music", true}, {"THPS2/Movies/Intro.dat", "movie", false}, {"readme.txt", "hi", true}});
+    std::string error;
+    auto zip = ZipArchive::open(scratch / "game.zip", error);
+    CHECK(zip && zip->entries().size() == 5 && zip->find("thps2/all.pkr") != nullptr);
+    std::vector<std::uint8_t> bytes;
+    CHECK(zip && zip->read(*zip->find("THPS2/ALL.PKR"), bytes, ~0ull, error) && std::string(bytes.begin(), bytes.end()) == pkr);
+    CHECK(resolve_pick(scratch / "game.zip").file == scratch / "game.zip");
+    ImportPlan plan = plan_import(scratch / "game.zip");
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Zip && plan.unpack.empty() && plan.items.size() == 4 && plan.items[0].target == "THawk2.exe");
+    CHECK(std::any_of(plan.items.begin(), plan.items.end(), [](const ImportItem& i) { return i.target == "med/Movies/Intro.dat"; }));
+    // checked before anything is imported: the exe read straight out of the zip
+    CHECK(check_planned_exe(plan, scratch / "check").find("isn't a version THPSource2 can use") != std::string::npos);
+    ImportProgress progress;
+    const fs::path game = scratch / "zip.game";
+    CHECK(!run_import(plan, game, progress, error) && error.find("isn't a version THPSource2 can use") != std::string::npos);
+    CHECK(read_file(game / "THawk2.exe") == "MZ not the game" && !fs::exists(game / "ALL.PKR"));
+
+    // a zip of a disc set: the data track its cue sheet names is unpacked into the destination for a moment, read, and removed
+    write_image(scratch / "zip-track.bin", build_iso("MZ disc exe", "pkr"), 2352, 24);
+    write_zip(scratch / "disc.zip", {{"Game (Track 2).bin", std::string(3000, '\0'), true}, {"Game.cue", "FILE \"Game (Track 1).bin\" BINARY\n TRACK 01 MODE2/2352\n", true},
+                                     {"Game (Track 1).bin", read_file(scratch / "zip-track.bin"), true}});
+    plan = plan_import(scratch / "disc.zip");
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Zip && plan.inner == "Game (Track 1).bin" && plan.unpack.size() == 1 && !plan.note.empty());
+    // and out of a disc image inside a zip, unpacked only for the check and removed after
+    CHECK(check_planned_exe(plan, scratch / "check").find("isn't a version THPSource2 can use") != std::string::npos && !fs::exists(scratch / "check"));
+    const fs::path disc_game = scratch / "disc.game";
+    std::vector<std::string> said;
+    progress.log = [&said](const std::string& line) { said.push_back(line); };
+    CHECK(!run_import(plan, disc_game, progress, error) && error.find("isn't a version THPSource2 can use") != std::string::npos);
+    CHECK(read_file(disc_game / "THawk2.exe") == "MZ disc exe" && !fs::exists(disc_game / ".unpacking") && said.size() == 2);
+
+    write_zip(scratch / "nothing.zip", {{"readme.txt", "hi", true}});
+    CHECK(plan_import(scratch / "nothing.zip").error.find("no game files") != std::string::npos);
+    write_zip(scratch / "nested.zip", {{"THPS2.7z", "7z", false}});
+    CHECK(plan_import(scratch / "nested.zip").error.find("unpack it first") != std::string::npos);
+    // a damaged entry is refused by its CRC
+    std::string damaged = read_file(scratch / "game.zip");
+    damaged[damaged.find("MZ not the game")] = 'X';
+    std::ofstream(scratch / "damaged.zip", std::ios::binary) << damaged;
+    zip = ZipArchive::open(scratch / "damaged.zip", error);
+    CHECK(zip && !zip->extract(*zip->find("THPS2/THawk2.exe"), scratch / "damaged.exe", {}, error) && error.find("CRC") != std::string::npos);
+}
+
+// A folder of downloads: every copy of the game in it and one level down is found once (a cue sheet, its tracks), the ones that cannot be checked
+// without unpacking ranked by kind and by a name that says another language last, the ones whose THawk2.exe is of no supported build refused with
+// the reason, and an archive this launcher cannot open named only when it is named as the game. Run after test_zip (zip-track.bin).
+void test_scan_folder(const fs::path& scratch) {
+    const fs::path downloads = scratch / "downloads";
+    fs::create_directories(downloads / "Disc set");
+    fs::create_directories(downloads / "Installed" / "THPS2");
+    const std::string track = read_file(scratch / "zip-track.bin");
+    write_zip(downloads / "THPS2_Win_DE_CD.zip", {{"Game.bin", track, true}});
+    write_zip(downloads / "THPS2_Win_EN_CD.zip", {{"Game.bin", track, true}});
+    write_zip(downloads / "photos.zip", {{"readme.txt", "hi", true}});
+    std::ofstream(downloads / "Disc set" / "Game (Track 1).bin", std::ios::binary) << track;
+    std::ofstream(downloads / "Disc set" / "Game (Track 2).bin") << std::string(5000, '\0');
+    std::ofstream(downloads / "Disc set" / "Game.cue") << "FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n"
+                                                       << "FILE \"Game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n";
+    std::ofstream(downloads / "Installed" / "THPS2" / "THawk2.exe") << "MZ not the game";   // a game folder in a subfolder: found
+    std::ofstream(downloads / "Installed" / "THPS2" / "ALL.PKR") << "pkr";
+    std::ofstream(downloads / "Tony Hawk 2.7z") << "7z";
+    std::ofstream(downloads / "holiday.7z") << "7z";
+    std::ofstream(downloads / "notes.txt") << "hi";
+
+    const FolderScan scan = scan_folder(downloads);
+    CHECK(scan.found.size() == 2 && scan.refused.size() == 2 && scan.skipped.size() == 1);
+    if (scan.found.size() == 2) {
+        CHECK(scan.found[0].path.filename() == "THPS2_Win_EN_CD.zip" && scan.found[1].path.filename() == "THPS2_Win_DE_CD.zip");
+        CHECK(scan.found[0].release.empty() && scan.found[0].rank < scan.found[1].rank);
+    }
+    if (scan.refused.size() == 2) {   // the installed game (a folder ranks first), then the disc set's data track, once; both refused by THawk2.exe
+        CHECK(scan.refused[0].path == downloads / "Installed" / "THPS2" && scan.refused[1].path.filename() == "Game (Track 1).bin");
+        CHECK(scan.refused[1].problem.find("isn't a version THPSource2 can use") != std::string::npos);
+    }
+    CHECK(scan.skipped.size() == 1 && scan.skipped[0] == "Tony Hawk 2.7z");
+    // picked from its parent, and a folder with nothing of the game finds nothing
+    const FolderScan installed = scan_folder(downloads / "Installed");
+    CHECK(installed.found.empty() && installed.refused.size() == 1 && installed.refused[0].path == downloads / "Installed" / "THPS2");
+    const FolderScan empty = scan_folder(scratch / "nothing-here");
+    CHECK(empty.found.empty() && empty.refused.empty() && empty.skipped.empty());
+}
+
+std::vector<std::uint8_t> lzma_plain() {
+    std::vector<std::uint8_t> out;
+    const char* phrase = "Tony Hawk's Pro Skater 2 ";
+    for (int i = 0; i < 24000; ++i) {
+        out.push_back((i / 600) % 3 ? static_cast<std::uint8_t>(((i * 7) ^ (i >> 5) ^ (i / 97)) & 0xFF) : static_cast<std::uint8_t>(phrase[i % 25]));
+    }
+    return out;
+}
+
+void test_compression() {
+    const std::vector<std::uint8_t> plain = lzma_plain();
+    for (const bool two : {false, true}) {
+        const std::uint8_t* data = two ? kLzma2Vector : kLzma1Vector;
+        const std::size_t size = two ? sizeof kLzma2Vector : sizeof kLzma1Vector;
+        for (const std::uint64_t limit : {~0ull, 1000ull, 23999ull}) {
+            std::size_t at = 0;
+            std::vector<std::uint8_t> out;
+            std::string error;
+            const LzmaRead read = [&](std::uint8_t* o, std::size_t n) {
+                n = std::min(n, size - at);
+                std::memcpy(o, data + at, n);
+                at += n;
+                return n;
+            };
+            const LzmaWrite write = [&](const std::uint8_t* d, std::size_t n) {
+                out.insert(out.end(), d, d + n);
+                return true;
+            };
+            const bool ok = two ? lzma2_decode(read, write, limit, error) : lzma1_decode(read, write, limit, error);
+            const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(limit, plain.size()));
+            CHECK(ok && out.size() == want && std::equal(out.begin(), out.end(), plain.begin()));
+        }
+        // cut short: what came before is written and the reason given
+        std::size_t at = 0;
+        std::vector<std::uint8_t> out;
+        std::string error;
+        const LzmaRead half = [&](std::uint8_t* o, std::size_t n) {
+            n = std::min(n, size / 2 - at);
+            std::memcpy(o, data + at, n);
+            at += n;
+            return n;
+        };
+        const LzmaWrite write = [&](const std::uint8_t* d, std::size_t n) {
+            out.insert(out.end(), d, d + n);
+            return true;
+        };
+        CHECK(!(two ? lzma2_decode(half, write, ~0ull, error) : lzma1_decode(half, write, ~0ull, error)) && error.find("cut short") != std::string::npos);
+        CHECK(!out.empty() && out.size() < plain.size() && std::equal(out.begin(), out.end(), plain.begin()));
+    }
+    // the digests an installer keeps of its files
+    auto sha1 = [](const std::string& s) {
+        Sha1 h;
+        h.update(s.data(), s.size());
+        return hex_of(h.digest());
+    };
+    auto md5 = [](const std::string& s) {
+        Md5 h;
+        h.update(s.data(), s.size());
+        return hex_of(h.digest());
+    };
+    CHECK(sha1("") == "da39a3ee5e6b4b0d3255bfef95601890afd80709" && sha1("abc") == "a9993e364706816aba3e25717850c26c9cd0d89d");
+    CHECK(sha1(std::string(1000000, 'a')) == "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+    CHECK(md5("") == "d41d8cd98f00b204e9800998ecf8427e" && md5("abc") == "900150983cd24fb0d6963f7d28e17f72");
+    CHECK(md5(std::string(1000000, 'a')) == "7707d6ae4e027c70eea2a935c2296f21");
+}
+
+// A 32-bit PE file based at 0x00400000 with a code section and a data section holding `data`
+std::vector<std::uint8_t> synthetic_pe(const std::string& data) {
+    std::vector<std::uint8_t> pe(0x400 + 0x200 + 0x200, 0);
+    auto put32 = [&](std::size_t at, std::uint32_t v) { std::memcpy(pe.data() + at, &v, 4); };
+    auto put16 = [&](std::size_t at, std::uint16_t v) { std::memcpy(pe.data() + at, &v, 2); };
+    pe[0] = 'M';
+    pe[1] = 'Z';
+    put32(0x3c, 0x80);
+    std::memcpy(pe.data() + 0x80, "PE\0\0", 4);
+    put16(0x80 + 4, 0x14c);
+    put16(0x80 + 6, 2);
+    put16(0x80 + 20, 0xe0);
+    put16(0x80 + 24, 0x10b);
+    put32(0x80 + 24 + 28, 0x00400000u);
+    const std::size_t table = 0x80 + 24 + 0xe0;
+    std::memcpy(pe.data() + table, ".text", 5);
+    put32(table + 8, 0x200);
+    put32(table + 12, 0x1000);
+    put32(table + 16, 0x200);
+    put32(table + 20, 0x400);
+    put32(table + 36, 0x60000020u);
+    std::memcpy(pe.data() + table + 40, ".data", 5);
+    put32(table + 48, 0x200);
+    put32(table + 52, 0x2000);
+    put32(table + 56, 0x200);
+    put32(table + 60, 0x600);
+    put32(table + 76, 0xc0000040u);
+    std::memcpy(pe.data() + 0x600, data.data(), std::min<std::size_t>(data.size(), 0x200));
+    return pe;
+}
+
+void test_exe_identity() {
+    namespace image = opentony::static_image;
+    std::string error, sha;
+    const std::vector<std::uint8_t> plain = synthetic_pe("tables");
+    const auto table = image::sections_of(plain, error);
+    CHECK(table.size() == 2 && error.empty());
+    const auto parts = image::data_sections(plain, table);
+    CHECK(parts.size() == 1 && parts[0].va == 0x00402000u && parts[0].size == 0x200);
+    const std::vector<std::uint8_t> img = image::image_of(parts);
+    CHECK(img.size() == 4 + 5 * 4 + 8 + 0x200 && std::memcmp(img.data(), "OTSD", 4) == 0);
+    CHECK(build_of_exe_bytes(plain, sha) == GameBuild::Unknown && sha.size() == 64);
+    // a wrapped executable of no known build: named copy-protected
+    CHECK(build_of_exe_bytes(synthetic_pe(std::string("xx") + "BoG_ *90.0&!!  Yy>"), sha) == GameBuild::Original2000Protected);
+    std::vector<std::uint8_t> other_base = plain;
+    other_base[0x80 + 24 + 28 + 2] = 0x10;   // based at 0x00100000... not the game
+    CHECK(image::sections_of(other_base, error).empty() && !error.empty());
+    CHECK(build_of_exe_bytes({'M', 'Z'}, sha) == GameBuild::Unknown);
+    // the variants table names real builds only
+    CHECK(image::find_variant(std::string(64, '0')) == nullptr);
+    for (const auto& v : opentony::exe_variants::kVariants) {
+        CHECK(image::find_variant(v.data_sha256) == &v && v.first_patch + v.patch_count <= std::size(opentony::exe_variants::kPatches));
+    }
+    // OPENTONY_THAWK2_VARIANTS: THawk2.exe files (';' between them) that must each be a supported build (a rebuilt Value exe, the 2000 disc's readable one)
+    if (const char* list = std::getenv("OPENTONY_THAWK2_VARIANTS"); list != nullptr && *list != '\0') {
+        std::string all = list;
+        for (std::size_t start = 0; start <= all.size();) {
+            std::size_t end = all.find(';', start);
+            if (end == std::string::npos) {
+                end = all.size();
+            }
+            const std::string one = all.substr(start, end - start);
+            start = end + 1;
+            if (one.empty()) {
+                continue;
+            }
+            std::string variant;
+            const GameBuild build = build_of_exe(one, sha, &variant);
+            CHECK(build_supported(build));
+            std::printf("launcher_core_test: %s: build %d %s\n", one.c_str(), static_cast<int>(build), variant.c_str());
+        }
+    }
+}
+
+// OPENTONY_INNO_SETUP: an Inno Setup installer of the game (a repack's Setup.exe beside its -1.bin): its file list, the plan, and its THawk2.exe out
+void test_real_installer(const fs::path& scratch) {
+    const char* path = std::getenv("OPENTONY_INNO_SETUP");
+    if (path == nullptr || *path == '\0') {
+        std::printf("launcher_core_test: OPENTONY_INNO_SETUP not set, the installer reader is not checked\n");
+        return;
+    }
+    CHECK(InnoInstaller::is_installer(path));
+    std::string error;
+    auto installer = InnoInstaller::open(path, error);
+    CHECK(installer != nullptr);
+    if (!installer) {
+        std::fprintf(stderr, "  %s\n", error.c_str());
+        return;
+    }
+    const ImportPlan plan = plan_import(path);
+    CHECK(plan.error.empty() && plan.kind == ImportSource::Installer && plan.items.size() > 2 && plan.items[0].target == "THawk2.exe");
+    std::size_t exe = installer->files().size();
+    for (std::size_t k = 0; k < installer->files().size(); ++k) {
+        if (installer->files()[k].path == plan.items[0].source) {
+            exe = k;
+        }
+    }
+    CHECK(exe < installer->files().size() && installer->extract({{exe, scratch / "inno" / "THawk2.exe"}}, {}, error));
+    std::string sha;
+    CHECK(build_supported(build_of_exe(scratch / "inno" / "THawk2.exe", sha)));
 }
 
 void test_real_tables() {
@@ -1086,7 +1460,7 @@ void test_real_disc(const fs::path& scratch) {
         return;
     }
     const ImportPlan plan = plan_import(path);
-    CHECK(plan.error.empty() && plan.from_image);
+    CHECK(plan.error.empty() && plan.kind == ImportSource::DiscImage);
     bool pkr = false, music = false, movies = false;
     for (const ImportItem& item : plan.items) {
         pkr = pkr || (item.target == "ALL.PKR" && item.size > 100000000);
@@ -2237,18 +2611,38 @@ void test_scores(const fs::path& scratch) {
     apply_preset(ao, 0);
     ao.ambient_occlusion = 0;
     CHECK(preset_of(ao) == -1 && preset_of(default_settings()) == 0);   // part of a preset's match
+    // the Graphical Enhancements (enhancedgraphics.md): distance haze on in a new file and an old one, no preset ticks or unticks it, preset_of ignores it,
+    // ticked sends 60, unticked sends nothing, the box round-trips
+    {
+        Settings hz = default_settings();
+        CHECK(hz.haze && value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE") == "70");
+        CHECK(read_settings(IniFile{}).haze && read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n")).haze);
+        for (int preset = 0; preset < 3; ++preset) {
+            Settings p = default_settings();
+            apply_preset(p, preset);
+            CHECK(p.haze);
+            p.haze = false;
+            apply_preset(p, preset);
+            CHECK(!p.haze && preset_of(p) == preset);
+        }
+        hz.haze = false;
+        CHECK(value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE").empty());
+        IniFile hz_ini;
+        write_settings(hz_ini, hz);
+        CHECK(!read_settings(hz_ini).haze && hz_ini.get_string("Graphics", "Haze") == "0" && hz_ini.get_string("Graphics", "HazeStrength").empty());
+    }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {
         Settings d = default_settings();
         CHECK(preset_of(d) == 0);
         apply_preset(d, 1);
-        CHECK(d.aspect == 1 && !d.fov_fixed && !d.hud_anchor && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
+        CHECK(d.aspect == 1 && !d.fov_fixed && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
         CHECK(!d.camera_stick && d.autokick == 2 && d.vibration == 2 && !d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
         apply_preset(d, 2);
         CHECK(d.aspect == 1 && !d.grind_meter && d.frame_rate == 30 && preset_of(d) == 2);
         CHECK(!d.camera_stick && d.scaling == 3 && d.psx_dither && d.internal_resolution == 0 && d.use_psx_textures && d.texture_filter == 0);
         apply_preset(d, 0);
-        CHECK(d.aspect == 0 && !d.fov_fixed && d.hud_anchor && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
+        CHECK(d.aspect == 0 && !d.fov_fixed && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
         CHECK(d.camera_stick && d.autokick == 1 && !d.play_movies);
         d.frame_rate = 120;
         CHECK(preset_of(d) == -1);   // the frame rate is part of the match
@@ -2256,7 +2650,7 @@ void test_scores(const fs::path& scratch) {
         d.aspect = 3;
         CHECK(preset_of(d) == -1);
         // names: not empty, not a built-in's, no brackets or surrounding spaces
-        CHECK(preset_name_valid("My look") && !preset_name_valid("") && !preset_name_valid("enhanced") && !preset_name_valid("Original PlayStation") &&
+        CHECK(preset_name_valid("My look") && !preset_name_valid("") && !preset_name_valid("enhanced") && !preset_name_valid("Original PSX") &&
               !preset_name_valid(" a") && !preset_name_valid("[a]") && !preset_name_valid(std::string(kPresetNameMax + 1, 'x')));
         // the custom presets' file: the preset options round-trip, nothing else is kept, a key a preset lacks is the default, a bad name is skipped
         Settings mine = default_settings();
@@ -2839,6 +3233,11 @@ int main(int argc, char** argv) {
     test_stats(scratch);
     test_disc_image(scratch);
     test_folder_import(scratch);
+    test_zip(scratch);
+    test_scan_folder(scratch);
+    test_compression();
+    test_exe_identity();
+    test_real_installer(scratch);
     test_real_tables();
     test_real_disc(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);

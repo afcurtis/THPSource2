@@ -25,8 +25,6 @@ struct State {
     float snow_cover = 1.0f;  // W6: how strongly snow settles on the open ground, 0..1 (0: W5's picture)
     bool moon_full = false;   // W3: the moon is always full; otherwise it has the real date's phase (OT_ATMOSPHERE moon=full|real)
     bool rare = true;         // W3: a shooting star at night (OT_ATMOSPHERE rare=off is the plain sky)
-    float sound = 1.0f;       // W7: the weather's sound, 0..1 under the game's effects level (OT_ATMOSPHERE sound=; 0: none)
-    bool crickets = true;     // W7: crickets on a clear night in an open level (OT_ATMOSPHERE crickets=off)
     bool passing = false;     // Day to Night: the hour passes from morning to night over the run (OT_ATMOSPHERE pass=day; day_progress, pass_hour)
     float day_seconds = 600.0f;   // its morning to night where the run has no clock that counts down (free skate, a speed run): OT_ATMOSPHERE day=<seconds>
     float hour_offset = 0.0f; // the hour keys' nudge while it passes (step_hour), kept over the run's own hour
@@ -35,7 +33,7 @@ struct State {
 
 [[nodiscard]] State& state();
 
-// OT_ATMOSPHERE=hour=19.5,weather=rain,intensity=0.6,wind=0.2,wet=1.0,cover=1.0,sound=0.8,crickets=off (hour=own: the level's own). False when the text names nothing it understands; the state is then left off.
+// OT_ATMOSPHERE=hour=19.5,weather=rain,intensity=0.6,wind=0.2,wet=1.0,cover=1.0 (hour=own: the level's own). False when the text names nothing it understands; the state is then left off.
 bool parse(const char* text, State& out);
 
 // The setters the live hour keys and the mod menu call. They clamp, and bump the revision.
@@ -78,6 +76,16 @@ struct LevelInfo {
     bool sun_shafts;       // its untextured additive world draws are sunlight through the windows (the Warehouse's beams): faded out at night
 };
 [[nodiscard]] LevelInfo level_info(int level);
+// E2, distance haze (enhancedgraphics.md): a level's haze in world units, independent of the fog option. `start` where it begins, `reach` the distance past the start at which
+// it reaches 63% of its most (h = 1 - exp(-((d - start) / reach)^2)), `falloff` the height above the camera over which it thins to 37%, `warmth` how far it turns warm towards the
+// sun. reach 0: no haze in that level (Skatepark Heaven's space, the park editor's parks).
+struct HazeShape {
+    float start;
+    float reach;
+    float falloff;
+    float warmth;
+};
+[[nodiscard]] HazeShape haze_shape(int level);
 
 // The grade for a scene: `look` for the video, the clear colour (0x00RRGGBB, the level's sky word graded) and the fog colour (graded, in `look.fog`). The colours go in as
 // the game has them after its colour levels. `level` is the game's number (0 Hangar .. 12 Warehouse); the state's hour negative gives the identity. `fog_scale` is the video's

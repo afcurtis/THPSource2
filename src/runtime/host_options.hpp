@@ -45,6 +45,16 @@ struct HostOptions {
     // to the end-of-run menu (Retry plays again, Quit goes back to the launcher) instead of the shell, and the end menu's Main Menu is greyed.
     // The level's music plays as in a single session (CoreKit::game_level_loop and game_display; retail stops it in modes 5..9).
     bool split_screen = false;
+    // E2, distance haze (enhancedgraphics.md; OT_HAZE, the launcher's Graphical Enhancements): 1..100 percent of the tuned strength, 0 off. On, DrawKit hands the video an
+    // OtHalLook once a view (look_scene); off, nothing is worked out or called.
+    int haze = 0;
+    // A two-player game plays the level as one player does (WorldKit, world_trig.cpp): the one-player autoexec (type 4: the full objects and vehicles) instead of the
+    // two-player one (type 15), the one-player start (its full geometry, fog and visibility boxes) instead of the two-player restart (SetRestart2 0xb2 and its `<Level>_2`
+    // geometry with nearer fog), player two at the level's second-player marker when it is beside that start (otherwise a step ahead of player one, retail's fallback),
+    // and Horse's home restarts load the one-player start's files instead of their `_2` / `_H` ones. retail_two_player_levels (OT_RETAIL_2P_LEVELS=1, not in the
+    // launcher: for comparisons) keeps retail's cut-down two-player levels. Retail by default (the retail-call tests, the hooks in the retail program); the standalone
+    // clears it at its boot unless that variable is set.
+    bool retail_two_player_levels = true;
     int split_layout = 1;
     std::uint32_t split_time = 0;
     std::string split_word;
@@ -90,6 +100,17 @@ struct HostOptions {
     // stick or trigger pushed, and clears it when the mouse moves or a mouse button goes down (standalone_platform.cpp). Only the draw is dropped: the pointer's position, its
     // drag state and the menus' hit tests go on as retail's.
     bool pointer_hidden = false;
+    // Single elements of the in-level HUD left out (the launcher's Display > HUD toggles, OT_HUD_HIDE): their draws are muted the way hide_hud mutes the whole HUD
+    // (hidden_packets), their code still runs. 0 = every element drawn, as retail.
+    enum HudPart : std::uint32_t {
+        kHudScore = 1u << 0,       // the score block: the score and the special meter (Panel::display_score)
+        kHudClock = 1u << 1,       // the clock (Panel::display_holding)
+        kHudSwitch = 1u << 2,      // the switch / fakie icon (Panel::draw_switch_icon)
+        kHudTricks = 1u << 3,      // the trick string: the trick names and their points (Panel::display_trick_names, display_trick_points)
+        kHudManual = 1u << 4,      // the manual balance meter (CoreKit::display's 0x0048ac60) and the balance icon (Panel::draw_balance_icon)
+    };
+    std::uint32_t hud_hidden = 0;
+    [[nodiscard]] bool hud_part_hidden(std::uint32_t part) const { return hide_hud || (hud_hidden & part) != 0; }
     bool grind_meter = false;     // a horizontal balance bar is drawn while a skater grinds (CoreKit::display): the PlayStation game's, which the PC game's panel code has but never calls
     bool draws_muted = false;    // DrawKit::walk sets it while it takes a hidden packet: the packet is walked as usual (its state carries on) but DrawKit::emit draws nothing
     // The HUD's polygons are packets written to the polygon arena and drawn later, when the frame's ordering table is walked: the arena range Panel::display wrote with hide_hud

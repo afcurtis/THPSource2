@@ -1,5 +1,6 @@
 #include "world_views.hpp"
 
+#include <cstdio>
 #include <map>
 
 // Milestone 10c: the trigger command interpreter of `trig.cpp` on the retail memory (TRG_InterpretCommandStream 0x004c5dc0) and the helpers under it that had only the value-owned model of
@@ -185,6 +186,12 @@ void WorldKit::trg_send_pulse(Word index) {
 
 // 0x004c5b00 (cdecl): a pulse to every node of a link list (a count word, then the node indexes)
 void WorldKit::trg_execute_command_list(Word links) {
+    // (host guard: a node of an unknown type has no link list, TRG_GetNodeLinks answers 0 after its assert, and retail read guest address 0 here and crashed; a
+    // corrupt trigger image did it in play, 2026-12-06. Nothing to pulse instead.)
+    if (links == 0) {
+        std::fprintf(stderr, "trig: a command list at address 0 passed over (the node had no links)\n");
+        return;
+    }
     const Word count = half_at(m_, links);
     for (Word k = 1; k <= count; ++k) {
         trg_send_pulse(half_at(m_, links + 2 * k));
@@ -426,6 +433,34 @@ Word WorldKit::trg_skip_command_payload(Word command) {
     }
 }
 
+// host: the record of the level's one-player start, the restart named by the first SetRestart (0x8c) of the type-4 autoexec (0xffff for none). Reads the image only.
+Word WorldKit::one_player_start() {
+    const Word count = global_word(m_, kRecordCount);
+    const auto record_at = [this](Word index) { return word_at(m_, global_word(m_, kRecords) + 4 * index); };
+    Word wanted = 0;
+    for (Word index = 0; index < count && wanted == 0; ++index) {
+        if (half_at(m_, record_at(index)) != 4) {
+            continue;
+        }
+        for (Word at = record_at(index) + 2; at != 0 && half_at(m_, at) != 0xffff; at = trg_skip_command_payload(at)) {
+            if (half_at(m_, at) == 0x8c) {
+                wanted = at + 2;
+                break;
+            }
+        }
+    }
+    if (wanted == 0) {
+        return 0xffff;
+    }
+    for (Word index = 0; index < count; ++index) {
+        const Word record = record_at(index);
+        if (half_at(m_, record) == 8 && core_.name_equal(((record + 2 * half_at(m_, record + 2) + 7) & ~3u) + 12 + 6, wanted, 0xffffffff) != 0) {
+            return index;
+        }
+    }
+    return 0xffff;
+}
+
 // 0x004c5dc0 (cdecl): runs a command stream (words, ended by 0xffff) for the node `index` (0xffff for none). `mode` != 0 lets the PSX resource commands wait for the spooler. The
 // command point of the node (TRG_FindCommandPointLink) holds the pulse counters the pulse / IfPulseCount / SetInitialPulses commands use.
 void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) {
@@ -434,6 +469,7 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
     Word fog_second = 0;
     Word fog_third = 0;
     std::int32_t depth = 0;    // the open IfPulseCount / IfCareerFlag / IfGoal blocks
+    bool horse_loads_done = false;    // host: the one-player start's files queued for a Horse home restart (case 0x80)
     const Word point = engine_value(kFindCommandPointLink, {index});
     Word at = stream;
     const auto skip_string = [this](Word string) { return engine_value(kSkipAlignedString, {string}); };
@@ -538,13 +574,35 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             check(false, 0x00547d60);
             break;
         case 0x7e:
-        case 0x80:      // load a PSX resource (0x80: the second kind); in mode != 0 wait for it
-            engine(kQueueResource, {at, opcode == 0x80 ? 1u : 0u, 0, 1});
-            if (mode != 0) {
-                engine(kDrainSpooler);
+        case 0x80: {    // load a PSX resource (0x80: the second kind); in mode != 0 wait for it
+            // (host: Horse's home restarts load the two-player files (`_2`, `_H`); on the full level they load the one-player start's instead, once per stream)
+            std::vector<std::pair<Word, Word>> loads{{at, opcode}};
+            if (index != 0xffff && global_word(m_, kGameMode) == 7 && two_player_full_level() &&
+                half_at(m_, word_at(m_, global_word(m_, kRecords) + 4 * index)) == 8) {
+                const Word start = one_player_start();
+                loads.clear();
+                if (start != 0xffff && start != index && !horse_loads_done) {
+                    horse_loads_done = true;
+                    const Word record = word_at(m_, global_word(m_, kRecords) + 4 * start);
+                    for (Word c = trg_skip_aligned_cstring(((record + 2 * half_at(m_, record + 2) + 7) & ~3u) + 12 + 6); c != 0 && half_at(m_, c) != 0xffff;
+                         c = trg_skip_command_payload(c)) {
+                        if (half_at(m_, c) == 0x7e || half_at(m_, c) == 0x80) {
+                            loads.emplace_back(c + 2, half_at(m_, c));
+                        }
+                    }
+                } else if (start == 0xffff || start == index) {
+                    loads.emplace_back(at, opcode);
+                }
+            }
+            for (const auto& [name, kind] : loads) {
+                engine(kQueueResource, {name, kind == 0x80 ? 1u : 0u, 0, 1});
+                if (mode != 0) {
+                    engine(kDrainSpooler);
+                }
             }
             at = skip_string(at);
             break;
+        }
         case 0x7f:
             engine(kClearNamedRegion, {at});
             at = skip_string(at);
@@ -626,8 +684,8 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             }
             break;
         }
-        case 0xb2:      // the second player's restart point (two players only)
-            if (global_word(m_, kNumberOfPlayers) == 2) {
+        case 0xb2:      // the second player's restart point (two players only; host: not on the full level, which keeps the one-player start, except in Horse)
+            if (global_word(m_, kNumberOfPlayers) == 2 && (!two_player_full_level() || global_word(m_, kGameMode) == 7)) {
                 if (global_word(m_, kGameMode) == 7) {
                     const Word horse = global_word(m_, kHorseIndex);
                     trig_stamp(0x64b);

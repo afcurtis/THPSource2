@@ -1,12 +1,19 @@
 #include "game_files.hpp"
 
 #include "ini.hpp"
+#include "inno_setup.hpp"
 #include "iso9660.hpp"
+#include "launcher/static_image.hpp"
+#include "zip_archive.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <system_error>
 
 namespace thpsource2 {
@@ -157,6 +164,44 @@ GameBuild build_of_sha256(const std::string& sha256) {
     return GameBuild::Unknown;
 }
 
+GameBuild build_of_exe(const fs::path& exe, std::string& sha256, std::string* variant) {
+    std::ifstream in(exe, std::ios::binary);
+    std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return build_of_exe_bytes(std::move(bytes), sha256, variant);
+}
+
+GameBuild build_of_exe_bytes(std::vector<std::uint8_t> bytes, std::string& sha256, std::string* variant) {
+    namespace image = opentony::static_image;
+    sha256 = bytes.empty() ? std::string() : sha256_bytes(bytes.data(), bytes.size());
+    if (const GameBuild known = build_of_sha256(sha256); known != GameBuild::Unknown) {
+        return known;
+    }
+    // any other file: by its data (static_image.hpp), the only part of it opentony.exe --prepare reads
+    std::string error;
+    const std::vector<image::Section> table = image::sections_of(bytes, error);
+    if (table.empty()) {
+        return GameBuild::Unknown;
+    }
+    auto data_sha = [&] {
+        const std::vector<std::uint8_t> data = image::image_of(image::data_sections(bytes, table));
+        return sha256_bytes(data.data(), data.size());
+    };
+    std::string data = data_sha();
+    if (const auto* known = image::find_variant(data); known != nullptr && image::apply_variant(bytes, table, *known)) {
+        data = data_sha();
+        if (variant != nullptr) {
+            *variant = known->description;
+        }
+    }
+    if (data == opentony::exe_variants::kValueDataSha256) {
+        return GameBuild::ValueRerelease;
+    }
+    if (data == opentony::exe_variants::kOriginal2000DataSha256) {
+        return GameBuild::Original2000;
+    }
+    return image::has_safedisc_marker(bytes) ? GameBuild::Original2000Protected : GameBuild::Unknown;
+}
+
 bool build_supported(GameBuild build) { return build == GameBuild::ValueRerelease || build == GameBuild::Original2000; }
 
 std::string build_problem(GameBuild build, const std::string& sha256) {
@@ -165,11 +210,27 @@ std::string build_problem(GameBuild build, const std::string& sha256) {
     case GameBuild::Original2000:
         return {};
     case GameBuild::Original2000Protected:
-        return "This THawk2.exe is copy-protected (SafeDisc) and can't be used. Replace it with an unprotected THawk2.exe or use the Activision Value release";
+        return "This is the copy-protected (SafeDisc) original 2000 release, which THPSource2 can't read. Use the Activision Value release or another "
+               "English PC copy instead";
     case GameBuild::Unknown:
         break;
     }
-    return "THawk2.exe (sha256 " + sha256.substr(0, 16) + "...) is not a supported version";
+    // releases in other languages: their code and data differ from the English builds the natives are made from
+    static const struct {
+        const char* sha256;
+        const char* release;
+    } kOtherReleases[] = {
+        {"60bc9a0a524d10d4e8bee5eac970d80228259442c8b0f1885aee0c76d92a9c14", "German"},
+        {"96d5513ae04f9ce379ce64d3ac5c55d89a0de20dc074c71746a3171a8190f154", "Korean"},
+    };
+    for (const auto& other : kOtherReleases) {
+        if (sha256 == other.sha256) {
+            return std::string("This is the ") + other.release + " release, which THPSource2 can't use. It needs the English PC release (the Activision "
+                   "Value release or the original 2000 release)";
+        }
+    }
+    return "This isn't a version THPSource2 can use (THawk2.exe sha256 " + sha256.substr(0, 16) + "...). It needs the English PC release (the Activision "
+           "Value release or the original 2000 release)";
 }
 
 std::string GameCheck::summary() const {
@@ -182,7 +243,7 @@ std::string GameCheck::summary() const {
     if (!exe_supported()) {
         return build_problem(build, exe_sha256);
     }
-    const std::string release = build == GameBuild::Original2000 ? " (original 2000 release)" : "";
+    const std::string release = !variant.empty() ? " (" + variant + ")" : build == GameBuild::Original2000 ? " (original 2000 release)" : "";
     return prepared ? "ready" + release : "found" + release + "; game data will be prepared on first launch (about 200 MB)";
 }
 
@@ -196,8 +257,7 @@ GameCheck check_game_folder(const fs::path& folder, const fs::path& unpacked, bo
     check.pkr = find_child(folder, "ALL.PKR");
     if (!check.exe.empty()) {
         if (hash) {
-            check.exe_sha256 = sha256_file(check.exe);
-            check.build = build_of_sha256(check.exe_sha256);
+            check.build = build_of_exe(check.exe, check.exe_sha256, &check.variant);
         } else {
             check.build = GameBuild::ValueRerelease;
         }
@@ -205,14 +265,18 @@ GameCheck check_game_folder(const fs::path& folder, const fs::path& unpacked, bo
     check.prepared = fs::is_regular_file(unpacked / "thawk2_static.img", ec) && fs::is_directory(unpacked / "data", ec);
     const fs::path music = find_child(folder, "Music");
     check.music = !music.empty() && fs::is_directory(music, ec);
+    // the movies: med\Movies as on the disc, or Movies beside the game as some repacks install them (the game looks in both: standalone_movie.cpp)
     const fs::path med = find_child(folder, "med");
-    check.movies = !med.empty() && !find_child(med, "Movies").empty();
+    check.movies = (!med.empty() && !find_child(med, "Movies").empty()) || !find_child(folder, "Movies").empty();
     return check;
 }
 
 // ---------------------------------------------------------------- import
 
 std::uint64_t ImportPlan::total_bytes() const {
+    if (!unpack.empty()) {
+        return unpack_bytes;
+    }
     std::uint64_t total = 0;
     for (const ImportItem& item : items) {
         total += item.size;
@@ -274,7 +338,337 @@ void add_image_tree(DiscImage& image, const DiscImage::Entry& directory, const s
     }
 }
 
+std::string lower(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+bool starts_nocase(const std::string& text, const std::string& prefix) { return text.size() >= prefix.size() && equal_nocase(text.substr(0, prefix.size()), prefix); }
+
+std::string extension_of(const fs::path& path) { return lower(path.extension().string()); }
+
+std::string mb(std::uint64_t bytes) { return std::to_string((bytes + (1u << 19)) >> 20) + " MB"; }
+
+// The files the import needs from a listing of an installer or a zip (paths '/' separated): THawk2.exe beside the shallowest ALL.PKR, its Music folder, and
+// the movies in Movies, med/Movies or (a disc's SETUP/data) ../med/Movies
+bool plan_from_listing(const std::vector<std::pair<std::string, std::uint64_t>>& files, ImportPlan& plan) {
+    std::string base;
+    std::size_t best_depth = ~std::size_t{0};
+    for (const auto& [path, size] : files) {
+        const std::size_t slash = path.rfind('/');
+        const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+        if (equal_nocase(name, "ALL.PKR")) {
+            const std::size_t depth = static_cast<std::size_t>(std::count(path.begin(), path.end(), '/'));
+            if (depth < best_depth) {
+                best_depth = depth;
+                base = slash == std::string::npos ? "" : path.substr(0, slash + 1);
+            }
+        }
+    }
+    if (best_depth == ~std::size_t{0}) {
+        return false;
+    }
+    std::string exe;
+    for (const auto& [path, size] : files) {
+        if (equal_nocase(path, base + "THawk2.exe")) {
+            exe = path;
+        }
+    }
+    if (exe.empty()) {
+        return false;
+    }
+    std::vector<std::string> movie_folders = {base + "Movies/", base + "med/Movies/"};
+    if (base.size() >= 5 && equal_nocase(base.substr(base.size() - 5), "data/")) {
+        movie_folders.push_back(base.substr(0, base.size() - 5) + "med/Movies/");   // a disc: SETUP/data and SETUP/med
+    }
+    for (const auto& [path, size] : files) {
+        if (path == exe || equal_nocase(path, base + "ALL.PKR")) {
+            plan.items.push_back({path, path == exe ? "THawk2.exe" : "ALL.PKR", size, true});
+        } else if (starts_nocase(path, base + "Music/")) {
+            plan.items.push_back({path, "Music/" + path.substr(base.size() + 6), size, false});
+        } else {
+            for (const std::string& folder : movie_folders) {
+                if (starts_nocase(path, folder)) {
+                    plan.items.push_back({path, "med/Movies/" + path.substr(folder.size()), size, false});
+                    break;
+                }
+            }
+        }
+    }
+    // the executable first: it is checked as soon as it is copied, before the 190 MB package
+    std::stable_sort(plan.items.begin(), plan.items.end(), [](const ImportItem& a, const ImportItem& b) { return a.target == "THawk2.exe" && b.target != "THawk2.exe"; });
+    return true;
+}
+
+ImportPlan plan_installer(const fs::path& source) {
+    ImportPlan plan;
+    plan.source = source;
+    plan.kind = ImportSource::Installer;
+    std::string error;
+    auto installer = InnoInstaller::open(source, error);
+    if (!installer) {
+        plan.error = error;
+        return plan;
+    }
+    std::vector<std::pair<std::string, std::uint64_t>> listing;
+    for (const InnoInstaller::File& f : installer->files()) {
+        listing.emplace_back(f.path, f.size);
+    }
+    if (!plan_from_listing(listing, plan)) {
+        plan.error = source.filename().string() + " is an installer without THawk2.exe and ALL.PKR in it (is it Tony Hawk's Pro Skater 2?)";
+        return plan;
+    }
+    plan.note = "An installer (Inno Setup " + installer->version() + "): its game files are read out of it. Nothing is installed or run.";
+    return plan;
+}
+
+bool is_disc_image_name(const std::string& name) {
+    const std::string ext = lower(fs::path(name).extension().string());
+    return ext == ".iso" || ext == ".bin" || ext == ".img" || ext == ".mdf" || ext == ".nrg";
+}
+
+// a name with "track 1" / "track 01" in it (a data track of a Redump-style set)
+bool first_track_name(const std::string& name) {
+    const std::string n = lower(name);
+    return n.find("track 1)") != std::string::npos || n.find("track 01)") != std::string::npos || n.find("track 1.") != std::string::npos ||
+           n.find("track 01.") != std::string::npos;
+}
+
+ImportPlan plan_zip(const fs::path& source) {
+    ImportPlan plan;
+    plan.source = source;
+    plan.kind = ImportSource::Zip;
+    std::string error;
+    auto zip = ZipArchive::open(source, error);
+    if (!zip) {
+        plan.error = error;
+        return plan;
+    }
+    std::vector<std::pair<std::string, std::uint64_t>> listing;
+    for (const ZipArchive::Entry& e : zip->entries()) {
+        if (!e.directory) {
+            listing.emplace_back(e.name, e.size);
+        }
+    }
+    // the game's files themselves (an installed game or a copy of the disc, zipped): taken straight out of the zip
+    if (plan_from_listing(listing, plan)) {
+        return plan;
+    }
+    auto folder_of = [](const std::string& name) {
+        const std::size_t slash = name.rfind('/');
+        return slash == std::string::npos ? std::string() : name.substr(0, slash + 1);
+    };
+    auto unpack = [&](const ZipArchive::Entry& entry, const std::string& what) {
+        plan.unpack.push_back(entry.name);
+        plan.unpack_bytes += entry.size;
+        plan.inner = entry.name;
+        plan.note = what + " inside the zip (" + fs::path(entry.name).filename().string() + ") is unpacked first, then read; it needs " +
+                    mb(entry.size) + " of free space for a moment.";
+    };
+    // an installer: its setup program and the data files beside it
+    for (const ZipArchive::Entry& e : zip->entries()) {
+        if (e.directory || extension_of(e.name) != ".exe" || e.size > (64u << 20)) {
+            continue;
+        }
+        std::vector<std::uint8_t> head;
+        if (!zip->read(e, head, 32u << 20, error) || !InnoInstaller::is_installer_bytes(head)) {
+            continue;
+        }
+        unpack(e, "An installer");
+        const std::string folder = folder_of(e.name);
+        for (const ZipArchive::Entry& other : zip->entries()) {
+            if (&other != &e && !other.directory && folder_of(other.name) == folder && extension_of(other.name) == ".bin") {
+                plan.unpack.insert(plan.unpack.begin(), other.name);   // the data files, then the setup program
+                plan.unpack_bytes += other.size;
+            }
+        }
+        plan.note = "An installer inside the zip (" + fs::path(e.name).filename().string() + ") is unpacked first, then its game files are read out of it "
+                    "(nothing is installed or run); it needs " + mb(plan.unpack_bytes) + " of free space for a moment.";
+        return plan;
+    }
+    // a cue sheet: its data track
+    for (const ZipArchive::Entry& e : zip->entries()) {
+        if (e.directory || extension_of(e.name) != ".cue") {
+            continue;
+        }
+        std::vector<std::uint8_t> text;
+        if (!zip->read(e, text, 1u << 16, error)) {
+            continue;
+        }
+        const std::string data = cue_data_file(std::string(text.begin(), text.end()));
+        if (const ZipArchive::Entry* track = data.empty() ? nullptr : zip->find(folder_of(e.name) + data); track != nullptr) {
+            unpack(*track, "The disc image");
+            return plan;
+        }
+    }
+    // a disc image: a data track by its name, else the largest
+    const ZipArchive::Entry* image = nullptr;
+    for (const ZipArchive::Entry& e : zip->entries()) {
+        if (e.directory || !is_disc_image_name(e.name)) {
+            continue;
+        }
+        if (image == nullptr || (first_track_name(e.name) && !first_track_name(image->name)) ||
+            (first_track_name(e.name) == first_track_name(image->name) && e.size > image->size)) {
+            image = &e;
+        }
+    }
+    if (image != nullptr) {
+        unpack(*image, "The disc image");
+        return plan;
+    }
+    for (const ZipArchive::Entry& e : zip->entries()) {
+        const std::string ext = extension_of(e.name);
+        if (ext == ".zip" || ext == ".7z" || ext == ".rar") {
+            plan.error = source.filename().string() + " holds another archive (" + fs::path(e.name).filename().string() + "): unpack it first, then pick what is inside";
+            return plan;
+        }
+    }
+    plan.error = source.filename().string() + " has no game files, disc image or installer of Tony Hawk's Pro Skater 2 in it";
+    return plan;
+}
+
 }  // namespace
+
+std::string cue_data_file(const std::string& cue_text) {
+    std::string file;
+    std::size_t start = 0;
+    while (start < cue_text.size()) {
+        std::size_t end = cue_text.find_first_of("\r\n", start);
+        if (end == std::string::npos) {
+            end = cue_text.size();
+        }
+        std::string line = cue_text.substr(start, end - start);
+        start = end + 1;
+        const std::size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos) {
+            continue;
+        }
+        line = line.substr(first);
+        if (starts_nocase(line, "FILE ")) {
+            std::string rest = line.substr(5);
+            if (!rest.empty() && rest[0] == '"') {
+                const std::size_t close = rest.find('"', 1);
+                file = close == std::string::npos ? std::string() : rest.substr(1, close - 1);
+            } else {
+                file = rest.substr(0, rest.find_last_of(' ') == std::string::npos ? rest.size() : rest.find_last_of(' '));
+            }
+        } else if (starts_nocase(line, "TRACK ")) {
+            const std::string type = lower(line);
+            if (type.find("mode1/") != std::string::npos || type.find("mode2/") != std::string::npos) {
+                return file;
+            }
+        }
+    }
+    return {};
+}
+
+PickedSource resolve_pick(const fs::path& picked) {
+    PickedSource out;
+    std::error_code ec;
+    if (fs::is_directory(picked, ec)) {
+        out.folder = picked;
+        return out;
+    }
+    if (!fs::is_regular_file(picked, ec)) {
+        out.error = picked.string() + " does not exist";
+        return out;
+    }
+    const fs::path folder = picked.parent_path();
+    const std::string name = picked.filename().string();
+    const std::string ext = extension_of(picked);
+    if (equal_nocase(name, "THawk2.exe") || equal_nocase(name, "ALL.PKR")) {
+        // the disc's SETUP\data stands for the disc (its movies are in SETUP\med); else the folder is the game
+        const fs::path setup = folder.parent_path();
+        out.folder = equal_nocase(folder.filename().string(), "data") && !find_child(setup, "med").empty() ? setup : folder;
+        return out;
+    }
+    if ((equal_nocase(name, "SETUP.EXE") || equal_nocase(name, "AUTORUN.INF")) && !find_path(folder, "SETUP/data/ALL.PKR").empty()) {
+        out.folder = folder;
+        return out;
+    }
+    if (ext == ".cue") {
+        std::ifstream in(picked, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const std::string data = cue_data_file(text);
+        const fs::path track = data.empty() ? fs::path() : find_child(folder, fs::path(data).filename().string());
+        if (track.empty()) {
+            out.error = data.empty() ? name + " has no data track" : name + " names " + data + ", which is not beside it";
+            return out;
+        }
+        out.file = track;
+        return out;
+    }
+    if (ext == ".7z" || ext == ".rar") {
+        out.error = name + " is an archive this launcher cannot open: unpack it first (7-Zip does both), then pick what is inside";
+        return out;
+    }
+    if (ZipArchive::is_zip(picked)) {
+        out.file = picked;
+        return out;
+    }
+    if (ext == ".exe") {
+        if (InnoInstaller::is_installer(picked)) {
+            out.file = picked;
+        } else {
+            out.error = name + " is a program, not the game's files. Pick THawk2.exe in an installed game, a disc image (.iso, .bin, .cue), the disc, or a "
+                               "zip of any of these";
+        }
+        return out;
+    }
+    if (InnoInstaller::is_slice(picked)) {
+        out.file = InnoInstaller::setup_for_slice(picked);
+        if (out.file.empty()) {
+            out.error = name + " is an installer's data file, and its setup program (.exe) is not beside it";
+        } else {
+            out.note = name + " is an installer's data file: reading its setup program, " + out.file.filename().string();
+        }
+        return out;
+    }
+    std::string error;
+    if (DiscImage::open(picked, error)) {
+        out.file = picked;
+        return out;
+    }
+    // an audio track of a disc set (Track 2.bin): the data track named by a cue sheet beside it, or by its own name
+    for (const auto& entry : fs::directory_iterator(folder, ec)) {
+        if (extension_of(entry.path()) != ".cue") {
+            continue;
+        }
+        std::ifstream in(entry.path(), std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (lower(text).find(lower(name)) == std::string::npos) {
+            continue;
+        }
+        const std::string data = cue_data_file(text);
+        const fs::path track = data.empty() ? fs::path() : find_child(folder, fs::path(data).filename().string());
+        std::string ignored;
+        if (!track.empty() && !equal_nocase(track.filename().string(), name) && DiscImage::open(track, ignored)) {
+            out.file = track;
+            out.note = name + " is an audio track: using the disc's data track, " + track.filename().string();
+            return out;
+        }
+    }
+    const std::string lowered = lower(name);
+    if (const std::size_t at = lowered.find("track "); at != std::string::npos) {
+        const std::size_t digits = at + 6;
+        std::size_t stop = digits;
+        while (stop < name.size() && std::isdigit(static_cast<unsigned char>(name[stop]))) {
+            ++stop;
+        }
+        for (const char* first : {"1", "01"}) {
+            const fs::path track = find_child(folder, name.substr(0, digits) + first + name.substr(stop));
+            std::string ignored;
+            if (stop > digits && !track.empty() && !equal_nocase(track.filename().string(), name) && DiscImage::open(track, ignored)) {
+                out.file = track;
+                out.note = name + " is an audio track: using the disc's data track, " + track.filename().string();
+                return out;
+            }
+        }
+    }
+    out.error = (is_disc_image_name(name) ? error : name + " is not one of the game's files, a disc image, an installer or a zip") +
+                ". Pick THawk2.exe in an installed game, a disc image (.iso, .bin, .cue), the disc, or a zip of any of these";
+    return out;
+}
 
 ImportPlan plan_import(const fs::path& source) {
     ImportPlan plan;
@@ -308,8 +702,13 @@ ImportPlan plan_import(const fs::path& source) {
         if (const fs::path music = find_path(source, prefix + "Music"); !music.empty()) {
             add_folder_tree(music, fs::relative(music, source, ec).generic_string(), "Music", plan);
         }
-        if (const fs::path movies = find_path(source, med + "/Movies"); !movies.empty()) {
-            add_folder_tree(movies,fs::relative(movies, source, ec).generic_string(), "med/Movies", plan);
+        // the movies: med\Movies as on the disc and in its install, or Movies beside the game (as some repacks install it)
+        fs::path movies = find_path(source, med + "/Movies");
+        if (movies.empty() && data.empty()) {
+            movies = find_path(source, "Movies");
+        }
+        if (!movies.empty()) {
+            add_folder_tree(movies, fs::relative(movies, source, ec).generic_string(), "med/Movies", plan);
         }
         return plan;
     }
@@ -317,7 +716,13 @@ ImportPlan plan_import(const fs::path& source) {
         plan.error = source.string() + " does not exist";
         return plan;
     }
-    plan.from_image = true;
+    if (InnoInstaller::is_installer(source)) {
+        return plan_installer(source);
+    }
+    if (ZipArchive::is_zip(source)) {
+        return plan_zip(source);
+    }
+    plan.kind = ImportSource::DiscImage;
     std::string error;
     auto image = DiscImage::open(source, error);
     if (!image) {
@@ -341,31 +746,294 @@ ImportPlan plan_import(const fs::path& source) {
     return plan;
 }
 
+namespace {
+
+// THawk2.exe of a planned import, read where that is quick: a folder, a disc image, a zip holding the game's files (not an installer: its files are in
+// compressed chunks; nor a disc image inside a zip, which would have to be unpacked). Empty when it was not read.
+std::vector<std::uint8_t> planned_exe(const ImportPlan& plan) {
+    std::vector<std::uint8_t> bytes;
+    const auto exe = std::find_if(plan.items.begin(), plan.items.end(), [](const ImportItem& item) { return item.target == "THawk2.exe"; });
+    if (exe == plan.items.end() || exe->size > (16u << 20)) {
+        return bytes;
+    }
+    std::string error;
+    switch (plan.kind) {
+    case ImportSource::Folder: {
+        std::ifstream in(plan.source / fs::path(exe->source), std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        break;
+    }
+    case ImportSource::DiscImage:
+        if (auto image = DiscImage::open(plan.source, error)) {
+            if (const auto file = image->find(exe->source)) {
+                image->read(*file, bytes, 16u << 20);
+            }
+        }
+        break;
+    case ImportSource::Zip:
+        if (auto zip = ZipArchive::open(plan.source, error)) {
+            if (const ZipArchive::Entry* entry = zip->find(exe->source)) {
+                zip->read(*entry, bytes, 16u << 20, error);
+            }
+        }
+        break;
+    case ImportSource::Installer:
+        break;
+    }
+    return bytes;
+}
+
+// a name that says it is another language's release ("..._Win_DE_CD.zip", "EN-KO"): such copies go after the others when neither could be checked
+bool names_other_language(const std::string& name) {
+    static const char* const kTags[] = {"de", "ger", "german", "deutsch", "ko", "kor", "korean", "fr", "fra", "french", "es", "spa", "spanish",
+                                        "it", "ita", "italian", "jp", "jpn", "japanese"};
+    std::string token;
+    const std::string text = lower(name) + " ";
+    for (char c : text) {
+        if (std::isalnum(static_cast<unsigned char>(c))) {
+            token.push_back(c);
+            continue;
+        }
+        for (const char* tag : kTags) {
+            if (token == tag) {
+                return true;
+            }
+        }
+        token.clear();
+    }
+    return false;
+}
+
+}  // namespace
+
+FolderScan scan_folder(const fs::path& folder) {
+    FolderScan scan;
+    std::error_code ec;
+    // the candidates: game folders (THawk2.exe beside ALL.PKR, or a disc's SETUP\data) and the files a pick resolves to, each once (a .cue and its
+    // track, an installer and its data slices)
+    std::vector<fs::path> candidates;
+    auto add = [&candidates](const fs::path& path) {
+        std::error_code e;
+        for (const fs::path& known : candidates) {
+            if (fs::equivalent(known, path, e)) {
+                return;
+            }
+        }
+        candidates.push_back(path);
+    };
+    auto is_game_folder = [](const fs::path& dir) {
+        return !find_child(dir, "ALL.PKR").empty() || !find_path(dir, "SETUP/data/ALL.PKR").empty() || !find_path(dir, "data/ALL.PKR").empty();
+    };
+    auto look_in = [&](const fs::path& dir, bool descend, auto& self) -> void {
+        std::vector<fs::directory_entry> entries;
+        for (const auto& entry : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
+            entries.push_back(entry);
+            if (entries.size() > 2000) {
+                break;   // not a folder of downloads (a whole drive, a system folder): what was listed is enough
+            }
+        }
+        std::sort(entries.begin(), entries.end(), [](const fs::directory_entry& a, const fs::directory_entry& b) { return a.path() < b.path(); });
+        for (const auto& entry : entries) {
+            std::error_code e;
+            const fs::path& path = entry.path();
+            if (entry.is_directory(e)) {
+                if (is_game_folder(path)) {
+                    add(path);
+                } else if (descend) {
+                    self(path, false, self);
+                }
+                continue;
+            }
+            const std::string ext = extension_of(path);
+            if (ext == ".7z" || ext == ".rar") {
+                const std::string n = lower(path.filename().string());
+                if (n.find("thps") != std::string::npos || n.find("hawk") != std::string::npos || n.find("skater") != std::string::npos) {
+                    scan.skipped.push_back(path.filename().string());   // only an archive named as the game (not every .7z in a Downloads folder)
+                }
+                continue;
+            }
+            if (ext != ".zip" && ext != ".exe" && ext != ".cue" && !is_disc_image_name(path.filename().string())) {
+                continue;
+            }
+            if (ext == ".exe" && !InnoInstaller::is_installer(path)) {
+                continue;   // a program, not an installer (a game folder's own THawk2.exe was found by its folder)
+            }
+            const PickedSource pick = resolve_pick(path);
+            if (pick.error.empty()) {
+                add(pick.file.empty() ? pick.folder : pick.file);
+            }
+        }
+    };
+    if (is_game_folder(folder)) {
+        add(folder);
+    }
+    look_in(folder, true, look_in);
+
+    for (const fs::path& candidate : candidates) {
+        const ImportPlan plan = plan_import(candidate);
+        if (!plan.error.empty()) {
+            continue;   // not the game (another disc image, another program's installer or zip)
+        }
+        FoundSource found;
+        found.path = candidate;
+        // by kind: nothing to unpack first, and the quicker to read
+        const int kind = plan.kind == ImportSource::Folder ? 0 : plan.kind == ImportSource::DiscImage ? 1 : plan.kind == ImportSource::Zip && plan.unpack.empty() ? 2 :
+                         plan.kind == ImportSource::Installer ? 3 : 4;
+        const std::vector<std::uint8_t> exe = planned_exe(plan);
+        int build = 2;
+        if (!exe.empty()) {
+            std::string sha256;
+            const GameBuild which = build_of_exe_bytes(exe, sha256);
+            if (!build_supported(which)) {
+                found.problem = build_problem(which, sha256);
+                found.rank = 100 + kind;
+                scan.refused.push_back(std::move(found));
+                continue;
+            }
+            build = which == GameBuild::ValueRerelease ? 0 : 1;
+            found.release = which == GameBuild::ValueRerelease ? "Activision Value release" : "original 2000 release";
+        } else if (names_other_language(candidate.filename().string())) {
+            build = 3;
+        }
+        found.rank = build * 10 + kind;
+        scan.found.push_back(std::move(found));
+    }
+    auto by_rank = [](const FoundSource& a, const FoundSource& b) { return a.rank < b.rank; };
+    std::stable_sort(scan.found.begin(), scan.found.end(), by_rank);
+    std::stable_sort(scan.refused.begin(), scan.refused.end(), by_rank);
+    return scan;
+}
+
 bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgress& progress, std::string& error) {
-    progress.total = plan.total_bytes();
-    progress.done = 0;
     std::error_code ec;
     fs::create_directories(destination, ec);
-    std::unique_ptr<DiscImage> image;
-    if (plan.from_image) {
-        image = DiscImage::open(plan.source, error);
-        if (!image) {
-            return false;
-        }
-    }
-    std::string deferred;   // a refusal reported after the rest is copied
     const auto keep_going = [&progress](std::uint64_t bytes) {
         progress.done += bytes;
         return !progress.cancel.load();
     };
+    auto say = [&progress](const std::string& line) {
+        if (progress.log) {
+            progress.log(line);
+        }
+    };
+
+    // a zip holding a disc image or an installer: unpacked into a temporary folder, then imported from there, then removed
+    if (!plan.unpack.empty()) {
+        progress.total = plan.unpack_bytes;
+        progress.done = 0;
+        auto zip = ZipArchive::open(plan.source, error);
+        if (!zip) {
+            return false;
+        }
+        const fs::path temporary = destination / ".unpacking";
+        fs::remove_all(temporary, ec);
+        bool ok = true;
+        for (const std::string& name : plan.unpack) {
+            const ZipArchive::Entry* entry = zip->find(name);
+            say("Unpacking " + fs::path(name).filename().string() + " from the zip...");
+            if (entry == nullptr || !zip->extract(*entry, temporary / fs::path(name), keep_going, error)) {
+                ok = false;
+                if (entry == nullptr) {
+                    error = name + " is missing from the zip";
+                }
+                break;
+            }
+        }
+        if (ok) {
+            const ImportPlan inner = plan_import(temporary / fs::path(plan.inner));
+            if (!inner.error.empty()) {
+                error = inner.error;
+                ok = false;
+            } else {
+                say("Reading the game files from " + fs::path(plan.inner).filename().string() + "...");
+                ok = run_import(inner, destination, progress, error);
+            }
+        }
+        fs::remove_all(temporary, ec);
+        if (progress.cancel) {
+            error = "cancelled";
+        }
+        return ok;
+    }
+
+    progress.total = plan.total_bytes();
+    progress.done = 0;
+    // THawk2.exe is checked as soon as it is there (check_planned_exe has normally refused it already): a build that cannot be used stops the import
+    // before the package
+    auto check_exe = [&](const fs::path& target) {
+        std::string found;
+        const GameBuild build = build_of_exe(target, found);
+        if (!build_supported(build)) {
+            error = build_problem(build, found) + ".";
+            return false;
+        }
+        return true;
+    };
+
+    if (plan.kind == ImportSource::Installer) {
+        auto installer = InnoInstaller::open(plan.source, error);
+        if (!installer) {
+            return false;
+        }
+        // the executable alone first (it is checked before the rest is unpacked), then the rest in the order of the installer's data
+        std::vector<std::pair<std::size_t, fs::path>> exe, rest;
+        for (const ImportItem& item : plan.items) {
+            const fs::path target = destination / fs::path(item.target);
+            if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == item.size) {
+                progress.done += item.size;
+                continue;
+            }
+            for (std::size_t k = 0; k < installer->files().size(); ++k) {
+                if (installer->files()[k].path == item.source) {
+                    (item.target == "THawk2.exe" ? exe : rest).emplace_back(k, target);
+                    break;
+                }
+            }
+        }
+        if (!exe.empty() && !installer->extract(exe, keep_going, error)) {
+            return false;
+        }
+        if (!check_exe(destination / "THawk2.exe")) {
+            return false;
+        }
+        if (!rest.empty() && !installer->extract(rest, keep_going, error)) {
+            if (progress.cancel) {
+                error = "cancelled";
+            }
+            return false;
+        }
+        return true;
+    }
+
+    std::unique_ptr<DiscImage> image;
+    std::unique_ptr<ZipArchive> zip;
+    if (plan.kind == ImportSource::DiscImage) {
+        image = DiscImage::open(plan.source, error);
+        if (!image) {
+            return false;
+        }
+    } else if (plan.kind == ImportSource::Zip) {
+        zip = ZipArchive::open(plan.source, error);
+        if (!zip) {
+            return false;
+        }
+    }
     for (const ImportItem& item : plan.items) {
         const fs::path target = destination / fs::path(item.target);
         if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == item.size) {
             progress.done += item.size;   // already there (an earlier import, or the same folder)
-        } else if (plan.from_image) {
+        } else if (image) {
             const auto entry = image->find(item.source);
             if (!entry || !image->extract(*entry, target, keep_going)) {
                 error = progress.cancel ? "cancelled" : "cannot copy " + item.source + " out of the disc image";
+                return false;
+            }
+        } else if (zip) {
+            const ZipArchive::Entry* entry = zip->find(item.source);
+            if (entry == nullptr || !zip->extract(*entry, target, keep_going, error)) {
+                if (entry == nullptr) {
+                    error = item.source + " is missing from the zip";
+                }
                 return false;
             }
         } else if (const fs::path from = plan.source / fs::path(item.source); fs::equivalent(from, target, ec)) {
@@ -400,23 +1068,124 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
                 return false;
             }
         }
-        if (item.target == "THawk2.exe") {
-            const std::string found = sha256_file(target);
-            const GameBuild build = build_of_sha256(found);
-            if (build == GameBuild::Original2000Protected) {
-                // the original 2000 disc: everything else on it is usable, so the copy goes on; only the executable has to be replaced
-                deferred = build_problem(build, found) + " (in " + destination.string() + ").";
-            } else if (!build_supported(build)) {
-                error = build_problem(build, found) + ".";
+        if (item.target == "THawk2.exe" && !check_exe(target)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+namespace {
+
+// THawk2.exe of the plan, from wherever it is; `scratch` holds what had to be unpacked to get at it (the caller removes it)
+std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop) {
+    std::vector<std::uint8_t> bytes = planned_exe(plan);
+    if (!bytes.empty()) {
+        return bytes;
+    }
+    std::error_code ec;
+    std::string error;
+    const auto going = [stop](std::uint64_t) { return stop == nullptr || !stop->load(); };
+    auto read_file = [&](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    if (plan.kind == ImportSource::Installer) {
+        auto installer = InnoInstaller::open(plan.source, error);
+        const auto exe = std::find_if(plan.items.begin(), plan.items.end(), [](const ImportItem& item) { return item.target == "THawk2.exe"; });
+        if (!installer || exe == plan.items.end()) {
+            return bytes;
+        }
+        for (std::size_t k = 0; k < installer->files().size(); ++k) {
+            if (installer->files()[k].path == exe->source) {
+                fs::create_directories(scratch, ec);
+                if (installer->extract({{k, scratch / "THawk2.exe"}}, going, error)) {
+                    read_file(scratch / "THawk2.exe");
+                }
+                break;
+            }
+        }
+        return bytes;
+    }
+    if (plan.kind != ImportSource::Zip || plan.unpack.empty()) {
+        return bytes;
+    }
+    auto zip = ZipArchive::open(plan.source, error);
+    if (!zip) {
+        return bytes;
+    }
+    fs::create_directories(scratch, ec);
+    const fs::path inner = scratch / fs::path(plan.inner).filename();
+    if (extension_of(plan.inner) == ".exe") {
+        // an installer: its setup program and data files, then the executable alone out of it
+        for (const std::string& name : plan.unpack) {
+            const ZipArchive::Entry* entry = zip->find(name);
+            if (entry == nullptr || !zip->extract(*entry, scratch / fs::path(name).filename(), going, error)) {
+                return bytes;
+            }
+        }
+        const ImportPlan installer = plan_installer(inner);
+        return installer.error.empty() ? exe_of_plan(installer, scratch / "exe", stop) : bytes;
+    }
+    // a disc image: unpacked only until its SETUP\data\THawk2.exe can be read out of the part written so far
+    const ZipArchive::Entry* entry = zip->find(plan.inner);
+    if (entry == nullptr) {
+        return bytes;
+    }
+    std::ofstream out(inner, std::ios::binary | std::ios::trunc);
+    std::uint64_t written = 0, next_try = 4u << 20;
+    std::optional<DiscImage::Entry> exe;
+    auto try_read = [&] {
+        out.flush();
+        std::string ignored;
+        auto image = DiscImage::open(inner, ignored);
+        if (!image) {
+            return false;
+        }
+        if (!exe) {
+            exe = image->find("SETUP/data/THawk2.exe");
+            if (!exe) {
                 return false;
             }
         }
+        return image->read(*exe, bytes, 16u << 20);
+    };
+    zip->stream(
+        *entry,
+        [&](const std::uint8_t* data, std::size_t n) {
+            out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(n));
+            written += n;
+            if (!out || (stop != nullptr && stop->load())) {
+                return false;
+            }
+            if (written >= next_try) {
+                next_try = written + (8u << 20);
+                if (try_read()) {
+                    return false;   // got it: the rest is not needed
+                }
+                bytes.clear();
+            }
+            return true;
+        },
+        entry->size, error);
+    if (bytes.empty() && out && written == entry->size) {
+        try_read();
     }
-    if (!deferred.empty()) {
-        error = deferred;
-        return false;
+    return bytes;
+}
+
+}  // namespace
+
+std::string check_planned_exe(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop) {
+    std::vector<std::uint8_t> bytes = exe_of_plan(plan, scratch, stop);
+    std::error_code ec;
+    fs::remove_all(scratch, ec);
+    if (bytes.empty()) {
+        return {};
     }
-    return true;
+    std::string sha256;
+    const GameBuild build = build_of_exe_bytes(std::move(bytes), sha256);
+    return build_supported(build) ? std::string() : build_problem(build, sha256);
 }
 
 }  // namespace thpsource2

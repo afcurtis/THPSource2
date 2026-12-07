@@ -189,6 +189,7 @@ void test_command_list() {
     w.type(9, 10);
     w.kit.trg_execute_command_list(w.links({5, 9}));
     w.kit.trg_execute_command_list(w.links({}));
+    w.kit.trg_execute_command_list(0);   // (host guard) no list: passed over, no read of guest address 0
     expect_calls(w.services, {{"engine_004bdbd0", {5}, ""}, {"engine_004aa420", {9}, ""}}, "command list");
 }
 

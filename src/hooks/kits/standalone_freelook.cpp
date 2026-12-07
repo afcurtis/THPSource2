@@ -88,8 +88,8 @@ void read_freelook_options() {
     std::fflush(stdout);
 }
 
-// every input poll, after the scripted input is merged: player one's look stick (no pad connected is a centred stick)
-void freelook_each_poll(bool connected, const std::int16_t axes[4]) {
+// every input poll, after the scripted input is merged: a player's look stick (no pad connected is a centred stick)
+void freelook_each_poll(int player, bool connected, const std::int16_t axes[4]) {
     if (!runtime::freelook::enabled()) {
         return;
     }
@@ -98,7 +98,10 @@ void freelook_each_poll(bool connected, const std::int16_t axes[4]) {
         input.x = axes[g_look_stick_left ? 0 : 2];
         input.y = axes[g_look_stick_left ? 1 : 3];
     }
-    runtime::freelook::set_input(0, input);
+    runtime::freelook::set_input(player, input);
+    if (player != 0) {
+        return;
+    }
     // OT_INPUT_TRACE=1: player one's look as the last camera update left it, each poll it changed (poll 0 is the first PCInput_Poll)
     static const bool trace = std::getenv("OT_INPUT_TRACE") != nullptr;
     static long polls = 0;
