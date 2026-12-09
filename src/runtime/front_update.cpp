@@ -131,6 +131,10 @@ void FrontScreens::update() {
         }
     };
 
+    if (host_options().next_track) {   // the next-track hotkey: the sound page's next track
+        host_options().next_track = false;
+        engine(0x004abcb0, {1});
+    }
     {   // a host request outlives only the frame it is answered in: the level was not in play (a menu, a load), so the player no longer wants it
         const std::uint32_t status = global_word(m_, front::kStatus);
         int& request = host_options().request;
@@ -222,14 +226,13 @@ void FrontScreens::update() {
             cmenu_entry_off(paused, str(kSkipToRestart));
         }
         if (host_options().arcade) {
-            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), CHANGE LEVEL, SOUND, ARCADE MENU, QUIT (plans ArcadeMode.md; FrontScreens::arcade_line_chosen)
+            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), CHANGE LEVEL, ARCADE MENU, QUIT TO DESKTOP (plans ArcadeMode.md; FrontScreens::arcade_line_chosen)
             arcade_write_lines();
             cmenu_add_entry(paused, str(kEndRun));
             if (global_word(m_, front::kGameMode) == 2) {
                 cmenu_entry_off(paused, str(kEndRun));   // a free skate has no run to end
             }
-            cmenu_add_entry(paused, 0x7ff0fee0);
-            cmenu_add_entry(paused, str(kSoundLevels));
+            cmenu_add_entry(paused, 0x7ff0fee0);   // no SOUND line in Arcade: audio is the launcher's (A3b)
             cmenu_add_entry(paused, 0x7ff0ff00);
         } else {
             cmenu_add_entry(paused, str(kSoundLevels));
@@ -240,7 +243,9 @@ void FrontScreens::update() {
         }
         if (global_byte(m_, 0x006a3b21) != 0) {
             cmenu_entry_off(paused, competition_name());
-            cmenu_entry_off(paused, str(kSoundLevels));
+            if (!host_options().arcade) {   // Arcade's list has no SOUND line
+                cmenu_entry_off(paused, str(kSoundLevels));
+            }
             if ((global_word(m_, 0x006a18bc) & 0x2000) != 0) {
                 cmenu_entry_off(paused, str(kContinue));
             }

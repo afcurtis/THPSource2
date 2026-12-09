@@ -7,7 +7,7 @@ namespace opentony::runtime::arcade {
 
 enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kModes };   // as standalone_options.hpp QuickMode
 constexpr int kRandom = -1;    // the RANDOM line: one of the list's levels
-constexpr int kDivider = -2;   // a line that cannot be chosen (the Competition list's OPEN heading)
+constexpr int kDivider = -2;   // a line that cannot be chosen (no list has one since A3b)
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
 constexpr int kNewYork = 3;
 
@@ -16,7 +16,8 @@ constexpr int kNewYork = 3;
 // The three contest levels (Marseille, Skatestreet, The Bullring): the rest are OPEN contests judged by The Bullring's rules
 [[nodiscard]] constexpr bool contest_level(int level) { return level == 2 || level == 5 || level == 7; }
 
-// RANDOM first, then the mode's levels; the Competition list has its three contests, the divider, and the other ten: 15 lines, CMenu's most
+// RANDOM first, then the mode's levels; the Competition list has its three contests, then the other ten (judged by The Bullring's rules), named
+// like the rest with no OPEN heading (the person, A3 play): 14 lines of CMenu's 15
 [[nodiscard]] inline std::vector<int> level_list(int mode) {
     std::vector<int> out{kRandom};
     if (mode == kCompetition) {
@@ -25,7 +26,6 @@ constexpr int kNewYork = 3;
                 out.push_back(level);
             }
         }
-        out.push_back(kDivider);
         for (int level = 0; level < kLevels; ++level) {
             if (!contest_level(level)) {
                 out.push_back(level);

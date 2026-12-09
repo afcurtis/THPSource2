@@ -619,6 +619,7 @@ void test_settings() {
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_WEATHER") == "53,0,0,0");   // slash
         CHECK(hotkey_env(enhanced, "OT_PAUSE_ON_FOCUS_LOSS") == "1");   // on for a new file
         CHECK(hotkey_pad_name(384) == "L3 + R3" && hotkey_pad_name(80) == "Back + Start" && hotkey_pad_name(0) == "None" && hotkey_pad_name((1u << 15) | (1u << 16)) == "LT + RT");
+        CHECK(hotkey_env(enhanced, "OT_HOTKEY_NEXT_TRACK") == "49,0,0,0");   // N (A3b)
         Settings keys = enhanced;
         keys.hotkeys[0] = HotkeyBinding{};
         keys.hotkeys[1] = HotkeyBinding{0x13, kHotkeyCtrl | kHotkeyShift, 1u << 3, 250};

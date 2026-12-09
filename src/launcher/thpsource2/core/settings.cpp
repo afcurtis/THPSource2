@@ -36,6 +36,7 @@ const std::array<HotkeyInfo, kHotkeyCount> kHotkeys = {{
     {"Hour back", "HourBack", "HOUR_BACK", "Move the time of day back. With a time of day or weather chosen."},
     {"Hour forward", "HourForward", "HOUR_FORWARD", "Move the time of day forward. With a time of day or weather chosen."},
     {"Next weather", "Weather", "WEATHER", "Cycle the weather. With a time of day or weather chosen."},
+    {"Next track", "NextTrack", "NEXT_TRACK", "Skip to the next music track."},
 }};
 
 HotkeyBinding default_hotkey(Hotkey which) {
@@ -63,6 +64,9 @@ HotkeyBinding default_hotkey(Hotkey which) {
         break;
     case Hotkey::Weather:
         binding.key = 0x35;   // /
+        break;
+    case Hotkey::NextTrack:
+        binding.key = 0x31;   // N
         break;
     }
     return binding;

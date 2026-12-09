@@ -1151,7 +1151,11 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         }
     }
     // OT_ATMOSPHERE: the draw path hands the GL backend the grade of each level scene (weather.md); without the option the backend is never asked for it
-    if (const char* atmosphere = std::getenv("OT_ATMOSPHERE"); atmosphere != nullptr && *atmosphere != '\0' && g_inner != nullptr) {
+    // Arcade (OT_ARCADE=1) has an atmosphere even with none given: its home's sky is clear at the PC clock's hour (standalone_options.cpp arcade_each_poll)
+    const char* arcade = std::getenv("OT_ARCADE");
+    const char* split = std::getenv("OT_SPLIT_SCREEN");
+    const bool arcade_sky = arcade != nullptr && *arcade != '\0' && std::strcmp(arcade, "0") != 0 && (split == nullptr || *split == '\0');
+    if (const char* atmosphere = std::getenv("OT_ATMOSPHERE"); ((atmosphere != nullptr && *atmosphere != '\0') || arcade_sky) && g_inner != nullptr) {
         if (const auto set_sink = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalAtmosphere*))>(GetProcAddress(kits, "ot_standalone_set_atmosphere_sink"))) {
             set_sink(&ot_hal_sdl_video_gl_atmosphere);
         }
@@ -1161,7 +1165,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     }
     // W4: the lit textures, with an atmosphere or the glow (E4: a lit texture's bright texels glow)
     const char* lit_atmosphere = std::getenv("OT_ATMOSPHERE");
-    if (((lit_atmosphere != nullptr && *lit_atmosphere != '\0') || positive("OT_GLOW")) && g_inner != nullptr) {
+    if (((lit_atmosphere != nullptr && *lit_atmosphere != '\0') || arcade_sky || positive("OT_GLOW")) && g_inner != nullptr) {
         // OT_LIT_TEXTURES names the player's overrides file (`+<key>` / `-<key>` lines); the list itself is built into the backend
         std::string lit_text;
 #ifdef _WIN32

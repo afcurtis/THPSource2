@@ -25,8 +25,8 @@ enum class MovementStick { None = -1, Left = 0, Right = 1 };   // PARTYMOD's con
 
 // A hotkey the host watches while the game runs ([Hotkeys] of THPSource2.ini; OT_HOTKEY_<NAME> = "key,mods,pad,hold", standalone_platform.cpp): a keyboard key and / or a
 // set of controller buttons held together (a combination), either of which fires it. Not the game's own bindings: these are not in [KEYBOARD] / [JOYPAD].
-enum class Hotkey { Screenshot = 0, Retry, Quit, Fullscreen, HourBack, HourForward, Weather };   // the hour's two and the weather's: only in a Quick Start with a time of day or a weather (the atmosphere)
-constexpr std::size_t kHotkeyCount = 7;
+enum class Hotkey { Screenshot = 0, Retry, Quit, Fullscreen, HourBack, HourForward, Weather, NextTrack };   // the hour's two and the weather's: only in a Quick Start with a time of day or a weather (the atmosphere)
+constexpr std::size_t kHotkeyCount = 8;
 constexpr std::uint32_t kHotkeyCtrl = 1, kHotkeyAlt = 2, kHotkeyShift = 4;   // Binding::mods
 constexpr int kHotkeyPadBits = 17;   // the pad mask's bits: SDL's gamepad button numbers 0..14, then 15 the left trigger and 16 the right (OtHalGamepadButton and the standalone's triggers)
 struct HotkeyBinding {
@@ -226,7 +226,8 @@ struct Settings {
     bool music_now_playing = true;        // [Sound] MusicNowPlaying, a HUD setting: a new song's band and title come up at the bottom left, the game's own songs too (Enhanced)
     // [Hotkeys] (THPSource2): indexed by Hotkey. Screenshot F8; Retry F5; Quit to the launcher L3 + R3 held a second; Fullscreen Alt+Enter
     std::array<HotkeyBinding, kHotkeyCount> hotkeys = {default_hotkey(Hotkey::Screenshot), default_hotkey(Hotkey::Retry), default_hotkey(Hotkey::Quit), default_hotkey(Hotkey::Fullscreen),
-                                                         default_hotkey(Hotkey::HourBack), default_hotkey(Hotkey::HourForward), default_hotkey(Hotkey::Weather)};
+                                                         default_hotkey(Hotkey::HourBack), default_hotkey(Hotkey::HourForward), default_hotkey(Hotkey::Weather),
+                                                         default_hotkey(Hotkey::NextTrack)};
     bool pause_on_focus_loss = true;    // [Hotkeys] PauseOnFocusLoss: the pause menu comes up when the window loses the focus (in a level)
 
     // [Launcher] (THPSource2)

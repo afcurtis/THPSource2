@@ -17,6 +17,8 @@ from tony import standalone_boot as sb
 from tony import standalone_warehouse as sw
 from tony.hal import video
 
+sb.set_arch(os.environ.get("OT_ARCH", "32"))   # OT_ARCH=64 for the x86-64 build players run
+
 orig = sb.subprocess.run
 sb.subprocess.run = lambda cmd, **kw: orig(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *cmd], **kw)
 
@@ -30,7 +32,7 @@ cap = d / "standalone.otcap"
 spec.write_text(f"level {level}\nframes {frames}\nsha256 f2c7ca7cbc31abd8f748bd4afdc1e30aa1a6700ce91893b618450fd16172669c\n")
 cap.unlink(missing_ok=True)
 extra = {"OT_SCENARIO": sw._wine_z_path(spec), "OT_SCENARIO_OUT": sw._wine_z_path(cap), "OT_VIDEO_DIR": sw._wine_z_path(d),
-         "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path().parent) + "\\", "OT_VIDEO_SHOTS": shots}
+         "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64" if sb.ARCH == 64 else "x86").parent) + "\\", "OT_VIDEO_SHOTS": shots}
 for pair in sys.argv[5:]:
     key, value = pair.split("=", 1)
     extra[key] = value

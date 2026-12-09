@@ -28,6 +28,9 @@ struct HostOptions {
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own
     //   3 retry, menu up (set by the update itself)
     int request = 0;
+    // The next-track hotkey (standalone_platform.cpp, A3b): the front end's update moves the music on as the sound page's track line does (0x004abcb0 with 1) at its
+    // next frame in a level, whatever is up
+    bool next_track = false;
     // The launcher's quick start (OT_QUICK_START): the player is kept out of anything that writes the save file or leads back to the shell. The end-of-run menu's Update
     // save file, Save Career and Spend Some Cash lines and the replay menus' Save Replay are greyed (CMenu's own "cannot be chosen", the cursor passes over them), the
     // career's "Save Career?" questions after an unlock message are answered No without being asked, and the pause menu has a Quit line: Quit there or on the end-of-run
@@ -57,6 +60,12 @@ struct HostOptions {
     // The menu camera (standalone_options.cpp arcade_each_poll): the picture's centre moved right by this share of half its width, in percent, so the skater stands
     // beside the menu (RenderKit::view_matrices adds it to the GTE's x offset); 0 the game's
     int view_shift_percent = 0;
+    // The skater's turn under an Arcade menu (A3b), 12-bit (0x1000 a turn) about its up axis: facing the camera, a little to its own left. The menu camera's yaw
+    // takes the opposite, so the picture is the one behind the skater (arcade_each_poll); CoreKit::game_input_update turns the skater and puts its facing back after
+    static constexpr int kArcadeTurn = 0x800 - 0x140;
+    // Arcade's home (A3b): New York with the main menu, at the boot and after ARCADE MENU (which reloads it). The sky there is clear at the PC clock's hour; a run takes
+    // the launcher's time and weather (standalone_options.cpp arcade_each_poll). A level list's choice ends it
+    bool arcade_home = false;
     // A level list's TO BEAT line (mode as arcade_mode, level 0..12): the host reads its score file; null, no line
     std::string (*arcade_to_beat)(int mode, int level) = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and

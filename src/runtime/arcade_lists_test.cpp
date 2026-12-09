@@ -31,15 +31,15 @@ int main() {
         const std::vector<int> list = ar::level_list(ar::kSpeedRun);
         CHECK((list == std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6}));
     }
-    {   // Competition: the three contests, the OPEN divider, the other ten: CMenu's 15 lines exactly
+    {   // Competition: the three contests, then the other ten, no OPEN heading (A3b): 14 lines
         const std::vector<int> list = ar::level_list(ar::kCompetition);
-        CHECK((list == std::vector<int>{ar::kRandom, 2, 5, 7, ar::kDivider, 0, 1, 3, 4, 6, 8, 9, 10, 11, 12}));
-        CHECK(list.size() == 15);
+        CHECK((list == std::vector<int>{ar::kRandom, 2, 5, 7, 0, 1, 3, 4, 6, 8, 9, 10, 11, 12}));
+        CHECK(list.size() == 14);
     }
     {   // the cursor: the mode's last level, else the level in play, else the first level; never RANDOM or the divider
         const std::vector<int> comp = ar::level_list(ar::kCompetition);
         CHECK(ar::start_line(comp, 7, 3) == 3);
-        CHECK(ar::start_line(comp, -1, 3) == 7);
+        CHECK(ar::start_line(comp, -1, 3) == 6);
         CHECK(ar::start_line(ar::level_list(ar::kSpeedRun), -1, 2) == 1);   // Marseille has no speed run: the Hangar
         CHECK(ar::start_line(ar::level_list(ar::kFreeSkate), -1, 3) == 4);
     }

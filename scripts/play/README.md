@@ -30,7 +30,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `qs/shots.py NAME LEVEL MODE DELIVERIES SHOTS [poll:key:hold ...]` | the same with chosen frames as PNG (xvfb, SDL video); a key may be a DirectInput code (`0x48`: numpad 8, the menus' Back). Frames trail polls by 50 to 100 |
 | `qs/career.py NAME DELIVERIES SCORE KEYS` | PLAY's career headless through the real menus (levels unlocked); `ENTERS=4` and `right,right` start Marseille's career contest |
 | `qs/level_select.sh NAME [LEVEL] [VAR=value ...]` | a waiting single session through End Run to the end menu's Level Select and the same level: the rules screen after a level select, held (16:9, sunset) |
-| `qs/arcade_flow.sh [NAME]` | Arcade Mode (`OT_ARCADE=1`) headless: the skater held still under the menu, a mode change, the Arcade pause and end menus, CHANGE LEVEL, ARCADE MENU to an OPEN competition; checks each step's log line and that the left runs wrote no score (~4 min) |
+| `qs/arcade_flow.sh [NAME]` | Arcade Mode (`OT_ARCADE=1`) headless: the skater held still under the menu, a mode change, the Arcade pause and end menus, CHANGE LEVEL, ARCADE MENU (New York reloaded, A3b) to an OPEN competition; checks each step's log line and that the left runs wrote no score (~4 min) |
 | `qs/levels_spin.py [LEVEL ...]` | the standalone alone on levels, 64 idle frames each: frames recorded and the stop, one line a level |
 
 ## shots/: pictures

@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -266,6 +267,10 @@ void read_options() {
         o.unlock_skaters = true;
         runtime::host_options().arcade = true;
         runtime::host_options().arcade_menu = true;
+        runtime::host_options().arcade_home = true;
+        if (!runtime::atmosphere::state().on) {
+            (void)runtime::atmosphere::parse("hour=own", runtime::atmosphere::state());   // the home's clock hour needs the atmosphere on (standalone_video.cpp does too)
+        }
     }
     runtime::host_options().quick_play = o.quick_level >= 0;
     if (o.quick_level >= 0) {
@@ -733,6 +738,7 @@ void write_controller_options() {
 // Arcade Mode's menu camera: the game's follow camera behind the idling skater, pulled back a little, and the picture's centre moved right so the skater stands beside
 // the menu in the left third (RenderKit::view_matrices, host_options.hpp view_shift_percent); the player's camera again once the menu closes. The HUD is hidden under it.
 static void arcade_each_poll() {
+    // the yaw undoes the skater's turn under the menu (host_options.hpp kArcadeTurn): the camera stays where it stood behind the skater
     static constexpr runtime::freelook::Look kMenuLook = {0, 0, 0x90, 0};   // the distance in the camera's units (free_look.hpp): about a third farther
     static bool held = false;
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
@@ -761,6 +767,27 @@ static void arcade_each_poll() {
     if (g_arcade_trip && retail<std::uint32_t>(kLoopExit) == 7) {
         g_arcade_trip = false;   // the next level loads: its loading screen is shown
     }
+    // the home's sky (A3b): clear, at the PC clock's hour; leaving it puts back the launcher's time and weather for the run
+    runtime::atmosphere::State& sky = runtime::atmosphere::state();
+    static const float run_hour = sky.hour;
+    static const int run_weather = sky.weather;
+    static bool was_home = false;
+    const bool home = runtime::host_options().arcade_home;
+    if (home) {
+        const std::time_t now = std::time(nullptr);
+        const std::tm* local = std::localtime(&now);
+        const float clock = local != nullptr ? static_cast<float>(local->tm_hour) + static_cast<float>(local->tm_min) / 60.0f : 12.0f;
+        if (std::abs(sky.hour - clock) > 0.01f) {
+            runtime::atmosphere::set_hour(clock);
+        }
+        if (sky.weather != runtime::atmosphere::kClear) {
+            runtime::atmosphere::set_weather(runtime::atmosphere::kClear);
+        }
+    } else if (was_home) {
+        runtime::atmosphere::set_hour(run_hour);
+        runtime::atmosphere::set_weather(run_weather);
+    }
+    was_home = home;
 }
 
 // Autokick "on until stopped" (OT_AUTOKICK=2): on, until the player brakes (physics state 7, skater_brake.cpp) down to a standstill on the ground; then off (the
@@ -846,9 +873,12 @@ void options_each_poll() {
     write_initials(o);
     // the physics reads the save image's word (AutoKickSetting), a save read or applied at boot sets it and the controller page's copy back to the save's; the
     // in-game controller page is disabled, so the launcher's choice is written to both at every poll
-    const bool autokick_now = o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0;
+    // (Arcade, A3b) no autokick under an Arcade menu: the skater held still stands braked instead of pushing on the spot
+    const std::uint32_t front = retail<std::uint32_t>(kFrontStatus);
+    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels);
+    const bool autokick_now = !arcade_up && (o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0);
     for (std::uint32_t player = 0; player < 2; ++player) {
-        if (o.autokick >= 0) {
+        if (o.autokick >= 0 || arcade_up) {
             retail<std::uint32_t>(kAutoKickSetting + 4 * player) = autokick_now ? 1u : 0u;
             retail<std::uint32_t>(kAutoKickState + 4 * player) = autokick_now ? 1u : 0u;
         }

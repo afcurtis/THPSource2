@@ -217,10 +217,10 @@ bool apply_script(OtHalInputState& state) {
 // OT_HOTKEY_<NAME>=<key>,<mods>,<pad>,<hold>: the key is a DirectInput code (0 none), mods a mask (1 Ctrl, 2 Alt, 4 Shift) that must also be down, pad a mask of
 // OtHalGamepadButton bits (bit 15 the left trigger, bit 16 the right; every one must be held, 0 none), hold the milliseconds the key or the pad buttons must stay down
 // (0 = on the press). Either the key or the pad fires it. An empty value is unbound; a name that is not set keeps its default (the screenshot's F8, the hour's [ and ],
-// the weather's \, the others none). The host acts only here, between polls: nothing reads a word the game is using. The hour's two (weather.md W2) act only with
+// the weather's \, the next track's N, the others none). The host acts only here, between polls: nothing reads a word the game is using. The hour's two (weather.md W2) act only with
 // OT_ATMOSPHERE and repeat while held (every 0.2 s after the first); the weather's (W10 follow-up) steps Default, Overcast, Rainy, Snowy and round, once a press.
-enum Hotkey { kHotScreenshot, kHotRetry, kHotQuit, kHotFullscreen, kHotHourBack, kHotHourForward, kHotWeather, kHotCount };
-constexpr const char* kHotkeyNames[kHotCount] = {"SCREENSHOT", "RETRY", "QUIT", "FULLSCREEN", "HOUR_BACK", "HOUR_FORWARD", "WEATHER"};
+enum Hotkey { kHotScreenshot, kHotRetry, kHotQuit, kHotFullscreen, kHotHourBack, kHotHourForward, kHotWeather, kHotNextTrack, kHotCount };
+constexpr const char* kHotkeyNames[kHotCount] = {"SCREENSHOT", "RETRY", "QUIT", "FULLSCREEN", "HOUR_BACK", "HOUR_FORWARD", "WEATHER", "NEXT_TRACK"};
 constexpr ULONGLONG kHourRepeatMs = 200;
 constexpr std::uint32_t kPadLeftTrigger = 1u << 15;
 constexpr std::uint32_t kPadRightTrigger = 1u << 16;
@@ -245,6 +245,7 @@ void load_hotkeys() {
     g_hotkeys[kHotHourBack].key = 0x1a;     // [
     g_hotkeys[kHotHourForward].key = 0x1b;  // ]
     g_hotkeys[kHotWeather].key = 0x35;      // /
+    g_hotkeys[kHotNextTrack].key = 0x31;    // N
     for (int id = 0; id < kHotCount; ++id) {
         const char* text = std::getenv((std::string("OT_HOTKEY_") + kHotkeyNames[id]).c_str());
         if (text == nullptr) {
@@ -333,6 +334,11 @@ void run_hotkey(int id) {
         }
         break;
     }
+    case kHotNextTrack:
+        opentony::runtime::host_options().next_track = true;   // answered by the front end in a level (FrontScreens::update)
+        std::printf("hotkey: next track\n");
+        std::fflush(stdout);
+        break;
     default:
         break;
     }
