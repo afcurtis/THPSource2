@@ -788,6 +788,15 @@ void options_each_poll() {
     write_wide_aspect();
     write_unlocks(o);
     write_initials(o);
+    for (std::uint32_t player = 0; player < 2; ++player) {
+        // the physics reads the save image's word, the controller page the live one: a save read into the image at boot put "on" back behind the launcher's "Off"
+        if (o.autokick >= 0) {
+            retail<std::uint32_t>(kAutoKickSetting + 4 * player) = retail<std::uint32_t>(kAutoKickState + 4 * player);
+        }
+        if (o.vibration >= 0) {
+            retail<std::uint32_t>(kVibrationSetting + 4 * player) = retail<std::uint32_t>(kVibrationState + 4 * player);
+        }
+    }
     if (o.trick_tips >= 0) {
         // the tips read the save image's copy, the menu the live word: a save read into the image without being applied must not bring them back behind an "Off" menu
         retail<std::uint32_t>(kTrickTipsImage) = retail<std::uint32_t>(kTrickTipsOption);
