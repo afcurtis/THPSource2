@@ -476,8 +476,11 @@ void window_to_display(std::int32_t x, std::int32_t y) {
 // The game's own pointer is drawn only while the mouse is the device in use: a pad button pressed, or a stick or trigger pushed past the dead zone, hides it
 // (host_options().pointer_hidden, NetGame::mouse_draw_cursor); the mouse moving or one of its buttons going down shows it again. Only a change counts, so a pad that rests
 // with a button or a drifting stick held does not keep the pointer away from the mouse. A scripted run has no pad: the pointer is retail's.
+// Until the mouse is first touched, a pad connecting (SDL reports it a few polls in) counts as used: a run the launcher started from a pad opens with no pointer.
 void pointer_follows_device(const OtHalInputState& state) {
     constexpr std::int32_t kPushed = 16000;   // half a stick's or a trigger's travel
+    static bool mouse_touched = false;
+    static bool pad_connected[OT_HAL_MAX_GAMEPADS] = {};
     bool pad_used = false;
     for (std::uint32_t i = 0; i < OT_HAL_MAX_GAMEPADS; ++i) {
         const OtHalGamepadState& pad = state.pads[i];
@@ -495,12 +498,17 @@ void pointer_follows_device(const OtHalInputState& state) {
             pad_used = true;
         }
         g_pad_held[i] = held;
+        if (!mouse_touched && pad.connected != 0 && !pad_connected[i]) {
+            pad_used = true;
+        }
+        pad_connected[i] = pad.connected != 0;
     }
     const std::uint32_t pressed = state.mouse.buttons & ~g_mouse_buttons_held;
     g_mouse_buttons_held = state.mouse.buttons;
     const bool mouse_used = state.mouse.dx != 0 || state.mouse.dy != 0 || pressed != 0;
     bool& hidden = opentony::runtime::host_options().pointer_hidden;
     if (mouse_used) {
+        mouse_touched = true;
         hidden = false;
     } else if (pad_used) {
         hidden = true;
