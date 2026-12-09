@@ -1,0 +1,61 @@
+# THPSource2 launcher: Scores
+
+Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
+
+## Scores
+
+Plan: `docs/plans/highscores.md` (THPS2 docs). The game keeps its score tables in the save image, so without a loaded save they are lost. The score file
+keeps every finished run instead, with no save: `<install>\Saves\highscores.tsv`, UTF-8, tab separated, one line a run, appended by the game the moment a run
+ends and never rewritten. The format, the writer and the reader are one header, `src/launcher/scores.hpp` (standard library only: the launcher and the game's DLL
+include it):
+
+    # THPSource2 scores v1
+    date	mode	level	level_name	skater	skater_name	initials	score	time_ms	judged	medal	tricks
+    2026-11-15 21:04:33	single	12	Warehouse	0	Tony Hawk	AFC	48210
+    2026-11-20 18:02:10	speedrun	0	Hangar	0	Tony Hawk	AFC	912400	245320
+    2026-11-20 18:20:41	competition	3	New York City	0	Tony Hawk	AFC	151230		1786	gold
+    2026-12-01 20:11:05	combo	12	Warehouse	0	Tony Hawk	AFC	24560				7
+
+`date` is local time; `mode` is `career`, `single`, `speedrun` (a Goals Speed Run to every goal but the 100% one), `speedrun_cash` (one to 100%),
+`competition` or `combo`; `level` 0 to 12, 13 for a park editor level ("Custom park"); `skater` is the game's character number; `initials` keep their spaces. A speed run's
+`time_ms` is its game time and its `score` the trick score when it ended; a competition's `judged` is the judges' total in tenths (178.6), `medal` gold, silver,
+bronze or none, and `score` its better counted heat. A combo's `score` is the points of a visit's biggest combo and `tricks` how many tricks it had (a line
+without the count still reads, shown "-"). Career and single lines stop at `score`. The column line is read by name, so later versions can add columns
+(unknown ones are passed by); a file whose column line has not the last four gets the column line again before its first speed run, competition or combo. A line that
+cannot be read (another mode, a level or score that is not a number in range, too few columns, a speed run without its time, a competition without its total) is
+skipped and counted; `#` lines are comments. The file is the player's: they may edit or delete it. The memory card's scan of `*.SAV` passes it by.
+
+**What is recorded** (`src/hooks/kits/score_recorder.hpp`, fed by `standalone_scores.cpp`). `FrontScreens::switch_on_end_level` (`0x0044e0f0`) calls a host hook
+(`runtime/score_hooks.hpp`, null unless `OT_SCORES_FILE` is set) after it has entered a run of game mode 1 (a career level that is not a contest) or 3 (a single
+session) in the level's table of eight: the timer running out, End Run, a quick start's run too. A line is written when the run had one player, a score above 0
+(player `+0x16c` at the call, the number the table got), and no cheat on at any poll in a level (status 0 or 1) since the previous run ended: the cheat list
+`0x0056a374`, entries 3-6 and 9-16 on when `+2` is not 0, entry 8 (Weight) when it is not 100; STUD (max stats) and the skater unlocks are allowed. A second end with
+no play between is ignored (one run, one line). Free skate, contests (their judged result is a competition line instead), two players, the horse game and replays are never recorded here. `run.txt` says why a run was not.
+The quick start's speed runs and competitions, and the career's own competitions, are written by the kit itself when they finish (`Recorder::session`, with the
+remembered initials: there is no entry screen), and a speed run's own career run ends are not.
+**Combos** come from the stats collector (`stats_collector.hpp`, "Stats" below): when a visit to a level closes (the level left, a Retry, the program ending),
+its biggest combo (the skater's best line, `+0x178` points, `+0x176` tricks) is written as one `combo` line with the remembered initials (`Recorder::combo`, through
+`scores_combo` in `standalone_scores.cpp`), in any mode the collector counts (career, free skate, single session, the quick start's speed runs and competitions
+in those modes), unless a cheat was on at any poll of the visit. A checkpoint writes none, so one visit gives one line however long it is.
+
+**Initials.** A run that placed is held until the entry screen's accept (status `0x2e`, a second hook before the place `0x0052bf34` is reset), so the line has the
+letters the player chose. If the entry is left another way (the place reset without an accept, the next run ending, the program ending: the window closed, Quit,
+the game's exit, `ExitProcess` through the DLL's exit list) the run is written with the letters it started from. A crash loses at most that one held run.
+
+**The game's own tables** (`OT_SCORES_IN_GAME`). The file is read once at the first poll; each table keeps its 16 best runs (and this session's as they are written).
+At every poll with no entry going on (the place -1, the status not `0x2e`, no run held), each table already set up (any score not 0) becomes the best eight of its
+own rows and the file's runs for that level (career and single together, as the game keeps one table a level; never a speed run or a competition), table rows first on a tie; a run already in the table (the
+same letters, skater and score: the game's own insert, or a save that holds it) is not put in twice. So the boot's reset, a new career and a loaded save all get the
+file's runs back at the next poll, with no hook on them. Only bytes that differ are written; no game function is called and the random number generator is not
+touched. A run whose skater number is not 0..19 or whose score is above `0x70000000` is left out; letters other than A to Z become spaces. Side effects: a career
+saved now keeps the merged tables in its `.SAV` (loading it later matches them, nothing doubles); a run must beat the merged table to reach the entry screen, so
+fewer runs do than against the game's random default names; those names stay below the player's runs until pushed out.
+
+**The Leaderboard page** (`app/main.cpp` `scores_page`, `View::Scores`; the header's gold "Leaderboard" button or `--page scores`) reads the file when it first opens and again when
+the game returns, and always opens on All. Four boards: Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
+(by time, the fastest first; a second row chooses "All goals" or "100%", the two kept apart) and Competitions (by the judges' total, then the trick score; the
+medal and the best heat shown; career contests and quick starts together, each level judged by one set of rules). Combos (each visit's biggest combo, by points, with its trick count; a new best on a level flashes the button like the
+others: "New combo record! 24,560 on Warehouse"). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores. On each board the level list shows All
+(Scores and Combos: the top 20 runs whatever the level, so one level can fill several rows; Speed Runs and Competitions: the best run of each level, best first, since times and placings don't compare across levels; clicking a row shows that level's table and sets the level list to it) or one level's top 20 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them) (the 13 levels, and Custom
+park when the file has one), with a "Back to All" button beside the list. There is no list of recent runs. The runs of the session that just ended are marked "New". There is no delete: the
+file (`Saves\highscores.tsv`) is plain text. The initials are on the home page's Player rows.

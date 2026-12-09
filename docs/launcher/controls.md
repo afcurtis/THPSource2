@@ -1,0 +1,39 @@
+# THPSource2 launcher: Controls: camera stick, hotkeys, rumble, bindings
+
+Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
+
+## How each one works
+
+- **Camera stick.** The stick that does not move the skater swings the camera round the skater (left and right, up and down) and springs back when let go; the
+  skater's controls do not change. With the movement stick on the right, the left stick looks; with the left or none, the right one. The look stands down where the
+  game owns the camera (end-of-run swing, replays, level intros, bails). Plan and facts: THPS2 `docs/plans/camera.md`.
+
+- **Hotkeys.** Watched at every input poll by the host, never by the game's own bindings: a key (with its modifiers) or a set of pad buttons, either fires; a hold time makes a press too short do
+  nothing (Quit defaults to L3 + R3 held one second). Screenshot: the video takes the press at the next present. Fullscreen: `SDL_SetWindowFullscreen` (the desktop's size, not an exclusive
+  mode). Quit: the game ends with exit code 0, so the launcher comes back with "ended normally". Retry: sets `HostOptions::request` = 2; the front end's update, in a level, puts the pause menu up
+  as Start does and takes the Retry choice on its first frame (the pause set-up and tear-down are retail's own); a request made outside a level is dropped. Pause on a lost focus is request 1: the
+  pause menu, nothing more (the pause also holds the sound).
+- **Rumble.** `PCInput_ActuatorOn` / `Off` (the game's calls, which retail makes through DirectInput) go to the HAL's pad: PARTYMOD's mapping
+  (both motors, duration x 66 ms).
+
+## The binding rules
+
+The launcher writes only what the game's reader accepts. That reader is `PadInput::load_bindings` (`0x004e4d10`, in
+`src/runtime/pad_input.cpp`); a refused file makes it put every binding back to its defaults. The rules follow from that reader, and
+`core/bindings.cpp` simulates it on the retail defaults:
+
+- **Key names.** An action has up to three key names, separated by commas with no spaces, matched without regard to case against the
+  256-name table at `0x0052eff0`. The launcher reads that table from the player's `THawk2.exe`, or from `opentony\thawk2_static.img`;
+  it keeps no game data of its own. Code 3 is named `"2 "`, and `GetPrivateProfileString` trims the trailing space, so the game cannot
+  read it back. The launcher refuses that key, as it does any name that comes first under another code.
+- **Empty slots.** A slot left out (or written `-?-`) keeps its *default* key, so a binding cannot be cleared by omitting it. A chord
+  is read only up to its first empty slot.
+- **The "taken" check.** A key counts as taken when another action has it *in a different slot*. Actions read later still hold their
+  defaults at that point. Moving a default key (for example `P`, Pause's slot 1) to an action the game reads earlier works only if the
+  key is written in the same slot.
+- **Spare slots.** The writer fills each spare slot with a repeated key, an empty default, or (only where neither passes the check) an
+  inert *filler* key: a name the game knows that no physical key produces (`src/hal/keymap.cpp` never emits it). Fillers are left out
+  when reading.
+- **Pad buttons.** The `[JOYPAD]` values are button numbers from -1 to 32, none used twice. The standalone reports 12 buttons
+  (`standalone_platform.cpp write_joystick`): 0 X, 1 A, 2 B, 3 LB, 4 Y, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10 L3, 11 R3. The d-pad
+  and the movement stick move; they are not bindable.

@@ -125,10 +125,17 @@ The standalone's `FATAL` names it. A flat function needs no probe over a level.
   (a cache count, a generation) before reading code. Bisect by behaviour: flip a row and rerun the one scenario (~3 min with a DLL rebuild).
 - The harness is part of the oracle (the capture DLL's movie skipping cost two frame ticks). A retail run from the capture host has its zones elsewhere
   (0x091e0020; session runs 0x04f00020): give the standalone the bounds (`OT_ZONE_BLOCK`). Session images hold `.data` and the zones, not the C heap.
-- **GDB trace probes:** start runs as a script through `wsl.exe` with `run_in_background`, never two chains at once, kill leaked Wine with a kill
+- **GDB trace probes:** start runs with `run_in_background`, never two chains at once, kill leaked Wine with a kill
   script; disable any breakpoint at an address under test; a store that does not change a byte is invisible in a write diff (fill state with garbage).
 - 64-bit: a clean x86-64 compile proves nothing about pointers (`static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(p))` truncates
   silently): route every guest/host conversion through `arena::`; a formatter over game words must never fault on a guest string (`arena::readable_text`).
+- 64-bit rules (`docs/PORT64_AUDIT.md` D1-D9; the port is finished): every pointer inside game memory stays a 32-bit guest address (`GuestPtr<T>`,
+  host pointer = `arena_base + address`; nothing committed below 0x00010000, so a null guest pointer faults). Host objects retail keeps in game memory
+  (files, surfaces, textures, sound buffers, the window) are `u32` handles from a host table, never host pointers; never store a host pointer's
+  upper half into guest memory. Retail's CRT allocations come from the guest heap in the arena. Typed access is the generated views of `re/types`
+  (`scripts/guest_layouts.py`; rerun it and `--inventory` after a `re/types` change); a typed Kit keeps no raw `m_.u32` access (`tests/test_typed_kits.py`).
+  The production DLLs build only the flat `RetailMemory` (`OPENTONY_GUEST_MEMORY_FLAT=1`, checked by `tony hooks build`); the sparse backend is
+  for fixtures and replays. The x86-64 build is llvm-mingw, not clang-cl: `long double` must stay 80-bit (`LDBL_MANT_DIG == 64` in `math_kit.hpp`).
 
 ## Traps (symptom -> cause -> do)
 

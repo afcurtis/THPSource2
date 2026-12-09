@@ -9,7 +9,7 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
    line per run: NORMAL QUIT / CRASH / HANG SUSPECTED), then `crashes.txt` or the run's folder under `Logs\runs\` (`run.txt`, `input.txt`,
    `build.txt`); `notes.txt` holds the person's remarks. With the launcher's Debug mode off only the active session and the last crashes are kept.
    With Debug mode on, `run.txt` also has the diagnostics (frame times by scene, every slow frame with its longest backend call, scene summaries, driver
-   messages) and the run's `profile.txt`: start with `perf/session_report.py <run folder>` (docs/LAUNCHER.md, "Diagnostics").
+   messages) and the run's `profile.txt`: start with `perf/session_report.py <run folder>` (docs/launcher/diagnostics.md).
    **A stale install is the first suspect:** compare `build.txt` (the commit it was built from, then the game's `OT_` settings) with the build's date. Settings and the game's bindings are one file,
    `Config\THPSource2.ini`; the install's layout is `docs/LAUNCHER.md` "The install folder".
 2. **Reproduce headless** before changing anything: replay the person's run (`scripts/input_log_to_script.py RUN\input.txt -o x.txt`, then
@@ -22,8 +22,8 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
 
 ## How the pieces fit (2026-11)
 
-- **`THPSource2.exe`** (`src/launcher/`, Dear ImGui on SDL3): settings, presets, game files import, high scores, the crash panel and its Report on GitHub button, the update notice (docs/LAUNCHER.md, "Updates"); starts
-  `Build\opentony.exe` with the settings as environment variables. `docs/LAUNCHER.md`.
+- **`THPSource2.exe`** (`src/launcher/`, Dear ImGui on SDL3): settings, presets, game files import, high scores, the crash panel and its Report on GitHub button, the update notice (docs/launcher/updater.md); starts
+  `Build\opentony.exe` with the settings as environment variables. `docs/LAUNCHER.md` (an index: read it, then only the area's file under `docs/launcher/`).
 - **`opentony.exe`** (x86-64; a 32-bit build exists): the first run reads the static data out of the player's `THawk2.exe` once (`Data\Unpacked\
   thawk2_static.img`) and unpacks `ALL.PKR`; after that `THawk2.exe` is not used. It starts `opentony_spike.exe` (linked at 0x00400000, a
   zero-filled section reserves the retail range) with `opentony_standalone.dll` (every ported function plus the resolver: `engine_/vcall_<addr>`
@@ -51,7 +51,7 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
    cannot change them (that is why the launcher, the GL backend and options behind a flag need only `gates feature`, `AGENTS.md`). Check the option itself on with
    `tony gates feature --env OT_X=value`, or alone with `tony release smoke --env OT_X=value` (~25 s: the 64-bit release installed in
    `build/win64-smoke/NAME` and a Hangar Quick Start played in it; its log is `build/win64-smoke/NAME/Logs/runs/*/run.txt`).
-5. `docs/LAUNCHER.md` (the option and its env var) and the plan's Standing facts.
+5. `docs/launcher/settings.md` (the option and its env var, a table row) and the area's file under `docs/launcher/` (how it works) and the plan's Standing facts.
 
 ## What generalises from the play-mode fixes
 

@@ -1,0 +1,30 @@
+# THPSource2 launcher: Console mode
+
+Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
+
+## Console mode
+
+The launcher as a full-screen front end for a TV, led by a controller (`set_console`, `rescale`, `hint_bar`, `pad_actions`, `arcade_initials` in `main.cpp`).
+
+- **On and off:** the header's TV button (left of the cog), F11, Alt+Enter, or the controller's View (Back) button held a second (`console_keys`; not while a binding is
+  being taken or a box typed in). The window goes full screen, borderless at the desktop's size (`SDL_SetWindowFullscreen` with no mode set); leaving full screen another
+  way (Windows' keys, a display change) is back to the desktop window. `[Launcher] ConsoleMode` remembers the mode it was left in, and the launcher opens in it;
+  System > Appearance > **Start in console mode** (`[Launcher] StartInConsole`) always opens in it. Reset all keeps the mode it is in.
+- **Size:** every size and the text are scaled by the screen's height over 720 lines (1080p 1.5, 1440p 2, 4K 3; never below the display's own scale): the style is made
+  again at the scale and Dear ImGui 1.92 draws the glyphs at the size (`style._NextFrameFontSizeBase`, as its own style editor sets it mid-frame).
+- **The game:** a game started in Console mode plays full screen: the Display tab's Fullscreen as it is, else fullscreen at the desktop's size (that launch only; the
+  saved Display setting is not changed). When it ends the launcher is shown full screen again and raised.
+- **The header:** the time (HH:MM) left of Trophies; the TV button becomes a power button with Return to Desktop Launcher and Quit to Desktop (full screen has no close button).
+  B or Esc on the home page asks "Quit to Desktop?" (A or Enter quits, B or Esc stays).
+- **The hint bar** replaces the footer (always shown, the home page too): at the left the status, or else the focused item's tooltip text (hover tooltips are off
+  while a controller leads: `tooltip` writes the focused item's text instead), the settings' Presets on their page; at the right what the buttons do on the page, drawn
+  as the last controller labels them (`SDL_GetGamepadButtonLabelForType`: Xbox's coloured A B X Y, PlayStation's shapes, Nintendo's letters; LB/RB, L1/R1 or L/R; LT/RT,
+  L2/R2 or ZL/ZR; the menu and view buttons), or as key caps (Enter, Esc, F11) when the keyboard or mouse was used last. The pointer hides while a controller is in use
+  and comes back when the mouse moves more than a nudge.
+- **The controller's shortcuts** (`pad_actions`, in the desktop window too: the launcher had controller support before): B back to the home page (the quit question on
+  it, Console mode only), Y the Leaderboard, Start the settings (again: back), LB/RB the settings' previous or next tab (six, System the last) or the Leaderboard' board, LT/RT the home page's
+  level (not while it is shuffled). None while a list, a box, a popup or a binding's capture is open.
+- **Initials** are three letter buttons (as the game's own entry screen): A or a click on one begins, up and down change it (A to Z, then a space; held, it repeats),
+  left and right move, A, B, Enter or Esc end; a typed letter sets it and moves on. The menu's own D-pad and arrow-key moves are held off meanwhile.
+- **Focus:** the way last started (Career or a quick start) has the controller's focus when the home page comes back (after a game, a page, or entering Console mode), so
+  A starts it again.

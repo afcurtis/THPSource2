@@ -1,0 +1,77 @@
+# THPSource2 launcher: Upscaled and true-colour textures
+
+Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
+
+## Upscaled textures
+
+Plan: `docs/plans/textureupscale.md` (THPS2 docs). The game draws a larger picture for a texture whose key (a hash of its texels) has a PNG in
+`OT_TEXTURE_PACK` (the GL backend, `sdl_video_gl.cpp`). The launcher makes that set from the dump, by each key's class in the class table (`world` or `2d`):
+
+    THPSource2.exe --upscale-textures [--model3d NAME] [--model2d NAME] [--scale 2|4] [--alpha model|bicubic] [--keys FILE]
+                            [--dump DIR] [--table FILE] [--out DIR] [--tool EXE] [--models DIR]
+
+`NAME` is a model in `--models` (`NAME.param` + `NAME.bin`, run by the ncnn tool over a folder at a time), `nearest` (built in, no tool) or `none` (that class is
+left out). Defaults (the person's pick, T4.5): `ultrasharp-4x` for the world, `nearest` for 2D, the model's alpha, 4x, `Data\TextureDump`, `Data\Upscaler\texture_classes.tsv`, `Data\Upscaled`,
+`Data\Upscaler\upscayl-bin.exe`, `Data\Upscaler\models`. Progress goes to the console it was started from and to `Logs\upscale.txt`; the exit code is 0 when
+every selected texture was written. It opens no window and makes no SDL call.
+
+The pipeline is `core/upscale.cpp` (portable; PNGs through `core/png.cpp` on zlib), natively tested by `opentony_upscale_test` with a stub model. Per texture:
+world textures under 16 a side are left out (2D ones never are); transparent texels take their neighbours' colours (bleed); a 16-texel border is added (tiled for a
+texture drawn wrapped or of unknown wrap, edge-repeated for a clamped one); each class goes through its model in batches of 400 (colour as RGB); the border is
+cropped; 2x is the mean of 2 x 2 of the 4x result; each original texel's area gets the original's mean colour back (models drift); a world texture's alpha goes
+through the model as a grey picture (or bicubic), a 2D texture's by nearest (a glyph keeps its outline). `stamp.txt` names the tool (file name and size), both
+methods, the scale, the alpha method, the pipeline version and the class table's hash: a run under the same stamp skips what is there (a stopped run resumes),
+another stamp removes the old set first. The launcher's button runs it after the download and the census (below).
+
+With "sharp menus and HUD" on, a replaced 2D texture is snapped to its picture's texels, not the original's (`u_sharp` takes the real size).
+
+**The button** (T5; `app/upscale_task.cpp`, `core/upscale_setup.cpp`). Graphics > "Upscale textures..." opens the Upscale Textures window: the status (the upscaler
+installed or not, the game textures found, the upscaled count and MB), the scale (4x for 1440p and 4K, 2x for 1080p, with the disk estimates of T4.5, about 710 MB
+and 180 MB; "Recommended for your display" on 4x when the launcher's resolution, or the desktop's, has 1440 lines or more, else on 2x, and with no set yet the
+window opens on that one), the components (the tool and the chosen world model, their licences, the download size), Start (Update once a set exists)
+and Delete. Start runs, in the task window with its progress bar (download MB, census step of 168, textures upscaled of the run's total, from the
+pipeline's `progress` callback) and Cancel:
+
+1. **Download** what is missing into `Data\Upscaler` with Windows' own `curl.exe` (the zip unpacked with `tar.exe`, `LICENSE-upscayl-bin.txt` kept beside it),
+   each file checked against its pinned size and SHA-256; a wrong one is deleted and named.
+2. **The census**: every run of the shipped recipe (`re/config/texture_census.yml`, 168 runs: every level in both texture modes, every skater and look, the
+   menus), `Build\opentony_spike.exe` started directly with no window (`OT_TEXTURE_DUMP` and no `OT_VIDEO_SDL`: recorded-only video), a lockstep clock and the
+   session limit, each run into `Data\TextureDump\runs\<name>\` with its own empty saves and config folder (a career run never touches `Saves\` or the player's
+   options), several side by side, the environment the launcher's own minus every `OT_` / `OPENTONY_` variable (`run_isolated`). A run that writes `session.done`
+   and does not exit is ended 15 s later (seen under Wine since T3); one that runs 20 minutes is ended and counted failed. The runs' dumps are merged into
+   `Data\TextureDump` (a dump there already, from Debug mode, is kept; a known key's use, wrap and mod2x are widened as `scripts/texture_census.py` merges), then
+   `census.done` holds the recipe's hash and `runs\` is removed. A finished census is not run again; a stopped one goes on from the runs it finished.
+   A created skater's own textures (its parts, baked from the player's part and colour choices, and its 20 decks) are not in the census and stay original by
+   design (decided 12-03: covering the default colours alone would add census runs for every player and still miss any recoloured part).
+3. **The pipeline** above, by the person's pick (`re/config/upscaler.yml` `chosen`), with the class table written from the copy compiled into the launcher
+   (`Data\Upscaler\texture_classes.tsv`, byte for byte the repo's, so a set made before keeps its stamp).
+
+The recipe, the class table and the pins are compiled in from `re/config` by `scripts/make_upscale_tables.py` (`core/upscale_tables.inc`;
+`tests/test_upscale_tables.py` keeps them equal). The same steps from a console: `THPSource2.exe --download-upscaler`, `--texture-census [--game DIR]`
+(both into the install's folders; progress on the console and in `Logs\upscale.txt`), then `--upscale-textures`.
+
+**The checkbox** "Upscaled textures" (`[Graphics] UpscaledTextures`, off by default) sets `OT_TEXTURE_PACK` = `<install>\Data\Upscaled` at the next PLAY when a set
+exists there (`stamp.txt`) and textures are smooth with texture detail on (mip maps: without them a replaced texture shimmers when minified); greyed with a hint
+otherwise. Unticking only stops the game reading the set. When an upscale run finishes the launcher ticks it (when the smooth filtering it needs is on) and says
+"Upscaled textures are ready." in the footer. The Original PC and Original PSX presets switch it off; Enhanced switches it on once a set has been made. A pack named in the
+launcher's own environment (the test `.cmd` files of T2 to T4.5) still wins over the setting.
+
+## True-colour textures
+
+Plan: `docs/plans/graphics2[complete].md`, G5. The PC port's level textures (`newtex\`, 1,458 files) and some skater parts (`newbmp\`) are 24-bit bitmaps, but `TextureKit`
+(`upload_rgb_pixels`, 0x004d9310) writes them into a 16-bit 1555 surface, five bits a channel, and the backend stores that as it is. `core/true_colour.{hpp,cpp}` reads each
+24-bit bitmap of `Data\Unpacked\data\newtex` and `\newbmp` (up to 256 a side, bottom row first, the key colour R > 0xf7, G = 0, B > 0xf7 written as black with alpha 0), builds the
+1555 surface the game builds, takes its key (`src/hal/texture_key_hash.h`: the same hash the dump and the pack use) and writes the bitmap's own 8-bit texels as
+`Data\TrueColour\<key>.png`, opaque unless the bitmap has key-colour texels. No dump and no census are needed: the key comes from the file. The GL backend's texture pack then draws
+that picture for the texture (the cut-out class is taken from the original, so fences keep their edges). About 1,500 files, 38 MB, 10 s through WSL (a few seconds native); a bitmap
+that no level loads (the park editor's and Bullring's unused ones) writes a file nobody asks for.
+
+**The upscaler starts from them.** `upscale::Options::originals`: a `<key>.png` there of the dump's size is the original the pipeline bleeds, pads, upscales and colour-matches
+instead of the dump's 15-bit one. The button (`run_upscale_task`) makes `Data\TrueColour` first when it is missing or old and passes it; `--upscale-textures` uses it when it
+is current and the dump is the install's. The stamp gets a line `originals true-colour`, so a set made from the dump alone is another set (and is replaced at the next run).
+
+`OT_TEXTURE_PACK` may name up to four folders joined by `|`; the first that holds a key supplies the picture. The launcher passes `<upscaled>|<true colour>`, so an upscaled
+picture wins for a key both hold. The set is made at PLAY (the thread that starts the game, one log line) when `stamp.txt` is missing or names another version or another number
+of bitmaps; "True-colour textures" is greyed with the PlayStation textures (15-bit at source). Measured: 1,255 keys of the set are keys of the census dump (the rest are textures the
+census never loads); in Hangar and NYC (headless, 960 lines) 84 and 63 textures are drawn from it and a frame differs from the 15-bit one by at most 5 of 255 (the cut loses up to 7),
+visible as mottling in smooth concrete and sky when the contrast is stretched.

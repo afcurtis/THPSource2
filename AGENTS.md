@@ -8,9 +8,7 @@ and committing. Then read `AGENTS.local.md` if it exists (untracked, per machine
 log, the test install, and any local rules. A prompt like "do milestone W2 of weather.md" means `plans\weather.md` in that plans
 folder, that milestone only. Reusable helper scripts are in `scripts/play/` (index in its README).
 
-Commands from the Windows tools into WSL: put anything with `$`, quotes, loops, pipes or heredocs in a script file and run
-`wsl.exe -d Ubuntu -- bash /path/x.sh` (inline, `wsl.exe` strips `$VAR` and mangles quotes and backslashes). Search with the Grep and Glob
-tools, not a shell `grep -r`/`find`/`du` over `\\wsl.localhost` (minutes). Python is `.tools/venv/bin/python`; tony is `bash tony.sh` or
+The tools run inside WSL on `~/THPSource2` directly. Python is `.tools/venv/bin/python`; tony is `bash tony.sh` or
 `.tools/venv/bin/tony`. Never clear `build/` or `.tools/` wholesale: gate state, session images the tests read and one-off probes live there.
 
 ## Reconstruction

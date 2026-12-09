@@ -13,25 +13,19 @@ machine) names it, the test install and any local rules. Read this file whole; r
 
 | Work | Read |
 |---|---|
-| A feature or a fix a player sees: launcher, graphics, sound, HUD, options, mods, packaging | `docs/working/FEATURES.md`, then the area's doc (`docs/LAUNCHER.md`, `docs/HAL.md`, `docs/HOOKS.md`) |
+| A feature or a fix a player sees: launcher, graphics, sound, HUD, options, mods, packaging | `docs/working/FEATURES.md`, then the area's doc (`docs/HAL.md`, `docs/HOOKS.md`) |
+| The launcher: a setting, a page, setup and import, updates, Console mode, Split Screen, trick sets, the upscaler, scores, stats, diagnostics | `docs/working/FEATURES.md`, the index `docs/LAUNCHER.md` (layout, how settings become `OT_*` variables, which file has which area), then only that area's file in `docs/launcher/` (the settings table: `settings.md`) |
 | Porting or changing a retail function's port (`src/runtime/`), a scenario that diverges | `docs/working/RECONSTRUCTION.md`, `docs/SLICE_WORKFLOW.md` |
 | `match/`, `re/` | `docs/SLICE_WORKFLOW.md`, `match/POLICY.md` |
 
 3. Helper scripts are in `scripts/play/` (index: `scripts/play/README.md`). A path `build/<dir>/<file>.py|.sh` in an old note is
    `scripts/play/<dir>/<file>` now.
 
-## 2. Running commands (Windows tools driving WSL)
+## 2. Running commands
 
-The tools run on Windows; the repository is in WSL (`\\wsl.localhost\Ubuntu\home\<user>\THPSource2` = `~/THPSource2`).
+The tools (Bash, Grep, Read) run inside WSL on `~/THPSource2` directly (VS Code Remote-WSL). Long runs (> 1 minute: builds, gates, fuzzing,
+pytest) go in a `run_in_background` call.
 
-- **Anything with `$`, quotes, a loop, a pipe or a heredoc goes in a script file**: write it with the Write tool (scratchpad or `build/<dir>/`), run it with
-  the PowerShell tool as `wsl.exe -d Ubuntu -- bash /path/to/x.sh` (or `-- python3 /path/x.py`). Passed inline, `wsl.exe` strips `$VAR`, `$?`
-  and `awk '{print $1}'`, halves backslashes (`'\\n'` arrives as a newline) and mangles quotes. A one-word command (`wsl.exe -d Ubuntu -- ls ~/x`) is fine inline.
-  A `| tail` after `wsl.exe ...` runs on the Windows side, where there is no `tail`.
-- **Search and read with the Grep, Glob and Read tools** on the `\\wsl.localhost` path. A shell `du`, `find` or `grep -r` over that path from Windows
-  takes minutes; run those inside WSL from a script.
-- **Long runs** (> 1 minute: builds, gates, fuzzing, pytest): one `run_in_background` call per script. Never `&`, `nohup` or `(cmd &)` inside
-  `wsl.exe`: the children die when `wsl.exe` returns.
 - **Python and tony:** `.tools/venv/bin/python`, `.tools/venv/bin/tony` (or `bash tony.sh ...`: it is committed executable, but a Windows-side edit can drop the bit, so never commit a mode change
   to it). Same for `run.sh`. There is no `python`/`pytest` on WSL's PATH.
 - **Line endings:** the index is LF. Check `git diff --ignore-space-at-eol` and `git ls-files --eol` before a commit; `tony hooks generate` may rewrite
@@ -67,19 +61,19 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
    backend, HUD, sound, options or docs behind an off-by-default option; `tony gates quick` (~2 min) while porting; `tony gates full`
    (~15 min) when a ported function in `src/runtime/`, `match/`, `re/` or the draw stream changed. Start it with `run_in_background` and watch
    `build/gates/status.txt` for `exit [1-9]`, `aborted`, `DONE` (the `fault-*` controls print `exit 1` by design; the parent step counts).
-   - Known flakes: `could not translate path for Wine`, `timed out waiting for Xvfb display metadata`, `no session.done` over a run of `session/`
-     steps, a `fault-*` control: rerun with `--only PREFIX`.
+   - Known flakes: `could not translate path for Wine`, a `fault-*` control: rerun with `--only PREFIX`.
+   - `timed out waiting for Xvfb display metadata`, `no session.done` over a run of `session/` steps: rerun with `--only PREFIX`. **Seen before 12-09; delete if not seen again by 2026-12-23.**
    - `gates full` in one go stopped at `smoke/session` now and then from 11-17 to 11-19; it passed in one go 4 times out of 4 on 11-27. A failed smoke attempt now
      keeps its run folder, the processes and the X lock files in `build/gates/smoke-failures/<time>-<attempt>`, and the step tries once more (a hook that crashes the
      front end fails both). A `WARNING smoke/session passed only on a later attempt` in `build/gates/logs/smoke_session.log` is that intermittent failure: look at
      the kept folder. If it fails in one go every time again, run the two lanes apart, `gates full --only smoke session standalone parity` and
-     `gates full --only native-build ctest verify-all pytest selftest replay32 hooks-build-64`.
+     `gates full --only native-build ctest verify-all pytest selftest replay32 hooks-build-64`. **Seen before 12-09; delete if not seen again by 2026-12-23.**
    - Until 12-09 the stopped-step tests of `tests/test_gates.py` ended the **real** worker 00 (`wineserver -k` in its prefix, `pkill Xvfb :99`) whenever pytest ran
      beside the Wine lane (every `gates full`; `quick`/`feature` when `tony/gates.py` changed): a step on worker 00 failed at once or with `no session.done`. The
      tests now replace `workers.release`. A flake above that comes back after 12-09 is something else.
    - `xvfb-run: _XSERVTransSocketCreateListener: failed to bind listener` and `Mode of /tmp/.X11-unix should be set to 1777` in an Xvfb log are WSL's read-only
      `/tmp/.X11-unix` (WSLg): harmless, Xvfb listens on the abstract socket. Runs outside the workers take displays from `:100` up (`workers.xvfb_display_args`).
-   - Orphaned Wine `services.exe` from an earlier run can fail `smoke/session` repeatedly: kill them by PID, rerun.
+   - Orphaned Wine `services.exe` from an earlier run can fail `smoke/session` repeatedly: kill them by PID, rerun. **Seen before 12-09; delete if not seen again by 2026-12-23.**
    - `linux-smoke` with `CRASH ... access of (nil)` in `MathKit::matrix_set_translation` after `NETGAME_SetupPlayer` (12-07): passed on an `--only linux-smoke` rerun.
    - `native-default DIVERGE ... first block 2 @ 00544000 record 3` in all four `session/boot-*` steps at once, every other variant MATCH (12-05, a change gated only above 30 fps): passed on `--only` reruns.
 3. Before committing matching work: `tony verify --all` and `pytest -q` (`AGENTS.md`).
