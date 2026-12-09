@@ -53,8 +53,11 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
   probes in `build/<name>/`. Delete only what you made this session; never clear `build/` or `.tools/` wholesale.
   Two caches are always safe to delete: `build/pytest-cxx/` (the objects and tools the tests compile, `tests/cxx_cache.py`) and
   `build/objdump-cache/` (the retail disassembly `hooks verify` and its tests read, `tony/hooks.py`).
-  Disk (12-09, build/ 21 GB): `build/gw/NN/disc/SETUP/data/SCR*.bmp` is 11 GB, the F9 screenshots of `boot-options` piling up in each worker since
-  11-22 (nothing reads them; regenerable). `build/sessions/runs/` 3 GB (977 runs), `build/standalone-warehouse/` 1.5 GB, `build/win64-smoke/` 1 GB.
+  Disk (12-09): build/ 21 -> 9 GB by deleting the gate workers' F9 screenshots (`SCR*.bmp`, 11 GB; `session_run` now clears them before each run)
+  and 867 one-off `build/sessions/runs/` folders (1.2 GB) that no code names, older than 2 days. Safe again the same way: a run folder whose label no
+  tracked file names and no scenario prefixes. Keep `spike-*`, `standalone-*-retail`, `mod-overlay-test` (tests read them).
+  `build/xref/features-canonical.json` (`tony xref features`, 14 s) is what `test_xref_scope`, `test_oos_seams`, `test_neighbour_scan` read: rerun it
+  after the Ghidra project changes; a function no unit claims then fails `test_xref_scope` (place it in `re/xref/milestones.yml` ranges).
 - **A helper you will use again** goes in `scripts/play/<topic>/` with a line in its README. A recurring check becomes a test or a `tony` command.
 - **Knowledge** that outlives the session goes in the plan's Standing facts, in this file's sections (a trap that generalises), or in the
   area's doc in `docs/`. Not in chat only.

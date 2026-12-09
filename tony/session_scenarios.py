@@ -176,6 +176,10 @@ def session_run(label: str, document: dict[str, Any], variant: hooks.ParityVaria
         env.update(extra_env)
 
     exe = nocd_executable()
+    # the game's F9 screenshots (boot-options presses F9) stay in the game directory; nothing reads old ones (standalone_frame takes the run's new
+    # ones), and until 12-09 they piled up to 1.9 GB in each gate worker
+    for shot in exe.parent.glob("SCR[0-9][0-9][0-9][0-9][0-9].bmp"):
+        shot.unlink(missing_ok=True)
     cfg = load_yaml("re/config/wine.yml")["wine"]
     display = HeadlessDisplay(cfg, env)
     # the wrapper of tony.capture, but it ends when the probe writes session.done and has no 130 s cap

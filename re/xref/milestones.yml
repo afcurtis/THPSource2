@@ -268,3 +268,34 @@ ranges:
   - {first: 0x00501fd5, last: 0x00501fd5, milestone: "4.13a", note: "edge of ~oos"}
   - {first: 0x0050229f, last: 0x00502387, milestone: "4.13a", note: "edge of ~oos"}
   - {first: 0x0050b7a0, last: 0x0050b7a0, milestone: "4.13a", note: "edge of ~oos"}
+  # 2026-12-09: functions the Ghidra export has that no unit or range claimed (all native); placed by their neighbours
+  - {first: 0x004011d0, last: 0x004011dc, milestone: "4.15c", note: "Object_AddSpin: no source unit; both neighbours are 4.15c (12-09)"}
+  - {first: 0x004044d0, last: 0x004044d0, milestone: "4.15d", note: "CBit_EmptyHook: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x004044e0, last: 0x004044e0, milestone: "4.15d", note: "CBit_EmptyHook1: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x004057e0, last: 0x004057e0, milestone: "4.15d", note: "CBit_EmptyHook2: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x00405e60, last: 0x00405eb4, milestone: "4.15d", note: "CWobblyGlow_Move: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x00406020, last: 0x00406034, milestone: "4.15d", note: "StaticInit_00406020: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x00406050, last: 0x00406064, milestone: "4.15d", note: "StaticInit_00406050: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x004068a0, last: 0x00406939, milestone: "4.15d", note: "CFrag_Move: no source unit; both neighbours are 4.15d (12-09)"}
+  - {first: 0x004138d0, last: 0x004138d7, milestone: "4.15f", note: "Car_AlwaysTrue: no source unit; both neighbours are 4.15f (12-09)"}
+  - {first: 0x0041c010, last: 0x0041c030, milestone: "4.10h", note: "StaticInit_0041C010: no source unit; the neighbour before (4.10h; after: 4.15f) (12-09)"}
+  - {first: 0x0041c050, last: 0x0041c2b7, milestone: "4.10h", note: "StaticInit_0041C050: no source unit; the neighbour before (4.10h; after: 4.15f) (12-09)"}
+  - {first: 0x004573f0, last: 0x004573f2, milestone: "4.15e", note: "Image_NothingTwo: no source unit; both neighbours are 4.15e (12-09)"}
+  - {first: 0x00457940, last: 0x00457cda, milestone: "4.15e", note: "Sprite_DrawRotated: no source unit; both neighbours are 4.15e (12-09)"}
+  - {first: 0x00462460, last: 0x00462480, milestone: "4.15e", note: "StaticInit_00462460: no source unit; the neighbour before (4.15e; after: 4.15a) (12-09)"}
+  - {first: 0x004679a0, last: 0x004679da, milestone: "4.14c", note: "StaticInit_004679A0: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x004679f0, last: 0x00467a2a, milestone: "4.14c", note: "StaticInit_004679F0: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467a40, last: 0x00467a7e, milestone: "4.14c", note: "StaticInit_00467A40: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467a90, last: 0x00467acd, milestone: "4.14c", note: "StaticInit_00467A90: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467ae0, last: 0x00467b20, milestone: "4.14c", note: "StaticInit_00467AE0: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467b40, last: 0x00467b7a, milestone: "4.14c", note: "StaticInit_00467B40: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467b90, last: 0x00467bcd, milestone: "4.14c", note: "StaticInit_00467B90: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467be0, last: 0x00467c27, milestone: "4.14c", note: "StaticInit_00467BE0: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x00467c40, last: 0x00467c87, milestone: "4.14c", note: "StaticInit_00467C40: no source unit; both neighbours are 4.14c (12-09)"}
+  - {first: 0x0046cfe0, last: 0x0046d00e, milestone: "4.15c", note: "Skater_NameCount: no source unit; both neighbours are 4.15c (12-09)"}
+  - {first: 0x0046dd60, last: 0x0046e071, milestone: "4.15c", note: "Skater_Update: no source unit; both neighbours are 4.15c (12-09)"}
+  - {first: 0x0046e4f0, last: 0x0046e547, milestone: "4.15c", note: "Droplet_CheckedUpdate: no source unit; the neighbour before (4.15c; after: 4.10h) (12-09)"}
+  - {first: 0x004803e0, last: 0x0048041d, milestone: "4.15c", note: "Object_SetStateBit: no source unit; both neighbours are 4.15c (12-09)"}
+  - {first: 0x00480600, last: 0x00480607, milestone: "4.15c", note: "Object_AlwaysTrue: no source unit; both neighbours are 4.15c (12-09)"}
+  - {first: 0x0048ea60, last: 0x0048ea71, milestone: "4.10i", note: "StaticInit_0048EA60: no source unit; the neighbour before (4.10i; after: 4.15a) (12-09)"}
+  - {first: 0x004c5380, last: 0x004c541f, milestone: "4.15c", note: "Trig_InitDefaultFile: no source unit; both neighbours are 4.15c (12-09)"}
