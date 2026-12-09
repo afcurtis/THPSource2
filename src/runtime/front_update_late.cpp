@@ -50,11 +50,11 @@ constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
 enum ArcadeLine : std::uint32_t { kArcadeFreeSkate, kArcadeSingle, kArcadeSpeedRun, kArcadeCompetition, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
-constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT TO DESKTOP"};
+constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
 constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, false, false, true};
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
 constexpr std::uint32_t kArcadeMenuLine = 0x7ff0ff00;      // "ARCADE MENU"
-constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT TO DESKTOP": the Quit cell (kQuit) points here in Arcade, so retail's Quit checks still match
+constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT GAME": the Quit cell (kQuit) points here in Arcade, so retail's Quit checks still match
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
 constexpr std::uint32_t kArcadeLevelSlots = 15;            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
@@ -1084,7 +1084,7 @@ void FrontScreens::arcade_write_lines() {
     static constexpr const char kMenu[] = "ARCADE MENU";
     m_.write(kArcadeChangeLevel, {reinterpret_cast<const std::uint8_t*>(kChange), sizeof kChange});
     m_.write(kArcadeMenuLine, {reinterpret_cast<const std::uint8_t*>(kMenu), sizeof kMenu});
-    static constexpr const char kQuitText[] = "QUIT TO DESKTOP";
+    static constexpr const char kQuitText[] = "QUIT GAME";
     m_.write(kArcadeQuitText, {reinterpret_cast<const std::uint8_t*>(kQuitText), sizeof kQuitText});
     set_global_word(m_, kQuit, kArcadeQuitText);   // the pause and end menus' Quit line (only Arcade's menus are ever shown under Arcade)
 }

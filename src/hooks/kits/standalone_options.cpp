@@ -738,11 +738,13 @@ void write_controller_options() {
 // Arcade Mode's menu camera: the game's follow camera behind the idling skater, pulled back a little, and the picture's centre moved right so the skater stands beside
 // the menu in the left third (RenderKit::view_matrices, host_options.hpp view_shift_percent); the player's camera again once the menu closes. The HUD is hidden under it.
 static void arcade_each_poll() {
-    // the yaw undoes the skater's turn under the menu (host_options.hpp kArcadeTurn): the camera stays where it stood behind the skater
+    // the skater's turn under the menu is drawn only (core_main.cpp game_display): the camera stays behind the skater as the game puts it
     static constexpr runtime::freelook::Look kMenuLook = {0, 0, 0x90, 0};   // the distance in the camera's units (free_look.hpp): about a third farther
     static bool held = false;
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
-    const bool up = status == kStatusArcade || status == kStatusArcadeLevels;
+    // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
+    const bool up = status == kStatusArcade || (status == kStatusArcadeLevels && held);
+    runtime::host_options().arcade_menu_view = up;
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);
     } else if (!up && held) {

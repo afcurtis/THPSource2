@@ -60,9 +60,12 @@ struct HostOptions {
     // The menu camera (standalone_options.cpp arcade_each_poll): the picture's centre moved right by this share of half its width, in percent, so the skater stands
     // beside the menu (RenderKit::view_matrices adds it to the GTE's x offset); 0 the game's
     int view_shift_percent = 0;
-    // The skater's turn under an Arcade menu (A3b), 12-bit (0x1000 a turn) about its up axis: facing the camera, a little to its own left. The menu camera's yaw
-    // takes the opposite, so the picture is the one behind the skater (arcade_each_poll); CoreKit::game_input_update turns the skater and puts its facing back after
+    // The skater's turn under an Arcade menu (A3b), 12-bit (0x1000 a turn) about its up axis: facing the camera, a little to its own left. Only the model drawn turns
+    // (CoreKit::game_display); the facing the physics and the camera read is held as it was, so the camera keeps its shot
     static constexpr int kArcadeTurn = 0x800 - 0x140;
+    // The menu's view is up (standalone_options.cpp arcade_each_poll): the Arcade menu, or a level list opened from it; not CHANGE LEVEL's list from a run, which
+    // keeps the run's camera and skater as paused
+    bool arcade_menu_view = false;
     // Arcade's home (A3b): New York with the main menu, at the boot and after ARCADE MENU (which reloads it). The sky there is clear at the PC clock's hour; a run takes
     // the launcher's time and weather (standalone_options.cpp arcade_each_poll). A level list's choice ends it
     bool arcade_home = false;

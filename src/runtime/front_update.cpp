@@ -226,7 +226,7 @@ void FrontScreens::update() {
             cmenu_entry_off(paused, str(kSkipToRestart));
         }
         if (host_options().arcade) {
-            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), CHANGE LEVEL, ARCADE MENU, QUIT TO DESKTOP (plans ArcadeMode.md; FrontScreens::arcade_line_chosen)
+            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), CHANGE LEVEL, ARCADE MENU, QUIT GAME (plans ArcadeMode.md; FrontScreens::arcade_line_chosen)
             arcade_write_lines();
             cmenu_add_entry(paused, str(kEndRun));
             if (global_word(m_, front::kGameMode) == 2) {
