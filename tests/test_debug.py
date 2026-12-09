@@ -237,6 +237,8 @@ def test_xvfb_command_uses_16_bit_software_profile(monkeypatch):
     assert command == [
         "/usr/bin/xvfb-run",
         "-a",
+        "-n",
+        "100",
         "-s",
         "-screen 0 1024x768x16 +extension GLX",
     ]
@@ -264,6 +266,8 @@ def test_xvfb_command_prefers_headless_display_profile(monkeypatch):
     assert display.xvfb_command(cfg, environment) == [
         "/usr/bin/xvfb-run",
         "-a",
+        "-n",
+        "100",
         "-s",
         "-screen 0 640x480x16 +extension GLX",
     ]
@@ -341,7 +345,7 @@ def test_headless_display_publishes_connection_details(monkeypatch, tmp_path: Pa
     assert session.info is not None
     assert session.environment["DISPLAY"] == ":77"
     assert session.environment["XAUTHORITY"] == "/tmp/xauthority"
-    assert calls[0][0][:4] == ["/usr/bin/xvfb-run", "-a", "-s", "-screen 0 1024x768x16 +extension GLX"]
+    assert calls[0][0][:6] == ["/usr/bin/xvfb-run", "-a", "-n", "100", "-s", "-screen 0 1024x768x16 +extension GLX"]
     assert calls[0][1]["env"]["RENDER"] == "software"
     session.close()
 

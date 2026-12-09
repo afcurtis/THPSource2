@@ -91,6 +91,15 @@ def ensure_image(exe: Path | None = None) -> Path:
     return out
 
 
+def empty_patch_table() -> Path:
+    """An empty patch table (TSV) for the spike's patch-table argument, as the launcher writes one into its state folder."""
+    out = resolve("build/standalone-boot/empty.tsv")
+    if not out.is_file():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("")
+    return out
+
+
 def static_data(args) -> int:
     exe = resolve(args.exe) if args.exe else canonical_exe()
     out = resolve(args.out) if args.out else image_path()

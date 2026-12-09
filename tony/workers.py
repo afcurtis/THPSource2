@@ -81,6 +81,18 @@ def display_number(worker: str) -> int:
     return LAST_DISPLAY - int(worker)
 
 
+# a run outside the workers (a CPU-lane step, a run by hand) searches for a free display from here up, above the workers' :99 and down: `xvfb-run -a`
+# alone starts at :99 and took worker 00's display from a run that started at the same moment
+FREE_DISPLAY_FROM = LAST_DISPLAY + 1
+
+
+def xvfb_display_args(worker: str | None = None) -> list[str]:
+    """xvfb-run's display arguments: the worker's own number, or the first free one from FREE_DISPLAY_FROM."""
+
+    worker = worker_id() if worker is None else worker
+    return ["-n", str(display_number(worker))] if worker is not None else ["-a", "-n", str(FREE_DISPLAY_FROM)]
+
+
 def timeout_scale() -> float:
     """Factor on the per-run time limits when more runs go at once than the machine has cores
     (`OPENTONY_TIMEOUT_SCALE`, set by `tony gates`)."""
@@ -233,6 +245,13 @@ def prepare(worker: str) -> None:
     ensure_prefix(worker)
     stage_worker(worker)
     runtime_dir(worker).mkdir(parents=True, exist_ok=True)
+
+
+def release(worker: str) -> None:
+    """End what a stopped step left in the worker: Wine in its prefix and the Xvfb on its display (tests replace this: on the real worker it ends a real run)."""
+
+    kill_prefix(worker)
+    subprocess.run(["pkill", "-f", f"Xvfb :{display_number(worker)}"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def kill_prefix(worker: str) -> None:

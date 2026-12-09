@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import static_data
+from . import static_data, workers
 from .common import ROOT, headless_wine_env, resolve
 
 OUT = Path("build/standalone-frame")
@@ -59,10 +59,10 @@ def spike_command(out: Path, ticks: int, render: bool, shots: str = "", extra: d
     if extra:
         env.update(extra)
     command = ["wine", str(resolve("build/hooks/kits/opentony_spike.exe")), str(static_data.ensure_image()),
-               str(resolve("build/hooks/kits/opentony_standalone.dll")), str(image), str(resolve("build/s5/empty.tsv")),
+               str(resolve("build/hooks/kits/opentony_standalone.dll")), str(image), str(static_data.empty_patch_table()),
                str(image.with_suffix(".heap"))]
     if render:
-        command = ["xvfb-run", "-a", "-s", "-screen 0 1024x768x24", *command]
+        command = ["xvfb-run", *workers.xvfb_display_args(), "-s", "-screen 0 1024x768x24", *command]
     return command, env
 
 

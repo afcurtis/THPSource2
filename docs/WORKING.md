@@ -63,8 +63,9 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
 ## 5. Finishing a milestone
 
 1. Narrow checks while working: the unit test of what changed, `tony hooks smoke` (~35 s after a hook build), `launcher_core` ctest for launcher work.
-2. **Gate depth** (`AGENTS.md`): `tony gates quick` (~2 min) for the GL backend, the launcher or docs behind an off-by-default option; `tony gates full`
-   (~11 min) when a ported function in `src/runtime/`, `match/`, `re/` or the draw stream changed. Start it with `run_in_background` and watch
+2. **Gate depth** (`AGENTS.md`): `tony gates feature` (~4 min; `--env OT_X=1` plays the release with the new option on as well) for the launcher, the GL
+   backend, HUD, sound, options or docs behind an off-by-default option; `tony gates quick` (~2 min) while porting; `tony gates full`
+   (~15 min) when a ported function in `src/runtime/`, `match/`, `re/` or the draw stream changed. Start it with `run_in_background` and watch
    `build/gates/status.txt` for `exit [1-9]`, `aborted`, `DONE` (the `fault-*` controls print `exit 1` by design; the parent step counts).
    - Known flakes: `could not translate path for Wine`, `timed out waiting for Xvfb display metadata`, `no session.done` over a run of `session/`
      steps, a `fault-*` control: rerun with `--only PREFIX`.
@@ -73,6 +74,11 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
      front end fails both). A `WARNING smoke/session passed only on a later attempt` in `build/gates/logs/smoke_session.log` is that intermittent failure: look at
      the kept folder. If it fails in one go every time again, run the two lanes apart, `gates full --only smoke session standalone parity` and
      `gates full --only native-build ctest verify-all pytest selftest replay32 hooks-build-64`.
+   - Until 12-09 the stopped-step tests of `tests/test_gates.py` ended the **real** worker 00 (`wineserver -k` in its prefix, `pkill Xvfb :99`) whenever pytest ran
+     beside the Wine lane (every `gates full`; `quick`/`feature` when `tony/gates.py` changed): a step on worker 00 failed at once or with `no session.done`. The
+     tests now replace `workers.release`. A flake above that comes back after 12-09 is something else.
+   - `xvfb-run: _XSERVTransSocketCreateListener: failed to bind listener` and `Mode of /tmp/.X11-unix should be set to 1777` in an Xvfb log are WSL's read-only
+     `/tmp/.X11-unix` (WSLg): harmless, Xvfb listens on the abstract socket. Runs outside the workers take displays from `:100` up (`workers.xvfb_display_args`).
    - Orphaned Wine `services.exe` from an earlier run can fail `smoke/session` repeatedly: kill them by PID, rerun.
    - `linux-smoke` with `CRASH ... access of (nil)` in `MathKit::matrix_set_translation` after `NETGAME_SetupPlayer` (12-07): passed on an `--only linux-smoke` rerun.
    - `native-default DIVERGE ... first block 2 @ 00544000 record 3` in all four `session/boot-*` steps at once, every other variant MATCH (12-05, a change gated only above 30 fps): passed on `--only` reruns.
@@ -80,9 +86,8 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
    - `pytest -q` skips the Wine tests. With `OPENTONY_WINE_TESTS=1` they run under `-n auto` on one shared headless prefix at once, and the
      `boot-*` cold-boot comparisons fail with `no session.done` or diverge from delivery 2: run them `-n 0`, or a file at a time.
      `test_standalone_spike.py::test_a_process_without_the_retail_image_answers_like_retail_on_a_career_image` fails at HEAD (`0 refused`, 11-25).
-4. **Ship to the person's test install** when the player can see the change: `bash scripts/play/m12/package.sh` (or `tony hooks build --arch 64`
-   then `tony release package --arch 64`: a package alone ships the old DLL), then
-   `bash tony.sh release install --to <test install>` (the path is in `AGENTS.local.md`). The launcher must be closed (it holds `Build\SDL3.dll`; an install
+4. **Ship to the person's test install** when the player can see the change: `bash tony.sh release install --to <test install>` (it runs
+   `tony hooks build --arch 64` first, as `release package` does; `--no-build` skips that) (the path is in `AGENTS.local.md`). The launcher must be closed (it holds `Build\SDL3.dll`; an install
    with it open stops half-way). Install replaces `Build\`, `Licenses\`, the launcher and `README.md` and never touches `Config`, `Data`, `Saves`,
    `Mods`, `Screenshots`, `Logs`; an emptied folder is made whole with `--game-files <folder with THawk2.exe, ALL.PKR, Music, med/Movies>`.
 5. **Write it down:** the plan's status (replace, do not append) and new Standing facts. For a feature plan, one short line in its own Milestone log.

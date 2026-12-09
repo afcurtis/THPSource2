@@ -230,6 +230,7 @@ def _video_oracle(directory, streams, *, replay: bool, as_json: bool, backend: s
     from .. import sdl3
     from ..common import headless_wine_env, resolve
     from ..hooks import HOOKS_BUILD_DIR, _wine_z_path
+    from ..workers import xvfb_display_args
     from . import video
 
     suffix = "" if backend == "gl" else f".{backend}"
@@ -245,7 +246,7 @@ def _video_oracle(directory, streams, *, replay: bool, as_json: bool, backend: s
         if replay:
             env = headless_wine_env()
             command = [
-                "xvfb-run", "-a", "-s", "-screen 0 1024x768x24", "wine", str(tool),
+                "xvfb-run", *xvfb_display_args(), "-s", "-screen 0 1024x768x24", "wine", str(tool),
                 _wine_z_path(stream), _wine_z_path(directory / "textures") + "\\", _wine_z_path(output),
                 _wine_z_path(sdl3.dll_path().parent) + "\\", "--backend", backend,
             ]

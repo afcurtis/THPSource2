@@ -142,7 +142,7 @@ def run_standalone(name: str, document: dict[str, Any], dump: str = "", extra: d
         env["OPENTONY_SESSION_DUMP"] = dump
     env.update(extra or {})
     command = ["wine", str(kits_dir() / "opentony_spike.exe"), str(static_data.ensure_image()),
-               str(kits_dir() / "opentony_standalone.dll"), "-", str(resolve("build/s5/empty.tsv"))]
+               str(kits_dir() / "opentony_standalone.dll"), "-", str(static_data.empty_patch_table())]
     result = subprocess.run(command, cwd=nocd_executable().parent, env=env, capture_output=True, text=True, timeout=900, check=False)
     text = (result.stdout or "") + (result.stderr or "")
     (out / "run.txt").write_text(text)

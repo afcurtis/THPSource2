@@ -17,7 +17,8 @@ they are tracked now.
 
 | Script | Does |
 |---|---|
-| `m12/package.sh` | `tony hooks build --arch 64` + `tony release package --arch 64`; log `build/m12/package.log` (then `tony release install`, `docs/WORKING.md`) |
+| `qs/run.py`, `qs/career.py`, `qs/shots.py` | run the **x86-64** standalone (what players run) since 12-09; `OT_ARCH=32` for the 32-bit one. For a plain "does it run with this option on", `tony release smoke --env OT_X=1` plays the installed 64-bit release |
+| `m12/package.sh` | `tony release package --arch 64` (it builds first); log `build/m12/package.log` (then `tony release install`, `docs/WORKING.md`) |
 | `m12/replay_play.py SCRIPT [POLLS] [NAME]` | replays a player's run (an `OT_INPUT_LOG` script from `scripts/input_log_to_script.py`) headless with the player's options |
 | `m12/levels_spin.py [LEVEL ...]` | the standalone alone on levels: frames recorded and the stop, one line a level |
 | `m12/fuzz_hangar.py`, `fuzz_career.py`, `fuzz_levels.sh`, `wide_fz.sh` | random inputs: Hangar riding, keys through the career menus, over many levels |

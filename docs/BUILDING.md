@@ -68,7 +68,7 @@ Mods (loose files under `Mods\`), settings (`Config\THPSource2.ini`), logs (`Log
 
 ## 5. Recorded scenarios (needs the game files and Wine)
 
-`./tony.sh gates full` builds everything above, runs ctest and pytest, and plays 14 recorded scenarios (five sessions from the boot to the menu, the options, create-a-skater and two careers; nine Warehouse runs) through retail under Wine and through the standalone on both the 32-bit and the 64-bit build, comparing every frame, clock record and state block. It takes about 15 minutes on 12 threads and is the check behind every commit (`AGENTS.md`). Its setup (the extracted disc, Wine prefixes, the recorder) is `./tony.sh media extract`, `./tony.sh prerequisites bootstrap`, `./tony.sh hooks build --capture` (the in-process recorder, `build/capture/win32`), `./tony.sh doctor`, and `docs/TOOLING.md`. CI cannot run it (it needs the proprietary files): run it on your own machine.
+`./tony.sh gates full` builds everything above, runs ctest and pytest, and plays 14 recorded scenarios (five sessions from the boot to the menu, the options, create-a-skater and two careers; nine Warehouse runs) through retail under Wine, through the hooked 32-bit build in the retail process and through the 64-bit standalone players run, comparing every frame, clock record and state block. It takes about 15 minutes on 12 threads and is the check behind every commit (`AGENTS.md`). Its setup (the extracted disc, Wine prefixes, the recorder) is `./tony.sh media extract`, `./tony.sh prerequisites bootstrap`, `./tony.sh hooks build --capture` (the in-process recorder, `build/capture/win32`), `./tony.sh doctor`, and `docs/TOOLING.md`. CI cannot run it (it needs the proprietary files): run it on your own machine.
 
 ## 6. Releasing
 
@@ -76,7 +76,7 @@ The launcher's update notice (docs/LAUNCHER.md, "Updates") finds the newest rele
 
 1. Set `kVersion` in `src/launcher/thpsource2/app/main.cpp` to the new version: `v` and one to four numbers (`v0.8`, `v1.0.2`). The release's tag is the same string. A tag with a
    suffix (`v0.8-rc1`) is not read as a version; publish a pre-release as a GitHub *pre-release*, which `releases/latest` skips anyway.
-2. `./tony.sh hooks build --arch 64`, then `./tony.sh release package --arch 64`: `build/release/thpsource2-win64.zip` and its `.sha256`. For Linux,
+2. `./tony.sh release package --arch 64` (it runs `hooks build --arch 64` first; `--no-build` packages what is built): `build/release/thpsource2-win64.zip` and its `.sha256`. For Linux,
    `./tony.sh linux build`, then `./tony.sh release package --arch linux64`: `build/release/thpsource2-linux-x86_64.tar.gz` and its `.sha256` (docs/LINUX.md).
    Write the release notes in a file of your own (`build/release/RELEASE_NOTES.md` is untracked).
 3. Commit, tag and push: `git tag v0.8 && git push origin main v0.8`.

@@ -1,4 +1,4 @@
-"""`tony gates quick|full`: the gate chain of docs/HOOKS.md, tiered and in parallel (Phase 5.1p).
+"""`tony gates feature|quick|full`: the gate chain of docs/HOOKS.md, tiered and in parallel (Phase 5.1p).
 
 The commands of the serial chain (`tony hooks parity`, `tony session parity`, ...) remain the definition of each
 gate. This module runs the same code as a graph of steps:
@@ -174,9 +174,7 @@ class Gate:
                 process.kill()
             process.wait()
         if worker is not None:
-            workers.kill_prefix(worker)
-            subprocess.run(["pkill", "-f", f"Xvfb :{workers.display_number(worker)}"], check=False,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            workers.release(worker)
 
     # -- the loop
     def run(self) -> dict[str, Result]:
@@ -325,6 +323,51 @@ def _linux_steps() -> list[Step]:
     ]
 
 
+def _standalone64_steps(sessions: Sequence[str], warehouse: Sequence[str], *, needs: tuple[str, ...], priority: int) -> list[Step]:
+    steps = [Step(f"standalone64/{name}", tony("standalone", "parity", name, "--arch", "64"), needs=needs, lane="wine", priority=priority, timeout=1200)
+             for name in sessions]
+    steps += [Step(f"standalone64-warehouse/{name}", tony("standalone", "warehouse", name, "--arch", "64"), needs=needs, lane="wine", priority=priority,
+                   timeout=1800) for name in warehouse]
+    return steps
+
+
+def _win64_smoke_step(name: str, *, needs: tuple[str, ...], env: Sequence[str] = ()) -> Step:
+    """The 64-bit Windows release installed and a headless Hangar Quick Start played in it (`tony release smoke`), with `env` (OT_*=value) options on."""
+
+    argv = tony("release", "smoke", "--no-build", "--name", name.removeprefix("win64-smoke").strip("/") or "default")
+    if env:
+        argv += ["--env", *env]
+    return Step(name, argv, needs=needs, lane="wine", priority=200, timeout=900)
+
+
+FEATURE_SESSIONS = ("boot-menu",)
+FEATURE_WAREHOUSE = ("warehouse-idle",)
+
+
+def plan_feature(*, jobs: int, tests: Sequence[str] | None = None, env: Sequence[str] = ()) -> list[Step]:
+    """A player-facing change (launcher, graphics, sound, HUD, options): what ships. The x86-64 build, the release installed and played under Wine with the
+    defaults and, given `env`, with the new option on; the 64-bit standalone against retail on a boot and a Warehouse run (the defaults change nothing);
+    the launcher's ctest; the tests of what changed; the Linux build and smoke. The 32-bit build is here only as retail's recorder for the reference runs."""
+
+    tests = changed_test_files() if tests is None else list(tests)
+    steps = [
+        Step("workers", tony("gates", "unit", "prepare", "--count", str(jobs)), critical=True, timeout=900),
+        Step("hooks-build-64", tony("hooks", "build", "--arch", "64"), critical=True, timeout=2400),
+        Step("hooks-build", tony("hooks", "build", "--arch", "32"), critical=True, timeout=1200),
+        Step("hooks-stage", tony("hooks", "stage"), needs=("hooks-build",), critical=True, timeout=120),
+        Step("native-build", ["cmake", "--build", "build/native", "-j", str(os.cpu_count() or 4)], critical=True, timeout=2400),
+        Step("ctest", ["ctest", "--test-dir", "build/native", "-j", "4", "--output-on-failure"], needs=("native-build",), timeout=2400),
+        _win64_smoke_step("win64-smoke", needs=("hooks-build-64", "workers")),
+    ]
+    if env:
+        steps.append(_win64_smoke_step("win64-smoke/options", needs=("hooks-build-64", "workers"), env=env))
+    steps += _standalone64_steps(FEATURE_SESSIONS, FEATURE_WAREHOUSE, needs=("hooks-build-64", "hooks-stage", "workers"), priority=50)
+    steps.append(Step("pytest-changed", tony("gates", "unit", "pytest", *tests) if tests else [], lane="cpu",
+                      skip=None if tests else "no changed test files", timeout=900))
+    steps += _linux_steps()
+    return steps
+
+
 def plan_quick(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: str | None = None) -> list[Step]:
     """`hooks verify`, build, smoke, two Warehouse scenarios, `boot-menu`, the tests of what changed."""
 
@@ -332,7 +375,7 @@ def plan_quick(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: s
     steps = [
         Step("workers", tony("gates", "unit", "prepare", "--count", str(jobs)), critical=True, timeout=900),
         Step("hooks-verify", tony("hooks", "verify"), critical=True, timeout=300),
-        Step("hooks-build", tony("hooks", "build"), needs=("hooks-verify",), critical=True, timeout=1200),
+        Step("hooks-build", tony("hooks", "build", "--arch", "32"), needs=("hooks-verify",), critical=True, timeout=1200),
         Step("hooks-stage", tony("hooks", "stage"), needs=("hooks-build",), critical=True, timeout=120),
         Step("smoke/session", tony("gates", "unit", "smoke-session"), needs=("hooks-stage", "workers"), lane="wine",
              critical=True, priority=100, timeout=300),
@@ -374,7 +417,7 @@ def plan_full(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: st
         Step("verify-all", tony("verify", "--all"), timeout=2400),
         Step("pytest", [sys.executable, "-m", "pytest", "-q", "-n", "3", "-p", "no:cacheprovider"], timeout=2400),
         Step("hooks-verify", tony("hooks", "verify"), critical=True, timeout=300),
-        Step("hooks-build", tony("hooks", "build"), needs=("hooks-verify",), critical=True, timeout=1200),
+        Step("hooks-build", tony("hooks", "build", "--arch", "32"), needs=("hooks-verify",), critical=True, timeout=1200),
         Step("hooks-stage", tony("hooks", "stage"), needs=("hooks-build",), critical=True, timeout=120),
         Step("selftest", tony("hooks", "selftest", "--build", "all"), needs=("hooks-stage",), critical=True,
              timeout=3600),
@@ -390,18 +433,10 @@ def plan_full(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: st
     base = ("hooks-stage", "workers", "smoke/session", "smoke/capture")
     for name in sessions:
         steps += _session_steps(name, needs=base, priority=50)
-    for name in GATED_SESSIONS:
-        steps.append(Step(f"standalone/{name}", tony("standalone", "parity", name), needs=base, lane="wine", priority=30, timeout=1200))
-    for name in GATED_WAREHOUSE:
-        steps.append(Step(f"standalone-warehouse/{name}", tony("standalone", "warehouse", name), needs=base, lane="wine", priority=30, timeout=1800))
-    # 11b: the same scenarios on the 64-bit build. Each runs after its 32-bit twin and reuses the retail reference that step just made (`--keep-retail`: two steps
-    # on one retail label would overwrite each other's run directory)
-    for name in GATED_SESSIONS:
-        steps.append(Step(f"standalone64/{name}", tony("standalone", "parity", name, "--keep-retail", "--arch", "64"),
-                          needs=(*base, "hooks-build-64", f"standalone/{name}"), lane="wine", priority=20, timeout=1200))
-    for name in GATED_WAREHOUSE:
-        steps.append(Step(f"standalone64-warehouse/{name}", tony("standalone", "warehouse", name, "--keep-retail", "--arch", "64"),
-                          needs=(*base, "hooks-build-64", f"standalone-warehouse/{name}"), lane="wine", priority=20, timeout=1800))
+    # the standalone against retail: the x86-64 build players run (each step makes its own retail reference run). The 32-bit standalone is not shipped and
+    # is not gated; `tony standalone parity NAME` (default --arch 32) still runs it by hand
+    steps += _standalone64_steps(GATED_SESSIONS, GATED_WAREHOUSE, needs=(*base, "hooks-build-64"), priority=30)
+    steps.append(_win64_smoke_step("win64-smoke", needs=("hooks-build-64", "workers")))
     for scenario in scenarios:
         steps += _parity_steps(scenario, needs=base, priority=10)
     steps += _linux_steps()
@@ -565,7 +600,10 @@ def run_tier(tier: str, args) -> int:
     jobs = args.jobs or default_jobs()
     cpu_jobs = args.cpu_jobs
     tests = args.tests if getattr(args, "tests", None) else None
-    steps = (plan_quick if tier == "quick" else plan_full)(jobs=jobs, tests=tests, native_hooks=args.native_hooks)
+    if tier == "feature":
+        steps = plan_feature(jobs=jobs, tests=tests, env=args.env or ())
+    else:
+        steps = (plan_quick if tier == "quick" else plan_full)(jobs=jobs, tests=tests, native_hooks=args.native_hooks)
     if args.only:
         steps = select_steps(steps, args.only)
     if args.dry_run:
@@ -588,7 +626,9 @@ def run_tier(tier: str, args) -> int:
 def register(subparsers) -> None:
     gates = subparsers.add_parser("gates", help="the gate chain of docs/HOOKS.md, tiered and parallel (5.1p)")
     sub = gates.add_subparsers(dest="gates_command", required=True)
-    for tier, text in (("quick", "hooks verify, build, smoke, two Warehouse scenarios, boot-menu, changed tests (minutes)"),
+    for tier, text in (("feature", ("a player-facing change: the 64-bit release played under Wine (defaults, and --env options), the 64-bit standalone "
+                                    "against retail on boot-menu and warehouse-idle, ctest, changed tests, Linux")),
+                       ("quick", "a ported function, 32-bit in the retail process: hooks verify, build, smoke, two Warehouse scenarios, boot-menu, changed tests"),
                        ("full", "every gate before a commit")):
         p = sub.add_parser(tier, help=text)
         p.add_argument("--jobs", type=int, help="Wine workers (default min(cores / 2, RAM / 1.5 GB))")
@@ -597,7 +637,8 @@ def register(subparsers) -> None:
                        help="do not stop at the first failure (default for full)")
         p.add_argument("--fail-fast", action="store_false", dest="keep_going", default=None,
                        help="stop at the first failure (default for quick)")
-        p.add_argument("--tests", nargs="*", help="quick: test files to run (default: the changed ones)")
+        p.add_argument("--tests", nargs="*", help="quick, feature: test files to run (default: the changed ones)")
+        p.add_argument("--env", nargs="*", metavar="KEY=VALUE", help="feature: a second win64 smoke with these options on (e.g. OT_FOG_DISTANCE=40)")
         p.add_argument("--native-hooks", help="test the gate: the OPENTONY_HOOKS selection of the native-all variant "
                        "(e.g. fault:NAME must be caught)")
         p.add_argument("--only", nargs="+", metavar="PREFIX",

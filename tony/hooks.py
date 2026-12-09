@@ -1450,7 +1450,15 @@ def hooks_sdk(_args) -> int:
 
 
 def hooks_build(args) -> int:
-    if str(getattr(args, "arch", "32")) == "64":
+    arch = str(getattr(args, "arch", "32"))
+    if arch == "both":
+        # the default: the 32-bit build the gates run in the retail process, then the x86-64 standalone players run, so neither is left stale
+        for one in ("32", "64"):
+            print(f"== tony hooks build --arch {one}")
+            if hooks_build(argparse.Namespace(**{**vars(args), "arch": one})) != 0:
+                return 1
+        return 0
+    if arch == "64":
         # 11b: the x86-64 standalone alone; the hooked build lives in the 32-bit retail process
         try:
             if not generate(check=True):
@@ -1663,7 +1671,9 @@ def register(subparsers) -> None:
     p = sub.add_parser("build", help="cross-build opentony.dll and the dinput.dll proxy (clang-cl)")
     p.add_argument("--capture", action="store_true", help="also build the in-process capture recorder")
     p.add_argument("--clean", action="store_true", help="reconfigure from scratch")
-    p.add_argument("--arch", choices=("32", "64"), default="32", help="64: only the x86-64 standalone, into build/hooks/kits64 (milestone 11b)")
+    p.add_argument("--arch", choices=("both", "32", "64"), default="both",
+                   help="both (default); 32: the hooked build and the 32-bit standalone the gates run in the retail process; "
+                        "64: only the x86-64 standalone players run, into build/hooks/kits64")
     p.set_defaults(func=hooks_build)
     p = sub.add_parser("static-data", help="8b: write the git-ignored static-data image from the player's THawk2.exe (rejects any other build)")
     p.add_argument("--exe", help="the executable (default: executables.thps2_pc of re/config/binaries.yml)")

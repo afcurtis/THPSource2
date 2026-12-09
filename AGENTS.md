@@ -33,11 +33,18 @@ pytest -q
 `tony verify --all` must report a byte-identical rebuilt executable and reject
 misclassified `vc6_asm`/`cpp` sources.
 
-Gate depth follows the change: `tony gates quick` (about 2 minutes) is enough when
-only the GL backend (`src/hal/`), the launcher or docs changed behind an option that is
-off by default, because the gates run with no display options and cannot reach that code.
-Run `tony gates full` (about 11 minutes) when a ported function in `src/runtime/`, a
-`match/` or `re/` file, or anything that changes the draw stream changed.
+Gate depth follows the change. Players run only the x86-64 build; the 32-bit build exists
+because retail `THawk2.exe` is 32-bit, so it is the harness that checks ported functions inside
+the retail process.
+
+- `tony gates feature` (about 4 minutes) for a player-facing change behind an option that is
+  off by default: the launcher, the GL backend (`src/hal/`), HUD, sound, options, docs. It builds the
+  64-bit release, installs it and plays it under Wine with the defaults and, with
+  `--env OT_X=value ...`, with the new option on; it compares the 64-bit standalone with retail on
+  one boot and one Warehouse run; ctest, the changed tests, Linux.
+- `tony gates quick` (about 2 minutes) while porting: the 32-bit hooked build in the retail process.
+- `tony gates full` (about 15 minutes) when a ported function in `src/runtime/`, a
+  `match/` or `re/` file, or anything that changes the draw stream changed.
 
 The retail fixtures (`re/evidence/fixtures/`) are not tracked: never `git add -f` one (`re/evidence/fixtures/README.md`).
 

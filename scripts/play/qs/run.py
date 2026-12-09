@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.expanduser("~/THPSource2"))
 from tony import standalone_boot as sb  # noqa: E402
 from tony import standalone_warehouse as sw  # noqa: E402
+sb.set_arch(os.environ.get("OT_ARCH", "64"))   # the x86-64 build players run; OT_ARCH=32 for the 32-bit one
 
 name, level, mode, deliveries = sys.argv[1], int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 keys, extra = [], {}

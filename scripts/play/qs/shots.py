@@ -14,6 +14,7 @@ from tony import sdl3  # noqa: E402
 from tony import standalone_boot as sb  # noqa: E402
 from tony import standalone_warehouse as sw  # noqa: E402
 from tony.hal import video  # noqa: E402
+sb.set_arch(os.environ.get("OT_ARCH", "64"))   # the x86-64 build players run; OT_ARCH=32 for the 32-bit one
 
 orig = sb.subprocess.run
 sb.subprocess.run = lambda cmd, **kw: orig(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *cmd], **kw)
@@ -36,7 +37,7 @@ out.mkdir(parents=True, exist_ok=True)
 for old in out.glob("frame_*"):
     old.unlink()
 env = {"OT_QUICK_START": f"{level},0", "OT_QUICK_MODE": "" if mode == "free" else mode, "OT_VIDEO_DIR": sw._wine_z_path(out),
-       "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path().parent) + "\\", "OT_VIDEO_SHOTS": ",".join(str(f) for f in frames)}
+       "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64" if sb.ARCH == 64 else "x86").parent) + "\\", "OT_VIDEO_SHOTS": ",".join(str(f) for f in frames)}
 env.update(extra)
 document = {"name": name, "deliveries": deliveries, "every": 2, "keys": keys, "masks": []}
 finished, text = sb.run_standalone(f"qs-{name}", document, extra=env)

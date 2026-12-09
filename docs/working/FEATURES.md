@@ -48,7 +48,9 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
 3. The runtime acts on `runtime::host_options()` (`src/runtime/host_options.hpp`). Read and write it only in the runtime: it is an inline static,
    so the video DLL (`standalone_video.cpp`) has its own copy and never sees the runtime's.
 4. Default off and absent from the gates' environment: the recorded scenarios run with no options, so a host-side feature behind an option
-   cannot change them (that is why the launcher, the GL backend and options behind a flag need only `gates quick`, `AGENTS.md`).
+   cannot change them (that is why the launcher, the GL backend and options behind a flag need only `gates feature`, `AGENTS.md`). Check the option itself on with
+   `tony gates feature --env OT_X=value`, or alone with `tony release smoke --env OT_X=value` (~25 s: the 64-bit release installed in
+   `build/win64-smoke/NAME` and a Hangar Quick Start played in it; its log is `build/win64-smoke/NAME/Logs/runs/*/run.txt`).
 5. `docs/LAUNCHER.md` (the option and its env var) and the plan's Standing facts.
 
 ## What generalises from the play-mode fixes

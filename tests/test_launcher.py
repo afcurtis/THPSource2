@@ -248,3 +248,36 @@ def test_first_run_of_the_original_2000_release_writes_the_rebuilt_static_data(t
         (game / "THawk2.exe").symlink_to(PROTECTED_EXE)
         refused = subprocess.run(["wine", str(LAUNCHER), "--root", root, "--prepare", "--force"], env=wine_env(), capture_output=True, text=True, timeout=600, check=False)
         assert refused.returncode == 2 and "copy-protected" in refused.stdout + refused.stderr
+
+
+# ------------------------------------------------------------------------------- package and install build first
+
+
+def test_package_and_install_build_the_programs_first_unless_told_not_to(monkeypatch, tmp_path):
+    built: list[object] = []
+    monkeypatch.setattr(release, "ensure_built", lambda arch: built.append(arch))
+    monkeypatch.setattr(release, "package", lambda arch, zip_it=True: release.ROOT / "build" / "no-such-release")
+    monkeypatch.setattr(release, "install", lambda arch, target, game_files=None: tmp_path)
+    ns = lambda **kw: __import__("argparse").Namespace(**{"arch": "64", "no_zip": True, "no_build": False, "to": str(tmp_path), "game_files": None, **kw})
+    assert release.release_package(ns()) == 0 and release.release_install(ns()) == 0
+    assert built == ["64", "64"]
+    assert release.release_package(ns(no_build=True)) == 0 and release.release_install(ns(no_build=True)) == 0
+    assert built == ["64", "64"]
+
+
+def test_ensure_built_runs_the_hooks_build_of_the_arch_and_leaves_linux_alone(monkeypatch):
+    calls: list[list[str]] = []
+    monkeypatch.setattr(release.subprocess, "run", lambda argv, **kw: calls.append(argv) or subprocess.CompletedProcess(argv, 0))
+    release.ensure_built(release.LINUX)
+    release.ensure_built("64")
+    assert calls == [[release.sys.executable, "-m", "tony", "hooks", "build", "--arch", "64"]]
+    monkeypatch.setattr(release.subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 1))
+    with pytest.raises(release.ReleaseError):
+        release.ensure_built("32")
+
+
+def test_smoke_env_pairs():
+    assert release.parse_env_pairs(["OT_FOV=90", "OT_X=a=b"]) == {"OT_FOV": "90", "OT_X": "a=b"}
+    assert release.parse_env_pairs(None) == {}
+    with pytest.raises(SystemExit):
+        release.parse_env_pairs(["OT_FOV"])

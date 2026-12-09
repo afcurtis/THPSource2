@@ -13,14 +13,17 @@ The install folder holds the launcher and README.md; everything else is in a fol
 `tony release package [--arch 32|64|linux64]` collects what a player needs from the build directories into `build/release/thpsource2-win<arch>/` and a zip beside it
 (`linux64`: `build/release/thpsource2-linux-x86_64/` from `tony linux build`, the same layout with the Linux programs, and a .tar.gz). It contains
 no game data. `tony release install --to DIR [--game-files DIR]` makes the same folder anywhere (an empty DIR gets the whole tree; an existing install gets only Build/,
-Licenses/, the launcher and the README replaced, and nothing of the player's is touched), and copies a game's files into Data/Game when asked. Build first with
-`tony hooks build --arch 64` (see docs/BUILDING.md).
+Licenses/, the launcher and the README replaced, and nothing of the player's is touched), and copies a game's files into Data/Game when asked. Both build the
+Windows programs first (`tony hooks build --arch N`, incremental: seconds when nothing changed), so a package never ships a stale DLL; `--no-build` skips that.
+`tony release smoke` installs the 64-bit release in build/win64-smoke/NAME and plays a headless Quick Start in it under Wine: what a player runs, with any `OT_*` option on.
 """
 
 from __future__ import annotations
 
 import hashlib
 import shutil
+import subprocess
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -266,8 +269,91 @@ def install(arch, target: Path, game_files: Path | None = None) -> Path:
     return target
 
 
+def ensure_built(arch) -> None:
+    """`tony hooks build --arch N` for a Windows release (the Linux one is `tony linux build`): an install made without it ships the last build's programs."""
+
+    if _arch(arch) == LINUX:
+        return
+    done = subprocess.run([sys.executable, "-m", "tony", "hooks", "build", "--arch", str(_arch(arch))], cwd=ROOT, check=False)
+    if done.returncode != 0:
+        raise ReleaseError(f"`tony hooks build --arch {_arch(arch)}` failed")
+
+
+SMOKE_DIR = "build/win64-smoke"
+
+
+def smoke(frames: int = 300, env_pairs: dict[str, str] | None = None, *, build: bool = True, name: str = "default") -> tuple[bool, str]:
+    """The 64-bit Windows release, installed in build/win64-smoke/NAME with the recorded disc's game files, runs a Quick Start of the Hangar for `frames` frames
+    under Wine and Xvfb with no sound device: the first-run reads, the cold boot, the level load and play, as a player's run. `env_pairs` turn options on
+    (`OT_FOG_DISTANCE=...`). Passes on a NORMAL QUIT that reached the frame limit with no FATAL or CRASH. linux.smoke is the same on the Linux release."""
+
+    from .common import headless_wine_env
+    from .hooks import _wine_z_path
+    from .identity import recorded_executable
+
+    if build:
+        ensure_built(64)
+    target = resolve(SMOKE_DIR) / name
+    shutil.rmtree(target / "Logs", ignore_errors=True)
+    install(64, target, recorded_executable().parent)   # the disc's SETUP/data: THawk2.exe, ALL.PKR, Music
+    env = headless_wine_env()
+    env.update({"WINEDEBUG": "-all", "SDL_AUDIO_DRIVER": "dummy", "OT_QUICK_START": "0,0", "OT_SPIKE_FRAMES": str(frames),
+                "OT_WINDOW_MODE": "windowed"})
+    env.update(env_pairs or {})
+    from . import workers
+
+    display = workers.xvfb_display_args()   # a gate worker's own display; outside the workers, a free one above theirs
+    xvfb_log = target / "Logs" / "xvfb.txt"
+    xvfb_log.parent.mkdir(parents=True, exist_ok=True)
+    command = ["xvfb-run", *display, "-e", str(xvfb_log), "-s", "-screen 0 1280x1024x24", "wine", str(target / "Build/opentony.exe"),
+               "--root", _wine_z_path(target), "--game-dir", _wine_z_path(target / "Data/Game")]
+    done = subprocess.run(command, cwd=target / "Build", env=env, capture_output=True, text=True, timeout=600, check=False)
+    runs = sorted((target / "Logs/runs").glob("*/run.txt"))
+    text = runs[-1].read_text(errors="replace") if runs else ""
+    sessions = (target / "Logs/sessions.txt").read_text(errors="replace") if (target / "Logs/sessions.txt").is_file() else ""
+    problems = []
+    if done.returncode != 0:
+        problems.append(f"opentony.exe exited {done.returncode}")
+    if "NORMAL QUIT" not in sessions:
+        problems.append("no NORMAL QUIT in Logs/sessions.txt")
+    if f"frame limit: {frames} frames" not in text:
+        problems.append(f"the run did not reach {frames} frames")
+    if "FATAL" in text or "CRASH" in text:
+        problems.append("a FATAL or CRASH line in run.txt")
+    detail = "; ".join(problems) if problems else next((line for line in text.splitlines() if line.startswith("frame limit:")), "")
+    if problems:
+        detail += "\n" + "\n".join(text.splitlines()[-25:]) + "\n-- opentony.exe under Wine:\n" + "\n".join((done.stdout + done.stderr).splitlines()[-25:])
+        if xvfb_log.is_file() and xvfb_log.stat().st_size:
+            detail += "\n-- Xvfb:\n" + "\n".join(xvfb_log.read_text(errors="replace").splitlines()[-10:])
+            servers = subprocess.run(["pgrep", "-af", "Xvfb"], capture_output=True, text=True, check=False).stdout
+            detail += f"\n-- Xvfb servers running ({' '.join(display)} wanted):\n{servers}"
+    return not problems, detail
+
+
+def parse_env_pairs(pairs: list[str] | None) -> dict[str, str]:
+    out = {}
+    for pair in pairs or []:
+        key, sep, value = pair.partition("=")
+        if not sep or not key:
+            raise SystemExit(f"--env wants KEY=VALUE, not {pair!r}")
+        out[key] = value
+    return out
+
+
+def release_smoke(args) -> int:
+    try:
+        ok, detail = smoke(args.frames, parse_env_pairs(args.env), build=not args.no_build, name=args.name)
+    except (ReleaseError, OSError, subprocess.SubprocessError) as exc:
+        print(f"FAIL {exc}")
+        return 1
+    print(f"{'PASS' if ok else 'FAIL'} win64 smoke: {detail}")
+    return 0 if ok else 1
+
+
 def release_package(args) -> int:
     try:
+        if not args.no_build:
+            ensure_built(args.arch)
         out = package(_arch(args.arch), zip_it=not args.no_zip)
     except ReleaseError as exc:
         print(f"release: {exc}")
@@ -278,6 +364,8 @@ def release_package(args) -> int:
 
 def release_install(args) -> int:
     try:
+        if not args.no_build:
+            ensure_built(args.arch)
         out = install(_arch(args.arch), Path(args.to), Path(args.game_files) if args.game_files else None)
     except ReleaseError as exc:
         print(f"release: {exc}")
@@ -292,9 +380,17 @@ def register(subparsers) -> None:
     p = sub.add_parser("package", help="collect the built programs, DLLs and licences into build/release/thpsource2-winNN (and a zip); linux64: thpsource2-linux-x86_64 (and a .tar.gz)")
     p.add_argument("--arch", choices=("32", "64", LINUX), default="64")
     p.add_argument("--no-zip", action="store_true")
+    p.add_argument("--no-build", action="store_true", help="package the programs already built (default: `tony hooks build --arch N` first)")
     p.set_defaults(func=release_package)
     p = sub.add_parser("install", help="lay the release out in a folder (a new one gets everything; an existing install keeps the player's files)")
     p.add_argument("--to", required=True, help="the install folder")
     p.add_argument("--arch", choices=("32", "64", LINUX), default="64")
     p.add_argument("--game-files", help="a folder with THawk2.exe, ALL.PKR, Music and med/Movies (an installed game, or a copy of the disc) to copy into Data/Game")
+    p.add_argument("--no-build", action="store_true", help="install the programs already built (default: `tony hooks build --arch N` first)")
     p.set_defaults(func=release_install)
+    p = sub.add_parser("smoke", help="install the 64-bit release in build/win64-smoke and play a headless Hangar Quick Start in it under Wine")
+    p.add_argument("--frames", type=int, default=300)
+    p.add_argument("--env", nargs="*", metavar="KEY=VALUE", help="options for the run, e.g. OT_FOG_DISTANCE=50")
+    p.add_argument("--no-build", action="store_true", help="use the programs already built")
+    p.add_argument("--name", default="default", help="the install folder under build/win64-smoke (two smokes at once need two names)")
+    p.set_defaults(func=release_smoke)

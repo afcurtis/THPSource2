@@ -16,6 +16,16 @@ def py(code: str) -> list[str]:
     return [sys.executable, "-c", code]
 
 
+@pytest.fixture(autouse=True)
+def no_real_worker_cleanup(monkeypatch):
+    """A stopped test step must not end the real worker's Wine and Xvfb: a gate running beside these tests (its pytest step) has a real run there."""
+
+    released: list[str] = []
+    monkeypatch.setattr(workers, "release", released.append)
+    monkeypatch.setattr(workers, "kill_prefix", lambda worker: pytest.fail(f"a test ended the real worker {worker}'s prefix"))
+    return released
+
+
 def make_gate(tmp_path: Path, steps, **kwargs) -> gates.Gate:
     kwargs.setdefault("jobs", 2)
     return gates.Gate(steps, directory=tmp_path / "gates", poll=0.02, echo=None, **kwargs)
@@ -82,7 +92,7 @@ def test_the_gate_variables_stay_out_of_the_wine_environment(monkeypatch):
 def test_runtime_dir_and_display_follow_the_worker(monkeypatch):
     monkeypatch.delenv(workers.ENV, raising=False)
     shared = hooks.runtime_dir()
-    assert "-a" in display.xvfb_command({}, {})
+    assert display.xvfb_command({}, {})[1:4] == ["-a", "-n", str(workers.LAST_DISPLAY + 1)]   # above the workers' displays
     monkeypatch.setenv(workers.ENV, "02")
     assert hooks.runtime_dir() == workers.runtime_dir("02") != shared
     command = display.xvfb_command({}, {})
@@ -258,7 +268,7 @@ def test_quick_plan_covers_the_cheap_checks_first():
     steps = {step.name: step for step in gates.plan_quick(jobs=4, tests=["tests/test_gates.py"])}
     for name in ("hooks-verify", "hooks-build", "smoke/session", "smoke/capture"):
         assert steps[name].critical, name
-    assert steps["hooks-build"].needs == ("hooks-verify",)
+    assert steps["hooks-build"].needs == ("hooks-verify",) and steps["hooks-build"].argv[-2:] == ["--arch", "32"]
     assert "parity/warehouse-idle" in steps and "parity/warehouse-rail" in steps and "session/boot-menu" in steps
     assert not any(name.startswith("parity/warehouse-turn") for name in steps)
     compare = steps["parity/warehouse-idle"]
@@ -293,23 +303,33 @@ def test_full_plan_has_every_gate_of_the_hooks_document():
     assert {"smoke/session", "smoke/capture"} <= set(steps["parity/warehouse-idle/retail-a"].needs)
     # the CPU lane does not wait for them
     assert steps["pytest"].needs == () and steps["verify-all"].needs == ()
-    # 9a: the cold boot of each matching session scenario, in the Wine lane behind the same smoke checks
-    standalone = [n for n in steps if n.startswith("standalone/")]
-    assert standalone == ["standalone/boot-menu", "standalone/boot-options", "standalone/boot-create-skater", "standalone/boot-career-hangar",
-                          "standalone/boot-career-end-run", "standalone/boot-park-editor", "standalone/boot-saved-data"]
-    assert all(steps[n].lane == "wine" and {"smoke/session", "smoke/capture"} <= set(steps[n].needs) for n in standalone)
-    # 10g s25: the Warehouse recordings the standalone matches
-    warehouse = [n for n in steps if n.startswith("standalone-warehouse/")]
-    assert warehouse == [f"standalone-warehouse/warehouse-{n}" for n in ("idle", "rail", "combo", "manual", "ollie-land", "spin", "straight", "turn", "turn-ollie")]
-    assert all(steps[n].lane == "wine" and {"smoke/session", "smoke/capture"} <= set(steps[n].needs) for n in warehouse)
-    # 11b: the 64-bit build runs the same scenarios after their 32-bit twins, on the retail run those just made
+    # the standalone against retail on the x86-64 build players run, each step making its own retail reference; the 32-bit standalone is not gated
+    assert not any(n.startswith(("standalone/", "standalone-warehouse/")) for n in steps)
     standalone64 = [n for n in steps if n.startswith("standalone64/")]
-    assert standalone64 == [n.replace("standalone/", "standalone64/") for n in standalone]
+    assert standalone64 == ["standalone64/boot-menu", "standalone64/boot-options", "standalone64/boot-create-skater", "standalone64/boot-career-hangar",
+                            "standalone64/boot-career-end-run", "standalone64/boot-park-editor", "standalone64/boot-saved-data"]
     warehouse64 = [n for n in steps if n.startswith("standalone64-warehouse/")]
-    assert warehouse64 == [n.replace("standalone-warehouse/", "standalone64-warehouse/") for n in warehouse]
+    assert warehouse64 == [f"standalone64-warehouse/warehouse-{n}" for n in ("idle", "rail", "combo", "manual", "ollie-land", "spin", "straight", "turn", "turn-ollie")]
     for n in (*standalone64, *warehouse64):
-        twin = n.replace("standalone64", "standalone")
-        assert steps[n].lane == "wine" and {"hooks-build-64", twin} <= set(steps[n].needs) and "--keep-retail" in steps[n].argv and "64" in steps[n].argv
+        assert steps[n].lane == "wine" and {"hooks-build-64", "smoke/session", "smoke/capture"} <= set(steps[n].needs)
+        assert "--keep-retail" not in steps[n].argv and steps[n].argv[-2:] == ["--arch", "64"]
+    # the release a player installs, played under Wine
+    assert steps["win64-smoke"].lane == "wine" and "hooks-build-64" in steps["win64-smoke"].needs and "--no-build" in steps["win64-smoke"].argv
+    # the gates name the 32-bit build: `tony hooks build` alone builds both
+    assert steps["hooks-build"].argv[-2:] == ["--arch", "32"] and steps["hooks-build-64"].argv[-2:] == ["--arch", "64"]
+
+
+def test_feature_plan_runs_what_ships():
+    steps = {step.name: step for step in gates.plan_feature(jobs=4, tests=[], env=["OT_FOG_DISTANCE=40"])}
+    assert steps["hooks-build-64"].critical and steps["win64-smoke"].lane == "wine"
+    options = steps["win64-smoke/options"]
+    assert options.argv[-2:] == ["--env", "OT_FOG_DISTANCE=40"] and "options" in options.argv and "default" in steps["win64-smoke"].argv
+    assert {n for n in steps if n.startswith("standalone64")} == {"standalone64/boot-menu", "standalone64-warehouse/warehouse-idle"}
+    assert {"hooks-stage", "hooks-build-64"} <= set(steps["standalone64/boot-menu"].needs)
+    # no hooked 32-bit runs in the retail process: those are the reconstruction gates
+    assert not any(n.startswith(("parity/", "session/", "smoke/", "replay32", "selftest")) for n in steps)
+    assert "ctest" in steps and "linux-build" in steps and steps["pytest-changed"].skip
+    assert "win64-smoke/options" not in {s.name for s in gates.plan_feature(jobs=4, tests=[])}
 
 
 def test_changed_test_files_maps_modules_to_tests(tmp_path):
@@ -389,3 +409,23 @@ def test_smoke_session_fails_when_every_attempt_fails(tmp_path, monkeypatch):
     assert hooks.smoke_session() is False
     assert len(calls) == hooks.SMOKE_SESSION_ATTEMPTS
     assert len(list((tmp_path / "failures").iterdir())) == hooks.SMOKE_SESSION_ATTEMPTS
+
+
+def test_hooks_build_defaults_to_both_architectures(monkeypatch):
+    import argparse
+
+    from tony import cli
+
+    assert cli.build_parser().parse_args(["hooks", "build"]).arch == "both"
+    order: list[str] = []
+    real = hooks.hooks_build
+
+    def fake(ns):
+        if ns.arch == "both":
+            return real(ns)
+        order.append(ns.arch)
+        return 0
+
+    monkeypatch.setattr(hooks, "hooks_build", fake)
+    assert real(argparse.Namespace(arch="both", capture=False, clean=False)) == 0
+    assert order == ["32", "64"]

@@ -76,10 +76,8 @@ def xvfb_command(cfg: dict, env: dict[str, str]) -> list[str]:
         raise SystemExit("xvfb-run is required for headless launches; install the Xvfb package")
     from . import workers
 
-    worker = workers.worker_id()
-    # `xvfb-run -a` picks a number by looking for lock files, which two runs started together can both pass
-    number = ["-n", str(workers.display_number(worker))] if worker is not None else ["-a"]
-    return [xvfb_run, *number, "-s", shlex.join(screen_args)]
+    # `xvfb-run -a` picks a number by looking for lock files, which two runs started together can both pass: a worker has its own
+    return [xvfb_run, *workers.xvfb_display_args(), "-s", shlex.join(screen_args)]
 
 
 class HeadlessDisplay:

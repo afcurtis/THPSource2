@@ -87,7 +87,9 @@ def _initialize_prefix(prefix: Path) -> None:
     prefix.parent.mkdir(parents=True, exist_ok=True)
     command = ["wineboot", "-i"]
     if shutil.which("xvfb-run"):
-        command = ["xvfb-run", "-a", *command]
+        from .workers import xvfb_display_args
+
+        command = ["xvfb-run", *xvfb_display_args(), *command]
     subprocess.run(command, cwd=ROOT, env=_wine_environment(prefix), check=True)
     subprocess.run(["wineserver", "-k"], cwd=ROOT, env=_wine_environment(prefix), check=False)
     try:
