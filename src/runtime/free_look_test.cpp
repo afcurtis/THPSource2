@@ -423,6 +423,28 @@ int main() {
         fp::set_pacing(fp::Pacing{});
     }
 
+    {   // Arcade Mode's menu camera: hold() keeps a look for both players while switched off by the player, release() puts the switch back and the look home
+        fl::reset();
+        CHECK(!fl::enabled());
+        const fl::Look held{0x280, 0x60, 0, 0};
+        fl::hold(held);
+        CHECK(fl::enabled());
+        fl::advance(0, 256, true);   // (CameraKit::update allows every camera while a look is fixed)
+        fl::advance(1, 256, true);
+        CHECK(fl::look(0) == held && fl::look(1) == held);
+        fl::release();
+        CHECK(!fl::enabled());
+        CHECK(fl::look(0).at_rest() && fl::look(1).at_rest() && !fl::state().moved);
+        fl::Config on;
+        on.enabled = true;
+        fl::set_config(on);
+        fl::hold(held);
+        fl::hold(held);   // a second hold keeps the switch the player had before the first
+        fl::release();
+        CHECK(fl::enabled());
+        fl::reset();
+    }
+
     if (g_failures == 0) {
         std::printf("free_look_test: all checks passed\n");
     }

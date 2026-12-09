@@ -40,6 +40,23 @@ struct HostOptions {
     // (the shell's level select, which the host passes over as at the start, answering that level with everything else the launcher set: mode, skater, tricks, weather).
     std::uint32_t quick_levels = 0;
     int quick_next_level = -1;
+    // Arcade Mode (OT_ARCADE, plans ArcadeMode.md): a quick start whose home is an in-level menu (FrontScreens status kStatusArcade) over the level, the skater idling
+    // under it. arcade_menu asks for that menu at the next frame of play (FrontScreens::update, case 0); the host sets it at the boot. Off: the game is the quick start.
+    bool arcade = false;
+    bool arcade_menu = false;
+    bool arcade_release = false;   // the menu closed into play: the skater's pad stays cleared until every button is let go (the choosing press is not an ollie)
+    // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
+    // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
+    struct MenuMouse {
+        bool seen = false;
+        bool moved = false;
+        std::int32_t x = 0;
+        std::int32_t y = 0;
+        bool click = false;
+        bool back = false;
+        std::int32_t wheel = 0;
+    };
+    MenuMouse menu_mouse;
     // The launcher's Split Screen (OT_SPLIT_SCREEN; docs/LAUNCHER.md "Split Screen"): a quick play of one of the game's own two-player modes. The game's split screen is
     // switched off by CoreKit::display, which writes layout 0 to the viewport word every frame; with split_screen it keeps the word LaunchGame set (never one it did not:
     // Horse's one view has a single skater, and a second view of a null player faults). LaunchGame sets split_layout (1 side by side, 2 top / bottom) where retail sets 1.

@@ -51,6 +51,8 @@ constexpr std::uint32_t kMenuRestart = 0x00561c44;
 // Host side, not retail's: the quick start's level list (host_options.hpp quick_levels), a status number retail never uses. Its menu is held in kMenuRestart, the pause
 // menu's skip-to-restart list, which cannot be open at the same time (that list lives in status 2 and is deleted on leaving it)
 constexpr std::uint32_t kStatusQuickLevels = 0x40;
+// Arcade Mode's main menu (host_options.hpp arcade), held in kMenuRestart as the quick level list is: the level runs under it (0x00561c04 stays 0), its pad swallowed
+constexpr std::uint32_t kStatusArcade = 0x41;
 
 }  // namespace front
 
@@ -179,6 +181,12 @@ private:
     void find_line(std::uint32_t variable, std::uint32_t cell) { set_menu_line(guest::read_scalar<std::uint32_t>(m_, variable), str(cell)); }
     std::uint32_t make_menu(std::uint32_t variable, std::uint32_t scale_a);
     void update_late(const Buttons& buttons, bool& leave, std::uint32_t& sound);
+    // Arcade Mode (host_options.hpp arcade; front_update_late.cpp): its main menu put up over the level in play, and its frame
+    void arcade_menu_open();
+    void arcade_menu_update(const Buttons& buttons);
+    // The mouse on a CMenu (host_options.hpp menu_mouse): a moved pointer over a line makes it current, a left click on a line chooses it (accept), a right click is Back,
+    // the wheel moves the cursor. Shared by Arcade's menus; nothing without the host's pointer
+    void menu_mouse(std::uint32_t menu, Buttons& buttons);
     void update_screens(const Buttons& buttons, bool& leave, std::uint32_t status);
     // Input_UpdateActionStates: the probe's stub releases the four held buttons the waits poll (scripted values, written in order; live, the update wrote them itself)
     void input_update_action_states() {

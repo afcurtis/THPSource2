@@ -39,6 +39,17 @@ constexpr std::uint32_t kSoundBackCell = 0x0052e5d8;
 constexpr std::uint32_t kQuickLevelNames = 0x7ff0fc00;   // 13 x 0x20 bytes, to 0x7ff0fda0
 constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 
+// Arcade Mode's main menu (plans ArcadeMode.md, A2): its lines, written into the same scratch window after the quick level names (7 x 0x20 bytes, to 0x7ff0fee0).
+// The modes, Settings and High Scores are greyed until A3, A4 and A8 wire them; Free Skate closes the menu over the level in play.
+constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
+constexpr std::uint32_t kArcadeNameBytes = 0x20;
+enum ArcadeLine : std::uint32_t { kArcadeFreeSkate, kArcadeSingle, kArcadeSpeedRun, kArcadeCompetition, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
+constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "GOALS SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT"};
+constexpr bool kArcadeWired[kArcadeLines] = {true, false, false, false, false, false, true};
+constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer
+constexpr std::uint32_t kInputActionStates = 0x0056aff8;
+constexpr std::uint32_t kPad2States = 0x0056b164;
+
 }  // namespace
 
 // The statuses from 0xb on: the goals and unlock screens (0xb, 0x31..0x37), the save and quit questions (0xc, 0x11), the statistics and end menus (0xd, 0xe), the replay menus
@@ -426,6 +437,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         }
         break;
     }
+    case front::kStatusArcade:
+        arcade_menu_update(b);
+        break;
     case 0xf:
     case 0x10: {
         const std::uint32_t variable = status == 0xf ? front::kMenuReplayFull : front::kMenuReplayShort;
@@ -838,6 +852,134 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
     default:
         update_screens(b, leave, status);
         break;
+    }
+}
+
+// Arcade Mode's main menu, put up over the level in play (FrontScreens::update, case 0, when the host asks: host_options.hpp arcade_menu). The level keeps running under it
+// (0x00561c04 stays 0): the skater idles, its pad swallowed each frame (arcade_menu_update).
+void FrontScreens::arcade_menu_open() {
+    delete_menu(front::kMenuRestart);
+    const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
+    for (std::uint32_t line = 0; line < kArcadeLines; ++line) {
+        const std::uint32_t text = kArcadeNames + line * kArcadeNameBytes;
+        m_.write(text, {reinterpret_cast<const std::uint8_t*>(kArcadeText[line]), std::strlen(kArcadeText[line]) + 1});
+        cmenu_add_entry(list, text);
+        if (!kArcadeWired[line]) {
+            cmenu_disable(list, text);   // shown greyed, the cursor passes over it
+        }
+    }
+    cmenu_centre_y(list);
+    set_word_at(m_, list + 0xc, kArcadeMenuX);   // the left third: the skater idles in the middle of the picture
+    cmenu_set_line(list, 0);
+    host_options().menu_mouse.click = false;
+    host_options().menu_mouse.back = false;
+    host_options().menu_mouse.wheel = 0;
+    set_status(0xe0f, front::kStatusArcade);
+}
+
+void FrontScreens::arcade_menu_update(const Buttons& buttons) {
+    const std::uint32_t list = word_at(m_, front::kMenuRestart);
+    engine(0x00489670, {kInputActionStates});   // the skater under the menu sees no pad (as the pause menu clears them)
+    engine(0x00489670, {kPad2States});
+    if (list == 0) {
+        set_status(0xe0f, 0);
+        return;
+    }
+    Buttons b = buttons;
+    cmenu_update(list);
+    menu_mouse(list, b);
+    const std::uint32_t current = byte_at(m_, list + 6);
+    if (b.back != 0) {
+        // Back on the main list goes to QUIT (it never quits by itself)
+        if (current != kArcadeQuit) {
+            play(6);
+            const std::uint32_t old_at = list + 0x18 * current;
+            set_half_at(m_, old_at + 0x1e, half_at(m_, old_at + 0x22));
+            set_byte_at(m_, list + 6, static_cast<std::uint8_t>(kArcadeQuit));
+            set_half_at(m_, list + 0x18 * kArcadeQuit + 0x1e, half_at(m_, list + 0x18 * kArcadeQuit + 0x20));
+        }
+        return;
+    }
+    if (b.accept == 0) {
+        return;
+    }
+    const std::uint32_t name = word_at(m_, list + 0x18 * (current + 1u));
+    const std::uint32_t line = (name - kArcadeNames) / kArcadeNameBytes;
+    if (line >= kArcadeLines || !kArcadeWired[line]) {
+        return;
+    }
+    play(5);
+    if (line == kArcadeQuit) {
+        host_options().quit_to_launcher = true;   // the host ends the program at its next poll (the launcher's Last run card is fed as for the quick start's Quit)
+        return;
+    }
+    // FREE SKATE: the level under the menu is played (A3 gives each mode its level list); the pad stays swallowed until it is let go (case 0, arcade_release)
+    delete_menu(front::kMenuRestart);
+    host_options().arcade_release = true;
+    set_status(0xe0f, 0);
+}
+
+void FrontScreens::menu_mouse(std::uint32_t menu, Buttons& b) {
+    HostOptions::MenuMouse& mouse = host_options().menu_mouse;
+    const bool click = mouse.click;
+    const bool back = mouse.back;
+    const std::int32_t wheel = mouse.wheel;
+    mouse.click = false;
+    mouse.back = false;
+    mouse.wheel = 0;
+    if (back) {
+        b.back = 1;   // a right click, or Esc (the host's poll: the in-level menus' own Back is the pad's and numpad 8)
+    }
+    if (!mouse.seen || menu == 0) {
+        return;
+    }
+    const std::uint32_t count = byte_at(m_, menu + 9);
+    const std::int32_t spacing = static_cast<std::int32_t>(word_at(m_, menu + 0x14));
+    const std::int32_t centre_x = static_cast<std::int32_t>(word_at(m_, menu + 0xc));
+    auto usable = [&](std::uint32_t e) { return byte_at(m_, menu + 0x18 * e + 0x25) != 0 && byte_at(m_, menu + 0x18 * e + 0x26) != 0; };
+    auto make_current = [&](std::uint32_t e) {
+        const std::uint32_t old = byte_at(m_, menu + 6);
+        if (old == e) {
+            return;
+        }
+        set_half_at(m_, menu + 0x18 * old + 0x1e, half_at(m_, menu + 0x18 * old + 0x22));
+        set_byte_at(m_, menu + 6, static_cast<std::uint8_t>(e));
+        set_half_at(m_, menu + 0x18 * e + 0x1e, half_at(m_, menu + 0x18 * e + 0x20));
+        play(6);
+    };
+    // the line under the pointer: the lines are drawn centred on their y (cmenu_display), spacing apart
+    std::int32_t hovered = -1;
+    {
+        std::int32_t y = static_cast<std::int32_t>(word_at(m_, menu + 0x10));
+        for (std::uint32_t e = 0; e < count; ++e) {
+            const std::uint32_t at = menu + 0x18 * e;
+            y += byte_at(m_, at + 0x24);
+            if (byte_at(m_, at + 0x25) == 0) {
+                continue;
+            }
+            if (mouse.y >= y - spacing / 2 && mouse.y < y + spacing - spacing / 2 && mouse.x >= centre_x - 0x90 && mouse.x < centre_x + 0x90) {
+                hovered = static_cast<std::int32_t>(e);
+            }
+            y += spacing;
+        }
+    }
+    if (mouse.moved && hovered >= 0 && usable(static_cast<std::uint32_t>(hovered))) {
+        make_current(static_cast<std::uint32_t>(hovered));
+    }
+    mouse.moved = false;
+    if (click && hovered >= 0 && usable(static_cast<std::uint32_t>(hovered))) {
+        make_current(static_cast<std::uint32_t>(hovered));
+        b.accept = 1;
+    }
+    for (std::int32_t step = 0; step < (wheel < 0 ? -wheel : wheel) && count > 0; ++step) {
+        std::uint32_t e = byte_at(m_, menu + 6);
+        for (std::uint32_t tries = 0; tries < count; ++tries) {
+            e = wheel < 0 ? (e + 1) % count : (e + count - 1) % count;   // the wheel turned toward the player moves down the list
+            if (usable(e)) {
+                break;
+            }
+        }
+        make_current(e);
     }
 }
 

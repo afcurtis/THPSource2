@@ -575,6 +575,26 @@ void poll_devices() {
         }
     }
     pointer_follows_device(state);
+    if (opentony::runtime::host_options().arcade) {
+        // Arcade's menus take the pointer on their 512 x 240 layer (FrontScreens::menu_mouse): where it is, and the presses since the front end last read them
+        auto& mouse = opentony::runtime::host_options().menu_mouse;
+        const Display& d = display();
+        static std::uint32_t arcade_buttons = 0;
+        const std::uint32_t pressed = state.mouse.buttons & ~arcade_buttons;
+        arcade_buttons = state.mouse.buttons;
+        mouse.seen = g_mouse_seen && !opentony::runtime::host_options().pointer_hidden;
+        const std::int32_t x = g_mouse_x * 512 / (std::max)(d.width, 1);
+        const std::int32_t y = g_mouse_y * 240 / (std::max)(d.height, 1);
+        mouse.moved = mouse.moved || x != mouse.x || y != mouse.y;
+        mouse.x = x;
+        mouse.y = y;
+        mouse.click = mouse.click || (pressed & OT_MOUSE_LEFT) != 0;
+        static bool escape_held = false;
+        const bool escape = arena::host<std::uint8_t>(kKeyboard + 4)[1] != 0;   // Esc in the game's key bytes (the device's, and a scenario's keys)
+        mouse.back = mouse.back || (pressed & OT_MOUSE_RIGHT) != 0 || (escape && !escape_held);
+        escape_held = escape;
+        mouse.wheel += state.mouse.wheel;
+    }
     const bool left = (state.mouse.buttons & OT_MOUSE_LEFT) != 0;
     if (left != g_left_down) {
         g_left_down = left;

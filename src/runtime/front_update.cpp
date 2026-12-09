@@ -124,6 +124,21 @@ void FrontScreens::update() {
         // gameplay: a pause (start, or a lost controller) puts up the pause menu
         const std::uint32_t skater = global_word(m_, kSkater);
         const std::uint32_t second = word_at(m_, skater + 0x20);
+        if (host_options().arcade) {   // Arcade Mode (host_options.hpp): the host asks for its menu over the level; a choice that closed it holds the pad until let go
+            if (host_options().arcade_menu) {
+                host_options().arcade_menu = false;
+                arcade_menu_open();
+                break;
+            }
+            if (host_options().arcade_release) {
+                if (global_byte(m_, 0x0056b028) != 0 || global_byte(m_, 0x0056b194) != 0 || global_byte(m_, 0x0056b0d8) != 0 || global_byte(m_, 0x0056b244) != 0) {
+                    engine(0x00489670, {kInputActionStates});
+                    engine(0x00489670, {kPad2States});
+                    break;
+                }
+                host_options().arcade_release = false;
+            }
+        }
         if (global_word(m_, 0x0056e5d8) == 2 && b.accept != 0) {
             set_global_word(m_, 0x0056e698, 0);
             set_global_word(m_, 0x0056a8e0, 0);

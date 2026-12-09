@@ -11,6 +11,7 @@
 #include "../../runtime/atmosphere.hpp"
 #include "../../runtime/draw_kit.hpp"
 #include "../../runtime/frame_pacing.hpp"
+#include "../../runtime/free_look.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/trick_database.hpp"
 #include "guest_arena.hpp"
@@ -84,6 +85,9 @@ constexpr std::uint32_t kRecDecksOwned = 0x34;               // u32: a bit per d
 constexpr std::uint32_t kAllDecks = 0x000fffffu;             // a set holds at most 20 decks
 
 // the quick start: the shell's own words (src/runtime/front_main.cpp) and the calls the scenario bootstrap uses (standalone_scenario.cpp)
+constexpr std::uint32_t kFrontStatus = 0x00561bfc;           // GStatus: the in-level front end's screen (0 play)
+constexpr std::uint32_t kStatusArcade = 0x41;                 // runtime front.hpp kStatusArcade: Arcade Mode's menu
+int g_arcade_camera = 0;                                      // OT_ARCADE_CAMERA - 1: the menu camera's look (arcade_each_poll)
 constexpr std::uint32_t kFrontMode = 0x00561c74;             // the game mode the shell's screens pass on: 2 is the free skate, 3 the single session (the HUD hides the session clock in 2 and 4, and 4 is the two-player free skate)
 constexpr std::uint32_t kModeSingleSession = 3;
 constexpr std::uint32_t kModeFreeSkate = 2;
@@ -219,6 +223,17 @@ void read_options() {
             std::fprintf(stderr, "options: OT_ATMOSPHERE=%s names nothing it understands: off\n", atmosphere);
         }
     }
+    // Arcade's boot backdrop follows the player's time of day and weather; the level's own hour (New York's is night) is Sunset there (plans ArcadeMode.md)
+    if (flag("OT_ARCADE") && runtime::atmosphere::state().hour < 0.0f) {   // (read here: the atmosphere comes before the quick start)
+        runtime::atmosphere::State& sky = runtime::atmosphere::state();
+        if (!sky.on) {
+            (void)runtime::atmosphere::parse("hour=19", sky);
+        } else {
+            runtime::atmosphere::set_hour(19.0f);
+        }
+        std::printf("options: arcade: backdrop at Sunset (hour %.2f)\n", static_cast<double>(sky.hour));
+        std::fflush(stdout);
+    }
     o.psx_textures = flag("OT_PSX_TEXTURES");
     o.psx_colour = flag("OT_PSX_COLOR");
     o.autokick = tristate("OT_AUTOKICK");
@@ -244,11 +259,28 @@ void read_options() {
             o.unlock_skaters = true;
         }
     }
+    // Arcade Mode (OT_ARCADE=1, plans ArcadeMode.md): a quick start into New York's free skate (or OT_QUICK_START's level and skater) whose home is the Arcade menu over the
+    // level; it implies what a quick start does (every level and skater open, the save lock) and max stats. Off: nothing changes
+    // (always New York; OT_QUICK_START's skater is kept. A Split Screen launched with OT_ARCADE in the environment stays a Split Screen)
+    const char* split = std::getenv("OT_SPLIT_SCREEN");
+    if (flag("OT_ARCADE") && (split == nullptr || *split == '\0')) {
+        if (o.quick_level < 0) {
+            o.quick_skater = -1;
+        }
+        o.quick_level = 3;
+        o.unlock_levels = true;
+        o.unlock_skaters = true;
+        runtime::host_options().arcade = true;
+        runtime::host_options().arcade_menu = true;
+        if (const char* camera = std::getenv("OT_ARCADE_CAMERA"); camera != nullptr && *camera >= '1' && *camera <= '3') {
+            g_arcade_camera = *camera - '1';
+        }
+    }
     runtime::host_options().quick_play = o.quick_level >= 0;
     if (o.quick_level >= 0) {
         (void)split_options();   // OT_SPLIT_SCREEN: the launcher's Split Screen, a two-player quick play (standalone_split.cpp); sets host_options() itself
     }
-    o.max_stats = flag("OT_MAX_STATS");
+    o.max_stats = flag("OT_MAX_STATS") || runtime::host_options().arcade;
     if (const char* tricks = std::getenv("OT_QUICK_TRICKS"); tricks != nullptr && o.quick_level >= 0) {
         o.has_quick_tricks = parse_trick_block(tricks, o.quick_tricks);
     }
@@ -358,6 +390,9 @@ void read_options() {
         std::printf("options: quick start: level %d has no goals for a speed run; a single session instead\n", o.quick_level);
         std::fflush(stdout);
         o.quick_mode = QuickMode::Single;
+    }
+    if (runtime::host_options().arcade) {
+        o.quick_mode = QuickMode::FreeSkate;   // the boot backdrop is a free skate; the Arcade menu picks the mode of each run (A3)
     }
     runtime::host_options().speed_run = o.quick_level >= 0 && o.quick_mode == QuickMode::SpeedRun;
     // the end-of-run menu's Level Select (host_options.hpp quick_levels): every level of the game (not a custom park); a speed run only the levels with goals, where a
@@ -704,6 +739,27 @@ void write_controller_options() {
     }
 }
 
+// Arcade Mode's menu camera: the follow camera held at one of three looks about the idling skater while the Arcade menu is up (OT_ARCADE_CAMERA=1..3, the person picks
+// one in A2), the player's own camera again once it closes. Yaw and pitch are the game's 12-bit angles, distance the camera's units (free_look.hpp)
+static void arcade_each_poll() {
+    static constexpr runtime::freelook::Look kLooks[3] = {
+        {0x280, 0x60, 0, 0},     // 1: from the skater's right, a little above
+        {-0x300, 0x40, 0, 0},    // 2: from the left, lower
+        {0x800, 0x80, 0, 0},     // 3: in front, looking back at the skater
+    };
+    static bool held = false;
+    const bool up = retail<std::uint32_t>(kFrontStatus) == kStatusArcade;
+    if (up && !held) {
+        runtime::freelook::hold(kLooks[g_arcade_camera]);
+    } else if (!up && held) {
+        runtime::freelook::release();
+    }
+    held = up;
+    // hide the HUD under the menu (the player's own choice again once it closes)
+    static const bool hud_hidden = runtime::host_options().hide_hud;
+    runtime::host_options().hide_hud = hud_hidden || up;
+}
+
 void options_each_poll() {
     const GameOptions& o = game_options();
     if (runtime::host_options().quit_to_launcher) {   // the quick start's Quit, confirmed (FrontScreens::update): back to the launcher, as the Quit hotkey does
@@ -725,6 +781,9 @@ void options_each_poll() {
         g_quick.summary_armed = true;
         g_quick.summary_active = false;
         g_quick.summary_ticks = 0;
+    }
+    if (runtime::host_options().arcade) {
+        arcade_each_poll();
     }
     write_wide_aspect();
     write_unlocks(o);
