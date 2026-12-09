@@ -5,10 +5,12 @@
 #include "arcade_lists.hpp"
 #include "../launcher/scores.hpp"   // kLevelNames: the launcher's level names, which the quick start's Level Select shows
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace opentony::runtime::frontend {
@@ -51,11 +53,12 @@ constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
 enum ArcadeLine : std::uint32_t { kArcadeFreeSkate, kArcadeSingle, kArcadeSpeedRun, kArcadeCompetition, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
 constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
-constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, false, false, true};
+constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, false, true};   // SETTINGS only with the host's rows (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
 constexpr std::uint32_t kArcadeMenuLine = 0x7ff0ff00;      // "ARCADE MENU"
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT GAME": the Quit cell (kQuit) points here in Arcade, so retail's Quit checks still match
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
+constexpr std::uint32_t kArcadeSettingsX = 0x14;   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
 constexpr std::uint32_t kArcadeLevelSlots = 15;            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
 struct ArcadeLists {
@@ -64,6 +67,10 @@ struct ArcadeLists {
     int last[arcade::kModes] = {-1, -1, -1, -1};
     unsigned roll = 0;
 } g_arcade;
+
+bool arcade_wired(std::uint32_t line) {
+    return line < kArcadeLines && kArcadeWired[line] && (line != kArcadeSettings || host_options().arcade_setting != nullptr);
+}
 
 }  // namespace
 
@@ -463,6 +470,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         break;
     case front::kStatusArcadeLevels:
         arcade_levels_update(b, leave);
+        break;
+    case front::kStatusArcadeSettings:
+        arcade_settings_update(b);
         break;
     case 0xf:
     case 0x10: {
@@ -889,13 +899,13 @@ void FrontScreens::arcade_menu_open(std::uint32_t line) {
         const std::uint32_t text = kArcadeNames + k * kArcadeNameBytes;
         m_.write(text, {reinterpret_cast<const std::uint8_t*>(kArcadeText[k]), std::strlen(kArcadeText[k]) + 1});
         cmenu_add_entry(list, text);
-        if (!kArcadeWired[k]) {
+        if (!arcade_wired(k)) {
             cmenu_disable(list, text);   // shown greyed, the cursor passes over it
         }
     }
     cmenu_centre_y(list);
     set_word_at(m_, list + 0xc, kArcadeMenuX);
-    cmenu_set_line(list, line < kArcadeLines && kArcadeWired[line] ? line : 0);
+    cmenu_set_line(list, arcade_wired(line) ? line : 0);
     host_options().menu_mouse.click = false;
     host_options().menu_mouse.back = false;
     host_options().menu_mouse.wheel = 0;
@@ -929,10 +939,14 @@ void FrontScreens::arcade_menu_update(const Buttons& buttons) {
     }
     const std::uint32_t name = word_at(m_, list + 0x18 * (current + 1u));
     const std::uint32_t line = (name - kArcadeNames) / kArcadeNameBytes;
-    if (line >= kArcadeLines || !kArcadeWired[line]) {
+    if (!arcade_wired(line)) {
         return;
     }
     play(5);
+    if (line == kArcadeSettings) {
+        arcade_settings_open(0);
+        return;
+    }
     if (line == kArcadeQuit) {
         host_options().quit_to_launcher = true;   // the host ends the program at its next poll (the launcher's Last run card is fed as for the quick start's Quit)
         return;
@@ -1005,7 +1019,9 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
     g_arcade.last[g_arcade.mode] = level;
     HostOptions& host = host_options();
     host.arcade_home = false;   // a run: the launcher's sky again
-    const bool same = g_arcade.mode == host.arcade_mode && level == global_int(m_, front::kCurrentLevel);
+    // the Settings' values for this pick (RANDOM drawn): changed from the level loaded, even the same level and mode load again
+    const bool changed = host.arcade_pick != nullptr && host.arcade_pick();
+    const bool same = !changed && g_arcade.mode == host.arcade_mode && level == global_int(m_, front::kCurrentLevel);
     if (same && global_word(m_, 0x00561c04) == 0) {
         // the level running under the menu, in its mode (the boot's free skate): play on from here; the pad stays the menu's until it is let go
         host.arcade_release = true;
@@ -1076,6 +1092,74 @@ bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
     set_global_word(m_, 0x00561b9c, 1);
     set_status(0xe0f, 8);
     return true;
+}
+
+// Arcade's Settings (A4): a row a line, "LABEL  VALUE" (the host's rows: host_options.hpp arcade_setting), left and right (or a click) step the value; the level on
+// screen stays as it is, the values apply from the next level that loads. Back writes THPSource2.ini and is the main menu again, on SETTINGS. The lines take the
+// quick level names' slots, as a level list does.
+void FrontScreens::arcade_settings_open(std::uint32_t line) {
+    const auto setting = host_options().arcade_setting;
+    delete_menu(front::kMenuRestart);
+    const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
+    std::uint32_t count = 0;
+    for (; count < 8; ++count) {
+        const std::string text = setting(static_cast<int>(count), 0);
+        if (text.empty()) {
+            break;
+        }
+        const std::uint32_t at = kQuickLevelNames + count * kQuickLevelNameBytes;
+        m_.write(at, {reinterpret_cast<const std::uint8_t*>(text.c_str()), std::min<std::size_t>(text.size(), kQuickLevelNameBytes - 1) + 1});
+        set_byte_at(m_, at + kQuickLevelNameBytes - 1, 0);
+        cmenu_add_entry(list, at);
+        // three quarters of the menu's size: a skater's name and its label fit beside the skater
+        const std::uint32_t entry = list + 0x18 * count;
+        set_half_at(m_, entry + 0x20, static_cast<std::uint16_t>(half_at(m_, entry + 0x20) * 3 / 4));
+        set_half_at(m_, entry + 0x22, static_cast<std::uint16_t>(half_at(m_, entry + 0x22) * 3 / 4));
+    }
+    cmenu_centre_y(list);
+    set_byte_at(m_, list + 4, 1);   // left-aligned at the left edge (CMenu's justify)
+    set_word_at(m_, list + 0xc, kArcadeSettingsX);
+    cmenu_set_line(list, count == 0 ? 0 : std::min(line, count - 1));
+    host_options().menu_mouse.click = false;
+    host_options().menu_mouse.back = false;
+    host_options().menu_mouse.wheel = 0;
+    engine(0x004dc020, {1});
+    set_status(0xe0f, front::kStatusArcadeSettings);
+}
+
+void FrontScreens::arcade_settings_update(const Buttons& buttons) {
+    const std::uint32_t list = word_at(m_, front::kMenuRestart);
+    const auto setting = host_options().arcade_setting;
+    if (list == 0 || setting == nullptr) {
+        set_status(0xe0f, 0);
+        return;
+    }
+    Buttons b = buttons;
+    cmenu_update(list);
+    menu_mouse(list, b);
+    if (b.back != 0) {
+        play(2);
+        if (host_options().arcade_settings_close != nullptr) {
+            host_options().arcade_settings_close();
+        }
+        arcade_menu_open(kArcadeSettings);
+        return;
+    }
+    // left and right on either pad (the sound page's latches), a select or a click a step right
+    int direction = b.accept != 0 ? 1 : 0;
+    for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
+        if (byte_at(m_, latch) != 0) {
+            set_byte_at(m_, latch, 0);
+            direction = sign;
+        }
+    }
+    if (direction == 0) {
+        return;
+    }
+    play(5);
+    const std::uint32_t line = byte_at(m_, list + 6);
+    (void)setting(static_cast<int>(line), direction);
+    arcade_settings_open(line);   // the lines again: a value's text, and STYLE shown or hidden with the skater
 }
 
 void FrontScreens::arcade_write_lines() {

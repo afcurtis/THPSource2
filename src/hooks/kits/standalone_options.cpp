@@ -3,6 +3,7 @@
 #include "standalone_scores.hpp"
 #include "standalone_stats.hpp"
 #include "standalone_split.hpp"
+#include "arcade_settings.hpp"
 
 #include "kit_bridge.hpp"
 
@@ -89,6 +90,7 @@ constexpr std::uint32_t kAllDecks = 0x000fffffu;             // a set holds at m
 constexpr std::uint32_t kFrontStatus = 0x00561bfc;           // GStatus: the in-level front end's screen (0 play)
 constexpr std::uint32_t kStatusArcade = 0x41;                 // runtime front.hpp kStatusArcade, kStatusArcadeLevels: Arcade Mode's menus
 constexpr std::uint32_t kStatusArcadeLevels = 0x42;
+constexpr std::uint32_t kStatusArcadeSettings = 0x43;         // front.hpp kStatusArcadeSettings (A4)
 constexpr std::uint32_t kLoopExit = 0x0056a8d0;              // 0 while a level runs, 7 while one loads, else the shell (diag_frames.hpp SceneWords)
 bool g_arcade_trip = false;                                   // an Arcade level list chose another level or mode: the shell's frames are not shown (ot_standalone_hold_present)
 constexpr std::uint32_t kFrontMode = 0x00561c74;             // the game mode the shell's screens pass on: 2 is the free skate, 3 the single session (the HUD hides the session clock in 2 and 4, and 4 is the two-player free skate)
@@ -176,6 +178,91 @@ int tristate(const char* name) {
         return -1;
     }
     return std::strcmp(value, "0") != 0 ? 1 : 0;
+}
+
+// Arcade's Settings (plans ArcadeMode.md, A4; arcade_settings.hpp): the rows as THPSource2.ini held them at the boot (OPENTONY_SETTINGS), changed in the in-level menu
+// and written back when it closes. A level list's pick draws its RANDOM rows (arcade_pick) into g_arcade_next; the level loaded took g_arcade_loaded.
+struct ArcadeSettingsState {
+    arcade::Choice choice;
+    arcade::Choice written;   // as the file has it
+    arcade::Run loaded;
+    arcade::Run next;
+    std::string path;
+} g_arcade_settings;
+
+std::string arcade_setting(int row, int direction) {
+    arcade::Choice& c = g_arcade_settings.choice;
+    const std::vector<arcade::Row> rows = arcade::rows(c);
+    if (row < 0 || row >= static_cast<int>(rows.size())) {
+        return {};
+    }
+    if (direction != 0) {
+        arcade::step(c, rows[static_cast<std::size_t>(row)], direction);
+    }
+    return arcade::text(c, rows[static_cast<std::size_t>(row)]);
+}
+
+void arcade_settings_close() {
+    ArcadeSettingsState& a = g_arcade_settings;
+    if (a.choice == a.written || a.path.empty()) {
+        return;
+    }
+    thpsource2::IniFile ini = thpsource2::IniFile::load(a.path);   // read again: only Arcade's keys change, whatever else is in the file now
+    arcade::to_ini(ini, a.choice);
+    const bool saved = ini.save(a.path);
+    if (saved) {
+        a.written = a.choice;
+    }
+    std::printf("options: arcade: settings %s (skater %d%s, look %d, time %d%s, weather %d%s)\n", saved ? "written" : "NOT written", a.choice.skater,
+                a.choice.random_skater ? " random" : "", a.choice.look, a.choice.time_of_day, a.choice.random_time ? " random" : "", a.choice.weather,
+                a.choice.random_weather ? " random" : "");
+    std::fflush(stdout);
+}
+
+bool arcade_pick() {
+    ArcadeSettingsState& a = g_arcade_settings;
+    static std::mt19937 random{std::random_device{}()};
+    a.next = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
+    std::printf("options: arcade: pick: skater %d, look %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.time_of_day, a.next.weather,
+                a.next == a.loaded ? "" : " (load)");
+    std::fflush(stdout);
+    return !(a.next == a.loaded);
+}
+
+// The run's sky from the Settings (the launcher's form makes the same of them: settings.cpp launch_environment): an hour (Level default the level's own), the
+// weather, and Day to Night's passing hour (a speed run's day two minutes, else the launcher's day length)
+void arcade_apply_sky(const arcade::Run& run, bool speed_run) {
+    runtime::atmosphere::State& sky = runtime::atmosphere::state();
+    sky.passing = run.time_of_day == thpsource2::kDayToNight;
+    sky.day_seconds = speed_run ? 120.0f : static_cast<float>(thpsource2::kDayLengthMinutes * 60);
+    sky.hour_offset = 0.0f;
+    runtime::atmosphere::set_hour(thpsource2::time_of_day_hour(run.time_of_day));
+    runtime::atmosphere::set_weather(std::clamp(run.weather, 0, runtime::atmosphere::kWeatherCount - 1));
+}
+
+// At the boot (read_options): the file's rows, and the boot's values: OT_QUICK_START's skater and look when it names one, else a roll of the rows
+void arcade_settings_boot(GameOptions& o) {
+    ArcadeSettingsState& a = g_arcade_settings;
+    const char* path = std::getenv("OPENTONY_SETTINGS");
+    a.path = path != nullptr ? path : "";
+    a.choice = a.path.empty() ? arcade::Choice{} : arcade::from_ini(thpsource2::IniFile::load(a.path));
+    a.written = a.choice;
+    static std::mt19937 random{std::random_device{}()};
+    a.loaded = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
+    if (o.quick_skater >= 0) {
+        a.loaded.skater = o.quick_skater;
+        if (o.quick_look < 0) {
+            o.quick_look = std::min(a.loaded.look, thpsource2::skater_style_count(o.quick_skater) - 1);   // no OT_QUICK_LOOK: the file's
+        }
+        a.loaded.look = o.quick_look;
+    } else {
+        o.quick_skater = a.loaded.skater;
+        o.quick_look = a.loaded.look;
+    }
+    a.next = a.loaded;
+    runtime::host_options().arcade_setting = arcade_setting;
+    runtime::host_options().arcade_settings_close = arcade_settings_close;
+    runtime::host_options().arcade_pick = arcade_pick;
 }
 
 void read_options() {
@@ -269,7 +356,8 @@ void read_options() {
         runtime::host_options().arcade_menu = true;
         runtime::host_options().arcade_home = true;
         if (!runtime::atmosphere::state().on) {
-            (void)runtime::atmosphere::parse("hour=own", runtime::atmosphere::state());   // the home's clock hour needs the atmosphere on (standalone_video.cpp does too)
+            // the launcher's fixed weather settings (settings.cpp launch_environment), for a weather Arcade's Settings choose
+            (void)runtime::atmosphere::parse("hour=own,intensity=0.4,wind=0.0,wet=0.6,cover=0.6", runtime::atmosphere::state());   // the home's clock hour needs the atmosphere on (standalone_video.cpp does too)
         }
     }
     runtime::host_options().quick_play = o.quick_level >= 0;
@@ -420,6 +508,9 @@ void read_options() {
                     !o.unlock_levels && !o.unlock_skaters && !o.unlock_cheats && !o.unlock_decks ? " nothing" : "", o.quick_level, o.quick_skater,
                     o.has_initials ? o.initials : "the game's");
         std::fflush(stdout);
+    }
+    if (runtime::host_options().arcade) {
+        arcade_settings_boot(o);
     }
 }
 
@@ -743,7 +834,7 @@ static void arcade_each_poll() {
     static bool held = false;
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
     // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
-    const bool up = status == kStatusArcade || (status == kStatusArcadeLevels && held);
+    const bool up = status == kStatusArcade || ((status == kStatusArcadeLevels || status == kStatusArcadeSettings) && held);
     runtime::host_options().arcade_menu_view = up;
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);
@@ -769,10 +860,8 @@ static void arcade_each_poll() {
     if (g_arcade_trip && retail<std::uint32_t>(kLoopExit) == 7) {
         g_arcade_trip = false;   // the next level loads: its loading screen is shown
     }
-    // the home's sky (A3b): clear, at the PC clock's hour; leaving it puts back the launcher's time and weather for the run
+    // the home's sky (A3b): clear, at the PC clock's hour; leaving it puts on the Settings' time and weather for the run (A4)
     runtime::atmosphere::State& sky = runtime::atmosphere::state();
-    static const float run_hour = sky.hour;
-    static const int run_weather = sky.weather;
     static bool was_home = false;
     const bool home = runtime::host_options().arcade_home;
     if (home) {
@@ -785,9 +874,9 @@ static void arcade_each_poll() {
         if (sky.weather != runtime::atmosphere::kClear) {
             runtime::atmosphere::set_weather(runtime::atmosphere::kClear);
         }
+        sky.passing = false;
     } else if (was_home) {
-        runtime::atmosphere::set_hour(run_hour);
-        runtime::atmosphere::set_weather(run_weather);
+        arcade_apply_sky(g_arcade_settings.loaded, runtime::host_options().speed_run);
     }
     was_home = home;
 }
@@ -861,6 +950,15 @@ void options_each_poll() {
             std::fflush(stdout);
             mode = -1;
             g_arcade_trip = true;
+            // the Settings' values the pick drew (A4): the skater and look the level select chooses (options_before_call), the sky the level loads with (home
+            // keeps its own: arcade_each_poll)
+            ArcadeSettingsState& a = g_arcade_settings;
+            a.loaded = a.next;
+            g_options.quick_skater = a.loaded.skater;
+            g_options.quick_look = a.loaded.look;
+            if (!runtime::host_options().arcade_home) {
+                arcade_apply_sky(a.loaded, runtime::host_options().speed_run);
+            }
         }
         g_quick.level_select = 0;
         g_quick.summary_armed = true;
@@ -877,7 +975,7 @@ void options_each_poll() {
     // in-game controller page is disabled, so the launcher's choice is written to both at every poll
     // (Arcade, A3b) no autokick under an Arcade menu: the skater held still stands braked instead of pushing on the spot
     const std::uint32_t front = retail<std::uint32_t>(kFrontStatus);
-    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels);
+    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels || front == kStatusArcadeSettings);
     const bool autokick_now = !arcade_up && (o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0);
     for (std::uint32_t player = 0; player < 2; ++player) {
         if (o.autokick >= 0 || arcade_up) {

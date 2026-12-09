@@ -1,0 +1,177 @@
+// Arcade Mode's Settings (plans ArcadeMode.md, A4): skater, style, time of day and weather, the same [Game] / [Atmosphere] keys of THPSource2.ini the launcher's
+// form holds (src/launcher/thpsource2/core/settings.cpp), with RANDOM in place of its Shuffle boxes. Host-side choices, no game state: the rows the menu shows,
+// a step left or right, the INI round trip, and the values a level pick rolls (RANDOM drawn once per pick; a Retry keeps them).
+// The menu (FrontScreens, status kStatusArcadeSettings) leaves the level on screen alone: the values apply from the next level that loads.
+#pragma once
+
+#include "../../launcher/thpsource2/core/ini.hpp"
+#include "../../launcher/thpsource2/core/settings.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace opentony::kitdll::arcade {
+
+struct Choice {
+    int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
+    int look = 0;            // 0 .. skater_style_count - 1
+    int time_of_day = 0;     // thpsource2::kTimeOfDayNames
+    int weather = 0;         // thpsource2::kWeatherNames
+    bool random_skater = false;
+    bool random_time = false;
+    bool random_weather = false;
+    bool operator==(const Choice&) const = default;
+};
+
+// What one level load takes: a Choice with its RANDOM rows drawn
+struct Run {
+    int skater = 0;
+    int look = 0;
+    int time_of_day = 0;
+    int weather = 0;
+    bool operator==(const Run&) const = default;
+};
+
+enum Row : int { kSkater, kStyle, kTime, kWeather };
+
+[[nodiscard]] inline int styles(const Choice& c) { return c.random_skater ? 1 : thpsource2::skater_style_count(c.skater); }
+
+// STYLE only for a skater with two styles or more (a RANDOM skater draws its style too)
+[[nodiscard]] inline std::vector<Row> rows(const Choice& c) {
+    std::vector<Row> out{kSkater};
+    if (styles(c) >= 2) {
+        out.push_back(kStyle);
+    }
+    out.push_back(kTime);
+    out.push_back(kWeather);
+    return out;
+}
+
+[[nodiscard]] inline std::string upper(std::string text) {
+    for (char& ch : text) {
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    }
+    return text;
+}
+
+// The row's line in the menu: "LABEL  VALUE" (the time of day's last name shortened to fit the 0x20-byte slot)
+[[nodiscard]] inline std::string text(const Choice& c, Row row) {
+    switch (row) {
+    case kSkater:
+        return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::kSkaterNames[static_cast<std::size_t>(c.skater)]));
+    case kStyle:
+        return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(c.look, 0, 3));
+    case kTime:
+        return "TIME  " + (c.random_time ? std::string("RANDOM")
+                                         : c.time_of_day == thpsource2::kDayToNight ? std::string("DAY TO NIGHT")
+                                         : c.time_of_day == 0                       ? std::string("DEFAULT")
+                                                                                    : upper(thpsource2::kTimeOfDayNames[static_cast<std::size_t>(c.time_of_day)]));
+    case kWeather:
+        return "WEATHER  " + (c.random_weather ? std::string("RANDOM") : c.weather == 0 ? std::string("DEFAULT")
+                                                                                       : upper(thpsource2::kWeatherNames[static_cast<std::size_t>(c.weather)]));
+    }
+    return {};
+}
+
+// One step of a row (direction -1 or +1), round: the skaters the launcher offers, then RANDOM; the styles; the times, then RANDOM; the weathers, then RANDOM.
+// A new skater keeps the style when it has it, else takes its last.
+inline void step(Choice& c, Row row, int direction) {
+    const auto cycle = [direction](int value, bool& random, int count) {
+        // positions 0..count-1 the values, count RANDOM
+        int at = random ? count : value;
+        at = (at + direction + count + 1) % (count + 1);
+        random = at == count;
+        return random ? value : at;
+    };
+    switch (row) {
+    case kSkater: {
+        std::vector<int> offered;
+        for (int k = 0; k < static_cast<int>(thpsource2::kSkaterNames.size()); ++k) {
+            if (thpsource2::quick_skater_offered(k)) {
+                offered.push_back(k);
+            }
+        }
+        const int count = static_cast<int>(offered.size());
+        int at = c.random_skater ? count : static_cast<int>(std::find(offered.begin(), offered.end(), c.skater) - offered.begin());
+        at = (std::min(at, count) + direction + count + 1) % (count + 1);
+        c.random_skater = at == count;
+        if (!c.random_skater) {
+            c.skater = offered[static_cast<std::size_t>(at)];
+            c.look = std::min(c.look, thpsource2::skater_style_count(c.skater) - 1);
+        }
+        break;
+    }
+    case kStyle: {
+        const int count = styles(c);
+        c.look = ((c.look + direction) % count + count) % count;
+        break;
+    }
+    case kTime:
+        c.time_of_day = cycle(c.time_of_day, c.random_time, static_cast<int>(thpsource2::kTimeOfDayNames.size()));
+        break;
+    case kWeather:
+        c.weather = cycle(c.weather, c.random_weather, static_cast<int>(thpsource2::kWeatherNames.size()));
+        break;
+    }
+}
+
+// The launcher's reading of the keys (its clamps and an old file's values included)
+[[nodiscard]] inline Choice from_ini(const thpsource2::IniFile& ini) {
+    const thpsource2::Settings s = thpsource2::read_settings(ini);
+    Choice c;
+    c.skater = thpsource2::quick_skater_offered(s.quick_skater) ? s.quick_skater : 0;
+    c.look = std::clamp(s.quick_look, 0, thpsource2::skater_style_count(c.skater) - 1);
+    c.time_of_day = s.time_of_day;
+    c.weather = s.weather;
+    c.random_skater = s.shuffle_skater;
+    c.random_time = s.shuffle_time_of_day;
+    c.random_weather = s.shuffle_weather;
+    return c;
+}
+
+// Only Arcade's seven keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
+inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
+    ini.set_int("Game", "QuickSkater", c.skater);
+    ini.set_int("Game", "QuickLook", c.look);
+    ini.set_bool("Game", "ShuffleSkater", c.random_skater);
+    ini.set_int("Atmosphere", "TimeOfDay", c.time_of_day);
+    ini.set_int("Atmosphere", "Weather", c.weather);
+    ini.set_bool("Atmosphere", "ShuffleTimeOfDay", c.random_time);
+    ini.set_bool("Atmosphere", "ShuffleWeather", c.random_weather);
+}
+
+// A level pick's values: each RANDOM row drawn as the launcher's Shuffle draws it (a skater the launcher offers with any of its styles, any time, a weather that is
+// not Level default). `random` is the caller's draw.
+[[nodiscard]] inline Run roll(const Choice& c, std::uint32_t random) {
+    const auto draw = [&random](int count) {
+        random += 0x9e3779b9u;
+        std::uint32_t z = random;
+        z = (z ^ (z >> 16)) * 0x85ebca6bu;
+        z = (z ^ (z >> 13)) * 0xc2b2ae35u;
+        z ^= z >> 16;
+        return static_cast<int>(z % static_cast<std::uint32_t>(count));
+    };
+    Run r{c.skater, c.look, c.time_of_day, c.weather};
+    if (c.random_skater) {
+        std::vector<int> offered;
+        for (int k = 0; k < static_cast<int>(thpsource2::kSkaterNames.size()); ++k) {
+            if (thpsource2::quick_skater_offered(k)) {
+                offered.push_back(k);
+            }
+        }
+        r.skater = offered[static_cast<std::size_t>(draw(static_cast<int>(offered.size())))];
+        r.look = draw(thpsource2::skater_style_count(r.skater));
+    }
+    if (c.random_time) {
+        r.time_of_day = draw(static_cast<int>(thpsource2::kTimeOfDayNames.size()));
+    }
+    if (c.random_weather) {
+        r.weather = 1 + draw(static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
+    }
+    return r;
+}
+
+}  // namespace opentony::kitdll::arcade

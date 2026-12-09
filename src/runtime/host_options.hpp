@@ -71,6 +71,14 @@ struct HostOptions {
     bool arcade_home = false;
     // A level list's TO BEAT line (mode as arcade_mode, level 0..12): the host reads its score file; null, no line
     std::string (*arcade_to_beat)(int mode, int level) = nullptr;
+    // Arcade's Settings (A4; standalone_options.cpp, kits/arcade_settings.hpp): the menu's row `row` (0 the first shown) after a step of `direction` (-1, 0, +1) of it;
+    // empty past the last row. Null: no Settings (the line stays greyed). arcade_settings_close writes THPSource2.ini when a value changed. The values apply from the
+    // next level that loads, never to the level on screen.
+    std::string (*arcade_setting)(int row, int direction) = nullptr;
+    void (*arcade_settings_close)() = nullptr;
+    // A level list's pick (A4): the Settings' RANDOM rows drawn for it; true when its skater, style, time or weather differ from the level loaded, so even the same
+    // level and mode load again (no Retry in place)
+    bool (*arcade_pick)() = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
     // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
     struct MenuMouse {

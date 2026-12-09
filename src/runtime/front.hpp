@@ -55,7 +55,9 @@ constexpr std::uint32_t kStatusQuickLevels = 0x40;
 constexpr std::uint32_t kStatusArcade = 0x41;
 // Arcade Mode's level list for a mode (RANDOM, the levels; a TO BEAT line under it), in kMenuRestart too
 constexpr std::uint32_t kStatusArcadeLevels = 0x42;
-[[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels; }
+// Arcade Mode's Settings (A4): skater, style, time of day, weather; in kMenuRestart too
+constexpr std::uint32_t kStatusArcadeSettings = 0x43;
+[[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings; }
 
 }  // namespace front
 
@@ -190,6 +192,8 @@ private:
     void arcade_levels_open(int mode);
     void arcade_levels_update(const Buttons& buttons, bool& leave);
     void arcade_to_beat_display();
+    void arcade_settings_open(std::uint32_t line);
+    void arcade_settings_update(const Buttons& buttons);
     bool arcade_line_chosen(std::uint32_t menu);
     void arcade_write_lines();
     // The mouse on a CMenu (host_options.hpp menu_mouse): a moved pointer over a line makes it current, a left click on a line chooses it (accept), a right click is Back,

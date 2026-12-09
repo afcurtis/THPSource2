@@ -51,6 +51,8 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_scenario.cpp"              # 10f: a Warehouse scenario (the retail capture's frontend bootstrap, input and frame recorder)
     "${OPENTONY_ROOT}/src/capture/win32/shared_buffer.cpp"   # 10f: the capture's own frame writer, so the wire layout is the retail recorder's
     "${OPENTONY_ROOT}/src/hooks/mod_overlay.cpp"    # the loose-file overlay of 5.2, in front of the file backend (standalone_files.cpp)
+    "${_launcher}/core/ini.cpp"                     # Arcade's Settings (kits/arcade_settings.hpp): THPSource2.ini read and written as the launcher does
+    "${_launcher}/core/settings.cpp"
 )
 
 # Phase 5.4a: the program that holds the guest memory and runs the standalone
