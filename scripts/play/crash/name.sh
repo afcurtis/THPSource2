@@ -4,7 +4,7 @@
 # the installed one has none. Prints each address with its function.
 set -e
 run="$1/run.txt"
-dll="${2:-${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/opentony-test}/Build/opentony_standalone.dll}"
+dll="${2:-${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Build/opentony_standalone.dll}"
 built=~/THPSource2/build/hooks/kits64/opentony_standalone.dll
 if [ "$(md5sum < "$dll")" != "$(md5sum < "$built")" ]; then
     echo "note: $dll differs from $built: names may be wrong (rebuild that commit: see the run's build.txt)" >&2

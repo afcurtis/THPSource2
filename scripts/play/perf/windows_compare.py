@@ -8,7 +8,7 @@ import statistics
 import sys
 from pathlib import Path
 
-RIG = Path(os.environ.get("OT_TEST_INSTALL", "/mnt/c/VSCode/THPS2/opentony-test")).parent / "diagtest" / "keep"
+RIG = Path(os.environ.get("OT_TEST_INSTALL", "/mnt/c/VSCode/THPS2/THPSource2-test")).parent / "diagtest" / "keep"
 SPLIT = re.compile(r"video: frame split ([\d.]+) ms \| game update ([\d.]+) \(frame limiter wait ([\d.]+)\), game drawing ([\d.]+) \| video calls ([\d.]+).* \| present ([\d.]+) \(swap ([\d.]+)")
 for label in sys.argv[1:]:
     rows = [[float(x) for x in m.groups()] for line in (RIG / label / "run.txt").read_text(errors="replace").splitlines() if (m := SPLIT.match(line))][10:-2]

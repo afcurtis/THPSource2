@@ -5,7 +5,7 @@ set -u
 cd "$(dirname "$0")/../../.."
 frames=${1:-300}
 level=${2:-1}
-data="Z:$(echo "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/opentony-test}/Data" | sed 's#/#\\#g')"
+data="Z:$(echo "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data" | sed 's#/#\\#g')"
 base=(OT_PSX_COLOR=1 OT_FOG_DISTANCE=off OT_DETAIL_DISTANCE=max OT_TEXTURE_FILTER=smooth OT_ANISOTROPY=16 OT_MSAA=8 OT_ALPHA_TO_COVERAGE=1
       OT_INTERNAL_RESOLUTION=window OT_SUPERSAMPLE=4 OT_AMBIENT_OCCLUSION=high OT_RETAIL_FIXES=1 "OT_TEXTURE_PACK=$data\\Upscaled|$data\\TrueColour")
 run() {

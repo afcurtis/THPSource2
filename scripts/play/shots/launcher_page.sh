@@ -6,8 +6,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 cd ~/THPSource2
 d=build/play/shots/launcher_page/inst
 mkdir -p $d/Build $d/Saves $d/Data
-[ -e $d/Data/Game ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/opentony-test}/Data/Game" $d/Data/Game
-[ -e $d/Data/Unpacked ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/opentony-test}/Data/Unpacked" $d/Data/Unpacked   # the trick list (TRICKS.BIN) for the Tricks page
+[ -e $d/Data/Game ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Game" $d/Data/Game
+[ -e $d/Data/Unpacked ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Unpacked" $d/Data/Unpacked   # the trick list (TRICKS.BIN) for the Tricks page
 cp build/hooks/kits64/THPSource2.exe $d/
 cp build/release/thpsource2-win64/Build/SDL3.dll $d/Build/
 rm -f $d/Saves/stats.tsv $d/shot.bmp
