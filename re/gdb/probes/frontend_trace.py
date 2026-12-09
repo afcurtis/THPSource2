@@ -40,6 +40,7 @@ from opentony.breakpoint import TonyBreakpoint
 from opentony.memory import mem
 
 OUT_PATH = os.environ.get("FE_OUT", (os.path.expanduser("~/THPSource2") + "/build/play/capture/front.ndjson"))
+os.makedirs(os.path.dirname(os.path.abspath(OUT_PATH)), exist_ok=True)  # the default folder in build/ may not exist yet
 TICKS = int(os.environ.get("FE_TICKS", "600"))
 FRAMES = int(os.environ.get("FE_FRAMES", "0"))
 KEYS_PATH = os.environ.get("FE_KEYS", "")

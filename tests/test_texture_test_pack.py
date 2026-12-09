@@ -4,6 +4,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "texture_test_pack.py"
 spec = importlib.util.spec_from_file_location("texture_test_pack", SCRIPT)
 pack = importlib.util.module_from_spec(spec)
@@ -64,6 +66,8 @@ def test_mark_tint_and_grid_values():
     assert at(pack.mark(16, 9, rgba, 1, "both"), 0, 0) == (130 // 3, ((100 * 65 + 255 * 35) // 100) // 3, ((50 * 65 + 255 * 35) // 100) // 3, 77)
 
 
+# multiprocessing.Pool forks; under pytest-xdist the worker has execnet's threads, so Python 3.12 warns. The script runs single-threaded.
+@pytest.mark.filterwarnings("ignore:This process .* is multi-threaded, use of fork:DeprecationWarning")
 def test_jobs_make_the_same_pack(tmp_path):
     _dump(tmp_path / "dump")
     pack.make_pack(tmp_path / "dump", tmp_path / "one", [], 4, "both", jobs=1)

@@ -458,7 +458,7 @@ std::uint8_t clamp8(int value) { return static_cast<std::uint8_t>(std::clamp(val
 // and clamped. R = F[y] + Cr[v], B = F[y] + Cb[u], G = F[y] - Gu[u] - Gv[v], each table entry the truncation toward zero of a constant
 // times the offset (luma 1.1643835 * (max(y, 16) - 16); chroma 1.1384 * {1.402, 1.772, 0.344136, 0.714136} * (c - 128)), and the chroma is
 // replicated, not interpolated. Measured to give Bink's pixels exactly: 0 differences in 691,200 pixels of 9 frames of 3 movies, and
-// the whole of every movie in tests/test_movie_compare.py.
+// the whole of every movie in tests/test_ffmpeg_movie.py.
 struct ConversionTables {
     std::int32_t luma[256];
     std::int32_t red[256];

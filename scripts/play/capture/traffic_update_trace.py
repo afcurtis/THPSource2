@@ -14,6 +14,8 @@ Env: M10_OUT (ndjson), M10_MAX (stop after this many kept calls), M10_STOP_FRAME
 import json
 import os
 
+os.makedirs(os.path.expanduser("~/THPSource2/build/play/capture"), exist_ok=True)  # outputs stay in build/
+
 import gdb
 from opentony.breakpoint import TonyBreakpoint
 from opentony.memory import mem

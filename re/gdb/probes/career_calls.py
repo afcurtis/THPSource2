@@ -33,6 +33,7 @@ from opentony.fcall import ForcedCalls  # noqa: E402
 from opentony.memory import mem  # noqa: E402
 
 OUT = os.environ.get("P48_OUT", (os.path.expanduser("~/THPSource2") + "/build/play/capture/career_calls.ndjson"))
+os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)  # the default folder in build/ may not exist yet
 GROUPS = [g for g in os.environ.get("P48_GROUPS", "goals").split(",") if g]
 CASES = int(os.environ.get("P48_CASES", "40"))
 SEED = int(os.environ.get("P48_SEED", "1"))

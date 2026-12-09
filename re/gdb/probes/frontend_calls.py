@@ -50,6 +50,7 @@ for _optional in ("frontend_specs_font", "frontend_specs_mess", "frontend_specs_
             raise
 
 OUT = os.environ.get("P410_OUT", (os.path.expanduser("~/THPSource2") + "/build/play/capture/frontend_calls.ndjson"))
+os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)  # the default folder in build/ may not exist yet
 GROUPS = [g for g in os.environ.get("P410_GROUPS", "color").split(",") if g]
 CASES = int(os.environ.get("P410_CASES", "40"))
 SEED = int(os.environ.get("P410_SEED", "1"))

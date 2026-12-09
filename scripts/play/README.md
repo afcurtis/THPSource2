@@ -7,7 +7,8 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 - **Outputs go in `build/play/<topic>/`** (logs, runs, pictures, dumps); each script makes its folder when it runs.
 - **A new helper you will use again** goes in the folder of its topic, with a line below. A one-off probe may sit in `build/play/<topic>/`
   (untracked), but a file that a doc, a code comment, a fixture or another script names must be tracked here: `build/` gets cleaned, and
-  2026-12-09 found a dozen named helpers gone.
+  2026-12-09 found a dozen named helpers gone. `tests/test_repo_paths.py` fails on a named `scripts/`, `re/` or `tests/` path that does not
+  exist and on any `build/<code with a digit>/` folder.
 - **Old paths:** until 2026-12-09 the scripts sat in folders named after milestone codes, and docs named scratch files under
   `build/<milestone code>/`; that day the scripts were sorted into these topics, the one-offs of finished milestones were deleted, and every
   reference was rewritten (a scratch file nobody kept is named with "lost"). For an old path in a note, `git log --diff-filter=RD --stat --

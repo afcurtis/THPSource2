@@ -78,7 +78,7 @@ target_include_directories(opentony_movie_source PUBLIC "${OPENTONY_ROOT}/src/ha
 target_include_directories(opentony_movie_source SYSTEM PUBLIC "${OPENTONY_FFMPEG_INCLUDE}")
 target_compile_options(opentony_movie_source PRIVATE -Wall -Wextra)
 
-# the proof tool: binkw32.dll and the FFmpeg source on the same file, frame by frame (tests/test_movie_compare.py)
+# the proof tool: binkw32.dll and the FFmpeg source on the same file, frame by frame (tests/test_ffmpeg_movie.py)
 if(NOT OPENTONY_KITS64)
 add_executable(opentony_movie_compare movie_compare.cpp)
 target_link_libraries(opentony_movie_compare PRIVATE opentony_movie_source)
@@ -200,7 +200,7 @@ foreach(source ${OPENTONY_REPLAY_TESTS})
 endforeach()
 
 # Phase 5.3b: plays movies and music through the standalone seams (no retail image, no Bink) into a recording HAL;
-# tests/test_movie_compare.py checks what it recorded against Bink's own decode. Linked at the retail base like the spike.
+# tests/test_ffmpeg_movie.py checks what it recorded against Bink's own decode. Linked at the retail base like the spike.
 if(NOT OPENTONY_KITS64)   # 11b: still the 32-bit reserving-section layout (movie_player.cpp)
 add_executable(opentony_movie_player movie_player.cpp)
 target_compile_features(opentony_movie_player PRIVATE cxx_std_20)

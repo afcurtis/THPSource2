@@ -8,7 +8,7 @@
 //   audio FILE                                 print the audio stream's format and length (the sound is compared in audio_compare)
 //   sound BINKW32 FILE [OUT.pcm]               the sound: what Bink writes into a DirectSound buffer (a stand-in that records it) against read_audio
 //
-// Output: one `key value` line per result, so tests/test_movie_compare.py can read it.
+// Output: one `key value` line per result, so tests/test_ffmpeg_movie.py can read it.
 #include "ffmpeg/movie_source.h"
 
 #include "video.h"

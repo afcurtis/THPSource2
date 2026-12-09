@@ -143,9 +143,16 @@ def _change_return(line):
     return line
 
 
+def _carries(part, key):
+    # a return value is short (ret=1): any but ret=- (none); a write or a call list holds an address first
+    if key == "ret=":
+        return part.startswith(key) and part != "ret=-"
+    return part.startswith(key) and len(part) > len(key) + 7
+
+
 def _first_fixture_with(function, key):
     for fixture, line in _cases(function):
-        if any(part.startswith(key) and len(part) > len(key) + 7 for part in line.split(" ")):
+        if any(_carries(part, key) for part in line.split(" ")):
             return fixture
     pytest.skip(f"no case of {function} with {key}")
 

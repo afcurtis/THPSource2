@@ -11,7 +11,7 @@
 // seams find their globals where they expect them; unlike the spike it needs no retail data, because the movie natives read none. The
 // HAL is a recording one: the movie backend keeps the frame target and writes `frames.txt` (one FNV-1a hash of the B, G and R bytes of
 // every decoded frame, with the frame size) and the audio backend writes `audio.pcm` (what the game would have heard, 16-bit
-// interleaved) and `audio.txt` (its format). tests/test_movie_compare.py compares those with Bink's own decode.
+// interleaved) and `audio.txt` (its format). tests/test_ffmpeg_movie.py compares those with Bink's own decode.
 #include "../kit_abi.h"
 
 #include "audio.h"

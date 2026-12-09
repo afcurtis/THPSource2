@@ -80,7 +80,7 @@ layers above it; `EditorCursor_RemoveSelected` tries once and, when nothing went
 ## What the decompiler got wrong
 
 Every one of these showed up as a replay mismatch (or while reading the assembly of a function whose first cases did not cover a branch) and was settled from the disassembly (`objdump -d -M intel` of
-`THawk2.exe`; the helper is `build/p411d/fn.py`): `0x00437dc0` also stores `[+0x2c0]` and `[+0x2d4]` (not in the decompile); `0x00439130` sets the indicator flag `[+0x2ec]` to 1 before its assertion
+`THawk2.exe`; `scripts/play/port/dis.sh` does it now; Phase 4.11's scratch `fn.py` is lost): `0x00437dc0` also stores `[+0x2c0]` and `[+0x2d4]` (not in the decompile); `0x00439130` sets the indicator flag `[+0x2ec]` to 1 before its assertion
 (the decompile shows it only on the other branch); `0x00439540` restores the polygon flag only inside its branch; `EditorCamera_Update` hands `0x00437580` the matrix `0x0055f7fc` and the position `0x0055f7cc`
 (the decompile mixed the order up); `0x00437580` takes its angle as a dword and masks it with 0xfff; the jump tables of `0x00437dc0`, `0x00437310`, `0x00437580` and `0x00437650` hide the cases of the four
 quarters; the decompile of `0x00438610` is right about the loop that empties the layers above a tall piece (the counter lives in a register), which the first captures did not show because every cell
@@ -120,7 +120,7 @@ and the help text.
 numbers (after a 0x1e): `fcall.py` got `strings=(i, count)` for this, and a poke whose pointer argument is null now writes nothing. The wrappers, the park menu, the name entry and the gap bitmap are fake objects in the
 slab whose virtual methods are unreached retail entry points (`0x004ad9b0`... as in 4.11d, with their own argument counts here).
 
-**What the decompiler got wrong or hid** (all settled from the disassembly, `build/p411e/fn.py`): left and right share a register, so do up and down, and the second wins (`mov ecx,2`, not `or`): a held right with
+**What the decompiler got wrong or hid** (all settled from the disassembly, `scripts/play/port/dis.sh`; Phase 4.11's scratch `fn.py` is lost): left and right share a register, so do up and down, and the second wins (`mov ecx,2`, not `or`): a held right with
 left held is 2, not 3; `0x00434750` case 8 calls the list's `MenuList_Highlight` and slot 2 on the new wrapper's inner object, not the wrapper; the ids array of the type menu is the static table `0x005286fc`, not a
 local; `0x00434750` case 2 writes the eight score records `"AAA "` + a zero dword at `0x0056a1fc` (decompile: a loop over `0x0056a1ff`); the pad-out test is a dword at `0x0056b144`; `0x00433cb0` reads the park's width and
 depth of version v at `0x005283a4 + 8 * v`; the label passed to `SetLabel` is a six-byte structure (dword + word) whose upper half of the second dword is stack garbage (masked in the stub); `0x00433a40`'s
