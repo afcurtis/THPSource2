@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import cxx_cache
 import pytest
 import yaml
 
@@ -34,7 +35,7 @@ def tool(tmp_path_factory):
     if compiler is None:
         pytest.skip("g++ is not installed")
     binary = tmp_path_factory.mktemp("createobj_replay") / "opentony_createobj_retail_calls_test"
-    build = subprocess.run(
+    build = cxx_cache.run(
         [compiler, "-std=c++20", "-O1", "-I", str(SRC), *[str(ROOT / source) for source in [TEST, *LAYER, *DEPENDENCIES]], "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,
     )

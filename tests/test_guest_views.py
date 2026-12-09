@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import cxx_cache
 import guest_layouts
 
 from tony.recovered_types import _expression_size, load_type_definitions, parse_type_expression
@@ -213,12 +214,10 @@ def view_program(tmp_path_factory):
     compiler = _host_compiler()
     if compiler is None:
         pytest.skip("no host C++ compiler")
-    directory = tmp_path_factory.mktemp("views")
-    source = directory / "views_check.cpp"
     text, checks = generate_program()
-    source.write_text(text)
-    binary = directory / "views_check"
-    build = subprocess.run([*compiler, "-std=c++20", "-O0", f"-I{RUNTIME}", str(source), "-o", str(binary)], capture_output=True, text=True, timeout=900, check=False)
+    source = cxx_cache.write(cxx_cache.work_dir("guest_views") / "views_check.cpp", text)
+    binary = tmp_path_factory.mktemp("views") / "views_check"
+    build = cxx_cache.run([*compiler, "-std=c++20", "-O0", "-I", str(RUNTIME), str(source), "-o", str(binary)])
     assert build.returncode == 0, build.stderr[-3000:]
     return binary, checks
 
@@ -237,14 +236,13 @@ def test_a_wrong_view_offset_is_caught(view_program, tmp_path: Path):
     marker = "kRuntimeGteRegisterFile_otz"
     broken = text.replace(f"address_ + {marker}", f"address_ + {marker} + 2", 1)
     assert broken != text
-    for name in ("guest_views_generated.hpp",):
-        (tmp_path / name).write_text(broken)
+    work = cxx_cache.work_dir("guest_views_mutant")
+    cxx_cache.write(work / "guest_views_generated.hpp", broken)
     for name in ("guest_layouts_generated.hpp", "guest_ptr.hpp", "guest_view.hpp", "retail_memory.hpp"):
-        (tmp_path / name).write_text((RUNTIME / name).read_text(encoding="utf-8"))
-    source = tmp_path / "views_check.cpp"
-    source.write_text(generate_program()[0])
+        cxx_cache.write(work / name, (RUNTIME / name).read_text(encoding="utf-8"))
+    source = cxx_cache.write(work / "views_check.cpp", generate_program()[0])
     binary = tmp_path / "views_check"
-    build = subprocess.run([*compiler, "-std=c++20", "-O0", f"-I{tmp_path}", str(source), "-o", str(binary)], capture_output=True, text=True, timeout=900, check=False)
+    build = cxx_cache.run([*compiler, "-std=c++20", "-O0", "-I", str(work), str(source), "-o", str(binary)])
     assert build.returncode == 0, build.stderr[-3000:]
     run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=300, check=False)
     assert run.returncode != 0 and "RuntimeGteRegisterFile.otz" in run.stdout

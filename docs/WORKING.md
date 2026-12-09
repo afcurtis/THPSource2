@@ -50,6 +50,8 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
 - **`build/`** is generated output: the native and hook builds, gate state (`build/gw`, `build/gates`), session runs and images the tests read
   (`build/sessions`, `build/standalone-*`), the extracted disc and assets, and one-off probes in `build/<dir>/`. Delete only what you made this
   session; never clear `build/` or `.tools/` wholesale.
+  Two caches are always safe to delete: `build/pytest-cxx/` (the objects and tools the tests compile, `tests/cxx_cache.py`) and
+  `build/objdump-cache/` (the retail disassembly `hooks verify` and its tests read, `tony/hooks.py`).
 - **A helper you will use again** goes in `scripts/play/<area>/` with a line in its README. A recurring check becomes a test or a `tony` command.
 - **Knowledge** that outlives the session goes in the plan's Standing facts, in this file's sections (a trap that generalises), or in the
   area's doc in `docs/`. Not in chat only.
@@ -59,7 +61,7 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
 1. Narrow checks while working: the unit test of what changed, `tony hooks smoke` (~35 s after a hook build), `launcher_core` ctest for launcher work.
 2. **Gate depth** (`AGENTS.md`): `tony gates feature` (~4 min; `--env OT_X=1` plays the release with the new option on as well) for the launcher, the GL
    backend, HUD, sound, options or docs behind an off-by-default option; `tony gates quick` (~2 min) while porting; `tony gates full`
-   (~15 min) when a ported function in `src/runtime/`, `match/`, `re/` or the draw stream changed. Start it with `run_in_background` and watch
+   (~12 min) when a ported function in `src/runtime/`, `match/`, `re/` or the draw stream changed. Start it with `run_in_background` and watch
    `build/gates/status.txt` for `exit [1-9]`, `aborted`, `DONE` (the `fault-*` controls print `exit 1` by design; the parent step counts).
    - Known flakes: `could not translate path for Wine`, a `fault-*` control: rerun with `--only PREFIX`.
    - `timed out waiting for Xvfb display metadata`, `no session.done` over a run of `session/` steps: rerun with `--only PREFIX`. **Seen before 12-09; delete if not seen again by 2026-12-23.**

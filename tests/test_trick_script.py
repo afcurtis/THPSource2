@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import cxx_cache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,7 @@ def _compile(tmp_path, name, sources):
     if compiler is None:
         pytest.skip("g++ is not installed")
     binary = tmp_path / name
-    build = subprocess.run(
+    build = cxx_cache.run(
         [compiler, "-std=c++20", "-O1", "-I", str(ROOT / "src/runtime"),
          *[str(ROOT / source) for source in sources], "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,

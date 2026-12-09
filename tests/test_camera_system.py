@@ -3,6 +3,7 @@ import subprocess
 import textwrap
 from pathlib import Path
 
+import cxx_cache
 import pytest
 
 
@@ -1331,7 +1332,7 @@ def test_retail_timer_callback_model_reproduces_warehouse_idle_clocks(tmp_path):
         ),
         encoding="utf-8",
     )
-    result = subprocess.run(
+    result = cxx_cache.run(
         [compiler, "-std=c++20", "-I", str(root), str(source),
          "-o", str(tmp_path / "retail_timer_fixture")],
         cwd=root,
@@ -1357,7 +1358,7 @@ def test_camera_update_matches_retail_trace_fixture(tmp_path):
         pytest.skip("g++ is not installed")
     root = Path(__file__).resolve().parents[1]
     binary = tmp_path / "camera_retail_trace_test"
-    build = subprocess.run(
+    build = cxx_cache.run(
         [compiler, "-std=c++20", "-O1", "-I", str(root / "src/camera"),
          str(root / "src/camera/camera_retail_trace_test.cpp"), "-o", str(binary)],
         cwd=root,

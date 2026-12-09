@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import cxx_cache
 import pytest
 import yaml
 
@@ -26,7 +27,7 @@ def replay_tool(tmp_path_factory):
     if compiler is None:
         pytest.skip("g++ is not installed")
     binary = tmp_path_factory.mktemp("shell_replay") / "opentony_front_retail_calls_test"
-    build = subprocess.run(
+    build = cxx_cache.run(
         [compiler, "-std=c++20", "-O1", "-I", str(ROOT / "src/runtime"),
          *[str(ROOT / source) for source in ["src/runtime/front_retail_calls_test.cpp", *SOURCES]], "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,

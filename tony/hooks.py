@@ -15,6 +15,7 @@ import contextlib
 import dataclasses
 import datetime
 import functools
+import hashlib
 import json
 import os
 import re
@@ -202,24 +203,48 @@ def _objdump() -> str | None:
     return None
 
 
+DISASSEMBLY_CACHE = "build/objdump-cache"
+
+
+@functools.cache
+def _disassembly_dir(exe: Path, tool: str) -> Path:
+    """The cache folder of one executable as one objdump decodes it: `hooks verify` and its tests disassemble thousands of ranges of the
+    same retail bytes, one objdump process (about 15 ms) each. Deleting `build/objdump-cache/` is always safe."""
+
+    tool_stat = os.stat(os.path.realpath(tool))
+    digest = hashlib.sha256(exe.read_bytes())
+    digest.update(f"{os.path.realpath(tool)}:{tool_stat.st_size}:{tool_stat.st_mtime_ns}".encode())
+    return ROOT / DISASSEMBLY_CACHE / digest.hexdigest()[:24]
+
+
 def _disassemble(exe: Path, start: int, stop: int) -> list[tuple[int, str, str]]:
     tool = _objdump()
     if tool is None:
         raise HookError("llvm-objdump not found")
-    result = subprocess.run(
-        [tool, "-d", "--no-show-raw-insn", f"--start-address=0x{start:x}", f"--stop-address=0x{stop:x}", str(exe)],
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=False,
-    )
+    cached = _disassembly_dir(exe, tool) / f"{start:08x}-{stop:08x}.txt"
+    try:
+        text, returncode = cached.read_text(), 0
+    except OSError:
+        result = subprocess.run(
+            [tool, "-d", "--no-show-raw-insn", f"--start-address=0x{start:x}", f"--stop-address=0x{stop:x}", str(exe)],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        text, returncode = result.stdout, result.returncode
     rows = []
-    for line in result.stdout.splitlines():
+    for line in text.splitlines():
         match = re.match(r"^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$", line)
         if match:
             rows.append((int(match.group(1), 16), match.group(2), match.group(3)))
-    if result.returncode != 0 or not rows:
-        raise HookError(f"could not disassemble 0x{start:08x}..0x{stop:08x}: {result.stdout.strip()[:200]}")
+    if returncode != 0 or not rows:
+        raise HookError(f"could not disassemble 0x{start:08x}..0x{stop:08x}: {text.strip()[:200]}")
+    if not cached.exists():
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        partial = cached.with_name(f"{cached.name}.{os.getpid()}")
+        partial.write_text(text)
+        os.replace(partial, cached)
     return rows
 
 

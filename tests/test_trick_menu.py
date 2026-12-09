@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import cxx_cache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +17,7 @@ def test_hand_built_menu_semantics(tmp_path):
     if compiler is None:
         pytest.skip("g++ is not installed")
     binary = tmp_path / "opentony_trick_menu_test"
-    build = subprocess.run(
+    build = cxx_cache.run(
         [compiler, "-std=c++20", "-O1", "-I", str(ROOT / "src/runtime"),
          str(ROOT / "src/runtime/trick_menu_test.cpp"), *[str(ROOT / s) for s in SOURCES], "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,

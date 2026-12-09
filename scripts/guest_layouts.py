@@ -363,8 +363,9 @@ def inventory() -> str:
         "| Type | File | Kind | Size | Fields | Pointers | Asserted |",
         "|---|---|---|---|---|---|---|",
     ]
+    owners = type_files()
     for name, definition in definitions.items():
-        source = type_files()[name]
+        source = owners[name]
         if definition["kind"] == "alias":
             rows.append(f"| {name} | {source} | alias of {definition['target']} | | | | |")
             continue

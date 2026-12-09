@@ -29,7 +29,8 @@ include = ["tony*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Use every core by default (pytest-xdist is in the dev extra). `tony gates` passes its own
-# `-n 3`, which overrides this; `-n 0` forces a serial run for debugging.
+# `-n 3`, which overrides this (about a minute there with tests/cxx_cache.py; more workers would only take
+# CPU from the Wine lane, the gate's longest); `-n 0` forces a serial run for debugging.
 addopts = "-n auto"
 
 [tool.ruff]

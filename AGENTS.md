@@ -41,7 +41,7 @@ the retail process.
   `--env OT_X=value ...`, with the new option on; it compares the 64-bit standalone with retail on
   one boot and one Warehouse run; ctest, the changed tests, Linux.
 - `tony gates quick` (about 2 minutes) while porting: the 32-bit hooked build in the retail process.
-- `tony gates full` (about 15 minutes) when a ported function in `src/runtime/`, a
+- `tony gates full` (about 12 minutes) when a ported function in `src/runtime/`, a
   `match/` or `re/` file, or anything that changes the draw stream changed.
 
 The retail fixtures (`re/evidence/fixtures/`) are not tracked: never `git add -f` one (`re/evidence/fixtures/README.md`).

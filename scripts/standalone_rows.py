@@ -24,9 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import yaml  # noqa: E402
-
 from tony import hooks, kit_hooks  # noqa: E402
+from tony.common import load_yaml  # noqa: E402
 
 OUT = ROOT / "re/config/standalone_natives.yml"
 
@@ -182,7 +181,7 @@ HOST_BACKEND = {0x004e7500, 0x004e7900, 0x004e7b60}
 def build() -> tuple[list[dict], dict[str, int]]:
     manifest = hooks.load_manifest()
     existing = {hook["builds"]["canonical"]: hook for hook in manifest["hooks"] if "kit" in hook}
-    native = {int(item["address"]): item.get("status") for item in yaml.safe_load((ROOT / "re/native/functions.yml").read_text())["functions"]}
+    native = {int(item["address"]): item.get("status") for item in load_yaml("re/native/functions.yml")["functions"]}
     symbols = hooks._symbols()
     stats = {"tables": 0, "agree": 0, "disagree": 0, "unmapped": 0, "rows": 0, "problems": 0}
     rows: list[dict] = []
