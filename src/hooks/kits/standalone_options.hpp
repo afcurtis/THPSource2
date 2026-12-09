@@ -27,7 +27,7 @@ struct GameOptions {
     bool fov_fixed = false;        // OT_FOV=fixed: no widening of the view on a wide picture (the 4:3 view's horizontal angle for every shape); unset or "adjust": Hor+
     bool psx_textures = false;     // OT_PSX_TEXTURES=1: the PlayStation textures of the level files, not the PC port's replacement bitmaps
     bool psx_colour = false;       // OT_PSX_COLOR=1: a texture that is the PlayStation's own is drawn the PlayStation's way, texel x colour x 2 (drawkit::Presentation)
-    int autokick = -1;             // OT_AUTOKICK 0 | 1; -1 leaves the game's (on)
+    int autokick = -1;             // OT_AUTOKICK 0 off, 1 on, 2 on until a brake stops the skater (then off until an ollie or trick); -1 leaves the game's (on)
     int vibration = -1;            // OT_VIBRATION 0 | 1
     bool unlock_levels = false;    // OT_UNLOCK: a comma list of levels, skaters, cheats
     bool unlock_skaters = false;

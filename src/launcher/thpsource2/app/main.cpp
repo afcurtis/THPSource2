@@ -3058,8 +3058,9 @@ private:
 
     void gameplay_tab() {
         section("Skating");
-        combo_row("Autokick", "Keeps the skater rolling without pushing. Game setting uses the in-game option.", settings.autokick, kSwitchOptions.data(),
-                  kSwitchOptions.size());
+        static const char* const kAutokick[] = {"Off", "On", "Game setting", "On until stopped"};   // in Settings::autokick's order
+        combo_row("Autokick", "Keeps the skater rolling without pushing. On until stopped: braking to a standstill stops it until an ollie or a trick.",
+                  settings.autokick, kAutokick, 4);
         static const char* const kViews[] = {"Default two", "All five"};
         combo_row("Camera views", "The cameras the in-game camera button switches between.", settings.camera_views, kViews, 2);
         static const char* const kCameras[] = {"Default Camera (close)", "Default Camera (far)", "New Camera (High)", "New Camera (Low)", "New Camera (Wide)"};

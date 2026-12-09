@@ -574,7 +574,7 @@ Settings read_settings(const IniFile& ini) {
     s.camera_sensitivity = std::clamp(ini.get_int(kGamepad, "CameraSensitivity", d.camera_sensitivity), 1, 9);
     s.camera_invert_x = ini.get_bool(kGamepad, "CameraInvertX", d.camera_invert_x);
     s.camera_invert_y = ini.get_bool(kGamepad, "CameraInvertY", d.camera_invert_y);
-    s.autokick = std::clamp(ini.get_int(kGame, "Autokick", d.autokick), 0, 2);
+    s.autokick = std::clamp(ini.get_int(kGame, "Autokick", d.autokick), 0, 3);
     s.vibration = std::clamp(ini.get_int(kGame, "Vibration", d.vibration), 0, 2);
     s.unlock_cheats = ini.get_bool(kGame, "UnlockCheats", d.unlock_cheats);
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
@@ -886,7 +886,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_GLOW", s.glow ? std::to_string(std::clamp(s.glow_strength, 1, 100)) : "");
     env.emplace_back("OT_SUN_SHAFTS", s.sun_shafts ? std::to_string(std::clamp(s.sun_shafts_strength, 1, 100)) : "");
     env.emplace_back("OT_AMBIENT_FX", s.ambient_effects ? std::to_string(std::clamp(s.ambient_effects_amount, 1, 100)) : "");
-    env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : std::to_string(s.autokick));
+    env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : s.autokick == 3 ? "2" : std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter
     env.emplace_back("OT_RETAIL_FIXES", "1");        // the retail game's other mistakes corrected (runtime/host_options.hpp retail_fixes); no menu entry, for the same reason

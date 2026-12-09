@@ -228,6 +228,9 @@ void read_options() {
     o.psx_textures = flag("OT_PSX_TEXTURES");
     o.psx_colour = flag("OT_PSX_COLOR");
     o.autokick = tristate("OT_AUTOKICK");
+    if (const char* v = std::getenv("OT_AUTOKICK"); v != nullptr && std::strcmp(v, "2") == 0) {
+        o.autokick = 2;   // on until a brake brings the skater to a stop, then off until an ollie or a trick
+    }
     o.vibration = tristate("OT_VIBRATION");
     o.trick_tips = tristate("OT_TRICK_TIPS");
     if (const char* unlock = std::getenv("OT_UNLOCK")) {
@@ -407,7 +410,7 @@ void read_options() {
         o.unlock_decks || o.quick_level >= 0 || o.frame_rate != 30 || o.has_initials) {
         std::printf("options: frame rate %d, fog %s, textures %s, colour %s, autokick %s, vibration %s, unlock%s%s%s%s%s, quick start %d (skater %d), initials '%s'\n", o.frame_rate,
                     o.fog_off ? "off" : o.fog_scale > 0.0f ? std::to_string(static_cast<int>(o.fog_scale * 100.0f + 0.5f)).c_str() : "the game's",
-                    o.psx_textures ? "PSX" : "PC", o.psx_colour ? "PSX" : "PC", o.autokick < 0 ? "the game's" : o.autokick != 0 ? "on" : "off",
+                    o.psx_textures ? "PSX" : "PC", o.psx_colour ? "PSX" : "PC", o.autokick < 0 ? "the game's" : o.autokick == 2 ? "on until stopped" : o.autokick != 0 ? "on" : "off",
                     o.vibration < 0 ? "the game's" : o.vibration != 0 ? "on" : "off", o.unlock_levels ? " levels" : "", o.unlock_skaters ? " skaters" : "",
                     o.unlock_cheats ? " cheats" : "", o.unlock_decks ? " decks" : "",
                     !o.unlock_levels && !o.unlock_skaters && !o.unlock_cheats && !o.unlock_decks ? " nothing" : "", o.quick_level, o.quick_skater,
@@ -718,8 +721,8 @@ void write_controller_options() {
     const GameOptions& o = game_options();
     for (std::uint32_t player = 0; player < 2; ++player) {
         if (o.autokick >= 0) {
-            retail<std::uint32_t>(kAutoKickSetting + 4 * player) = static_cast<std::uint32_t>(o.autokick);
-            retail<std::uint32_t>(kAutoKickState + 4 * player) = static_cast<std::uint32_t>(o.autokick);
+            retail<std::uint32_t>(kAutoKickSetting + 4 * player) = o.autokick != 0 ? 1u : 0u;
+            retail<std::uint32_t>(kAutoKickState + 4 * player) = o.autokick != 0 ? 1u : 0u;
         }
         if (o.vibration >= 0) {
             retail<std::uint32_t>(kVibrationSetting + 4 * player) = static_cast<std::uint32_t>(o.vibration);
@@ -760,6 +763,41 @@ void options_each_poll() {
         ExitProcess(0);
     }
     if (int& next = runtime::host_options().quick_next_level; next >= 0) {
+// Autokick "on until stopped" (OT_AUTOKICK=2): on, until the player brakes (physics state 7, skater_brake.cpp) down to a standstill on the ground; then off (the
+// skater stays put, the game's own Off pushing only on the push button) until an ollie or any trick: the skater leaves the ground (states 1, 2, 3, 6: the air) or the
+// trick stack has an entry. A new level loop (a level, a Retry) starts on. Player one's skater (0x0056a858), read only while the level loop runs (stats_collector.hpp S1)
+static bool autokick_until_stopped() {
+    constexpr std::uint32_t kLoopExit = 0x0056a8d0;
+    constexpr std::uint32_t kPlayerOne = 0x0056a858;
+    constexpr std::uint32_t kVelocity = 0x4c;        // three dwords, Q12 units per 30 Hz frame, y down
+    constexpr std::uint32_t kState = 0x30b8;         // 0 ground, 7 braking, 1/2/3/6 air, 4 grind, 5 wall, 8 lip
+    constexpr std::uint32_t kStackCount = 0x2858;
+    constexpr std::int32_t kStill = 0x400;           // a quarter unit a frame: a standstill
+    static bool stopped = false;
+    static std::uint32_t skater = 0;
+    const std::uint32_t player = retail<std::uint32_t>(kPlayerOne);
+    if (retail<std::uint32_t>(kLoopExit) != 0 || player == 0) {
+        stopped = false;
+        skater = 0;
+        return true;
+    }
+    if (player != skater) {   // the skater object is rebuilt at every level loop
+        skater = player;
+        stopped = false;
+    }
+    const std::uint32_t state = retail<std::uint32_t>(player + kState);
+    if (!stopped) {
+        const std::int32_t vx = retail<std::int32_t>(player + kVelocity);
+        const std::int32_t vz = retail<std::int32_t>(player + kVelocity + 8);
+        if (state == 7 && std::abs(vx) < kStill && std::abs(vz) < kStill) {
+            stopped = true;
+        }
+    } else if (state == 1 || state == 2 || state == 3 || state == 6 || state == 4 || state == 5 || state == 8 || retail<std::uint32_t>(player + kStackCount) != 0) {
+        stopped = false;
+    }
+    return !stopped;
+}
+
         // the end-of-run menu's level list chose a level (FrontScreens::update_late): the game leaves the level for the shell's level select, which the quick start
         // passes over again as at the start (options_before_call), now answering this level; the mode, skater, look, tricks, stats and the atmosphere stay the launcher's
         std::printf("options: quick start: level select, level %d next\n", next);
@@ -788,24 +826,18 @@ void options_each_poll() {
     write_wide_aspect();
     write_unlocks(o);
     write_initials(o);
-    // the physics reads the save image's word, the controller page the live one; a save read at boot sets the image (and, applied, the live word too) back to its own
-    // value. The launcher's choice holds against both; the page changing only the live word (its stepper, before it publishes) is the player's new choice
-    static int autokick_wanted[2] = {o.autokick, o.autokick};
-    static int vibration_wanted[2] = {o.vibration, o.vibration};
-    const auto hold = [](int& wanted, std::uint32_t setting, std::uint32_t state) {
-        if (wanted < 0) {
-            return;
-        }
-        const std::uint32_t w = static_cast<std::uint32_t>(wanted);
-        if (retail<std::uint32_t>(state) != w && retail<std::uint32_t>(setting) == w) {
-            wanted = retail<std::uint32_t>(state) != 0 ? 1 : 0;
-        }
-        retail<std::uint32_t>(setting) = static_cast<std::uint32_t>(wanted);
-        retail<std::uint32_t>(state) = static_cast<std::uint32_t>(wanted);
-    };
+    // the physics reads the save image's word (AutoKickSetting), a save read or applied at boot sets it and the controller page's copy back to the save's; the
+    // in-game controller page is disabled, so the launcher's choice is written to both at every poll
+    const bool autokick_now = o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0;
     for (std::uint32_t player = 0; player < 2; ++player) {
-        hold(autokick_wanted[player], kAutoKickSetting + 4 * player, kAutoKickState + 4 * player);
-        hold(vibration_wanted[player], kVibrationSetting + 4 * player, kVibrationState + 4 * player);
+        if (o.autokick >= 0) {
+            retail<std::uint32_t>(kAutoKickSetting + 4 * player) = autokick_now ? 1u : 0u;
+            retail<std::uint32_t>(kAutoKickState + 4 * player) = autokick_now ? 1u : 0u;
+        }
+        if (o.vibration >= 0) {
+            retail<std::uint32_t>(kVibrationSetting + 4 * player) = static_cast<std::uint32_t>(o.vibration);
+            retail<std::uint32_t>(kVibrationState + 4 * player) = static_cast<std::uint32_t>(o.vibration);
+        }
     }
     if (o.trick_tips >= 0) {
         // the tips read the save image's copy, the menu the live word: a save read into the image without being applied must not bring them back behind an "Off" menu

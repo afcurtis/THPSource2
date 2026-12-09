@@ -163,7 +163,7 @@ struct Settings {
     bool directinput_pads = false;
 
     // [Game] (THPSource2). Autokick and vibration are the game's controller options, set when it starts; 2 leaves them to the game's own menu
-    int autokick = 1;              // 0 off, 1 on, 2 leave
+    int autokick = 1;              // 0 off, 1 on, 2 leave, 3 on until a brake stops the skater (OT_AUTOKICK=2)
     int vibration = 1;
     // (every level and skater has no switch: a quick start opens them itself and cannot write the save, so PLAY keeps the career as it was earned)
     bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)

@@ -222,6 +222,15 @@ void test_settings() {
     CHECK(gvalue("OT_SCREENSHOTS") == "C:\\Games\\THPS2\\Screenshots");
     CHECK(gvalue("OT_HUD_HIDE").empty());   // every element on by default
     {
+        Settings until = game;   // Autokick "On until stopped" (3) is the game's OT_AUTOKICK=2
+        until.autokick = 3;
+        bool found = false;
+        for (const auto& [key, text] : launch_environment(until, "C:\\Games\\THPS2\\Screenshots")) {
+            found = found || (key == "OT_AUTOKICK" && text == "2");
+        }
+        CHECK(found);
+    }
+    {
         Settings parts = game;   // the HUD's master switch hides the FPS counter; each element on its own
         parts.hide_hud = false;
         parts.hud_clock = false;
