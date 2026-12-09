@@ -74,4 +74,4 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
   player two's: the second key set, or player two's controller read through the game's own `[JOYPAD]` bindings and stick. Horse: the one skater reads port 0 and the
   game copies port 0 to both pads, so on player two's turn (`0x0056a854`) port 0 is player two's. The menus in a level take either player's accept and back. A
   controller's rumble goes to its player's controller. The camera stick is off in a split game. `OT_SPLIT_TRACE=1` prints the words a two-player run goes through
-  (`split: poll ...`); scripted input (`OT_INPUT_LOG`) has `pad2` lines for the second controller. Headless: `scripts/play/ss2/shot.py`.
+  (`split: poll ...`); scripted input (`OT_INPUT_LOG`) has `pad2` lines for the second controller. Headless: `scripts/play/shots/split_screen.py`.

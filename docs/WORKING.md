@@ -18,8 +18,9 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | Porting or changing a retail function's port (`src/runtime/`), a scenario that diverges | `docs/working/RECONSTRUCTION.md`, `docs/SLICE_WORKFLOW.md` |
 | `match/`, `re/` | `docs/SLICE_WORKFLOW.md`, `match/POLICY.md` |
 
-3. Helper scripts are in `scripts/play/` (index: `scripts/play/README.md`). A path `build/<dir>/<file>.py|.sh` in an old note is
-   `scripts/play/<dir>/<file>` now.
+3. Helper scripts are in `scripts/play/`, a folder per topic (`qs/`, `shots/`, `replay/`, `fuzz/`, `perf/`, `wine/`, `retail/`, `port/`,
+   `capture/`; index: `scripts/play/README.md`). A script path in an old note (a milestone folder such as `build/m12/` or the same under
+   `scripts/play/`) predates the 2026-12-09 sort: the README's "Old paths" says how to find where it went.
 
 ## 2. Running commands
 
@@ -29,7 +30,7 @@ pytest) go in a `run_in_background` call.
 - **Python and tony:** `.tools/venv/bin/python`, `.tools/venv/bin/tony` (or `bash tony.sh ...`: it is committed executable, but a Windows-side edit can drop the bit, so never commit a mode change
   to it). Same for `run.sh`. There is no `python`/`pytest` on WSL's PATH.
 - **Line endings:** the index is LF. Check `git diff --ignore-space-at-eol` and `git ls-files --eol` before a commit; `tony hooks generate` may rewrite
-  `kit_abi.h` with CRLF (`git checkout` it). `scripts/play/m10e/eol.sh` lists files that differ only by line endings. A script that reads and rewrites a file in text mode turns a CRLF file into LF (`src/hooks/kits/standalone_options.cpp` is CRLF in the index): open with `newline=''`, and check `git ls-files --eol -m` and `git diff --stat` for a whole-file change.
+  `kit_abi.h` with CRLF (`git checkout` it). `scripts/play/repo/eol.sh` lists files that differ only by line endings. A script that reads and rewrites a file in text mode turns a CRLF file into LF (`src/hooks/kits/standalone_options.cpp` is CRLF in the index): open with `newline=''`, and check `git ls-files --eol -m` and `git diff --stat` for a whole-file change.
 - **Killing:** by PID only. `pkill -f NAME` inside `bash -c` kills its own shell and `while pgrep -f NAME` matches itself: wait on a done-file.
   A script named `dis.py` / `bisect.py` shadows a module: pick another name.
 - **Never edit a generated file** (`*_generated.*`, `standalone_natives.yml`): change its source and regenerate. A new ctest or a deleted
@@ -42,17 +43,17 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
 - Gates use `min(cores/2, RAM/1.5 GB)` = 6 Wine workers (`.tools/wineprefix-head-w00..w05`, `build/gw/00..05`) and 3 CPU jobs.
 - **Never at once:** two `gates full`; a retail run, a capture or gates while fuzz jobs run (they share `.tools/wineprefix-headless`, and a
   retail run's `wineserver -k` kills the others); an edit of `tony/` or a source while a gate or a mutation run is going.
-- Every Wine run fails: a leftover `THawk2.nocd.exe` or Wine processes from a crashed run (`scripts/play/m10/killall.sh`,
-  `scripts/play/m10e/killgates.sh`, `scripts/play/p46/kill.sh`).
+- Every Wine run fails: a leftover `THawk2.nocd.exe` or Wine processes from a crashed run (`scripts/play/wine/kill_trace.sh`,
+  `scripts/play/wine/killgates.sh`, `scripts/play/wine/kill_probe.sh`).
 
 ## 4. Where files go
 
 - **`build/`** is generated output: the native and hook builds, gate state (`build/gw`, `build/gates`), session runs and images the tests read
-  (`build/sessions`, `build/standalone-*`), the extracted disc and assets, and one-off probes in `build/<dir>/`. Delete only what you made this
-  session; never clear `build/` or `.tools/` wholesale.
+  (`build/sessions`, `build/standalone-*`), the extracted disc and assets, the helper scripts' outputs (`build/play/<topic>/`), and one-off
+  probes in `build/<name>/`. Delete only what you made this session; never clear `build/` or `.tools/` wholesale.
   Two caches are always safe to delete: `build/pytest-cxx/` (the objects and tools the tests compile, `tests/cxx_cache.py`) and
   `build/objdump-cache/` (the retail disassembly `hooks verify` and its tests read, `tony/hooks.py`).
-- **A helper you will use again** goes in `scripts/play/<area>/` with a line in its README. A recurring check becomes a test or a `tony` command.
+- **A helper you will use again** goes in `scripts/play/<topic>/` with a line in its README. A recurring check becomes a test or a `tony` command.
 - **Knowledge** that outlives the session goes in the plan's Standing facts, in this file's sections (a trap that generalises), or in the
   area's doc in `docs/`. Not in chat only.
 

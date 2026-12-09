@@ -8,66 +8,66 @@ relative to `scripts/play/` unless they start with `build/` (outputs) or name a 
 ## Playbook A: a scenario diverges
 
 `tony standalone warehouse NAME [--keep-retail] [--dump A[,B]]`; result in `build/standalone-warehouse/NAME/result.json`. Sessions:
-`tony standalone parity NAME... --keep-retail` (or `m10/parity.sh`); a failed run's reason is in `build/sessions/runs/NAME-standalone/run.txt`
-(the FATAL line, or `caller 0x1000xxxx` stack words: `m10/lk.sh NAME`). A FATAL in `vcall_<addr>` is a function only a vtable names: dump its bytes
-before deciding. `m10g/whd22.sh N` is a fresh idle run with a dump at delivery N (written for idle: copy it for another scenario).
+`tony standalone parity NAME... --keep-retail`; a failed run's reason is in `build/sessions/runs/NAME-standalone/run.txt`
+(the FATAL line, or `caller 0x1000xxxx` stack words: `port/lk.sh NAME`). A FATAL in `vcall_<addr>` is a function only a vtable names: dump its bytes
+before deciding. `tony standalone warehouse warehouse-idle --dump N` is a fresh idle run (retail too) with both sides dumped at delivery N.
 
 1. Read the first differing record: its delivery and poll. **A different poll count at that record is a different code path, not different data.**
-2. Dump both sides at that delivery and diff: `standalone-warehouse/realdiff.py A B` (`.data`, masks applied), `m10g/zd22.py A.heap B.heap [ADDR]`
+2. Dump both sides at that delivery and diff: `port/realdiff.py A B` (`.data`, masks applied), `port/heap_diff.py A.heap B.heap [ADDR]`
    (zone memory; the capture host's zones start at 0x091e0000). Dumps are `build/sessions/runs/NAME-standalone[-retail]/session_N.{img,heap}`.
    A whole load in the first differing delivery: diff retail against standalone *and each side against its own previous dump*
-   (`s9/ddiff.py A B --zones auto`), then read what the load fills in readable form (the PSX region table at 0x0056d428, 0x44 bytes each:
-   names). The first visible effect is often a missing release; the cause a skipped call earlier. `m10g/s25c.py`, `s25m.py` are small dump readers.
-3. Name the callers. Retail: `m10g/whw22.sh ADDR:BYTES,... [N]` logs every call of those *functions* (return address, four stack arguments,
+   (`port/ddiff.py A B --zones auto`), then read what the load fills in readable form (the PSX region table at 0x0056d428, 0x44 bytes each:
+   names). The first visible effect is often a missing release; the cause a skipped call earlier.
+3. Name the callers. Retail: `retail/idle_watch.sh ADDR:BYTES,... [N]` logs every call of those *functions* (return address, four stack arguments,
    delivery) into `build/hooks/runtime/opentony.log`; BYTES is the length of whole instructions at the entry covering at least 5 bytes, nothing
-   relative (count them from the disassembly: a cut instruction crashes the run). Standalone: `m10g/w22.sh DELIVERIES ADDRS` or
-   `m10g/sp22.py NAME DELIVERIES PREFIXES VAR=..` with `OT_RESOLVER_WATCH`. Natives that call each other inside a Kit are not visible to the resolver.
-4. Compare the two call sequences argument by argument (first mismatch; `m10g/s25cmp.py` is a template), then read the retail disassembly
+   relative (count them from the disassembly: a cut instruction crashes the run). Standalone: `port/resolver_watch.sh DELIVERIES ADDRS` or
+   `port/standalone_watch.py NAME DELIVERIES PREFIXES VAR=..` with `OT_RESOLVER_WATCH`. Natives that call each other inside a Kit are not visible to the resolver.
+4. Compare the two call sequences argument by argument (first mismatch), then read the retail disassembly
    against the port there. **Check order and re-entrancy first:** who runs inside whose loop, which record and generation are shared.
 5. Other tools: `OT_DELIVERY_LOG` / `OPENTONY_DELIVERY_LOG` (each clock delivery's site), `OT_FILES_LOG`, `OT_RESOLVER_TRACE`, `OT_WATCH_DUMP`,
-   `m10g/rd20.sh` / `vx22.sh` / `ar22.sh` (career dumps). "Does retail do this too" past the recordings: the retail *session* with the
-   standalone's keys and `OPENTONY_SESSION_WATCH` (`m10g/rw.sh`), not a gdb launch.
-6. DLLs after a source change: `tony hooks build` (`s9a/build.sh`; `m10g/rail23b.sh` also runs the rail scenario). `m10g/next.sh [SESSION]
+   `port/career_data.sh` / `port/career_vertices.sh` / `port/career_arena.sh` (career dumps). "Does retail do this too" past the recordings: the retail *session* with the
+   standalone's keys and `OPENTONY_SESSION_WATCH` (`retail/watch.sh`), not a gdb launch.
+6. DLLs after a source change: `tony hooks build`. `port/next.sh [SESSION]
    [SECONDS]` = rows + `hooks generate` + DLL build + a standalone spin (~12 min), printing the next FATAL.
 
 ## Playbook B: port a function (the forced-call method)
 
 The standalone's `FATAL` names it. A flat function needs no probe over a level.
 
-1. Save the disassembly (`m10e/dis2.sh ADDR LEN | tail -n +8 > build/m10g/NAME.asm`; it crosses the 64 KB module files), read it whole, decode
+1. Save the disassembly (`port/dis.sh ADDR LEN | tail -n +8 > build/play/port/NAME.asm`; it crosses the 64 KB module files), read it whole, decode
    every branch before writing. Argument lists come from the `push`/`add esp` pairs, not from Ghidra or stubs.
 2. Port it in the Kit its siblings live in (`SkaterKit` for physics; a new file goes in `cmake/opentony_sources.cmake` and the layer test's source
    list, `tests/test_physics_layer.py` etc.). Pure math callees (vectors, GTE, dot, root) run as retail code in the capture and natively in the
    port; every other callee is a stub. Locals retail keeps on its stack go in the scratch window (below); a native that can run inside another
    query gets its own record.
-3. Spec in `re/gdb/probes/` by kind: skater `gpu_specs.py` (`m10g/cap24.sh NAME CASES SEED [ENV=..]`), world `world_specs_*.py` (through
-   `m10g/chainG.sh` and `scripts/make_career_calls_fixture.py`), bit class `bit_specs*.py` (`m10g/cap24c.sh NAME CASES SEED`;
-   `python scripts/play/m10g/vtscan17.py 5183d8 5185c0` lists vtable methods without a native), HUD panel `frontend_specs_panel.py` (`m10g/cap23.sh`;
+3. Spec in `re/gdb/probes/` by kind: skater `gpu_specs.py` (`capture/skater_grind.sh NAME CASES SEED [ENV=..]`), world `world_specs_*.py` (through
+   `capture/forced_calls.sh` and `scripts/make_career_calls_fixture.py`), bit class `bit_specs*.py` (`capture/bit_move.sh NAME CASES SEED`;
+   `python scripts/play/port/vtscan.py 5183d8 5185c0` lists vtable methods without a native), HUD panel `frontend_specs_panel.py` (`capture/hud_gap.sh`;
    a hard `fc.stub` of the function under test in `frontend_specs_panel_draw.py` must be skipped). A spec = a window list, `ensure` stubs for every
    callee not ported with it, a generator of random *legal* state; a callee that is itself a spec goes in its own group (or `mark_under_test`
    switches its stub off). A new empty function (a lone `ret`): group `bem`, adapter `V(G.empty_hook())` in `world_retail_calls_test.cpp`, a
    symbol, a `functions.yml` entry, the slice's scope. **Before a capture** check the group and fixture names are free
    (`grep -n '"gXX"' re/gdb/probes/gpu_specs.py`, `ls re/evidence/fixtures | grep NAME`): a later definition wins and the capture overwrites the fixture.
 4. Capture (500-800 cases: 1-25 minutes; fixtures of 1-23 MB are normal), then replay: `build/native/opentony_skater_retail_calls_test FIXTURE`
-   (skater), `m10g/rep_one.sh NAME` / `repall.sh` (world), `m10e/nb.sh opentony_bit_retail_calls_test` + the binary (bit; `m10g/rep_bit.sh`).
+   (skater), `capture/replay_world.sh NAME` / `capture/replay_world_all.sh` (world), `port/nb.sh opentony_bit_retail_calls_test` + the binary (bit; `capture/replay_bit.sh`).
    Add the adapter to the Kit's `*_retail_calls_test.cpp` table (`scripts/standalone_rows.py` derives the row; a native with a hook row needs none).
-5. Mutants: `m10g/mutate.py SRC FIXTURES MUTANTS.py` (copy `m10g/mut24.py` / `mut24b.py` / `mut23.py`). ~20 s each when nothing builds. A survivor on
+5. Mutants: `capture/mutate.py SRC FIXTURES MUTANTS.py` (copy `capture/mutants_example.py`). ~20 s each when nothing builds. A survivor on
    a narrow path means a second fixture whose generator builds that path; an *equivalent* survivor (the change cannot show in memory) is named in
    the commit. The pattern hits the **first** occurrence in the file: include a neighbouring line of its own function. A mutant that makes a loop
    endless needs its replay killed.
-6. `re/native/functions.yml` -> `trace-validated`, new names in `re/symbols/functions.yml`, `tony ghidra sync` **last**, `m10/gen.sh` (rows,
-   `hooks generate`, hook build), `s10d/arity2.py` (FAULT lines are live `ServiceFault`s), then `m10g/next.sh`. A stub's `writes` are not applied by
+6. `re/native/functions.yml` -> `trace-validated`, new names in `re/symbols/functions.yml`, `tony ghidra sync` **last**, `port/gen.sh` (rows,
+   `hooks generate`, hook build), `port/arity.py` (FAULT lines are live `ServiceFault`s), then `port/next.sh`. A stub's `writes` are not applied by
    the replay: a port that reads a global a callee writes uses `s_.value(name)` when `!s_.live()` and memory when live. A function Phase 4 left
    `tested` / `modeled` / `integrated` has no memory form yet (`TrickTips_Update` is a model over a byte image: give it one like
-   `CreateObjKit::tips_reset`). Count what the standalone cannot call with `m10g/rowless.py`.
-7. Probe templates for loops and re-entrant traced functions: `m10e/ob_ai_trace.py` (+ `run_all_ob_ai.sh`, `gen_ob_ai.sh`, `rt_ob_ai.sh`),
+   `CreateObjKit::tips_reset`). Count what the standalone cannot call with `port/rowless.py`.
+7. Probe templates for loops and re-entrant traced functions: `capture/ob_ai_trace.py` (+ `ob_ai.sh`, `ob_ai_all.sh`, `ob_ai_fixtures.sh`, `ob_ai_replay.sh`),
    `anim_start_trace.py` (a leaf), `powerup_trace.py` (two functions in one probe), `construct_trace.py`, `trick_table_trace.py`, `enviro_trace.py`,
-   `script_size_trace.py`; replay modes of `src/runtime/world_trig_nodes_trace_test.cpp` (`--lists --tricks --enviro --construct --powerup --obai --animstart`).
+   `script_size_trace.py`, all in `capture/`; replay modes of `src/runtime/world_trig_nodes_trace_test.cpp` (`--lists --tricks --enviro --construct --powerup --obai --animstart`).
 
 ## Standing facts
 
 - **Adding a standalone native:** a row in `re/config/standalone_natives_manual.yml` (hand-written; `standalone_natives.yml` is generated by
-  `scripts/standalone_rows.py` from the replay tests' adapter tables), then `m10/gen.sh`; `tony hooks verify` checks each row's convention against the
+  `scripts/standalone_rows.py` from the replay tests' adapter tables), then `port/gen.sh`; `tony hooks verify` checks each row's convention against the
   function's `ret`. `returns:false` rows return 0: a port whose caller reads the result needs the adapter `A(...)` and regenerated rows.
 - **Masks** (`tony/standalone_boot.py`): `DEFAULT_MASKS` (session scenarios), `PROCESS_IDENTITY_BLOCKS` {24, 587}, `STANDALONE_MASKS` by class
   (c-runtime, directx-objects, c-runtime-heap, screenshot-number, stack-address-clut). A new mask needs a class, a comment, and a check that the root

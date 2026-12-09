@@ -102,7 +102,7 @@ def run_retail(name: str, scenario: dict[str, Any], dump: str = "") -> bool:
             trace = runtime_dir() / "session.trace"
             if trace.is_file():
                 shutil.copyfile(trace, out / "session.trace")
-            for image in runtime_dir().glob("session_*.*"):   # the dumps of --dump: build/s9/ddiff.py reads them
+            for image in runtime_dir().glob("session_*.*"):   # the dumps of --dump: scripts/play/port/ddiff.py reads them
                 shutil.copyfile(image, out / image.name)
     finally:
         for key, value in saved.items():
@@ -302,7 +302,7 @@ def register(sub) -> None:
     p = sub.add_parser("warehouse", help="Warehouse scenarios in the standalone and in retail: the recorded frames and the .data blocks, compared (milestone 10f)")
     p.add_argument("names", nargs="*", help="scenario names of re/scenarios (default: all nine)")
     p.add_argument("--keep-retail", action="store_true", help="reuse the retail reference run when it is there")
-    p.add_argument("--dump", default="", help="also dump both images at these deliveries (A or A,B), for build/s9/ddiff.py")
+    p.add_argument("--dump", default="", help="also dump both images at these deliveries (A or A,B), for scripts/play/port/ddiff.py")
     p.add_argument("--arch", choices=("32", "64"), default="32", help="the 32-bit build (default) or the x86-64 one (milestone 11b)")
     p.set_defaults(func=warehouse_command)
 

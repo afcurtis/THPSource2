@@ -3,12 +3,13 @@ A half second is heavy when the game drew at least that many draws a frame; prin
 import os
 import re
 import sys
+from pathlib import Path
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 floor = int(sys.argv[sys.argv.index("--draws") + 1]) if "--draws" in sys.argv else 3000
 args = [a for a in args if a != str(floor)]
 for tag in args:
-    lines = open(os.path.expanduser(f"~/THPSource2/build/perf/{tag}/run.txt"), errors="replace").read().splitlines()
+    lines = Path(os.path.expanduser(f"~/THPSource2/build/play/perf/{tag}/run.txt")).read_text(errors="replace").splitlines()
     rows, draws = [], 0
     for line in lines:
         m = re.match(r"video: fps \d+ .*per frame: (\d+) draws", line)

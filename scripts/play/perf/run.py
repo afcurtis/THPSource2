@@ -2,8 +2,8 @@
 
 python scripts/play/perf/run.py TAG LEVEL POLLS [SCRIPT] [VAR=value ...]
   LEVEL: the quick start's level (1 = School II, 3 = New York). SCRIPT: an input script (scripts/input_log_to_script.py), or `-` for standing still.
-  OT_PROFILE=1 is turned into a samples file: build/perf/TAG/samples.txt (name it with scripts/play/perf/profile.py).
-  -> build/perf/TAG/run.txt; prints the `video: frame split` lines' averages.
+  OT_PROFILE=1 is turned into a samples file: build/play/perf/TAG/samples.txt (name it with scripts/play/perf/profile.py).
+  -> build/play/perf/TAG/run.txt; prints the `video: frame split` lines' averages.
 """
 import os as _os
 import re
@@ -21,7 +21,7 @@ orig = sb.subprocess.run
 sb.subprocess.run = lambda cmd, **kw: orig(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *cmd], **kw)
 tag, level, polls = sys.argv[1], sys.argv[2], int(sys.argv[3])
 script = sys.argv[4] if len(sys.argv) > 4 and "=" not in sys.argv[4] else "-"
-d = ROOT / "build" / "perf" / tag
+d = ROOT / "build" / "play" / "perf" / tag
 d.mkdir(parents=True, exist_ok=True)
 extra = {"OT_QUICK_START": f"{level},1", "OT_QUICK_MODE": "single", "OT_UNLOCK": "levels,skaters,cheats", "OT_FPS": "log", "OT_FRAME_RATE": "120",
          "OT_VIDEO_DIR": sw._wine_z_path(d), "OT_VIDEO_NORECORD": "1", "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64").parent) + "\\"}

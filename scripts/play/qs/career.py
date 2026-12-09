@@ -2,17 +2,20 @@
 
 The real menus with OT_UNLOCK=levels: ENTERS (default 5) Enter presses from poll 500, every 100 polls, then KEYS (a comma list: right,right) 30 polls apart, then
 Enter twice and every 300 polls after. ENTERS=4 puts KEYS on the level select's globe: right,right is Marseille, and Enter there starts its career contest.
-SCORE is OT_COMPETITION_TEST (each heat's trick score, "" for none). Writes build/qs/NAME/run.txt and highscores.tsv and prints the challenge: and scores: lines."""
-import os as _os; _os.makedirs(_os.path.expanduser("~/THPSource2/build/qs"), exist_ok=True)  # outputs stay in build/
+SCORE is OT_COMPETITION_TEST (each heat's trick score, "" for none). Writes build/play/qs/NAME/run.txt and highscores.tsv and prints the challenge: and scores: lines."""
 import os
 import sys
 from pathlib import Path
+
+os.makedirs(os.path.expanduser("~/THPSource2/build/play/qs"), exist_ok=True)  # outputs stay in build/
+
 sys.path.insert(0, os.path.expanduser("~/THPSource2"))
-from tony import standalone_boot as sb  # noqa: E402
-from tony import standalone_warehouse as sw  # noqa: E402
+from tony import standalone_boot as sb
+from tony import standalone_warehouse as sw
+
 sb.set_arch(os.environ.get("OT_ARCH", "64"))   # the x86-64 build players run; OT_ARCH=32 for the 32-bit one
 name, deliveries, score, pre = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-out = Path(os.path.expanduser("~/THPSource2/build/qs")) / name
+out = Path(os.path.expanduser("~/THPSource2/build/play/qs")) / name
 out.mkdir(parents=True, exist_ok=True)
 scores = out / "highscores.tsv"
 scores.unlink(missing_ok=True)
@@ -32,7 +35,7 @@ document = {"name": name, "deliveries": deliveries, "every": 2, "keys": keys, "m
 finished, text = sb.run_standalone(f"car-{name}", document, extra=env)
 (out / "run.txt").write_text(text)
 for line in text.splitlines():
-    if line.startswith(("challenge:", "scores:")) or "FATAL" in line or line.startswith("CRASH") or "level" in line.lower()[:40]:
+    if line.startswith(("challenge:", "scores:", "CRASH")) or "FATAL" in line or "level" in line.lower()[:40]:
         print(line[:300])
 print(f"finished={finished} stop={sw.fatal_line(text)[:300]}")
 if scores.exists():

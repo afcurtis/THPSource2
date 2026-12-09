@@ -1,5 +1,5 @@
 // Replays the retail traces of TrickScript_CommandSize 0x004bf6c0 and TrickScript_ReadWord 0x004be3c0 (re/evidence/fixtures/trickscript-size-*.txt; scripts/make_trick_script_fixture.py documents the
-// format, build/m10e/script_size_trace.py is the probe) through their retail-memory forms (SkaterKit::trick_script_command_size / _read_word, skater_tricks_load.cpp). Each distinct retail call is
+// format, scripts/play/capture/script_size_trace.py is the probe) through their retail-memory forms (SkaterKit::trick_script_command_size / _read_word, skater_tricks_load.cpp). Each distinct retail call is
 // laid out in a RetailMemory at an address of its own: the bytes at the command (or at the stream pointer a local holds), and the Kit's answer must be retail's, the returned address minus the
 // command for the size, the word and how far the pointer moved for the reader.
 //

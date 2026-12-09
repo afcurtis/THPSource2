@@ -32,7 +32,7 @@ def table(module):
         path = os.path.join(args.dir, module)
         syms = []
         if os.path.exists(path):
-            out = subprocess.run([nm, "--numeric-sort", "-C", path], capture_output=True, text=True).stdout
+            out = subprocess.run([nm, "--numeric-sort", "-C", path], capture_output=True, text=True, check=False).stdout
             for line in out.splitlines():
                 parts = line.split(None, 2)
                 if len(parts) == 3 and parts[1] in "tTwW":
@@ -63,7 +63,7 @@ def image_bases():
     for module in ("opentony_standalone.dll", "opentony_spike_video.dll", "opentony_spike.exe", "opentony.exe"):
         path = os.path.join(args.dir, module)
         if os.path.exists(path):
-            out = subprocess.run([shutil.which("llvm-objdump") or shutil.which("llvm-objdump-18") or "objdump", "-p", path], capture_output=True, text=True).stdout
+            out = subprocess.run([shutil.which("llvm-objdump") or shutil.which("llvm-objdump-18") or "objdump", "-p", path], capture_output=True, text=True, check=False).stdout
             for line in out.splitlines():
                 if line.strip().startswith("ImageBase"):
                     bases[module] = int(line.split()[1], 16)

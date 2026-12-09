@@ -270,7 +270,7 @@ void set_weather(int weather) {
 }
 
 LevelInfo level_info(int level) {
-    //                          own    indoor  replace  sky band (the no-fog draws are only sky models: W1's table, distant scenery in Philadelphia and Chopper Drop)  paint (W10: scripts/play/w10/paint.py)
+    //                          own    indoor  replace  sky band (the no-fog draws are only sky models: W1's table, distant scenery in Philadelphia and Chopper Drop)  paint (W10: scripts/play/shots/paint.py)
     //                          sky outside (an indoor level's sky class is the world outside; not Skatepark Heaven's space), sun shafts (2026-12-05)
     static const LevelInfo table[] = {
         {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},    // 0 Hangar

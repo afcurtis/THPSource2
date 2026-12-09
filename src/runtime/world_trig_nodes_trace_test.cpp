@@ -8,19 +8,19 @@
 //
 //   opentony_world_trig_nodes_trace_test FIXTURE.txt [--create | --lists | --tricks | --enviro | --construct | --scriptobject | --traffic | --powerup | --obai | --animstart] [--mutate]
 //
-// --animstart: the fixture traces Animation_Start 0x00480730 (build/m10e/anim_start_trace.py; WorldKit::animation_start): the call record carries the object (stream) and the four stack
+// --animstart: the fixture traces Animation_Start 0x00480730 (scripts/play/capture/anim_start_trace.py; WorldKit::animation_start): the call record carries the object (stream) and the four stack
 // arguments (the S line); the object's animation fields, the region's table cell and the animation table are the entry state, the assertion is the only callee.
 //
-// --obai: the fixture traces Ob_AI 0x00480ff0 (build/m10e/ob_ai_trace.py; WorldKit::object_ai_frame): the call record carries the list head's address (mode); the globals, the player
+// --obai: the fixture traces Ob_AI 0x00480ff0 (scripts/play/capture/ob_ai_trace.py; WorldKit::object_ai_frame): the call record carries the list head's address (mode); the globals, the player
 // positions and the fields of every object of the list the loop reads are the entry state, the callees (the flash, the update hooks, the sprite update, the suspension and the virtual
 // delete of a dead object) are stubs that apply their k lines.
 //
-// --powerup: the fixture traces Powerup_CreateFromTrigger 0x004a8e50 and Powerup_Construct 0x004a7c50 (build/m10e/powerup_trace.py; WorldKit::powerup_create_from_trigger / powerup_construct): the call
+// --powerup: the fixture traces Powerup_CreateFromTrigger 0x004a8e50 and Powerup_Construct 0x004a7c50 (scripts/play/capture/powerup_trace.py; WorldKit::powerup_create_from_trigger / powerup_construct): the call
 // record carries the function (index), the storage (stream, Powerup_Construct) and the pushed arguments as dwords (the S line); the storage, the position and velocity vectors, the level globals,
 // the career goal row and the head of the power-up list are the entry state, the callees (the base object, Rnd, the ground height, the sprite request, the PSX region and model lookups, the
 // career queries, the list push, the hide method, the storage allocation, and for the factory Powerup_Construct itself) are stubs that apply their k lines, and the Kit's answer must be retail's EAX.
 //
-// --construct: the fixture traces TRG_ConstructSubtype0x0192 0x0049f250 (build/m10e/construct_trace.py; WorldKit::construct_subtype_0x0192): the call record carries the storage (stream), the payload
+// --construct: the fixture traces TRG_ConstructSubtype0x0192 0x0049f250 (scripts/play/capture/construct_trace.py; WorldKit::construct_subtype_0x0192): the call record carries the storage (stream), the payload
 // end (index) and the node (mode); the storage (all 0x218 bytes), the level globals and the head of the game object list are the entry state, the five callees (Baddy_Construct, the PSX region,
 // ObjectList_PushHead, the two payload readers) are stubs that apply their k lines, and the Kit's answer must be retail's EAX.
 //
@@ -38,14 +38,14 @@
 // (index) and the parameter block (mode); the storage (0xcc bytes), the region name, the head of the script object list with its identifier counter and the object behind the head are the entry
 // state, the four callees (Object_Construct, the PSX region, the model lookup, ObjectList_PushHead) are stubs that apply their k lines, and the Kit's answer must be retail's EAX.
 //
-// --enviro: the fixture traces Spool_FindEnviroItem 0x004b1ef0 (build/m10e/enviro_trace.py; WorldKit::spool_find_enviro_item): the key is the call record's mode, the list, its objects and the region
+// --enviro: the fixture traces Spool_FindEnviroItem 0x004b1ef0 (scripts/play/capture/enviro_trace.py; WorldKit::spool_find_enviro_item): the key is the call record's mode, the list, its objects and the region
 // tables are the entry state, and the Kit's answer must be retail's EAX.
 //
-// --tricks: the fixture traces TrickTable_BuildForPlayer 0x004bcf00 (build/m10e/trick_table_trace.py; CreateObjKit::trick_table_build): the call record carries the manager (stream), the player
+// --tricks: the fixture traces TrickTable_BuildForPlayer 0x004bcf00 (scripts/play/capture/trick_table_trace.py; CreateObjKit::trick_table_build): the call record carries the manager (stream), the player
 // (mode) and the table argument (the S line, four bytes); the skater manager's queries are the stubs (the 0x35-byte block and the 0x104-byte career record behind their results are laid out
 // where the stub returned them), the loaded TRICKS.BIN, the section pointers and the table are in the entry state, and the table the Kit writes must equal retail's.
 //
-// --lists: the fixture traces the object list functions (build/m10e/list_trace.py; ObjectList_PushHead / _Remove, Object_SuspendToList, CBody__UnSuspend, each top-level call with the object, its
+// --lists: the fixture traces the object list functions (scripts/play/capture/list_trace.py; ObjectList_PushHead / _Remove, Object_SuspendToList, CBody__UnSuspend, each top-level call with the object, its
 // neighbours, the list heads and the object's vtable laid out); the Kit's function runs on the laid-out memory, only the assertion and the virtual slot are stubs.
 //
 // --create: the fixture traces TRG_CreateObject 0x004c5460 (WorldKit::trg_create_object) instead: the constructors, the power-up factory and Object_SuspendToList are stubs, the
@@ -480,16 +480,16 @@ int main(int argc, char** argv) {
     }
     bool mutate = false;
     bool create = false;   // the fixture traces TRG_CreateObject (build/m10e/create_trace.py) instead of TRG_ParseNodes
-    bool lists = false;    // the fixture traces the object list functions (build/m10e/list_trace.py)
-    bool tricks = false;   // the fixture traces TrickTable_BuildForPlayer (build/m10e/trick_table_trace.py)
-    bool enviro = false;   // the fixture traces Spool_FindEnviroItem (build/m10e/enviro_trace.py)
-    bool construct = false;   // the fixture traces TRG_ConstructSubtype0x0192 (build/m10e/construct_trace.py)
+    bool lists = false;    // the fixture traces the object list functions (scripts/play/capture/list_trace.py)
+    bool tricks = false;   // the fixture traces TrickTable_BuildForPlayer (scripts/play/capture/trick_table_trace.py)
+    bool enviro = false;   // the fixture traces Spool_FindEnviroItem (scripts/play/capture/enviro_trace.py)
+    bool construct = false;   // the fixture traces TRG_ConstructSubtype0x0192 (scripts/play/capture/construct_trace.py)
     bool traffic = false;        // the fixture traces TRG_ConstructTrafficObject (build/m10e/traffic_trace.py)
     bool trafficupdate = false;  // the fixture traces the traffic car's update 0x00412960 (build/m12/traffic_update_trace.py)
     bool scriptobject = false;   // the fixture traces TRG_CreateScriptObject (build/m10e/script_object_trace.py)
-    bool powerup = false;     // the fixture traces Powerup_CreateFromTrigger and Powerup_Construct (build/m10e/powerup_trace.py)
-    bool obai = false;        // the fixture traces Ob_AI (build/m10e/ob_ai_trace.py)
-    bool animstart = false;   // the fixture traces Animation_Start (build/m10e/anim_start_trace.py)
+    bool powerup = false;     // the fixture traces Powerup_CreateFromTrigger and Powerup_Construct (scripts/play/capture/powerup_trace.py)
+    bool obai = false;        // the fixture traces Ob_AI (scripts/play/capture/ob_ai_trace.py)
+    bool animstart = false;   // the fixture traces Animation_Start (scripts/play/capture/anim_start_trace.py)
     for (int k = 2; k < argc; ++k) {
         mutate = mutate || std::string(argv[k]) == "--mutate";
         create = create || std::string(argv[k]) == "--create";

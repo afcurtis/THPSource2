@@ -1561,7 +1561,7 @@ def smoke_session() -> bool:
                       "(open item: gates full in one go fails at smoke/session)")
             return True
         _keep_smoke_failure(session_scenarios.run_dir("smoke-boot-menu"), attempt)
-    print("FAIL every attempt: a hook that crashes the front end? Bisect with build/p51t/crashbis.py")
+    print("FAIL every attempt: a hook that crashes the front end? Bisect with scripts/play/port/crashbis.py")
     return False
 
 

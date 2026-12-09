@@ -839,7 +839,7 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
 
 // The gaps a level has: the retail gap checklist's (the table at 0x00541990, its entries in each level's id range, the level record's +0xb0..+0xb4), counted by name
 // as gaps_found counts them (Skatepark Heaven lists one name twice). Downhill Jam, the Skate Park and the Warehouse have no list of their own (their range is the Hangar's):
-// 0: no gaps, so the launcher shows none for them. scripts/play/stats/gap_totals.py reads them out of a static image.
+// 0: no gaps, so the launcher shows none for them. scripts/play/retail/gap_totals.py reads them out of a static image.
 inline constexpr int kLevelGapTotals[13] = {21, 43, 33, 41, 41, 36, 41, 31, 9, 70, 0, 0, 0};
 inline int level_gap_total(int level) { return level >= 0 && level < 13 ? kLevelGapTotals[level] : 0; }
 
@@ -2219,7 +2219,7 @@ inline std::vector<GoalTime> goal_times(const std::vector<Visit>& visits) {
     return out;
 }
 
-// A level's career goals as the level table words them (0x0053c1f8 + level x 0x1ac + 0xb8 + goal x 0x18, +0x10; scripts/play/stats/goal_names.py reads them
+// A level's career goals as the level table words them (0x0053c1f8 + level x 0x1ac + 0xb8 + goal x 0x18, +0x10; scripts/play/retail/goal_names.py reads them
 // out of a static image). Only the five goal levels: the contests (Marseille, Skate Street, the Bullring) give medals, Chopper Drop and Skatepark Heaven have no
 // rows, and Downhill Jam, the Skate Park and the Warehouse carry copies of the Hangar's that no career reaches.
 inline constexpr int kGoalsALevel = 10;

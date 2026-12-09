@@ -15,7 +15,7 @@ for label in sys.argv[1:]:
     if not rows:
         print(f"{label}: no frame split lines (OT_FPS=log or OT_DIAG=1)")
         continue
-    mean = lambda k: statistics.mean(r[k] for r in rows)
+    mean = lambda k, rows=rows: statistics.mean(r[k] for r in rows)
     busy = statistics.mean(r[1] + r[3] + r[4] + r[5] - r[6] for r in rows)
     print(f"{label}: {len(rows)} half seconds, frame {mean(0):.3f} ms, busy {busy:.3f} (update {mean(1):.3f}, drawing {mean(3):.3f}, video calls {mean(4):.3f}, "
           f"present less swap {mean(5) - mean(6):.3f}), limiter wait {mean(2):.3f}")

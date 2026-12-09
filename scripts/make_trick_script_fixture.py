@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn the ndjson of build/m10e/script_size_trace.py into the fixture of src/runtime/trick_script_size_trace_test.cpp.
+"""Turn the ndjson of scripts/play/capture/script_size_trace.py into the fixture of src/runtime/trick_script_size_trace_test.cpp.
 
 Retail's TrickScript_CommandSize (0x004bf6c0) and TrickScript_ReadWord (0x004be3c0), every distinct call of a level load
 (the walk of the player tables' scripts makes tens of thousands; the traced facts are the bytes at the command and the answer):

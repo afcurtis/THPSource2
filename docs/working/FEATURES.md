@@ -13,10 +13,10 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
    **A stale install is the first suspect:** compare `build.txt` (the commit it was built from, then the game's `OT_` settings) with the build's date. Settings and the game's bindings are one file,
    `Config\THPSource2.ini`; the install's layout is `docs/LAUNCHER.md` "The install folder".
 2. **Reproduce headless** before changing anything: replay the person's run (`scripts/input_log_to_script.py RUN\input.txt -o x.txt`, then
-   `m12/replay_play.py x.txt POLLS NAME`; set `XTR_OT_FRAME_RATE=120` when they played at 120), a level idle (`m12/levels_spin.py`), random input
-   (`m12/fuzz_hangar.py`, `m12/fuzz_career.py`), a quick start with keys by poll (`qs/run.py`), session scenarios (`re/scenarios/sessions/*.yml`).
-   A stop is a `FATAL in native X: ...` line; `m12/sym.py` names a `CRASH c0000005` (a native faulted: exit 192, no FATAL).
-3. **Show, don't describe:** take the picture headless and look at it (`g9/ride.py`, `g9/replay_shots.py`, `g1/shot.py`, `qp/run.py`).
+   `replay/play.py x.txt POLLS NAME`; set `XTR_OT_FRAME_RATE=120` when they played at 120), a level idle (`qs/levels_spin.py`), random input
+   (`fuzz/hangar.py`, `fuzz/career.py`), a quick start with keys by poll (`qs/run.py`), session scenarios (`re/scenarios/sessions/*.yml`).
+   A stop is a `FATAL in native X: ...` line; `crash/sym.py` names a `CRASH c0000005` (a native faulted: exit 192, no FATAL).
+3. **Show, don't describe:** take the picture headless and look at it (`shots/level.py` a level, `shots/ride.py` riding forward, `qs/shots.py` a quick start with keys, `replay/shots.py` a player's input replayed).
    Compare a wide frame's middle 640 columns with the 4:3 one to measure a layout error in pixels.
 4. Fix, check, gate, ship and write it down: `docs/WORKING.md` section 5. End with what the person should check in play.
 
@@ -68,7 +68,7 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
 - **A save is the player's data:** quick play greys every path that writes `*.SAV`/`*.PRK` (`user_file_locked` is the backstop); the save image
   holds copies of live words (sound levels, trick tips) that screens read: set both.
 - **Paths are UTF-8:** a path that goes to FFmpeg, SDL or `std::filesystem` is read wide (`GetEnvironmentVariableW`) and converted; the programs run
-  with the UTF-8 code page (`utf8.manifest`). Test with a linked folder named `Gäme` (`nb/umedia.py`).
+  with the UTF-8 code page (`utf8.manifest`). Test with a linked folder named `Gäme` (`wine/umedia.py`).
 - **The person's PC is the reference for feel and speed:** time it there when it matters, from WSL with `perf/windows_rig.sh` (a windowed copy of the test install, runs that end by themselves, `perf/windows_compare.py`; a slow boot was SDL's DirectInput pad scan:
   `[Gamepad] DirectInput`, off by default).
 - **Bisect by behaviour:** flip the one option or row and rerun the one scenario before reading code. A difference is first a question about the
@@ -85,13 +85,13 @@ Read `docs/WORKING.md` first. Scripts named here are in `scripts/play/` (index: 
 | Frame rates read low and worse run after run (120: 107, 97, 85, 69) | a run ended with `Process.Kill()` leaves `opentony_spike.exe` spinning | end runs with `taskkill /F /T /PID`; `Get-Process opentony*` empty before measuring |
 | Level music silent, log shows `Redbook_Next` -> `StartBinkMovie(LTIX..)` | the Bink seam had no audio backend | `OT_MOVIE_LOG=1` shows `stream N opened` |
 | Retail and the standalone differ after a save, or a run differs the second time | the game folder is shared: a leftover `*.SAV`/`*.PRK` changes the card scan | `tony.standalone_boot.clean_saves()` runs before both; remove strays by hand |
-| Parallel runs: one dies at once with `FileNotFoundError ... CAREER A.SAV` | two runs started in the same instant unlink the same save | stagger starts and retry (`fr/sweep.py`: 4 workers, random delay, 4 tries) |
-| Parallel runs end with no FATAL and no `session:` line, or hang to the timeout | a retail/capture run's `wineserver -k`; a leftover `services.exe` holds the output pipe | no retail run, capture or gates during fuzzing; rerun the casualties (`m12/wide_redo.sh`); kill leftovers by PID |
+| Parallel runs: one dies at once with `FileNotFoundError ... CAREER A.SAV` | two runs started in the same instant unlink the same save | stagger starts and retry (`replay/tricks_sweep.py`: 4 workers, random delay, 4 tries) |
+| Parallel runs end with no FATAL and no `session:` line, or hang to the timeout | a retail/capture run's `wineserver -k`; a leftover `services.exe` holds the output pipe | no retail run, capture or gates during fuzzing; rerun the casualties (`fuzz/wide_redo.sh`); kill leftovers by PID |
 | `run.txt` shows file events far from their `delivery N` line | stdout and stderr of a Wine run merge out of order | order events of one stream; `OT_DELIVERY_LOG=first:last` |
 | Scenario `action` lines and `OPENTONY_SESSION_KEYS` both given: keys do nothing during an action | `scenario_after_bindings` overwrites the action mask's low word | pause = a `start` (0x800) action with the others cut around it (`fuzz_hangar.py`); menu keys by poll |
 | `tests/test_scenarios.py` fails after a new `re/scenarios/*.yml` | the tests accept only the gated scenarios | keep experiment scenarios untracked and delete them after (`fuzz_compare.sh` does) |
 | A retail capture fails at once, `status=4, error=7` | a crashed capture left a non-empty `build/standalone-warehouse/NAME/retail.otcap` | delete it, rerun |
-| A standalone run that hits no FATAL prints nothing | normal | `build/m10e/spin.txt` (`session: N deliveries`) |
+| A standalone run that hits no FATAL prints nothing | normal | `build/play/port/spin.txt` (`session: N deliveries`) |
 | `draw: general polygon ... has no descriptor (skipped)` in `run.txt` | a textured 0xB0 polygon whose texture record has no descriptor (retail faults there) | expected; it is logged, not drawn |
 | A file opens from an ASCII path but not from `C:\Users\José\...` | a narrow-call path handed to a UTF-8 API | read it wide and convert (see above) |
 | With fog pushed out or off, an object that waits for an event is there from the start, with no collision (Hangar's chopper debris) | `draw_hidden_areas` drew what a TRG 0x8d box hid, and levels use the same box to hide single objects | only area-sized boxes count (`area_sized_box`: narrower ground side 512+; every level's object boxes are at most 373, areas at least 830); a new rule of this kind is checked against every level's boxes (`tony assets inspect-trg PATH --scripts`) |

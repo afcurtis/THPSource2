@@ -22,10 +22,10 @@ recorder). Each fixture is made by a probe spec in `re/gdb/probes/` and a captur
 
 | Fixtures | Spec | Capture |
 |---|---|---|
-| `skater-calls-*` | `re/gdb/probes/gpu_specs.py` | `scripts/play/m10g/cap24.sh NAME CASES SEED` |
-| world, career, `trg-*` | `re/gdb/probes/world_specs_*.py` | `scripts/play/m10g/chainG.sh`, `scripts/make_career_calls_fixture.py` |
-| `bit-calls-*` | `re/gdb/probes/bit_specs*.py` | `scripts/play/m10g/cap24c.sh NAME CASES SEED` |
-| HUD panels | `re/gdb/probes/frontend_specs_panel.py` | `scripts/play/m10g/cap23.sh` |
+| `skater-calls-*` | `re/gdb/probes/gpu_specs.py` | `scripts/play/capture/skater_grind.sh NAME CASES SEED` |
+| world, career, `trg-*` | `re/gdb/probes/world_specs_*.py` | `scripts/play/capture/forced_calls.sh`, `scripts/make_career_calls_fixture.py` |
+| `bit-calls-*` | `re/gdb/probes/bit_specs*.py` | `scripts/play/capture/bit_move.sh NAME CASES SEED` |
+| HUD panels | `re/gdb/probes/frontend_specs_panel.py` | `scripts/play/capture/hud_gap.sh` |
 
 A capture of 500-800 cases takes 1-25 minutes; fixtures of 1-23 MB are normal, about 1.1 GB for the full set. The cases are random legal
 states drawn from the SEED argument. The test that replays a fixture names it (the
