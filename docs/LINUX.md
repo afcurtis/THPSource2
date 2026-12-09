@@ -34,6 +34,7 @@ From a checkout (docs/BUILDING.md, section 1, for the venv), on any recent x86-6
 ```bash
 ./tony.sh setup linux                         # once: the Ubuntu 24.04 sysroot, SDL3 and FFmpeg (re/config/linux.yml), about 5 minutes
 ./tony.sh linux build                         # build/linux: THPSource2, opentony, opentony_spike, opentony_standalone.so, opentony_spike_video.so
+                                              # (incremental: 0.2 s with nothing changed; until 12-09 every build recompiled all 416 objects, 280 s: tony/linux.py _link_include)
 ./tony.sh release package --arch linux64      # build/release/thpsource2-linux-x86_64/ and .tar.gz (+ .sha256)
 ./tony.sh release install --arch linux64 --to ~/Games/thpsource2 [--game-files <game folder>]
 ./tony.sh linux smoke                         # the release, installed in build/linux-smoke, plays a Hangar quick start headless

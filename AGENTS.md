@@ -35,13 +35,13 @@ Gate depth follows the change. Players run only the x86-64 build; the 32-bit bui
 because retail `THawk2.exe` is 32-bit, so it is the harness that checks ported functions inside
 the retail process.
 
-- `tony gates feature` (about 4 minutes) for a player-facing change behind an option that is
+- `tony gates feature` (about 1.5 minutes; 30 s with nothing to rebuild) for a player-facing change behind an option that is
   off by default: the launcher, the GL backend (`src/hal/`), HUD, sound, options, docs. It builds the
   64-bit release, installs it and plays it under Wine with the defaults and, with
   `--env OT_X=value ...`, with the new option on; it compares the 64-bit standalone with retail on
   one boot and one Warehouse run; ctest, the changed tests, Linux.
-- `tony gates quick` (about 2 minutes) while porting: the 32-bit hooked build in the retail process.
-- `tony gates full` (about 12 minutes) when a ported function in `src/runtime/`, a
+- `tony gates quick` (about 1.5 minutes) while porting: the 32-bit hooked build in the retail process.
+- `tony gates full` (about 9 minutes) when a ported function in `src/runtime/`, a
   `match/` or `re/` file, or anything that changes the draw stream changed.
 
 The retail fixtures (`re/evidence/fixtures/`) are not tracked: never `git add -f` one (`re/evidence/fixtures/README.md`).

@@ -91,8 +91,19 @@ def _relink_absolute(root: Path) -> None:
                 path.symlink_to(os.path.relpath(inside, path.parent))
 
 
+def _link_include(root: Path) -> None:
+    """`include -> usr/include`. clang finds libstdc++ through `lib/gcc/x86_64-linux-gnu/13/../../../../include` (`lib` is `usr/lib`) and the depfiles
+    name that path; ninja shortens it to `<sysroot>/include/...`, which without this link does not exist, so every header was dirty and every
+    `tony linux build` (each gate tier) recompiled all 416 objects (280 s)."""
+
+    link = root / "include"
+    if not link.exists() and not link.is_symlink():
+        link.symlink_to("usr/include")
+
+
 def ensure_sysroot() -> Path:
     if sysroot_ready():
+        _link_include(sysroot())
         return sysroot()
     pins = lock()
     downloads = resolve(".tools/media/linux-sysroot")
@@ -109,6 +120,7 @@ def ensure_sysroot() -> Path:
             (root / "usr" / name).mkdir(parents=True, exist_ok=True)
             link.symlink_to(f"usr/{name}")
     _relink_absolute(root)
+    _link_include(root)
     (root / ".opentony-lock").write_text(_lock_stamp() + "\n")
     print(f"linux sysroot: {len(pins['packages'])} packages of Ubuntu {pins['release']} in {root}")
     return root

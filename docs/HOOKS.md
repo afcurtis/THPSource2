@@ -232,9 +232,9 @@ meant for headless verification.
 
 ```bash
 tony hooks smoke        # about 35 s, right after `hooks build` + `hooks stage`: any hook that crashes boot or the recorder
-tony gates feature      # about 4 min, a player-facing change: the 64-bit release played under Wine (defaults; --env OT_X=1 with an option on), the 64-bit standalone against retail on boot-menu and warehouse-idle, ctest, the tests of what changed, Linux
-tony gates quick        # about 2 min, while porting: verify, the 32-bit build, smoke, warehouse-idle + warehouse-rail parity, boot-menu session parity, the tests of what changed
-tony gates full         # about 12 min, once, before a commit: everything below, the CPU lane beside the Wine lane; the standalone steps run the 64-bit build only
+tony gates feature      # about 1.5 min, a player-facing change: the 64-bit release played under Wine (defaults; --env OT_X=1 with an option on), the 64-bit standalone against retail on boot-menu and warehouse-idle, ctest, the tests of what changed, Linux
+tony gates quick        # about 1.5 min, while porting: verify, the 32-bit build, smoke, warehouse-idle + warehouse-rail parity, boot-menu session parity, the tests of what changed
+tony gates full         # about 9 min, once, before a commit: everything below, the CPU lane beside the Wine lane; the standalone steps run the 64-bit build only
 ```
 
 `tony gates` runs the commands below as a graph of steps: a CPU lane (native build, ctest, `verify --all`, pytest with

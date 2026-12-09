@@ -416,9 +416,10 @@ def plan_full(*, jobs: int, tests: Sequence[str] | None = None, native_hooks: st
              timeout=2400),
         Step("verify-all", tony("verify", "--all"), timeout=2400),
         Step("pytest", [sys.executable, "-m", "pytest", "-q", "-n", "3", "-p", "no:cacheprovider"], timeout=2400),
-        Step("hooks-verify", tony("hooks", "verify"), critical=True, timeout=300),
-        Step("hooks-build", tony("hooks", "build", "--arch", "32"), needs=("hooks-verify",), critical=True, timeout=1200),
-        Step("hooks-stage", tony("hooks", "stage"), needs=("hooks-build",), critical=True, timeout=120),
+        # the Wine lane waits on these three: they take the CPU lane first (behind native-build and ctest the Wine lane began at 52 s; 12-09 with them first: 10 s)
+        Step("hooks-verify", tony("hooks", "verify"), critical=True, timeout=300, priority=100),
+        Step("hooks-build", tony("hooks", "build", "--arch", "32"), needs=("hooks-verify",), critical=True, timeout=1200, priority=100),
+        Step("hooks-stage", tony("hooks", "stage"), needs=("hooks-build",), critical=True, timeout=120, priority=100),
         Step("selftest", tony("hooks", "selftest", "--build", "all"), needs=("hooks-stage",), critical=True,
              timeout=3600),
         Step("replay32", tony("hooks", "replay32"), needs=("hooks-stage", "native-build"), timeout=3600),
