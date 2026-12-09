@@ -33,7 +33,6 @@ static const unsigned long long kLitDefaultKeys[] = {
     0x36162237db561364ull, /* Marseille: a globe lamp (E4b) */
     0x9c277c7f7fff1fa6ull, /* Marseille: an amber light (E4b) */
     0x6e052c639668f7f6ull, /* Skate Street: a ceiling lamp (E4b) */
-    0xa1b439c488cf1312ull, /* The Bullring: a floodlight bank (E4b) */
     0xe2b4dc3cad30c4d8ull, /* Downhill Jam: an amber globe (E4b) */
     0xf60521c3b5a6e65full, /* New York: a hanging lamp (E4b) */
     /* the PlayStation's */
@@ -58,7 +57,6 @@ static const unsigned long long kLitWarmKeys[] = {
     0x36162237db561364ull, /* Marseille: a globe lamp */
     0x9c277c7f7fff1fa6ull, /* Marseille: an amber light */
     0x6e052c639668f7f6ull, /* Skate Street: a ceiling lamp */
-    0xa1b439c488cf1312ull, /* The Bullring: a floodlight bank */
     0xe2b4dc3cad30c4d8ull, /* Downhill Jam: an amber globe */
     0xf60521c3b5a6e65full, /* New York: a hanging lamp */
     0x5979839bdc7a5d8bull, /* New York: pale window panes */
@@ -81,6 +79,13 @@ static const unsigned long long kLitBulbKeys[] = {
     // Marseille's T-lamps (2026-12-07, checked in play: white by day, warm at night with a wide pool)
     0x0a2aaa78c0af7363ull, 0x653e630fc6f35fc2ull, 0x6666526435e17a81ull,
     0x7a1c02fe11dfd1bdull, 0x92c24e8d222d2b65ull, 0x9a25e834e01fc5cbull,
+    // The Bullring: the lamps on the cables across the arena (2026-12-09, pixel probe of the person's run; E4b had lit the seats (0xa1b439c488cf1312) as a floodlight bank)
+    0x77624add91a7b641ull,
+};
+/* Floodlights (2026-12-09): bulbs (above) hung high over an open floor, their pool far wider and brighter and their light a bright warm white whatever the art's paint (the
+ * Bullring's lamp housings are dark green metal). Each is also on kLitBulbKeys. */
+static const unsigned long long kLitFloodKeys[] = {
+    0x77624add91a7b641ull, /* The Bullring: the lamps on the cables across the arena */
 };
 static const unsigned long long kLitSteadyKeys[] = {
     0x7138a0523db5f304ull, /* Skate Street: a traffic light */

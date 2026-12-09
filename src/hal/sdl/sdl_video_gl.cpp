@@ -915,6 +915,7 @@ struct Texture {
     uint8_t lit_offset;       // 0..255 from the key: this texture's lights come on a little before or after the rest at dusk
     float lit_rgb[3];         // the mean colour of its bright texels (the colour of the light it throws on what is near it)
     uint8_t lit_kind;         // E4b: 0 the art's colour (a sign), 1 warm (a lamp, a window: warm light, off by day outdoors), 2 steady (on at every hour), 3 a bulb (warm at night, its own paint by day, a wider pool: 2026-12-07)
+    uint8_t flood;            // 2026-12-09: a floodlight (kLitFloodKeys): a bulb whose pool is kFloodReach, brighter
     uint8_t daylight;         // 2026-12-05 (with the lit list on): 1 a pane (a window, a painted view of the outside: the sky's grade), 2 a beam (daylight drawn additive: faded at night)
     GLint set_filter;         // the filter and wrap last set on the GL texture by a draw (0: not set); only flush_draws sets them
     GLint set_wrap;
@@ -1039,6 +1040,7 @@ const int kMaxLitOverrides = 512;
 const int kMaxLamps = 768;
 const int kLampsShown = 8;
 const float kLampReach = 650.0f;      // world units (the skater is about 164 tall)
+const float kFloodReach = 4200.0f;    // a floodlight hung over an arena (2026-12-09, the Bullring's cable lamps): its pool covers the floor below
 const float kBulbReach = 1900.0f;     // a street lamp's bulb sits high on its pole: its pool reaches the ground (2026-12-07, Marseille's T-lamps)
 bool g_lit_watch = false;
 uint64_t g_lit_override_key[kMaxLitOverrides];
@@ -4021,6 +4023,10 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
     for (unsigned int entry = 0; entry < sizeof(kLitBulbKeys) / sizeof(kLitBulbKeys[0]); ++entry) {
         texture.lit_kind = kLitBulbKeys[entry] == key ? 3 : texture.lit_kind;
     }
+    texture.flood = 0;
+    for (unsigned int entry = 0; entry < sizeof(kLitFloodKeys) / sizeof(kLitFloodKeys[0]); ++entry) {
+        texture.flood = kLitFloodKeys[entry] == key ? 1 : texture.flood;
+    }
     for (int over = 0; over < g_lit_override_count; ++over) {
         if (g_lit_override_key[over] == key && g_lit_override_sign[over] > 0 && g_lit_override_kind[over] >= 3) {
             texture.lit_kind = static_cast<uint8_t>(g_lit_override_kind[over] - 2);
@@ -4031,6 +4037,11 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
         texture.lit_rgb[0] = bright * kWarmLight[0];
         texture.lit_rgb[1] = bright * kWarmLight[1];
         texture.lit_rgb[2] = bright * kWarmLight[2];
+    }
+    if (texture.flood) {   // a floodlight's housing is dark metal: its light is a bright warm white, not the paint's mean
+        texture.lit_rgb[0] = 1.0f;
+        texture.lit_rgb[1] = 0.86f;
+        texture.lit_rgb[2] = 0.62f;
     }
 }
 
@@ -4693,7 +4704,7 @@ void lit_harvest(const Texture &texture, uint32_t topology, const OtHalVertex *v
                         point[c] = (corner[0][c] + corner[1][c] + corner[2][c]) / 3.0f;
                     }
                 }
-                lit_add_lamp(point, texture.lit_rgb, texture.lit_kind == 3 ? kBulbReach : kLampReach);
+                lit_add_lamp(point, texture.lit_rgb, texture.lit_kind == 3 ? (texture.flood ? kFloodReach : kBulbReach) : kLampReach);
             }
         }
     }
@@ -5526,7 +5537,7 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
         g_lamp_pos[slot * 4 + 3] = g_lamps[pick].reach;
         // a lamp's colour: the light the texture's bright texels have, a little saturated up, by the night's strength
         for (int c = 0; c < 3; ++c) {
-            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade * (g_lamps[pick].reach > kLampReach ? 2.4f : 1.0f);   // a bulb a little brighter   // a third of the way to white: a lit window is not sodium
+            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade * (g_lamps[pick].reach > kBulbReach ? 3.0f : g_lamps[pick].reach > kLampReach ? 2.4f : 1.0f);   // a floodlight brighter still   // a bulb a little brighter   // a third of the way to white: a lit window is not sodium
         }
         g_lamp_col[slot * 4 + 3] = 0.0f;
         ++g_lamps_shown;
