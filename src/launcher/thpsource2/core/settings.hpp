@@ -128,26 +128,26 @@ struct Settings {
     int scaling = 0;               // how the picture is scaled to the window: 0 smooth, 1 sharp (whole pixels, soft edges), 2 nearest, 3 CRT (scanlines, soft columns, a faint mask); only at the PSX and PC render resolutions (Native always sends smooth)
     bool crt_curve = false;        // the picture bent as on a curved tube, with rounded corners; with any output and any render resolution. On in Original PlayStation only
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
-    // The Graphical Enhancements (enhancedgraphics.md): on in a new file and after Reset; no preset ticks or unticks them, and preset_of
-    // ignores them. The strength is kept while the box is unticked.
+    // The Graphical Enhancements (enhancedgraphics.md): all on in a new file, after Reset and in Enhanced; the originals untick them; preset_of
+    // ignores them. The strengths have no launcher slider: tuned only in THPSource2.ini [Graphics] (*Strength, AmbientEffectsAmount, 1..100).
     bool haze = true;              // E2, distance haze: OT_HAZE = 70 (percent of the tuned most) when ticked, else empty
-    // E3, film grain and vignette: off in a new file; each sends its slider (1..100, 50 the middle) when ticked, else empty. The sliders are for tuning and will go
-    bool film_grain = false;       // OT_FILM_GRAIN
-    int film_grain_strength = 50;
-    bool vignette = false;         // OT_VIGNETTE
+    // E3, film grain and vignette: each sends its strength (1..100) when ticked, else empty
+    bool film_grain = true;       // OT_FILM_GRAIN
+    int film_grain_strength = 30;
+    bool vignette = true;         // OT_VIGNETTE
     int vignette_strength = 50;
     // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
-    bool glow = false;             // OT_GLOW
-    int glow_strength = 50;
+    bool glow = true;             // OT_GLOW
+    int glow_strength = 5;
     // E5, sun shafts: off in a new file; sends its slider when ticked, else empty. Only shows with a chosen hour (Quick Start), outdoors
-    bool sun_shafts = false;       // OT_SUN_SHAFTS
-    int sun_shafts_strength = 50;
+    bool sun_shafts = true;       // OT_SUN_SHAFTS
+    int sun_shafts_strength = 5;
     // E7, ambient effects (dust in the indoor levels' light beams; later moths and steam): off in a new file; sends its slider (how many) when ticked, else empty
-    bool ambient_effects = false;  // OT_AMBIENT_FX
-    int ambient_effects_amount = 50;
+    bool ambient_effects = true;  // OT_AMBIENT_FX
+    int ambient_effects_amount = 40;
     // E9, ground mist (weather only: Quick Start or Split Screen with a chosen hour or weather): off in a new file; adds mist=<slider / 100> to OT_ATMOSPHERE when ticked
-    bool ground_mist = false;
-    int ground_mist_strength = 50;
+    bool ground_mist = true;
+    int ground_mist_strength = 40;
     int ambient_occlusion = 2;     // soft darkening where surfaces meet (0 off, 1 low, 2 high): High in Enhanced, off in the originals; not part of a preset's match. A launcher file from before the option (no key) reads 0
 
     // [Gamepad] (PARTYMOD)

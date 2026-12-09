@@ -216,7 +216,7 @@ void test_settings() {
     };
     CHECK(gvalue("OT_ASPECT") == "16:9" && gvalue("OT_HUD") == "<absent>" && gvalue("OT_FOG_DISTANCE") == "off" && gvalue("OT_INTERNAL_RESOLUTION") == "pc");
     CHECK(gvalue("SDL_JOYSTICK_DIRECTINPUT").empty());   // on: unset, SDL's default
-    CHECK(gvalue("OT_MSAA") == "8" && gvalue("OT_SCALING") == "sharp" && gvalue("OT_AUTOKICK").empty() && gvalue("OT_VIBRATION") == "0");
+    CHECK(gvalue("OT_MSAA") == "8" && gvalue("OT_SCALING") == "sharp" && gvalue("OT_AUTOKICK") == "2" && gvalue("OT_VIBRATION") == "0");
     CHECK(gvalue("OT_UNLOCK") == "cheats,movies" && gvalue("OT_QUICK_START") == "12,19" && gvalue("OT_FPS").empty() && gvalue("OT_PSX_COLOR") == "1");
     CHECK(gvalue("OT_QUICK_MODE") == "single" && gvalue("OT_QUICK_LOOK") == "3" && gvalue("OT_HIDE_HUD") == "1" && gvalue("OT_GRIND_METER") == "1");
     CHECK(gvalue("OT_SCREENSHOTS") == "C:\\Games\\THPS2\\Screenshots");
@@ -322,6 +322,7 @@ void test_settings() {
         CHECK(env_of(quick, "OT_SPEED_RUN_CASH").empty());
         quick.quick_mode = 3;
         quick.speed_run_cash = true;
+        quick.ground_mist = quick.glow = false;   // the effects on by default; the strings below are without them
         CHECK(env_of(quick, "OT_QUICK_MODE") == "competition" && env_of(quick, "OT_SPEED_RUN_CASH").empty() && env_of(quick, "OT_QUICK_WAIT") == "1");
         // the Experimental dropdowns: nothing for the level's own time and a clear sky, and nothing at all outside a quick start
         CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
@@ -361,6 +362,7 @@ void test_settings() {
             CHECK(with_lit(quick) == lit);
             Settings plain = quick;
             plain.weather = 0;
+            plain.glow = false;
             CHECK(with_lit(plain).empty());   // the level's own time and a clear sky: today's launch
             plain.glow = true;
             CHECK(with_lit(plain) == lit);   // E4: the glow reads the lit textures too
@@ -436,10 +438,10 @@ void test_settings() {
     write_settings(saved, game);
     const Settings reloaded = read_settings(saved);
     CHECK(reloaded.aspect == 2 && reloaded.msaa == 8 && reloaded.scaling == 1 && reloaded.autokick == 2 && reloaded.vibration == 0);
-    // the stretched 4:3 (Aspect=5) is no longer offered: an older file's is Auto, and the game is told the window's shape
-    const Settings old_stretch = read_settings(IniFile::parse("[Window]\nAspect=5\n"));
     // the file keeps Autokick's old numbers: 3 on until stopped, 2 the removed "Game setting" (on)
     CHECK(read_settings(IniFile::parse("[Game]\nAutokick=2\n")).autokick == 1 && read_settings(IniFile::parse("[Game]\nAutokick=3\n")).autokick == 2);
+    // the stretched 4:3 (Aspect=5) is no longer offered: an older file's is Auto, and the game is told the window's shape
+    const Settings old_stretch = read_settings(IniFile::parse("[Window]\nAspect=5\n"));
     const auto old_env = launch_environment(old_stretch, "");
     CHECK(old_stretch.aspect == 0 &&
           std::any_of(old_env.begin(), old_env.end(), [](const auto& entry) { return entry.first == "OT_ASPECT" && entry.second == "window"; }));
@@ -617,9 +619,9 @@ void test_settings() {
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_QUIT") == "0,0,384,1000" && hotkey_env(enhanced, "OT_HOTKEY_FULLSCREEN") == "28,2,0,0");
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_HOUR_BACK") == "26,0,0,0" && hotkey_env(enhanced, "OT_HOTKEY_HOUR_FORWARD") == "27,0,0,0");   // [ and ]
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_WEATHER") == "53,0,0,0");   // slash
+        CHECK(hotkey_env(enhanced, "OT_HOTKEY_NEXT_TRACK") == "49,0,0,0");   // N (A3b)
         CHECK(hotkey_env(enhanced, "OT_PAUSE_ON_FOCUS_LOSS") == "1");   // on for a new file
         CHECK(hotkey_pad_name(384) == "L3 + R3" && hotkey_pad_name(80) == "Back + Start" && hotkey_pad_name(0) == "None" && hotkey_pad_name((1u << 15) | (1u << 16)) == "LT + RT");
-        CHECK(hotkey_env(enhanced, "OT_HOTKEY_NEXT_TRACK") == "49,0,0,0");   // N (A3b)
         Settings keys = enhanced;
         keys.hotkeys[0] = HotkeyBinding{};
         keys.hotkeys[1] = HotkeyBinding{0x13, kHotkeyCtrl | kHotkeyShift, 1u << 3, 250};
@@ -2693,7 +2695,7 @@ void test_scores(const fs::path& scratch) {
             CHECK(p.haze == (preset == 0));   // the originals untick it (vanilla)
             p.haze = false;
             apply_preset(p, preset);
-            CHECK(!p.haze && preset_of(p) == preset);
+            CHECK(p.haze == (preset == 0) && preset_of(p) == preset);   // Enhanced ticks it again
         }
         hz.haze = false;
         CHECK(value(launch_environment(hz, "", 0, "", "", "", ""), "OT_HAZE").empty());
@@ -2704,7 +2706,8 @@ void test_scores(const fs::path& scratch) {
     // E3: film grain and vignette off in a new file, ticked sends the slider, unticked nothing, both round-trip, no preset touches them
     {
         Settings fg = default_settings();
-        CHECK(!fg.film_grain && !fg.vignette && fg.film_grain_strength == 50 && fg.vignette_strength == 50);
+        CHECK(fg.film_grain && fg.vignette && fg.film_grain_strength == 30 && fg.vignette_strength == 50);
+        fg.film_grain = fg.vignette = false;
         CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_FILM_GRAIN").empty() && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_VIGNETTE").empty());
         fg.film_grain = true;
         fg.film_grain_strength = 35;
@@ -2719,12 +2722,14 @@ void test_scores(const fs::path& scratch) {
         write_settings(fg_ini, fg);
         const Settings back = read_settings(fg_ini);
         CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette && back.vignette_strength == 50);
-        CHECK(!read_settings(IniFile{}).film_grain && !read_settings(IniFile{}).vignette);
+        CHECK(read_settings(IniFile{}).film_grain && read_settings(IniFile{}).vignette);
     }
     // E4: glow off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
     {
         Settings gl = default_settings();
-        CHECK(!gl.glow && gl.glow_strength == 50 && value(launch_environment(gl, "", 0, "", "", "", ""), "OT_GLOW").empty());
+        CHECK(gl.glow && gl.glow_strength == 5);
+        gl.glow = false;
+        CHECK(value(launch_environment(gl, "", 0, "", "", "", ""), "OT_GLOW").empty());
         gl.glow = true;
         gl.glow_strength = 65;
         CHECK(value(launch_environment(gl, "", 0, "", "", "", ""), "OT_GLOW") == "65");
@@ -2735,12 +2740,14 @@ void test_scores(const fs::path& scratch) {
         }
         IniFile gl_ini;
         write_settings(gl_ini, gl);
-        CHECK(read_settings(gl_ini).glow && read_settings(gl_ini).glow_strength == 65 && !read_settings(IniFile{}).glow);
+        CHECK(read_settings(gl_ini).glow && read_settings(gl_ini).glow_strength == 65 && read_settings(IniFile{}).glow);
     }
     // E5: sun shafts off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
     {
         Settings ss = default_settings();
-        CHECK(!ss.sun_shafts && ss.sun_shafts_strength == 50 && value(launch_environment(ss, "", 0, "", "", "", ""), "OT_SUN_SHAFTS").empty());
+        CHECK(ss.sun_shafts && ss.sun_shafts_strength == 5);
+        ss.sun_shafts = false;
+        CHECK(value(launch_environment(ss, "", 0, "", "", "", ""), "OT_SUN_SHAFTS").empty());
         ss.sun_shafts = true;
         ss.sun_shafts_strength = 70;
         CHECK(value(launch_environment(ss, "", 0, "", "", "", ""), "OT_SUN_SHAFTS") == "70");
@@ -2752,12 +2759,14 @@ void test_scores(const fs::path& scratch) {
         CHECK(preset_of(ss) == preset_of(default_settings()));
         IniFile ss_ini;
         write_settings(ss_ini, ss);
-        CHECK(read_settings(ss_ini).sun_shafts && read_settings(ss_ini).sun_shafts_strength == 70 && !read_settings(IniFile{}).sun_shafts);
+        CHECK(read_settings(ss_ini).sun_shafts && read_settings(ss_ini).sun_shafts_strength == 70 && read_settings(IniFile{}).sun_shafts);
     }
     // E7: ambient effects off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
     {
         Settings ae = default_settings();
-        CHECK(!ae.ambient_effects && ae.ambient_effects_amount == 50 && value(launch_environment(ae, "", 0, "", "", "", ""), "OT_AMBIENT_FX").empty());
+        CHECK(ae.ambient_effects && ae.ambient_effects_amount == 40);
+        ae.ambient_effects = false;
+        CHECK(value(launch_environment(ae, "", 0, "", "", "", ""), "OT_AMBIENT_FX").empty());
         ae.ambient_effects = true;
         ae.ambient_effects_amount = 30;
         CHECK(value(launch_environment(ae, "", 0, "", "", "", ""), "OT_AMBIENT_FX") == "30");
@@ -2769,12 +2778,12 @@ void test_scores(const fs::path& scratch) {
         CHECK(preset_of(ae) == preset_of(default_settings()));
         IniFile ae_ini;
         write_settings(ae_ini, ae);
-        CHECK(read_settings(ae_ini).ambient_effects && read_settings(ae_ini).ambient_effects_amount == 30 && !read_settings(IniFile{}).ambient_effects);
+        CHECK(read_settings(ae_ini).ambient_effects && read_settings(ae_ini).ambient_effects_amount == 30 && read_settings(IniFile{}).ambient_effects);
     }
     // E9: ground mist off in a new file, no preset touches it, round-trips
     {
         Settings gm = default_settings();
-        CHECK(!gm.ground_mist && gm.ground_mist_strength == 50);
+        CHECK(gm.ground_mist && gm.ground_mist_strength == 40);
         gm.ground_mist = true;
         gm.ground_mist_strength = 30;
         for (int preset = 0; preset < 3; ++preset) {
@@ -2785,7 +2794,7 @@ void test_scores(const fs::path& scratch) {
         CHECK(preset_of(gm) == preset_of(default_settings()));
         IniFile gm_ini;
         write_settings(gm_ini, gm);
-        CHECK(read_settings(gm_ini).ground_mist && read_settings(gm_ini).ground_mist_strength == 30 && !read_settings(IniFile{}).ground_mist);
+        CHECK(read_settings(gm_ini).ground_mist && read_settings(gm_ini).ground_mist_strength == 30 && read_settings(IniFile{}).ground_mist);
     }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {

@@ -442,6 +442,10 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
         s.time_of_day = 0;
         s.weather = 0;
         s.shuffle_time_of_day = s.shuffle_weather = false;
+    } else {
+        // Enhanced: the new gap message and every picture effect on, at the strengths THPSource2.ini holds
+        s.new_gap_message = true;
+        s.haze = s.film_grain = s.vignette = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
     }
 }
 

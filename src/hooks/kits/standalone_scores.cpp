@@ -163,7 +163,7 @@ void on_entry_accepted(std::uint32_t table, std::int32_t place) {
     g_recorder->accepted(table, place, letters_at(kHighScores + (static_cast<std::uint32_t>(place) + table * 8) * 8));
 }
 
-// An Arcade level list's TO BEAT line (host_options.hpp arcade_to_beat): the level's #1 on the mode's board and the player's best (rows with the launcher's initials),
+// An Arcade level list's TO BEAT line (host_options.hpp arcade_to_beat): the level's best on the mode's board, whoever set it,
 // read from the score file again whenever it changed. Free skate is the Combo board, a single session the Scores board (career and single runs), a speed run the
 // speed runs with the cash (Arcade's only kind), a competition the judges' totals.
 std::string arcade_to_beat(int mode, int level) {
@@ -198,22 +198,9 @@ std::string arcade_to_beat(int mode, int level) {
     auto value = [](const sc::Record& r) {
         return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms) : sc::thousands(r.score);
     };
-    const GameOptions& o = game_options();
-    const std::string mine = o.has_initials ? std::string(o.initials, 3) : std::string();
-    const sc::Record* best_mine = nullptr;
-    for (const sc::Record& r : all) {
-        if (!mine.empty() && r.initials == mine) {
-            best_mine = &r;
-            break;
-        }
-    }
-    const sc::Record& top = all.front();
-    if (best_mine == &all.front()) {
-        return "TO BEAT  YOUR BEST " + value(top);
-    }
-    std::string text = "TO BEAT  " + value(top) + " " + top.initials;
-    text += best_mine != nullptr ? "   YOURS " + value(*best_mine) : "   YOURS NONE";
-    return text;
+    // the mode's own label and the level's best on the board, whoever set it: free skate BEST COMBO, a single session HIGH SCORE, a speed run BEST TIME, a competition BEST SCORE
+    static constexpr const char* kLabels[] = {"BEST COMBO ", "HIGH SCORE ", "BEST TIME ", "BEST SCORE "};
+    return kLabels[mode >= 0 && mode < 4 ? mode : 1] + value(all.front());
 }
 
 void install() {

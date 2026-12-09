@@ -1048,9 +1048,8 @@ void FrontScreens::arcade_to_beat_display() {
     }
     mess_scale(0xa0);
     mess_rgb(0xb6, 0x84, 0x24);
-    mess_justify(1);
+    mess_justify(0);   // centred under the list: the line keeps its place as its length changes
     mess_line(static_cast<std::int32_t>(kArcadeMenuX), 0xe2, text);
-    mess_justify(0);
 }
 
 // Arcade's two lines of the pause and end-of-run menus (FrontScreens::update case 1, update_late case 0xe): CHANGE LEVEL opens this mode's level list, ARCADE MENU the
