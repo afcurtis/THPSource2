@@ -417,7 +417,7 @@ Result: Warehouse 165 calls (2,262 clip calls, 57 near clips, 11,112 events) and
 (1,917 clip calls, 46 near clips, 9,426 events) replay with zero mismatches; the mutation check
 fails as required. `ctest`: `opentony_render_model_retail_trace_{warehouse,hangar,mutation}_test`.
 
-Method (Phase 4.3-4.5 trace-replay pattern): `build/p46/render_trace.py` (GDB probe, untracked)
+Method (Phase 4.3-4.5 trace-replay pattern): `render_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)
 logs, for every `M3D_SubmitModelState` call, the raw entry state (packet bytes, the viewport
 record behind `0x00563a38`, blocks at `0x00563a18`, `0x00564340`, `0x00562098`, `0x0059d328`, the
 matrix object behind `DAT_005620e0`, FogYonScale, the secondary heap), every polygon event in
@@ -475,7 +475,7 @@ What the trace established, and corrections to the text above:
   `RenderBucketHeads` points 0x10 bytes into the table, so bucket b is entry b + 2 (the trace found
   the heads pointer 0x10 past the cleared table). Larger buckets are deeper, so drawing is far to
   near. Native: `RetailOrderingTable`, replayed against 3 retail Warehouse frames
-  (`re/evidence/fixtures/render-order-warehouse.txt`, probe `build/p46/order_trace.py`): all 6,235
+  (`re/evidence/fixtures/render-order-warehouse.txt`, probe `order_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)): all 6,235
   links received the predicted word 0 and the native draw order equals the chain retail walked.
 - Retail asserts on arena exhaustion only log (`D3DModel:allocPoly(): Poly Heap Overflow`) and then
   write through a null pointer; native throws `RetailRenderError`.

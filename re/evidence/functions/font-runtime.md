@@ -118,7 +118,7 @@ slot ownership, and consumer boundary are independently supported.
 ## Phase 4.5 corrections and retail trace validation
 
 Decompiled from the exact build and traced in retail (Warehouse and Hangar;
-probe `build/p45/font_trace.py`, fixtures `re/evidence/fixtures/fnt-*.txt`,
+probe `font_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern), fixtures `re/evidence/fixtures/fnt-*.txt`,
 generator `scripts/make_font_trace_fixture.py`, replay
 `src/assets/fnt_retail_trace_test.cpp`). Twenty `Font_Create` calls replayed.
 

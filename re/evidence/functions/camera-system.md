@@ -2080,7 +2080,7 @@ DirectDraw backend.
 ## Phase 4.3 retail trace validation
 
 `Camera_Update` is now replayed against retail. A GDB probe
-(`build/p43/camera_trace.py`, scratch) logs the raw 0x674-byte `CCamera`
+(`camera_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)) logs the raw 0x674-byte `CCamera`
 before and after each call, the linked tripod ranges, the control globals, and
 the return values of the two producers that cross the value-level boundary
 (`0x004f53b0` at `0x0040e5c9`, `0x004ca8f0` at `0x00410872`).

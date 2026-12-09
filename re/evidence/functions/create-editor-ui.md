@@ -45,7 +45,7 @@ object first for a thiscall; a value such as an allocation, a font or a poll ans
 loads and updates, `AppearancePage_Construct`, `StatPoints_Construct`, `StatPage_Build`, `TrickMenu_Construct`/`_Update`), the engine's model
 (`MySkater__*`, `CustomSkater_Create`, `PSX_*`), render (`M3D_*`), sprite (`D3DSprite_*`) and spool calls, the memory-card screen (`Mmu_*`) and the
 frame plumbing (`Game_FrameTick`, `Db_*`, `Pad_ClearTriggers`, `PollHost`). The calling conventions of all of them were read from the callees' `ret N`
-(`build/p410e/rets.py`): `CustomSkater_SaveColours` (`0x00422640`) is a thiscall with one argument, which a first stub got wrong and which showed as
+(rets.py, lost): `CustomSkater_SaveColours` (`0x00422640`) is a thiscall with one argument, which a first stub got wrong and which showed as
 a jump to `0x2` after the stub left the argument on the stack.
 
 Decisions worth knowing:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Turn a retail trace of TRG_InterpretCommandStream 0x004c5dc0 (Milestone 10b probe,
-build/m10/trg_trace.py) into the compact text fixture consumed by
+"""Turn a retail trace of TRG_InterpretCommandStream 0x004c5dc0 (Milestone 10b probe
+scripts/play/capture/trg_trace.py: lost, rewrite from traffic_update_trace.py there) into the compact text fixture consumed by
 src/trg/trg_interpreter_retail_trace_test.cpp.
 
 Fixture layout, one record per line, in call-start order (nested calls follow their caller):

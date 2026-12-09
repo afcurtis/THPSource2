@@ -6,8 +6,8 @@ holds one after loading it (header, object records, model offsets, models, the t
 what it left: the slot record, the object table, every model byte that is not a pointer, the scene materials the checksum list and the faces now point at (their checksum
 and use count stand for the pointer), the palettes in the source lookup, and the globals. Heap pointers never print; each is checked by a `same` against what it must be.
 
-The regions are random but fixed by their seed (`random.Random`), so the script is one deterministic text. Their shape follows the parser's own reads (build/s5/asm_parse_env.txt,
-asm_finalize.txt), not a file format: a face's flag word and length, a model's three counts, a wib list, palette groups of 16 and 256 colours.
+The regions are random but fixed by their seed (`random.Random`), so the script is one deterministic text. Their shape follows the parser's own reads (their
+disassembly), not a file format: a face's flag word and length, a model's three counts, a wib list, palette groups of 16 and 256 colours.
 """
 
 from __future__ import annotations

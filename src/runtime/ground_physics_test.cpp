@@ -317,7 +317,7 @@ int main() {
     CHECK(finish_six.animation_request.wrapper == GroundAnimationRequestWrapper::Start);
     CHECK(finish_six.animation_request.animation == 0);
 
-    // Retail Warehouse brake trace (build/p41 brake-join, 2026-09-28;
+    // Retail Warehouse brake trace (Phase 4.1 brake-join, scratch, gone, 2026-09-28;
     // re/evidence/functions/ground-movement.md "Brake mode 1 joined to its
     // animation, sound and dust requests"). DAT_0056865c = 640 in that
     // headless GDB run; the +0x4c values are the retail entry/exit words.

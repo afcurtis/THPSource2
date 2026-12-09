@@ -1,7 +1,7 @@
 #include "camera_views.hpp"
 
 // Phase 4.15b: the camera tuning initialisers (camera.cpp, 0x0040ed70..0x0040f0b0). Each is a one-instruction `jmp` thunk to a body of three stores that put the default of one camera tuning value (a vector of
-// three dwords, a trio of shorts or bytes) into the globals at 0x0055f750..0x0055fa14, where the shake and offset code of the camera modes read it. (Generated from the disassembly: build/p415b/mk_tuning.py.)
+// three dwords, a trio of shorts or bytes) into the globals at 0x0055f750..0x0055fa14, where the shake and offset code of the camera modes read it. (Generated from the disassembly by mk_tuning.py, lost: edit by hand.)
 
 namespace opentony::runtime::camerakit {
 

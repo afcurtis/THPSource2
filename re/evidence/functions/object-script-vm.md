@@ -115,7 +115,7 @@ and continues. No shipped script triggers one.
 
 - `opentony_trg_scripts` runs every 0xcb script and script point of all 32 shipped TRG files for
   600 frames against a varying pseudo-world: about 78,000 commands, no assertion, no fault.
-- A GDB probe (`build/p44b/script_trace.py`, untracked) recorded 981 updates of the Warehouse
+- A GDB probe (`script_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)) recorded 981 updates of the Warehouse
   objects, including a run where the skater was moved next to each object in turn.
   `re/evidence/fixtures/object-script-warehouse.txt` holds them; `scripts/make_script_trace_fixture.py`
   builds it. Each update replays from the retail entry image and must match retail in: command

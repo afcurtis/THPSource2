@@ -1,6 +1,6 @@
 """Phase 4.10f3 probe: the frontend trace of 4.10a plus a watch on the netgame flag 0x006a3b21 and the means to park the game on a chosen screen.
 
-Run it like frontend_trace.py (build/p410a/run_front.py PROBE.py; movies skipped, no level launch).  It executes frontend_trace.py and wraps its input-tick
+Run it like frontend_trace.py (scripts/play/capture/run_front.py PROBE.py; movies skipped, no level launch).  It executes frontend_trace.py and wraps its input-tick
 callback, so every tick also:
 
   F3_SEL=N      (ticks 1..3) pokes N into the main-menu wheel's remembered selection (0x00533e98): the wheel opens screen 21 (0), 1 (1, 2), 10 (3), 17 (4), 5 (5), 11 (6)

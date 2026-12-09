@@ -1,6 +1,6 @@
 """Phase 4.10a frontend capture probe: park the game in the frontend, pulse keys, log drawn frames.
 
-Run with build/p410a/run_front.py (movies skipped, no level launch).  Output is NDJSON in $FE_OUT.
+Run with scripts/play/capture/run_front.py PROBE.py (movies skipped, no level launch).  Output is NDJSON in $FE_OUT.
 
 Record types (the "seam" format every later frontend replay compares against):
 
@@ -26,8 +26,8 @@ Environment:
   FE_FRAMES   stop after this many Mess_Display frames (default unlimited)
   FE_CASES    1 = also record `case` records (default 0)
 
-Recipe, one screen (the main menu): `bash build/p410a/run_front.sh` with build/p410a/env.sh setting FE_TICKS=600,
-FE_CASES=1 and FE_OUT; the game skips its movies, reaches "Shell Screen: 0 - MAIN_MENU" at about tick 10 and the
+Recipe, one screen (the main menu): FE_TICKS=600 FE_CASES=1 FE_OUT=... python
+scripts/play/capture/run_front.py re/gdb/probes/frontend_trace.py; the game skips its movies, reaches "Shell Screen: 0 - MAIN_MENU" at about tick 10 and the
 probe logs every element draw from then on.  To walk to another screen add FE_KEYS (Enter, Down...).
 """
 
@@ -39,7 +39,7 @@ import gdb
 from opentony.breakpoint import TonyBreakpoint
 from opentony.memory import mem
 
-OUT_PATH = os.environ.get("FE_OUT", (os.path.expanduser("~/THPSource2") + "/build/p410a/front.ndjson"))
+OUT_PATH = os.environ.get("FE_OUT", (os.path.expanduser("~/THPSource2") + "/build/play/capture/front.ndjson"))
 TICKS = int(os.environ.get("FE_TICKS", "600"))
 FRAMES = int(os.environ.get("FE_FRAMES", "0"))
 KEYS_PATH = os.environ.get("FE_KEYS", "")

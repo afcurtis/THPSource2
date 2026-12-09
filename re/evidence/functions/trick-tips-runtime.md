@@ -78,7 +78,7 @@ from the trace.
 
 ## Retail trace
 
-`build/p47b/tips_trace.py` (GDB) records each `TrickTips_Update` call (the 0x114-byte object and the four
+`tips_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern) records each `TrickTips_Update` call (the 0x114-byte object and the four
 tip-mask dwords before and after, every gate value, the nine skater counters, the tip table states and the
 level's masks), each `TrickTips_Display` (object before and after and the `Mess_*` calls with arguments and
 returns) and the level-start reset.
@@ -100,7 +100,7 @@ Changing an exit-image word or a drawing argument makes the replay fail (`tests/
 
 A natural run raises only the first-frame tip (and the counters barely move in a few hundred idle frames),
 so the capture also **pokes inputs** the monitor reads: the skater counters, the held flag, its own frame
-counters, the level mask, the tips option, the game mode and the level state (`build/p47b/make_pokes.py`).
+counters, the level mask, the tips option, the game mode and the level state (`make_pokes.py`, lost).
 Every poke is a write to an input; the recorded outputs are whatever retail does with it. Each recorded call
 is replayed from its own raw entry image, so a poke changes only what that call starts from.
 

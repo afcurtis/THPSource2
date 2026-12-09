@@ -1,6 +1,6 @@
 #include "world_views.hpp"
 
-// Milestone 10e: the level's node walk of `trig.cpp` on the retail memory (TRG_ParseNodes 0x004c8130), ported from the disassembly (build/m10c/parse.dis; the dispatch table at 0x004c848c gives
+// Milestone 10e: the level's node walk of `trig.cpp` on the retail memory (TRG_ParseNodes 0x004c8130), ported from the disassembly (objdump of retail THawk2.exe; the dispatch table at 0x004c848c gives
 // each node type its handler) and replayed against the retail trace of re/evidence/fixtures/trg-parse-nodes-*.txt (src/runtime/world_trig_nodes_trace_test.cpp). Every call out of it is a service
 // by address, so the replay can stub each callee from the trace. Like the interpreter of 10c it writes the assertion location (the line at 0x00568638 and the file name at 0x0056881c) before the
 // assertions that follow a stamp, as the retail macro does.

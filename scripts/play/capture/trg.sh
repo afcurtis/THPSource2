@@ -7,5 +7,5 @@ export P44_LEVEL=${2:-0}
 export M10_MAX=${3:-4000}
 export M10_QUOTA=${4:-40}
 export M10_STOP_FRAMES=${5:-0}
-timeout 1200 python build/play/capture/run_gdb_level.py build/play/capture/trg_trace.py > build/play/capture/run_trg.log 2>&1
+timeout 1200 python scripts/play/capture/run_gdb_level.py scripts/play/capture/trg_trace.py > build/play/capture/run_trg.log 2>&1
 echo "done rc=$?" >> build/play/capture/run_trg.log

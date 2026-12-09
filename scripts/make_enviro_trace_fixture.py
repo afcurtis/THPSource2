@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reduce a retail SendVisible / SendKillFromNode trace (Phase 4.4c probe
-build/p44c/enviro_trace.py: TRG_SendVisible 0x004c77f0, TRG_SendKillFromNode
+enviro_trace.py, lost; scripts/play/capture/enviro_trace.py is a later probe of another function: TRG_SendVisible 0x004c77f0, TRG_SendKillFromNode
 0x004c7a00, Spool_FindEnviroItem 0x004b1ef0) to the distinct crate-word
 transitions it observed.
 

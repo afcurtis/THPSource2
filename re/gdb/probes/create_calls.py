@@ -1,9 +1,9 @@
 """Phase 4.9 probe: force-call retail create-a-skater functions.
 
-Run inside the game (level loaded) under GDB, e.g. through build/p44c/run_gdb_level.py::
+Run inside the game (level loaded) under GDB, e.g. through scripts/play/capture/run_gdb_level.py::
 
     P49_PROBE_DIR=re/gdb/probes P49_OUT=out.ndjson P49_GROUPS=color P49_CASES=40 \\
-        python build/p44c/run_gdb_level.py re/gdb/probes/create_calls.py
+        python scripts/play/capture/run_gdb_level.py re/gdb/probes/create_calls.py
 
 Like career_calls.py (Phase 4.8) it stops at the Nth physics frame, but the state the functions work
 on lives in one scratch slab taken from the game's own allocator, not in the career globals: the
@@ -39,7 +39,7 @@ for _optional in ("create_specs_textures", "create_specs_records", "create_specs
         if exc.name != _optional:
             raise
 
-OUT = os.environ.get("P49_OUT", (os.path.expanduser("~/THPSource2") + "/build/p49/calls.ndjson"))
+OUT = os.environ.get("P49_OUT", (os.path.expanduser("~/THPSource2") + "/build/play/capture/create_calls.ndjson"))
 GROUPS = [g for g in os.environ.get("P49_GROUPS", "color").split(",") if g]
 CASES = int(os.environ.get("P49_CASES", "40"))
 SEED = int(os.environ.get("P49_SEED", "1"))

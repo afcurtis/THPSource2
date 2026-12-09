@@ -44,7 +44,7 @@ type 1 is the platform and baddy path documented in `platform-object.md`.
 
 ## Retail observation
 
-A GDB probe (`build/p44c/enviro_trace.py`, untracked) logged the first 40 calls of a Warehouse
+A GDB probe (`enviro_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)) logged the first 40 calls of a Warehouse
 load: 39 `SendVisible` (value 1 and value 0, 19 each with 13 crates and one type-12 node, plus one
 value-0 call over 10 crates) and one hit-kill over one crate, touching 543 items in total. The
 distinct word transitions are in `re/evidence/fixtures/enviro-warehouse.txt`

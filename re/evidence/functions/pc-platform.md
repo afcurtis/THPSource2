@@ -69,7 +69,7 @@ Not counted (Ghidra lists no function): `0x004895a0` (two PSX pad calls), `0x004
 Retail forced calls in the running game (`re/gdb/probes/frontend_calls.py` with the groups `padc`, `pcin`, `pcbind`, `winm`, `vopt`, `vwin`, `thst`, `d3dm` of `platform_specs.py` and
 `platform_specs_sys.py`): a legal random state is poked into the game's own globals (windows of the real address space) and a scratch slab, the retail function is called, and the return value,
 every written byte and the ordered service calls are recorded and replayed natively (`platform_retail_calls_test.cpp`). `fcall.py` gained `edx=` (a fastcall's second register argument).
-The committed fixtures `platform-calls-*.txt` keep the first 30 cases of each capture per function; the full captures are in `build/p413a` (not committed). Counts are in the slice manifests.
+The committed fixtures `platform-calls-*.txt` keep the first 30 cases of each capture per function; the full captures were not committed (gone; re-capture with scripts/play/capture/forced_calls.sh). Counts are in the slice manifests.
 
 **Result (2026-10-17):** 87 native functions, 16,100 replayed forced-call cases in the full captures (`padc` 3,900 including the pad, `pcin` 2,250, `pcbind` 600, `winm` 1,350, `vopt` 600, `vwin` 1,000, `thst` 1,600, `d3dm` 4,800), 0 mismatches; gcov
 of `pad_input.cpp` 408 / 413 lines and `pc_system.cpp` 640 / 647 (the rest are guards the retail game cannot reach in a legal state: the division-by-zero throws, the clock and texture-list watchdogs, the full

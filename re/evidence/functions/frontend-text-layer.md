@@ -196,8 +196,8 @@ replay can script the same values. The native port replays each case from the sa
 return value, the same written bytes and the same ordered calls; changing one recorded value makes the replay fail
 (`tests/test_frontend_text.py::test_replay_has_teeth_*`).
 
-Run it: `build/p410a/run_calls.sh GROUP CASES OUT` (scratch, untracked) wraps
-`python build/p44c/run_gdb_level.py re/gdb/probes/frontend_calls.py` with `P410_GROUPS=font|mess|window|effects`,
+Run it: `scripts/play/capture/run_calls.sh GROUP CASES OUT` wraps
+`python scripts/play/capture/run_gdb_level.py re/gdb/probes/frontend_calls.py` with `P410_GROUPS=font|mess|window|effects`,
 then `scripts/make_career_calls_fixture.py --curated`. To add a function: a spec in `frontend_specs_*.py`, an adapter
 row in `frontend_retail_calls_test.cpp`.
 

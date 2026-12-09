@@ -441,7 +441,7 @@ functions:
       - re/evidence/functions/player-physics-collision-recovery.md
       - re/evidence/functions/physics-states.md
       - re/evidence/fixtures/skater-calls-gabA.txt
-    notes: 'Air landing/recovery handoff is retained at the shared collision stage; the complete retail service side effects remain an explicit boundary. 12 s3: the retail-memory form (SkaterKit::air_recovery_for_hit: the state transition 2 or 1, the speed worn down along the hit normal, the take-off and the animation request; the dot product, root and Q12 product run here, the rest are services) replays 600 forced calls (group gab, build/m12/cap_air.sh) word for word. A player jumping in the Hangar reached it first (standalone FATAL, 11-10).'
+    notes: 'Air landing/recovery handoff is retained at the shared collision stage; the complete retail service side effects remain an explicit boundary. 12 s3: the retail-memory form (SkaterKit::air_recovery_for_hit: the state transition 2 or 1, the speed worn down along the hit normal, the take-off and the animation request; the dot product, root and Q12 product run here, the rest are services) replays 600 forced calls (group gab, scripts/play/capture/forced_calls.sh gar 497aa0 600 81, and gar 497df0 for gabA) word for word. A player jumping in the Hangar reached it first (standalone FATAL, 11-10).'
 
   - address: 0x00497df0
     name: Skater_UpdateAirBasis
@@ -1179,7 +1179,7 @@ functions:
       - re/evidence/functions/trg-runtime.md
       - re/evidence/functions/scripting.md
       - re/evidence/fixtures/trg-script-object-levels.txt
-    notes: 'Native creation preserves the 0xcc raw record, resolved key/parameter boundary, and 0x83/0x84 identifier space; level-state reset is the explicit release boundary while retail destructor internals remain unclaimed. 12 s2: the retail-memory form (WorldKit::construct_script_object: the base object, vtable 0x51836c, the PSX region, the model lookup into +0x1a, flag bits cleared, the push onto the list at 0x55f6b0, the identifier from 0x55f6b4) replays 14 retail calls from levels 1-4 and 6-10 word for word with the four callee calls of each (build/m10e/script_object_trace.py); an AND mask of +4 is the one equivalent mutant (the base constructor leaves +4 zero).'
+    notes: 'Native creation preserves the 0xcc raw record, resolved key/parameter boundary, and 0x83/0x84 identifier space; level-state reset is the explicit release boundary while retail destructor internals remain unclaimed. 12 s2: the retail-memory form (WorldKit::construct_script_object: the base object, vtable 0x51836c, the PSX region, the model lookup into +0x1a, flag bits cleared, the push onto the list at 0x55f6b0, the identifier from 0x55f6b4) replays 14 retail calls from levels 1-4 and 6-10 word for word with the four callee calls of each (probe script_object_trace.py, lost); an AND mask of +4 is the one equivalent mutant (the base constructor leaves +4 zero).'
 
   - address: 0x00412640
     name: TRG_ConstructTrafficObject
@@ -1196,7 +1196,7 @@ functions:
     evidence:
       - re/evidence/functions/trg-runtime.md
       - re/evidence/fixtures/trg-traffic-levels.txt
-    notes: 'Native traffic records preserve the proven 0x1e8 allocation, subtype resource/sound selection, fixed-point constructor handoff, and shared named C_*.PSX region ownership for loose and PKR-backed assets. 12 s2: the retail-memory form (WorldKit::construct_traffic_object: the base baddy, car vtable and number, the PSX region and sound of the type, the baddy list, the animation cycle, the payload readers, the link record and the position decode) replays 12 retail calls from levels 1-3, 6 and 7 word for word with their 120 callee calls (build/m10e/traffic_trace.py). The fixture has types 0xd5 and 0xd7-0xdb; the police car (0xd6, no sound), the gull (0xdc, sound -1) and a type outside 0xd5-0xdc are ported from the disassembly and not replayed (three surviving mutants: the range edge, the gull name and sound).'
+    notes: 'Native traffic records preserve the proven 0x1e8 allocation, subtype resource/sound selection, fixed-point constructor handoff, and shared named C_*.PSX region ownership for loose and PKR-backed assets. 12 s2: the retail-memory form (WorldKit::construct_traffic_object: the base baddy, car vtable and number, the PSX region and sound of the type, the baddy list, the animation cycle, the payload readers, the link record and the position decode) replays 12 retail calls from levels 1-3, 6 and 7 word for word with their 120 callee calls (probe traffic_trace.py, lost). The fixture has types 0xd5 and 0xd7-0xdb; the police car (0xd6, no sound), the gull (0xdc, sound -1) and a type outside 0xd5-0xdc are ported from the disassembly and not replayed (three surviving mutants: the range edge, the gull name and sound).'
 
   - address: 0x00466c10
     name: LevelEvent_InitializeAndDispatch
@@ -3224,7 +3224,7 @@ functions:
     evidence:
       - re/evidence/functions/traffic-object.md
       - re/evidence/fixtures/traffic-object-ny.txt
-    notes: "ObjectScriptVm::update_traffic; 2,856 retail New York updates replay exactly, 50 segment changes included. 12 s5: the retail-memory form WorldKit::update_traffic_object (src/runtime/world_traffic.cpp) replays 1266 updates of levels 1, 2, 3, 6 and 7 word for word with their 24977 callee calls (build/m12/traffic_update_trace.py; fixture trg-traffic-update-levels.txt, replay mode --trafficupdate); 34 of 49 mutants killed, the survivors are tie-breaks and boundary equalities (axis ties, progress == length, cross sign 0, distance == 2000), the police car and bus sounds and the movie branch (Replay_LoadCarPosition), which no level load reaches."
+    notes: "ObjectScriptVm::update_traffic; 2,856 retail New York updates replay exactly, 50 segment changes included. 12 s5: the retail-memory form WorldKit::update_traffic_object (src/runtime/world_traffic.cpp) replays 1266 updates of levels 1, 2, 3, 6 and 7 word for word with their 24977 callee calls (scripts/play/capture/traffic_update_trace.py; fixture trg-traffic-update-levels.txt, replay mode --trafficupdate); 34 of 49 mutants killed, the survivors are tie-breaks and boundary equalities (axis ties, progress == length, cross sign 0, distance == 2000), the police car and bus sounds and the movie branch (Replay_LoadCarPosition), which no level load reaches."
 
   - address: 0x004136e0
     name: TRG_CheckTrafficProximity
@@ -59230,7 +59230,7 @@ functions:
     evidence:
     - re/evidence/functions/core-packages.md
     - re/evidence/fixtures/core-calls-expmove.txt
-    notes: '12 s5: CoreKit::exp_move (the explosion burst: the age grows to its limit and the object dies, each entry fades and moves on the circle of the phase). 500 retail forced calls (build/m12/cap_exp.sh, group pkr) replay word for word; 13 of 13 mutants killed.'
+    notes: '12 s5: CoreKit::exp_move (the explosion burst: the age grows to its limit and the object dies, each entry fades and moves on the circle of the phase). 500 retail forced calls (scripts/play/capture/forced_calls.sh pkr ADDRESS 500, group pkr) replay word for word; 13 of 13 mutants killed.'
   - address: 0x00448c60
     name: FileIO_LoadHed
     slice: relocatable-modules-and-explosions
@@ -72493,7 +72493,7 @@ functions:
     evidence:
     - re/evidence/functions/bit-polygons-chunks-glow.md
     - re/evidence/fixtures/bit-calls-wobbly-move.txt
-    notes: '12 s5: BitKit::wobbly_move (the sections of a wobbly glow: each phase advances by its speed, each radius becomes the centre plus the sine of the phase times the amplitude / 0x1000). 500 retail forced calls (build/m12/cap_wobbly.sh) replay word for word; 9 of 9 mutants killed.'
+    notes: '12 s5: BitKit::wobbly_move (the sections of a wobbly glow: each phase advances by its speed, each radius becomes the centre plus the sine of the phase times the amplitude / 0x1000). 500 retail forced calls (scripts/play/capture/forced_calls.sh bit3 405e60 500 91) replay word for word; 9 of 9 mutants killed.'
   - address: 0x00405ec0
     name: CFlatBit_Construct
     slice: bit-polygons-chunks-glow

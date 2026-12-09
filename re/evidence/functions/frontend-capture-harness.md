@@ -5,8 +5,8 @@ replayable cases of the window base. Used by [frontend-window-base.md](frontend-
 sub-milestone that needs a screen.
 Build: `f2c7ca7cbc31abd8f748bd4afdc1e30aa1a6700ce91893b618450fd16172669c`
 Tooling: `re/gdb/probes/frontend_trace.py` (the probe), `scripts/make_frontend_trace_fixture.py` (cases to fixtures),
-`re/gdb/probes/frontend_calls.py` (forced calls, see [frontend-text-layer.md](frontend-text-layer.md)); scratch drivers
-`build/p410a/run_front.{py,sh}` (untracked, shown below)
+`re/gdb/probes/frontend_calls.py` (forced calls, see [frontend-text-layer.md](frontend-text-layer.md)); driver
+`scripts/play/capture/run_front.py`
 
 ## Go / no-go (the plan's mid-session check)
 
@@ -20,13 +20,13 @@ message call in between. With case recording on, 500 ticks take about 4 to 5 min
 ## Recipe: park at the main menu, log frames, record cases
 
 ```bash
-# build/p410a/run_front.sh (scratch): headless game under GDB, movies skipped, probe sourced, run to the probe's stop
+# headless game under GDB, movies skipped, probe sourced, run to the probe's stop
 export FE_TICKS=500                  # stop after this many input ticks
 export FE_CASES=1                    # also record replayable window-base cases
-export FE_OUT=build/p410a/trace_menu.ndjson
+export FE_OUT=build/play/capture/trace_menu.ndjson
 export FE_KEYS=keys.json             # optional: [{"tick": 80, "scan": 28, "press": 6}]  (DirectInput scan codes)
-python build/p410a/run_front.py re/gdb/probes/frontend_trace.py      # = debug_game(level=None, gdb_commands=[tony-skip-movies, source PROBE, continue])
-python scripts/make_frontend_trace_fixture.py build/p410a/trace_menu.ndjson \
+python scripts/play/capture/run_front.py re/gdb/probes/frontend_trace.py      # = debug_game(level=None, gdb_commands=[tony-skip-movies, source PROBE, continue])
+python scripts/make_frontend_trace_fixture.py build/play/capture/trace_menu.ndjson \
     re/evidence/fixtures/frontend-calls-trace-mainmenu.txt --limit 40
 # then the ordinary replay: build/native/opentony_frontend_retail_calls_test re/evidence/fixtures/frontend-calls-trace-mainmenu.txt
 ```

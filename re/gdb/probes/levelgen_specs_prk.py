@@ -1,6 +1,6 @@
 """Phase 4.11c case generators, part 4: the PRK buffer (levelgen.cpp 0x0043c050 parse, 0x0043c480 serialize, 0x0043c6b0 translate): group `lgk`.
 
-The buffers are the 50 shipped parks (build/p45/xtools/out/data/PARK*.PRK; both file formats: a park's bytes with the older magic make the older item layout read the
+The buffers are the 50 shipped parks (build/assets/all-pkr/files/data/PARK*.PRK, from tony assets extract-pkr; both file formats: a park's bytes with the older magic make the older item layout read the
 same bytes), parks with fields mutated, and made-up buffers.  The cells go to a block of the slab, the items to a second, the trailing table to its static.
 """
 
@@ -15,7 +15,7 @@ from gen_specs_model import CELL_X, GRID_D, GRID_W, ROW_SET
 from levelgen_specs import (CLOCK, ITEMS, ITEMS_SOURCE, LG_READS, LG_STATICS, ROWS, ROWS_SOURCE, THEME, TRAILING, VERSION_TABLE, World, lg_stubs, window)
 from pspool_specs import Ov
 
-PRK_DIR = (os.path.expanduser("~/THPSource2") + "/build/p45/xtools/out/data")
+PRK_DIR = (os.path.expanduser("~/THPSource2") + "/build/assets/all-pkr/files/data")
 VERSIONS = [(16, 16), (24, 24), (30, 30), (30, 18), (60, 6)]
 K_ROWS = 0x3800
 K_CELLS = 0x3900            # up to 900 cells of 16 bytes

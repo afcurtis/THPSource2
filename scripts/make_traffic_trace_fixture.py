@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a retail traffic-car trace NDJSON (Phase 4.4c probe build/p44c/traffic_trace.py,
+"""Turn a retail traffic-car trace NDJSON (Phase 4.4c probe traffic_trace.py (lost; scripts/play/capture/*_trace.py are the pattern),
 TRG_UpdateTrafficObject 0x00412960) into the compact text fixture consumed by
 src/trg/traffic_object_retail_trace_test.cpp.
 

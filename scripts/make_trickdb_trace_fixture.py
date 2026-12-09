@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a retail trick-database trace (Phase 4.7b probe build/p47b/db_trace.py) into the compact
+"""Turn a retail trick-database trace (Phase 4.7b probe db_trace.py (lost; scripts/play/capture/*_trace.py are the pattern)) into the compact
 text fixture consumed by src/runtime/trick_database_retail_trace_test.cpp.
 
 Usage: make_trickdb_trace_fixture.py TRACE.ndjson [TRACE2.ndjson ...] TRICKS.BIN OUT.txt

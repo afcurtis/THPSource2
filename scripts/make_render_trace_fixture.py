@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a retail model-submission trace NDJSON (Phase 4.6 probe build/p46/render_trace.py:
+"""Turn a retail model-submission trace NDJSON (Phase 4.6 probe render_trace.py (lost; scripts/play/capture/*_trace.py are the pattern):
 M3D_SubmitModelState 0x004d14d0 and the polygon functions under it) into the compact text
 fixture consumed by src/trg/render_model_retail_trace_test.cpp.
 

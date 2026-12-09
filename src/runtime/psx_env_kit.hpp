@@ -11,8 +11,8 @@ namespace opentony::runtime::psxenvkit {
 
 // Phase 5.4a, continued (7b): the region parser of the PSX spooler on the retail memory model. PsxSpool (src/runtime/psx_spool.*) keeps the spooler's queue, the slot
 // records at 0x0056d428 and the material list; what it hands to "the parser" is a service (`parse_environment`) because the parser is 522 instructions of its own. A
-// program with no retail code needs it, and the two functions here are the parser and its tail, transcribed from the disassembly (build/s5/asm_parse_env.txt,
-// build/s5/asm_finalize.txt) and checked against the retail functions by tony/psx_env_oracle.py:
+// program with no retail code needs it, and the two functions here are the parser and its tail, transcribed from the disassembly (objdump of
+// retail THawk2.exe) and checked against the retail functions by tony/psx_env_oracle.py:
 //
 //   PSX_ParseEnvironment 0x004b2450 (cdecl, slot)   makes the object table from the raw image (the loader hands it a file in place), relocates the model offsets, turns
 //                                                   the checksum list into scene materials, reads both palette groups into the palette source lookup, loads the texture

@@ -116,7 +116,7 @@ high half, and the full run then matches every other byte of all 256 frames.
 
 ## Callback count, interval and pause gates across recordings
 
-An offline check (`build/p42/timer_stats.py`) closes every recording's
+An offline check (timer_stats.py, lost) closes every recording's
 boundary samples in the replay's order and compares the modelled
 SimulationTime with the value recorded at each physics entry:
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a retail ordering-table trace (Phase 4.6 probe build/p46/order_trace.py) into the compact
+"""Turn a retail ordering-table trace (Phase 4.6 probe order_trace.py (lost; scripts/play/capture/*_trace.py are the pattern)) into the compact
 text fixture consumed by src/trg/render_order_retail_trace_test.cpp.
 
 Fixture layout, one frame per block, in retail order:

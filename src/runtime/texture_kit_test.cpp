@@ -1,6 +1,6 @@
 // The PC texture layer on the retail memory model (Phase 5.4a, 7b continued): the words a texture record holds, and the pixels its surface holds, after each call, with the
 // engine behind it (the allocator, the file backend, the surface layer) played by a host that answers by address and by service name. The steps and arguments are the
-// ones the disassembly shows (build/s4/asm_*.txt).
+// ones the disassembly shows (objdump of retail THawk2.exe).
 #include "surface_store.hpp"
 #include "texture_kit.hpp"
 #include "seam_addresses_generated.hpp"

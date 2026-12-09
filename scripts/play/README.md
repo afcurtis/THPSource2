@@ -5,16 +5,20 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 
 - **Run from the repository root:** `.tools/venv/bin/python scripts/play/qs/run.py ...`, `bash scripts/play/shots/hours.sh ...`.
 - **Outputs go in `build/play/<topic>/`** (logs, runs, pictures, dumps); each script makes its folder when it runs.
-- **A new helper you will use again** goes in the folder of its topic, with a line below. A one-off probe stays in `build/<name>/` (not
-  tracked) and is not added here.
-- **Old paths:** until 2026-12-09 the scripts sat in folders named after milestone codes; that day they were sorted into these topics and
-  the one-offs of finished milestones were deleted. For a path in an old note, `git log --diff-filter=RD --stat -- scripts/play` shows where
-  a script went or the commit that deleted it; `git show <that commit>^:<old path>` brings a deleted one back.
-- **Not recovered** (never tracked, lost in a `build/` cleanup; rewrite when needed): the retail GDB level runner `run_gdb_level.py`, the
-  forced-call capture functions `capfn.sh` (sourced by `capture/forced_calls.sh`) and the TRG interpreter probe `trg_trace.py`. The
-  `capture/` scripts look for them in `build/play/capture/`: **no capture runs until they are rewritten.** Also lost: a menu's picture at any
-  aspect (boot with SDL video under xvfb, Enter at polls 500 and 600), the camera ride and capture-diff tools, the HUD build script of
-  Phase 4.10 and Phase 4's `p410*`/`p411*` probes.
+- **A new helper you will use again** goes in the folder of its topic, with a line below. A one-off probe may sit in `build/play/<topic>/`
+  (untracked), but a file that a doc, a code comment, a fixture or another script names must be tracked here: `build/` gets cleaned, and
+  2026-12-09 found a dozen named helpers gone.
+- **Old paths:** until 2026-12-09 the scripts sat in folders named after milestone codes, and docs named scratch files under
+  `build/<milestone code>/`; that day the scripts were sorted into these topics, the one-offs of finished milestones were deleted, and every
+  reference was rewritten (a scratch file nobody kept is named with "lost"). For an old path in a note, `git log --diff-filter=RD --stat --
+  scripts/play` shows where a script went or the commit that deleted it; `git show <that commit>^:<old path>` brings a deleted one back.
+- **Recovering an untracked file:** Claude transcripts (`~/.claude/projects/*/*.jsonl` and `/mnt/c/Users/austi/.claude/projects/*/`, about 30
+  days kept) hold every Write/Edit and heredoc, and the output of every `cat`. 2026-12-09 rebuilt `capture/run_gdb_level.py` and
+  `capture/capfn.sh` from them; replaying them in order is a short script.
+- **Still lost:** `capture/trg_trace.py` (the TRG_InterpretCommandStream probe `capture/trg*.sh` run; rewrite from
+  `capture/traffic_update_trace.py`, same record schema, check against `re/evidence/fixtures/trg-interpreter-*.txt`). Also lost: a menu's
+  picture at any aspect (boot with SDL video under xvfb, Enter at polls 500 and 600), the camera ride and capture-diff tools, the HUD build
+  script of Phase 4.10, Phase 4's `p410*`/`p411*` probes and the Phase 4.4 to 4.7 trace probes the `scripts/make_*_fixture.py` docstrings name.
 
 ## qs/: headless quick starts and career
 
@@ -129,17 +133,20 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 
 ## capture/: retail captures to fixtures, and their replays (`re/evidence/fixtures/README.md`)
 
-**They need the lost GDB runner (above) before they run again.**
+All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (they share the GDB port); `wine/kill_probe.sh` stops one.
 
 | Script | Does |
 |---|---|
 | `capture/forced_calls.sh GROUP ADDRESS [CASES] [SEED] [OUT]` | the forced-call capture of one probe group (`re/gdb/probes/*_specs*.py`) |
+| `capture/run_gdb_level.py PROBE.py` | the runner: retail on level `$P44_LEVEL` (default 12, Warehouse) under GDB, PROBE sourced, ends when the probe stops |
+| `capture/run_front.py PROBE.py` | the same in the frontend (no level launch; movies skipped), for `re/gdb/probes/frontend_trace.py` and `frontend_netflag.py`. Check: the recipe of `re/evidence/functions/frontend-capture-harness.md` reproduces `frontend-calls-trace-mainmenu.txt` below its title line (3 min) |
+| `capture/run_calls.sh GROUPS CASES OUT`, `capture/capfn.sh` | one forced-call capture of `re/gdb/probes/frontend_calls.py` (the P410_* probe); `capfn.sh`'s `run()` adds the settings and is what `forced_calls.sh` sources. Check: `forced_calls.sh bit3 405e60 500 91 OUT` then `scripts/make_career_calls_fixture.py OUT FIX --title "Retail forced calls (12 s5): CWobblyGlow_Move" --curated` equals `re/evidence/fixtures/bit-calls-wobbly-move.txt` (80 s) |
 | `capture/skater_grind.sh`, `capture/bit_move.sh`, `capture/hud_gap.sh` | captures of a skater, a bit-class and a HUD panel function into their fixture: copy one for a new function |
 | `capture/replay_world.sh NAME...`, `capture/replay_world_all.sh`, `capture/replay_bit.sh` | build a replay test and replay fixtures |
 | `capture/mutate.py SRC FIXTURES MUTANTS.py` (+ `capture/mutants_example.py`) | replay over single-edit mutants of a port: each must fail |
-| `capture/*_trace.py` | GDB trace probes of retail functions over a level (`ob_ai_trace.py` a loop, `anim_start_trace.py` a leaf, `powerup_trace.py` two functions, `construct_trace.py`, `list_trace.py`, `trick_table_trace.py`, `enviro_trace.py`, `script_size_trace.py`); `scripts/make_trg_interpreter_fixture.py` turns their output into a fixture |
+| `capture/*_trace.py` | GDB trace probes of retail functions over a level (`ob_ai_trace.py` a loop, `anim_start_trace.py` a leaf, `powerup_trace.py` two functions, `construct_trace.py`, `list_trace.py`, `trick_table_trace.py`, `enviro_trace.py`, `script_size_trace.py`, `traffic_update_trace.py` the traffic car's update); run one with `M10_OUT=... P44_LEVEL=N python scripts/play/capture/run_gdb_level.py scripts/play/capture/X_trace.py`; `scripts/make_trg_interpreter_fixture.py` turns their output into a fixture |
 | `capture/ob_ai.sh`, `capture/ob_ai_all.sh`, `capture/ob_ai_fixtures.sh`, `capture/ob_ai_replay.sh` | the Ob_AI chain: one level, all levels, fixtures, replay |
-| `capture/trg.sh`, `capture/trg_both.sh`, `capture/trg_levels.sh`, `capture/trg_all.sh` | the TRG interpreter traces over level loads |
+| `capture/trg.sh`, `capture/trg_both.sh`, `capture/trg_levels.sh`, `capture/trg_all.sh` | the TRG interpreter traces over level loads (need `capture/trg_trace.py`: lost, above) |
 
 ## repo/
 

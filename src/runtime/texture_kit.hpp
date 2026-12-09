@@ -11,7 +11,7 @@ namespace opentony::runtime::texturekit {
 
 // Phase 5.4a, continued (7b): the PC texture layer (pc\d3dtex.cpp) on the retail memory model, for a program with no DirectDraw. Retail creates a 16-bit system-memory
 // surface per texture, locks it, writes the pixels the bitmap or the palette gives and blits it into the texture the device draws from. The same steps are written here
-// from the disassembly (build/s4/asm_*.txt; the decompilation has the argument lists wrong for these functions: the surface is the first argument of the pixel
+// from the disassembly (objdump of retail THawk2.exe; the decompilation has the argument lists wrong for these functions: the surface is the first argument of the pixel
 // uploads), with the COM calls reported as the named services of src/runtime/surface_store.* (`ddraw_create_surface`, `ddraw_surface_lock` ...). Word 0 of a texture
 // record, which holds the surface COM pointer in retail, holds the store's handle.
 //

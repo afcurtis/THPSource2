@@ -49,7 +49,7 @@ already taken; `0x10` grants goal type 6; money (`0x18 0x19 0x1a`: 250, 50, 100)
 ## Validation
 
 - `powerup_object_retail_trace_test` replays 2,182 retail calls on Hangar's pickups in career mode from
-  their raw entry images (recorded with `build/p44c/powerup_trace.py`, untracked, which teleports the
+  their raw entry images (recorded with `powerup_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern), which teleports the
   skater onto power-ups): 2,123 updates of subtypes `4 5 6 0xa 0xf 0x19 0x1a 0x21` and 59 take attempts.
   Every call matches on state, list flags, position, angles, velocity, home, ground, bob phase and
   amplitude, timer, age, shadow words and glow, and on each sound, pitch, money, goal and message call in

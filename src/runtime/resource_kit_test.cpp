@@ -1,6 +1,6 @@
 // The resource layer on the retail memory model (Phase 5.4a, 7b): the words retail's file layer, PRE manager and font table hold after each call, with the
 // engine behind them (the file backend, the allocator, the texture layer) played by a host that answers by address. The calls and arguments are the ones the
-// retail code makes (build/s4/dec_*.c, read from the decompilation); the typed models in src/assets/ are validated against retail traces, and
+// retail code makes (read from the decompilation: tony ghidra decompile); the typed models in src/assets/ are validated against retail traces, and
 // the standalone spike (scripts/standalone_spike.py) runs this Kit over a real session image.
 #include "resource_kit.hpp"
 #include "seam_addresses_generated.hpp"

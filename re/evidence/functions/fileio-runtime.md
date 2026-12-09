@@ -245,7 +245,7 @@ slot capacity, path normalization and name matching are assigned in the Phase
 
 Everything in this section comes from decompiling the exact build and from GDB
 traces of retail (Warehouse and Hangar, launched through the frontend; probe
-`build/p45/fileio_trace.py`, fixtures `re/evidence/fixtures/fileio-*.txt`,
+`fileio_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern), fixtures `re/evidence/fixtures/fileio-*.txt`,
 generator `scripts/make_fileio_trace_fixture.py`, replay
 `src/assets/resource_retail_trace_test.cpp`).
 
@@ -358,7 +358,7 @@ directory, "bmp" rule and `exists` reproduce the behaviour above.
 An independent extractor agrees with the archive reader: thps2-tools'
 `extract-pkr.py` (MIT, pinned in `re/xref/config.yml`) extracts all 3,771 files
 of `ALL.PKR` byte for byte identical to `build/assets/all-pkr/files`
-(`build/p45/xcheck.sh`, `tests/test_pkr_crosscheck.py`).
+(xcheck.sh, lost; `tests/test_pkr_crosscheck.py`).
 
 ### Not covered
 

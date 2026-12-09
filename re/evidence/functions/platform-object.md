@@ -177,7 +177,7 @@ an armed object.
 - `platform_object_retail_trace_test` replays retail platform updates and `CPlatform__Bounce`
   calls from their raw entry images: the same commands and cursors, variable reads, Rnd draws,
   collision queries (line and result), side effect calls and every modelled object field.
-  Recorded with a GDB probe (`build/p44c/platform_trace.py`, untracked) that teleports the
+  Recorded with a GDB probe (`platform_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)) that teleports the
   skater onto props and replaces the skater's velocity at each bounce with one of eight values:
 
   | Fixture | Updates | Bounces | Flying updates | Collision queries | Rnd draws |

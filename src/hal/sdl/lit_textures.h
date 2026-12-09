@@ -6,7 +6,7 @@
  *
  * Picked by eye from contact sheets of the person's texture dump (scripts/play/shots/lit_candidates.py makes them, with scripts/play/shots/lit_score.py's score that finds candidates). The score alone was tried first and
  * is not the rule: outside New York it picks coins, graffiti, wood and a cream car's parts (the weather plan's Standing facts, W4). A texture the list gets wrong, or lacks, is
- * put right per player in Config\Atmosphere\lit_textures.txt (`+<key>` adds one, `-<key>` takes one off). New York and Skate Street; E4b (2026-12-07) added lamps of School II, Marseille, Skate Street, the Bullring and Downhill Jam from contact sheets of every level's bright textures (build/e4/wide.py). The panes and beams below are kept the same way.
+ * put right per player in Config\Atmosphere\lit_textures.txt (`+<key>` adds one, `-<key>` takes one off). New York and Skate Street; E4b (2026-12-07) added lamps of School II, Marseille, Skate Street, the Bullring and Downhill Jam from contact sheets of every level's bright textures. The panes and beams below are kept the same way.
  * Plain C: this file is also compiled into the Visual C++ 6 build. */
 
 static const unsigned long long kLitDefaultKeys[] = {

@@ -6,5 +6,5 @@ export M10_OUT=${1:-build/play/capture/ob_ai.ndjson}
 export P44_LEVEL=${2:-0}
 export M10_MAX=${3:-40}
 export M10_STOP_FRAMES=${4:-600}
-timeout 900 python build/play/capture/run_gdb_level.py scripts/play/capture/ob_ai_trace.py > build/play/capture/run_ob_ai.log 2>&1
+timeout 900 python scripts/play/capture/run_gdb_level.py scripts/play/capture/ob_ai_trace.py > build/play/capture/run_ob_ai.log 2>&1
 echo "done rc=$?" >> build/play/capture/run_ob_ai.log

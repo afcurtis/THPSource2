@@ -102,7 +102,7 @@ check is invisible, a failing one is reported). Their bodies belong to later sli
 
 ## Validation
 
-Method: a GDB probe (`build/p47/trick_trace.py`, untracked scratch) hooks `TrickScript_Update` for the
+Method: a GDB probe (`trick_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern)) hooks `TrickScript_Update` for the
 primary skater in Warehouse and logs the whole 0x3538-byte skater image and the controller record at entry,
 at the depth-0 `TrickScript_Execute` entry and return, and at exit, plus every service call with its stack
 words, its image before and after, and its return value. Calls a service makes internally (including

@@ -19,7 +19,7 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | `match/`, `re/` | `docs/SLICE_WORKFLOW.md`, `match/POLICY.md` |
 
 3. Helper scripts are in `scripts/play/`, a folder per topic (`qs/`, `shots/`, `replay/`, `fuzz/`, `perf/`, `wine/`, `retail/`, `port/`,
-   `capture/`; index: `scripts/play/README.md`). A script path in an old note (a milestone folder such as `build/m12/` or the same under
+   `capture/`; index: `scripts/play/README.md`). A script path in an old note (a milestone folder under `build/` or
    `scripts/play/`) predates the 2026-12-09 sort: the README's "Old paths" says how to find where it went.
 
 ## 2. Running commands

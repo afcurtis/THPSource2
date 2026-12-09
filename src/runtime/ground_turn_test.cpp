@@ -120,7 +120,7 @@ int main() {
     CHECK(GroundTurn::angle12(-0x3c00, 0x100) == 0xffc);
     CHECK(GroundTurn::angle12(0x78000, 0x100) == 0x78);
 
-    // Retail Warehouse analog-lean trace (build/p41 lean-join, 2026-09-28;
+    // Retail Warehouse analog-lean trace (Phase 4.1 lean-join, scratch, gone, 2026-09-28;
     // re/evidence/functions/ground-movement.md "Analog lean joined to the
     // orientation and commit"). Profile 1, DAT_0056865c = 640, no digital
     // Left/Right; the controller's horizontal axis byte is +/-0x20.

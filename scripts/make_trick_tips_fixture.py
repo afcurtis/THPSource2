@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn retail trick-tip traces (Phase 4.7b probe build/p47b/tips_trace.py: the monitor 0x004c4620,
+"""Turn retail trick-tip traces (Phase 4.7b probe tips_trace.py (lost; scripts/play/capture/*_trace.py are the pattern): the monitor 0x004c4620,
 the tip selector and TrickTips_Display 0x004c4420) into the compact text fixture consumed by
 src/runtime/trick_tips_retail_trace_test.cpp.
 

@@ -71,7 +71,7 @@ piece's offset and turn, together into one set of outlines (the 4.11b polygon li
 
 Forced calls inside the running game (level 12 loaded): the probe pokes a legal world into a scratch slab (a park with models, pieces, items, gaps, rails, regions), calls the retail function and records the
 return value, every written byte and the ordered service calls; the native class starts from the same bytes and all three must match. The 46 functions are replayed over 8,719 cases in full captures
-(`build/p411c`, 300 MB, kept out of git) with no mismatch; the committed fixtures hold the first 30 cases of each capture for every function (1,500 cases, 58 MB), which replay with no mismatch too.
+(300 MB, kept out of git, gone) with no mismatch; the committed fixtures hold the first 30 cases of each capture for every function (1,500 cases, 58 MB), which replay with no mismatch too.
 gcov over the full captures: 99.5 % or more of the lines of every source (224 / 225 lines of `level_gen_maps.cpp`, 365 / 370 `pieces`, 208 / 208 `edit`, 125 / 125 `prk`, 156 / 157 `load`, 415 / 415
 `region`, 182 / 183 `rails`); over the committed fixtures alone `edit` reaches 203 / 208 (the others are as above). The lines never reached are the `default` arms of the rotation switches, two loops that skip when
 the grid has no width or a footprint no columns, one scan that ends on the last model and one line of `level_gen_rails.cpp`.

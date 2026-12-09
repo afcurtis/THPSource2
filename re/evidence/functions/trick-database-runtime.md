@@ -128,7 +128,7 @@ offset is the character's section-0 stream and the recorded block is that charac
 
 ## Retail trace
 
-`build/p47b/db_trace.py` (GDB) recorded the manager after every `Tricks_InitializeManager`, every
+`db_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern) recorded the manager after every `Tricks_InitializeManager`, every
 `TrickConfig_InitializeCharacter` (full 0x104-byte record) and every `TrickTable_BuildForPlayer` call
 (stream pointer, binding block, scratch combo table, finished table) in Warehouse (game start and level
 load), then again with the selected character overridden (3, 7, 11, 15, 19) and with the alternate

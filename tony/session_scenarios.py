@@ -54,7 +54,7 @@ PROCESS_IDENTITY_BLOCKS = {24, 587}
 
 # 7a: the Wine heap moves with the length of the environment block, 32 bytes per step of it, and so do the cells
 # that keep heap addresses (five pointers at 0x0055dce8..0x0055dd5c in block 3, two in block 23, the wrapper
-# pointers of blocks 24 and 587; `build/s3/exp_pad.py` swept the length and block 3's hash was a step function of it).
+# pointers of blocks 24 and 587; a sweep (exp_pad.py, lost) of the length and block 3's hash was a step function of it).
 # The runs of one matrix differ in four variables: the hooks selection (`none`, `all`, `fault:NAME`), the run
 # directory (the label), the stress switch (present or not) and the dump delivery. Before 7a nothing equalised
 # them, so a matrix passed or failed by where the steps fell relative to the invoking shell's own environment.

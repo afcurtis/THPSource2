@@ -70,7 +70,7 @@ boat and gull `-1`, bull `0x148 + (Rnd(2) != 0)`.
 ## Validation
 
 - `traffic_object_retail_trace_test` replays 2,856 retail updates of New York's cars from their raw
-  entry images (recorded with `build/p44c/traffic_trace.py`, untracked, which teleports the skater
+  entry images (recorded with `traffic_trace.py` (GDB probe, lost; scripts/play/capture/*_trace.py are the pattern), which teleports the skater
   onto cars): the same position, angles, velocity, road node and latch, and the same sound
   refreshes, horn sounds, Rnd draws and service calls in order. All match, across 50 road-segment
   changes, 3 horn sounds and 2 Rnd draws (`re/evidence/fixtures/traffic-object-ny.txt`).

@@ -60,7 +60,7 @@ GTE = 0x006A3E00
 
 PLAYER_WINDOWS = [(0x00, 0x170), (0x29B0, 0x20), (0x2CC0, 0x20), (0x2DD4, 4), (0x2E30, 4), (0x2E58, 0x20), (0x2F14, 4), (0x2F64, 4), (0x30B8, 4), (0x30F4, 0x10), (0x317C, 4), (0x31F0, 4), (0x3210, 4)]
 
-# the globals main.cpp reads and writes (addresses, widths): found by build/p414c/accesses.py plus the computed ones
+# the globals main.cpp reads and writes (addresses, widths): found by an access scan (accesses.py, lost) plus the computed ones
 GLOBALS = [
     (0x00524A40, 12), (0x00527D50, 8), (0x0052870C, 4), (0x0052BE20, 8), (0x0052E61C, 4), (0x0052E9D0, 4), (0x0052EB14, 4), (0x00533F38, 8), (0x00533F90, 8), (0x00533FA8, 0xD0),
     (0x00534084, 4), (0x00534110, 4), (0x00537C80, 4), (0x0053A514, 0x5C0), (0x0053C290, 0x1AC * 3 + 4), (0x0055F6B0, 4), (0x0055F6BC, 4), (0x0055FA38, 8), (0x0055FA3C, 4), (0x00560FD0, 8), (0x0056114C, 4),

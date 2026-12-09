@@ -192,7 +192,7 @@ int main() {
     CHECK(!blocked_result.applied);
     CHECK(player.motion_correction() == FixedPosition({0, 0, -0x4000}));
 
-    // Retail Warehouse frame (build/p41 ordinary-join trace, frame 17;
+    // Retail Warehouse frame (Phase 4.1 ordinary-join trace, scratch, gone; frame 17;
     // re/evidence/functions/ground-movement.md "Ordinary B010 correction
     // joined to its position candidate"): Autokick On, grounded state 0,
     // animation 0 at the write, speed metric 74240 (> 0x4e20, so the basis-Y

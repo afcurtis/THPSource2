@@ -1,9 +1,9 @@
 """Phase 4.8 probe: force-call retail career / skater-manager / competition functions.
 
-Run inside the game (level loaded) under GDB, e.g. through build/p44c/run_gdb_level.py::
+Run inside the game (level loaded) under GDB, e.g. through scripts/play/capture/run_gdb_level.py::
 
     P48_PROBE_DIR=re/gdb/probes P48_OUT=out.ndjson P48_GROUPS=goals P48_CASES=40 \\
-        python build/p44c/run_gdb_level.py re/gdb/probes/career_calls.py
+        python scripts/play/capture/run_gdb_level.py re/gdb/probes/career_calls.py
 
 At the Nth physics frame (P48_FRAME) it snapshots every region the native code touches, stubs the
 outside services (assert, sound, messages, random numbers, movie state ...), then for every
@@ -32,7 +32,7 @@ from opentony.breakpoint import TonyBreakpoint  # noqa: E402
 from opentony.fcall import ForcedCalls  # noqa: E402
 from opentony.memory import mem  # noqa: E402
 
-OUT = os.environ.get("P48_OUT", (os.path.expanduser("~/THPSource2") + "/build/p48/calls.ndjson"))
+OUT = os.environ.get("P48_OUT", (os.path.expanduser("~/THPSource2") + "/build/play/capture/career_calls.ndjson"))
 GROUPS = [g for g in os.environ.get("P48_GROUPS", "goals").split(",") if g]
 CASES = int(os.environ.get("P48_CASES", "40"))
 SEED = int(os.environ.get("P48_SEED", "1"))

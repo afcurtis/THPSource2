@@ -4,7 +4,7 @@
 #include <map>
 
 // Milestone 10c: the trigger command interpreter of `trig.cpp` on the retail memory (TRG_InterpretCommandStream 0x004c5dc0) and the helpers under it that had only the value-owned model of
-// src/trg/trg_runtime.cpp (the pulse, the command lists, the signal / suspend / visible / kill senders, the payload skipper). Ported from the disassembly (build/m10/trg_interp.dis), not the
+// src/trg/trg_runtime.cpp (the pulse, the command lists, the signal / suspend / visible / kill senders, the payload skipper). Ported from the disassembly (objdump of retail THawk2.exe), not the
 // decompile: the dispatch tables at 0x004c7718 / 0x004c75fc and 0x004c7dc0 / 0x004c7e60 / 0x004c7e80 give each opcode its handler. Every call out of the interpreter is a service by address
 // (the replay of re/evidence/fixtures/trg-interpreter-*.txt stubs each one from the retail trace); the helpers call their leaves directly. Unlike most Kits these write the assertion location
 // (the line at 0x00568638 and the file name at 0x0056881c) before each assertion, as the retail macro does: the trace records those words.

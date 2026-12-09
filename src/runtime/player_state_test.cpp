@@ -91,7 +91,7 @@ int main() {
     CHECK(air_turn.turn_accumulator() == 0xa000);
     CHECK(air_turn.turn_mirror() == 0xa000);
 
-    // State-1 analog lean from the retail Warehouse lean trace (build/p41
+    // State-1 analog lean from the retail Warehouse lean trace (Phase 4.1, scratch, gone
     // lean-join, DAT_0056865c = 640): lean 0x20 targets (0xa0000 * 0x20) >> 7
     // = 163840 through the shared tail with the in-air 0xa000 step.
     {
@@ -201,7 +201,7 @@ int main() {
         CHECK(spinning.turn_mirror() == mirror_before); // no 0x00493cdd mirror
         CHECK(spinning.surface_response_spin_active());
 
-        // Live retail frames (build/p42 air-controls run: Warehouse, analog
+        // Live retail frames (Phase 4.2 air-controls run, scratch, gone: Warehouse, analog
         // lean 0x20, DAT_0056865c = 640, controller records written at
         // 0x00493370 entry). Entry state in, exit state out.
         struct AirControlsFrame {

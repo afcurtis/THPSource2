@@ -68,7 +68,7 @@ the texture-page call the video window makes and this build does not need).
   active, and sorts each run by id; a gap found is a two-column row with its number.
 - The controller table (`0x0055fc0c`, four words for each player) holds the action each button does; the page keeps the four values distinct by moving the others on.
 - Eight skaters' pictures are drawn in the first row of the cheats page and the rest in the second; a flagged skater's picture is drawn only when it is the first enabled one.
-- The decompile drops `ecx` and arguments throughout; the disassembly (`build/p410g/ann_opt.txt`) is the source of this page.
+- The decompile drops `ecx` and arguments throughout; the disassembly (objdump of retail THawk2.exe) is the source of this page.
 - Limits retail does not survive (the generated state keeps inside them): the gap checklist's row array holds 0x60 rows (more overruns into the style
   slots at `+0x4cc`), a menu string is under 32 characters (the row's `+0x50` properties pointer follows the text buffer), and a cheat's type is 0, 1 or 2 (anything else reaches an
   assert that falls through to a null row).

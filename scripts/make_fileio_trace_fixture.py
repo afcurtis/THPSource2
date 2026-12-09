@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a retail file-I/O trace NDJSON (Phase 4.5 probe build/p45/fileio_trace.py:
+"""Turn a retail file-I/O trace NDJSON (Phase 4.5 probe fileio_trace.py (lost; scripts/play/capture/*_trace.py are the pattern):
 FileIO_BackendOpen 0x004e75b0, PKR2_OpenResource 0x004e9940, backend seek/read/close,
 the PRE manager load/unload/lookup) into the compact text fixture consumed by
 src/assets/resource_retail_trace_test.cpp.

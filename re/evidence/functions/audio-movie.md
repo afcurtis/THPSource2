@@ -60,4 +60,4 @@ without one, or the window is closed. `gamefmv.cpp` keeps the list of game FMVs 
 Retail forced calls on generated state in the running game (a level loaded, `re/gdb/probes/frontend_calls.py` with the groups `crowd`, `sfx`, `vab`, `redbook`, `movie` of `audio_specs.py`): the
 probe makes a legal state in the game's globals and a scratch slab, calls the retail function, and records the return value, every written byte and the ordered service calls (HAL voices, the pan service,
 the SPU reverb, Bink and the Win32 imports with their scripted answers). The replay (`audio_retail_calls_test.cpp`) starts from the same bytes and compares all three. The committed fixtures
-`re/evidence/fixtures/audio-calls-*.txt` keep the first 30 cases of each function; the full captures are in `build/p413b`.
+`re/evidence/fixtures/audio-calls-*.txt` keep the first 30 cases of each function; the full captures were not committed (gone; re-capture with scripts/play/capture/forced_calls.sh).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a retail font trace NDJSON (Phase 4.5 probe build/p45/font_trace.py: Font_Create
+"""Turn a retail font trace NDJSON (Phase 4.5 probe font_trace.py (lost; scripts/play/capture/*_trace.py are the pattern): Font_Create
 0x0044aea0 with Font_Parse's FontGlyph_ConstructImage 0x00456d10 calls, Font_Find 0x0044b000,
 Font_Unload 0x0044b0a0) into the compact text fixture consumed by
 src/assets/fnt_retail_trace_test.cpp.

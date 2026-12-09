@@ -2,7 +2,7 @@
 """Turn a retail level-object script NDJSON trace into the compact text fixture
 consumed by src/trg/object_script_retail_trace_test.cpp.
 
-The trace comes from a GDB probe (build/p44b/script_trace.py during Phase 4.4b)
+The trace comes from a GDB probe (script_trace.py of Phase 4.4b, lost; scripts/play/capture/*_trace.py are the pattern)
 that logs, for every call of the subtype-0xcb object update (0x004031a0):
 
   entry / exit : the raw 0x200 bytes of the object before and after the call

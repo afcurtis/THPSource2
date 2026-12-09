@@ -1,4 +1,4 @@
-// Replays the retail TRG_ParseNodes traces (re/evidence/fixtures/trg-parse-nodes-*.txt; scripts/make_trg_interpreter_fixture.py documents the format, build/m10e/parse_trace.py is the probe)
+// Replays the retail TRG_ParseNodes traces (re/evidence/fixtures/trg-parse-nodes-*.txt; scripts/make_trg_interpreter_fixture.py documents the format, the probe parse_trace.py is lost; scripts/play/capture/traffic_update_trace.py is the template, same schema)
 // through the retail-memory form of the node walk (WorldKit::trg_parse_nodes, world_trig_nodes.cpp), word for word. Same method as world_trig_commands_trace_test.cpp (Milestone 10c): each
 // call's entry state is laid out in a RetailMemory at the retail addresses (the R regions: the level globals, the node table and the nodes' headers and link words, and the bytes behind the
 // pointers TRG_DecodeNodePosition returned); every callee is a stub that checks the Kit's call against retail's next one (address, arguments, the out vector's bytes behind
@@ -24,17 +24,17 @@
 // end (index) and the node (mode); the storage (all 0x218 bytes), the level globals and the head of the game object list are the entry state, the five callees (Baddy_Construct, the PSX region,
 // ObjectList_PushHead, the two payload readers) are stubs that apply their k lines, and the Kit's answer must be retail's EAX.
 //
-// --traffic: the fixture traces TRG_ConstructTrafficObject 0x00412640 (build/m10e/traffic_trace.py; WorldKit::construct_traffic_object): the call record carries the storage (stream), the payload end
+// --traffic: the fixture traces TRG_ConstructTrafficObject 0x00412640 (probe traffic_trace.py, lost; scripts/play/capture/traffic_update_trace.py is the template, same schema; WorldKit::construct_traffic_object): the call record carries the storage (stream), the payload end
 // (index), the node (mode) and the three pushed arguments as dwords (the S line); the storage (0x1e8 bytes), the car counter, the assertion words and the head of the baddy list are the entry state,
 // the callees (the base baddy, the PSX region, the two sound calls, the list push, the animation cycle, the two payload readers, the link record, the position decode) are stubs that apply their
 // k lines, and the Kit's answer must be retail's EAX.
 //
-// --trafficupdate: the fixture traces the traffic car's per-frame update 0x00412960 (build/m12/traffic_update_trace.py; WorldKit::update_traffic_object, which runs TRG_CheckTrafficProximity 0x004136e0
+// --trafficupdate: the fixture traces the traffic car's per-frame update 0x00412960 (scripts/play/capture/traffic_update_trace.py; WorldKit::update_traffic_object, which runs TRG_CheckTrafficProximity 0x004136e0
 // inline): the call record carries the car (stream); the car (0x1e8 bytes), the voice time scale, the clock, the players and the assertion words are the entry state, the callees (the sound and
 // replay calls, the car's collision with the skaters, the node queries, the fixed-point products, the angle and the horn's helpers) are stubs that apply their k lines. The vector subtraction, the
 // normalisation and the angle difference are the Kit's own arithmetic and are not in the trace.
 //
-// --scriptobject: the fixture traces TRG_CreateScriptObject 0x00401060 (build/m10e/script_object_trace.py; WorldKit::construct_script_object): the call record carries the storage (stream), the key
+// --scriptobject: the fixture traces TRG_CreateScriptObject 0x00401060 (probe script_object_trace.py, lost; scripts/play/capture/traffic_update_trace.py is the template, same schema; WorldKit::construct_script_object): the call record carries the storage (stream), the key
 // (index) and the parameter block (mode); the storage (0xcc bytes), the region name, the head of the script object list with its identifier counter and the object behind the head are the entry
 // state, the four callees (Object_Construct, the PSX region, the model lookup, ObjectList_PushHead) are stubs that apply their k lines, and the Kit's answer must be retail's EAX.
 //
@@ -479,14 +479,14 @@ int main(int argc, char** argv) {
         return 2;
     }
     bool mutate = false;
-    bool create = false;   // the fixture traces TRG_CreateObject (build/m10e/create_trace.py) instead of TRG_ParseNodes
+    bool create = false;   // the fixture traces TRG_CreateObject (probe create_trace.py, lost) instead of TRG_ParseNodes
     bool lists = false;    // the fixture traces the object list functions (scripts/play/capture/list_trace.py)
     bool tricks = false;   // the fixture traces TrickTable_BuildForPlayer (scripts/play/capture/trick_table_trace.py)
     bool enviro = false;   // the fixture traces Spool_FindEnviroItem (scripts/play/capture/enviro_trace.py)
     bool construct = false;   // the fixture traces TRG_ConstructSubtype0x0192 (scripts/play/capture/construct_trace.py)
-    bool traffic = false;        // the fixture traces TRG_ConstructTrafficObject (build/m10e/traffic_trace.py)
-    bool trafficupdate = false;  // the fixture traces the traffic car's update 0x00412960 (build/m12/traffic_update_trace.py)
-    bool scriptobject = false;   // the fixture traces TRG_CreateScriptObject (build/m10e/script_object_trace.py)
+    bool traffic = false;        // the fixture traces TRG_ConstructTrafficObject (probe traffic_trace.py, lost)
+    bool trafficupdate = false;  // the fixture traces the traffic car's update 0x00412960 (scripts/play/capture/traffic_update_trace.py)
+    bool scriptobject = false;   // the fixture traces TRG_CreateScriptObject (probe script_object_trace.py, lost)
     bool powerup = false;     // the fixture traces Powerup_CreateFromTrigger and Powerup_Construct (scripts/play/capture/powerup_trace.py)
     bool obai = false;        // the fixture traces Ob_AI (scripts/play/capture/ob_ai_trace.py)
     bool animstart = false;   // the fixture traces Animation_Start (scripts/play/capture/anim_start_trace.py)
