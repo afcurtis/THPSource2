@@ -183,6 +183,11 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_free_look_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_free_look_test COMMAND opentony_free_look_test)
 
+    add_executable(opentony_custom_pieces_test src/runtime/custom_pieces_test.cpp src/runtime/custom_pieces.cpp)
+    target_compile_features(opentony_custom_pieces_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_custom_pieces_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_custom_pieces_test COMMAND opentony_custom_pieces_test)
+
     add_executable(opentony_host_options_test src/runtime/host_options_test.cpp)
     target_compile_features(opentony_host_options_test PRIVATE cxx_std_20)
     target_compile_options(opentony_host_options_test PRIVATE -Wall -Wextra -Wpedantic)

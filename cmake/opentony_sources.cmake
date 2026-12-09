@@ -122,6 +122,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/gen_objs_poly.cpp
     src/runtime/gen_face_removal.cpp
     src/runtime/gen_piece_tables.cpp
+    src/runtime/custom_pieces.cpp
     src/runtime/level_gen_maps.cpp
     src/runtime/level_gen_pieces.cpp
     src/runtime/level_gen_edit.cpp
