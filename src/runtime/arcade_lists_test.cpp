@@ -1,0 +1,60 @@
+// Arcade Mode's level lists (arcade_lists.hpp; plans ArcadeMode.md, A3): what each mode offers, where the cursor starts, RANDOM's pick.
+
+#include "arcade_lists.hpp"
+
+#include <cstdio>
+#include <vector>
+
+static int g_failures = 0;
+#define CHECK(c)                                                          \
+    do {                                                                  \
+        if (!(c)) {                                                       \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);      \
+            ++g_failures;                                                 \
+        }                                                                 \
+    } while (0)
+
+namespace ar = opentony::runtime::arcade;
+
+int main() {
+    {   // Free Skate and Single Session: RANDOM, then all 13 levels in the game's order
+        for (int mode : {ar::kFreeSkate, ar::kSingle}) {
+            const std::vector<int> list = ar::level_list(mode);
+            CHECK(list.size() == 14);
+            CHECK(list.front() == ar::kRandom);
+            for (int level = 0; level < 13; ++level) {
+                CHECK(list[static_cast<std::size_t>(level) + 1] == level);
+            }
+        }
+    }
+    {   // Goals Speed Run: the five goal levels (Hangar, School II, NY City, Venice Beach, Philadelphia)
+        const std::vector<int> list = ar::level_list(ar::kSpeedRun);
+        CHECK((list == std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6}));
+    }
+    {   // Competition: the three contests, the OPEN divider, the other ten: CMenu's 15 lines exactly
+        const std::vector<int> list = ar::level_list(ar::kCompetition);
+        CHECK((list == std::vector<int>{ar::kRandom, 2, 5, 7, ar::kDivider, 0, 1, 3, 4, 6, 8, 9, 10, 11, 12}));
+        CHECK(list.size() == 15);
+    }
+    {   // the cursor: the mode's last level, else the level in play, else the first level; never RANDOM or the divider
+        const std::vector<int> comp = ar::level_list(ar::kCompetition);
+        CHECK(ar::start_line(comp, 7, 3) == 3);
+        CHECK(ar::start_line(comp, -1, 3) == 7);
+        CHECK(ar::start_line(ar::level_list(ar::kSpeedRun), -1, 2) == 1);   // Marseille has no speed run: the Hangar
+        CHECK(ar::start_line(ar::level_list(ar::kFreeSkate), -1, 3) == 4);
+    }
+    {   // RANDOM picks a level of the list, never the divider
+        const std::vector<int> comp = ar::level_list(ar::kCompetition);
+        for (unsigned roll = 0; roll < 40; ++roll) {
+            const int level = ar::random_level(comp, roll);
+            CHECK(level >= 0 && level < 13);
+        }
+        for (unsigned roll = 0; roll < 20; ++roll) {
+            CHECK(ar::speed_run_level(ar::random_level(ar::level_list(ar::kSpeedRun), roll)));
+        }
+    }
+    if (g_failures == 0) {
+        std::printf("arcade_lists_test: all checks passed\n");
+    }
+    return g_failures == 0 ? 0 : 1;
+}

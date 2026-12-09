@@ -25,6 +25,7 @@ void scores_session(const SessionResult& result);
 // A visit's biggest combo, when the visit closes with no cheat on (standalone_stats.cpp, the collector's combo sink): a `combo` line, the remembered initials
 void scores_combo(int level, int skater, std::int64_t points, int tricks);
 bool scores_cheat_on();     // a cheat that keeps a run off the board is on now
-bool scores_recording();    // OT_SCORES_FILE is set: finished runs are written (false before the first poll)
+bool scores_recording();
+void scores_set_speed_run(bool on);   // Arcade changed the mode of the next run (standalone_options.cpp): a speed run's times are kept    // OT_SCORES_FILE is set: finished runs are written (false before the first poll)
 
 }  // namespace opentony::kitdll

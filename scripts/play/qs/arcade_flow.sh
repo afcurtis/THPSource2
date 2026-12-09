@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Arcade Mode's flow headless (plans ArcadeMode.md, A3): bash scripts/play/qs/arcade_flow.sh [NAME]
+# OT_ARCADE=1 boots New York under the Arcade menu; the skater is held still under it with Left held 300 polls; then SINGLE SESSION -> NY City (a mode change through
+# the shell), pause -> END RUN -> statistics -> the Arcade end menu -> CHANGE LEVEL -> Venice Beach, pause -> ARCADE MENU -> COMPETITION -> Venice Beach as an OPEN
+# contest. Checks the lines each step logs, that the skater did not move under the menu, and that the abandoned runs wrote no score. Output: build/play/qs/NAME/run.txt
+set -u
+cd "$(dirname "$0")/../../.."
+name="${1:-arcade-flow}"
+timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 7400 \
+    450:left:300 750:down:2 780:enter:2 820:enter:2 1500:esc:2 1540:down:2 1560:down:2 1580:enter:2 1800:enter:2 1900:down:2 1930:enter:2 2000:down:2 2030:enter:2 \
+    2700:esc:2 2740:up:2 2770:up:2 2800:enter:2 2850:down:2 2880:down:2 2910:enter:2 2960:enter:2 OT_ARCADE=1 >/dev/null 2>&1
+run="build/play/qs/$name/run.txt"
+fail=0
+expect() {
+    if grep -q -- "$1" "$run"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
+}
+expect "options: quick start: free skate, level 3"
+expect "options: arcade: status 0x41"
+expect "options: arcade: mode 1 next"
+expect "options: quick start: single session, level 3"
+expect "options: arcade: status 0xe"
+expect "options: quick start: single session, level 4"
+expect "options: arcade: mode 3 next"
+expect "challenge: competition session on level 4 (made a contest), judged as The Bullring"
+# the skater under the boot menu: one place (a frame's push before it is put back is a few units of Q12 z at most)
+places=$(grep "options: arcade: status 0x41, skater at" "$run" | head -12 | awk '{print $7, $8}' | sort -u | wc -l)
+if [ "$places" -eq 1 ]; then echo "ok   the skater stood still under the menu (x, y)"; else echo "FAIL the skater moved under the menu ($places places)"; fail=1; fi
+if grep -q "^scores: recorded\|^scores: wrote" "$run"; then echo "FAIL a left run wrote a score"; fail=1; else echo "ok   no score written for the runs left"; fi
+exit $fail

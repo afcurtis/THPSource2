@@ -2,9 +2,14 @@
 #include "front.hpp"
 #include "host_options.hpp"
 #include "score_hooks.hpp"
+#include "arcade_lists.hpp"
 #include "../launcher/scores.hpp"   // kLevelNames: the launcher's level names, which the quick start's Level Select shows
 
+#include <cctype>
 #include <cstring>
+#include <random>
+#include <string>
+#include <vector>
 
 namespace opentony::runtime::frontend {
 
@@ -39,16 +44,25 @@ constexpr std::uint32_t kSoundBackCell = 0x0052e5d8;
 constexpr std::uint32_t kQuickLevelNames = 0x7ff0fc00;   // 13 x 0x20 bytes, to 0x7ff0fda0
 constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 
-// Arcade Mode's main menu (plans ArcadeMode.md, A2): its lines, written into the same scratch window after the quick level names (7 x 0x20 bytes, to 0x7ff0fee0).
-// The modes, Settings and High Scores are greyed until A3, A4 and A8 wire them; Free Skate closes the menu over the level in play.
+// Arcade Mode's main menu (plans ArcadeMode.md, A2, A3): its lines, written into the same scratch window after the quick level names (7 x 0x20 bytes, to 0x7ff0fee0),
+// then the two lines Arcade adds to the pause and end-of-run menus. Settings and High Scores are greyed until A4 and A8 wire them. A level list's lines (RANDOM, the
+// levels, the Competition list's OPEN heading: at most 15) take the quick level names' slots, a list at a time (both are held in kMenuRestart).
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
 enum ArcadeLine : std::uint32_t { kArcadeFreeSkate, kArcadeSingle, kArcadeSpeedRun, kArcadeCompetition, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
 constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "GOALS SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT"};
-constexpr bool kArcadeWired[kArcadeLines] = {true, false, false, false, false, false, true};
-constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer
-constexpr std::uint32_t kInputActionStates = 0x0056aff8;
-constexpr std::uint32_t kPad2States = 0x0056b164;
+constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, false, false, true};
+constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
+constexpr std::uint32_t kArcadeMenuLine = 0x7ff0ff00;      // "ARCADE MENU"
+constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
+constexpr std::uint32_t kArcadeLevelSlots = 15;            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
+// the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
+struct ArcadeLists {
+    std::vector<int> lines;
+    int mode = 0;
+    int last[arcade::kModes] = {-1, -1, -1, -1};
+    unsigned roll = 0;
+} g_arcade;
 
 }  // namespace
 
@@ -311,7 +325,13 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
             break;
         }
         update_menu(front::kMenuEnd);
+        if (host_options().arcade) {
+            menu_mouse(word_at(m_, front::kMenuEnd), const_cast<Buttons&>(b));   // (b is FrontScreens::update's own, not a constant)
+        }
         if (b.accept == 0) {
+            break;
+        }
+        if (host_options().arcade && arcade_line_chosen(word_at(m_, front::kMenuEnd))) {
             break;
         }
         play(5);
@@ -439,6 +459,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
     }
     case front::kStatusArcade:
         arcade_menu_update(b);
+        break;
+    case front::kStatusArcadeLevels:
+        arcade_levels_update(b, leave);
         break;
     case 0xf:
     case 0x10: {
@@ -855,32 +878,32 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
     }
 }
 
-// Arcade Mode's main menu, put up over the level in play (FrontScreens::update, case 0, when the host asks: host_options.hpp arcade_menu). The level keeps running under it
-// (0x00561c04 stays 0): the skater idles, its pad swallowed each frame (arcade_menu_update).
-void FrontScreens::arcade_menu_open() {
+// Arcade Mode's main menu, put up over the level (FrontScreens::update, case 0, when the host asks: host_options.hpp arcade_menu; the pause and end-of-run menus' ARCADE
+// MENU; Back from a level list). At the boot the level keeps running under it (0x00561c04 stays 0) and the skater idles; from a run it stays frozen and dimmed. The
+// skater's pad is kept from it all the while (CoreKit::game_input_update).
+void FrontScreens::arcade_menu_open(std::uint32_t line) {
     delete_menu(front::kMenuRestart);
     const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
-    for (std::uint32_t line = 0; line < kArcadeLines; ++line) {
-        const std::uint32_t text = kArcadeNames + line * kArcadeNameBytes;
-        m_.write(text, {reinterpret_cast<const std::uint8_t*>(kArcadeText[line]), std::strlen(kArcadeText[line]) + 1});
+    for (std::uint32_t k = 0; k < kArcadeLines; ++k) {
+        const std::uint32_t text = kArcadeNames + k * kArcadeNameBytes;
+        m_.write(text, {reinterpret_cast<const std::uint8_t*>(kArcadeText[k]), std::strlen(kArcadeText[k]) + 1});
         cmenu_add_entry(list, text);
-        if (!kArcadeWired[line]) {
+        if (!kArcadeWired[k]) {
             cmenu_disable(list, text);   // shown greyed, the cursor passes over it
         }
     }
     cmenu_centre_y(list);
-    set_word_at(m_, list + 0xc, kArcadeMenuX);   // the left third: the skater idles in the middle of the picture
-    cmenu_set_line(list, 0);
+    set_word_at(m_, list + 0xc, kArcadeMenuX);
+    cmenu_set_line(list, line < kArcadeLines && kArcadeWired[line] ? line : 0);
     host_options().menu_mouse.click = false;
     host_options().menu_mouse.back = false;
     host_options().menu_mouse.wheel = 0;
+    engine(0x004dc020, {1});   // the game's own pointer, drawn while the mouse is in use (NetGame::mouse_draw_cursor), as the pause menu loads it
     set_status(0xe0f, front::kStatusArcade);
 }
 
 void FrontScreens::arcade_menu_update(const Buttons& buttons) {
     const std::uint32_t list = word_at(m_, front::kMenuRestart);
-    engine(0x00489670, {kInputActionStates});   // the skater under the menu sees no pad (as the pause menu clears them)
-    engine(0x00489670, {kPad2States});
     if (list == 0) {
         set_status(0xe0f, 0);
         return;
@@ -913,10 +936,144 @@ void FrontScreens::arcade_menu_update(const Buttons& buttons) {
         host_options().quit_to_launcher = true;   // the host ends the program at its next poll (the launcher's Last run card is fed as for the quick start's Quit)
         return;
     }
-    // FREE SKATE: the level under the menu is played (A3 gives each mode its level list); the pad stays swallowed until it is let go (case 0, arcade_release)
+    arcade_levels_open(static_cast<int>(line));   // a mode: its level list
+}
+
+// A mode's level list (arcade_lists.hpp): RANDOM, the levels in the launcher's names, the cursor on the level last played in the mode; a TO BEAT line under it
+// (FrontScreens::display). Back is the main menu again, on the mode's line.
+void FrontScreens::arcade_levels_open(int mode) {
+    g_arcade.mode = mode;
+    g_arcade.lines = arcade::level_list(mode);
     delete_menu(front::kMenuRestart);
-    host_options().arcade_release = true;
-    set_status(0xe0f, 0);
+    const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
+    const std::uint32_t count = static_cast<std::uint32_t>(g_arcade.lines.size());
+    set_word_at(m_, list + 0x14, count > 14 ? 0xd : count > 10 ? 0xe : 0x14);   // 15 lines at 13 apart leave the bottom for the TO BEAT line (A1: 17 is too many)
+    for (std::uint32_t k = 0; k < count && k < kArcadeLevelSlots; ++k) {
+        const int level = g_arcade.lines[k];
+        std::string name = level == arcade::kRandom ? "RANDOM" : level == arcade::kDivider ? "OPEN" : opentony::scores::kLevelNames[static_cast<std::size_t>(level)];
+        for (char& c : name) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
+        m_.write(text, {reinterpret_cast<const std::uint8_t*>(name.c_str()), name.size() + 1});
+        cmenu_add_entry(list, text);
+        if (level == arcade::kDivider) {
+            cmenu_disable(list, text);
+        }
+    }
+    cmenu_centre_y(list);
+    set_word_at(m_, list + 0x10, word_at(m_, list + 0x10) - 8);
+    set_word_at(m_, list + 0xc, kArcadeMenuX);
+    const int current = global_int(m_, front::kCurrentLevel);
+    cmenu_set_line(list, static_cast<std::uint32_t>(arcade::start_line(g_arcade.lines, g_arcade.last[mode], current)));
+    host_options().menu_mouse.click = false;
+    host_options().menu_mouse.back = false;
+    host_options().menu_mouse.wheel = 0;
+    engine(0x004dc020, {1});   // the game's own pointer, drawn while the mouse is in use (NetGame::mouse_draw_cursor), as the pause menu loads it
+    set_status(0xe0f, front::kStatusArcadeLevels);
+}
+
+void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
+    const std::uint32_t list = word_at(m_, front::kMenuRestart);
+    if (list == 0) {
+        set_status(0xe0f, 0);
+        return;
+    }
+    Buttons b = buttons;
+    cmenu_update(list);
+    menu_mouse(list, b);
+    if (b.back != 0) {
+        play(2);
+        arcade_menu_open(static_cast<std::uint32_t>(g_arcade.mode));
+        return;
+    }
+    if (b.accept == 0) {
+        return;
+    }
+    const std::uint32_t line = byte_at(m_, list + 6);
+    if (line >= g_arcade.lines.size() || g_arcade.lines[line] == arcade::kDivider) {
+        return;
+    }
+    int level = g_arcade.lines[line];
+    if (level == arcade::kRandom) {
+        static std::mt19937 roll{std::random_device{}()};
+        level = arcade::random_level(g_arcade.lines, static_cast<unsigned>(roll()));
+    }
+    play(5);
+    delete_menu(front::kMenuRestart);
+    g_arcade.last[g_arcade.mode] = level;
+    HostOptions& host = host_options();
+    const bool same = g_arcade.mode == host.arcade_mode && level == global_int(m_, front::kCurrentLevel);
+    if (same && global_word(m_, 0x00561c04) == 0) {
+        // the level running under the menu, in its mode (the boot's free skate): play on from here; the pad stays the menu's until it is let go
+        host.arcade_release = true;
+        engine(0x004dc020, {0});
+        set_status(0xe0f, 0);
+        return;
+    }
+    if (same) {
+        // the same level and mode after a run or from the pause menu: retail's Retry, in place (no load)
+        host.arcade_release = true;
+        set_status(0xe0f, 0);
+        restart_comp_frig();
+        leave = true;
+        set_global_word(m_, 0x0056a8d0, 7);
+        engine(0x004195e0);
+        return;
+    }
+    // another level or mode: out through the shell's level select, which the host answers with this level and mode (options_each_poll, options_before_call)
+    host.quick_next_level = level;
+    host.quick_next_mode = g_arcade.mode;
+    set_global_word(m_, 0x00561c04, 1);
+    set_global_word(m_, 0x00561b9c, 1);
+    set_status(0xe0f, 8);
+}
+
+// The TO BEAT line under a level list: the highlighted level's #1 and the player's best on the mode's board (the host reads its score file); nothing on RANDOM
+void FrontScreens::arcade_to_beat_display() {
+    const std::uint32_t list = word_at(m_, front::kMenuRestart);
+    const auto to_beat = host_options().arcade_to_beat;
+    if (list == 0 || to_beat == nullptr) {
+        return;
+    }
+    const std::uint32_t line = byte_at(m_, list + 6);
+    if (line >= g_arcade.lines.size() || g_arcade.lines[line] < 0) {
+        return;
+    }
+    const std::string text = to_beat(g_arcade.mode, g_arcade.lines[line]);
+    if (text.empty()) {
+        return;
+    }
+    mess_scale(0xa0);
+    mess_rgb(0xb6, 0x84, 0x24);
+    mess_justify(1);
+    mess_line(static_cast<std::int32_t>(kArcadeMenuX), 0xe2, text);
+    mess_justify(0);
+}
+
+// Arcade's two lines of the pause and end-of-run menus (FrontScreens::update case 1, update_late case 0xe): CHANGE LEVEL opens this mode's level list, ARCADE MENU the
+// main menu, both over the level, frozen; the run is left (a timed run left early records nothing). False: the line is not one of them.
+bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
+    const std::uint32_t name = word_at(m_, menu + 0x18 * (byte_at(m_, menu + 6) + 1u));
+    if (name != kArcadeChangeLevel && name != kArcadeMenuLine) {
+        return false;
+    }
+    play(5);
+    delete_menu(front::kMenuPaused);
+    set_global_word(m_, 0x00561c04, 1);
+    if (name == kArcadeChangeLevel) {
+        arcade_levels_open(host_options().arcade_mode);
+    } else {
+        arcade_menu_open(static_cast<std::uint32_t>(host_options().arcade_mode));
+    }
+    return true;
+}
+
+void FrontScreens::arcade_write_lines() {
+    static constexpr const char kChange[] = "CHANGE LEVEL";
+    static constexpr const char kMenu[] = "ARCADE MENU";
+    m_.write(kArcadeChangeLevel, {reinterpret_cast<const std::uint8_t*>(kChange), sizeof kChange});
+    m_.write(kArcadeMenuLine, {reinterpret_cast<const std::uint8_t*>(kMenu), sizeof kMenu});
 }
 
 void FrontScreens::menu_mouse(std::uint32_t menu, Buttons& b) {

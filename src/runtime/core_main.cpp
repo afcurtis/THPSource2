@@ -379,6 +379,13 @@ void CoreKit::animation_clock_update() {
 // ---- the input and the frame ends ----------------------------------------------------------------------------------------------------------------------------------------------
 
 Word CoreKit::game_input_update() {
+    HostOptions& host = host_options();
+    if (host.arcade && host.arcade_pad_kept) {
+        // Arcade Mode: the pad kept from the skater last frame is the pad again before this frame's poll, so a held button stays held (not a new press each frame)
+        for (Word k = 0; k < HostOptions::kArcadePadBytes; ++k) {
+            set_global_byte(m_, 0x0056aff8 + k, host.arcade_pad[k]);
+        }
+    }
     engine(0x00489cd0);
     engine(0x00489a10);
     engine(0x00489e70);
@@ -387,6 +394,39 @@ Word CoreKit::game_input_update() {
     }
     if (global_word(m_, 0x00568a5c) != 0) {
         engine(0x004895c0, {1});
+    }
+    // Arcade Mode (host_options.hpp arcade_pad): under its menus (front.hpp kStatusArcade, kStatusArcadeLevels) and until the choosing press is let go, the skater sees
+    // no pad: both blocks are kept for the front end's own read (FrontScreens::update) and cleared, held directions and analog bytes too
+    host.arcade_pad_kept = false;
+    if (host.arcade) {
+        const Word status = global_word(m_, 0x00561bfc);
+        if (status == 0x41 || status == 0x42 || host.arcade_release) {
+            for (Word k = 0; k < HostOptions::kArcadePadBytes; ++k) {
+                host.arcade_pad[k] = static_cast<std::uint8_t>(global_byte(m_, 0x0056aff8 + k));
+            }
+            host.arcade_pad_kept = true;
+            engine(0x004895c0, {0});
+            engine(0x004895c0, {1});
+        }
+        // and stands still under the menu: a level starts with the skater rolling in and pushing, and nothing else would stop it. Its speed is zeroed and it is
+        // put back where it stood when the menu came up
+        static Word held_skater = 0;
+        static Word held[3] = {};
+        const Word skater = global_word(m_, 0x0056a960);
+        if ((status == 0x41 || status == 0x42) && skater != 0) {
+            if (held_skater != skater) {
+                held_skater = skater;
+                for (Word k = 0; k < 3; ++k) {
+                    held[k] = word_at(m_, skater + 8 + 4 * k);
+                }
+            }
+            for (Word k = 0; k < 3; ++k) {
+                set_word_at(m_, skater + 0x4c + 4 * k, 0);
+                set_word_at(m_, skater + 8 + 4 * k, held[k]);
+            }
+        } else {
+            held_skater = 0;
+        }
     }
     return 0;
 }

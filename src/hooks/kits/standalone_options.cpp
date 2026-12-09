@@ -384,7 +384,6 @@ void read_options() {
     }
     if (runtime::host_options().arcade) {
         o.quick_mode = QuickMode::FreeSkate;   // the boot backdrop is a free skate; the Arcade menu picks the mode of each run (A3)
-        o.speed_run_cash = true;               // Arcade's one Goals Speed Run: every goal and the cash
     }
     runtime::host_options().speed_run = o.quick_level >= 0 && o.quick_mode == QuickMode::SpeedRun;
     // the end-of-run menu's Level Select (host_options.hpp quick_levels): every level of the game (not a custom park); a speed run only the levels with goals, where a
@@ -400,7 +399,7 @@ void read_options() {
     runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
     // a Quick Start that is not a competition: no crowd cheers, roars, groans or boos (host_options.hpp quiet_crowd); the Split Screen and Career keep them
     runtime::host_options().quiet_crowd = o.quick_level >= 0 && o.quick_mode != QuickMode::Competition && !split_options().active;
-    o.speed_run_cash = flag("OT_SPEED_RUN_CASH");
+    o.speed_run_cash = flag("OT_SPEED_RUN_CASH") || runtime::host_options().arcade;   // Arcade's one Goals Speed Run: every goal and the cash
     o.quick_wait = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::Competition) && flag("OT_QUICK_WAIT");
     runtime::host_options().quick_wait_play = o.quick_wait;
     if (const char* look = std::getenv("OT_QUICK_LOOK"); look != nullptr && (look[0] >= '0' && look[0] <= '3' && look[1] == '\0')) {
@@ -747,25 +746,33 @@ static void arcade_each_poll() {
     runtime::host_options().view_shift_percent = up ? 30 : 0;
     static const bool hud_hidden = runtime::host_options().hide_hud;
     runtime::host_options().hide_hud = hud_hidden || up;
+    static std::uint32_t last_status = 0xffffffffu;
+    static std::uint32_t polls_up = 0;
+    polls_up = up ? polls_up + 1 : 0;
+    if (status != last_status || (up && polls_up % 60 == 0)) {
+        // the run's log: each Arcade menu, and where the skater stands (Q12) as it opens and closes, which no pad under it may change
+        const std::uint32_t skater = retail<std::uint32_t>(0x0056a960);
+        const bool real = skater >= 0x00400000u && skater < 0x7ff00000u;
+        std::printf("options: arcade: status 0x%x, skater at %d %d %d\n", status, real ? static_cast<int>(retail<std::uint32_t>(skater + 8)) : 0,
+                    real ? static_cast<int>(retail<std::uint32_t>(skater + 12)) : 0, real ? static_cast<int>(retail<std::uint32_t>(skater + 16)) : 0);
+        std::fflush(stdout);
+    }
+    last_status = status;
     if (g_arcade_trip && retail<std::uint32_t>(kLoopExit) == 7) {
         g_arcade_trip = false;   // the next level loads: its loading screen is shown
     }
 }
 
-void options_each_poll() {
-    const GameOptions& o = game_options();
-    if (runtime::host_options().quit_to_launcher) {   // the quick start's Quit, confirmed (FrontScreens::update): back to the launcher, as the Quit hotkey does
-        std::printf("options: quick start: quit to the launcher\n");
-        std::fflush(stdout);
-        challenge_shutdown();
-        scores_shutdown();
-        stats_shutdown();
-        ExitProcess(0);
-    }
-    if (int& next = runtime::host_options().quick_next_level; next >= 0) {
 // Autokick "on until stopped" (OT_AUTOKICK=2): on, until the player brakes (physics state 7, skater_brake.cpp) down to a standstill on the ground; then off (the
-// skater stays put, the game's own Off pushing only on the push button) until an ollie or any trick: the skater leaves the ground (states 1, 2, 3, 6: the air) or the
+// skater stays put, the game's own Off pushing only on the push button) until forward, an ollie or any trick: forward held, the skater leaves the ground (states 1, 2, 3, 6: the air) or the
 // trick stack has an entry. A new level loop (a level, a Retry) starts on. Player one's skater (0x0056a858), read only while the level loop runs (stats_collector.hpp S1)
+// Forward on the pad or the stick: the skater's input record (+0x2ccc) byte +0xa0 (Up; +0x80 Left, +0x90 Right, +0xb0 Down), or the stick's vertical byte (+0x31a2)
+// pushed forward (< -40), as the physics frame reads it (skater_physics_frame.cpp)
+static bool forward_held(std::uint32_t skater) {
+    const std::uint32_t record = retail<std::uint32_t>(skater + 0x2ccc);
+    return (record != 0 && retail<std::uint8_t>(record + 0xa0) != 0) || retail<std::int8_t>(skater + 0x31a2) < -40;
+}
+
 static bool autokick_until_stopped() {
     constexpr std::uint32_t kLoopExit = 0x0056a8d0;
     constexpr std::uint32_t kPlayerOne = 0x0056a858;
@@ -792,12 +799,23 @@ static bool autokick_until_stopped() {
         if (state == 7 && std::abs(vx) < kStill && std::abs(vz) < kStill) {
             stopped = true;
         }
-    } else if (state == 1 || state == 2 || state == 3 || state == 6 || state == 4 || state == 5 || state == 8 || retail<std::uint32_t>(player + kStackCount) != 0) {
+    } else if (forward_held(player) || state == 1 || state == 2 || state == 3 || state == 6 || state == 4 || state == 5 || state == 8 || retail<std::uint32_t>(player + kStackCount) != 0) {
         stopped = false;
     }
     return !stopped;
 }
 
+void options_each_poll() {
+    const GameOptions& o = game_options();
+    if (runtime::host_options().quit_to_launcher) {   // the quick start's Quit, confirmed (FrontScreens::update): back to the launcher, as the Quit hotkey does
+        std::printf("options: quick start: quit to the launcher\n");
+        std::fflush(stdout);
+        challenge_shutdown();
+        scores_shutdown();
+        stats_shutdown();
+        ExitProcess(0);
+    }
+    if (int& next = runtime::host_options().quick_next_level; next >= 0) {
         // the end-of-run menu's level list chose a level (FrontScreens::update_late): the game leaves the level for the shell's level select, which the quick start
         // passes over again as at the start (options_before_call), now answering this level; the mode, skater, look, tricks, stats and the atmosphere stay the launcher's
         std::printf("options: quick start: level select, level %d next\n", next);

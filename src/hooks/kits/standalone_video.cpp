@@ -297,6 +297,7 @@ bool g_show_fps = false;
 bool g_log_fps = false;   // OT_FPS=log: the counter also goes to the log, once a half second
 std::string g_screenshots;          // the directory; empty = no screenshot key
 std::int32_t g_picture_width = 640;   // the mode: the size the game draws in
+int(__cdecl* g_hold_present)() = nullptr;                 // standalone_options.cpp: the frame is not shown (the shell between two Arcade levels)
 bool g_picture_stretch = false;       // OT_ASPECT=stretch: the picture fills the window, so it has no shape of its own
 bool g_shot_key_down = false;
 int(__cdecl* g_take_shot_hotkey)() = nullptr;   // standalone_platform.cpp: the screenshot hotkey the launcher's Hotkeys tab set (F8 unless it says otherwise)
@@ -666,6 +667,9 @@ void OT_HAL_CALL rec_present() {
     if (g_inner == nullptr) {
         return;
     }
+    if (g_hold_present != nullptr && g_hold_present() != 0) {
+        return;   // the window keeps the frame it shows (the faded level), not the shell's main menu
+    }
     if (!g_screenshots.empty()) {
         ++g_presents;
         screenshot_key();   // before the counter is drawn: the picture is the game's
@@ -831,6 +835,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     g_draw_counters = reinterpret_cast<decltype(g_draw_counters)>(GetProcAddress(kits, "ot_standalone_draw_counters"));
     g_surface = reinterpret_cast<decltype(g_surface)>(GetProcAddress(kits, "ot_standalone_surface"));
     g_take_shot_hotkey = reinterpret_cast<decltype(g_take_shot_hotkey)>(GetProcAddress(kits, "ot_standalone_take_screenshot_hotkey"));
+    g_hold_present = reinterpret_cast<decltype(g_hold_present)>(GetProcAddress(kits, "ot_standalone_hold_present"));
     if (set_video == nullptr || set_output == nullptr || g_draw_stream == nullptr) {
         std::fprintf(stderr, "video: the standalone DLL has no ot_standalone_set_video_hal / set_draw_output / draw_stream\n");
         return false;

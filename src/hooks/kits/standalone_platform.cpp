@@ -588,12 +588,20 @@ void poll_devices() {
         mouse.moved = mouse.moved || x != mouse.x || y != mouse.y;
         mouse.x = x;
         mouse.y = y;
-        mouse.click = mouse.click || (pressed & OT_MOUSE_LEFT) != 0;
         static bool escape_held = false;
         const bool escape = arena::host<std::uint8_t>(kKeyboard + 4)[1] != 0;   // Esc in the game's key bytes (the device's, and a scenario's keys)
-        mouse.back = mouse.back || (pressed & OT_MOUSE_RIGHT) != 0 || (escape && !escape_held);
+        // presses count only while one of Arcade's menus is up (its own, the pause and end-of-run menus): the Esc that paused is not the pause menu's Back
+        const std::uint32_t status = *arena::host<std::uint32_t>(0x00561bfc);
+        if (status == 1 || status == 0xe || status == 0x41 || status == 0x42) {
+            mouse.click = mouse.click || (pressed & OT_MOUSE_LEFT) != 0;
+            mouse.back = mouse.back || (pressed & OT_MOUSE_RIGHT) != 0 || (escape && !escape_held);
+            mouse.wheel += state.mouse.wheel;
+        } else {
+            mouse.click = false;
+            mouse.back = false;
+            mouse.wheel = 0;
+        }
         escape_held = escape;
-        mouse.wheel += state.mouse.wheel;
     }
     const bool left = (state.mouse.buttons & OT_MOUSE_LEFT) != 0;
     if (left != g_left_down) {

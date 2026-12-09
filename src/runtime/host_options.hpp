@@ -45,6 +45,20 @@ struct HostOptions {
     bool arcade = false;
     bool arcade_menu = false;
     bool arcade_release = false;   // the menu closed into play: the skater's pad stays cleared until every button is let go (the choosing press is not an ollie)
+    // The skater sees no pad while an Arcade menu is up (or arcade_release): CoreKit::game_input_update copies both players' blocks here and clears them, and the
+    // front end's update puts the copy back for its own read only (FrontScreens::update). arcade_pad_kept: the copy is this frame's
+    static constexpr std::uint32_t kArcadePadBytes = 2 * 0x16c;
+    std::uint8_t arcade_pad[kArcadePadBytes] = {};
+    bool arcade_pad_kept = false;
+    // The run Arcade plays (0 free skate, 1 single session, 2 goals speed run, 3 competition; standalone_options.cpp QuickMode) and the mode its next level select
+    // takes (-1 the same): the level list sets quick_next_mode with quick_next_level
+    int arcade_mode = 0;
+    int quick_next_mode = -1;
+    // The menu camera (standalone_options.cpp arcade_each_poll): the picture's centre moved right by this share of half its width, in percent, so the skater stands
+    // beside the menu (RenderKit::view_matrices adds it to the GTE's x offset); 0 the game's
+    int view_shift_percent = 0;
+    // A level list's TO BEAT line (mode as arcade_mode, level 0..12): the host reads its score file; null, no line
+    std::string (*arcade_to_beat)(int mode, int level) = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
     // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
     struct MenuMouse {

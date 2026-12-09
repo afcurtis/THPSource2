@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "render_kit.hpp"
+#include "host_options.hpp"
 
 // Phase 4.15e: the start of a view (`m3d.cpp`, 0x0045e8e0 M3D_BeginRenderView, 0x0045ef80 M3d_RenderSetupCamera): the viewport edges of the view are turned into the projection constants (the half
 // width and the centre in the edges record: +0xe, +0x10, +0x12), the four frustum planes (eight shorts each at 0x00563a90..0x00563adc: the normals and their offsets), the light and colour matrices
@@ -122,6 +123,12 @@ void RenderKit::view_matrices(Word view, Word edges) {
         set_half_at(m_, kColourMatrices + at + 4, global_half(m_, kGteIr + 4));
     }
     set_global_word(m_, 0x006a3e00, half_at(m_, edges + 0xe));
+    if (const int shift = host_options().view_shift_percent; shift != 0) {
+        // Arcade's menu camera (host_options.hpp view_shift_percent): the picture's centre moved right, the skater beside the menu. The edges' centre is set again with
+        // each view (begin_render_view, setup_camera), after the planes; the GTE and the host's drawing (draw_kit.cpp) both project about it
+        const std::int32_t centre = static_cast<std::int16_t>(half_at(m_, edges + 0x10));
+        set_half_at(m_, edges + 0x10, static_cast<Word>(centre + centre * shift / 100));
+    }
     set_global_word(m_, 0x006a3ee8, half_at(m_, edges + 0x10));
     set_global_word(m_, 0x006a3eec, half_at(m_, edges + 0x12));
     m3d_.transpose_matrix(view + 0x34, view + 0x54);

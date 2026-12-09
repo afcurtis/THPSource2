@@ -187,10 +187,14 @@ void FrontScreens::display() {
             hint_text(str(kTxtSelect), 0);
         }
         return;
-    case front::kStatusArcade:   // Arcade Mode's main menu (FrontScreens::arcade_menu_update), over the running level
+    case front::kStatusArcade:   // Arcade Mode's main menu and level lists (FrontScreens::arcade_menu_update, arcade_levels_update), over the level
+    case front::kStatusArcadeLevels:
         if (global_word(m_, front::kMenuRestart) != 0) {
             cmenu_display(global_word(m_, front::kMenuRestart));
             hint_text(str(kTxtSelect), 0);
+            if (global_word(m_, front::kStatus) == front::kStatusArcadeLevels) {
+                arcade_to_beat_display();
+            }
         }
         return;
     case 0xf:

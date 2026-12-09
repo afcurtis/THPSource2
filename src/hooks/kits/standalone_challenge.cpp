@@ -376,6 +376,20 @@ bool speed_run_level(int level) { return level == 0 || level == 1 || level == 3 
 
 void challenge_prepare_level() {
     const GameOptions& o = game_options();
+    if (runtime::host_options().arcade) {
+        // Arcade changes the mode between runs: an OPEN contest made earlier is a plain level again, and the judging and the held opening shot are the game's
+        static int made_contest = -1;
+        if (made_contest >= 0) {
+            retail<std::uint8_t>(level_row(made_contest) + kLevelContest) = 0;
+            made_contest = -1;
+        }
+        runtime::host_options().judge_level = -1;
+        runtime::host_options().hold_intro = false;
+        runtime::host_options().speed_run = o.quick_mode == QuickMode::SpeedRun;
+        if (o.quick_mode == QuickMode::Competition && o.quick_level >= 0 && o.quick_level <= 12 && retail<std::uint8_t>(level_row(o.quick_level) + kLevelContest) == 0) {
+            made_contest = o.quick_level;
+        }
+    }
     g = State{};
     g.mode = o.quick_mode;
     g.level = o.quick_level;
