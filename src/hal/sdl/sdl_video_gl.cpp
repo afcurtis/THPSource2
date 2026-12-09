@@ -169,8 +169,8 @@ const char *kAtmosphereFragmentShader =
     "uniform vec4 u_screen;\n"   // the game's picture size, the render target's size
     "uniform int u_lamps;\n"     // lamps lighting what is near them (0: none)
     "uniform float u_lamp_gain;\n" // how much of it this draw takes (the skater a little less than the world)
-    "uniform vec4 u_lamp_pos[8];\n" // world position, reach
-    "uniform vec4 u_lamp_col[8];\n" // colour x strength
+    "uniform vec4 u_lamp_pos[32];\n" // world position, reach
+    "uniform vec4 u_lamp_col[32];\n" // colour x strength
     "uniform int u_sky_on;\n"    // a sky model of a level whose sky class is only sky models (W3 follow-up): recolour it and fade its band's edges into the sky behind
     "uniform vec4 u_sky_h;\n"    // the sky behind: rgb at the horizon
     "uniform vec4 u_sky_z;\n"    // rgb overhead, w how far the texels are turned grey
@@ -1038,7 +1038,7 @@ GLint g_atmo_lamp_gain = -1, g_atmo_lit = -1, g_atmo_view_pos = -1, g_atmo_view_
 // The lit textures and the lamps the lit faces make (W4). The list is the file's (lit_textures.h) with the player's `+` / `-` lines on it; off until the host asks for it.
 const int kMaxLitOverrides = 512;
 const int kMaxLamps = 768;
-const int kLampsShown = 8;
+const int kLampsShown = 32;   // 2026-12-09: 8 left the Bullring's and Marseille's far lamps dark until the skater came near (the person's play)
 const float kLampReach = 650.0f;      // world units (the skater is about 164 tall)
 const float kFloodReach = 4200.0f;    // a floodlight hung over an arena (2026-12-09, the Bullring's cable lamps): its pool covers the floor below
 const float kBulbReach = 1900.0f;     // a street lamp's bulb sits high on its pole: its pool reaches the ground (2026-12-07, Marseille's T-lamps)
@@ -5537,7 +5537,7 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
         g_lamp_pos[slot * 4 + 3] = g_lamps[pick].reach;
         // a lamp's colour: the light the texture's bright texels have, a little saturated up, by the night's strength
         for (int c = 0; c < 3; ++c) {
-            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade * (g_lamps[pick].reach > kBulbReach ? 3.0f : g_lamps[pick].reach > kLampReach ? 2.4f : 1.0f);   // a floodlight brighter still   // a bulb a little brighter   // a third of the way to white: a lit window is not sodium
+            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade * (g_lamps[pick].reach > kBulbReach ? 2.2f : g_lamps[pick].reach > kLampReach ? 2.4f : 1.0f);   // a floodlight brighter still   // a bulb a little brighter   // a third of the way to white: a lit window is not sodium
         }
         g_lamp_col[slot * 4 + 3] = 0.0f;
         ++g_lamps_shown;
