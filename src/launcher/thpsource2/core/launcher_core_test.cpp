@@ -222,8 +222,8 @@ void test_settings() {
     CHECK(gvalue("OT_SCREENSHOTS") == "C:\\Games\\THPS2\\Screenshots");
     CHECK(gvalue("OT_HUD_HIDE").empty());   // every element on by default
     {
-        Settings until = game;   // Autokick "On until stopped" (3) is the game's OT_AUTOKICK=2
-        until.autokick = 3;
+        Settings until = game;   // Autokick "On until stopped" (2) is the game's OT_AUTOKICK=2
+        until.autokick = 2;
         bool found = false;
         for (const auto& [key, text] : launch_environment(until, "C:\\Games\\THPS2\\Screenshots")) {
             found = found || (key == "OT_AUTOKICK" && text == "2");
@@ -438,6 +438,8 @@ void test_settings() {
     CHECK(reloaded.aspect == 2 && reloaded.msaa == 8 && reloaded.scaling == 1 && reloaded.autokick == 2 && reloaded.vibration == 0);
     // the stretched 4:3 (Aspect=5) is no longer offered: an older file's is Auto, and the game is told the window's shape
     const Settings old_stretch = read_settings(IniFile::parse("[Window]\nAspect=5\n"));
+    // the file keeps Autokick's old numbers: 3 on until stopped, 2 the removed "Game setting" (on)
+    CHECK(read_settings(IniFile::parse("[Game]\nAutokick=2\n")).autokick == 1 && read_settings(IniFile::parse("[Game]\nAutokick=3\n")).autokick == 2);
     const auto old_env = launch_environment(old_stretch, "");
     CHECK(old_stretch.aspect == 0 &&
           std::any_of(old_env.begin(), old_env.end(), [](const auto& entry) { return entry.first == "OT_ASPECT" && entry.second == "window"; }));
@@ -2790,7 +2792,7 @@ void test_scores(const fs::path& scratch) {
         CHECK(preset_of(d) == 0);
         apply_preset(d, 1);
         CHECK(d.aspect == 1 && !d.fov_fixed && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
-        CHECK(!d.camera_stick && d.autokick == 2 && d.vibration == 2 && !d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
+        CHECK(!d.camera_stick && d.autokick == 1 && d.vibration == 2 && !d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
         apply_preset(d, 2);
         CHECK(d.aspect == 1 && !d.grind_meter && d.frame_rate == 30 && preset_of(d) == 2);
         CHECK(!d.camera_stick && d.scaling == 3 && d.psx_dither && d.internal_resolution == 0 && d.use_psx_textures && d.texture_filter == 0);

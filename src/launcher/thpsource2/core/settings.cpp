@@ -11,6 +11,11 @@
 namespace thpsource2 {
 
 namespace {
+
+// [Game] Autokick in the file: 0 off, 1 on, 2 the old "Game setting" (the in-game page, now disabled: on, the game's default), 3 on until stopped (Settings 2)
+int autokick_from_ini(int stored) {
+    return stored == 0 ? 0 : stored == 3 ? 2 : 1;
+}
 constexpr const char* kWindow = "Window";
 constexpr const char* kGraphics = "Graphics";
 constexpr const char* kGamepad = "Gamepad";
@@ -421,7 +426,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.upscaled_textures = enhanced && upscaled_available;
     // Gameplay: neither original had the camera stick, and their own menus keep autokick and vibration; none of them plays the intro movies
     s.camera_stick = enhanced;
-    s.autokick = enhanced ? 1 : 2;
+    s.autokick = 1;
     s.vibration = enhanced ? 1 : 2;
     s.default_camera = 0;
     s.play_movies = false;
@@ -574,7 +579,7 @@ Settings read_settings(const IniFile& ini) {
     s.camera_sensitivity = std::clamp(ini.get_int(kGamepad, "CameraSensitivity", d.camera_sensitivity), 1, 9);
     s.camera_invert_x = ini.get_bool(kGamepad, "CameraInvertX", d.camera_invert_x);
     s.camera_invert_y = ini.get_bool(kGamepad, "CameraInvertY", d.camera_invert_y);
-    s.autokick = std::clamp(ini.get_int(kGame, "Autokick", d.autokick), 0, 3);
+    s.autokick = autokick_from_ini(ini.get_int(kGame, "Autokick", d.autokick == 2 ? 3 : d.autokick));
     s.vibration = std::clamp(ini.get_int(kGame, "Vibration", d.vibration), 0, 2);
     s.unlock_cheats = ini.get_bool(kGame, "UnlockCheats", d.unlock_cheats);
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
@@ -741,7 +746,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGamepad, "CameraSensitivity", s.camera_sensitivity);
     ini.set_bool(kGamepad, "CameraInvertX", s.camera_invert_x);
     ini.set_bool(kGamepad, "CameraInvertY", s.camera_invert_y);
-    ini.set_int(kGame, "Autokick", s.autokick);
+    ini.set_int(kGame, "Autokick", s.autokick == 2 ? 3 : s.autokick);   // the file keeps its old numbers (autokick_from_ini)
     ini.set_int(kGame, "Vibration", s.vibration);
     ini.set_bool(kGame, "UnlockCheats", s.unlock_cheats);
     ini.set_bool(kGame, "UnlockMovies", s.unlock_movies);
@@ -886,7 +891,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_GLOW", s.glow ? std::to_string(std::clamp(s.glow_strength, 1, 100)) : "");
     env.emplace_back("OT_SUN_SHAFTS", s.sun_shafts ? std::to_string(std::clamp(s.sun_shafts_strength, 1, 100)) : "");
     env.emplace_back("OT_AMBIENT_FX", s.ambient_effects ? std::to_string(std::clamp(s.ambient_effects_amount, 1, 100)) : "");
-    env.emplace_back("OT_AUTOKICK", s.autokick == 2 ? "" : s.autokick == 3 ? "2" : std::to_string(s.autokick));
+    env.emplace_back("OT_AUTOKICK", std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter
     env.emplace_back("OT_RETAIL_FIXES", "1");        // the retail game's other mistakes corrected (runtime/host_options.hpp retail_fixes); no menu entry, for the same reason
