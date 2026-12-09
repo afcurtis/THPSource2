@@ -15,8 +15,9 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 - **Recovering an untracked file:** Claude transcripts (`~/.claude/projects/*/*.jsonl` and `/mnt/c/Users/austi/.claude/projects/*/`, about 30
   days kept) hold every Write/Edit and heredoc, and the output of every `cat`. 2026-12-09 rebuilt `capture/run_gdb_level.py` and
   `capture/capfn.sh` from them; replaying them in order is a short script.
-- **Still lost:** `capture/trg_trace.py` (the TRG_InterpretCommandStream probe `capture/trg*.sh` run; rewrite from
-  `capture/traffic_update_trace.py`, same record schema, check against `re/evidence/fixtures/trg-interpreter-*.txt`). Also lost: a menu's
+- **Rewritten:** `capture/trg_trace.py` (2026-12-09, from `capture/traffic_update_trace.py`): replays clean against the TRG fixtures but is not
+  byte-identical to them (real-time frame steps; what differs: `scripts/make_trg_interpreter_fixture.py` docstring).
+- **Still lost:** a menu's
   picture at any aspect (boot with SDL video under xvfb, Enter at polls 500 and 600), the camera ride and capture-diff tools, the HUD build
   script of Phase 4.10, Phase 4's `p410*`/`p411*` probes and the Phase 4.4 to 4.7 trace probes the `scripts/make_*_fixture.py` docstrings name.
 
@@ -146,7 +147,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `capture/mutate.py SRC FIXTURES MUTANTS.py` (+ `capture/mutants_example.py`) | replay over single-edit mutants of a port: each must fail |
 | `capture/*_trace.py` | GDB trace probes of retail functions over a level (`ob_ai_trace.py` a loop, `anim_start_trace.py` a leaf, `powerup_trace.py` two functions, `construct_trace.py`, `list_trace.py`, `trick_table_trace.py`, `enviro_trace.py`, `script_size_trace.py`, `traffic_update_trace.py` the traffic car's update); run one with `M10_OUT=... P44_LEVEL=N python scripts/play/capture/run_gdb_level.py scripts/play/capture/X_trace.py`; `scripts/make_trg_interpreter_fixture.py` turns their output into a fixture |
 | `capture/ob_ai.sh`, `capture/ob_ai_all.sh`, `capture/ob_ai_fixtures.sh`, `capture/ob_ai_replay.sh` | the Ob_AI chain: one level, all levels, fixtures, replay |
-| `capture/trg.sh`, `capture/trg_both.sh`, `capture/trg_levels.sh`, `capture/trg_all.sh` | the TRG interpreter traces over level loads (need `capture/trg_trace.py`: lost, above) |
+| `capture/trg.sh`, `capture/trg_both.sh`, `capture/trg_levels.sh`, `capture/trg_all.sh` | the TRG interpreter traces over level loads (`capture/trg_trace.py`; all: 23 min) into `build/play/capture/trg_*.ndjson`, fixtures by `scripts/make_trg_interpreter_fixture.py` |
 
 ## repo/
 

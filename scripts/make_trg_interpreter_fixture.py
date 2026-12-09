@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Turn a retail trace of TRG_InterpretCommandStream 0x004c5dc0 (Milestone 10b probe
-scripts/play/capture/trg_trace.py: lost, rewrite from traffic_update_trace.py there) into the compact text fixture consumed by
-src/trg/trg_interpreter_retail_trace_test.cpp.
+"""Turn a retail trace of TRG_InterpretCommandStream 0x004c5dc0 (probe scripts/play/capture/trg_trace.py, run by capture/trg.sh; trg_all.sh does all
+three fixtures in 23 min) into the compact text fixture consumed by src/trg/trg_interpreter_retail_trace_test.cpp.
+
+  bash scripts/play/capture/trg_all.sh
+  python scripts/make_trg_interpreter_fixture.py --static-data match/original/modules OUT.txt build/play/capture/trg_hangar.ndjson
+  (warehouse: trg_warehouse.ndjson; levels: trg_level1..11.ndjson, given in any order: calls sort by path, then n)
+
+The 10b probe was lost; trg_trace.py is the 2026-12-09 rewrite. Against re/evidence/fixtures/trg-interpreter-*.txt it is not byte-identical, and cannot
+be: retail under GDB steps by real time. Every call both captures hold has the same C line (n, depth, index, mode, stream, caller); 105 of 192 are
+byte-identical. The rest differ only in (a) the camera block [0x55fa38]+0x3a0 and the skater blocks [0x56a960]+0x2c60.. at entry, (b) stack garbage in
+unused callee arguments (TRG_FindCommandPointLink's fifth) and PSX_DrainSpooler's ecx, (c) memory past a stream's end (the 0x600 window, the 0x400 of
+TRG_GetNodeLinks). Where a frame budget ends, the call count differs (Hangar 81 vs 80, Warehouse 32 vs 27, levels 104 vs 107), and so do the unkept
+calls' n. Both replay tests (opentony_trg_interpreter_retail_trace_test, opentony_world_trig_commands_trace_test) pass on all three captures.
 
 Fixture layout, one record per line, in call-start order (nested calls follow their caller):
 
@@ -23,7 +33,7 @@ Fixture layout, one record per line, in call-start order (nested calls follow th
                           6-byte parameter block)
   r <callee> <eax> <edx> [<hex>]
                           that call returned; the bytes behind a returned pointer for
-                          TRG_FindCommandPointLink (0x20), TRG_GetNodeLinks (0x40),
+                          TRG_FindCommandPointLink (0x20), TRG_GetNodeLinks (0x400),
                           TRG_DecodeNodePosition (0x0c) and TrickConfig_FindByCharacter (0x100)
   w <address>:<old>:<new> ...
                           the interpreter's own writes since the previous event (words, or single
