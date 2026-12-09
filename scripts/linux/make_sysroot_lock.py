@@ -16,9 +16,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-import yaml  # noqa: E402
+import yaml
 
-from tony.common import load_yaml  # noqa: E402
+from tony.common import load_yaml
 
 
 def version_key(version: str):

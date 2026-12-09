@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tony import hooks  # noqa: E402
+from tony import hooks
 
 REG32 = {"eax", "ecx", "edx", "ebx", "esi", "edi", "ebp"}
 REG16 = {"ax": "eax", "cx": "ecx", "dx": "edx", "bx": "ebx", "si": "esi", "di": "edi"}

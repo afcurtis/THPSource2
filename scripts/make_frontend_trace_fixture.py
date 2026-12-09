@@ -59,7 +59,7 @@ def main() -> int:
     src, dst = args[0], args[1]
     names = curated_names()
     consts, cases = [], []
-    for line in open(src):
+    for line in Path(src).read_text().splitlines(keepends=True):
         record = json.loads(line)
         if record["t"] == "const":
             consts.append(record)

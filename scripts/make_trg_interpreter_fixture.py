@@ -91,7 +91,7 @@ def main(trace_paths, out_path, limit=None, static_data=None):
     read = static_reader(static_data) if static_data else None
     calls = []
     for path in trace_paths:
-        for line in open(path):
+        for line in Path(path).read_text().splitlines(keepends=True):
             if not line.startswith("{"):
                 continue
             try:
@@ -103,7 +103,6 @@ def main(trace_paths, out_path, limit=None, static_data=None):
     calls.sort(key=lambda item: (item[0], item[1]["n"]))
     lines = ["# retail TRG_InterpretCommandStream trace (Milestone 10b); see scripts/make_trg_interpreter_fixture.py"]
     counts = {"calls": 0, "events": 0, "callees": 0, "writes": 0}
-    seen = set()
     for path, row in calls:
         if limit and counts["calls"] >= limit:
             break

@@ -21,7 +21,7 @@ import pefile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tony.hooks import _canonical_exe  # noqa: E402
+from tony.hooks import _canonical_exe
 
 OUTPUT = ROOT / "src" / "runtime" / "trick_combo_tables.cpp"
 RECORD_SIZE = 12

@@ -11,7 +11,7 @@ are in [docs/WORKING.md](docs/WORKING.md).
 ## Before you open a pull request
 
 - `./tony.sh verify --all` and `pytest -q` pass. Matching work must stay byte-identical.
-- `ruff check tony tests` is clean (ruff is pinned in `pyproject.toml`).
+- `ruff check tony tests scripts` is clean (ruff is pinned in `pyproject.toml`).
 - Match the line endings of the file you edit; do not re-save whole files with different endings.
 - Matching work follows [match/POLICY.md](match/POLICY.md).
 

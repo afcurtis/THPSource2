@@ -26,7 +26,7 @@ import pefile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tony.hooks import _canonical_exe  # noqa: E402
+from tony.hooks import _canonical_exe
 
 OUTPUT = ROOT / "src" / "runtime" / "career_tables.cpp"
 
@@ -57,7 +57,7 @@ HORSE_TEXT_VA = 0x0053127C
 def text_end(pe: pefile.PE, base: int, va: int) -> int | None:
     try:
         raw = pe.get_data(va - base, 96)
-    except Exception:
+    except Exception:  # noqa: BLE001 (an address outside the image's sections: no text there)
         return None
     text = raw.split(b"\0", 1)[0]
     if not text or len(text) >= 96 or not all(0x20 <= b < 0x7F for b in text):
@@ -130,7 +130,7 @@ def render() -> str:
 def main() -> int:
     text = render()
     if "--check" in sys.argv:
-        current = open(OUTPUT, newline="").read() if OUTPUT.exists() else ""
+        current = OUTPUT.read_bytes().decode() if OUTPUT.exists() else ""
         if current != text:
             print(f"{OUTPUT} is stale; rerun scripts/generate_career_tables.py", file=sys.stderr)
             return 1

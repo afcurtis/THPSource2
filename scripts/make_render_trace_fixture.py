@@ -67,7 +67,7 @@ def image_prefix(hexstr):
 
 
 def main(trace_path, out_path, limit=None):
-    rows = [json.loads(line) for line in open(trace_path)]
+    rows = [json.loads(line) for line in Path(trace_path).read_text().splitlines(keepends=True)]
     lines = ["# retail model submission trace (Phase 4.6); see scripts/make_render_trace_fixture.py"]
     counts = {"submits": 0, "polygons": 0, "near": 0, "events": 0}
     for row in rows:

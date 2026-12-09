@@ -19,4 +19,4 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
       - name: Run Ruff
-        run: ruff check tony tests
+        run: ruff check tony tests scripts

@@ -23,7 +23,7 @@ from pathlib import Path
 def main(trace_path, out_path):
     lines = ["# retail ordering table trace (Phase 4.6); see scripts/make_render_order_fixture.py"]
     frames = 0
-    for line in open(trace_path):
+    for line in Path(trace_path).read_text().splitlines(keepends=True):
         row = json.loads(line)
         if row["t"] != "draw":
             continue

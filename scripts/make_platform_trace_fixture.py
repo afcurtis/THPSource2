@@ -67,7 +67,7 @@ def s32(value):
 
 
 def main(trace_path, trg_path, out_path, limit=0):
-    records = [json.loads(line) for line in open(trace_path)]
+    records = [json.loads(line) for line in Path(trace_path).read_text().splitlines(keepends=True)]
     trg = Path(trg_path).read_bytes()
     meta = next(r for r in records if r["t"] == "meta")
     node0_offset = struct.unpack_from("<I", trg, 12)[0]

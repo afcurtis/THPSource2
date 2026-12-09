@@ -26,7 +26,7 @@ import pefile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tony.hooks import _canonical_exe  # noqa: E402
+from tony.hooks import _canonical_exe
 
 OUTPUT = ROOT / "src" / "runtime" / "create_tables.cpp"
 
@@ -79,7 +79,7 @@ def render() -> str:
 def main() -> int:
     text = render()
     if "--check" in sys.argv:
-        current = open(OUTPUT, newline="").read() if OUTPUT.exists() else ""
+        current = OUTPUT.read_bytes().decode() if OUTPUT.exists() else ""
         if current != text:
             print(f"{OUTPUT} is stale; rerun scripts/generate_create_tables.py", file=sys.stderr)
             return 1

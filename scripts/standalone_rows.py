@@ -24,8 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tony import hooks, kit_hooks  # noqa: E402
-from tony.common import load_yaml  # noqa: E402
+from tony import hooks, kit_hooks
+from tony.common import load_yaml
 
 OUT = ROOT / "re/config/standalone_natives.yml"
 
@@ -77,7 +77,7 @@ KITS: dict[str, dict[str, tuple]] = {
 CONSTANTS = {"createobj": "::opentony::runtime::createobj::"}
 
 _HEAD = re.compile(r'\{\s*(0x[0-9a-fA-F]{8})\s*,\s*\{\s*"([A-Za-z0-9_]+)"\s*,\s*[^,]+,\s*(?:true|false)\s*,\s*(AS|[ABV])\(')
-_DEFINE = re.compile(r"#define\s+([A-Z_][A-Z_0-9]*)\s+(c\.[a-z_0-9.]+)\s*$", re.M)
+_DEFINE = re.compile(r"#define\s+([A-Z_][A-Z_0-9]*)\s+(c\.[a-z_0-9.]+)\s*$", re.MULTILINE)
 
 
 def balanced(text: str, start: int) -> str | None:
@@ -145,7 +145,7 @@ def to_call(test: str, expression: str) -> tuple[str, str] | None:
         return "none", "(void)0"
     if re.fullmatch(r"0u|0xffffffffu", expression.strip()):
         return "none", expression.strip()
-    match = re.match(r"c\.([a-z_0-9]+)\.(.*)$", expression, re.S)
+    match = re.match(r"c\.([a-z_0-9]+)\.(.*)$", expression, re.DOTALL)
     if match is None or match.group(1) not in KITS[test]:
         return None
     kit, keep, *rename = KITS[test][match.group(1)]

@@ -17,6 +17,7 @@ exits as words differing from the same update's entry.
 import json
 import struct
 import sys
+from pathlib import Path
 
 CAMERA_WORDS = 0x674 // 4
 HISTORY_RET = 0x0040E5C9
@@ -43,7 +44,7 @@ def flat(pairs):
 
 
 def main(trace_path, out_path):
-    records = [json.loads(line) for line in open(trace_path)]
+    records = [json.loads(line) for line in Path(trace_path).read_text().splitlines(keepends=True)]
     entries = {r["seq"]: r for r in records if r["t"] == "entry"}
     exits = {r["seq"]: r for r in records if r["t"] == "exit"}
     producers = {}

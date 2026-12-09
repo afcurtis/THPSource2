@@ -72,8 +72,7 @@ def main(trace_paths, tricks_path, out_path, limit=0, idle_every=0):
     calls = {}
     for trace_path in trace_paths:
         image = None  # running probe image (per trace file)
-        pending = None
-        for raw in open(trace_path):
+        for raw in Path(trace_path).read_text().splitlines(keepends=True):
             r = json.loads(raw)
             kind = r["t"]
             if "img" in r:

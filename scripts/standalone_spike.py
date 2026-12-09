@@ -28,10 +28,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import yaml  # noqa: E402
+import yaml
 
-from tony import static_data  # noqa: E402
-from tony.common import load_yaml, wine_env  # noqa: E402
+from tony import static_data
+from tony.common import load_yaml, wine_env
 
 WORK = ROOT / "build/standalone-spike"
 AVOID = ("Set", "Alloc", "Construct", "Nothing", "Next", "Spare", "Debug", "Reset", "Init", "Clear")
@@ -71,7 +71,7 @@ def run(session: str, delivery: int) -> int:
     result = subprocess.run(
         ["wine", str(spike), str(static_data.ensure_image()), str(ROOT / "build/hooks/kits/opentony_standalone.dll"),
          str(runs / f"session_{delivery}.img"), str(expected), str(runs / f"session_{delivery}.heap")],
-        cwd=ROOT, env=wine, capture_output=True, text=True, timeout=300,
+        cwd=ROOT, env=wine, capture_output=True, text=True, timeout=300, check=False,
     )
     (WORK / "spike.txt").write_text(result.stdout + result.stderr)
     print(result.stdout[-2500:])
@@ -81,10 +81,10 @@ def run(session: str, delivery: int) -> int:
 
 
 def census(image_path: Path) -> int:
+    import pefile
+
     from tony.native_progress import load_native_progress
     from tony.xref import coverage
-
-    import pefile
 
     image = image_path.read_bytes()
     pe = pefile.PE(str(ROOT / "build/disc/files/SETUP/data/THawk2.exe"))

@@ -56,7 +56,7 @@ def s32(value):
 
 
 def main(trace_path, pkr_path, out_path):
-    rows = [json.loads(line) for line in open(trace_path)]
+    rows = [json.loads(line) for line in Path(trace_path).read_text().splitlines(keepends=True)]
     lines = [
         "# retail file-I/O trace (Phase 4.5); see scripts/make_fileio_trace_fixture.py",
         f"Z {Path(pkr_path).stat().st_size}",

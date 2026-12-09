@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tony import assets  # noqa: E402
+from tony import assets
 
 DOC = ROOT / "re" / "evidence" / "functions" / "trg-command-table.md"
 CORPUS = ROOT / "build" / "assets" / "all-pkr" / "files" / "data"

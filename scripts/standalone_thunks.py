@@ -17,8 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tony import hooks  # noqa: E402
-from tony.common import load_yaml  # noqa: E402
+from tony import hooks
+from tony.common import load_yaml
 
 OUT = ROOT / "src/hooks/kits/standalone_thunks_generated.hpp"
 

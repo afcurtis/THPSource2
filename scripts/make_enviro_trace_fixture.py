@@ -21,7 +21,7 @@ from pathlib import Path
 
 
 def main(trace_path, out_path):
-    records = [json.loads(line) for line in open(trace_path)]
+    records = [json.loads(line) for line in Path(trace_path).read_text().splitlines(keepends=True)]
     calls = {}
     for record in records:
         calls.setdefault(record["call"], []).append(record)

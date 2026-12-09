@@ -17,7 +17,6 @@ import json
 import sys
 from pathlib import Path
 
-
 PER_GROUP = 8
 
 
@@ -25,7 +24,7 @@ def main(out_path, trace_paths):
     rows = set()
     counts = {}
     for path in trace_paths:
-        for line in open(path):
+        for line in Path(path).read_text().splitlines(keepends=True):
             if not line.startswith("{"):
                 continue
             try:

@@ -61,7 +61,7 @@ def s32(value):
 
 
 def main(trace_path, trg_path, out_path, limit=0):
-    records = [json.loads(line) for line in open(trace_path)]
+    records = [json.loads(line) for line in Path(trace_path).read_text().splitlines(keepends=True)]
     trg = Path(trg_path).read_bytes()
     meta = next(r for r in records if r["t"] == "meta")
     node0_offset = struct.unpack_from("<I", trg, 12)[0]
@@ -114,9 +114,8 @@ def main(trace_path, trg_path, out_path, limit=0):
                     elif record["name"] == "sfx_positional":
                         values = [values[0], *(record["pos"] or [0, 0, 0])]
                     lines.append(f"K {record['name']} " + " ".join(str(v) for v in values))
-            elif kind == "ret" and record["name"] in RETURN_CALLS:
-                if DIRECT_CALLER[0] <= record["caller"] < DIRECT_CALLER[1]:
-                    lines.append(f"R {record['name']} {s32(record['eax'])}")
+            elif kind == "ret" and record["name"] in RETURN_CALLS and DIRECT_CALLER[0] <= record["caller"] < DIRECT_CALLER[1]:
+                lines.append(f"R {record['name']} {s32(record['eax'])}")
         emitted += 1
     Path(out_path).write_text("\n".join(lines) + "\n")
     print(f"{emitted} updates -> {out_path} ({Path(out_path).stat().st_size} bytes)")
