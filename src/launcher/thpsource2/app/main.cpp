@@ -657,6 +657,7 @@ private:
     bool score_dot = false;
     int banner_kind = 0;        // the board the button opens while the dot is there: board_kind
     bool banner_cash = false;   // and board_cash
+    int banner_level = -1;      // and board_level (the run's level, whose table holds its place)
     // the header's icon and title return to the settings: where they were last drawn (the hover is read a frame late), and whether the pointer is on them
     ImVec2 header_home_min = ImVec2(0, 0);
     ImVec2 header_home_max = ImVec2(0, 0);
@@ -1650,6 +1651,9 @@ private:
                     board_cash = banner_cash;
                 }
                 open_scores();
+                if (score_dot) {
+                    board_level = banner_level;
+                }
             }
             x += scores_w + gap;
         }
@@ -2594,7 +2598,7 @@ private:
             {"Grind balance meter", "Adds the PSX version's grind balance bar, which the PC game never showed.", &settings.grind_meter},
             {"Trick tips", "The game's tips that pop up while you skate.", &settings.trick_tips},
             {"Song title", "Shows the artist and title when a new song starts.", &settings.music_now_playing},
-            {"New gap message", "NEW GAP! with how many of the level's gaps you have found and the gap's name, the first time you land one. Not in the original game.",
+            {"New gaps", "NEW GAP! with how many of the level's gaps you have found and the gap's name, the first time you land one. Not in the original game.",
              &settings.new_gap_message},
         };
         ImGui::Spacing();
@@ -4575,6 +4579,7 @@ private:
         if (score_dot) {   // the score board's first, then the speed runs', the competitions', the combos'
             banner_kind = board_index(fresh.front().mode);
             banner_cash = fresh.front().mode == sc::Mode::SpeedRunCash;
+            banner_level = fresh.front().level;
         }
     }
 
@@ -5558,6 +5563,7 @@ private:
             board_kind = board_index(last.mode);
             board_cash = last.mode == sc::Mode::SpeedRunCash;
             open_scores();
+            board_level = last.level;   // the level's own table, where the card's place is
         }
     }
 
@@ -6662,8 +6668,8 @@ private:
         static constexpr const char* kTip = "Applies display, graphics and gameplay settings in one go. Window, V-Sync, audio, controls and unlocks are unchanged.";
         static constexpr const char* kBuiltInTips[kPresetCount] = {
             "Maximum quality: widescreen, 60 fps, supersampling, anti-aliasing, no fog, maximum detail and free camera.",
-            "The original PC release: 640 x 480, 4:3, 30 fps.",
-            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither."};
+            "The original PC release: 640 x 480, 4:3, 30 fps, vanilla: no added effects, HUD extras or weather.",
+            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither, vanilla: no added effects, HUD extras or weather."};
         const bool upscaled = upscale_setup::set_exists(upscale_state());
         const int built_in = preset_of(settings, upscaled);
         int own = -1;

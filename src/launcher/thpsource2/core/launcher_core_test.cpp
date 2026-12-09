@@ -718,6 +718,17 @@ void test_settings() {
         CHECK(preset.supersample == 100 && !preset.smooth_cutouts);
         apply_preset(preset, 0);
         CHECK(preset.supersample == 100 && preset.smooth_cutouts);
+        // the originals are vanilla: no FPS counter, new gap message or added effects, the level's own time of day and weather; Enhanced leaves them
+        Settings extras = enhanced;
+        extras.show_fps = extras.new_gap_message = extras.glow = extras.haze = extras.shuffle_weather = true;
+        extras.time_of_day = 3;
+        extras.weather = 2;
+        Settings vanilla = extras;
+        apply_preset(vanilla, 1);
+        CHECK(!vanilla.show_fps && !vanilla.new_gap_message && !vanilla.glow && !vanilla.haze && !vanilla.shuffle_weather && vanilla.time_of_day == 0 && vanilla.weather == 0);
+        Settings kept = extras;
+        apply_preset(kept, 0);
+        CHECK(kept.show_fps && kept.new_gap_message && kept.glow && kept.time_of_day == 3 && kept.weather == 2);
     }
 
     // sharp menus and HUD: on by default, only with smooth textures; key round-trips; a file without it gets the default; presets
@@ -2658,7 +2669,7 @@ void test_scores(const fs::path& scratch) {
     apply_preset(ao, 0);
     ao.ambient_occlusion = 0;
     CHECK(preset_of(ao) == -1 && preset_of(default_settings()) == 0);   // part of a preset's match
-    // the Graphical Enhancements (enhancedgraphics.md): distance haze on in a new file and an old one, no preset ticks or unticks it, preset_of ignores it,
+    // the Graphical Enhancements (enhancedgraphics.md): distance haze on in a new file and an old one, Enhanced leaves it and the originals untick it, preset_of ignores it,
     // ticked sends 60, unticked sends nothing, the box round-trips
     {
         Settings hz = default_settings();
@@ -2667,7 +2678,7 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = default_settings();
             apply_preset(p, preset);
-            CHECK(p.haze);
+            CHECK(p.haze == (preset == 0));   // the originals untick it (vanilla)
             p.haze = false;
             apply_preset(p, preset);
             CHECK(!p.haze && preset_of(p) == preset);
@@ -2690,7 +2701,7 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = fg;
             apply_preset(p, preset);
-            CHECK(p.film_grain && p.vignette);
+            CHECK((p.film_grain && p.vignette) == (preset == 0));
         }
         IniFile fg_ini;
         write_settings(fg_ini, fg);
@@ -2708,7 +2719,7 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = gl;
             apply_preset(p, preset);
-            CHECK(p.glow && p.glow_strength == 65);
+            CHECK(p.glow == (preset == 0) && p.glow_strength == 65);
         }
         IniFile gl_ini;
         write_settings(gl_ini, gl);
@@ -2724,7 +2735,7 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = ss;
             apply_preset(p, preset);
-            CHECK(p.sun_shafts && p.sun_shafts_strength == 70);
+            CHECK(p.sun_shafts == (preset == 0) && p.sun_shafts_strength == 70);
         }
         CHECK(preset_of(ss) == preset_of(default_settings()));
         IniFile ss_ini;
@@ -2741,7 +2752,7 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = ae;
             apply_preset(p, preset);
-            CHECK(p.ambient_effects && p.ambient_effects_amount == 30);
+            CHECK(p.ambient_effects == (preset == 0) && p.ambient_effects_amount == 30);
         }
         CHECK(preset_of(ae) == preset_of(default_settings()));
         IniFile ae_ini;
@@ -2757,7 +2768,7 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = gm;
             apply_preset(p, preset);
-            CHECK(p.ground_mist && p.ground_mist_strength == 30);
+            CHECK(p.ground_mist == (preset == 0) && p.ground_mist_strength == 30);
         }
         CHECK(preset_of(gm) == preset_of(default_settings()));
         IniFile gm_ini;

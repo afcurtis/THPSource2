@@ -249,8 +249,9 @@ Settings default_settings();
 std::string normalize_initials(std::string_view text);
 // The presets (the launcher footer's Presets list): one set of the options that make the game's look and feel. The Display tab's picture shape, field of view, HUD
 // layout and size, balance meter, song title and frame rate; every Graphics option; the camera stick, autokick, vibration, starting camera and intro movies. The rest is
-// the person's and their machine's and no preset touches it: the window's mode and size, V-Sync, the HUD's visibility, the FPS counter, sound, unlocks, initials,
-// controls, hotkeys, trick sets.
+// the person's and their machine's and no preset touches it: the window's mode and size, V-Sync, the HUD's visibility, sound, unlocks, initials,
+// controls, hotkeys, trick sets. The originals also turn off the FPS counter, the new gap message and the added picture effects and set the level's own time of day and
+// weather (not part of the match: Enhanced leaves them as they are).
 // 0 Enhanced (everything at its most at 60 fps, with the upscaled textures once they exist), 1 Original PC (the game as it ran), 2 Original PlayStation (the console on a TV:
 // 512 x 240, its textures, fog and dither, the CRT). A new settings file is Enhanced (default_settings() holds its values, with no upscaled set).
 constexpr int kPresetCount = 3;

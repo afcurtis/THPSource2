@@ -200,7 +200,7 @@ std::string split_device_clash(const Settings& s) {
 
 const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
                                                  "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
-const std::array<const char*, 6> kTimeOfDayNames = {"Level default", "Morning", "Midday", "Sunset", "Night", "Day to Night Transition"};
+const std::array<const char*, 6> kTimeOfDayNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Day to Night Transition"};
 const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
     // a small mixer of its own (splitmix32): every pick its own draw from the one number
@@ -425,6 +425,15 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.vibration = enhanced ? 1 : 2;
     s.default_camera = 0;
     s.play_movies = false;
+    // The originals are vanilla: no FPS counter, no new gap message, none of the added picture effects, the level's own time of day and weather
+    if (!enhanced) {
+        s.show_fps = false;
+        s.new_gap_message = false;
+        s.haze = s.film_grain = s.vignette = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = false;
+        s.time_of_day = 0;
+        s.weather = 0;
+        s.shuffle_time_of_day = s.shuffle_weather = false;
+    }
 }
 
 int preset_of(const Settings& settings, bool upscaled_available) {
