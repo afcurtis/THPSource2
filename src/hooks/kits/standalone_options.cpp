@@ -86,8 +86,10 @@ constexpr std::uint32_t kAllDecks = 0x000fffffu;             // a set holds at m
 
 // the quick start: the shell's own words (src/runtime/front_main.cpp) and the calls the scenario bootstrap uses (standalone_scenario.cpp)
 constexpr std::uint32_t kFrontStatus = 0x00561bfc;           // GStatus: the in-level front end's screen (0 play)
-constexpr std::uint32_t kStatusArcade = 0x41;                 // runtime front.hpp kStatusArcade: Arcade Mode's menu
-int g_arcade_camera = 0;                                      // OT_ARCADE_CAMERA - 1: the menu camera's look (arcade_each_poll)
+constexpr std::uint32_t kStatusArcade = 0x41;                 // runtime front.hpp kStatusArcade, kStatusArcadeLevels: Arcade Mode's menus
+constexpr std::uint32_t kStatusArcadeLevels = 0x42;
+constexpr std::uint32_t kLoopExit = 0x0056a8d0;              // 0 while a level runs, 7 while one loads, else the shell (diag_frames.hpp SceneWords)
+bool g_arcade_trip = false;                                   // an Arcade level list chose another level or mode: the shell's frames are not shown (ot_standalone_hold_present)
 constexpr std::uint32_t kFrontMode = 0x00561c74;             // the game mode the shell's screens pass on: 2 is the free skate, 3 the single session (the HUD hides the session clock in 2 and 4, and 4 is the two-player free skate)
 constexpr std::uint32_t kModeSingleSession = 3;
 constexpr std::uint32_t kModeFreeSkate = 2;
@@ -223,17 +225,6 @@ void read_options() {
             std::fprintf(stderr, "options: OT_ATMOSPHERE=%s names nothing it understands: off\n", atmosphere);
         }
     }
-    // Arcade's boot backdrop follows the player's time of day and weather; the level's own hour (New York's is night) is Sunset there (plans ArcadeMode.md)
-    if (flag("OT_ARCADE") && runtime::atmosphere::state().hour < 0.0f) {   // (read here: the atmosphere comes before the quick start)
-        runtime::atmosphere::State& sky = runtime::atmosphere::state();
-        if (!sky.on) {
-            (void)runtime::atmosphere::parse("hour=19", sky);
-        } else {
-            runtime::atmosphere::set_hour(19.0f);
-        }
-        std::printf("options: arcade: backdrop at Sunset (hour %.2f)\n", static_cast<double>(sky.hour));
-        std::fflush(stdout);
-    }
     o.psx_textures = flag("OT_PSX_TEXTURES");
     o.psx_colour = flag("OT_PSX_COLOR");
     o.autokick = tristate("OT_AUTOKICK");
@@ -272,9 +263,6 @@ void read_options() {
         o.unlock_skaters = true;
         runtime::host_options().arcade = true;
         runtime::host_options().arcade_menu = true;
-        if (const char* camera = std::getenv("OT_ARCADE_CAMERA"); camera != nullptr && *camera >= '1' && *camera <= '3') {
-            g_arcade_camera = *camera - '1';
-        }
     }
     runtime::host_options().quick_play = o.quick_level >= 0;
     if (o.quick_level >= 0) {
@@ -393,6 +381,7 @@ void read_options() {
     }
     if (runtime::host_options().arcade) {
         o.quick_mode = QuickMode::FreeSkate;   // the boot backdrop is a free skate; the Arcade menu picks the mode of each run (A3)
+        o.speed_run_cash = true;               // Arcade's one Goals Speed Run: every goal and the cash
     }
     runtime::host_options().speed_run = o.quick_level >= 0 && o.quick_mode == QuickMode::SpeedRun;
     // the end-of-run menu's Level Select (host_options.hpp quick_levels): every level of the game (not a custom park); a speed run only the levels with goals, where a
@@ -739,25 +728,25 @@ void write_controller_options() {
     }
 }
 
-// Arcade Mode's menu camera: the follow camera held at one of three looks about the idling skater while the Arcade menu is up (OT_ARCADE_CAMERA=1..3, the person picks
-// one in A2), the player's own camera again once it closes. Yaw and pitch are the game's 12-bit angles, distance the camera's units (free_look.hpp)
+// Arcade Mode's menu camera: the game's follow camera behind the idling skater, pulled back a little, and the picture's centre moved right so the skater stands beside
+// the menu in the left third (RenderKit::view_matrices, host_options.hpp view_shift_percent); the player's camera again once the menu closes. The HUD is hidden under it.
 static void arcade_each_poll() {
-    static constexpr runtime::freelook::Look kLooks[3] = {
-        {0x280, 0x60, 0, 0},     // 1: from the skater's right, a little above
-        {-0x300, 0x40, 0, 0},    // 2: from the left, lower
-        {0x800, 0x80, 0, 0},     // 3: in front, looking back at the skater
-    };
+    static constexpr runtime::freelook::Look kMenuLook = {0, 0, 0x90, 0};   // the distance in the camera's units (free_look.hpp): about a third farther
     static bool held = false;
-    const bool up = retail<std::uint32_t>(kFrontStatus) == kStatusArcade;
+    const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
+    const bool up = status == kStatusArcade || status == kStatusArcadeLevels;
     if (up && !held) {
-        runtime::freelook::hold(kLooks[g_arcade_camera]);
+        runtime::freelook::hold(kMenuLook);
     } else if (!up && held) {
         runtime::freelook::release();
     }
     held = up;
-    // hide the HUD under the menu (the player's own choice again once it closes)
+    runtime::host_options().view_shift_percent = up ? 30 : 0;
     static const bool hud_hidden = runtime::host_options().hide_hud;
     runtime::host_options().hide_hud = hud_hidden || up;
+    if (g_arcade_trip && retail<std::uint32_t>(kLoopExit) == 7) {
+        g_arcade_trip = false;   // the next level loads: its loading screen is shown
+    }
 }
 
 void options_each_poll() {
@@ -777,6 +766,17 @@ void options_each_poll() {
         std::fflush(stdout);
         g_options.quick_level = next;
         next = -1;
+        if (int& mode = runtime::host_options().quick_next_mode; mode >= 0 && runtime::host_options().arcade) {
+            // an Arcade level list: its mode too (a speed run is always every goal and the cash); the shell's frames are held (ot_standalone_hold_present)
+            g_options.quick_mode = static_cast<QuickMode>(mode);
+            runtime::host_options().arcade_mode = mode;
+            runtime::host_options().speed_run = g_options.quick_mode == QuickMode::SpeedRun;
+            scores_set_speed_run(runtime::host_options().speed_run);
+            std::printf("options: arcade: mode %d next\n", mode);
+            std::fflush(stdout);
+            mode = -1;
+            g_arcade_trip = true;
+        }
         g_quick.level_select = 0;
         g_quick.summary_armed = true;
         g_quick.summary_active = false;
@@ -788,14 +788,24 @@ void options_each_poll() {
     write_wide_aspect();
     write_unlocks(o);
     write_initials(o);
+    // the physics reads the save image's word, the controller page the live one; a save read at boot sets the image (and, applied, the live word too) back to its own
+    // value. The launcher's choice holds against both; the page changing only the live word (its stepper, before it publishes) is the player's new choice
+    static int autokick_wanted[2] = {o.autokick, o.autokick};
+    static int vibration_wanted[2] = {o.vibration, o.vibration};
+    const auto hold = [](int& wanted, std::uint32_t setting, std::uint32_t state) {
+        if (wanted < 0) {
+            return;
+        }
+        const std::uint32_t w = static_cast<std::uint32_t>(wanted);
+        if (retail<std::uint32_t>(state) != w && retail<std::uint32_t>(setting) == w) {
+            wanted = retail<std::uint32_t>(state) != 0 ? 1 : 0;
+        }
+        retail<std::uint32_t>(setting) = static_cast<std::uint32_t>(wanted);
+        retail<std::uint32_t>(state) = static_cast<std::uint32_t>(wanted);
+    };
     for (std::uint32_t player = 0; player < 2; ++player) {
-        // the physics reads the save image's word, the controller page the live one: a save read into the image at boot put "on" back behind the launcher's "Off"
-        if (o.autokick >= 0) {
-            retail<std::uint32_t>(kAutoKickSetting + 4 * player) = retail<std::uint32_t>(kAutoKickState + 4 * player);
-        }
-        if (o.vibration >= 0) {
-            retail<std::uint32_t>(kVibrationSetting + 4 * player) = retail<std::uint32_t>(kVibrationState + 4 * player);
-        }
+        hold(autokick_wanted[player], kAutoKickSetting + 4 * player, kAutoKickState + 4 * player);
+        hold(vibration_wanted[player], kVibrationSetting + 4 * player, kVibrationState + 4 * player);
     }
     if (o.trick_tips >= 0) {
         // the tips read the save image's copy, the menu the live word: a save read into the image without being applied must not bring them back behind an "Off" menu
@@ -1037,4 +1047,15 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_display(std::int
     g_display.hud_width = (std::min)((std::max)(hud_width, 320), g_display.width);
     g_display.stretch = stretch != 0;
     push_presentation();
+}
+
+// The shell's frames between an Arcade level list's choice and the next level's load are not shown (the present keeps the faded picture): the shell's main menu
+// would flash for two frames (plans ArcadeMode.md, A1)
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_hold_present() {
+    using namespace opentony::kitdll;
+    if (!g_arcade_trip) {
+        return 0;
+    }
+    const std::uint32_t loop_exit = retail<std::uint32_t>(kLoopExit);
+    return loop_exit != 0 && loop_exit != 7 ? 1 : 0;
 }
