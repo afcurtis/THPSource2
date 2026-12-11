@@ -73,6 +73,14 @@ struct Note {
     Tone tone = Tone::Plain;
 };
 
+// A speed run's goal (ArcadeMode.md A7): its time, and its delta against the same goal in the player's fastest run (none when that run has no splits)
+struct SplitLine {
+    int goal = 0;
+    std::string time;            // "0:42.10"
+    std::string delta;           // "-1.32", "+0.85"; empty: nothing to compare
+    Tone tone = Tone::Plain;
+};
+
 struct Screen {
     std::string title;           // "SINGLE SESSION  NY CITY"
     std::string result;          // "151,230", "2:31.05", "178.6 GOLD"
@@ -82,6 +90,7 @@ struct Screen {
     Note vs_best;
     Note vs_first;
     std::vector<std::string> highlights;
+    std::vector<SplitLine> splits;
     int rank = 0;                // 0: not on the board
     int of = 0;
     bool entry = false;          // the initials entry is open
@@ -185,6 +194,40 @@ inline std::string highlight_line(const Highlights& h, bool card) {
     return line;
 }
 
+// "-1.32", "+1:02.30": a split's delta (a is this run, b the fastest)
+inline std::string delta_text(std::int64_t a, std::int64_t b) {
+    const std::int64_t d = std::abs(a - b);
+    std::string body;
+    if (d >= 60000) {
+        body = sc::run_time(d);
+    } else {
+        char text[32];
+        std::snprintf(text, sizeof text, "%lld.%02lld", static_cast<long long>(d / 1000), static_cast<long long>(d / 10 % 100));
+        body = text;
+    }
+    return (a < b ? "-" : a > b ? "+" : "") + body;
+}
+
+// Each goal of the run with its delta against `fastest`'s same goal (matched by goal number, whatever order it was got in)
+inline std::vector<SplitLine> split_lines(const std::vector<sc::Split>& run, const std::vector<sc::Split>* fastest) {
+    std::vector<SplitLine> out;
+    for (const sc::Split& s : run) {
+        SplitLine line;
+        line.goal = s.goal;
+        line.time = sc::run_time(s.ms);
+        if (fastest != nullptr) {
+            for (const sc::Split& f : *fastest) {
+                if (f.goal == s.goal) {
+                    line.delta = delta_text(s.ms, f.ms);
+                    line.tone = s.ms < f.ms ? Tone::Good : s.ms > f.ms ? Tone::Bad : Tone::Plain;
+                }
+            }
+        }
+        out.push_back(line);
+    }
+    return out;
+}
+
 // The screen for a run. `file` is the score file's runs, without this one (it is held until the screen is left).
 inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     Screen out;
@@ -276,6 +319,11 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         out.letters[k] = (c >= 'A' && c <= 'Z') ? c : ' ';
     }
 
+    if (sc::is_speed_run(run.mode) && !run.splits.empty()) {
+        // your fastest run on the board before this one (the file holds your rows; this run is not in it yet)
+        const std::vector<sc::Split>* fastest = my_best && !my_best->splits.empty() ? &my_best->splits : nullptr;
+        out.splits = split_lines(run.splits, fastest);
+    }
     if (in.highlights.valid) {
         if (!in.card && in.highlights.best_combo > 0) {
             out.highlights.push_back("BEST COMBO " + sc::thousands(in.highlights.best_combo) +
@@ -329,8 +377,16 @@ constexpr std::int32_t kLettersX = 0xa8;
 constexpr std::int32_t kLetterStep = 0x0e;
 constexpr std::int32_t kValueX = 0x180;
 
+constexpr std::int32_t kSplitShift = 0x48;     // the slice moves left this much when the splits are shown
+constexpr std::int32_t kSplitGoalX = 0x148;
+constexpr std::int32_t kSplitTimeX = 0x1b0;
+constexpr std::int32_t kSplitDeltaX = 0x1f4;
+constexpr std::int32_t kSplitTop = 0x5c;
+constexpr std::int32_t kSplitStep = 0x0b;
+
 inline std::vector<Text> lines(const Screen& s) {
     std::vector<Text> out;
+    const std::int32_t shift = s.splits.empty() ? 0 : kSplitShift;
     out.push_back(text(s.title, 0x100, 0x1c, 0xc0, 0x96, 0x64, 0x19));
     out.push_back(text(s.result, 0x100, 0x34, 0x140, 0xe0, 0xe0, 0xe0));
     std::uint8_t r, g, b;
@@ -343,18 +399,28 @@ inline std::vector<Text> lines(const Screen& s) {
     std::int32_t y = 0x60;
     for (const Row& row : s.rows) {
         const std::uint8_t rr = row.you ? 0xb6 : 0x7a, rg = row.you ? 0x84 : 0x7a, rb = row.you ? 0x24 : 0x7a;
-        out.push_back(text("#" + std::to_string(row.rank), kRankX, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
+        out.push_back(text("#" + std::to_string(row.rank), kRankX - shift, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
         if (row.you && s.entry) {
             for (int k = 0; k < 3; ++k) {
                 const char c = s.letters[k];
                 const bool at = k == s.cursor;
-                out.push_back(text(std::string(1, c == ' ' ? '-' : c), kLettersX + k * kLetterStep, y, 0xb0, at ? 0xff : rr, at ? 0xc8 : rg, at ? 0x30 : rb, 1, at));
+                out.push_back(text(std::string(1, c == ' ' ? '-' : c), kLettersX - shift + k * kLetterStep, y, 0xb0, at ? 0xff : rr, at ? 0xc8 : rg, at ? 0x30 : rb, 1, at));
             }
         } else {
-            out.push_back(text(row.initials, kLettersX, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
+            out.push_back(text(row.initials, kLettersX - shift, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
         }
-        out.push_back(text(row.value, kValueX, y, 0xb0, rr, rg, rb, 2, row.you && !s.entry));
+        out.push_back(text(row.value, kValueX - shift, y, 0xb0, rr, rg, rb, 2, row.you && !s.entry));
         y += 0x0f;
+    }
+    std::int32_t sy = kSplitTop;
+    for (const SplitLine& line : s.splits) {
+        out.push_back(text("G" + std::to_string(line.goal + 1), kSplitGoalX, sy, 0x90, 0x96, 0x64, 0x19, 1));
+        out.push_back(text(line.time, kSplitTimeX, sy, 0x90, 0xb0, 0xb0, 0xb0, 2));
+        if (!line.delta.empty()) {
+            tone_rgb(line.tone, r, g, b);
+            out.push_back(text(line.delta, kSplitDeltaX, sy, 0x90, r, g, b, 2));
+        }
+        sy += kSplitStep;
     }
     y = 0xb0;
     for (const Note* note : {&s.vs_best, &s.vs_first}) {
@@ -362,7 +428,7 @@ inline std::vector<Text> lines(const Screen& s) {
             continue;
         }
         tone_rgb(note->tone, r, g, b);
-        out.push_back(text(note->text, 0x100, y, 0xa8, r, g, b));
+        out.push_back(text(note->text, 0x100 - shift, y, 0xa8, r, g, b));
         y += 0x0e;
     }
     y = std::max<std::int32_t>(y + 4, 0xcc);
@@ -370,7 +436,7 @@ inline std::vector<Text> lines(const Screen& s) {
         if (y > 0xd8) {
             break;
         }
-        out.push_back(text(h, 0x100, y, 0x98, 0x7a, 0x7a, 0x7a));
+        out.push_back(text(h, 0x100 - shift, y, 0x98, 0x7a, 0x7a, 0x7a));
         y += 0x0c;
     }
     return out;

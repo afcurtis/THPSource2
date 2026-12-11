@@ -15,11 +15,12 @@ expect() {
 }
 expect "options: quick start: goals speed run, level 3"
 expect "scores: run held for the Arcade results"
-expect "scores: arcade results: SPEED RUN  NY CITY | 0:01.00 | #1 OF 1 | initials entry"
+expect "scores: arcade results: SPEED RUN  NY CITY | 0:01.00 | #1 OF 1 | initials entry | splits 10"
 expect "options: arcade: status 0x44"
 expect "scores: arcade results closed ('VRT')"
 expect "scores: recorded speedrun_cash NY City"
 expect "'VRT'"
+expect "0:1000;1:1000"
 expect "options: arcade: status 0xe"
 # the free skate card: FREE SKATE -> New York (the level on screen: play on), 30 s and more skated, pause -> CHANGE LEVEL: the card, Enter, the level list
 card="${name}-card"

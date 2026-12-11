@@ -236,7 +236,8 @@ void screen_open(const arcade_results::Input& in) {
     const opentony::scores::File* file = score_file();
     g_screen = arcade_results::build(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, in);
     g_screen_card = in.card;
-    log_line("scores: arcade results: " + g_screen->title + " | " + g_screen->result + " | " + g_screen->status + (g_screen->entry ? " | initials entry" : ""));
+    log_line("scores: arcade results: " + g_screen->title + " | " + g_screen->result + " | " + g_screen->status + (g_screen->entry ? " | initials entry" : "") +
+             (g_screen->splits.empty() ? "" : " | splits " + std::to_string(g_screen->splits.size()) + (g_screen->splits.front().delta.empty() ? "" : " first " + g_screen->splits.front().delta)));
 }
 
 bool arcade_results_open() {
@@ -421,6 +422,7 @@ void scores_session(const SessionResult& result) {
     record.time_ms = result.time_ms;
     record.judged = result.judged;
     record.medal = result.medal;
+    record.splits = result.splits;
     g_recorder->session(record, result.cheat || cheat_on_now());
 }
 

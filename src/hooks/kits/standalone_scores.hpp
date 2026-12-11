@@ -3,6 +3,9 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
+
+#include "../../launcher/scores.hpp"
 
 namespace opentony::kitdll {
 
@@ -20,6 +23,7 @@ struct SessionResult {
     std::string medal;          // gold, silver, bronze, none
     bool cash = false;          // a speed run of all ten goals, the 100% one (every cash icon) too: its own board
     bool cheat = false;         // a cheat was on at some poll of it
+    std::vector<opentony::scores::Split> splits;   // a speed run's goals in the order got (ArcadeMode.md A7)
 };
 void scores_session(const SessionResult& result);
 // A visit's biggest combo, when the visit closes with no cheat on (standalone_stats.cpp, the collector's combo sink): a `combo` line, the remembered initials

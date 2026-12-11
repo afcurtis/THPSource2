@@ -192,6 +192,48 @@ int main() {
             CHECK(t.x >= 0 && t.x <= 0x200);
         }
     }
+    // A7 splits: the column round trip, an old file without it, goals in a different order, a fastest run with no splits
+    {
+        sc::Record r = speed(3, "AFC", 9000, 0);
+        r.splits = {{2, 1500}, {0, 4000}, {9, 9000}};
+        const std::string line = sc::format_line(r);
+        CHECK(line.size() > 20 && line.substr(line.size() - 21) == "\t2:1500;0:4000;9:9000");
+        const sc::File f = sc::parse_text(sc::header_text() + line + "\n");
+        CHECK(f.records.size() == 1 && f.records[0].splits.size() == 3 && f.records[0].splits[1].goal == 0 && f.records[0].splits[1].ms == 4000);
+        // an old column line (no splits column) and a line that ends at time_ms
+        const sc::File old = sc::parse_text(std::string(sc::kMagic) +
+                                            "\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\n"
+                                            "2026-11-20 18:02:10\tspeedrun_cash\t0\tHangar\t0\tTony Hawk\tAFC\t912400\t245320\n");
+        CHECK(old.records.size() == 1 && old.records[0].splits.empty() && old.bad_lines == 0);
+        // a bad entry is dropped, the line kept
+        CHECK(sc::parse_splits("1:200;x:5;12:4;3:-1;1:900;4:700").size() == 2);
+        CHECK(sc::splits_text({}).empty());
+        // no splits: the line has none of the empty columns
+        { const std::string plain = sc::format_line(speed(3, "AFC", 9000, 0)); CHECK(std::count(plain.begin(), plain.end(), '\t') == 10); }   // no splits column
+
+        sc::Record best = speed(3, "AFC", 10000, 0);
+        best.splits = {{0, 3000}, {2, 2000}, {9, 10000}};   // got in another order
+        Input in;
+        in.run = r;
+        in.mine = "AFC";
+        Screen s = build({best}, in);
+        CHECK(s.splits.size() == 3);
+        CHECK(s.splits[0].goal == 2 && s.splits[0].delta == "-0.50" && s.splits[0].tone == Tone::Good);
+        CHECK(s.splits[1].goal == 0 && s.splits[1].delta == "+1.00" && s.splits[1].tone == Tone::Bad);
+        CHECK(s.splits[2].delta == "-1.00");
+        for (const Text& t : lines(s)) {
+            CHECK(t.x >= 0 && t.x <= 0x200 && t.y <= 0xd8);
+        }
+        // the fastest run had no splits: times only
+        s = build({speed(3, "AFC", 10000, 0)}, in);
+        CHECK(s.splits.size() == 3 && s.splits[0].delta.empty() && s.splits[0].time == "0:01.50");
+        // someone else's faster run is not "yours"
+        sc::Record other = best;
+        other.initials = "ZZZ";
+        s = build({other}, in);
+        CHECK(s.splits[0].delta.empty());
+        CHECK(delta_text(70000, 1000) == "+1:09.00");
+    }
     if (failures == 0) {
         std::printf("arcade_results_test: all checks passed\n");
     }

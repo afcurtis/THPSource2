@@ -5,7 +5,7 @@
 // <install>\Saves\highscores.tsv, UTF-8, tab separated:
 //
 //   # THPSource2 scores v1
-//   date	mode	level	level_name	skater	skater_name	initials	score	time_ms	judged	medal	tricks
+//   date	mode	level	level_name	skater	skater_name	initials	score	time_ms	judged	medal	tricks	splits
 //   2026-11-15 21:04:33	single	12	Warehouse	0	Tony Hawk	AFC	48210
 //   2026-11-20 18:02:10	speedrun	0	Hangar	0	Tony Hawk	AFC	912400	245320
 //   2026-11-20 18:20:41	competition	3	New York City	0	Tony Hawk	AFC	151230		1786	gold
@@ -21,6 +21,8 @@
 // in tenths (the two best heats, as the standings add them), `medal` gold, silver, bronze or none, `score` the trick score of the better of the two heats that count
 // (shown on the competition board; a one-minute heat does not rank with the career and single runs). combo is the biggest combo of one visit to a level (any
 // mode, free skate too; written when the visit ends, src/hooks/kits/stats_collector.hpp): `score` its points, `tricks` how many tricks it had.
+// splits (speed runs, ArcadeMode.md A7): each goal's run time as it was got, in the order got, "goal:ms;goal:ms" with goal the level's goal number 0..9. Empty
+// or missing on older lines; a reader without the column ignores it, a bad entry in it is dropped, never the line.
 #pragma once
 
 #include <algorithm>
@@ -41,8 +43,8 @@ namespace opentony::scores {
 
 inline constexpr const char* kMagic = "# THPSource2 scores v1";
 inline constexpr const char* kFileName = "highscores.tsv";
-inline constexpr std::array<const char*, 12> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name",
-                                                         "initials", "score", "time_ms", "judged",    "medal",  "tricks"};
+inline constexpr std::array<const char*, 13> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name",
+                                                         "initials", "score", "time_ms", "judged",    "medal",  "tricks", "splits"};
 inline constexpr std::size_t kFirstSessionColumn = 8;   // time_ms: the columns from here on came with the speed run and the competition (tricks with the combo)
 inline constexpr int kLevelCount = 14;      // the game's 14 score tables: levels 0..12 and 13 for every park editor level
 inline constexpr int kCustomParkLevel = 13;
@@ -94,6 +96,11 @@ inline bool is_speed_run(Mode mode) { return mode == Mode::SpeedRun || mode == M
 // a line with the columns after `score`: every mode but the career and single runs
 inline bool has_session_columns(Mode mode) { return is_speed_run(mode) || mode == Mode::Competition || mode == Mode::Combo; }
 
+struct Split {
+    int goal = 0;              // the level's goal number, 0..9
+    std::int64_t ms = 0;       // the run's time when it was got
+};
+
 struct Record {
     std::string date;          // local date and time, "2026-11-15 21:04:33"
     Mode mode = Mode::Single;
@@ -107,6 +114,7 @@ struct Record {
     int judged = -1;           // a competition's judged total in tenths; -1 none
     std::string medal;         // a competition's medal: gold, silver, bronze, none
     int tricks = -1;           // a combo's tricks; -1 none
+    std::vector<Split> splits; // a speed run's goals in the order got; empty none
     std::size_t order = 0;     // the line's place among the file's runs (0 first): the reader's, not written. Ties go to the earlier run
 };
 
@@ -184,6 +192,42 @@ inline std::optional<std::int64_t> number(std::string_view text) {
 
 }  // namespace detail
 
+// "3:2450;0:5120": the splits column
+inline std::string splits_text(const std::vector<Split>& splits) {
+    std::string text;
+    for (const Split& s : splits) {
+        text += (text.empty() ? "" : ";") + std::to_string(s.goal) + ":" + std::to_string(s.ms);
+    }
+    return text;
+}
+
+// The splits column back; an entry that does not read (or names a goal twice) is dropped
+inline std::vector<Split> parse_splits(std::string_view text) {
+    std::vector<Split> out;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        std::size_t end = text.find(';', start);
+        if (end == std::string_view::npos) {
+            end = text.size();
+        }
+        const std::string_view item = text.substr(start, end - start);
+        start = end + 1;
+        const std::size_t colon = item.find(':');
+        if (colon == std::string_view::npos) {
+            continue;
+        }
+        const auto goal = detail::number(item.substr(0, colon));
+        const auto ms = detail::number(item.substr(colon + 1));
+        if (!goal || *goal < 0 || *goal > 9 || !ms || *ms < 0) {
+            continue;
+        }
+        if (std::none_of(out.begin(), out.end(), [&](const Split& s) { return s.goal == *goal; })) {
+            out.push_back({static_cast<int>(*goal), *ms});
+        }
+    }
+    return out;
+}
+
 // The header lines a new file starts with
 inline std::string header_text() {
     std::string text = std::string(kMagic) + "\n";
@@ -203,6 +247,8 @@ inline std::string format_line(const Record& r) {
                 detail::clean(r.medal);
         if (r.mode == Mode::Combo) {
             line += "\t" + (r.tricks >= 0 ? std::to_string(r.tricks) : std::string());
+        } else if (is_speed_run(r.mode) && !r.splits.empty()) {
+            line += "\t\t" + splits_text(r.splits);
         }
     }
     return line;
@@ -210,7 +256,7 @@ inline std::string format_line(const Record& r) {
 
 // Where each known column is in a line: -1 when the file does not have it. The file's column line sets it; before one, the order of kColumns.
 struct Columns {
-    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 
     bool has_session_columns() const {
         for (std::size_t k = kFirstSessionColumn; k < at.size(); ++k) {
@@ -280,6 +326,9 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
             return std::nullopt;   // a speed run is its time
         }
         r.time_ms = *time_ms;
+        if (const auto text = field(12)) {
+            r.splits = parse_splits(*text);
+        }
     }
     if (r.mode == Mode::Competition) {
         if (!judged || *judged < 0 || *judged > 100000) {

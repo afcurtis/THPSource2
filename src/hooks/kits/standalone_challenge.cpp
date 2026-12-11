@@ -103,6 +103,8 @@ struct SpeedRun {
     bool ended = false;
     bool cheat = false;
     bool held = false;          // the goals screen is up: the clock is held at 0
+    std::uint16_t seen = 0;     // the target goals already split (ArcadeMode.md A7)
+    std::vector<opentony::scores::Split> splits;   // each target goal's elapsed time as its bit first appeared, in the order got
 };
 
 struct Competition {
@@ -214,6 +216,14 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
             retail<std::uint16_t>(mask_at) = static_cast<std::uint16_t>(retail<std::uint16_t>(mask_at) | g.target);
         }
         const std::uint16_t mask = retail<std::uint16_t>(mask_at);
+        if (const std::uint16_t fresh = static_cast<std::uint16_t>(mask & g.target & ~r.seen); fresh != 0) {
+            for (int goal = 0; goal < 10; ++goal) {
+                if (fresh & (1u << goal)) {
+                    r.splits.push_back({goal, static_cast<std::int64_t>(r.elapsed) * 1000 / 60});
+                }
+            }
+            r.seen = static_cast<std::uint16_t>(r.seen | fresh);
+        }
         if ((mask & g.target) == g.target) {
             r.finished = true;
             r.end_at = clock + kEndDelayTicks;
@@ -227,6 +237,7 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
             result.time_ms = static_cast<std::int64_t>(r.elapsed) * 1000 / 60;
             result.cash = g.cash;
             result.cheat = r.cheat;
+            result.splits = r.splits;
             scores_session(result);
         }
     }
