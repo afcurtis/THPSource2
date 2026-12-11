@@ -161,6 +161,13 @@ inline int competition_place(const std::array<int, 8>& totals, const std::array<
 // The medal of a place, as the score file names it: first gold, second silver, third bronze
 inline const char* medal_of_place(int place) { return place == 0 ? "gold" : place == 1 ? "silver" : place == 2 ? "bronze" : "none"; }
 
+// What an Arcade results screen shows of the run that just ended (plans ArcadeMode.md A6): the record as it would be written, and whether it goes on the board
+struct Outcome {
+    sc::Record record;
+    bool recorded = false;   // false: a cheat was on (the screen says "not recorded"), or nothing to record (score 0)
+    bool cheat = false;
+};
+
 class Recorder {
 public:
     using Log = std::function<void(const std::string&)>;
@@ -200,20 +207,31 @@ public:
             log("scores: run not recorded (a speed run: its time is the record)");
             return;
         }
+        release_held("another run ended first");   // (not a speed run's own end: its time is the run held for its results)
         if (run.players != 1) {
             log("scores: run not recorded (two players)");
             return;
         }
         if (run.score <= 0) {
             log("scores: run not recorded (score 0)");
-            return;
-        }
-        if (dirty) {
-            log("scores: run not recorded (cheat on)");
+            if (hold_) {
+                outcome_ = Outcome{sc::make_record(run.mode == 1 ? sc::Mode::Career : sc::Mode::Single, run.level, run.skater, run.initials, 0, now), false, false};
+            }
             return;
         }
         const int level = run.table == static_cast<std::uint32_t>(sc::kCustomParkLevel) ? sc::kCustomParkLevel : run.level;
         sc::Record record = sc::make_record(run.mode == 1 ? sc::Mode::Career : sc::Mode::Single, level, run.skater, run.initials, run.score, now);
+        if (dirty) {
+            log("scores: run not recorded (cheat on)");
+            outcome_ = Outcome{record, false, true};
+            return;
+        }
+        if (hold_) {
+            outcome_ = Outcome{record, true, false};
+            held_ = std::move(record);
+            log("scores: run held for the Arcade results");
+            return;
+        }
         if (run.place >= 0) {
             pending_ = std::move(record);
             pending_table_ = run.table;
@@ -244,21 +262,56 @@ public:
         if (pending_) {
             write_pending("a session ended first");
         }
+        release_held("a session ended first");
         if (cheat) {
             log(std::string("scores: ") + sc::mode_text(record.mode) + " not recorded (cheat on)");
+            outcome_ = Outcome{record, false, true};
+            return;
+        }
+        if (hold_) {
+            outcome_ = Outcome{record, true, false};
+            held_ = record;
+            log("scores: run held for the Arcade results");
             return;
         }
         write(record);
     }
 
     // a visit's biggest combo (stats_collector.hpp's combo sink; the cheat is its to judge): one line, beside any run held for its initials
-    void combo(const sc::Record& record) { write(record); }
+    void combo(const sc::Record& record) {
+        sc::Record r = record;
+        if (!combo_initials_.empty()) {
+            r.initials = combo_initials_;   // a free skate card's initials entry (Arcade): that combo only
+            combo_initials_.clear();
+        }
+        write(r);
+    }
+
+    // ---- Arcade (plans ArcadeMode.md A6): a finished run is held until its results screen is left, so it is written with the initials chosen there ----
+    void set_hold(bool on) { hold_ = on; }
+    // the run the results screen shows, once (empty: nothing ended since it was last taken)
+    std::optional<Outcome> take_outcome() {
+        std::optional<Outcome> out = std::move(outcome_);
+        outcome_.reset();
+        return out;
+    }
+    bool has_outcome() const { return outcome_.has_value(); }
+    // the results screen is left: the held run is written with these letters (empty: the ones it has)
+    void release(const std::string& initials) {
+        if (held_ && !initials.empty()) {
+            held_->initials = initials;
+        }
+        release_held(nullptr);
+    }
+    void set_combo_initials(const std::string& initials) { combo_initials_ = initials; }
+    const std::optional<sc::Record>& held() const { return held_; }
 
     // the program ends
     void shutdown() {
         if (pending_) {
             write_pending("the game is closing");
         }
+        release_held("the game is closing");
     }
 
     bool has_pending() const { return pending_.has_value(); }
@@ -268,6 +321,18 @@ private:
         sc::Record record = std::move(*pending_);
         pending_.reset();
         log(std::string("scores: held run written with its starting initials (") + why + ")");
+        write(record);
+    }
+
+    void release_held(const char* why) {
+        if (!held_) {
+            return;
+        }
+        sc::Record record = std::move(*held_);
+        held_.reset();
+        if (why != nullptr) {
+            log(std::string("scores: held Arcade run written (") + why + ")");
+        }
         write(record);
     }
 
@@ -306,6 +371,10 @@ private:
     std::optional<sc::Record> pending_;
     std::uint32_t pending_table_ = 0;
     std::int32_t pending_place_ = -1;
+    bool hold_ = false;
+    std::optional<sc::Record> held_;
+    std::optional<Outcome> outcome_;
+    std::string combo_initials_;
 };
 
 }  // namespace opentony::kitdll::scores

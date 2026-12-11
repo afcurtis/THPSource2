@@ -57,6 +57,8 @@ constexpr std::uint32_t kStatusArcade = 0x41;
 constexpr std::uint32_t kStatusArcadeLevels = 0x42;
 // Arcade Mode's Settings (A4): skater, style, time of day, weather; in kMenuRestart too
 constexpr std::uint32_t kStatusArcadeSettings = 0x43;
+// Arcade Mode's results screen and free skate card (A6): the host's lines (host_options.hpp arcade_results_lines) over the frozen level, the initials entry
+constexpr std::uint32_t kStatusArcadeResults = 0x44;
 constexpr std::uint32_t kArcadeSettingsLine = 4;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
 [[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings; }
 
@@ -196,6 +198,10 @@ private:
     void arcade_settings_open(std::uint32_t line);
     void arcade_settings_update(const Buttons& buttons);
     bool arcade_line_chosen(std::uint32_t menu);
+    void arcade_line_go(std::uint32_t name);
+    void arcade_results_enter(std::uint32_t back, std::uint32_t line);
+    void arcade_results_update(const Buttons& buttons);
+    void arcade_results_display();
     void arcade_write_lines();
     // The mouse on a CMenu (host_options.hpp menu_mouse): a moved pointer over a line makes it current, a left click on a line chooses it (accept), a right click is Back,
     // the wheel moves the cursor. Shared by Arcade's menus; nothing without the host's pointer

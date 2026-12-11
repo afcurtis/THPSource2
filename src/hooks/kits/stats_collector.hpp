@@ -279,6 +279,22 @@ public:
     std::int64_t visits_written() const { return written_; }
     std::int64_t ticks() const { return ticks_; }
 
+    // What an Arcade results screen or free skate card shows of the visit (plans ArcadeMode.md A6): the open visit's, else the last one closed
+    struct Highlights {
+        bool valid = false;
+        std::int32_t level = -1;
+        std::uint32_t mode = 0;
+        std::int64_t skated_ms = 0;
+        std::int64_t best_combo = 0;
+        std::int64_t best_combo_tricks = 0;
+        std::int64_t longest_grind_ms = 0;
+        std::int64_t longest_manual_ms = 0;
+        std::int64_t gaps = 0;                  // gaps landed, every time
+        std::vector<std::string> gap_names;     // each gap landed once
+        bool cheat = false;                     // a cheat was on at a poll of the visit
+    };
+    Highlights highlights() const { return open_ ? live_highlights() : last_highlights_; }
+
 private:
     void begin(const Sample& s, std::time_t now) {
         open_ = true;
@@ -717,6 +733,7 @@ private:
         if (!open_) {
             return;
         }
+        last_highlights_ = live_highlights();
         open_ = false;
         prev_skating_ = false;
         if (!wrote_ && ticks_ < kShortVisitTicks && tricks_ == 0 && bails_ == 0) {
@@ -726,6 +743,24 @@ private:
         if (best_combo_ > 0 && !visit_.cheat && combo_sink_) {
             combo_sink_(level_, skater_, best_combo_, best_combo_tricks_);
         }
+    }
+
+    Highlights live_highlights() const {
+        Highlights h;
+        h.valid = true;
+        h.level = level_;
+        h.mode = mode_;
+        h.skated_ms = ticks_to_millis(ticks_);
+        h.best_combo = best_combo_;
+        h.best_combo_tricks = best_combo_tricks_;
+        h.longest_grind_ms = best_millis(Doing::grind);
+        h.longest_manual_ms = best_millis(Doing::manual);
+        h.gaps = gaps_;
+        h.cheat = visit_.cheat;
+        for (const stats::Trick& g : gaps_seen_) {
+            h.gap_names.push_back(g.name);
+        }
+        return h;
     }
 
     std::int64_t doing_millis(Doing d) const { return ticks_to_millis(doing_ticks_[static_cast<int>(d)]); }
@@ -891,6 +926,7 @@ private:
     std::string best_combo_text_;
     ComboSink combo_sink_;
     GapSink gap_sink_;
+    Highlights last_highlights_;
     std::uint32_t cash_seen_ = 0;
     std::int64_t cash_ = 0;
 

@@ -142,6 +142,9 @@ void FrontScreens::switch_on_end_level() {
             }
         } else if (mode == 2 || mode == 4 || (mode == 9 && global_word(m_, 0x0056db64) != 2)) {
             set_status(0xa0f, 0xe);
+        } else if (mode == 3 && host_options().arcade && host_options().arcade_results_open != nullptr) {
+            // host side: an Arcade single session goes to the end-of-run menu, where Arcade's results screen comes first (FrontScreens::update_late), not the statistics
+            set_status(0xa0f, 0xe);
         } else {
             set_status(0xa0d, 0xd);
         }

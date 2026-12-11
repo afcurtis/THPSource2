@@ -1,0 +1,379 @@
+// Arcade Mode's results screen and free skate card (plans ArcadeMode.md A6): what they say, line by line, from the score file's runs and the run just ended. Portable,
+// no game memory: standalone_scores.cpp feeds it the file, the run and the stats collector's highlights, and hands the lines to the front end
+// (host_options.hpp arcade_results_lines), which draws them over the frozen level in the 512x240 menu space. opentony_arcade_results_test drives it.
+//
+// No parentheses or underscores in any text: the chrome font has neither (they draw as boxes).
+//
+// The screen: a header (mode and level), the result, a status line (rank, NEW BEST, cheats), a slice of the level's board around the run (the top 5 when the run is
+// below 20th), the gaps to the player's own best and to #1, and the visit's highlights. A run in the top 10 opens an initials entry, prefilled with the launcher's
+// letters; what is chosen there goes on that run only.
+#pragma once
+
+#include "../../launcher/scores.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace opentony::kitdll::arcade_results {
+
+namespace sc = opentony::scores;
+
+constexpr int kTopRows = 20;        // the launcher's tables: a run below this is "far down"
+constexpr int kEntryRows = 10;      // a run this high or higher asks for initials
+constexpr int kSliceRows = 5;
+constexpr std::int64_t kCardMinMs = 30 * 1000;   // a free skate shorter than this has no card
+
+struct Highlights {
+    bool valid = false;
+    std::int64_t skated_ms = 0;
+    std::int64_t best_combo = 0;
+    std::int64_t best_combo_tricks = 0;
+    std::int64_t longest_grind_ms = 0;
+    std::int64_t longest_manual_ms = 0;
+    std::int64_t gaps = 0;
+    std::int64_t new_gaps = 0;
+    bool cheat = false;   // a cheat was on in the visit
+};
+
+struct Input {
+    sc::Record run;            // as it is (or would be) written; for the card, the combo
+    bool recorded = true;      // false: it is not written (a cheat, a score of 0, no combo)
+    bool cheat = false;
+    bool card = false;         // the free skate card
+    std::string mine;          // the launcher's initials: the player's own rows
+    Highlights highlights;
+};
+
+struct Row {
+    int rank = 0;
+    std::string initials;
+    std::string value;
+    bool you = false;          // this run
+};
+
+struct Text {
+    std::string text;
+    std::int32_t x = 0x100;
+    std::int32_t y = 0;
+    std::uint32_t scale = 0x100;
+    std::uint8_t r = 0x7a, g = 0x7a, b = 0x7a;
+    std::uint8_t justify = 0;  // 0 centred, 1 left, 2 right (Mess_SetJustify)
+    bool pulse = false;
+};
+
+enum class Tone { Plain, Good, Bad };
+struct Note {
+    std::string text;
+    Tone tone = Tone::Plain;
+};
+
+struct Screen {
+    std::string title;           // "SINGLE SESSION  NY CITY"
+    std::string result;          // "151,230", "2:31.05", "178.6 GOLD"
+    std::string status;          // "#3 OF 41", "NEW BEST", "CHEATS ON - NOT RECORDED"
+    Tone status_tone = Tone::Plain;
+    std::vector<Row> rows;       // the board's slice
+    Note vs_best;
+    Note vs_first;
+    std::vector<std::string> highlights;
+    int rank = 0;                // 0: not on the board
+    int of = 0;
+    bool entry = false;          // the initials entry is open
+    char letters[3] = {'A', 'A', 'A'};
+    int cursor = 0;
+};
+
+inline sc::Board board_of_run(const sc::Record& run) { return sc::board_of(run); }
+
+inline bool is_mine(const sc::Record& r, const std::string& mine) {
+    auto norm = [](const std::string& t) {
+        std::string out;
+        for (char c : t) {
+            if (c != ' ') {
+                out += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            }
+        }
+        return out;
+    };
+    return !mine.empty() && norm(r.initials) == norm(mine);
+}
+
+inline std::string upper(std::string text) {
+    for (char& c : text) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return text;
+}
+
+// a run's value as its board shows it
+inline std::string value_text(const sc::Record& r) {
+    switch (sc::board_of(r)) {
+    case sc::Board::SpeedRuns:
+    case sc::Board::SpeedRunsCash: return sc::run_time(r.time_ms);
+    case sc::Board::Competitions: return sc::judged_text(r.judged);
+    default: return sc::thousands(r.score);
+    }
+}
+
+inline const char* mode_title(const Input& in) {
+    if (in.card) {
+        return "FREE SKATE";
+    }
+    switch (in.run.mode) {
+    case sc::Mode::SpeedRun:
+    case sc::Mode::SpeedRunCash: return "SPEED RUN";
+    case sc::Mode::Competition: return "COMPETITION";
+    case sc::Mode::Combo: return "FREE SKATE";
+    default: return "SINGLE SESSION";
+    }
+}
+
+// "4.2S", "1:05"
+inline std::string seconds_text(std::int64_t ms) {
+    if (ms >= 60000) {
+        const std::int64_t s = ms / 1000;
+        char text[32];
+        std::snprintf(text, sizeof text, "%lld:%02lld", static_cast<long long>(s / 60), static_cast<long long>(s % 60));
+        return text;
+    }
+    return std::to_string(ms / 1000) + "." + std::to_string(ms / 100 % 10) + "S";
+}
+
+// the difference between two runs on one board, as a positive amount in the board's terms
+inline std::string difference(sc::Board board, const sc::Record& a, const sc::Record& b) {
+    if (board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash) {
+        return sc::run_time(std::abs(a.time_ms - b.time_ms));
+    }
+    if (board == sc::Board::Competitions) {
+        return sc::judged_text(std::abs(a.judged - b.judged));
+    }
+    return sc::thousands(std::abs(a.score - b.score));
+}
+
+// > 0: a is better than b on the board, < 0 worse, 0 the same value
+inline int compare(sc::Board board, const sc::Record& a, const sc::Record& b) {
+    if (board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash) {
+        return a.time_ms < b.time_ms ? 1 : a.time_ms > b.time_ms ? -1 : 0;
+    }
+    if (board == sc::Board::Competitions && a.judged != b.judged) {
+        return a.judged > b.judged ? 1 : -1;
+    }
+    return a.score > b.score ? 1 : a.score < b.score ? -1 : 0;
+}
+
+inline std::string highlight_line(const Highlights& h, bool card) {
+    std::string line;
+    auto add = [&](const std::string& part) { line += (line.empty() ? "" : "   ") + part; };
+    if (card) {
+        add("SKATED " + seconds_text(h.skated_ms));
+    }
+    if (h.longest_grind_ms > 0) {
+        add("GRIND " + seconds_text(h.longest_grind_ms));
+    }
+    if (!card && h.longest_manual_ms > 0) {
+        add("MANUAL " + seconds_text(h.longest_manual_ms));
+    }
+    if (h.gaps > 0) {
+        add("GAPS " + std::to_string(h.gaps) + (h.new_gaps > 0 ? ", " + std::to_string(h.new_gaps) + " NEW" : ""));
+    }
+    return line;
+}
+
+// The screen for a run. `file` is the score file's runs, without this one (it is held until the screen is left).
+inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
+    Screen out;
+    sc::Record run = in.run;
+    run.order = file.size();   // the newest: a tie goes to the earlier run
+    for (const sc::Record& r : file) {
+        run.order = std::max(run.order, r.order + 1);
+    }
+    const sc::Board board = sc::board_of(run);
+    out.title = std::string(mode_title(in)) + "  " + upper(sc::level_name(run.level));
+    const bool has_value = !(in.card && run.score <= 0);
+    if (in.card) {
+        out.result = has_value ? "BEST COMBO " + sc::thousands(run.score) + (run.tricks > 0 ? "  " + std::to_string(run.tricks) + " TRICKS" : "") : "NO COMBO";
+    } else if (run.mode == sc::Mode::Competition) {
+        out.result = sc::judged_text(run.judged) + (run.medal.empty() || run.medal == "none" ? "" : "  " + upper(run.medal));
+    } else {
+        out.result = value_text(run);
+    }
+
+    std::vector<sc::Record> board_runs = sc::best(file, run.level, board, file.size());
+    std::optional<sc::Record> first = board_runs.empty() ? std::nullopt : std::optional<sc::Record>(board_runs.front());
+    std::optional<sc::Record> my_best;
+    for (const sc::Record& r : board_runs) {
+        if (is_mine(r, in.mine)) {
+            my_best = r;
+            break;
+        }
+    }
+
+    if (in.cheat) {
+        out.status = "CHEATS ON - NOT RECORDED";
+        out.status_tone = Tone::Bad;
+    } else if (!in.recorded || !has_value) {
+        out.status = has_value ? "NOT RECORDED" : "";
+    }
+    const bool ranked = in.recorded && !in.cheat && has_value;
+    std::vector<sc::Record> with = board_runs;
+    if (ranked) {
+        with.push_back(run);
+        std::stable_sort(with.begin(), with.end(), [board](const sc::Record& a, const sc::Record& b) { return sc::better_on(board, a, b); });
+        for (std::size_t k = 0; k < with.size(); ++k) {
+            if (with[k].order == run.order) {
+                out.rank = static_cast<int>(k) + 1;
+            }
+        }
+        out.of = static_cast<int>(with.size());
+        const bool new_best = !my_best || compare(board, run, *my_best) > 0;
+        out.status = (new_best && my_best ? "NEW BEST   #" : "#") + std::to_string(out.rank) + " OF " + std::to_string(out.of);
+        out.status_tone = new_best && my_best ? Tone::Good : Tone::Plain;
+    }
+
+    // the slice: two rows either side of the run (shifted to keep five), or the top five when the run is below the table or not on it
+    const int count = static_cast<int>(with.size());
+    int from = 0;
+    if (ranked && out.rank <= kTopRows) {
+        from = std::max(0, std::min(out.rank - 1 - kSliceRows / 2, count - kSliceRows));
+    }
+    for (int k = from; k < count && k < from + kSliceRows; ++k) {
+        Row row;
+        row.rank = k + 1;
+        row.initials = with[static_cast<std::size_t>(k)].initials;
+        row.value = value_text(with[static_cast<std::size_t>(k)]);
+        row.you = ranked && with[static_cast<std::size_t>(k)].order == run.order;
+        out.rows.push_back(row);
+    }
+
+    if (ranked) {
+        if (!my_best) {
+            out.vs_best = {"FIRST RUN HERE", Tone::Plain};
+        } else {
+            const int c = compare(board, run, *my_best);
+            const std::string d = difference(board, run, *my_best);
+            const bool timed = board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash;
+            out.vs_best = c > 0   ? Note{(timed ? "-" : "+") + d + (timed ? " ON YOUR BEST" : " OVER YOUR BEST"), Tone::Good}
+                          : c < 0 ? Note{(timed ? "+" : "-") + d + (timed ? " OFF YOUR BEST" : " TO YOUR BEST"), Tone::Bad}
+                                  : Note{"EQUALS YOUR BEST", Tone::Plain};
+        }
+        if (!first) {
+            out.vs_first = {"FIRST ON THE BOARD", Tone::Good};
+        } else if (out.rank == 1) {
+            out.vs_first = {"NEW #1  BY " + difference(board, run, *first), Tone::Good};
+        } else {
+            out.vs_first = {difference(board, run, *first) + " TO #1  " + first->initials, Tone::Plain};
+        }
+        out.entry = out.rank <= kEntryRows;
+    }
+    for (std::size_t k = 0; k < 3; ++k) {
+        char c = k < run.initials.size() ? static_cast<char>(std::toupper(static_cast<unsigned char>(run.initials[k]))) : ' ';
+        out.letters[k] = (c >= 'A' && c <= 'Z') ? c : ' ';
+    }
+
+    if (in.highlights.valid) {
+        if (!in.card && in.highlights.best_combo > 0) {
+            out.highlights.push_back("BEST COMBO " + sc::thousands(in.highlights.best_combo) +
+                                     (in.highlights.best_combo_tricks > 0 ? "  " + std::to_string(in.highlights.best_combo_tricks) + " TRICKS" : ""));
+        }
+        if (const std::string line = highlight_line(in.highlights, in.card); !line.empty()) {
+            out.highlights.push_back(line);
+        }
+    }
+    return out;
+}
+
+// ---- the initials entry (the game's own: up and down change a letter, A..Z and a space; left and right move; select accepts) --------------------------------
+inline void letter_step(Screen& s, int step) {
+    char& c = s.letters[s.cursor];
+    if (step > 0) {
+        c = c == ' ' ? 'A' : c == 'Z' ? ' ' : static_cast<char>(c + 1);
+    } else if (step < 0) {
+        c = c == ' ' ? 'Z' : c == 'A' ? ' ' : static_cast<char>(c - 1);
+    }
+}
+inline void cursor_step(Screen& s, int step) { s.cursor = (s.cursor + (step > 0 ? 1 : 2)) % 3; }
+inline std::string letters(const Screen& s) { return std::string(s.letters, 3); }
+
+// ---- the layout, in the 512x240 menu space --------------------------------------------------------------------------------------------------------------------
+inline Text text(std::string t, std::int32_t x, std::int32_t y, std::uint32_t scale, std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t justify = 0,
+                 bool pulse = false) {
+    Text out;
+    out.text = std::move(t);
+    out.x = x;
+    out.y = y;
+    out.scale = scale;
+    out.r = r;
+    out.g = g;
+    out.b = b;
+    out.justify = justify;
+    out.pulse = pulse;
+    return out;
+}
+
+inline void tone_rgb(Tone tone, std::uint8_t& r, std::uint8_t& g, std::uint8_t& b) {
+    switch (tone) {
+    case Tone::Good: r = 0x40, g = 0xc8, b = 0x48; break;
+    case Tone::Bad: r = 0xd0, g = 0x40, b = 0x30; break;
+    default: r = 0x9a, g = 0x9a, b = 0x9a; break;
+    }
+}
+
+constexpr std::int32_t kRankX = 0x80;
+constexpr std::int32_t kLettersX = 0xa8;
+constexpr std::int32_t kLetterStep = 0x0e;
+constexpr std::int32_t kValueX = 0x180;
+
+inline std::vector<Text> lines(const Screen& s) {
+    std::vector<Text> out;
+    out.push_back(text(s.title, 0x100, 0x1c, 0xc0, 0x96, 0x64, 0x19));
+    out.push_back(text(s.result, 0x100, 0x34, 0x140, 0xe0, 0xe0, 0xe0));
+    std::uint8_t r, g, b;
+    if (s.entry) {
+        out.push_back(text("NEW HIGH SCORE!  ENTER INITIALS", 0x100, 0x4c, 0xc0, 0xff, 0xc8, 0x30, 0, true));
+    } else if (!s.status.empty()) {
+        tone_rgb(s.status_tone, r, g, b);
+        out.push_back(text(s.status, 0x100, 0x4c, 0xc0, r, g, b));
+    }
+    std::int32_t y = 0x60;
+    for (const Row& row : s.rows) {
+        const std::uint8_t rr = row.you ? 0xb6 : 0x7a, rg = row.you ? 0x84 : 0x7a, rb = row.you ? 0x24 : 0x7a;
+        out.push_back(text("#" + std::to_string(row.rank), kRankX, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
+        if (row.you && s.entry) {
+            for (int k = 0; k < 3; ++k) {
+                const char c = s.letters[k];
+                const bool at = k == s.cursor;
+                out.push_back(text(std::string(1, c == ' ' ? '-' : c), kLettersX + k * kLetterStep, y, 0xb0, at ? 0xff : rr, at ? 0xc8 : rg, at ? 0x30 : rb, 1, at));
+            }
+        } else {
+            out.push_back(text(row.initials, kLettersX, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
+        }
+        out.push_back(text(row.value, kValueX, y, 0xb0, rr, rg, rb, 2, row.you && !s.entry));
+        y += 0x0f;
+    }
+    y = 0xb0;
+    for (const Note* note : {&s.vs_best, &s.vs_first}) {
+        if (note->text.empty()) {
+            continue;
+        }
+        tone_rgb(note->tone, r, g, b);
+        out.push_back(text(note->text, 0x100, y, 0xa8, r, g, b));
+        y += 0x0e;
+    }
+    y = std::max<std::int32_t>(y + 4, 0xcc);
+    for (const std::string& h : s.highlights) {
+        if (y > 0xd8) {
+            break;
+        }
+        out.push_back(text(h, 0x100, y, 0x98, 0x7a, 0x7a, 0x7a));
+        y += 0x0c;
+    }
+    return out;
+}
+
+}  // namespace opentony::kitdll::arcade_results

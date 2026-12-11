@@ -309,6 +309,55 @@ void test_competition_place() {
     CHECK(std::string(sr::medal_of_place(-1)) == "none");
 }
 
+// Arcade (plans ArcadeMode.md A6): every run is held until its results screen is left, then written with the letters chosen there; a cheat run is shown, not written;
+// a held run is written when the next run ends or the game closes; a free skate card's letters go on the next combo line only
+void test_arcade_hold(const fs::path& scratch) {
+    const fs::path file = scratch / "arcade.tsv";
+    std::vector<std::string> log;
+    sr::Recorder recorder(file, [&](const std::string& line) { log.push_back(line); });
+    recorder.set_hold(true);
+    play(recorder);
+    recorder.run_end(run(3, 3, 5000, 2), 0);
+    CHECK(recorder.has_outcome() && recorder.held().has_value());
+    CHECK(sc::load(file).records.empty());
+    recorder.poll(sr::kStatusPlaying, -1, false);   // the place word reset: a held Arcade run is not the table entry's
+    CHECK(sc::load(file).records.empty());
+    const auto outcome = recorder.take_outcome();
+    CHECK(outcome && outcome->recorded && !outcome->cheat && outcome->record.score == 5000);
+    CHECK(!recorder.has_outcome());
+    recorder.release("XYZ");
+    sc::File back = sc::load(file);
+    CHECK(back.records.size() == 1 && back.records[0].initials == "XYZ");
+    // a cheat: shown, not written
+    play(recorder, true);
+    recorder.run_end(run(3, 3, 9000), 0);
+    const auto cheat = recorder.take_outcome();
+    CHECK(cheat && cheat->cheat && !cheat->recorded && !recorder.held());
+    // a session held, then written by the next run's end with its own letters
+    sc::Record speed = sc::make_record(sc::Mode::SpeedRunCash, 4, 1, "AFC", 1000, 0);
+    speed.time_ms = 120000;
+    recorder.session(speed, false);
+    CHECK(recorder.held().has_value());
+    play(recorder);
+    recorder.run_end(run(3, 2, 700), 0);
+    back = sc::load(file);
+    CHECK(back.records.size() == 2 && back.records[1].mode == sc::Mode::SpeedRunCash && back.records[1].initials == "AFC");
+    recorder.shutdown();
+    back = sc::load(file);
+    CHECK(back.records.size() == 3 && back.records[2].score == 700);
+    // score 0: an outcome, nothing held
+    play(recorder);
+    recorder.run_end(run(3, 2, 0), 0);
+    CHECK(recorder.take_outcome().has_value() && !recorder.held());
+    // the card's letters: the next combo only
+    recorder.set_combo_initials("JKL");
+    sc::Record combo = sc::make_record(sc::Mode::Combo, 3, 1, "AFC", 4000, 0);
+    recorder.combo(combo);
+    recorder.combo(combo);
+    back = sc::load(file);
+    CHECK(back.records.size() == 5 && back.records[3].initials == "JKL" && back.records[4].initials == "AFC");
+}
+
 }  // namespace
 
 int main() {
@@ -322,6 +371,7 @@ int main() {
     test_unwritable(scratch);
     test_merge();
     test_competition_place();
+    test_arcade_hold(scratch);
     fs::remove_all(scratch);
     if (g_failures != 0) {
         std::fprintf(stderr, "score_recorder_test: %d check(s) failed\n", g_failures);

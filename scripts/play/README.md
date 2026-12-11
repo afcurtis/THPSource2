@@ -31,6 +31,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `qs/career.py NAME DELIVERIES SCORE KEYS` | PLAY's career headless through the real menus (levels unlocked); `ENTERS=4` and `right,right` start Marseille's career contest |
 | `qs/level_select.sh NAME [LEVEL] [VAR=value ...]` | a waiting single session through End Run to the end menu's Level Select and the same level: the rules screen after a level select, held (16:9, sunset) |
 | `qs/arcade_flow.sh [NAME]` | Arcade Mode (`OT_ARCADE=1`) headless: the skater held still under the menu, a mode change, the Arcade pause and end menus, CHANGE LEVEL, ARCADE MENU (New York reloaded, A3b) to an OPEN competition; checks each step's log line and that the left runs wrote no score (~4 min) |
+| `qs/arcade_results.sh [NAME]` | Arcade's results screen (A6) headless: a speed run on New York with `OT_SPEED_RUN_TEST`, the results (status 0x44) with the initials entry, Up and Enter, the run written with the letters chosen, the end menu (~3 min) |
 | `qs/arcade_settings.sh [NAME]` | Arcade's Settings (A4) headless with a scratch `THPSource2.ini`: each row stepped, Esc writes the file (other lines kept), the same level picked again loads with the new skater (~2 min) |
 | `qs/levels_spin.py [LEVEL ...]` | the standalone alone on levels, 64 idle frames each: frames recorded and the stop, one line a level |
 

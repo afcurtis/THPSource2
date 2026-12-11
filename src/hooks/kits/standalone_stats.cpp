@@ -431,6 +431,29 @@ void stats_each_poll() {
     g_collector->poll(s, std::time(nullptr));
 }
 
+bool stats_highlights(arcade_results::Highlights& out) {
+    if (!g_collector) {
+        return false;
+    }
+    const statscol::Collector::Highlights h = g_collector->highlights();
+    if (!h.valid) {
+        return false;
+    }
+    out.valid = true;
+    out.skated_ms = h.skated_ms;
+    out.best_combo = h.best_combo;
+    out.best_combo_tricks = h.best_combo_tricks;
+    out.longest_grind_ms = h.longest_grind_ms;
+    out.longest_manual_ms = h.longest_manual_ms;
+    out.gaps = h.gaps;
+    out.new_gaps = 0;
+    for (const std::string& name : h.gap_names) {
+        out.new_gaps += g_gaps_now.count(gap_key(h.level, name)) != 0 ? 1 : 0;
+    }
+    out.cheat = h.cheat;
+    return true;
+}
+
 void stats_shutdown() {
     if (g_collector) {
         g_collector->shutdown();

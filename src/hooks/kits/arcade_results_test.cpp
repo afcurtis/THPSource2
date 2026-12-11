@@ -1,0 +1,199 @@
+// Arcade Mode's results screen (arcade_results.hpp, plans ArcadeMode.md A6): placing on an empty board, a tie, a first run, a run below 20th, cheats, the slice,
+// the gaps to the player's best and to #1, the initials entry, the free skate card.
+#include "arcade_results.hpp"
+
+#include <cstdio>
+
+namespace {
+int failures = 0;
+#define CHECK(x)                                                                \
+    do {                                                                        \
+        if (!(x)) {                                                             \
+            std::fprintf(stderr, "%s:%d: CHECK(%s) failed\n", __FILE__, __LINE__, #x); \
+            ++failures;                                                         \
+        }                                                                       \
+    } while (0)
+
+namespace sc = opentony::scores;
+
+sc::Record run(sc::Mode mode, int level, const char* initials, std::int64_t score, std::size_t order) {
+    sc::Record r = sc::make_record(mode, level, 0, initials, score, 0);
+    r.order = order;
+    return r;
+}
+
+sc::Record speed(int level, const char* initials, std::int64_t ms, std::size_t order) {
+    sc::Record r = run(sc::Mode::SpeedRunCash, level, initials, 1000, order);
+    r.time_ms = ms;
+    return r;
+}
+}  // namespace
+
+int main() {
+    using namespace opentony::kitdll::arcade_results;
+
+    // an empty board: #1 of 1, first run, first on the board, an entry
+    {
+        Input in;
+        in.run = run(sc::Mode::Single, 3, "AFC", 50000, 0);
+        in.mine = "AFC";
+        const Screen s = build({}, in);
+        CHECK(s.rank == 1 && s.of == 1);
+        CHECK(s.status == "#1 OF 1");
+        CHECK(s.vs_best.text == "FIRST RUN HERE");
+        CHECK(s.vs_first.text == "FIRST ON THE BOARD");
+        CHECK(s.entry);
+        CHECK(s.rows.size() == 1 && s.rows[0].you);
+        CHECK(s.title == "SINGLE SESSION  NY CITY");
+        CHECK(s.result == "50,000");
+        CHECK(letters(s) == "AFC");
+    }
+    // a tie goes to the earlier run; a better run than my own: NEW BEST, the gaps
+    {
+        std::vector<sc::Record> file = {run(sc::Mode::Single, 3, "ZZZ", 90000, 0), run(sc::Mode::Single, 3, "AFC", 40000, 1),
+                                        run(sc::Mode::Career, 3, "BOB", 60000, 2)};
+        Input in;
+        in.run = run(sc::Mode::Single, 3, "AFC", 60000, 0);
+        in.mine = "AFC";
+        const Screen s = build(file, in);
+        CHECK(s.rank == 3 && s.of == 4);   // 90,000, BOB's 60,000 (earlier), mine
+        CHECK(s.status == "NEW BEST   #3 OF 4");
+        CHECK(s.status_tone == Tone::Good);
+        CHECK(s.vs_best.text == "+20,000 OVER YOUR BEST");
+        CHECK(s.vs_first.text == "30,000 TO #1  ZZZ");
+        CHECK(s.rows.size() == 4 && s.rows[2].you && s.rows[1].initials == "BOB");
+    }
+    // below my best
+    {
+        std::vector<sc::Record> file = {run(sc::Mode::Single, 3, "AFC", 40000, 0)};
+        Input in;
+        in.run = run(sc::Mode::Single, 3, "AFC", 37000, 0);
+        in.mine = "afc";
+        const Screen s = build(file, in);
+        CHECK(s.status == "#2 OF 2");
+        CHECK(s.vs_best.text == "-3,000 TO YOUR BEST" && s.vs_best.tone == Tone::Bad);
+    }
+    // a run below 20th: the top five, no entry; the slice keeps five rows round a middle run
+    {
+        std::vector<sc::Record> file;
+        for (int k = 0; k < 30; ++k) {
+            file.push_back(run(sc::Mode::Single, 0, "XYZ", 100000 - k * 1000, static_cast<std::size_t>(k)));
+        }
+        Input in;
+        in.run = run(sc::Mode::Single, 0, "AFC", 1, 0);
+        in.mine = "AFC";
+        Screen s = build(file, in);
+        CHECK(s.rank == 31 && s.of == 31 && !s.entry);
+        CHECK(s.rows.size() == 5 && s.rows[0].rank == 1 && !s.rows[4].you);
+        in.run.score = 92500;   // between 8th and 9th
+        s = build(file, in);
+        CHECK(s.rank == 9 && s.entry);
+        CHECK(s.rows.size() == 5 && s.rows[0].rank == 7 && s.rows[2].you);
+        in.run.score = 85500;   // 16th: no entry
+        s = build(file, in);
+        CHECK(s.rank == 16 && !s.entry);
+    }
+    // cheats: not recorded, no rank, no entry; the board's top shown
+    {
+        std::vector<sc::Record> file = {run(sc::Mode::Single, 3, "ZZZ", 90000, 0)};
+        Input in;
+        in.run = run(sc::Mode::Single, 3, "AFC", 99000, 0);
+        in.cheat = true;
+        in.recorded = false;
+        const Screen s = build(file, in);
+        CHECK(s.status == "CHEATS ON - NOT RECORDED" && s.status_tone == Tone::Bad);
+        CHECK(s.rank == 0 && !s.entry && s.vs_best.text.empty());
+        CHECK(s.rows.size() == 1 && !s.rows[0].you);
+    }
+    // a speed run compares times: lower is better
+    {
+        std::vector<sc::Record> file = {speed(4, "AFC", 200000, 0), speed(4, "ZZZ", 150000, 1)};
+        Input in;
+        in.run = speed(4, "AFC", 180000, 0);
+        in.mine = "AFC";
+        const Screen s = build(file, in);
+        CHECK(s.title == "SPEED RUN  VENICE BEACH");
+        CHECK(s.result == "3:00.00");
+        CHECK(s.rank == 2 && s.status == "NEW BEST   #2 OF 3");
+        CHECK(s.vs_best.text == "-0:20.00 ON YOUR BEST");
+        CHECK(s.vs_first.text == "0:30.00 TO #1  ZZZ");
+    }
+    // a competition: the judged total and the medal
+    {
+        Input in;
+        in.run = run(sc::Mode::Competition, 2, "AFC", 5000, 0);
+        in.run.judged = 1786;
+        in.run.medal = "gold";
+        const Screen s = build({}, in);
+        CHECK(s.result == "178.6  GOLD");
+        CHECK(s.rows.size() == 1 && s.rows[0].value == "178.6");
+    }
+    // the entry: up and down round A..Z and a space, left and right round the three
+    {
+        Input in;
+        in.run = run(sc::Mode::Single, 3, "AZ", 100, 0);
+        Screen s = build({}, in);
+        CHECK(letters(s) == "AZ ");
+        s.cursor = 1;
+        letter_step(s, 1);
+        CHECK(letters(s) == "A  ");
+        letter_step(s, 1);
+        CHECK(letters(s) == "AA ");
+        cursor_step(s, -1);
+        CHECK(s.cursor == 0);
+        letter_step(s, -1);
+        CHECK(letters(s) == " A ");
+        cursor_step(s, -1);
+        CHECK(s.cursor == 2);
+        cursor_step(s, 1);
+        CHECK(s.cursor == 0);
+    }
+    // the free skate card: the combo board, the time skated, gaps with new ones
+    {
+        std::vector<sc::Record> file = {run(sc::Mode::Combo, 3, "ZZZ", 20000, 0)};
+        Input in;
+        in.card = true;
+        in.run = run(sc::Mode::Combo, 3, "AFC", 12400, 0);
+        in.run.tricks = 8;
+        in.mine = "AFC";
+        in.highlights.valid = true;
+        in.highlights.skated_ms = 252000;
+        in.highlights.best_combo = 12400;
+        in.highlights.longest_grind_ms = 4200;
+        in.highlights.gaps = 5;
+        in.highlights.new_gaps = 2;
+        const Screen s = build(file, in);
+        CHECK(s.title == "FREE SKATE  NY CITY");
+        CHECK(s.result == "BEST COMBO 12,400  8 TRICKS");
+        CHECK(s.rank == 2 && s.entry);
+        CHECK(s.highlights.size() == 1 && s.highlights[0] == "SKATED 4:12   GRIND 4.2S   GAPS 5, 2 NEW");
+        // no combo: nothing ranked
+        in.run.score = 0;
+        in.recorded = false;
+        const Screen none = build(file, in);
+        CHECK(none.result == "NO COMBO" && none.rank == 0 && !none.entry);
+    }
+    // the layout stays inside 512x240 and above the hint line
+    {
+        std::vector<sc::Record> file;
+        for (int k = 0; k < 10; ++k) {
+            file.push_back(run(sc::Mode::Single, 3, "XYZ", 100000 - k, static_cast<std::size_t>(k)));
+        }
+        Input in;
+        in.run = run(sc::Mode::Single, 3, "AFC", 99995, 0);
+        in.mine = "AFC";
+        in.highlights.valid = true;
+        in.highlights.best_combo = 5000;
+        in.highlights.longest_grind_ms = 1000;
+        const Screen s = build(file, in);
+        for (const Text& t : lines(s)) {
+            CHECK(t.text.find_first_of("()_") == std::string::npos);   // the chrome font has none of them
+            CHECK(t.y >= 0x10 && t.y <= 0xd8);
+            CHECK(t.x >= 0 && t.x <= 0x200);
+        }
+    }
+    if (failures == 0) {
+        std::printf("arcade_results_test: all checks passed\n");
+    }
+    return failures == 0 ? 0 : 1;
+}

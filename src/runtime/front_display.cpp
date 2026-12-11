@@ -198,6 +198,10 @@ void FrontScreens::display() {
             }
         }
         return;
+    case front::kStatusArcadeResults:   // Arcade's results screen and free skate card (FrontScreens::arcade_results_update)
+        arcade_results_display();
+        hint_text(str(kTxtSelect), 0);
+        return;
     case 0xf:
         if (ready()) {
             cmenu_entry_off(global_word(m_, front::kMenuReplayFull), str(0x0052e538));

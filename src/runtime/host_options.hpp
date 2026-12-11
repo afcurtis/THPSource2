@@ -87,6 +87,24 @@ struct HostOptions {
     int arcade_reopen_settings = -1;
     bool arcade_reopen_main = false;
     bool arcade_open_levels = false;
+    // Arcade's results screen and free skate card (A6; standalone_scores.cpp, kits/arcade_results.hpp). arcade_results_open: a finished run's results are waiting
+    // (the host held it), and the screen is built; the front end asks at the end-of-run and heat menus. arcade_card_open: a free skate's card for the visit (30 s or
+    // more skated). arcade_results_lines: the screen's text this frame, in the 512 x 240 menu space. arcade_results_input: letter steps (up and down), cursor steps
+    // (left and right) and a select or back; true when the screen is done (the run is written, with the initials chosen). Null (the 32-bit build, every gate):
+    // retail's statistics screen.
+    struct ArcadeText {
+        std::string text;
+        std::int32_t x = 0x100;
+        std::int32_t y = 0;
+        std::uint32_t scale = 0x100;
+        std::uint8_t r = 0x7a, g = 0x7a, b = 0x7a;
+        std::uint8_t justify = 0;
+        bool pulse = false;
+    };
+    bool (*arcade_results_open)() = nullptr;
+    bool (*arcade_card_open)() = nullptr;
+    void (*arcade_results_lines)(std::vector<ArcadeText>& out) = nullptr;
+    bool (*arcade_results_input)(int letter, int cursor, bool done) = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
     // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
     struct MenuMouse {

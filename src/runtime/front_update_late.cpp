@@ -70,6 +70,8 @@ struct ArcadeLists {
     std::vector<int> lines;
     int mode = 0;
     int last[arcade::kModes] = {-1, -1, -1, -1};
+    std::uint32_t results_back = 0xe;   // the results screen's way on: this status, or (results_line not 0) that pause line's action after the free skate card
+    std::uint32_t results_line = 0;
     unsigned roll = 0;
 } g_arcade;
 
@@ -109,6 +111,12 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         engine(0x004cb6e0);
         return true;
     };
+
+    // Arcade (A6): a finished run's results come before the end-of-run menu (a single session, a speed run) and the competition's heat menu
+    if (host_options().arcade && (status == 0xe || status == 0x19) && host_options().arcade_results_open != nullptr && host_options().arcade_results_open()) {
+        arcade_results_enter(status, 0);
+        return;
+    }
 
     switch (status) {
     case 0xb: {
@@ -478,6 +486,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         break;
     case front::kStatusArcadeSettings:
         arcade_settings_update(b);
+        break;
+    case front::kStatusArcadeResults:
+        arcade_results_update(b);
         break;
     case 0xf:
     case 0x10: {
@@ -1083,9 +1094,20 @@ bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
     play(5);
     delete_menu(front::kMenuPaused);
     set_global_word(m_, 0x00561c04, 1);
+    // a free skate of 30 s or more is left through its card (A6), then the line's action
+    const HostOptions& options = host_options();
+    if (options.arcade_mode == arcade::kFreeSkate && options.arcade_card_open != nullptr && options.arcade_card_open()) {
+        arcade_results_enter(0, name);
+        return true;
+    }
+    arcade_line_go(name);
+    return true;
+}
+
+void FrontScreens::arcade_line_go(std::uint32_t name) {
     if (name == kArcadeChangeLevel) {
         arcade_levels_open(host_options().arcade_mode);
-        return true;
+        return;
     }
     // ARCADE MENU (A3b): home is always New York's free skate as at the boot (its view, the skater turned to the camera, a clear sky at the clock's hour): the level is
     // reloaded through the shell's level select, as a level list's choice is, and the menu opens at its first frame of play (FrontScreens::update, case 0)
@@ -1096,7 +1118,92 @@ bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
     host.quick_next_mode = arcade::kFreeSkate;
     set_global_word(m_, 0x00561b9c, 1);
     set_status(0xe0f, 8);
-    return true;
+}
+
+// Arcade's results screen (A6): the host builds it (kits/arcade_results.hpp) and draws its lines; here the way in, the keys and the way on. `back` is the status
+// to go on to (the end-of-run menu 0xe, the heat menu 0x19); `line`, when not 0, a pause line (CHANGE LEVEL, ARCADE MENU) to carry out after a free skate's card
+void FrontScreens::arcade_results_enter(std::uint32_t back, std::uint32_t line) {
+    g_arcade.results_back = back;
+    g_arcade.results_line = line;
+    set_global_word(m_, kWaitTicks, 0);
+    engine(0x004dc020, {1});   // the pointer, as the end menu has it
+    set_status(0xe0f, front::kStatusArcadeResults);
+}
+
+void FrontScreens::arcade_results_update(const Buttons& buttons) {
+    const auto input = host_options().arcade_results_input;
+    if (((global_int(m_, front::kAnimScale) * 10) >> 8) >= global_int(m_, kWaitTicks)) {
+        set_global_word(m_, kWaitTicks, global_word(m_, kWaitTicks) + 1);   // the press that ended the run does not leave the screen
+        return;
+    }
+    HostOptions::MenuMouse& mouse = host_options().menu_mouse;
+    const bool click = mouse.click || mouse.back;
+    const std::int32_t wheel = mouse.wheel;
+    mouse.click = false;
+    mouse.back = false;
+    mouse.wheel = 0;
+    mouse.moved = false;
+    // as the game's entry: up a letter on (A, B, ...), down a letter back (the menus' held up and down bytes, pad, stick and keys, on each new press; the wheel
+    // too); left and right on either pad move along the three
+    static bool was_up = true;
+    static bool was_down = true;
+    const bool up = global_byte(m_, 0x0056b098) != 0 || global_byte(m_, 0x0056b204) != 0;
+    const bool down = global_byte(m_, 0x0056b0a8) != 0 || global_byte(m_, 0x0056b214) != 0;
+    int letter = up && !was_up ? 1 : down && !was_down ? -1 : 0;
+    was_up = up;
+    was_down = down;
+    letter += wheel > 0 ? 1 : wheel < 0 ? -1 : 0;
+    int cursor = 0;
+    for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
+        if (byte_at(m_, latch) != 0) {
+            set_byte_at(m_, latch, 0);
+            cursor = sign;
+        }
+    }
+    const bool done = buttons.accept != 0 || buttons.back != 0 || click;
+    if (letter != 0) {
+        play(0x11f);
+    } else if (cursor != 0) {
+        play(5);
+    }
+    if (input != nullptr && !input(letter, cursor, done)) {
+        return;
+    }
+    play(5);
+    set_global_word(m_, 0x0052bf34, 0xffffffffu);   // the place the game's table gave the run: its row has the letters (the host wrote them)
+    if (g_arcade.results_line != 0) {
+        arcade_line_go(g_arcade.results_line);
+        return;
+    }
+    set_global_word(m_, kWaitTicks, 0);
+    set_status(0x102e, g_arcade.results_back);
+    engine(0x004dc020, {1});
+}
+
+void FrontScreens::arcade_results_display() {
+    const auto lines = host_options().arcade_results_lines;
+    if (lines == nullptr) {
+        return;
+    }
+    static std::vector<HostOptions::ArcadeText> texts;
+    lines(texts);
+    // a pulsing line goes between the menu's orange and a bright gold, about twice a second
+    const std::int32_t frame = global_int(m_, 0x0056a8d4);
+    const std::int32_t phase = frame % 32 < 16 ? frame % 16 : 16 - frame % 16;
+    for (const HostOptions::ArcadeText& t : texts) {
+        std::uint32_t r = t.r, g = t.g, bl = t.b;
+        if (t.pulse) {
+            r = 0xb6 + (0xff - 0xb6) * u(phase) / 16;
+            g = 0x84 + (0xd8 - 0x84) * u(phase) / 16;
+            bl = 0x24 + (0x60 - 0x24) * u(phase) / 16;
+        }
+        mess_scale(t.scale);
+        mess_rgb(r, g, bl);
+        mess_justify(t.justify);
+        mess_line(t.x, t.y, t.text);
+    }
+    mess_justify(0);
+    mess_scale(0x100);
 }
 
 // Arcade's Settings (A4): a row a line, "LABEL  VALUE" (the host's rows: host_options.hpp arcade_setting), left and right (or a click) step the value. The home shows

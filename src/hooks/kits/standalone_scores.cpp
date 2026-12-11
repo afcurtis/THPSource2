@@ -3,7 +3,9 @@
 // installed: the hooks stay null and the game runs retail's code with nothing more read.
 #include "standalone_scores.hpp"
 
+#include "arcade_results.hpp"
 #include "score_recorder.hpp"
+#include "standalone_stats.hpp"
 
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/score_hooks.hpp"
@@ -22,6 +24,7 @@
 #include <ctime>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +44,10 @@ constexpr std::uint32_t kPlayers = 0x00533f3c;         // the number of players
 constexpr std::uint32_t kSecondPlayer = 0x0056a85c;    // the second player's object, 0 without one
 constexpr std::uint32_t kInitials = 0x0056a408;        // the letters a new table row is given (H1 keeps the launcher's there)
 constexpr std::uint32_t kHighScores = 0x00569ebc;      // 14 tables of 8 rows of 8 bytes: three letters, the character, the score
+
+constexpr std::uint32_t kCurrentLevel = 0x0056a898;
+constexpr std::uint32_t kFirstPlayer = 0x0056a858;     // the first player's skater object
+constexpr std::uint32_t kSkaterSlot = 0x0056c584;      // the first player's slot: the character
 
 constexpr std::uint32_t kStatusEntry = 0x2e;           // the high-score entry: the game edits a row's letters
 
@@ -166,14 +173,15 @@ void on_entry_accepted(std::uint32_t table, std::int32_t place) {
 // An Arcade level list's TO BEAT line (host_options.hpp arcade_to_beat): the level's best on the mode's board, whoever set it,
 // read from the score file again whenever it changed. Free skate is the Combo board, a single session the Scores board (career and single runs), a speed run the
 // speed runs with the cash (Arcade's only kind), a competition the judges' totals.
-std::string arcade_to_beat(int mode, int level) {
+// The score file's runs, read again whenever the file changed; null without OT_SCORES_FILE
+const opentony::scores::File* score_file() {
     namespace sc = opentony::scores;
     static sc::File file;
     static std::filesystem::file_time_type stamp{};
     static bool loaded = false;
     const std::wstring name = environment_wide(L"OT_SCORES_FILE");
     if (name.empty()) {
-        return {};
+        return nullptr;
     }
     const std::filesystem::path path(name);
     std::error_code error;
@@ -183,6 +191,16 @@ std::string arcade_to_beat(int mode, int level) {
         stamp = error ? std::filesystem::file_time_type{} : now;
         loaded = true;
     }
+    return &file;
+}
+
+std::string arcade_to_beat(int mode, int level) {
+    namespace sc = opentony::scores;
+    const sc::File* loaded = score_file();
+    if (loaded == nullptr) {
+        return {};
+    }
+    const sc::File& file = *loaded;
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;
@@ -203,6 +221,118 @@ std::string arcade_to_beat(int mode, int level) {
     return kLabels[mode >= 0 && mode < 4 ? mode : 1] + value(all.front());
 }
 
+// ---- Arcade's results screen and free skate card (plans ArcadeMode.md A6; arcade_results.hpp) ----
+std::optional<arcade_results::Screen> g_screen;
+bool g_screen_card = false;
+
+std::string trimmed(std::string text) {
+    while (!text.empty() && text.back() == ' ') {
+        text.pop_back();
+    }
+    return text;
+}
+
+void screen_open(const arcade_results::Input& in) {
+    const opentony::scores::File* file = score_file();
+    g_screen = arcade_results::build(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, in);
+    g_screen_card = in.card;
+    log_line("scores: arcade results: " + g_screen->title + " | " + g_screen->result + " | " + g_screen->status + (g_screen->entry ? " | initials entry" : ""));
+}
+
+bool arcade_results_open() {
+    if (!g_recorder || !g_recorder->has_outcome()) {
+        return false;
+    }
+    const scores::Outcome outcome = *g_recorder->take_outcome();
+    arcade_results::Input in;
+    in.run = outcome.record;
+    in.recorded = outcome.recorded;
+    in.cheat = outcome.cheat;
+    in.mine = trimmed(letters_at(kInitials));
+    stats_highlights(in.highlights);
+    screen_open(in);
+    return true;
+}
+
+bool arcade_card_open() {
+    arcade_results::Highlights h;
+    if (!g_recorder || !stats_highlights(h) || h.skated_ms < arcade_results::kCardMinMs) {
+        return false;
+    }
+    const std::uint32_t player = retail<std::uint32_t>(kFirstPlayer);
+    const int skater = player != 0 ? static_cast<int>(retail<std::uint32_t>(player + 0x2cc0)) : static_cast<int>(retail<std::uint32_t>(kSkaterSlot));
+    arcade_results::Input in;
+    in.card = true;
+    in.run = opentony::scores::make_record(opentony::scores::Mode::Combo, static_cast<int>(retail<std::uint32_t>(kCurrentLevel)), skater, letters_at(kInitials),
+                                           h.best_combo, std::time(nullptr));
+    in.run.tricks = static_cast<int>(h.best_combo_tricks);
+    in.cheat = h.cheat || cheat_on_now();
+    in.recorded = h.best_combo > 0 && !in.cheat;
+    in.mine = trimmed(letters_at(kInitials));
+    in.highlights = h;
+    screen_open(in);
+    return true;
+}
+
+void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
+    out.clear();
+    if (!g_screen) {
+        return;
+    }
+    for (const arcade_results::Text& t : arcade_results::lines(*g_screen)) {
+        runtime::HostOptions::ArcadeText a;
+        a.text = t.text;
+        a.x = t.x;
+        a.y = t.y;
+        a.scale = t.scale;
+        a.r = t.r;
+        a.g = t.g;
+        a.b = t.b;
+        a.justify = t.justify;
+        a.pulse = t.pulse;
+        out.push_back(std::move(a));
+    }
+}
+
+int g_screen_frames = 0;
+bool arcade_results_input(int letter, int cursor, bool done) {
+    if (!g_screen) {
+        return true;
+    }
+    ++g_screen_frames;
+    if (g_screen->entry && (letter != 0 || cursor != 0)) {
+        arcade_results::letter_step(*g_screen, letter);
+        if (cursor != 0) {
+            arcade_results::cursor_step(*g_screen, cursor);
+        }
+        log_line("scores: arcade initials '" + arcade_results::letters(*g_screen) + "', letter " + std::to_string(g_screen->cursor + 1));
+    }
+    if (!done) {
+        return false;
+    }
+    const std::string letters = g_screen->entry ? arcade_results::letters(*g_screen) : std::string();
+    if (g_screen_card) {
+        if (!letters.empty()) {
+            g_recorder->set_combo_initials(letters);   // the visit's combo line, written when the visit closes
+        }
+    } else {
+        // a single session the game placed in its own table of eight: that row gets the letters too
+        const std::int32_t place = static_cast<std::int32_t>(retail<std::uint32_t>(kPlace));
+        const auto& held = g_recorder->held();
+        if (!letters.empty() && held && place >= 0 && place < 8 && opentony::scores::on_score_board(*held) && held->level >= 0 && held->level < 14) {
+            const std::uint32_t row = kHighScores + (static_cast<std::uint32_t>(place) + static_cast<std::uint32_t>(held->level) * 8) * 8;
+            for (std::uint32_t k = 0; k < 3; ++k) {
+                retail<std::uint8_t>(row + k) = static_cast<std::uint8_t>(letters[k]);
+            }
+        }
+        g_recorder->release(letters);
+    }
+    log_line("scores: arcade results closed" + (letters.empty() ? std::string() : " ('" + letters + "')") + " after " + std::to_string(g_screen_frames) + " frames");
+    g_screen_frames = 0;
+    g_screen.reset();
+    return true;
+}
+
 void install() {
     g_checked = true;
     const std::wstring file = environment_wide(L"OT_SCORES_FILE");
@@ -215,6 +345,11 @@ void install() {
     runtime::scorehooks::hooks().entry_accepted = on_entry_accepted;
     if (runtime::host_options().arcade) {
         runtime::host_options().arcade_to_beat = arcade_to_beat;
+        g_recorder->set_hold(true);
+        runtime::host_options().arcade_results_open = arcade_results_open;
+        runtime::host_options().arcade_card_open = arcade_card_open;
+        runtime::host_options().arcade_results_lines = arcade_results_lines;
+        runtime::host_options().arcade_results_input = arcade_results_input;
     }
     std::atexit([] { scores_shutdown(); });   // ExitProcess runs the DLL's exit list: a run still held for its initials is written
     log_line("scores: recording finished runs (OT_SCORES_FILE)");
