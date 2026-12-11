@@ -8,8 +8,18 @@ namespace opentony::runtime::arcade {
 enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kModes };   // as standalone_options.hpp QuickMode
 constexpr int kRandom = -1;    // the RANDOM line: one of the list's levels
 constexpr int kDivider = -2;   // a line that cannot be chosen (no list has one since A3b)
+constexpr int kSetLine = -3;   // the THPS1 LEVELS heading before THPS1's levels (plans thps1.md T3): not choosable
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
 constexpr int kNewYork = 3;
+// THPS1's nine levels (plans thps1.md): ids kThps1First + row (row 0..8 in THPS1's career order, the rows the THPS1 set plays them on), as the score file's
+// board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10) and Warehouse (12) are those files, listed once, in THPS1's page
+constexpr int kThps1First = 14;
+constexpr int kThps1Levels = 9;
+enum Set : int { kThps2Set, kThps1Set };
+[[nodiscard]] constexpr bool thps1_level(int id) { return id >= kThps1First && id < kThps1First + kThps1Levels; }
+[[nodiscard]] constexpr int set_of(int id) { return thps1_level(id) ? kThps1Set : kThps2Set; }
+// THPS1's goal levels (Warehouse, School, Mall, Downtown, Downhill Jam, Streets) and its three contests (Skate Park, Burnside, Roswell), by row
+[[nodiscard]] constexpr bool thps1_contest_row(int row) { return row == 3 || row == 6 || row == 8; }
 
 // The goal levels, where a Goals Speed Run stays one (standalone_challenge.cpp speed_run_level)
 [[nodiscard]] constexpr bool speed_run_level(int level) { return level == 0 || level == 1 || level == 3 || level == 4 || level == 6; }
@@ -41,6 +51,45 @@ constexpr int kNewYork = 3;
     return out;
 }
 
+// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam and Warehouse: THPS1's), the THPS1 heading (not choosable), THPS1's
+// levels for the mode (speed runs its six goal levels, competitions its three contests, judged by their own thresholds). Longer than the menu's 15 lines: the
+// front end shows a window of it that scrolls (front_update_late.cpp). Without THPS1 (the 32-bit build) the old list.
+[[nodiscard]] inline std::vector<int> level_list(int mode, bool thps1) {
+    if (!thps1) {
+        return level_list(mode);
+    }
+    std::vector<int> out;
+    for (int level : level_list(mode)) {
+        if (level != 10 && level != 12) {
+            out.push_back(level);
+        }
+    }
+    out.push_back(kSetLine);
+    for (int row = 0; row < kThps1Levels; ++row) {
+        const bool contest = thps1_contest_row(row);
+        if (mode == kCompetition ? contest : mode != kSpeedRun || !contest) {
+            out.push_back(kThps1First + row);
+        }
+    }
+    return out;
+}
+
+// The first line of a window of `visible` lines that shows `line` away from the window's edges where the list allows
+[[nodiscard]] constexpr int window_top(int line, int top, int count, int visible) {
+    if (count <= visible) {
+        return 0;
+    }
+    if (line <= top) {
+        top = line - 1;
+    } else if (line >= top + visible - 1) {
+        top = line - visible + 2;
+    }
+    return top < 0 ? 0 : top > count - visible ? count - visible : top;
+}
+
+// The id of the level in play: its row, or THPS1's id when the THPS1 set is in (rows 0..8)
+[[nodiscard]] constexpr int level_id(int row, bool thps1_set) { return thps1_set && row >= 0 && row < kThps1Levels ? kThps1First + row : row; }
+
 // The line the cursor starts on: the level last played in this mode, else the level in play, else the first level (never RANDOM or the divider)
 [[nodiscard]] inline int start_line(const std::vector<int>& list, int last, int current) {
     for (int want : {last, current}) {
@@ -50,7 +99,12 @@ constexpr int kNewYork = 3;
             }
         }
     }
-    return list.size() > 1 ? 1 : 0;
+    for (int line = 0; line < static_cast<int>(list.size()); ++line) {
+        if (list[static_cast<std::size_t>(line)] >= 0) {
+            return line;
+        }
+    }
+    return 0;
 }
 
 // RANDOM's pick: the levels of the list, `roll` any number (the caller's random draw)
@@ -64,10 +118,10 @@ constexpr int kNewYork = 3;
     return levels.empty() ? kNewYork : levels[roll % levels.size()];
 }
 
-// High Scores (A8): a mode's boards are its levels in its list's order, without RANDOM
-[[nodiscard]] inline std::vector<int> board_levels(int mode) {
+// High Scores (A8): a mode's boards are its levels in its list's order, without RANDOM (THPS2's, then THPS1's)
+[[nodiscard]] inline std::vector<int> board_levels(int mode, bool thps1 = false) {
     std::vector<int> out;
-    for (int level : level_list(mode)) {
+    for (int level : level_list(mode, thps1)) {
         if (level >= 0) {
             out.push_back(level);
         }

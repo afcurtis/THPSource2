@@ -23,6 +23,10 @@
 // mode, free skate too; written when the visit ends, src/hooks/kits/stats_collector.hpp): `score` its points, `tricks` how many tricks it had.
 // splits (speed runs, ArcadeMode.md A7): each goal's run time as it was got, in the order got, "goal:ms;goal:ms" with goal the level's goal number 0..9. Empty
 // or missing on older lines; a reader without the column ignores it, a bad entry in it is dropped, never the line.
+// set (plans thps1.md T3, v2): "thps1" for a run on one of THPS1's nine levels, `level` then its row 0..8 in THPS1's order (Warehouse .. Roswell); empty or
+// missing is THPS2. Only THPS1 lines write it (padded with empty columns). In memory a THPS1 run's level is 14 + its row (kThps1First), so every board, list and
+// lookup by level number keeps one number a level. THPS2 lines of the old Arcade's Downhill Jam (10) and Warehouse (12) that are not career runs read as the THPS1
+// levels (the same files and scoring).
 #pragma once
 
 #include <algorithm>
@@ -41,10 +45,11 @@
 
 namespace opentony::scores {
 
-inline constexpr const char* kMagic = "# THPSource2 scores v1";
+inline constexpr const char* kMagic = "# THPSource2 scores v2";
 inline constexpr const char* kFileName = "highscores.tsv";
-inline constexpr std::array<const char*, 13> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name",
-                                                         "initials", "score", "time_ms", "judged",    "medal",  "tricks", "splits"};
+inline constexpr std::array<const char*, 14> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name", "initials",
+                                                         "score", "time_ms", "judged", "medal",      "tricks", "splits",      "set"};
+inline constexpr std::size_t kSetColumn = 13;
 inline constexpr std::size_t kFirstSessionColumn = 8;   // time_ms: the columns from here on came with the speed run and the competition (tricks with the combo)
 inline constexpr int kLevelCount = 14;      // the game's 14 score tables: levels 0..12 and 13 for every park editor level
 inline constexpr int kCustomParkLevel = 13;
@@ -59,7 +64,23 @@ inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob B
                                                              "Jamie Thomas", "Custom Skater A", "Custom Skater B", "Custom Skater C", "Custom Skater D",
                                                              "Officer Dick", "Private Carrera", "Spider-Man"};
 
-inline const char* level_name(int level) { return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level"; }
+// THPS1's nine levels (plans thps1.md), board levels kThps1First.. in THPS1's career order (the rows the THPS1 set plays them on)
+inline constexpr int kThps1First = kLevelCount;
+inline constexpr int kThps1Count = 9;
+inline constexpr int kBoardLevelCount = kThps1First + kThps1Count;   // every level a run can be on: THPS2's 0..12, the custom park 13, THPS1's 14..22
+inline constexpr std::array<const char*, kThps1Count> kThps1Names = {"Warehouse", "School",  "Mall",    "Skate Park", "Downtown",
+                                                                     "Downhill Jam", "Burnside", "Streets", "Roswell"};
+inline constexpr bool is_thps1(int level) { return level >= kThps1First && level < kBoardLevelCount; }
+inline constexpr int thps1_level(int row) { return kThps1First + row; }
+
+inline const char* level_name(int level) {
+    if (is_thps1(level)) {
+        return kThps1Names[static_cast<std::size_t>(level - kThps1First)];
+    }
+    return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level";
+}
+// the level's name with its game when it is THPS1's ("THPS1 Warehouse"): lists that hold both sets
+inline std::string level_label(int level) { return is_thps1(level) ? std::string("THPS1 ") + level_name(level) : std::string(level_name(level)); }
 // a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Vans Skatepark, and
 // before Hangar and New York City took the game's own The Hangar and NY City (2026-12-05)
 inline std::string current_level_name(std::string_view stored) {
@@ -104,7 +125,7 @@ struct Split {
 struct Record {
     std::string date;          // local date and time, "2026-11-15 21:04:33"
     Mode mode = Mode::Single;
-    int level = 0;             // 0..12, 13 a park editor level
+    int level = 0;             // 0..12, 13 a park editor level, 14..22 THPS1's levels (kThps1First)
     std::string level_name;
     int skater = -1;           // the game's character number (the score table's byte 3), -1 unknown
     std::string skater_name;
@@ -240,7 +261,8 @@ inline std::string header_text() {
 // One run as a line, without its line end
 // (a career or single run's line ends at its score, as before the session columns came)
 inline std::string format_line(const Record& r) {
-    std::string line = detail::clean(r.date) + "\t" + mode_text(r.mode) + "\t" + std::to_string(r.level) + "\t" + detail::clean(r.level_name) + "\t" +
+    const bool thps1 = is_thps1(r.level);
+    std::string line = detail::clean(r.date) + "\t" + mode_text(r.mode) + "\t" + std::to_string(thps1 ? r.level - kThps1First : r.level) + "\t" + detail::clean(r.level_name) + "\t" +
                        std::to_string(r.skater) + "\t" + detail::clean(r.skater_name) + "\t" + detail::clean(r.initials) + "\t" + std::to_string(r.score);
     if (has_session_columns(r.mode)) {
         line +="\t" + (r.time_ms >= 0 ? std::to_string(r.time_ms) : std::string()) + "\t" + (r.judged >= 0 ? std::to_string(r.judged) : std::string()) + "\t" +
@@ -251,15 +273,25 @@ inline std::string format_line(const Record& r) {
             line += "\t\t" + splits_text(r.splits);
         }
     }
+    if (thps1) {   // empty columns up to set
+        std::size_t columns = 1;
+        for (const char c : line) {
+            columns += c == '\t' ? 1 : 0;
+        }
+        for (; columns < kSetColumn; ++columns) {
+            line += "\t";
+        }
+        line += "\tthps1";
+    }
     return line;
 }
 
 // Where each known column is in a line: -1 when the file does not have it. The file's column line sets it; before one, the order of kColumns.
 struct Columns {
-    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
 
     bool has_session_columns() const {
-        for (std::size_t k = kFirstSessionColumn; k < at.size(); ++k) {
+        for (std::size_t k = kFirstSessionColumn; k < kSetColumn; ++k) {
             if (at[k] < 0) {
                 return false;
             }
@@ -343,13 +375,19 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     }
     const auto level = field(2) ? detail::number(*field(2)) : std::nullopt;
     const auto score = field(7) ? detail::number(*field(7)) : std::nullopt;
-    if (!level || *level < 0 || *level >= kLevelCount || !score || *score < 0) {
+    const bool thps1 = field(kSetColumn) && *field(kSetColumn) == "thps1";
+    if (!level || *level < 0 || *level >= (thps1 ? kThps1Count : kLevelCount) || !score || *score < 0) {
         return std::nullopt;
     }
     r.level = static_cast<int>(*level);
+    if (thps1) {
+        r.level = thps1_level(r.level);
+    } else if (r.mode != Mode::Career && (r.level == 10 || r.level == 12)) {
+        r.level = thps1_level(r.level == 10 ? 5 : 0);   // the old Arcade's Downhill Jam and Warehouse: THPS1's levels
+    }
     r.score = *score;
     r.date = std::string(field(0).value_or(""));
-    r.level_name = field(3) && !field(3)->empty() ? current_level_name(*field(3)) : level_name(r.level);
+    r.level_name = !is_thps1(r.level) && field(3) && !field(3)->empty() ? current_level_name(*field(3)) : level_name(r.level);
     const auto skater = field(4) ? detail::number(*field(4)) : std::nullopt;
     r.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
     r.skater_name = field(5) && !field(5)->empty() ? current_skater_name(*field(5)) : skater_name(r.skater);
@@ -424,7 +462,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
         if (!old.empty() && old.back() != '\n') {
             text = "\n";
         }
-        if (has_session_columns(record.mode)) {
+        if (has_session_columns(record.mode) || is_thps1(record.level)) {
             // the file's columns as a reader will take them at its end: a column line from before the session columns would hide this run's time, total or tricks
             Columns columns;
             bool named = false;
@@ -446,7 +484,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
                     }
                 }
             }
-            if (named && !columns.has_session_columns()) {
+            if (named && (!columns.has_session_columns() || (is_thps1(record.level) && columns.at[kSetColumn] < 0))) {
                 const std::string header = header_text();
                 text += header.substr(header.find('\n') + 1);   // the column line again (not the magic line)
             }
@@ -530,7 +568,7 @@ inline std::vector<Record> best_overall(const std::vector<Record>& records, Boar
 // The best run of every level that has one on a board, by level number
 inline std::vector<Record> best_per_level(const std::vector<Record>& records, Board board) {
     std::vector<Record> out;
-    for (int level = 0; level < kLevelCount; ++level) {
+    for (int level = 0; level < kBoardLevelCount; ++level) {
         const std::vector<Record> top = best(records, level, board, 1);
         if (!top.empty()) {
             out.push_back(top.front());
@@ -631,7 +669,7 @@ inline std::vector<Record> best(const std::vector<Record>& records, int level, s
 
 inline std::vector<Record> best_per_level(const std::vector<Record>& records, std::optional<Mode> mode) {
     std::vector<Record> out;
-    for (int level = 0; level < kLevelCount; ++level) {
+    for (int level = 0; level < kBoardLevelCount; ++level) {
         const std::vector<Record> top = best(records, level, mode, 1);
         if (!top.empty()) {
             out.push_back(top.front());

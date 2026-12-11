@@ -2420,12 +2420,12 @@ void test_scores(const fs::path& scratch) {
     }
 
     // a line, and back
-    sc::Record r = sc::make_record(sc::Mode::Single, 12, 0, "A C", 48210, 0);
+    sc::Record r = sc::make_record(sc::Mode::Single, 11, 0, "A C", 48210, 0);
     r.date = "2026-11-15 21:04:33";
-    CHECK(r.level_name == "Warehouse" && r.skater_name == "Tony Hawk");
-    CHECK(sc::format_line(r) == "2026-11-15 21:04:33\tsingle\t12\tWarehouse\t0\tTony Hawk\tA C\t48210");
+    CHECK(r.level_name == "Vans Skatepark" && r.skater_name == "Tony Hawk");
+    CHECK(sc::format_line(r) == "2026-11-15 21:04:33\tsingle\t11\tVans Skatepark\t0\tTony Hawk\tA C\t48210");
     const auto back = sc::parse_line(sc::format_line(r));
-    CHECK(back && back->date == r.date && back->mode == sc::Mode::Single && back->level == 12 && back->skater == 0 && back->initials == "A C" && back->score == 48210);
+    CHECK(back && back->date == r.date && back->mode == sc::Mode::Single && back->level == 11 && back->skater == 0 && back->initials == "A C" && back->score == 48210);
     CHECK(sc::parse_line(sc::format_line(r) + "\r"));   // a line end an editor made
     sc::Record tabbed = r;
     tabbed.skater_name = "Tab\tName";
@@ -2450,47 +2450,47 @@ void test_scores(const fs::path& scratch) {
         x.date = date;
         return x;
     };
-    CHECK(sc::append(file, run(sc::Mode::Single, 12, "AFC", 1000, "2026-11-15 10:00:00")));
-    CHECK(sc::append(file, run(sc::Mode::Career, 12, "AFC", 3000, "2026-11-15 10:05:00")));
+    CHECK(sc::append(file, run(sc::Mode::Single, 11, "AFC", 1000, "2026-11-15 10:00:00")));
+    CHECK(sc::append(file, run(sc::Mode::Career, 11, "AFC", 3000, "2026-11-15 10:05:00")));
     {
         std::ifstream in(file, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         CHECK(text.rfind(sc::header_text(), 0) == 0);
-        CHECK(text.find("# THPSource2 scores v1\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\n") == 0);
+        CHECK(text.find("# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\n") == 0);
         CHECK(std::count(text.begin(), text.end(), '\n') == 4);
     }
     // a bad line in the middle (the player's edit, with no line end) is skipped and counted, the next append starts a line of its own
     { std::ofstream(file, std::ios::binary | std::ios::app) << "not a run"; }
-    CHECK(sc::append(file, run(sc::Mode::Single, 12, "BOB", 3000, "2026-11-15 10:10:00")));
+    CHECK(sc::append(file, run(sc::Mode::Single, 11, "BOB", 3000, "2026-11-15 10:10:00")));
     CHECK(sc::append(file, run(sc::Mode::Single, 1, "AFC", 500, "2026-11-15 10:15:00")));
-    CHECK(sc::append(file, run(sc::Mode::Single, 12, "AFC", 2000, "2026-11-15 10:20:00")));
+    CHECK(sc::append(file, run(sc::Mode::Single, 11, "AFC", 2000, "2026-11-15 10:20:00")));
     sc::File loaded = sc::load(file);
     CHECK(!loaded.missing && loaded.bad_lines == 1 && loaded.records.size() == 5);
     CHECK(loaded.records.size() == 5 && loaded.records[2].initials == "BOB" && loaded.records[2].order == 2);
 
     // the views: best of a level (ties: the earlier run first), by mode, best per level, recent
-    const auto top = sc::best(loaded.records, 12, std::nullopt, 10);
+    const auto top = sc::best(loaded.records, 11, std::nullopt, 10);
     CHECK(top.size() == 4 && top[0].score == 3000 && top[0].mode == sc::Mode::Career && top[1].initials == "BOB" && top[2].score == 2000 && top[3].score == 1000);
-    CHECK(sc::best(loaded.records, 12, std::nullopt, 2).size() == 2);
-    const auto single = sc::best(loaded.records, 12, sc::Mode::Single, 10);
+    CHECK(sc::best(loaded.records, 11, std::nullopt, 2).size() == 2);
+    const auto single = sc::best(loaded.records, 11, sc::Mode::Single, 10);
     CHECK(single.size() == 3 && single[0].initials == "BOB");
-    CHECK(sc::best(loaded.records, 12, sc::Mode::Career, 10).size() == 1);
+    CHECK(sc::best(loaded.records, 11, sc::Mode::Career, 10).size() == 1);
     CHECK(sc::best(loaded.records, 5, std::nullopt, 10).empty());
     const auto per_level = sc::best_per_level(loaded.records, std::nullopt);
-    CHECK(per_level.size() == 2 && per_level[0].level == 1 && per_level[1].level == 12 && per_level[1].score == 3000);
+    CHECK(per_level.size() == 2 && per_level[0].level == 1 && per_level[1].level == 11 && per_level[1].score == 3000);
     const auto latest = sc::recent(loaded.records, std::nullopt, 3);
     CHECK(latest.size() == 3 && latest[0].date == "2026-11-15 10:20:00" && latest[2].initials == "BOB");
     CHECK(sc::recent(loaded.records, sc::Mode::Career, 20).size() == 1);
-    // the new high scores: the session's runs that are now the best of their level (the five runs above: level 12 best is run 1, level 1's run 3)
+    // the new high scores: the session's runs that are now the best of their level (the five runs above: level 11 best is run 1, level 1's run 3)
     CHECK(sc::new_bests(loaded.records, 5).empty());   // a session that added nothing
-    CHECK(sc::new_bests(loaded.records, 4).empty());   // 2000 on level 12 is not the best
+    CHECK(sc::new_bests(loaded.records, 4).empty());   // 2000 on level 11 is not the best
     {
-        const auto fresh = sc::new_bests(loaded.records, 3);   // runs 3 (level 1, its only run) and 4 (level 12, not its best): one new high score
+        const auto fresh = sc::new_bests(loaded.records, 3);   // runs 3 (level 1, its only run) and 4 (level 11, not its best): one new high score
         CHECK(fresh.size() == 1 && fresh[0].level == 1 && fresh[0].score == 500);
         const auto both = sc::new_bests(loaded.records, 0);
-        CHECK(both.size() == 2 && both[0].level == 1 && both[1].level == 12 && both[1].score == 3000);
+        CHECK(both.size() == 2 && both[0].level == 1 && both[1].level == 11 && both[1].score == 3000);
         std::vector<sc::Record> tied = loaded.records;
-        sc::Record tie = run(sc::Mode::Single, 12, "ZED", 3000, "2026-11-15 10:30:00");
+        sc::Record tie = run(sc::Mode::Single, 11, "ZED", 3000, "2026-11-15 10:30:00");
         tie.order = tied.size();
         tied.push_back(tie);
         CHECK(sc::new_bests(tied, 5).empty());   // a tie goes to the earlier run
@@ -2499,7 +2499,7 @@ void test_scores(const fs::path& scratch) {
     // every run of the session that just ended, record or not, and where each stands on its level (the "Run recorded" callout and the page's This session list)
     {
         const auto session = sc::session_runs(loaded.records, 3);
-        CHECK(session.size() == 2 && session[0].level == 1 && session[1].level == 12 && session[1].score == 2000);
+        CHECK(session.size() == 2 && session[0].level == 1 && session[1].level == 11 && session[1].score == 2000);
         CHECK(sc::session_runs(loaded.records, 5).empty());
         const sc::Placing only = sc::placing(loaded.records, session[0]);   // level 1's only run
         CHECK(sc::placing_text(only, 20) == "#1 of 1");
@@ -2524,6 +2524,36 @@ void test_scores(const fs::path& scratch) {
     // v1's order without a column line, and extra columns at the end
     const sc::File bare = sc::parse_text("2026-11-15 21:04:33\tsingle\t12\tWarehouse\t0\tTony Hawk\tAFC\t48210\textra\n");
     CHECK(bare.records.size() == 1 && bare.records[0].score == 48210);
+    CHECK(bare.records[0].level == sc::thps1_level(0));   // the old Arcade's Warehouse (12) is THPS1's Warehouse; a career run stays row 12
+    CHECK(sc::parse_line("2026-11-15 21:04:33\tcareer\t12\tWarehouse\t0\tTony Hawk\tAFC\t1")->level == 12);
+    CHECK(sc::parse_line("2026-11-15 21:04:33\tcombo\t10\tDownhill Jam\t0\tTony Hawk\tAFC\t1\t\t\t\t3")->level == sc::thps1_level(5));
+
+    // THPS1's levels (plans thps1.md T3): the set column, the row in the file, 14 + the row in memory
+    {
+        CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skate Park" &&
+              sc::level_label(22) == "THPS1 Roswell" && sc::level_label(3) == "NY City");
+        sc::Record t = sc::make_record(sc::Mode::Single, sc::thps1_level(3), 0, "AFC", 4500, 0);
+        t.date = "d";
+        CHECK(t.level_name == "Skate Park");
+        CHECK(sc::format_line(t) == "d\tsingle\t3\tSkate Park\t0\tTony Hawk\tAFC\t4500\t\t\t\t\t\tthps1");
+        const auto tb = sc::parse_line(sc::format_line(t));
+        CHECK(tb && tb->level == 17 && tb->level_name == "Skate Park");   // not renamed Vans Skatepark
+        sc::Record ts = sc::make_record(sc::Mode::SpeedRunCash, sc::thps1_level(7), 0, "AFC", 1, 0);
+        ts.date = "d";
+        ts.time_ms = 5000;
+        ts.splits = {{0, 1000}, {4, 5000}};
+        CHECK(sc::format_line(ts) == "d\tspeedrun_cash\t7\tStreets\t0\tTony Hawk\tAFC\t1\t5000\t\t\t\t0:1000;4:5000\tthps1");
+        const auto tsb = sc::parse_line(sc::format_line(ts));
+        CHECK(tsb && tsb->level == 21 && tsb->splits.size() == 2);
+        CHECK(!sc::parse_line("d\tsingle\t9\tX\t0\tTony Hawk\tAFC\t1\t\t\t\t\t\tthps1"));   // THPS1 has nine levels
+        // an old file (no set column) gets the column line again before its first THPS1 run
+        const fs::path v1 = scratch / "v1.tsv";
+        { std::ofstream(v1, std::ios::binary) << "# THPSource2 scores v1\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\n"; }
+        CHECK(sc::append(v1, t) && sc::append(v1, t));
+        const sc::File f1 = sc::load(v1);
+        CHECK(f1.records.size() == 2 && f1.records[0].level == 17 && f1.records[1].level == 17 && f1.bad_lines == 0);
+        CHECK(sc::best_per_level(f1.records, sc::Board::Scores).size() == 1);
+    }
     CHECK(sc::thousands(48210) == "48,210" && sc::thousands(999) == "999" && sc::thousands(1234567) == "1,234,567" && sc::thousands(0) == "0");
 
     // the speed runs and the competitions: their lines, an old file's column line given the new columns once, and their boards
@@ -2613,9 +2643,9 @@ void test_scores(const fs::path& scratch) {
         CHECK(lines == 2);   // the old column line, and the new one once
         const sc::File file = sc::load(old);
         CHECK(file.bad_lines == 0 && file.records.size() == 4);
-        const auto biggest = sc::best(file.records, 12, sc::Board::Combos, 10);
+        const auto biggest = sc::best(file.records, sc::thps1_level(0), sc::Board::Combos, 10);
         CHECK(biggest.size() == 2 && biggest[0].score == 31000 && biggest[0].tricks == 9 && biggest[1].score == 24560 && biggest[1].tricks == 7);
-        CHECK(sc::best(file.records, 12, sc::Board::Scores, 10).size() == 1);   // a combo is not a run's score
+        CHECK(sc::best(file.records, sc::thps1_level(0), sc::Board::Scores, 10).size() == 1);   // a combo is not a run's score (the old Arcade's Warehouse 12: THPS1's)
         const auto per_level = sc::best_per_level(file.records, sc::Board::Combos);
         CHECK(per_level.size() == 2 && per_level[0].level == 0 && per_level[1].score == 31000);
         // All on Combos: the top runs whatever the level, so Warehouse's two both come before Hangar's, and the count caps it

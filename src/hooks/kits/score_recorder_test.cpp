@@ -119,7 +119,7 @@ void test_runs(const fs::path& scratch) {
     const sc::File back = sc::load(file);
     CHECK(back.bad_lines == 0 && back.records.size() == 5);
     if (back.records.size() == 5) {
-        CHECK(back.records[0].mode == sc::Mode::Single && back.records[0].level == 12 && back.records[0].score == 48210 && back.records[0].initials == "AFC" &&
+        CHECK(back.records[0].mode == sc::Mode::Single && back.records[0].level == sc::thps1_level(0) /* a single on row 12 reads as THPS1's Warehouse */ && back.records[0].score == 48210 && back.records[0].initials == "AFC" &&
               back.records[0].skater_name == "Bob Burnquist");
         CHECK(back.records[1].mode == sc::Mode::Career && back.records[1].level == 0 && back.records[1].level_name == "The Hangar");
         CHECK(back.records[2].score == 1234 && back.records[3].score == 4321 && back.records[3].level_name == "Skatestreet");

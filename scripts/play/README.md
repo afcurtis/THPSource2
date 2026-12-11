@@ -166,6 +166,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `thps1/swap.py [A [B]]` | one Arcade run: New York, THPS1 A on row 0, School II, THPS1 B on row 0 (CHANGE LEVEL), the level's words watched: the set swap between levels |
 | `thps1/sheet.py OUT.png COLUMNS IN.png ...` | PNG frames side by side at half size (no PIL): a contact sheet of a probe's frames |
 | `thps1/goals.py [K ...]` | a career (mode 1) on a THPS1 level over row 0: the skater put on each letter, the tape and each count-goal object by pokes; the award calls watched |
+| `thps1/arcade.py MODE DOWNS [--speed] [DELIVERIES]` | Arcade headless: the menu -> mode MODE (0 free skate .. 3 competition) -> DOWNS presses of down in its level list (it scrolls; THPS1's levels after its heading) -> enter; `--speed` gives the goals at 10 s; prints the set swap, challenge and score lines and the run's own score file (`build/play/qs/thps1-arcade-MODE-DOWNS/`) |
 
 ## repo/
 

@@ -4609,19 +4609,27 @@ private:
             for (const sc::Record& r : board.records) {
                 custom_park = custom_park || r.level == sc::kCustomParkLevel;
             }
-            const std::size_t levels = custom_park || board_level == sc::kCustomParkLevel ? sc::kLevelNames.size() : sc::kLevelNames.size() - 1;
-            static const auto names = [] {   // All, then the levels: the combo's index is board_level + 1
-                std::array<const char*, sc::kLevelNames.size() + 1> out{"All"};
-                std::copy(sc::kLevelNames.begin(), sc::kLevelNames.end(), out.begin() + 1);
-                return out;
-            }();
+            // All, THPS2's levels, the custom park once it has a run, THPS1's nine (plans thps1.md T3: "THPS1 Warehouse" beside THPS2's Warehouse)
+            std::vector<int> ids{kAllLevels};
+            std::vector<std::string> labels{"All"};
+            for (int id = 0; id < sc::kBoardLevelCount; ++id) {
+                if (id != sc::kCustomParkLevel || custom_park || board_level == sc::kCustomParkLevel) {
+                    ids.push_back(id);
+                    labels.push_back(sc::level_label(id));
+                }
+            }
+            std::vector<const char*> names;
+            int shown = 0;
+            for (std::size_t k = 0; k < ids.size(); ++k) {
+                names.push_back(labels[k].c_str());
+                shown = ids[k] == board_level ? static_cast<int>(k) : shown;
+            }
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted("Level");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(px(260.0f));
-            int shown = board_level + 1;
-            if (combo("##level", shown, names.data(), levels + 1)) {
-                board_level = shown - 1;
+            if (combo("##level", shown, names.data(), names.size())) {
+                board_level = ids[static_cast<std::size_t>(shown)];
             }
             // one level shown (from the list, or a row clicked on All): straight back to every level's best, beside the list
             if (board_level != kAllLevels) {

@@ -172,6 +172,8 @@ struct HostOptions {
     // sound banks written by the host, standalone_level_set.cpp), with the engine's "first-game level" behaviours (retail's rows 10..12) on those rows. Only the host
     // sets it, and only with the data written; 0 in every gate and scenario.
     int level_set = 0;
+    // Arcade's level lists offer THPS1's nine levels on a second page (plans thps1.md T3; arcade_lists.hpp): the host can swap the set between levels (64-bit)
+    bool thps1_levels = false;
     // The quick start's Competition Session (OT_QUICK_MODE=competition), on any level (the host marks the level a contest for the session):
     //   judge_level   the level whose judging Competition::judge_score uses (its three score thresholds and its deduction rule), -1 the level in play: 7, The Bullring.
     //                 Set, GoalScreens::loading_start gives a contest that is not one of the three the plain loading picture (retail leaves its lines unset there)

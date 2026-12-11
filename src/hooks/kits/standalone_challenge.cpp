@@ -125,6 +125,7 @@ struct State {
     SpeedRun run;
     std::uint16_t target = kAllGoals;   // the speed run's goals: every goal of the level but its 100% one (type 7), or with the cash all ten
     bool cash = false;
+    bool thps1 = false;         // a THPS1 level (plans thps1.md T3): no cash, no 100% goal to get; the run is the five goals, on the one speed run board
     Competition comp;
     std::uint32_t text = 0;     // the time's message text, in the guest heap
 } g;
@@ -235,7 +236,7 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
             result.skater = static_cast<int>(retail<std::uint32_t>(player + kPlayerCharacter));
             result.score = static_cast<std::int64_t>(retail<std::uint32_t>(player + kPlayerScore));
             result.time_ms = static_cast<std::int64_t>(r.elapsed) * 1000 / 60;
-            result.cash = g.cash;
+            result.cash = g.cash || g.thps1;   // THPS1's run is its whole list: the one speed run board (speedrun_cash)
             result.cheat = r.cheat;
             result.splits = r.splits;
             scores_session(result);
@@ -414,10 +415,14 @@ void challenge_prepare_level() {
     if (g.mode == QuickMode::SpeedRun) {
         host.speed_run = true;
         g.cash = o.speed_run_cash;
+        g.thps1 = runtime::host_options().level_set == 1 && g.level < 9;
+        if (g.thps1) {
+            g.cash = false;   // THPS1's rows: High, Pro, S-K-A-T-E, the five things, the tape; 100% Goals (type 7) needs a goal count THPS1's rows never reach
+        }
         g.target = 0;
         for (std::uint32_t goal = 0; goal < 10; ++goal) {
             const std::int32_t type = retail<std::int32_t>(level_row(g.level) + kLevelGoals + goal * kGoalStride);
-            if (g.cash || type != kGoalTypeAll) {
+            if (type >= 0 && (g.cash || type != kGoalTypeAll)) {   // (THPS1's rows end at six goals: -1 after)
                 g.target = static_cast<std::uint16_t>(g.target | (1u << goal));
             }
         }

@@ -153,6 +153,9 @@ void on_run_end(const runtime::scorehooks::RunEnd& run) {
     scores::RunEnd e;
     e.mode = run.mode;
     e.level = run.level;
+    if (runtime::host_options().level_set == 1 && run.level >= 0 && run.level < 9 && run.table != static_cast<std::uint32_t>(opentony::scores::kCustomParkLevel)) {
+        e.level = opentony::scores::thps1_level(run.level);   // THPS1's levels in the THPS1 set (plans thps1.md T3)
+    }
     e.table = run.table;
     e.place = run.place;
     e.score = run.score;
@@ -264,7 +267,11 @@ bool arcade_card_open() {
     const int skater = player != 0 ? static_cast<int>(retail<std::uint32_t>(player + 0x2cc0)) : static_cast<int>(retail<std::uint32_t>(kSkaterSlot));
     arcade_results::Input in;
     in.card = true;
-    in.run = opentony::scores::make_record(opentony::scores::Mode::Combo, static_cast<int>(retail<std::uint32_t>(kCurrentLevel)), skater, letters_at(kInitials),
+    int level = static_cast<int>(retail<std::uint32_t>(kCurrentLevel));
+    if (runtime::host_options().level_set == 1 && level >= 0 && level < 9) {
+        level = opentony::scores::thps1_level(level);
+    }
+    in.run = opentony::scores::make_record(opentony::scores::Mode::Combo, level, skater, letters_at(kInitials),
                                            h.best_combo, std::time(nullptr));
     in.run.tricks = static_cast<int>(h.best_combo_tricks);
     in.cheat = h.cheat || cheat_on_now();
@@ -420,7 +427,7 @@ void scores_combo(int level, int skater, std::int64_t points, int tricks) {
     if (!g_checked) {
         install();
     }
-    if (!g_recorder || level < 0 || level >= opentony::scores::kLevelCount || points <= 0) {
+    if (!g_recorder || level < 0 || level >= opentony::scores::kBoardLevelCount || points <= 0) {   // the stats collector's ids: THPS1's 14..22 too
         return;
     }
     opentony::scores::Record record =
@@ -446,7 +453,8 @@ void scores_session(const SessionResult& result) {
     }
     const bool speed_run = result.time_ms >= 0;
     const opentony::scores::Mode mode = !speed_run ? opentony::scores::Mode::Competition : result.cash ? opentony::scores::Mode::SpeedRunCash : opentony::scores::Mode::SpeedRun;
-    opentony::scores::Record record = opentony::scores::make_record(mode, result.level, result.skater, letters_at(kInitials), result.score, std::time(nullptr));
+    const int level = runtime::host_options().level_set == 1 && result.level >= 0 && result.level < 9 ? opentony::scores::thps1_level(result.level) : result.level;
+    opentony::scores::Record record = opentony::scores::make_record(mode, level, result.skater, letters_at(kInitials), result.score, std::time(nullptr));
     record.time_ms = result.time_ms;
     record.judged = result.judged;
     record.medal = result.medal;

@@ -385,6 +385,7 @@ void read_options() {
         runtime::host_options().arcade = true;
         runtime::host_options().arcade_menu = true;
         runtime::host_options().arcade_home = true;
+        runtime::host_options().thps1_levels = !arena::kFlat;   // THPS1's page of the level lists (plans thps1.md T3): the set swap needs the 64-bit arena
         if (!runtime::atmosphere::state().on) {
             // the launcher's fixed weather settings (settings.cpp launch_environment), for a weather Arcade's Settings choose
             (void)runtime::atmosphere::parse("hour=own,intensity=0.4,wind=0.0,wet=0.6,cover=0.6", runtime::atmosphere::state());   // the home's clock hour needs the atmosphere on (standalone_video.cpp does too)
@@ -953,6 +954,8 @@ static bool autokick_until_stopped() {
     return !stopped;
 }
 
+constexpr int kThps1First = 14;   // arcade_lists.hpp, scores.hpp kThps1First
+
 void options_each_poll() {
     const GameOptions& o = game_options();
     if (runtime::host_options().quit_to_launcher) {   // the quick start's Quit, confirmed (FrontScreens::update): back to the launcher, as the Quit hotkey does
@@ -968,6 +971,16 @@ void options_each_poll() {
         // passes over again as at the start (options_before_call), now answering this level; the mode, skater, look, tricks, stats and the atmosphere stay the launcher's
         std::printf("options: quick start: level select, level %d next\n", next);
         std::fflush(stdout);
+        if (runtime::host_options().thps1_levels) {
+            // Arcade's THPS1 page (plans thps1.md T3; arcade_lists.hpp): ids 14..22 are THPS1's rows 0..8 in the THPS1 set. The set is swapped here, as the game
+            // leaves the level: the next load reads its row, gap list and bank afresh (T1's swap)
+            const bool thps1 = next >= kThps1First && next < kThps1First + 9;
+            if (!level_set_apply(thps1 ? 1 : 0)) {
+                next = 3;   // cannot happen with thps1_levels; New York rather than a row of the wrong set
+            } else if (thps1) {
+                next -= kThps1First;
+            }
+        }
         g_options.quick_level = next;
         next = -1;
         if (int& mode = runtime::host_options().quick_next_mode; mode >= 0 && runtime::host_options().arcade) {

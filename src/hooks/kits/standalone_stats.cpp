@@ -356,6 +356,9 @@ public:
     }
     void goal_text(std::int32_t level, int goal, char* out, std::size_t size) const override {
         out[0] = 0;
+        if (opentony::scores::is_thps1(level)) {
+            level -= opentony::scores::kThps1First;   // THPS1's row in the THPS1 set
+        }
         if (level < 0 || level > 12 || goal < 0 || goal > 9) {
             return;
         }
@@ -397,6 +400,9 @@ void stats_each_poll() {
     s.pause2 = retail<std::uint32_t>(kPause2);
     s.game_time = retail<std::uint32_t>(kSimulationTime);
     s.level = retail<std::uint8_t>(kCustomPark) != 0 ? 13 : static_cast<std::int32_t>(retail<std::uint32_t>(kLevel));
+    if (runtime::host_options().level_set == 1 && s.level >= 0 && s.level < 9) {
+        s.level += opentony::scores::kThps1First;   // THPS1's levels in the THPS1 set (plans thps1.md T3): their own ids in the stats and score files
+    }
     s.cheat = cheat_on_now();
     if (statscol::in_level_loop(s) && plausible_object(s.player)) {   // the player is followed only while the loop runs
         s.have_player = true;
