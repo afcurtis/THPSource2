@@ -117,20 +117,7 @@ int main() {
         expect(thps1_row(level) == ((level >= 0 && level <= 8) || (level >= 10 && level != 13)), "THPS1: rows 0..8 and retail's");
     }
     expect(render_row(0) == 12 && render_row(3) == 11 && render_row(5) == 10 && render_row(6) == 14 && render_row(9) == 9 && render_row(12) == 12, "THPS1: render rows");
-    // the career rules (T5)
-    expect(career_goal_count(0) == 0 && career_goal_count(4) == 8 && career_goal_count(5) == 10 && career_goal_count(6) == 10 && career_full_count() == 10, "THPS1: goal count doubled");
-    expect(checklist_end_y() == 0x9c && !checklist_cash() && cleared_tapes() == 36 && !cleared_needs_contests_cleared() && first_park_row() == 9, "THPS1: checklists, clear, parks");
-    expect(medal_percent(0x400 | 0x8000) == 100 && medal_percent(0x800) == 67 && medal_percent(0x1000) == 33 && medal_percent(0) == 0, "THPS1: medal cuts");
-    expect(!level_movie(0) && !level_movie(9), "THPS1: no level movies");
     host_options().level_set = kThps2;
-    expect(career_goal_count(6) == 6 && career_goal_count(9) == 9 && career_full_count() == 9, "THPS2: goal count");
-    expect(checklist_end_y() == 0xdc && checklist_cash() && cleared_tapes() == 0x32 && cleared_needs_contests_cleared() && first_park_row() == 8, "THPS2: checklists, clear, parks");
-    expect(medal_percent(0x400 | 0x8000) == 100 && medal_percent(0x400) == 90 && medal_percent(0x800) == 60 && medal_percent(0x1000 | 0x8000) == 40, "THPS2: medal cuts");
-    expect(level_movie(0) && level_movie(9) && !level_movie(10) && !level_movie(0xd), "THPS2: level movies");
-    // stats by tapes (PARTYMOD's statLUT)
-    expect(thps1_stat_step(0) == 0 && thps1_stat_step(3) == 1 && thps1_stat_step(9) == 2 && thps1_stat_step(10) == 3 && thps1_stat_step(36) == 6, "stat steps");
-    expect(thps1_stat(0, 0) == 1 && thps1_stat(4, 2) == 7 && thps1_stat(9, 0) == 10 && thps1_stat(10, 0) == 10 && thps1_stat(0, 6) == 10, "statLUT");
-    expect(thps1_decks(0, 0) == 0x02 && thps1_decks(0, 2) == 0x0e && thps1_decks(0x40, 6) == 0xfe, "decks by steps");
 
     if (g_failures == 0) {
         std::printf("level_set_test: ok\n");

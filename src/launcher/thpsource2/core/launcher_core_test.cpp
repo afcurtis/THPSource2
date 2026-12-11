@@ -1735,7 +1735,7 @@ void test_stats(const fs::path& scratch) {
         const st::File f = st::parse_text(text);
         CHECK(f.visits.size() == 1 && f.bad_lines == 0 && f.unknown_lines == 0 && !f.missing);
         const st::Visit& v = f.visits[0];
-        CHECK(v.id == 100 && v.date == "2026-11-26 21:04:33" && v.mode == "free" && v.level == 12 && v.level_name == "Warehouse" && v.skater == 0 &&
+        CHECK(v.id == 100 && v.date == "2026-11-26 21:04:33" && v.mode == "free" && v.level == 14 && v.level_name == "Warehouse" && v.skater == 0 &&
               v.skater_name == "Tony Hawk" && !v.cheat && v.millis == 312500);
         CHECK(v.counter("tricks") == 41 && v.counter("bails") == 7 && v.counter("future_thing") == 5 && v.counter("nothing") == 0);
         CHECK(v.tricks.size() == 2 && v.tricks[0].name == "Kickflip" && v.tricks[0].landed == 12 && v.tricks[0].switched == 3 && v.tricks[1].name == "BS Boardslide");
@@ -2065,9 +2065,10 @@ void test_stats(const fs::path& scratch) {
         const std::vector<st::Visit> vs = {one, park, cheat};
         // the cards: every level in order, the park only once visited; a level never visited has nothing
         const std::vector<st::Place> levels = st::level_places(vs);
-        CHECK(levels.size() == 14 && levels[0].id == 0 && !levels[0].any() && levels[1].visits == 2 && levels[1].millis == 420000 && levels[1].bails == 6 &&
-              levels[13].id == 13 && levels[13].bails == 9 && levels[1].has_dist && levels[1].dist == 2000);
-        CHECK(st::level_places({one}).size() == 13 && st::visited_count(levels, true) == std::make_pair(1, 13));
+        CHECK(levels.size() == 21 && levels[0].id == 0 && !levels[0].any() && levels[1].visits == 2 && levels[1].millis == 420000 && levels[1].bails == 6 &&
+              levels[10].id == 11 && levels[11].id == 14 && levels[20].id == 13 && levels[20].bails == 9 && levels[1].has_dist && levels[1].dist == 2000);
+        CHECK(st::level_places({one}).size() == 20 && st::visited_count(levels, true) == std::make_pair(1, 20));
+        CHECK(st::progress_level(10) == 19 && st::progress_level(12) == 14 && st::progress_level(11) == 11);
         const std::vector<st::Place> skaters = st::skater_places(vs);
         CHECK(skaters.size() == 19 && skaters[1].visits == 1 && skaters[2].millis == 300000 && st::visited_count(skaters, false) == std::make_pair(3, 19));
         // a level's page works on its visits; a marked visit counts in the time and sets no record
@@ -2106,7 +2107,7 @@ void test_stats(const fs::path& scratch) {
         // gaps: a bracketed trick line is a gap, not a trick; with the S5 records
         CHECK(st::trick_counts({one}).size() == 1 && st::gaps_found({one}).size() == 1 && st::gaps_found({one})[0].name == "Table transfer" &&
               st::gaps_found({one})[0].times == 2 && st::gaps_found({one})[0].level == 1);
-        CHECK(st::level_places({}).size() == 13 && !st::level_places({})[1].any() && st::skater_places({}).size() == 19);
+        CHECK(st::level_places({}).size() == 20 && !st::level_places({})[1].any() && st::skater_places({}).size() == 19);
     }
     // what a trick's name says
     {
@@ -3319,14 +3320,6 @@ void test_split_screen() {
         Settings t = s;
         t.split_level = 16;
         CHECK(env_of(t, "OT_QUICK_START") == "2,3" && env_of(t, "OT_LEVEL_SET") == "thps1");
-        Settings c = d;   // Classic Mode's THPS1 button (T5): the THPS1 Career; a Split Screen or Arcade launch never takes it
-        c.thps1_career = true;
-        CHECK(env_of(c, "OT_LEVEL_SET") == "thps1-career" && env_of(c, "OT_QUICK_START").empty());
-        Settings ca = c;
-        ca.arcade_start = true;
-        CHECK(env_of(ca, "OT_LEVEL_SET").empty());
-        t.thps1_career = true;
-        CHECK(env_of(t, "OT_LEVEL_SET") == "thps1");
         CHECK(split_level_id(10) == 19 && split_level_id(12) == 14 && split_level_id(13) == 0 && split_level_id(22) == 22 && split_level_id(11) == 11);
         CHECK(std::string(split_level_name(17)) == "THPS1 Skate Park" && std::string(split_level_name(3)) == "NY City");
         CHECK(split_level_index(22) == 19 && kSplitLevelIds[static_cast<std::size_t>(split_level_index(11))] == 11);

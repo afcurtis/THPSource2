@@ -799,9 +799,7 @@ const GameOptions& game_options() {
 void options_after_load() {
     const GameOptions& o = game_options();
     if (const int set = level_set_from_environment(); set != 0) {
-        if (level_set_apply(set) && level_set_career_from_environment()) {   // before the front end reads the level table and Audio_Init the banks
-            thps1_career_start();
-        }
+        (void)level_set_apply(set);   // before the front end reads the level table and Audio_Init the banks
     }
     if (o.fog_scale > 0.0f) {
         retail<float>(kVideoFogYonScale) = o.fog_scale;

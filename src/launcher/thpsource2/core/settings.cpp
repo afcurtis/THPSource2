@@ -991,8 +991,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // a Split Screen on THPS1's levels (plans thps1.md T4): the row in the THPS1 set for the run; every other launch sets the variable empty
     const int split_id = split_level_id(s.split_level);
     const bool split_thps1 = split && split_id >= kSplitThps1First;
-    const bool thps1_career = s.thps1_career && !split && !arcade && !s.quick_start;   // Classic Mode's THPS1 button: the THPS1 Career (T5)
-    env.emplace_back("OT_LEVEL_SET", split_thps1 ? "thps1" : thps1_career ? "thps1-career" : "");
+    env.emplace_back("OT_LEVEL_SET", split_thps1 ? "thps1" : "");
     env.emplace_back("OT_QUICK_START", split ? std::to_string(split_thps1 ? split_id - kSplitThps1First : split_id) + "," + std::to_string(one.skater)
                                        : s.quick_start ? std::to_string(s.quick_level) + (s.quick_skater >= 0 ? "," + std::to_string(s.quick_skater) : "") : "");
     static constexpr const char* kQuickModes[] = {"", "single", "speedrun", "competition"};

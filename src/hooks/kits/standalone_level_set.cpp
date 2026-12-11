@@ -78,22 +78,7 @@ int level_set_from_environment() {
         return ls::kThps2;
     }
     const std::string value = text;
-    return value == "thps1" || value == "THPS1" || value == "1" || value == "thps1-career" ? ls::kThps1 : ls::kThps2;
-}
-
-bool level_set_career_from_environment() {
-    const char* text = std::getenv("OT_LEVEL_SET");
-    return text != nullptr && std::string(text) == "thps1-career";
-}
-
-void thps1_career_start() {
-    // PARTYMOD's save names: "THPS2 CAREER- " and "THPS2 REPLAY- " (the memory card file prefixes) read THPS1, so a THPS1 career keeps a save of its own
-    for (const std::uint32_t name : {ls::kCareerSaveName, ls::kReplaySaveName}) {
-        *arena::host(name + 4) = '1';
-    }
-    runtime::host_options().thps1_career = true;
-    std::printf("level set: THPS1 Career (saves THPS1 CAREER, THPS1 REPLAY)\n");
-    std::fflush(stdout);
+    return value == "thps1" || value == "THPS1" || value == "1" ? ls::kThps1 : ls::kThps2;
 }
 
 }  // namespace opentony::kitdll

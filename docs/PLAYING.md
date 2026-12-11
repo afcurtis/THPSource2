@@ -67,10 +67,6 @@ score beside it for a few seconds.
 
 The home page has four doors: **Arcade Mode** (the large gold tile), **Classic Mode** (the original game: career, saves, its own menus, with your Settings applied),
 **Split Screen** and **Network Play** (coming soon). The **Last run** card on the right shows your last run and how it placed.
-Under Classic Mode is **THPS1 Career**: THPS1's nine levels (Warehouse to Roswell, in THPS1's order) as a career of their own, with THPS2's moves and THPS1's goals,
-gaps, contests and medal cuts. Each level has five goals and a tape (10 goals counts as 100%), the game is cleared at 36 tapes and three golds, and your stats and
-decks go up with the tapes you collect, not the shop. It saves in its own file beside THPS2's (`Saves\THPS1 CAREER- ...`), so your THPS2 career is never touched.
-The THPS1 levels' level-select pictures are THPS2's placeholders and there are no level movies or THPS1 music.
 
 **Arcade Mode** starts straight in New York with your skater idling beside the Arcade menu: Free Skate, Single Session, Speed Run, Competition, Settings,
 High Scores and Quit Game. The mouse works in every Arcade menu (hover, click, right click for Back, the wheel). Pick a mode, then a level (or RANDOM); the

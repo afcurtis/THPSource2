@@ -65,9 +65,6 @@ void options_after_load();      // the boot, after WINMAIN_LoadOptions has read 
 // puts THPS2's back) and sets host_options().level_set; false when it cannot (the 32-bit build)
 bool level_set_apply(int set);
 int level_set_from_environment();
-// OT_LEVEL_SET=thps1-career: the THPS1 Career (plans thps1.md T5); thps1_career_start writes its save names and sets host_options().thps1_career
-bool level_set_career_from_environment();
-void thps1_career_start();
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }
 void options_after_options_reset();

@@ -468,7 +468,7 @@ void GoalScreens::goals_run() {
             scratch_line(title);
             engine(0x0044a070, {font_at(kFontC), 0x100, 0x2d, kScratchLine, 0}, title);
             std::int32_t y = 0x3c;
-            for (std::int32_t goal = 0; y < level_set::checklist_end_y(); ++goal, y += 0x10) {   // (THPS1: six rows, no cash)
+            for (std::int32_t goal = 0; y < 0xdc; ++goal, y += 0x10) {
                 if (career_.got(goal)) {
                     const float vertical = static_cast<float>(y - 10);
                     engine(0x004d7990, {global_word(m_, kGoalSprite), word_at(m_, global_word(m_, goals::kRendererPointer) + 0x84), 0x42e60000u, std::bit_cast<std::uint32_t>(vertical)});
@@ -480,12 +480,10 @@ void GoalScreens::goals_run() {
                     text = word_at(m_, row + 0x10);
                 }
                 engine(0x0044a070, {font_at(kFontC), 0x82, u(y), text, 0}, m_.cstring(text, 0x100));
-                if (level_set::checklist_cash()) {
-                    const std::string reward = retail_format(m_.cstring(0x005252c4), {}, {int_at(m_, row + career::kGoalReward)});
-                    set_global_word(m_, kFontC + 4, 2);
-                    scratch_line(reward);
-                    engine(0x0044a070, {font_at(kFontC), 0x1a6, u(y), kScratchLine, 0}, reward);
-                }
+                const std::string reward = retail_format(m_.cstring(0x005252c4), {}, {int_at(m_, row + career::kGoalReward)});
+                set_global_word(m_, kFontC + 4, 2);
+                scratch_line(reward);
+                engine(0x0044a070, {font_at(kFontC), 0x1a6, u(y), kScratchLine, 0}, reward);
             }
             set_global_word(m_, kFontC + 4, 1);
         } else {

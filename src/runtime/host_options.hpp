@@ -172,10 +172,6 @@ struct HostOptions {
     // sound banks written by the host, standalone_level_set.cpp), with the engine's "first-game level" behaviours (retail's rows 10..12) on those rows. Only the host
     // sets it, and only with the data written; 0 in every gate and scenario.
     int level_set = 0;
-    // The THPS1 Career (plans thps1.md T5; OT_LEVEL_SET=thps1-career, the launcher's Classic Mode THPS1 button): the run is THPS1's set from boot with PARTYMOD's career
-    // rules that touch the save (its own save names, the decks of a new career, the stats by tapes around each level). The set's level rules (goal count, 100%, medal
-    // cuts, level select) follow level_set alone.
-    bool thps1_career = false;
     // Arcade's level lists offer THPS1's nine levels on a second page (plans thps1.md T3; arcade_lists.hpp): the host can swap the set between levels (64-bit)
     bool thps1_levels = false;
     // The quick start's Competition Session (OT_QUICK_MODE=competition), on any level (the host marks the level a contest for the session):

@@ -168,7 +168,6 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `thps1/goals.py [K ...]` | a career (mode 1) on a THPS1 level over row 0: the skater put on each letter, the tape and each count-goal object by pokes; the award calls watched |
 | `thps1/arcade.py MODE DOWNS [--speed] [DELIVERIES]` | Arcade headless: the menu -> mode MODE (0 free skate .. 3 competition) -> DOWNS presses of down in its level list (it scrolls; THPS1's levels after its heading) -> enter; `--speed` gives the goals at 10 s; prints the set swap, challenge and score lines and the run's own score file (`build/play/qs/thps1-arcade-MODE-DOWNS/`) |
 | `thps1/split.py ROW [ROW ...]` | Split Screen on THPS1 row ROW as the launcher starts it (`OT_LEVEL_SET=thps1`), a one-minute Trick Attack: the set and split lines, the round line (level 14 + row), a frame (`build/play/qs/thps1-split-ROW/`) |
-| `thps1/career.py [SHOTS]` | the THPS1 Career as Classic Mode's THPS1 button starts it (`OT_LEVEL_SET=thps1-career`): menus to THPS1 Warehouse, four goals set got, the skater put on the tape: the tape and then 100% (mask 0x3f), deck and stats words; frames at SHOTS polls (`build/play/qs/thps1-career-b/`) |
 
 ## repo/
 

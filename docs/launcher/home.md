@@ -13,7 +13,7 @@ under page titles unless the page needs one line of orientation. The detail belo
 before, Play's three tiles, the four green quick starts and the player's form). Two columns (a table in one scrolling area, so the controller's left and right reach
 both; 60 / 40 of the width): on the left **Play**, **Arcade Mode** the large sunset-gold tile (`kArcade`; "Jump straight in": `start_play(-1, false, true)`, `OT_ARCADE=1`,
 the modes and levels chosen in the game's own Arcade menu), and under it three tiles in a row (`play_tile`: the title centred and shrunk to fit, the line under it only
-where it fits, the tooltip has it all): **Classic Mode** in steel blue (the game as it starts, at its title screen, with the save; the old Career tile; from thps1.md T5 two half-height tiles in its place: **Classic Mode** "THPS2 career" above and **THPS1 Career** "Nine THPS1 levels" under it, `OT_LEVEL_SET=thps1-career`, nav spot side 1's 7), the orange
+where it fits, the tooltip has it all): **Classic Mode** in steel blue (the game as it starts, at its title screen, with the save; the old Career tile), the orange
 **Split Screen**, which opens its page ("Split Screen" below), and a grey **Network Play** (coming soon: greyed, no keyboard or pad stop); on the right the **Last run**
 card after a game, level with the tiles (the room stays empty without one). One column when narrower than 760 points: Play, then the card. The player's choices are
 **Settings > Player** (the first tab): Initials, Skater and Style with Shuffle, the Tricks row and Edit Tricks..., Arcade Mode's Time of day and Weather (`[Arcade]`, the

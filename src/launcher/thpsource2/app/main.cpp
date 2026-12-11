@@ -616,7 +616,6 @@ private:
     SDL_GamepadType pad_type = SDL_GAMEPAD_TYPE_STANDARD;   // the last controller used: its buttons' labels (Xbox letters, PlayStation shapes, Nintendo letters)
     int initials_edit = -1;       // Console mode's initials: the letter being changed (0..2), -1 none
     int initials_edit_frame = -1; // the frame the change began (its own press does not end it)
-    bool last_thps1 = false;      // the last Classic Mode start was the THPS1 Career (the tile's THPS1 button)
     int last_mode = -1;           // the way to start last used: -1 Classic Mode, 0..3 the quick starts (scripts only), kLastModeSplit, kLastModeArcade (Console mode focuses it on the home page)
     static constexpr int kLastModeSplit = 4;
     static constexpr int kLastModeArcade = 5;   // the Arcade tile (its nav spot is side 1's 6)
@@ -1211,7 +1210,7 @@ private:
     // quick: -1 the game as usual (the PLAY button), 0 straight into a free skate, 1 a single session, 2 a goals speed run, 3 a competition (the Quick Start page's buttons)
     // quick: -1 Career, 0..3 a Quick Start button; split: the Split Screen page's Start (a quick play of its own: quick is -1)
     // arcade: the home page's Arcade tile (quick -1): OT_ARCADE=1, the game reads the player's choices from the settings file
-    void start_play(int quick = -1, bool split = false, bool arcade = false, bool thps1 = false) {
+    void start_play(int quick = -1, bool split = false, bool arcade = false) {
         if (!save(true) || !begin_task(Task::Kind::Play)) {
             return;
         }
@@ -1229,8 +1228,6 @@ private:
         launch.quick_start = quick >= 0;
         launch.split_start = split;
         launch.arcade_start = arcade && !split;
-        launch.thps1_career = thps1 && quick < 0 && !split && !arcade;
-        last_thps1 = launch.thps1_career;
         if (quick < 0 && !arcade) {   // Split Screen's level box, and the home page's time of day and weather boxes for Career and Split Screen: picked again at every start (Retry keeps them)
             std::string picked;
             if (split && launch.split_shuffle_level) {
@@ -3775,15 +3772,17 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
-    // A card's small "Bonus" badge, a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
-    void place_tag(const char* text, float top, float bottom, bool at_bottom = false) {
+    // A card's small badge ("Bonus", "THPS1"), a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
+    // (left >= 0: starting there instead)
+    void place_tag(const char* text, float top, float bottom, bool at_bottom = false, float left = -1.0f) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
         const ImVec2 text_size = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
         const float pad_x = px(6.0f), h = text_size.y + px(4.0f);
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - ImGui::GetStyle().WindowPadding.x;
         const float y = std::floor(at_bottom ? bottom - h : (top + bottom - h) * 0.5f);
-        const ImVec2 a(right - text_size.x - pad_x * 2.0f, y), b(right, y + h);
+        const float x0 = left >= 0.0f ? std::floor(left) : right - text_size.x - pad_x * 2.0f;
+        const ImVec2 a(x0, y), b(x0 + text_size.x + pad_x * 2.0f, y + h);
         // one soft gold fill (a single shape, so nothing overlaps), a fine gold edge and gold text (the light theme's darker gold, as on the tiles)
         const ImVec4 text_gold = light() ? ImVec4(0.55f, 0.38f, 0.02f, 1.0f) : kGold;
         draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.20f)), h * 0.5f);
@@ -3813,8 +3812,10 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // the bonus levels (Chopper Drop on) and the bonus skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
-            const bool bonus = levels ? (p.id >= 8 && p.id != opentony::scores::kCustomParkLevel) : p.id >= 17;
+            // a level's game on its name line: "THPS2", "THPS2 Bonus" (Chopper Drop, Skatepark Heaven, Vans Skatepark), "THPS1" (the custom park none); the bonus
+            // skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
+            const bool bonus = !levels && p.id >= 17;
+            const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::is_thps1(p.id) ? "THPS1" : p.id >= 8 ? "THPS2 Bonus" : "THPS2";
             stats_card("##card", nullptr, card_h, [&]() {
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
                 ImGui::TextUnformatted(p.name.c_str());
@@ -3833,12 +3834,17 @@ private:
                     total = career.total;
                 }
                 stats_badge(got, total);
+                float tag_x = name_max.x + px(8.0f);   // the game tag after the name (and the seal)
                 if (total > 0 && got >= total) {   // complete: the seal after the name
                     const float r = (name_max.y - name_min.y) * 0.62f;
+                    tag_x += r * 2.0f + px(6.0f);
                     completion_seal(ImVec2(std::floor(name_max.x + px(8.0f) + r) + 0.5f, std::floor((name_min.y + name_max.y) * 0.5f) + 0.5f), r);
                     if (ImGui::IsMouseHoveringRect(ImVec2(name_max.x, name_min.y), ImVec2(name_max.x + px(8.0f) + r * 2.0f, name_max.y))) {
                         ImGui::SetTooltip("%s", levels ? "Level complete: every gap, goal and gold." : "Career complete: every goal and gold.");
                     }
+                }
+                if (game_tag != nullptr) {
+                    place_tag(game_tag, name_min.y, name_max.y, false, tag_x);
                 }
                 // the same two lines on both: every point scored there or with them, then the time skated and the distance (a placeholder when never skated)
                 const std::vector<st::Visit> theirs = levels ? st::level_visits(visits, p.id) : st::skater_visits(visits, p.id);
@@ -3863,9 +3869,6 @@ private:
                     stats_mini_tiles({{"SCORE", score.empty() ? std::string("-") : sc::thousands(score.front().score)},
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
                                       {speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
-                    if (bonus) {   // a bonus level has no speed run: its badge at the bottom right, in the blank tile's room
-                        place_tag("Bonus", ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y, true);
-                    }
                 }
             });
             const bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -5142,21 +5145,11 @@ private:
         nav_spot(1, kLastModeArcade + 1, true);
         tooltip("Free Skate, Single Session, Goals Speed Run and Competition, chosen in the game. Every level and skater open, every stat at 10. Your save is not affected.");
         focus_mode(-1);
-        // Classic Mode: THPS2 above, THPS1 under it (plans thps1.md T5), one tile's room between them
-        const ImVec2 half(size.x, std::floor((size.y - ImGui::GetStyle().ItemSpacing.y) * 0.5f));
-        ImGui::BeginGroup();
-        if (play_tile("##classic", running && last_mode == -1 && !last_thps1 ? "Running" : "Classic Mode", "THPS2 career", kCareer, kCareerHover, kCareerActive, half)) {
+        if (play_tile("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", "The original game", kCareer, kCareerHover, kCareerActive, size)) {
             start_play();
         }
         nav_spot(1, 0, true);
         tooltip("The original game, menus and saves: start the full game from the title screen.");
-        nav_target(1, 7);
-        if (play_tile("##classic1", running && last_mode == -1 && last_thps1 ? "Running" : "THPS1 Career", "Nine THPS1 levels", kCareer, kCareerHover, kCareerActive, half)) {
-            start_play(-1, false, false, true);
-        }
-        nav_spot(1, 7, true);
-        tooltip("The full game on THPS1's nine career levels, with THPS1's goals and gaps and THPS2's tricks. Its own save (THPS1 CAREER).");
-        ImGui::EndGroup();
         ImGui::SameLine();
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {

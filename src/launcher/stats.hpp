@@ -217,6 +217,11 @@ inline std::string format_visit(const Visit& v) {
     return text;
 }
 
+// THPS2's Downhill Jam (10) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1 Downhill Jam and THPS1 Warehouse
+inline constexpr int progress_level(int level) {
+    return level == 10 ? opentony::scores::thps1_level(5) : level == 12 ? opentony::scores::thps1_level(0) : level;
+}
+
 // One `visit` line as a visit (its tricks and records empty); nothing when it cannot be read. The id, the level and the seconds must be there and valid.
 inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>& f) {
     if (f.size() < 10 || f[0] != "visit") {
@@ -232,7 +237,7 @@ inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>
     v.id = *id;
     v.date = std::string(f[2]);
     v.mode = std::string(f[3]);
-    v.level = static_cast<int>(*level);
+    v.level = progress_level(static_cast<int>(*level));
     v.level_name = f[5].empty() || opentony::scores::is_thps1(v.level) ? opentony::scores::level_name(v.level) : opentony::scores::current_level_name(f[5]);
     const auto skater = detail::number(f[6]);
     v.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
@@ -1542,9 +1547,12 @@ inline void add_place(Place& p, const Visit& v) {
 }  // namespace detail
 
 // Every level in the game's order (0..12), visited or not, and the custom park (13) and THPS1's levels (14..22, plans thps1.md) once they have a visit
+// The level cards in order: THPS2's eight, its bonus levels (Chopper Drop, Skatepark Heaven, Vans Skatepark), THPS1's nine (Downhill Jam and Warehouse
+// among them, progress_level), the custom park once visited
+inline constexpr int kProgressLevels[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 14, 15, 16, 17, 18, 19, 20, 21, 22, 13};
 inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
     std::vector<Place> out;
-    for (int level = 0; level < opentony::scores::kBoardLevelCount; ++level) {
+    for (const int level : kProgressLevels) {
         Place p;
         p.id = level;
         p.name = opentony::scores::level_name(level);
@@ -1553,7 +1561,7 @@ inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
                 detail::add_place(p, v);
             }
         }
-        if (level < opentony::scores::kCustomParkLevel || p.any()) {
+        if (level != opentony::scores::kCustomParkLevel || p.any()) {
             out.push_back(std::move(p));
         }
     }
