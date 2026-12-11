@@ -154,6 +154,18 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `capture/ob_ai.sh`, `capture/ob_ai_all.sh`, `capture/ob_ai_fixtures.sh`, `capture/ob_ai_replay.sh` | the Ob_AI chain: one level, all levels, fixtures, replay |
 | `capture/trg.sh`, `capture/trg_both.sh`, `capture/trg_levels.sh`, `capture/trg_all.sh` | the TRG interpreter traces over level loads (`capture/trg_trace.py`; all: 23 min) into `build/play/capture/trg_*.ndjson`, fixtures by `scripts/make_trg_interpreter_fixture.py` |
 
+## thps1/: the THPS1 levels (plans thps1.md)
+
+| Script | Does |
+|---|---|
+| `thps1/pkr_compare.py [A.PKR] [B.PKR]` | the THPS1 level files (PSX, TRG and variants) of two `ALL.PKR`: same bytes? Default: the test install's against the original 2000 release's |
+| `thps1/map_addrs.py [ADDR[:LEN] ...]` | PARTYMOD's original-2000 addresses (its `patchTHPS1Career` list by default) on the Value build: the instruction found again (calls by their mapped target), both sides' bytes, the function and the first `src/runtime` line naming it; data through `re/xref/original_2000.yml` |
+| `thps1/rows.py dump\|pokes K ROW [POLL]\|restore ROW POLL` | PARTYMOD's nine THPS1 rows (`level.c`) in the Value level-table layout; `pokes`: the `OT_POKE_AT_POLL` text writing THPS1 level K over a row (strings in rows 1..9's name fields, so ROW is 0 or >= 10); `restore`: the Value rows back |
+| `thps1/boot.py [K ...] [--mode M] [--seed N]` | each THPS1 level over row 0 in a 64-bit quick start, seeded random riding for about two minutes, frames, the power-up kinds made and the asserts: `build/play/thps1/boot/K/` (about 2.5 minutes a level) |
+| `thps1/swap.py [A [B]]` | one Arcade run: New York, THPS1 A on row 0, School II, THPS1 B on row 0 (CHANGE LEVEL), the level's words watched: the set swap between levels |
+| `thps1/sheet.py OUT.png COLUMNS IN.png ...` | PNG frames side by side at half size (no PIL): a contact sheet of a probe's frames |
+| `thps1/goals.py [K ...]` | a career (mode 1) on a THPS1 level over row 0: the skater put on each letter, the tape and each count-goal object by pokes; the award calls watched |
+
 ## repo/
 
 | Script | Does |
