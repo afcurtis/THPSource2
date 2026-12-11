@@ -8,8 +8,8 @@
 // 0x029da3a4: SkaterKit::handle_timer and Panel::display_holding then take the skater's +0x2cc8 as the time itself, not as the deadline on the animation clock),
 // and every poll writes the time so far there, the animation clock less its value at the run's first poll (60 a second of game time; it stands still in the pause
 // menu and the level's menus). The score goals are the career's own (Panel::display checks them as the score goes up), the 100% goal comes with the last cash icon
-// as it always does. The run's goals are every goal of the level but its 100% one ("100% Goals and Cash", type 7), or with OT_SPEED_RUN_CASH=1 all ten (so every
-// cash icon too). When they are got the clock stops, the time comes up as a goal message would ("ALL GOALS 4:05.32", "100% 6:12.08"), the line is written to the
+// as it always does. The run's goals are all ten, the 100% one ("100% Goals and Cash", type 7) too, so every cash icon (one speed run since ArcadeMode.md A5;
+// the code still knows the nine-goal run: speed_run_cash false). When they are got the clock stops, the time comes up as a goal message would ("ALL GOALS 4:05.32", "100% 6:12.08"), the line is written to the
 // score file (speedrun or speedrun_cash), and 2.5 seconds later the clock is let run out (the word 0, the count-up byte cleared) so the game ends the run its own way.
 //
 // Competition Session (OT_QUICK_MODE=competition). The level is made a contest for the session (the level table's byte +0x48, which the clock's 60-second heats, the
@@ -32,6 +32,7 @@
 #include "kit_bridge.hpp"
 
 #include "../../runtime/host_options.hpp"
+#include "../../launcher/speed_run_levels.hpp"
 #include "guest_arena.hpp"
 
 #include <algorithm>
@@ -372,7 +373,7 @@ void career_contest_poll(std::uint32_t status) {
 
 }  // namespace
 
-bool speed_run_level(int level) { return level == 0 || level == 1 || level == 3 || level == 4 || level == 6; }
+bool speed_run_level(int level) { return opentony::speed_run_level(level); }
 
 void challenge_prepare_level() {
     const GameOptions& o = game_options();

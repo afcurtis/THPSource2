@@ -53,7 +53,7 @@ fewer runs do than against the game's random default names; those names stay bel
 
 **The Leaderboard page** (`app/main.cpp` `scores_page`, `View::Scores`; the header's gold "Leaderboard" button or `--page scores`) reads the file when it first opens and again when
 the game returns, and always opens on All. Four boards: Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
-(by time, the fastest first; a second row chooses "All goals" or "100%", the two kept apart) and Competitions (by the judges' total, then the trick score; the
+(by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown) and Competitions (by the judges' total, then the trick score; the
 medal and the best heat shown; career contests and quick starts together, each level judged by one set of rules). Combos (each visit's biggest combo, by points, with its trick count; a new best on a level flashes the button like the
 others: "New combo record! 24,560 on Warehouse"). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores. On each board the level list shows All
 (Scores and Combos: the top 20 runs whatever the level, so one level can fill several rows; Speed Runs and Competitions: the best run of each level, best first, since times and placings don't compare across levels; clicking a row shows that level's table and sets the level list to it) or one level's top 20 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them) (the 13 levels, and Custom

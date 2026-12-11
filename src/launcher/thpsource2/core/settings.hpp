@@ -170,6 +170,12 @@ struct Settings {
     bool unlock_movies = false;    // every movie of the Options > Movies list playable
     int default_camera = 0;        // the camera each level starts on: 0 the game's first position (close), 1 its second (far), 2..4 the new ones (with camera_views 1)
     int camera_views = 1;          // the cameras the view button goes round: 0 the game's two, 1 all five ([Game] CameraViews)
+    bool arcade_start = false;     // never stored: the home page's Arcade tile sets it for one launch (OT_ARCADE=1; the game reads [Game] and [Arcade] itself)
+    // [Arcade] (plans ArcadeMode.md A4b): Arcade's own time of day and weather, written by the game's Settings too (the launcher re-reads them after a run)
+    int arcade_time_of_day = 6;    // kArcadeTimeNames: kTimeOfDayNames (5 Fast Cycle in Arcade), then 6 Real Time (the PC's clock)
+    int arcade_weather = 0;        // kWeatherNames
+    bool arcade_shuffle_time_of_day = false;
+    bool arcade_shuffle_weather = false;
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch
     int quick_mode = 0;            // 0 free skate, 1 single session, 2 goals speed run, 3 competition session (the button that started it)
     int quick_level = 0;           // the game's level numbers: 0 Hangar .. 12 Warehouse
@@ -304,7 +310,10 @@ extern const std::array<const char*, 6> kTimeOfDayNames;
 constexpr int kDayToNight = 5;   // kTimeOfDayNames: the hour passes from Morning to Night
 constexpr int kDayLengthMinutes = 8;   // Day to Night with no countdown (Free Skate): minutes from morning to night
 extern const std::array<const char*, 5> kWeatherNames;
-float time_of_day_hour(int time_of_day);   // the clock hour of a stop (0..24), or -1 for "the level's own"
+float time_of_day_hour(int time_of_day);
+extern const std::array<const char*, 7> kArcadeTimeNames;   // Arcade's time of day list ([Arcade] TimeOfDay), as the game's Settings name them
+// The keys the game's Arcade Settings writes ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]): copied from `from` (a fresh read of the file after a run)
+void copy_arcade_keys(Settings& to, const Settings& from);   // the clock hour of a stop (0..24), or -1 for "the level's own"
 // A Quick Start launch's picks for the Shuffle boxes that are on, from `random` (any 32-bit number: the launcher gives a fresh one each launch); the level's pick follows
 // settings.quick_mode (set it first)
 void shuffle_quick_start(Settings& settings, std::uint32_t random);

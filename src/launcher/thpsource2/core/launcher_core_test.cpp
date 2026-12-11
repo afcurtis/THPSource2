@@ -318,8 +318,8 @@ void test_settings() {
         CHECK(env_of(quick, "OT_QUICK_MODE") == "single" && env_of(quick, "OT_QUICK_WAIT") == "1");
         quick.quick_mode = 2;
         CHECK(env_of(quick, "OT_QUICK_MODE") == "speedrun" && env_of(quick, "OT_SPEED_RUN_CASH") == "1" && env_of(quick, "OT_QUICK_WAIT").empty());
-        quick.speed_run_cash = false;
-        CHECK(env_of(quick, "OT_SPEED_RUN_CASH").empty());
+        quick.speed_run_cash = false;   // one Goals Speed Run (ArcadeMode.md A5): every goal and the cash, whatever the old key says
+        CHECK(env_of(quick, "OT_SPEED_RUN_CASH") == "1");
         quick.quick_mode = 3;
         quick.speed_run_cash = true;
         quick.ground_mist = quick.glow = false;   // the effects on by default; the strings below are without them
@@ -369,6 +369,44 @@ void test_settings() {
         }
         quick.quick_start = false;
         CHECK(env_of(quick, "OT_ATMOSPHERE").rfind("hour=own,weather=rain,", 0) == 0);   // Career (PLAY) takes it too, from 2026-12-07
+        CHECK(env_of(quick, "OT_ARCADE").empty());
+        {
+            // the Arcade tile: OT_ARCADE, no quick start (the game reads the skater and sky from the file), Career's sky not sent, the fixed weather values and the mist always
+            Settings arcade = quick;
+            arcade.arcade_start = true;
+            arcade.time_of_day = kDayToNight;
+            arcade.ground_mist = true;
+            arcade.ground_mist_strength = 40;
+            CHECK(env_of(arcade, "OT_ARCADE") == "1");
+            CHECK(env_of(arcade, "OT_QUICK_START").empty() && env_of(arcade, "OT_QUICK_MODE").empty());
+            CHECK(env_of(arcade, "OT_ATMOSPHERE") == "hour=own,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6,mist=0.40");
+            arcade.glow = false;
+            bool lit = false;   // the lit textures always (the home's sky is the game's, so the launcher cannot tell whether it is plain)
+            for (const auto& [key, text] : launch_environment(arcade, "", 0, "", "", "", "", "lit.txt")) {
+                lit = lit || (key == "OT_LIT_TEXTURES" && text == "lit.txt");
+            }
+            CHECK(lit);
+            arcade.split_start = true;   // a Split Screen is never Arcade
+            CHECK(env_of(arcade, "OT_ARCADE").empty());
+        }
+        {
+            // Arcade's keys: [Arcade] read and written, and taken again from the file after a run
+            IniFile ini;
+            Settings a;
+            a.arcade_time_of_day = 2;
+            a.arcade_weather = 3;
+            a.arcade_shuffle_weather = true;
+            a.quick_skater = 5;
+            write_settings(ini, a);
+            CHECK(ini.get_int("Arcade", "TimeOfDay", -1) == 2 && ini.get_int("Arcade", "Weather", -1) == 3 && ini.get_bool("Arcade", "ShuffleWeather", false));
+            const Settings back = read_settings(ini);
+            CHECK(back.arcade_time_of_day == 2 && back.arcade_weather == 3 && back.arcade_shuffle_weather && !back.arcade_shuffle_time_of_day);
+            Settings stale;
+            stale.time_of_day = 4;
+            copy_arcade_keys(stale, back);
+            CHECK(stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
+            CHECK(Settings{}.arcade_time_of_day == 6);   // a new file: Real Time, as the game's default
+        }
         {
             Settings career = quick;
             career.time_of_day = kDayToNight;

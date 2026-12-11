@@ -1,5 +1,7 @@
 #include "settings.hpp"
 
+#include "../../speed_run_levels.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -210,6 +212,16 @@ std::string split_device_clash(const Settings& s) {
 const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
                                                  "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
 const std::array<const char*, 6> kTimeOfDayNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Day to Night Transition"};
+const std::array<const char*, 7> kArcadeTimeNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Fast Cycle", "Real Time"};
+void copy_arcade_keys(Settings& to, const Settings& from) {
+    to.quick_skater = from.quick_skater;
+    to.quick_look = from.quick_look;
+    to.shuffle_skater = from.shuffle_skater;
+    to.arcade_time_of_day = from.arcade_time_of_day;
+    to.arcade_weather = from.arcade_weather;
+    to.arcade_shuffle_time_of_day = from.arcade_shuffle_time_of_day;
+    to.arcade_shuffle_weather = from.arcade_shuffle_weather;
+}
 const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
     // a small mixer of its own (splitmix32): every pick its own draw from the one number
@@ -280,7 +292,7 @@ const std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", 
 bool skater_is_custom(int skater) { return skater >= 13 && skater <= 16; }
 bool quick_skater_offered(int skater) { return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) && skater != 16; }
 
-bool speed_run_level(int level) { return level == 0 || level == 1 || level == 3 || level == 4 || level == 6; }
+bool speed_run_level(int level) { return opentony::speed_run_level(level); }
 
 int skater_style_count(int skater) { return skater == 0 ? 3 : skater == 19 ? 4 : skater_is_custom(skater) ? 1 : 2; }   // a created skater has one look, its own
 
@@ -617,6 +629,10 @@ Settings read_settings(const IniFile& ini) {
     s.time_of_day = std::clamp(ini.get_int(kAtmosphere, "TimeOfDay", d.time_of_day), 0, static_cast<int>(kTimeOfDayNames.size()) - 1);
     s.weather = std::clamp(ini.get_int(kAtmosphere, "Weather", d.weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
     s.quick_trick_set = ini.get_string(kGame, "QuickTrickSet", d.quick_trick_set);
+    s.arcade_time_of_day = std::clamp(ini.get_int("Arcade", "TimeOfDay", d.arcade_time_of_day), 0, static_cast<int>(kArcadeTimeNames.size()) - 1);
+    s.arcade_weather = std::clamp(ini.get_int("Arcade", "Weather", d.arcade_weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
+    s.arcade_shuffle_time_of_day = ini.get_bool("Arcade", "ShuffleTimeOfDay", d.arcade_shuffle_time_of_day);
+    s.arcade_shuffle_weather = ini.get_bool("Arcade", "ShuffleWeather", d.arcade_shuffle_weather);
     // the Split Screen page ([SplitScreen]) and the two players' devices
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
     s.split_level = std::clamp(ini.get_int(kSplitScreen, "Level", d.split_level), 0, static_cast<int>(kLevelNames.size()) - 1);
@@ -780,6 +796,10 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kAtmosphere, "TimeOfDay", s.time_of_day);
     ini.set_int(kAtmosphere, "Weather", s.weather);
     ini.set(kGame, "QuickTrickSet", s.quick_trick_set);
+    ini.set_int("Arcade", "TimeOfDay", s.arcade_time_of_day);
+    ini.set_int("Arcade", "Weather", s.arcade_weather);
+    ini.set_bool("Arcade", "ShuffleTimeOfDay", s.arcade_shuffle_time_of_day);
+    ini.set_bool("Arcade", "ShuffleWeather", s.arcade_shuffle_weather);
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
     ini.set_bool(kSplitScreen, "ShuffleLevel", s.split_shuffle_level);
@@ -932,9 +952,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // a Split Screen is a quick play too (the level, player one's skater, style and tricks through the quick start's variables), never with a Quick Start's mode, stats
     // or speed run (its time of day and weather are the page's own, below); OT_SPLIT_SCREEN names the mode, its rules and player two (standalone_split.hpp)
     const bool split = s.split_start;
-    if (split) {
+    const bool arcade = s.arcade_start && !split;   // Arcade: the game picks the skater and the sky from the file ([Game], [Arcade]), the level in its menus
+    if (split || arcade) {
         s.quick_start = false;
     }
+    env.emplace_back("OT_ARCADE", arcade ? "1" : "");
     const SplitPlayer& one = s.split_players[0];
     env.emplace_back("OT_QUICK_START", split ? std::to_string(s.split_level) + "," + std::to_string(one.skater)
                                        : s.quick_start ? std::to_string(s.quick_level) + (s.quick_skater >= 0 ? "," + std::to_string(s.quick_skater) : "") : "");
@@ -972,14 +994,16 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         std::string atmosphere;
         const int time_of_day = s.time_of_day;
         const int weather = s.weather;
-        if (time_of_day > 0 || weather > 0) {
+        if (time_of_day > 0 || weather > 0 || arcade) {
             const float hour = time_of_day_hour(time_of_day);
             static constexpr const char* kWeatherKeys[] = {"clear", "overcast", "rain", "snow", "sunny"};
-            atmosphere = std::string("hour=") + (hour < 0.0f ? std::string("own") : std::to_string(hour).substr(0, std::to_string(hour).find('.') + 2)) + ",weather=" +
-                         kWeatherKeys[std::clamp(weather, 0, static_cast<int>(kWeatherNames.size()) - 1)];
+            // Arcade: the game sets the hour and weather from its own Settings ([Arcade]); the fixed weather values and the ground mist come from here (always sent)
+            atmosphere = arcade ? std::string("hour=own,weather=clear")
+                                : std::string("hour=") + (hour < 0.0f ? std::string("own") : std::to_string(hour).substr(0, std::to_string(hour).find('.') + 2)) +
+                                      ",weather=" + kWeatherKeys[std::clamp(weather, 0, static_cast<int>(kWeatherNames.size()) - 1)];
             // Day to Night: the hour passes from Morning over the run (a countdown's own length; a Goals Speed Run's day is two minutes, as a Single Session's, and goes
             // round after; else the day length, in seconds)
-            if (time_of_day == kDayToNight) {
+            if (time_of_day == kDayToNight && !arcade) {
                 const bool speed_run = s.quick_start && s.quick_mode == 2;
                 atmosphere += ",pass=day,day=" + std::to_string(speed_run ? 120 : kDayLengthMinutes * 60);
             }
@@ -995,8 +1019,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         env.emplace_back("OT_LIT_TEXTURES", !atmosphere.empty() || s.glow ? lit_textures_file : "");   // the lit textures' overrides (W4): read only with an atmosphere or the glow (E4)
     }
     // the quick start's trick set (trick_sets.hpp): the binding block every skater's career record gets before the level builds its trick table
-    env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
-    env.emplace_back("OT_SPEED_RUN_CASH", s.quick_start && s.quick_mode == 2 && s.speed_run_cash ? "1" : "");
+    env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split || arcade) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
+    env.emplace_back("OT_SPEED_RUN_CASH", s.quick_start && s.quick_mode == 2 ? "1" : "");   // one Goals Speed Run: every goal and the cash (the game's rule too)
     env.emplace_back("OT_QUICK_WAIT", s.quick_start && (s.quick_mode == 1 || s.quick_mode == 3) ? "1" : "");   // the rules screen waits for the player's PLAY (no Back)
     env.emplace_back("OT_FPS", s.show_fps && !s.hide_hud ? "1" : "");   // the HUD's master switch hides the counter too
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");
