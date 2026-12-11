@@ -1,5 +1,6 @@
 #include "core_views.hpp"
 #include "host_options.hpp"
+#include "level_set.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include <bit>
@@ -570,7 +571,27 @@ void CoreKit::launch_game(Word level) {
                 if (mode != 1) {
                     saved = byte_at(m_, global_word(m_, kCurrentLevel) + config + 0x26);
                 }
+                // The THPS1 Career's stats by tapes (PARTYMOD's updateSkaterThenPlayAway): before and after the level, player one's ten stats from the character's own
+                // levels stepped by the goals got (the record's cash total: one a goal), and a deck for each step
+                auto thps1_stats = [&] {
+                    const Word player = global_word(m_, kPlayer0);
+                    if (!host_options().thps1_career || player == 0) {
+                        return;
+                    }
+                    const Word id = word_at(m_, player + 0x2cc0);
+                    if (id >= 0x14) {
+                        return;
+                    }
+                    const Word rec = 0x00568a6c + id * 0x104;
+                    const int step = level_set::thps1_stat_step(word_at(m_, rec + 4));
+                    set_word_at(m_, rec + 0x34, level_set::thps1_decks(word_at(m_, rec + 0x34), step));
+                    for (Word i = 0; i < 10; ++i) {
+                        set_byte_at(m_, rec + 0x38 + i, level_set::thps1_stat(static_cast<std::uint8_t>(byte_at(m_, 0x0053a4fc + id * 0x170 + i)), step));
+                    }
+                };
+                thps1_stats();
                 engine(0x0046a3a0);
+                thps1_stats();
                 if (!s_.live()) set_global_word(m_, kGameStatus, static_cast<Word>(s_.value(pcplatform::engine_name(0x0046a3a0))));         // (the level loop's exit code: scripted)
                 if (global_word(m_, globals::kGameMode) != 1) {
                     set_byte_at(m_, global_word(m_, kCurrentLevel) + config + 0x26, saved);

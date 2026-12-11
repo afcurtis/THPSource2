@@ -3319,6 +3319,14 @@ void test_split_screen() {
         Settings t = s;
         t.split_level = 16;
         CHECK(env_of(t, "OT_QUICK_START") == "2,3" && env_of(t, "OT_LEVEL_SET") == "thps1");
+        Settings c = d;   // Classic Mode's THPS1 button (T5): the THPS1 Career; a Split Screen or Arcade launch never takes it
+        c.thps1_career = true;
+        CHECK(env_of(c, "OT_LEVEL_SET") == "thps1-career" && env_of(c, "OT_QUICK_START").empty());
+        Settings ca = c;
+        ca.arcade_start = true;
+        CHECK(env_of(ca, "OT_LEVEL_SET").empty());
+        t.thps1_career = true;
+        CHECK(env_of(t, "OT_LEVEL_SET") == "thps1");
         CHECK(split_level_id(10) == 19 && split_level_id(12) == 14 && split_level_id(13) == 0 && split_level_id(22) == 22 && split_level_id(11) == 11);
         CHECK(std::string(split_level_name(17)) == "THPS1 Skate Park" && std::string(split_level_name(3)) == "NY City");
         CHECK(split_level_index(22) == 19 && kSplitLevelIds[static_cast<std::size_t>(split_level_index(11))] == 11);

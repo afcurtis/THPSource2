@@ -4,6 +4,7 @@
 // re/evidence/functions/career-save-runtime.md for the image layout.
 #include "auto_views.hpp"
 #include "career.hpp"
+#include "level_set.hpp"
 
 #include "trick_database.hpp"
 
@@ -386,6 +387,11 @@ void Career::reset_save_image(const ResetSource& reset_source) {
     set_global_word(m_, 0x0056a2f4, 0);
     reset_runtime_state();
     set_global_byte(m_, 0x0056acf9, 0);
+    if (host_options().thps1_career) {   // a new THPS1 Career: every skater's first deck open (PARTYMOD's career_init_wrapper, 0x11 characters)
+        for (int character = 0; character < 0x11; ++character) {
+            set_word_at(m_, record(character) + kRecClassMask, word_at(m_, record(character) + kRecClassMask) | 0x02u);
+        }
+    }
 }
 
 void Career::save_custom_appearance(int slot) {

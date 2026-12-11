@@ -83,7 +83,7 @@ int Career::level_tapes(std::uint32_t rec, int level) {
     return count;
 }
 
-int Career::num_level_goals() { return level_tapes(current_record(), current_level()); }
+int Career::num_level_goals() { return level_set::career_goal_count(level_tapes(current_record(), current_level())); }   // (THPS1: doubled, capped at 10)
 
 int Career::count_money() {
     const std::uint32_t rec = current_record();
@@ -166,7 +166,7 @@ void Career::check_clear() {
             return;
         }
         if (!got_goal_type(kGoalTypeAll)) {
-            if (num_level_goals() == 9) {
+            if (num_level_goals() == level_set::career_full_count()) {
                 give_goal_type(kGoalTypeAll);
             }
         }
@@ -703,8 +703,11 @@ int Career::count_medals(std::uint32_t rec) {
 
 bool Career::game_cleared(int character) {
     const std::uint32_t rec = record(character);
-    return byte_at(m_, rec + kRecTapes) == 0x32 && byte_at(m_, rec + kRecGolds) == 3 && (half_at(m_, rec + 0x10) & kFlagBit8) != 0 &&
-           (half_at(m_, rec + 0x16) & kFlagBit8) != 0 && (half_at(m_, rec + 0x1a) & kFlagBit8) != 0;
+    if (byte_at(m_, rec + kRecTapes) != static_cast<std::uint32_t>(level_set::cleared_tapes()) || byte_at(m_, rec + kRecGolds) != 3) {
+        return false;
+    }
+    return !level_set::cleared_needs_contests_cleared() ||   // (THPS1: 36 tapes and three golds, PARTYMOD's nops of the three cleared tests)
+           ((half_at(m_, rec + 0x10) & kFlagBit8) != 0 && (half_at(m_, rec + 0x16) & kFlagBit8) != 0 && (half_at(m_, rec + 0x1a) & kFlagBit8) != 0);
 }
 
 void Career::clear_game(int character) {

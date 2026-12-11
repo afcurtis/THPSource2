@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "front.hpp"
 #include "host_options.hpp"
+#include "level_set.hpp"
 #include "score_hooks.hpp"
 #include "arcade_lists.hpp"
 #include "../launcher/scores.hpp"   // kLevelNames: the launcher's level names, which the quick start's Level Select shows
@@ -227,7 +228,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
             }
             shown = text;
             mess_justify(2);
-            mess_text(0x1e2, y, shown);
+            if (level_set::checklist_cash()) {   // (THPS1: no cash after play, PARTYMOD)
+                mess_text(0x1e2, y, shown);
+            }
         }
         mess_rgb(0x80, 0x80, 0x80);
         mess_scale(0xff);

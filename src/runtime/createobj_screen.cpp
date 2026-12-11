@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "createobj_kit.hpp"
+#include "level_set.hpp"
 #include "seam_addresses_generated.hpp"
 
 namespace opentony::runtime::createobj {
@@ -686,7 +687,7 @@ void CreateObjKit::career_loading_screen(Word mode) {
         set_global_word(m_, kFont + 4, 1);                                                // the alignment word: centred, left for a goal, right for its amount
         method(0x0044a070, kFont, {0x100, 0x2d, kTitle, 0}, text_at(kTitle));
         Word y = 0x3c;
-        for (Word i = 0; y < 0xdc; ++i, y += 0x10) {
+        for (Word i = 0; y < static_cast<Word>(level_set::checklist_end_y()); ++i, y += 0x10) {   // (THPS1: six rows, no cash)
             if (engine_value(0x00414030, {i}) != 0) {
                 const float above = static_cast<float>(s(y - 10));
                 method(kSpriteDraw, global_word(m_, kScribbleSprite), {word_at(m_, global_word(m_, kRenderer) + 0x84), 0x42e60000u, std::bit_cast<Word>(above)});
@@ -698,9 +699,11 @@ void CreateObjKit::career_loading_screen(Word mode) {
                 text = word_at(m_, row + 0x53c2c0);
             }
             method(0x0044a070, kFont, {0x82, y, text, 0}, text_at(text));
-            set_string(kAmount, "$" + std::to_string(s(word_at(m_, kLevelScores + row))));
-            set_global_word(m_, kFont + 4, 2);
-            method(0x0044a070, kFont, {0x1a6, y, kAmount, 0}, text_at(kAmount));
+            if (level_set::checklist_cash()) {
+                set_string(kAmount, "$" + std::to_string(s(word_at(m_, kLevelScores + row))));
+                set_global_word(m_, kFont + 4, 2);
+                method(0x0044a070, kFont, {0x1a6, y, kAmount, 0}, text_at(kAmount));
+            }
         }
         set_global_word(m_, kFont + 4, 1);
         method(kSpriteDraw, global_word(m_, kBackgroundSprite), {word_at(m_, global_word(m_, kRenderer) + 0x88), 0, 0});

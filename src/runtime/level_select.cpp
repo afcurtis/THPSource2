@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "level_select.hpp"
+#include "level_set.hpp"
 #include "seam_addresses_generated.hpp"
 
 namespace opentony::runtime::frontend {
@@ -438,7 +439,7 @@ void LevelSelect::update(std::uint32_t self) {
             }
             const std::uint32_t level = global_word(m_, kChosenLevel);
             set_global_byte(m_, 0x0056b019, 0);
-            if (level != 8 && level != 9 && level != 0xd) {
+            if ((level < u(level_set::first_park_row()) || level > 9) && level != 0xd) {   // (retail: not 8, 9, 13; THPS1's Roswell on row 8 has goals)
                 sfx(0x91);
                 set_word_at(m_, self + kAnswer, u(kAnswerGoals));
                 set_byte_at(m_, self + kDone, 1);
@@ -510,7 +511,7 @@ void LevelSelect::update(std::uint32_t self) {
     // the goals button's prompt shows on the park levels (8 to 12) and the custom park option
     if (global_word(m_, kLevelGameMode) == 1) {
         const std::uint32_t level = global_word(m_, kChosenLevel);
-        const bool park_level = (level >= 8 && level <= 0xc) || level == 0xd;
+        const bool park_level = (level >= u(level_set::first_park_row()) && level <= 0xc) || level == 0xd;
         set_word_at(m_, word_at(m_, self + kPercent) + 0x14, park_level ? 1 : 0);
     }
     for (std::uint32_t i = 0; i < 5; ++i) {
@@ -536,7 +537,7 @@ void LevelSelect::change_level(std::uint32_t self, std::int32_t step) {
             park_step = false;
             break;
         }
-        if (level != 8 && level != 9 && (level < 10 || level > 0xc)) {
+        if (level < level_set::first_park_row() || level > 0xc) {
             park_step = false;
             break;
         }
@@ -564,19 +565,9 @@ void LevelSelect::change_level(std::uint32_t self, std::int32_t step) {
     const std::uint32_t config = engine_value(0x00416050, {slot});
     std::int32_t percent = 0;
     if (byte_at(m_, level_row(level) + 0x48) == 0) {
-        percent = static_cast<std::int32_t>(engine_value(0x00414130, {config, u(level)})) * 10;
+        percent = level_set::career_goal_count(static_cast<std::int32_t>(engine_value(0x00414130, {config, u(level)}))) * 10;
     } else {
-        const std::uint32_t bits = half_at(m_, config + 0xc + 2 * u(level));
-        if ((bits & 0x400) != 0) {
-            percent = 0x5a;
-        } else if ((bits & 0x800) != 0) {
-            percent = 0x3c;
-        } else if ((bits & 0x1000) != 0) {
-            percent = 0x1e;
-        }
-        if ((bits & 0x8000) != 0) {
-            percent += 10;
-        }
+        percent = level_set::medal_percent(half_at(m_, config + 0xc + 2 * u(level)));
     }
     if (global_word(m_, kLevelGameMode) == 1) {
         const std::uint32_t line = scratch_line(retail_format(m_.cstring(kFormatPercent, 0x10), {}, {percent}));

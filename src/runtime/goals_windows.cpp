@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "goals.hpp"
+#include "level_set.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -82,7 +83,7 @@ void GoalScreens::video_destroy(std::uint32_t self) {
     s_.note(kMemDeleteService, {goals_windows_video_at(m_, self).field_cc()});
     engine(0x00489450, {half_at(m_, self + kVTexX), half_at(m_, self + kVTexY)});
     const std::int32_t level = static_cast<std::int32_t>(goals_windows_video_at(m_, self).field_ac());
-    if (level <= 9 && level != 0xd) {
+    if (level_set::level_movie(level)) {
         engine(0x00454e60);                                                 // PCMOVIE_StopFMV
     }
     w_.window_destroy(self);
@@ -94,7 +95,7 @@ void GoalScreens::video_draw(std::uint32_t self, std::int32_t x, std::int32_t y)
     const std::uint32_t py = goals_windows_video_at(m_, self).field_144() + goals_windows_video_at(m_, self).field_24() + u(y);
     const std::int32_t state = static_cast<std::int32_t>(goals_windows_video_at(m_, self).field_b4());
     const std::int32_t level = static_cast<std::int32_t>(goals_windows_video_at(m_, self).field_ac());
-    if ((state == 3 || state == 4) && level <= 9 && level != 0xd) {
+    if ((state == 3 || state == 4) && level_set::level_movie(level)) {
         const std::uint32_t r = goals_windows_video_at(m_, self).field_cc();
         const std::uint32_t wx = goals_windows_video_at(m_, self).field_c4(), wy = goals_windows_video_at(m_, self).field_c8();
         set_half_at(m_, r + 0x08, px);
@@ -129,7 +130,7 @@ void GoalScreens::video_draw(std::uint32_t self, std::int32_t x, std::int32_t y)
         }
         engine(0x004e8760, {kScratchLine, word_at(m_, self + kVTexX), word_at(m_, self + kVTexY)}, rect);
         const std::uint8_t movie = byte_at(m_, career::level(level) + 0x6c);
-        if (movie != 0 && goals_windows_video_at(m_, self).field_148() == 0 && level <= 9 && level != 0xd) {
+        if (movie != 0 && goals_windows_video_at(m_, self).field_148() == 0 && level_set::level_movie(level)) {
             engine(0x00454d30, {u(static_cast<std::int8_t>(movie))});
             set_global_half(m_, kMovieA, half_at(m_, self + kVTexX));
             set_global_half(m_, kMovieB, half_at(m_, self + kVTexX) + goals_windows_video_at(m_, self).field_c4());
@@ -160,7 +161,7 @@ void GoalScreens::video_update(std::uint32_t self) {
         break;
     case 3: {
         const std::int32_t level = static_cast<std::int32_t>(goals_windows_video_at(m_, self).field_ac());
-        if (level <= 9 && level != 0xd) {
+        if (level_set::level_movie(level)) {
             engine(0x00454e70, {1});
         }
         if (static_cast<std::int32_t>(goals_windows_video_at(m_, self).field_b0()) != -1) {
@@ -170,7 +171,7 @@ void GoalScreens::video_update(std::uint32_t self) {
     }
     case 4: {
         const std::int32_t level = static_cast<std::int32_t>(goals_windows_video_at(m_, self).field_ac());
-        if (byte_at(m_, career::level(level) + 0x6c) != 0 && level <= 9 && level != 0xd) {
+        if (byte_at(m_, career::level(level) + 0x6c) != 0 && level_set::level_movie(level)) {
             engine(0x00454e60);
         }
         engine(0x00457150, {word_at(m_, self + kVSprites + 4 * u(level))});

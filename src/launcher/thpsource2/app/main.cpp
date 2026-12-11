@@ -616,6 +616,7 @@ private:
     SDL_GamepadType pad_type = SDL_GAMEPAD_TYPE_STANDARD;   // the last controller used: its buttons' labels (Xbox letters, PlayStation shapes, Nintendo letters)
     int initials_edit = -1;       // Console mode's initials: the letter being changed (0..2), -1 none
     int initials_edit_frame = -1; // the frame the change began (its own press does not end it)
+    bool last_thps1 = false;      // the last Classic Mode start was the THPS1 Career (the tile's THPS1 button)
     int last_mode = -1;           // the way to start last used: -1 Classic Mode, 0..3 the quick starts (scripts only), kLastModeSplit, kLastModeArcade (Console mode focuses it on the home page)
     static constexpr int kLastModeSplit = 4;
     static constexpr int kLastModeArcade = 5;   // the Arcade tile (its nav spot is side 1's 6)
@@ -1210,7 +1211,7 @@ private:
     // quick: -1 the game as usual (the PLAY button), 0 straight into a free skate, 1 a single session, 2 a goals speed run, 3 a competition (the Quick Start page's buttons)
     // quick: -1 Career, 0..3 a Quick Start button; split: the Split Screen page's Start (a quick play of its own: quick is -1)
     // arcade: the home page's Arcade tile (quick -1): OT_ARCADE=1, the game reads the player's choices from the settings file
-    void start_play(int quick = -1, bool split = false, bool arcade = false) {
+    void start_play(int quick = -1, bool split = false, bool arcade = false, bool thps1 = false) {
         if (!save(true) || !begin_task(Task::Kind::Play)) {
             return;
         }
@@ -1228,6 +1229,8 @@ private:
         launch.quick_start = quick >= 0;
         launch.split_start = split;
         launch.arcade_start = arcade && !split;
+        launch.thps1_career = thps1 && quick < 0 && !split && !arcade;
+        last_thps1 = launch.thps1_career;
         if (quick < 0 && !arcade) {   // Split Screen's level box, and the home page's time of day and weather boxes for Career and Split Screen: picked again at every start (Retry keeps them)
             std::string picked;
             if (split && launch.split_shuffle_level) {
@@ -5139,11 +5142,21 @@ private:
         nav_spot(1, kLastModeArcade + 1, true);
         tooltip("Free Skate, Single Session, Goals Speed Run and Competition, chosen in the game. Every level and skater open, every stat at 10. Your save is not affected.");
         focus_mode(-1);
-        if (play_tile("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", "The original game", kCareer, kCareerHover, kCareerActive, size)) {
+        // Classic Mode: THPS2 above, THPS1 under it (plans thps1.md T5), one tile's room between them
+        const ImVec2 half(size.x, std::floor((size.y - ImGui::GetStyle().ItemSpacing.y) * 0.5f));
+        ImGui::BeginGroup();
+        if (play_tile("##classic", running && last_mode == -1 && !last_thps1 ? "Running" : "Classic Mode", "THPS2 career", kCareer, kCareerHover, kCareerActive, half)) {
             start_play();
         }
         nav_spot(1, 0, true);
         tooltip("The original game, menus and saves: start the full game from the title screen.");
+        nav_target(1, 7);
+        if (play_tile("##classic1", running && last_mode == -1 && last_thps1 ? "Running" : "THPS1 Career", "Nine THPS1 levels", kCareer, kCareerHover, kCareerActive, half)) {
+            start_play(-1, false, false, true);
+        }
+        nav_spot(1, 7, true);
+        tooltip("The full game on THPS1's nine career levels, with THPS1's goals and gaps and THPS2's tricks. Its own save (THPS1 CAREER).");
+        ImGui::EndGroup();
         ImGui::SameLine();
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
