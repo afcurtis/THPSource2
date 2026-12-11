@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "level_set.hpp"
 #include "front.hpp"
 
 namespace opentony::runtime::frontend {
@@ -222,8 +223,9 @@ void FrontScreens::launch_game_level(std::uint32_t level, std::uint32_t mode) {
         set_global_word(m_, 0x0056dd58, 0x005283d0);
     } else {
         const std::int32_t current = static_cast<std::int32_t>(global_word(m_, front::kCurrentLevel));
-        if (current >= 10 && current != 13) {
-            set_global_word(m_, 0x0056dd58, 0x00546110);
+        if (level_set::thps1_row(current)) {
+            // the first-game gap list; the THPS1 set's rows 0..8 take PARTYMOD's longer one (level_set.hpp)
+            set_global_word(m_, 0x0056dd58, current < 10 ? level_set::kGapList : 0x00546110);
         } else {
             set_global_word(m_, 0x0056dd58, 0x00541990);
             engine(0x004327a0);

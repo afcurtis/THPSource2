@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "level_set.hpp"
 #include "goals.hpp"
 #include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
@@ -299,11 +300,12 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
         return;
     }
     if (contest && mode_again == 1) {
-        if (level == 2) {
+        const std::int32_t first = level_set::thps1() ? 3 : 2;   // the THPS1 set's three contests are rows 3, 6, 8 (PARTYMOD's patch of the first test)
+        if (level == first) {
             loading_show(0x0052e0b0, 0x0052e08c, prompts(mode_flag));              // "s2bgd7.bmp"
-        } else if (level == 5) {
+        } else if (level == first + 3) {
             loading_show(0x0052e0bc, 0x0052e08c, prompts(mode_flag));              // "s2bgd8.bmp"
-        } else if (level == 7) {
+        } else if (level == first + 5) {
             loading_show(0x0052e0c8, 0x0052e08c, prompts(mode_flag));              // "s2bgd9.bmp"
         } else if (host_options().judge_level >= 0) {
             // the quick start's Competition Session on a level that is not one of the three contests (host_options.hpp judge_level): retail shows nothing here and

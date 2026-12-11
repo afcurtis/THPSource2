@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "level_set.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g: the skater's physics frame (physics.cpp, 0x0049e680 Skater_PhysicsFrame), written from the machine code. The speed limits come from the stats (with the cheats, the slow-motion flag and the
@@ -125,7 +126,7 @@ void SkaterKit::physics_frame(Word self) {
     }
     skater_at(m_, self).set_field_2f3c(0x3c3);
     const std::int32_t level = global_int(m_, kCurrentLevel);
-    if (level >= 10 && level != 13) {
+    if (level_set::thps1_row(level)) {   // the first game's big-drop height (the THPS1 set's rows 0..8 too)
         skater_at(m_, self).set_field_2f3c(0x786);
     }
     const std::int32_t stat5 = s(thiscall_value(kProfileValue, self, {5}));

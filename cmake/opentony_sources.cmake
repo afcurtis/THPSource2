@@ -206,6 +206,8 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/front_update.cpp
     src/runtime/front_load.cpp
     src/runtime/front_shell.cpp
+    src/runtime/level_set.cpp
+    src/runtime/thps1_data.cpp
     src/runtime/front_main.cpp
     src/runtime/shell_helpers.cpp
     src/runtime/shell_bitmap.cpp

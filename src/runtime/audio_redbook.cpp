@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "level_set.hpp"
 #include "audio_game.hpp"
 
 #include "frame_pacing.hpp"
@@ -106,11 +107,11 @@ void AudioGame::redbook_stop() {
 // tracks (skipping the empty ones and the first two groups).
 void AudioGame::redbook_next(std::int32_t step) {
     if (global_word(m_, audio::kMusicVolume) == 0) {
-        const std::int32_t level = std::min(global_int(m_, audio::kCurrentLevel), 10);
+        const std::int32_t level = level_set::thps1_row(global_int(m_, audio::kCurrentLevel)) ? 10 : std::min(global_int(m_, audio::kCurrentLevel), 10);   // (the THPS1 set's rows 0..8 as 10)
         const std::int32_t group = level / 8;
         const std::int32_t track = level % 8;
         check(int_at(m_, audio::kTrackLengths + 4 * static_cast<std::uint32_t>(track + group * 8)) != -1, kMsgBadXaLength);
-        if (global_int(m_, audio::kCurrentLevel) < 10 && global_word(m_, audio::kPauseFlag) == 0) {
+        if (level < 10 && global_word(m_, audio::kPauseFlag) == 0) {
             redbook_play(group, track);
         }
         if (global_word(m_, audio::kMusicVolume) != 0 || global_word(m_, audio::kPauseFlag) != 0) {
@@ -187,7 +188,7 @@ bool AudioGame::redbook_can_continue() {
     if (global_word(m_, audio::kPauseFlag) != 0) {
         return false;
     }
-    if (global_word(m_, audio::kMusicVolume) == 0 && global_int(m_, audio::kCurrentLevel) >= 10) {
+    if (global_word(m_, audio::kMusicVolume) == 0 && (global_int(m_, audio::kCurrentLevel) >= 10 || level_set::thps1_row(global_int(m_, audio::kCurrentLevel)))) {
         return true;
     }
     return global_int(m_, audio::kXaTrack) + global_int(m_, audio::kXaGroup) * 8 < 0x10;

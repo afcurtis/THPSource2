@@ -1,4 +1,5 @@
 #include "rail_views.hpp"
+#include "level_set.hpp"
 
 // Phase 4.15a: the node accessors, the lookup table and the runtime record list of rail.cpp (0x004a9f70..0x004aa8c0, 0x004aaf10, 0x004aaf30).
 
@@ -41,7 +42,7 @@ Word RailKit::decode_node(Word node) {
 Word RailKit::trigger_pointer(Word node) {
     Word at = decode_node(node & 0xffff);
     const std::int32_t level = global_int(m_, globals::kCurrentLevel);
-    if (!(level < 10) && level != 13) {
+    if (level_set::thps1_row(level)) {   // THPS1's rail-node layout: the THPS1 set's rows 0..8 too
         at += 6;
     }
     return at;

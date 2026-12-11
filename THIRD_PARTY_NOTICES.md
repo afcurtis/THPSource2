@@ -181,13 +181,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## PARTYMOD (the launcher's settings)
+## PARTYMOD (the launcher's settings, the THPS1 levels' data)
 
 The THPSource2 launcher's settings (`src/launcher/thpsource2/core/settings.*`, `bindings.*`) are ported from **PARTYMOD for THPS2** by PARTYMANX
 (https://github.com/PARTYMANX/partymod-thps2, `config/main.c` and `src/input.c`): the partymod.ini sections, keys and defaults, the fog-distance,
 texture-filter and internal-resolution option lists, the resolution rules, and the SDL controller-button numbering (with its trigger values 21 and 22)
 that the import of a partymod.ini reads. PARTYMOD's hook-point names and addresses are also recorded in re/xref/community.yml and
-re/config/hal_boundary.yml.
+re/config/hal_boundary.yml. The THPS1 level set's data (`src/runtime/thps1_data.cpp`: the nine level rows with their goals, the gap list and
+the eight sound banks) is converted from PARTYMOD's `src/thps1/level.c`, `gap.c` and `vab.c`, and the THPS1 level behaviours follow its `thps1.c`.
 
 ```
 MIT License

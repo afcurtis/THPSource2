@@ -168,6 +168,10 @@ struct HostOptions {
     // 0x029da3a4 set: retail's own mode of the clock, standalone_options.cpp writes both every poll). Panel::display_holding draws it without the last-ten-seconds flash
     // and beep, which retail's count-up keeps from the countdown and which would sound in the run's first ten seconds.
     bool speed_run = false;
+    // The level set in play (OT_LEVEL_SET, plans thps1.md; level_set.hpp): 0 THPS2's own table; 1 THPS1's nine career levels as rows 0..8 (PARTYMOD's rows, gaps and
+    // sound banks written by the host, standalone_level_set.cpp), with the engine's "first-game level" behaviours (retail's rows 10..12) on those rows. Only the host
+    // sets it, and only with the data written; 0 in every gate and scenario.
+    int level_set = 0;
     // The quick start's Competition Session (OT_QUICK_MODE=competition), on any level (the host marks the level a contest for the session):
     //   judge_level   the level whose judging Competition::judge_score uses (its three score thresholds and its deduction rule), -1 the level in play: 7, The Bullring.
     //                 Set, GoalScreens::loading_start gives a contest that is not one of the three the plain loading picture (retail leaves its lines unset there)

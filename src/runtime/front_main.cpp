@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "level_set.hpp"
 #include "front.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -379,7 +380,7 @@ void FrontScreens::frontend_main() {
             // the level's name goes in the log
             const std::uint32_t current = global_word(m_, front::kCurrentLevel);
             if (current != 13) {
-                const std::uint32_t source = current < 10 ? kLevelNames[current] : 0x0055fe10;
+                const std::uint32_t source = current < 10 && !level_set::thps1_row(static_cast<std::int32_t>(current)) ? kLevelNames[current] : 0x0055fe10;   // (a THPS1-set row: none)
                 std::vector<std::uint8_t> bytes;
                 for (char c : m_.cstring(source, 0x20)) {
                     bytes.push_back(static_cast<std::uint8_t>(c));

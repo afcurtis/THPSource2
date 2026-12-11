@@ -1,7 +1,10 @@
 """Each THPS1 level booted in the 64-bit standalone: PARTYMOD's row written over row 0 at poll 0 (rows.py pokes), a quick start into level 0,
 seeded random riding (arrows held, numpad trick and ollie keys) for about two minutes, frames kept, Powerup_Construct and the hide watched.
 
-    .tools/venv/bin/python scripts/play/thps1/boot.py [K ...] [--mode free|single|competition] [--seed N] [--deliveries N] [--poke P:ADDR=V,...] [VAR=value ...]
+    .tools/venv/bin/python scripts/play/thps1/boot.py [K ...] [--set] [--mode free|single|competition] [--seed N] [--deliveries N] [--poke P:ADDR=V,...] [VAR=value ...]
+
+--set (T2 on): no pokes; OT_LEVEL_SET=thps1 and a quick start into row K, the game's own THPS1 set (rows, gaps, banks, fixes). Outputs go to
+build/play/thps1/set/K/ instead of boot/K/.
 
 Streets (7) needs `--poke 0:00524e60=0x61765f63,0:00524e64=0x6e` (the bus's model `c_bus` -> `c_van`, PARTYMOD's Streets fix): without it the
 level crashes as it starts (SkaterKit::animation_cycle on the bus, whose region SkSF has not).
@@ -51,7 +54,7 @@ def keys_for(seed: int, polls: int) -> list[str]:
 
 def main() -> int:
     args = sys.argv[1:]
-    mode, seed, deliveries, levels, extra, more_pokes = "free", 1, 7600, [], [], []
+    mode, seed, deliveries, levels, extra, more_pokes, use_set = "free", 1, 7600, [], [], [], False
     while args:
         a = args.pop(0)
         if a == "--mode":
@@ -60,6 +63,8 @@ def main() -> int:
             seed = int(args.pop(0))
         elif a == "--deliveries":
             deliveries = int(args.pop(0))
+        elif a == "--set":
+            use_set = True
         elif a == "--poke":   # more OT_POKE_AT_POLL entries (poll:addr=value,...), added to the row's
             more_pokes.append(args.pop(0))
         elif "=" in a:
@@ -67,14 +72,19 @@ def main() -> int:
         else:
             levels.append(int(a))
     levels = levels or list(range(9))
-    out_root = ROOT / "build/play/thps1/boot"
+    out_root = ROOT / ("build/play/thps1/set" if use_set else "build/play/thps1/boot")
     for k in levels:
-        pokes = subprocess.run([PY, str(ROOT / "scripts/play/thps1/rows.py"), "pokes", str(k), "0"], capture_output=True, text=True, check=True).stdout.strip()
-        pokes = ",".join([pokes, *more_pokes])
         polls = deliveries // 2
         shots = ",".join(str(f) for f in (150, 400, 900, 1800, 2700, polls - 100))
-        cmd = [PY, str(ROOT / "scripts/play/qs/shots.py"), f"thps1-boot-{k}", "0", mode, str(deliveries), shots, *keys_for(seed * 100 + k, polls),
-               f"OT_POKE_AT_POLL={pokes}", "OT_RESOLVER_WATCH=004a7c50,004a8250", *extra]
+        if use_set:
+            env = ["OT_LEVEL_SET=thps1", *([f"OT_POKE_AT_POLL={','.join(more_pokes)}"] if more_pokes else [])]
+            row = str(k)
+        else:
+            pokes = subprocess.run([PY, str(ROOT / "scripts/play/thps1/rows.py"), "pokes", str(k), "0"], capture_output=True, text=True, check=True).stdout.strip()
+            env = [f"OT_POKE_AT_POLL={','.join([pokes, *more_pokes])}"]
+            row = "0"
+        cmd = [PY, str(ROOT / "scripts/play/qs/shots.py"), f"thps1-boot-{k}", row, mode, str(deliveries), shots, *keys_for(seed * 100 + k, polls),
+               *env, "OT_RESOLVER_WATCH=004a7c50,004a8250", *extra]
         res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500)
         src = ROOT / "build/play/qs" / f"thps1-boot-{k}"
         dst = out_root / str(k)

@@ -1,4 +1,5 @@
 #include "world_views.hpp"
+#include "level_set.hpp"
 
 // Milestone 10e: the level's node walk of `trig.cpp` on the retail memory (TRG_ParseNodes 0x004c8130), ported from the disassembly (objdump of retail THawk2.exe; the dispatch table at 0x004c848c gives
 // each node type its handler) and replayed against the retail trace of re/evidence/fixtures/trg-parse-nodes-*.txt (src/runtime/world_trig_nodes_trace_test.cpp). Every call out of it is a service
@@ -504,6 +505,10 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
     case 0x665: medal_model(0xba6d0434); break;
     case 0x666: medal_model(0x2364558e); break;
     default:
+        // THPS1's score-bonus pickups (0x15..0x17) have no model in this game: the THPS1 set hides them below instead of asserting (PARTYMOD's create_powerup_wrapper)
+        if (level_set::thps1() && kind >= 0x15 && kind <= 0x17) {
+            break;
+        }
         set_global_word(m_, kAssertionLine, 0x149);
         set_string(kAssertionFile, kPowerupFile);
         check(false, kBadPowerup);
@@ -531,7 +536,8 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
     if (powerup_at(m_, self).visual_active() == 0) {
         thiscall(kPowerupHide, self);
     }
-    if (s(global_word(m_, kCurrentLevel)) >= 10 && global_word(m_, kCurrentLevel) != 0xd) {
+    // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there)
+    if ((s(global_word(m_, kCurrentLevel)) >= 10 && global_word(m_, kCurrentLevel) != 0xd) || (level_set::thps1() && kind >= 0x15 && kind <= 0x17)) {
         thiscall(kPowerupHide, self);
         set_byte_at(m_, self + 0x6a, byte_at(m_, self + 0x6a) | 0x40);
     }

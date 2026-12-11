@@ -60,6 +60,11 @@ void read_freelook_options();   // the free look's switches (standalone_freelook
 void freelook_each_poll(int player, bool connected, const std::int16_t axes[4]);   // every input poll, after the scripted input: a player's look stick (axes: lx ly rx ry)
 
 void options_after_load();      // the boot, after WINMAIN_LoadOptions has read the options file
+
+// The level set (OT_LEVEL_SET=thps1, standalone_level_set.cpp; runtime/level_set.hpp): 0 THPS2, 1 THPS1's nine levels as rows 0..8. apply writes the set's data (or
+// puts THPS2's back) and sets host_options().level_set; false when it cannot (the 32-bit build)
+bool level_set_apply(int set);
+int level_set_from_environment();
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }
 void options_after_options_reset();

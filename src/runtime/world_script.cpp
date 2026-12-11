@@ -1,4 +1,5 @@
 #include "world_views.hpp"
+#include "level_set.hpp"
 
 // 10g s14: the platform's script methods (vtable 0x005194f8 slots 7 and 8, 0x004a07e0 and 0x004a1060) and the base class's script commands they fall back on (0x004015e0). `self` is the object; the script stream
 // is read through the cursor at +0x17c.
@@ -177,6 +178,11 @@ Word WorldKit::platform_script_command(Word self, Word command) {
         const Word sound = next();
         const Word period = next();
         platform_at(m_, self).set_field_208(static_cast<Word>(period));
+        // THPS1's Streets sliding door names its sound as a 16-bit -1: the THPS1 set plays nothing, as for -1 (PARTYMOD's SFX_PlayPos_Wrapper_Bounds)
+        if (level_set::thps1() && sound == 0xffffu) {
+            platform_at(m_, self).set_field_204(0xffffffffu);
+            return 1;
+        }
         platform_at(m_, self).set_field_204(static_cast<Word>(engine_value(kPlaceSound, {sound, self + 8, 0})));
         return 1;
     }

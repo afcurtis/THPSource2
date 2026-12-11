@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "level_set.hpp"
 #include "host_options.hpp"
 #include "render_kit.hpp"
 #include "model_subunit.hpp"
@@ -343,7 +344,7 @@ void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
 
 // 0x004d18b0 M3D_SubmitFacePolygons: the model's pushback, then for each face its selector (the face's word masked by the selector source); a face with a 0xc0 bit is coloured and built
 void RenderKit::model_submit_faces() {
-    const Word index = global_word(m_, kCurrentLevel) * 2000 + global_word(m_, kModelId);
+    const Word index = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)))) * 2000 + global_word(m_, kModelId);
     set_global_word(m_, kModelPushback, static_cast<Word>(static_cast<std::int32_t>(short_at(m_, kPushbacks + 2 * index))));
     Word face = global_word(m_, kFaces);
     Word source = global_word(m_, kSelectorSource);
@@ -413,7 +414,7 @@ void RenderKit::model_face_colour(Word face) {
         }
     }
     if ((flags & 0x10) != 0) {
-        const Word level = global_word(m_, kCurrentLevel);
+        const Word level = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))));
         if (level == 3) {
             for (Word corner = 0; corner < 4; ++corner) {
                 for (Word byte = 0; byte < 3; ++byte) {
@@ -609,7 +610,7 @@ void RenderKit::model_clip_and_bucket(Word polygon, Word face, Word clip) {
     default: break;
     }
     const Word bucket = model_classify_depth(polygon, face, float_bits(static_cast<float>(offset)), 0);
-    const Word level = global_word(m_, kCurrentLevel);
+    const Word level = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))));
     const Word material = word_at(m_, polygon + 0x10);
     if (level != 6 && level != 10 && material != 0) {
         const Word state = word_at(m_, polygon + 8);

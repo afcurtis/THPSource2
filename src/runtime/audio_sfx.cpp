@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "level_set.hpp"
 #include "audio_game.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -272,7 +273,9 @@ void AudioGame::open_level_vab(std::uint32_t name) {
     const std::string wanted = m_.cstring(name, 0x100);
     bool matched = false;
     for (const VabName& known : kLevelNames) {
-        if (wanted == m_.cstring(known.name, 0x100)) {
+        // the THPS1 set's banks 4..11 are THPS1's eight, by their own names (level_set.hpp; PARTYMOD's patch of the names this function pushes)
+        const std::uint32_t name_at = level_set::thps1() && level_set::thps1_bank_name(static_cast<int>(known.id)) != 0 ? level_set::thps1_bank_name(static_cast<int>(known.id)) : known.name;
+        if (wanted == m_.cstring(name_at, 0x100)) {
             set_global_word(m_, audio::kLevelVab, known.id);
             matched = true;
             break;
