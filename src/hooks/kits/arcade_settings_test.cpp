@@ -16,6 +16,15 @@ int failures = 0;
     } while (0)
 }  // namespace
 
+opentony::kitdll::arcade::Choice fixed_choice() {
+    opentony::kitdll::arcade::Choice c;
+    c.skater = 4;
+    c.look = 1;
+    c.time_of_day = 2;
+    c.weather = 3;
+    return c;
+}
+
 int main() {
     using namespace opentony::kitdll::arcade;
     using thpsource2::IniFile;
@@ -54,12 +63,15 @@ int main() {
     step(c, kStyle, -1);
     CHECK(c.look == 1);
 
-    // time: the six, then RANDOM; weather: the five, then RANDOM; both round
+    // time: the seven (Real Time the default), then RANDOM; weather: the five, then RANDOM; both round
     c = Choice{};
-    step(c, kTime, -1);
+    CHECK(c.time_of_day == kRealTime && text(c, kTime) == "TIME  REAL TIME");
+    step(c, kTime, 1);
     CHECK(c.random_time);
     step(c, kTime, -1);
-    CHECK(!c.random_time && c.time_of_day == 5 && text(c, kTime) == "TIME  DAY TO NIGHT");
+    step(c, kTime, -1);
+    CHECK(!c.random_time && c.time_of_day == 5 && text(c, kTime) == "TIME  FAST CYCLE");
+    step(c, kTime, 1);
     step(c, kTime, 1);
     step(c, kTime, 1);
     CHECK(!c.random_time && c.time_of_day == 0 && text(c, kTime) == "TIME  DEFAULT");
@@ -75,7 +87,7 @@ int main() {
     for (int s = 0; s < 20; ++s) {
         Choice t;
         t.skater = s;
-        for (int tod = 0; tod < 6; ++tod) {
+        for (int tod = 0; tod < kTimes; ++tod) {
             t.time_of_day = tod;
             for (int w = 0; w < 5; ++w) {
                 t.weather = w;
@@ -87,16 +99,18 @@ int main() {
     }
 
     // the INI round trip: only the seven keys change, every other line (a comment, another section, a key's spelling) stays byte for byte
-    const std::string before = "; mine\r\n[Game]\r\nAutokick=3\r\nQuickSkater=2\r\nQuickLook=1\r\nShuffleSkater=0\r\n[Atmosphere]\r\nTimeOfDay=3\r\nWeather=0\r\nDayLength=8\r\n[Other]\r\nX=1\r\n";
+    const std::string before = "; mine\r\n[Game]\r\nAutokick=3\r\nQuickSkater=2\r\nQuickLook=1\r\nShuffleSkater=0\r\n[Atmosphere]\r\nTimeOfDay=3\r\nWeather=2\r\nDayLength=8\r\n[Other]\r\nX=1\r\n";
     IniFile ini = IniFile::parse(before);
     Choice read = from_ini(ini);
-    CHECK(read.skater == 2 && read.look == 1 && read.time_of_day == 3 && read.weather == 0 && !read.random_skater && !read.random_time && !read.random_weather);
+    // the launcher's [Atmosphere] (Career's) is not Arcade's: no [Arcade] keys, Real Time and the level's weather
+    CHECK(read.skater == 2 && read.look == 1 && read.time_of_day == kRealTime && read.weather == 0 && !read.random_skater && !read.random_time && !read.random_weather);
+    read.time_of_day = 3;
     to_ini(ini, read);
     CHECK(from_ini(ini) == read);
     {
         const std::string after = ini.text();
         CHECK(after.find("; mine\r\n[Game]\r\nAutokick=3\r\nQuickSkater=2\r\nQuickLook=1\r\nShuffleSkater=0\r\n") == 0);
-        CHECK(after.find("DayLength=8\r\n") != std::string::npos && after.find("[Other]\r\nX=1\r\n") != std::string::npos);
+        CHECK(after.find("[Atmosphere]\r\nTimeOfDay=3\r\nWeather=2\r\nDayLength=8\r\n") != std::string::npos && after.find("[Arcade]") != std::string::npos && after.find("[Other]\r\nX=1\r\n") != std::string::npos);
     }
     Choice changed = read;
     changed.skater = 19;
@@ -110,6 +124,12 @@ int main() {
     CHECK(from_ini(IniFile{}).skater == 0);   // a file with none: the launcher's defaults
 
     // the rolls: no RANDOM, the choice itself; RANDOM draws every offered skater with its styles, every time, every weather but Level default
+    // a step's reroll: only that row's value changes
+    Run here{4, 1, 2, 3};
+    Choice moved = fixed_choice();
+    moved.weather = 1;
+    reroll(here, moved, kWeather, 5);
+    CHECK((here == Run{4, 1, 2, 1}));
     Choice fixed;
     fixed.skater = 4;
     fixed.look = 1;
@@ -128,7 +148,7 @@ int main() {
         times.insert(r.time_of_day);
         weathers.insert(r.weather);
     }
-    CHECK(skaters.size() == 19 && times.size() == 6 && weathers.size() == 4 && !weathers.count(0));
+    CHECK(skaters.size() == 19 && times.size() == 7 && weathers.size() == 4 && !weathers.count(0));
 
     if (failures == 0) {
         std::printf("arcade_settings_test: ok\n");

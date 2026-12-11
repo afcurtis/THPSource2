@@ -287,18 +287,15 @@ void FrontScreens::init() {
     }
 
     if (host_options().arcade) {
-        // Arcade's end-of-run menu: RETRY, CHANGE LEVEL, WATCH REPLAY, ARCADE MENU, QUIT (plans ArcadeMode.md); its own lines are FrontScreens::arcade_line_chosen's
+        // Arcade's end-of-run menu: RETRY, CHANGE LEVEL, ARCADE MENU, QUIT (plans ArcadeMode.md; no WATCH REPLAY, 2026-12-11); its own lines are
+        // FrontScreens::arcade_line_chosen's
         delete_menu(front::kMenuEnd);
         arcade_write_lines();
         menu = make(front::kMenuEnd, 0x14f);
         cmenu_add_entry(menu, competition_name());
         cmenu_add_entry(menu, 0x7ff0fee0);
-        add(menu, kWatchReplay);
         cmenu_add_entry(menu, 0x7ff0ff00);
         add(menu, kQuit);
-        if (mode == 2 || mode == 7 || mode == 4 || mode == 9) {
-            cmenu_entry_off(menu, str(kWatchReplay));
-        }
         cmenu_centre_y(menu);
         cmenu_set_line(menu, 0);
     }
@@ -335,7 +332,9 @@ void FrontScreens::init() {
 
     menu = make(front::kMenuHeat, 0x14f);
     for (std::uint32_t cell : {kNextHeat, kWatchReplay, kEndCompetition, kQuit}) {
-        add(menu, cell);
+        if (cell != kWatchReplay || !host_options().arcade) {   // Arcade's menus have no WATCH REPLAY (2026-12-11)
+            add(menu, cell);
+        }
     }
     cmenu_centre_y(menu);
 

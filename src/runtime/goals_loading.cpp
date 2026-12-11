@@ -259,7 +259,8 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
     const std::int32_t mode_again = global_int(m_, career::kGameMode);
     auto bar = [&](std::int32_t seconds) { loading_begin_progress(seconds, 0xd2, 0xc8, 3); };
     // the launcher's single session or competition (host_options.hpp quick_wait_play): the rules screen's prompts are PLAY alone (mode 2), never Back
-    auto prompts = [&](std::uint32_t retail_mode) { return host_options().quick_wait_play ? 2u : retail_mode; };
+    // Arcade too (2026-12-11): its Back led out to the launcher; Esc there is the mode's level list instead (goals_run)
+    auto prompts = [&](std::uint32_t retail_mode) { return host_options().quick_wait_play || host_options().arcade ? 2u : retail_mode; };
     if (global_byte(m_, 0x00561ca9) != 0) {                                         // the park editor
         loading_show(0x0052e0ec, 0x0052e188, 2);
         bar(0xa);
@@ -538,6 +539,15 @@ void GoalScreens::goals_run() {
         if (!leave) {
             const std::uint32_t arg = (global_byte(m_, kModeFlag) != 2 && global_word(m_, 0x00561c98) == 0) ? 0u : 1u;
             leave = engine_value(0x00452430, {arg}) != 0;
+        }
+        if (leave && host_options().arcade) {
+            // Arcade: PLAY alone is shown; Back (Esc) starts the level as PLAY does and puts the mode's level list over it, frozen (FrontScreens::update case 0)
+            set_global_word(m_, kLoadWaiting, waiting_before);
+            host_options().arcade_open_levels = true;
+            sfx(0xb0);
+            host_options().goals_screen_up = false;
+            finish_back();
+            return;
         }
         if (leave && host_options().quick_wait_play) {
             // the launcher's single session or competition: PLAY is the screen's only way on (it shows no Back). The back button's latch (FrontScreens::wait_for_button)

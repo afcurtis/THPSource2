@@ -1,5 +1,5 @@
-// Arcade Mode's Settings (plans ArcadeMode.md, A4): skater, style, time of day and weather, the same [Game] / [Atmosphere] keys of THPSource2.ini the launcher's
-// form holds (src/launcher/thpsource2/core/settings.cpp), with RANDOM in place of its Shuffle boxes. Host-side choices, no game state: the rows the menu shows,
+// Arcade Mode's Settings (plans ArcadeMode.md, A4): skater, style, time of day and weather. The skater and style are the launcher's [Game] keys; the time and
+// weather are Arcade's own [Arcade] keys (2026-12-11: the launcher's [Atmosphere] is Career's alone), with RANDOM in place of the launcher's Shuffle boxes. Host-side choices, no game state: the rows the menu shows,
 // a step left or right, the INI round trip, and the values a level pick rolls (RANDOM drawn once per pick; a Retry keeps them).
 // The menu (FrontScreens, status kStatusArcadeSettings) leaves the level on screen alone: the values apply from the next level that loads.
 #pragma once
@@ -18,7 +18,7 @@ namespace opentony::kitdll::arcade {
 struct Choice {
     int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
     int look = 0;            // 0 .. skater_style_count - 1
-    int time_of_day = 0;     // thpsource2::kTimeOfDayNames
+    int time_of_day = 6;     // kTimes: thpsource2::kTimeOfDayNames (5 the Fast Cycle), then 6 Real Time (the PC's clock)
     int weather = 0;         // thpsource2::kWeatherNames
     bool random_skater = false;
     bool random_time = false;
@@ -36,6 +36,11 @@ struct Run {
 };
 
 enum Row : int { kSkater, kStyle, kTime, kWeather };
+
+constexpr int kFastCycle = thpsource2::kDayToNight;   // the day passes, morning to night, in kFastCycleSeconds
+constexpr int kRealTime = 6;                          // the hour is the PC's local clock
+constexpr int kTimes = 7;
+constexpr float kFastCycleSeconds = 120.0f;
 
 [[nodiscard]] inline int styles(const Choice& c) { return c.random_skater ? 1 : thpsource2::skater_style_count(c.skater); }
 
@@ -66,7 +71,8 @@ enum Row : int { kSkater, kStyle, kTime, kWeather };
         return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(c.look, 0, 3));
     case kTime:
         return "TIME  " + (c.random_time ? std::string("RANDOM")
-                                         : c.time_of_day == thpsource2::kDayToNight ? std::string("DAY TO NIGHT")
+                                         : c.time_of_day == kFastCycle              ? std::string("FAST CYCLE")
+                                         : c.time_of_day == kRealTime               ? std::string("REAL TIME")
                                          : c.time_of_day == 0                       ? std::string("DEFAULT")
                                                                                     : upper(thpsource2::kTimeOfDayNames[static_cast<std::size_t>(c.time_of_day)]));
     case kWeather:
@@ -110,7 +116,7 @@ inline void step(Choice& c, Row row, int direction) {
         break;
     }
     case kTime:
-        c.time_of_day = cycle(c.time_of_day, c.random_time, static_cast<int>(thpsource2::kTimeOfDayNames.size()));
+        c.time_of_day = cycle(c.time_of_day, c.random_time, kTimes);
         break;
     case kWeather:
         c.weather = cycle(c.weather, c.random_weather, static_cast<int>(thpsource2::kWeatherNames.size()));
@@ -118,17 +124,17 @@ inline void step(Choice& c, Row row, int direction) {
     }
 }
 
-// The launcher's reading of the keys (its clamps and an old file's values included)
+// The skater as the launcher reads it (its clamps and an old file's values included); the time and weather from [Arcade] (none: Real Time, the level's weather)
 [[nodiscard]] inline Choice from_ini(const thpsource2::IniFile& ini) {
     const thpsource2::Settings s = thpsource2::read_settings(ini);
     Choice c;
     c.skater = thpsource2::quick_skater_offered(s.quick_skater) ? s.quick_skater : 0;
     c.look = std::clamp(s.quick_look, 0, thpsource2::skater_style_count(c.skater) - 1);
-    c.time_of_day = s.time_of_day;
-    c.weather = s.weather;
     c.random_skater = s.shuffle_skater;
-    c.random_time = s.shuffle_time_of_day;
-    c.random_weather = s.shuffle_weather;
+    c.time_of_day = std::clamp(ini.get_int("Arcade", "TimeOfDay", kRealTime), 0, kTimes - 1);
+    c.weather = std::clamp(ini.get_int("Arcade", "Weather", 0), 0, static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
+    c.random_time = ini.get_bool("Arcade", "ShuffleTimeOfDay", false);
+    c.random_weather = ini.get_bool("Arcade", "ShuffleWeather", false);
     return c;
 }
 
@@ -137,11 +143,14 @@ inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set_int("Game", "QuickSkater", c.skater);
     ini.set_int("Game", "QuickLook", c.look);
     ini.set_bool("Game", "ShuffleSkater", c.random_skater);
-    ini.set_int("Atmosphere", "TimeOfDay", c.time_of_day);
-    ini.set_int("Atmosphere", "Weather", c.weather);
-    ini.set_bool("Atmosphere", "ShuffleTimeOfDay", c.random_time);
-    ini.set_bool("Atmosphere", "ShuffleWeather", c.random_weather);
+    ini.set_int("Arcade", "TimeOfDay", c.time_of_day);
+    ini.set_int("Arcade", "Weather", c.weather);
+    ini.set_bool("Arcade", "ShuffleTimeOfDay", c.random_time);
+    ini.set_bool("Arcade", "ShuffleWeather", c.random_weather);
 }
+
+// One row of a Run drawn again (a Settings step: the home shows it at once)
+inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
 
 // A level pick's values: each RANDOM row drawn as the launcher's Shuffle draws it (a skater the launcher offers with any of its styles, any time, a weather that is
 // not Level default). `random` is the caller's draw.
@@ -166,12 +175,24 @@ inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
         r.look = draw(thpsource2::skater_style_count(r.skater));
     }
     if (c.random_time) {
-        r.time_of_day = draw(static_cast<int>(thpsource2::kTimeOfDayNames.size()));
+        r.time_of_day = draw(kTimes);
     }
     if (c.random_weather) {
         r.weather = 1 + draw(static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
     }
     return r;
+}
+
+inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random) {
+    const Run drawn = roll(c, random);
+    if (row == kSkater || row == kStyle) {
+        run.skater = drawn.skater;
+        run.look = drawn.look;
+    } else if (row == kTime) {
+        run.time_of_day = drawn.time_of_day;
+    } else {
+        run.weather = drawn.weather;
+    }
 }
 
 }  // namespace opentony::kitdll::arcade

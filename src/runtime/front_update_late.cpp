@@ -52,13 +52,18 @@ constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
 enum ArcadeLine : std::uint32_t { kArcadeFreeSkate, kArcadeSingle, kArcadeSpeedRun, kArcadeCompetition, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
+static_assert(kArcadeSettings == front::kArcadeSettingsLine);
+// Settings: frames after the last skater or style step before the home reloads with it (a run of steps through the skaters reloads once)
+constexpr int kSkaterSettle = 40;
+int g_skater_settle = 0;
 constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
 constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, false, true};   // SETTINGS only with the host's rows (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
 constexpr std::uint32_t kArcadeMenuLine = 0x7ff0ff00;      // "ARCADE MENU"
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT GAME": the Quit cell (kQuit) points here in Arcade, so retail's Quit checks still match
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
-constexpr std::uint32_t kArcadeSettingsX = 0x14;   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
+constexpr std::uint32_t kArcadeSettingsX = 0x14;
+constexpr std::uint32_t kArcadeToBeatX = 0x20;      // the TO BEAT line's left edge, every mode   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
 constexpr std::uint32_t kArcadeLevelSlots = 15;            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
 struct ArcadeLists {
@@ -1064,8 +1069,8 @@ void FrontScreens::arcade_to_beat_display() {
     }
     mess_scale(0xa0);
     mess_rgb(0xb6, 0x84, 0x24);
-    mess_justify(0);   // centred under the list: the line keeps its place as its length changes
-    mess_line(static_cast<std::int32_t>(kArcadeMenuX), 0xe2, text);
+    mess_justify(1);   // left-aligned at one x in every mode: a longer or shorter score does not move the line's start (2026-12-11; centred, it shifted)
+    mess_line(static_cast<std::int32_t>(kArcadeToBeatX), 0xe2, text);
 }
 
 // Arcade's two lines of the pause and end-of-run menus (FrontScreens::update case 1, update_late case 0xe): CHANGE LEVEL opens this mode's level list, ARCADE MENU the
@@ -1094,8 +1099,9 @@ bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
     return true;
 }
 
-// Arcade's Settings (A4): a row a line, "LABEL  VALUE" (the host's rows: host_options.hpp arcade_setting), left and right (or a click) step the value; the level on
-// screen stays as it is, the values apply from the next level that loads. Back writes THPSource2.ini and is the main menu again, on SETTINGS. The lines take the
+// Arcade's Settings (A4): a row a line, "LABEL  VALUE" (the host's rows: host_options.hpp arcade_setting), left and right (or a click) step the value. The home shows
+// it (2026-12-11): the time and weather at once (the host), a new skater or style by reloading the home once the steps stop (kSkaterSettle), Settings reopened on
+// the row. Back writes THPSource2.ini and is the main menu again, on SETTINGS (after the reload, when a skater step is still waiting). The lines take the
 // quick level names' slots, as a level list does.
 void FrontScreens::arcade_settings_open(std::uint32_t line) {
     const auto setting = host_options().arcade_setting;
@@ -1137,12 +1143,40 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     Buttons b = buttons;
     cmenu_update(list);
     menu_mouse(list, b);
+    const auto reload_home = [&](int reopen_line) {
+        // the home again with the new skater (A1: no live swap; the NYC reload as ARCADE MENU's), then Settings on this row, or the main menu on SETTINGS
+        g_skater_settle = 0;
+        HostOptions& host = host_options();
+        host.arcade_reopen_settings = reopen_line;
+        host.arcade_reopen_main = reopen_line < 0;
+        delete_menu(front::kMenuRestart);
+        host.arcade_home = true;
+        host.arcade_menu = true;
+        host.quick_next_level = arcade::kNewYork;
+        host.quick_next_mode = arcade::kFreeSkate;
+        set_global_word(m_, 0x00561c04, 1);
+        set_global_word(m_, 0x00561b9c, 1);
+        set_status(0xe0f, 8);
+    };
+    const bool skater_new = host_options().arcade_settings_skater != nullptr && host_options().arcade_settings_skater();
     if (b.back != 0) {
         play(2);
         if (host_options().arcade_settings_close != nullptr) {
             host_options().arcade_settings_close();
         }
+        if (skater_new) {
+            reload_home(-1);
+            return;
+        }
+        g_skater_settle = 0;
         arcade_menu_open(kArcadeSettings);
+        return;
+    }
+    if (g_skater_settle > 0 && --g_skater_settle == 0 && skater_new) {
+        if (host_options().arcade_settings_close != nullptr) {
+            host_options().arcade_settings_close();   // written now: the reload is a way out of the menu too
+        }
+        reload_home(static_cast<int>(byte_at(m_, list + 6)));
         return;
     }
     // left and right on either pad (the sound page's latches), a select or a click a step right
@@ -1159,6 +1193,9 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     play(5);
     const std::uint32_t line = byte_at(m_, list + 6);
     (void)setting(static_cast<int>(line), direction);
+    if (line <= 1) {
+        g_skater_settle = kSkaterSettle;   // the skater or style (row 1 is the time for a one-style skater: no new skater, no reload): the home reloads once the steps stop
+    }
     arcade_settings_open(line);   // the lines again: a value's text, and STYLE shown or hidden with the skater
 }
 

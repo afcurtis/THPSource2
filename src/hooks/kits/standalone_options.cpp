@@ -190,16 +190,37 @@ struct ArcadeSettingsState {
     std::string path;
 } g_arcade_settings;
 
+void arcade_apply_sky(const arcade::Run& run);
+
+// A step shows on the home at once (2026-12-11): the time and weather on the sky now; a new skater or style waits in `next` for the home's reload
+// (arcade_settings_skater)
 std::string arcade_setting(int row, int direction) {
-    arcade::Choice& c = g_arcade_settings.choice;
+    ArcadeSettingsState& a = g_arcade_settings;
+    arcade::Choice& c = a.choice;
     const std::vector<arcade::Row> rows = arcade::rows(c);
     if (row < 0 || row >= static_cast<int>(rows.size())) {
         return {};
     }
+    const arcade::Row which = rows[static_cast<std::size_t>(row)];
     if (direction != 0) {
-        arcade::step(c, rows[static_cast<std::size_t>(row)], direction);
+        arcade::step(c, which, direction);
+        static std::mt19937 random{std::random_device{}()};
+        if (which == arcade::kSkater || which == arcade::kStyle) {
+            arcade::reroll(a.next, c, which, static_cast<std::uint32_t>(random()));
+        } else {
+            arcade::reroll(a.loaded, c, which, static_cast<std::uint32_t>(random()));
+            a.next.time_of_day = a.loaded.time_of_day;
+            a.next.weather = a.loaded.weather;
+            arcade_apply_sky(a.loaded);
+        }
     }
-    return arcade::text(c, rows[static_cast<std::size_t>(row)]);
+    return arcade::text(c, which);
+}
+
+// The skater or style chosen differs from the one on screen: true, and the next trip (the home's reload) takes it
+bool arcade_settings_skater() {
+    const ArcadeSettingsState& a = g_arcade_settings;
+    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look;
 }
 
 void arcade_settings_close() {
@@ -229,14 +250,20 @@ bool arcade_pick() {
     return !(a.next == a.loaded);
 }
 
-// The run's sky from the Settings (the launcher's form makes the same of them: settings.cpp launch_environment): an hour (Level default the level's own), the
-// weather, and Day to Night's passing hour (a speed run's day two minutes, else the launcher's day length)
-void arcade_apply_sky(const arcade::Run& run, bool speed_run) {
+float clock_hour() {
+    const std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    return local != nullptr ? static_cast<float>(local->tm_hour) + static_cast<float>(local->tm_min) / 60.0f : 12.0f;
+}
+
+// The sky from the Settings, the home's and a run's alike: an hour (Level default the level's own, Real Time the PC's clock: arcade_each_poll keeps it), the
+// weather, and the Fast Cycle's passing hour (morning to night in two minutes, then round)
+void arcade_apply_sky(const arcade::Run& run) {
     runtime::atmosphere::State& sky = runtime::atmosphere::state();
-    sky.passing = run.time_of_day == thpsource2::kDayToNight;
-    sky.day_seconds = speed_run ? 120.0f : static_cast<float>(thpsource2::kDayLengthMinutes * 60);
+    sky.passing = run.time_of_day == arcade::kFastCycle;
+    sky.day_seconds = arcade::kFastCycleSeconds;
     sky.hour_offset = 0.0f;
-    runtime::atmosphere::set_hour(thpsource2::time_of_day_hour(run.time_of_day));
+    runtime::atmosphere::set_hour(run.time_of_day == arcade::kRealTime ? clock_hour() : thpsource2::time_of_day_hour(run.time_of_day));
     runtime::atmosphere::set_weather(std::clamp(run.weather, 0, runtime::atmosphere::kWeatherCount - 1));
 }
 
@@ -263,6 +290,7 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_setting = arcade_setting;
     runtime::host_options().arcade_settings_close = arcade_settings_close;
     runtime::host_options().arcade_pick = arcade_pick;
+    runtime::host_options().arcade_settings_skater = arcade_settings_skater;
 }
 
 void read_options() {
@@ -834,7 +862,8 @@ static void arcade_each_poll() {
     static bool held = false;
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
     // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
-    const bool up = status == kStatusArcade || ((status == kStatusArcadeLevels || status == kStatusArcadeSettings) && held);
+    // (Settings opens only on the home: always the menu's view, also when the home's reload opens it at the first frame)
+    const bool up = status == kStatusArcade || status == kStatusArcadeSettings || (status == kStatusArcadeLevels && held);
     runtime::host_options().arcade_menu_view = up;
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);
@@ -860,25 +889,18 @@ static void arcade_each_poll() {
     if (g_arcade_trip && retail<std::uint32_t>(kLoopExit) == 7) {
         g_arcade_trip = false;   // the next level loads: its loading screen is shown
     }
-    // the home's sky (A3b): clear, at the PC clock's hour; leaving it puts on the Settings' time and weather for the run (A4)
-    runtime::atmosphere::State& sky = runtime::atmosphere::state();
-    static bool was_home = false;
-    const bool home = runtime::host_options().arcade_home;
-    if (home) {
-        const std::time_t now = std::time(nullptr);
-        const std::tm* local = std::localtime(&now);
-        const float clock = local != nullptr ? static_cast<float>(local->tm_hour) + static_cast<float>(local->tm_min) / 60.0f : 12.0f;
-        if (std::abs(sky.hour - clock) > 0.01f) {
+    // the sky (2026-12-11): the Settings' time and weather on the home as in a run (A3b's clear clock sky on the home is gone); Real Time follows the clock
+    static bool sky_set = false;
+    if (!sky_set) {
+        sky_set = true;
+        arcade_apply_sky(g_arcade_settings.loaded);
+    }
+    if (g_arcade_settings.loaded.time_of_day == arcade::kRealTime) {
+        const float clock = clock_hour();
+        if (std::abs(runtime::atmosphere::state().hour - clock) > 0.01f) {
             runtime::atmosphere::set_hour(clock);
         }
-        if (sky.weather != runtime::atmosphere::kClear) {
-            runtime::atmosphere::set_weather(runtime::atmosphere::kClear);
-        }
-        sky.passing = false;
-    } else if (was_home) {
-        arcade_apply_sky(g_arcade_settings.loaded, runtime::host_options().speed_run);
     }
-    was_home = home;
 }
 
 // Autokick "on until stopped" (OT_AUTOKICK=2): on, until the player brakes (physics state 7, skater_brake.cpp) down to a standstill on the ground; then off (the
@@ -950,15 +972,13 @@ void options_each_poll() {
             std::fflush(stdout);
             mode = -1;
             g_arcade_trip = true;
-            // the Settings' values the pick drew (A4): the skater and look the level select chooses (options_before_call), the sky the level loads with (home
-            // keeps its own: arcade_each_poll)
+            // the Settings' values the pick drew (A4), or the home's reload after a new skater: the skater and look the level select chooses (options_before_call),
+            // the sky the level loads with
             ArcadeSettingsState& a = g_arcade_settings;
             a.loaded = a.next;
             g_options.quick_skater = a.loaded.skater;
             g_options.quick_look = a.loaded.look;
-            if (!runtime::host_options().arcade_home) {
-                arcade_apply_sky(a.loaded, runtime::host_options().speed_run);
-            }
+            arcade_apply_sky(a.loaded);
         }
         g_quick.level_select = 0;
         g_quick.summary_armed = true;

@@ -57,6 +57,7 @@ constexpr std::uint32_t kStatusArcade = 0x41;
 constexpr std::uint32_t kStatusArcadeLevels = 0x42;
 // Arcade Mode's Settings (A4): skater, style, time of day, weather; in kMenuRestart too
 constexpr std::uint32_t kStatusArcadeSettings = 0x43;
+constexpr std::uint32_t kArcadeSettingsLine = 4;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
 [[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings; }
 
 }  // namespace front

@@ -79,6 +79,14 @@ struct HostOptions {
     // A level list's pick (A4): the Settings' RANDOM rows drawn for it; true when its skater, style, time or weather differ from the level loaded, so even the same
     // level and mode load again (no Retry in place)
     bool (*arcade_pick)() = nullptr;
+    // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
+    // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that
+    // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade, the level list of
+    // arcade_mode over the level just loaded (as CHANGE LEVEL from the pause menu)
+    bool (*arcade_settings_skater)() = nullptr;
+    int arcade_reopen_settings = -1;
+    bool arcade_reopen_main = false;
+    bool arcade_open_levels = false;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
     // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
     struct MenuMouse {

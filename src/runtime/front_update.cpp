@@ -150,7 +150,22 @@ void FrontScreens::update() {
         if (host_options().arcade) {   // Arcade Mode (host_options.hpp): the host asks for its menu over the level; a choice that closed it holds the pad until let go
             if (host_options().arcade_menu) {
                 host_options().arcade_menu = false;
-                arcade_menu_open();
+                HostOptions& host = host_options();
+                if (host.arcade_reopen_settings >= 0) {   // the home reloaded for a new skater: back to Settings on the row
+                    arcade_settings_open(static_cast<std::uint32_t>(host.arcade_reopen_settings));
+                } else if (host.arcade_reopen_main) {
+                    arcade_menu_open(front::kArcadeSettingsLine);
+                } else {
+                    arcade_menu_open();
+                }
+                host.arcade_reopen_settings = -1;
+                host.arcade_reopen_main = false;
+                break;
+            }
+            if (host_options().arcade_open_levels) {   // a goal screen's Back (goals_loading.cpp): the mode's level list over the level, frozen
+                host_options().arcade_open_levels = false;
+                set_global_word(m_, 0x00561c04, 1);
+                arcade_levels_open(host_options().arcade_mode);
                 break;
             }
             if (host_options().arcade_release) {
