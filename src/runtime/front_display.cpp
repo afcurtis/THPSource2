@@ -190,6 +190,7 @@ void FrontScreens::display() {
     case front::kStatusArcade:   // Arcade Mode's main menu and level lists (FrontScreens::arcade_menu_update, arcade_levels_update), over the level
     case front::kStatusArcadeLevels:
     case front::kStatusArcadeSettings:
+    case front::kStatusArcadeBoards:
         if (global_word(m_, front::kMenuRestart) != 0) {
             cmenu_display(global_word(m_, front::kMenuRestart));
             hint_text(str(kTxtSelect), 0);
@@ -197,6 +198,10 @@ void FrontScreens::display() {
                 arcade_to_beat_display();
             }
         }
+        return;
+    case front::kStatusArcadeBoard:   // Arcade's High Scores board (FrontScreens::arcade_board_update)
+        arcade_board_display();
+        hint_text(str(kTxtSelect), 0);
         return;
     case front::kStatusArcadeResults:   // Arcade's results screen and free skate card (FrontScreens::arcade_results_update)
         arcade_results_display();

@@ -60,28 +60,38 @@ Keep a copy of `Saves\` before you try a new build; a save the program cannot re
 
 The launcher's tabs: **Display** (window, resolution, aspect ratio, frame rate up to 240, V-Sync, HUD), **Graphics** (every setting on its own),
 **Audio** (volume, your own soundtrack), **Controls** (controller, keyboard, hotkeys), **Gameplay** (autokick, camera, unlocks),
-and **System** (game files, logs). Hover over an option to see what it does. Every change is saved as you make it; there is no Save button. The green **Quick Start** button beside PLAY goes straight into a level as
-any skater, without touching your save; the gold **Leaderboards** button at the top right shows every run you finished. The Quick Start page has two tabs, Session and
-Tricks; Back to settings (or Esc) returns. The Leaderboards page is a page of its own, so Quick Start and PLAY stay where they are. When the game returns after a run that set a new high score, the gold Leaderboards button pulses and names the score beside
-it for a few seconds.
+and **System** (game files, logs). Hover over an option to see what it does. Every change is saved as you make it; there is no Save button. The first Settings tab,
+**Player**, holds you: initials, skater and style (each with Shuffle), tricks, and the time of day and weather for Arcade Mode and for Classic Mode and Split Screen.
+The gold **Leaderboards** button at the top right shows every run you finished; when the game returns after a run that set a new high score, it pulses and names the
+score beside it for a few seconds.
 
-The Session tab has four ways in: **Free Skate**, **Single Session**, **Goals Speed Run** and **Competition**. A Goals Speed Run is a career run on The Hangar, School II,
-NY City, Venice Beach or Philadelphia with no goals done and no time limit: the clock counts up (it stops while paused). Clicking it shows how the clock
-stops, and the button you click there starts the run: **All goals** (every goal but the 100% one) or **Goals and cash** (100%: every goal and every cash icon). The
-level loads to its goals screen and waits there, so you can read the goals first: **Play** starts the run (the clock starts then), **Back** returns to the launcher. A
-Competition is three one-minute heats on any level, with that level's goals and cash hidden. Marseille, Skatestreet and The Bullring are judged by their own
-rules, as in the career; every other level is judged as hard as The Bullring. Neither touches your save. A Single Session or Competition waits on its rules
-screen until you press PLAY. When a quick start ends, the menu's **Level Select** picks another level and keeps the mode, skater, tricks and weather.
-The skater list has Custom Skater A, B and C after the pros: the skaters you created, taken from your newest career save.
+The home page has four doors: **Arcade Mode** (the large gold tile), **Classic Mode** (the original game: career, saves, its own menus, with your Settings applied),
+**Split Screen** and **Network Play** (coming soon). The **Last run** card on the right shows your last run and how it placed.
 
-The game's Edit Tricks cannot be reached from a quick start, so Quick Start has its own: the Session tab's **Tricks** row chooses a trick set (or each skater's own), and
-**Edit Tricks...** (or the Tricks tab) opens the editor. A set is the trick on every button combination (Flip tricks, Grab tricks, Lip tricks, Grinds) and up to five specials, any trick of
-the game on any skater; "Start from" fills it with a skater's own tricks. Whoever you pick skates with that set in every quick start mode. Sets are kept in
-`Config\TrickSets.ini`; PLAY and your career never use them.
+**Arcade Mode** starts straight in New York with your skater idling beside the Arcade menu: Free Skate, Single Session, Speed Run, Competition, Settings,
+High Scores and Quit Game. The mouse works in every Arcade menu (hover, click, right click for Back, the wheel). Pick a mode, then a level (or RANDOM); the
+line under the list shows the level's best on that board. Everything is unlocked, every stat is 10, and nothing touches your save.
+- **Free Skate:** all 13 levels, no clock. Leaving after 30 seconds or more shows a card: time skated, best combo (with its place on the Combos board), gaps, longest grind.
+- **Single Session:** two minutes on any level, as in the original.
+- **Speed Run:** The Hangar, School II, NY City, Venice Beach or Philadelphia from scratch, every goal and every cash icon; the clock counts up and stops at 100%.
+  The level waits on its goals screen until you press PLAY.
+- **Competition:** three one-minute heats on any level. Marseille, Skatestreet and The Bullring are judged by their own rules; every other level is judged as hard as The Bullring.
+- **Settings:** skater, style, time of day and weather (RANDOM rolls again at each level you pick). They are written back to the launcher's Player tab.
+- **High Scores:** pick a mode, then left and right (or the PREV and NEXT words, or the wheel) go through its levels' Top 10. Your rows pulse orange.
+
+After a run the results screen shows your place on the level's board, the rows around you, how far you are from your best and from #1, and the run's highlights;
+a speed run also lists each goal's time, green or red against the same goal in your fastest run. A top-10 run asks for initials (up and down change a letter, left and
+right move, Enter accepts; the change is for that run only). The pause menu has Retry, End Run, Change Level, Sound, Arcade Menu and Quit; leaving a timed run
+early by Change Level or Arcade Menu records nothing. A run with a cheat on is played but not recorded. `N` skips to the next song.
+
+The skater list has Custom Skater A, B and C after the pros: the skaters you created, taken from your newest career save. Arcade's own trick sets: the Player
+tab's **Tricks** row chooses a set (or each skater's own), and **Edit Tricks...** opens the editor. A set is the trick on every button combination (Flip tricks, Grab
+tricks, Lip tricks, Grinds) and up to five specials, any trick of the game on any skater; "Start from" fills it with a skater's own tricks. Sets are kept in
+`Config\TrickSets.ini`; Classic Mode and your career never use them.
 
 Scores: every career level, single session, speed run and competition you finish is written to `Saves\highscores.tsv` the moment it ends, with no save needed
-(quick starts too, and the career's own contests on Marseille, Skatestreet and The Bullring; not free skate, and not a run with a cheat on). The Leaderboards page has four boards: Scores (career levels and single sessions), Combos (the biggest combo of each run), Speed Runs
-(the fastest times; All goals and 100% apart) and Competitions (the judges' total and the medal of your place; career contests and quick starts together). All on Scores and Combos lists the 20 best runs whatever the level; on Speed Runs and Competitions it lists the best run of every level (click one for that
+(Arcade's runs too, and the career's own contests on Marseille, Skatestreet and The Bullring; not free skate, and not a run with a cheat on). The Leaderboards page has four boards: Scores (career levels and single sessions), Combos (the biggest combo of each run), Speed Runs
+(the fastest times to every goal and the cash; older "All goals" times stay in the file, unshown) and Competitions (the judges' total and the medal of your place; career contests and quick starts together). All on Scores and Combos lists the 20 best runs whatever the level; on Speed Runs and Competitions it lists the best run of every level (click one for that
 level's best 20). "Scores in the game" puts your best career and single runs into the
 game's own high score tables (Options > Leaderboards) as well. The file is plain text: open it in a spreadsheet, or edit it.
 
@@ -92,8 +102,9 @@ Each round is kept in `Saves\splitscreen.txt`; the Last run card shows the round
 cut-down versions of most levels; the full levels, and Network Play on two PCs, are coming. The game's own main menu Multiplayer is dimmed: start two-player
 games from the launcher.
 
-Time of day and weather (Quick Start, experimental): Morning, Midday, Sunset, Night, or **Day to Night**, which passes from morning to night over the run
-(a Single Session's two minutes; a Competition's three heats; in Free Skate the Day length on Settings > Advanced, 10 minutes by default). Weather: Overcast,
+Time of day and weather (Settings > Player, experimental): Morning, Midday, Sunset, Night, or **Day to Night**, which passes from morning to night over the run
+(a Single Session's two minutes; a Competition's three heats; in Free Skate the Day length on Settings > Advanced, 10 minutes by default). Arcade Mode has
+two more: **Real Time** (your PC's clock, its default) and **Fast Cycle** (morning to night in two minutes). Weather: Overcast,
 Rainy, Snowy or Clear. In a level, `[` and `]` move the hour and `/` changes the weather (Controls > Hotkeys).
 
 Progress: every session is recorded in `Saves\stats.tsv`, and the launcher's **Progress** page shows it: completion for every level and skater, records,

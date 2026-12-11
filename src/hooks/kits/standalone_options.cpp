@@ -91,6 +91,8 @@ constexpr std::uint32_t kFrontStatus = 0x00561bfc;           // GStatus: the in-
 constexpr std::uint32_t kStatusArcade = 0x41;                 // runtime front.hpp kStatusArcade, kStatusArcadeLevels: Arcade Mode's menus
 constexpr std::uint32_t kStatusArcadeLevels = 0x42;
 constexpr std::uint32_t kStatusArcadeSettings = 0x43;         // front.hpp kStatusArcadeSettings (A4)
+constexpr std::uint32_t kStatusArcadeBoards = 0x45;           // front.hpp kStatusArcadeBoards, kStatusArcadeBoard: High Scores (A8), from the home only
+constexpr std::uint32_t kStatusArcadeBoard = 0x46;
 constexpr std::uint32_t kLoopExit = 0x0056a8d0;              // 0 while a level runs, 7 while one loads, else the shell (diag_frames.hpp SceneWords)
 bool g_arcade_trip = false;                                   // an Arcade level list chose another level or mode: the shell's frames are not shown (ot_standalone_hold_present)
 constexpr std::uint32_t kFrontMode = 0x00561c74;             // the game mode the shell's screens pass on: 2 is the free skate, 3 the single session (the HUD hides the session clock in 2 and 4, and 4 is the two-player free skate)
@@ -866,7 +868,7 @@ static void arcade_each_poll() {
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
     // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
     // (Settings opens only on the home: always the menu's view, also when the home's reload opens it at the first frame)
-    const bool up = status == kStatusArcade || status == kStatusArcadeSettings || (status == kStatusArcadeLevels && held);
+    const bool up = status == kStatusArcade || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard || (status == kStatusArcadeLevels && held);
     runtime::host_options().arcade_menu_view = up;
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);
@@ -998,7 +1000,7 @@ void options_each_poll() {
     // in-game controller page is disabled, so the launcher's choice is written to both at every poll
     // (Arcade, A3b) no autokick under an Arcade menu: the skater held still stands braked instead of pushing on the spot
     const std::uint32_t front = retail<std::uint32_t>(kFrontStatus);
-    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels || front == kStatusArcadeSettings);
+    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels || front == kStatusArcadeSettings || front == kStatusArcadeBoards || front == kStatusArcadeBoard);
     const bool autokick_now = !arcade_up && (o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0);
     for (std::uint32_t player = 0; player < 2; ++player) {
         if (o.autokick >= 0 || arcade_up) {

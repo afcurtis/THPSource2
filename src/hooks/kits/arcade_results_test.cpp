@@ -234,6 +234,28 @@ int main() {
         CHECK(s.splits[0].delta.empty());
         CHECK(delta_text(70000, 1000) == "+1:09.00");
     }
+    // In-game High Scores (A8): an empty board, a level never played on that board, the top 10, your rows, your best below the ten
+    {
+        BoardView v = board_view({}, 2, 3, 2, 5, "AFC");
+        CHECK(v.rows.empty() && v.title == "HIGH SCORES  SPEED RUN" && v.level == "NY CITY" && v.place == "3 OF 5" && v.label == "FASTEST TIMES");
+        bool none = false;
+        for (const Text& t : board_lines(v)) {
+            none = none || t.text == "NO SCORE YET";
+        }
+        CHECK(none);
+        std::vector<sc::Record> file;
+        for (int k = 0; k < 12; ++k) {
+            file.push_back(run(sc::Mode::Single, 3, k == 11 ? "AFC" : "ZZZ", 1000 * (20 - k), static_cast<std::size_t>(k)));
+        }
+        file.push_back(run(sc::Mode::Single, 4, "AFC", 999999, 12));   // another level
+        file.push_back(speed(3, "AFC", 5000, 13));                     // another board
+        v = board_view(file, 1, 3, 3, 13, "afc");
+        CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[0].rank == 1 && !v.rows[0].mine);
+        CHECK(v.footer == "YOUR BEST  #12 OF 12  9,000");
+        CHECK(board_view(file, 1, 0, 0, 13, "AFC").rows.empty());     // a level never played
+        v = board_view(file, 2, 3, 2, 5, "AFC");
+        CHECK(v.rows.size() == 1 && v.rows[0].mine && v.rows[0].value == "0:05.00" && v.footer.empty());
+    }
     if (failures == 0) {
         std::printf("arcade_results_test: all checks passed\n");
     }

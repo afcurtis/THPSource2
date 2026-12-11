@@ -295,6 +295,33 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
     }
 }
 
+// In-game High Scores (A8): a mode's Top 10 on a level, read from the score file (again when it changed)
+void arcade_board_lines(int mode, int level, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out) {
+    out.clear();
+    const opentony::scores::File* file = score_file();
+    const arcade_results::BoardView view =
+        arcade_results::board_view(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, mode, level, index, count, trimmed(letters_at(kInitials)));
+    static int said = -1;
+    if (said != mode * 100 + level) {
+        said = mode * 100 + level;
+        log_line("scores: arcade board " + view.title + " | " + view.level + " | " + view.place + " | " + std::to_string(view.rows.size()) + " rows" +
+                 (view.rows.empty() ? "" : " | #1 " + view.rows.front().initials + " " + view.rows.front().value));
+    }
+    for (const arcade_results::Text& t : arcade_results::board_lines(view)) {
+        runtime::HostOptions::ArcadeText a;
+        a.text = t.text;
+        a.x = t.x;
+        a.y = t.y;
+        a.scale = t.scale;
+        a.r = t.r;
+        a.g = t.g;
+        a.b = t.b;
+        a.justify = t.justify;
+        a.pulse = t.pulse;
+        out.push_back(std::move(a));
+    }
+}
+
 int g_screen_frames = 0;
 bool arcade_results_input(int letter, int cursor, bool done) {
     if (!g_screen) {
@@ -351,6 +378,7 @@ void install() {
         runtime::host_options().arcade_card_open = arcade_card_open;
         runtime::host_options().arcade_results_lines = arcade_results_lines;
         runtime::host_options().arcade_results_input = arcade_results_input;
+        runtime::host_options().arcade_board_lines = arcade_board_lines;
     }
     std::atexit([] { scores_shutdown(); });   // ExitProcess runs the DLL's exit list: a run still held for its initials is written
     log_line("scores: recording finished runs (OT_SCORES_FILE)");

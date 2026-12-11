@@ -105,6 +105,9 @@ struct HostOptions {
     bool (*arcade_card_open)() = nullptr;
     void (*arcade_results_lines)(std::vector<ArcadeText>& out) = nullptr;
     bool (*arcade_results_input)(int letter, int cursor, bool done) = nullptr;
+    // In-game High Scores (A8; standalone_scores.cpp, kits/arcade_results.hpp board_view): the lines of `mode`'s Top 10 on `level`, the level `index` of `count` in the
+    // mode's list. Null (no score file, the 32-bit build): HIGH SCORES stays greyed
+    void (*arcade_board_lines)(int mode, int level, int index, int count, std::vector<ArcadeText>& out) = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
     // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
     struct MenuMouse {

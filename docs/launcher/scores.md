@@ -19,7 +19,9 @@ include it):
 `date` is local time; `mode` is `career`, `single`, `speedrun` (a Goals Speed Run to every goal but the 100% one), `speedrun_cash` (one to 100%),
 `competition` or `combo`; `level` 0 to 12, 13 for a park editor level ("Custom park"); `skater` is the game's character number; `initials` keep their spaces. A speed run's
 `time_ms` is its game time and its `score` the trick score when it ended; a competition's `judged` is the judges' total in tenths (178.6), `medal` gold, silver,
-bronze or none, and `score` its better counted heat. A combo's `score` is the points of a visit's biggest combo and `tricks` how many tricks it had (a line
+bronze or none, and `score` its better counted heat. A speed run's `splits` (ArcadeMode.md A7) are each goal's run time as it was got, `goal:ms;...` in the order got (goal 0..9); a line with
+splits writes an empty `tricks` first. In Arcade a finished run is held (`Recorder::set_hold`) until its results screen closes, then written with the initials
+chosen there; a held run is written with its starting letters if the next run ends or the game closes. A combo's `score` is the points of a visit's biggest combo and `tricks` how many tricks it had (a line
 without the count still reads, shown "-"). Career and single lines stop at `score`. The column line is read by name, so later versions can add columns
 (unknown ones are passed by); a file whose column line has not the last four gets the column line again before its first speed run, competition or combo. A line that
 cannot be read (another mode, a level or score that is not a number in range, too few columns, a speed run without its time, a competition without its total) is

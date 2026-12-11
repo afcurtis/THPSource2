@@ -64,4 +64,27 @@ constexpr int kNewYork = 3;
     return levels.empty() ? kNewYork : levels[roll % levels.size()];
 }
 
+// High Scores (A8): a mode's boards are its levels in its list's order, without RANDOM
+[[nodiscard]] inline std::vector<int> board_levels(int mode) {
+    std::vector<int> out;
+    for (int level : level_list(mode)) {
+        if (level >= 0) {
+            out.push_back(level);
+        }
+    }
+    return out;
+}
+
+// The board shown first: the level last played in the mode, else the level on screen, else the list's first
+[[nodiscard]] inline int board_start(const std::vector<int>& boards, int last, int current) {
+    for (int want : {last, current}) {
+        for (int k = 0; k < static_cast<int>(boards.size()); ++k) {
+            if (want >= 0 && boards[static_cast<std::size_t>(k)] == want) {
+                return k;
+            }
+        }
+    }
+    return 0;
+}
+
 }  // namespace opentony::runtime::arcade

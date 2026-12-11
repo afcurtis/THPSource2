@@ -53,6 +53,14 @@ int main() {
             CHECK(ar::speed_run_level(ar::random_level(ar::level_list(ar::kSpeedRun), roll)));
         }
     }
+    {   // High Scores (A8): the boards are the list without RANDOM; the first shown is the mode's last level, else the level on screen, else the first
+        CHECK((ar::board_levels(ar::kSpeedRun) == std::vector<int>{0, 1, 3, 4, 6}));
+        CHECK(ar::board_levels(ar::kCompetition).front() == 2);
+        CHECK(ar::board_levels(ar::kFreeSkate).size() == 13);
+        CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), 4, 3) == 3);
+        CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 3) == 2);
+        CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 2) == 0);   // Marseille: no speed run board, the first
+    }
     if (g_failures == 0) {
         std::printf("arcade_lists_test: all checks passed\n");
     }

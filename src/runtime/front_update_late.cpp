@@ -57,13 +57,17 @@ static_assert(kArcadeSettings == front::kArcadeSettingsLine);
 constexpr int kSkaterSettle = 40;
 int g_skater_settle = 0;
 constexpr const char* kArcadeText[kArcadeLines] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
-constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, false, true};   // SETTINGS only with the host's rows (arcade_wired)
+constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true};   // SETTINGS and HIGH SCORES only with the host's side (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
 constexpr std::uint32_t kArcadeMenuLine = 0x7ff0ff00;      // "ARCADE MENU"
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT GAME": the Quit cell (kQuit) points here in Arcade, so retail's Quit checks still match
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
 constexpr std::uint32_t kArcadeSettingsX = 0x14;
 constexpr std::uint32_t kArcadeToBeatX = 0x20;      // the TO BEAT line's left edge, every mode   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
+constexpr std::int32_t kBoardArrowY = 0x36;        // High Scores' level arrows (kits/arcade_results.hpp kBoardArrow*: the host draws them there)
+constexpr std::int32_t kBoardArrowLeftX = 0x50;
+constexpr std::int32_t kBoardArrowRightX = 0x1b0;
+constexpr std::int32_t kBoardArrowHalf = 0x18;
 constexpr std::uint32_t kArcadeLevelSlots = 15;            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
 struct ArcadeLists {
@@ -73,10 +77,15 @@ struct ArcadeLists {
     std::uint32_t results_back = 0xe;   // the results screen's way on: this status, or (results_line not 0) that pause line's action after the free skate card
     std::uint32_t results_line = 0;
     unsigned roll = 0;
+    // High Scores (A8): the mode shown, its levels and the one on screen
+    int board_mode = 0;
+    std::vector<int> board_levels;
+    int board_index = 0;
 } g_arcade;
 
 bool arcade_wired(std::uint32_t line) {
-    return line < kArcadeLines && kArcadeWired[line] && (line != kArcadeSettings || host_options().arcade_setting != nullptr);
+    return line < kArcadeLines && kArcadeWired[line] && (line != kArcadeSettings || host_options().arcade_setting != nullptr) &&
+           (line != kArcadeHighScores || host_options().arcade_board_lines != nullptr);
 }
 
 }  // namespace
@@ -489,6 +498,12 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         break;
     case front::kStatusArcadeResults:
         arcade_results_update(b);
+        break;
+    case front::kStatusArcadeBoards:
+        arcade_boards_update(b);
+        break;
+    case front::kStatusArcadeBoard:
+        arcade_board_update(b);
         break;
     case 0xf:
     case 0x10: {
@@ -963,6 +978,10 @@ void FrontScreens::arcade_menu_update(const Buttons& buttons) {
         arcade_settings_open(0);
         return;
     }
+    if (line == kArcadeHighScores) {
+        arcade_boards_open(0);
+        return;
+    }
     if (line == kArcadeQuit) {
         host_options().quit_to_launcher = true;   // the host ends the program at its next poll (the launcher's Last run card is fed as for the quick start's Quit)
         return;
@@ -1304,6 +1323,125 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
         g_skater_settle = kSkaterSettle;   // the skater or style (row 1 is the time for a one-style skater: no new skater, no reload): the home reloads once the steps stop
     }
     arcade_settings_open(line);   // the lines again: a value's text, and STYLE shown or hidden with the skater
+}
+
+// Arcade's High Scores (A8): the four modes in the menu's style (the level names' slots), then a mode's board: the host's lines for one level, left and right (the
+// sound page's latches, the wheel, a click on an arrow) through the mode's levels, the level last played in the mode first. Back: the modes, then the main menu.
+void FrontScreens::arcade_boards_open(std::uint32_t line) {
+    static constexpr const char* kModes[arcade::kModes] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION"};
+    delete_menu(front::kMenuRestart);
+    const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
+    for (std::uint32_t k = 0; k < arcade::kModes; ++k) {
+        const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
+        m_.write(text, {reinterpret_cast<const std::uint8_t*>(kModes[k]), std::strlen(kModes[k]) + 1});
+        cmenu_add_entry(list, text);
+    }
+    cmenu_centre_y(list);
+    set_word_at(m_, list + 0xc, kArcadeMenuX);
+    cmenu_set_line(list, line < arcade::kModes ? line : 0);
+    host_options().menu_mouse.click = false;
+    host_options().menu_mouse.back = false;
+    host_options().menu_mouse.wheel = 0;
+    engine(0x004dc020, {1});
+    set_status(0xe0f, front::kStatusArcadeBoards);
+}
+
+void FrontScreens::arcade_boards_update(const Buttons& buttons) {
+    const std::uint32_t list = word_at(m_, front::kMenuRestart);
+    if (list == 0) {
+        set_status(0xe0f, 0);
+        return;
+    }
+    Buttons b = buttons;
+    cmenu_update(list);
+    menu_mouse(list, b);
+    if (b.back != 0) {
+        play(2);
+        arcade_menu_open(kArcadeHighScores);
+        return;
+    }
+    if (b.accept == 0) {
+        return;
+    }
+    play(5);
+    arcade_board_open(static_cast<int>(byte_at(m_, list + 6)));
+}
+
+void FrontScreens::arcade_board_open(int mode) {
+    delete_menu(front::kMenuRestart);
+    g_arcade.board_mode = mode;
+    g_arcade.board_levels = arcade::board_levels(mode);
+    g_arcade.board_index = arcade::board_start(g_arcade.board_levels, g_arcade.last[mode], global_int(m_, front::kCurrentLevel));
+    HostOptions::MenuMouse& mouse = host_options().menu_mouse;
+    mouse.click = false;
+    mouse.back = false;
+    mouse.wheel = 0;
+    for (std::uint32_t latch : {0x0056b079u, 0x0056b1e5u, 0x0056b089u, 0x0056b1f5u}) {
+        set_byte_at(m_, latch, 0);
+    }
+    set_status(0xe0f, front::kStatusArcadeBoard);
+}
+
+void FrontScreens::arcade_board_update(const Buttons& buttons) {
+    HostOptions::MenuMouse& mouse = host_options().menu_mouse;
+    const bool click = mouse.click;
+    const bool back = mouse.back;
+    const std::int32_t wheel = mouse.wheel;
+    mouse.click = false;
+    mouse.back = false;
+    mouse.wheel = 0;
+    mouse.moved = false;
+    if (buttons.back != 0 || back) {
+        play(2);
+        arcade_boards_open(static_cast<std::uint32_t>(g_arcade.board_mode));
+        return;
+    }
+    int step = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;   // the wheel toward the player: the next level, as it moves down a list
+    for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
+        if (byte_at(m_, latch) != 0) {
+            set_byte_at(m_, latch, 0);
+            step = sign;
+        }
+    }
+    if (click && mouse.seen && mouse.y >= kBoardArrowY - 10 && mouse.y <= kBoardArrowY + 10) {
+        if (mouse.x >= kBoardArrowLeftX - kBoardArrowHalf && mouse.x <= kBoardArrowLeftX + kBoardArrowHalf) {
+            step = -1;
+        } else if (mouse.x >= kBoardArrowRightX - kBoardArrowHalf && mouse.x <= kBoardArrowRightX + kBoardArrowHalf) {
+            step = 1;
+        }
+    }
+    const int count = static_cast<int>(g_arcade.board_levels.size());
+    if (step == 0 || count == 0) {
+        return;
+    }
+    play(6);
+    g_arcade.board_index = (g_arcade.board_index + step + count) % count;
+}
+
+void FrontScreens::arcade_board_display() {
+    const auto lines = host_options().arcade_board_lines;
+    if (lines == nullptr || g_arcade.board_levels.empty()) {
+        return;
+    }
+    static std::vector<HostOptions::ArcadeText> texts;
+    const int index = g_arcade.board_index;
+    lines(g_arcade.board_mode, g_arcade.board_levels[static_cast<std::size_t>(index)], index, static_cast<int>(g_arcade.board_levels.size()), texts);
+    const std::int32_t frame = global_int(m_, 0x0056a8d4);
+    const std::int32_t phase = frame % 32 < 16 ? frame % 16 : 16 - frame % 16;
+    for (const HostOptions::ArcadeText& t : texts) {
+        std::uint32_t r = t.r, g = t.g, bl = t.b;
+        if (t.pulse) {
+            r = 0xb6 + (0xff - 0xb6) * u(phase) / 16;
+            g = 0x84 + (0xd8 - 0x84) * u(phase) / 16;
+            bl = 0x24 + (0x60 - 0x24) * u(phase) / 16;
+        }
+        mess_scale(t.scale);
+        mess_rgb(r, g, bl);
+        mess_justify(t.justify);
+        mess_line(t.x, t.y, t.text);
+    }
+    mess_justify(0);
+    mess_scale(0x100);
 }
 
 void FrontScreens::arcade_write_lines() {

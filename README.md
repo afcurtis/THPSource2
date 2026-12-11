@@ -52,7 +52,9 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ### Gameplay
 
-- New Quick Start modes: Goals Speed Run, Competition on any level, Single Session and Free Skate
+- Arcade Mode: straight into a level from an in-game menu; Free Skate, Single Session, Goals Speed Run and Competition on any level, everything unlocked,
+  a results screen with your rank, splits and initials, and in-game High Scores for every mode and level
+- Classic Mode: the original game, career and saves, with every new setting applied
 - Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
 - Time of day: dawn, midday, sunset, night, or Day to Night
 - Weather: Clear, Overcast, Rainy or Snowy, with matching sound

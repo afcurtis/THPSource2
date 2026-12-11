@@ -442,4 +442,104 @@ inline std::vector<Text> lines(const Screen& s) {
     return out;
 }
 
+// ---- In-game High Scores (plans ArcadeMode.md A8): a mode's Top 10 on one level, left and right through the mode's levels ----------------------------------------
+// The front end (FrontScreens status kStatusArcadeBoard) asks for the lines each frame with the level and its place in the mode's list; the pointer's arrows are
+// PREV and NEXT at kBoardArrowLeftX / kBoardArrowRightX on kBoardArrowY (the front end's hit boxes use the same numbers).
+constexpr int kBoardRows = 10;
+constexpr std::int32_t kBoardArrowY = 0x36;
+constexpr std::int32_t kBoardArrowLeftX = 0x50;
+constexpr std::int32_t kBoardArrowRightX = 0x1b0;
+constexpr std::int32_t kBoardArrowHalf = 0x18;   // the arrows' hit box: this far either side of the x, and 10 up and down of the y
+
+inline sc::Board mode_board(int mode) {
+    static constexpr sc::Board kBoards[] = {sc::Board::Combos, sc::Board::Scores, sc::Board::SpeedRunsCash, sc::Board::Competitions};
+    return kBoards[mode >= 0 && mode < 4 ? mode : 1];
+}
+
+inline const char* mode_name(int mode) {
+    static constexpr const char* kNames[] = {"FREE SKATE", "SINGLE SESSION", "SPEED RUN", "COMPETITION"};
+    return kNames[mode >= 0 && mode < 4 ? mode : 1];
+}
+
+inline const char* board_label(int mode) {
+    static constexpr const char* kLabels[] = {"BEST COMBOS", "TOP SCORES", "FASTEST TIMES", "BEST SCORES"};
+    return kLabels[mode >= 0 && mode < 4 ? mode : 1];
+}
+
+struct BoardRow {
+    int rank = 0;
+    std::string initials;
+    std::string skater;
+    std::string value;
+    bool mine = false;
+};
+
+struct BoardView {
+    std::string title;        // "HIGH SCORES  SPEED RUN"
+    std::string level;        // "NY CITY"
+    std::string place;        // "3 OF 5": the level's place in the mode's list
+    std::string label;        // "FASTEST TIMES"
+    std::vector<BoardRow> rows;
+    std::string footer;       // the player's own best when it is below the ten, else empty
+};
+
+inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int level, int index, int count, const std::string& mine) {
+    BoardView out;
+    out.title = std::string("HIGH SCORES  ") + mode_name(mode);
+    out.level = upper(sc::level_name(level));
+    out.place = std::to_string(index + 1) + " OF " + std::to_string(count);
+    out.label = board_label(mode);
+    const sc::Board board = mode_board(mode);
+    const std::vector<sc::Record> all = sc::best(file, level, board, file.size());
+    for (std::size_t k = 0; k < all.size(); ++k) {
+        const sc::Record& r = all[k];
+        const bool own = is_mine(r, mine);
+        if (static_cast<int>(k) < kBoardRows) {
+            BoardRow row;
+            row.rank = static_cast<int>(k) + 1;
+            row.initials = upper(r.initials);
+            row.skater = upper(r.skater_name.empty() ? sc::skater_name(r.skater) : r.skater_name);
+            row.value = value_text(r);
+            row.mine = own;
+            out.rows.push_back(row);
+        } else if (own && out.footer.empty()) {
+            bool shown = false;
+            for (const BoardRow& row : out.rows) {
+                shown = shown || row.mine;
+            }
+            if (!shown) {
+                out.footer = "YOUR BEST  #" + std::to_string(k + 1) + " OF " + std::to_string(all.size()) + "  " + value_text(r);
+            }
+        }
+    }
+    return out;
+}
+
+inline std::vector<Text> board_lines(const BoardView& v) {
+    std::vector<Text> out;
+    out.push_back(text(v.title, 0x100, 0x1a, 0xc0, 0x96, 0x64, 0x19));
+    out.push_back(text("PREV", kBoardArrowLeftX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));   // the chrome font has no < or >
+    out.push_back(text(v.level, 0x100, kBoardArrowY, 0x140, 0xe0, 0xe0, 0xe0));
+    out.push_back(text("NEXT", kBoardArrowRightX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
+    out.push_back(text(v.label + "   " + v.place, 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
+    if (v.rows.empty()) {
+        out.push_back(text("NO SCORE YET", 0x100, 0x80, 0xc0, 0x9a, 0x9a, 0x9a));
+        return out;
+    }
+    std::int32_t y = 0x60;
+    for (const BoardRow& row : v.rows) {
+        const std::uint8_t c = row.mine ? 0 : 0x7a;
+        const std::uint8_t r = row.mine ? 0xb6 : c, g = row.mine ? 0x84 : c, b = row.mine ? 0x24 : c;
+        out.push_back(text("#" + std::to_string(row.rank), 0x48, y, 0xa8, r, g, b, 1, row.mine));
+        out.push_back(text(row.initials, 0x70, y, 0xa8, r, g, b, 1, row.mine));
+        out.push_back(text(row.skater, 0xa8, y, 0x90, r, g, b, 1, row.mine));
+        out.push_back(text(row.value, 0x1b8, y, 0xa8, r, g, b, 2, row.mine));
+        y += 0x0e;
+    }
+    if (!v.footer.empty()) {
+        out.push_back(text(v.footer, 0x100, y + 4, 0x98, 0xb6, 0x84, 0x24));
+    }
+    return out;
+}
+
 }  // namespace opentony::kitdll::arcade_results
