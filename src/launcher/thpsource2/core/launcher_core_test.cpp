@@ -3314,6 +3314,18 @@ void test_split_screen() {
     s.time_of_day = 2;
     CHECK(env_of(s, "OT_SPLIT_SCREEN") == "mode=4,layout=side,p2=5:0,hcap=-2:-5");
     CHECK(env_of(s, "OT_QUICK_START") == "6,3" && env_of(s, "OT_QUICK_LOOK") == "1" && env_of(s, "OT_QUICK_MODE").empty() && env_of(s, "OT_MAX_STATS").empty());
+    CHECK(env_of(s, "OT_LEVEL_SET").empty() && env_of(d, "OT_LEVEL_SET").empty());
+    {   // THPS1's levels (plans thps1.md T4): ids 14..22, played as THPS1's rows in the THPS1 set; an old file's 10 and 12 are THPS1's Downhill Jam and Warehouse
+        Settings t = s;
+        t.split_level = 16;
+        CHECK(env_of(t, "OT_QUICK_START") == "2,3" && env_of(t, "OT_LEVEL_SET") == "thps1");
+        CHECK(split_level_id(10) == 19 && split_level_id(12) == 14 && split_level_id(13) == 0 && split_level_id(22) == 22 && split_level_id(11) == 11);
+        CHECK(std::string(split_level_name(17)) == "THPS1 Skate Park" && std::string(split_level_name(3)) == "NY City");
+        CHECK(split_level_index(22) == 19 && kSplitLevelIds[static_cast<std::size_t>(split_level_index(11))] == 11);
+        for (std::size_t k = 0; k < kSplitLevelIds.size(); ++k) {
+            CHECK(kSplitLevelIds[k] != 10 && kSplitLevelIds[k] != 12);
+        }
+    }
     CHECK(env_of(s, "OT_ATMOSPHERE").rfind("hour=12.5,", 0) == 0);   // the home page's time of day reaches it (2026-12-07)
     s.weather = 2;
     CHECK(env_of(s, "OT_ATMOSPHERE").find(",weather=rain,") != std::string::npos);

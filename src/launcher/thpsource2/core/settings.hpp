@@ -306,6 +306,14 @@ extern const std::array<const char*, 4> kScalingOptions;
 extern const std::array<const char*, 3> kAmbientOcclusionOptions;
 extern const std::array<const char*, 3> kSwitchOptions;   // Off, On, Leave to the game's menu, in the order of Settings::autokick's values 0, 1, 2
 extern const std::array<const char*, 13> kLevelNames;
+// The Split Screen page's level list (plans thps1.md T4): THPS2's levels less Downhill Jam (10) and Warehouse (12), then THPS1's nine as ids 14..22 (scores.hpp
+// kThps1First: THPS1 row = id - 14, played in the THPS1 set, OT_LEVEL_SET=thps1). Split Screen's level is stored as the id; Downhill Jam and Warehouse are THPS1's
+constexpr int kSplitThps1First = 14;
+extern const std::array<int, 20> kSplitLevelIds;
+extern const std::array<const char*, 20> kSplitLevelNames;   // "THPS1 Warehouse" .. for THPS1's
+int split_level_id(int stored);                              // an INI value to a listed id: THPS2's 10 and 12 to THPS1's Downhill Jam and Warehouse, else Hangar
+int split_level_index(int id);                               // the id's line in kSplitLevelIds (0 if not listed)
+const char* split_level_name(int id);                        // a round's or a pick's level name ("THPS1 Mall"), "?" if none
 extern const std::array<const char*, 6> kTimeOfDayNames;
 constexpr int kDayToNight = 5;   // kTimeOfDayNames: the hour passes from Morning to Night
 constexpr int kDayLengthMinutes = 8;   // Day to Night with no countdown (Free Skate): minutes from morning to night

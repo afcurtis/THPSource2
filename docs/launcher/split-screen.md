@@ -11,7 +11,9 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
   arrow and Done, like Edit Tricks; `View::Split`, `split_page` in `main.cpp`) has its own copies of everything; the home page's form does not drive it. Game: Mode (Free
   Skate, Trick Attack, Graffiti, Tag, Horse, then the new modes Combo Duel and Gap Hunt, with a line on how each is played), Time limit (Trick Attack, Graffiti, Tag and
   the new modes: the game's four), Word (Horse), Level with
-  Shuffle; Time of day and Weather (experimental), each with Shuffle, the home page's choices but the page's own.
+  Shuffle (THPS2's levels, then THPS1's nine as "THPS1 Warehouse" .. "THPS1 Roswell", plans thps1.md T4: Downhill Jam and Warehouse are listed once, as THPS1's; Shuffle
+  draws from both; the setting is the id, 14..22 for THPS1's, an old file's 10 and 12 read as THPS1's Jam and Warehouse; a THPS1 level launches with
+  `OT_LEVEL_SET=thps1` and its row in `OT_QUICK_START`, and its rounds are written as 14 + row); Time of day and Weather (experimental), each with Shuffle, the home page's choices but the page's own.
   Always side by side (Top / bottom was taken out 2026-12-03); Horse takes turns on one full screen. Player 1 and Player 2: Skater, Style, Tricks (a set of Edit Tricks
   or the skater's own; a set is written to the skater's career record, so with the same skater for both, player one's set is the one both get), Handicap (-7..0, shown as Max
   at 0: every stat starts at 10, as a Quick Start's, and the handicap takes from each; two players' stats are (level + 2 + handicap) x 10 with a floor of 30, so -7 is

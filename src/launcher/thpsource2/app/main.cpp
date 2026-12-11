@@ -1231,8 +1231,8 @@ private:
         if (quick < 0 && !arcade) {   // Split Screen's level box, and the home page's time of day and weather boxes for Career and Split Screen: picked again at every start (Retry keeps them)
             std::string picked;
             if (split && launch.split_shuffle_level) {
-                launch.split_level = static_cast<int>((std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS())) % kLevelNames.size());
-                picked = kLevelNames[static_cast<std::size_t>(launch.split_level)];
+                launch.split_level = kSplitLevelIds[(std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS())) % kSplitLevelIds.size()];   // both sets
+                picked = split_level_name(launch.split_level);
             }
             shuffle_atmosphere(launch, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS() >> 7));
             if (launch.shuffle_time_of_day) {
@@ -5290,7 +5290,7 @@ private:
             return std::any_of(last_card_bests.begin(), last_card_bests.end(), [&r](const sc::Record& b) { return b.order == r.order; });
         };
         const auto round_where = [](const sr::Round& r) {
-            const std::string level = r.level >= 0 && r.level < static_cast<int>(kLevelNames.size()) ? kLevelNames[static_cast<std::size_t>(r.level)] : "?";
+            const std::string level = split_level_name(r.level);   // THPS1's rounds are written as 14 + row (standalone_split.cpp write_round)
             return sr::mode_name(r.mode) + " \xc2\xb7 " + level;
         };
         const auto run_where = [](const sc::Record& r) {
@@ -5460,7 +5460,12 @@ private:
             tooltip(kWordTip);
         }
         row("Level", nullptr);
-        shuffle_combo("splitlevel", settings.split_level, kLevelNames.data(), kLevelNames.size(), settings.split_shuffle_level, nullptr);
+        {   // THPS2's levels, then THPS1's (plans thps1.md T4); the setting is the id (kSplitLevelIds)
+            int line = split_level_index(settings.split_level);
+            if (shuffle_combo("splitlevel", line, kSplitLevelNames.data(), kSplitLevelNames.size(), settings.split_shuffle_level, nullptr)) {
+                settings.split_level = kSplitLevelIds[static_cast<std::size_t>(line)];
+            }
+        }
         shuffle_box("splitlevel", settings.split_shuffle_level, "Random level each start.");
         note_if(horse, "Horse is played full screen, one turn at a time");
         // the time of day and weather are the home page's (every mode takes them, 2026-12-07): shown here, set there

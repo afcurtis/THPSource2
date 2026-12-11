@@ -211,6 +211,36 @@ std::string split_device_clash(const Settings& s) {
 
 const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
                                                  "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
+const std::array<int, 20> kSplitLevelIds = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 14, 15, 16, 17, 18, 19, 20, 21, 22};
+const std::array<const char*, 20> kSplitLevelNames = {"The Hangar",      "School II",      "Marseille",      "NY City",          "Venice Beach",
+                                                      "Skatestreet",     "Philadelphia",   "The Bullring",   "Chopper Drop",     "Skatepark Heaven",
+                                                      "Vans Skatepark",  "THPS1 Warehouse", "THPS1 School",  "THPS1 Mall",       "THPS1 Skate Park",
+                                                      "THPS1 Downtown",  "THPS1 Downhill Jam", "THPS1 Burnside", "THPS1 Streets", "THPS1 Roswell"};
+int split_level_index(int id) {
+    for (std::size_t k = 0; k < kSplitLevelIds.size(); ++k) {
+        if (kSplitLevelIds[k] == id) {
+            return static_cast<int>(k);
+        }
+    }
+    return 0;
+}
+int split_level_id(int stored) {
+    if (stored == 10) {
+        return kSplitThps1First + 5;   // Downhill Jam: THPS1's row 5
+    }
+    if (stored == 12) {
+        return kSplitThps1First;   // Warehouse: THPS1's row 0
+    }
+    return kSplitLevelIds[static_cast<std::size_t>(split_level_index(stored))];
+}
+const char* split_level_name(int id) {
+    for (std::size_t k = 0; k < kSplitLevelIds.size(); ++k) {
+        if (kSplitLevelIds[k] == id) {
+            return kSplitLevelNames[k];
+        }
+    }
+    return id >= 0 && id < static_cast<int>(kLevelNames.size()) ? kLevelNames[static_cast<std::size_t>(id)] : "?";
+}
 const std::array<const char*, 6> kTimeOfDayNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Day to Night Transition"};
 const std::array<const char*, 7> kArcadeTimeNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Fast Cycle", "Real Time"};
 void copy_arcade_keys(Settings& to, const Settings& from) {
@@ -635,7 +665,7 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_shuffle_weather = ini.get_bool("Arcade", "ShuffleWeather", d.arcade_shuffle_weather);
     // the Split Screen page ([SplitScreen]) and the two players' devices
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
-    s.split_level = std::clamp(ini.get_int(kSplitScreen, "Level", d.split_level), 0, static_cast<int>(kLevelNames.size()) - 1);
+    s.split_level = split_level_id(ini.get_int(kSplitScreen, "Level", d.split_level));
     s.split_shuffle_level = ini.get_bool(kSplitScreen, "ShuffleLevel", d.split_shuffle_level);
     s.split_time = std::clamp(ini.get_int(kSplitScreen, "Time", d.split_time), 0, static_cast<int>(kSplitTimeNames.size()) - 1);
     s.split_word = normalize_horse_word(ini.get_string(kSplitScreen, "Word", d.split_word));
@@ -958,7 +988,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     }
     env.emplace_back("OT_ARCADE", arcade ? "1" : "");
     const SplitPlayer& one = s.split_players[0];
-    env.emplace_back("OT_QUICK_START", split ? std::to_string(s.split_level) + "," + std::to_string(one.skater)
+    // a Split Screen on THPS1's levels (plans thps1.md T4): the row in the THPS1 set for the run; every other launch sets the variable empty
+    const int split_id = split_level_id(s.split_level);
+    const bool split_thps1 = split && split_id >= kSplitThps1First;
+    env.emplace_back("OT_LEVEL_SET", split_thps1 ? "thps1" : "");
+    env.emplace_back("OT_QUICK_START", split ? std::to_string(split_thps1 ? split_id - kSplitThps1First : split_id) + "," + std::to_string(one.skater)
                                        : s.quick_start ? std::to_string(s.quick_level) + (s.quick_skater >= 0 ? "," + std::to_string(s.quick_skater) : "") : "");
     static constexpr const char* kQuickModes[] = {"", "single", "speedrun", "competition"};
     env.emplace_back("OT_QUICK_MODE", s.quick_start && s.quick_mode >= 1 && s.quick_mode <= 3 ? kQuickModes[s.quick_mode] : "");
