@@ -188,7 +188,8 @@ The THPSource2 launcher's settings (`src/launcher/thpsource2/core/settings.*`, `
 texture-filter and internal-resolution option lists, the resolution rules, and the SDL controller-button numbering (with its trigger values 21 and 22)
 that the import of a partymod.ini reads. PARTYMOD's hook-point names and addresses are also recorded in re/xref/community.yml and
 re/config/hal_boundary.yml. The THPS1 level set's data (`src/runtime/thps1_data.cpp`: the nine level rows with their goals, the gap list and
-the eight sound banks) is converted from PARTYMOD's `src/thps1/level.c`, `gap.c` and `vab.c`, and the THPS1 level behaviours follow its `thps1.c`.
+the eight sound banks) is converted from PARTYMOD's `src/thps1/level.c`, `gap.c` and `vab.c`, and the THPS1 level behaviours and THPS1 Career rules (goal display and count, medal cuts, completion, stats and decks by tapes,
+save names) follow its `thps1.c`.
 
 ```
 MIT License

@@ -55,6 +55,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 - Arcade Mode: straight into a level from an in-game menu; Free Skate, Single Session, Goals Speed Run and Competition on any level, everything unlocked,
   a results screen with your rank, splits and initials, and in-game High Scores for every mode and level
 - Classic Mode: the original game, career and saves, with every new setting applied
+- THPS1's nine career levels, from your own THPS2 files: a THPS1 Career with its own save, and every level in Arcade Mode and Split Screen
 - Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
 - Time of day: dawn, midday, sunset, night, or Day to Night
 - Weather: Clear, Overcast, Rainy or Snowy, with matching sound
@@ -129,7 +130,7 @@ Ideas and suggestions are welcome: post them in [Discussions](https://github.com
 ## Credits
 
 - **[OpenTony](https://github.com/tritao/OpenTony)** by João Matos (tritao). THPSource2 is based on it and continues its work.
-- **PARTYMOD for THPS2** by PARTYMANX: the launcher's settings come from it.
+- **PARTYMOD for THPS2** by PARTYMANX: the launcher's settings, and the THPS1 levels' data and career rules, come from it.
 - **thps2-tools** by JayFoxRox, the **THPS2 Cumulative Patch** and **thps2-demo-decomp**: research and cross-checks.
 - **SDL3**, **Dear ImGui**, **FFmpeg**, **zlib** and **llvm-mingw**.
 

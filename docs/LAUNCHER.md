@@ -86,7 +86,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 
 - PARTYMOD's per-level depth-bias and push-back tables (`gfx_hacks.c`, model-id and texture-checksum lists): they correct z-fighting of PARTYMOD's own
   Vulkan renderer; nothing of the kind has been seen here. Compare against its list if a level shows it.
-- Its THPS1 career, and the other mod folder's level sets (THPS1/3/4, Mat Hoffman levels: file replacements plus exe patches that need mapping to the
+- The other mod folder's level sets (THPS3/4, Mat Hoffman levels: file replacements plus exe patches that need mapping to the
   Value build).
 
 ## Checking it

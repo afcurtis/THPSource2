@@ -67,6 +67,10 @@ score beside it for a few seconds.
 
 The home page has four doors: **Arcade Mode** (the large gold tile), **Classic Mode** (the original game: career, saves, its own menus, with your Settings applied),
 **Split Screen** and **Network Play** (coming soon). The **Last run** card on the right shows your last run and how it placed.
+Under Classic Mode is **THPS1 Career**: THPS1's nine levels (Warehouse to Roswell, in THPS1's order) as a career of their own, with THPS2's moves and THPS1's goals,
+gaps, contests and medal cuts. Each level has five goals and a tape (10 goals counts as 100%), the game is cleared at 36 tapes and three golds, and your stats and
+decks go up with the tapes you collect, not the shop. It saves in its own file beside THPS2's (`Saves\THPS1 CAREER- ...`), so your THPS2 career is never touched.
+The THPS1 levels' level-select pictures are THPS2's placeholders and there are no level movies or THPS1 music.
 
 **Arcade Mode** starts straight in New York with your skater idling beside the Arcade menu: Free Skate, Single Session, Speed Run, Competition, Settings,
 High Scores and Quit Game. The mouse works in every Arcade menu (hover, click, right click for Back, the wheel). Pick a mode, then a level (or RANDOM); the
@@ -99,6 +103,7 @@ game's own high score tables (Options > Leaderboards) as well. The file is plain
 Split Screen: the orange **Split Screen** tile on the home page starts a two-player game on one PC, side by side. Modes: Free Skate, Trick Attack, Graffiti,
 Tag, Horse (full screen, one turn at a time), **Combo Duel** (the biggest single combo wins) and **Gap Hunt** (the most different gaps landed wins). Each player
 picks a skater, style, tricks, handicap and device: a controller, or the second key set (Controls > Players). The page has its own time of day and weather.
+Its level list has THPS1's nine after THPS2's (Shuffle draws from both).
 Each round is kept in `Saves\splitscreen.txt`; the Last run card shows the rounds and the tally. For now it plays the game's own two-player levels, which are
 cut-down versions of most levels; the full levels, and Network Play on two PCs, are coming. The game's own main menu Multiplayer is dimmed: start two-player
 games from the launcher.
