@@ -131,11 +131,11 @@ struct Settings {
     // The Graphical Enhancements (enhancedgraphics.md): all on in a new file, after Reset and in Enhanced; the originals untick them; preset_of
     // ignores them. The strengths have no launcher slider: tuned only in THPSource2.ini [Graphics] (*Strength, AmbientEffectsAmount, 1..100).
     bool haze = true;              // E2, distance haze: OT_HAZE = 70 (percent of the tuned most) when ticked, else empty
-    // E3, film grain and vignette: each sends its strength (1..100) when ticked, else empty
-    bool film_grain = true;       // OT_FILM_GRAIN
+    // E3, film grain: one box for the grain and the vignette (2026-12-11), each sending its strength (1..100) when ticked, else empty
+    bool film_grain = true;       // OT_FILM_GRAIN and OT_VIGNETTE
     int film_grain_strength = 30;
-    bool vignette = true;         // OT_VIGNETTE
     int vignette_strength = 50;
+    bool night_lights = true;     // [Graphics] NightLights: Enhanced Night lights (the lit textures and lamp pools at night); off sends OT_NIGHT_LIGHTS=0
     // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
     bool glow = true;             // OT_GLOW
     int glow_strength = 5;
@@ -163,7 +163,7 @@ struct Settings {
     bool directinput_pads = false;
 
     // [Game] (THPSource2). Autokick and vibration are the game's controller options, set when it starts; 2 leaves them to the game's own menu
-    int autokick = 1;              // OT_AUTOKICK: 0 off, 1 on, 2 on until a brake stops the skater (the in-game controller page is disabled: no "leave")
+    int autokick = 2;              // OT_AUTOKICK: 0 off, 1 on, 2 on until a brake stops the skater (the in-game controller page is disabled: no "leave")
     int vibration = 1;
     // (every level and skater has no switch: a quick start opens them itself and cannot write the save, so PLAY keeps the career as it was earned)
     bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)
@@ -232,7 +232,7 @@ struct Settings {
 
     // [Launcher] (THPSource2)
     std::string game_dir;          // UTF-8; empty until the setup has found the game's files
-    bool play_movies = false;      // opentony.exe --movies (off in every preset)
+    bool play_movies = true;       // opentony.exe --movies (on in every preset from 2026-12-11; Arcade never plays them)
     bool debug_mode = false;       // [Launcher] DebugMode: every run is logged and kept in full (input log, texture dump, run history); off, only the last session is kept and a crash asks what happened
     bool check_updates = true;     // [Launcher] CheckForUpdates: when the launcher opens it asks GitHub for the newest release (core/update_check.hpp); off, it never touches the network
     std::string skipped_update;    // [Launcher] SkippedUpdate: the release tag ("v0.8") whose notice the player dismissed; a newer release shows its notice again

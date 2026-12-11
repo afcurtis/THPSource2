@@ -1521,6 +1521,35 @@ private:
         return changed;
     }
 
+    // A box's ticks as two columns under a small heading each (Display > HUD, Graphics > Graphical Enhancements); the second column starts where the controls above start
+    struct Tick {
+        const char* label;
+        const char* tip;
+        bool* value;
+    };
+    void tick_columns(const char* id, const char* left_heading, const Tick* left, std::size_t left_count, const char* right_heading, const Tick* right,
+                      std::size_t right_count) {
+        ImGui::Spacing();
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, ImGui::GetStyle().CellPadding.y));
+        if (ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX)) {
+            ImGui::TableSetupColumn("##left", ImGuiTableColumnFlags_WidthFixed, label_width());
+            ImGui::TableSetupColumn("##right", ImGuiTableColumnFlags_WidthFixed, control_width());
+            const auto column = [this](const char* heading, const Tick* ticks, std::size_t count) {
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(kDim, "%s", heading);
+                for (std::size_t k = 0; k < count; ++k) {
+                    ImGui::Checkbox(ticks[k].label, ticks[k].value);
+                    tooltip(ticks[k].tip);
+                }
+            };
+            column(left_heading, left, left_count);
+            column(right_heading, right, right_count);
+            ImGui::EndTable();
+        }
+        ImGui::PopStyleVar();
+    }
+
     bool check_row(const char* label, const char* tip, bool& value) {
         row(label, tip);
         ImGui::PushID(label);
@@ -2581,11 +2610,6 @@ private:
             tooltip(tip);
         }
         // the elements as two columns of ticks under a small heading each, not one long form: what is always on screen, and what comes and goes
-        struct Tick {
-            const char* label;
-            const char* tip;
-            bool* value;
-        };
         const Tick on_screen[] = {
             {"Score and special meter", "Your score and the special meter, top left.", &settings.hud_score},
             {"Timer", "The session clock.", &settings.hud_clock},
@@ -2601,26 +2625,7 @@ private:
             {"New gaps", "NEW GAP! with how many of the level's gaps you have found and the gap's name, the first time you land one. Not in the original game.",
              &settings.new_gap_message},
         };
-        ImGui::Spacing();
-        // the second column starts where the controls above start
-        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, ImGui::GetStyle().CellPadding.y));
-        if (ImGui::BeginTable("##hudticks", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX)) {
-            ImGui::TableSetupColumn("##on", ImGuiTableColumnFlags_WidthFixed, label_width());
-            ImGui::TableSetupColumn("##pop", ImGuiTableColumnFlags_WidthFixed, control_width());
-            const auto column = [this](const char* heading, const Tick* ticks, std::size_t count) {
-                ImGui::TableNextColumn();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(kDim, "%s", heading);
-                for (std::size_t k = 0; k < count; ++k) {
-                    ImGui::Checkbox(ticks[k].label, ticks[k].value);
-                    tooltip(ticks[k].tip);
-                }
-            };
-            column("On screen", on_screen, std::size(on_screen));
-            column("Meters and pop-ups", pop_ups, std::size(pop_ups));
-            ImGui::EndTable();
-        }
-        ImGui::PopStyleVar();
+        tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups));
         ImGui::EndDisabled();
     }
 
@@ -2715,13 +2720,19 @@ private:
 
         // enhancedgraphics.md: one box per effect at a fixed strength; no preset touches them
         section("Graphical Enhancements");
-        check_row("Distance haze", "Soft haze over distant scenery.", settings.haze);
-        check_row("Film grain", "Fine moving grain over the picture, as on film.", settings.film_grain);
-        check_row("Vignette", "Gently darkens the corners of the picture.", settings.vignette);
-        check_row("Glow", "Lights, sparks and the sun glow softly.", settings.glow);
-        check_row("Sun shafts", "Light rays from the sun. Only with a chosen time of day.", settings.sun_shafts);
-        check_row("Ambient effects", "Dust, steam and moths in the levels.", settings.ambient_effects);
-        check_row("Ground mist", "Low mist over open ground at dawn and in rain. Only with weather (Quick Start).", settings.ground_mist);
+        const Tick atmosphere[] = {
+            {"Distance haze", "Soft haze over distant scenery.", &settings.haze},
+            {"Ground mist", "Low mist over open ground at dawn and in rain. Only with weather.", &settings.ground_mist},
+            {"Ambient effects", "Dust, steam and moths in the levels.", &settings.ambient_effects},
+        };
+        const Tick light[] = {
+            {"Glow", "Lights, sparks and the sun glow softly.", &settings.glow},
+            {"Sun shafts", "Light rays from the sun. Only with a chosen time of day.", &settings.sun_shafts},
+            {"Enhanced Night lights", "Windows, lamps and signs light up at night and light what is near them. Only with a chosen time of day. Off: the game's own lights.",
+             &settings.night_lights},
+            {"Film grain", "Fine moving grain and gently darkened corners, as on film.", &settings.film_grain},
+        };
+        tick_columns("##enhancements", "Atmosphere", atmosphere, std::size(atmosphere), "Light and lens", light, std::size(light));
     }
 
     void binding_problems_box() {

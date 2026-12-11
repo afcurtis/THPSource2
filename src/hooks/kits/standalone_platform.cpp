@@ -336,6 +336,7 @@ void run_hotkey(int id) {
     }
     case kHotNextTrack:
         opentony::runtime::host_options().next_track = true;   // answered by the front end in a level (FrontScreens::update)
+        music_skip_pressed();   // its song's name comes up at once
         std::printf("hotkey: next track\n");
         std::fflush(stdout);
         break;

@@ -434,6 +434,9 @@ void read_options() {
         const int amount = std::atoi(ambient);
         runtime::host_options().ambient = amount < 0 ? 0 : amount > 100 ? 100 : amount;
     }
+    if (const char* lights = std::getenv("OT_NIGHT_LIGHTS"); lights != nullptr && std::strcmp(lights, "0") == 0) {
+        runtime::host_options().night_lights = false;
+    }
     // E3, E4, E5: film grain, vignette, glow and sun shafts are drawn by the video; the runtime only sends the look while one is on
     for (const char* name : {"OT_FILM_GRAIN", "OT_VIGNETTE", "OT_GLOW", "OT_SUN_SHAFTS"}) {
         if (const char* text = std::getenv(name); text != nullptr && std::atoi(text) > 0) {

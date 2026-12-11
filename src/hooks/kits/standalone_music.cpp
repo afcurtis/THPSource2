@@ -145,10 +145,14 @@ struct State {
     bool in_level = false;
     bool pending = false;     // a song's name waits to be shown
     std::uint32_t pending_poll = 0;
+    bool pending_at_once = false;   // the name of a song the hotkey skipped to: no delay, no grow
+    std::uint32_t skip_poll = 0;    // the poll of the last next-track press (0: none yet)
+    bool skipped = false;
     std::string pending_band;
     std::string pending_title;
     std::uint32_t text[2] = {0, 0};
     std::uint32_t program = 0;
+    std::uint32_t program_at_once = 0;   // the same pop from its settled size: hold, shrink away
     std::size_t last_entry = static_cast<std::size_t>(-1);   // the item music_choice gave last
     int last_game_track = -1;                                // the game's own song announced last this level (the custom soundtrack off or fallen back)
 } g;
@@ -310,9 +314,10 @@ bool make_buffers() {
         return true;
     }
     const std::uint32_t program = arena::heap_allocate(kStepSize * kSteps);
+    const std::uint32_t at_once = arena::heap_allocate(kStepSize * 2);
     const std::uint32_t first = arena::heap_allocate(kTextBytes);
     const std::uint32_t second = arena::heap_allocate(kTextBytes);
-    if (program == 0 || first == 0 || second == 0) {
+    if (program == 0 || at_once == 0 || first == 0 || second == 0) {
         return false;   // the heap is full: no name (never at the size of these)
     }
     // the ticks are 30 Hz frames at every frame rate (CoreKit::game_gameplay_update runs the layer's update once per 30 Hz frame)
@@ -323,7 +328,10 @@ bool make_buffers() {
     write_step(program + 2 * kStepSize, 4, big, kNameScale, 1);
     write_step(program + 3 * kStepSize, hold, kNameScale, kNameScale, 1);
     write_step(program + 4 * kStepSize, 15, kNameScale, 0, 0);
+    write_step(at_once + 0 * kStepSize, hold, kNameScale, kNameScale, 1);
+    write_step(at_once + 1 * kStepSize, 15, kNameScale, 0, 0);
     g.program = program;
+    g.program_at_once = at_once;
     g.text[0] = first;
     g.text[1] = second;
     // both lines are laid out with the in-level HUD (Mess::display, host_options.hpp hud_messages): on a wide picture with the HUD anchored they keep to the picture's
@@ -351,6 +359,7 @@ void show_name() {
     call_native_or_seam(kMessDeleteByText, {g.text[1]});
     const std::string band = font_text(g.pending_band);
     const std::string title = font_text(g.pending_title);
+    const std::uint32_t program = g.pending_at_once ? g.program_at_once : g.program;
     g.pending = false;
     if (title.empty() && band.empty()) {
         return;
@@ -358,12 +367,12 @@ void show_name() {
     std::uint32_t line = 0;
     if (!band.empty()) {
         write_text(g.text[0], band);
-        call_native_or_seam(kMessAddMessage, {g.text[0], g.program, 0, 0, 0});
+        call_native_or_seam(kMessAddMessage, {g.text[0], program, 0, 0, 0});
         line = static_cast<std::uint32_t>(kLineGap);
     }
     if (!title.empty()) {
         write_text(g.text[1], title);
-        call_native_or_seam(kMessAddMessage, {g.text[1], g.program, 0, 0, band.empty() ? static_cast<std::uint32_t>(kLineGap) : line});
+        call_native_or_seam(kMessAddMessage, {g.text[1], program, 0, 0, band.empty() ? static_cast<std::uint32_t>(kLineGap) : line});
     }
     std::printf("music: now playing '%s' / '%s' (poll %u)\n", band.c_str(), title.c_str(), platform_input_polls());
     std::fflush(stdout);
@@ -372,6 +381,9 @@ void show_name() {
 void announce(const std::string& band, const std::string& title) {
     g.pending = true;
     g.pending_poll = platform_input_polls();
+    // a song the hotkey asked for (the front end opens it within a few frames of the press): shown at once
+    g.pending_at_once = g.skipped && g.pending_poll - g.skip_poll < 30u;
+    g.skipped = false;
     g.pending_band = band;
     g.pending_title = title;
 }
@@ -473,13 +485,18 @@ void music_open_failed(const std::string& file) {
     std::fflush(stdout);
 }
 
+void music_skip_pressed() {
+    g.skipped = true;
+    g.skip_poll = platform_input_polls();
+}
+
 void music_each_poll() {
     if (!g.pending || !g.in_level) {
         return;
     }
     // (a level polls once a frame: the delay is as long in seconds at every frame rate; the polls of a 30 fps delay times rate / 30, 4.8 at 144)
     const std::uint32_t rate = static_cast<std::uint32_t>(game_options().frame_rate);
-    if (platform_input_polls() - g.pending_poll < (rate >= 60 ? kAnnounceDelayPolls * rate / 30u : kAnnounceDelayPolls)) {
+    if (!g.pending_at_once && platform_input_polls() - g.pending_poll < (rate >= 60 ? kAnnounceDelayPolls * rate / 30u : kAnnounceDelayPolls)) {
         return;
     }
     // shown when the level is on screen again: not under the pause menu (a skip there is announced as it closes), not before the HUD's font is loaded

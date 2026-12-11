@@ -41,4 +41,8 @@ struct MusicLevelScope {
 // Every input poll: the song's name, once a new song has started, through the game's own message layer (standalone_platform.cpp)
 void music_each_poll();
 
+// The next-track hotkey was pressed (standalone_platform.cpp): the next song's name comes up at once, at its full size (no wait for the level's fade-in, no grow), and replaces
+// the one still up, so tapping the key keeps up with the songs
+void music_skip_pressed();
+
 }  // namespace opentony::kitdll

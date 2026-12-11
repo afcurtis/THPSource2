@@ -611,7 +611,8 @@ int main(int argc, char** argv) {
     set_default("OT_PACING", "realtime");
     set_default("OT_SPIKE_CALL", "boot");
     set_default("OPENTONY_PLAY_MUSIC", "1");   // the skip below is for the movies only: the music files still play
-    if (!movies) {
+    const char* arcade = std::getenv("OT_ARCADE");   // Arcade Mode never plays the intro movies
+    if (!movies || (arcade != nullptr && *arcade != '\0' && std::strcmp(arcade, "0") != 0)) {
         set_default("OPENTONY_SESSION_SKIP_MOVIES", "1");   // the startup movies return at once until the first level frame
     }
     set_default("OT_DISABLE_CONTROLS_MENU", "1");   // the launcher has the controls; the game's Player and Display controls screens are greyed

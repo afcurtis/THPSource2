@@ -428,24 +428,24 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.ambient_occlusion = enhanced ? 2 : 0;
     s.true_colour = enhanced;
     s.upscaled_textures = enhanced && upscaled_available;
-    // Gameplay: neither original had the camera stick, and their own menus keep autokick and vibration; none of them plays the intro movies
+    // Gameplay: neither original had the camera stick; Enhanced autokick on until a brake stops the skater, the originals plain on; every preset plays the intro movies
     s.camera_stick = enhanced;
-    s.autokick = 1;
+    s.autokick = enhanced ? 2 : 1;
     s.vibration = enhanced ? 1 : 2;
     s.default_camera = 0;
-    s.play_movies = false;
+    s.play_movies = true;
     // The originals are vanilla: no FPS counter, no new gap message, none of the added picture effects, the level's own time of day and weather
     if (!enhanced) {
         s.show_fps = false;
         s.new_gap_message = false;
-        s.haze = s.film_grain = s.vignette = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = false;
+        s.haze = s.film_grain = s.night_lights = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = false;
         s.time_of_day = 0;
         s.weather = 0;
         s.shuffle_time_of_day = s.shuffle_weather = false;
     } else {
         // Enhanced: the new gap message and every picture effect on, at the strengths THPSource2.ini holds
         s.new_gap_message = true;
-        s.haze = s.film_grain = s.vignette = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
+        s.haze = s.film_grain = s.night_lights = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
     }
 }
 
@@ -545,7 +545,7 @@ Settings read_settings(const IniFile& ini) {
     s.haze = ini.get_bool(kGraphics, "Haze", d.haze);
     s.film_grain = ini.get_bool(kGraphics, "FilmGrain", d.film_grain);
     s.film_grain_strength = std::clamp(ini.get_int(kGraphics, "FilmGrainStrength", d.film_grain_strength), 1, 100);
-    s.vignette = ini.get_bool(kGraphics, "Vignette", d.vignette);
+    s.night_lights = ini.get_bool(kGraphics, "NightLights", d.night_lights);
     s.vignette_strength = std::clamp(ini.get_int(kGraphics, "VignetteStrength", d.vignette_strength), 1, 100);
     s.glow = ini.get_bool(kGraphics, "Glow", d.glow);
     s.glow_strength = std::clamp(ini.get_int(kGraphics, "GlowStrength", d.glow_strength), 1, 100);
@@ -735,7 +735,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "Haze", s.haze);
     ini.set_bool(kGraphics, "FilmGrain", s.film_grain);
     ini.set_int(kGraphics, "FilmGrainStrength", s.film_grain_strength);
-    ini.set_bool(kGraphics, "Vignette", s.vignette);
+    ini.set_bool(kGraphics, "NightLights", s.night_lights);
     ini.set_int(kGraphics, "VignetteStrength", s.vignette_strength);
     ini.set_bool(kGraphics, "Glow", s.glow);
     ini.set_int(kGraphics, "GlowStrength", s.glow_strength);
@@ -895,10 +895,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_AMBIENT_OCCLUSION", kOcclusion[std::clamp(s.ambient_occlusion, 0, 2)]);
     env.emplace_back("OT_HAZE", s.haze ? "70" : "");   // the Graphical Enhancements: unticked sends nothing
     env.emplace_back("OT_FILM_GRAIN", s.film_grain ? std::to_string(std::clamp(s.film_grain_strength, 1, 100)) : "");
-    env.emplace_back("OT_VIGNETTE", s.vignette ? std::to_string(std::clamp(s.vignette_strength, 1, 100)) : "");
+    env.emplace_back("OT_VIGNETTE", s.film_grain ? std::to_string(std::clamp(s.vignette_strength, 1, 100)) : "");
     env.emplace_back("OT_GLOW", s.glow ? std::to_string(std::clamp(s.glow_strength, 1, 100)) : "");
     env.emplace_back("OT_SUN_SHAFTS", s.sun_shafts ? std::to_string(std::clamp(s.sun_shafts_strength, 1, 100)) : "");
     env.emplace_back("OT_AMBIENT_FX", s.ambient_effects ? std::to_string(std::clamp(s.ambient_effects_amount, 1, 100)) : "");
+    env.emplace_back("OT_NIGHT_LIGHTS", s.night_lights ? "" : "0");
     env.emplace_back("OT_AUTOKICK", std::to_string(s.autokick));
     env.emplace_back("OT_VIBRATION", s.vibration == 2 ? "" : std::to_string(s.vibration));
     env.emplace_back("OT_VEHICLE_SOUND_FIX", "1");   // cars sharing a sound no longer restart it every frame (standalone_audio.cpp); no menu entry: there is no reason to want the stutter

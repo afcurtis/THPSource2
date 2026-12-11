@@ -180,7 +180,7 @@ void test_settings() {
     // the enhanced defaults of a new file, and what each reaches the game as
     const Settings enhanced = default_settings();
     CHECK(enhanced.aspect == 0 && !enhanced.fov_fixed && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
-          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 1 && enhanced.vibration == 1 && !enhanced.quick_start &&
+          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 2 && enhanced.play_movies && enhanced.night_lights && enhanced.vibration == 1 && !enhanced.quick_start &&
           enhanced.music_now_playing && !enhanced.grind_meter && enhanced.frame_rate == 60 && enhanced.vsync == 0);
     Settings game = enhanced;
     game.aspect = 2;
@@ -2703,26 +2703,32 @@ void test_scores(const fs::path& scratch) {
         write_settings(hz_ini, hz);
         CHECK(!read_settings(hz_ini).haze && hz_ini.get_string("Graphics", "Haze") == "0" && hz_ini.get_string("Graphics", "HazeStrength").empty());
     }
-    // E3: film grain and vignette off in a new file, ticked sends the slider, unticked nothing, both round-trip, no preset touches them
+    // E3: film grain (the grain and the vignette, one box from 2026-12-11) on in a new file, ticked sends both strengths, unticked nothing, round-trips, the originals untick it
     {
         Settings fg = default_settings();
-        CHECK(fg.film_grain && fg.vignette && fg.film_grain_strength == 30 && fg.vignette_strength == 50);
-        fg.film_grain = fg.vignette = false;
+        CHECK(fg.film_grain && fg.film_grain_strength == 30 && fg.vignette_strength == 50);
+        fg.film_grain = false;
         CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_FILM_GRAIN").empty() && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_VIGNETTE").empty());
         fg.film_grain = true;
         fg.film_grain_strength = 35;
-        fg.vignette = true;
         CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_FILM_GRAIN") == "35" && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_VIGNETTE") == "50");
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = fg;
             apply_preset(p, preset);
-            CHECK((p.film_grain && p.vignette) == (preset == 0));
+            CHECK(p.film_grain == (preset == 0) && p.night_lights == (preset == 0));
         }
         IniFile fg_ini;
         write_settings(fg_ini, fg);
         const Settings back = read_settings(fg_ini);
-        CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette && back.vignette_strength == 50);
-        CHECK(read_settings(IniFile{}).film_grain && read_settings(IniFile{}).vignette);
+        CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette_strength == 50);
+        CHECK(read_settings(IniFile{}).film_grain);
+        // Enhanced Night lights: on in a new file, nothing sent; off sends OT_NIGHT_LIGHTS=0 and round-trips
+        CHECK(read_settings(IniFile{}).night_lights && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS").empty());
+        fg.night_lights = false;
+        CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS") == "0");
+        IniFile nl_ini;
+        write_settings(nl_ini, fg);
+        CHECK(!read_settings(nl_ini).night_lights);
     }
     // E4: glow off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
     {
@@ -2802,13 +2808,13 @@ void test_scores(const fs::path& scratch) {
         CHECK(preset_of(d) == 0);
         apply_preset(d, 1);
         CHECK(d.aspect == 1 && !d.fov_fixed && d.hud_size == 100 && !d.grind_meter && !d.music_now_playing && d.frame_rate == 30 && preset_of(d) == 1);
-        CHECK(!d.camera_stick && d.autokick == 1 && d.vibration == 2 && !d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
+        CHECK(!d.camera_stick && d.autokick == 1 && d.vibration == 2 && d.play_movies && !d.psx_colour && d.fog_distance == 150 && d.internal_resolution == 1);
         apply_preset(d, 2);
         CHECK(d.aspect == 1 && !d.grind_meter && d.frame_rate == 30 && preset_of(d) == 2);
         CHECK(!d.camera_stick && d.scaling == 3 && d.psx_dither && d.internal_resolution == 0 && d.use_psx_textures && d.texture_filter == 0);
         apply_preset(d, 0);
         CHECK(d.aspect == 0 && !d.fov_fixed && d.hud_size == 0 && d.frame_rate == 60 && d.music_now_playing && !d.grind_meter && preset_of(d) == 0);
-        CHECK(d.camera_stick && d.autokick == 1 && !d.play_movies);
+        CHECK(d.camera_stick && d.autokick == 2 && d.play_movies);
         d.frame_rate = 120;
         CHECK(preset_of(d) == -1);   // the frame rate is part of the match
         d.frame_rate = 60;
