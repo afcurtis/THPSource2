@@ -20,7 +20,7 @@ expect "options: arcade: status 0x44"
 expect "scores: arcade results closed ('VRT')"
 expect "scores: recorded speedrun_cash NY City"
 expect "'VRT'"
-expect "0:1000;1:1000"
+if grep -q "0:1000;1:1000" "build/play/qs/$name/highscores.tsv"; then echo "ok   splits written"; else echo "FAIL splits written"; fail=1; fi
 expect "options: arcade: status 0xe"
 # the free skate card: FREE SKATE -> New York (the level on screen: play on), 30 s and more skated, pause -> CHANGE LEVEL: the card, Enter, the level list
 card="${name}-card"
