@@ -193,7 +193,7 @@ private:
     std::uint32_t make_menu(std::uint32_t variable, std::uint32_t scale_a);
     void update_late(const Buttons& buttons, bool& leave, std::uint32_t& sound);
     // Arcade Mode (host_options.hpp arcade; front_update_late.cpp): its main menu put up over the level in play, and its frame
-    void arcade_menu_open(std::uint32_t line = 0);
+    void arcade_menu_open(std::uint32_t line = 0, bool modes_only = false);   // modes_only: CHANGE LEVEL's list of the modes (A10)
     void arcade_menu_update(const Buttons& buttons);
     void arcade_levels_open(int mode, int cursor = -1);   // cursor: the list line (a scroll), -1 the mode's last level
     void arcade_levels_update(const Buttons& buttons, bool& leave);

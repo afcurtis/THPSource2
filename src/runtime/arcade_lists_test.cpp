@@ -61,14 +61,21 @@ int main() {
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 3) == 2);
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 2) == 0);   // Marseille: no speed run board, the first
     }
-    {   // THPS1's levels (plans thps1.md T3): one list, THPS1's after its heading; Downhill Jam, Vans Skatepark (THPS1 Skate Park) and Warehouse only there
+    {   // THPS1's levels (plans thps1.md T3): one continuous list, THPS1's straight after THPS2's with no heading (ArcadeMode.md A10); Downhill Jam, Vans Skatepark
+        // (THPS1 Skate Park) and Warehouse only there
         const std::vector<int> free = ar::level_list(ar::kFreeSkate, true);
-        CHECK(free.size() == 21 && free[0] == ar::kRandom && free[10] == 9 && free[11] == ar::kSetLine && free[12] == 14 && free.back() == 22);
-        CHECK(ar::level_list(ar::kSpeedRun, true) == (std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6, ar::kSetLine, 14, 15, 16, 18, 19, 21}));
-        const std::vector<int> comp = ar::level_list(ar::kCompetition, true);
-        CHECK(comp.size() == 15 && comp[11] == ar::kSetLine && comp[12] == 17 && comp[14] == 22);
+        CHECK(free.size() == 20 && free[0] == ar::kRandom && free[10] == 9 && free[11] == 14 && free.back() == 22);
+        for (int mode = 0; mode < ar::kModes; ++mode) {
+            for (int level : ar::level_list(mode, true)) {
+                CHECK(level == ar::kRandom || level >= 0);   // no heading or divider anywhere
+            }
+        }
+        CHECK(ar::level_list(ar::kSpeedRun, true) == (std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
+        // competition: THPS2's contests and the rest, then THPS1's three contests (Skate Park, Burnside, Roswell) and its other six (judged by Roswell's rules)
+        CHECK(ar::level_list(ar::kCompetition, true) ==
+              (std::vector<int>{ar::kRandom, 2, 5, 7, 0, 1, 3, 4, 6, 8, 9, 17, 20, 22, 14, 15, 16, 18, 19, 21}));
         CHECK(ar::level_list(ar::kSingle, false) == ar::level_list(ar::kSingle));   // the 32-bit build: no THPS1
-        CHECK(ar::start_line(free, -1, 17) == 15 && ar::start_line(free, -1, 3) == 4);
+        CHECK(ar::start_line(free, -1, 17) == 14 && ar::start_line(free, -1, 3) == 4);
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
         // the window: 13 of 22 lines, the cursor kept off its edges
         CHECK(ar::window_top(0, 0, 22, 13) == 0 && ar::window_top(5, 0, 22, 13) == 0 && ar::window_top(12, 0, 22, 13) == 1);

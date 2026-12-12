@@ -22,9 +22,9 @@ expect() {
 }
 expect "options: arcade: status 0x45"
 expect "options: arcade: status 0x46"
-expect "scores: arcade board HIGH SCORES  SINGLE SESSION | NY CITY | 4 OF 13 | 2 rows | #1 ZZZ 90,000"
-expect "scores: arcade board HIGH SCORES  SINGLE SESSION | VENICE BEACH | 5 OF 13 | 1 rows | #1 TST 70,000"
-expect "scores: arcade board HIGH SCORES  SINGLE SESSION | SKATESTREET | 6 OF 13 | 0 rows"
+expect "scores: arcade board HIGH SCORES  SINGLE SESSION | NY CITY | 4 OF 19 | 2 rows | #1 ZZZ 90,000"
+expect "scores: arcade board HIGH SCORES  SINGLE SESSION | VENICE BEACH | 5 OF 19 | 1 rows | #1 TST 70,000"
+expect "scores: arcade board HIGH SCORES  SINGLE SESSION | SKATESTREET | 6 OF 19 | 0 rows"
 # Back twice: the modes, then the main menu (the last status logged is the main menu's)
 last=$(grep "options: arcade: status" "$run" | tail -1)
 if echo "$last" | grep -q "status 0x41"; then echo "ok   back to the main menu"; else echo "FAIL back to the main menu ($last)"; fail=1; fi

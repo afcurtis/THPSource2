@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Arcade Mode's flow headless (plans ArcadeMode.md, A3): bash scripts/play/qs/arcade_flow.sh [NAME]
 # OT_ARCADE=1 boots New York under the Arcade menu; the skater is held still under it with Left held 300 polls; then SINGLE SESSION -> NY City (a mode change through
-# the shell), pause -> END RUN -> statistics -> the Arcade end menu -> CHANGE LEVEL -> Venice Beach, pause -> ARCADE MENU (A3b: New York reloaded, the home) ->
-# COMPETITION -> NY City as an OPEN contest. Checks the lines each step logs, that the skater did not move under the menu, and that the abandoned runs wrote no score. Output: build/play/qs/NAME/run.txt
+# the shell), pause -> END RUN -> statistics -> the Arcade end menu -> CHANGE LEVEL -> the modes list (A10) -> SINGLE SESSION -> Venice Beach, pause -> CHANGE LEVEL ->
+# Back (the pause menu again) -> QUIT (A10: New York reloaded, the home) -> COMPETITION -> NY City as an OPEN contest. Checks the lines each step logs, that the skater did not move under the menu, and that the abandoned runs wrote no score. Output: build/play/qs/NAME/run.txt
 set -u
 cd "$(dirname "$0")/../../.."
 name="${1:-arcade-flow}"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 7400 \
-    450:left:300 750:down:2 780:enter:2 820:enter:2 1500:esc:2 1540:down:2 1560:down:2 1580:enter:2 1800:enter:2 1900:down:2 1930:enter:2 2000:down:2 2030:enter:2 \
-    2700:esc:2 2740:up:2 2770:up:2 2800:enter:2 3250:down:2 3280:down:2 3310:down:2 3340:enter:2 3390:enter:2 OT_ARCADE=1 >/dev/null 2>&1
+    450:left:300 750:down:2 780:enter:2 820:enter:2 1500:esc:2 1540:down:2 1560:down:2 1580:enter:2 1800:enter:2 1900:down:2 1930:enter:2 1965:enter:2 2000:down:2 2030:enter:2 \
+    2700:esc:2 2740:down:2 2760:down:2 2780:down:2 2800:enter:2 2850:esc:2 2900:down:2 2930:enter:2 \
+    3380:down:2 3410:down:2 3440:down:2 3470:enter:2 3520:enter:2 OT_ARCADE=1 >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0
 expect() {
@@ -20,6 +21,8 @@ expect "options: arcade: mode 1 next"
 expect "options: quick start: single session, level 3"
 expect "options: arcade: status 0xe"
 expect "options: quick start: single session, level 4"
+# CHANGE LEVEL from the pause: the modes list (0x41), Back to the pause menu (0x1), then QUIT: the shell trip home (0x8)
+if grep -o "options: arcade: status 0x[0-9a-f]*" "$run" | awk '{print $4}' | tr '\n' ' ' | grep -q "0x1 0x41 0x1 0x8"; then echo "ok   CHANGE LEVEL's modes list, Back to the pause menu, QUIT home"; else echo "FAIL the modes list's Back"; fail=1; fi
 expect "options: quick start: level select, level 3 next"
 expect "options: arcade: mode 0 next"
 expect "options: arcade: mode 3 next"

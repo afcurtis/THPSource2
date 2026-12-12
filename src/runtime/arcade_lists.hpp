@@ -8,7 +8,6 @@ namespace opentony::runtime::arcade {
 enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kModes };   // as standalone_options.hpp QuickMode
 constexpr int kRandom = -1;    // the RANDOM line: one of the list's levels
 constexpr int kDivider = -2;   // a line that cannot be chosen (no list has one since A3b)
-constexpr int kSetLine = -3;   // the THPS1 LEVELS heading before THPS1's levels (plans thps1.md T3): not choosable
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
 constexpr int kNewYork = 3;
 // THPS1's nine levels (plans thps1.md): ids kThps1First + row (row 0..8 in THPS1's career order, the rows the THPS1 set plays them on), as the score file's
@@ -51,9 +50,10 @@ enum Set : int { kThps2Set, kThps1Set };
     return out;
 }
 
-// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Vans Skatepark and Warehouse: THPS1's), the THPS1 heading (not choosable), THPS1's
-// levels for the mode (speed runs its six goal levels, competitions its three contests, judged by their own thresholds). Longer than the menu's 15 lines: the
-// front end shows a window of it that scrolls (front_update_late.cpp). Without THPS1 (the 32-bit build) the old list.
+// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Vans Skatepark and Warehouse: THPS1's), then THPS1's levels for the
+// mode, one continuous list with no heading (the person, 2026-12-12, ArcadeMode.md A10): speed runs its six goal levels; competitions its three contests (their
+// own thresholds), then its other six (judged by Roswell's: standalone_challenge.cpp). Longer than the menu's 15 lines: the front end shows a window of it that
+// scrolls (front_update_late.cpp). Without THPS1 (the 32-bit build) the old list.
 [[nodiscard]] inline std::vector<int> level_list(int mode, bool thps1) {
     if (!thps1) {
         return level_list(mode);
@@ -64,11 +64,12 @@ enum Set : int { kThps2Set, kThps1Set };
             out.push_back(level);
         }
     }
-    out.push_back(kSetLine);
-    for (int row = 0; row < kThps1Levels; ++row) {
-        const bool contest = thps1_contest_row(row);
-        if (mode == kCompetition ? contest : mode != kSpeedRun || !contest) {
-            out.push_back(kThps1First + row);
+    for (int pass = 0; pass < 2; ++pass) {   // a competition's contests first, then its other levels; every other mode one pass in row order
+        for (int row = 0; row < kThps1Levels; ++row) {
+            const bool contest = thps1_contest_row(row);
+            if (mode == kCompetition ? contest == (pass == 0) : pass == 0 && (mode != kSpeedRun || !contest)) {
+                out.push_back(kThps1First + row);
+            }
         }
     }
     return out;

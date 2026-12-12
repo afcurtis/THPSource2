@@ -267,6 +267,13 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
         bar(0xa);
         return;
     }
+    if (host_options().arcade && host_options().arcade_home) {
+        // Arcade's home (the boot, QUIT, a new skater in Settings): the game's own title picture ("Loading..." over the logo), no caption; was free skate's
+        // FREE SKATE (the person, 2026-12-12, ArcadeMode.md A10). A run's load keeps its mode's screen
+        loading_show(0x0052e0a0, 0x0052e08c, prompts(0));                 // "loadingt.bmp"
+        bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
+        return;
+    }
     if (global_byte(m_, 0x00561990) != 0 || global_short(m_, 0x0056b8d4) != 0) {
         loading_show(0x0052e0a0, 0x0052e08c, 0);                          // "loadingt.bmp"
         const std::int32_t value = global_short(m_, 0x0056b8d4);

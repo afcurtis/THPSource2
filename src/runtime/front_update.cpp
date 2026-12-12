@@ -241,14 +241,13 @@ void FrontScreens::update() {
             cmenu_entry_off(paused, str(kSkipToRestart));
         }
         if (host_options().arcade) {
-            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), CHANGE LEVEL, ARCADE MENU, QUIT GAME (plans ArcadeMode.md; FrontScreens::arcade_line_chosen)
+            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), CHANGE LEVEL, QUIT (to the Arcade menu; plans ArcadeMode.md A10; FrontScreens::arcade_line_chosen)
             arcade_write_lines();
             cmenu_add_entry(paused, str(kEndRun));
             if (global_word(m_, front::kGameMode) == 2) {
                 cmenu_entry_off(paused, str(kEndRun));   // a free skate has no run to end
             }
             cmenu_add_entry(paused, 0x7ff0fee0);   // no SOUND line in Arcade: audio is the launcher's (A3b)
-            cmenu_add_entry(paused, 0x7ff0ff00);
         } else {
             cmenu_add_entry(paused, str(kSoundLevels));
             cmenu_add_entry(paused, str(global_word(m_, front::kGameMode) == 7 ? kEndGame : kEndRun));

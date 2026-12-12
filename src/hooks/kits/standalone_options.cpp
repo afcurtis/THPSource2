@@ -872,7 +872,8 @@ static void arcade_each_poll() {
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
     // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
     // (Settings opens only on the home: always the menu's view, also when the home's reload opens it at the first frame)
-    const bool up = status == kStatusArcade || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard || (status == kStatusArcadeLevels && held);
+    // (CHANGE LEVEL's modes list is the main menu's status, A10: the run's view too)
+    const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard || (status == kStatusArcadeLevels && held);
     runtime::host_options().arcade_menu_view = up;
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);

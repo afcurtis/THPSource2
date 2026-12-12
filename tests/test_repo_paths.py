@@ -25,6 +25,7 @@ SKIP_SUFFIXES = (".bin", ".png", ".bmp", ".img", ".dll", ".exe", ".lib", ".obj",
 ALLOWED = {
     ("src/hooks/kits/standalone_spike.cpp", "re/config/no"),     # a guest path the spike opens to see a missing file refused
     ("tests/test_gates.py", "tests/test_extra.py"),               # written into a tmp_path
+    ("tests/test_git_hooks.py", "re/evidence/fixtures/x.json"),   # a new fixture the pre-commit hook must refuse, staged in a scratch repository
 }
 
 

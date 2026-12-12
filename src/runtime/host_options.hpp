@@ -66,6 +66,8 @@ struct HostOptions {
     // The menu's view is up (standalone_options.cpp arcade_each_poll): the Arcade menu, or a level list opened from it; not CHANGE LEVEL's list from a run, which
     // keeps the run's camera and skater as paused
     bool arcade_menu_view = false;
+    // CHANGE LEVEL's modes list (A10, the main menu's status 0x41 with the mode lines alone) is up: like its level list, it keeps the run's camera and skater
+    bool arcade_modes_list = false;
     // Arcade's home (A3b): New York with the main menu, at the boot and after ARCADE MENU (which reloads it). The sky there is clear at the PC clock's hour; a run takes
     // the launcher's time and weather (standalone_options.cpp arcade_each_poll). A level list's choice ends it
     bool arcade_home = false;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Arcade Mode's results screen headless (plans ArcadeMode.md, A6): bash scripts/play/qs/arcade_results.sh [NAME]
 # OT_ARCADE=1 boots the home; SPEED RUN -> NY City (the cursor's level), PLAY; OT_SPEED_RUN_TEST gives every goal after 1 s, the run ends, the results screen comes up
-# (status 0x44) with an initials entry (#1 of 1); Up twice steps the first letter (TST -> VST), Right, Down (VRT), Enter closes it, the run is written with VRT, the end menu follows. Then the free skate card (OT_STATS_FILE, 30 s skated, pause -> CHANGE LEVEL).
+# (status 0x44) with an initials entry (#1 of 1); Up twice steps the first letter (TST -> VST), Right, Down (VRT), Enter closes it, the run is written with VRT, the end menu follows. Then the free skate card (OT_STATS_FILE, 30 s skated, pause -> CHANGE LEVEL: then the modes list, A10).
 # Output: build/play/qs/NAME/run.txt
 set -u
 cd "$(dirname "$0")/../../.."
@@ -22,7 +22,7 @@ expect "scores: recorded speedrun_cash NY City"
 expect "'VRT'"
 if grep -q "0:1000;1:1000" "build/play/qs/$name/highscores.tsv"; then echo "ok   splits written"; else echo "FAIL splits written"; fail=1; fi
 expect "options: arcade: status 0xe"
-# the free skate card: FREE SKATE -> New York (the level on screen: play on), 30 s and more skated, pause -> CHANGE LEVEL: the card, Enter, the level list
+# the free skate card: FREE SKATE -> New York (the level on screen: play on), 30 s and more skated, pause -> CHANGE LEVEL: the card, Enter, the modes list (A10)
 card="${name}-card"
 stats="Z:${PWD//\//\\}\\build\\play\\qs\\${card}\\stats.tsv"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$card" 3 free 7200 \
@@ -30,6 +30,6 @@ timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$card" 3 free 7200 \
 run="build/play/qs/$card/run.txt"
 expect "scores: arcade results: FREE SKATE  NY CITY | NO COMBO"
 expect "scores: arcade results closed after"
-# the level list after the card: status 0x42 next
-if grep -A1 "scores: arcade results closed after" "$run" | grep -q "options: arcade: status 0x42"; then echo "ok   the level list after the card"; else echo "FAIL the level list after the card"; fail=1; fi
+# CHANGE LEVEL's modes list after the card: status 0x41 next
+if grep -A1 "scores: arcade results closed after" "$run" | grep -q "options: arcade: status 0x41"; then echo "ok   the modes list after the card"; else echo "FAIL the modes list after the card"; fail=1; fi
 exit $fail

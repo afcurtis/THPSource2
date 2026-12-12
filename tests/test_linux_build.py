@@ -24,7 +24,8 @@ def test_the_sysroot_lock_pins_exactly_the_packages_the_config_names() -> None:
 def test_every_file_of_the_shared_source_lists_exists() -> None:
     text = (ROOT / "cmake/opentony_standalone_sources.cmake").read_text()
     roots = {"_kits": "src/hooks/kits", "_hal": "src/hal", "_launcher": "src/launcher/thpsource2", "OPENTONY_ROOT": "."}
-    named = re.findall(r'"\$\{(_kits|_hal|_launcher|OPENTONY_ROOT)\}/([^"]+\.(?:cpp|c))"', text)
+    named = [(root, path) for root, path in re.findall(r'"\$\{(_kits|_hal|_launcher|OPENTONY_ROOT)\}/([^"]+\.(?:cpp|c))"', text)
+             if "*" not in path]   # (a glob, as the launcher build stamp's inputs: not a file)
     assert len(named) > 50
     missing = [f"{roots[root]}/{path}" for root, path in named if not (ROOT / roots[root] / path).is_file()]
     assert not missing

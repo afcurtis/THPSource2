@@ -71,7 +71,7 @@ The home page has four doors: **Arcade Mode** (the large gold tile), **Classic M
 **Arcade Mode** starts straight in New York with your skater idling beside the Arcade menu: Free Skate, Single Session, Speed Run, Competition, Settings,
 High Scores and Quit Game. The mouse works in every Arcade menu (hover, click, right click for Back, the wheel). Pick a mode, then a level (or RANDOM); the
 line under the list shows the level's best on that board. Everything is unlocked, every stat is 10, and nothing touches your save.
-- **THPS1's levels** (Warehouse, School, Mall, Skate Park, Downtown, Downhill Jam, Burnside, Streets, Roswell) follow THPS2's in every list, under "- THPS1 LEVELS -"; the list scrolls. They play with THPS2's moves and THPS1's goals, gaps and contests. Speed Run on THPS1's six goal levels is the five goals (no cash); Competition on its three contests uses their own judging.
+- **THPS1's levels** (Warehouse, School, Mall, Skate Park, Downtown, Downhill Jam, Burnside, Streets, Roswell) follow THPS2's in every list, one continuous list that scrolls. They play with THPS2's moves and THPS1's goals, gaps and contests. Speed Run on THPS1's six goal levels is the five goals (no cash); Competition takes all nine: its three contests use their own judging, the other six are judged as hard as Roswell.
 - **Free Skate:** all 13 levels, no clock. Leaving after 30 seconds or more shows a card: time skated, best combo (with its place on the Combos board), gaps, longest grind.
 - **Single Session:** two minutes on any level, as in the original.
 - **Speed Run:** The Hangar, School II, NY City, Venice Beach or Philadelphia from scratch, every goal and every cash icon; the clock counts up and stops at 100%.
@@ -82,8 +82,9 @@ line under the list shows the level's best on that board. Everything is unlocked
 
 After a run the results screen shows your place on the level's board, the rows around you, how far you are from your best and from #1, and the run's highlights;
 a speed run also lists each goal's time, green or red against the same goal in your fastest run. A top-10 run asks for initials (up and down change a letter, left and
-right move, Enter accepts; the change is for that run only). The pause menu has Retry, End Run, Change Level, Sound, Arcade Menu and Quit; leaving a timed run
-early by Change Level or Arcade Menu records nothing. A run with a cheat on is played but not recorded. `N` skips to the next song.
+right move, Enter accepts; the change is for that run only). The pause menu has Retry, End Run, Change Level and Quit: Change Level lists the modes first, then
+the mode's levels, so you can switch mode and level in one go (Back steps back to the pause menu); Quit returns to the Arcade menu, whose Quit Game closes the game.
+Leaving a timed run early by Change Level or Quit records nothing. A run with a cheat on is played but not recorded. `N` skips to the next song.
 
 The skater list has Custom Skater A, B and C after the pros: the skaters you created, taken from your newest career save. Arcade's own trick sets: the Player
 tab's **Tricks** row chooses a set (or each skater's own), and **Edit Tricks...** opens the editor. A set is the trick on every button combination (Flip tricks, Grab

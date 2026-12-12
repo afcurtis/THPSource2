@@ -15,7 +15,7 @@
 // Competition Session (OT_QUICK_MODE=competition). The level is made a contest for the session (the level table's byte +0x48, which the clock's 60-second heats, the
 // competition's set-up and its screens all test). The three contests (Marseille, Skate Street, The Bullring) are judged by their own score thresholds, as the career
 // judges them, so a level's board has one set of rules; every other level is judged as The Bullring is (host_options.hpp judge_level: its thresholds and deduction
-// rule). On a level with no opening shot of its own the shot holds behind the skater (hold_intro). The level's goals and cash are hidden by giving the record all ten
+// rule); in the THPS1 set as Roswell is (row 8: row 7 there is Streets, with no thresholds). On a level with no opening shot of its own the shot holds behind the skater (hold_intro). The level's goals and cash are hidden by giving the record all ten
 // goals and every cash icon of the level before each heat's objects are built: the letters, the tape, the pickups and the cash do not appear, and no goal message can
 // come (the score goals are not checked on a contest, the count and gap goals test the goal first). The medal bits of the level are cleared as a competition starts,
 // so the prize it shows is the one won now. Each heat's trick score is read when the judges' screen comes up (status 0x13 / 0x14); after the third heat the end
@@ -77,6 +77,7 @@ constexpr std::int32_t kGoalTypeAll = 7;                   // "100% Goals and Ca
 constexpr std::uint32_t kLevelIntroPoint = 0x9c;           // three dwords: where the competition's opening shot starts (CameraKit::point_mode, record + 0x54)
 constexpr std::uint32_t kLevelIntroTurns = 0xa8;           // three halves: its turns about z, x and y
 constexpr int kBullring = 7;
+constexpr int kRoswell = 8;   // the THPS1 set's row of Roswell, THPS1's last contest: its open contests are judged by it (ArcadeMode.md A10)
 constexpr std::uint32_t kCompetition = 0x0055fe28;         // CCompetition (competition.hpp)
 constexpr std::uint32_t kCompHeat = kCompetition + 0xf4;   // byte: the heat, 0..2 (3 after the last)
 constexpr std::uint32_t kCompParticipants = 8;
@@ -438,14 +439,14 @@ void challenge_prepare_level() {
     for (std::uint32_t k = 0; k < 3; ++k) {
         own = own && retail<std::uint32_t>(row + kLevelThresholds + 4 * k) != 0;
     }
-    host.judge_level = own ? -1 : kBullring;
+    host.judge_level = own ? -1 : host.level_set == 1 ? kRoswell : kBullring;
     bool shot = false;
     for (std::uint32_t k = 0; k < 3; ++k) {
         shot = shot || retail<std::int32_t>(row + kLevelIntroPoint + 4 * k) != 0 || retail<std::int16_t>(row + kLevelIntroTurns + 2 * k) != 0;
     }
     host.hold_intro = !shot;
     say("competition session on level " + std::to_string(g.level) + (contest ? " (a contest level)" : " (made a contest)") +
-        (own ? ", judged by its own thresholds" : ", judged as The Bullring") + (shot ? "" : ", the opening shot held"));
+        (own ? ", judged by its own thresholds" : host.level_set == 1 ? ", judged as Roswell" : ", judged as The Bullring") + (shot ? "" : ", the opening shot held"));
 }
 
 bool challenge_watches(std::uint32_t address) { return address == kPrepareVideoMasks && g.set_up; }
