@@ -7403,7 +7403,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
-    SDL_Window* window = SDL_CreateWindow(kTitle, static_cast<int>((size_w > 0 ? size_w : 1060) * scale), static_cast<int>((size_h > 0 ? size_h : 780) * scale),
+    SDL_Window* window = SDL_CreateWindow(kTitle, static_cast<int>((size_w > 0 ? size_w : 1060) * scale), static_cast<int>((size_h > 0 ? size_h : 600) * scale),
                                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (renderer == nullptr) {
