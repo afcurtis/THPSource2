@@ -40,7 +40,7 @@ int main() {
     CHECK(rows(c).size() == 3);
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
 
-    // the skater steps over the ones the launcher offers (no Custom Skater D), then RANDOM, and round
+    // the skater steps over the ones the launcher offers (no Custom Skater D), round, no RANDOM
     c = Choice{};
     c.skater = 15;
     step(c, kSkater, 1);
@@ -49,13 +49,12 @@ int main() {
     c.look = 3;
     CHECK(text(c, kSkater) == "SKATER  SPIDER-MAN" && text(c, kStyle) == "STYLE  D");
     step(c, kSkater, 1);
-    CHECK(c.random_skater);
-    step(c, kSkater, 1);
     CHECK(!c.random_skater && c.skater == 0 && c.look == 2);   // Tony has three styles: D became C
     step(c, kSkater, -1);
-    CHECK(c.random_skater);
-    step(c, kStyle, 1);
-    c.random_skater = false;
+    CHECK(!c.random_skater && c.skater == 19);
+    c.random_skater = true;   // the launcher's Shuffle box: a step leaves it, on the skater the file holds
+    step(c, kSkater, 1);
+    CHECK(!c.random_skater && c.skater == 19);
     c.skater = 1;
     c.look = 1;
     step(c, kStyle, 1);

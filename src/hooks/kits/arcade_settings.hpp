@@ -82,7 +82,7 @@ constexpr float kFastCycleSeconds = 120.0f;
     return {};
 }
 
-// One step of a row (direction -1 or +1), round: the skaters the launcher offers, then RANDOM; the styles; the times, then RANDOM; the weathers, then RANDOM.
+// One step of a row (direction -1 or +1), round: the skaters the launcher offers (no RANDOM); the styles; the times, then RANDOM; the weathers, then RANDOM.
 // A new skater keeps the style when it has it, else takes its last.
 inline void step(Choice& c, Row row, int direction) {
     const auto cycle = [direction](int value, bool& random, int count) {
@@ -100,14 +100,16 @@ inline void step(Choice& c, Row row, int direction) {
                 offered.push_back(k);
             }
         }
+        // no RANDOM in the game's menu (the person, 2026-12-12): the offered skaters, round; a RANDOM the launcher's Shuffle box set is left by any step
         const int count = static_cast<int>(offered.size());
-        int at = c.random_skater ? count : static_cast<int>(std::find(offered.begin(), offered.end(), c.skater) - offered.begin());
-        at = (std::min(at, count) + direction + count + 1) % (count + 1);
-        c.random_skater = at == count;
+        const int found = static_cast<int>(std::find(offered.begin(), offered.end(), c.skater) - offered.begin());
+        int at = found == count ? 0 : found;
         if (!c.random_skater) {
-            c.skater = offered[static_cast<std::size_t>(at)];
-            c.look = std::min(c.look, thpsource2::skater_style_count(c.skater) - 1);
+            at = (at + direction + count) % count;
         }
+        c.random_skater = false;
+        c.skater = offered[static_cast<std::size_t>(at)];
+        c.look = std::min(c.look, thpsource2::skater_style_count(c.skater) - 1);
         break;
     }
     case kStyle: {

@@ -196,10 +196,15 @@ void arcade_apply_sky(const arcade::Run& run);
 
 // A step shows on the home at once (2026-12-11): the time and weather on the sky now; a new skater or style waits in `next` for the home's reload
 // (arcade_settings_skater)
+bool arcade_settings_skater();
+
 std::string arcade_setting(int row, int direction) {
     ArcadeSettingsState& a = g_arcade_settings;
     arcade::Choice& c = a.choice;
     const std::vector<arcade::Row> rows = arcade::rows(c);
+    if (row == static_cast<int>(rows.size()) && arcade_settings_skater()) {
+        return "APPLY";   // the last row while a new skater or style waits: selecting it reloads the home (front_update_late.cpp)
+    }
     if (row < 0 || row >= static_cast<int>(rows.size())) {
         return {};
     }
@@ -223,6 +228,16 @@ std::string arcade_setting(int row, int direction) {
 bool arcade_settings_skater() {
     const ArcadeSettingsState& a = g_arcade_settings;
     return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look;
+}
+
+// Back with a skater or style not applied: the one on screen chosen again
+void arcade_settings_discard() {
+    ArcadeSettingsState& a = g_arcade_settings;
+    a.choice.skater = a.loaded.skater;
+    a.choice.look = a.loaded.look;
+    a.choice.random_skater = false;
+    a.next.skater = a.loaded.skater;
+    a.next.look = a.loaded.look;
 }
 
 void arcade_settings_close() {
@@ -293,6 +308,7 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_close = arcade_settings_close;
     runtime::host_options().arcade_pick = arcade_pick;
     runtime::host_options().arcade_settings_skater = arcade_settings_skater;
+    runtime::host_options().arcade_settings_discard = arcade_settings_discard;
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
 }
 

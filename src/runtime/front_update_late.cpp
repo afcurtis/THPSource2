@@ -63,9 +63,6 @@ constexpr std::uint32_t mode_line(int mode) {
     }
     return 0;
 }
-// Settings: frames after the last skater or style step before the home reloads with it (a run of steps through the skaters reloads once)
-constexpr int kSkaterSettle = 40;
-int g_skater_settle = 0;
 constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SINGLE SESSION", "FREE SKATE", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
 constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true, true};   // CAREER, SETTINGS and HIGH SCORES only with the host's side (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
@@ -1339,7 +1336,7 @@ void FrontScreens::arcade_results_display() {
 }
 
 // Arcade's Settings (A4): a row a line, "LABEL  VALUE" (the host's rows: host_options.hpp arcade_setting), left and right (or a click) step the value. The home shows
-// it (2026-12-11): the time and weather at once (the host), a new skater or style by reloading the home once the steps stop (kSkaterSettle), Settings reopened on
+// it (2026-12-11): the time and weather at once (the host), a new skater or style by reloading the home when APPLY (the last row while one waits) is chosen; Back drops it, Settings reopened on
 // the row. Back writes THPSource2.ini and is the main menu again, on SETTINGS (after the reload, when a skater step is still waiting). The lines take the
 // quick level names' slots, as a level list does.
 void FrontScreens::arcade_settings_open(std::uint32_t line) {
@@ -1384,7 +1381,6 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     menu_mouse(list, b);
     const auto reload_home = [&](int reopen_line) {
         // the home again with the new skater (A1: no live swap; the NYC reload as ARCADE MENU's), then Settings on this row, or the main menu on SETTINGS
-        g_skater_settle = 0;
         HostOptions& host = host_options();
         host.arcade_reopen_settings = reopen_line;
         host.arcade_reopen_main = reopen_line < 0;
@@ -1400,22 +1396,23 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     const bool skater_new = host_options().arcade_settings_skater != nullptr && host_options().arcade_settings_skater();
     if (b.back != 0) {
         play(2);
+        if (skater_new && host_options().arcade_settings_discard != nullptr) {
+            host_options().arcade_settings_discard();   // not applied: the skater on screen stays
+        }
         if (host_options().arcade_settings_close != nullptr) {
             host_options().arcade_settings_close();
         }
-        if (skater_new) {
-            reload_home(-1);
-            return;
-        }
-        g_skater_settle = 0;
         arcade_menu_open(kArcadeSettings);
         return;
     }
-    if (g_skater_settle > 0 && --g_skater_settle == 0 && skater_new) {
+    // APPLY (the last row while a new skater or style waits): the home reloads with it, Settings reopened on the skater
+    const std::uint32_t at = byte_at(m_, list + 6);
+    if (skater_new && b.accept != 0 && setting(static_cast<int>(at) + 1, 0).empty()) {
+        play(5);
         if (host_options().arcade_settings_close != nullptr) {
-            host_options().arcade_settings_close();   // written now: the reload is a way out of the menu too
+            host_options().arcade_settings_close();
         }
-        reload_home(static_cast<int>(byte_at(m_, list + 6)));
+        reload_home(0);
         return;
     }
     // left and right on either pad (the sound page's latches), a select or a click a step right
@@ -1432,9 +1429,6 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     play(5);
     const std::uint32_t line = byte_at(m_, list + 6);
     (void)setting(static_cast<int>(line), direction);
-    if (line <= 1) {
-        g_skater_settle = kSkaterSettle;   // the skater or style (row 1 is the time for a one-style skater: no new skater, no reload): the home reloads once the steps stop
-    }
     arcade_settings_open(line);   // the lines again: a value's text, and STYLE shown or hidden with the skater
 }
 

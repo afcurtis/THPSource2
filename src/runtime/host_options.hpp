@@ -92,6 +92,8 @@ struct HostOptions {
     // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade, the level list of
     // arcade_mode over the level just loaded (as CHANGE LEVEL from the pause menu)
     bool (*arcade_settings_skater)() = nullptr;
+    // Back from Settings with the skater or style not applied (the APPLY row, 2026-12-12): the one on screen chosen again
+    void (*arcade_settings_discard)() = nullptr;
     int arcade_reopen_settings = -1;
     bool arcade_reopen_main = false;
     bool arcade_open_levels = false;
