@@ -127,7 +127,7 @@ inline void hold(const Look& look) {
     s.held = true;
 }
 
-// the Arcade menu's view is held: the follow camera's slerp takes the whole gap (the skater is held still under it, so the picture stands)
+// the Arcade menu's view is held: the follow camera's slerp takes none of the gap (the view the home opened on stands; the whole gap snapped it behind the skater)
 [[nodiscard]] inline bool snapping() { return state().held; }
 
 inline void release() {

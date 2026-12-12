@@ -280,7 +280,7 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
                                       : s((global_word(m_, kTimeScale) * steering) >> 8);
         }
         if (freelook::snapping()) {
-            factor = 0x1000;   // the Arcade menu's view: no swing into it (freelook::hold)
+            factor = 0;   // the Arcade menu's view: the camera stays where the home opened it (freelook::hold; 0x1000 snapped it behind the skater, 2026-12-12)
         }
         slerp(copy_quaternion(self + 0x46c), copy_quaternion(target), factor, render);
     } else {
@@ -347,7 +347,7 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
                 set_word_at(m_, self + 0x45c + 4 * k, word_at(m_, composed + 4 + 4 * k));
             }
         }
-        const std::int32_t factor = freelook::snapping() ? 0x1000 : freelook::slerp_factor(freelook::SlerpSite::follow, self, 222, s(global_word(m_, kTimeScale)));   // retail: scale x 222 >> 8 (F2G)
+        const std::int32_t factor = freelook::snapping() ? 0 : freelook::slerp_factor(freelook::SlerpSite::follow, self, 222, s(global_word(m_, kTimeScale)));   // retail: scale x 222 >> 8 (F2G)
         slerp(copy_quaternion(self + 0x46c), copy_quaternion(target), factor, render);
         cam_at(m_, self).set_smoothing_counter_a(static_cast<std::int32_t>(static_cast<Word>(cam_at(m_, self).smoothing_counter_a()) + frames_worth));
     }
