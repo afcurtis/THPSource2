@@ -2421,12 +2421,12 @@ void test_scores(const fs::path& scratch) {
     }
 
     // a line, and back
-    sc::Record r = sc::make_record(sc::Mode::Single, 11, 0, "A C", 48210, 0);
+    sc::Record r = sc::make_record(sc::Mode::Single, 9, 0, "A C", 48210, 0);
     r.date = "2026-11-15 21:04:33";
-    CHECK(r.level_name == "Vans Skatepark" && r.skater_name == "Tony Hawk");
-    CHECK(sc::format_line(r) == "2026-11-15 21:04:33\tsingle\t11\tVans Skatepark\t0\tTony Hawk\tA C\t48210");
+    CHECK(r.level_name == "Skatepark Heaven" && r.skater_name == "Tony Hawk");
+    CHECK(sc::format_line(r) == "2026-11-15 21:04:33\tsingle\t9\tSkatepark Heaven\t0\tTony Hawk\tA C\t48210");
     const auto back = sc::parse_line(sc::format_line(r));
-    CHECK(back && back->date == r.date && back->mode == sc::Mode::Single && back->level == 11 && back->skater == 0 && back->initials == "A C" && back->score == 48210);
+    CHECK(back && back->date == r.date && back->mode == sc::Mode::Single && back->level == 9 && back->skater == 0 && back->initials == "A C" && back->score == 48210);
     CHECK(sc::parse_line(sc::format_line(r) + "\r"));   // a line end an editor made
     sc::Record tabbed = r;
     tabbed.skater_name = "Tab\tName";
@@ -2451,8 +2451,8 @@ void test_scores(const fs::path& scratch) {
         x.date = date;
         return x;
     };
-    CHECK(sc::append(file, run(sc::Mode::Single, 11, "AFC", 1000, "2026-11-15 10:00:00")));
-    CHECK(sc::append(file, run(sc::Mode::Career, 11, "AFC", 3000, "2026-11-15 10:05:00")));
+    CHECK(sc::append(file, run(sc::Mode::Single, 9, "AFC", 1000, "2026-11-15 10:00:00")));
+    CHECK(sc::append(file, run(sc::Mode::Career, 9, "AFC", 3000, "2026-11-15 10:05:00")));
     {
         std::ifstream in(file, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -2462,36 +2462,36 @@ void test_scores(const fs::path& scratch) {
     }
     // a bad line in the middle (the player's edit, with no line end) is skipped and counted, the next append starts a line of its own
     { std::ofstream(file, std::ios::binary | std::ios::app) << "not a run"; }
-    CHECK(sc::append(file, run(sc::Mode::Single, 11, "BOB", 3000, "2026-11-15 10:10:00")));
+    CHECK(sc::append(file, run(sc::Mode::Single, 9, "BOB", 3000, "2026-11-15 10:10:00")));
     CHECK(sc::append(file, run(sc::Mode::Single, 1, "AFC", 500, "2026-11-15 10:15:00")));
-    CHECK(sc::append(file, run(sc::Mode::Single, 11, "AFC", 2000, "2026-11-15 10:20:00")));
+    CHECK(sc::append(file, run(sc::Mode::Single, 9, "AFC", 2000, "2026-11-15 10:20:00")));
     sc::File loaded = sc::load(file);
     CHECK(!loaded.missing && loaded.bad_lines == 1 && loaded.records.size() == 5);
     CHECK(loaded.records.size() == 5 && loaded.records[2].initials == "BOB" && loaded.records[2].order == 2);
 
     // the views: best of a level (ties: the earlier run first), by mode, best per level, recent
-    const auto top = sc::best(loaded.records, 11, std::nullopt, 10);
+    const auto top = sc::best(loaded.records, 9, std::nullopt, 10);
     CHECK(top.size() == 4 && top[0].score == 3000 && top[0].mode == sc::Mode::Career && top[1].initials == "BOB" && top[2].score == 2000 && top[3].score == 1000);
-    CHECK(sc::best(loaded.records, 11, std::nullopt, 2).size() == 2);
-    const auto single = sc::best(loaded.records, 11, sc::Mode::Single, 10);
+    CHECK(sc::best(loaded.records, 9, std::nullopt, 2).size() == 2);
+    const auto single = sc::best(loaded.records, 9, sc::Mode::Single, 10);
     CHECK(single.size() == 3 && single[0].initials == "BOB");
-    CHECK(sc::best(loaded.records, 11, sc::Mode::Career, 10).size() == 1);
+    CHECK(sc::best(loaded.records, 9, sc::Mode::Career, 10).size() == 1);
     CHECK(sc::best(loaded.records, 5, std::nullopt, 10).empty());
     const auto per_level = sc::best_per_level(loaded.records, std::nullopt);
-    CHECK(per_level.size() == 2 && per_level[0].level == 1 && per_level[1].level == 11 && per_level[1].score == 3000);
+    CHECK(per_level.size() == 2 && per_level[0].level == 1 && per_level[1].level == 9 && per_level[1].score == 3000);
     const auto latest = sc::recent(loaded.records, std::nullopt, 3);
     CHECK(latest.size() == 3 && latest[0].date == "2026-11-15 10:20:00" && latest[2].initials == "BOB");
     CHECK(sc::recent(loaded.records, sc::Mode::Career, 20).size() == 1);
-    // the new high scores: the session's runs that are now the best of their level (the five runs above: level 11 best is run 1, level 1's run 3)
+    // the new high scores: the session's runs that are now the best of their level (the five runs above: level 9 best is run 1, level 1's run 3)
     CHECK(sc::new_bests(loaded.records, 5).empty());   // a session that added nothing
-    CHECK(sc::new_bests(loaded.records, 4).empty());   // 2000 on level 11 is not the best
+    CHECK(sc::new_bests(loaded.records, 4).empty());   // 2000 on level 9 is not the best
     {
-        const auto fresh = sc::new_bests(loaded.records, 3);   // runs 3 (level 1, its only run) and 4 (level 11, not its best): one new high score
+        const auto fresh = sc::new_bests(loaded.records, 3);   // runs 3 (level 1, its only run) and 4 (level 9, not its best): one new high score
         CHECK(fresh.size() == 1 && fresh[0].level == 1 && fresh[0].score == 500);
         const auto both = sc::new_bests(loaded.records, 0);
-        CHECK(both.size() == 2 && both[0].level == 1 && both[1].level == 11 && both[1].score == 3000);
+        CHECK(both.size() == 2 && both[0].level == 1 && both[1].level == 9 && both[1].score == 3000);
         std::vector<sc::Record> tied = loaded.records;
-        sc::Record tie = run(sc::Mode::Single, 11, "ZED", 3000, "2026-11-15 10:30:00");
+        sc::Record tie = run(sc::Mode::Single, 9, "ZED", 3000, "2026-11-15 10:30:00");
         tie.order = tied.size();
         tied.push_back(tie);
         CHECK(sc::new_bests(tied, 5).empty());   // a tie goes to the earlier run
@@ -2500,7 +2500,7 @@ void test_scores(const fs::path& scratch) {
     // every run of the session that just ended, record or not, and where each stands on its level (the "Run recorded" callout and the page's This session list)
     {
         const auto session = sc::session_runs(loaded.records, 3);
-        CHECK(session.size() == 2 && session[0].level == 1 && session[1].level == 11 && session[1].score == 2000);
+        CHECK(session.size() == 2 && session[0].level == 1 && session[1].level == 9 && session[1].score == 2000);
         CHECK(sc::session_runs(loaded.records, 5).empty());
         const sc::Placing only = sc::placing(loaded.records, session[0]);   // level 1's only run
         CHECK(sc::placing_text(only, 20) == "#1 of 1");
@@ -3320,9 +3320,9 @@ void test_split_screen() {
         Settings t = s;
         t.split_level = 16;
         CHECK(env_of(t, "OT_QUICK_START") == "2,3" && env_of(t, "OT_LEVEL_SET") == "thps1");
-        CHECK(split_level_id(10) == 19 && split_level_id(12) == 14 && split_level_id(13) == 0 && split_level_id(22) == 22 && split_level_id(11) == 11);
+        CHECK(split_level_id(10) == 19 && split_level_id(12) == 14 && split_level_id(13) == 0 && split_level_id(22) == 22 && split_level_id(11) == 17);
         CHECK(std::string(split_level_name(17)) == "THPS1 Skate Park" && std::string(split_level_name(3)) == "NY City");
-        CHECK(split_level_index(22) == 19 && kSplitLevelIds[static_cast<std::size_t>(split_level_index(11))] == 11);
+        CHECK(split_level_index(22) == 18 && kSplitLevelIds[static_cast<std::size_t>(split_level_index(9))] == 9);
         for (std::size_t k = 0; k < kSplitLevelIds.size(); ++k) {
             CHECK(kSplitLevelIds[k] != 10 && kSplitLevelIds[k] != 12);
         }

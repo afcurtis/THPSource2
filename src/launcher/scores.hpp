@@ -25,7 +25,7 @@
 // or missing on older lines; a reader without the column ignores it, a bad entry in it is dropped, never the line.
 // set (plans thps1.md T3, v2): "thps1" for a run on one of THPS1's nine levels, `level` then its row 0..8 in THPS1's order (Warehouse .. Roswell); empty or
 // missing is THPS2. Only THPS1 lines write it (padded with empty columns). In memory a THPS1 run's level is 14 + its row (kThps1First), so every board, list and
-// lookup by level number keeps one number a level. THPS2 lines of the old Arcade's Downhill Jam (10) and Warehouse (12) that are not career runs read as the THPS1
+// lookup by level number keeps one number a level. THPS2 lines of the old Arcade's Downhill Jam (10), Vans Skatepark (11) and Warehouse (12) that are not career runs read as the THPS1
 // levels (the same files and scoring).
 #pragma once
 
@@ -382,8 +382,8 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.level = static_cast<int>(*level);
     if (thps1) {
         r.level = thps1_level(r.level);
-    } else if (r.mode != Mode::Career && (r.level == 10 || r.level == 12)) {
-        r.level = thps1_level(r.level == 10 ? 5 : 0);   // the old Arcade's Downhill Jam and Warehouse: THPS1's levels
+    } else if (r.mode != Mode::Career && r.level >= 10 && r.level <= 12) {
+        r.level = thps1_level(r.level == 10 ? 5 : r.level == 11 ? 3 : 0);   // the old Arcade's Downhill Jam, Vans Skatepark and Warehouse: THPS1's levels
     }
     r.score = *score;
     r.date = std::string(field(0).value_or(""));

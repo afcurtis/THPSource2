@@ -61,14 +61,14 @@ int main() {
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 3) == 2);
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 2) == 0);   // Marseille: no speed run board, the first
     }
-    {   // THPS1's levels (plans thps1.md T3): one list, THPS1's after its heading; Downhill Jam and Warehouse only there
+    {   // THPS1's levels (plans thps1.md T3): one list, THPS1's after its heading; Downhill Jam, Vans Skatepark (THPS1 Skate Park) and Warehouse only there
         const std::vector<int> free = ar::level_list(ar::kFreeSkate, true);
-        CHECK(free.size() == 22 && free[0] == ar::kRandom && free[11] == 11 && free[12] == ar::kSetLine && free[13] == 14 && free.back() == 22);
+        CHECK(free.size() == 21 && free[0] == ar::kRandom && free[10] == 9 && free[11] == ar::kSetLine && free[12] == 14 && free.back() == 22);
         CHECK(ar::level_list(ar::kSpeedRun, true) == (std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6, ar::kSetLine, 14, 15, 16, 18, 19, 21}));
         const std::vector<int> comp = ar::level_list(ar::kCompetition, true);
-        CHECK(comp.size() == 16 && comp[12] == ar::kSetLine && comp[13] == 17 && comp[15] == 22);
+        CHECK(comp.size() == 15 && comp[11] == ar::kSetLine && comp[12] == 17 && comp[14] == 22);
         CHECK(ar::level_list(ar::kSingle, false) == ar::level_list(ar::kSingle));   // the 32-bit build: no THPS1
-        CHECK(ar::start_line(free, -1, 17) == 16 && ar::start_line(free, -1, 3) == 4);
+        CHECK(ar::start_line(free, -1, 17) == 15 && ar::start_line(free, -1, 3) == 4);
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
         // the window: 13 of 22 lines, the cursor kept off its edges
         CHECK(ar::window_top(0, 0, 22, 13) == 0 && ar::window_top(5, 0, 22, 13) == 0 && ar::window_top(12, 0, 22, 13) == 1);

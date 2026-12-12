@@ -12,7 +12,7 @@ constexpr int kSetLine = -3;   // the THPS1 LEVELS heading before THPS1's levels
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
 constexpr int kNewYork = 3;
 // THPS1's nine levels (plans thps1.md): ids kThps1First + row (row 0..8 in THPS1's career order, the rows the THPS1 set plays them on), as the score file's
-// board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10) and Warehouse (12) are those files, listed once, in THPS1's page
+// board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10), Vans Skatepark (11, THPS1 Skate Park) and Warehouse (12) are those files, listed once, in THPS1's page
 constexpr int kThps1First = 14;
 constexpr int kThps1Levels = 9;
 enum Set : int { kThps2Set, kThps1Set };
@@ -51,7 +51,7 @@ enum Set : int { kThps2Set, kThps1Set };
     return out;
 }
 
-// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam and Warehouse: THPS1's), the THPS1 heading (not choosable), THPS1's
+// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Vans Skatepark and Warehouse: THPS1's), the THPS1 heading (not choosable), THPS1's
 // levels for the mode (speed runs its six goal levels, competitions its three contests, judged by their own thresholds). Longer than the menu's 15 lines: the
 // front end shows a window of it that scrolls (front_update_late.cpp). Without THPS1 (the 32-bit build) the old list.
 [[nodiscard]] inline std::vector<int> level_list(int mode, bool thps1) {
@@ -60,7 +60,7 @@ enum Set : int { kThps2Set, kThps1Set };
     }
     std::vector<int> out;
     for (int level : level_list(mode)) {
-        if (level != 10 && level != 12) {
+        if (level != 10 && level != 11 && level != 12) {
             out.push_back(level);
         }
     }
