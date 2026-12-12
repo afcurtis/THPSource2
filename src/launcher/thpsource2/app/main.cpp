@@ -3886,7 +3886,8 @@ private:
         const int columns = std::max(2, static_cast<int>(ImGui::GetContentRegionAvail().x / px(250.0f)));
         // a level's card has the tiles of its bests (no title line: the name is the heading)
         const float tiles_h = px(12.0f) + ImGui::GetFontSize() * 1.9f + px(2.0f) + ImGui::GetStyle().ItemSpacing.y;
-        const float card_h = ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFontSize() * 1.15f + px(22.0f) + (levels ? tiles_h : 0.0f);
+        // a level's card has one text line (its points), a skater's two (points, then the time and distance)
+        const float card_h = ImGui::GetTextLineHeightWithSpacing() * (levels ? 1.0f : 2.0f) + ImGui::GetFontSize() * 1.15f + px(22.0f) + (levels ? tiles_h : 0.0f);
         if (!ImGui::BeginTable(levels ? "##levelcards" : "##skatercards", columns, ImGuiTableFlags_SizingStretchSame)) {
             return;
         }
@@ -3933,9 +3934,16 @@ private:
                 }
                 // the same two lines on both: every point scored there or with them, then the time skated and the distance (a placeholder when never skated)
                 const std::vector<st::Visit> theirs = levels ? st::level_visits(visits, p.id) : st::skater_visits(visits, p.id);
-                ImGui::Text("%s total points", st::has_points(theirs) ? st::points_text(st::total_points(theirs)).c_str() : "0");
-                if (dim) {
-                    ImGui::TextColored(kDim, "%s", levels ? "Never skated" : "Never played");
+                const std::string points_line = std::string(st::has_points(theirs) ? st::points_text(st::total_points(theirs)) : "0") + " total points";
+                if (levels) {   // a level's card: the points alone, in the dim grey the time and distance had (they are on the level's page)
+                    ImGui::TextColored(kDim, "%s", points_line.c_str());
+                } else {
+                    ImGui::TextUnformatted(points_line.c_str());
+                }
+                if (levels) {
+                    // no time or distance line on a level's card
+                } else if (dim) {
+                    ImGui::TextColored(kDim, "%s", "Never played");
                 } else {
                     std::string line = st::duration_text(p.millis) + " skated";   // time first, then distance
                     if (p.has_dist) {
