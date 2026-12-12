@@ -287,13 +287,12 @@ void FrontScreens::init() {
     }
 
     if (host_options().arcade) {
-        // Arcade's end-of-run menu: RETRY, CHANGE LEVEL, QUIT (to the Arcade menu, A10; no WATCH REPLAY, 2026-12-11); CHANGE LEVEL and QUIT are
-        // FrontScreens::arcade_line_chosen's
+        // Arcade's end-of-run menu: RETRY, QUIT (to the Arcade menu, A10; no WATCH REPLAY, 2026-12-11; no CHANGE LEVEL, 2026-12-12: QUIT home picks
+        // the level, as in the pause); QUIT is FrontScreens::arcade_line_chosen's
         delete_menu(front::kMenuEnd);
         arcade_write_lines();
         menu = make(front::kMenuEnd, 0x14f);
         cmenu_add_entry(menu, competition_name());
-        cmenu_add_entry(menu, 0x7ff0fee0);
         add(menu, kQuit);
         cmenu_centre_y(menu);
         cmenu_set_line(menu, 0);

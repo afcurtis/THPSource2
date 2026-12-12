@@ -80,6 +80,7 @@ struct HostOptions {
     // empty past the last row. Null: no Settings (the line stays greyed). arcade_settings_close writes THPSource2.ini when a value changed. The values apply from the
     // next level that loads, never to the level on screen.
     std::string (*arcade_setting)(int row, int direction) = nullptr;
+    bool (*arcade_setting_off)(int row) = nullptr;   // a greyed row (STYLE for a one-style skater): in place, skipped
     void (*arcade_settings_close)() = nullptr;
     // A level list's pick (A4): the Settings' RANDOM rows drawn for it; true when its skater, style, time or weather differ from the level loaded, so even the same
     // level and mode load again (no Retry in place)
@@ -89,8 +90,8 @@ struct HostOptions {
     int (*arcade_career_state)(int level) = nullptr;
     // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
     // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that
-    // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade, the level list of
-    // arcade_mode over the level just loaded (as CHANGE LEVEL from the pause menu)
+    // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade: home at the level's
+    // first frame (QUIT's trip, FrontScreens::arcade_line_go)
     bool (*arcade_settings_skater)() = nullptr;
     // Back from Settings with the skater or style not applied (the APPLY row, 2026-12-12): the one on screen chosen again
     void (*arcade_settings_discard)() = nullptr;

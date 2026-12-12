@@ -162,10 +162,9 @@ void FrontScreens::update() {
                 host.arcade_reopen_main = false;
                 break;
             }
-            if (host_options().arcade_open_levels) {   // a goal screen's Back (goals_loading.cpp): the mode's level list over the level, frozen
+            if (host_options().arcade_open_levels) {   // a goal screen's Back (goals_loading.cpp): home, the Arcade menu over New York as QUIT does (2026-12-12: not the list over the chosen level)
                 host_options().arcade_open_levels = false;
-                set_global_word(m_, 0x00561c04, 1);
-                arcade_levels_open(host_options().arcade_mode);
+                arcade_line_go(0);
                 break;
             }
             if (host_options().arcade_release) {

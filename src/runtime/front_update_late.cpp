@@ -1369,6 +1369,9 @@ void FrontScreens::arcade_settings_open(std::uint32_t line) {
         m_.write(at, {reinterpret_cast<const std::uint8_t*>(text.c_str()), std::min<std::size_t>(text.size(), kQuickLevelNameBytes - 1) + 1});
         set_byte_at(m_, at + kQuickLevelNameBytes - 1, 0);
         cmenu_add_entry(list, at);
+        if (host_options().arcade_setting_off != nullptr && host_options().arcade_setting_off(static_cast<int>(count))) {
+            cmenu_disable(list, at);   // in place, greyed, the cursor skips it (2026-12-12: the rows below do not move)
+        }
         // three quarters of the menu's size: a skater's name and its label fit beside the skater
         const std::uint32_t entry = list + 0x18 * count;
         set_half_at(m_, entry + 0x20, static_cast<std::uint16_t>(half_at(m_, entry + 0x20) * 3 / 4));
@@ -1445,7 +1448,7 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     play(5);
     const std::uint32_t line = byte_at(m_, list + 6);
     (void)setting(static_cast<int>(line), direction);
-    arcade_settings_open(line);   // the lines again: a value's text, and STYLE shown or hidden with the skater
+    arcade_settings_open(line);   // the lines again: a value's text, and STYLE greyed or not with the skater
 }
 
 // Arcade's High Scores (A8): the four modes in the menu's style (the level names' slots), then a mode's board: the host's lines for one level, left and right (the

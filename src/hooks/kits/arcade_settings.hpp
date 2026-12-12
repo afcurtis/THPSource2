@@ -18,6 +18,7 @@ namespace opentony::kitdll::arcade {
 struct Choice {
     int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
     int look = 0;            // 0 .. skater_style_count - 1
+    int picked_look = 0;     // the style last chosen: kept through a skater of fewer styles, shown greyed for one of one style (2026-12-12)
     int time_of_day = 6;     // kTimes: thpsource2::kTimeOfDayNames (5 the Fast Cycle), then 6 Real Time (the PC's clock)
     int weather = 0;         // thpsource2::kWeatherNames
     bool random_skater = false;
@@ -44,16 +45,10 @@ constexpr float kFastCycleSeconds = 120.0f;
 
 [[nodiscard]] inline int styles(const Choice& c) { return c.random_skater ? 1 : thpsource2::skater_style_count(c.skater); }
 
-// STYLE only for a skater with two styles or more (a RANDOM skater draws its style too)
-[[nodiscard]] inline std::vector<Row> rows(const Choice& c) {
-    std::vector<Row> out{kSkater};
-    if (styles(c) >= 2) {
-        out.push_back(kStyle);
-    }
-    out.push_back(kTime);
-    out.push_back(kWeather);
-    return out;
-}
+// every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too)
+[[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kTime, kWeather}; }
+
+[[nodiscard]] inline bool off(const Choice& c, Row row) { return row == kStyle && styles(c) < 2; }
 
 [[nodiscard]] inline std::string upper(std::string text) {
     for (char& ch : text) {
@@ -68,7 +63,7 @@ constexpr float kFastCycleSeconds = 120.0f;
     case kSkater:
         return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::kSkaterNames[static_cast<std::size_t>(c.skater)]));
     case kStyle:
-        return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(c.look, 0, 3));
+        return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(off(c, kStyle) ? c.picked_look : c.look, 0, 3));
     case kTime:
         return "TIME  " + (c.random_time ? std::string("RANDOM")
                                          : c.time_of_day == kFastCycle              ? std::string("FAST CYCLE")
@@ -109,12 +104,15 @@ inline void step(Choice& c, Row row, int direction) {
         }
         c.random_skater = false;
         c.skater = offered[static_cast<std::size_t>(at)];
-        c.look = std::min(c.look, thpsource2::skater_style_count(c.skater) - 1);
+        c.look = std::min(c.picked_look, thpsource2::skater_style_count(c.skater) - 1);
         break;
     }
     case kStyle: {
         const int count = styles(c);
         c.look = ((c.look + direction) % count + count) % count;
+        if (count >= 2) {
+            c.picked_look = c.look;
+        }
         break;
     }
     case kTime:
@@ -132,6 +130,7 @@ inline void step(Choice& c, Row row, int direction) {
     Choice c;
     c.skater = thpsource2::quick_skater_offered(s.quick_skater) ? s.quick_skater : 0;
     c.look = std::clamp(s.quick_look, 0, thpsource2::skater_style_count(c.skater) - 1);
+    c.picked_look = std::clamp(s.quick_look, 0, 3);
     c.random_skater = s.shuffle_skater;
     c.time_of_day = std::clamp(ini.get_int("Arcade", "TimeOfDay", kRealTime), 0, kTimes - 1);
     c.weather = std::clamp(ini.get_int("Arcade", "Weather", 0), 0, static_cast<int>(thpsource2::kWeatherNames.size()) - 1);

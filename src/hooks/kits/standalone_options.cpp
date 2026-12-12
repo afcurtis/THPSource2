@@ -209,7 +209,7 @@ std::string arcade_setting(int row, int direction) {
         return {};
     }
     const arcade::Row which = rows[static_cast<std::size_t>(row)];
-    if (direction != 0) {
+    if (direction != 0 && !arcade::off(c, which)) {
         arcade::step(c, which, direction);
         static std::mt19937 random{std::random_device{}()};
         if (which == arcade::kSkater || which == arcade::kStyle) {
@@ -222,6 +222,13 @@ std::string arcade_setting(int row, int direction) {
         }
     }
     return arcade::text(c, which);
+}
+
+// The row is greyed (STYLE for a one-style skater): the menu skips it
+bool arcade_setting_off(int row) {
+    const arcade::Choice& c = g_arcade_settings.choice;
+    const std::vector<arcade::Row> rows = arcade::rows(c);
+    return row >= 0 && row < static_cast<int>(rows.size()) && arcade::off(c, rows[static_cast<std::size_t>(row)]);
 }
 
 // The skater or style chosen differs from the one on screen: true, and the next trip (the home's reload) takes it
@@ -305,6 +312,7 @@ void arcade_settings_boot(GameOptions& o) {
     }
     a.next = a.loaded;
     runtime::host_options().arcade_setting = arcade_setting;
+    runtime::host_options().arcade_setting_off = arcade_setting_off;
     runtime::host_options().arcade_settings_close = arcade_settings_close;
     runtime::host_options().arcade_pick = arcade_pick;
     runtime::host_options().arcade_settings_skater = arcade_settings_skater;
@@ -1345,9 +1353,19 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_display(std::int
 // would flash for two frames (plans ArcadeMode.md, A1)
 extern "C" __declspec(dllexport) int __cdecl ot_standalone_hold_present() {
     using namespace opentony::kitdll;
+    const std::uint32_t loop_exit = retail<std::uint32_t>(kLoopExit);
+    const opentony::runtime::HostOptions& host = opentony::runtime::host_options();
+    if (host.arcade && loop_exit == 0) {
+        // the home's first frames (2026-12-12): the menu asked for but not open, or open before arcade_each_poll put its view on (the game's own camera and
+        // HUD for a frame, then a jump): the loading picture stays until the menu's view is drawn
+        const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
+        const bool home_menu = (status == kStatusArcade && !host.arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard;
+        if ((status == 0 && host.arcade_menu) || (home_menu && !host.arcade_menu_view)) {
+            return 1;
+        }
+    }
     if (!g_arcade_trip) {
         return 0;
     }
-    const std::uint32_t loop_exit = retail<std::uint32_t>(kLoopExit);
     return loop_exit != 0 && loop_exit != 7 ? 1 : 0;
 }

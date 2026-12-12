@@ -32,12 +32,12 @@ int main() {
     // the rows: STYLE only for a skater with two styles or more; a created skater has one; a RANDOM skater draws its style
     Choice c;
     c.skater = 0;   // Tony Hawk: three
-    CHECK(rows(c).size() == 4 && rows(c)[1] == kStyle);
-    c.skater = 13;   // Custom Skater A: one
-    CHECK(rows(c).size() == 3 && rows(c)[1] == kTime);
+    CHECK(rows(c).size() == 4 && rows(c)[1] == kStyle && !off(c, kStyle));
+    c.skater = 13;   // Custom Skater A: one, STYLE stays in place greyed
+    CHECK(rows(c).size() == 4 && rows(c)[1] == kStyle && off(c, kStyle));
     c.skater = 1;
     c.random_skater = true;
-    CHECK(rows(c).size() == 3);
+    CHECK(rows(c).size() == 4 && off(c, kStyle));
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
 
     // the skater steps over the ones the launcher offers (no Custom Skater D), round, no RANDOM
@@ -47,6 +47,7 @@ int main() {
     CHECK(c.skater == 17 && !c.random_skater);
     c.skater = 19;
     c.look = 3;
+    c.picked_look = 3;
     CHECK(text(c, kSkater) == "SKATER  SPIDER-MAN" && text(c, kStyle) == "STYLE  D");
     step(c, kSkater, 1);
     CHECK(!c.random_skater && c.skater == 0 && c.look == 2);   // Tony has three styles: D became C
@@ -61,6 +62,17 @@ int main() {
     CHECK(c.look == 0);
     step(c, kStyle, -1);
     CHECK(c.look == 1);
+    // a one-style skater: STYLE greyed shows the style last picked, a step does nothing to it; the next skater with styles takes it back
+    c.skater = 0;
+    c.look = 2;
+    c.picked_look = 2;
+    c.skater = 13;
+    c.look = 0;
+    CHECK(text(c, kStyle) == "STYLE  C");
+    c.skater = 0;
+    step(c, kSkater, 1);
+    step(c, kSkater, -1);
+    CHECK(c.skater == 0 && c.look == 2);
 
     // time: the seven (Real Time the default), then RANDOM; weather: the five, then RANDOM; both round
     c = Choice{};
@@ -114,6 +126,7 @@ int main() {
     Choice changed = read;
     changed.skater = 19;
     changed.look = 3;
+    changed.picked_look = 3;
     changed.random_time = true;
     changed.weather = 2;
     changed.random_weather = true;

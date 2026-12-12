@@ -553,7 +553,7 @@ void GoalScreens::goals_run() {
             leave = engine_value(0x00452430, {arg}) != 0;
         }
         if (leave && host_options().arcade) {
-            // Arcade: PLAY alone is shown; Back (Esc) starts the level as PLAY does and puts the mode's level list over it, frozen (FrontScreens::update case 0)
+            // Arcade: PLAY alone is shown; Back (Esc) starts the level as PLAY does and goes home at its first frame, the Arcade menu over New York (FrontScreens::update case 0)
             set_global_word(m_, kLoadWaiting, waiting_before);
             host_options().arcade_open_levels = true;
             sfx(0xb0);

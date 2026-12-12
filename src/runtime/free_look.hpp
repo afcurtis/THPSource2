@@ -58,6 +58,7 @@ struct State {
     bool fixed = false;         // OT_FREELOOK_FIXED (a test switch): this look, held, for every player while allowed
     Look fixed_look;
     bool enabled_before_hold = false;   // the configuration's switch before hold() (Arcade Mode's menu camera), put back by release()
+    bool held = false;          // hold() is on: the game camera lands on its target each frame (camera_smooth.cpp), no swing into the menu's view (2026-12-12)
     bool moved = false;         // some player's look is not at rest: only then do the read sites ask for the camera's player
     bool polled[kPlayers] = {}; // an input poll came since the player's camera last stepped the look: the look steps only then (C5: the ten warm-up updates of a level start have no poll)
     std::int32_t tail[kPlayers] = {};   // C7: what is left of the camera's quick steering after the look came home, in 1/256 of a 30 Hz frame (kTail at the start); Look::step tapers with it
@@ -123,11 +124,16 @@ inline void hold(const Look& look) {
         s.enabled_before_hold = s.config.enabled;
     }
     set_fixed(look);
+    s.held = true;
 }
+
+// the Arcade menu's view is held: the follow camera's slerp takes the whole gap (the skater is held still under it, so the picture stands)
+[[nodiscard]] inline bool snapping() { return state().held; }
 
 inline void release() {
     State& s = state();
     s.fixed = false;
+    s.held = false;
     s.config.enabled = s.enabled_before_hold;
     for (int player = 0; player < kPlayers; ++player) {
         s.look[player] = Look{};
