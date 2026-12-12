@@ -110,7 +110,13 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/app/upscale_task.cpp"
     "${_launcher}/app/update_task.cpp"
     "${_hal}/keymap.cpp"
+    "${_launcher}/app/build_stamp.cpp"
 )
+# build_stamp.cpp holds __DATE__/__TIME__ (the launcher's bottom-left corner): it recompiles whenever any launcher source or header changes,
+# so the stamp is the time the launcher's code was last built.
+file(GLOB_RECURSE _launcher_stamp_inputs CONFIGURE_DEPENDS "${_launcher}/*.cpp" "${_launcher}/*.hpp" "${_launcher}/*.h")
+list(REMOVE_ITEM _launcher_stamp_inputs "${_launcher}/app/build_stamp.cpp")
+set_source_files_properties("${_launcher}/app/build_stamp.cpp" PROPERTIES OBJECT_DEPENDS "${_launcher_stamp_inputs}")
 
 # Dear ImGui from the pinned source (re/config/imgui.yml)
 function(opentony_add_imgui source sdl3_include)

@@ -59,6 +59,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+extern const char* const kLauncherBuildStamp;   // app/build_stamp.cpp
 using namespace thpsource2;
 
 namespace {
@@ -7398,6 +7399,15 @@ int main(int argc, char** argv) {
         }
         ImGui::NewFrame();
         app.frame();
+        {   // the build stamp, bottom left, over everything (app/build_stamp.cpp)
+            const ImGuiViewport* view = ImGui::GetMainViewport();
+            const std::string stamp = std::string("Built ") + kLauncherBuildStamp;
+            const float pad = ImGui::GetFontSize() * 0.4f;
+            ImVec4 dim = kDim;
+            dim.w = 0.55f;
+            ImGui::GetForegroundDrawList()->AddText(ImVec2(view->WorkPos.x + pad, view->WorkPos.y + view->WorkSize.y - ImGui::GetFontSize() - pad),
+                                                     ImGui::GetColorU32(dim), stamp.c_str());
+        }
         ImGui::Render();
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         if (app.light()) {
