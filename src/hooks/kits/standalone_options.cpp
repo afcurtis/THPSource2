@@ -386,6 +386,7 @@ void read_options() {
         runtime::host_options().arcade = true;
         runtime::host_options().arcade_menu = true;
         runtime::host_options().arcade_home = true;
+        runtime::host_options().arcade_hold_music = !flag("OT_ARCADE_MENU_SOUNDTRACK");
         runtime::host_options().thps1_levels = !arena::kFlat;   // THPS1's page of the level lists (plans thps1.md T3): the set swap needs the 64-bit arena
         if (!runtime::atmosphere::state().on) {
             // the launcher's fixed weather settings (settings.cpp launch_environment), for a weather Arcade's Settings choose
@@ -875,18 +876,18 @@ static void arcade_menu_music(bool up) {
     static bool on = false;
     static std::uint32_t handle = 0xffffffffu;
     static std::uint32_t bank = 0xffffffffu;
-    static std::uint32_t was_paused = 0;
     constexpr std::uint32_t kFrontendVab = 0x00537928;   // audio_game.hpp kFrontendVab: the front end bank open (0 shell.vab, 1..3 the skaters' banks)
-    constexpr std::uint32_t kXaPaused = 0x0056b880;      // audio_game.hpp kXaPaused
     constexpr std::uint32_t kBankNames[4] = {0x0052ce64, 0x0052ca64, 0x0052ca7c, 0x0052ca98};   // shell.vab, skate2.vab, skate2g.vab, skate2p.vab
     if (soundtrack || up == on) {
         return;
     }
     on = up;
+    // the open front end bank is freed before another opens (SFX_CloseFrontendVab): opening one never frees the last, so the skater's and the shell's sounds
+    // piled up in the 128 slots and, after a reload (a new skater), the shell's no longer fit ("Too many sound effects": the menu was silent)
     if (up) {
-        was_paused = retail<std::uint32_t>(kXaPaused) & 0xff;
-        call_native_or_seam(0x004abe20, {1});   // the level's song paused (Redbook_SetPaused)
+        call_native_or_seam(0x004abe20, {1});   // the level's song paused (Redbook_SetPaused); the home's load already holds it (host arcade_hold_music)
         bank = retail<std::uint32_t>(kFrontendVab);
+        call_native_or_seam(0x004acff0, {});
         call_native_or_seam(0x004ad020, {kBankNames[0]});   // shell.vab
         const std::uint32_t saved = retail<std::uint32_t>(0x0052be44);
         retail<std::uint32_t>(0x0052be44) = 0x3fff;
@@ -902,10 +903,16 @@ static void arcade_menu_music(bool up) {
             handle = 0xffffffffu;
         }
         if (bank < 4 && bank != 0) {
+            call_native_or_seam(0x004acff0, {});
             call_native_or_seam(0x004ad020, {kBankNames[bank]});   // the skater's bank again
         }
-        call_native_or_seam(0x004abe20, {was_paused});
-        std::printf("options: arcade: the menu music stops\n");
+        // the song resumes only into play on this level; a menu closed by a reload (a new skater, QUIT) or a level list's pick leaves it paused, and the
+        // next level's song starts by itself (the loading screen stays quiet)
+        const bool play = retail<std::uint32_t>(kFrontStatus) == 0 && retail<std::uint32_t>(kLoopExit) == 0;
+        if (play) {
+            call_native_or_seam(0x004abe20, {0});
+        }
+        std::printf("options: arcade: the menu music stops%s\n", play ? ", the song resumes" : "");
     }
     std::fflush(stdout);
 }

@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "level_set.hpp"
 #include "audio_game.hpp"
+#include "host_options.hpp"
 
 #include "frame_pacing.hpp"
 
@@ -88,6 +89,9 @@ bool AudioGame::redbook_play(std::int32_t group, std::int32_t track) {
         set_global_word(m_, audio::kXaWaiting, 0);
         set_global_word(m_, audio::kXaDelay, 0x1e);
         set_global_word(m_, audio::kXaPlaying, 1);
+        if (host_options().arcade_hold_music && host_options().arcade_home) {
+            redbook_set_paused(1);   // (host) Arcade's home: held until a run, the menu's music plays over it
+        }
         return true;
     }
     set_global_word(m_, audio::kXaWaiting, 1);

@@ -71,6 +71,9 @@ struct HostOptions {
     // Arcade's home (A3b): New York with the main menu, at the boot and after ARCADE MENU (which reloads it). The sky there is clear at the PC clock's hour; a run takes
     // the launcher's time and weather (standalone_options.cpp arcade_each_poll). A level list's choice ends it
     bool arcade_home = false;
+    // Arcade's menu music (standalone_options.cpp arcade_menu_music; off with OT_ARCADE_MENU_SOUNDTRACK): a song the home's load starts is paused at once
+    // (AudioGame::redbook_play), so the loading screen stays quiet until the menu's own music plays
+    bool arcade_hold_music = false;
     // A level list's TO BEAT line (mode as arcade_mode, level 0..12): the host reads its score file; null, no line
     std::string (*arcade_to_beat)(int mode, int level) = nullptr;
     // Arcade's Settings (A4; standalone_options.cpp, kits/arcade_settings.hpp): the menu's row `row` (0 the first shown) after a step of `direction` (-1, 0, +1) of it;
