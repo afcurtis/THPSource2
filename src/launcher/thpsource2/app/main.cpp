@@ -5308,9 +5308,9 @@ private:
         const bool running = task.kind == Task::Kind::Play && task.running;
         const bool wide = width >= px(760.0f);
         const float spacing = px(14.0f);
-        const float window_h = ImGui::GetContentRegionAvail().y;
-        const float big_h = std::floor(std::clamp(window_h * (wide ? 0.24f : 0.2f), px(wide ? 140.0f : 110.0f), px(wide ? 170.0f : 150.0f)));
-        const float small_h = std::floor(std::max(big_h * 0.55f, px(84.0f)));
+        // fixed heights: the cards do not follow the window's size (a short window squeezed the big cards' icons into their titles)
+        const float big_h = std::floor(px(wide ? 196.0f : 172.0f));
+        const float small_h = std::floor(px(100.0f));
         const float half = wide ? std::floor((width - spacing) * 0.5f) : width;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
@@ -7403,7 +7403,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
-    SDL_Window* window = SDL_CreateWindow(kTitle, static_cast<int>((size_w > 0 ? size_w : 1060) * scale), static_cast<int>((size_h > 0 ? size_h : 600) * scale),
+    SDL_Window* window = SDL_CreateWindow(kTitle, static_cast<int>((size_w > 0 ? size_w : 1060) * scale), static_cast<int>((size_h > 0 ? size_h : 540) * scale),
                                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     SDL_Renderer* renderer = window != nullptr ? SDL_CreateRenderer(window, nullptr) : nullptr;
     if (renderer == nullptr) {
@@ -7425,7 +7425,7 @@ int main(int argc, char** argv) {
     }
 #endif
     SDL_SetRenderVSync(renderer, 1);
-    SDL_SetWindowMinimumSize(window, static_cast<int>(880 * scale), static_cast<int>(600 * scale));
+    SDL_SetWindowMinimumSize(window, static_cast<int>(880 * scale), static_cast<int>(480 * scale));
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     SDL_ShowWindow(window);
 
