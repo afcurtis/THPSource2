@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Arcade Mode's CAREER headless (plans ArcadeMode.md, A11): bash scripts/play/qs/arcade_career.sh [NAME]
 # Run 1, no progress file: OT_ARCADE=1 boots the home with the cursor on CAREER; Enter, Enter: The Hangar (the first open level), a 2-minute career run;
-# OT_CAREER_TEST gives five goals 60 polls in; the run ends on Arcade's results (CAREER, GOALS 5 OF 10  5 NEW, NEXT LEVEL OPEN  SCHOOL II); the file holds the mask.
+# OT_CAREER_TEST gives five goals 60 polls in; the run ends on the game's goals screen (0xb, strike-out) and its score is written silently; the file holds the mask.
 # Run 2, the same file: CAREER's cursor starts on The Hangar (open, not complete), Down is School II (now open), Enter plays it; the Hangar's goals were read back.
 # Output: build/play/qs/NAME/run.txt, build/play/qs/NAME/arcade_career.tsv
 set -u
@@ -19,7 +19,7 @@ run="$out/run.txt"
 expect "challenge: career: progress starts empty"
 expect "options: quick start: career, level 0"
 expect "challenge: career: level 0 has 5 of 10 goals"
-expect "scores: arcade results: CAREER  THE HANGAR | .* | GOALS 5 OF 10  5 NEW | NEXT LEVEL OPEN  SCHOOL II"
+expect "scores: arcade CAREER run written silently"
 expect "scores: recorded career The Hangar"
 if grep -qP "^\d+\t0\t31\t" "$out/arcade_career.tsv"; then echo "ok   the file holds The Hangar's five goals"; else echo "FAIL the progress file"; fail=1; fi
 cp "$out/run.txt" "$out/run1.txt"

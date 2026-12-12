@@ -263,6 +263,14 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
             set_global_word(m_, kWaitTicks, global_word(m_, kWaitTicks) + 1);
         } else if (accept != 0) {
             play(5);
+            if (host_options().arcade && host_options().arcade_results_open != nullptr && !host_options().speed_run) {
+                // host side: an Arcade CAREER run's goals screen goes on to the end-of-run menu (no "Save Career?": Arcade's progress is its own file)
+                set_global_word(m_, 0x0052bf34, 0xffffffffu);   // no initials entry (the score is written with the launcher's letters)
+                set_global_word(m_, kWaitTicks, 0);
+                set_status(0x102e, 0xe);
+                engine(0x004dc020, {1});
+                break;
+            }
             if ((engine_value(0x00452a80, {0xc}) & 0xff) == 0) {
                 set_status(0x131, 0xc);
                 engine(0x004dc020, {1});

@@ -262,7 +262,12 @@ bool arcade_results_open() {
     in.mine = trimmed(letters_at(kInitials));
     stats_highlights(in.highlights);
     if (outcome.record.mode == opentony::scores::Mode::Career) {
-        (void)career_result(in.career_got, in.career_total, in.career_new, in.career_opened);   // a CAREER run (A11): its goals and the level it opened
+        // CAREER shows the game's own goals screen (0xb) before the end menu, not this board: the score is written now with the launcher's letters, no screen
+        if (g_recorder) {
+            g_recorder->release(in.mine);
+        }
+        log_line("scores: arcade CAREER run written silently (the goals screen replaces the results board)");
+        return false;
     }
     screen_open(in);
     return true;

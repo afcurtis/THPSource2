@@ -456,6 +456,7 @@ void career_poll(std::uint32_t player, std::uint32_t status) {
     if (test.first >= 0 && !c.test_given && ++c.polls >= test.first) {
         c.test_given = true;
         retail<std::uint16_t>(level_mask(record)) = static_cast<std::uint16_t>(retail<std::uint16_t>(level_mask(record)) | test.second);
+        retail<std::uint32_t>(0x0055fd7c) |= test.second;   // Career::give_goal's second write (kGoalsGot, bit per goal got this level): the goals screen strikes these out
         say("career: the test gives goal mask " + std::to_string(test.second));
     }
     const std::uint16_t goals = static_cast<std::uint16_t>(retail<std::uint16_t>(level_mask(record)) & kAllGoals);
