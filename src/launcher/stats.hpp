@@ -217,9 +217,10 @@ inline std::string format_visit(const Visit& v) {
     return text;
 }
 
-// THPS2's Downhill Jam (10) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1 Downhill Jam and THPS1 Warehouse
+// THPS2's Downhill Jam (10), Vans Skatepark (11) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1's Downhill Jam,
+// Skate Park and Warehouse
 inline constexpr int progress_level(int level) {
-    return level == 10 ? opentony::scores::thps1_level(5) : level == 12 ? opentony::scores::thps1_level(0) : level;
+    return level == 10 ? opentony::scores::thps1_level(5) : level == 11 ? opentony::scores::thps1_level(3) : level == 12 ? opentony::scores::thps1_level(0) : level;
 }
 
 // One `visit` line as a visit (its tricks and records empty); nothing when it cannot be read. The id, the level and the seconds must be there and valid.
@@ -1547,9 +1548,9 @@ inline void add_place(Place& p, const Visit& v) {
 }  // namespace detail
 
 // Every level in the game's order (0..12), visited or not, and the custom park (13) and THPS1's levels (14..22, plans thps1.md) once they have a visit
-// The level cards in order: THPS2's eight, its bonus levels (Chopper Drop, Skatepark Heaven, Vans Skatepark), THPS1's nine (Downhill Jam and Warehouse
+// The level cards in order: THPS2's eight, its bonus levels (Chopper Drop, Skatepark Heaven), THPS1's nine (Downhill Jam, Skate Park and Warehouse
 // among them, progress_level), the custom park once visited
-inline constexpr int kProgressLevels[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 14, 15, 16, 17, 18, 19, 20, 21, 22, 13};
+inline constexpr int kProgressLevels[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22, 13};
 inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
     std::vector<Place> out;
     for (const int level : kProgressLevels) {

@@ -3812,7 +3812,7 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // a level's game on its name line: "THPS2", "THPS2 Bonus" (Chopper Drop, Skatepark Heaven, Vans Skatepark), "THPS1" (the custom park none); the bonus
+            // a level's game on its name line: "THPS2", "THPS2 Bonus" (Chopper Drop, Skatepark Heaven), "THPS1" (the custom park none); the bonus
             // skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
             const bool bonus = !levels && p.id >= 17;
             const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::is_thps1(p.id) ? "THPS1" : p.id >= 8 ? "THPS2 Bonus" : "THPS2";

@@ -2065,10 +2065,10 @@ void test_stats(const fs::path& scratch) {
         const std::vector<st::Visit> vs = {one, park, cheat};
         // the cards: every level in order, the park only once visited; a level never visited has nothing
         const std::vector<st::Place> levels = st::level_places(vs);
-        CHECK(levels.size() == 21 && levels[0].id == 0 && !levels[0].any() && levels[1].visits == 2 && levels[1].millis == 420000 && levels[1].bails == 6 &&
-              levels[10].id == 11 && levels[11].id == 14 && levels[20].id == 13 && levels[20].bails == 9 && levels[1].has_dist && levels[1].dist == 2000);
-        CHECK(st::level_places({one}).size() == 20 && st::visited_count(levels, true) == std::make_pair(1, 20));
-        CHECK(st::progress_level(10) == 19 && st::progress_level(12) == 14 && st::progress_level(11) == 11);
+        CHECK(levels.size() == 20 && levels[0].id == 0 && !levels[0].any() && levels[1].visits == 2 && levels[1].millis == 420000 && levels[1].bails == 6 &&
+              levels[10].id == 14 && levels[19].id == 13 && levels[19].bails == 9 && levels[1].has_dist && levels[1].dist == 2000);
+        CHECK(st::level_places({one}).size() == 19 && st::visited_count(levels, true) == std::make_pair(1, 19));
+        CHECK(st::progress_level(10) == 19 && st::progress_level(12) == 14 && st::progress_level(11) == 17 && st::progress_level(9) == 9);
         const std::vector<st::Place> skaters = st::skater_places(vs);
         CHECK(skaters.size() == 19 && skaters[1].visits == 1 && skaters[2].millis == 300000 && st::visited_count(skaters, false) == std::make_pair(3, 19));
         // a level's page works on its visits; a marked visit counts in the time and sets no record
@@ -2107,7 +2107,7 @@ void test_stats(const fs::path& scratch) {
         // gaps: a bracketed trick line is a gap, not a trick; with the S5 records
         CHECK(st::trick_counts({one}).size() == 1 && st::gaps_found({one}).size() == 1 && st::gaps_found({one})[0].name == "Table transfer" &&
               st::gaps_found({one})[0].times == 2 && st::gaps_found({one})[0].level == 1);
-        CHECK(st::level_places({}).size() == 20 && !st::level_places({})[1].any() && st::skater_places({}).size() == 19);
+        CHECK(st::level_places({}).size() == 19 && !st::level_places({})[1].any() && st::skater_places({}).size() == 19);
     }
     // what a trick's name says
     {
