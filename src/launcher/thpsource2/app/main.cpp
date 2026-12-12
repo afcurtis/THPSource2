@@ -5659,7 +5659,16 @@ private:
             shuffle_combo("splitweather", settings.split_weather, kWeatherNames.data(), kWeatherNames.size(), settings.split_shuffle_weather, kWeatherTip);
             shuffle_box("splitweather", settings.split_shuffle_weather, "A random weather each start.");
         }
-        for (int p = 0; p < 2; ++p) {
+        // The two players side by side in equal columns (Player 1 left, Player 2 right), each column a form of its own: the labels and controls narrow to the column
+        const float saved_label = form_label;
+        const float saved_control = form_control;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float column = std::floor((ImGui::GetContentRegionAvail().x - style.CellPadding.x * 4.0f) * 0.5f);
+        const bool players_table = ImGui::BeginTable("##splitplayers", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings);
+        for (int p = 0; players_table && p < 2; ++p) {
+            ImGui::TableNextColumn();
+            form_label = std::min(px(100.0f), column * 0.3f);
+            form_control = std::max(px(120.0f), column - style.CellPadding.x * 2.0f - form_label);
             SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)];
             ImGui::PushID(p);
             section(p == 0 ? "Player 1" : "Player 2");
@@ -5696,6 +5705,11 @@ private:
             }
             ImGui::PopID();
         }
+        if (players_table) {
+            ImGui::EndTable();
+        }
+        form_label = saved_label;
+        form_control = saved_control;
         ImGui::Spacing();
         const std::string clash = split_device_clash(settings);
         if (!clash.empty()) {
