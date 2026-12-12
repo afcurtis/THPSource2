@@ -1,4 +1,6 @@
 #include "auto_views.hpp"
+#include "frame_pacing.hpp"
+#include "host_options.hpp"
 #include "video_kit.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -524,7 +526,7 @@ void VideoKit::apply_frame(Word skater, std::int32_t mode) {
         }
     }
     // the clock: a played frame waits until its time
-    const Word elapsed = read_bits(block, 4);
+    const Word elapsed = mode == 1 ? framepacing::replay_step_ticks(read_bits(block, 4), host_options().retail_fixes) : read_bits(block, 4);
     const Word due = word_at(m_, block + kPlayTime) + elapsed;
     set_word_at(m_, block + kPlayTime, due);
     if (mode == 1 && global_word(m_, kSimulationTime) < due) {

@@ -17,6 +17,11 @@ static int g_failures = 0;
     } while (0)
 
 int main() {
+    // a replay's recorded step: retail plays it as written; retail_fixes plays a stall (a backlog drained 15 ticks a frame) as the two-tick cadence
+    CHECK(fp::replay_step_ticks(15, false) == 15u && fp::replay_step_ticks(2, false) == 2u);
+    CHECK(fp::replay_step_ticks(15, true) == 2u && fp::replay_step_ticks(5, true) == 2u);
+    CHECK(fp::replay_step_ticks(4, true) == 4u && fp::replay_step_ticks(2, true) == 2u && fp::replay_step_ticks(0, true) == 0u);
+
     // the default is retail: two ticks a scene, one count a frame, no position offset, and the lazy read never runs
     CHECK(fp::limiter_ticks() == 2);
     bool read = false;

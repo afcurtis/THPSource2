@@ -179,6 +179,12 @@ inline std::uint32_t sub_tick_step(double length) {
     return step < 0 ? 0u : static_cast<std::uint32_t>(step);
 }
 
+// A replay frame's time step in ticks (Replay_ApplySkaterFrame): the 4-bit step the recorder wrote, read back. The recorder writes the time since the last recorded frame, at most 15, and
+// carries the rest to the next frames (Replay_WriteFrame: a pause, the rules screen before a heat or a slow load is a backlog drained 15 ticks a frame), so the first frames after any pause
+// are 15, 15, ..., then the rest; retail waits each one out (a quarter second a frame, 4 fps, measured: the replay behind the Competition standings). With `retail_fixes` a step above
+// four ticks (a stall of the recorded game, never its 30 Hz cadence of two) is played as the two, so the replay starts smoothly and the clock goes on from there.
+inline std::uint32_t replay_step_ticks(std::uint32_t recorded, bool retail_fixes) { return retail_fixes && recorded > 4 ? 2u : recorded; }
+
 // The frame rates the standalone runs at (OT_FRAME_RATE): 30 is the game's own; the others draw a scene every 60 / rate ticks.
 inline bool supported_frame_rate(int rate) { return rate == 30 || rate == 60 || rate == 120 || rate == 144 || rate == 165 || rate == 240; }
 
