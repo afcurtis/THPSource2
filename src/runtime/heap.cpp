@@ -1,4 +1,5 @@
 #include "heap_views.hpp"
+#include "host_options.hpp"
 
 // Phase 4.14b: mem.cpp, the game's heap. See heap_kit.hpp for the block layout. The header arithmetic is the compiler's bit-field code, kept as it is: the free headers carry whatever junk was in the
 // tag nibble of the memory they were cut from, and the merge adds those junk nibbles into the size field (a retail quirk the replay pins).
@@ -100,6 +101,11 @@ void HeapKit::add_to_free_list(Word block, Word zone) {
                 Word merged = (previous_header_now & 0xfffffff0u) + next_header;
                 nibble &= 0xf;
                 merged = merged + block_header_now + 0x100;
+                if (host_options().retail_fixes) {
+                    // retail_fixes: the two junk tag nibbles added here can carry into the size (next + this >= 16): the size gains 1, every block cut from it after
+                    // is off by a byte, and a loader's buffer lands unaligned (a TRG read as garbage, a crash at the next level load: play, 2026-12-06 and 12-12)
+                    merged = (previous_header_now & 0xfffffff0u) + (next_header & 0xfffffff0u) + (block_header_now & 0xfffffff0u) + 0x100 + ((next_header + block_header_now) & 0xf);   // the same word less the carry
+                }
                 set_hdr(m_, previous, nibble ^ merged);
                 return;
             }
