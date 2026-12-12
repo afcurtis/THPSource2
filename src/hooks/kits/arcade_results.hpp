@@ -48,6 +48,11 @@ struct Input {
     bool card = false;         // the free skate card
     std::string mine;          // the launcher's initials: the player's own rows
     Highlights highlights;
+    // a CAREER run (A11): the level's goals after it, how many it added, and the level it opened (-1: none); career_total 0: not a CAREER run
+    int career_got = 0;
+    int career_total = 0;
+    int career_new = 0;
+    int career_opened = -1;
 };
 
 struct Row {
@@ -91,6 +96,7 @@ struct Screen {
     Note vs_first;
     std::vector<std::string> highlights;
     std::vector<SplitLine> splits;
+    std::vector<Note> career;    // a CAREER run's goals line and the level it opened (A11)
     int rank = 0;                // 0: not on the board
     int of = 0;
     bool entry = false;          // the initials entry is open
@@ -133,6 +139,9 @@ inline std::string value_text(const sc::Record& r) {
 inline const char* mode_title(const Input& in) {
     if (in.card) {
         return "FREE SKATE";
+    }
+    if (in.career_total > 0) {
+        return "CAREER";
     }
     switch (in.run.mode) {
     case sc::Mode::SpeedRun:
@@ -324,6 +333,15 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         const std::vector<sc::Split>* fastest = my_best && !my_best->splits.empty() ? &my_best->splits : nullptr;
         out.splits = split_lines(run.splits, fastest);
     }
+    if (in.career_total > 0) {
+        out.career.push_back({"GOALS " + std::to_string(in.career_got) + " OF " + std::to_string(in.career_total) +
+                                  (in.career_new > 0 ? "  " + std::to_string(in.career_new) + " NEW" : "") +
+                                  (in.career_got >= in.career_total ? "  COMPLETE" : ""),
+                              in.career_new > 0 ? Tone::Good : Tone::Plain});
+        if (in.career_opened >= 0) {
+            out.career.push_back({"NEXT LEVEL OPEN  " + upper(sc::level_name(in.career_opened)), Tone::Good});
+        }
+    }
     if (in.highlights.valid) {
         if (!in.card && in.highlights.best_combo > 0) {
             out.highlights.push_back("BEST COMBO " + sc::thousands(in.highlights.best_combo) +
@@ -429,6 +447,11 @@ inline std::vector<Text> lines(const Screen& s) {
         }
         tone_rgb(note->tone, r, g, b);
         out.push_back(text(note->text, 0x100 - shift, y, 0xa8, r, g, b));
+        y += 0x0e;
+    }
+    for (const Note& note : s.career) {   // a CAREER run's goals and the level opened, before the highlights
+        tone_rgb(note.tone, r, g, b);
+        out.push_back(text(note.text, 0x100 - shift, y, 0xa8, r, g, b));
         y += 0x0e;
     }
     y = std::max<std::int32_t>(y + 4, 0xcc);

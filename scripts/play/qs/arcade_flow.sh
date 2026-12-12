@@ -9,7 +9,7 @@ name="${1:-arcade-flow}"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 7400 \
     450:left:300 750:down:2 780:enter:2 820:enter:2 1500:esc:2 1540:down:2 1560:down:2 1580:enter:2 1800:enter:2 1900:down:2 1930:enter:2 1965:enter:2 2000:down:2 2030:enter:2 \
     2700:esc:2 2740:down:2 2760:down:2 2780:down:2 2800:enter:2 2850:esc:2 2900:down:2 2930:enter:2 \
-    3380:down:2 3410:down:2 3440:down:2 3470:enter:2 3520:enter:2 OT_ARCADE=1 >/dev/null 2>&1
+    3380:down:2 3410:down:2 3440:down:2 3470:down:2 3500:enter:2 3550:enter:2 OT_ARCADE=1 >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0
 expect() {

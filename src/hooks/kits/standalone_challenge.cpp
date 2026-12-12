@@ -25,6 +25,7 @@
 //
 // The career's own competitions (PLAY: a career level whose contest byte is set, Marseille, Skate Street and The Bullring) are followed the same way and written
 // to the same board, with the medal of the place: a medal won before (the save's bits) does not change what this one is. Nothing of the game is written for them.
+#include "arcade_career.hpp"
 #include "score_recorder.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
@@ -40,7 +41,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
+#include <utility>
 
 namespace opentony::kitdll {
 
@@ -137,7 +140,7 @@ struct CareerContest {
     Competition comp;
 } g_career;
 
-bool active() { return g.set_up && (g.mode == QuickMode::SpeedRun || g.mode == QuickMode::Competition); }
+bool active() { return g.set_up && (g.mode == QuickMode::SpeedRun || g.mode == QuickMode::Competition || g.mode == QuickMode::Career); }
 
 std::uint32_t record_of(std::uint32_t character) { return kCareerRecords + (character < 20 ? character : 0) * kRecordStride; }
 std::uint32_t level_mask(std::uint32_t record) { return record + kRecLevelMasks + static_cast<std::uint32_t>(g.level) * 2; }
@@ -386,6 +389,96 @@ void career_contest_poll(std::uint32_t status) {
 
 }  // namespace
 
+namespace {
+
+// ---- Arcade's CAREER (ArcadeMode.md A11; arcade_career.hpp) ----
+// A CAREER run is the career's own 2-minute run on a goal level. The goals (and the cash icons) got on a level stay got: each run's object set-up (the video masks
+// call, as for the speed run) writes the level's goal word and cash words from the progress file, so the goals screen ticks them and the letters, tape and cash
+// already taken do not come back; every poll adds what the run got to the file (written when it changed). Without OT_SCORES_FILE the progress lives for the session.
+// OT_CAREER_TEST=<polls>:<mask> (a test switch, docs/HOOKS.md) gives those goals that many polls into a run, where a headless run cannot get them.
+namespace ac = arcade_career;
+struct CareerRun {
+    ac::Progress progress;
+    bool loaded = false;
+    std::filesystem::path path;
+    int id = -1;                  // the level's id (the score file's: THPS1's 14..22)
+    int before = 0;               // its goals as the run started
+    bool next_open_before = false;
+    bool ended = false;           // a run of it has started (the results ask for it)
+    int polls = 0;                // polls in play since the run started (OT_CAREER_TEST)
+    bool test_given = false;
+} g_career_run;
+
+void career_load() {
+    CareerRun& c = g_career_run;
+    if (c.loaded) {
+        return;
+    }
+    c.loaded = true;
+    if (const std::filesystem::path folder = scores_folder(); !folder.empty()) {
+        c.path = folder / "arcade_career.tsv";
+        say(std::string("career: progress ") + (c.progress.load(c.path) ? "read" : "starts empty"));
+    }
+}
+
+int career_id(int row) { return runtime::host_options().level_set == 1 && row >= 0 && row < 9 ? ac::kThps1First + row : row; }
+
+void career_poll(std::uint32_t player, std::uint32_t status) {
+    CareerRun& c = g_career_run;
+    if (status != 0) {
+        return;
+    }
+    const std::uint32_t record = record_of(retail<std::uint32_t>(player + kPlayerCharacter));
+    static const std::pair<long, std::uint16_t> test = [] {
+        const char* text = std::getenv("OT_CAREER_TEST");
+        if (text == nullptr || *text == '\0') {
+            return std::pair<long, std::uint16_t>{-1, 0};
+        }
+        char* end = nullptr;
+        const long polls = std::strtol(text, &end, 10);
+        const unsigned long mask = end != nullptr && *end == ':' ? std::strtoul(end + 1, nullptr, 0) : 0x1fUL;
+        return std::pair<long, std::uint16_t>{polls, static_cast<std::uint16_t>(mask)};
+    }();
+    if (test.first >= 0 && !c.test_given && ++c.polls >= test.first) {
+        c.test_given = true;
+        retail<std::uint16_t>(level_mask(record)) = static_cast<std::uint16_t>(retail<std::uint16_t>(level_mask(record)) | test.second);
+        say("career: the test gives goal mask " + std::to_string(test.second));
+    }
+    const std::uint16_t goals = static_cast<std::uint16_t>(retail<std::uint16_t>(level_mask(record)) & kAllGoals);
+    if (c.progress.merge(c.id, goals, retail<std::uint32_t>(money_masks(record)), retail<std::uint32_t>(money_masks(record) + 4))) {
+        say("career: level " + std::to_string(c.id) + " has " + std::to_string(c.progress.got(c.id)) + " of " + std::to_string(ac::total(c.id)) + " goals");
+        if (!c.path.empty() && !c.progress.save(c.path)) {
+            say("career: the progress file could not be written");
+        }
+    }
+}
+
+}  // namespace
+
+int career_state(int level) {
+    career_load();
+    const ac::Progress& p = g_career_run.progress;
+    return !p.open(level) ? 0 : p.complete(level) ? 2 : 1;
+}
+
+std::string career_text(int level) {
+    career_load();
+    return g_career_run.progress.text(level);
+}
+
+bool career_result(int& got, int& total, int& fresh, int& opened) {
+    const CareerRun& c = g_career_run;
+    if (!c.ended || c.id < 0 || game_options().quick_mode != QuickMode::Career) {
+        return false;
+    }
+    got = c.progress.got(c.id);
+    total = ac::total(c.id);
+    fresh = got - c.before;
+    const int next = ac::next(c.id);
+    opened = next >= 0 && c.progress.open(next) && !c.next_open_before ? next : -1;
+    return true;
+}
+
 bool speed_run_level(int level) { return opentony::speed_run_level(level); }
 
 void challenge_prepare_level() {
@@ -413,6 +506,13 @@ void challenge_prepare_level() {
         return;
     }
     runtime::HostOptions& host = runtime::host_options();
+    if (g.mode == QuickMode::Career) {
+        career_load();
+        g_career_run.id = career_id(g.level);
+        say("career: a CAREER run on level " + std::to_string(g_career_run.id) + " (" + std::to_string(g_career_run.progress.got(g_career_run.id)) + " of " +
+            std::to_string(ac::total(g_career_run.id)) + " goals got)");
+        return;
+    }
     if (g.mode == QuickMode::SpeedRun) {
         host.speed_run = true;
         g.cash = o.speed_run_cash;
@@ -456,6 +556,22 @@ void challenge_before_call(std::uint32_t) {
         return;
     }
     const std::uint32_t record = record_of(retail<std::uint32_t>(kSkaterSlot));
+    if (g.mode == QuickMode::Career) {
+        // the goals and cash got on the level in earlier runs: the goals screen ticks them, and the letters, tape and cash taken stay gone (A11)
+        CareerRun& c = g_career_run;
+        const ac::Level stored = c.progress.level(c.id);
+        retail<std::uint16_t>(level_mask(record)) = stored.goals;
+        retail<std::uint32_t>(money_masks(record)) = stored.cash[0];
+        retail<std::uint32_t>(money_masks(record) + 4) = stored.cash[1];
+        c.before = c.progress.got(c.id);
+        const int next = ac::next(c.id);
+        c.next_open_before = next >= 0 && c.progress.open(next);
+        c.ended = true;
+        c.polls = 0;
+        c.test_given = false;
+        say("career: a run starts with " + std::to_string(c.before) + " goals got (goal mask " + std::to_string(stored.goals) + ")");
+        return;
+    }
     if (g.mode == QuickMode::SpeedRun) {
         retail<std::uint16_t>(level_mask(record)) = 0;
         retail<std::uint32_t>(money_masks(record)) = 0;
@@ -492,6 +608,8 @@ void challenge_each_poll() {
     if (retail<std::uint32_t>(kGameMode) == 1 && player != 0 && static_cast<int>(retail<std::uint32_t>(kCurrentLevel)) == g.level) {
         if (g.mode == QuickMode::SpeedRun) {
             speed_run_poll(player, status);
+        } else if (g.mode == QuickMode::Career) {
+            career_poll(player, status);
         } else {
             competition_poll(g.comp, g.level, player, status);
         }

@@ -1,11 +1,13 @@
 // Arcade Mode's level lists (plans ArcadeMode.md, A3): what each mode offers, in the order its menu shows it. Host-side choices, no game state.
 #pragma once
 
+#include <iterator>
 #include <vector>
 
 namespace opentony::runtime::arcade {
 
-enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kModes };   // as standalone_options.hpp QuickMode
+enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kCareer, kModes };   // as standalone_options.hpp QuickMode (CAREER: A11)
+constexpr int kBoardModes = 4;   // High Scores' modes: the first four (a CAREER run's score is on the Single Session board)
 constexpr int kRandom = -1;    // the RANDOM line: one of the list's levels
 constexpr int kDivider = -2;   // a line that cannot be chosen (no list has one since A3b)
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
@@ -25,10 +27,18 @@ enum Set : int { kThps2Set, kThps1Set };
 // The three contest levels (Marseille, Skatestreet, The Bullring): the rest are OPEN contests judged by The Bullring's rules
 [[nodiscard]] constexpr bool contest_level(int level) { return level == 2 || level == 5 || level == 7; }
 
+// CAREER's two chains of goal levels (A11; kits/arcade_career.hpp keeps the same lists and what is open): THPS2's, then THPS1's
+constexpr int kCareerThps2[] = {0, 1, 3, 4, 6};
+constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 4, kThps1First + 5, kThps1First + 7};
+
 // RANDOM first, then the mode's levels; the Competition list has its three contests, then the other ten (judged by The Bullring's rules), named
 // like the rest with no OPEN heading (the person, A3 play): 14 lines of CMenu's 15
 [[nodiscard]] inline std::vector<int> level_list(int mode) {
     std::vector<int> out{kRandom};
+    if (mode == kCareer) {
+        out.insert(out.end(), std::begin(kCareerThps2), std::end(kCareerThps2));
+        return out;
+    }
     if (mode == kCompetition) {
         for (int level = 0; level < kLevels; ++level) {
             if (contest_level(level)) {
@@ -57,6 +67,11 @@ enum Set : int { kThps2Set, kThps1Set };
 [[nodiscard]] inline std::vector<int> level_list(int mode, bool thps1) {
     if (!thps1) {
         return level_list(mode);
+    }
+    if (mode == kCareer) {
+        std::vector<int> out = level_list(mode);
+        out.insert(out.end(), std::begin(kCareerThps1), std::end(kCareerThps1));
+        return out;
     }
     std::vector<int> out;
     for (int level : level_list(mode)) {

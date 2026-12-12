@@ -13,7 +13,7 @@ printf '2026-12-01 10:05:00\tsingle\t3\tNY City\t0\tTony Hawk\tTST\t50000\n' >> 
 printf '2026-12-01 10:10:00\tsingle\t4\tVenice Beach\t0\tTony Hawk\tTST\t70000\n' >> "$seed"
 file="Z:${PWD//\//\\}\\${seed//\//\\}"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 2600 \
-    750:down:2 770:down:2 790:down:2 810:down:2 830:down:2 860:enter:2 900:down:2 930:enter:2 1000:right:2 1060:right:2 1120:left:2 1180:esc:2 1230:esc:2 \
+    750:down:2 770:down:2 790:down:2 810:down:2 830:down:2 850:down:2 875:enter:2 900:down:2 930:enter:2 1000:right:2 1060:right:2 1120:left:2 1180:esc:2 1230:esc:2 \
     OT_ARCADE=1 "OT_SCORES_FILE=$file" >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0

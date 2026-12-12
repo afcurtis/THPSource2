@@ -199,17 +199,20 @@ const opentony::scores::File* score_file() {
 
 std::string arcade_to_beat(int mode, int level) {
     namespace sc = opentony::scores;
+    static int said = -1;
+    if (said != mode * 100 + level) {
+        said = mode * 100 + level;
+        std::printf("scores: arcade TO BEAT for mode %d, level %d%s\n", mode, level, mode == 4 ? (": " + career_text(level)).c_str() : "");
+        std::fflush(stdout);
+    }
+    if (mode == 4) {
+        return career_text(level);   // CAREER (A11): the level's goals, and what opens the next
+    }
     const sc::File* loaded = score_file();
     if (loaded == nullptr) {
         return {};
     }
     const sc::File& file = *loaded;
-    static int said = -1;
-    if (said != mode * 100 + level) {
-        said = mode * 100 + level;
-        std::printf("scores: arcade TO BEAT for mode %d, level %d\n", mode, level);
-        std::fflush(stdout);
-    }
     static constexpr sc::Board kBoards[] = {sc::Board::Combos, sc::Board::Scores, sc::Board::SpeedRunsCash, sc::Board::Competitions};
     const sc::Board board = kBoards[mode >= 0 && mode < 4 ? mode : 1];
     const std::vector<sc::Record> all = sc::best(file.records, level, board, file.records.size());
@@ -239,8 +242,12 @@ void screen_open(const arcade_results::Input& in) {
     const opentony::scores::File* file = score_file();
     g_screen = arcade_results::build(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, in);
     g_screen_card = in.card;
+    std::string career;
+    for (const arcade_results::Note& note : g_screen->career) {
+        career += " | " + note.text;
+    }
     log_line("scores: arcade results: " + g_screen->title + " | " + g_screen->result + " | " + g_screen->status + (g_screen->entry ? " | initials entry" : "") +
-             (g_screen->splits.empty() ? "" : " | splits " + std::to_string(g_screen->splits.size()) + (g_screen->splits.front().delta.empty() ? "" : " first " + g_screen->splits.front().delta)));
+             (g_screen->splits.empty() ? "" : " | splits " + std::to_string(g_screen->splits.size()) + (g_screen->splits.front().delta.empty() ? "" : " first " + g_screen->splits.front().delta)) + career);
 }
 
 bool arcade_results_open() {
@@ -254,6 +261,9 @@ bool arcade_results_open() {
     in.cheat = outcome.cheat;
     in.mine = trimmed(letters_at(kInitials));
     stats_highlights(in.highlights);
+    if (outcome.record.mode == opentony::scores::Mode::Career) {
+        (void)career_result(in.career_got, in.career_total, in.career_new, in.career_opened);   // a CAREER run (A11): its goals and the level it opened
+    }
     screen_open(in);
     return true;
 }
@@ -437,6 +447,11 @@ void scores_combo(int level, int skater, std::int64_t points, int tricks) {
 }
 
 bool scores_recording() { return g_recorder != nullptr; }
+
+std::filesystem::path scores_folder() {
+    const std::wstring file = environment_wide(L"OT_SCORES_FILE");
+    return file.empty() ? std::filesystem::path{} : std::filesystem::path(file).parent_path();
+}
 
 void scores_set_speed_run(bool on) {
     if (g_recorder) {

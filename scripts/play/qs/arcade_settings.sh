@@ -13,10 +13,10 @@ ini="$out/THPSource2.ini"
 printf '; kept\r\n[Game]\r\nAutokick=1\r\nQuickSkater=0\r\nQuickLook=0\r\n[Atmosphere]\r\nTimeOfDay=3\r\nWeather=2\r\nDayLength=8\r\n[Other]\r\nX=1\r\n' > "$ini"
 wine_ini=$(.tools/venv/bin/python -c "import sys; sys.path.insert(0,'.'); from tony import standalone_warehouse as sw; print(sw._wine_z_path(__import__('pathlib').Path('$ini').resolve()))")
 timeout 1800 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 7000 \
-    600:down:2 630:down:2 660:down:2 690:down:2 750:enter:2 800:right:2 \
+    600:down:2 630:down:2 660:down:2 690:down:2 720:down:2 750:enter:2 800:right:2 \
     1400:down:2 1430:right:2 \
     2600:down:2 2630:left:2 2660:down:2 2690:right:2 2750:esc:2 \
-    2800:up:2 2830:up:2 2860:up:2 2890:up:2 2950:enter:2 3000:enter:2 OT_ARCADE=1 "OPENTONY_SETTINGS=$wine_ini" >/dev/null 2>&1
+    2800:up:2 2830:up:2 2860:up:2 2950:enter:2 3000:enter:2 OT_ARCADE=1 "OPENTONY_SETTINGS=$wine_ini" >/dev/null 2>&1
 run="$out/run.txt"
 fail=0
 expect() {

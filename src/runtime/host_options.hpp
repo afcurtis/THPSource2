@@ -81,6 +81,9 @@ struct HostOptions {
     // A level list's pick (A4): the Settings' RANDOM rows drawn for it; true when its skater, style, time or weather differ from the level loaded, so even the same
     // level and mode load again (no Retry in place)
     bool (*arcade_pick)() = nullptr;
+    // CAREER (A11; standalone_challenge.cpp, kits/arcade_career.hpp): a level's state in its chain, 0 locked, 1 open, 2 complete (every goal got). Null (the 32-bit
+    // build): no CAREER line
+    int (*arcade_career_state)(int level) = nullptr;
     // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
     // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that
     // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade, the level list of

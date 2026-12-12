@@ -293,6 +293,7 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_close = arcade_settings_close;
     runtime::host_options().arcade_pick = arcade_pick;
     runtime::host_options().arcade_settings_skater = arcade_settings_skater;
+    runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
 }
 
 void read_options() {
@@ -746,8 +747,9 @@ void shuffle_first_song() {
 // launcher (OT_QUICK_WAIT) on its rules screen, which then has PLAY alone (GoalScreens::loading_start); every other quick start presses Play itself, and so does a speed
 // run under OT_SPEED_RUN_TEST (a headless check has no one to press it)
 bool player_starts_run() {
-    static const bool test = std::getenv("OT_SPEED_RUN_TEST") != nullptr;
-    return (game_options().quick_mode == QuickMode::SpeedRun && !test) || game_options().quick_wait;
+    static const bool test = std::getenv("OT_SPEED_RUN_TEST") != nullptr || std::getenv("OT_CAREER_TEST") != nullptr;
+    // (Arcade's CAREER waits on its goals screen too, A11: the goals still to get are read there)
+    return ((game_options().quick_mode == QuickMode::SpeedRun || game_options().quick_mode == QuickMode::Career) && !test) || game_options().quick_wait;
 }
 
 // Enter for the first five tests of the key since the rules screen came up, then up (standalone_scenario.cpp's summary_tick)
@@ -1193,7 +1195,7 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
         challenge_prepare_level();
         *arena::host<volatile std::uint32_t>(live(args[1])) = static_cast<std::uint32_t>(o.quick_level);
         q.level_select = 2;
-        static const char* const kModeNames[] = {"free skate", "single session", "goals speed run", "competition session"};
+        static const char* const kModeNames[] = {"free skate", "single session", "goals speed run", "competition session", "career"};
         std::printf("options: quick start: %s, level %d, skater %d, look %d%s\n", kModeNames[static_cast<int>(o.quick_mode)], o.quick_level, o.quick_skater, o.quick_look,
                     o.has_quick_tricks ? ", the launcher's trick set" : "");
         std::fflush(stdout);
@@ -1226,7 +1228,8 @@ std::uint32_t quick_front_mode() {
     switch (game_options().quick_mode) {
     case QuickMode::Single: return kModeSingleSession;
     case QuickMode::SpeedRun:
-    case QuickMode::Competition: return kModeCareer;
+    case QuickMode::Competition:
+    case QuickMode::Career: return kModeCareer;   // (Arcade's CAREER: the career's own 2-minute run, A11)
     default: return kModeFreeSkate;
     }
 }

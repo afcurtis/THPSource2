@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@ void scores_session(const SessionResult& result);
 void scores_combo(int level, int skater, std::int64_t points, int tricks);
 bool scores_cheat_on();     // a cheat that keeps a run off the board is on now
 bool scores_recording();
+std::filesystem::path scores_folder();   // OT_SCORES_FILE's folder (Saves\), read wide; empty without the variable
 void scores_set_speed_run(bool on);   // Arcade changed the mode of the next run (standalone_options.cpp): a speed run's times are kept    // OT_SCORES_FILE is set: finished runs are written (false before the first poll)
 
 }  // namespace opentony::kitdll

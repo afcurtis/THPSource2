@@ -256,6 +256,27 @@ int main() {
         v = board_view(file, 2, 3, 2, 5, "AFC");
         CHECK(v.rows.size() == 1 && v.rows[0].mine && v.rows[0].value == "0:05.00" && v.footer.empty());
     }
+    {   // a CAREER run (A11): titled CAREER, its goals line and the level it opened, on the Single Session board
+        Input in;
+        in.run = run(sc::Mode::Career, 0, "TST", 25000, 0);
+        in.career_got = 6;
+        in.career_total = 10;
+        in.career_new = 2;
+        in.career_opened = 1;
+        const Screen s = build({}, in);
+        CHECK(s.title == "CAREER  THE HANGAR");
+        CHECK(s.career.size() == 2 && s.career[0].text == "GOALS 6 OF 10  2 NEW" && s.career[1].text == "NEXT LEVEL OPEN  SCHOOL II");
+        bool drawn = false;
+        for (const Text& t : lines(s)) {
+            drawn = drawn || t.text == "NEXT LEVEL OPEN  SCHOOL II";
+        }
+        CHECK(drawn);
+        in.career_got = 10;
+        in.career_new = 0;
+        in.career_opened = -1;
+        const Screen done = build({}, in);
+        CHECK(done.career.size() == 1 && done.career[0].text == "GOALS 10 OF 10  COMPLETE");
+    }
     if (failures == 0) {
         std::printf("arcade_results_test: all checks passed\n");
     }

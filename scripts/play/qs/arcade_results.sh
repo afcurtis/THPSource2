@@ -7,7 +7,7 @@ set -u
 cd "$(dirname "$0")/../../.."
 name="${1:-arcade-results}"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 3400 \
-    750:down:2 780:down:2 810:enter:2 850:enter:2 1400:up:2 1450:up:2 1500:right:2 1550:down:2 1650:enter:2 OT_ARCADE=1 OT_SPEED_RUN_TEST=60 >/dev/null 2>&1
+    750:down:2 770:down:2 790:down:2 820:enter:2 860:enter:2 1400:up:2 1450:up:2 1500:right:2 1550:down:2 1650:enter:2 OT_ARCADE=1 OT_SPEED_RUN_TEST=60 >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0
 expect() {
@@ -26,7 +26,7 @@ expect "options: arcade: status 0xe"
 card="${name}-card"
 stats="Z:${PWD//\//\\}\\build\\play\\qs\\${card}\\stats.tsv"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$card" 3 free 7200 \
-    750:enter:2 800:enter:2 3000:esc:2 3050:down:2 3100:down:2 3150:enter:2 3300:enter:2 OT_ARCADE=1 "OT_STATS_FILE=$stats" >/dev/null 2>&1
+    750:down:2 770:down:2 800:enter:2 850:enter:2 3000:esc:2 3050:down:2 3100:down:2 3150:enter:2 3300:enter:2 OT_ARCADE=1 "OT_STATS_FILE=$stats" >/dev/null 2>&1
 run="build/play/qs/$card/run.txt"
 expect "scores: arcade results: FREE SKATE  NY CITY | NO COMBO"
 expect "scores: arcade results closed after"

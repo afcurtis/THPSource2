@@ -62,7 +62,7 @@ constexpr std::uint32_t kStatusArcadeResults = 0x44;
 // Arcade's High Scores (A8): the four modes (a CMenu in kMenuRestart), then a mode's board for a level (the host's lines; left and right through the levels)
 constexpr std::uint32_t kStatusArcadeBoards = 0x45;
 constexpr std::uint32_t kStatusArcadeBoard = 0x46;
-constexpr std::uint32_t kArcadeSettingsLine = 4;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
+constexpr std::uint32_t kArcadeSettingsLine = 5;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
 [[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard; }
 
 }  // namespace front

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace opentony::kitdll {
@@ -18,7 +19,7 @@ struct Display {
 const Display& display();
 
 // The quick start's modes (OT_QUICK_MODE): unset a free skate; single, speedrun (a Goals Speed Run, standalone_challenge.cpp), competition (a Competition Session)
-enum class QuickMode { FreeSkate, Single, SpeedRun, Competition };
+enum class QuickMode { FreeSkate, Single, SpeedRun, Competition, Career };   // (Career: Arcade's CAREER only, ArcadeMode.md A11; as runtime arcade::Mode)
 
 struct GameOptions {
     float fog_scale = 0.0f;        // OT_FOG_DISTANCE: > 0 replaces VideoFogYonScale (the file's FOGSCALE percentage / 100 stops at 5; "off" is far beyond every level)
@@ -97,6 +98,11 @@ bool challenge_watches(std::uint32_t address);
 void challenge_before_call(std::uint32_t address);
 void challenge_each_poll();
 void challenge_shutdown();
+// Arcade's CAREER (ArcadeMode.md A11; kits/arcade_career.hpp): a level's state in its chain (0 locked, 1 open, 2 complete), the line under CAREER's list, and the
+// run just ended (the level's goals now, of how many, how many the run added, the level it opened or -1): false when the last run was not a CAREER run
+int career_state(int level);
+std::string career_text(int level);
+bool career_result(int& got, int& total, int& fresh, int& opened);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session
 bool speed_run_level(int level);    // the level has goals a speed run can finish: Hangar, School II, New York City, Venice Beach, Philadelphia
 

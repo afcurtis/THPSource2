@@ -1,0 +1,83 @@
+// Arcade Mode's CAREER progress (arcade_career.hpp; plans ArcadeMode.md A11): the chains, what opens a level, the line under the list, the file.
+
+#include "arcade_career.hpp"
+
+#include <cstdio>
+#include <filesystem>
+#include <sstream>
+#include <string>
+
+static int g_failures = 0;
+#define CHECK(c)                                                          \
+    do {                                                                  \
+        if (!(c)) {                                                       \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);      \
+            ++g_failures;                                                 \
+        }                                                                 \
+    } while (0)
+
+namespace ac = opentony::kitdll::arcade_career;
+
+int main() {
+    {   // the chains: THPS2's five goal levels, then THPS1's six; the first of each open, the rest locked
+        CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
+        CHECK((ac::levels(false) == std::vector<int>{0, 1, 3, 4, 6}));
+        const ac::Progress none;
+        CHECK(none.open(0) && none.open(14));
+        CHECK(!none.open(1) && !none.open(6) && !none.open(15) && !none.open(21));
+        CHECK(!none.open(2) && !none.open(17));   // a contest is in no chain
+        CHECK(ac::next(6) == -1 && ac::next(21) == -1 && ac::next(0) == 1 && ac::previous(14) == -1 && ac::previous(16) == 15);
+    }
+    {   // half the goals open the next: 5 of THPS2's 10, 3 of THPS1's 5 (its sixth row, 100% Goals, does not count)
+        ac::Progress p;
+        CHECK(p.merge(0, 0x0f, 0, 0));
+        CHECK(p.got(0) == 4 && !p.open(1));
+        CHECK(p.merge(0, 0x100, 0, 0));
+        CHECK(p.got(0) == 5 && p.open(1) && !p.open(3));
+        CHECK(!p.merge(0, 0x0f, 0, 0));   // nothing new
+        p.merge(14, 0x23, 0, 0);          // bits 0, 1 and 5 (5 is THPS1's 100% row)
+        CHECK(p.got(14) == 2 && !p.open(15));
+        p.merge(14, 0x04, 0, 0);
+        CHECK(p.got(14) == 3 && p.open(15));
+        CHECK(ac::needed(0) == 5 && ac::needed(14) == 3);
+    }
+    {   // the line under the list
+        ac::Progress p;
+        CHECK(p.text(0) == "GOALS 0 OF 10  GET 5 FOR SCHOOL II");
+        CHECK(p.text(14) == "GOALS 0 OF 5  GET 3 FOR SCHOOL");
+        CHECK(p.text(1) == "LOCKED  GET 5 GOALS ON THE HANGAR");
+        CHECK(p.text(15) == "LOCKED  GET 3 GOALS ON WAREHOUSE");
+        p.merge(0, 0x3ff, 0, 0);
+        CHECK(p.text(0) == "GOALS 10 OF 10  COMPLETE" && p.complete(0));
+        p.merge(14, 0x1f, 0, 0);
+        CHECK(p.text(14) == "GOALS 5 OF 5  COMPLETE");
+        CHECK(p.first_to_play(ac::levels(true)) == 1);   // Hangar complete: School II
+    }
+    {   // the file: a round trip; bad lines skipped, the rest kept
+        ac::Progress p;
+        p.merge(0, 0x3ff, 0xffffffffu, 0x7u);
+        p.merge(15, 0x05, 0, 0);
+        std::ostringstream out;
+        p.write(out);
+        std::istringstream in(out.str());
+        ac::Progress q;
+        q.read(in);
+        CHECK(q.level(0).goals == 0x3ff && q.level(0).cash[0] == 0xffffffffu && q.level(0).cash[1] == 7u && q.level(15).goals == 5);
+        std::istringstream bad("# THPSource2 arcade career v1\nlevel\tgoals\tcash0\tcash1\n1\tx\t0\t0\n3\t31\t0\t0\r\ngarbage\n4\t70000\t0\t0\n6\t1\t2\n");
+        ac::Progress r;
+        r.read(bad);
+        CHECK(r.level(3).goals == 31 && r.level(1).goals == 0 && r.level(4).goals == 0 && r.level(6).goals == 0);
+        const std::filesystem::path path = std::filesystem::temp_directory_path() / "opentony_arcade_career_test.tsv";
+        std::filesystem::remove(path);
+        ac::Progress missing;
+        CHECK(!missing.load(path) && missing.got(0) == 0);
+        CHECK(p.save(path));
+        ac::Progress loaded;
+        CHECK(loaded.load(path) && loaded.got(0) == 10 && loaded.got(15) == 2);
+        std::filesystem::remove(path);
+    }
+    if (g_failures == 0) {
+        std::printf("arcade_career_test: all checks passed\n");
+    }
+    return g_failures == 0 ? 0 : 1;
+}

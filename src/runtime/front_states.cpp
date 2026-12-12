@@ -121,7 +121,13 @@ void FrontScreens::switch_on_end_level() {
     engine(0x004cbf30, {word_at(m_, skater + 0x20)});
     const std::uint32_t player = global_word(m_, front::kPlayer);
     const std::uint32_t mode = global_word(m_, front::kGameMode);
-    if (word_at(m_, player + 0x31e4) != 0 && global_word(m_, front::kPlayerCount) == 1) {
+    // host side: an Arcade CAREER run (a career run, not a speed run, on a level that is not a contest; ArcadeMode.md A11) goes to the end-of-run menu, where Arcade's
+    // results screen comes first with its goals: not the goals summary, the cash unlock messages or the statistics
+    const bool arcade_career = mode == 1 && host_options().arcade && host_options().arcade_results_open != nullptr && !host_options().speed_run &&
+                               byte_at(m_, kLevelTable + u(global_int(m_, front::kCurrentLevel)) * 0x1ac) == 0;
+    if (arcade_career) {
+        set_status(0xa0f, 0xe);
+    } else if (word_at(m_, player + 0x31e4) != 0 && global_word(m_, front::kPlayerCount) == 1) {
         set_status(0x9dd, 0xb);
     } else if ((engine_value(0x00452a80, {0xc}) & 0xff) == 0) {
         const std::uint32_t config = 0x00568a6c + word_at(m_, player + 0x2cc0) * 0x104;

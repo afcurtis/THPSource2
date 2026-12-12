@@ -68,10 +68,14 @@ score beside it for a few seconds.
 The home page has four doors: **Arcade Mode** (the large gold tile), **Classic Mode** (the original game: career, saves, its own menus, with your Settings applied),
 **Split Screen** and **Network Play** (coming soon). The **Last run** card on the right shows your last run and how it placed.
 
-**Arcade Mode** starts straight in New York with your skater idling beside the Arcade menu: Free Skate, Single Session, Speed Run, Competition, Settings,
-High Scores and Quit Game. The mouse works in every Arcade menu (hover, click, right click for Back, the wheel). Pick a mode, then a level (or RANDOM); the
+**Arcade Mode** starts straight in New York with your skater idling beside the Arcade menu: Career, Single Session, Free Skate, Speed Run, Competition,
+Settings, High Scores and Quit Game. The mouse works in every Arcade menu (hover, click, right click for Back, the wheel). Pick a mode, then a level (or RANDOM); the
 line under the list shows the level's best on that board. Everything is unlocked, every stat is 10, and nothing touches your save.
 - **THPS1's levels** (Warehouse, School, Mall, Skate Park, Downtown, Downhill Jam, Burnside, Streets, Roswell) follow THPS2's in every list, one continuous list that scrolls. They play with THPS2's moves and THPS1's goals, gaps and contests. Speed Run on THPS1's six goal levels is the five goals (no cash); Competition takes all nine: its three contests use their own judging, the other six are judged as hard as Roswell.
+- **Career:** the original's two-minute runs on the goal levels, in two chains: The Hangar, School II, NY City, Venice Beach, Philadelphia, and THPS1's
+  Warehouse, School, Mall, Downtown, Downhill Jam, Streets. The first of each is open; half a level's goals (5 of 10, 3 of 5 on THPS1's) opens the next. Goals you
+  got stay got, run after run. The line under the list shows the level's goals ("GOALS 6 OF 10", COMPLETE at all of them) and what the next level needs; locked
+  levels are greyed. Progress is kept in `Saves\arcade_career.tsv` (delete it to start again); a Career run's score goes on the Single Session board.
 - **Free Skate:** all 13 levels, no clock. Leaving after 30 seconds or more shows a card: time skated, best combo (with its place on the Combos board), gaps, longest grind.
 - **Single Session:** two minutes on any level, as in the original.
 - **Speed Run:** The Hangar, School II, NY City, Venice Beach or Philadelphia from scratch, every goal and every cash icon; the clock counts up and stops at 100%.
