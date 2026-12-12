@@ -6,6 +6,7 @@
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/level_set.hpp"
 #include "guest_arena.hpp"
+#include "kit_bridge.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -35,12 +36,13 @@ bool level_set_apply(int set) {
     if (set == runtime::host_options().level_set) {
         return true;
     }
+    if (set == ls::kThps1 && arena::kFlat) {
+        std::printf("level set: THPS1 needs the 64-bit build\n");
+        std::fflush(stdout);
+        return false;
+    }
+    audio_free_banks(ls::kThps1FirstBank, ls::kThps1BankCount);   // the sounds the old set's banks loaded, before their entries are overwritten
     if (set == ls::kThps1) {
-        if (arena::kFlat) {
-            std::printf("level set: THPS1 needs the 64-bit build\n");
-            std::fflush(stdout);
-            return false;
-        }
         if (!g_window) {
             if (!arena::commit(ls::kWindow, ls::kWindowSize)) {
                 std::printf("level set: cannot commit the THPS1 data window\n");
@@ -66,6 +68,7 @@ bool level_set_apply(int set) {
             write(k.address, k.bytes);
         }
     }
+    audio_mark_banks_unloaded(ls::kThps1FirstBank, ls::kThps1BankCount);
     runtime::host_options().level_set = set;
     std::printf("level set: %s\n", set == ls::kThps1 ? "THPS1 (rows 0..8: PARTYMOD's rows, gaps, sound banks)" : "THPS2");
     std::fflush(stdout);

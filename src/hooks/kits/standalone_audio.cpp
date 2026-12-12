@@ -892,6 +892,24 @@ void audio_init() {
 
 }  // namespace
 
+// The level set's swap of banks first .. first + count - 1 (standalone_level_set.cpp): their sounds are freed while the table still names them (the game frees a level's
+// bank only as it leaves, after the swap: through the new set's entries, which never loaded, so the old sounds stayed and the 128 slots filled), and after the new
+// entries are written every one is marked not loaded (the THPS2 bytes put back carry the slots of the time they were kept)
+void audio_free_banks(int first, int count) {
+    for (int bank = first; bank < first + count; ++bank) {
+        free_sound_bank({static_cast<std::uint32_t>(bank)});
+    }
+}
+
+void audio_mark_banks_unloaded(int first, int count) {
+    for (int bank = first; bank < first + count; ++bank) {
+        std::uint32_t entry = kBanks + static_cast<std::uint32_t>(bank) * kBankSize;
+        for (std::uint32_t k = 0; k < kEntryCount && retail<std::int32_t>(entry) != -1; ++k, entry += kEntrySize) {
+            retail<std::uint32_t>(entry + 0x30) = 0xffffffffu;
+        }
+    }
+}
+
 bool has_audio_seam(std::uint32_t address) {
     for (const std::uint32_t known : {kAudioInit, kLoadSoundBank, kFreeSoundBank, kPlaySound, kSetVoiceVolume, kSetVoiceFrequency, kGetVoiceFrequency, kStopSound,
                                       kPauseLooping, kResumeLooping}) {
