@@ -1368,7 +1368,9 @@ extern "C" __declspec(dllexport) int __cdecl ot_standalone_hold_present() {
         // HUD for a frame, then a jump): the loading picture stays until the menu's view is drawn
         const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
         const bool home_menu = (status == kStatusArcade && !host.arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard;
-        if ((status == 0 && host.arcade_menu) || (home_menu && !host.arcade_menu_view)) {
+        // a goals screen's Back (goals_loading.cpp) plays no frame of the level it leaves: held from the Back until the home's menu view, through the trip (2026-12-12:
+        // the level flashed and its song started before the home)
+        if (host.arcade_open_levels || (host.arcade_menu && (status == 0 || status == 8)) || (home_menu && !host.arcade_menu_view)) {
             return 1;
         }
     }
