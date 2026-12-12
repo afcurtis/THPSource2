@@ -113,6 +113,8 @@ void CoreKit::display() {
                 {0x100, 0x12, 0xffffff80u},   // Low: close behind and near the ground
                 {0x230, 0x60, 0xffffff70u},   // Wide: well back, the park around the skater
             };
+            // not retail: the camera up, 1-based, for the Debug mode counter (host_options.hpp camera_shown; the video layer reads and clears it each present)
+            host_options().camera_shown = host_options().camera_views > 2 ? camera_view_ + 1 : (global_word(m_, 0x0056a860) != 0 ? 2 : 1);
             if (host_options().camera_views > 2 && camera_view_ >= 2 && camera_view_ < 5) {
                 const Word* extra = kExtraCameras[camera_view_ - 2];
                 camera(extra[0], extra[1], extra[2]);

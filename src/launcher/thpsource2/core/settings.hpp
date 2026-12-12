@@ -335,6 +335,8 @@ bool quick_skater_offered(int skater);
 // competitions, not Chopper Drop and Skatepark Heaven, which have none, nor Downhill Jam, Skate Park and Warehouse, whose rows are Hangar's copied and whose
 // items the game never shows). The game's DLL has the same list (standalone_challenge.cpp speed_run_level).
 bool speed_run_level(int level);
+// A board level (scores.hpp: THPS2 0..13, THPS1 14..22) with Arcade's speed run: speed_run_level for THPS2, THPS1's goal rows 0,1,2,4,5,7 (not its contests)
+bool board_speed_run_level(int level);
 // Why a Split Screen cannot start with these devices ("" when it can): one controller given to both players
 std::string split_device_clash(const Settings& settings);
 int skater_style_count(int skater);     // styles the row has in retail's table (THawk2.exe): 2 (A, B), Tony 3 (C opens with "All skaters available"), Spider-Man 4

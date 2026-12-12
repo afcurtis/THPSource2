@@ -297,6 +297,8 @@ bool g_show_fps = false;
 bool g_log_fps = false;   // OT_FPS=log: the counter also goes to the log, once a half second
 std::string g_screenshots;          // the directory; empty = no screenshot key
 std::int32_t g_picture_width = 640;   // the mode: the size the game draws in
+std::int32_t g_picture_height = 480;
+int(__cdecl* g_camera_shown)() = nullptr;   // standalone_options.cpp: the camera drawn since the last present (the launcher's Debug mode counter; null without it)
 int(__cdecl* g_hold_present)() = nullptr;                 // standalone_options.cpp: the frame is not shown (the shell between two Arcade levels)
 bool g_picture_stretch = false;       // OT_ASPECT=stretch: the picture fills the window, so it has no shape of its own
 bool g_shot_key_down = false;
@@ -455,6 +457,39 @@ void draw_fps() {
             }
         }
     }
+    const OtHalDrawState state = {OT_HAL_INVALID_HANDLE, 0u, 0, 0, 0, 0, 0u};
+    g_inner->set_scissor(nullptr);
+    g_inner->draw(&state, OT_HAL_TRIANGLES, quads.data(), static_cast<std::uint32_t>(quads.size()));
+}
+
+// the launcher's Debug mode: the camera up and how many the view button goes round ("3/5") at the right edge, halfway down, in the frame counter's digits
+void draw_camera(int shown) {
+    const int camera = shown & 0xffff, views = shown >> 16;
+    if (camera < 1 || camera > 9 || views < 1 || views > 9) {
+        return;
+    }
+    const float cell = 3.0f;
+    const float width = 11.0f * cell;   // digit, slash, digit: 3 + 1 + 3 + 1 + 3 cells
+    const float left = static_cast<float>(g_picture_width) - width - 6.0f;
+    const float top = static_cast<float>(g_picture_height) * 0.5f - 2.5f * cell;
+    std::vector<OtHalVertex> quads;
+    put_rectangle(quads, left - cell, top - cell, width + 2.0f * cell, 7.0f * cell, 0xff000000u);
+    const auto digit = [&](int value, float x) {
+        const std::uint8_t* rows = kDigits[value];
+        for (int row = 0; row < 5; ++row) {
+            for (int column = 0; column < 3; ++column) {
+                if ((rows[row] & (4 >> column)) != 0) {
+                    put_rectangle(quads, x + static_cast<float>(column) * cell - 0.5f, top + static_cast<float>(row) * cell - 0.5f, cell, cell, 0xffffe000u);
+                }
+            }
+        }
+    };
+    digit(camera, left);
+    for (int row = 0; row < 5; ++row) {   // the slash: bottom left to top right over three columns
+        const int column = row == 0 ? 2 : row == 4 ? 0 : 1;
+        put_rectangle(quads, left + (4.0f + static_cast<float>(column)) * cell - 0.5f, top + static_cast<float>(row) * cell - 0.5f, cell, cell, 0xffb0b0b0u);
+    }
+    digit(views, left + 8.0f * cell);
     const OtHalDrawState state = {OT_HAL_INVALID_HANDLE, 0u, 0, 0, 0, 0, 0u};
     g_inner->set_scissor(nullptr);
     g_inner->draw(&state, OT_HAL_TRIANGLES, quads.data(), static_cast<std::uint32_t>(quads.size()));
@@ -680,6 +715,9 @@ void OT_HAL_CALL rec_present() {
     if (g_show_fps) {
         draw_fps();
     }
+    if (g_camera_shown != nullptr) {
+        draw_camera(g_camera_shown());
+    }
     if (!g_screenshots.empty()) {
         draw_shot_mark();
     }
@@ -836,6 +874,9 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     g_surface = reinterpret_cast<decltype(g_surface)>(GetProcAddress(kits, "ot_standalone_surface"));
     g_take_shot_hotkey = reinterpret_cast<decltype(g_take_shot_hotkey)>(GetProcAddress(kits, "ot_standalone_take_screenshot_hotkey"));
     g_hold_present = reinterpret_cast<decltype(g_hold_present)>(GetProcAddress(kits, "ot_standalone_hold_present"));
+    if (const char* debug = std::getenv("OPENTONY_DEBUG"); debug != nullptr && *debug != '\0' && std::strcmp(debug, "0") != 0) {   // the launcher's Debug mode
+        g_camera_shown = reinterpret_cast<decltype(g_camera_shown)>(GetProcAddress(kits, "ot_standalone_camera_shown"));
+    }
     if (set_video == nullptr || set_output == nullptr || g_draw_stream == nullptr) {
         std::fprintf(stderr, "video: the standalone DLL has no ot_standalone_set_video_hal / set_draw_output / draw_stream\n");
         return false;
@@ -1106,6 +1147,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     }
     // the game is told the display it has before it boots: its screen words, the width its 2D layer keeps its shape for, the pointer's mapping
     g_picture_width = mode.width;
+    g_picture_height = mode.height;
     g_picture_stretch = aspect.stretch;
     if (const auto set_display = reinterpret_cast<void(__cdecl*)(std::int32_t, std::int32_t, std::int32_t, std::int32_t)>(GetProcAddress(kits, "ot_standalone_set_display"))) {
         if (mode.width != 640 || aspect.stretch) {   // the 2D layer (HUD, menus) always keeps its 4:3 shape (a stretched one, the old OT_HUD=stretch, crashed the game)

@@ -326,6 +326,13 @@ bool skater_is_custom(int skater) { return skater >= 13 && skater <= 16; }
 bool quick_skater_offered(int skater) { return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) && skater != 16; }
 
 bool speed_run_level(int level) { return opentony::speed_run_level(level); }
+bool board_speed_run_level(int level) {
+    if (level >= 14 && level < 23) {   // scores.hpp kThps1First..kBoardLevelCount
+        const int row = level - 14;
+        return row != 3 && row != 6 && row != 8;   // arcade_lists.hpp thps1_contest_row
+    }
+    return speed_run_level(level);
+}
 
 int skater_style_count(int skater) { return skater == 0 ? 3 : skater == 19 ? 4 : skater_is_custom(skater) ? 1 : 2; }   // a created skater has one look, its own
 
@@ -426,7 +433,7 @@ auto preset_options(const Settings& s) {
     return std::make_tuple(s.aspect, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
                            fog_option_index(s.fog_distance), s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
-                           s.autokick, s.vibration, s.default_camera, s.play_movies);
+                           s.autokick, s.vibration, s.default_camera, s.camera_views, s.play_movies);
 }
 
 // The keys of THPSource2.ini that hold the preset options, with their sections: a custom preset in Config\Presets.ini keeps these under its own section
@@ -439,7 +446,7 @@ constexpr PresetKey kPresetKeys[] = {
     {kGraphics, "PSXColor"},         {kGraphics, "MSAA"},           {kGraphics, "SmoothCutouts"},    {kGraphics, "Supersample"},   {kGraphics, "Scaling"},         {kGraphics, "CrtCurve"},
     {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
-    {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "DefaultCamera"},
+    {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "DefaultCamera"},  {kGame, "CameraViews"},
     {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},
 };
 }  // namespace
@@ -478,6 +485,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.autokick = enhanced ? 2 : 1;
     s.vibration = enhanced ? 1 : 2;
     s.default_camera = 0;
+    s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras, Enhanced all five
     s.play_movies = true;
     // The originals are vanilla: no FPS counter, no new gap message, none of the added picture effects, the level's own time of day and weather
     if (!enhanced) {

@@ -166,6 +166,8 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   `options_each_poll` when a list's pick reaches `quick_next_level` (`level_set_apply`), both ways, as T1's swap; the level in play's id is `arcade::level_id(row, set)`.
 - **Speed run on THPS1:** target = goals with type >= 0 and not 7 (mask 0x1f: High, Pro, S-K-A-T-E, the five things, the tape); `cash` off for the target, written as
   `speedrun_cash` (the one board). `type >= 0` added for THPS1's -1 rows 6..9; THPS2's rows all have ten types.
+  The launcher's Progress cards and level pages show the SPEED RUN tile by `board_speed_run_level` (core/settings.cpp: THPS2's five, THPS1's rows 0,1,2,4,5,7 at
+  14 + row; 2026-12-12). `speed_run_level` itself stays THPS2-only: the game passes it set-local ids.
 - **highscores.tsv v2:** `set` column (14th), only on THPS1 lines; non-career THPS2 lines on 10/12 read as THPS1's Jam/Warehouse. Leaderboard list: All, THPS2's 13,
   Custom park (if any), "THPS1 Warehouse" ... Last run card, results, splits, TO BEAT, in-game High Scores (THPS2's boards then THPS1's) all by id.
 - Played headless (`scripts/play/thps1/arcade.py`): speed run THPS1 Warehouse (goals given by `OT_SPEED_RUN_TEST`; line `speedrun_cash 0 Warehouse ... thps1`,

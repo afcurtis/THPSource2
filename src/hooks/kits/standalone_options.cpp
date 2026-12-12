@@ -1349,6 +1349,14 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_display(std::int
     push_presentation();
 }
 
+// The Debug mode camera counter (standalone_video.cpp draw_camera): the camera drawn since the last present, its count in the high half (0: none), cleared
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_camera_shown() {
+    opentony::runtime::HostOptions& host = opentony::runtime::host_options();
+    const int shown = host.camera_shown;
+    host.camera_shown = 0;
+    return shown > 0 ? (host.camera_views << 16) | shown : 0;
+}
+
 // The shell's frames between an Arcade level list's choice and the next level's load are not shown (the present keeps the faded picture): the shell's main menu
 // would flash for two frames (plans ArcadeMode.md, A1)
 extern "C" __declspec(dllexport) int __cdecl ot_standalone_hold_present() {

@@ -22,6 +22,9 @@ struct HostOptions {
     bool disable_display = false;   // Options > Display Options (trick tips, score display) is greyed and answers with the error sound: the launcher's HUD options have them
     // The cameras the view toggle goes round: 2, the game's close and far; 5 (OT_CAMERA_VIEWS), those and three more framings (core_display.cpp, kExtraCameras).
     int camera_views = 2;
+    // The camera drawn this frame, 1..camera_views (0: none, a menu or split screen), set by the level's viewport set-up (core_display.cpp) and read and cleared
+    // by the video layer's Debug mode counter (standalone_options.cpp ot_standalone_camera_shown)
+    int camera_shown = 0;
     int default_camera = 0;       // the in-level camera the game starts each level on: 0 its first position, 1 the second (the one the pad's view toggle switches to), 2..4 the extra ones
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
     //   1 pause: puts up the pause menu as the Start button does (the window lost its focus)

@@ -433,6 +433,10 @@ void test_settings() {
         }
         CHECK(levels == 5 && speed_run_level(0) && speed_run_level(1) && speed_run_level(3) && speed_run_level(4) && speed_run_level(6));
         CHECK(!speed_run_level(2) && !speed_run_level(5) && !speed_run_level(7) && !speed_run_level(12) && !speed_run_level(13));
+        // the boards' speed run levels: those, and THPS1's goal levels (rows 0,1,2,4,5,7 at 14 + row), not its contests
+        CHECK(board_speed_run_level(0) && !board_speed_run_level(2) && !board_speed_run_level(13));
+        CHECK(board_speed_run_level(14) && board_speed_run_level(15) && board_speed_run_level(16) && board_speed_run_level(18) && board_speed_run_level(19) && board_speed_run_level(21));
+        CHECK(!board_speed_run_level(17) && !board_speed_run_level(20) && !board_speed_run_level(22) && !board_speed_run_level(23));
     }
     // the in-level HUD's layout: anchored and sized Auto by default (the game's size up to 1080 lines, smaller beyond), a size or a margin of the player's
     CHECK(enhanced.hud_size == 0 && enhanced.hud_margin == 0);
@@ -765,11 +769,14 @@ void test_settings() {
         Settings preset = enhanced;
         preset.supersample = 300;
         apply_preset(preset, 1);
-        CHECK(preset.supersample == 100 && !preset.smooth_cutouts);
+        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0);
         apply_preset(preset, 2);
-        CHECK(preset.supersample == 100 && !preset.smooth_cutouts);
+        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0);
+        CHECK(preset_of(preset, false) == 2);
+        preset.camera_views = 1;   // the cameras are a preset option: all five is no longer Original PSX
+        CHECK(preset_of(preset, false) == -1);
         apply_preset(preset, 0);
-        CHECK(preset.supersample == 100 && preset.smooth_cutouts);
+        CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1);
         // the originals are vanilla: no FPS counter, new gap message or added effects, the level's own time of day and weather; Enhanced leaves them
         Settings extras = enhanced;
         extras.show_fps = extras.new_gap_message = extras.glow = extras.haze = extras.shuffle_weather = true;

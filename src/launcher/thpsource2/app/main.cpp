@@ -1662,16 +1662,34 @@ private:
         draw->AddLine(ImVec2(c.x - w * 0.55f, c.y + t + h * 0.08f), ImVec2(c.x + w * 0.55f, c.y + t + h * 0.08f), ink, line);
     }
 
-    // The header's buttons at the right, laid out from the right edge: Trophies (coming soon), Stats, High Scores, and the cog that opens the settings. Trophies,
-    // Stats and High Scores are always there, the page's own one lit (pressing it does nothing); the cog is hidden on the settings (the back arrow leaves them).
+    // The header's icons: Progress a bar chart rising left to right, the Leaderboard a podium (the middle step highest)
+    static void draw_bars(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {
+        const float w = h * 0.08f, base = c.y + h * 0.22f;
+        const float heights[3] = {0.18f, 0.30f, 0.42f};
+        for (int k = 0; k < 3; ++k) {
+            const float x = c.x + (static_cast<float>(k) - 1.0f) * w * 2.0f;
+            draw->AddRectFilled(ImVec2(x - w * 0.75f, base - h * heights[k]), ImVec2(x + w * 0.75f, base), ink, h * 0.02f);
+        }
+    }
+    static void draw_podium(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {
+        const float w = h * 0.12f, base = c.y + h * 0.22f;
+        const float heights[3] = {0.24f, 0.40f, 0.16f};   // second, first, third
+        for (int k = 0; k < 3; ++k) {
+            const float x = c.x + (static_cast<float>(k) - 1.0f) * w * 1.1f;
+            draw->AddRectFilled(ImVec2(x - w * 0.5f, base - h * heights[k]), ImVec2(x + w * 0.5f, base), ink, h * 0.015f);
+        }
+    }
+
+    // The header's buttons at the right, laid out from the right edge: Progress and the Leaderboard (icons), Console mode, and the cog that opens the settings.
+    // Progress and the Leaderboard are always there, the page's own one lit (pressing it does nothing); the cog is hidden on the settings (the back arrow leaves them).
     void header_buttons(float top, float size) {
         const float height = ImGui::GetFrameHeight() * 1.4f;
         const float gap = px(12.0f);
-        const float stats_w = px(140.0f), trophies_w = stats_w, scores_w = stats_w, cog_w = height, tv_w = height;   // Trophies, Stats and High Scores alike
+        const float stats_w = height, scores_w = height, cog_w = height, tv_w = height;   // square icon buttons alike
         const bool on_stats = view == View::Stats, on_scores = view == View::Scores, show_cog = view != View::Settings;
         ImGui::SameLine();
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        float total = trophies_w + gap + stats_w + gap + scores_w;
+        float total = stats_w + gap + scores_w;
         total += show_cog ? gap + cog_w : 0.0f;
         total += gap + tv_w;
         char clock[16] = "";
@@ -1691,12 +1709,6 @@ private:
             ImGui::TextColored(kDim, "%s", clock);
             x += ImGui::GetItemRectSize().x + gap * 2.0f;
         }
-        ImGui::SetCursorPos(ImVec2(x, y));
-        ImGui::BeginDisabled();   // not made yet: greyed with a "Coming soon" tooltip
-        ImGui::Button("Trophies", ImVec2(trophies_w, height));
-        ImGui::EndDisabled();
-        tooltip("Coming soon.");
-        x += trophies_w + gap;
         const auto lit = [](bool on) {   // the page's own button: in the pressed colour
             if (on) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
@@ -1705,11 +1717,15 @@ private:
         {
             ImGui::SetCursorPos(ImVec2(x, y));
             lit(on_stats);
-            const bool stats_pressed = ImGui::Button("Progress", ImVec2(stats_w, height));
+            const bool stats_pressed = ImGui::Button("##progress", ImVec2(stats_w, height));
             if (on_stats) {
                 ImGui::PopStyleColor();
             }
-            tooltip("Your career totals, records and trick history.");
+            {
+                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                draw_bars(ImGui::GetWindowDrawList(), ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+            }
+            tooltip("Progress: your career totals, records and trick history.");
             if (stats_pressed && !on_stats) {
                 open_stats();
             }
@@ -1718,12 +1734,16 @@ private:
         {   // as Stats; a gold dot at its corner after a run that set a new best, until the page is opened
             ImGui::SetCursorPos(ImVec2(x, y));
             lit(on_scores);
-            const bool pressed = ImGui::Button("Leaderboard", ImVec2(scores_w, height));
+            const bool pressed = ImGui::Button("##leaderboard", ImVec2(scores_w, height));
             if (on_scores) {
                 ImGui::PopStyleColor();
             }
-            tooltip(score_dot ? "New personal best! Top scores, speed runs, competitions and combos."
-                              : "Top scores, speed runs, competitions and combos.");
+            {
+                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                draw_podium(ImGui::GetWindowDrawList(), ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+            }
+            tooltip(score_dot ? "Leaderboard: new personal best! Top scores, speed runs, competitions and combos."
+                              : "Leaderboard: top scores, speed runs, competitions and combos.");
             if (score_dot) {
                 const ImVec2 corner(ImGui::GetItemRectMax().x - px(9.0f), ImGui::GetItemRectMin().y + px(9.0f));
                 ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -3931,7 +3951,7 @@ private:
                     const std::int64_t combo = st::level_best_combo(visits, p.id);
                     stats_mini_tiles({{"SCORE", score.empty() ? std::string("-") : sc::thousands(score.front().score)},
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
-                                      {speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
+                                      {board_speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
                 }
             });
             const bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -4078,7 +4098,7 @@ private:
             // a tile opens the level's leaderboard on its board: Scores, Combos, Speed Runs (every goal)
             const int board_tile = stats_mini_tiles({{"TOP SCORE", score.empty() ? std::string("-") : sc::thousands(score.front().score)},
                                                      {"TOP COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
-                                                     {speed_run_level(id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}},
+                                                     {board_speed_run_level(id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}},
                                                     {"Show this level's top scores.", "Show this level's top combos.", "Show this level's speed runs."});
             if (board_tile >= 0) {
                 open_scores();
@@ -5024,8 +5044,7 @@ private:
         }
     }
 
-    // The home page (plans ArcadeMode.md A5, the four doors): Play on the left (Arcade Mode the large tile at the top; Classic Mode, Split Screen and Network Play
-    // in a row under it), the Last run card on the right (the room stays empty without one). On a narrow window it is one column: Play, then the card. The player's
+    // The home page (the four doors): Play on the left (Classic Mode, Arcade Mode, Split Screen and Network Play stacked, one size), the Last run card on the right (the room stays empty without one). On a narrow window it is one column: Play, then the card. The player's
     // choices (initials, skater, tricks, time of day, weather) are Settings > Player.
     void home_page() {
         nav_now = HomeNav{};
@@ -5041,8 +5060,8 @@ private:
         if (avail >= px(760.0f)) {
             ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(14.0f), 0.0f));
             if (ImGui::BeginTable("##homecols", 2, ImGuiTableFlags_SizingStretchProp)) {
-                ImGui::TableSetupColumn("##modes", ImGuiTableColumnFlags_WidthStretch, 0.60f);
-                ImGui::TableSetupColumn("##card", ImGuiTableColumnFlags_WidthStretch, 0.40f);
+                ImGui::TableSetupColumn("##modes", ImGuiTableColumnFlags_WidthStretch, 0.50f);
+                ImGui::TableSetupColumn("##card", ImGuiTableColumnFlags_WidthStretch, 0.50f);
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
                 home_play();
@@ -5074,6 +5093,8 @@ private:
         dim_wrapped("Who you are and how you skate. Arcade Mode's own Settings in the game change the same skater, time of day and weather.");
         section("You");
         initials_row();
+        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
+        section("Arcade Mode");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
         row("Skater", nullptr);
         {
             // the custom skaters are not offered (placeholder models until the player makes one)
@@ -5115,9 +5136,6 @@ private:
             combo("##style", settings.quick_look, kLooks, static_cast<std::size_t>(styles));
         }
         trick_set_row();
-
-        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
-        section("Arcade Mode");
         {
             static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
             row("Time of day", kTip);
@@ -5189,45 +5207,43 @@ private:
         }
         return pressed;
     }
-    // Play (the four doors): Arcade Mode, the large tile, then Classic Mode (the original game), Split Screen and Network Play in a row of three under it
+    // Play (the four doors): one column of four tiles of a size, Classic Mode (the original game) at the top, then Arcade Mode, Split Screen and Network Play
     void home_play() {
         const float width = ImGui::GetContentRegionAvail().x;
         const bool blocked = starts_blocked();
         const bool running = task.kind == Task::Kind::Play && task.running;
-        const float spacing = ImGui::GetStyle().ItemSpacing.x;
-        const ImVec2 size(std::floor((width - spacing * 2.0f) / 3.0f), std::floor(mode_height() * 1.12f));
+        const ImVec2 size(width, std::floor(mode_height() * 1.6f));
+        const float title = 1.6f, what = 0.95f;
         const float top = ImGui::GetCursorPosY();
         section("Play");
         play_heading_h = ImGui::GetCursorPosY() - top;
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
-        focus_mode(kLastModeArcade);
-        if (play_tile("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", "Jump straight in", kArcade, kArcadeHover, kArcadeActive,
-                      ImVec2(width, std::floor(mode_height() * 2.3f)), false, 2.0f, 1.05f)) {
-            start_play(-1, false, true);
-        }
-        nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Free Skate, Single Session, Goals Speed Run and Competition, chosen in the game. Every level and skater open, every stat at 10. Your save is not affected.");
         focus_mode(-1);
-        if (play_tile("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", "The original game", kCareer, kCareerHover, kCareerActive, size)) {
+        if (play_tile("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", "The original game", kCareer, kCareerHover, kCareerActive, size, false, title, what)) {
             start_play();
         }
         nav_spot(1, 0, true);
         tooltip("The original game, menus and saves: start the full game from the title screen.");
-        ImGui::SameLine();
+        focus_mode(kLastModeArcade);
+        if (play_tile("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", "Jump straight in", kArcade, kArcadeHover, kArcadeActive, size, false,
+                      title, what)) {
+            start_play(-1, false, true);
+        }
+        nav_spot(1, kLastModeArcade + 1, true);
+        tooltip("Free Skate, Single Session, Goals Speed Run and Competition, chosen in the game. Every level and skater open, every stat at 10. Your save is not affected.");
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
         }
-        if (play_tile("##split", "Split Screen", "Two players", kSplit, kSplitHover, kSplitActive, size, true)) {
+        if (play_tile("##split", "Split Screen", "Two players, one screen", kSplit, kSplitHover, kSplitActive, size, true, title, what)) {
             view = View::Split;
         }
         nav_spot(1, 8, true);
         tooltip("Two players, one screen: Trick Attack, Graffiti, Tag, Horse and more.");
-        ImGui::SameLine();
-        // not made yet: greyed with a "Coming soon" tooltip, as the header's Trophies (no keyboard or pad stop)
+        // not made yet: greyed with a "Coming soon" tooltip (no keyboard or pad stop)
         ImGui::BeginDisabled();
         const ImVec4 grey = ImVec4(0.42f, 0.44f, 0.47f, 1.0f);
-        play_tile("##network", "Network Play", "Two PCs", grey, grey, grey, ImVec2(width - 2.0f * (size.x + spacing), size.y));
+        play_tile("##network", "Network Play", "Coming soon", grey, grey, grey, size, false, title, what);
         ImGui::EndDisabled();
         tooltip("Two players, two PCs. Coming soon.");
         ImGui::EndDisabled();
