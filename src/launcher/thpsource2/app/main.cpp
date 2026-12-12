@@ -306,7 +306,58 @@ public:
         }
     }
     // the window is back after the game: full screen again in Console mode
-    bool debug_mode() const { return settings.debug_mode; }   // the build stamp in the corner (main loop)
+    // The build stamp, bottom left, with Debug logging on: the launcher's build time (app/build_stamp.cpp) and the commit of the game programs
+    // (Build\build_info.txt, tony/hooks.py write_build_info). Hover: the details, also the game's build time; click: copy them for a bug report.
+    void draw_build_stamp() {
+        if (!settings.debug_mode) {
+            return;
+        }
+        static std::string corner, details;
+        if (corner.empty()) {
+            const std::string raw = kLauncherBuildStamp;   // "Mmm dd yyyy hh:mm:ss"
+            static const char* const months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+            const int month = static_cast<int>(std::string_view(months).find(raw.substr(0, 3))) / 3 + 1;
+            char launcher_time[32];
+            std::snprintf(launcher_time, sizeof(launcher_time), "%s-%02d-%02d %s", raw.substr(7, 4).c_str(), month, std::atoi(raw.c_str() + 4),
+                          raw.substr(12, 5).c_str());
+            std::string commit, subject, game_time;
+            bool changed = false;
+            std::ifstream info(where.build() / "build_info.txt");
+            for (std::string line; std::getline(info, line);) {
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                if (line.rfind("commit ", 0) == 0) {
+                    commit = line.substr(7, 7);
+                    changed = line.find(" with ") != std::string::npos;
+                } else if (line.rfind("subject ", 0) == 0) {
+                    subject = line.substr(8);
+                } else if (line.rfind("built ", 0) == 0) {
+                    game_time = line.substr(6, 16);
+                }
+            }
+            const std::string code = commit.empty() ? std::string() : commit + (changed ? "+" : "");   // +: built with uncommitted changes
+            corner = launcher_time + (code.empty() ? std::string() : "  " + code);
+            details = "THPSource2 " + std::string(kVersion) + "\nLauncher built " + launcher_time + "\nGame built " +
+                      (game_time.empty() ? std::string("unknown") : game_time) + "\nCode " + (code.empty() ? std::string("unknown") : code) +
+                      (subject.empty() ? std::string() : " (" + subject + ")");
+        }
+        const ImGuiViewport* view = ImGui::GetMainViewport();
+        const float size = ImGui::GetFontSize() * 0.75f;
+        const float pad = size * 0.5f;
+        const ImVec2 pos(view->WorkPos.x + pad, view->WorkPos.y + view->WorkSize.y - size - pad);
+        const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, corner.c_str());
+        const bool hot = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + extent.x, pos.y + extent.y), false);
+        ImVec4 dim = hot ? kAccentHover : kDim;
+        dim.w = hot ? 1.0f : 0.5f;
+        ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size, pos, ImGui::GetColorU32(dim), corner.c_str());
+        if (hot) {
+            ImGui::SetTooltip("%s\n\nClick to copy.", details.c_str());
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                ImGui::SetClipboardText(details.c_str());
+            }
+        }
+    }
     void window_shown_again() {
         if (console && !console_screenshot) {
             SDL_SetWindowFullscreen(window, true);
@@ -7400,25 +7451,7 @@ int main(int argc, char** argv) {
         }
         ImGui::NewFrame();
         app.frame();
-        if (app.debug_mode()) {   // the build stamp, bottom left, with Debug logging on (app/build_stamp.cpp): YYYY-MM-DD HH:MM
-            static const std::string stamp = [] {
-                const std::string raw = kLauncherBuildStamp;   // "Mmm dd yyyy hh:mm:ss"
-                static const char* const months = "JanFebMarAprMayJunJulAugSepOctNovDec";
-                const int month = static_cast<int>(std::string_view(months).find(raw.substr(0, 3))) / 3 + 1;
-                const int day = std::atoi(raw.c_str() + 4);
-                char text[32];
-                std::snprintf(text, sizeof(text), "%s-%02d-%02d %s", raw.substr(7, 4).c_str(), month, day, raw.substr(12, 5).c_str());
-                return std::string(text);
-            }();
-            const ImGuiViewport* view = ImGui::GetMainViewport();
-            const float size = ImGui::GetFontSize() * 0.75f;
-            const float pad = size * 0.5f;
-            ImVec4 dim = kDim;
-            dim.w = 0.5f;
-            ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size,
-                                                     ImVec2(view->WorkPos.x + pad, view->WorkPos.y + view->WorkSize.y - size - pad),
-                                                     ImGui::GetColorU32(dim), stamp.c_str());
-        }
+        app.draw_build_stamp();
         ImGui::Render();
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         if (app.light()) {
