@@ -86,12 +86,8 @@ const ImVec4 kGoActive = ImVec4(0.14f, 0.43f, 0.20f, 1.0f);
 const ImVec4 kSplit = ImVec4(0.84f, 0.45f, 0.13f, 1.0f);   // the home page's Play section: Split Screen in a warm orange, set apart from the quick starts' green
 const ImVec4 kSplitHover = ImVec4(0.92f, 0.53f, 0.19f, 1.0f);
 const ImVec4 kSplitActive = ImVec4(0.72f, 0.37f, 0.10f, 1.0f);
-const ImVec4 kArcade = ImVec4(0.80f, 0.56f, 0.09f, 1.0f);   // the home page's Arcade Mode tile: sunset gold
-const ImVec4 kArcadeHover = ImVec4(0.88f, 0.63f, 0.14f, 1.0f);
-const ImVec4 kArcadeActive = ImVec4(0.68f, 0.47f, 0.07f, 1.0f);
-const ImVec4 kCareer = ImVec4(0.18f, 0.42f, 0.62f, 1.0f);   // the home page's Career button: steel blue, beside the quick starts' green
-const ImVec4 kCareerHover = ImVec4(0.23f, 0.50f, 0.72f, 1.0f);
-const ImVec4 kCareerActive = ImVec4(0.14f, 0.34f, 0.52f, 1.0f);
+const ImVec4 kArcade = ImVec4(0.80f, 0.56f, 0.09f, 1.0f);   // the home page's Arcade Mode card's accent: sunset gold
+const ImVec4 kCareer = ImVec4(0.18f, 0.42f, 0.62f, 1.0f);   // the home page's Classic Mode card's accent: steel blue
 // gold: the dot on the High Scores button after a new best, and the Last run card
 const ImVec4 kGold = ImVec4(0.93f, 0.72f, 0.14f, 1.0f);
 const ImVec4 kGoldHover = ImVec4(0.98f, 0.80f, 0.26f, 1.0f);
@@ -4980,6 +4976,11 @@ private:
     // Right on a way to start, or left on a settings row: the menu's own move is tried first; when the focus has not moved two frames on (nothing that
     // way: a row with nothing level beside it), the nearest item on the other side by height takes it
     void home_nav_fallback() {
+        // the home page is a grid of cards since 2026-12-12 (home_page): ImGui's own directional moves walk it, nothing to jump across
+        pending_side = -1;
+        if (view == View::Home) {
+            return;
+        }
         if (screen != Screen::Main || view != View::Home || capture.active || initials_edit >= 0 || ImGui::IsAnyItemActive() ||
             ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             pending_side = -1;
@@ -5044,7 +5045,8 @@ private:
         }
     }
 
-    // The home page (the four doors): Play on the left (Classic Mode, Arcade Mode, Split Screen and Network Play stacked, one size), the Last run card on the right (the room stays empty without one). On a narrow window it is one column: Play, then the card. The player's
+    // The home page (the four doors, redrawn 2026-12-12): two big cards (Classic Mode, Arcade Mode) side by side, two small ones (Split Screen, Network Play)
+    // under them, the Last run card at full width below. One column when narrow. The width is capped and centred on a very wide window. The player's
     // choices (initials, skater, tricks, time of day, weather) are Settings > Player.
     void home_page() {
         nav_now = HomeNav{};
@@ -5054,38 +5056,25 @@ private:
         // Console mode: the way last started has the focus when the page comes back, so A starts it again
         home_focus = console && focus_home;
         focus_home = false;
-        // one scrolling area, the two columns a table in it: both are items of one window, so the menu's own left and right moves see both sides
-        const float avail = ImGui::GetContentRegionAvail().x;
         ImGui::BeginChild("##homeall", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
-        if (avail >= px(760.0f)) {
-            ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(14.0f), 0.0f));
-            if (ImGui::BeginTable("##homecols", 2, ImGuiTableFlags_SizingStretchProp)) {
-                ImGui::TableSetupColumn("##modes", ImGuiTableColumnFlags_WidthStretch, 0.50f);
-                ImGui::TableSetupColumn("##card", ImGuiTableColumnFlags_WidthStretch, 0.50f);
-                ImGui::TableNextRow();
-                ImGui::TableSetColumnIndex(0);
-                home_play();
-                ImGui::TableSetColumnIndex(1);
-                if (last_card) {
-                    ImGui::Dummy(ImVec2(0.0f, section_offset()));   // level with the tiles, under Play's heading
-                    last_run_card(ImGui::GetContentRegionAvail().x);
-                    ImGui::Dummy(ImVec2(0.0f, 0.0f));   // the card leaves the cursor set by hand: an item after it, as ImGui wants
-                }
-                ImGui::EndTable();
-            }
-            ImGui::PopStyleVar();
-        } else {
-            home_play();
-            if (last_card) {
-                ImGui::Spacing();
-                last_run_card(ImGui::GetContentRegionAvail().x);
-                ImGui::Dummy(ImVec2(0.0f, 0.0f));
-            }
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float width = std::min(avail, px(1180.0f));
+        const float indent = std::floor((avail - width) * 0.5f);
+        if (indent > 0.0f) {
+            ImGui::Indent(indent);
+        }
+        ImGui::Dummy(ImVec2(0.0f, px(4.0f)));
+        home_play(width);
+        if (last_card) {
+            ImGui::Dummy(ImVec2(0.0f, px(4.0f)));
+            last_run_card(width);
+            ImGui::Dummy(ImVec2(0.0f, 0.0f));   // the card leaves the cursor set by hand: an item after it, as ImGui wants
+        }
+        if (indent > 0.0f) {
+            ImGui::Unindent(indent);
         }
         ImGui::EndChild();
     }
-    float play_heading_h = 0.0f;   // Play's heading as last drawn: the Last run card starts under it
-    float section_offset() const { return play_heading_h; }
 
     // Settings > Player (plans ArcadeMode.md A5): the player's choices, once on the home page. The skater, style and Arcade's time and weather are the keys Arcade's
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
@@ -5168,65 +5157,170 @@ private:
             ImGui::SetKeyboardFocusHere();
         }
     }
-    // A Play tile: narrower than a quick start (three to a row), its title centred and made to fit, the line under it only where it fits (the tooltip has it too)
-    bool play_tile(const char* id, const char* title, const char* what, const ImVec4& colour, const ImVec4& hover, const ImVec4& active, ImVec2 size, bool arrow = false,
-                   float title_scale = 1.2f, float what_scale = 0.85f) {
-        ImGui::PushStyleColor(ImGuiCol_Button, colour);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hover);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, active);
+    // The home page's cards' icons (white-ish ink on the card's colour): Classic a disc, Arcade a joystick, Split Screen a screen in two panes, Network Play two linked PCs
+    enum class CardIcon { Disc, Stick, Split, Network };
+    void draw_card_icon(ImDrawList* draw, CardIcon icon, ImVec2 c, float h, ImU32 ink) const {
+        const float line = std::max(px(2.0f), h * 0.07f);
+        switch (icon) {
+        case CardIcon::Disc:
+            draw->AddCircle(c, h * 0.42f, ink, 48, line);
+            draw->AddCircleFilled(c, h * 0.13f, ink, 24);
+            draw->AddCircle(c, h * 0.27f, ink, 40, line * 0.5f);
+            break;
+        case CardIcon::Stick: {
+            const float base_y = c.y + h * 0.26f;
+            draw->AddRectFilled(ImVec2(c.x - h * 0.40f, base_y), ImVec2(c.x + h * 0.40f, base_y + h * 0.16f), ink, h * 0.05f);
+            draw->AddLine(ImVec2(c.x, base_y), ImVec2(c.x + h * 0.10f, c.y - h * 0.16f), ink, line * 1.2f);
+            draw->AddCircleFilled(ImVec2(c.x + h * 0.11f, c.y - h * 0.24f), h * 0.17f, ink, 28);
+            draw->AddCircleFilled(ImVec2(c.x - h * 0.25f, base_y - h * 0.02f), h * 0.07f, ink, 16);
+            break;
+        }
+        case CardIcon::Split: {
+            const ImVec2 lo(c.x - h * 0.44f, c.y - h * 0.30f), hi(c.x + h * 0.44f, c.y + h * 0.22f);
+            draw->AddRect(lo, hi, ink, h * 0.05f, line);
+            draw->AddLine(ImVec2(c.x, lo.y), ImVec2(c.x, hi.y), ink, line);
+            draw->AddLine(ImVec2(c.x - h * 0.18f, c.y + h * 0.38f), ImVec2(c.x + h * 0.18f, c.y + h * 0.38f), ink, line);
+            break;
+        }
+        case CardIcon::Network: {
+            const float s = h * 0.20f;
+            const ImVec2 a(c.x - h * 0.24f, c.y - h * 0.16f), b(c.x + h * 0.24f, c.y + h * 0.16f);
+            draw->AddLine(a, b, ink, line);
+            draw->AddRectFilled(ImVec2(a.x - s, a.y - s * 0.8f), ImVec2(a.x + s, a.y + s * 0.8f), ink, h * 0.04f);
+            draw->AddRectFilled(ImVec2(b.x - s, b.y - s * 0.8f), ImVec2(b.x + s, b.y + s * 0.8f), ink, h * 0.04f);
+            break;
+        }
+        }
+    }
+    // The subtitle under a card's title: plain text, or Arcade's with one word struck through ("THPS1+2 ~~Remake~~ Restored")
+    struct CardLine {
+        const char* before = "";
+        const char* struck = nullptr;
+        const char* after = nullptr;
+    };
+    // A home page card: the theme's surface with the mode's colour washed in from the left, a strip down the left edge, a drawn icon, the title and the
+    // line under it left-aligned. Big: the icon at the top left, the words at the bottom. Small: icon and words in one row. Disabled: grey, a COMING SOON pill
+    bool mode_card(const char* id, const char* title, const CardLine& what, CardIcon icon, const ImVec4& colour, ImVec2 size, bool big, bool arrow = false,
+                   bool soon = false) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
         const bool pressed = ImGui::Button(id, size);
-        ImGui::PopStyleColor(3);
+        ImGui::PopStyleColor(4);
+        const bool hot = !soon && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused());
+        const bool down = hot && ImGui::IsItemActive();
         const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        float title_size = ImGui::GetStyle().FontSizeBase * title_scale;
+        const ImVec4 tint = soon ? kDim : colour;
+        const auto col = [&tint](float a) { return ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, a)); };
+        const float rounding = px(10.0f), strip = soon ? 0.0f : px(5.0f);
+        const ImVec4 surface = ImGui::GetStyle().Colors[ImGuiCol_FrameBg];
+        draw->AddRectFilled(lo, hi, ImGui::GetColorU32(ImVec4(surface.x, surface.y, surface.z, soon ? 0.45f : 1.0f)), rounding);
+        if (!soon) {
+            const float strength = light() ? 0.22f : 0.34f;
+            const float a0 = strength + (hot ? 0.12f : 0.0f) - (down ? 0.06f : 0.0f);
+            const float fade_w = (hi.x - lo.x) * 0.75f;
+            const ImVec2 wlo(lo.x + strip, lo.y + px(1.0f)), whi(lo.x + strip + fade_w, hi.y - px(1.0f));
+            draw->AddRectFilledMultiColor(wlo, whi, col(a0), col(0.03f), col(0.03f), col(a0));
+            draw->AddRectFilled(ImVec2(whi.x, wlo.y), ImVec2(hi.x - px(1.0f), whi.y), col(0.03f), rounding, ImDrawFlags_RoundCornersRight);
+            draw->AddRectFilled(lo, ImVec2(lo.x + strip, hi.y), col(hot ? 1.0f : 0.9f), rounding, ImDrawFlags_RoundCornersLeft);
+        }
+        draw->AddRect(lo, hi, soon ? ImGui::GetColorU32(ImGuiCol_Border, 0.6f) : col(hot ? 0.95f : 0.35f), rounding, hot ? px(1.6f) : px(1.0f));
         ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        ImFont* font = ImGui::GetFont();
+        const float base = ImGui::GetStyle().FontSizeBase;
+        const float w = hi.x - lo.x, h = hi.y - lo.y;
+        const float pad = big ? px(22.0f) : px(18.0f);
+        const ImU32 ink = ImGui::GetColorU32(soon ? kDim : ImGui::GetStyle().Colors[ImGuiCol_Text]);
+        const ImU32 sub = ImGui::GetColorU32(soon ? ImVec4(kDim.x, kDim.y, kDim.z, 0.8f) : kDim);
+        const ImU32 struck_ink = ImGui::GetColorU32(ImVec4(kDim.x, kDim.y, kDim.z, 0.55f));
+        // the icon in a soft disc of the mode's colour
+        const float disc = big ? std::min(px(64.0f), h * 0.38f) : std::min(px(48.0f), h * 0.62f);
+        const float left = lo.x + strip + pad;
+        const ImVec2 icon_c = big ? ImVec2(left + disc * 0.5f, lo.y + pad + disc * 0.5f) : ImVec2(left + disc * 0.5f, (lo.y + hi.y) * 0.5f);
+        draw->AddCircleFilled(icon_c, disc * 0.5f, col(soon ? 0.12f : hot ? 0.40f : 0.28f), 48);
+        draw_card_icon(draw, icon, icon_c, disc * 0.55f, soon ? ImGui::GetColorU32(kDim) : ImGui::GetColorU32(light() ? ImVec4(0.1f, 0.1f, 0.12f, 0.9f) : ImVec4(1, 1, 1, 0.95f)));
+        // the words
+        const float text_left = big ? left : left + disc + px(16.0f);
+        const float right_pad = arrow ? px(46.0f) : pad;
+        const float room = std::max(hi.x - right_pad - text_left, px(40.0f));
+        float title_size = base * (big ? 2.0f : 1.4f);
         const float title_w = heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x;
-        // room for the chevron at the right, the same at the left so the words stay centred; a tile too narrow for both leaves the chevron out
-        if (arrow && title_w > hi.x - lo.x - px(60.0f)) {
-            arrow = false;
-        }
-        const float pad = px(arrow ? 30.0f : 10.0f);
-        const float room = std::max(hi.x - lo.x - pad * 2.0f, px(20.0f));
         if (title_w > room) {
-            title_size = std::max(title_size * room / title_w, ImGui::GetStyle().FontSizeBase * 0.8f);
+            title_size = std::max(title_size * room / title_w, base * 0.9f);
         }
-        const float what_size = ImGui::GetStyle().FontSizeBase * what_scale;
-        const float what_w = ImGui::GetFont()->CalcTextSizeA(what_size, FLT_MAX, 0.0f, what).x;
-        const bool show_what = what_w <= room && hi.y - lo.y >= title_size + what_size + px(10.0f);
-        const float gap = px(2.0f);
+        const float what_size = base * (big ? 1.0f : 0.92f);
+        const auto width_of = [&](const char* t) { return t == nullptr ? 0.0f : font->CalcTextSizeA(what_size, FLT_MAX, 0.0f, t).x; };
+        const float space = width_of(" ");
+        const float what_w = width_of(what.before) + (what.struck ? space + width_of(what.struck) : 0.0f) + (what.after ? space + width_of(what.after) : 0.0f);
+        const float gap = px(3.0f);
+        const bool show_what = what_w <= room && h >= title_size + what_size + px(12.0f);
         const float block = title_size + (show_what ? gap + what_size : 0.0f);
-        const float y = lo.y + (hi.y - lo.y - block) * 0.5f;
-        const float cx = (lo.x + hi.x) * 0.5f;
-        const ImU32 white = ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-        draw->AddText(heading, title_size, ImVec2(cx - heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x * 0.5f, y), white, title);
+        const float y = big ? hi.y - pad - block : lo.y + (h - block) * 0.5f;
+        draw->AddText(heading, title_size, ImVec2(text_left, y), ink, title);
         if (show_what) {
-            draw->AddText(ImGui::GetFont(), what_size, ImVec2(cx - what_w * 0.5f, y + title_size + gap), ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.78f)), what);
+            float x = text_left;
+            const float ty = y + title_size + gap;
+            draw->AddText(font, what_size, ImVec2(x, ty), sub, what.before);
+            x += width_of(what.before);
+            if (what.struck != nullptr) {
+                x += space;
+                const float sw = width_of(what.struck);
+                draw->AddText(font, what_size, ImVec2(x, ty), struck_ink, what.struck);
+                const float mid = std::floor(ty + what_size * 0.55f) + 0.5f;
+                draw->AddLine(ImVec2(x - px(1.0f), mid), ImVec2(x + sw + px(1.0f), mid), ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, 0.95f)), px(1.6f));
+                x += sw;
+            }
+            if (what.after != nullptr) {
+                x += space;
+                draw->AddText(font, what_size, ImVec2(x, ty), ink, what.after);
+            }
+        }
+        if (soon) {   // the COMING SOON pill at the right
+            const char* label = "COMING SOON";
+            const float size = base * 0.72f;
+            const ImVec2 t = heading->CalcTextSizeA(size, FLT_MAX, 0.0f, label);
+            const float ph = size + px(8.0f);
+            const ImVec2 plo(hi.x - pad - t.x - px(18.0f), (lo.y + hi.y) * 0.5f - ph * 0.5f), phi(hi.x - pad, (lo.y + hi.y) * 0.5f + ph * 0.5f);
+            if (plo.x > text_left + heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x + px(12.0f)) {
+                draw->AddRect(plo, phi, ImGui::GetColorU32(ImVec4(kDim.x, kDim.y, kDim.z, 0.6f)), ph * 0.5f);
+                draw->AddText(heading, size, ImVec2(plo.x + px(9.0f), plo.y + px(4.0f)), ImGui::GetColorU32(kDim), label);
+            }
         }
         if (arrow) {
-            chevron();
+            const float d = px(7.0f), x = hi.x - px(26.0f), cy = (lo.y + hi.y) * 0.5f;
+            const ImVec2 points[] = {ImVec2(x - d * 0.5f, cy - d), ImVec2(x + d * 0.5f, cy), ImVec2(x - d * 0.5f, cy + d)};
+            draw->AddPolyline(points, 3, hot ? ink : col(0.9f), px(2.5f));
         }
+        (void)w;
         return pressed;
     }
-    // Play (the four doors): one column of four tiles of a size, Classic Mode (the original game) at the top, then Arcade Mode, Split Screen and Network Play
-    void home_play() {
-        const float width = ImGui::GetContentRegionAvail().x;
+    // Play (the four doors): Classic Mode and Arcade Mode big, side by side; Split Screen and Network Play smaller under them. One column when narrow
+    void home_play(float width) {
         const bool blocked = starts_blocked();
         const bool running = task.kind == Task::Kind::Play && task.running;
-        const ImVec2 size(width, std::floor(mode_height() * 1.6f));
-        const float title = 1.6f, what = 0.95f;
-        const float top = ImGui::GetCursorPosY();
-        section("Play");
-        play_heading_h = ImGui::GetCursorPosY() - top;
+        const bool wide = width >= px(760.0f);
+        const float spacing = px(14.0f);
+        const float window_h = ImGui::GetContentRegionAvail().y;
+        const float big_h = std::floor(std::clamp(window_h * (wide ? 0.36f : 0.24f), px(wide ? 150.0f : 120.0f), px(wide ? 260.0f : 180.0f)));
+        const float small_h = std::floor(std::max(big_h * 0.48f, px(84.0f)));
+        const float half = wide ? std::floor((width - spacing) * 0.5f) : width;
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
         focus_mode(-1);
-        if (play_tile("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", "The original game", kCareer, kCareerHover, kCareerActive, size, false, title, what)) {
+        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", CardLine{"The original game"}, CardIcon::Disc, kCareer,
+                      ImVec2(half, big_h), true)) {
             start_play();
         }
         nav_spot(1, 0, true);
         tooltip("The original game, menus and saves: start the full game from the title screen.");
+        if (wide) {
+            ImGui::SameLine();
+        }
         focus_mode(kLastModeArcade);
-        if (play_tile("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", "Jump straight in", kArcade, kArcadeHover, kArcadeActive, size, false,
-                      title, what)) {
+        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{"THPS1+2", "Remake", "Restored"}, CardIcon::Stick,
+                      kArcade, ImVec2(wide ? width - half - spacing : width, big_h), true)) {
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
@@ -5235,18 +5329,22 @@ private:
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
         }
-        if (play_tile("##split", "Split Screen", "Two players, one screen", kSplit, kSplitHover, kSplitActive, size, true, title, what)) {
+        if (mode_card("##split", "Split Screen", CardLine{"Two players, one screen"}, CardIcon::Split, kSplit, ImVec2(half, small_h), false, true)) {
             view = View::Split;
         }
         nav_spot(1, 8, true);
         tooltip("Two players, one screen: Trick Attack, Graffiti, Tag, Horse and more.");
-        // not made yet: greyed with a "Coming soon" tooltip (no keyboard or pad stop)
+        if (wide) {
+            ImGui::SameLine();
+        }
+        // not made yet: greyed with a COMING SOON pill (no keyboard or pad stop)
         ImGui::BeginDisabled();
-        const ImVec4 grey = ImVec4(0.42f, 0.44f, 0.47f, 1.0f);
-        play_tile("##network", "Network Play", "Coming soon", grey, grey, grey, size, false, title, what);
+        mode_card("##network", "Network Play", CardLine{"Two players, two PCs"}, CardIcon::Network, kDim, ImVec2(wide ? width - half - spacing : width, small_h), false,
+                  false, true);
         ImGui::EndDisabled();
         tooltip("Two players, two PCs. Coming soon.");
         ImGui::EndDisabled();
+        ImGui::PopStyleVar();
         if (blocked) {
             ImGui::TextColored(kBad, "%s", "Resolve binding conflicts in Settings > Controls to start.");
         }
@@ -5476,14 +5574,6 @@ private:
     // ------------------------------------------------------------ trick sets (core/trick_sets.hpp)
 
     // The Quick Start page's Tricks row: the set every skater gets, or each skater's own, and the editor
-    // A chevron at the right of the button just drawn: it opens a page (the Play section's tiles)
-    void chevron() {
-        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-        const float d = px(7.0f), x = hi.x - px(24.0f), y = (lo.y + hi.y) * 0.5f;
-        const ImVec2 points[] = {ImVec2(x - d * 0.5f, y - d), ImVec2(x + d * 0.5f, y), ImVec2(x - d * 0.5f, y + d)};
-        ImGui::GetWindowDrawList()->AddPolyline(points, 3, ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.9f)), px(2.5f));
-    }
-
     // A trick set chosen for one player of the Split Screen page (empty: the skater's own)
     void split_trick_combo(const char* id, std::string& chosen_name) {
         static constexpr const char* kOwn = "The skater's own";
