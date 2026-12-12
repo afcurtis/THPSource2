@@ -271,6 +271,12 @@ bool arcade_pick() {
     ArcadeSettingsState& a = g_arcade_settings;
     static std::mt19937 random{std::random_device{}()};
     a.next = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
+    if (a.choice.random_skater) {
+        // the Shuffle box: the skater was drawn once, at the launch (arcade_settings_boot), and is held for the session (2026-12-12): a level pick or the home's
+        // reload after a level draws time and weather only. A skater chosen in Settings leaves RANDOM (arcade::step), so it is the choice itself.
+        a.next.skater = a.loaded.skater;
+        a.next.look = a.loaded.look;
+    }
     std::printf("options: arcade: pick: skater %d, look %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.time_of_day, a.next.weather,
                 a.next == a.loaded ? "" : " (load)");
     std::fflush(stdout);
