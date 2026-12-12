@@ -202,8 +202,8 @@ std::string arcade_setting(int row, int direction) {
     ArcadeSettingsState& a = g_arcade_settings;
     arcade::Choice& c = a.choice;
     const std::vector<arcade::Row> rows = arcade::rows(c);
-    if (row == static_cast<int>(rows.size()) && arcade_settings_skater()) {
-        return "APPLY";   // the last row while a new skater or style waits: selecting it reloads the home (front_update_late.cpp)
+    if (row == static_cast<int>(rows.size())) {
+        return "APPLY";   // always the last row (the menu never changes shape); greyed unless a new skater or style waits: selecting it reloads the home (front_update_late.cpp)
     }
     if (row < 0 || row >= static_cast<int>(rows.size())) {
         return {};
@@ -224,10 +224,13 @@ std::string arcade_setting(int row, int direction) {
     return arcade::text(c, which);
 }
 
-// The row is greyed (STYLE for a one-style skater): the menu skips it
+// The row is greyed (STYLE for a one-style skater; APPLY while nothing waits): the menu skips it
 bool arcade_setting_off(int row) {
     const arcade::Choice& c = g_arcade_settings.choice;
     const std::vector<arcade::Row> rows = arcade::rows(c);
+    if (row == static_cast<int>(rows.size())) {
+        return !arcade_settings_skater();
+    }
     return row >= 0 && row < static_cast<int>(rows.size()) && arcade::off(c, rows[static_cast<std::size_t>(row)]);
 }
 
