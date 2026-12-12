@@ -17,6 +17,8 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | The launcher: a setting, a page, setup and import, updates, Console mode, Split Screen, trick sets, the upscaler, scores, stats, diagnostics | `docs/working/FEATURES.md`, the index `docs/LAUNCHER.md` (layout, how settings become `OT_*` variables, which file has which area), then only that area's file in `docs/launcher/` (the settings table: `settings.md`) |
 | Porting or changing a retail function's port (`src/runtime/`), a scenario that diverges | `docs/working/RECONSTRUCTION.md`, `docs/SLICE_WORKFLOW.md` |
 | `match/`, `re/` | `docs/SLICE_WORKFLOW.md`, `match/POLICY.md` |
+| Arcade Mode: the game's Arcade menus, results, boards and CAREER, the launcher's Arcade tile | `docs/working/FEATURES.md`, then `docs/ARCADE_MODE.md` (code facts), `docs/launcher/home.md` |
+| THPS1 levels in Arcade, Split Screen and the Competition lists (`OT_LEVEL_SET=thps1`) | `docs/working/FEATURES.md`, then `docs/THPS1_LEVELS.md` (code facts) |
 | A gate or test fails for a reason the change does not explain, gate timing, freeing disk | `docs/working/HARNESS.md` |
 
 3. Helper scripts are in `scripts/play/`, a folder per topic (`qs/`, `shots/`, `replay/`, `fuzz/`, `perf/`, `wine/`, `retail/`, `port/`,
