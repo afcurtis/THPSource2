@@ -3935,8 +3935,8 @@ private:
                 // the same two lines on both: every point scored there or with them, then the time skated and the distance (a placeholder when never skated)
                 const std::vector<st::Visit> theirs = levels ? st::level_visits(visits, p.id) : st::skater_visits(visits, p.id);
                 const std::string points_line = std::string(st::has_points(theirs) ? st::points_text(st::total_points(theirs)) : "0") + " total points";
-                if (levels) {   // a level's card: the points alone, in the dim grey the time and distance had (they are on the level's page)
-                    ImGui::TextColored(kDim, "%s", points_line.c_str());
+                if (levels) {   // a level's card: the points alone, in the dim grey the time and distance had (they are on the level's page); "Never skated" in their place when never skated
+                    ImGui::TextColored(kDim, "%s", dim ? "Never skated" : points_line.c_str());
                 } else {
                     ImGui::TextUnformatted(points_line.c_str());
                 }
