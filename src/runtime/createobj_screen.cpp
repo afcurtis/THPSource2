@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "createobj_kit.hpp"
+#include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
 
 namespace opentony::runtime::createobj {
@@ -698,6 +699,9 @@ void CreateObjKit::career_loading_screen(Word mode) {
                 text = word_at(m_, row + 0x53c2c0);
             }
             method(0x0044a070, kFont, {0x82, y, text, 0}, text_at(text));
+            if (host_options().arcade) {
+                continue;   // Arcade's career has no cash: no amount column (2026-12-12)
+            }
             set_string(kAmount, "$" + std::to_string(s(word_at(m_, kLevelScores + row))));
             set_global_word(m_, kFont + 4, 2);
             method(0x0044a070, kFont, {0x1a6, y, kAmount, 0}, text_at(kAmount));

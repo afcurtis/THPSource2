@@ -2522,7 +2522,11 @@ private:
             const auto tab = [this, &page_area, &index](const char* name, const char* key, void (App::*draw)()) {
                 const int at = index++;
                 const ImGuiTabItemFlags flags = page == key || settings_tab_request == at ? ImGuiTabItemFlags_SetSelected : 0;
-                if (ImGui::BeginTabItem(name, nullptr, flags)) {
+                // the selected tab keeps its fill under the pointer (ImGui draws a hovered tab in TabHovered, selected or not: it lost its white)
+                ImGui::PushStyleColor(ImGuiCol_TabHovered, ImGui::GetStyleColorVec4(at == settings_tab ? ImGuiCol_TabSelected : ImGuiCol_TabHovered));
+                const bool open = ImGui::BeginTabItem(name, nullptr, flags);
+                ImGui::PopStyleColor();
+                if (open) {
                     settings_tab = at;
                     page_area("##page", draw);
                     ImGui::EndTabItem();
@@ -3831,7 +3835,8 @@ private:
 
     // A card's small badge ("Bonus", "THPS1"), a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
     // (left >= 0: starting there instead)
-    void place_tag(const char* text, float top, float bottom, bool at_bottom = false, float left = -1.0f) {
+    // (thps1: in blue, to tell the THPS1 levels from THPS2's gold at a glance)
+    void place_tag(const char* text, float top, float bottom, bool at_bottom = false, float left = -1.0f, bool thps1 = false) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
         const ImVec2 text_size = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text);
@@ -3841,9 +3846,10 @@ private:
         const float x0 = left >= 0.0f ? std::floor(left) : right - text_size.x - pad_x * 2.0f;
         const ImVec2 a(x0, y), b(x0 + text_size.x + pad_x * 2.0f, y + h);
         // one soft gold fill (a single shape, so nothing overlaps), a fine gold edge and gold text (the light theme's darker gold, as on the tiles)
-        const ImVec4 text_gold = light() ? ImVec4(0.55f, 0.38f, 0.02f, 1.0f) : kGold;
-        draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.20f)), h * 0.5f);
-        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.55f)), h * 0.5f);
+        const ImVec4 tint = thps1 ? ImVec4(0.38f, 0.66f, 0.98f, 1.0f) : kGold;
+        const ImVec4 text_gold = thps1 ? (light() ? ImVec4(0.08f, 0.32f, 0.62f, 1.0f) : tint) : light() ? ImVec4(0.55f, 0.38f, 0.02f, 1.0f) : kGold;
+        draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, 0.20f)), h * 0.5f);
+        draw->AddRect(a, b, ImGui::GetColorU32(ImVec4(tint.x, tint.y, tint.z, 0.55f)), h * 0.5f);
         draw->AddText(ImGui::GetFont(), size, ImVec2(a.x + pad_x, y + px(2.0f)), ImGui::GetColorU32(text_gold), text);
     }
 
@@ -3869,10 +3875,10 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // a level's game on its name line: "THPS2", "THPS2 Bonus" (Chopper Drop, Skatepark Heaven), "THPS1" (the custom park none); the bonus
+            // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), "THPS1" in blue (the custom park none); the bonus
             // skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
             const bool bonus = !levels && p.id >= 17;
-            const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::is_thps1(p.id) ? "THPS1" : p.id >= 8 ? "THPS2 Bonus" : "THPS2";
+            const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::is_thps1(p.id) ? "THPS1" : "THPS2";
             stats_card("##card", nullptr, card_h, [&]() {
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
                 ImGui::TextUnformatted(p.name.c_str());
@@ -3901,7 +3907,7 @@ private:
                     }
                 }
                 if (game_tag != nullptr) {
-                    place_tag(game_tag, name_min.y, name_max.y, false, tag_x);
+                    place_tag(game_tag, name_min.y, name_max.y, false, tag_x, sc::is_thps1(p.id));
                 }
                 // the same two lines on both: every point scored there or with them, then the time skated and the distance (a placeholder when never skated)
                 const std::vector<st::Visit> theirs = levels ? st::level_visits(visits, p.id) : st::skater_visits(visits, p.id);

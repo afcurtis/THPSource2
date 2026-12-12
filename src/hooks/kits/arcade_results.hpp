@@ -490,6 +490,7 @@ inline const char* board_label(int mode) {
 }
 
 struct BoardRow {
+    std::string label;   // the summary's row name ("HIGHEST SCORE"); empty on a mode's board
     int rank = 0;
     std::string initials;
     std::string skater;
@@ -538,12 +539,58 @@ inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int l
     return out;
 }
 
+// The summary (kSummaryMode, the in-game High Scores since 2026-12-12: the person found the modes' names confusing): one level's best on each of the four
+// boards, a row each, by what it measures. An empty board's row shows "---".
+constexpr int kSummaryMode = 4;
+
+inline BoardView summary_view(const std::vector<sc::Record>& file, int level, int index, int count, const std::string& mine) {
+    static constexpr struct {
+        const char* label;
+        int mode;
+    } kRows[] = {{"HIGHEST SCORE", 1}, {"HIGHEST COMBO", 0}, {"SPEED RUN", 2}, {"HIGHEST JUDGE SCORE", 3}};
+    BoardView out;
+    out.title = "HIGH SCORES";
+    out.level = upper(sc::level_name(level));
+    out.place = std::to_string(index + 1) + " OF " + std::to_string(count);
+    for (const auto& k : kRows) {
+        BoardRow row;
+        row.label = k.label;
+        const std::vector<sc::Record> best = sc::best(file, level, mode_board(k.mode), 1);
+        if (best.empty()) {
+            row.value = "---";
+        } else {
+            const sc::Record& r = best.front();
+            row.initials = upper(r.initials);
+            row.skater = upper(r.skater_name.empty() ? sc::skater_name(r.skater) : r.skater_name);
+            row.value = value_text(r);
+            row.mine = is_mine(r, mine);
+        }
+        out.rows.push_back(row);
+    }
+    return out;
+}
+
 inline std::vector<Text> board_lines(const BoardView& v) {
     std::vector<Text> out;
     out.push_back(text(v.title, 0x100, 0x1a, 0xc0, 0x96, 0x64, 0x19));
     out.push_back(text("PREV", kBoardArrowLeftX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));   // the chrome font has no < or >
     out.push_back(text(v.level, 0x100, kBoardArrowY, 0x140, 0xe0, 0xe0, 0xe0));
     out.push_back(text("NEXT", kBoardArrowRightX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
+    if (!v.rows.empty() && !v.rows.front().label.empty()) {   // the summary
+        out.push_back(text(v.place, 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
+        std::int32_t y = 0x68;
+        for (const BoardRow& row : v.rows) {
+            const std::uint8_t c = row.mine ? 0 : 0x7a;
+            const std::uint8_t r = row.mine ? 0xb6 : c, g = row.mine ? 0x84 : c, b = row.mine ? 0x24 : c;
+            out.push_back(text(row.label, 0x48, y, 0xa8, 0xe0, 0xe0, 0xe0, 1));
+            out.push_back(text(row.value, 0x1b8, y, 0xa8, r, g, b, 2, row.mine));
+            if (!row.initials.empty()) {
+                out.push_back(text(row.initials + "  " + row.skater, 0x1b8, y + 0x0e, 0x90, r, g, b, 2, row.mine));
+            }
+            y += 0x20;
+        }
+        return out;
+    }
     out.push_back(text(v.label + "   " + v.place, 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
     if (v.rows.empty()) {
         out.push_back(text("NO SCORE YET", 0x100, 0x80, 0xc0, 0x9a, 0x9a, 0x9a));

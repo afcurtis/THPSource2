@@ -312,12 +312,15 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
     }
 }
 
-// In-game High Scores (A8): a mode's Top 10 on a level, read from the score file (again when it changed)
+// In-game High Scores (A8): a level's best on each board (the summary), or a mode's Top 10 on a level, read from the score file (again when it changed)
 void arcade_board_lines(int mode, int level, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out) {
     out.clear();
     const opentony::scores::File* file = score_file();
-    const arcade_results::BoardView view =
-        arcade_results::board_view(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, mode, level, index, count, trimmed(letters_at(kInitials)));
+    const std::vector<opentony::scores::Record> none;
+    const std::vector<opentony::scores::Record>& records = file != nullptr ? file->records : none;
+    const arcade_results::BoardView view = mode == arcade_results::kSummaryMode
+                                               ? arcade_results::summary_view(records, level, index, count, trimmed(letters_at(kInitials)))
+                                               : arcade_results::board_view(records, mode, level, index, count, trimmed(letters_at(kInitials)));
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;

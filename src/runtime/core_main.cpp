@@ -424,6 +424,9 @@ Word CoreKit::game_input_update() {
         // own left (HostOptions::kArcadeTurn), in game_display around the draw
         static Word held_skater = 0;
         static Word held[3] = {};
+        // (2026-12-12) and its pose: the animation and frame it had when the hold began, the level's first (the start pose, standing by the board up on
+        // its tail, before the push off), written back each frame with the playing speed 0 (the person liked it over the push and roll)
+        static std::uint16_t held_animation = 0, held_frame = 0;
         std::int16_t (&facing)[9] = g_arcade_facing.facing;
         std::int16_t (&turned)[9] = g_arcade_facing.turned;
         const Word skater = global_word(m_, 0x0056a960);
@@ -450,6 +453,8 @@ Word CoreKit::game_input_update() {
                 for (Word k = 0; k < 9; ++k) {
                     facing[k] = static_cast<std::int16_t>(half_at(m_, skater + kOrientation + 2 * k));
                 }
+                held_animation = half_at(m_, skater + 0xf6);
+                held_frame = half_at(m_, skater + 0xf4);
                 const double angle = HostOptions::kArcadeTurn * (2.0 * 3.14159265358979323846 / 4096.0);
                 const std::int32_t c = static_cast<std::int32_t>(std::lround(std::cos(angle) * 4096.0));
                 const std::int32_t s = static_cast<std::int32_t>(std::lround(std::sin(angle) * 4096.0));
@@ -469,6 +474,9 @@ Word CoreKit::game_input_update() {
                 set_word_at(m_, skater + 8 + 4 * k, held[k]);
             }
             put_facing(skater, facing);
+            set_half_at(m_, skater + 0xf6, held_animation);
+            set_half_at(m_, skater + 0xf4, held_frame);
+            set_word_at(m_, skater + 0x108, 0);
             g_arcade_facing.skater = skater;
         } else {
             held_skater = 0;

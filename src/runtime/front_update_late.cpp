@@ -73,6 +73,7 @@ constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit c
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
 constexpr std::uint32_t kArcadeSettingsX = 0x14;
 constexpr std::uint32_t kArcadeToBeatX = 0x20;      // the TO BEAT line's left edge, every mode   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
+constexpr int kBoardSummary = 4;                   // the board mode of a level's summary: its best on each of the four boards (kits/arcade_results.hpp kSummaryMode)
 constexpr std::int32_t kBoardArrowY = 0x36;        // High Scores' level arrows (kits/arcade_results.hpp kBoardArrow*: the host draws them there)
 constexpr std::int32_t kBoardArrowLeftX = 0x50;
 constexpr std::int32_t kBoardArrowRightX = 0x1b0;
@@ -1021,7 +1022,7 @@ void FrontScreens::arcade_menu_update(const Buttons& buttons) {
         return;
     }
     if (line == kArcadeHighScores) {
-        arcade_boards_open(0);
+        arcade_board_open(kBoardSummary);   // straight to the levels' summaries (2026-12-12): no modes list
         return;
     }
     if (line == kArcadeQuit) {
@@ -1482,8 +1483,9 @@ void FrontScreens::arcade_boards_update(const Buttons& buttons) {
 void FrontScreens::arcade_board_open(int mode) {
     delete_menu(front::kMenuRestart);
     g_arcade.board_mode = mode;
-    g_arcade.board_levels = arcade::board_levels(mode, host_options().thps1_levels);
-    g_arcade.board_index = arcade::board_start(g_arcade.board_levels, g_arcade.last[mode], current_level_id(global_int(m_, front::kCurrentLevel)));
+    const int list = mode == kBoardSummary ? 1 : mode;   // the summary goes through Single Session's levels: every level
+    g_arcade.board_levels = arcade::board_levels(list, host_options().thps1_levels);
+    g_arcade.board_index = arcade::board_start(g_arcade.board_levels, g_arcade.last[list], current_level_id(global_int(m_, front::kCurrentLevel)));
     HostOptions::MenuMouse& mouse = host_options().menu_mouse;
     mouse.click = false;
     mouse.back = false;
@@ -1505,7 +1507,11 @@ void FrontScreens::arcade_board_update(const Buttons& buttons) {
     mouse.moved = false;
     if (buttons.back != 0 || back) {
         play(2);
-        arcade_boards_open(static_cast<std::uint32_t>(g_arcade.board_mode));
+        if (g_arcade.board_mode == kBoardSummary) {
+            arcade_menu_open(kArcadeHighScores);
+        } else {
+            arcade_boards_open(static_cast<std::uint32_t>(g_arcade.board_mode));
+        }
         return;
     }
     int step = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;   // the wheel toward the player: the next level, as it moves down a list

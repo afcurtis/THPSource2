@@ -256,6 +256,19 @@ int main() {
         v = board_view(file, 2, 3, 2, 5, "AFC");
         CHECK(v.rows.size() == 1 && v.rows[0].mine && v.rows[0].value == "0:05.00" && v.footer.empty());
     }
+    {   // the summary (2026-12-12): a level's best on each board, "---" where none
+        std::vector<sc::Record> file{run(sc::Mode::Single, 3, "ZZZ", 20000, 0), run(sc::Mode::Single, 3, "AFC", 30000, 1), speed(3, "AFC", 5000, 2)};
+        const BoardView v = summary_view(file, 3, 0, 13, "AFC");
+        CHECK(v.title == "HIGH SCORES" && v.rows.size() == 4 && v.rows[0].label == "HIGHEST SCORE" && v.rows[0].value == "30,000" && v.rows[0].mine);
+        CHECK(v.rows[1].label == "HIGHEST COMBO" && v.rows[1].value == "---" && v.rows[1].initials.empty());
+        CHECK(v.rows[2].label == "SPEED RUN" && v.rows[2].value == "0:05.00" && v.rows[3].label == "HIGHEST JUDGE SCORE" && v.rows[3].value == "---");
+        bool label = false;
+        for (const Text& t : board_lines(v)) {
+            label = label || t.text == "HIGHEST JUDGE SCORE";
+            CHECK(t.text != "NO SCORE YET");
+        }
+        CHECK(label);
+    }
     {   // a CAREER run (A11): titled CAREER, its goals line and the level it opened, on the Single Session board
         Input in;
         in.run = run(sc::Mode::Career, 0, "TST", 25000, 0);
