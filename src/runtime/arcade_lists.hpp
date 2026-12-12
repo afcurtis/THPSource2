@@ -31,14 +31,13 @@ enum Set : int { kThps2Set, kThps1Set };
 constexpr int kCareerThps2[] = {0, 1, 3, 4, 6};
 constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 4, kThps1First + 5, kThps1First + 7};
 
-// RANDOM first, then the mode's levels; the Competition list has its three contests, then the other ten (judged by The Bullring's rules), named
+// RANDOM first (not CAREER's), then the mode's levels; the Competition list has its three contests, then the other ten (judged by The Bullring's rules), named
 // like the rest with no OPEN heading (the person, A3 play): 14 lines of CMenu's 15
 [[nodiscard]] inline std::vector<int> level_list(int mode) {
-    std::vector<int> out{kRandom};
-    if (mode == kCareer) {
-        out.insert(out.end(), std::begin(kCareerThps2), std::end(kCareerThps2));
-        return out;
+    if (mode == kCareer) {   // no RANDOM: the career is played in order (the person, 2026-12-12)
+        return {std::begin(kCareerThps2), std::end(kCareerThps2)};
     }
+    std::vector<int> out{kRandom};
     if (mode == kCompetition) {
         for (int level = 0; level < kLevels; ++level) {
             if (contest_level(level)) {

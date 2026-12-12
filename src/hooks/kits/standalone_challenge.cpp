@@ -407,6 +407,7 @@ struct CareerRun {
     bool ended = false;           // a run of it has started (the results ask for it)
     int polls = 0;                // polls in play since the run started (OT_CAREER_TEST)
     bool test_given = false;
+    bool seeded = false;          // this run's record holds the stored goals (before_call): until then the record is another run's or another skater's
 } g_career_run;
 
 void career_load() {
@@ -425,10 +426,16 @@ int career_id(int row) { return runtime::host_options().level_set == 1 && row >=
 
 void career_poll(std::uint32_t player, std::uint32_t status) {
     CareerRun& c = g_career_run;
-    if (status != 0) {
+    if (status != 0 || !c.seeded) {
         return;
     }
     const std::uint32_t record = record_of(retail<std::uint32_t>(player + kPlayerCharacter));
+    {   // the progress is the career's, not the skater's (the person, 2026-12-12): whichever record the run plays on holds what is stored
+        const ac::Level stored = c.progress.level(c.id);
+        retail<std::uint16_t>(level_mask(record)) = static_cast<std::uint16_t>(retail<std::uint16_t>(level_mask(record)) | stored.goals);
+        retail<std::uint32_t>(money_masks(record)) |= stored.cash[0];
+        retail<std::uint32_t>(money_masks(record) + 4) |= stored.cash[1];
+    }
     static const std::pair<long, std::uint16_t> test = [] {
         const char* text = std::getenv("OT_CAREER_TEST");
         if (text == nullptr || *text == '\0') {
@@ -509,6 +516,7 @@ void challenge_prepare_level() {
     if (g.mode == QuickMode::Career) {
         career_load();
         g_career_run.id = career_id(g.level);
+        g_career_run.seeded = false;
         say("career: a CAREER run on level " + std::to_string(g_career_run.id) + " (" + std::to_string(g_career_run.progress.got(g_career_run.id)) + " of " +
             std::to_string(ac::total(g_career_run.id)) + " goals got)");
         return;
@@ -569,6 +577,7 @@ void challenge_before_call(std::uint32_t) {
         c.ended = true;
         c.polls = 0;
         c.test_given = false;
+        c.seeded = true;
         say("career: a run starts with " + std::to_string(c.before) + " goals got (goal mask " + std::to_string(stored.goals) + ")");
         return;
     }

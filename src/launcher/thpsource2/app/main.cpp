@@ -3045,6 +3045,10 @@ private:
         slider_row("Music", "Music volume at launch. Can also be changed in-game.", settings.music_level, 0, 10);
         slider_row("Sound effects", "Sound effects volume at launch. Can also be changed in-game.", settings.sfx_level, 0, 10);
 
+        section("Arcade Mode");
+        check_row("Soundtrack in the main menu", "Off: Arcade's main menu plays the game's original menu music. On: the level's soundtrack keeps playing under it.",
+                  settings.arcade_menu_soundtrack);
+
         section("Custom soundtrack");
         check_row("Enabled", "Play your own .bik songs and music packs from Mods\\Music.",
                   settings.custom_music);

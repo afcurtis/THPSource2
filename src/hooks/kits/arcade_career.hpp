@@ -1,9 +1,9 @@
 // Arcade Mode's CAREER (plans ArcadeMode.md A11): the two chains of goal levels, the goals got on each (they stay got from run to run, as the career keeps them), which
-// levels are open, and the line under the list. Portable, no game memory: standalone_challenge.cpp seeds and reads the career record's goal and cash words, the front end
+// levels are open, and the line under the list. Progress is the career's, whatever the skater. Portable, no game memory: standalone_challenge.cpp seeds and reads the career record's goal and cash words, the front end
 // asks for the list's greyed lines and the progress text. opentony_arcade_career_test drives it.
 //
 // The person's rules (2026-12-12): THPS2's chain is Hangar, School II, NY City, Venice Beach, Philadelphia; THPS1's Warehouse, School, Mall, Downtown, Downhill Jam,
-// Streets; the first of each is open; a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 5, whose sixth row, "100% Goals",
+// Streets; Hangar is open, THPS1's chain follows Philadelphia (2026-12-12); a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 5, whose sixth row, "100% Goals",
 // is never given). Level ids are the score file's (THPS2 0..12, THPS1 14..22).
 //
 // The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a level: id, the goal word, the two cash words (decimal). Read
@@ -62,8 +62,11 @@ constexpr const char* kHeaderLine = "level\tgoals\tcash0\tcash1";
     return out;
 }
 
-// the level before this one in its chain, -1 for a chain's first (or a level in no chain)
+// the level before this one: THPS1's chain follows THPS2's (THPS1's Warehouse opens with Philadelphia's half, the person 2026-12-12); -1 for Hangar or a level in no chain
 [[nodiscard]] constexpr int previous(int id) {
+    if (id == kThps1Chain.front()) {
+        return kThps2Chain.back();
+    }
     for (std::size_t k = 1; k < kThps2Chain.size(); ++k) {
         if (kThps2Chain[k] == id) {
             return kThps2Chain[k - 1];
@@ -77,8 +80,11 @@ constexpr const char* kHeaderLine = "level\tgoals\tcash0\tcash1";
     return -1;
 }
 
-// the level after this one in its chain, -1 for a chain's last
+// the level after this one (Philadelphia's is THPS1's Warehouse), -1 for Streets
 [[nodiscard]] constexpr int next(int id) {
+    if (id == kThps2Chain.back()) {
+        return kThps1Chain.front();
+    }
     for (std::size_t k = 0; k + 1 < kThps2Chain.size(); ++k) {
         if (kThps2Chain[k] == id) {
             return kThps2Chain[k + 1];
@@ -120,7 +126,7 @@ public:
     }
     [[nodiscard]] int got(int id) const { return popcount16(static_cast<std::uint16_t>(level(id).goals & countable(id))); }
     [[nodiscard]] bool complete(int id) const { return got(id) >= total(id); }
-    // open: a chain's first, or the one before it has half its goals
+    // open: Hangar, or the one before it has half its goals
     [[nodiscard]] bool open(int id) const {
         if (!career_level(id)) {
             return false;

@@ -867,6 +867,46 @@ void write_controller_options() {
 
 // Arcade Mode's menu camera: the game's follow camera behind the idling skater, pulled back a little, and the picture's centre moved right so the skater stands beside
 // the menu in the left third (RenderKit::view_matrices, host_options.hpp view_shift_percent); the player's camera again once the menu closes. The HUD is hidden under it.
+// The Arcade menu's music (the person, 2026-12-12): while the menu's view is up the level's song is paused and the shell's own music plays (sound 0x9d of
+// shell.vab, the bank Front_StartShellMusic plays it from), as the game's main menu; the level's own front end bank is put back as play resumes.
+// OT_ARCADE_MENU_SOUNDTRACK=1 (the launcher's Sound tab, off by default): the soundtrack keeps playing under the menu, as before.
+static void arcade_menu_music(bool up) {
+    static const bool soundtrack = flag("OT_ARCADE_MENU_SOUNDTRACK");
+    static bool on = false;
+    static std::uint32_t handle = 0xffffffffu;
+    static std::uint32_t bank = 0xffffffffu;
+    static std::uint32_t was_paused = 0;
+    constexpr std::uint32_t kFrontendVab = 0x00537928;   // audio_game.hpp kFrontendVab: the front end bank open (0 shell.vab, 1..3 the skaters' banks)
+    constexpr std::uint32_t kXaPaused = 0x0056b880;      // audio_game.hpp kXaPaused
+    constexpr std::uint32_t kBankNames[4] = {0x0052ce64, 0x0052ca64, 0x0052ca7c, 0x0052ca98};   // shell.vab, skate2.vab, skate2g.vab, skate2p.vab
+    if (soundtrack || up == on) {
+        return;
+    }
+    on = up;
+    if (up) {
+        was_paused = retail<std::uint32_t>(kXaPaused) & 0xff;
+        call_native_or_seam(0x004abe20, {1});   // the level's song paused (Redbook_SetPaused)
+        bank = retail<std::uint32_t>(kFrontendVab);
+        call_native_or_seam(0x004ad020, {kBankNames[0]});   // shell.vab
+        const std::uint32_t saved = retail<std::uint32_t>(0x0052be44);
+        retail<std::uint32_t>(0x0052be44) = 0x3fff;
+        handle = call_native_or_seam(0x004ad620, {0x9d, retail<std::uint32_t>(0x0052be48) / 2, 0});   // SFX_PlayX at the shell's full-fade volume
+        retail<std::uint32_t>(0x0052be44) = saved;
+        std::printf("options: arcade: the menu music plays (front end bank %d)\n", static_cast<int>(bank));
+    } else {
+        if (handle != 0xffffffffu) {
+            call_native_or_seam(0x004ad9f0, {handle});   // stopped
+            handle = 0xffffffffu;
+        }
+        if (bank < 4 && bank != 0) {
+            call_native_or_seam(0x004ad020, {kBankNames[bank]});   // the skater's bank again
+        }
+        call_native_or_seam(0x004abe20, {was_paused});
+        std::printf("options: arcade: the menu music stops\n");
+    }
+    std::fflush(stdout);
+}
+
 static void arcade_each_poll() {
     // the skater's turn under the menu is drawn only (core_main.cpp game_display): the camera stays behind the skater as the game puts it
     static constexpr runtime::freelook::Look kMenuLook = {0, 0, 0x90, 0};   // the distance in the camera's units (free_look.hpp): about a third farther
@@ -877,6 +917,7 @@ static void arcade_each_poll() {
     // (CHANGE LEVEL's modes list is the main menu's status, A10: the run's view too)
     const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard || (status == kStatusArcadeLevels && held);
     runtime::host_options().arcade_menu_view = up;
+    arcade_menu_music(up);
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);
     } else if (!up && held) {

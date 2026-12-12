@@ -229,6 +229,7 @@ struct Settings {
     bool music_shuffle = false;           // a random order, a new one each time round; off: the folders and files in name order
     bool music_include_default = false;   // the game's own songs are in the playlist too
     std::string music_folders_off;        // the packs switched off: folder names relative to Mods\Music ("." its own files), '|' between them
+    bool arcade_menu_soundtrack = false;  // [Sound] ArcadeMenuSoundtrack: the soundtrack plays under Arcade's main menu; off: the game's own menu music (2026-12-12)
     bool music_now_playing = true;        // [Sound] MusicNowPlaying, a HUD setting: a new song's band and title come up at the bottom left, the game's own songs too (Enhanced)
     // [Hotkeys] (THPSource2): indexed by Hotkey. Screenshot F8; Retry F5; Quit to the launcher L3 + R3 held a second; Fullscreen Alt+Enter
     std::array<HotkeyBinding, kHotkeyCount> hotkeys = {default_hotkey(Hotkey::Screenshot), default_hotkey(Hotkey::Retry), default_hotkey(Hotkey::Quit), default_hotkey(Hotkey::Fullscreen),

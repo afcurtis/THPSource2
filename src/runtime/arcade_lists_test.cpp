@@ -84,8 +84,8 @@ int main() {
         CHECK((boards == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
     }
     {   // CAREER (A11): RANDOM, THPS2's goal levels in career order, then THPS1's
-        CHECK((ar::level_list(ar::kCareer) == std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6}));
-        CHECK((ar::level_list(ar::kCareer, true) == std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
+        CHECK((ar::level_list(ar::kCareer) == std::vector<int>{0, 1, 3, 4, 6}));
+        CHECK((ar::level_list(ar::kCareer, true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
         CHECK(ar::kCareer == 4 && ar::kBoardModes == 4);
     }
     if (g_failures == 0) {

@@ -81,8 +81,8 @@ void FrontScreens::set_status(std::uint32_t, std::uint32_t status) {
 
 // 0x0044b240: the career cash in the corner while the end-of-level menu of a career run is up
 void FrontScreens::print_demo() {
-    if (global_word(m_, front::kGameMode) != 1 || global_word(m_, front::kStatus) != 0xe) {
-        return;
+    if (global_word(m_, front::kGameMode) != 1 || global_word(m_, front::kStatus) != 0xe || host_options().arcade) {
+        return;   // Arcade: its runs are mode 1 but no cash is spent, so no cash in the corner (the person, 2026-12-12)
     }
     const std::uint32_t config = 0x00568a6c + word_at(m_, global_word(m_, front::kPlayer) + 0x2cc0) * 0x104;     // TrickConfig_FindByCharacter
     std::int32_t cash = int_at(m_, config + 8);

@@ -645,6 +645,7 @@ Settings read_settings(const IniFile& ini) {
     s.custom_music = ini.get_bool(kSound, "CustomMusic", d.custom_music);
     s.music_shuffle = ini.get_bool(kSound, "MusicShuffle", d.music_shuffle);
     s.music_include_default = ini.get_bool(kSound, "MusicIncludeDefault", d.music_include_default);
+    s.arcade_menu_soundtrack = ini.get_bool(kSound, "ArcadeMenuSoundtrack", d.arcade_menu_soundtrack);
     s.music_now_playing = ini.get_bool(kSound, "MusicNowPlaying", d.music_now_playing);
     s.music_folders_off = ini.get(kSound, "MusicFoldersOff").value_or(d.music_folders_off);
     // quick_start is not stored: only the Quick Start page's buttons set it, for one launch
@@ -816,6 +817,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kSound, "CustomMusic", s.custom_music);
     ini.set_bool(kSound, "MusicShuffle", s.music_shuffle);
     ini.set_bool(kSound, "MusicIncludeDefault", s.music_include_default);
+    ini.set_bool(kSound, "ArcadeMenuSoundtrack", s.arcade_menu_soundtrack);
     ini.set_bool(kSound, "MusicNowPlaying", s.music_now_playing);
     ini.set(kSound, "MusicFoldersOff", s.music_folders_off);
     ini.set_int(kGame, "QuickMode", s.quick_mode);
@@ -990,6 +992,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         s.quick_start = false;
     }
     env.emplace_back("OT_ARCADE", arcade ? "1" : "");
+    env.emplace_back("OT_ARCADE_MENU_SOUNDTRACK", arcade && s.arcade_menu_soundtrack ? "1" : "");   // unset: the game's menu music under Arcade's menu (standalone_options.cpp)
     const SplitPlayer& one = s.split_players[0];
     // a Split Screen on THPS1's levels (plans thps1.md T4): the row in the THPS1 set for the run; every other launch sets the variable empty
     const int split_id = split_level_id(s.split_level);

@@ -19,14 +19,14 @@ static int g_failures = 0;
 namespace ac = opentony::kitdll::arcade_career;
 
 int main() {
-    {   // the chains: THPS2's five goal levels, then THPS1's six; the first of each open, the rest locked
+    {   // the chains: THPS2's five goal levels, then THPS1's six; Hangar open, the rest locked; THPS1's chain follows Philadelphia
         CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
         CHECK((ac::levels(false) == std::vector<int>{0, 1, 3, 4, 6}));
         const ac::Progress none;
-        CHECK(none.open(0) && none.open(14));
+        CHECK(none.open(0) && !none.open(14));
         CHECK(!none.open(1) && !none.open(6) && !none.open(15) && !none.open(21));
         CHECK(!none.open(2) && !none.open(17));   // a contest is in no chain
-        CHECK(ac::next(6) == -1 && ac::next(21) == -1 && ac::next(0) == 1 && ac::previous(14) == -1 && ac::previous(16) == 15);
+        CHECK(ac::next(6) == 14 && ac::next(21) == -1 && ac::next(0) == 1 && ac::previous(14) == 6 && ac::previous(0) == -1 && ac::previous(16) == 15);
     }
     {   // half the goals open the next: 5 of THPS2's 10, 3 of THPS1's 5 (its sixth row, 100% Goals, does not count)
         ac::Progress p;
@@ -44,7 +44,9 @@ int main() {
     {   // the line under the list
         ac::Progress p;
         CHECK(p.text(0) == "GOALS 0 OF 10  GET 5 FOR SCHOOL II");
-        CHECK(p.text(14) == "GOALS 0 OF 5  GET 3 FOR SCHOOL");
+        CHECK(p.text(14) == "LOCKED  GET 5 GOALS ON PHILADELPHIA");
+        p.merge(6, 0x1f, 0, 0);
+        CHECK(p.open(14) && p.text(14) == "GOALS 0 OF 5  GET 3 FOR SCHOOL");
         CHECK(p.text(1) == "LOCKED  GET 5 GOALS ON THE HANGAR");
         CHECK(p.text(15) == "LOCKED  GET 3 GOALS ON WAREHOUSE");
         p.merge(0, 0x3ff, 0, 0);
