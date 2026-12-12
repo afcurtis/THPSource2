@@ -197,7 +197,11 @@ struct Settings {
     int split_level = 0;
     bool split_shuffle_level = false;
     // always side by side (layout=side): the page's Top / bottom choice was taken out on 2026-12-03 (a wide screen suits side by side)
-    // the page's own Time of day and Weather were taken out on 2026-12-07: the home page's pair is used by every mode (an old file's keys are ignored)
+    // the page's own Time of day and Weather (back on 2026-12-12; the Settings page's pair is Classic Mode's alone)
+    int split_time_of_day = 0;     // kTimeOfDayNames
+    int split_weather = 0;         // kWeatherNames
+    bool split_shuffle_time_of_day = false;
+    bool split_shuffle_weather = false;
     int split_time = 1;            // kSplitTimeNames: Two Minutes, the game's own first choice
     std::string split_word = "HORSE";
     std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0}, SplitPlayer{1, 0, "", 0}};

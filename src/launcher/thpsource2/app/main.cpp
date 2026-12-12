@@ -1283,6 +1283,12 @@ private:
                 launch.split_level = kSplitLevelIds[(std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS())) % kSplitLevelIds.size()];   // both sets
                 picked = split_level_name(launch.split_level);
             }
+            if (split) {   // the Split Screen page's own time of day and weather (the Settings page's pair is Classic Mode's)
+                launch.time_of_day = launch.split_time_of_day;
+                launch.weather = launch.split_weather;
+                launch.shuffle_time_of_day = launch.split_shuffle_time_of_day;
+                launch.shuffle_weather = launch.split_shuffle_weather;
+            }
             shuffle_atmosphere(launch, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS() >> 7));
             if (launch.shuffle_time_of_day) {
                 picked += (picked.empty() ? "" : ", ") + std::string(kTimeOfDayNames[static_cast<std::size_t>(launch.time_of_day)]);
@@ -5134,7 +5140,7 @@ private:
             shuffle_combo("aweather", settings.arcade_weather, kWeatherNames.data(), kWeatherNames.size(), settings.arcade_shuffle_weather, kWeatherTip);
             shuffle_box("aweather", settings.arcade_shuffle_weather, "A random weather for each Arcade level.");
         }
-        section("Classic Mode and Split Screen");
+        section("Classic Mode");
         {
             static constexpr const char* kTip = "The lighting and sky. Day to Night Transition runs from morning to night over the session.";
             row("Time of day", kTip);
@@ -5303,8 +5309,8 @@ private:
         const bool wide = width >= px(760.0f);
         const float spacing = px(14.0f);
         const float window_h = ImGui::GetContentRegionAvail().y;
-        const float big_h = std::floor(std::clamp(window_h * (wide ? 0.36f : 0.24f), px(wide ? 150.0f : 120.0f), px(wide ? 260.0f : 180.0f)));
-        const float small_h = std::floor(std::max(big_h * 0.48f, px(84.0f)));
+        const float big_h = std::floor(std::clamp(window_h * (wide ? 0.24f : 0.2f), px(wide ? 140.0f : 110.0f), px(wide ? 170.0f : 150.0f)));
+        const float small_h = std::floor(std::max(big_h * 0.55f, px(84.0f)));
         const float half = wide ? std::floor((width - spacing) * 0.5f) : width;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
@@ -5319,7 +5325,7 @@ private:
             ImGui::SameLine();
         }
         focus_mode(kLastModeArcade);
-        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{"THPS1+2", "Remake", "Restored"}, CardIcon::Stick,
+        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{"THPS1+2", nullptr, "Restored"}, CardIcon::Stick,
                       kArcade, ImVec2(wide ? width - half - spacing : width, big_h), true)) {
             start_play(-1, false, true);
         }
@@ -5329,7 +5335,7 @@ private:
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
         }
-        if (mode_card("##split", "Split Screen", CardLine{"Two players, one screen"}, CardIcon::Split, kSplit, ImVec2(half, small_h), false, true)) {
+        if (mode_card("##split", "Split Screen", CardLine{"Two players, one screen"}, CardIcon::Split, kSplit, ImVec2(half, small_h), false)) {
             view = View::Split;
         }
         nav_spot(1, 8, true);
@@ -5643,18 +5649,15 @@ private:
         }
         shuffle_box("splitlevel", settings.split_shuffle_level, "Random level each start.");
         note_if(horse, "Horse is played full screen, one turn at a time");
-        // the time of day and weather are the home page's (every mode takes them, 2026-12-07): shown here, set there
-        {
-            const std::string time = settings.shuffle_time_of_day ? std::string("Random") : kTimeOfDayNames[static_cast<std::size_t>(settings.time_of_day)];
-            const std::string weather = settings.shuffle_weather ? std::string("Random") : kWeatherNames[static_cast<std::size_t>(settings.weather)];
-            row("Time, weather", nullptr);
-            ImGui::AlignTextToFramePadding();
-            const bool own = !settings.shuffle_time_of_day && !settings.shuffle_weather && settings.time_of_day == 0 && settings.weather == 0;
-            if (own) {
-                ImGui::TextColored(kDim, "The level's own (set on Home)");
-            } else {
-                ImGui::TextColored(kDim, "%s, %s (set on Home)", time.c_str(), weather.c_str());
-            }
+        {   // the page's own time of day and weather
+            static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
+            static constexpr const char* kTip = "The lighting and sky. Day to Night Transition runs from morning to night over the session.";
+            row("Time of day", kTip);
+            shuffle_combo("splittime", settings.split_time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.split_shuffle_time_of_day, kTip);
+            shuffle_box("splittime", settings.split_shuffle_time_of_day, "A random time of day each start.");
+            row("Weather", kWeatherTip);
+            shuffle_combo("splitweather", settings.split_weather, kWeatherNames.data(), kWeatherNames.size(), settings.split_shuffle_weather, kWeatherTip);
+            shuffle_box("splitweather", settings.split_shuffle_weather, "A random weather each start.");
         }
         for (int p = 0; p < 2; ++p) {
             SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)];
@@ -6473,6 +6476,10 @@ private:
         fresh.split_mode = settings.split_mode;
         fresh.split_level = settings.split_level;
         fresh.split_shuffle_level = settings.split_shuffle_level;
+        fresh.split_time_of_day = settings.split_time_of_day;
+        fresh.split_weather = settings.split_weather;
+        fresh.split_shuffle_time_of_day = settings.split_shuffle_time_of_day;
+        fresh.split_shuffle_weather = settings.split_shuffle_weather;
         fresh.split_time = settings.split_time;
         fresh.split_word = settings.split_word;
         fresh.split_players = settings.split_players;

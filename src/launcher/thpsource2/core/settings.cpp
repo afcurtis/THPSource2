@@ -679,6 +679,10 @@ Settings read_settings(const IniFile& ini) {
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
     s.split_level = split_level_id(ini.get_int(kSplitScreen, "Level", d.split_level));
     s.split_shuffle_level = ini.get_bool(kSplitScreen, "ShuffleLevel", d.split_shuffle_level);
+    s.split_time_of_day = std::clamp(ini.get_int(kSplitScreen, "TimeOfDay", d.split_time_of_day), 0, static_cast<int>(kTimeOfDayNames.size()) - 1);
+    s.split_weather = std::clamp(ini.get_int(kSplitScreen, "Weather", d.split_weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
+    s.split_shuffle_time_of_day = ini.get_bool(kSplitScreen, "ShuffleTimeOfDay", d.split_shuffle_time_of_day);
+    s.split_shuffle_weather = ini.get_bool(kSplitScreen, "ShuffleWeather", d.split_shuffle_weather);
     s.split_time = std::clamp(ini.get_int(kSplitScreen, "Time", d.split_time), 0, static_cast<int>(kSplitTimeNames.size()) - 1);
     s.split_word = normalize_horse_word(ini.get_string(kSplitScreen, "Word", d.split_word));
     for (std::size_t p = 0; p < 2; ++p) {
@@ -846,6 +850,10 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
     ini.set_bool(kSplitScreen, "ShuffleLevel", s.split_shuffle_level);
+    ini.set_int(kSplitScreen, "TimeOfDay", s.split_time_of_day);
+    ini.set_int(kSplitScreen, "Weather", s.split_weather);
+    ini.set_bool(kSplitScreen, "ShuffleTimeOfDay", s.split_shuffle_time_of_day);
+    ini.set_bool(kSplitScreen, "ShuffleWeather", s.split_shuffle_weather);
     ini.set_int(kSplitScreen, "Time", s.split_time);
     ini.set(kSplitScreen, "Word", normalize_horse_word(s.split_word));
     for (std::size_t p = 0; p < 2; ++p) {

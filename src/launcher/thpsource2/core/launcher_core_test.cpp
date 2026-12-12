@@ -3402,6 +3402,9 @@ void test_split_screen() {
     r.split_shuffle_level = true;
     r.split_time = 2;
     r.split_word = "PIG";
+    r.split_time_of_day = 4;
+    r.split_weather = 2;
+    r.split_shuffle_weather = true;
     r.split_players[0] = SplitPlayer{2, 1, "Mine", -3};
     r.split_players[1] = SplitPlayer{19, 3, "", -7};
     r.player_one_device = 2;
@@ -3412,6 +3415,7 @@ void test_split_screen() {
     write_settings(ini, r);
     const Settings back = read_settings(ini);
     CHECK(back.split_mode == 3 && back.split_level == 9 && back.split_shuffle_level && back.split_time == 2 && back.split_word == "PIG");
+    CHECK(back.split_time_of_day == 4 && back.split_weather == 2 && back.split_shuffle_weather && !back.split_shuffle_time_of_day && back.time_of_day == 0);
     CHECK(back.split_players[0].skater == 2 && back.split_players[0].look == 1 && back.split_players[0].trick_set == "Mine" && back.split_players[0].handicap == -3);
     CHECK(back.split_players[1].skater == 19 && back.split_players[1].look == 3 && back.split_players[1].handicap == -7);
     CHECK(back.player_one_device == 2 && back.player_two_device == 2 && back.player_two_keys == keys && !back.split_start);
