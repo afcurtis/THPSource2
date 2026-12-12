@@ -75,3 +75,10 @@ picture wins for a key both hold. The set is made at PLAY (the thread that start
 of bitmaps; "True-colour textures" is greyed with the PlayStation textures (15-bit at source). Measured: 1,255 keys of the set are keys of the census dump (the rest are textures the
 census never loads); in Hangar and NYC (headless, 960 lines) 84 and 63 textures are drawn from it and a frame differs from the 15-bit one by at most 5 of 255 (the cut loses up to 7),
 visible as mottling in smooth concrete and sky when the contrast is stretched.
+
+## Decoding during play
+
+A pack picture is decoded (5-40 ms of PNG) the first time the game uploads that texture, and a level uploads new ones after its load too, which
+showed as 20-50 ms frames. After a load's burst (8 uploads of pack textures in one frame, then 60 frames) `pack_replace_timed` queues the picture to
+a worker thread (plain Win32: the HAL builds with the VC6 SDK, no C++ library) and the upload keeps the game's own texels; `pack_take` (start of a
+frame, 2 a frame) makes the picture level 0 if the texture's `serial` is unchanged. A load itself stays synchronous.

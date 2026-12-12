@@ -3,7 +3,7 @@
 For changes to `src/runtime/` ports and their fixtures, a standalone `FATAL` that names an unported function, and a recorded scenario that no
 longer matches retail. Read `docs/WORKING.md` and `docs/SLICE_WORKFLOW.md` first (`match/`, `re/`, `src/` rules). Script paths below are
 relative to `scripts/play/` unless they start with `build/` (outputs) or name a tracked file. Phase 4's long record of reverse-engineering gotchas is
-`Original Decomp Plans [complete].md\PHASE_4_SUMMARY.md` in the plans folder (`AGENTS.local.md`) "Lessons and gotchas": open it only for a probe problem not covered here.
+`Complete\Original Decomp Plans [complete].md\PHASE_4_SUMMARY.md` in the plans folder (`AGENTS.local.md`) "Lessons and gotchas": open it only for a probe problem not covered here.
 
 ## Playbook A: a scenario diverges
 
@@ -82,9 +82,9 @@ The standalone's `FATAL` names it. A flat function needs no probe over a level.
   sway, `+0xe10..0xeb0` platform (`kScratch + 0x210..0x2b0`, record at `kScratch + 0x340`), `+0xf50` floor-query record, world scripts
   `kScratch + 0x2c0..0x364`; BitKit: shatter `kScratch + 0x40..0x460`, its own glass query record `kScratch + 0x480..0x524` (live only), dust
   `+0x180..0x1a0`, `+0x300`, `+0x600`. Other Kits' areas were never audited for overlap.
-- **Seams:** 102 named (`seam::<category>::<name>`, `src/runtime/seam_addresses_generated.hpp`); `tests/test_oos_seams.py` forbids raw out-of-scope
+- **Seams:** named (`seam::<category>::<name>`, `src/runtime/seam_addresses_generated.hpp`); `tests/test_oos_seams.py` forbids raw out-of-scope
   addresses in native code; table-only functions in `re/config/table_seams.yml`.
-- **Hooked build** (`opentony.dll` patching retail, `opentony_native.dll` with the Kits): the differential reference of the gates, 1,253 hook rows.
+- **Hooked build** (`opentony.dll` patching retail, `opentony_native.dll` with the Kits): the differential reference of the gates.
 
 ## Lessons
 

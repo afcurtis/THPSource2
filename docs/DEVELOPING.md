@@ -12,14 +12,14 @@ Windows); the game runs on Windows 10/11.
 
 | Working on | Read |
 |---|---|
-| How a working session runs: commands, gates, shipping, committing | `docs/WORKING.md` (and `AGENTS.md`) |
+| How a working session runs: commands, gates, shipping, committing | `docs/WORKING.md` |
 | What a player sees, the install, the run logs | `docs/PLAYING.md` |
 | Building, packaging, the test gates | `docs/BUILDING.md` |
 | The launcher (`src/launcher/`): settings, presets, the install folder | `docs/LAUNCHER.md` (index; areas in `docs/launcher/`) |
 | `opentony.exe`, the standalone build, hooks, mods (the loose-file overlay) | `docs/HOOKS.md` |
 | The platform layer (`src/hal/`): video, the GL backend, input, audio | `docs/HAL.md` |
 | The 64-bit build | `docs/PORT64_AUDIT.md` |
-| Reconstruction (`match/`, `re/`, `src/runtime/`) | `AGENTS.md`, then `docs/SLICE_WORKFLOW.md` |
+| Reconstruction (`match/`, `re/`, `src/runtime/`) | `docs/SLICE_WORKFLOW.md` |
 
 The programs, the Python package and the environment variables keep the names they had upstream (`opentony.exe`, the `opentony`
 package and its `tony` command, `OT_*` and `OPENTONY_*`).

@@ -57,7 +57,9 @@ ctest --test-dir build/native -j"$(nproc)"             # when native code change
 tony slice release ID
 ```
 
-Commit coherent evidence, matching, and native changes. A local claim
+`tony verify --all` must report a byte-identical rebuilt executable and reject
+misclassified `vc6_asm`/`cpp` sources (a naked inline-assembly block is never
+`cpp`: `match/POLICY.md`). Commit coherent evidence, matching, and native changes. A local claim
 coordinates parallel sessions; it is not evidence and is never committed.
 
 ## Parallel agents

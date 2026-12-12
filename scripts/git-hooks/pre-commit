@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Refuses commits that docs/WORKING.md forbids and that are easy to make by accident:
+#   - .claude/ or AGENTS.local.md staged (per machine, untracked);
+#   - a new file under re/evidence/fixtures/ (retail memory, never tracked; re/evidence/fixtures/README.md);
+#   - an executable bit dropped (a Windows-side edit of tony.sh / run.sh does it);
+#   - a whole-file line-ending change (a text-mode rewrite turns a CRLF file into LF), or a new text file with CRLF.
+# On with: git config core.hooksPath scripts/git-hooks
+# One deliberate exception: OT_PRECOMMIT_ALLOW=eol (line endings) or OT_PRECOMMIT_ALLOW=mode in the commit's environment.
+set -u
+fail=0
+say() { printf 'pre-commit: %s\n' "$*" >&2; fail=1; }
+allow="${OT_PRECOMMIT_ALLOW:-}"
+
+# status and path of every staged change, NUL-separated
+while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+  case "$status" in R*|C*) IFS= read -r -d '' path ;; esac   # renames carry two paths; check the new one
+  case "$path" in
+    .claude/*|AGENTS.local.md) say "$path is per machine and stays out of commits" ;;
+  esac
+  if [[ "$status" == A && "$path" == re/evidence/fixtures/* && "$path" != re/evidence/fixtures/README.md ]]; then
+    say "$path: retail fixtures are never tracked (re/evidence/fixtures/README.md)"
+  fi
+done < <(git diff --cached --name-status -z --diff-filter=ACMR)
+
+if [[ "$allow" != *mode* ]]; then
+  while IFS= read -r line; do
+    say "executable bit dropped: ${line#*$'\t'} (git update-index --chmod=+x, or OT_PRECOMMIT_ALLOW=mode if meant)"
+  done < <(git diff --cached --raw --diff-filter=M | awk '$1==":100755" && $2=="100644"')
+fi
+
+crlf_share() {  # percent of lines ending in CR, from stdin
+  awk 'BEGIN{n=0;c=0} {n++; if (/\r$/) c++} END{ if (n==0) print 0; else print int(100*c/n) }'
+}
+
+if [[ "$allow" != *eol* ]]; then
+  while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+    case "$status" in R*|C*) old="$path"; IFS= read -r -d '' path ;; *) old="$path" ;; esac
+    case "$path" in *.bat|*.cmd|*.reg|*.sln|*.vcxproj) continue ;; esac
+    if [[ "$(git diff --cached --numstat -- "$path" | cut -f1)" == "-" ]]; then continue; fi  # binary
+    new_share=$(git show ":$path" 2>/dev/null | crlf_share)
+    if [[ "$status" == A ]]; then
+      if (( new_share > 0 )); then
+        say "$path: new file with CRLF line endings (the index is LF; convert it, or OT_PRECOMMIT_ALLOW=eol if meant)"
+      fi
+      continue
+    fi
+    old_share=$(git show "HEAD:$old" 2>/dev/null | crlf_share)
+    if (( (old_share >= 50 && new_share == 0) || (old_share == 0 && new_share >= 50) )); then
+      say "$path: whole-file line-ending change (CRLF ${old_share}% -> ${new_share}%); keep the file's own (open with newline=''), or OT_PRECOMMIT_ALLOW=eol if meant"
+    fi
+  done < <(git diff --cached --name-status -z --diff-filter=ACMR)
+fi
+
+if (( fail )); then
+  printf 'pre-commit: commit refused (docs/WORKING.md section 5)\n' >&2
+  exit 1
+fi
+exit 0

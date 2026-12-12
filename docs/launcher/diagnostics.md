@@ -53,3 +53,19 @@ Wine suspends the thread through the wineserver, about 0.3 ms), hence 10 ms. On 
 window with the texture pack, `perf/windows_rig.sh`, the busy part of a frame by `perf/windows_compare.py`): the FPS log alone 2.72 and 2.72 ms of the 8.33, the
 diagnostics 2.96 and 2.76, with the profile every 4 ms 2.97; still 120 fps with 5.3 ms of the limiter's wait left. A sample holds the game's thread about 0.05 ms
 there: 0.46% of a scene at 10 ms, 0.95% at 4 ms. Numbers taken with Debug mode on are comparable with each other and with an `OT_FPS=log` run.
+
+## `game: ASSERT` lines
+
+The game's own assertion helper (`M3dUtils_InBetween`) logs and carries on. The original's own:
+
+- every run: `trig.cpp(2814): Failed to turn reverb on` (retail's reverb switch 0x004e8c10 is a stub that returns 0) and
+  `trickdb.cpp(1335): %s not four bits!` (also in `boot-career-hangar`, which the gates hold equal to retail);
+- on those levels (checked against retail's log, 12-03): `powerup.cpp(329): Bad powerup type` loading Warehouse (3) and Downhill Jam (11), their
+  first-game pickup types 0x15..0x17 that this game's switch has no model for (hidden in both); `Playing unloaded sound N`, a sound number empty in
+  the level's bank table, which the original cannot play either (a surface's roll sound the level's banks leave out repeats it every frame: 33 in
+  School II, 0 in Chopper Drop).
+
+Retail writes its prints, numbers filled, to `THPCERR.LOG` beside the exe (`build/disc/files/SETUP/data`, each gate worker's
+`build/gw/NN/disc/SETUP/data`): `scripts/play/retail/level_log.sh`; a level's sounds: `scripts/play/retail/bank_table.py`. Our log fills a format's
+numbers only when the port passes them (`log_line(format, value)`, as `SFX_PlayX` does). The file and line are the last ones stamped, not always the
+assertion's own: `m3dcolij.cpp(613): Divide by zero in CQuadBit::OrientUsing` was the shadow quad (`Object_SpriteUpdate`).
