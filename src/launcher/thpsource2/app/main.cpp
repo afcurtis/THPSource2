@@ -306,6 +306,7 @@ public:
         }
     }
     // the window is back after the game: full screen again in Console mode
+    bool debug_mode() const { return settings.debug_mode; }   // the build stamp in the corner (main loop)
     void window_shown_again() {
         if (console && !console_screenshot) {
             SDL_SetWindowFullscreen(window, true);
@@ -7399,13 +7400,23 @@ int main(int argc, char** argv) {
         }
         ImGui::NewFrame();
         app.frame();
-        {   // the build stamp, bottom left, over everything (app/build_stamp.cpp)
+        if (app.debug_mode()) {   // the build stamp, bottom left, with Debug logging on (app/build_stamp.cpp): YYYY-MM-DD HH:MM
+            static const std::string stamp = [] {
+                const std::string raw = kLauncherBuildStamp;   // "Mmm dd yyyy hh:mm:ss"
+                static const char* const months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+                const int month = static_cast<int>(std::string_view(months).find(raw.substr(0, 3))) / 3 + 1;
+                const int day = std::atoi(raw.c_str() + 4);
+                char text[32];
+                std::snprintf(text, sizeof(text), "%s-%02d-%02d %s", raw.substr(7, 4).c_str(), month, day, raw.substr(12, 5).c_str());
+                return std::string(text);
+            }();
             const ImGuiViewport* view = ImGui::GetMainViewport();
-            const std::string stamp = std::string("Built ") + kLauncherBuildStamp;
-            const float pad = ImGui::GetFontSize() * 0.4f;
+            const float size = ImGui::GetFontSize() * 0.75f;
+            const float pad = size * 0.5f;
             ImVec4 dim = kDim;
-            dim.w = 0.55f;
-            ImGui::GetForegroundDrawList()->AddText(ImVec2(view->WorkPos.x + pad, view->WorkPos.y + view->WorkSize.y - ImGui::GetFontSize() - pad),
+            dim.w = 0.5f;
+            ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size,
+                                                     ImVec2(view->WorkPos.x + pad, view->WorkPos.y + view->WorkSize.y - size - pad),
                                                      ImGui::GetColorU32(dim), stamp.c_str());
         }
         ImGui::Render();
