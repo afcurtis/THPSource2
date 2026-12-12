@@ -382,7 +382,7 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.level = static_cast<int>(*level);
     if (thps1) {
         r.level = thps1_level(r.level);
-    } else if (r.mode != Mode::Career && r.level >= 10 && r.level <= 12) {
+    } else if (r.level == 11 || (r.mode != Mode::Career && (r.level == 10 || r.level == 12))) {   // Vans Skatepark was never a THPS2 career level
         r.level = thps1_level(r.level == 10 ? 5 : r.level == 11 ? 3 : 0);   // the old Arcade's Downhill Jam, Vans Skatepark and Warehouse: THPS1's levels
     }
     r.score = *score;
