@@ -1,13 +1,14 @@
 // Arcade Mode's CAREER (plans ArcadeMode.md A11): the two chains of goal levels, the goals got on each (they stay got from run to run, as the career keeps them), which
-// levels are open, and the line under the list. Progress is the career's, whatever the skater. Portable, no game memory: standalone_challenge.cpp seeds and reads the career record's goal and cash words, the front end
+// levels are open, and the line under the list. Progress is each skater's own (the person, 2026-12-12, after a day of one shared progress). Portable, no game memory: standalone_challenge.cpp seeds and reads the career record's goal and cash words, the front end
 // asks for the list's greyed lines and the progress text. opentony_arcade_career_test drives it.
 //
 // The person's rules (2026-12-12): THPS2's chain is Hangar, School II, NY City, Venice Beach, Philadelphia; THPS1's Warehouse, School, Mall, Downtown, Downhill Jam,
 // Streets; Hangar is open, THPS1's chain follows Philadelphia (2026-12-12); a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 5, whose sixth row, "100% Goals",
 // is never given). Level ids are the score file's (THPS2 0..12, THPS1 14..22).
 //
-// The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a level: id, the goal word, the two cash words (decimal). Read
-// whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.
+// The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level: skater (the Select Player row), id, the goal
+// word, the two cash words (decimal). Read whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.
+// A v1 file's lines (no skater) are the shared progress of 2026-12-12: the first skater who has none takes them.
 #pragma once
 
 #include "../../launcher/scores.hpp"
@@ -29,8 +30,9 @@ namespace opentony::kitdll::arcade_career {
 constexpr std::array<int, 5> kThps2Chain = {0, 1, 3, 4, 6};
 constexpr std::array<int, 6> kThps1Chain = {14, 15, 16, 18, 19, 21};
 constexpr int kThps1First = 14;
-constexpr const char* kVersionLine = "# THPSource2 arcade career v1";
-constexpr const char* kHeaderLine = "level\tgoals\tcash0\tcash1";
+constexpr const char* kVersionLine = "# THPSource2 arcade career v2";
+constexpr const char* kHeaderLine = "skater\tlevel\tgoals\tcash0\tcash1";
+constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 
 [[nodiscard]] constexpr bool thps1(int id) { return id >= kThps1First && id < kThps1First + 9; }
 
@@ -167,41 +169,84 @@ public:
         return list.empty() ? -1 : list.front();
     }
 
-    // ---- the file ----
+    [[nodiscard]] const std::map<int, Level>& all() const { return levels_; }
+    [[nodiscard]] bool empty() const { return levels_.empty(); }
+    void set(int id, const Level& at) { levels_[id] = at; }
+
+private:
+    std::map<int, Level> levels_;
+};
+
+// every skater's progress, and the file
+class Career {
+public:
+    // this skater's progress; a skater with none takes the v1 file's shared progress
+    Progress& of(int skater) {
+        auto it = skaters_.find(skater);
+        if (it == skaters_.end()) {
+            auto shared = skaters_.find(kShared);
+            if (shared != skaters_.end() && skater != kShared) {
+                Progress taken = shared->second;
+                skaters_.erase(shared);
+                return skaters_[skater] = taken;
+            }
+            return skaters_[skater];
+        }
+        return it->second;
+    }
     void read(std::istream& in) {
-        levels_.clear();
+        skaters_.clear();
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') {
                 line.pop_back();
             }
-            if (line.empty() || line[0] == '#' || line.rfind("level\t", 0) == 0) {
+            if (line.empty() || line[0] == '#' || line.rfind("level\t", 0) == 0 || line.rfind("skater\t", 0) == 0) {
                 continue;
             }
-            std::istringstream fields(line);
-            long long id = -1, goals = -1, cash0 = -1, cash1 = -1;
-            char tab1 = 0, tab2 = 0, tab3 = 0;
-            fields >> id >> std::noskipws >> tab1 >> std::skipws >> goals >> std::noskipws >> tab2 >> std::skipws >> cash0 >> std::noskipws >> tab3 >> std::skipws >> cash1;
-            if (!fields || tab1 != '\t' || tab2 != '\t' || tab3 != '\t' || id < 0 || id > 63 || goals < 0 || goals > 0xffff || cash0 < 0 || cash0 > 0xffffffffLL ||
-                cash1 < 0 || cash1 > 0xffffffffLL) {
+            std::vector<long long> f;
+            std::size_t at = 0;
+            bool bad = false;
+            while (at <= line.size()) {
+                const std::size_t tab = line.find('\t', at);
+                const std::string field = line.substr(at, tab == std::string::npos ? std::string::npos : tab - at);
+                if (field.empty() || field.find_first_not_of("0123456789") != std::string::npos || field.size() > 10) {
+                    bad = true;
+                    break;
+                }
+                f.push_back(std::stoll(field));
+                if (tab == std::string::npos) {
+                    break;
+                }
+                at = tab + 1;
+            }
+            if (bad || (f.size() != 4 && f.size() != 5)) {
                 continue;   // a line that does not read is skipped, never the file
             }
-            Level& at = levels_[static_cast<int>(id)];
-            at.goals = static_cast<std::uint16_t>(goals);
-            at.cash[0] = static_cast<std::uint32_t>(cash0);
-            at.cash[1] = static_cast<std::uint32_t>(cash1);
+            const int skater = f.size() == 5 ? static_cast<int>(f[0]) : kShared;
+            const std::size_t k = f.size() - 4;
+            if ((f.size() == 5 && f[0] > 63) || f[k] > 63 || f[k + 1] > 0xffff || f[k + 2] > 0xffffffffLL || f[k + 3] > 0xffffffffLL) {
+                continue;
+            }
+            Level level;
+            level.goals = static_cast<std::uint16_t>(f[k + 1]);
+            level.cash[0] = static_cast<std::uint32_t>(f[k + 2]);
+            level.cash[1] = static_cast<std::uint32_t>(f[k + 3]);
+            skaters_[skater].set(static_cast<int>(f[k]), level);
         }
     }
     void write(std::ostream& out) const {
         out << kVersionLine << '\n' << kHeaderLine << '\n';
-        for (const auto& [id, at] : levels_) {
-            out << id << '\t' << at.goals << '\t' << at.cash[0] << '\t' << at.cash[1] << '\n';
+        for (const auto& [skater, progress] : skaters_) {
+            for (const auto& [id, at] : progress.all()) {
+                out << skater << '\t' << id << '\t' << at.goals << '\t' << at.cash[0] << '\t' << at.cash[1] << '\n';
+            }
         }
     }
     bool load(const std::filesystem::path& path) {
         std::ifstream in(path, std::ios::binary);
         if (!in) {
-            levels_.clear();
+            skaters_.clear();
             return false;
         }
         read(in);
@@ -227,7 +272,7 @@ public:
     }
 
 private:
-    std::map<int, Level> levels_;
+    std::map<int, Progress> skaters_;
 };
 
 }  // namespace opentony::kitdll::arcade_career

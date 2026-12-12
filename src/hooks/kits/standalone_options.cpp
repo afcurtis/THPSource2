@@ -890,7 +890,10 @@ static void arcade_menu_music(bool up) {
         call_native_or_seam(0x004ad020, {kBankNames[0]});   // shell.vab
         const std::uint32_t saved = retail<std::uint32_t>(0x0052be44);
         retail<std::uint32_t>(0x0052be44) = 0x3fff;
-        handle = call_native_or_seam(0x004ad620, {0x9d, retail<std::uint32_t>(0x0052be48) / 2, 0});   // SFX_PlayX at the shell's full-fade volume
+        // as loud as the soundtrack: the music level (the mixer is level x 0x15, 0..0xd2) as a share of a sound's full volume, 0x3fff (the shell's own
+        // level/2 was barely heard over the level's sounds, the person 2026-12-12)
+        const std::uint32_t volume = std::min<std::uint32_t>(retail<std::uint32_t>(kMusicMixer) * 0x3fff / 0xd2, 0x3fff);
+        handle = call_native_or_seam(0x004ad620, {0x9d, volume, 0});
         retail<std::uint32_t>(0x0052be44) = saved;
         std::printf("options: arcade: the menu music plays (front end bank %d)\n", static_cast<int>(bank));
     } else {

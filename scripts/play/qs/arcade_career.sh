@@ -21,7 +21,7 @@ expect "options: quick start: career, level 0"
 expect "challenge: career: level 0 has 5 of 10 goals"
 expect "scores: arcade results: CAREER  THE HANGAR | .* | GOALS 5 OF 10  5 NEW | NEXT LEVEL OPEN  SCHOOL II"
 expect "scores: recorded career The Hangar"
-if grep -q "^0	31	" "$out/arcade_career.tsv"; then echo "ok   the file holds The Hangar's five goals"; else echo "FAIL the progress file"; fail=1; fi
+if grep -qP "^\d+\t0\t31\t" "$out/arcade_career.tsv"; then echo "ok   the file holds The Hangar's five goals"; else echo "FAIL the progress file"; fail=1; fi
 cp "$out/run.txt" "$out/run1.txt"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 3000 750:enter:2 800:down:2 850:enter:2 OT_ARCADE=1 >/dev/null 2>&1
 expect "challenge: career: progress read"

@@ -56,26 +56,31 @@ int main() {
         CHECK(p.first_to_play(ac::levels(true)) == 1);   // Hangar complete: School II
     }
     {   // the file: a round trip; bad lines skipped, the rest kept
-        ac::Progress p;
+        ac::Career c;
+        ac::Progress& p = c.of(3);
         p.merge(0, 0x3ff, 0xffffffffu, 0x7u);
         p.merge(15, 0x05, 0, 0);
+        c.of(7).merge(1, 0x01, 0, 0);
         std::ostringstream out;
-        p.write(out);
+        c.write(out);
         std::istringstream in(out.str());
-        ac::Progress q;
+        ac::Career q;
         q.read(in);
-        CHECK(q.level(0).goals == 0x3ff && q.level(0).cash[0] == 0xffffffffu && q.level(0).cash[1] == 7u && q.level(15).goals == 5);
+        CHECK(q.of(3).level(0).goals == 0x3ff && q.of(3).level(0).cash[0] == 0xffffffffu && q.of(3).level(0).cash[1] == 7u && q.of(3).level(15).goals == 5);
+        CHECK(q.of(7).got(1) == 1 && q.of(7).got(0) == 0 && q.of(9).empty());   // each skater's own; a new skater starts empty
+        // a v1 file (no skater column): the first skater with no progress takes it, no other
         std::istringstream bad("# THPSource2 arcade career v1\nlevel\tgoals\tcash0\tcash1\n1\tx\t0\t0\n3\t31\t0\t0\r\ngarbage\n4\t70000\t0\t0\n6\t1\t2\n");
-        ac::Progress r;
+        ac::Career r;
         r.read(bad);
-        CHECK(r.level(3).goals == 31 && r.level(1).goals == 0 && r.level(4).goals == 0 && r.level(6).goals == 0);
+        CHECK(r.of(5).level(3).goals == 31 && r.of(5).level(1).goals == 0 && r.of(5).level(4).goals == 0 && r.of(5).level(6).goals == 0);
+        CHECK(r.of(6).empty());
         const std::filesystem::path path = std::filesystem::temp_directory_path() / "opentony_arcade_career_test.tsv";
         std::filesystem::remove(path);
-        ac::Progress missing;
-        CHECK(!missing.load(path) && missing.got(0) == 0);
-        CHECK(p.save(path));
-        ac::Progress loaded;
-        CHECK(loaded.load(path) && loaded.got(0) == 10 && loaded.got(15) == 2);
+        ac::Career missing;
+        CHECK(!missing.load(path) && missing.of(0).got(0) == 0);
+        CHECK(c.save(path));
+        ac::Career loaded;
+        CHECK(loaded.load(path) && loaded.of(3).got(0) == 10 && loaded.of(3).got(15) == 2 && loaded.of(0).got(0) == 0);
         std::filesystem::remove(path);
     }
     if (g_failures == 0) {
