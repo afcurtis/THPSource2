@@ -210,7 +210,7 @@ std::string split_device_clash(const Settings& s) {
 }
 
 const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
-                                                 "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Vans Skatepark", "Warehouse"};
+                                                 "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Chicago Skate Park", "Warehouse"};
 const std::array<int, 19> kSplitLevelIds = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22};
 const std::array<const char*, 19> kSplitLevelNames = {"The Hangar",      "School II",      "Marseille",      "NY City",          "Venice Beach",
                                                       "Skatestreet",     "Philadelphia",   "The Bullring",   "Chopper Drop",     "Skatepark Heaven",
@@ -229,7 +229,7 @@ int split_level_id(int stored) {
         return kSplitThps1First + 5;   // Downhill Jam: THPS1's row 5
     }
     if (stored == 11) {
-        return kSplitThps1First + 3;   // Vans Skatepark: THPS1's Skate Park, row 3
+        return kSplitThps1First + 3;   // Chicago Skate Park: THPS1's Skate Park, row 3
     }
     if (stored == 12) {
         return kSplitThps1First;   // Warehouse: THPS1's row 0

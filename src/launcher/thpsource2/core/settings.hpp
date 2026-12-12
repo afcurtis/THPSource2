@@ -307,7 +307,7 @@ extern const std::array<const char*, 4> kScalingOptions;
 extern const std::array<const char*, 3> kAmbientOcclusionOptions;
 extern const std::array<const char*, 3> kSwitchOptions;   // Off, On, Leave to the game's menu, in the order of Settings::autokick's values 0, 1, 2
 extern const std::array<const char*, 13> kLevelNames;
-// The Split Screen page's level list (plans thps1.md T4): THPS2's levels less Downhill Jam (10), Vans Skatepark (11) and Warehouse (12), then THPS1's nine as ids 14..22 (scores.hpp
+// The Split Screen page's level list (plans thps1.md T4): THPS2's levels less Downhill Jam (10), Chicago Skate Park (11) and Warehouse (12), then THPS1's nine as ids 14..22 (scores.hpp
 // kThps1First: THPS1 row = id - 14, played in the THPS1 set, OT_LEVEL_SET=thps1). Split Screen's level is stored as the id; Downhill Jam and Warehouse are THPS1's
 constexpr int kSplitThps1First = 14;
 extern const std::array<int, 19> kSplitLevelIds;

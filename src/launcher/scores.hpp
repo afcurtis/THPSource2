@@ -25,7 +25,7 @@
 // or missing on older lines; a reader without the column ignores it, a bad entry in it is dropped, never the line.
 // set (plans thps1.md T3, v2): "thps1" for a run on one of THPS1's nine levels, `level` then its row 0..8 in THPS1's order (Warehouse .. Roswell); empty or
 // missing is THPS2. Only THPS1 lines write it (padded with empty columns). In memory a THPS1 run's level is 14 + its row (kThps1First), so every board, list and
-// lookup by level number keeps one number a level. THPS2 lines of the old Arcade's Downhill Jam (10), Vans Skatepark (11) and Warehouse (12) that are not career runs read as the THPS1
+// lookup by level number keeps one number a level. THPS2 lines of the old Arcade's Downhill Jam (10), Chicago Skate Park (11) and Warehouse (12) that are not career runs read as the THPS1
 // levels (the same files and scoring).
 #pragma once
 
@@ -58,7 +58,7 @@ inline constexpr int kCustomParkLevel = 13;
 // them equal) plus "Custom park" for table 13.
 inline constexpr std::array<const char*, kLevelCount> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet",
                                                                      "Philadelphia", "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam",
-                                                                     "Vans Skatepark", "Warehouse", "Custom park"};
+                                                                     "Chicago Skate Park", "Warehouse", "Custom park"};
 inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob Burnquist", "Steve Caballero", "Kareem Campbell", "Rune Glifberg", "Eric Koston",
                                                              "Bucky Lasek", "Rodney Mullen", "Chad Muska", "Andrew Reynolds", "Geoff Rowley", "Elissa Steamer",
                                                              "Jamie Thomas", "Custom Skater A", "Custom Skater B", "Custom Skater C", "Custom Skater D",
@@ -68,7 +68,7 @@ inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob B
 inline constexpr int kThps1First = kLevelCount;
 inline constexpr int kThps1Count = 9;
 inline constexpr int kBoardLevelCount = kThps1First + kThps1Count;   // every level a run can be on: THPS2's 0..12, the custom park 13, THPS1's 14..22
-inline constexpr std::array<const char*, kThps1Count> kThps1Names = {"Warehouse", "School",  "Mall",    "Skate Park", "Downtown",
+inline constexpr std::array<const char*, kThps1Count> kThps1Names = {"Warehouse", "School",  "Mall",    "Chicago Skate Park", "Downtown",
                                                                      "Downhill Jam", "Burnside", "Streets", "Roswell"};
 inline constexpr bool is_thps1(int level) { return level >= kThps1First && level < kBoardLevelCount; }
 inline constexpr int thps1_level(int row) { return kThps1First + row; }
@@ -81,13 +81,13 @@ inline const char* level_name(int level) {
 }
 // the level's name with its game when it is THPS1's ("THPS1 Warehouse"): lists that hold both sets
 inline std::string level_label(int level) { return is_thps1(level) ? std::string("THPS1 ") + level_name(level) : std::string(level_name(level)); }
-// a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Vans Skatepark, and
+// a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Chicago Skate Park, and
 // before Hangar and New York City took the game's own The Hangar and NY City (2026-12-05)
 inline std::string current_level_name(std::string_view stored) {
     if (stored == "Hangar") return "The Hangar";
     if (stored == "New York City") return "NY City";
     if (stored == "Skate Street") return "Skatestreet";
-    if (stored == "Skate Park") return "Vans Skatepark";
+    if (stored == "Skate Park" || stored == "Chicago Skate Park") return "Chicago Skate Park";   // (renamed again 2026-12-12: the fans' name)
     return std::string(stored);
 }
 // a skater's name a file carries, under the launcher's current name: files written before the created skaters were named A, B, C (and D) as the game's create screens
@@ -382,8 +382,8 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.level = static_cast<int>(*level);
     if (thps1) {
         r.level = thps1_level(r.level);
-    } else if (r.level == 11 || (r.mode != Mode::Career && (r.level == 10 || r.level == 12))) {   // Vans Skatepark was never a THPS2 career level
-        r.level = thps1_level(r.level == 10 ? 5 : r.level == 11 ? 3 : 0);   // the old Arcade's Downhill Jam, Vans Skatepark and Warehouse: THPS1's levels
+    } else if (r.level == 11 || (r.mode != Mode::Career && (r.level == 10 || r.level == 12))) {   // Chicago Skate Park was never a THPS2 career level
+        r.level = thps1_level(r.level == 10 ? 5 : r.level == 11 ? 3 : 0);   // the old Arcade's Downhill Jam, Chicago Skate Park and Warehouse: THPS1's levels
     }
     r.score = *score;
     r.date = std::string(field(0).value_or(""));

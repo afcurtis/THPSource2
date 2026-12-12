@@ -41,7 +41,7 @@ constexpr std::uint32_t kYes = 0x0052e410;
 constexpr std::uint32_t kNo = 0x0052e414;
 constexpr std::uint32_t kSoundBackCell = 0x0052e5d8;
 
-// The quick start's Level Select shows the launcher's names (scores.hpp kLevelNames: "Skatestreet", "Skatepark Heaven", "Vans Skatepark"), not the level table's
+// The quick start's Level Select shows the launcher's names (scores.hpp kLevelNames: "Skatestreet", "Skatepark Heaven", "Chicago Skate Park"), not the level table's
 // ("SkateStreet", "Skate Heaven", "Skate Park"): written once each time the list opens into pc_platform's scratch window, a slot of 0x20 bytes a level (the menu keeps the pointer while open).
 constexpr std::uint32_t kQuickLevelNames = 0x7ff0fc00;   // 13 x 0x20 bytes, to 0x7ff0fda0
 constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
@@ -1203,6 +1203,22 @@ void FrontScreens::arcade_to_beat_display() {
     mess_scale(0xa0);
     mess_rgb(0xb6, 0x84, 0x24);
     mess_justify(1);   // left-aligned at one x in every mode: a longer or shorter score does not move the line's start (2026-12-11; centred, it shifted)
+    // one height whatever the text (2026-12-12: the font centres a line on its tallest glyph, so a score's comma moved it off NO SCORE YET's row): drawn top-aligned
+    // at the row a capital letter's centred line has
+    constexpr std::uint32_t kMessFont = 0x0056a9a0, kVAlign = 0x08, kScale = 0x30, kGlyphs = 0x34, kMap = 0x4b;
+    const std::uint32_t valign = global_word(m_, kMessFont + kVAlign);
+    const std::uint32_t g = byte_at(m_, kMessFont + kMap + 'N');
+    if (valign == 1 && g != 0xff) {
+        const std::uint32_t entry = word_at(m_, kMessFont + kGlyphs) + g * 8;
+        const std::int32_t scale = static_cast<std::int32_t>(global_word(m_, kMessFont + kScale));
+        const std::int32_t top = static_cast<std::int32_t>(byte_at(m_, entry + 6)) * scale;
+        const std::int32_t height = (static_cast<std::int32_t>(byte_at(m_, entry + 5)) - static_cast<std::int32_t>(byte_at(m_, entry + 6))) * scale;
+        const std::int32_t offset = (((height + top) >> 1) - height) >> 12;   // centred: y + offset is the line's top
+        set_global_word(m_, kMessFont + kVAlign, 3);
+        mess_line(static_cast<std::int32_t>(kArcadeToBeatX), 0xe2 + offset, text);
+        set_global_word(m_, kMessFont + kVAlign, valign);
+        return;
+    }
     mess_line(static_cast<std::int32_t>(kArcadeToBeatX), 0xe2, text);
 }
 

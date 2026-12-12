@@ -2531,14 +2531,14 @@ void test_scores(const fs::path& scratch) {
 
     // THPS1's levels (plans thps1.md T3): the set column, the row in the file, 14 + the row in memory
     {
-        CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skate Park" &&
+        CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Chicago Skate Park" &&
               sc::level_label(22) == "THPS1 Roswell" && sc::level_label(3) == "NY City");
         sc::Record t = sc::make_record(sc::Mode::Single, sc::thps1_level(3), 0, "AFC", 4500, 0);
         t.date = "d";
-        CHECK(t.level_name == "Skate Park");
-        CHECK(sc::format_line(t) == "d\tsingle\t3\tSkate Park\t0\tTony Hawk\tAFC\t4500\t\t\t\t\t\tthps1");
+        CHECK(t.level_name == "Chicago Skate Park");
+        CHECK(sc::format_line(t) == "d\tsingle\t3\tChicago Skate Park\t0\tTony Hawk\tAFC\t4500\t\t\t\t\t\tthps1");
         const auto tb = sc::parse_line(sc::format_line(t));
-        CHECK(tb && tb->level == 17 && tb->level_name == "Skate Park");   // not renamed Vans Skatepark
+        CHECK(tb && tb->level == 17 && tb->level_name == "Chicago Skate Park");
         sc::Record ts = sc::make_record(sc::Mode::SpeedRunCash, sc::thps1_level(7), 0, "AFC", 1, 0);
         ts.date = "d";
         ts.time_ms = 5000;

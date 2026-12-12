@@ -61,7 +61,7 @@ int main() {
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 3) == 2);
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 2) == 0);   // Marseille: no speed run board, the first
     }
-    {   // THPS1's levels (plans thps1.md T3): one continuous list, THPS1's straight after THPS2's with no heading (ArcadeMode.md A10); Downhill Jam, Vans Skatepark
+    {   // THPS1's levels (plans thps1.md T3): one continuous list, THPS1's straight after THPS2's with no heading (ArcadeMode.md A10); Downhill Jam, Chicago Skate Park
         // (THPS1 Skate Park) and Warehouse only there
         const std::vector<int> free = ar::level_list(ar::kFreeSkate, true);
         CHECK(free.size() == 20 && free[0] == ar::kRandom && free[10] == 9 && free[11] == 14 && free.back() == 22);

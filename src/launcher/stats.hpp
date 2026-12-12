@@ -217,7 +217,7 @@ inline std::string format_visit(const Visit& v) {
     return text;
 }
 
-// THPS2's Downhill Jam (10), Vans Skatepark (11) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1's Downhill Jam,
+// THPS2's Downhill Jam (10), Chicago Skate Park (11) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1's Downhill Jam,
 // Skate Park and Warehouse
 inline constexpr int progress_level(int level) {
     return level == 10 ? opentony::scores::thps1_level(5) : level == 11 ? opentony::scores::thps1_level(3) : level == 12 ? opentony::scores::thps1_level(0) : level;
