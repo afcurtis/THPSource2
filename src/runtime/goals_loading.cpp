@@ -487,6 +487,9 @@ void GoalScreens::goals_run() {
                     text = word_at(m_, row + 0x10);
                 }
                 engine(0x0044a070, {font_at(kFontC), 0x82, u(y), text, 0}, m_.cstring(text, 0x100));
+                if (host_options().arcade) {
+                    continue;   // Arcade's career has no cash: no $ column on the goals screen (createobj_screen.cpp has the same skip)
+                }
                 const std::string reward = retail_format(m_.cstring(0x005252c4), {}, {int_at(m_, row + career::kGoalReward)});
                 set_global_word(m_, kFontC + 4, 2);
                 scratch_line(reward);
