@@ -3,6 +3,7 @@
 #include "seam_addresses_generated.hpp"
 
 #include <bit>
+#include <chrono>
 
 // Phase 4.14c: the display half of main.cpp (0x00467c90 M3D_RenderStage, 0x00468520 Display) and the level launch (0x0046a8d0). Written from the machine code like core_main.cpp: the order of the
 // stack arguments, the 16-bit stores and the x87 clamp of the depth scale decide the retail state. The level launch reports every call into the rest of the game as a service (the level loop,
@@ -15,6 +16,16 @@ using namespace views;
 namespace {
 
 using Word = std::uint32_t;
+
+// not retail: the order the five cameras are cycled in, close to far by the framing's distance (kExtraCameras and the game's two): Low 0x100, the game's close 0x122,
+// its far 0x182, High 0x1a0, Wide 0x230. The ids are the launcher's (0 close, 1 far, 2 High, 3 Low, 4 Wide).
+constexpr int kCameraCycle[5] = {3, 0, 1, 2, 4};
+int camera_cycle_position(int camera) {
+    for (int i = 0; i < 5; ++i) {
+        if (kCameraCycle[i] == camera) return i;
+    }
+    return 0;
+}
 
 constexpr Word kScratch = pcplatform::kScratchBase;
 constexpr Word kNormalizeVector = kScratch + 0x500;       // the vector handed to Math_NormalizeFixed12 (a stack local in retail)
@@ -69,11 +80,12 @@ void CoreKit::display() {
                 const Word mode = global_word(m_, globals::kGameMode);
                 if (global_word(m_, globals::kNumberOfPlayers) != 2 || mode == 7 || mode == 10) {
                     if (host_options().camera_views > 2) {   // the launcher's five cameras: round them all; the game's word stays 1 on the far one alone
-                        camera_view_ = (camera_view_ + 1) % host_options().camera_views;
+                        camera_view_ = kCameraCycle[(camera_cycle_position(camera_view_) + 1) % 5];
                         set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
                     } else {
                         set_global_word(m_, 0x0056a860, global_word(m_, 0x0056a860) ^ 1);
                     }
+                    camera_counter_until_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);   // the counter shows for two seconds after a change
                 }
             }
         } else {
@@ -114,7 +126,9 @@ void CoreKit::display() {
                 {0x230, 0x60, 0xffffff70u},   // Wide: well back, the park around the skater
             };
             // not retail: the camera up, 1-based, for the Debug mode counter (host_options.hpp camera_shown; the video layer reads and clears it each present)
-            host_options().camera_shown = host_options().camera_views > 2 ? camera_view_ + 1 : (global_word(m_, 0x0056a860) != 0 ? 2 : 1);
+            if (std::chrono::steady_clock::now() < camera_counter_until_) {   // only briefly after the player changed the camera
+                host_options().camera_shown = host_options().camera_views > 2 ? camera_cycle_position(camera_view_) + 1 : (global_word(m_, 0x0056a860) != 0 ? 2 : 1);
+            }
             if (host_options().camera_views > 2 && camera_view_ >= 2 && camera_view_ < 5) {
                 const Word* extra = kExtraCameras[camera_view_ - 2];
                 camera(extra[0], extra[1], extra[2]);
@@ -561,6 +575,7 @@ void CoreKit::launch_game(Word level) {
                 set_global_byte(m_, 0x0056b029, 0);
                 set_global_byte(m_, 0x0056b194, 1);
                 set_global_byte(m_, 0x0056b195, 0);
+                camera_counter_until_ = {};
                 camera_view_ = host_options().default_camera;   // the level's camera: the first position unless the host asks for another
                 set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
                 set_global_word(m_, kViewportMode, 0);

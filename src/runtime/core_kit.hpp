@@ -3,6 +3,7 @@
 #include "math_kit.hpp"
 #include "pc_platform.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -207,6 +208,7 @@ public:
     bool set_native_square_root(bool on) { const bool before = native_square_root_; native_square_root_ = on; return before; }   // (a function that owns the root for its duration)
 
 private:
+    std::chrono::steady_clock::time_point camera_counter_until_{};   // not retail: the Debug mode camera counter shows until then (two seconds after a change)
     int camera_view_ = 0;   // not retail: which of the launcher's five cameras is up (host_options.hpp camera_views; with two, the game's word alone)
     using Word = std::uint32_t;
     static Word u(std::int32_t v) { return static_cast<Word>(v); }
