@@ -79,6 +79,10 @@ struct HostOptions {
     bool arcade_hold_music = false;
     // Set by arcade_menu_music around its front end bank swap: a one-shot of the bank closed that is still playing plays to its end (standalone_audio.cpp keep_one_shots)
     bool arcade_bank_swap = false;
+    // Arcade's home: no looping sound starts before this time (standalone_clock_micros), set to 1 s after the menu's view comes up (standalone_options.cpp
+    // arcade_each_poll; standalone_audio.cpp play_sound). New York's start script plays loop 240 and kills it a few frames later, which at a high frame rate lands just
+    // after the menu opens: a low burp in the quiet home
+    std::uint64_t arcade_loops_after = 0;
     // A level list's TO BEAT line (mode as arcade_mode, level 0..12): the host reads its score file; null, no line
     std::string (*arcade_to_beat)(int mode, int level) = nullptr;
     // Arcade's Settings (A4; standalone_options.cpp, kits/arcade_settings.hpp): the menu's row `row` (0 the first shown) after a step of `direction` (-1, 0, +1) of it;

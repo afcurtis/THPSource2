@@ -546,9 +546,10 @@ std::uint32_t play_sound(const Args& args) {
     }
     // (host) Arcade's home loading under its menu (host_options.hpp arcade_menu: the menu opens at the level's first frame of play): the level's start loops (the roll at
     // 73500 Hz, sound 240 at 29400 Hz) played a frame or two and were cut by the menu's bank swap (standalone_options.cpp arcade_menu_music) or the held skater: a low
-    // burp ending in a click at every boot and every QUIT home (the person, 2026-12-13). No looping sound starts until the menu is up; one-shots (the level's start
-    // sound) play as before. Under the menu the skater's own loops stay off (skater_sounds.cpp)
-    if (runtime::host_options().arcade_menu && retail<std::uint8_t>(record + 0x2c) != 0) {
+    // burp ending in a click at every boot and every QUIT home (the person, 2026-12-13). No looping sound starts until the menu has been up 1 s (New York's
+    // start script plays loop 240 and kills it a few frames later: at 144 fps that lands after the menu opens; host_options.hpp arcade_loops_after); one-shots (the
+    // level's start sound) play as before. Under the menu the skater's own loops stay off (skater_sounds.cpp)
+    if ((runtime::host_options().arcade_menu || standalone_clock_micros() < runtime::host_options().arcade_loops_after) && retail<std::uint8_t>(record + 0x2c) != 0) {
         return 0xffffffffu;
     }
     const std::uint32_t slot = retail<std::uint32_t>(record + 0x30);

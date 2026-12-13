@@ -588,7 +588,7 @@ the voice's position; SDL resamples (the frequency is the stream's ratio)
 and mixes. With no device it falls back to SDL's `dummy` driver, which still
 consumes in real time. `OPENTONY_AUDIO_DRIVER` picks the driver;
 `OPENTONY_AUDIO_FILE` with `disk` writes the mixed output (float32 stereo)
-to a file, which is how the output is checked headless. In the standalone (`opentony_spike.exe`, the video on) it is `OT_AUDIO=disk` with `OT_AUDIO_FILE`; `OT_PACING=realtime` keeps the game in step with the file.
+to a file, which is how the output is checked headless. In the standalone (`opentony_spike.exe`, the video on) it is `OT_AUDIO=disk` with `OT_AUDIO_FILE`; `OT_PACING=realtime` keeps the game in step with the file. On a real device, `OT_AUDIO_TAP=<file>` (sdl_audio.cpp, the postmix callback) writes the final mix as it goes to the device, float32 at the device's channels and rate; on the person's WASAPI device every 10 ms block written is followed by an all-zero one (the file runs twice as long as the run: keep the non-empty block of each pair), a quirk of the tap, not heard.
 
 The mix does not clip. SDL adds a device's streams one at a time and clamps
 the running sum to +-1 after each, so loud voices over the music clipped

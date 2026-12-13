@@ -1,6 +1,8 @@
 #include "sdl_internal.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // SDL3 audio backend (audio.h). One SDL audio stream per voice, bound to the
@@ -66,6 +68,7 @@ Stream g_streams[kMaxStreams];
 char g_driver[32];
 OtHalSdlAudioStats g_stats;
 float g_limiter_gain = 1.0f; // the postmix callback's own (SDL's audio thread)
+FILE *g_tap = 0;             // OT_AUDIO_TAP: the device's final mix (float32, the device's channels and rate) as it goes out, for tests on a real device
 
 struct Held {
     Held() { OT_SDL(SDL_LockMutex)(g_lock); }
@@ -138,6 +141,9 @@ void SDLCALL limit_mix(void *, const SDL_AudioSpec *spec, float *buffer, int buf
     const uint32_t frames = static_cast<uint32_t>(buflen) / (channels * sizeof(float));
     const float release = spec->freq > 0 ? 1.0f - expf(-1.0f / (kReleaseSeconds * static_cast<float>(spec->freq))) : 1.0f;
     g_stats.frames_limited += ot_hal_audio_limit(buffer, frames, channels, 1.0f / kHeadroom, kCeiling, release, &g_limiter_gain);
+    if (g_tap != 0) {
+        fwrite(buffer, 1, static_cast<size_t>(buflen), g_tap);
+    }
 }
 
 bool open_device() {
@@ -156,6 +162,12 @@ bool open_device() {
     }
     if (!OT_SDL(SDL_GetAudioDeviceFormat)(g_device, &g_device_spec, 0)) {
         g_device_spec = wanted;
+    }
+    if (const char *tap = getenv("OT_AUDIO_TAP"); tap != 0 && *tap != 0 && g_tap == 0) {
+        g_tap = fopen(tap, "wb");
+        if (g_tap != 0) {
+            fprintf(stderr, "audio: tap to %s: float32, %d channels, %d Hz\n", tap, g_device_spec.channels, g_device_spec.freq);
+        }
     }
     OT_SDL(SDL_ResumeAudioDevice)(g_device);
     return true;
@@ -215,6 +227,10 @@ void OT_HAL_CALL audio_shutdown(void) {
     destroy_streams(streams, count);
     OT_SDL(SDL_CloseAudioDevice)(g_device);
     g_device = 0;
+    if (g_tap != 0) {
+        fclose(g_tap);
+        g_tap = 0;
+    }
     for (uint32_t index = 0; index < kMaxSounds; ++index) {
         OT_SDL(SDL_free)(g_sounds[index].data);
     }

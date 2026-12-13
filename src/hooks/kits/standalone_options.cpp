@@ -965,6 +965,9 @@ static void arcade_each_poll() {
     const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard || (status == kStatusArcadeLevels && held);
     runtime::host_options().arcade_menu_view = up;
     arcade_menu_music(up);
+    if (up && !held && runtime::host_options().arcade_home) {
+        runtime::host_options().arcade_loops_after = standalone_clock_micros() + 1000000u;   // the home's start loops stay off (standalone_audio.cpp play_sound)
+    }
     if (up && !held) {
         runtime::freelook::hold(kMenuLook);
     } else if (!up && held) {
