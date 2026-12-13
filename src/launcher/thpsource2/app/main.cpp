@@ -569,7 +569,7 @@ public:
             start_play();
         }
         ImGuiIO& io = ImGui::GetIO();
-        if ((capture.active && capture.pad) || initials_edit >= 0) {   // the initials' letters take the D-pad and the stick while one is being changed
+        if ((capture.active && capture.pad) || initials_edit >= 0 || stats_grid_pad()) {   // the Progress grid: the launcher's own cursor (stats_place_cards)   // the initials' letters take the D-pad and the stick while one is being changed
             io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
         } else if (SDL_GetTicks() >= nav_back_at) {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
@@ -620,8 +620,7 @@ public:
         }
         const auto pressed = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, false); };
         if (pressed(ImGuiKey_GamepadFaceRight) || (console && view == View::Home && pressed(ImGuiKey_Escape))) {
-            if (stats_back()) {   // a level's or a skater's page: back to the grid, on its first card
-                focus_stats_card = true;
+            if (stats_back()) {   // a level's or a skater's page: back to the grid (on the card it was opened from)
             } else if (view != View::Home) {
                 go_home();
             } else if (console) {
@@ -653,7 +652,7 @@ public:
             stats_sub = ((stats_sub + stats_step) % kStatsPageCount + kStatsPageCount) % kStatsPageCount;
             stats_level = -1;
             stats_skater = -1;
-            focus_stats_card = true;
+            stats_card_cursor = -1;
         }
     }
 
@@ -816,7 +815,7 @@ private:
     opentony::stats::File stat_file;
     bool stat_loaded = false;
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
-    bool focus_stats_card = false;  // the controller's focus goes to the grid's first card when it next draws (the page or a tab opened with the controller)
+    int stats_card_cursor = -1;     // the Levels or Skaters grid: the card the controller is on (its index in the grid; -1 the first card skated)
     int stats_level = -1;           // the Levels sub-page's open level (-1 the grid of every level), the Skaters' open skater
     int stats_skater = -1;
     bool board_loaded = false;
@@ -2590,7 +2589,7 @@ private:
         }
         if (view == View::Stats) {   // the header's Stats button: a page of its own, like the High Scores
             page_title("Progress", "");
-            ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);   // flattened: the d-pad moves from the header and the tabs onto the cards
+            ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
             stats_page();
             ImGui::EndChild();
             if (back_pressed() && !stats_back()) {
@@ -3489,7 +3488,7 @@ private:
             stats_level = -1;
             stats_skater = -1;
         }
-        focus_stats_card = pad_input;
+        stats_card_cursor = -1;
         view = View::Stats;
     }
 
@@ -3519,6 +3518,7 @@ private:
             if (segmented("##statssub", stats_sub, kStatsPages, kStatsPageCount)) {   // another tab: each opens on its grid, never on a level or skater left open
                 stats_level = -1;
                 stats_skater = -1;
+                stats_card_cursor = -1;
             }
             ImGui::EndGroup();
             if (stat_file.bad_lines > 0) {
@@ -3548,12 +3548,18 @@ private:
                     stats_skaters(units);
                 }
                 break;
-            case 2: focus_stats_card = false; stats_tricks(); break;
-            default: focus_stats_card = false; stats_overview(units); break;   // You
+            case 2: stats_tricks(); break;
+            default: stats_overview(units); break;   // You
         }
     }
 
     // A level's or a skater's page is open: Back and Esc return to the grid of all of them first
+    // the Levels or Skaters grid is up: the launcher moves its own cursor over the cards, and ImGui's gamepad navigation is off
+    bool stats_grid_pad() const {
+        return screen == Screen::Main && view == View::Stats && ((stats_sub == 0 && stats_level < 0) || (stats_sub == 1 && stats_skater < 0)) && !capture.active &&
+               !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    }
+
     bool stats_back() {
         if (view != View::Stats) {
             return false;
@@ -3577,14 +3583,13 @@ private:
     }
 
     // A card: a framed box with a small dim title; `body` draws what is in it. Height 0 grows to fit.
-    // `inert`: the card takes no mouse and no navigation (a button over it does: a level's or a skater's card), or the card's window, not the button, has the focus and the hover
-    void stats_card(const char* id, const char* title, float height, const std::function<void()>& body, bool inert = false) {
+    void stats_card(const char* id, const char* title, float height, const std::function<void()>& body) {
         const ImVec4 frame = ImGui::GetStyle().Colors[ImGuiCol_FrameBg];
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(frame.x, frame.y, frame.z, 0.55f));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(6.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), px(10.0f)));
         const ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | (height <= 0.0f ? ImGuiChildFlags_AutoResizeY : 0);
-        if (ImGui::BeginChild(id, ImVec2(-FLT_MIN, height), flags, ImGuiWindowFlags_NoScrollbar | (inert ? ImGuiWindowFlags_NoInputs : 0))) {
+        if (ImGui::BeginChild(id, ImVec2(-FLT_MIN, height), flags, ImGuiWindowFlags_NoScrollbar)) {
             if (title != nullptr) {   // a level's or a skater's card has none: its name is its heading
                 ImGui::TextColored(kDim, "%s", title);
             }
@@ -3986,6 +3991,38 @@ private:
         const float tiles_h = px(12.0f) + ImGui::GetFontSize() * 1.9f + px(2.0f) + ImGui::GetStyle().ItemSpacing.y;
         // a level's card has one text line (its points), a skater's two (points, then the time and distance)
         const float card_h = ImGui::GetTextLineHeightWithSpacing() * (levels ? 1.0f : 2.0f) + ImGui::GetFontSize() * 1.15f + px(22.0f) + (levels ? tiles_h : 0.0f);
+        // the controller's cursor (the launcher's own, not ImGui's navigation, which is off on this grid: main loop): the d-pad or the left stick moves it
+        // over the cards skated (a card never skated is passed over), A opens its page
+        const int count = static_cast<int>(places.size());
+        const auto skated = [&](int k) { return k >= 0 && k < count && places[static_cast<std::size_t>(k)].any(); };
+        if (!skated(stats_card_cursor)) {
+            stats_card_cursor = -1;
+            for (int k = 0; k < count && stats_card_cursor < 0; ++k) {
+                if (skated(k)) {
+                    stats_card_cursor = k;
+                }
+            }
+        }
+        bool cursor_moved = false;
+        bool pad_open = false;
+        if (stats_grid_pad() && stats_card_cursor >= 0) {
+            const auto held = [](ImGuiKey a, ImGuiKey b) { return ImGui::IsKeyPressed(a, true) || ImGui::IsKeyPressed(b, true); };
+            const int step = held(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight) ? 1
+                           : held(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft)    ? -1
+                           : held(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown)    ? columns
+                           : held(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp)        ? -columns
+                                                                                           : 0;
+            if (step != 0) {
+                for (int k = stats_card_cursor + step; k >= 0 && k < count; k += step) {
+                    if (skated(k)) {
+                        stats_card_cursor = k;
+                        cursor_moved = true;
+                        break;
+                    }
+                }
+            }
+            pad_open = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
+        }
         if (!ImGui::BeginTable(levels ? "##levelcards" : "##skatercards", columns, ImGuiTableFlags_SizingStretchSame)) {
             return;
         }
@@ -4061,21 +4098,18 @@ private:
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
                                       {board_speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
                 }
-            }, true);
-            // a button over the card, so the controller's and the keyboard's navigation land on it and A (Enter) opens it, as a click does; the card's
-            // edge lights in the accent while it has the focus. A card never skated takes no focus
-            const ImVec2 card_min = ImGui::GetItemRectMin(), card_max = ImGui::GetItemRectMax();
-            bool clicked = false;
-            if (p.any()) {
-                ImGui::SetCursorScreenPos(card_min);
-                if (focus_stats_card) {
-                    focus_stats_card = false;
-                    ImGui::SetKeyboardFocusHere();
+            });
+            // the controller's card: its edge in the accent (A opens it, above); the grid keeps it in view as it moves
+            const int index = static_cast<int>(&p - places.data());
+            if (pad_input && index == stats_card_cursor) {
+                ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(3.0f), 1.0f));
+                if (cursor_moved) {
+                    ImGui::SetScrollHereY(0.5f);
                 }
-                clicked = ImGui::InvisibleButton("##open", ImVec2(card_max.x - card_min.x, card_max.y - card_min.y));
-                if (ImGui::IsItemFocused()) {
-                    ImGui::GetWindowDrawList()->AddRect(card_min, card_max, ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(2.0f), 1.0f));
-                }
+            }
+            bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            if (index == stats_card_cursor && pad_open) {
+                clicked = true;
             }
             if (p.any() && ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
