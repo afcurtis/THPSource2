@@ -23,8 +23,8 @@ The launcher as a full-screen front end for a TV, led by a controller (`set_cons
   L2/R2 or ZL/ZR; the menu and view buttons), or as key caps (Enter, Esc, F11) when the keyboard or mouse was used last. The pointer hides while a controller is in use
   and comes back when the mouse moves more than a nudge.
 - **The controller's shortcuts** (`pad_actions`, in the desktop window too: the launcher had controller support before): B back to the home page (the quit question on
-  it, Console mode only), Y the Leaderboard, Start the settings (again: back), LB/RB the settings' previous or next tab (six, System the last) or the Leaderboard' board, LT/RT the home page's
-  level (not while it is shuffled). None while a list, a box, a popup or a binding's capture is open.
+  it, Console mode only), X Progress, Y the Leaderboard, Start the settings (again: back), LB/RB the settings' previous or next tab (six, System the last) or the Leaderboard' board
+  (LT/RT no longer change the home page's level, and the hint bar no longer shows them). None while a list, a box, a popup or a binding's capture is open.
 - **Initials** are three letter buttons (as the game's own entry screen): A or a click on one begins, up and down change it (A to Z, then a space; held, it repeats),
   left and right move, A, B, Enter or Esc end; a typed letter sets it and moves on. The menu's own D-pad and arrow-key moves are held off meanwhile.
 - **Focus:** the way last started (Career or a quick start) has the controller's focus when the home page comes back (after a game, a page, or entering Console mode), so

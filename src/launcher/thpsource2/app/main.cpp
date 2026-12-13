@@ -612,8 +612,8 @@ public:
     bool light() const { return theme_light; }
 
     // The controller's shortcuts on the main screen (also in the desktop window: the launcher has controller support either way): B back to the home page (in
-    // Console mode, on the home page, the quit question), Y the High Scores, Start the settings (again: back), LB and RB the settings' tab or the High Scores'
-    // board, LT and RT the home page's level. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
+    // Console mode, on the home page, the quit question), X Progress, Y the High Scores, Start the settings (again: back), LB and RB the settings' tab or the High Scores'
+    // board. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
     void pad_actions() {
         if (screen != Screen::Main || capture.active || initials_edit >= 0 || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             return;
@@ -628,6 +628,9 @@ public:
         }
         if (pressed(ImGuiKey_GamepadFaceUp) && view != View::Scores) {
             open_scores();
+        }
+        if (pressed(ImGuiKey_GamepadFaceLeft) && view != View::Stats) {
+            open_stats();
         }
         if (pressed(ImGuiKey_GamepadStart)) {
             if (view == View::Settings) {
@@ -7045,7 +7048,7 @@ private:
 
     // What the buttons do on the page shown
     std::vector<Hint> page_hints() const {
-        const int south = SDL_GAMEPAD_BUTTON_SOUTH, east = SDL_GAMEPAD_BUTTON_EAST, north = SDL_GAMEPAD_BUTTON_NORTH;
+        const int south = SDL_GAMEPAD_BUTTON_SOUTH, east = SDL_GAMEPAD_BUTTON_EAST, north = SDL_GAMEPAD_BUTTON_NORTH, west = SDL_GAMEPAD_BUTTON_WEST;
         std::vector<Hint> hints;
         if (initials_edit >= 0) {
             hints = {{SDL_GAMEPAD_BUTTON_DPAD_UP, "Up/Down", "Letter"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, "Left/Right", "Move"}, {south, "Enter", "Done"}};
@@ -7053,17 +7056,15 @@ private:
         }
         hints.push_back({south, "Enter", "Select"});
         hints.push_back({east, "Esc", view == View::Home ? "Quit" : "Back"});
-        if (view == View::Home) {
-            if (!settings.shuffle_level) {
-                hints.push_back({100, nullptr, ""});   // LT and RT, one hint
-                hints.push_back({101, nullptr, "Level"});
-            }
-        } else if (view == View::Settings) {
+        if (view == View::Settings) {
             hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
             hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Tab"});
         } else if (view == View::Scores) {
             hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
             hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Board"});
+        }
+        if (view != View::Stats) {
+            hints.push_back({west, nullptr, "Progress"});
         }
         if (view != View::Scores) {
             hints.push_back({north, nullptr, "Leaderboard"});
