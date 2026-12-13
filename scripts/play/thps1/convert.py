@@ -43,19 +43,19 @@ def banks() -> list[tuple[str, list[tuple]]]:
 
 
 # The goals' cash. PARTYMOD's rows give each goal $1 (THPS1's own "cash" was its tape count); the level goals screen after an Arcade CAREER run
-# shows the amount, so these are dollar amounts on THPS2's scale, rising by career order as THPS2's rows do (Hangar 100..250, School II 200..500,
-# NY 700..1250, Venice 1000..2000, Philadelphia 2000..4000). Order: High, Pro, S-K-A-T-E, the five things, the tape, 100%. The contests' rows (vans,
-# burnside, roswell) are copies of Mall's goals that no run shows; they get their place's scale all the same.
+# shows the amount, so these are dollar amounts that continue past THPS2's scale (Hangar 100..250 up to Philadelphia 2000..4000, $57,500 in all),
+# rising by career order: 4,000..11,000 a level, $42,500 in all, so the Arcade career (THPS2's five, THPS1's six) totals $100,000.
+# Order: High, Pro, S-K-A-T-E, the five things, the tape, 100%. The contests' rows (vans, burnside, roswell) no run shows; they copy their place's.
 GOAL_CASH = {
-    "warehouse": (100, 200, 150, 150, 250, 200),
-    "school": (200, 350, 400, 500, 500, 500),
-    "mall": (500, 750, 600, 600, 800, 500),
-    "vans": (500, 750, 600, 600, 800, 500),
-    "downtown": (750, 1000, 800, 900, 1200, 500),
-    "jam": (1000, 1500, 1250, 1250, 1500, 500),
-    "burnside": (1000, 1500, 1250, 1250, 1500, 500),
-    "sf": (2000, 3000, 2000, 2500, 2500, 500),
-    "roswell": (2000, 3000, 2000, 2500, 2500, 500),
+    "warehouse": (500, 750, 600, 650, 1000, 500),
+    "school": (600, 900, 800, 1000, 1200, 500),
+    "mall": (750, 1250, 1000, 1250, 1500, 500),
+    "vans": (750, 1250, 1000, 1250, 1500, 500),
+    "downtown": (1000, 1500, 1250, 1500, 1750, 500),
+    "jam": (1250, 1750, 1500, 1750, 2000, 500),
+    "burnside": (1250, 1750, 1500, 1750, 2000, 500),
+    "sf": (1500, 2500, 2000, 2000, 2500, 500),
+    "roswell": (1500, 2500, 2000, 2000, 2500, 500),
 }
 
 

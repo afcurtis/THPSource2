@@ -153,8 +153,8 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   no "Bad powerup type", Streets clean (no poke). Letters, tape built on the six goal levels, none on the contests. "Playing unloaded sound N" remains (Warehouse 88,
   Downtown 88 x75, Roswell 163 x59, Streets 123..128, Mall 85): none of those ids is in any PARTYMOD bank either, so PARTYMOD has the same silence; THPS1 sounds THPS2
   has no record for. Not chased.
-- **Goal cash** (2026-12-13): PARTYMOD's rows give every goal $1 (THPS1's cash was its tape count); `convert.py` `GOAL_CASH` writes dollar amounts on THPS2's
-  scale instead (Warehouse 100..250 up to Streets 2000..3000, 100% row 200/500), shown on the level goals screen after an Arcade CAREER run and added to
+- **Goal cash** (2026-12-13): PARTYMOD's rows give every goal $1 (THPS1's cash was its tape count); `convert.py` `GOAL_CASH` writes dollar amounts continuing past THPS2's
+  scale instead (4,000..11,000 a level: Warehouse 500..1000 up to Streets 1500..2500, 100% row 500; $42,500 in all, so the Arcade career totals $100,000), shown on the level goals screen after an Arcade CAREER run and added to
   the career cash. The rows' empty goals (type -1, rows 6..9) are not drawn there (`front_update_late.cpp` case 0xb). The 100% row is given with the other five since 2026-12-13 (`career.cpp` `check_clear`: 5 on a THPS1 row of the set, 9 elsewhere; checked with
   `SET=1 scripts/play/thps1/goals.py 0`).
 - Lights (`render_scene.cpp` `kLevelLights`, rows 10..12): copies of rows 1 and 0; the THPS1 rows use the model's own lights, as PARTYMOD. Nothing looked wrong.

@@ -68,6 +68,7 @@ int main() {
             all += ac::cash(at.id, full);
         }
         CHECK(all == ac::max_cash(true) && ac::max_cash(false) < all && ac::kLevelCash.size() == 11);
+        CHECK(ac::max_cash(true) == 100000);
         ac::Progress p;
         CHECK(p.cash_total(true) == 0 && p.cash_text(true) == "CASH $0 OF " + ac::dollars(ac::max_cash(true)));
         const ac::LevelCash& hangar = *ac::level_cash(0);
