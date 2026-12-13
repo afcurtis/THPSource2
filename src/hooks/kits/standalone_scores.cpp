@@ -170,7 +170,9 @@ void on_entry_accepted(std::uint32_t table, std::int32_t place) {
     if (!g_recorder || place < 0 || place > 7 || table > 13) {
         return;
     }
-    g_recorder->accepted(table, place, letters_at(kHighScores + (static_cast<std::uint32_t>(place) + table * 8) * 8));
+    const std::string letters = letters_at(kHighScores + (static_cast<std::uint32_t>(place) + table * 8) * 8);
+    g_recorder->accepted(table, place, letters);
+    initials_entered(letters);   // the next entry, and the launcher's You > Initials, start from them
 }
 
 // An Arcade level list's TO BEAT line (host_options.hpp arcade_to_beat): the level's best on the mode's board, whoever set it,
@@ -365,6 +367,9 @@ bool arcade_results_input(int letter, int cursor, bool done) {
         return false;
     }
     const std::string letters = g_screen->entry ? arcade_results::letters(*g_screen) : std::string();
+    if (!letters.empty()) {
+        initials_entered(letters);   // the next entry, and the launcher's You > Initials, start from them
+    }
     if (g_screen_card) {
         if (!letters.empty()) {
             g_recorder->set_combo_initials(letters);   // the visit's combo line, written when the visit closes

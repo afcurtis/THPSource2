@@ -53,6 +53,9 @@ struct GameOptions {
     char initials[4] = {'A', 'A', 'A', 0};
 };
 const GameOptions& game_options();
+// The player accepted three letters at a score entry (the game's table or Arcade's results): they become the initials every later entry starts from, in this run
+// (write_initials keeps them) and in the launcher's You > Initials ([Game] Initials of OPENTONY_SETTINGS, taken back after the run): the last used letters win
+void initials_entered(const std::string& letters);
 
 // A movie's sound follows the game's music level (Options > Sound), as an attenuation in millibels added to its HAL volume (audio.h: gain = 10 ^ (mb / 2000))
 std::int32_t movie_volume_offset_mb();                    // (standalone_movie.cpp)

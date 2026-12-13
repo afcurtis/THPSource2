@@ -666,7 +666,7 @@ void write_unlocks(const GameOptions& o) {
 
 // The launcher's score initials, put back at every poll: the game remembers the last entry in two places (the save image's copy, which the score tables take their
 // letters from, and the live string a save is made from), and the entry screen's accept copies the row's letters into both. Writing here makes the launcher's letters win
-// again at the next poll, so each entry starts from them and a changed one applies to that score only. The live copy is a C string: its terminator stays.
+// again at the next poll, so each entry starts from them; an accepted entry replaces them (initials_entered, 2026-12-13: the last used letters are the default). The live copy is a C string: its terminator stays.
 void write_initials(const GameOptions& o) {
     if (!o.has_initials) {
         return;
@@ -684,6 +684,36 @@ void write_initials(const GameOptions& o) {
         retail<std::uint8_t>(kInitialsLive + 3) = 0;
     }
 }
+
+}  // namespace
+
+void initials_entered(const std::string& letters) {
+    if (letters.size() != 3) {
+        return;
+    }
+    for (char letter : letters) {
+        if (!((letter >= 'A' && letter <= 'Z') || letter == ' ')) {
+            return;
+        }
+    }
+    if (!g_options_read) {
+        read_options();
+    }
+    std::memcpy(g_options.initials, letters.data(), 3);
+    g_options.has_initials = true;
+    const char* path = std::getenv("OPENTONY_SETTINGS");
+    if (path == nullptr || *path == '\0') {
+        return;
+    }
+    thpsource2::IniFile ini = thpsource2::IniFile::load(path);   // read again: only this key changes
+    ini.set("Game", "Initials", "\"" + letters + "\"");          // quoted as the launcher writes it (a trailing space survives)
+    if (!ini.save(path)) {
+        std::printf("options: initials: could not write %s\n", path);
+        std::fflush(stdout);
+    }
+}
+
+namespace {
 
 // the quick start's steps, each once and in this order
 struct QuickStart {

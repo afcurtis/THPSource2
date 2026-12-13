@@ -1435,6 +1435,7 @@ private:
                 settings.music_level = saved_settings.music_level = fresh.music_level;
                 settings.sfx_level = saved_settings.sfx_level = fresh.sfx_level;
                 settings.last_camera = saved_settings.last_camera = fresh.last_camera;   // Remember last used camera: the game writes [Game] LastCamera
+                settings.initials = saved_settings.initials = fresh.initials;            // a score entry's letters: the game writes [Game] Initials (initials_entered)
             }
             // the game's own Options menu may have changed the bindings in the settings file
             if (tables) {
