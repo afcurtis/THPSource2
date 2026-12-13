@@ -5121,6 +5121,7 @@ private:
     // The home page (the four doors, redrawn 2026-12-12): two big cards (Classic Mode, Arcade Mode) side by side, two small ones (Split Screen, Network Play)
     // under them, the Last run card at full width below. One column when narrow. The width is capped and centred on a very wide window. The player's
     // choices (initials, skater, tricks, time of day, weather) are Settings > Player.
+    float home_overflow = 0.0f;   // home_play's big cards: the scroll overflow left with the Last run card up, taken off them
     void home_page() {
         nav_now = HomeNav{};
         for (auto& side : nav_now.y) {
@@ -5143,6 +5144,8 @@ private:
             last_run_card(width);
             ImGui::Dummy(ImVec2(0.0f, 0.0f));   // the card leaves the cursor set by hand: an item after it, as ImGui wants
         }
+        // what the estimate above missed (padding, the build stamp): the overflow seen this frame is taken off the big cards next frame
+        home_overflow = last_card ? std::min(home_overflow + ImGui::GetScrollMaxY(), px(200.0f)) : 0.0f;
         if (indent > 0.0f) {
             ImGui::Unindent(indent);
         }
@@ -5386,9 +5389,14 @@ private:
         const bool running = task.kind == Task::Kind::Play && task.running;
         const bool wide = width >= px(760.0f);
         const float spacing = px(18.0f);
-        // fixed heights: the cards do not follow the window's size (a short window squeezed the big cards' icons into their titles)
-        const float big_h = std::floor(px(wide ? 248.0f : 200.0f));
+        // fixed heights: the cards do not follow the window's size (a short window squeezed the big cards' icons into their titles). With the Last run
+        // card up the big cards give back their empty middle, down to px(150), so the card fits under them without a scrollbar at the default size
         const float small_h = std::floor(px(124.0f));
+        float big_h = std::floor(px(wide ? 248.0f : 200.0f));
+        if (wide && last_card) {
+            const float room = ImGui::GetContentRegionAvail().y - px(4.0f) - small_h - spacing * 2.0f - px(4.0f) - last_card_height() - px(2.0f) - home_overflow;
+            big_h = std::floor(std::clamp(room, px(150.0f), big_h));
+        }
         const float half = wide ? std::floor((width - spacing) * 0.5f) : width;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
