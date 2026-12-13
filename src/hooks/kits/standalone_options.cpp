@@ -920,7 +920,9 @@ static void arcade_menu_music(bool up) {
     if (up) {
         call_native_or_seam(0x004abe20, {1});   // the level's song paused (Redbook_SetPaused); the home's load already holds it (host arcade_hold_music)
         bank = retail<std::uint32_t>(kFrontendVab);
+        runtime::host_options().arcade_bank_swap = true;   // the level's start sound plays to its end (standalone_audio.cpp keep_one_shots)
         call_native_or_seam(0x004acff0, {});
+        runtime::host_options().arcade_bank_swap = false;
         call_native_or_seam(0x004ad020, {kBankNames[0]});   // shell.vab
         const std::uint32_t saved = retail<std::uint32_t>(0x0052be44);
         retail<std::uint32_t>(0x0052be44) = 0x3fff;
@@ -936,7 +938,9 @@ static void arcade_menu_music(bool up) {
             handle = 0xffffffffu;
         }
         if (bank < 4 && bank != 0) {
+            runtime::host_options().arcade_bank_swap = true;   // the menu's last sound plays to its end
             call_native_or_seam(0x004acff0, {});
+            runtime::host_options().arcade_bank_swap = false;
             call_native_or_seam(0x004ad020, {kBankNames[bank]});   // the skater's bank again
         }
         // the song resumes only into play on this level; a menu closed by a reload (a new skater, QUIT) or a level list's pick leaves it paused, and the

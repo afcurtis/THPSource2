@@ -529,22 +529,26 @@ void start_voice(std::uint32_t voice, std::int32_t left, std::int32_t right) {
     start_buffer(slot, dup, left, right);
 }
 
+void drain_finished();
+
 // 0x004f2e20
 std::uint32_t play_sound(const Args& args) {
     if (args.size() < 3 || !device_up() || args[0] >= kIdCount) {
         return 0xffffffffu;
     }
-    // (host) Arcade's home loading under its menu (host_options.hpp arcade_menu, the menu's own music on): the level's first frames start the skater's sounds (a one-shot
-    // and the roll loops), and the menu opening a frame or two later closes their bank for the shell's (standalone_options.cpp arcade_menu_music), cutting them 70 ms in:
-    // a burst and a click at every boot and every QUIT home (the person, 2026-12-13). No sound starts until the menu is up
-    if (runtime::host_options().arcade_menu && runtime::host_options().arcade_hold_music) {
-        return 0xffffffffu;
-    }
+    drain_finished();
     if (vehicle_sound_fix()) {
         release_stale_kept();
     }
     const std::uint32_t record = retail<std::uint32_t>(kIdMap + 4 * args[0]);
     if (record == 0) {
+        return 0xffffffffu;
+    }
+    // (host) Arcade's home loading under its menu (host_options.hpp arcade_menu: the menu opens at the level's first frame of play): the level's start loops (the roll at
+    // 73500 Hz, sound 240 at 29400 Hz) played a frame or two and were cut by the menu's bank swap (standalone_options.cpp arcade_menu_music) or the held skater: a low
+    // burp ending in a click at every boot and every QUIT home (the person, 2026-12-13). No looping sound starts until the menu is up; one-shots (the level's start
+    // sound) play as before. Under the menu the skater's own loops stay off (skater_sounds.cpp)
+    if (runtime::host_options().arcade_menu && retail<std::uint8_t>(record + 0x2c) != 0) {
         return 0xffffffffu;
     }
     const std::uint32_t slot = retail<std::uint32_t>(record + 0x30);
@@ -738,10 +742,64 @@ void resume_looping() {
     }
 }
 
+// (host) Arcade's menu swaps the front end bank in a level (standalone_options.cpp arcade_menu_music, host_options.hpp arcade_bank_swap): a one-shot of the bank closed
+// still playing (the level's start sound as the home opens) plays to its end on its own samples instead of being cut mid-sound (a click, the person 2026-12-13);
+// its sound is destroyed once it has ended. Loops stop as retail's free does
+struct Draining {
+    OtHalHandle sound = 0;
+    std::vector<OtHalHandle> voices;
+};
+std::vector<Draining> g_draining;
+
+void drain_finished() {
+    if (g_draining.empty()) {
+        return;
+    }
+    for (std::size_t index = 0; index < g_draining.size();) {
+        Draining& draining = g_draining[index];
+        const bool playing = std::any_of(draining.voices.begin(), draining.voices.end(), [](OtHalHandle voice) { return g_audio->voice_playing(voice) != 0; });
+        if (playing) {
+            ++index;
+            continue;
+        }
+        for (const OtHalHandle voice : draining.voices) {
+            g_audio->voice_stop(voice);
+        }
+        g_audio->sound_destroy(draining.sound);
+        g_draining.erase(g_draining.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+}
+
+// the slot's one-shots still playing are taken out of it (the slot's free then stops nothing of them); true when one was, and the sound is left to drain_finished
+bool keep_one_shots(std::uint32_t slot) {
+    Slot& host = g_slots[slot];
+    if (host.sound == 0) {
+        return false;
+    }
+    Draining draining;
+    draining.sound = host.sound;
+    for (Buffer& buffer : host.buffers) {
+        if (buffer.exists && buffer.voice != 0 && !buffer.looping && g_audio->voice_playing(buffer.voice) != 0) {
+            draining.voices.push_back(buffer.voice);
+            buffer.voice = 0;
+            buffer.cursor = 0;
+        }
+    }
+    if (draining.voices.empty()) {
+        return false;
+    }
+    g_draining.push_back(std::move(draining));
+    host.sound = 0;   // destroyed by drain_finished, not by the free
+    return true;
+}
+
 // 0x004f2da0
 void free_sound(std::uint32_t slot) {
     if (!device_up() || slot >= kSlotCount) {
         return;
+    }
+    if (runtime::host_options().arcade_bank_swap) {
+        keep_one_shots(slot);
     }
     stop_sound(slot);
     for (std::uint32_t dup = 0; dup < 8; ++dup) {

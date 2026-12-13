@@ -1,4 +1,5 @@
 #include "skater_views.hpp"
+#include "host_options.hpp"
 
 // Phase 4.15a: the continuous sounds of a skater (physics.cpp, 0x0049c970): the rail grind, the board's roll on the surface and the wheels' whine. Every sound is a voice the audio layer hands out
 // (-1: none) that is kept in the skater (+0x308c the grinding start, +0x3090 the rail grind, +0x3094 the surface roll, +0x3098 the wheels), started when the state calls for it, kept in tune with the speed and
@@ -27,6 +28,16 @@ void SkaterKit::handle_continuous_sounds(Word self) {
         engine(kStopVoice, {word_at(m_, self + field)});
         set_word_at(m_, self + field, kNone);
     };
+    // (host) Arcade's menu holds the skater still (standalone_options.cpp arcade_each_poll): its continuous sounds start nothing there. The menu's first frame swaps the
+    // skater's bank for shell.vab (stopping these voices); the roll then restarted on the surface's sound (0x38 on New York's start) and the held speed turned it off
+    // a frame later: a low burp cut with a click at every boot and every QUIT home (the person, 2026-12-13). The voices are forgotten, not stopped (their slots may now
+    // hold the shell's sounds), and start again from play
+    if (host_options().arcade && host_options().arcade_menu_view) {
+        for (const Word field : {0x308cu, 0x3090u, 0x3094u, 0x3098u}) {
+            set_word_at(m_, self + field, kNone);
+        }
+        return;
+    }
     const Word state = skater_at(m_, self).physics_state();
 
     // the start of a grind

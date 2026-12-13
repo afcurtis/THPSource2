@@ -77,6 +77,8 @@ struct HostOptions {
     // Arcade's menu music (standalone_options.cpp arcade_menu_music; off with OT_ARCADE_MENU_SOUNDTRACK): a song the home's load starts is paused at once
     // (AudioGame::redbook_play), so the loading screen stays quiet until the menu's own music plays
     bool arcade_hold_music = false;
+    // Set by arcade_menu_music around its front end bank swap: a one-shot of the bank closed that is still playing plays to its end (standalone_audio.cpp keep_one_shots)
+    bool arcade_bank_swap = false;
     // A level list's TO BEAT line (mode as arcade_mode, level 0..12): the host reads its score file; null, no line
     std::string (*arcade_to_beat)(int mode, int level) = nullptr;
     // Arcade's Settings (A4; standalone_options.cpp, kits/arcade_settings.hpp): the menu's row `row` (0 the first shown) after a step of `direction` (-1, 0, +1) of it;
