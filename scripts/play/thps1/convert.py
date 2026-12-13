@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rows  # noqa: E402  (parse_partymod, ORDER)
+import rows
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = rows.PARTYMOD.parent
@@ -34,7 +34,7 @@ def banks() -> list[tuple[str, list[tuple]]]:
     text = (SRC / "vab.c").read_text()
     names = dict(re.findall(r"char \*(vab_\w+)_name = \"([^\"]*)\";", text))
     out = []
-    for m in re.finditer(r"struct vab_bank (vab_\w+) = \{(.*?)\n\};", text, re.S):
+    for m in re.finditer(r"struct vab_bank (vab_\w+) = \{(.*?)\n\};", text, re.DOTALL):
         sounds = []
         for s in re.finditer(r"\{\s*\.index = (-?\d+), \.vol = ([0-9.]+)f, \.tuning = (0x[0-9a-fA-F]+), \.name = \"([^\"]*)\", \.loop = (\d+), \.unk4 = (0x[0-9a-fA-F]+)\s*\}", m.group(2)):
             sounds.append((int(s.group(1)), s.group(2), int(s.group(3), 16), s.group(4), int(s.group(5)), int(s.group(6), 16)))

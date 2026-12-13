@@ -4,6 +4,7 @@
 #   - a new file under re/evidence/fixtures/ (retail memory, never tracked; re/evidence/fixtures/README.md);
 #   - an executable bit dropped (a Windows-side edit of tony.sh / run.sh does it);
 #   - a whole-file line-ending change (a text-mode rewrite turns a CRLF file into LF), or a new text file with CRLF.
+#   - a Ruff error in a staged Python file under tony/, tests/ or scripts/ (CI runs the same check on push).
 # On with: git config core.hooksPath scripts/git-hooks
 # One deliberate exception: OT_PRECOMMIT_ALLOW=eol (line endings) or OT_PRECOMMIT_ALLOW=mode in the commit's environment.
 set -u
@@ -49,6 +50,19 @@ if [[ "$allow" != *eol* ]]; then
       say "$path: whole-file line-ending change (CRLF ${old_share}% -> ${new_share}%); keep the file's own (open with newline=''), or OT_PRECOMMIT_ALLOW=eol if meant"
     fi
   done < <(git diff --cached --name-status -z --diff-filter=ACMR)
+fi
+
+# Ruff on staged Python under the folders CI checks (.github/workflows/python.yml: ruff check tony tests scripts), so a lint
+# error is refused here and not in the "Python checks" run after a push. OT_RUFF names another ruff; none found = skipped.
+ruff="${OT_RUFF:-$(git rev-parse --show-toplevel)/.tools/venv/bin/ruff}"
+if [[ -x "$ruff" ]]; then
+  py=()
+  while IFS= read -r -d '' path; do
+    case "$path" in tony/*.py|tests/*.py|scripts/*.py) [[ -f "$path" ]] && py+=("$path") ;; esac
+  done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+  if (( ${#py[@]} )) && ! "$ruff" check --quiet "${py[@]}" >&2; then
+    say "ruff: fix the errors above (.tools/venv/bin/ruff check --fix tony tests scripts fixes some)"
+  fi
 fi
 
 if (( fail )); then

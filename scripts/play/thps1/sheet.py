@@ -6,10 +6,11 @@ from __future__ import annotations
 import struct
 import sys
 import zlib
+from pathlib import Path
 
 
 def read_png(path: str) -> tuple[int, int, bytearray]:
-    data = open(path, "rb").read()
+    data = Path(path).read_bytes()
     pos, idat, width = 8, b"", 0
     while pos < len(data):
         n, kind = struct.unpack(">I4s", data[pos : pos + 8])
@@ -53,7 +54,7 @@ def read_png(path: str) -> tuple[int, int, bytearray]:
 def write_png(path: str, w: int, h: int, rgb: bytes) -> None:
     raw = b"".join(b"\0" + rgb[y * w * 3 : (y + 1) * w * 3] for y in range(h))
     chunk = lambda k, b: struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b) & 0xFFFFFFFF)
-    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+    Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
 def main() -> int:

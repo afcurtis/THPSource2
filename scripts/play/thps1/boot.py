@@ -16,7 +16,6 @@ Writes build/play/thps1/boot/K/{run.txt,frame_*.png} and one summary line a leve
 from __future__ import annotations
 
 import collections
-import os
 import random
 import re
 import shutil
@@ -85,7 +84,7 @@ def main() -> int:
             row = "0"
         cmd = [PY, str(ROOT / "scripts/play/qs/shots.py"), f"thps1-boot-{k}", row, mode, str(deliveries), shots, *keys_for(seed * 100 + k, polls),
                *env, "OT_RESOLVER_WATCH=004a7c50,004a8250", *extra]
-        res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500)
+        res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500, check=False)
         src = ROOT / "build/play/qs" / f"thps1-boot-{k}"
         dst = out_root / str(k)
         if dst.exists():

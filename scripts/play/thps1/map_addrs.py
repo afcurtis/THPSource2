@@ -9,7 +9,6 @@ Data addresses (outside .text) map through the yml's data list (nearest entry at
 from __future__ import annotations
 
 import bisect
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -100,7 +99,7 @@ class Image:
     def read(self, va: int, n: int) -> bytes:
         try:
             return self.pe.get_data(va - self.base, n)
-        except Exception:
+        except pefile.PEFormatError:
             return b""
 
 
@@ -122,8 +121,8 @@ def port_line(addr: int) -> str:
     pat = f"0x{addr:08x}"
     try:
         hits = subprocess.run(["grep", "-rn", "-i", pat, "src/runtime", "src/hooks/kits", "--include=*.cpp", "--include=*.hpp", "--include=*.h"],
-                              cwd=ROOT, capture_output=True, text=True).stdout.splitlines()
-    except Exception:
+                              cwd=ROOT, capture_output=True, text=True, check=False).stdout.splitlines()
+    except OSError:
         return ""
     hits = [h for h in hits if "_test" not in h and "generated" not in h]
     return hits[0][:140] if hits else ""
@@ -146,7 +145,7 @@ def main() -> int:
         ob = orig.read(addr, max(n, 8))
         if addr < 0x00515000:
             i = bisect.bisect_right(starts, addr) - 1
-            vstart, cstart, identical = funcs[i]
+            vstart, cstart, _identical = funcs[i]
             off = addr - vstart
             # the patched bytes again near the same offset in the Value function
             want = ob[: max(n, 6)]

@@ -25,12 +25,10 @@ def main() -> int:
     a = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     b = int(sys.argv[2]) if len(sys.argv) > 2 else 7
     pokes = ",".join([rows("pokes", str(a), "0", "0"), rows("restore", "0", "1700"), rows("pokes", str(b), "0", "2600")])
-    keys = ("780:enter:3 800:up:3 815:up:3 830:up:3 860:enter:3 "            # FREE SKATE -> list (cursor on NY) -> row 0 -> THPS1 A
-            "1800:esc:3 1840:down:3 1860:down:3 1880:enter:3 1920:down:3 1950:enter:3 "   # pause -> CHANGE LEVEL -> row 1 (School II)
-            "2700:esc:3 2740:down:3 2760:down:3 2780:enter:3 2820:up:3 2850:enter:3").split()  # pause -> CHANGE LEVEL -> row 0 -> THPS1 B
+    keys = ["780:enter:3", "800:up:3", "815:up:3", "830:up:3", "860:enter:3", "1800:esc:3", "1840:down:3", "1860:down:3", "1880:enter:3", "1920:down:3", "1950:enter:3", "2700:esc:3", "2740:down:3", "2760:down:3", "2780:enter:3", "2820:up:3", "2850:enter:3"]  # pause -> CHANGE LEVEL -> row 0 -> THPS1 B
     cmd = [PY, str(ROOT / "scripts/play/qs/shots.py"), "thps1-swap", "3", "free", "7600", "700,1500,2500,3500", *keys, "OT_ARCADE=1",
            f"OT_POKE_AT_POLL={pokes}", "OT_WATCH_WORDS=0052dd14,0056dd58,0056a898,0053792c,00561c74"]
-    res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500)
+    res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500, check=False)
     print(res.stdout[-600:])
     text = (ROOT / "build/play/qs/thps1-swap/run.txt").read_text(errors="replace")
     for line in text.splitlines():

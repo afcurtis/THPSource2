@@ -16,9 +16,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/play/thps1"))
-import convert  # noqa: E402  (GOAL_CASH)
-import rows  # noqa: E402  (value_rows, ORDER)
-from tony.assets import TrgArchive  # noqa: E402
+import convert
+import rows
+
+from tony.assets import TrgArchive
 
 DATA = ROOT / "build/assets/all-pkr/files/data"
 PICKUP = {24: 250, 25: 50, 26: 100}

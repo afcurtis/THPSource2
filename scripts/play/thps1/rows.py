@@ -32,7 +32,7 @@ ORDER = ["warehouse", "school", "mall", "vans", "downtown", "jam", "burnside", "
 def parse_partymod() -> dict[str, dict]:
     text = re.sub(r"//[^\n]*", "", PARTYMOD.read_text())
     levels = {}
-    for m in re.finditer(r"const SLevel (\w+) = \{(.*?)\n\};", text, re.S):
+    for m in re.finditer(r"const SLevel (\w+) = \{(.*?)\n\};", text, re.DOTALL):
         body = m.group(2)
         goals_at = body.index(".goals")
         head, goals = body[:goals_at], body[goals_at:]
@@ -116,17 +116,17 @@ def value_rows():
     rows = []
     for r in range(13):
         b = rd(TABLE + r * STRIDE, STRIDE)
-        w = lambda o: struct.unpack_from("<I", b, o)[0]
+        w = lambda o, b=b: struct.unpack_from("<I", b, o)[0]
         goals = []
         for i in range(10):
             t, sc, unit, cash, nm, hid = struct.unpack_from("<iIIIII", b, 0xB8 + i * 0x18)
             if t != -1:
                 goals.append((t, sc, s(unit), cash, s(nm), hid))
-        rows.append(dict(name=b[:64].split(b"\0")[0].decode(), city=s(w(0x40)), vab=s(w(0x44)), comp=w(0x48), trg=s(w(0x4C)),
-                         scores=struct.unpack_from("<6I", b, 0x50), image=s(w(0x68)), str=w(0x6C), map=struct.unpack_from("<II", b, 0x70),
-                         goals_image=s(w(0x78)), unlock=(w(0x7C), w(0x80)), crowd=w(0x84), poly=struct.unpack_from("<II", b, 0x88),
-                         tips=struct.unpack_from("<II", b, 0x90), fmv=w(0x98), intro=struct.unpack_from("<iiihhh", b, 0x9C), gaps=(hex(w(0xB0)), hex(w(0xB4))),
-                         goals=goals, oob=hex(w(0x1A8))))
+        rows.append({"name": b[:64].split(b"\0")[0].decode(), "city": s(w(0x40)), "vab": s(w(0x44)), "comp": w(0x48), "trg": s(w(0x4C)),
+                         "scores": struct.unpack_from("<6I", b, 0x50), "image": s(w(0x68)), "str": w(0x6C), "map": struct.unpack_from("<II", b, 0x70),
+                         "goals_image": s(w(0x78)), "unlock": (w(0x7C), w(0x80)), "crowd": w(0x84), "poly": struct.unpack_from("<II", b, 0x88),
+                         "tips": struct.unpack_from("<II", b, 0x90), "fmv": w(0x98), "intro": struct.unpack_from("<iiihhh", b, 0x9C), "gaps": (hex(w(0xB0)), hex(w(0xB4))),
+                         "goals": goals, "oob": hex(w(0x1A8))})
     return rows
 
 

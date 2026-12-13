@@ -24,8 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from tony import standalone_boot as sb  # noqa: E402
-from tony.assets import TrgArchive  # noqa: E402
+from tony import standalone_boot as sb
+from tony.assets import TrgArchive
 
 sb.set_arch("64")
 TRG = {0: "SKWARE", 1: "SKSCHL", 2: "SKMALL", 3: "SKVANS", 4: "SKDOWN", 5: "SKJAM", 6: "SKBURN", 7: "SKSF", 8: "SKROS"}

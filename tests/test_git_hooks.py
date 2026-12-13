@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def git(repo: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-        cwd=repo, capture_output=True, text=True, env={**os.environ, **(env or {})},
+        cwd=repo, capture_output=True, text=True, env={**os.environ, **(env or {})}, check=False,
     )
 
 
@@ -84,3 +84,20 @@ def test_a_new_crlf_text_file_is_refused(repo: Path) -> None:
     (repo / "win.txt").write_bytes(b"a\r\n")
     git(repo, "add", "win.txt")
     assert commit(repo).returncode == 1
+
+
+RUFF = Path(__file__).resolve().parents[1] / ".tools" / "venv" / "bin" / "ruff"
+
+
+@pytest.mark.skipif(not RUFF.exists(), reason="no .tools/venv ruff")
+def test_a_ruff_error_in_staged_python_is_refused(repo: Path) -> None:
+    env = {"OT_RUFF": str(RUFF)}
+    (repo / "tony").mkdir()
+    (repo / "tony" / "x.py").write_text("import os\n")
+    git(repo, "add", "tony/x.py")
+    result = commit(repo, env)
+    assert result.returncode == 1
+    assert "ruff" in result.stderr
+    (repo / "tony" / "x.py").write_text("x = 1\n")
+    git(repo, "add", "tony/x.py")
+    assert commit(repo, env).returncode == 0

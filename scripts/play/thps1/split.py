@@ -23,7 +23,7 @@ def main() -> int:
         rounds.unlink(missing_ok=True)
         cmd = [PY, str(ROOT / "scripts/play/qs/shots.py"), f"thps1-split-{row}", row, "free", "5200", "900", "OT_LEVEL_SET=thps1",
                "OT_SPLIT_SCREEN=mode=5,layout=side,p2=4:0,hcap=0:0,time=1", "OT_P1_INPUT=keyboard", "OT_P2_INPUT=pad2", f"OT_SPLIT_RESULT={rounds}"]
-        subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500)
+        subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500, check=False)
         text = (ROOT / "build/play/qs" / f"thps1-split-{row}" / "run.txt").read_text(errors="replace")
         print(f"== row {row}")
         for line in text.splitlines():

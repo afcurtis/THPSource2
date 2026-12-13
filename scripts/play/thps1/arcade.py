@@ -34,7 +34,7 @@ def main() -> int:
         env.append("OT_SPEED_RUN_TEST=600")
     shots = f"{at + 20},{at + 30 + 20 * line},1400,1800,2200,{deliveries // 2 - 50}"
     cmd = [PY, str(ROOT / "scripts/play/qs/shots.py"), name, "3", "free", str(deliveries), shots, *keys, *env]
-    res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500)
+    res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1500, check=False)
     print(res.stdout[-400:])
     text = (ROOT / "build/play/qs" / name / "run.txt").read_text(errors="replace")
     for row in text.splitlines():

@@ -94,4 +94,7 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
 6. **Commit unasked** at the end of every session and at any stopping point; push only when the person says so. This repository only: the plans
    folder is not a Git repository (never `git init` it or commit there). Stage files by name; `.claude/`, `AGENTS.local.md` and new fixtures stay out.
    No force-push, no skipped hooks. The pre-commit hook (`scripts/git-hooks/pre-commit`, on through `git config core.hooksPath scripts/git-hooks`)
-   refuses those files, a dropped executable bit (`tony.sh`, `run.sh`) and a whole-file line-ending change.
+   refuses those files, a dropped executable bit (`tony.sh`, `run.sh`), a whole-file line-ending change and a Ruff error in staged Python under
+   `tony/`, `tests/`, `scripts/`. GitHub's "Python checks" runs `pytest -q` and `ruff check tony tests scripts` on every push: a one-off probe
+   script in `scripts/play/` is held to the same rules (`subprocess.run(..., check=False)`, `with open` or `Path.read_bytes`, no bare
+   `except Exception`). Before pushing, `.tools/venv/bin/ruff check tony tests scripts` must pass.
