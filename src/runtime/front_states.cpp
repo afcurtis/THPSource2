@@ -127,7 +127,8 @@ void FrontScreens::switch_on_end_level() {
                                byte_at(m_, kLevelTable + u(global_int(m_, front::kCurrentLevel)) * 0x1ac) == 0;
     if (arcade_career) {
         set_status(0x9dd, 0xb);   // the goals screen as retail's career has it (the strike-out and the cash sound), always; its accept goes to the end menu (update_late)
-    } else if (word_at(m_, player + 0x31e4) != 0 && global_word(m_, front::kPlayerCount) == 1) {
+    } else if (word_at(m_, player + 0x31e4) != 0 && global_word(m_, front::kPlayerCount) == 1 && !(mode == 1 && host_options().speed_run)) {
+        // (host side: a speed run that got goals skips the level goals screen and its cash count, below; the person, 2026-12-13)
         set_status(0x9dd, 0xb);
     } else if ((engine_value(0x00452a80, {0xc}) & 0xff) == 0) {
         const std::uint32_t config = 0x00568a6c + word_at(m_, player + 0x2cc0) * 0x104;

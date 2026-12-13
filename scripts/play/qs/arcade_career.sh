@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Arcade Mode's CAREER headless (plans ArcadeMode.md, A11): bash scripts/play/qs/arcade_career.sh [NAME]
 # Run 1, no progress file: OT_ARCADE=1 boots the home with the cursor on CAREER; Enter, Enter: The Hangar (the first open level), a 2-minute career run;
-# OT_CAREER_TEST gives five goals 60 polls in; the run ends on the game's goals screen (0xb, strike-out) and its score is written silently; the file holds the mask.
+# OT_CAREER_TEST gives five goals 60 polls in; the run ends on the game's goals screen (0xb, strike-out), Enter, and its score is written silently; the file holds the mask.
 # Run 2, the same file: CAREER's cursor starts on The Hangar (open, not complete), Down is School II (now open), Enter plays it; the Hangar's goals were read back.
 # Output: build/play/qs/NAME/run.txt, build/play/qs/NAME/arcade_career.tsv
 set -u
@@ -14,7 +14,7 @@ fail=0
 expect() {
     if grep -q -- "$1" "$run"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
 }
-timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 10000 750:enter:2 800:enter:2 OT_ARCADE=1 OT_CAREER_TEST=60:0x1f >/dev/null 2>&1
+timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 11000 750:enter:2 800:enter:2 5100:enter:2 OT_ARCADE=1 OT_CAREER_TEST=60:0x1f >/dev/null 2>&1
 run="$out/run.txt"
 expect "challenge: career: progress starts empty"
 expect "options: quick start: career, level 0"

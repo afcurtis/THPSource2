@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -68,6 +69,9 @@ constexpr std::uint32_t kSkaterSlot = 0x0056c584;          // the first player's
 constexpr std::uint32_t kCareerRecords = 0x00568a6c;       // 0x104 bytes a character (career.hpp)
 constexpr std::uint32_t kRecordStride = 0x104;
 constexpr std::uint32_t kRecLevelMasks = 0x0c;             // u16 a level: goals 0-9, 0x400 gold, 0x800 silver, 0x1000 bronze
+constexpr std::uint32_t kPlayerGoalsGot = 0x31e4;          // u32 goals (tapes) got this run (career.hpp kPlayerTapes)
+constexpr std::uint32_t kRecCashTotal = 0x04;              // s32 all cash earned
+constexpr std::uint32_t kRecCashSpend = 0x08;              // s32 cash to spend
 constexpr std::uint32_t kRecMoneyMasks = 0x44;             // two u32 a level: the cash icons got
 constexpr std::uint16_t kAllGoals = 0x3ff;
 constexpr std::uint16_t kGold = 0x400, kSilver = 0x800, kBronze = 0x1000;
@@ -132,6 +136,11 @@ struct State {
     bool thps1 = false;         // a THPS1 level (plans thps1.md T3): no cash, no 100% goal to get; the run is the five goals, on the one speed run board
     Competition comp;
     std::uint32_t text = 0;     // the time's message text, in the guest heap
+    // a speed run earns no cash (the person, 2026-12-13): the skater's cash words as the run was set up, written back every poll (goal rewards and cash icons add
+    // to them as they are got: Career's give_goal and give_money); taken once per run, so a Retry keeps the first
+    std::uint32_t cash_record = 0;
+    std::int32_t cash_words[2] = {0, 0};   // career record +0x04 all cash earned (the goals screen's CAREER TOTAL), +0x08 cash to spend
+    bool cash_said = false;
 } g;
 
 // A career competition (not a quick start): the level it is on and its record
@@ -178,6 +187,15 @@ void show_time(std::int32_t ticks) {
 }
 
 void speed_run_poll(std::uint32_t player, std::uint32_t status) {
+    if (g.cash_record != 0) {
+        const std::int32_t earned = retail<std::int32_t>(g.cash_record + kRecCashTotal) - g.cash_words[0];
+        if (earned != 0 && !g.cash_said) {
+            g.cash_said = true;
+            say("speed run: the run's cash is not kept ($" + std::to_string(earned) + " taken back, the total stays $" + std::to_string(g.cash_words[0]) + ")");
+        }
+        retail<std::int32_t>(g.cash_record + kRecCashTotal) = g.cash_words[0];
+        retail<std::int32_t>(g.cash_record + kRecCashSpend) = g.cash_words[1];
+    }
     SpeedRun& r = g.run;
     const std::int32_t clock = retail<std::int32_t>(kAnimationClock);
     if (r.armed && status == 0) {
@@ -217,8 +235,13 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
             const char* text = std::getenv("OT_SPEED_RUN_TEST");
             return text != nullptr && *text != '\0' ? std::strtol(text, nullptr, 10) : -1L;
         }();
-        if (test_ticks >= 0 && r.elapsed >= test_ticks) {
+        if (test_ticks >= 0 && r.elapsed >= test_ticks && (retail<std::uint16_t>(mask_at) & g.target) != g.target) {
             retail<std::uint16_t>(mask_at) = static_cast<std::uint16_t>(retail<std::uint16_t>(mask_at) | g.target);
+            // as Career's give_goal and give_money would: the goals got this run (player +0x31e4, which sends a level's end to the goals screen) and their cash
+            retail<std::uint32_t>(player + kPlayerGoalsGot) = static_cast<std::uint32_t>(std::popcount(g.target));
+            const std::uint32_t record = record_of(retail<std::uint32_t>(player + kPlayerCharacter));
+            retail<std::int32_t>(record + kRecCashTotal) += 1000;
+            retail<std::int32_t>(record + kRecCashSpend) += 1000;
         }
         const std::uint16_t mask = retail<std::uint16_t>(mask_at);
         if (const std::uint16_t fresh = static_cast<std::uint16_t>(mask & g.target & ~r.seen); fresh != 0) {
@@ -596,6 +619,11 @@ void challenge_before_call(std::uint32_t) {
         retail<std::uint16_t>(level_mask(record)) = 0;
         retail<std::uint32_t>(money_masks(record)) = 0;
         retail<std::uint32_t>(money_masks(record) + 4) = 0;
+        if (g.cash_record != record) {
+            g.cash_record = record;
+            g.cash_words[0] = retail<std::int32_t>(record + kRecCashTotal);
+            g.cash_words[1] = retail<std::int32_t>(record + kRecCashSpend);
+        }
         g.run.armed = true;
         g.run.running = false;
         say("speed run: a run starts with no goals and no cash");
