@@ -203,6 +203,10 @@ void FrontScreens::display() {
         arcade_board_display();
         hint_text(str(kTxtSelect), 0);
         return;
+    case front::kStatusArcadeGoals:   // Arcade's VIEW GOALS, from the pause (FrontScreens::arcade_goals_update); no PAUSED banner: the title is there
+        arcade_goals_display();
+        hint_text(str(kTxtSelect), 0);
+        return;
     case front::kStatusArcadeResults:   // Arcade's results screen and free skate card (FrontScreens::arcade_results_update)
         arcade_results_display();
         hint_text(str(kTxtSelect), 0);

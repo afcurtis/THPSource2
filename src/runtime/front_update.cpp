@@ -246,6 +246,9 @@ void FrontScreens::update() {
             // Arcade's pause list (2026-12-13): CONTINUE, RETRY, SOUND LEVELS, END RUN, as retail's; END RUN in every mode (a free skate's goes to the end menu,
             // RETRY, CHANGE LEVEL, QUIT: update case 1). No QUIT here: the end menu's leaves the level
             arcade_write_lines();
+            if (host_options().arcade_mode == 4 || host_options().arcade_mode == 2) {
+                cmenu_add_entry(paused, front::kArcadeViewGoalsText);   // a career run or speed run: the level's goals (status kStatusArcadeGoals; the person, 2026-12-13)
+            }
             cmenu_add_entry(paused, str(kSoundLevels));
             cmenu_add_entry(paused, str(kEndRun));
         } else {
@@ -345,6 +348,11 @@ void FrontScreens::update() {
             leave = true;
             set_global_word(m_, 0x0056a8d0, 7);
             engine(0x004195e0);
+        }
+        if (b.accept != 0 && host_options().arcade && cmenu_choice_is(menu(front::kMenuPaused), front::kArcadeViewGoalsText)) {
+            play(5);
+            set_status(0xd04, front::kStatusArcadeGoals);
+            break;
         }
         if (b.accept != 0 && host_options().arcade && arcade_line_chosen(menu(front::kMenuPaused))) {
             break;

@@ -132,7 +132,10 @@ void CoreKit::display() {
             if (std::chrono::steady_clock::now() < camera_counter_until_) {   // only briefly after the player changed the camera
                 host_options().camera_shown = host_options().camera_views > 2 ? camera_cycle_position(camera_view_) + 1 : (global_word(m_, 0x0056a860) != 0 ? 2 : 1);
             }
-            if (host_options().camera_views > 2 && camera_view_ >= 2 && camera_view_ < 5) {
+            if (host_options().arcade_menu_view) {
+                // not retail: Arcade's menus always frame the skater from the game's second (far) camera, whatever the player's camera in play (the person, 2026-12-13)
+                camera(0x182, 0x1e, 0xffffff60u);
+            } else if (host_options().camera_views > 2 && camera_view_ >= 2 && camera_view_ < 5) {
                 const Word* extra = kExtraCameras[camera_view_ - 2];
                 camera(extra[0], extra[1], extra[2]);
             } else if (global_word(m_, 0x0056a860) != 0) {

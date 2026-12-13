@@ -534,6 +534,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
     case front::kStatusArcadeBoard:
         arcade_board_update(b);
         break;
+    case front::kStatusArcadeGoals:
+        arcade_goals_update(b);
+        break;
     case 0xf:
     case 0x10: {
         const std::uint32_t variable = status == 0xf ? front::kMenuReplayFull : front::kMenuReplayShort;
@@ -1575,11 +1578,65 @@ void FrontScreens::arcade_board_display() {
     mess_scale(0x100);
 }
 
+// Arcade's VIEW GOALS (kStatusArcadeGoals, from the pause menu): any button, a click, a right click or Esc goes back to the pause menu, as SOUND LEVELS' Back
+void FrontScreens::arcade_goals_update(const Buttons& buttons) {
+    HostOptions::MenuMouse& mouse = host_options().menu_mouse;
+    const bool leave = buttons.back != 0 || buttons.accept != 0 || mouse.back || mouse.click;
+    mouse.click = false;
+    mouse.back = false;
+    mouse.wheel = 0;
+    mouse.moved = false;
+    if (leave) {
+        play(2);
+        set_status(0x11f4, 1);
+    }
+}
+
+// The level's goals as the career loading screen's checklist names them (createobj_screen.cpp career_loading_screen: the short text at +4, else the goal's own),
+// every goal the level has (THPS1's five; an empty name ends the list), the ones got (Career_Got, the record's goal word: the career's progress and this run's)
+// grey with DONE, the rest white
+void FrontScreens::arcade_goals_display() {
+    const std::int32_t level = global_int(m_, front::kCurrentLevel);
+    mess_justify(0);
+    mess_scale(0xff);
+    mess_rgb(0x80, 0x80, 0);
+    mess_line(0x100, 0x28, "GOALS");
+    std::int32_t y = 0x40;
+    for (std::uint32_t k = 0; k < 10; ++k) {
+        const std::uint32_t row = 0x1ac * u(level) + 0x18 * k;
+        std::uint32_t text = word_at(m_, 0x0053c2c4 + row);
+        if (text == 0) {
+            text = word_at(m_, 0x0053c2c0 + row);
+        }
+        if (text == 0 || byte_at(m_, text) == 0) {
+            break;
+        }
+        const bool got = engine_value(0x00414030, {k}) != 0;
+        mess_scale(0xc0);
+        if (got) {
+            mess_rgb(0x38, 0x38, 0x38);
+        } else {
+            mess_rgb(0x80, 0x80, 0x80);
+        }
+        mess_justify(1);
+        mess_text(0x30, y, text);
+        if (got) {
+            mess_justify(2);
+            mess_line(0x1d0, y, "DONE");
+        }
+        y += 0x10;
+    }
+    mess_justify(0);
+    mess_scale(0x100);
+}
+
 void FrontScreens::arcade_write_lines() {
     static constexpr const char kChange[] = "CHANGE LEVEL";
     m_.write(kArcadeChangeLevel, {reinterpret_cast<const std::uint8_t*>(kChange), sizeof kChange});
     static constexpr const char kQuitText[] = "QUIT";
     m_.write(kArcadeQuitText, {reinterpret_cast<const std::uint8_t*>(kQuitText), sizeof kQuitText});
+    static constexpr const char kGoalsText[] = "VIEW GOALS";
+    m_.write(front::kArcadeViewGoalsText, {reinterpret_cast<const std::uint8_t*>(kGoalsText), sizeof kGoalsText});
     set_global_word(m_, kQuit, kArcadeQuitText);   // the pause, end and heat menus' Quit line: to the Arcade menu (arcade_line_chosen; only Arcade's menus are shown under Arcade)
 }
 

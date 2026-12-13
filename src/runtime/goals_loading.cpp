@@ -284,12 +284,12 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
     const bool contest = byte_at(m_, career::level(level) + career::kLvContest) != 0;
     if (mode_again == 1 && !contest) {
         if (level == 8) {
-            loading_show(0x0052e0e0, 0x0052e08c, 0);                      // "s2bgd12.bmp"
+            loading_show(0x0052e0e0, 0x0052e08c, prompts(0));                      // "s2bgd12.bmp"
             bar(0xd);
             return;
         }
         if (level == 9) {
-            loading_show(0x0052e0d4, 0x0052e08c, 0);                      // "s2bgd11.bmp"
+            loading_show(0x0052e0d4, 0x0052e08c, prompts(0));                      // "s2bgd11.bmp"
             bar(0xd);
             return;
         }
@@ -297,7 +297,7 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
         if (global_word(m_, 0x00561c98) != 0) {
             flag = 2;
         }
-        engine(0x00415b30, {flag & 0xff});                                // Career_LoadingScreen
+        engine(0x00415b30, {prompts(flag) & 0xff});                     // Career_LoadingScreen; Arcade and quick starts: PLAY alone, centred
         bar(0xd);
         return;
     }

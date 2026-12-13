@@ -19,8 +19,8 @@ struct Choice {
     int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
     int look = 0;            // 0 .. skater_style_count - 1
     int picked_look = 0;     // the style last chosen: kept through a skater of fewer styles, shown greyed for one of one style (2026-12-12)
-    int time_of_day = 1;     // kTimes: thpsource2::kTimeOfDayNames (1 Dawn, the default since 2026-12-13; 5 the Fast Cycle), then 6 Real Time (the PC's clock)
-    int weather = 3;         // thpsource2::kWeatherNames (3 Snowy, the default)
+    int time_of_day = 3;     // kTimes: thpsource2::kTimeOfDayNames (3 Sunset, the default since 2026-12-13 (later; Dawn before); 5 the Fast Cycle), then 6 Real Time (the PC's clock)
+    int weather = 4;         // thpsource2::kWeatherNames (4 Clear, the default since 2026-12-13; Snowy before)
     bool random_skater = false;
     bool random_time = false;
     bool random_weather = false;
@@ -124,7 +124,7 @@ inline void step(Choice& c, Row row, int direction) {
     }
 }
 
-// The skater as the launcher reads it (its clamps and an old file's values included); the time and weather from [Arcade] (none: Dawn, Snowy)
+// The skater as the launcher reads it (its clamps and an old file's values included); the time and weather from [Arcade] (none: Sunset, Clear)
 [[nodiscard]] inline Choice from_ini(const thpsource2::IniFile& ini) {
     const thpsource2::Settings s = thpsource2::read_settings(ini);
     Choice c;
