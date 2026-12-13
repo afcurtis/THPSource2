@@ -172,8 +172,8 @@ struct Settings {
     int camera_views = 1;          // the cameras the view button goes round: 0 the game's two, 1 all five ([Game] CameraViews)
     bool arcade_start = false;     // never stored: the home page's Arcade tile sets it for one launch (OT_ARCADE=1; the game reads [Game] and [Arcade] itself)
     // [Arcade] (plans ArcadeMode.md A4b): Arcade's own time of day and weather, written by the game's Settings too (the launcher re-reads them after a run)
-    int arcade_time_of_day = 6;    // kArcadeTimeNames: kTimeOfDayNames (5 Fast Cycle in Arcade), then 6 Real Time (the PC's clock)
-    int arcade_weather = 0;        // kWeatherNames
+    int arcade_time_of_day = 1;    // kArcadeTimeNames: kTimeOfDayNames (1 Dawn, the default; 5 Fast Cycle in Arcade), then 6 Real Time (the PC's clock)
+    int arcade_weather = 3;        // kWeatherNames (3 Snowy, the default)
     bool arcade_shuffle_time_of_day = false;
     bool arcade_shuffle_weather = false;
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch

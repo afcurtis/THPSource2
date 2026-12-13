@@ -405,7 +405,7 @@ void test_settings() {
             stale.time_of_day = 4;
             copy_arcade_keys(stale, back);
             CHECK(stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
-            CHECK(Settings{}.arcade_time_of_day == 6);   // a new file: Real Time, as the game's default
+            CHECK(Settings{}.arcade_time_of_day == 1 && Settings{}.arcade_weather == 3);   // a new file: Dawn, Snowy, as the game's default
         }
         {
             Settings career = quick;

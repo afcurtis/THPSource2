@@ -74,9 +74,12 @@ int main() {
     step(c, kSkater, -1);
     CHECK(c.skater == 0 && c.look == 2);
 
-    // time: the seven (Real Time the default), then RANDOM; weather: the five, then RANDOM; both round
+    // time: the seven (Dawn the default), then RANDOM; weather: the five (Snowy the default), then RANDOM; both round
     c = Choice{};
-    CHECK(c.time_of_day == kRealTime && text(c, kTime) == "TIME  REAL TIME");
+    CHECK(c.time_of_day == 1 && c.weather == 3 && text(c, kTime) == "TIME  DAWN" && text(c, kWeather) == "WEATHER  SNOWY");
+    c.time_of_day = kRealTime;
+    c.weather = 0;
+    CHECK(text(c, kTime) == "TIME  REAL TIME");
     step(c, kTime, 1);
     CHECK(c.random_time);
     step(c, kTime, -1);
@@ -113,8 +116,8 @@ int main() {
     const std::string before = "; mine\r\n[Game]\r\nAutokick=3\r\nQuickSkater=2\r\nQuickLook=1\r\nShuffleSkater=0\r\n[Atmosphere]\r\nTimeOfDay=3\r\nWeather=2\r\nDayLength=8\r\n[Other]\r\nX=1\r\n";
     IniFile ini = IniFile::parse(before);
     Choice read = from_ini(ini);
-    // the launcher's [Atmosphere] (Career's) is not Arcade's: no [Arcade] keys, Real Time and the level's weather
-    CHECK(read.skater == 2 && read.look == 1 && read.time_of_day == kRealTime && read.weather == 0 && !read.random_skater && !read.random_time && !read.random_weather);
+    // the launcher's [Atmosphere] (Career's) is not Arcade's: no [Arcade] keys, Dawn and Snowy
+    CHECK(read.skater == 2 && read.look == 1 && read.time_of_day == 1 && read.weather == 3 && !read.random_skater && !read.random_time && !read.random_weather);
     read.time_of_day = 3;
     to_ini(ini, read);
     CHECK(from_ini(ini) == read);

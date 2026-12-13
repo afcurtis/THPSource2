@@ -19,8 +19,8 @@ struct Choice {
     int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
     int look = 0;            // 0 .. skater_style_count - 1
     int picked_look = 0;     // the style last chosen: kept through a skater of fewer styles, shown greyed for one of one style (2026-12-12)
-    int time_of_day = 6;     // kTimes: thpsource2::kTimeOfDayNames (5 the Fast Cycle), then 6 Real Time (the PC's clock)
-    int weather = 0;         // thpsource2::kWeatherNames
+    int time_of_day = 1;     // kTimes: thpsource2::kTimeOfDayNames (1 Dawn, the default since 2026-12-13; 5 the Fast Cycle), then 6 Real Time (the PC's clock)
+    int weather = 3;         // thpsource2::kWeatherNames (3 Snowy, the default)
     bool random_skater = false;
     bool random_time = false;
     bool random_weather = false;
@@ -124,7 +124,7 @@ inline void step(Choice& c, Row row, int direction) {
     }
 }
 
-// The skater as the launcher reads it (its clamps and an old file's values included); the time and weather from [Arcade] (none: Real Time, the level's weather)
+// The skater as the launcher reads it (its clamps and an old file's values included); the time and weather from [Arcade] (none: Dawn, Snowy)
 [[nodiscard]] inline Choice from_ini(const thpsource2::IniFile& ini) {
     const thpsource2::Settings s = thpsource2::read_settings(ini);
     Choice c;
@@ -132,8 +132,8 @@ inline void step(Choice& c, Row row, int direction) {
     c.look = std::clamp(s.quick_look, 0, thpsource2::skater_style_count(c.skater) - 1);
     c.picked_look = std::clamp(s.quick_look, 0, 3);
     c.random_skater = s.shuffle_skater;
-    c.time_of_day = std::clamp(ini.get_int("Arcade", "TimeOfDay", kRealTime), 0, kTimes - 1);
-    c.weather = std::clamp(ini.get_int("Arcade", "Weather", 0), 0, static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
+    c.time_of_day = std::clamp(ini.get_int("Arcade", "TimeOfDay", Choice{}.time_of_day), 0, kTimes - 1);
+    c.weather = std::clamp(ini.get_int("Arcade", "Weather", Choice{}.weather), 0, static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
     c.random_time = ini.get_bool("Arcade", "ShuffleTimeOfDay", false);
     c.random_weather = ini.get_bool("Arcade", "ShuffleWeather", false);
     return c;

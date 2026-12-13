@@ -156,8 +156,9 @@ void FrontScreens::update() {
                 } else if (host.arcade_reopen_main) {
                     arcade_menu_open(front::kArcadeSettingsLine);
                 } else {
-                    arcade_menu_open();
+                    arcade_menu_open(host.arcade_home_line);
                 }
+                host.arcade_home_line = 0;
                 host.arcade_reopen_settings = -1;
                 host.arcade_reopen_main = false;
                 break;
@@ -240,25 +241,21 @@ void FrontScreens::update() {
             cmenu_entry_off(paused, str(kSkipToRestart));
         }
         if (host_options().arcade) {
-            // Arcade's pause list: CONTINUE, RETRY, END RUN (the timed modes), QUIT (to the Arcade menu; plans ArcadeMode.md A10; FrontScreens::arcade_line_chosen)
+            // Arcade's pause list (2026-12-13): CONTINUE, RETRY, SOUND LEVELS, END RUN, as retail's; END RUN in every mode (a free skate's goes to the end menu,
+            // RETRY, CHANGE LEVEL, QUIT: update case 1). No QUIT here: the end menu's leaves the level
             arcade_write_lines();
+            cmenu_add_entry(paused, str(kSoundLevels));
             cmenu_add_entry(paused, str(kEndRun));
-            if (global_word(m_, front::kGameMode) == 2) {
-                cmenu_entry_off(paused, str(kEndRun));   // a free skate has no run to end
-            }
-            // no SOUND line in Arcade: audio is the launcher's (A3b); no CHANGE LEVEL either (2026-12-12): QUIT to the Arcade menu picks the level
         } else {
             cmenu_add_entry(paused, str(kSoundLevels));
             cmenu_add_entry(paused, str(global_word(m_, front::kGameMode) == 7 ? kEndGame : kEndRun));
         }
-        if (host_options().quick_play) {
+        if (host_options().quick_play && !host_options().arcade) {
             cmenu_add_entry(paused, str(kQuit));   // the quick start's way back to the launcher (case 3); retail's pause menu has no Quit line
         }
         if (global_byte(m_, 0x006a3b21) != 0) {
             cmenu_entry_off(paused, competition_name());
-            if (!host_options().arcade) {   // Arcade's list has no SOUND line
-                cmenu_entry_off(paused, str(kSoundLevels));
-            }
+            cmenu_entry_off(paused, str(kSoundLevels));
             if ((global_word(m_, 0x006a18bc) & 0x2000) != 0) {
                 cmenu_entry_off(paused, str(kContinue));
             }

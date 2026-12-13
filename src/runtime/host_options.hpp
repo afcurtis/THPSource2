@@ -100,6 +100,7 @@ struct HostOptions {
     void (*arcade_settings_discard)() = nullptr;
     int arcade_reopen_settings = -1;
     bool arcade_reopen_main = false;
+    std::uint32_t arcade_home_line = 0;   // the Arcade menu's line when the home opens after a level (FrontScreens::arcade_line_go: QUIT on QUIT GAME, CHANGE LEVEL on CAREER)
     bool arcade_open_levels = false;
     // Arcade's results screen and free skate card (A6; standalone_scores.cpp, kits/arcade_results.hpp). arcade_results_open: a finished run's results are waiting
     // (the host held it), and the screen is built; the front end asks at the end-of-run and heat menus. arcade_card_open: a free skate's card for the visit (30 s or

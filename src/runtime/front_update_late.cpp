@@ -1239,12 +1239,7 @@ bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
         return false;
     }
     play(5);
-    if (name == kArcadeChangeLevel) {
-        const std::uint32_t status = global_word(m_, front::kStatus);
-        g_arcade.modes_back = status == 0xe ? 0xe : 1;
-    } else {
-        delete_menu(front::kMenuPaused);
-    }
+    delete_menu(front::kMenuPaused);
     set_global_word(m_, 0x00561c04, 1);
     // a free skate of 30 s or more is left through its card (A6), then the line's action
     const HostOptions& options = host_options();
@@ -1257,16 +1252,13 @@ bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
 }
 
 void FrontScreens::arcade_line_go(std::uint32_t name) {
-    if (name == kArcadeChangeLevel) {
-        arcade_menu_open(mode_line(host_options().arcade_mode), true);   // the modes list, on the mode in play
-        return;
-    }
     delete_menu(front::kMenuPaused);
     // QUIT (ARCADE MENU until A10; A3b): home is always New York's free skate as at the boot (its view, the skater turned to the camera, a clear sky at the clock's hour): the level is
     // reloaded through the shell's level select, as a level list's choice is, and the menu opens at its first frame of play (FrontScreens::update, case 0)
     HostOptions& host = host_options();
     host.arcade_home = true;
     host.arcade_menu = true;
+    host.arcade_home_line = name == kArcadeQuitText ? kArcadeQuit : kArcadeCareer;   // QUIT lands on QUIT GAME; CHANGE LEVEL (and a goal screen's Back) on CAREER
     host.quick_next_level = arcade::kNewYork;
     host.quick_next_mode = arcade::kFreeSkate;
     set_global_word(m_, 0x00561b9c, 1);

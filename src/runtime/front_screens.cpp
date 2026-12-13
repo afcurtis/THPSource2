@@ -287,12 +287,13 @@ void FrontScreens::init() {
     }
 
     if (host_options().arcade) {
-        // Arcade's end-of-run menu: RETRY, QUIT (to the Arcade menu, A10; no WATCH REPLAY, 2026-12-11; no CHANGE LEVEL, 2026-12-12: QUIT home picks
-        // the level, as in the pause); QUIT is FrontScreens::arcade_line_chosen's
+        // Arcade's end-of-run menu: RETRY, CHANGE LEVEL, QUIT (no WATCH REPLAY, 2026-12-11). CHANGE LEVEL and QUIT both go home (2026-12-13), the
+        // Arcade menu opening on CAREER or on QUIT GAME; FrontScreens::arcade_line_chosen
         delete_menu(front::kMenuEnd);
         arcade_write_lines();
         menu = make(front::kMenuEnd, 0x14f);
         cmenu_add_entry(menu, competition_name());
+        cmenu_add_entry(menu, 0x7ff0fee0);   // "CHANGE LEVEL" (front_update_late.cpp kArcadeChangeLevel)
         add(menu, kQuit);
         cmenu_centre_y(menu);
         cmenu_set_line(menu, 0);
