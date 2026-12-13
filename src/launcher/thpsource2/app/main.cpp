@@ -4056,7 +4056,19 @@ private:
                                       {board_speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
                 }
             });
-            const bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            // a button over the card, so the controller's and the keyboard's navigation land on it and A (Enter) opens it, as a click does; the card's
+            // edge lights in the accent while it has the focus. A card never skated takes no focus
+            const ImVec2 card_min = ImGui::GetItemRectMin(), card_max = ImGui::GetItemRectMax();
+            bool clicked = false;
+            if (p.any()) {
+                const ImVec2 after = ImGui::GetCursorScreenPos();
+                ImGui::SetCursorScreenPos(card_min);
+                clicked = ImGui::InvisibleButton("##open", ImVec2(card_max.x - card_min.x, card_max.y - card_min.y));
+                if (ImGui::IsItemFocused()) {
+                    ImGui::GetWindowDrawList()->AddRect(card_min, card_max, ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(2.0f), 1.0f));
+                }
+                ImGui::SetCursorScreenPos(after);
+            }
             if (p.any() && ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 ImGui::SetTooltip("%s", levels ? "Opens the level's page." : "Opens the skater's page.");
