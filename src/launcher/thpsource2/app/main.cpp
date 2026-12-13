@@ -620,7 +620,9 @@ public:
         }
         const auto pressed = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, false); };
         if (pressed(ImGuiKey_GamepadFaceRight) || (console && view == View::Home && pressed(ImGuiKey_Escape))) {
-            if (view != View::Home) {
+            if (stats_back()) {   // a level's or a skater's page: back to the grid, on its first card
+                focus_stats_card = true;
+            } else if (view != View::Home) {
                 go_home();
             } else if (console) {
                 quit_request = true;
@@ -651,6 +653,7 @@ public:
             stats_sub = ((stats_sub + stats_step) % kStatsPageCount + kStatsPageCount) % kStatsPageCount;
             stats_level = -1;
             stats_skater = -1;
+            focus_stats_card = true;
         }
     }
 
@@ -813,6 +816,7 @@ private:
     opentony::stats::File stat_file;
     bool stat_loaded = false;
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
+    bool focus_stats_card = false;  // the controller's focus goes to the grid's first card when it next draws (the page or a tab opened with the controller)
     int stats_level = -1;           // the Levels sub-page's open level (-1 the grid of every level), the Skaters' open skater
     int stats_skater = -1;
     bool board_loaded = false;
@@ -2586,7 +2590,7 @@ private:
         }
         if (view == View::Stats) {   // the header's Stats button: a page of its own, like the High Scores
             page_title("Progress", "");
-            ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);   // flattened: the d-pad moves from the header and the tabs onto the cards
             stats_page();
             ImGui::EndChild();
             if (back_pressed() && !stats_back()) {
@@ -3485,6 +3489,7 @@ private:
             stats_level = -1;
             stats_skater = -1;
         }
+        focus_stats_card = pad_input;
         view = View::Stats;
     }
 
@@ -3543,8 +3548,8 @@ private:
                     stats_skaters(units);
                 }
                 break;
-            case 2: stats_tricks(); break;
-            default: stats_overview(units); break;   // You
+            case 2: focus_stats_card = false; stats_tricks(); break;
+            default: focus_stats_card = false; stats_overview(units); break;   // You
         }
     }
 
@@ -4063,6 +4068,10 @@ private:
             bool clicked = false;
             if (p.any()) {
                 ImGui::SetCursorScreenPos(card_min);
+                if (focus_stats_card) {
+                    focus_stats_card = false;
+                    ImGui::SetKeyboardFocusHere();
+                }
                 clicked = ImGui::InvisibleButton("##open", ImVec2(card_max.x - card_min.x, card_max.y - card_min.y));
                 if (ImGui::IsItemFocused()) {
                     ImGui::GetWindowDrawList()->AddRect(card_min, card_max, ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(2.0f), 1.0f));
