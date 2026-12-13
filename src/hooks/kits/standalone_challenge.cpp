@@ -9,7 +9,7 @@
 // and every poll writes the time so far there, the animation clock less its value at the run's first poll (60 a second of game time; it stands still in the pause
 // menu and the level's menus). The score goals are the career's own (Panel::display checks them as the score goes up), the 100% goal comes with the last cash icon
 // as it always does. The run's goals are all ten, the 100% one ("100% Goals and Cash", type 7) too, so every cash icon (one speed run since ArcadeMode.md A5;
-// the code still knows the nine-goal run: speed_run_cash false). When they are got the clock stops, the time comes up as a goal message would ("ALL GOALS 4:05.32", "100% 6:12.08"), the line is written to the
+// THPS1's rows, which have no 100% goal to get, end at their other goals). When they are got the clock stops, the time comes up as a goal message would ("ALL GOALS 4:05.32", "100% 6:12.08"), the line is written to the
 // score file (speedrun or speedrun_cash), and 2.5 seconds later the clock is let run out (the word 0, the count-up byte cleared) so the game ends the run its own way.
 //
 // Competition Session (OT_QUICK_MODE=competition). The level is made a contest for the session (the level table's byte +0x48, which the clock's 60-second heats, the
@@ -532,6 +532,20 @@ bool speed_run_level(int level) { return opentony::speed_run_level(level); }
 
 std::uint32_t speed_run_cash_taken(std::int32_t character) { return character >= 0 && character < 20 ? g_cash_taken[character] : 0; }
 
+// Arcade's COMPETITION on a level that is not a contest sets the row's contest byte for that run (challenge_prepare_level); the next pick clears it again. The
+// THPS1 swap (level_set_apply) calls this first: its first swap keeps a copy of THPS2's rows to put back, and a byte still set there made the level a contest for
+// the rest of the session, while the clear landed on the THPS1 row in its place
+namespace {
+int g_made_contest = -1;
+}  // namespace
+
+void challenge_unmake_contest() {
+    if (g_made_contest >= 0) {
+        retail<std::uint8_t>(level_row(g_made_contest) + kLevelContest) = 0;
+        g_made_contest = -1;
+    }
+}
+
 void challenge_prepare_level() {
     const GameOptions& o = game_options();
     // a speed run left before its end (Arcade's pause: END RUN, CHANGE LEVEL, QUIT) kept the count-up byte: the next timed run (a heat, a session) then read its
@@ -539,16 +553,12 @@ void challenge_prepare_level() {
     retail<std::uint8_t>(kTimeCountsUp) = 0;
     if (runtime::host_options().arcade) {
         // Arcade changes the mode between runs: an OPEN contest made earlier is a plain level again, and the judging and the held opening shot are the game's
-        static int made_contest = -1;
-        if (made_contest >= 0) {
-            retail<std::uint8_t>(level_row(made_contest) + kLevelContest) = 0;
-            made_contest = -1;
-        }
+        challenge_unmake_contest();
         runtime::host_options().judge_level = -1;
         runtime::host_options().hold_intro = false;
         runtime::host_options().speed_run = o.quick_mode == QuickMode::SpeedRun;
         if (o.quick_mode == QuickMode::Competition && o.quick_level >= 0 && o.quick_level <= 12 && retail<std::uint8_t>(level_row(o.quick_level) + kLevelContest) == 0) {
-            made_contest = o.quick_level;
+            g_made_contest = o.quick_level;
         }
     }
     g = State{};
@@ -570,11 +580,8 @@ void challenge_prepare_level() {
     }
     if (g.mode == QuickMode::SpeedRun) {
         host.speed_run = true;
-        g.cash = o.speed_run_cash;
         g.thps1 = runtime::host_options().level_set == 1 && g.level < 9;
-        if (g.thps1) {
-            g.cash = false;   // THPS1's rows: High, Pro, S-K-A-T-E, the five things, the tape; 100% Goals (type 7) needs a goal count THPS1's rows never reach
-        }
+        g.cash = !g.thps1;   // THPS1's rows: High, Pro, S-K-A-T-E, the five things, the tape; 100% Goals (type 7) needs a goal count THPS1's rows never reach
         g.target = 0;
         for (std::uint32_t goal = 0; goal < 10; ++goal) {
             const std::int32_t type = retail<std::int32_t>(level_row(g.level) + kLevelGoals + goal * kGoalStride);

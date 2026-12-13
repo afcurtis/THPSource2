@@ -22,21 +22,27 @@ namespace custom = opentony::runtime::custompieces;
 
 constexpr const char* kFile = "data/custompieces.ini";
 
-bool read_file(const char* path, std::string& out) {
+constexpr std::size_t kMaxFileBytes = 1u << 20;   // a piece list is a few KB: anything past 1 MiB is not one
+
+enum class Read { ok, missing, too_big };
+
+Read read_file(const char* path, std::string& out) {
     std::FILE* file = host_fopen(path, "rb");
     if (file == nullptr) {
-        return false;
+        return Read::missing;
     }
     char buffer[4096];
     std::size_t got = 0;
+    Read result = Read::ok;
     while ((got = std::fread(buffer, 1, sizeof buffer, file)) > 0) {
         out.append(buffer, got);
-        if (out.size() > (1u << 20)) {
+        if (out.size() > kMaxFileBytes) {
+            result = Read::too_big;   // refused whole, never read in part
             break;
         }
     }
     std::fclose(file);
-    return true;
+    return result;
 }
 
 // A copy of `bytes` in the guest heap (0 when the heap is full)
@@ -58,9 +64,15 @@ void install_custom_pieces() {
         return;
     }
     std::string text;
-    if (!read_file(entry->path, text)) {
+    switch (read_file(entry->path, text)) {
+    case Read::missing:
         ot_log("pieces: cannot read %s; no custom pieces", entry->path);
         return;
+    case Read::too_big:
+        ot_log("pieces: %s is over 1 MiB; no custom pieces", entry->path);
+        return;
+    case Read::ok:
+        break;
     }
     custom::Parsed parsed = custom::parse(text);
     const custom::Tables retail = custom::read_tables([](std::uint32_t address) { return static_cast<std::uint32_t>(arena::at<std::uint8_t>(address)); });

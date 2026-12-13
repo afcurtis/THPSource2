@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path.home() / "THPSource2"
 OUT = ROOT / "build" / "play" / "shots"
 NAMES = ["Hangar", "School II", "Marseille", "New York", "Venice Beach", "Skate Street", "Philadelphia", "Bullring", "Chopper Drop", "Heaven",
-         "Downhill Jam", "Skate Park", "Warehouse"]
+         "Downhill Jam", "Skatepark Chicago", "Warehouse"]
 INDOOR = {0, 5, 7, 9, 11, 12}
 
 

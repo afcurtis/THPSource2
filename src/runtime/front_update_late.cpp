@@ -41,7 +41,7 @@ constexpr std::uint32_t kYes = 0x0052e410;
 constexpr std::uint32_t kNo = 0x0052e414;
 constexpr std::uint32_t kSoundBackCell = 0x0052e5d8;
 
-// The quick start's Level Select shows the launcher's names (scores.hpp kLevelNames: "Skatestreet", "Skatepark Heaven", "Chicago Skate Park"), not the level table's
+// The quick start's Level Select shows the launcher's names (scores.hpp kLevelNames: "Skatestreet", "Skatepark Heaven", "Skatepark Chicago"), not the level table's
 // ("SkateStreet", "Skate Heaven", "Skate Park"): written once each time the list opens into pc_platform's scratch window, a slot of 0x20 bytes a level (the menu keeps the pointer while open).
 constexpr std::uint32_t kQuickLevelNames = 0x7ff0fc00;   // 13 x 0x20 bytes, to 0x7ff0fda0
 constexpr std::uint32_t kQuickLevelNameBytes = 0x20;

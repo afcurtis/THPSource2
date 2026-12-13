@@ -253,7 +253,7 @@ The rules for the file:
 - A position must be an empty retail position or one after the retail list, and at most `0xfd`.
 - No id or position can be used twice.
 
-A file that breaks any rule is left out completely, and every mistake is logged (`pieces: ...`). Without the file, the
+A file that breaks any rule, or is over 1 MiB, is left out completely, and every mistake is logged (`pieces: ...`). Without the file, the
 tables are the retail ones. A park that uses custom pieces needs the same mod to load.
 
 Tests: `src/runtime/custom_pieces_test.cpp` (ctest) covers the parser, the checks, and the built tables, walked the way the

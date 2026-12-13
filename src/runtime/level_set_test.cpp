@@ -67,13 +67,13 @@ int main() {
     }
 
     // the rows: Warehouse first (PARTYMOD's SLevel at the Value row stride), Roswell last, the three contests
-    const char* names[kThps1Levels] = {"Warehouse", "School", "Mall", "Skate Park", "Downtown", "Downhill Jam", "Burnside", "Streets", "Roswell"};
+    const char* names[kThps1Levels] = {"Warehouse", "School", "Mall", "Skatepark Chicago", "Downtown", "Downhill Jam", "Burnside", "Streets", "Roswell"};
     const char* trgs[kThps1Levels] = {"SkWare_T", "SkSchl_T", "SkMall_T", "SkVans_T", "SkDown_T", "SkJam_T", "SkBurn_T", "SkSF_T", "SkRos_T"};
     for (int k = 0; k < kThps1Levels; ++k) {
         const std::uint32_t row = kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes;
         expect(image.text(row) == names[k], "row name");
         expect(image.text(image.word_at(row + 0x4c)) == trgs[k], "row TRG name");
-        expect((image.word_at(row + 0x48) != 0) == (k == 3 || k == 6 || k == 8), "the contests are Skate Park, Burnside, Roswell");
+        expect((image.word_at(row + 0x48) != 0) == (k == 3 || k == 6 || k == 8), "the contests are Skatepark Chicago, Burnside, Roswell");
         expect(image.word_at(row + 0xb0) == 0xa8c && image.word_at(row + 0xb4) == 0xaef, "the first-game gap range");
         expect(image.word_at(row + 0x1a8) == kOobMessages, "the out-of-bounds messages");
         const std::string vab = image.text(image.word_at(row + 0x44));

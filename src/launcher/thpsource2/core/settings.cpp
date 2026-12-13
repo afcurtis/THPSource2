@@ -210,11 +210,11 @@ std::string split_device_clash(const Settings& s) {
 }
 
 const std::array<const char*, 13> kLevelNames = {"The Hangar", "School II", "Marseille", "NY City", "Venice Beach", "Skatestreet", "Philadelphia",
-                                                 "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Chicago Skate Park", "Warehouse"};
+                                                 "The Bullring", "Chopper Drop", "Skatepark Heaven", "Downhill Jam", "Skatepark Chicago", "Warehouse"};
 const std::array<int, 19> kSplitLevelIds = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22};
 const std::array<const char*, 19> kSplitLevelNames = {"The Hangar",      "School II",      "Marseille",      "NY City",          "Venice Beach",
                                                       "Skatestreet",     "Philadelphia",   "The Bullring",   "Chopper Drop",     "Skatepark Heaven",
-                                                      "THPS1 Warehouse", "THPS1 School",  "THPS1 Mall",       "THPS1 Skate Park",
+                                                      "THPS1 Warehouse", "THPS1 School",  "THPS1 Mall",       "THPS1 Skatepark Chicago",
                                                       "THPS1 Downtown",  "THPS1 Downhill Jam", "THPS1 Burnside", "THPS1 Streets", "THPS1 Roswell"};
 int split_level_index(int id) {
     for (std::size_t k = 0; k < kSplitLevelIds.size(); ++k) {
@@ -229,7 +229,7 @@ int split_level_id(int stored) {
         return kSplitThps1First + 5;   // Downhill Jam: THPS1's row 5
     }
     if (stored == 11) {
-        return kSplitThps1First + 3;   // Chicago Skate Park: THPS1's Skate Park, row 3
+        return kSplitThps1First + 3;   // Skatepark Chicago: THPS1's, row 3
     }
     if (stored == 12) {
         return kSplitThps1First;   // Warehouse: THPS1's row 0
@@ -790,7 +790,6 @@ Settings read_settings(const IniFile& ini) {
     s.player_one_device = std::clamp(ini.get_int(kGamepad, "Player1Device", d.player_one_device), 0, static_cast<int>(kPlayerOneDevices.size()) - 1);
     s.player_two_device = std::clamp(ini.get_int(kPlayer2, "Device", d.player_two_device), 0, static_cast<int>(kPlayerTwoDevices.size()) - 1);
     s.player_two_keys = key_set_from_text(ini.get_string(kPlayer2, "Keys", ""), d.player_two_keys);
-    s.speed_run_cash = ini.get_bool(kGame, "SpeedRunCash", d.speed_run_cash);
     s.show_fps = ini.get_bool(kGame, "ShowFPS", d.show_fps);
     s.hide_hud = ini.get_bool(kGame, "HideHUD", d.hide_hud);
     s.hud_score = ini.get_bool(kGame, "HudScore", d.hud_score);
@@ -958,7 +957,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGamepad, "Player1Device", s.player_one_device);
     ini.set_int(kPlayer2, "Device", s.player_two_device);
     ini.set(kPlayer2, "Keys", key_set_text(s.player_two_keys));
-    ini.set_bool(kGame, "SpeedRunCash", s.speed_run_cash);
     ini.set_bool(kGame, "ShowFPS", s.show_fps);
     ini.set_bool(kGame, "HideHUD", s.hide_hud);
     ini.set_bool(kGame, "HudScore", s.hud_score);
@@ -1184,7 +1182,6 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     }
     // the quick start's trick set (trick_sets.hpp): the binding block every skater's career record gets before the level builds its trick table
     env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split || arcade) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
-    env.emplace_back("OT_SPEED_RUN_CASH", s.quick_start && s.quick_mode == 2 ? "1" : "");   // one Goals Speed Run: every goal and the cash (the game's rule too)
     env.emplace_back("OT_QUICK_WAIT", s.quick_start && (s.quick_mode == 1 || s.quick_mode == 3) ? "1" : "");   // the rules screen waits for the player's PLAY (no Back)
     env.emplace_back("OT_FPS", s.show_fps && !s.hide_hud ? "1" : "");   // the HUD's master switch hides the counter too
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");

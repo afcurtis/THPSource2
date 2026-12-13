@@ -217,11 +217,8 @@ inline std::string format_visit(const Visit& v) {
     return text;
 }
 
-// THPS2's Downhill Jam (10), Chicago Skate Park (11) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1's Downhill Jam,
-// Skate Park and Warehouse
-inline constexpr int progress_level(int level) {
-    return level == 10 ? opentony::scores::thps1_level(5) : level == 11 ? opentony::scores::thps1_level(3) : level == 12 ? opentony::scores::thps1_level(0) : level;
-}
+// THPS2's Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12) are THPS1's levels: the Progress pages count their visits as THPS1's (scores.hpp as_thps1)
+inline constexpr int progress_level(int level) { return opentony::scores::as_thps1(level); }
 
 // One `visit` line as a visit (its tricks and records empty); nothing when it cannot be read. The id, the level and the seconds must be there and valid.
 inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>& f) {

@@ -42,6 +42,9 @@ def banks() -> list[tuple[str, list[tuple]]]:
     return out
 
 
+# The level names the game shows where PARTYMOD has the original's (the person, 2026-12-13: "Skatepark Chicago" everywhere, scores.hpp kThps1Names)
+NAMES = {"Skate Park": "Skatepark Chicago"}
+
 # The goals' cash. PARTYMOD's rows give each goal $1 (THPS1's own "cash" was its tape count); the level goals screen after an Arcade CAREER run
 # shows the amount, so these are dollar amounts that continue past THPS2's scale (Hangar 100..250 up to Philadelphia 2000..4000, $57,500 in all),
 # rising by career order: 4,000..11,000 a level, $42,500 in all, so the Arcade career (THPS2's five, THPS1's six) totals $100,000.
@@ -75,7 +78,7 @@ def main() -> int:
     for key in rows.ORDER:
         r = pm[key]
         ml, ep, tt = r.get("map_loc", [0, 0]), r.get("ExtraPolyBuffer", [0, 0]), r.get("TrickTipMask", [0, 0])
-        w(f"    {{{cstr(r['levelName'])}, {cstr(r.get('pCityName'))}, {cstr(r.get('pVab'))}, {r.get('isCompetition', 0)}u, {cstr(r.get('pTRGName'))},")
+        w(f"    {{{cstr(NAMES.get(r['levelName'], r['levelName']))}, {cstr(r.get('pCityName'))}, {cstr(r.get('pVab'))}, {r.get('isCompetition', 0)}u, {cstr(r.get('pTRGName'))},")
         w("     {" + ", ".join(f"{r.get(k, 0)}u" for k in ("GoldScore", "SilverScore", "BronzeScore", "GoldCash", "SilverCash", "BronzeCash")) + "},")
         w(f"     {cstr(r.get('pImageName'))}, {r.get('STR', 0)}u, {{{ml[0] & 0xffffffff:#x}u, {ml[1] & 0xffffffff:#x}u}}, {cstr(r.get('pGoalsImage'))}, "
           f"{r.get('CashToUnlock', 0)}u, {r.get('MedalsToUnlock', 0)}u, {r.get('Crowd', 0)}u,")

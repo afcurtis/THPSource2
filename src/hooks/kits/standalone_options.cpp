@@ -590,7 +590,6 @@ void read_options() {
     runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
     // a Quick Start that is not a competition: no crowd cheers, roars, groans or boos (host_options.hpp quiet_crowd); the Split Screen and Career keep them
     runtime::host_options().quiet_crowd = o.quick_level >= 0 && o.quick_mode != QuickMode::Competition && !split_options().active;
-    o.speed_run_cash = true;   // one Goals Speed Run (plans ArcadeMode.md A5): every goal and the cash, always; OT_SPEED_RUN_CASH stays accepted and changes nothing
     o.quick_wait = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::Competition) && flag("OT_QUICK_WAIT");
     runtime::host_options().quick_wait_play = o.quick_wait;
     if (const char* look = std::getenv("OT_QUICK_LOOK"); look != nullptr && (look[0] >= '0' && look[0] <= '3' && look[1] == '\0')) {

@@ -345,12 +345,12 @@ void test_settings() {
         const auto plain = launch_environment(enhanced, "");
         for (const auto& [key, text] : plain) {
             if (key == "OT_QUICK_START" || key == "OT_QUICK_MODE" || key == "OT_QUICK_LOOK" || key == "OT_UNLOCK" || key == "OT_FPS" || key == "OT_CAMERA" || key == "OT_HIDE_HUD" || key == "OT_GRIND_METER" ||
-                key == "OT_SPEED_RUN_CASH" || key == "OT_QUICK_WAIT") {
+                key == "OT_QUICK_WAIT") {
                 CHECK(text.empty());   // off: unset, so nothing of an earlier run leaks
             }
         }
     }
-    // the quick start's four buttons: the mode word, and the speed run's 100% switch only with a speed run
+    // the quick start's four buttons: the mode word (the speed run's 100% switch is gone: OT_SPEED_RUN_CASH is never sent)
     {
         const auto env_of = [](const Settings& s, const char* name) {
             for (const auto& [key, text] : launch_environment(s, "")) {
@@ -363,19 +363,15 @@ void test_settings() {
         Settings quick = enhanced;
         quick.quick_start = true;
         quick.quick_level = 0;
-        quick.speed_run_cash = true;
         quick.quick_mode = 0;
-        CHECK(env_of(quick, "OT_QUICK_MODE").empty() && env_of(quick, "OT_SPEED_RUN_CASH").empty() && env_of(quick, "OT_QUICK_WAIT").empty());
+        CHECK(env_of(quick, "OT_QUICK_MODE").empty() && env_of(quick, "OT_SPEED_RUN_CASH") == "<absent>" && env_of(quick, "OT_QUICK_WAIT").empty());
         quick.quick_mode = 1;   // a single session's rules screen waits for PLAY, as a competition's does
         CHECK(env_of(quick, "OT_QUICK_MODE") == "single" && env_of(quick, "OT_QUICK_WAIT") == "1");
         quick.quick_mode = 2;
-        CHECK(env_of(quick, "OT_QUICK_MODE") == "speedrun" && env_of(quick, "OT_SPEED_RUN_CASH") == "1" && env_of(quick, "OT_QUICK_WAIT").empty());
-        quick.speed_run_cash = false;   // one Goals Speed Run (ArcadeMode.md A5): every goal and the cash, whatever the old key says
-        CHECK(env_of(quick, "OT_SPEED_RUN_CASH") == "1");
+        CHECK(env_of(quick, "OT_QUICK_MODE") == "speedrun" && env_of(quick, "OT_SPEED_RUN_CASH") == "<absent>" && env_of(quick, "OT_QUICK_WAIT").empty());
         quick.quick_mode = 3;
-        quick.speed_run_cash = true;
         quick.ground_mist = quick.glow = false;   // the effects on by default; the strings below are without them
-        CHECK(env_of(quick, "OT_QUICK_MODE") == "competition" && env_of(quick, "OT_SPEED_RUN_CASH").empty() && env_of(quick, "OT_QUICK_WAIT") == "1");
+        CHECK(env_of(quick, "OT_QUICK_MODE") == "competition" && env_of(quick, "OT_QUICK_WAIT") == "1");
         // the Experimental dropdowns: nothing for the level's own time and a clear sky, and nothing at all outside a quick start
         CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
         quick.time_of_day = 4;
@@ -2676,20 +2672,26 @@ void test_scores(const fs::path& scratch) {
     // v1's order without a column line, and extra columns at the end
     const sc::File bare = sc::parse_text("2026-11-15 21:04:33\tsingle\t12\tWarehouse\t0\tTony Hawk\tAFC\t48210\textra\n");
     CHECK(bare.records.size() == 1 && bare.records[0].score == 48210);
-    CHECK(bare.records[0].level == sc::thps1_level(0));   // the old Arcade's Warehouse (12) is THPS1's Warehouse; a career run stays row 12
-    CHECK(sc::parse_line("2026-11-15 21:04:33\tcareer\t12\tWarehouse\t0\tTony Hawk\tAFC\t1")->level == 12);
+    CHECK(bare.records[0].level == sc::thps1_level(0));   // THPS2's Warehouse (12) is THPS1's Warehouse, in every mode (career too, 2026-12-13)
+    CHECK(sc::parse_line("2026-11-15 21:04:33\tcareer\t12\tWarehouse\t0\tTony Hawk\tAFC\t1")->level == sc::thps1_level(0));
+    CHECK(sc::parse_line("2026-11-15 21:04:33\tcareer\t11\tVans Skatepark\t0\tTony Hawk\tAFC\t1")->level_name == "Skatepark Chicago");
+    {   // a run the game ends on row 10..12 is written as THPS1's level
+        sc::Record jam = sc::make_record(sc::Mode::Career, 10, 0, "AFC", 1, 0);
+        CHECK(jam.level == sc::thps1_level(5) && jam.level_name == "Downhill Jam" && sc::format_line(jam).ends_with("\tthps1"));
+        CHECK(!sc::thps2_copy(9) && sc::thps2_copy(10) && sc::thps2_copy(12) && !sc::thps2_copy(13) && sc::as_thps1(3) == 3);
+    }
     CHECK(sc::parse_line("2026-11-15 21:04:33\tcombo\t10\tDownhill Jam\t0\tTony Hawk\tAFC\t1\t\t\t\t3")->level == sc::thps1_level(5));
 
     // THPS1's levels (plans thps1.md T3): the set column, the row in the file, 14 + the row in memory
     {
-        CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Chicago Skate Park" &&
+        CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skatepark Chicago" &&
               sc::level_label(22) == "THPS1 Roswell" && sc::level_label(3) == "NY City");
         sc::Record t = sc::make_record(sc::Mode::Single, sc::thps1_level(3), 0, "AFC", 4500, 0);
         t.date = "d";
-        CHECK(t.level_name == "Chicago Skate Park");
-        CHECK(sc::format_line(t) == "d\tsingle\t3\tChicago Skate Park\t0\tTony Hawk\tAFC\t4500\t\t\t\t\t\tthps1");
+        CHECK(t.level_name == "Skatepark Chicago");
+        CHECK(sc::format_line(t) == "d\tsingle\t3\tSkatepark Chicago\t0\tTony Hawk\tAFC\t4500\t\t\t\t\t\tthps1");
         const auto tb = sc::parse_line(sc::format_line(t));
-        CHECK(tb && tb->level == 17 && tb->level_name == "Chicago Skate Park");
+        CHECK(tb && tb->level == 17 && tb->level_name == "Skatepark Chicago");
         sc::Record ts = sc::make_record(sc::Mode::SpeedRunCash, sc::thps1_level(7), 0, "AFC", 1, 0);
         ts.date = "d";
         ts.time_ms = 5000;
@@ -2767,7 +2769,7 @@ void test_scores(const fs::path& scratch) {
         sc::Record combo = sc::make_record(sc::Mode::Combo, 12, 0, "AFC", 24560, 0);
         combo.date = "2026-12-01 20:11:05";
         combo.tricks = 7;
-        CHECK(sc::format_line(combo) == "2026-12-01 20:11:05\tcombo\t12\tWarehouse\t0\tTony Hawk\tAFC\t24560\t\t\t\t7");
+        CHECK(sc::format_line(combo) == "2026-12-01 20:11:05\tcombo\t0\tWarehouse\t0\tTony Hawk\tAFC\t24560\t\t\t\t7\t\tthps1");   // row 12: written as THPS1's Warehouse
         const auto combo_back = sc::parse_line(sc::format_line(combo));
         CHECK(combo_back && combo_back->mode == sc::Mode::Combo && combo_back->score == 24560 && combo_back->tricks == 7 && combo_back->time_ms == -1);
         const auto no_count = sc::parse_line("2026-12-01 20:11:05\tcombo\t12\tWarehouse\t0\tTony Hawk\tAFC\t900");   // shown as "-", still a combo
@@ -3486,7 +3488,7 @@ void test_split_screen() {
         t.split_level = 16;
         CHECK(env_of(t, "OT_QUICK_START") == "2,3" && env_of(t, "OT_LEVEL_SET") == "thps1");
         CHECK(split_level_id(10) == 19 && split_level_id(12) == 14 && split_level_id(13) == 0 && split_level_id(22) == 22 && split_level_id(11) == 17);
-        CHECK(std::string(split_level_name(17)) == "THPS1 Skate Park" && std::string(split_level_name(3)) == "NY City");
+        CHECK(std::string(split_level_name(17)) == "THPS1 Skatepark Chicago" && std::string(split_level_name(3)) == "NY City");
         CHECK(split_level_index(22) == 18 && kSplitLevelIds[static_cast<std::size_t>(split_level_index(9))] == 9);
         for (std::size_t k = 0; k < kSplitLevelIds.size(); ++k) {
             CHECK(kSplitLevelIds[k] != 10 && kSplitLevelIds[k] != 12);

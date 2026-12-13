@@ -4,6 +4,10 @@ The Standing facts of the closed plan thps1 (T1 to T6, 2026-12-11), kept here be
 the plan's own. The probes are in `scripts/play/thps1/`; the data is `src/runtime/thps1_data.cpp` (from `scripts/play/thps1/convert.py`).
 
 
+- **Names and rows 10..12 (2026-12-13, the person).** THPS1's row 3 is **Skatepark Chicago** everywhere the player reads it: the row's own name (`convert.py`
+  `NAMES`, so the checklist title and the debug overlay), `scores.hpp` `kLevelNames[11]`/`kThps1Names[3]`, the launcher's lists ("THPS1 Skatepark Chicago"). The
+  older names (Skate Park, Vans Skatepark, Chicago Skate Park) are read from files as it (`current_level_name`). THPS2's rows 10..12 are THPS1's levels in every
+  mode: scores (`as_thps1`, career runs too), stats (`progress_level`), the Leaderboard's list (`thps2_copy` not listed).
 - **Arcade lists and open contests (ArcadeMode.md A10, 2026-12-12).** No "- THPS1 LEVELS -" heading any more; Competition lists all nine THPS1 levels (its contests first). THPS1's non-contest levels as a competition are judged by Roswell (row 8 of the THPS1 set); row 7 there is Streets with no thresholds, which the old `judge_level = 7` read.
 
 - **The goals are in ALL.PKR (checked 2026-12-11, static).** Power-up nodes (TRG type 5, kind = byte at node+2;
@@ -181,8 +185,8 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
 
 ### T4 facts (2026-12-11)
 
-- **The page's list** (`settings.hpp kSplitLevelIds/kSplitLevelNames`): THPS2's 0..9, 11, then THPS1's ids 14..22 named "THPS1 Warehouse" ..; Jam (10) and Warehouse (12) only as
-  THPS1's, as Arcade. `[SplitScreen] Level` is the id; `split_level_id` reads an old 10 as 19 and 12 as 14. Shuffle draws from all 20. A THPS1 id launches with
+- **The page's list** (`settings.hpp kSplitLevelIds/kSplitLevelNames`): THPS2's 0..9, then THPS1's ids 14..22 named "THPS1 Warehouse" ..; Jam (10), Skatepark Chicago (11) and Warehouse (12) only as
+  THPS1's, as Arcade. `[SplitScreen] Level` is the id; `split_level_id` reads an old 10 as 19, 11 as 17 and 12 as 14. Shuffle draws from all 20. A THPS1 id launches with
   `OT_LEVEL_SET=thps1` and `OT_QUICK_START=row` (every other launch sets `OT_LEVEL_SET` empty). `write_round` writes 14 + row in the THPS1 set; the Last run card names it.
 - **No in-game level change in Split Screen:** its end menu's Level Select stays greyed (quick_levels 0, by the Split Screen's own design: players and rules are chosen
   for the level in the launcher); Retry replays the level. The plan's "in-game level change" had nothing to extend.

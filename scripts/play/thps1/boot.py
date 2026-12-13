@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PY = str(ROOT / ".tools/venv/bin/python")
-NAMES = ["Warehouse", "School", "Mall", "Skate Park", "Downtown", "Downhill Jam", "Burnside", "Streets", "Roswell"]
+NAMES = ["Warehouse", "School", "Mall", "Skatepark Chicago", "Downtown", "Downhill Jam", "Burnside", "Streets", "Roswell"]
 # DirectInput: numpad 2/4/6/8 and 5 (the default keyboard's face buttons)
 TRICK_KEYS = ["0x50", "0x4b", "0x4d", "0x48", "0x4c"]
 
@@ -101,7 +101,7 @@ def main() -> int:
         asserts = collections.Counter(l.split("ASSERT", 1)[1].strip()[:90] for l in text.splitlines() if "ASSERT" in l and "Bad powerup" not in l)
         session = next((l for l in text.splitlines() if l.startswith("session:") and "polls" in l), "")
         stop = next((l for l in res.stdout.splitlines() if l.startswith("finished=")), res.stdout[-200:])
-        print(f"{k} {NAMES[k]:13} {stop[:120]} | {session} | kinds {dict(sorted(kinds.items()))} | bad {bad} | other asserts {dict(asserts)}", flush=True)
+        print(f"{k} {NAMES[k]:17} {stop[:120]} | {session} | kinds {dict(sorted(kinds.items()))} | bad {bad} | other asserts {dict(asserts)}", flush=True)
     return 0
 
 

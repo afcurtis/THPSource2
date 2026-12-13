@@ -5,8 +5,9 @@
 // No parentheses or underscores in any text: the chrome font has neither (they draw as boxes).
 //
 // The screen: a header (mode and level), the result, a status line (rank, NEW BEST, cheats), a slice of the level's board around the run (the top 5 when the run is
-// below 20th), the gaps to the player's own best and to #1, and the visit's highlights. A run in the top 10 opens an initials entry, prefilled with the launcher's
-// letters; what is chosen there goes on that run only.
+// below 20th), the gaps to the player's own best and to #1, and the visit's highlights. A run in the top 10 opens an initials entry, prefilled with the last
+// letters entered (the launcher's [Game] Initials); what is accepted there goes on that run and becomes the default (standalone_options.cpp initials_entered,
+// 2026-12-13).
 #pragma once
 
 #include "../../launcher/scores.hpp"

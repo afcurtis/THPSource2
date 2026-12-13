@@ -60,7 +60,7 @@ const Thps1Row kThps1Rows[kThps1Levels] = {
          {-1, 0u, "", 0u, "", 0u},
          {-1, 0u, "", 0u, "", 0u},
      }},
-    {"Skate Park", "Chicago", "comp", 1u, "SkVans_T",
+    {"Skatepark Chicago", "Chicago", "comp", 1u, "SkVans_T",
      {30000u, 12000u, 5000u, 0u, 0u, 0u},
      "s2rend13.bmp", 0u, {0x1bu, 0xffffffffu}, "s2levl13.bmp", 8u, 0u, 1u,
      {0x0u, 0x0u}, {0x0u, 0x0u}, 0u,

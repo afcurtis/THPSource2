@@ -4791,11 +4791,11 @@ private:
             for (const sc::Record& r : board.records) {
                 custom_park = custom_park || r.level == sc::kCustomParkLevel;
             }
-            // All, THPS2's levels, the custom park once it has a run, THPS1's nine (plans thps1.md T3: "THPS1 Warehouse" beside THPS2's Warehouse)
+            // All, THPS2's levels, the custom park once it has a run, THPS1's nine (plans thps1.md T3); THPS2's rows 10..12 are THPS1's levels (sc::as_thps1), not listed
             std::vector<int> ids{kAllLevels};
             std::vector<std::string> labels{"All"};
             for (int id = 0; id < sc::kBoardLevelCount; ++id) {
-                if (id != sc::kCustomParkLevel || custom_park || board_level == sc::kCustomParkLevel) {
+                if (!sc::thps2_copy(id) && (id != sc::kCustomParkLevel || custom_park || board_level == sc::kCustomParkLevel)) {
                     ids.push_back(id);
                     labels.push_back(sc::level_label(id));
                 }
@@ -6609,7 +6609,6 @@ private:
         fresh.time_of_day = settings.time_of_day;
         fresh.weather = settings.weather;
         fresh.quick_trick_set = settings.quick_trick_set;
-        fresh.speed_run_cash = settings.speed_run_cash;
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults
         fresh.split_mode = settings.split_mode;
         fresh.split_level = settings.split_level;

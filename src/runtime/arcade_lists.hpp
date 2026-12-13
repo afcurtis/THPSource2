@@ -13,7 +13,7 @@ constexpr int kDivider = -2;   // a line that cannot be chosen (no list has one 
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
 constexpr int kNewYork = 3;
 // THPS1's nine levels (plans thps1.md): ids kThps1First + row (row 0..8 in THPS1's career order, the rows the THPS1 set plays them on), as the score file's
-// board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10), Chicago Skate Park (11, THPS1 Skate Park) and Warehouse (12) are those files, listed once, in THPS1's page
+// board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12) are those files, listed once, in THPS1's page
 constexpr int kThps1First = 14;
 constexpr int kThps1Levels = 9;
 enum Set : int { kThps2Set, kThps1Set };
@@ -59,7 +59,7 @@ constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 
     return out;
 }
 
-// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Chicago Skate Park and Warehouse: THPS1's), then THPS1's levels for the
+// The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Skatepark Chicago and Warehouse: THPS1's), then THPS1's levels for the
 // mode, one continuous list with no heading (the person, 2026-12-12, ArcadeMode.md A10): speed runs its six goal levels; competitions its three contests (their
 // own thresholds), then its other six (judged by Roswell's: standalone_challenge.cpp). Longer than the menu's 15 lines: the front end shows a window of it that
 // scrolls (front_update_late.cpp). Without THPS1 (the 32-bit build) the old list.
