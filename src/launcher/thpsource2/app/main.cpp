@@ -4020,7 +4020,10 @@ private:
         }
         bool cursor_moved = false;
         bool pad_open = false;
-        if (stats_grid_pad() && stats_card_cursor >= 0) {
+        // A press that changes to a grid tab is still visible this frame; while ImGui's gamepad navigation is enabled,
+        // let it activate the tab without also opening the grid's selected card.
+        const bool grid_pad_controls = stats_grid_pad() && (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) == 0;
+        if (grid_pad_controls && stats_card_cursor >= 0) {
             const auto held = [](ImGuiKey a, ImGuiKey b) { return ImGui::IsKeyPressed(a, true) || ImGui::IsKeyPressed(b, true); };
             const int step = held(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight) ? 1
                            : held(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft)    ? -1
