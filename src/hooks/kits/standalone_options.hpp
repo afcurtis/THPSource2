@@ -35,7 +35,7 @@ struct GameOptions {
     bool unlock_cheats = false;
     bool unlock_decks = false;     // OT_UNLOCK has decks: every character owns every deck of its Skate Shop set (the texture census reaches every deck picture)
     bool unlock_movies = false;    // OT_UNLOCK has movies: the Options > Movies list plays every movie (runtime/host_options.hpp)
-    int camera = 0;                // OT_CAMERA=1..5: the camera each level starts on (OT_CAMERA_FILE: until the player picks another), 2 the game's second, 3..5 High, Low, Wide (OT_CAMERA_VIEWS only)
+    int camera = 0;                // OT_CAMERA=1..5: the camera each level starts on (OT_REMEMBER_CAMERA: until the player picks another), 2 the game's second, 3..5 High, Low, Wide (OT_CAMERA_VIEWS only)
     int music_level = -1;          // OT_MUSIC_LEVEL / OT_SFX_LEVEL: the Options > Sound levels (0..10 as the menu shows them) the game starts with, whatever a save holds; -1 (unset) the game's
     int sfx_level = -1;
     int trick_tips = -1;           // OT_TRICK_TIPS 0 | 1: Options > Display Options > Trick Tips at the start of every launch, whatever a save holds; -1 (unset) the game's (on)
@@ -106,6 +106,9 @@ std::string career_cash_text();   // CAREER's CASH line: this skater's career ca
 bool career_result(int& got, int& total, int& fresh, int& opened);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session
 bool speed_run_level(int level);    // the level has goals a speed run can finish: Hangar, School II, New York City, Venice Beach, Philadelphia
+// the cash speed runs earned and gave back (never kept in the career record, so it adds to no career's cash) for that character since the game started: the
+// stats add it to the record's all-cash-earned word, so the launcher's stats and progress still count it
+std::uint32_t speed_run_cash_taken(std::int32_t character);
 
 // PCInput_ActuatorOn(port, duration, motor, strength) / PCInput_ActuatorOff on the HAL's pad
 void options_rumble(std::uint32_t port, std::uint32_t duration, std::uint32_t motor, std::uint32_t strength);

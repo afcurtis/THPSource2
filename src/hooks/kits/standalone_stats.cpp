@@ -3,6 +3,7 @@
 // Unset, nothing is installed and nothing is read.
 #include "standalone_stats.hpp"
 
+#include "standalone_options.hpp"  // speed_run_cash_taken: a speed run's cash, given back to the record, still counts here
 #include "standalone_scores.hpp"   // scores_combo: a visit's biggest combo goes on the score file's combo board
 #include "stats_collector.hpp"
 
@@ -423,7 +424,8 @@ void stats_each_poll() {
         s.best_combo_tricks = retail<std::uint16_t>(s.player + kSkaterBestComboTricks);
         s.score = retail<std::uint32_t>(s.player + kSkaterScore);
         if (s.mode == 1 && s.skater >= 0 && s.skater < static_cast<std::int32_t>(opentony::scores::kSkaterNames.size())) {
-            s.cash = retail<std::uint32_t>(kCareerRecords + static_cast<std::uint32_t>(s.skater) * kCareerRecordSize + 4);
+            // (a speed run gives its cash back to the record every poll: what it gave back is added, so the stats count it as earned)
+            s.cash = retail<std::uint32_t>(kCareerRecords + static_cast<std::uint32_t>(s.skater) * kCareerRecordSize + 4) + speed_run_cash_taken(s.skater);
         }
         if (s.mode == 1) {
             s.goals = retail<std::uint32_t>(kGoalsGot) & 0x3ffu;

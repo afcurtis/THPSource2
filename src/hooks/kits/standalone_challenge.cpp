@@ -136,12 +136,15 @@ struct State {
     bool thps1 = false;         // a THPS1 level (plans thps1.md T3): no cash, no 100% goal to get; the run is the five goals, on the one speed run board
     Competition comp;
     std::uint32_t text = 0;     // the time's message text, in the guest heap
-    // a speed run earns no cash (the person, 2026-12-13): the skater's cash words as the run was set up, written back every poll (goal rewards and cash icons add
-    // to them as they are got: Career's give_goal and give_money); taken once per run, so a Retry keeps the first
+    // a speed run's cash goes to no career, Classic's or Arcade's (the person, 2026-12-13): the skater's cash words as the run was set up, written back every poll
+    // (goal rewards and cash icons add to them as they are got: Career's give_goal and give_money); taken once per run, so a Retry keeps the first. What is taken
+    // back goes to g_cash_taken, which the stats add (the launcher's stats and progress count it)
     std::uint32_t cash_record = 0;
     std::int32_t cash_words[2] = {0, 0};   // career record +0x04 all cash earned (the goals screen's CAREER TOTAL), +0x08 cash to spend
     bool cash_said = false;
 } g;
+
+std::uint32_t g_cash_taken[20] = {};   // per character: the cash speed runs earned and gave back, since the game started
 
 // A career competition (not a quick start): the level it is on and its record
 struct CareerContest {
@@ -192,6 +195,9 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
         if (earned != 0 && !g.cash_said) {
             g.cash_said = true;
             say("speed run: the run's cash is not kept ($" + std::to_string(earned) + " taken back, the total stays $" + std::to_string(g.cash_words[0]) + ")");
+        }
+        if (earned > 0) {
+            g_cash_taken[(g.cash_record - kCareerRecords) / kRecordStride] += static_cast<std::uint32_t>(earned);
         }
         retail<std::int32_t>(g.cash_record + kRecCashTotal) = g.cash_words[0];
         retail<std::int32_t>(g.cash_record + kRecCashSpend) = g.cash_words[1];
@@ -523,6 +529,8 @@ bool career_result(int& got, int& total, int& fresh, int& opened) {
 }
 
 bool speed_run_level(int level) { return opentony::speed_run_level(level); }
+
+std::uint32_t speed_run_cash_taken(std::int32_t character) { return character >= 0 && character < 20 ? g_cash_taken[character] : 0; }
 
 void challenge_prepare_level() {
     const GameOptions& o = game_options();
