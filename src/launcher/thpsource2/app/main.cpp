@@ -216,6 +216,22 @@ public:
         if (config.get_int("Launcher", "SettingsVersion", 0) < 2 && upscaled_set_usable()) {
             settings.upscaled_textures = true;   // a new settings file is Enhanced, which uses the upscaled textures when they have been made
         }
+        // Remember last used camera: until 2026-12-13 the game wrote the camera to Saves\camera.txt; taken once into [Game] LastCamera, then the file goes
+        std::error_code old_camera_ec;
+        if (!config.get("Game", "LastCamera").has_value() && fs::is_regular_file(where.old_camera(), old_camera_ec)) {
+            std::ifstream camera(where.old_camera(), std::ios::binary);
+            std::string text(16, '\0');
+            camera.read(text.data(), static_cast<std::streamsize>(text.size()));
+            text.resize(static_cast<std::size_t>(camera.gcount()));
+            camera.close();
+            settings.last_camera = parse_camera_file(text);
+            config.set_int("Game", "LastCamera", settings.last_camera);
+            if (save_config()) {
+                fs::remove(where.old_camera(), old_camera_ec);
+            }
+        } else if (fs::is_regular_file(where.old_camera(), old_camera_ec)) {
+            fs::remove(where.old_camera(), old_camera_ec);   // already taken
+        }
         saved_settings = settings;
         trick_sets = read_trick_sets(IniFile::load(trick_sets_file()));
         saved_trick_sets = trick_sets;
@@ -1330,16 +1346,10 @@ private:
         const bool pack = fs::is_regular_file(where.upscaled() / "stamp.txt", pack_ec);   // a set the pipeline made
         std::error_code colour_ec;
         const bool colour = true_colour_usable(launch) && fs::is_directory(where.package_data() / "newtex", colour_ec);   // made below when it is missing or old
-        if (std::ifstream camera(where.camera(), std::ios::binary); camera) {   // Remember last used camera: the game's last choice (settings.hpp start_camera)
-            std::string text(16, '\0');
-            camera.read(text.data(), static_cast<std::streamsize>(text.size()));
-            text.resize(static_cast<std::size_t>(camera.gcount()));
-            launch.last_camera = parse_camera_file(text);
-        }
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()), utf8_of(where.camera()));
+                                              utf8_of(where.stats()));
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
@@ -1424,6 +1434,7 @@ private:
                 // the game's Options > Sound levels and the pause menu's SOUND LEVELS write the two levels back as they change (standalone_options.cpp sound_levels_sync)
                 settings.music_level = saved_settings.music_level = fresh.music_level;
                 settings.sfx_level = saved_settings.sfx_level = fresh.sfx_level;
+                settings.last_camera = saved_settings.last_camera = fresh.last_camera;   // Remember last used camera: the game writes [Game] LastCamera
             }
             // the game's own Options menu may have changed the bindings in the settings file
             if (tables) {

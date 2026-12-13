@@ -39,10 +39,12 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
 
 - **Starting camera (Remember last used camera).** The in-level camera choice (`0x0056a860`, flipped by the view button in `CoreKit::display`; with Extended views
   also `camera_view_`, 0..4) is reset as a level starts to `host_options().default_camera`, which `OT_CAMERA` (1..5) sets: the game's first position (0) without it.
-  With Remember last used camera the launcher reads `Saves\camera.txt` (one line, the id 0..4) before each single-screen launch into `OT_CAMERA` (a Classic launch
-  turns High, Low and Wide into Default close: `start_camera`; the file is left as it is, and the next press of the view button rewrites it) and passes the file as
-  `OT_CAMERA_FILE`; each press of the view button then calls `camera_choice::chosen`, which makes the new camera the next level's `default_camera` and calls the
-  host's `camera_chosen`, which writes the file at once (`standalone_options.cpp`). A Split Screen gets neither, so its cameras are the game's own.
+  With Remember last used camera the launcher turns `[Game] LastCamera` of `Config\THPSource2.ini` (the id 0..4) into `OT_CAMERA` for each single-screen launch (a
+  Classic launch turns High, Low and Wide into Default close: `start_camera`; the key is left as it is, and the next press of the view button rewrites it) and sets
+  `OT_REMEMBER_CAMERA=1`; each press of the view button then calls `camera_choice::chosen`, which makes the new camera the next level's `default_camera` and calls the
+  host's `camera_chosen`, which writes the key into `OPENTONY_SETTINGS` at once (`standalone_options.cpp`); the launcher takes it back after the run with the sound
+  levels. A Split Screen gets neither, so its cameras are the game's own. Until 2026-12-13 the camera was `Saves\camera.txt`: the launcher takes it once into the key
+  at start-up (`parse_camera_file`) and deletes the file.
 - **Quick start.** The scenario bootstrap's calls (`standalone_scenario.cpp`), with the free skate's mode (2; the single session's is 3, the timed one), the skater's slot, the
   skater's look (the slot's costume and the remembered one, 0 to 3: only a style the row has and has unlocked) and the rules screen's PLAY pressed. The main menu's answer (`0x26`, straight to the level select) sets the mode itself; set only at the level select it was read too late and every quick start was a single session. It watches calls only until the level has launched. Just before the level loads it also starts the CD music on a random level track (the group
   and track words are set to the one before it, as the next-track step moves on from them) and writes 10 into the ten stat bytes of every character's career record (`+0x38`; `SkaterKit::profile_value` reads those, the skater rows' base stats are only the career's starting point).

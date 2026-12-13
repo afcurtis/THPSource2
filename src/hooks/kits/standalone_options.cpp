@@ -330,35 +330,29 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
 }
 
-// Remember last used camera (docs/launcher/settings.md): with OT_CAMERA_FILE set (<install>\Saves\camera.txt, single-screen launches with the launcher's box ticked),
-// the camera the player chooses with the view button is written to it at once, its id (0..4, camera_choice.hpp) and a line end; the launcher reads it for the next
-// launch's OT_CAMERA. Unset: nothing is written and every level starts on OT_CAMERA's camera, the game's first without it
-std::filesystem::path g_camera_file;
+// Remember last used camera (docs/launcher/settings.md): with OT_REMEMBER_CAMERA=1 (single-screen launches with the launcher's box ticked), the camera the player
+// chooses with the view button is written at once to the settings file (OPENTONY_SETTINGS, Config\THPSource2.ini) as [Game] LastCamera, its id (0..4,
+// camera_choice.hpp); the launcher reads it for the next launch's OT_CAMERA. Unset: nothing is written and every level starts on OT_CAMERA's camera, the game's first without it
+std::string g_camera_settings;
 
 void camera_chosen(int camera) {
-    std::ofstream out(g_camera_file, std::ios::binary | std::ios::trunc);
-    out << camera << "\r\n";
-    if (!out) {
-        std::printf("options: remember camera: could not write %s\n", reinterpret_cast<const char*>(g_camera_file.u8string().c_str()));
+    thpsource2::IniFile ini = thpsource2::IniFile::load(g_camera_settings);   // read again: only this key changes, whatever else is in the file now
+    ini.set_int("Game", "LastCamera", camera);
+    if (!ini.save(g_camera_settings)) {
+        std::printf("options: remember camera: could not write %s\n", g_camera_settings.c_str());
         std::fflush(stdout);
     }
 }
 
 void remember_camera_boot() {
-    const DWORD length = GetEnvironmentVariableW(L"OT_CAMERA_FILE", nullptr, 0);   // wide: the install path may hold letters outside the code page
-    if (length <= 1) {
+    const char* path = std::getenv("OPENTONY_SETTINGS");
+    if (!flag("OT_REMEMBER_CAMERA") || path == nullptr || *path == '\0') {
         return;
     }
-    std::wstring file(length, L'\0');
-    const DWORD got = GetEnvironmentVariableW(L"OT_CAMERA_FILE", file.data(), length);
-    file.resize(got < length ? got : 0);
-    if (file.empty()) {
-        return;
-    }
-    g_camera_file = std::filesystem::path(file);
+    g_camera_settings = path;
     runtime::host_options().camera_chosen = camera_chosen;
-    std::printf("options: remember camera: start on %d of %d, the player's choice written to %s\n", runtime::host_options().default_camera,
-                runtime::host_options().camera_views, reinterpret_cast<const char*>(g_camera_file.u8string().c_str()));
+    std::printf("options: remember camera: start on %d of %d, the player's choice written to %s [Game] LastCamera\n", runtime::host_options().default_camera,
+                runtime::host_options().camera_views, g_camera_settings.c_str());
     std::fflush(stdout);
 }
 

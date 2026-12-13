@@ -736,6 +736,7 @@ Settings read_settings(const IniFile& ini) {
     // a file from before the box (2026-12-13; its DefaultCamera, the old Starting camera, is ignored): on with Extended, off with Classic, so a file on a
     // preset still matches it (Enhanced has both on, the originals both off)
     s.remember_camera = ini.get_bool(kGame, "RememberCamera", s.camera_views == 1);
+    s.last_camera = std::clamp(ini.get_int(kGame, "LastCamera", 0), 0, 4);
     s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
     s.new_gap_message = ini.get_bool(kGame, "NewGapMessage", d.new_gap_message);
     s.music_level = std::clamp(ini.get_int(kSound, "MusicLevel", d.music_level), 0, 10);
@@ -912,6 +913,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGame, "UnlockMovies", s.unlock_movies);
     ini.set_int(kGame, "CameraViews", s.camera_views);
     ini.set_bool(kGame, "RememberCamera", s.remember_camera);
+    ini.set_int(kGame, "LastCamera", s.last_camera);
     ini.set_bool(kGame, "TrickTips", s.trick_tips);
     ini.set_bool(kGame, "NewGapMessage", s.new_gap_message);
     ini.set_int(kSound, "MusicLevel", s.music_level);
@@ -1010,8 +1012,7 @@ int start_camera(const Settings& s) {
 
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
                                                                   const std::string& music_dir, const std::string& scores_file, const std::string& texture_pack_dir,
-                                                                  const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file,
-                                                                  const std::string& camera_file) {
+                                                                  const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file) {
     Settings s = settings;
     clamp_resolution(s);
     std::vector<std::pair<std::string, std::string>> env;
@@ -1091,10 +1092,10 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_CAMERA_VIEWS", s.camera_views == 1 ? "5" : "");   // the view button goes round the five cameras (runtime/core_display.cpp); unset: the game's two
     {
         // Remember last used camera: a single-screen launch (Classic Mode, a Quick Start, Arcade) starts on the camera the game last wrote and writes the player's
-        // choices; off, and every Split Screen, the game's first camera and no file
+        // choices; off, and every Split Screen, the game's first camera and nothing written
         const int start = start_camera(s);
         env.emplace_back("OT_CAMERA", start == 0 ? "" : std::to_string(start + 1));   // 2 the far camera, 3..5 the new ones
-        env.emplace_back("OT_CAMERA_FILE", s.remember_camera && !s.split_start ? camera_file : "");
+        env.emplace_back("OT_REMEMBER_CAMERA", s.remember_camera && !s.split_start ? "1" : "");   // the game writes [Game] LastCamera of OPENTONY_SETTINGS
     }
     // the game's own Options > Sound levels (0..10) start at these every launch (standalone_options.cpp); the movies follow the music
     env.emplace_back("OT_MUSIC_LEVEL", std::to_string(std::clamp(s.music_level, 0, 10)));

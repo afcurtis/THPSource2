@@ -10,7 +10,7 @@ namespace opentony::runtime::camera_choice {
 // the game's two, or anything out of range) is the game's first, Default close
 constexpr int start(int wanted, int views) { return wanted >= 0 && wanted < views && wanted < 5 ? wanted : 0; }
 
-// The player chose `camera` with the view button (single-screen play). With the remember-camera host (camera_chosen set: OT_CAMERA_FILE) the next level of the
+// The player chose `camera` with the view button (single-screen play). With the remember-camera host (camera_chosen set: OT_REMEMBER_CAMERA) the next level of the
 // launch starts on it too and the host keeps it for the next launch; without one the game's own: every level starts on host.default_camera
 inline void chosen(HostOptions& host, int camera) {
     if (host.camera_chosen == nullptr) {
