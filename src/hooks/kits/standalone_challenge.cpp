@@ -498,6 +498,9 @@ bool speed_run_level(int level) { return opentony::speed_run_level(level); }
 
 void challenge_prepare_level() {
     const GameOptions& o = game_options();
+    // a speed run left before its end (Arcade's pause: END RUN, CHANGE LEVEL, QUIT) kept the count-up byte: the next timed run (a heat, a session) then read its
+    // deadline as the time, the clock stood at 1:00 and never ran out. Every run starts counting down; speed_run_poll sets the byte again for a speed run
+    retail<std::uint8_t>(kTimeCountsUp) = 0;
     if (runtime::host_options().arcade) {
         // Arcade changes the mode between runs: an OPEN contest made earlier is a plain level again, and the judging and the held opening shot are the game's
         static int made_contest = -1;
