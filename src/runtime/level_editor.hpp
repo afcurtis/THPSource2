@@ -1,5 +1,6 @@
 #pragma once
 
+#include "custom_pieces.hpp"
 #include "retail_memory.hpp"
 #include "retail_services.hpp"
 
@@ -69,10 +70,12 @@ constexpr std::uint32_t kPadLeft = 0x0056b078;
 constexpr std::uint32_t kPadRight = 0x0056b088;
 constexpr std::uint32_t kPadUp = 0x0056b098;
 constexpr std::uint32_t kPadDown = 0x0056b0a8;
-constexpr std::uint32_t kPieceNames = 0x00528820;          // the piece library the select manager walks (0x25 bytes a piece)
+// the piece library the select manager walks (0x25 bytes a piece; retail 0x00528820) and its categories (0x22 bytes each; retail 0x00529e38): where
+// custom_pieces.hpp says, the retail tables or the standalone's copies with a mod's custom pieces
+inline std::uint32_t piece_names() { return custompieces::records(); }
 constexpr std::uint32_t kPieceBytes = 0x25;
-constexpr std::uint32_t kPieceFlags = 0x00528844;
-constexpr std::uint32_t kCategoryNames = 0x00529e38;       // 0x22 bytes a category
+inline std::uint32_t piece_flags() { return custompieces::records() + custompieces::kKindOffset; }
+inline std::uint32_t category_names() { return custompieces::categories(); }
 constexpr std::uint32_t kCategoryBytes = 0x22;
 constexpr std::uint32_t kVersionLimits = 0x00518854;       // per version: models available; per theme and version: models used
 constexpr std::uint32_t kThemeLimits = 0x00518868;

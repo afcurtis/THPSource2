@@ -7,6 +7,7 @@
 #include "hook_runtime.h"
 #include "kit_bridge.hpp"
 #include "mod_overlay.h"
+#include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_userdata.hpp"
 
@@ -303,6 +304,8 @@ std::uint32_t backend_remove(const Args& args) {
 }
 
 }  // namespace
+
+void configure_mod_overlay() { configure_overlay(); }
 
 bool has_file_seam(std::uint32_t address) {
     return address == kBackendOpen || address == kBackendSeek || address == kBackendRead || address == kBackendClose || address == kPCremove || address == kPCcreate ||

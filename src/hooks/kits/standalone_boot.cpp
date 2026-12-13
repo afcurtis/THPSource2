@@ -15,6 +15,7 @@
 // docs/HOOKS.md, "Cold boot"; PHASE_5_SUMMARY.md, "9 result".
 #include "kit_bridge.hpp"
 #include "standalone_options.hpp"
+#include "standalone_pieces.hpp"
 #include "standalone_static_init.hpp"
 
 #ifdef _WIN32
@@ -352,6 +353,7 @@ std::uint32_t standalone_boot() {
     retail<std::uint32_t>(kCommandLine) = command_line;
     call(0x004f7d80, {retail<std::uint32_t>(kCommandLine), 0x00400000});   // WINMAIN_Nothing(command line, instance)
     call(0x004e73f0);                                                       // PCinit
+    install_custom_pieces();   // a mod's custom park editor pieces (standalone_pieces.cpp); nothing without them
     std::strcpy(arena::chars(kOptionsPath), arena::text(kWorkingDirectory));
     std::strcat(arena::chars(kOptionsPath), arena::text(0x00540c34));
     std::strcat(arena::chars(kOptionsPath), arena::text(0x0055c344));

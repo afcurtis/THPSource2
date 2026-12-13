@@ -34,6 +34,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_seams.cpp"
     "${_kits}/standalone_movie.cpp"
     "${_kits}/standalone_files.cpp"
+    "${_kits}/standalone_pieces.cpp"                # custom park editor pieces from a mod (runtime/custom_pieces.hpp)
     "${_kits}/standalone_surfaces.cpp"
     "${_kits}/standalone_platform.cpp"
     "${_kits}/standalone_music.cpp"                 # the custom soundtrack (docs/LAUNCHER.md): the player's Bink files in Mods\Music for the level songs
