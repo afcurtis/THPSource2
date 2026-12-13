@@ -751,6 +751,8 @@ private:
     std::string trick_catalog_error;
     Uint64 trick_catalog_tried = 0;
     int trick_page_request = -1;   // the Edit Tricks tab to select (--page specials), once
+    int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
+    std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
     int trick_start_skater = 0;    // Edit Tricks' "Start from" skater
     char trick_filter[64] = {};    // the open trick list's search
     char trick_name_edit[48] = {}; // the Rename box
@@ -1649,8 +1651,44 @@ private:
 
     // back to the home page (Quick Start) from any other page
     void go_home() {
+        if (view == View::Tricks && split_edit_player >= 0) {   // the editor was opened from a Split Screen player's Edit Tricks: back to that page
+            finish_split_edit();
+            view = View::Split;
+            return;
+        }
         view = View::Home;
         focus_home = true;
+    }
+
+    // The Split Screen's Edit Tricks is over (Done, Esc, or another page): the set the editor ended on goes to that player (a set deleted there leaves the
+    // skater's own), and the Quick Start page's own choice is put back
+    void finish_split_edit() {
+        if (split_edit_player < 0) {
+            return;
+        }
+        settings.split_players[static_cast<std::size_t>(split_edit_player)].trick_set =
+            trick_set_named(settings.quick_trick_set) != nullptr ? settings.quick_trick_set : std::string();
+        settings.quick_trick_set = split_edit_saved_set;
+        split_edit_player = -1;
+    }
+
+    // A Split Screen player's Edit Tricks: the editor on that player's set, or on a new one from their skater when they play with their own
+    void open_split_trick_editor(int p) {
+        if (tricks_catalog() == nullptr) {
+            return;
+        }
+        SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)];
+        finish_split_edit();
+        split_edit_saved_set = settings.quick_trick_set;
+        split_edit_player = p;
+        trick_start_skater = player.skater;
+        if (trick_set_named(player.trick_set) != nullptr) {
+            settings.quick_trick_set = player.trick_set;
+        } else {
+            new_trick_set(player.skater, "My tricks");
+        }
+        trick_name_error.clear();
+        view = View::Tricks;
     }
 
     // A gear drawn in `ink` round `c` (the font has no glyph): a ring and eight teeth
@@ -2510,6 +2548,9 @@ private:
             (this->*draw)();
             ImGui::EndChild();
         };
+        if (view != View::Tricks) {
+            finish_split_edit();   // left the editor by the header: the player still gets the set
+        }
         if (view == View::Scores) {   // the header's gold button opens the board: a page of its own, the footer is the settings' (Quick Start and PLAY stay)
             page_title("Leaderboard", "");
             ImGui::BeginChild("##scorespage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -5635,6 +5676,7 @@ private:
     // The Split Screen page (the home page's Play section tile): the game's own two-player modes with their rules, the level, the layout and both players, then Start.
     // Everything is the page's own ([SplitScreen]); the home page's form does not drive it. Start goes straight into the level as a quick play.
     void split_page() {
+        const ImGuiStyle& style = ImGui::GetStyle();
         static constexpr const char* kModeTips[kSplitModeCount] = {
             "Skate together. No timer, no score.",
             "The most points in the time limit wins.",
@@ -5690,7 +5732,7 @@ private:
         // The two players side by side in equal columns (Player 1 left, Player 2 right), each column a form of its own: the labels and controls narrow to the column
         const float saved_label = form_label;
         const float saved_control = form_control;
-        const ImGuiStyle& style = ImGui::GetStyle();
+        const float players_width = ImGui::GetContentRegionAvail().x;   // what the two columns span: Start is centred under it
         const float column = std::floor((ImGui::GetContentRegionAvail().x - style.CellPadding.x * 4.0f) * 0.5f);
         const bool players_table = ImGui::BeginTable("##splitplayers", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings);
         for (int p = 0; players_table && p < 2; ++p) {
@@ -5718,8 +5760,18 @@ private:
             }
             static constexpr const char* kTricksTip = "A custom trick set or the skater's own tricks. If both players pick the same skater, they share player 1's set.";
             row("Tricks", kTricksTip);
-            split_trick_combo("##tricks", player.trick_set);
-            tooltip(kTricksTip);
+            {
+                const float edit_width = ImGui::CalcTextSize("Edit Tricks...").x + style.FramePadding.x * 2.0f + px(8.0f);
+                ImGui::SetNextItemWidth(std::max(px(60.0f), control_width() - edit_width - style.ItemSpacing.x));
+                split_trick_combo("##tricks", player.trick_set);
+                tooltip(kTricksTip);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(tricks_catalog() == nullptr);
+                if (button("Edit Tricks...", "Create and edit this player's trick set.", edit_width)) {
+                    open_split_trick_editor(p);
+                }
+                ImGui::EndDisabled();
+            }
             static constexpr const char* kHandicapTip = "Every stat starts at max. A handicap lowers all of this skater's stats, down to -7.";
             slider_row("Handicap", kHandicapTip, player.handicap, kHandicapMin, 0, player.handicap == 0 ? "Max" : "%d");
             row("Plays with", "Change in Settings > Controls.");
@@ -5751,6 +5803,8 @@ private:
         }
         ImGui::Spacing();
         const bool blocked = tables && bindings_dirty() && !conflicts().empty();
+        const float start_width = std::min(label_width() + control_width(), players_width);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::floor((players_width - start_width) * 0.5f));
         ImGui::BeginDisabled(task.running || blocked || !check.usable() || !clash.empty());
         ImGui::PushStyleColor(ImGuiCol_Button, kSplit);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kSplitHover);
@@ -5758,7 +5812,7 @@ private:
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
         ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.3f);
         if (ImGui::Button(task.kind == Task::Kind::Play && task.running ? "Running###splitstart" : "Start###splitstart",
-                          ImVec2(label_width() + control_width(), ImGui::GetFrameHeight() * 1.8f))) {
+                          ImVec2(start_width, ImGui::GetFrameHeight() * 1.8f))) {
             start_play(-1, true);
         }
         ImGui::PopFont();
@@ -5995,6 +6049,7 @@ private:
 
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
     void open_trick_editor() {
+        finish_split_edit();
         trick_start_skater = settings.quick_skater;
         if (trick_set_named(settings.quick_trick_set) == nullptr && tricks_catalog() != nullptr) {
             new_trick_set(trick_start_skater, "My tricks");

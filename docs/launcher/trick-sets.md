@@ -10,6 +10,7 @@ The game's Edit Tricks is a screen of the career's skater select, which a quick 
 each one of the 36 special combinations (`0x00540e30`) with a special trick. One set is used for whichever skater the quick start has; PLAY never passes it and the
 career's records are never written in a quick start (the save lock above), so nothing outside the quick start changes.
 
+- **Entry points:** the home page's Tricks row (`open_trick_editor`) and each player's Edit Tricks... on the Split Screen page (`open_split_trick_editor`: sets `split_edit_player` and puts that player's set, or a new one from their skater, in `quick_trick_set` for the editor; `go_home` from the editor then returns to the Split Screen page, and `finish_split_edit` gives the player the set the editor ended on and restores the Quick Start page's `quick_trick_set`).
 - **The pages** are the game's: Flip tricks (a direction or a double tap with Flip: 12), Grab tricks (with Grab: 12), Lip tricks (a direction with Grind: 4) and
   Specials. The two grinds (Up, Up and Down, Down with Grind, a page the game's menu has a label for, `0x0052e7e4`, but leaves out of its list) are not offered
   (from 2026-12-05): every set has Up, Up + Grind Nosebluntslide and Down, Down + Grind Bluntslide (`apply_fixed_grinds`: on reading a set, a skater's set, a Shuffle
