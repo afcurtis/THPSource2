@@ -37,6 +37,7 @@ struct Layout {
     std::filesystem::path scores() const { return saves() / "highscores.tsv"; }   // every finished run (scores.hpp); the memory card's scan of *.SAV passes it by
     std::filesystem::path stats() const { return saves() / "stats.tsv"; }   // what the game collects as the player skates (stats.hpp); not a *.SAV, so the memory card's scan passes it by
     std::filesystem::path split_rounds() const { return saves() / "splitscreen.txt"; }   // the last Split Screen's rounds (split_rounds.hpp), emptied at each Split Screen start
+    std::filesystem::path camera() const { return saves() / "camera.txt"; }   // the camera last chosen in the game, with Remember last used camera (settings.hpp remember_camera)
     std::filesystem::path mods() const { return root / "Mods"; }
     std::filesystem::path screenshots() const { return root / "Screenshots"; }
     std::filesystem::path logs() const { return root / "Logs"; }

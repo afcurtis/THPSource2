@@ -422,8 +422,8 @@ void copy_preset_options(const Settings& from, Settings& to) {
     to.camera_stick = from.camera_stick;
     to.autokick = from.autokick;
     to.vibration = from.vibration;
-    to.default_camera = from.default_camera;
     to.camera_views = from.camera_views;
+    to.remember_camera = from.remember_camera;
     to.play_movies = from.play_movies;
 }
 
@@ -433,7 +433,7 @@ auto preset_options(const Settings& s) {
     return std::make_tuple(s.aspect, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
                            fog_option_index(s.fog_distance), s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
-                           s.autokick, s.vibration, s.default_camera, s.camera_views, s.play_movies);
+                           s.autokick, s.vibration, s.camera_views, s.remember_camera, s.play_movies);
 }
 
 // The keys of THPSource2.ini that hold the preset options, with their sections: a custom preset in Config\Presets.ini keeps these under its own section
@@ -446,7 +446,7 @@ constexpr PresetKey kPresetKeys[] = {
     {kGraphics, "PSXColor"},         {kGraphics, "MSAA"},           {kGraphics, "SmoothCutouts"},    {kGraphics, "Supersample"},   {kGraphics, "Scaling"},         {kGraphics, "CrtCurve"},
     {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
-    {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "DefaultCamera"},  {kGame, "CameraViews"},
+    {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "CameraViews"},     {kGame, "RememberCamera"},
     {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},
 };
 }  // namespace
@@ -484,8 +484,8 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.camera_stick = enhanced;
     s.autokick = enhanced ? 2 : 1;
     s.vibration = enhanced ? 1 : 2;
-    s.default_camera = 0;
-    s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras, Enhanced all five
+    s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all five (Extended)
+    s.remember_camera = enhanced;        // the originals start every run on the game's first camera, as retail
     s.play_movies = true;
     // The originals are vanilla: no FPS counter, no new gap message, none of the added picture effects, the level's own time of day and weather
     if (!enhanced) {
@@ -536,6 +536,9 @@ std::vector<CustomPreset> read_presets(const IniFile& ini) {
             if (const auto value = ini.get(section, key.key)) {
                 file.set(key.section, key.key, *value);
             }
+        }
+        if (!ini.get(section, "RememberCamera")) {   // a preset saved before the box: as read_settings has it, on with Extended views, off with Classic
+            file.set(kGame, "RememberCamera", file.get_int(kGame, "CameraViews", 1) == 1 ? "1" : "0");
         }
         presets.push_back(CustomPreset{section, read_settings(file)});
     }
@@ -649,8 +652,10 @@ Settings read_settings(const IniFile& ini) {
     s.vibration = std::clamp(ini.get_int(kGame, "Vibration", d.vibration), 0, 2);
     s.unlock_cheats = ini.get_bool(kGame, "UnlockCheats", d.unlock_cheats);
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
-    s.default_camera = std::clamp(ini.get_int(kGame, "DefaultCamera", d.default_camera), 0, 4);
     s.camera_views = std::clamp(ini.get_int(kGame, "CameraViews", d.camera_views), 0, 1);
+    // a file from before the box (2026-12-13; its DefaultCamera, the old Starting camera, is ignored): on with Extended, off with Classic, so a file on a
+    // preset still matches it (Enhanced has both on, the originals both off)
+    s.remember_camera = ini.get_bool(kGame, "RememberCamera", s.camera_views == 1);
     s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
     s.new_gap_message = ini.get_bool(kGame, "NewGapMessage", d.new_gap_message);
     s.music_level = std::clamp(ini.get_int(kSound, "MusicLevel", d.music_level), 0, 10);
@@ -825,8 +830,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGame, "Vibration", s.vibration);
     ini.set_bool(kGame, "UnlockCheats", s.unlock_cheats);
     ini.set_bool(kGame, "UnlockMovies", s.unlock_movies);
-    ini.set_int(kGame, "DefaultCamera", s.default_camera);
     ini.set_int(kGame, "CameraViews", s.camera_views);
+    ini.set_bool(kGame, "RememberCamera", s.remember_camera);
     ini.set_bool(kGame, "TrickTips", s.trick_tips);
     ini.set_bool(kGame, "NewGapMessage", s.new_gap_message);
     ini.set_int(kSound, "MusicLevel", s.music_level);
@@ -910,9 +915,23 @@ int auto_hud_size(int picture_height) {
     return std::clamp(percent, 70, 100);
 }
 
+int parse_camera_file(std::string_view text) {
+    const std::string line = trim(text.substr(0, text.find_first_of("\r\n")));
+    return line.size() == 1 && line[0] >= '0' && line[0] <= '4' ? line[0] - '0' : 0;
+}
+
+int start_camera(const Settings& s) {
+    if (!s.remember_camera || s.split_start) {
+        return 0;
+    }
+    const int camera = std::clamp(s.last_camera, 0, 4);
+    return s.camera_views == 1 || camera <= 1 ? camera : 0;   // Classic has the game's two only: High, Low or Wide is Default close
+}
+
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
                                                                   const std::string& music_dir, const std::string& scores_file, const std::string& texture_pack_dir,
-                                                                  const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file) {
+                                                                  const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file,
+                                                                  const std::string& camera_file) {
     Settings s = settings;
     clamp_resolution(s);
     std::vector<std::pair<std::string, std::string>> env;
@@ -991,8 +1010,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_UNLOCK", unlock);
     env.emplace_back("OT_CAMERA_VIEWS", s.camera_views == 1 ? "5" : "");   // the view button goes round the five cameras (runtime/core_display.cpp); unset: the game's two
     {
-        const int start = s.camera_views == 1 ? std::clamp(s.default_camera, 0, 4) : (s.default_camera == 1 ? 1 : 0);   // with two, a new camera falls back to the first, as the page shows
+        // Remember last used camera: a single-screen launch (Classic Mode, a Quick Start, Arcade) starts on the camera the game last wrote and writes the player's
+        // choices; off, and every Split Screen, the game's first camera and no file
+        const int start = start_camera(s);
         env.emplace_back("OT_CAMERA", start == 0 ? "" : std::to_string(start + 1));   // 2 the far camera, 3..5 the new ones
+        env.emplace_back("OT_CAMERA_FILE", s.remember_camera && !s.split_start ? camera_file : "");
     }
     // the game's own Options > Sound levels (0..10) start at these every launch (standalone_options.cpp); the movies follow the music
     env.emplace_back("OT_MUSIC_LEVEL", std::to_string(std::clamp(s.music_level, 0, 10)));

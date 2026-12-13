@@ -10,6 +10,7 @@
 #include "../../hal/audio.h"
 #include "../../hal/input.h"
 #include "../../runtime/atmosphere.hpp"
+#include "../../runtime/camera_choice.hpp"
 #include "../../runtime/draw_kit.hpp"
 #include "../../runtime/frame_pacing.hpp"
 #include "../../runtime/free_look.hpp"
@@ -329,6 +330,38 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
 }
 
+// Remember last used camera (docs/launcher/settings.md): with OT_CAMERA_FILE set (<install>\Saves\camera.txt, single-screen launches with the launcher's box ticked),
+// the camera the player chooses with the view button is written to it at once, its id (0..4, camera_choice.hpp) and a line end; the launcher reads it for the next
+// launch's OT_CAMERA. Unset: nothing is written and every level starts on OT_CAMERA's camera, the game's first without it
+std::filesystem::path g_camera_file;
+
+void camera_chosen(int camera) {
+    std::ofstream out(g_camera_file, std::ios::binary | std::ios::trunc);
+    out << camera << "\r\n";
+    if (!out) {
+        std::printf("options: remember camera: could not write %s\n", reinterpret_cast<const char*>(g_camera_file.u8string().c_str()));
+        std::fflush(stdout);
+    }
+}
+
+void remember_camera_boot() {
+    const DWORD length = GetEnvironmentVariableW(L"OT_CAMERA_FILE", nullptr, 0);   // wide: the install path may hold letters outside the code page
+    if (length <= 1) {
+        return;
+    }
+    std::wstring file(length, L'\0');
+    const DWORD got = GetEnvironmentVariableW(L"OT_CAMERA_FILE", file.data(), length);
+    file.resize(got < length ? got : 0);
+    if (file.empty()) {
+        return;
+    }
+    g_camera_file = std::filesystem::path(file);
+    runtime::host_options().camera_chosen = camera_chosen;
+    std::printf("options: remember camera: start on %d of %d, the player's choice written to %s\n", runtime::host_options().default_camera,
+                runtime::host_options().camera_views, reinterpret_cast<const char*>(g_camera_file.u8string().c_str()));
+    std::fflush(stdout);
+}
+
 void read_options() {
     g_options_read = true;
     GameOptions& o = g_options;
@@ -458,7 +491,9 @@ void read_options() {
     runtime::host_options().disable_multiplayer = flag("OT_DISABLE_MULTIPLAYER_MENU");
     runtime::host_options().disable_display = flag("OT_DISABLE_DISPLAY_MENU");
     runtime::host_options().camera_views = flag("OT_CAMERA_VIEWS") ? 5 : 2;
-    runtime::host_options().default_camera = std::clamp(o.camera - 1, 0, runtime::host_options().camera_views - 1);
+    // the first level's camera: one the views do not have (High, Low or Wide with the game's two) is the game's first (camera_choice.hpp start)
+    runtime::host_options().default_camera = runtime::camera_choice::start(o.camera - 1, runtime::host_options().camera_views);
+    remember_camera_boot();
     runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher
     runtime::host_options().hide_hud = flag("OT_HIDE_HUD");
     runtime::host_options().grind_meter = flag("OT_GRIND_METER");

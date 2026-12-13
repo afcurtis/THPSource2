@@ -1328,10 +1328,16 @@ private:
         const bool pack = fs::is_regular_file(where.upscaled() / "stamp.txt", pack_ec);   // a set the pipeline made
         std::error_code colour_ec;
         const bool colour = true_colour_usable(launch) && fs::is_directory(where.package_data() / "newtex", colour_ec);   // made below when it is missing or old
+        if (std::ifstream camera(where.camera(), std::ios::binary); camera) {   // Remember last used camera: the game's last choice (settings.hpp start_camera)
+            std::string text(16, '\0');
+            camera.read(text.data(), static_cast<std::streamsize>(text.size()));
+            text.resize(static_cast<std::size_t>(camera.gcount()));
+            launch.last_camera = parse_camera_file(text);
+        }
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()));
+                                              utf8_of(where.stats()), utf8_of(where.camera()));
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
@@ -3141,13 +3147,9 @@ private:
         static const char* const kAutokick[] = {"Off", "On", "On until stopped"};   // in Settings::autokick's order
         combo_row("Autokick", "Keeps the skater rolling without pushing. On until stopped: braking to a standstill stops it until forward, an ollie or a trick.",
                   settings.autokick, kAutokick, 3);
-        static const char* const kViews[] = {"Default two", "All five"};
+        static const char* const kViews[] = {"Classic (2 views)", "Extended (5 views)"};
         combo_row("Camera views", "The cameras the in-game camera button switches between.", settings.camera_views, kViews, 2);
-        static const char* const kCameras[] = {"Default Camera (close)", "Default Camera (far)", "New Camera (High)", "New Camera (Low)", "New Camera (Wide)"};
-        if (settings.camera_views == 0 && settings.default_camera > 1) {
-            settings.default_camera = 0;
-        }
-        combo_row("Starting camera", "The camera used at the start of each level.", settings.default_camera, kCameras, settings.camera_views == 1 ? 5 : 2);
+        check_row("Remember last used camera", "Start each run on the camera you last picked.", settings.remember_camera);
 
         section("Game");
         check_row("Pause when unfocused", "Pause when the game window loses focus.", settings.pause_on_focus_loss);

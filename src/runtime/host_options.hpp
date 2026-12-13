@@ -26,6 +26,9 @@ struct HostOptions {
     // by the video layer's Debug mode counter (standalone_options.cpp ot_standalone_camera_shown)
     int camera_shown = 0;
     int default_camera = 0;       // the in-level camera the game starts each level on: 0 its first position, 1 the second (the one the pad's view toggle switches to), 2..4 the extra ones
+    // Remember last used camera (OT_CAMERA_FILE): told the camera the player chose with the view button in single-screen play (camera_choice.hpp chosen, which
+    // also makes it default_camera); the host writes it for the launcher's next launch. Null: the game's own, each level on default_camera
+    void (*camera_chosen)(int camera) = nullptr;
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
     //   1 pause: puts up the pause menu as the Start button does (the window lost its focus)
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own

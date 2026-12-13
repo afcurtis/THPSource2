@@ -168,8 +168,11 @@ struct Settings {
     // (every level and skater has no switch: a quick start opens them itself and cannot write the save, so PLAY keeps the career as it was earned)
     bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)
     bool unlock_movies = false;    // every movie of the Options > Movies list playable
-    int default_camera = 0;        // the camera each level starts on: 0 the game's first position (close), 1 its second (far), 2..4 the new ones (with camera_views 1)
-    int camera_views = 1;          // the cameras the view button goes round: 0 the game's two, 1 all five ([Game] CameraViews)
+    int camera_views = 1;          // the cameras the view button goes round: 0 Classic, the game's two; 1 Extended, all five ([Game] CameraViews)
+    // Remember last used camera ([Game] RememberCamera): a single-screen launch starts on the camera last chosen with the view button (the game writes it to
+    // Saves\camera.txt, OT_CAMERA_FILE); off, the game's first camera (Default close), as retail. A preset option: Enhanced on, the originals off
+    bool remember_camera = true;
+    int last_camera = 0;           // never stored: Saves\camera.txt's camera (0 Default close, 1 Default far, 2 High, 3 Low, 4 Wide), read by the launcher before each launch
     bool arcade_start = false;     // never stored: the home page's Arcade tile sets it for one launch (OT_ARCADE=1; the game reads [Game] and [Arcade] itself)
     // [Arcade] (plans ArcadeMode.md A4b): Arcade's own time of day and weather, written by the game's Settings too (the launcher re-reads them after a run)
     int arcade_time_of_day = 1;    // kArcadeTimeNames: kTimeOfDayNames (1 Dawn, the default; 5 Fast Cycle in Arcade), then 6 Real Time (the PC's clock)
@@ -260,7 +263,7 @@ Settings default_settings();
 // stores it so that a trailing space survives, is unquoted first)
 std::string normalize_initials(std::string_view text);
 // The presets (the launcher footer's Presets list): one set of the options that make the game's look and feel. The Display tab's picture shape, field of view, HUD
-// layout and size, balance meter, song title and frame rate; every Graphics option; the camera stick, autokick, vibration, starting camera and intro movies. The rest is
+// layout and size, balance meter, song title and frame rate; every Graphics option; the camera stick, autokick, vibration, camera views, Remember last used camera and intro movies. The rest is
 // the person's and their machine's and no preset touches it: the window's mode and size, V-Sync, the HUD's visibility, sound, unlocks, initials,
 // controls, hotkeys, trick sets. The originals also turn off the FPS counter, the new gap message and the added picture effects and set the level's own time of day and
 // weather (not part of the match: Enhanced leaves them as they are).
@@ -375,10 +378,18 @@ bool frame_rate_judders(int frame_rate, int vsync, float refresh_hz);
 // true_colour_dir: <install>\Data\TrueColour when its set exists (empty otherwise); named after the upscaled folder in OT_TEXTURE_PACK ('|' between) when "True colour" is usable
 // stats_file: <install>\Saves\stats.tsv (src/launcher/stats.hpp); OT_STATS_FILE is always it (not a setting: the game always records; empty, no file given, it collects nothing)
 // lit_textures_file: <install>\Config\Atmosphere\lit_textures.txt (the player's `+<key>` / `-<key>` lines over the built-in list of lit textures); OT_LIT_TEXTURES is it for a quick start with an atmosphere
+// camera_file: <install>\Saves\camera.txt; OT_CAMERA_FILE is it for a single-screen launch with Remember last used camera, where the game writes the player's camera
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height = 0,
                                                                   const std::string& music_dir = "", const std::string& scores_file = "",
                                                                   const std::string& texture_pack_dir = "", const std::string& true_colour_dir = "",
-                                                                  const std::string& lit_textures_file = "", const std::string& stats_file = "");
+                                                                  const std::string& lit_textures_file = "", const std::string& stats_file = "",
+                                                                  const std::string& camera_file = "");
+
+// Saves\camera.txt as the game writes it (the camera's id 0..4 and a line end): the id, or 0 (Default close) for anything else, an empty or missing file too
+int parse_camera_file(std::string_view text);
+// The camera a launch starts on: Default close (0) with Remember last used camera off or in a Split Screen; else the remembered one, Default close when the views
+// lack it (High, Low or Wide with Classic)
+int start_camera(const Settings& settings);
 
 // "Upscaled textures" takes effect: ticked, with smooth textures and texture detail on (mip maps)
 // "True-colour textures" takes effect: ticked, and the PC port's bitmaps are the ones in use (the PlayStation textures are 15-bit at source)

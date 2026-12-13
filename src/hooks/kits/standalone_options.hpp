@@ -35,7 +35,7 @@ struct GameOptions {
     bool unlock_cheats = false;
     bool unlock_decks = false;     // OT_UNLOCK has decks: every character owns every deck of its Skate Shop set (the texture census reaches every deck picture)
     bool unlock_movies = false;    // OT_UNLOCK has movies: the Options > Movies list plays every movie (runtime/host_options.hpp)
-    int camera = 0;                // OT_CAMERA=2: each level starts on the game's second camera position (runtime/host_options.hpp)
+    int camera = 0;                // OT_CAMERA=1..5: the camera each level starts on (OT_CAMERA_FILE: until the player picks another), 2 the game's second, 3..5 High, Low, Wide (OT_CAMERA_VIEWS only)
     int music_level = -1;          // OT_MUSIC_LEVEL / OT_SFX_LEVEL: the Options > Sound levels (0..10 as the menu shows them) the game starts with, whatever a save holds; -1 (unset) the game's
     int sfx_level = -1;
     int trick_tips = -1;           // OT_TRICK_TIPS 0 | 1: Options > Display Options > Trick Tips at the start of every launch, whatever a save holds; -1 (unset) the game's (on)

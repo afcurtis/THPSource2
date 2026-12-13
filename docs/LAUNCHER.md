@@ -20,7 +20,7 @@ the system's code page (`C:\Users\Дмитрий\...` on a Western Windows): `op
 | `Data\TrueColour\` | the PC port's 24-bit bitmaps in all 8 bits a channel, `<key>.png` + `stamp.txt`: safe to delete | the launcher makes it at the first PLAY after an import (seconds); the game reads it (`OT_TEXTURE_PACK`) |
 | `Data\Upscaled\` | the upscaled set, `<key>.png` + `stamp.txt`: safe to delete | the upscaler writes it; the game reads it (`OT_TEXTURE_PACK`) |
 | `Data\Upscaler\` | `upscayl-bin.exe`, `models\`, `texture_classes.tsv` (downloaded, not shipped: `re/config/upscaler.yml`) | the upscaler |
-| `Saves\` | `*.SAV`, `*.PRK`; `highscores.tsv` (every finished run, "Scores" below); `stats.tsv` (what the game collects as you skate, "Stats" below) | the game (`OPENTONY_SAVES_DIR`; `OT_SCORES_FILE`; `OT_STATS_FILE`); the launcher reads both |
+| `Saves\` | `*.SAV`, `*.PRK`; `highscores.tsv` (every finished run, "Scores" below); `stats.tsv` (what the game collects as you skate, "Stats" below); `camera.txt` (the camera last chosen with the view button, Remember last used camera: docs/launcher/home.md) | the game (`OPENTONY_SAVES_DIR`; `OT_SCORES_FILE`; `OT_STATS_FILE`; `OT_CAMERA_FILE`); the launcher reads all three |
 | `Mods\` | loose files that replace the game's (docs/HOOKS.md) | the game (`OPENTONY_MODS`) |
 | `Screenshots\` | screenshot hotkey (F8) pictures | the game (`OT_SCREENSHOTS`) |
 | `Logs\` | `runs\`, `sessions.txt`, `reports\`; with Debug mode also `notes.txt`, `crashes.txt` | `opentony.exe`; the launcher (`reports\`) |
@@ -67,7 +67,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 |---|---|---|
 | Setup and import | `docs/launcher/setup.md` | Finding the game files |
 | Every setting, its INI key and env var | `docs/launcher/settings.md` | the settings table, defaults of a new file, Presets, Original PSX, the launcher's tabs |
-| The home page and Arcade Mode | `docs/launcher/home.md` | Writing the launcher's text, The home page (the four doors, Settings > Player, Arcade Mode in the game), Controller moves on the home page, Starting camera, Quick start, Goals Speed Run and Competition, Quick play keeps the save file safe, Level Select in a quick start |
+| The home page and Arcade Mode | `docs/launcher/home.md` | Writing the launcher's text, The home page (the four doors, Settings > Player, Arcade Mode in the game), Controller moves on the home page, Starting camera (Remember last used camera), Quick start, Goals Speed Run and Competition, Quick play keeps the save file safe, Level Select in a quick start |
 | Graphics | `docs/launcher/graphics.md` | Supersampling and the downsample, The picture's shape, The 2D layer, The in-level HUD's layout, The render target, PSX colour, PSX textures, Fog, Unlocks, All movies, Frame rate |
 | Controls | `docs/launcher/controls.md` | Camera stick, Hotkeys, Rumble, The binding rules |
 | Audio | `docs/launcher/audio.md` | Volume, Custom soundtrack, Vehicle sounds |

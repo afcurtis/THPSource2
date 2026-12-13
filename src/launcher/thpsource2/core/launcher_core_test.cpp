@@ -191,7 +191,7 @@ void test_settings() {
     game.autokick = 2;
     game.vibration = 0;
     game.unlock_cheats = game.unlock_movies = true;
-    game.default_camera = 1;
+    game.last_camera = 1;   // Saves\camera.txt's Default far (remember on by default)
     game.music_level = 3;
     game.quick_start = true;
     game.quick_level = 12;
@@ -265,18 +265,67 @@ void test_settings() {
         CHECK(!read_settings(quiet_file).new_gap_message && default_settings().new_gap_message);
     }
     CHECK(gvalue("OT_CAMERA_VIEWS") == "5");   // the five cameras by default
+    CHECK(gvalue("OT_CAMERA_FILE").empty());   // no file given (the launcher passes Saves\camera.txt)
     {
-        Settings two = game;   // the game's two cameras: a new starting camera is not sent
-        two.camera_views = 0;
-        two.default_camera = 3;
-        two.trick_tips = true;
-        std::string camera, views, tips;
-        for (const auto& [key, value] : launch_environment(two, "")) {
-            camera = key == "OT_CAMERA" ? value : camera;
-            views = key == "OT_CAMERA_VIEWS" ? value : views;
-            tips = key == "OT_TRICK_TIPS" ? value : tips;
+        // Remember last used camera: on by default; a single-screen launch starts on the remembered camera and names the file; Classic turns High, Low and Wide
+        // into Default close; off, or a Split Screen, the game's first camera and no file
+        CHECK(default_settings().remember_camera);
+        auto camera_env = [](const Settings& s) {
+            std::string camera = "<absent>", file = "<absent>", views = "<absent>";
+            for (const auto& [key, value] : launch_environment(s, "", 0, "", "", "", "", "", "", "C:\\Games\\THPS2\\Saves\\camera.txt")) {
+                camera = key == "OT_CAMERA" ? value : camera;
+                file = key == "OT_CAMERA_FILE" ? value : file;
+                views = key == "OT_CAMERA_VIEWS" ? value : views;
+            }
+            return camera + "|" + file + "|" + views;
+        };
+        Settings one = game;
+        one.last_camera = 3;   // Low
+        CHECK(camera_env(one) == "4|C:\\Games\\THPS2\\Saves\\camera.txt|5");
+        one.last_camera = 0;
+        CHECK(camera_env(one) == "|C:\\Games\\THPS2\\Saves\\camera.txt|5");
+        one.camera_views = 0;   // Classic: High, Low, Wide start on Default close; far is kept
+        one.last_camera = 2;
+        CHECK(camera_env(one) == "|C:\\Games\\THPS2\\Saves\\camera.txt|" && start_camera(one) == 0);
+        one.last_camera = 4;
+        CHECK(start_camera(one) == 0);
+        one.last_camera = 1;
+        CHECK(camera_env(one) == "2|C:\\Games\\THPS2\\Saves\\camera.txt|");
+        one.remember_camera = false;   // off: the game's first camera, nothing written
+        CHECK(camera_env(one) == "||" && start_camera(one) == 0);
+        Settings split = game;
+        split.last_camera = 4;
+        split.split_start = true;   // a Split Screen keeps its own cameras
+        CHECK(camera_env(split) == "||5" && start_camera(split) == 0);
+        Settings arcade = game;
+        arcade.last_camera = 4;
+        arcade.quick_start = false;
+        arcade.arcade_start = true;   // Arcade is single-screen
+        CHECK(camera_env(arcade) == "5|C:\\Games\\THPS2\\Saves\\camera.txt|5");
+        // the file as the game writes it; anything else is Default close
+        CHECK(parse_camera_file("3\r\n") == 3 && parse_camera_file("4") == 4 && parse_camera_file(" 1 \n") == 1 && parse_camera_file("0\r\n") == 0);
+        CHECK(parse_camera_file("") == 0 && parse_camera_file("5\r\n") == 0 && parse_camera_file("-1") == 0 && parse_camera_file("12") == 0 && parse_camera_file("x") == 0);
+        // the box round-trips; the old Starting camera (DefaultCamera) is ignored; a file without the box has it on with Extended, off with Classic
+        IniFile remember_file;
+        write_settings(remember_file, one);
+        CHECK(!read_settings(remember_file).remember_camera && !remember_file.get("Game", "DefaultCamera"));
+        one.remember_camera = true;
+        write_settings(remember_file, one);
+        CHECK(read_settings(remember_file).remember_camera);
+        CHECK(read_settings(IniFile::parse("[Game]\nDefaultCamera=3\nCameraViews=1\n")).remember_camera);
+        CHECK(!read_settings(IniFile::parse("[Game]\nDefaultCamera=3\nCameraViews=0\n")).remember_camera);
+        CHECK(read_settings(IniFile::parse("[Game]\n")).remember_camera);
+        {
+            Settings two = game;
+            two.camera_views = 0;
+            two.trick_tips = true;
+            std::string views, tips;
+            for (const auto& [key, value] : launch_environment(two, "")) {
+                views = key == "OT_CAMERA_VIEWS" ? value : views;
+                tips = key == "OT_TRICK_TIPS" ? value : tips;
+            }
+            CHECK(views.empty() && tips == "1");
         }
-        CHECK(camera.empty() && views.empty() && tips == "1");
     }
     CHECK(gvalue("OT_CAMERA") == "2" && gvalue("OT_MUSIC_LEVEL") == "3" && gvalue("OT_SFX_LEVEL") == "10" && default_settings().music_level == 5);
     CHECK(launch_environment(enhanced, "")[0].first == "OT_WINDOW_MODE" && launch_environment(enhanced, "")[1].first == "OT_WINDOW_SIZE");
@@ -639,7 +688,7 @@ void test_settings() {
         CHECK(read_settings(IniFile::parse("[Game]\nInitials=AFC\n")).initials == "AFC" && read_settings(IniFile::parse("[Game]\nInitials=XXXXX\n")).initials.empty() &&
               read_settings(IniFile::parse("[Game]\n")).initials.empty());
     }
-    CHECK(reloaded.unlock_movies && reloaded.default_camera == 1 && reloaded.music_level == 3 && reloaded.sfx_level == 10);
+    CHECK(reloaded.unlock_movies && reloaded.remember_camera && reloaded.music_level == 3 && reloaded.sfx_level == 10);
     CHECK(reloaded.internal_resolution == 1 && reloaded.fog_distance == kFogOffDistance);
     const Settings placeholder = read_settings(IniFile::parse("[Graphics]\nUsePSXTextures=1\nFogDistance=150\nTextureFilter=0\nInternalResolution=0\n"));
     CHECK(!placeholder.use_psx_textures && placeholder.texture_filter == 1 && placeholder.internal_resolution == 2);   // the old placeholders' values were not choices
@@ -775,14 +824,26 @@ void test_settings() {
         Settings preset = enhanced;
         preset.supersample = 300;
         apply_preset(preset, 1);
-        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0);
+        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0 && !preset.remember_camera);
         apply_preset(preset, 2);
-        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0);
+        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0 && !preset.remember_camera);
         CHECK(preset_of(preset, false) == 2);
-        preset.camera_views = 1;   // the cameras are a preset option: all five is no longer Original PSX
+        preset.camera_views = 1;   // the cameras are a preset option: Extended is no longer Original PSX
+        CHECK(preset_of(preset, false) == -1);
+        preset.camera_views = 0;
+        preset.remember_camera = true;   // so is the box: remembering is no longer Original PSX (the originals are vanilla)
         CHECK(preset_of(preset, false) == -1);
         apply_preset(preset, 0);
-        CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1);
+        CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1 && preset.remember_camera);
+        CHECK(preset_of(default_settings(), false) == 0);
+        {   // a player's preset keeps the box; one saved before it reads it from its views (as THPSource2.ini does)
+            Settings mine = preset;
+            mine.remember_camera = false;
+            const std::vector<CustomPreset> back = read_presets(write_presets({CustomPreset{"Mine", mine}}));
+            CHECK(back.size() == 1 && !back[0].values.remember_camera && back[0].values.camera_views == 1);
+            const std::vector<CustomPreset> old = read_presets(IniFile::parse("[Old classic]\nCameraViews=0\nDefaultCamera=1\n[Old extended]\nCameraViews=1\n"));
+            CHECK(old.size() == 2 && !old[0].values.remember_camera && old[1].values.remember_camera);
+        }
         // the originals are vanilla: no FPS counter, new gap message or added effects, the level's own time of day and weather; Enhanced leaves them
         Settings extras = enhanced;
         extras.show_fps = extras.new_gap_message = extras.glow = extras.haze = extras.shuffle_weather = true;

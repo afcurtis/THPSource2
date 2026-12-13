@@ -1,3 +1,4 @@
+#include "camera_choice.hpp"
 #include "core_views.hpp"
 #include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
@@ -85,6 +86,8 @@ void CoreKit::display() {
                     } else {
                         set_global_word(m_, 0x0056a860, global_word(m_, 0x0056a860) ^ 1);
                     }
+                    // not retail: Remember last used camera (host_options.hpp camera_chosen); the camera up, with two the game's word
+                    camera_choice::chosen(host_options(), host_options().camera_views > 2 ? camera_view_ : static_cast<int>(global_word(m_, 0x0056a860) & 1u));
                     camera_counter_until_ = std::chrono::steady_clock::now() + std::chrono::seconds(2);   // the counter shows for two seconds after a change
                 }
             }
