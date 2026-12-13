@@ -3572,13 +3572,14 @@ private:
     }
 
     // A card: a framed box with a small dim title; `body` draws what is in it. Height 0 grows to fit.
-    void stats_card(const char* id, const char* title, float height, const std::function<void()>& body) {
+    // `inert`: the card takes no mouse and no navigation (a button over it does: a level's or a skater's card), or the card's window, not the button, has the focus and the hover
+    void stats_card(const char* id, const char* title, float height, const std::function<void()>& body, bool inert = false) {
         const ImVec4 frame = ImGui::GetStyle().Colors[ImGuiCol_FrameBg];
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(frame.x, frame.y, frame.z, 0.55f));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(6.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), px(10.0f)));
         const ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | (height <= 0.0f ? ImGuiChildFlags_AutoResizeY : 0);
-        if (ImGui::BeginChild(id, ImVec2(-FLT_MIN, height), flags, ImGuiWindowFlags_NoScrollbar)) {
+        if (ImGui::BeginChild(id, ImVec2(-FLT_MIN, height), flags, ImGuiWindowFlags_NoScrollbar | (inert ? ImGuiWindowFlags_NoInputs : 0))) {
             if (title != nullptr) {   // a level's or a skater's card has none: its name is its heading
                 ImGui::TextColored(kDim, "%s", title);
             }
@@ -4055,7 +4056,7 @@ private:
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
                                       {board_speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
                 }
-            });
+            }, true);
             // a button over the card, so the controller's and the keyboard's navigation land on it and A (Enter) opens it, as a click does; the card's
             // edge lights in the accent while it has the focus. A card never skated takes no focus
             const ImVec2 card_min = ImGui::GetItemRectMin(), card_max = ImGui::GetItemRectMax();
