@@ -449,6 +449,53 @@ constexpr PresetKey kPresetKeys[] = {
     {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "CameraViews"},     {kGame, "RememberCamera"},
     {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},
 };
+
+// The extras of a player's preset (CustomPreset::extras, in this order): what a built-in preset leaves alone. Each is a field of Settings with its THPSource2.ini key
+struct PresetExtra {
+    const char* section;
+    const char* key;
+    void (*copy)(const Settings& from, Settings& to);
+    bool (*same)(const Settings& a, const Settings& b);
+};
+template <auto Member>
+constexpr PresetExtra extra(const char* section, const char* key) {
+    return PresetExtra{section, key, [](const Settings& from, Settings& to) { to.*Member = from.*Member; },
+                       [](const Settings& a, const Settings& b) { return a.*Member == b.*Member; }};
+}
+constexpr PresetExtra kPresetExtras[kPresetExtraCount] = {
+    extra<&Settings::show_fps>(kGame, "ShowFPS"),
+    extra<&Settings::hud_score>(kGame, "HudScore"),
+    extra<&Settings::hud_clock>(kGame, "HudClock"),
+    extra<&Settings::hud_switch_icon>(kGame, "HudSwitchIcon"),
+    extra<&Settings::hud_trick_string>(kGame, "HudTrickString"),
+    extra<&Settings::hud_manual_meter>(kGame, "HudManualMeter"),
+    extra<&Settings::trick_tips>(kGame, "TrickTips"),
+    extra<&Settings::new_gap_message>(kGame, "NewGapMessage"),
+    extra<&Settings::time_of_day>(kAtmosphere, "TimeOfDay"),
+    extra<&Settings::weather>(kAtmosphere, "Weather"),
+    extra<&Settings::shuffle_time_of_day>(kAtmosphere, "ShuffleTimeOfDay"),
+    extra<&Settings::shuffle_weather>(kAtmosphere, "ShuffleWeather"),
+    extra<&Settings::haze>(kGraphics, "Haze"),
+    extra<&Settings::film_grain>(kGraphics, "FilmGrain"),
+    extra<&Settings::film_grain_strength>(kGraphics, "FilmGrainStrength"),
+    extra<&Settings::vignette_strength>(kGraphics, "VignetteStrength"),
+    extra<&Settings::night_lights>(kGraphics, "NightLights"),
+    extra<&Settings::glow>(kGraphics, "Glow"),
+    extra<&Settings::glow_strength>(kGraphics, "GlowStrength"),
+    extra<&Settings::sun_shafts>(kGraphics, "SunShafts"),
+    extra<&Settings::sun_shafts_strength>(kGraphics, "SunShaftsStrength"),
+    extra<&Settings::ambient_effects>(kGraphics, "AmbientEffects"),
+    extra<&Settings::ambient_effects_amount>(kGraphics, "AmbientEffectsAmount"),
+    extra<&Settings::ground_mist>(kGraphics, "GroundMist"),
+    extra<&Settings::ground_mist_strength>(kGraphics, "GroundMistStrength"),
+    extra<&Settings::music_level>(kSound, "MusicLevel"),
+    extra<&Settings::sfx_level>(kSound, "SfxLevel"),
+    extra<&Settings::custom_music>(kSound, "CustomMusic"),
+    extra<&Settings::music_shuffle>(kSound, "MusicShuffle"),
+    extra<&Settings::music_include_default>(kSound, "MusicIncludeDefault"),
+    extra<&Settings::music_folders_off>(kSound, "MusicFoldersOff"),
+    extra<&Settings::arcade_menu_soundtrack>(kSound, "ArcadeMenuSoundtrack"),
+};
 }  // namespace
 
 bool same_preset_options(const Settings& a, const Settings& b) { return preset_options(a) == preset_options(b); }
@@ -502,6 +549,27 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     }
 }
 
+void apply_custom_preset(Settings& settings, const CustomPreset& preset) {
+    copy_preset_options(preset.values, settings);
+    for (std::size_t k = 0; k < kPresetExtraCount; ++k) {
+        if (preset.extras.test(k)) {
+            kPresetExtras[k].copy(preset.values, settings);
+        }
+    }
+}
+
+bool custom_preset_matches(const CustomPreset& preset, const Settings& settings) {
+    if (!same_preset_options(preset.values, settings)) {
+        return false;
+    }
+    for (std::size_t k = 0; k < kPresetExtraCount; ++k) {
+        if (preset.extras.test(k) && !kPresetExtras[k].same(preset.values, settings)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 int preset_of(const Settings& settings, bool upscaled_available) {
     for (int preset = 0; preset < kPresetCount; ++preset) {
         Settings values = settings;
@@ -537,10 +605,17 @@ std::vector<CustomPreset> read_presets(const IniFile& ini) {
                 file.set(key.section, key.key, *value);
             }
         }
+        std::bitset<kPresetExtraCount> held;
+        for (std::size_t k = 0; k < kPresetExtraCount; ++k) {
+            if (const auto value = ini.get(section, kPresetExtras[k].key)) {
+                file.set(kPresetExtras[k].section, kPresetExtras[k].key, *value);
+                held.set(k);
+            }
+        }
         if (!ini.get(section, "RememberCamera")) {   // a preset saved before the box: as read_settings has it, on with Extended views, off with Classic
             file.set(kGame, "RememberCamera", file.get_int(kGame, "CameraViews", 1) == 1 ? "1" : "0");
         }
-        presets.push_back(CustomPreset{section, read_settings(file)});
+        presets.push_back(CustomPreset{section, read_settings(file), held});
     }
     return presets;
 }
@@ -548,7 +623,7 @@ std::vector<CustomPreset> read_presets(const IniFile& ini) {
 IniFile write_presets(const std::vector<CustomPreset>& presets) {
     IniFile ini = IniFile::parse(
         "; THPSource2's own presets (the launcher's Presets list, under Enhanced, Original PC and Original PSX). One section a preset, holding the keys of\r\n"
-        "; THPSource2.ini that a preset sets.\r\n");
+        "; THPSource2.ini that a preset sets. A key a section lacks leaves that setting as it is when the preset is picked.\r\n");
     for (const CustomPreset& preset : presets) {
         if (!preset_name_valid(preset.name)) {
             continue;
@@ -557,6 +632,11 @@ IniFile write_presets(const std::vector<CustomPreset>& presets) {
         write_settings(file, preset.values);
         for (const PresetKey& key : kPresetKeys) {
             ini.set(preset.name, key.key, file.get_string(key.section, key.key));
+        }
+        for (std::size_t k = 0; k < kPresetExtraCount; ++k) {
+            if (preset.extras.test(k)) {
+                ini.set(preset.name, kPresetExtras[k].key, file.get_string(kPresetExtras[k].section, kPresetExtras[k].key));
+            }
         }
     }
     return ini;

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -129,7 +130,7 @@ struct Settings {
     bool crt_curve = false;        // the picture bent as on a curved tube, with rounded corners; with any output and any render resolution. On in Original PlayStation only
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
     // The Graphical Enhancements (enhancedgraphics.md): all on in a new file, after Reset and in Enhanced; the originals untick them; preset_of
-    // ignores them. The strengths have no launcher slider: tuned only in THPSource2.ini [Graphics] (*Strength, AmbientEffectsAmount, 1..100).
+    // ignores them (a player's preset keeps them). The strengths have no launcher slider: tuned only in THPSource2.ini [Graphics] (*Strength, AmbientEffectsAmount, 1..100).
     bool haze = true;              // E2, distance haze: OT_HAZE = 70 (percent of the tuned most) when ticked, else empty
     // E3, film grain: one box for the grain and the vignette (2026-12-11), each sending its strength (1..100) when ticked, else empty
     bool film_grain = true;       // OT_FILM_GRAIN and OT_VIGNETTE
@@ -266,7 +267,7 @@ std::string normalize_initials(std::string_view text);
 // layout and size, balance meter, song title and frame rate; every Graphics option; the camera stick, autokick, vibration, camera views, Remember last used camera and intro movies. The rest is
 // the person's and their machine's and no preset touches it: the window's mode and size, V-Sync, the HUD's visibility, sound, unlocks, initials,
 // controls, hotkeys, trick sets. The originals also turn off the FPS counter, the new gap message and the added picture effects and set the level's own time of day and
-// weather (not part of the match: Enhanced leaves them as they are).
+// weather (not part of the match: Enhanced leaves them as they are). A preset the player saves also keeps those and the sound (CustomPreset::extras).
 // 0 Enhanced (everything at its most at 60 fps, with the upscaled textures once they exist), 1 Original PC (the game as it ran), 2 Original PlayStation (the console on a TV:
 // 512 x 240, its textures, fog and dither, the CRT). A new settings file is Enhanced (default_settings() holds its values, with no upscaled set).
 constexpr int kPresetCount = 3;
@@ -278,11 +279,20 @@ int preset_of(const Settings& settings, bool upscaled_available = false);
 // The preset options from one Settings onto another, and whether two hold the same (the fog compared by the option it shows)
 void copy_preset_options(const Settings& from, Settings& to);
 bool same_preset_options(const Settings& a, const Settings& b);
-// A preset the person saved and named (Config\Presets.ini, one section a preset with THPSource2.ini's keys for the preset options); only its preset options mean anything
+// A preset the person saved and named (Config\Presets.ini, one section a preset with THPSource2.ini's keys for the preset options). Beyond the preset options it holds
+// the "extras" a built-in leaves alone: the FPS counter and the HUD ticks, the time of day and weather with their Shuffle boxes, the Graphical Enhancements with their
+// strengths, the sound levels and the custom soundtrack (kPresetExtraCount keys). `extras` says which of them the section had: a key it lacks leaves that setting alone when
+// the preset is applied and is not compared when the options are matched. A preset made in the launcher holds all of them.
+constexpr std::size_t kPresetExtraCount = 32;
 struct CustomPreset {
     std::string name;
     Settings values;
+    std::bitset<kPresetExtraCount> extras = std::bitset<kPresetExtraCount>().set();
 };
+// A custom preset onto the options: its preset options and the extras it holds
+void apply_custom_preset(Settings& settings, const CustomPreset& preset);
+// Whether the options are the custom preset's: the preset options and the extras it holds
+bool custom_preset_matches(const CustomPreset& preset, const Settings& settings);
 constexpr std::size_t kPresetNameMax = 32;
 // 1..kPresetNameMax characters, no surrounding spaces, no brackets, not a built-in's name (in any case)
 bool preset_name_valid(std::string_view name);

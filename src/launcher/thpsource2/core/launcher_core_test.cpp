@@ -855,6 +855,80 @@ void test_settings() {
         Settings kept = extras;
         apply_preset(kept, 0);
         CHECK(kept.show_fps && kept.new_gap_message && kept.glow && kept.time_of_day == 3 && kept.weather == 2);
+        {   // a player's preset also keeps the extras the built-ins leave alone, and matches on them
+            Settings mine = enhanced;
+            mine.show_fps = true;
+            mine.hud_score = false;
+            mine.hud_manual_meter = false;
+            mine.trick_tips = true;
+            mine.new_gap_message = false;
+            mine.time_of_day = 4;
+            mine.weather = 2;
+            mine.shuffle_time_of_day = true;
+            mine.haze = false;
+            mine.film_grain = true;
+            mine.film_grain_strength = 77;
+            mine.glow = mine.sun_shafts = false;
+            mine.glow_strength = 12;
+            mine.night_lights = false;
+            mine.ground_mist = mine.ambient_effects = false;
+            mine.music_level = 3;
+            mine.sfx_level = 7;
+            mine.custom_music = true;
+            mine.music_shuffle = true;
+            mine.music_folders_off = "Pack A|Pack B";
+            const std::vector<CustomPreset> back = read_presets(write_presets({CustomPreset{"Mine", mine}}));
+            CHECK(back.size() == 1 && back[0].extras.all());
+            Settings now = enhanced;   // other values everywhere
+            now.show_fps = false;
+            apply_custom_preset(now, back[0]);
+            CHECK(now.show_fps && !now.hud_score && !now.hud_manual_meter && now.trick_tips && !now.new_gap_message && now.time_of_day == 4 && now.weather == 2 &&
+                  now.shuffle_time_of_day && !now.haze && now.film_grain_strength == 77 && !now.glow && !now.sun_shafts && now.glow_strength == 12 && !now.night_lights &&
+                  !now.ground_mist && !now.ambient_effects && now.music_level == 3 && now.sfx_level == 7 && now.custom_music && now.music_shuffle &&
+                  now.music_folders_off == "Pack A|Pack B");
+            CHECK(custom_preset_matches(back[0], now));
+            now.show_fps = false;   // an extra differs: no longer the preset
+            CHECK(!custom_preset_matches(back[0], now));
+            now.show_fps = true;
+            now.music_level = 4;
+            CHECK(!custom_preset_matches(back[0], now));
+            now.music_level = 3;
+            // what no preset holds stays: the window, V-Sync, hotkeys
+            Settings player = enhanced;
+            player.vsync = !player.vsync;
+            player.pause_on_focus_loss = !player.pause_on_focus_loss;
+            const bool vsync = player.vsync, pause = player.pause_on_focus_loss;
+            apply_custom_preset(player, back[0]);
+            CHECK(player.vsync == vsync && player.pause_on_focus_loss == pause);
+            // a section without the extra keys leaves them alone and does not compare them
+            const std::vector<CustomPreset> old = read_presets(IniFile::parse("[Old]\nCameraViews=0\nShowFPS=1\nMusicLevel=2\n"));
+            CHECK(old.size() == 1 && old[0].extras.count() == 2);
+            Settings base = enhanced;
+            base.show_fps = false;
+            base.time_of_day = 5;
+            base.haze = false;
+            base.music_level = 9;
+            base.sfx_level = 6;
+            apply_custom_preset(base, old[0]);
+            CHECK(base.show_fps && base.music_level == 2 && base.time_of_day == 5 && !base.haze && base.sfx_level == 6 && base.camera_views == 0);
+            base.time_of_day = 1;   // not compared
+            CHECK(custom_preset_matches(old[0], base));
+            base.music_level = 1;
+            CHECK(!custom_preset_matches(old[0], base));
+            // writing keeps only the keys held
+            const IniFile text = write_presets(old);
+            CHECK(text.get("Old", "ShowFPS") && text.get("Old", "MusicLevel") && !text.get("Old", "TimeOfDay") && !text.get("Old", "Haze"));
+            // the built-ins leave the extras alone (the originals' vanilla reset aside) and their match ignores them
+            Settings b = enhanced;
+            b.show_fps = true;
+            b.music_level = 2;
+            b.hud_score = false;
+            apply_preset(b, 0);
+            CHECK(b.show_fps && b.music_level == 2 && !b.hud_score && preset_of(b) == 0);
+            b.sfx_level = 1;
+            b.custom_music = true;
+            CHECK(preset_of(b) == 0);
+        }
     }
 
     // sharp menus and HUD: on by default, only with smooth textures; key round-trips; a file without it gets the default; presets
@@ -2984,15 +3058,16 @@ void test_scores(const fs::path& scratch) {
         apply_preset(mine, 2);
         mine.frame_rate = 120;
         mine.fog_distance = 275;
-        mine.music_level = 1;   // not a preset option
+        mine.music_level = 1;   // a player's preset keeps the sound levels
+        mine.vsync = 1;         // not a preset option
         const std::vector<CustomPreset> saved = {{"Telly", mine}, {"Enhanced", default_settings()}};
         const IniFile file = write_presets(saved);
-        CHECK(file.get_string("Telly", "FrameRate") == "120" && file.get_string("Telly", "Scaling") == "3" && !file.get("Telly", "MusicLevel"));
+        CHECK(file.get_string("Telly", "FrameRate") == "120" && file.get_string("Telly", "Scaling") == "3" && file.get_string("Telly", "MusicLevel") == "1" && !file.get("Telly", "VSync"));
         const std::vector<CustomPreset> back = read_presets(IniFile::parse(file.text()));
-        CHECK(back.size() == 1 && back[0].name == "Telly" && same_preset_options(back[0].values, mine) && back[0].values.music_level == default_settings().music_level);
+        CHECK(back.size() == 1 && back[0].name == "Telly" && same_preset_options(back[0].values, mine) && back[0].values.music_level == 1 && back[0].values.vsync == default_settings().vsync);
         Settings onto = default_settings();
-        copy_preset_options(back[0].values, onto);
-        CHECK(same_preset_options(onto, mine) && preset_of(onto) == -1 && onto.music_level == default_settings().music_level);
+        apply_custom_preset(onto, back[0]);
+        CHECK(same_preset_options(onto, mine) && preset_of(onto) == -1 && onto.music_level == 1 && onto.vsync == default_settings().vsync);
         const std::vector<CustomPreset> partial = read_presets(IniFile::parse("[Half]\nAspect=1\n"));
         CHECK(partial.size() == 1 && partial[0].values.aspect == 1 && partial[0].values.msaa == default_settings().msaa);
         CHECK(default_settings().theme == Theme::System);

@@ -2808,7 +2808,7 @@ private:
         note_if(settings.texture_filter == 0, "Requires Smooth filtering");
         upscaled_rows();
 
-        // enhancedgraphics.md: one box per effect at a fixed strength; no preset touches them
+        // enhancedgraphics.md: one box per effect at a fixed strength; your own presets keep them, the built-in ones leave them
         section("Graphical Enhancements");
         const Tick atmosphere[] = {
             {"Distance haze", "Soft haze over distant scenery.", &settings.haze},
@@ -6696,10 +6696,10 @@ private:
     }
 
     // The footer's Presets: Enhanced, Original PC, Original PSX and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
-    // the look and feel, not the window, sound, controls or unlocks), and like every change it is saved at once. The list shows the preset the options match, or
+    // the look and feel, not the window, controls or unlocks; a preset of the person's also holds the FPS counter, HUD ticks, time of day and weather, effects and sound), and like every change it is saved at once. The list shows the preset the options match, or
     // "Custom (not saved)". Save as... names the options as a preset of the person's own (or replaces one of that name); Delete removes the own preset shown.
     void presets_bar() {
-        static constexpr const char* kTip = "Applies display, graphics and gameplay settings in one go. Window, V-Sync, audio, controls and unlocks are unchanged.";
+        static constexpr const char* kTip = "Applies display, graphics and gameplay settings in one go. Window, V-Sync, controls and unlocks are unchanged (your own presets also set the HUD ticks, time of day, weather, effects and sound).";
         static constexpr const char* kBuiltInTips[kPresetCount] = {
             "Maximum quality: widescreen, 60 fps, supersampling, anti-aliasing, no fog, maximum detail and free camera.",
             "The original PC release: 640 x 480, 4:3, 30 fps, vanilla: no added effects, HUD extras or weather.",
@@ -6708,7 +6708,7 @@ private:
         const int built_in = preset_of(settings, upscaled);
         int own = -1;
         for (std::size_t k = 0; k < presets.size() && own < 0; ++k) {
-            if (same_preset_options(presets[k].values, settings)) {
+            if (custom_preset_matches(presets[k], settings)) {
                 own = static_cast<int>(k);
             }
         }
@@ -6731,7 +6731,7 @@ private:
             for (std::size_t k = 0; k < presets.size(); ++k) {
                 ImGui::PushID(static_cast<int>(k));
                 if (ImGui::Selectable(presets[k].name.c_str(), own == static_cast<int>(k))) {
-                    copy_preset_options(presets[k].values, settings);
+                    apply_custom_preset(settings, presets[k]);
                 }
                 ImGui::PopID();
             }
