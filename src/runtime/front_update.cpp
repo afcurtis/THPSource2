@@ -155,10 +155,12 @@ void FrontScreens::update() {
                     arcade_settings_open(static_cast<std::uint32_t>(host.arcade_reopen_settings));
                 } else if (host.arcade_reopen_main) {
                     arcade_menu_open(front::kArcadeSettingsLine);
+                } else if (host.arcade_home_list >= 0) {
+                    arcade_levels_open(host.arcade_home_list);   // CHANGE LEVEL after a run: the mode's list on the level played (arcade_line_go)
                 } else {
-                    arcade_menu_open(host.arcade_home_line);
+                    arcade_menu_open();   // on CAREER, the first line (QUIT after a run, a goal screen's Back, the boot)
                 }
-                host.arcade_home_line = 0;
+                host.arcade_home_list = -1;
                 host.arcade_reopen_settings = -1;
                 host.arcade_reopen_main = false;
                 break;

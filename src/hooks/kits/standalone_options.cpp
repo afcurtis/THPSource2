@@ -996,8 +996,10 @@ static void arcade_each_poll() {
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
     // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
     // (Settings opens only on the home: always the menu's view, also when the home's reload opens it at the first frame)
-    // (CHANGE LEVEL's modes list is the main menu's status, A10: the run's view too)
-    const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard || (status == kStatusArcadeLevels && held);
+    // (CHANGE LEVEL's modes list is the main menu's status, A10: the run's view too). The home's level list is the menu's view also when the home opens in it
+    // (the end menu's CHANGE LEVEL, 2026-12-13: FrontScreens::arcade_line_go)
+    const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard ||
+                    (status == kStatusArcadeLevels && (held || runtime::host_options().arcade_home));
     runtime::host_options().arcade_menu_view = up;
     arcade_menu_music(up);
     if (up && !held && runtime::host_options().arcade_home) {
@@ -1024,6 +1026,25 @@ static void arcade_each_poll() {
         std::fflush(stdout);
     }
     last_status = status;
+    // the run's log: the line under the cursor of the Arcade menu and level lists, as it opens and moves (the headless flows check where a menu opens)
+    static std::string last_line;
+    static std::uint32_t last_line_status = 0;
+    std::string line;
+    if (status == kStatusArcade || status == kStatusArcadeLevels) {
+        const std::uint32_t list = retail<std::uint32_t>(0x00561c44);   // front.hpp kMenuRestart
+        if (list >= 0x00400000u && list < 0x7ff00000u) {
+            const std::uint32_t text = retail<std::uint32_t>(list + 0x18 * (retail<std::uint8_t>(list + 6) + 1u));
+            for (std::uint32_t k = 0; text >= 0x00400000u && k < 0x20 && retail<std::uint8_t>(text + k) != 0; ++k) {
+                line += static_cast<char>(retail<std::uint8_t>(text + k));
+            }
+        }
+    }
+    if (!line.empty() && (line != last_line || status != last_line_status)) {
+        std::printf("options: arcade: menu 0x%x on %s\n", status, line.c_str());
+        std::fflush(stdout);
+    }
+    last_line = line;
+    last_line_status = status;
     if (g_arcade_trip && retail<std::uint32_t>(kLoopExit) == 7) {
         g_arcade_trip = false;   // the next level loads: its loading screen is shown
     }
@@ -1418,7 +1439,8 @@ extern "C" __declspec(dllexport) int __cdecl ot_standalone_hold_present() {
         // the home's first frames (2026-12-12): the menu asked for but not open, or open before arcade_each_poll put its view on (the game's own camera and
         // HUD for a frame, then a jump): the loading picture stays until the menu's view is drawn
         const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
-        const bool home_menu = (status == kStatusArcade && !host.arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard;
+        const bool home_menu = (status == kStatusArcade && !host.arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard ||
+                               (status == kStatusArcadeLevels && host.arcade_home);   // (the home opened in a level list: CHANGE LEVEL after a run)
         // a goals screen's Back (goals_loading.cpp) plays no frame of the level it leaves: held from the Back until the home's menu view, through the trip (2026-12-12:
         // the level flashed and its song started before the home)
         if (host.arcade_open_levels || (host.arcade_menu && (status == 0 || status == 8)) || (home_menu && !host.arcade_menu_view)) {

@@ -1224,9 +1224,9 @@ void FrontScreens::arcade_to_beat_display() {
     mess_line(static_cast<std::int32_t>(kArcadeToBeatX), 0xe2, text);
 }
 
-// Arcade's two lines of the pause, end-of-run and heat menus (FrontScreens::update case 1, update_late cases 0xe and 0x19): CHANGE LEVEL opens the modes list over
-// the level, frozen (A10: then the mode's level list; the menu it came from is kept for Back), QUIT goes to the Arcade menu (the home, as at the boot; A10: QUIT GAME
-// is the main menu's alone). The run is left (a timed run left early records nothing). False: the line is not one of them.
+// Arcade's two lines of the end-of-run and heat menus (update_late cases 0xe and 0x19): both go home (New York, as at the boot; arcade_line_go): CHANGE LEVEL into
+// the run's mode's level list on the level played, QUIT to the Arcade menu on CAREER (2026-12-13; QUIT GAME is the main menu's alone). The run is left (a timed run
+// left early records nothing). False: the line is not one of them.
 bool FrontScreens::arcade_line_chosen(std::uint32_t menu) {
     const std::uint32_t name = word_at(m_, menu + 0x18 * (byte_at(m_, menu + 6) + 1u));
     if (name != kArcadeChangeLevel && name != kArcadeQuitText) {
@@ -1252,7 +1252,13 @@ void FrontScreens::arcade_line_go(std::uint32_t name) {
     HostOptions& host = host_options();
     host.arcade_home = true;
     host.arcade_menu = true;
-    host.arcade_home_line = name == kArcadeQuitText ? kArcadeQuit : kArcadeCareer;   // QUIT lands on QUIT GAME; CHANGE LEVEL (and a goal screen's Back) on CAREER
+    // QUIT (and a goal screen's Back) lands on the Arcade menu's CAREER line, not QUIT GAME (a quick second press would quit the game); CHANGE LEVEL in the run's
+    // mode, its level list on the level just played (2026-12-13, the person). The list's Back is the Arcade menu on the mode's line
+    const arcade::HomeLanding to = arcade::home_landing(name == kArcadeChangeLevel, host.arcade_mode, current_level_id(global_int(m_, front::kCurrentLevel)));
+    host.arcade_home_list = to.list_mode;
+    if (to.list_mode >= 0) {
+        g_arcade.last[to.list_mode] = to.level;
+    }
     host.quick_next_level = arcade::kNewYork;
     host.quick_next_mode = arcade::kFreeSkate;
     set_global_word(m_, 0x00561b9c, 1);

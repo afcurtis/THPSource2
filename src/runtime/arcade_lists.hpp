@@ -129,6 +129,19 @@ constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 
     return !settings_changed && same_level_and_mode && level_frozen;
 }
 
+// The end-of-run menu's ways home (2026-12-13, the person): QUIT opens the Arcade menu on its first line (CAREER), so a quick second press does not reach QUIT
+// GAME; CHANGE LEVEL opens the run's mode's level list on the level just played (its Back: the Arcade menu on that mode's line). `list_mode` -1: the menu
+struct HomeLanding {
+    int list_mode = -1;
+    int level = -1;
+};
+[[nodiscard]] constexpr HomeLanding home_landing(bool change_level, int run_mode, int run_level) {
+    if (!change_level || run_mode < 0 || run_mode >= kModes) {
+        return {};
+    }
+    return {run_mode, run_level};
+}
+
 // RANDOM's pick: the levels of the list, `roll` any number (the caller's random draw)
 [[nodiscard]] inline int random_level(const std::vector<int>& list, unsigned roll) {
     std::vector<int> levels;

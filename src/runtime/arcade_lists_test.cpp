@@ -94,6 +94,24 @@ int main() {
         CHECK(!ar::retry_in_place(true, true, true));
         CHECK(!ar::retry_in_place(false, false, true) && !ar::retry_in_place(false, false, false));
     }
+    {   // the end menu's ways home: QUIT the Arcade menu (on CAREER), CHANGE LEVEL the run's mode's list on the level played, whatever the level in play (New York)
+        CHECK(ar::home_landing(false, ar::kSpeedRun, 4).list_mode == -1);
+        for (int mode = 0; mode < ar::kModes; ++mode) {
+            for (bool thps1 : {false, true}) {
+                const std::vector<int> list = ar::level_list(mode, thps1);
+                for (int level : list) {
+                    if (level < 0) {
+                        continue;
+                    }
+                    const ar::HomeLanding to = ar::home_landing(true, mode, level);
+                    CHECK(to.list_mode == mode && to.level == level);
+                    const int line = ar::start_line(list, to.level, ar::kNewYork);
+                    CHECK(list[static_cast<std::size_t>(line)] == level);
+                }
+            }
+        }
+        CHECK(ar::home_landing(true, -1, 3).list_mode == -1 && ar::home_landing(true, ar::kModes, 3).list_mode == -1);
+    }
     if (g_failures == 0) {
         std::printf("arcade_lists_test: all checks passed\n");
     }
