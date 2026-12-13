@@ -101,7 +101,7 @@ struct Settings {
     bool windowed = false;     // fullscreen, as PARTYMOD's default and the first run of a new file
     bool borderless = false;
     int frame_rate = 60;       // OpenTony: 30 (the game's), 60, 120, 144, 165 or 240 (kFrameRates); reaches the game as OT_FRAME_RATE (empty at 30)
-    int vsync = 0;            // OpenTony: -1 = the driver's default, 0 = off, 1 = on
+    int vsync = 0;            // OpenTony: 0 = off, 1 = on (an older file's -1, the driver's default, reads as 1)
 
     // [Window] (THPSource2): the picture's shape. 0 follows the window or display, 1 the original 4:3, then widescreen shapes (a 5 from an older file, the 4:3 picture
     // stretched to fill, is read as 0: the launcher no longer offers it; OT_ASPECT=stretch still works by hand)

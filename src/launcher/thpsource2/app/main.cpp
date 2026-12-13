@@ -2735,10 +2735,10 @@ private:
             std::snprintf(tip, sizeof tip, "%.0f Hz is not a multiple of %d fps and may cause stutter. Turn off V-Sync, set your display to a multiple of %d Hz, or use G-Sync/FreeSync.", refresh, settings.frame_rate, settings.frame_rate);
             tooltip(tip);
         }
-        static const char* const kVsync[] = {"Driver default", "Off", "On"};
-        int vsync = settings.vsync + 1;
-        if (combo_row("V-Sync", "Syncs frames to your display to prevent tearing.", vsync, kVsync, 3)) {
-            settings.vsync = vsync - 1;
+        static const char* const kVsync[] = {"Off", "On"};
+        int vsync = settings.vsync != 0 ? 1 : 0;
+        if (combo_row("V-Sync", "Syncs frames to your display to prevent tearing.", vsync, kVsync, 2)) {
+            settings.vsync = vsync;
         }
 
         section("HUD");

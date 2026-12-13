@@ -6,7 +6,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
 |---|---|---|---|
 | Window / borderless / fullscreen | `[Window] Windowed`, `Borderless` | `OT_WINDOW_MODE` = `windowed`, `borderless`, `fullscreen` | standalone_video.cpp |
 | Resolution (0 = automatic) | `[Window] ResolutionX`, `ResolutionY` | `OT_WINDOW_SIZE` = `WxH` (unset: the largest window of the picture's shape the desktop holds); fullscreen with a size = exclusive mode | standalone_video.cpp |
-| Vertical sync | `[Window] VSync` (0 off by default; -1 driver default) | `OT_VSYNC` = `0` or `1` | standalone_video.cpp |
+| Vertical sync | `[Window] VSync` (0 off by default, 1 on; an older file's -1, the driver's default, reads as 1) | `OT_VSYNC` = `0` or `1` | standalone_video.cpp |
 | Frame rate | `[Window] FrameRate` (60 default for a new file, 30, 120, 144, 165 or 240; anything else is 30) | `OT_FRAME_RATE` = `60`, `120`, `144`, `165` or `240` (empty at 30) | frame_pacing.hpp, standalone_seams.cpp |
 | Picture shape | `[Window] Aspect` (0 follow the window, 1 4:3, 2 16:9, 3 16:10, 4 21:9; an older file's 5, the stretched 4:3, is read as 0) | `OT_ASPECT` = `window`, `4:3`, `16:9`, `16:10`, `21:9` (the game also takes `stretch`, which the launcher no longer offers) | standalone_video.cpp, standalone_options.cpp |
 | Field of view on a wide picture (no launcher row: set by hand) | `[Window] FovFixed` (default off: Hor+, the 4:3 view's height kept and the sides widened; 4:3 is the same either way). The older `FovAdjust` is not read: the Original presets saved it off, and nothing on a page could turn it back on | `OT_FOV` = `adjust` (Hor+) or `fixed` (the 4:3 horizontal angle at every shape, cropped above and below) | standalone_options.cpp (`write_wide_aspect`) |

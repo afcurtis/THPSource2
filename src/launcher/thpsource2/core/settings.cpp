@@ -650,9 +650,8 @@ Settings read_settings(const IniFile& ini) {
     s.windowed = ini.get_bool(kWindow, "Windowed", d.windowed);
     s.borderless = ini.get_bool(kWindow, "Borderless", d.borderless);
     s.vsync = ini.get_int(kWindow, "VSync", d.vsync);
-    if (s.vsync < -1 || s.vsync > 1) {
-        s.vsync = -1;
-    }
+    // an older file may hold -1 (the driver's default, no longer offered): it usually meant on
+    s.vsync = s.vsync != 0 ? 1 : 0;
     s.frame_rate = ini.get_int(kWindow, "FrameRate", d.frame_rate);
     if (!supported_frame_rate(s.frame_rate)) {
         s.frame_rate = 30;   // anything else is 30
@@ -1018,7 +1017,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     const WindowMode mode = s.window_mode();
     env.emplace_back("OT_WINDOW_MODE", mode == WindowMode::Fullscreen ? "fullscreen" : mode == WindowMode::Borderless ? "borderless" : "windowed");
     env.emplace_back("OT_WINDOW_SIZE", s.resolution_x != 0 ? std::to_string(s.resolution_x) + "x" + std::to_string(s.resolution_y) : "");
-    env.emplace_back("OT_VSYNC", s.vsync < 0 ? "" : std::to_string(s.vsync));
+    env.emplace_back("OT_VSYNC", s.vsync != 0 ? "1" : "0");
     env.emplace_back("OT_FRAME_RATE", s.frame_rate != 30 && supported_frame_rate(s.frame_rate) ? std::to_string(s.frame_rate) : "");
     env.emplace_back("OT_WINDOW_TITLE", "THPSource2");
     env.emplace_back("OT_PAD_STICK", s.movement_stick == MovementStick::Right ? "right" : s.movement_stick == MovementStick::None ? "none" : "left");

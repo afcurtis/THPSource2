@@ -109,6 +109,18 @@ void test_settings() {
     CHECK(value("OT_WINDOW_MODE") == "borderless");
     CHECK(value("OT_WINDOW_SIZE") == "640x1080");
     CHECK(value("OT_VSYNC") == "0");
+    {   // V-Sync is Off or On: an older file's -1 (the driver's default) reads as On
+        IniFile old;
+        old.set_int("Window", "VSync", -1);
+        CHECK(read_settings(old).vsync == 1 && value("OT_VSYNC") == "0");
+        Settings on = s;
+        on.vsync = 1;
+        bool found = false;
+        for (const auto& [key, text] : launch_environment(on, "")) {
+            found = found || (key == "OT_VSYNC" && text == "1");
+        }
+        CHECK(found);
+    }
     CHECK(back.frame_rate == 60 && value("OT_FRAME_RATE") == "60");
     {   // F2D: 120 round-trips, any other value is 30
         Settings s120 = s;
