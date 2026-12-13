@@ -4,7 +4,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## How each one works
 
-- **Debug mode** (System > Debug logging, `[Launcher] DebugMode`, off by default; the launcher sets `OPENTONY_DEBUG=1`, `opentony.exe` reads it). On: every run is kept in `Logs\runs` (the newest 100 normal and 200 crashed
+- **Debug mode** (System > Detailed logging, `[Launcher] DebugMode`, off by default; the launcher sets `OPENTONY_DEBUG=1`, `opentony.exe` reads it). On: every run is kept in `Logs\runs` (the newest 100 normal and 200 crashed
   folders) and listed in `sessions.txt`, `crashes.txt` gets the output of every stopped run, `notes.txt` gets a line at each start and end, and the game runs with `OT_TEXTURE_DUMP=Data\TextureDump`
   (every texture it draws, and the census), `OT_TEXTURE_PACK_LOG=1` (run.txt: which textures a pack replaced or missed; a key logged `missed` and then `replaced` got its picture from the worker thread a few frames late) and `OT_DIAG=1` (the frame times by scene, slow frames, scene summaries, the driver's messages, the light profile: "Diagnostics" below). Off: only the active session is logged: `Logs\runs` keeps the session, the one
   before it (`OPENTONY_KEEP_LOGS` has no say) and the newest three crashed ones, `sessions.txt` holds the last run's line only, and there is no `notes.txt`, `crashes.txt` or texture dump. Both modes

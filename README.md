@@ -1,7 +1,7 @@
 # THPSource2
 
 [![Latest release](https://badgen.net/github/release/afcurtis/THPSource2)](https://github.com/afcurtis/THPSource2/releases/latest)
-[![Licence: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Platforms: Windows 10/11 and Linux, 64-bit](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20(64--bit)-blue)
 
 **A full decompilation of Tony Hawk's Pro Skater 2 rebuilt into a native modern game** [x32|PC|2000] → [x64|PC|Portable]. Any resolution or aspect ratio, up to 240fps, unlimited draw distance, texture upscaling, new game modes and much more. Bring your own copy of the game.
@@ -46,7 +46,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 - Any resolution and aspect ratio, including widescreen and ultrawide
 - Unlimited draw distance: no fog, no pop-in
 - Supersampling, anti-aliasing, ambient occlusion and anisotropic filtering
-- Full-colour textures: drawn from the 24-bit originals instead of the 15-bit versions the game used
+- Full-color textures: drawn from the 24-bit originals instead of the 15-bit versions the game used
 - One-button AI texture upscaling, run locally on your PC
 - Original PC and Original PSX presets, plus a curved CRT screen filter
 
@@ -135,9 +135,9 @@ Ideas and suggestions are welcome: post them in [Discussions](https://github.com
 - **thps2-tools** by JayFoxRox, the **THPS2 Cumulative Patch** and **thps2-demo-decomp**: research and cross-checks.
 - **SDL3**, **Dear ImGui**, **FFmpeg**, **zlib** and **llvm-mingw**.
 
-The full credits are in [docs/DEVELOPING.md](docs/DEVELOPING.md#credits-in-full), and the licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The full credits are in [docs/DEVELOPING.md](docs/DEVELOPING.md#credits-in-full), and the licenses in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Licence
+## License
 
-THPSource2's own code is MIT ([LICENSE](LICENSE)). The licence covers this repository's code only. It gives no right to the game, its data
+THPSource2's own code is MIT ([LICENSE](LICENSE)). The license covers this repository's code only. It gives no right to the game, its data
 or its trademarks.

@@ -64,7 +64,7 @@ bool download_all(const opentony::layout::Layout& where, const upscale::Options&
 #endif
     for (const us::Fetch& fetch : plan) {
         if (progress.cancel) {
-            error = "Cancelled. Start continues where it stopped.";
+            error = "Canceled. Start continues where it stopped.";
             return false;
         }
         log("download: " + fetch.what + ", " + megabytes(fetch.size) + " from " + fetch.url);
@@ -239,7 +239,7 @@ bool run_census(const opentony::layout::Layout& where, const fs::path& game, int
         t.join();
     }
     if (progress.cancel) {
-        error = "Cancelled. The textures found so far are kept; Start continues where it stopped.";
+        error = "Canceled. The textures found so far are kept; Start continues where it stopped.";
         return false;
     }
     std::string merge_error;
@@ -411,7 +411,7 @@ bool run_upscale_task(const opentony::layout::Layout& where, const fs::path& gam
     }
     const int seconds = static_cast<int>(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
     if (report.cancelled) {
-        error = "Cancelled. The textures upscaled so far are kept; Start continues where it stopped.";
+        error = "Canceled. The textures upscaled so far are kept; Start continues where it stopped.";
         say("stopped: " + error);
         return false;
     }

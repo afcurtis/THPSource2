@@ -73,7 +73,7 @@ Saves\           career and skater saves, custom parks, highscores.tsv, stats.ts
 Mods\            replacement files and your soundtrack (Mods\Music)
 Screenshots\     F8 saves here
 Logs\            run logs and crash reports
-Licenses\        third-party licences
+Licenses\        third-party licenses
 ```
 
 Back up `Saves\` before trying a new build.
@@ -87,14 +87,14 @@ check; it sends nothing but your IP address.
 ## Problems
 
 If the game crashes, the launcher shows a red panel. **Report on GitHub** zips that run's logs into `Logs\reports` and opens the bug report form: drag the zip in. Nothing is sent for you,
-and the zip holds file paths from this PC, so look inside first if you like. For a problem that doesn't crash, turn on **Debug logging** in System, reproduce it and use
+and the zip holds file paths from this PC, so look inside first if you like. For a problem that doesn't crash, turn on **Detailed logging** in System, reproduce it and use
 **System > Problems > Report on GitHub**.
 
-## Licence
+## License
 
-Free software under the MIT licence, based on **OpenTony** by Joao Matos (https://github.com/tritao/OpenTony). It is a fan project, not affiliated with or endorsed by Activision,
+Free software under the MIT license, based on **OpenTony** by Joao Matos (https://github.com/tritao/OpenTony). It is a fan project, not affiliated with or endorsed by Activision,
 Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
 
 It uses SDL3 (zlib), zlib, Dear ImGui and PARTYMOD's settings layout (MIT), the llvm-mingw runtime, and unmodified FFmpeg 8.1.3 (LGPL 2.1 or later) as the shared DLLs
-`avutil-60.dll`, `avcodec-62.dll` and `avformat-62.dll` in `Build\`, which you may replace with your own build of the same major versions. Licence texts and
+`avutil-60.dll`, `avcodec-62.dll` and `avformat-62.dll` in `Build\`, which you may replace with your own build of the same major versions. License texts and
 `THIRD_PARTY_NOTICES.md` are in `Licenses\`.

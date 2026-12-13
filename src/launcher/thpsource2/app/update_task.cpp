@@ -161,7 +161,7 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
             fs::remove(zip, remove_ec);
             fs::remove(checksum_file, remove_ec);
             fs::remove_all(folder / "unpack", remove_ec);
-            install->finish(State::Failed, cancelled ? "Cancelled." : why);
+            install->finish(State::Failed, cancelled ? "Canceled." : why);
         };
         // curl needs --location: a release asset is served from another host. --proto-redir keeps every hop on https
         const std::vector<std::string> common = {"--location", "--fail", "--silent", "--show-error", "--ssl-no-revoke", "--proto", "=https", "--proto-redir", "=https",
@@ -225,7 +225,7 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
         }
         install->done_ = size;
         if (install->cancel_) {
-            fail("Cancelled.");
+            fail("Canceled.");
             return;
         }
         if (sha256_file(zip) != expected) {
