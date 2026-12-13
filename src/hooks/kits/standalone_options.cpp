@@ -888,6 +888,11 @@ void options_after_load() {
 // The save image's copies are set too: after a loaded save they held the save's levels, so the pause menu showed those (a music level of 0 with the launcher's music
 // playing, TRACK "--") and set the music mixer from them as it closed, which silenced the music (a mixer of 0 is the level's ambience at the effects volume). A quick
 // start loads no save, so its copies were already the launcher's
+// The sound levels as the launcher's settings file has them (0..12, the game's words): the launcher's levels at the boot, then each one a menu set and
+// options_each_poll wrote back (sound_levels_sync); -1 none (no OT_MUSIC_LEVEL / OT_SFX_LEVEL: every gate, nothing written)
+std::int32_t g_music_written = -1;
+std::int32_t g_sfx_written = -1;
+
 void options_after_options_reset() {
     const GameOptions& o = game_options();
     if (o.trick_tips >= 0) {
@@ -903,13 +908,54 @@ void options_after_options_reset() {
         retail<std::uint32_t>(kMusicLevel) = level;
         retail<std::uint32_t>(kMusicMixer) = level * 0x15;
         retail<std::uint32_t>(kMusicImage) = level;
+        g_music_written = static_cast<std::int32_t>(level);
     }
     if (o.sfx_level >= 0) {
         const std::uint32_t level = static_cast<std::uint32_t>(o.sfx_level) * 6 / 5;
         retail<std::uint32_t>(kSfxLevel) = level;
         retail<std::uint32_t>(kSfxMixer) = level * 0x555;
         retail<std::uint32_t>(kSfxImage) = level;
+        g_sfx_written = static_cast<std::int32_t>(level);
     }
+}
+
+// Sound levels sync (2026-12-13): a level the game's Options > Sound levels or the pause menu's SOUND LEVELS set, Classic and Arcade alike, is written to the
+// launcher's [Sound] MusicLevel / SfxLevel (OPENTONY_SETTINGS) at once, so the launcher shows it and the next launch starts with it. The launcher's 0..10 is the
+// menu's slider, taken back from the game's 0..12 word as the menu takes it (front_screens.cpp: ((level * 5 + 5) * 2) / 12). A save's levels never reach it:
+// options_after_options_reset replaces them in the same call. Only these two keys change; the rest of the file stays as it is
+void sound_levels_sync() {
+    if (g_music_written < 0 && g_sfx_written < 0) {
+        return;
+    }
+    const std::int32_t music = static_cast<std::int32_t>(retail<std::uint32_t>(kMusicLevel));
+    const std::int32_t sfx = static_cast<std::int32_t>(retail<std::uint32_t>(kSfxLevel));
+    const bool music_new = g_music_written >= 0 && music != g_music_written && music >= 0 && music <= static_cast<std::int32_t>(kLevelMax);
+    const bool sfx_new = g_sfx_written >= 0 && sfx != g_sfx_written && sfx >= 0 && sfx <= static_cast<std::int32_t>(kLevelMax);
+    if (!music_new && !sfx_new) {
+        return;
+    }
+    const char* path = std::getenv("OPENTONY_SETTINGS");
+    if (path == nullptr || *path == '\0') {
+        g_music_written = g_sfx_written = -1;
+        return;
+    }
+    const auto slider = [](std::int32_t level) { return ((level * 5 + 5) * 2) / 12; };
+    thpsource2::IniFile ini = thpsource2::IniFile::load(path);
+    if (music_new) {
+        ini.set_int("Sound", "MusicLevel", slider(music));
+    }
+    if (sfx_new) {
+        ini.set_int("Sound", "SfxLevel", slider(sfx));
+    }
+    const bool saved = ini.save(path);
+    if (music_new) {
+        g_music_written = music;
+    }
+    if (sfx_new) {
+        g_sfx_written = sfx;
+    }
+    std::printf("options: sound levels %s to the launcher (music %d, effects %d)\n", saved ? "written" : "NOT written", slider(music), slider(sfx));
+    std::fflush(stdout);
 }
 
 void write_controller_options();
@@ -1108,6 +1154,7 @@ constexpr int kThps1First = 14;   // arcade_lists.hpp, scores.hpp kThps1First
 
 void options_each_poll() {
     const GameOptions& o = game_options();
+    sound_levels_sync();
     if (runtime::host_options().quit_to_launcher) {   // the quick start's Quit, confirmed (FrontScreens::update): back to the launcher, as the Quit hotkey does
         std::printf("options: quick start: quit to the launcher\n");
         std::fflush(stdout);

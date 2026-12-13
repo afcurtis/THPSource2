@@ -1421,6 +1421,9 @@ private:
                 const Settings fresh = read_settings(IniFile::load(where.ini()));
                 copy_arcade_keys(settings, fresh);
                 copy_arcade_keys(saved_settings, fresh);
+                // the game's Options > Sound levels and the pause menu's SOUND LEVELS write the two levels back as they change (standalone_options.cpp sound_levels_sync)
+                settings.music_level = saved_settings.music_level = fresh.music_level;
+                settings.sfx_level = saved_settings.sfx_level = fresh.sfx_level;
             }
             // the game's own Options menu may have changed the bindings in the settings file
             if (tables) {
