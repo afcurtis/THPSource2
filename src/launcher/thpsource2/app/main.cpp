@@ -1487,6 +1487,17 @@ private:
     // Every page is a form: a label on the left, its control on the right, and what the option does in a tooltip on either.
 
     float px(float value) const { return value * scale; }
+
+    // The right stick scrolls the window it is called in (before its EndChild) when that window has more than fits
+    void pad_scroll() const {
+        if (ImGui::GetScrollMaxY() <= 0.0f) {
+            return;
+        }
+        const float dir = (ImGui::IsKeyDown(ImGuiKey_GamepadRStickDown) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(ImGuiKey_GamepadRStickUp) ? 1.0f : 0.0f);
+        if (dir != 0.0f) {
+            ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + dir * px(900.0f) * ImGui::GetIO().DeltaTime, 0.0f, ImGui::GetScrollMaxY()));
+        }
+    }
     float label_width() const { return form_label > 0.0f ? form_label : px(250.0f); }
     float control_width() const { return form_control > 0.0f ? form_control : px(330.0f); }
 
@@ -2570,6 +2581,7 @@ private:
         const auto page_area = [this, below](const char* id, void (App::*draw)()) {
             ImGui::BeginChild(id, ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
             (this->*draw)();
+            pad_scroll();
             ImGui::EndChild();
         };
         if (view != View::Tricks) {
@@ -2579,6 +2591,7 @@ private:
             page_title("Leaderboard", "");
             ImGui::BeginChild("##scorespage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
             scores_page();
+            pad_scroll();
             ImGui::EndChild();
             // Escape goes back, unless a list or a box has it
             if (back_pressed()) {
@@ -2591,6 +2604,7 @@ private:
             page_title("Progress", "");
             ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
             stats_page();
+            pad_scroll();
             ImGui::EndChild();
             if (back_pressed() && !stats_back()) {
                 go_home();
@@ -4103,8 +4117,16 @@ private:
             const int index = static_cast<int>(&p - places.data());
             if (pad_input && index == stats_card_cursor) {
                 ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(3.0f), 1.0f));
-                if (cursor_moved) {
-                    ImGui::SetScrollHereY(0.5f);
+                if (cursor_moved) {   // scrolled only as far as it takes: the top row brings the tabs back into view, a card already in view stays put
+                    const float top = ImGui::GetItemRectMin().y, bottom = ImGui::GetItemRectMax().y;
+                    const float win_top = ImGui::GetWindowPos().y, win_bottom = win_top + ImGui::GetWindowHeight();
+                    if (index < columns) {
+                        ImGui::SetScrollY(0.0f);
+                    } else if (top < win_top) {
+                        ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() - (win_top - top) - px(10.0f)));
+                    } else if (bottom > win_bottom) {
+                        ImGui::SetScrollY(ImGui::GetScrollY() + (bottom - win_bottom) + px(10.0f));
+                    }
                 }
             }
             bool clicked = p.any() && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -7406,6 +7428,7 @@ private:
             if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
                 ImGui::SetScrollHereY(1.0f);
             }
+            pad_scroll();
             ImGui::EndChild();
             if (task.running) {
                 ImGui::BeginDisabled(task.kind != Task::Kind::Import && task.kind != Task::Kind::Upscale);
