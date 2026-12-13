@@ -88,6 +88,12 @@ int main() {
         CHECK((ar::level_list(ar::kCareer, true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
         CHECK(ar::kCareer == 4 && ar::kBoardModes == 4);
     }
+    {   // a pick in place (retail's Retry) only for the level and mode in play, frozen, with the same Settings draw; the home's New York free skate (running) loads again
+        CHECK(ar::retry_in_place(false, true, true));
+        CHECK(!ar::retry_in_place(false, true, false));   // New York's free skate picked from the home: the shell trip and the loading screen
+        CHECK(!ar::retry_in_place(true, true, true));
+        CHECK(!ar::retry_in_place(false, false, true) && !ar::retry_in_place(false, false, false));
+    }
     if (g_failures == 0) {
         std::printf("arcade_lists_test: all checks passed\n");
     }

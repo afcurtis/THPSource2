@@ -122,6 +122,13 @@ constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 
     return 0;
 }
 
+// A level list's pick in place, with no load: only the level and mode in play, frozen (after a run, from the pause menu), when the pick's Settings draw did not
+// change (retail's Retry). The level running under the home menu (New York's free skate) loads again through the shell and the loading screen, as every other
+// pick does (the person, 2026-12-13: playing on from the menu kept its camera)
+[[nodiscard]] constexpr bool retry_in_place(bool settings_changed, bool same_level_and_mode, bool level_frozen) {
+    return !settings_changed && same_level_and_mode && level_frozen;
+}
+
 // RANDOM's pick: the levels of the list, `roll` any number (the caller's random draw)
 [[nodiscard]] inline int random_level(const std::vector<int>& list, unsigned roll) {
     std::vector<int> levels;

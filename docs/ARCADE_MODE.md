@@ -42,7 +42,7 @@ A1, 2026-12-09, read at THPSource2 `9835b34`. The timings are the person's own r
   - **Level lists.** Status `kStatusArcadeLevels = 0x42` (`arcade_lists.hpp`, ctest `opentony_arcade_lists_test`). Line spacing: 13 for 15 lines, 14 for 14. The list sits 8 lines up, and TO BEAT is drawn at y 0xe2, scale 0xa0. The Competition divider is a greyed "OPEN" heading; its levels are not suffixed. The cursor's "last level played in a mode" is this session's only, not read from the file.
   - **TO BEAT.** `host_options().arcade_to_beat`, set by `standalone_scores.cpp`, re-reads `highscores.tsv` when its time changes. Your rows are those with the launcher's initials. Texts: "NO SCORE YET", "TO BEAT  YOUR BEST v", "TO BEAT  v ABC   YOURS v|NONE".
   - **Starting a run.**
-    - Same level and mode, level running (the boot): the menu closes.
+    - Same level and mode, level running (the home's New York free skate): until 2026-12-13 the menu closed and play went on from the menu's view. Now it is a pick like any other (the shell trip below: loading screen, the level's own start; `arcade::retry_in_place`, ctest `opentony_arcade_lists_test`). The home is always THPS2's New York (`arcade_line_go`, the Settings reload), never a THPS1 level.
     - Same level and mode, level frozen (after a run, from pause): retail's Retry in place.
     - Anything else: `quick_next_level` plus `quick_next_mode`, then status 8. `options_each_poll` sets `quick_mode`, `arcade_mode`, `speed_run` and the recorder's speed-run flag. The shell's frames are held: `ot_standalone_hold_present` while `0x0056a8d0` is neither 0 nor 7, so the present is skipped and the window keeps the faded frame.
     - `OT_SPEED_RUN_CASH` is forced on in Arcade.
