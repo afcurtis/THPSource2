@@ -1,7 +1,7 @@
 # THPSource2 launcher
 
 `THPSource2.exe` is the program a player starts. It sits in front of `opentony.exe`, which still does the first-run reads, the
-run logs and the hang watchdog (docs/PLAYING.md):
+run logs and the hang watchdog (docs/RUN_LOGS.md):
 
 ## The install folder
 

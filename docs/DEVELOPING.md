@@ -13,7 +13,7 @@ Windows); the game runs on Windows 10/11.
 | Working on | Read |
 |---|---|
 | How a working session runs: commands, gates, shipping, committing | `docs/WORKING.md` |
-| What a player sees, the install, the run logs | `docs/PLAYING.md` |
+| What a player sees, the install, the install | `docs/PLAYING.md`; the run logs: `docs/RUN_LOGS.md` |
 | Building, packaging, the test gates | `docs/BUILDING.md` |
 | The launcher (`src/launcher/`): settings, presets, the install folder | `docs/LAUNCHER.md` (index; areas in `docs/launcher/`) |
 | `opentony.exe`, the standalone build, hooks, mods (the loose-file overlay) | `docs/HOOKS.md` |

@@ -584,7 +584,7 @@ int main(int argc, char** argv) {
         note("Type what you did and saw under the latest line (any time, even while the game runs).\nThe launcher adds the run lines; AI reads this together with Logs\\sessions.txt.\n");
     }
     note(std::string("[") + run_name + "] run started");
-    set_default("OPENTONY_INPUT_LOG", (run_dir / "input.txt").string());   // every key, pad button and window event with its time (docs/PLAYING.md)
+    set_default("OPENTONY_INPUT_LOG", (run_dir / "input.txt").string());   // every key, pad button and window event with its time (docs/RUN_LOGS.md)
     // the heartbeat: the game counts its event pumps in this mapping, and the loop below notices when the count stops (a hang)
 #ifdef _WIN32
     const std::string heartbeat_name = "OpenTonyHeartbeat-" + std::to_string(GetCurrentProcessId());
