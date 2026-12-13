@@ -175,6 +175,11 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         std::uint32_t text = 0x0056193c;
         std::uint32_t k = 0;
         for (; delay < 0xdc; ++k, delay += 0x14, y += 0xf, text += 8) {
+            // not retail: a row with no goal (type -1) is left blank instead of a lone "$0". THPS2's rows fill all ten goals; the THPS1 set's
+            // (runtime/thps1_data.cpp) hold six, after an Arcade CAREER run on a THPS1 level (docs/THPS1_LEVELS.md)
+            if (int_at(m_, 0x0053c2b0 + level * 0x1ac + k * 0x18) == -1) {
+                continue;
+            }
             std::int32_t t = delay - s(global_word(m_, front::kSimTick) - global_word(m_, 0x005616dc));
             std::int32_t reward = int_at(m_, 0x0053c2bc + level * 0x1ac + k * 0x18);
             const bool just = engine_value(0x004140c0, {k}) != 0;

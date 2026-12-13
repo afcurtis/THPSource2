@@ -42,6 +42,23 @@ def banks() -> list[tuple[str, list[tuple]]]:
     return out
 
 
+# The goals' cash. PARTYMOD's rows give each goal $1 (THPS1's own "cash" was its tape count); the level goals screen after an Arcade CAREER run
+# shows the amount, so these are dollar amounts on THPS2's scale, rising by career order as THPS2's rows do (Hangar 100..250, School II 200..500,
+# NY 700..1250, Venice 1000..2000, Philadelphia 2000..4000). Order: High, Pro, S-K-A-T-E, the five things, the tape, 100%. The contests' rows (vans,
+# burnside, roswell) are copies of Mall's goals that no run shows; they get their place's scale all the same.
+GOAL_CASH = {
+    "warehouse": (100, 200, 150, 150, 250, 200),
+    "school": (200, 350, 400, 500, 500, 500),
+    "mall": (500, 750, 600, 600, 800, 500),
+    "vans": (500, 750, 600, 600, 800, 500),
+    "downtown": (750, 1000, 800, 900, 1200, 500),
+    "jam": (1000, 1500, 1250, 1250, 1500, 500),
+    "burnside": (1000, 1500, 1250, 1250, 1500, 500),
+    "sf": (2000, 3000, 2000, 2500, 2500, 500),
+    "roswell": (2000, 3000, 2000, 2500, 2500, 500),
+}
+
+
 def main() -> int:
     out_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "src/runtime/thps1_data.cpp"
     pm = rows.parse_partymod()
@@ -69,8 +86,11 @@ def main() -> int:
         w("     {")
         goals = r["goals"][:10]
         assert len(goals) == 10, key
-        for g in goals:
-            w(f"         {{{g.get('type', -1)}, {g.get('score', 0) & 0xffffffff}u, {cstr(g.get('unit'))}, {g.get('cash', 0)}u, {cstr(g.get('name'))}, {g.get('maybe_hidden', 0)}u}},")
+        cash = GOAL_CASH[key]
+        assert [g.get("type", -1) for g in goals[:6]] == [0, 0, 1, 4, 6, 7], key
+        for i, g in enumerate(goals):
+            c = cash[i] if i < len(cash) else g.get("cash", 0)
+            w(f"         {{{g.get('type', -1)}, {g.get('score', 0) & 0xffffffff}u, {cstr(g.get('unit'))}, {c}u, {cstr(g.get('name'))}, {g.get('maybe_hidden', 0)}u}},")
         w("     }},")
     w("};")
     w("")
