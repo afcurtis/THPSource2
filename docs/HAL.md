@@ -588,7 +588,7 @@ the voice's position; SDL resamples (the frequency is the stream's ratio)
 and mixes. With no device it falls back to SDL's `dummy` driver, which still
 consumes in real time. `OPENTONY_AUDIO_DRIVER` picks the driver;
 `OPENTONY_AUDIO_FILE` with `disk` writes the mixed output (float32 stereo)
-to a file, which is how the output is checked headless.
+to a file, which is how the output is checked headless. In the standalone (`opentony_spike.exe`, the video on) it is `OT_AUDIO=disk` with `OT_AUDIO_FILE`; `OT_PACING=realtime` keeps the game in step with the file.
 
 The mix does not clip. SDL adds a device's streams one at a time and clamps
 the running sum to +-1 after each, so loud voices over the music clipped

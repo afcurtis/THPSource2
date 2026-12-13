@@ -38,6 +38,7 @@
 #include <string>
 #include <vector>
 #include "guest_arena.hpp"
+#include "../../runtime/host_options.hpp"
 
 namespace opentony::kitdll {
 namespace {
@@ -92,6 +93,12 @@ constexpr std::int32_t kVolumeFloor = 0xb29;       // 2857: the volume is the sc
 bool log_calls() {
     static const bool on = std::getenv("OT_AUDIO_LOG") != nullptr;
     return on;
+}
+
+// the log's time stamp: milliseconds of the wall clock since the first logged call (about when the device opened: lines up with OT_AUDIO=disk's file)
+unsigned log_ms() {
+    static const ULONGLONG start = GetTickCount64();
+    return static_cast<unsigned>(GetTickCount64() - start);
 }
 
 // ---- a HAL audio service that makes no sound -------------------------------------------------------------------------------------
@@ -240,10 +247,10 @@ void hal_log(const char* what, std::uint32_t handle, const OtHalVoiceParams* par
         return;
     }
     if (params != nullptr) {
-        std::fprintf(stderr, "audio: hal %s %u volume %d pan %d frequency %u flags %u at %u\n", what, static_cast<unsigned>(handle), static_cast<int>(params->volume_mb),
+        std::fprintf(stderr, "audio: %u hal %s %u volume %d pan %d frequency %u flags %u at %u\n", log_ms(), what, static_cast<unsigned>(handle), static_cast<int>(params->volume_mb),
                      static_cast<int>(params->pan_mb), static_cast<unsigned>(params->frequency), static_cast<unsigned>(params->flags), static_cast<unsigned>(position));
     } else {
-        std::fprintf(stderr, "audio: hal %s %u\n", what, static_cast<unsigned>(handle));
+        std::fprintf(stderr, "audio: %u hal %s %u\n", log_ms(), what, static_cast<unsigned>(handle));
     }
     std::fflush(stderr);
 }
@@ -402,7 +409,7 @@ std::uint32_t frequency_of(std::uint32_t record) {
 
 void report(const char* what, std::uint32_t a = 0, std::uint32_t b = 0, std::uint32_t c = 0) {
     if (log_calls()) {
-        std::fprintf(stderr, "audio: %s(%u, %u, %u)\n", what, static_cast<unsigned>(a), static_cast<unsigned>(b), static_cast<unsigned>(c));
+        std::fprintf(stderr, "audio: %u %s(%u, %u, %u)\n", log_ms(), what, static_cast<unsigned>(a), static_cast<unsigned>(b), static_cast<unsigned>(c));
         std::fflush(stderr);
     }
 }
@@ -525,6 +532,12 @@ void start_voice(std::uint32_t voice, std::int32_t left, std::int32_t right) {
 // 0x004f2e20
 std::uint32_t play_sound(const Args& args) {
     if (args.size() < 3 || !device_up() || args[0] >= kIdCount) {
+        return 0xffffffffu;
+    }
+    // (host) Arcade's home loading under its menu (host_options.hpp arcade_menu, the menu's own music on): the level's first frames start the skater's sounds (a one-shot
+    // and the roll loops), and the menu opening a frame or two later closes their bank for the shell's (standalone_options.cpp arcade_menu_music), cutting them 70 ms in:
+    // a burst and a click at every boot and every QUIT home (the person, 2026-12-13). No sound starts until the menu is up
+    if (runtime::host_options().arcade_menu && runtime::host_options().arcade_hold_music) {
         return 0xffffffffu;
     }
     if (vehicle_sound_fix()) {

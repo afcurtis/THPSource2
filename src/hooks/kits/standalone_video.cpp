@@ -11,8 +11,8 @@
 //   OT_VIDEO_SHOW=1         show the window and follow the wall clock (60 Hz)
 //   OT_PACING=lockstep|realtime   the clock: 1/60 s a frame, the same on every machine (the default), or the wall clock (the default with OT_VIDEO_SHOW)
 //   OT_VIDEO_SHOTS=3,29     the frames whose picture is read back into <dir>/frame_NNNNN.ottx (default: every frame); needs OT_VIDEO_SDL and OT_VIDEO_DIR
-//   OT_AUDIO=off|dummy      off: no sound device (the HAL audio service that makes no sound); dummy: SDL's dummy driver (voices advance in time, nothing is heard);
-//                           otherwise SDL's default driver, which falls back to the dummy one when there is no device
+//   OT_AUDIO=off|dummy|disk off: no sound device (the HAL audio service that makes no sound); dummy: SDL's dummy driver (voices advance in time, nothing is heard);
+//                           otherwise SDL's default driver, which falls back to the dummy one when there is no device; disk: the mix written to OT_AUDIO_FILE (raw float32 stereo, tests)
 //   OT_INPUT_LOG=<file>     scripted keyboard and pointer (standalone_platform.cpp); read by the standalone DLL, so it needs no SDL
 //
 // The player's display options (THPSource2.exe sets them, docs/LAUNCHER.md; unset, the picture is retail's 640 x 480 scaled to the window):
@@ -1129,6 +1129,12 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         if (audio == nullptr || std::strcmp(audio, "off") != 0) {
             if (audio != nullptr && std::strcmp(audio, "dummy") == 0) {
                 OT_SDL(SDL_SetHint)(SDL_HINT_AUDIO_DRIVER, "dummy");   // Wine does not pass SDL_AUDIO_DRIVER on to a Windows process
+            } else if (audio != nullptr && std::strcmp(audio, "disk") == 0) {
+                // tests: the mixed output (raw float32 stereo at the device's rate) written to OT_AUDIO_FILE
+                OT_SDL(SDL_SetHint)(SDL_HINT_AUDIO_DRIVER, "disk");
+                if (const char* file = std::getenv("OT_AUDIO_FILE"); file != nullptr && *file != '\0') {
+                    OT_SDL(SDL_SetHint)(SDL_HINT_AUDIO_DISK_OUTPUT_FILE, file);
+                }
             }
             if (ot_hal_sdl_audio.init()) {
                 set_audio(&ot_hal_sdl_audio);
