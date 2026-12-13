@@ -28,16 +28,16 @@ int main() {
         CHECK(!none.open(2) && !none.open(17));   // a contest is in no chain
         CHECK(ac::next(6) == 14 && ac::next(21) == -1 && ac::next(0) == 1 && ac::previous(14) == 6 && ac::previous(0) == -1 && ac::previous(16) == 15);
     }
-    {   // half the goals open the next: 5 of THPS2's 10, 3 of THPS1's 5 (its sixth row, 100% Goals, does not count)
+    {   // half the goals open the next: 5 of THPS2's 10, 3 of THPS1's 6 (its sixth row, 100% Goals, counts since 2026-12-13)
         ac::Progress p;
         CHECK(p.merge(0, 0x0f, 0, 0));
         CHECK(p.got(0) == 4 && !p.open(1));
         CHECK(p.merge(0, 0x100, 0, 0));
         CHECK(p.got(0) == 5 && p.open(1) && !p.open(3));
         CHECK(!p.merge(0, 0x0f, 0, 0));   // nothing new
-        p.merge(14, 0x23, 0, 0);          // bits 0, 1 and 5 (5 is THPS1's 100% row)
+        p.merge(14, 0x43, 0, 0);          // bits 0, 1 and 6 (6 is no THPS1 goal)
         CHECK(p.got(14) == 2 && !p.open(15));
-        p.merge(14, 0x04, 0, 0);
+        p.merge(14, 0x20, 0, 0);          // bit 5, THPS1's 100% row
         CHECK(p.got(14) == 3 && p.open(15));
         CHECK(ac::needed(0) == 5 && ac::needed(14) == 3);
     }
@@ -46,14 +46,40 @@ int main() {
         CHECK(p.text(0) == "GOALS 0 OF 10  GET 5 FOR SCHOOL II");
         CHECK(p.text(14) == "LOCKED  GET 5 GOALS ON PHILADELPHIA");
         p.merge(6, 0x1f, 0, 0);
-        CHECK(p.open(14) && p.text(14) == "GOALS 0 OF 5  GET 3 FOR SCHOOL");
+        CHECK(p.open(14) && p.text(14) == "GOALS 0 OF 6  GET 3 FOR SCHOOL");
         CHECK(p.text(1) == "LOCKED  GET 5 GOALS ON THE HANGAR");
         CHECK(p.text(15) == "LOCKED  GET 3 GOALS ON WAREHOUSE");
         p.merge(0, 0x3ff, 0, 0);
         CHECK(p.text(0) == "GOALS 10 OF 10  COMPLETE" && p.complete(0));
         p.merge(14, 0x1f, 0, 0);
-        CHECK(p.text(14) == "GOALS 5 OF 5  COMPLETE");
+        CHECK(p.text(14) == "GOALS 5 OF 6" && !p.complete(14));
+        p.merge(14, 0x20, 0, 0);
+        CHECK(p.text(14) == "GOALS 6 OF 6  COMPLETE");
         CHECK(p.first_to_play(ac::levels(true)) == 1);   // Hangar complete: School II
+    }
+    {   // the cash: got goals by their table cash, got pickups by theirs, out of every level's all
+        CHECK(ac::dollars(0) == "$0" && ac::dollars(950) == "$950" && ac::dollars(1000) == "$1,000" && ac::dollars(89400) == "$89,400" && ac::dollars(1234567) == "$1,234,567");
+        int all = 0;
+        for (const ac::LevelCash& at : ac::kLevelCash) {
+            CHECK(ac::career_level(at.id));
+            ac::Level full;
+            full.goals = 0x3ff;
+            full.cash[0] = full.cash[1] = 0xffffffffu;
+            all += ac::cash(at.id, full);
+        }
+        CHECK(all == ac::max_cash(true) && ac::max_cash(false) < all && ac::kLevelCash.size() == 11);
+        ac::Progress p;
+        CHECK(p.cash_total(true) == 0 && p.cash_text(true) == "CASH $0 OF " + ac::dollars(ac::max_cash(true)));
+        const ac::LevelCash& hangar = *ac::level_cash(0);
+        p.merge(0, 0x3, 0x1, 0);   // High, Pro and the first pickup
+        CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);
+        const ac::LevelCash& warehouse = *ac::level_cash(14);
+        p.merge(14, 0x3c0, 0, 0);  // bits 6..9: no THPS1 goal, nothing paid
+        CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && warehouse.goals[6] == 0);
+        p.merge(14, 0x20, 0, 0);   // the 100% row pays
+        CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] + warehouse.goals[5] && warehouse.goals[5] > 0);
+        CHECK(p.cash_total(false) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);
+        CHECK(ac::level_cash(2) == nullptr && ac::cash(2, ac::Level{0x3ff, {1, 1}}) == 0);   // Marseille: no career level
     }
     {   // the file: a round trip; bad lines skipped, the rest kept
         ac::Career c;

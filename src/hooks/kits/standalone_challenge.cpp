@@ -504,6 +504,11 @@ std::string career_text(int level) {
     return g_career_run.progress().text(level);
 }
 
+std::string career_cash_text() {
+    career_load();
+    return g_career_run.progress().cash_text(runtime::host_options().thps1_levels);
+}
+
 bool career_result(int& got, int& total, int& fresh, int& opened) {
     CareerRun& c = g_career_run;
     if (!c.ended || c.id < 0 || game_options().quick_mode != QuickMode::Career) {
@@ -605,6 +610,10 @@ void challenge_before_call(std::uint32_t) {
         retail<std::uint16_t>(level_mask(record)) = stored.goals;
         retail<std::uint32_t>(money_masks(record)) = stored.cash[0];
         retail<std::uint32_t>(money_masks(record) + 4) = stored.cash[1];
+        // the goals screen's CAREER TOTAL (+0x04) is this skater's Arcade career cash: the goals and pickups of the run add to it as the career's own do (+0x08, cash
+        // to spend, the same: Arcade spends none)
+        retail<std::int32_t>(record + kRecCashTotal) = c.progress().cash_total(runtime::host_options().thps1_levels);
+        retail<std::int32_t>(record + kRecCashSpend) = retail<std::int32_t>(record + kRecCashTotal);
         c.before = c.progress().got(c.id);
         const int next = ac::next(c.id);
         c.next_open_before = next >= 0 && c.progress().open(next);

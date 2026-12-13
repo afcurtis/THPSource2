@@ -3,8 +3,8 @@
 // asks for the list's greyed lines and the progress text. opentony_arcade_career_test drives it.
 //
 // The person's rules (2026-12-12): THPS2's chain is Hangar, School II, NY City, Venice Beach, Philadelphia; THPS1's Warehouse, School, Mall, Downtown, Downhill Jam,
-// Streets; Hangar is open, THPS1's chain follows Philadelphia (2026-12-12); a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 5, whose sixth row, "100% Goals",
-// is never given). Level ids are the score file's (THPS2 0..12, THPS1 14..22).
+// Streets; Hangar is open, THPS1's chain follows Philadelphia (2026-12-12); a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 6, the sixth "100% Goals", given with
+// the other five since 2026-12-13: career.cpp check_clear). Level ids are the score file's (THPS2 0..12, THPS1 14..22).
 //
 // The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level: skater (the Select Player row), id, the goal
 // word, the two cash words (decimal). Read whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.
@@ -12,6 +12,7 @@
 #pragma once
 
 #include "../../launcher/scores.hpp"
+#include "arcade_career_cash_generated.hpp"
 
 #include <array>
 #include <cctype>
@@ -36,10 +37,10 @@ constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 
 [[nodiscard]] constexpr bool thps1(int id) { return id >= kThps1First && id < kThps1First + 9; }
 
-// the goals that count, as bits of the career record's goal word: THPS2's ten (the tenth is "100% Goals and Cash"), THPS1's first five
-[[nodiscard]] constexpr std::uint16_t countable(int id) { return thps1(id) ? 0x1f : 0x3ff; }
-[[nodiscard]] constexpr int total(int id) { return thps1(id) ? 5 : 10; }
-[[nodiscard]] constexpr int needed(int id) { return (total(id) + 1) / 2; }   // half, rounded up: 5 of 10, 3 of 5
+// the goals that count, as bits of the career record's goal word: THPS2's ten (the tenth is "100% Goals and Cash"), THPS1's six (the sixth "100% Goals")
+[[nodiscard]] constexpr std::uint16_t countable(int id) { return thps1(id) ? 0x3f : 0x3ff; }
+[[nodiscard]] constexpr int total(int id) { return thps1(id) ? 6 : 10; }
+[[nodiscard]] constexpr int needed(int id) { return (total(id) + 1) / 2; }   // half, rounded up: 5 of 10, 3 of 6
 
 [[nodiscard]] constexpr bool career_level(int id) {
     for (int level : kThps2Chain) {
@@ -105,6 +106,62 @@ struct Level {
     std::uint32_t cash[2] = {0, 0};
 };
 
+// what a level's goals and cash pickups pay (arcade_career_cash_generated.hpp); null for a level outside the career
+[[nodiscard]] constexpr const LevelCash* level_cash(int id) {
+    for (const LevelCash& at : kLevelCash) {
+        if (at.id == id) {
+            return &at;
+        }
+    }
+    return nullptr;
+}
+
+// the cash a level's got goals and pickups paid
+[[nodiscard]] constexpr int cash(int id, const Level& at) {
+    const LevelCash* c = level_cash(id);
+    if (c == nullptr) {
+        return 0;
+    }
+    int sum = 0;
+    for (int goal = 0; goal < 10; ++goal) {
+        if ((at.goals & countable(id) & (1u << goal)) != 0) {
+            sum += c->goals[static_cast<std::size_t>(goal)];
+        }
+    }
+    for (int pickup = 0; pickup < c->pickup_count; ++pickup) {
+        if ((at.cash[pickup >> 5] & (1u << (pickup & 31))) != 0) {
+            sum += c->pickups[static_cast<std::size_t>(pickup)];
+        }
+    }
+    return sum;
+}
+
+// the whole career's cash: every goal and pickup of every level (THPS1's levels only with_thps1)
+[[nodiscard]] constexpr int max_cash(bool with_thps1) {
+    int sum = 0;
+    for (const LevelCash& at : kLevelCash) {
+        if (!with_thps1 && thps1(at.id)) {
+            continue;
+        }
+        for (int v : at.goals) {
+            sum += v;
+        }
+        for (int k = 0; k < at.pickup_count; ++k) {
+            sum += at.pickups[static_cast<std::size_t>(k)];
+        }
+    }
+    return sum;
+}
+
+// $12,450
+[[nodiscard]] inline std::string dollars(int amount) {
+    std::string digits = std::to_string(amount < 0 ? 0 : amount);
+    for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3) {
+        digits.insert(static_cast<std::size_t>(at), ",");
+    }
+    return "$" + digits;
+}
+
 [[nodiscard]] inline int popcount16(std::uint16_t v) {
     int n = 0;
     for (; v != 0; v = static_cast<std::uint16_t>(v & (v - 1))) {
@@ -159,6 +216,18 @@ public:
         }
         return out;
     }
+    // the cash this skater's goals and pickups paid, over the career's levels (THPS1's only with_thps1)
+    [[nodiscard]] int cash_total(bool with_thps1) const {
+        int sum = 0;
+        for (const auto& [id, at] : levels_) {
+            if (career_level(id) && (with_thps1 || !thps1(id))) {
+                sum += cash(id, at);
+            }
+        }
+        return sum;
+    }
+    // the second line under CAREER's list: "CASH $12,450 OF $89,400"
+    [[nodiscard]] std::string cash_text(bool with_thps1) const { return "CASH " + dollars(cash_total(with_thps1)) + " OF " + dollars(max_cash(with_thps1)); }
     // the first open level of the list not yet complete (the cursor's start), else the list's first
     [[nodiscard]] int first_to_play(const std::vector<int>& list) const {
         for (int id : list) {

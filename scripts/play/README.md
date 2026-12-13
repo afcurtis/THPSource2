@@ -35,6 +35,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `qs/arcade_boards.sh [NAME]` | Arcade's in-game High Scores (A8) headless: a made score file, HIGH SCORES -> SINGLE SESSION, NY City's board, Right and Left through the levels, Back twice (~2 min) |
 | `qs/arcade_career.sh [NAME]` | Arcade's CAREER (A11) headless: a run on The Hangar given five goals (`OT_CAREER_TEST`), the goals screen and the silent write, `arcade_career.tsv`; a second run reads it and plays School II (~6 min) |
 | `qs/arcade_settings.sh [NAME]` | Arcade's Settings (A4) headless with a scratch `THPSource2.ini`: each row stepped, Esc writes the file (other lines kept), the same level picked again loads with the new skater (~2 min) |
+| `qs/career_cash.py [OUT.hpp]` | Arcade CAREER's cash table (`src/hooks/kits/arcade_career_cash_generated.hpp`): each career level's goal cash and cash pickups; rerun when goal cash or a level's TRG changes |
 | `qs/levels_spin.py [LEVEL ...]` | the standalone alone on levels, 64 idle frames each: frames recorded and the stop, one line a level |
 
 ## shots/: pictures
@@ -166,7 +167,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `thps1/convert.py [OUT.cpp]` | PARTYMOD's `level.c`, `gap.c`, `vab.c` as `src/runtime/thps1_data.cpp` (the THPS1 set's rows, gaps, banks); rerun when PARTYMOD's data changes |
 | `thps1/swap.py [A [B]]` | one Arcade run: New York, THPS1 A on row 0, School II, THPS1 B on row 0 (CHANGE LEVEL), the level's words watched: the set swap between levels |
 | `thps1/sheet.py OUT.png COLUMNS IN.png ...` | PNG frames side by side at half size (no PIL): a contact sheet of a probe's frames |
-| `thps1/goals.py [K ...]` | a career (mode 1) on a THPS1 level over row 0: the skater put on each letter, the tape and each count-goal object by pokes; the award calls watched |
+| `thps1/goals.py [K ...]` | a career (mode 1) on a THPS1 level over row 0: the skater put on each letter, the tape and each count-goal object by pokes; the award calls watched. `SET=1 ... 0`: Warehouse in the THPS1 set, the goal word watched for the 100% bit |
 | `thps1/arcade.py MODE DOWNS [--speed] [DELIVERIES]` | Arcade headless: the menu -> mode MODE (0 free skate .. 3 competition) -> DOWNS presses of down in its level list (it scrolls; THPS1's levels after its heading) -> enter; `--speed` gives the goals at 10 s; prints the set swap, challenge and score lines and the run's own score file (`build/play/qs/thps1-arcade-MODE-DOWNS/`) |
 | `thps1/split.py ROW [ROW ...]` | Split Screen on THPS1 row ROW as the launcher starts it (`OT_LEVEL_SET=thps1`), a one-minute Trick Attack: the set and split lines, the round line (level 14 + row), a frame (`build/play/qs/thps1-split-ROW/`) |
 

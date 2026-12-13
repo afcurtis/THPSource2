@@ -70,6 +70,7 @@ constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit c
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
 constexpr std::uint32_t kArcadeSettingsX = 0x14;
 constexpr std::uint32_t kArcadeToBeatX = 0x20;      // the TO BEAT line's left edge, every mode   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
+constexpr std::int32_t kArcadeCareerCashGap = 0xe;   // CAREER: its GOALS line this far above the CASH line, which takes the TO BEAT row
 constexpr int kBoardSummary = 4;                   // the board mode of a level's summary: its best on each of the four boards (kits/arcade_results.hpp kSummaryMode)
 constexpr std::int32_t kBoardArrowY = 0x36;        // High Scores' level arrows (kits/arcade_results.hpp kBoardArrow*: the host draws them there)
 constexpr std::int32_t kBoardArrowLeftX = 0x50;
@@ -1195,7 +1196,8 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
     set_status(0xe0f, 8);
 }
 
-// The TO BEAT line under a level list: the highlighted level's #1 and the player's best on the mode's board (the host reads its score file); nothing on RANDOM
+// The TO BEAT line under a level list: the highlighted level's #1 and the player's best on the mode's board (the host reads its score file); nothing on RANDOM.
+// CAREER's text is two lines (host: "GOALS ...\nCASH ..."): the level's goals in the yellow, the skater's career cash under it in grey, on RANDOM too (2026-12-13)
 void FrontScreens::arcade_to_beat_display() {
     const std::uint32_t list = word_at(m_, front::kMenuRestart);
     const auto to_beat = host_options().arcade_to_beat;
@@ -1203,33 +1205,47 @@ void FrontScreens::arcade_to_beat_display() {
         return;
     }
     const std::uint32_t line = static_cast<std::uint32_t>(g_arcade.top) + byte_at(m_, list + 6);
-    if (line >= g_arcade.lines.size() || g_arcade.lines[line] < 0) {
+    const bool career = g_arcade.mode == 4;
+    if (line >= g_arcade.lines.size() || (g_arcade.lines[line] < 0 && !career)) {
         return;
     }
-    const std::string text = to_beat(g_arcade.mode, g_arcade.lines[line]);
+    const std::string text = to_beat(g_arcade.mode, g_arcade.lines[line] < 0 ? -1 : g_arcade.lines[line]);
     if (text.empty()) {
         return;
     }
+    const std::size_t split = text.find('\n');
+    const std::string first = text.substr(0, split);
+    const std::string second = split == std::string::npos ? std::string() : text.substr(split + 1);
     mess_scale(0xa0);
-    mess_rgb(0xb6, 0x84, 0x24);
     mess_justify(1);   // left-aligned at one x in every mode: a longer or shorter score does not move the line's start (2026-12-11; centred, it shifted)
     // one height whatever the text (2026-12-12: the font centres a line on its tallest glyph, so a score's comma moved it off NO SCORE YET's row): drawn top-aligned
     // at the row a capital letter's centred line has
-    constexpr std::uint32_t kMessFont = 0x0056a9a0, kVAlign = 0x08, kScale = 0x30, kGlyphs = 0x34, kMap = 0x4b;
-    const std::uint32_t valign = global_word(m_, kMessFont + kVAlign);
-    const std::uint32_t g = byte_at(m_, kMessFont + kMap + 'N');
-    if (valign == 1 && g != 0xff) {
-        const std::uint32_t entry = word_at(m_, kMessFont + kGlyphs) + g * 8;
-        const std::int32_t scale = static_cast<std::int32_t>(global_word(m_, kMessFont + kScale));
-        const std::int32_t top = static_cast<std::int32_t>(byte_at(m_, entry + 6)) * scale;
-        const std::int32_t height = (static_cast<std::int32_t>(byte_at(m_, entry + 5)) - static_cast<std::int32_t>(byte_at(m_, entry + 6))) * scale;
-        const std::int32_t offset = (((height + top) >> 1) - height) >> 12;   // centred: y + offset is the line's top
-        set_global_word(m_, kMessFont + kVAlign, 3);
-        mess_line(static_cast<std::int32_t>(kArcadeToBeatX), 0xe2 + offset, text);
-        set_global_word(m_, kMessFont + kVAlign, valign);
-        return;
+    const auto draw = [&](std::int32_t y, const std::string& words) {
+        constexpr std::uint32_t kMessFont = 0x0056a9a0, kVAlign = 0x08, kScale = 0x30, kGlyphs = 0x34, kMap = 0x4b;
+        const std::uint32_t valign = global_word(m_, kMessFont + kVAlign);
+        const std::uint32_t g = byte_at(m_, kMessFont + kMap + 'N');
+        if (valign == 1 && g != 0xff) {
+            const std::uint32_t entry = word_at(m_, kMessFont + kGlyphs) + g * 8;
+            const std::int32_t scale = static_cast<std::int32_t>(global_word(m_, kMessFont + kScale));
+            const std::int32_t top = static_cast<std::int32_t>(byte_at(m_, entry + 6)) * scale;
+            const std::int32_t height = (static_cast<std::int32_t>(byte_at(m_, entry + 5)) - static_cast<std::int32_t>(byte_at(m_, entry + 6))) * scale;
+            const std::int32_t offset = (((height + top) >> 1) - height) >> 12;   // centred: y + offset is the line's top
+            set_global_word(m_, kMessFont + kVAlign, 3);
+            mess_line(static_cast<std::int32_t>(kArcadeToBeatX), y + offset, words);
+            set_global_word(m_, kMessFont + kVAlign, valign);
+            return;
+        }
+        mess_line(static_cast<std::int32_t>(kArcadeToBeatX), y, words);
+    };
+    const std::int32_t y = second.empty() ? 0xe2 : 0xe2 - kArcadeCareerCashGap;
+    if (!first.empty()) {
+        mess_rgb(0xb6, 0x84, 0x24);
+        draw(y, first);
     }
-    mess_line(static_cast<std::int32_t>(kArcadeToBeatX), 0xe2, text);
+    if (!second.empty()) {
+        mess_rgb(0x80, 0x80, 0x80);
+        draw(0xe2, second);
+    }
 }
 
 // Arcade's two lines of the end-of-run and heat menus (update_late cases 0xe and 0x19): both go home (New York, as at the boot; arcade_line_go): CHANGE LEVEL into

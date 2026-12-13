@@ -7,6 +7,9 @@ give goal type 4. Career_GiveGoalType, Career_GiveGoal and the HUD's letter, tap
 
     .tools/venv/bin/python scripts/play/thps1/goals.py K [K ...]       # K: 0..8 as in rows.py (goal levels 0, 1, 2, 4, 5, 7)
 
+SET=1 (Warehouse, K 0, alone: PLAY's career starts row 0) runs it in the THPS1 set (OT_LEVEL_SET=thps1, no row pokes) and watches skater 0's goal word of row 0 (career record 0x00568a6c +0x0c): with the five
+goals got, Career_CheckClear gives the sixth, "100% Goals" (bit 5, 0x20; career.cpp, 2026-12-13).
+
 Two runs a level (same boot, same heap): the skater's address and the first poll it exists, then the moves. Warehouse (0) reaches every item (2026-12-11).
 Prints the item list, the award lines and a verdict; build/play/thps1/goals/K/run.txt.
 """
@@ -65,10 +68,14 @@ def run(name: str, deliveries: int, env: dict) -> str:
 def main() -> int:
     python = str(ROOT / ".tools/venv/bin/python")
     for k in [int(a) for a in sys.argv[1:]] or [0, 1, 2, 4, 5, 7]:
-        pokes = subprocess.run([python, str(ROOT / "scripts/play/thps1/rows.py"), "pokes", str(k), "0"], capture_output=True, text=True, check=True).stdout.strip()
-        if k == 7:
+        in_set = os.environ.get("SET") == "1"
+        pokes = "" if in_set else \
+            subprocess.run([python, str(ROOT / "scripts/play/thps1/rows.py"), "pokes", str(k), "0"], capture_output=True, text=True, check=True).stdout.strip()
+        set_env = {"OT_LEVEL_SET": "thps1"} if in_set else {}
+        if k == 7 and not in_set:
             pokes += ",0:00524e60=0x61765f63,0:00524e64=0x6e"   # Streets: the bus's model c_bus -> c_van (boot.py)
-        first = run(f"goals{k}a", 2400, {"OT_POKE_AT_POLL": pokes, "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
+        first = run(f"goals{k}a", 2400, {**set_env, "OT_POKE_AT_POLL": pokes, "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"} if in_set else
+                    {"OT_POKE_AT_POLL": pokes, "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
         seen = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", first)]
         live = [(p, v) for p, v in seen if v != 0]
         mode = re.findall(r"watch poll \d+: 00561c74 \w+ -> (\w+)", first)
@@ -95,9 +102,14 @@ def main() -> int:
                     tele.append(f"{at + 2 * j}:{skater + 8 + 4 * i:08x}={v & 0xFFFFFFFF:#x}")
             order.append((at, name))
             at += 90
+        if in_set:   # the two score goals: the run's score (skater +0x16c, standalone_stats.cpp kSkaterScore) past Pro's, checked by Panel::display as it goes up
+            for j, score in enumerate((10000, 40000)):
+                tele.append(f"{at + 30 * j}:{skater + 0x16c:08x}={score:#x}")
+            order.append((at, "score"))
+            at += 90
         print(f"   (OT_POKE_AT_POLL is {len(pokes) + len(','.join(tele))} characters)")
-        text = run(f"goals{k}b", 2 * (at + 200), {"OT_POKE_AT_POLL": pokes + "," + ",".join(tele), "OT_RESOLVER_WATCH": WATCH,
-                                                          "OT_WATCH_WORDS": "00561c74" + (f",{skater + 8:08x},{skater + 0x10:08x}" if os.environ.get("TRACE") else "")})
+        text = run(f"goals{k}b", 2 * (at + 200), {**set_env, "OT_POKE_AT_POLL": ",".join(([pokes] if pokes else []) + tele), "OT_RESOLVER_WATCH": WATCH,
+                                                          "OT_WATCH_WORDS": "00561c74" + (",00568a78" if in_set else "") + (f",{skater + 8:08x},{skater + 0x10:08x}" if os.environ.get("TRACE") else "")})
         d = ROOT / f"build/play/thps1/goals/{k}"
         d.mkdir(parents=True, exist_ok=True)
         (d / "run.txt").write_text(text)
@@ -109,6 +121,8 @@ def main() -> int:
                 p = int(m.group(3))
                 near = max((q for q in polls if q <= p), default=None)
                 print(f"   poll {p} after {polls.get(near, '-')}: {m.group(1)}({m.group(2)})")
+            elif "watch poll" in line and "00568a78" in line:
+                print("   goal word: " + line.strip()[:120])
             elif "CRASH" in line or "FATAL" in line:
                 print("   " + line[:200])
     return 0

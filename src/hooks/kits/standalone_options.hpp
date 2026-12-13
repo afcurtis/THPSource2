@@ -102,6 +102,7 @@ void challenge_shutdown();
 // run just ended (the level's goals now, of how many, how many the run added, the level it opened or -1): false when the last run was not a CAREER run
 int career_state(int level);
 std::string career_text(int level);
+std::string career_cash_text();   // CAREER's CASH line: this skater's career cash of the whole career's (arcade_career.hpp)
 bool career_result(int& got, int& total, int& fresh, int& opened);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session
 bool speed_run_level(int level);    // the level has goals a speed run can finish: Hangar, School II, New York City, Venice Beach, Philadelphia

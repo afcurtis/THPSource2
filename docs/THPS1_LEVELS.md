@@ -155,7 +155,8 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   has no record for. Not chased.
 - **Goal cash** (2026-12-13): PARTYMOD's rows give every goal $1 (THPS1's cash was its tape count); `convert.py` `GOAL_CASH` writes dollar amounts on THPS2's
   scale instead (Warehouse 100..250 up to Streets 2000..3000, 100% row 200/500), shown on the level goals screen after an Arcade CAREER run and added to
-  the career cash. The rows' empty goals (type -1, rows 6..9) are not drawn there (`front_update_late.cpp` case 0xb). The 100% row stays unreachable (above).
+  the career cash. The rows' empty goals (type -1, rows 6..9) are not drawn there (`front_update_late.cpp` case 0xb). The 100% row is given with the other five since 2026-12-13 (`career.cpp` `check_clear`: 5 on a THPS1 row of the set, 9 elsewhere; checked with
+  `SET=1 scripts/play/thps1/goals.py 0`).
 - Lights (`render_scene.cpp` `kLevelLights`, rows 10..12): copies of rows 1 and 0; the THPS1 rows use the model's own lights, as PARTYMOD. Nothing looked wrong.
 
 ### T3 facts (2026-12-11)

@@ -202,11 +202,12 @@ std::string arcade_to_beat(int mode, int level) {
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;
-        std::printf("scores: arcade TO BEAT for mode %d, level %d%s\n", mode, level, mode == 4 ? (": " + career_text(level)).c_str() : "");
+        std::printf("scores: arcade TO BEAT for mode %d, level %d%s\n", mode, level, mode == 4 && level >= 0 ? (": " + career_text(level) + ", " + career_cash_text()).c_str() : "");
         std::fflush(stdout);
     }
     if (mode == 4) {
-        return career_text(level);   // CAREER (A11): the level's goals, and what opens the next
+        // CAREER (A11): the level's goals and what opens the next; after a newline the skater's career cash (front_update_late.cpp draws it as a second line)
+        return (level >= 0 ? career_text(level) : std::string()) + "\n" + career_cash_text();
     }
     const sc::File* loaded = score_file();
     if (loaded == nullptr) {
