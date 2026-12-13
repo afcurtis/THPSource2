@@ -1,6 +1,7 @@
 // Unit tests of the front end (Phase 4.10i) on a synthetic memory image. The retail forced calls (front_retail_calls_test.cpp) are the main evidence; these cover
 // the paths a forced call cannot reach.
 #include "front.hpp"
+#include "host_options.hpp"
 
 #include <iostream>
 
@@ -66,11 +67,63 @@ void test_status_change_is_logged_once() {
     expect(f.mem.u32(0x00561bfc) == 4, "the status is set");
 }
 
+// The pause menu's SOUND LEVELS screen (status 0x2f): the TRACK line's text. Retail: "SKIP TRACK: 3", or "SKIP TRACK: ---" with no disc tracks or the
+// music level at 0. With the custom soundtrack on the line is just "SKIP TRACK" (the number would name the disc track a song replaced)
+std::string sound_track_line(bool custom, std::int32_t tracks, std::int32_t music_level) {
+    RetailMemory mem;
+    RetailServices svc;
+    frontend::FontTools fonts(mem, svc);
+    frontend::WindowBase window(mem, svc, fonts);
+    frontend::MenuToolkit menus(mem, svc, fonts, window);
+    skater::SkaterManager skaters(mem, svc);
+    frontend::FrontScreens front(mem, svc, fonts, window, menus, skaters);
+    mem.add_region(0x00100000, 0x1000);    // the menu and the texts
+    mem.add_region(0x00525000, 0xa000);    // the formats and the pointer cells of the texts
+    mem.add_region(0x00533f00, 0x100);
+    mem.add_region(0x00561600, 0x700);
+    mem.add_region(0x0056a000, 0x1000);
+    auto put = [&](std::uint32_t at, const char* text) {
+        for (std::uint32_t i = 0; text[i] != 0; ++i) {
+            mem.set8(at + i, static_cast<std::uint8_t>(text[i]));
+        }
+    };
+    put(0x005256dc, "%s");
+    put(0x0052a56c, "%s: %d");
+    put(0x0052c6bc, "%s: ---");
+    put(0x00100800, "SFX LEVEL");
+    put(0x00100840, "MUSIC LEVEL");
+    put(0x00100880, "SKIP TRACK");
+    put(0x001008c0, "SELECT");
+    mem.set32(0x0052e5cc, 0x00100800);
+    mem.set32(0x0052e5d0, 0x00100840);
+    mem.set32(0x0052e5d4, 0x00100880);
+    mem.set32(0x0052e980, 0x001008c0);
+    front.cmenu_new(0x00100000, 0x100, 0, 0, 0x14f, 0x100, 0x16);
+    mem.set32(0x00561c3c, 0x00100000);     // the sound menu (no lines: only the buffers are read here)
+    mem.set32(0x00561bfc, 0x2f);
+    mem.set32(0x0056a2ec, static_cast<std::uint32_t>(music_level));
+    svc.script("engine_004ac010", tracks);
+    svc.script("engine_004ac010", tracks);
+    host_options().custom_soundtrack = custom;
+    front.display();
+    host_options().custom_soundtrack = false;
+    return mem.cstring(0x00561734, 0x40);
+}
+
+void test_sound_levels_track_line() {
+    expect(sound_track_line(false, 3, 5) == "SKIP TRACK: 3", "the game's music: the track number");
+    expect(sound_track_line(false, 0, 5) == "SKIP TRACK: ---", "no disc tracks: dashes");
+    expect(sound_track_line(false, 3, 0) == "SKIP TRACK: ---", "music level 0: dashes");
+    expect(sound_track_line(true, 3, 5) == "SKIP TRACK", "the custom soundtrack: the label alone");
+    expect(sound_track_line(true, 0, 0) == "SKIP TRACK", "the custom soundtrack, music level 0: the label alone");
+}
+
 }  // namespace
 
 int main() {
     test_menu_entries_and_selection();
     test_status_change_is_logged_once();
+    test_sound_levels_track_line();
     if (failures == 0) {
         std::cout << "front tests passed\n";
     }

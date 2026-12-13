@@ -173,7 +173,7 @@ void read_switches() {
         std::printf("music: OT_CUSTOM_MUSIC is set without OT_MUSIC_DIR; the game's own music plays\n");
         std::fflush(stdout);
     }
-    runtime::host_options().custom_soundtrack = g.on;   // the pause menu's TRACK line shows "--": its number would name the disc track a song replaced
+    runtime::host_options().custom_soundtrack = g.on;   // the pause menu's TRACK line reads just SKIP TRACK: its number would name the disc track a song replaced
 }
 
 bool disc_track(int index) { return index >= 0 && index < kTrackSlots && retail<std::int32_t>(kTrackLengths + 4u * static_cast<std::uint32_t>(index)) != -1; }

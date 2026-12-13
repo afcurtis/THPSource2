@@ -286,7 +286,10 @@ void FrontScreens::display() {
         sprintf_to(kMusicBuffer, retail_format(m_.cstring(kFmtLabel, 0x10), {m_.cstring(str(0x0052e5d0), 0x40)}, {global_int(m_, kSoundVolumeMusic)}));
         {
             const std::int32_t tracks = s(engine_value(0x004ac010));
-            if (tracks < 1 || global_int(m_, 0x0056a2ec) == 0 || host_options().custom_soundtrack) {
+            if (host_options().custom_soundtrack) {
+                // the custom soundtrack plays: the line reads just its label (SKIP TRACK), no "---" in place of the disc track number the playlist replaced
+                sprintf_to(kTrackBuffer, retail_format(m_.cstring(kFmtString, 0x10), {m_.cstring(str(0x0052e5d4), 0x40)}, {}));
+            } else if (tracks < 1 || global_int(m_, 0x0056a2ec) == 0) {
                 sprintf_to(kTrackBuffer, retail_format(m_.cstring(kFmtLabelDashes, 0x10), {m_.cstring(str(0x0052e5d4), 0x40)}, {}));
             } else {
                 const std::int32_t track = s(engine_value(0x004ac010));

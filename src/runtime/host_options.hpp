@@ -213,8 +213,8 @@ struct HostOptions {
     // heard (AudioGame's crowd_react_*, crowd_boo; retail cheers on the levels with a crowd, Skate Street's too, in every mode). The reactions still draw their random
     // numbers, so the run is the same run; only the sounds are left out. Career, the Split Screen and a competition quick start keep them.
     bool quiet_crowd = false;
-    // The custom soundtrack plays (standalone_music.cpp): the pause menu's Sound > TRACK line (FrontScreens::display, status 0x2f) shows "--" in place of the game's track
-    // number, which names a disc track the playlist has replaced. The line still skips songs
+    // The custom soundtrack plays (standalone_music.cpp): the pause menu's Sound > TRACK line (FrontScreens::display, status 0x2f) reads just its label (SKIP TRACK), with no number:
+    // the game's track number would name a disc track the playlist has replaced. The line still skips songs
     bool custom_soundtrack = false;
     bool hide_hud = false;        // the in-level HUD (Panel::display) is not drawn: its code still runs, only its draws are dropped (screenshots and video)
     // The game's own pointer (the arrow NetGame::mouse_draw_cursor draws in the menus) is not drawn: a pad was the last device used. The host sets it on a pad button or a
