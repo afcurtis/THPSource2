@@ -613,7 +613,7 @@ public:
 
     // The controller's shortcuts on the main screen (also in the desktop window: the launcher has controller support either way): B back to the home page (in
     // Console mode, on the home page, the quit question), X Progress, Y the High Scores, Start the settings (again: back), LB and RB the settings' tab or the High Scores'
-    // board. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
+    // board, LB/RB or LT/RT the Progress page. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
     void pad_actions() {
         if (screen != Screen::Main || capture.active || initials_edit >= 0 || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             return;
@@ -645,6 +645,12 @@ public:
         } else if (step != 0 && view == View::Scores) {
             board_kind = (board_kind + step + 4) % 4;
             board_level = kAllLevels;
+        }
+        const int stats_step = step + (pressed(ImGuiKey_GamepadR2) ? 1 : 0) - (pressed(ImGuiKey_GamepadL2) ? 1 : 0);
+        if (stats_step != 0 && view == View::Stats) {   // Progress: LB/RB or LT/RT cycle Levels, Skaters, Tricks, You, each opening on its grid
+            stats_sub = ((stats_sub + stats_step) % kStatsPageCount + kStatsPageCount) % kStatsPageCount;
+            stats_level = -1;
+            stats_skater = -1;
         }
     }
 
@@ -7062,6 +7068,9 @@ private:
         } else if (view == View::Scores) {
             hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
             hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Board"});
+        } else if (view == View::Stats) {
+            hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
+            hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Page"});
         }
         if (view != View::Stats) {
             hints.push_back({west, nullptr, "Progress"});
