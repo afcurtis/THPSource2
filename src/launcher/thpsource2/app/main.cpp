@@ -4061,13 +4061,11 @@ private:
             const ImVec2 card_min = ImGui::GetItemRectMin(), card_max = ImGui::GetItemRectMax();
             bool clicked = false;
             if (p.any()) {
-                const ImVec2 after = ImGui::GetCursorScreenPos();
                 ImGui::SetCursorScreenPos(card_min);
                 clicked = ImGui::InvisibleButton("##open", ImVec2(card_max.x - card_min.x, card_max.y - card_min.y));
                 if (ImGui::IsItemFocused()) {
                     ImGui::GetWindowDrawList()->AddRect(card_min, card_max, ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(2.0f), 1.0f));
                 }
-                ImGui::SetCursorScreenPos(after);
             }
             if (p.any() && ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
