@@ -25,8 +25,9 @@ if grep -qP "^\d+\t0\t31\t" "$out/arcade_career.tsv"; then echo "ok   the file h
 cp "$out/run.txt" "$out/run1.txt"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 3000 750:enter:2 800:down:2 850:enter:2 OT_ARCADE=1 >/dev/null 2>&1
 expect "challenge: career: progress read"
-expect "scores: arcade TO BEAT for mode 4, level 0: GOALS 5 OF 10$"
-expect "scores: arcade TO BEAT for mode 4, level 1: GOALS 0 OF 10  GET 5 FOR NY CITY"
+# the CASH part (cf7f4b0): the career's cash from the file's masks, the Hangar's goals 0..4 ($100 + 200 + 500 + 150 + 150)
+expect "scores: arcade TO BEAT for mode 4, level 0: GOALS 5 OF 10, CASH \$1,100 OF \$100,000$"
+expect "scores: arcade TO BEAT for mode 4, level 1: GOALS 0 OF 10  GET 5 FOR NY CITY, CASH \$1,100 OF \$100,000$"
 expect "options: quick start: career, level 1"
 expect "challenge: career: a CAREER run on level 1 (0 of 10 goals got)"
 exit $fail

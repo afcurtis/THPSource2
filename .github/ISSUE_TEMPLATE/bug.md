@@ -8,6 +8,8 @@ labels: bug
 
 **Operating system** (for example Windows 11):
 
+**Game release** (the Activision Value re-release or the original 2000 release, if you know):
+
 **What happened:**
 
 **How to reproduce:**

@@ -22,5 +22,5 @@ game's memory and are ignored by git on purpose). Bring your own copy of the gam
 
 ## Bugs
 
-Use the bug report template: launcher version, game release, Windows version, what happened, and the logs (after a crash, the launcher's red panel has a
+Use the bug report template: launcher version, operating system, game release, what happened, and the logs (after a crash, the launcher's red panel has a
 **Report on GitHub** button that zips them and opens the form).

@@ -516,8 +516,8 @@ std::vector<TrickSet> read_trick_sets(const IniFile& ini) {
 
 IniFile write_trick_sets(const std::vector<TrickSet>& sets) {
     IniFile ini = IniFile::parse(
-        "; THPSource2's trick sets for Quick Start (Quick Start > Edit Tricks). One section a set: each button combination names its trick (empty: none),\r\n"
-        "; Special1 to Special5 a special's combination and trick. The game's own career and PLAY never read this file.\r\n");
+        "; THPSource2's trick sets for Arcade Mode and Split Screen (Settings > Player > Edit Tricks...). One section a set: each button combination names its trick\r\n"
+        "; (empty: none), Special1 to Special5 a special's combination and trick. Classic Mode's career never reads this file.\r\n");
     for (const TrickSet& set : sets) {
         if (!trick_set_name_valid(set.name)) {
             continue;

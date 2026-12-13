@@ -1941,7 +1941,7 @@ private:
         header_home_min = origin;
         header_home_max = ImVec2(ImGui::GetItemRectMax().x, origin.y + size);
         if (home_hot) {
-            ImGui::SetTooltip("Back to Quick Start.");
+            ImGui::SetTooltip("Back to the home page.");
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 go_home();
             }
@@ -2215,7 +2215,7 @@ private:
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(!have_folder);
-        if (button("Show Crash Zip", "Packages the logs and your note into a zip and shows it in Explorer.")) {
+        if (button("Show crash zip", "Packages the logs and your note into a zip and shows it in its folder.")) {
             make_report(true);
         }
         ImGui::EndDisabled();
@@ -2587,7 +2587,7 @@ private:
             return;
         }
         if (view == View::Tricks) {   // the Tricks row's Edit Tricks: the trick sets' editor, a page of its own
-            page_title("Edit Tricks", "Custom trick sets for Quick Start. Career uses each skater's own tricks.");
+            page_title("Edit Tricks", "Custom trick sets for Arcade Mode and Split Screen. Classic Mode uses each skater's own tricks.");
             page_area("##trickspage", &App::tricks_page);
             if (back_pressed()) {
                 go_home();
@@ -4816,7 +4816,7 @@ private:
             // one level shown (from the list, or a row clicked on All): straight back to every level's best, beside the list
             if (board_level != kAllLevels) {
                 ImGui::SameLine();
-                if (button("Back to All", "Show all levels.")) {
+                if (button("Back to all", "Show all levels.")) {
                     board_level = kAllLevels;
                 }
             }
@@ -4888,9 +4888,9 @@ private:
         const bool combos = kind == sc::Board::Combos;
         if (rows.empty()) {
             const char* empty = kind == sc::Board::Scores ? "No scores yet. Finish a Single Session or career level."
-                                : speed                   ? "No speed runs yet. Try a Goals Speed Run from Quick Start."
+                                : speed                   ? "No speed runs yet. Try a Speed Run in Arcade Mode."
                                 : combos                  ? "No combos yet. Land one in any mode."
-                                                          : "No competitions yet. Enter one in Career or from Quick Start.";
+                                                          : "No competitions yet. Enter one in Classic Mode's career or in Arcade Mode.";
             ImGui::TextColored(kDim, "%s", none ? empty : "No entries on this level.");
         } else {
             const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
@@ -5440,7 +5440,7 @@ private:
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Free Skate, Single Session, Goals Speed Run and Competition, chosen in the game. Every level and skater open, every stat at 10. Your save is not affected.");
+        tooltip("Career, Single Session, Free Skate, Speed Run and Competition, chosen in the game. Every level and skater open, every stat at 10. Your save is not affected.");
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
@@ -6228,7 +6228,9 @@ private:
         }
         TrickSet* set = trick_set_named(settings.quick_trick_set);
         section("Trick set");
-        row("Set", "The set used in Quick Start.");
+        row("Set", split_edit_player == 0 ? "The set Player 1 uses in Split Screen."
+                             : split_edit_player == 1 ? "The set Player 2 uses in Split Screen."
+                                                      : "The set used in Arcade Mode.");
         if (ImGui::BeginCombo("##set", set != nullptr ? set->name.c_str() : "None")) {
             for (const TrickSet& each : trick_sets) {
                 if (ImGui::Selectable(each.name.c_str(), set == &each)) {
@@ -6604,11 +6606,16 @@ private:
         fresh.fov_fixed = settings.fov_fixed;
         fresh.quick_mode = settings.quick_mode;
         fresh.quick_level = settings.quick_level;
-        fresh.quick_skater = settings.quick_skater;
-        fresh.quick_look = settings.quick_look;
+        // Settings > Player is who the player is, not how the game is set up: kept whole (the Arcade keys the game's own Settings write too, Classic's time and weather)
+        copy_arcade_keys(fresh, settings);
+        fresh.shuffle_level = settings.shuffle_level;
         fresh.time_of_day = settings.time_of_day;
         fresh.weather = settings.weather;
+        fresh.shuffle_time_of_day = settings.shuffle_time_of_day;
+        fresh.shuffle_weather = settings.shuffle_weather;
         fresh.quick_trick_set = settings.quick_trick_set;
+        fresh.initials = settings.initials;
+        fresh.last_camera = settings.last_camera;         // written by the game, not a setting
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults
         fresh.split_mode = settings.split_mode;
         fresh.split_level = settings.split_level;
@@ -6655,7 +6662,7 @@ private:
         ImGui::PushTextWrapPos(px(460.0f));
         ImGui::TextWrapped("Restores every setting and binding to its default.");
         ImGui::Spacing();
-        ImGui::TextColored(kDim, "Your game location, Quick Start choices, trick sets, saves and high scores are kept.");
+        ImGui::TextColored(kDim, "Your game location, initials, Player choices, Split Screen setup, trick sets, saves and high scores are kept.");
         ImGui::TextColored(kDim, "This can't be undone.");
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
@@ -6712,7 +6719,7 @@ private:
                   settings.start_in_console);
         static const char* const kUnits[] = {"Metric", "Imperial"};
         int imperial = settings.stats_imperial ? 1 : 0;
-        if (combo_row("Units", "Distances and speeds on the Stats page. Starts from your Windows region.", imperial, kUnits, 2)) {
+        if (combo_row("Units", "Distances and speeds on the Progress page. Starts from your region settings.", imperial, kUnits, 2)) {
             settings.stats_imperial = imperial == 1;
         }
 
@@ -6812,7 +6819,7 @@ private:
     void presets_bar() {
         static constexpr const char* kTip = "Applies display, graphics and gameplay settings in one go. Window, V-Sync, controls and unlocks are unchanged (your own presets also set the HUD ticks, time of day, weather, effects and sound).";
         static constexpr const char* kBuiltInTips[kPresetCount] = {
-            "Maximum quality: widescreen, 60 fps, supersampling, anti-aliasing, no fog, maximum detail and free camera.",
+            "The modern look: widescreen, 60 fps, anti-aliasing, no fog, maximum detail and free camera. Supersampling is left off: turn it on if your PC can take it.",
             "The original PC release: 640 x 480, 4:3, 30 fps, vanilla: no added effects, HUD extras or weather.",
             "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither, vanilla: no added effects, HUD extras or weather."};
         const bool upscaled = upscale_setup::set_exists(upscale_state());
@@ -7286,7 +7293,7 @@ private:
             go_home();
         }
         ImGui::PopFont();
-        tooltip("Back to Quick Start (Esc)");
+        tooltip("Back to the home page (Esc)");
     }
 
     void task_popup() {

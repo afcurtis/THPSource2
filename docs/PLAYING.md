@@ -37,7 +37,7 @@ The home page has four doors:
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
 - **Network Play** is coming.
 
-**Leaderboards** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
+**Leaderboard** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
 
@@ -52,13 +52,13 @@ Every change is saved as you make it. Hover over an option to see what it does.
 - **Gameplay:** autokick, camera, unlocks.
 - **Player:** your initials, skater, style, tricks, and the time of day and weather.
 
-**Presets** (bottom left): **Enhanced** is the default, with 2x supersampling, 4x anti-aliasing and 60 fps. Raise the frame rate if your PC can take it, or lower
-Supersampling if it can't. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV. Change anything and **Save as...** keeps it as your own preset.
+**Presets** (bottom left): **Enhanced** is the default: widescreen, 60 fps, 2x anti-aliasing and no fog. If your PC can take more, raise the frame rate or turn on
+Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV. Change anything and **Save as...** keeps it as your own preset.
 
 **Upscaled textures:** Graphics > **Upscale textures...** downloads an AI upscaler (about 36 MB), and makes sharper textures on your PC. It needs a graphics card with Vulkan and takes
 15 to 30 minutes once. Then tick **Upscaled textures**.
 
-**Your own soundtrack:** put `.bik` songs in `Mods\Music\` and switch it on in Audio. The pause menu's Sound > Track skips a song.
+**Your own soundtrack:** put `.bik` songs in `Mods\Music\` and switch it on in Audio. The pause menu's SOUND LEVELS > SKIP TRACK, or `N`, skips a song.
 
 **Mods:** loose files in `Mods\` replace the game's files of the same name.
 
