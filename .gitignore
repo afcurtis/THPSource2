@@ -63,3 +63,9 @@ __pycache__/
 /core
 /core.[0-9]*
 *.dmp
+
+# Game binaries and data anywhere in the tree, not only under /game (they are proprietary)
+*.[Ee][Xx][Ee]
+*.[Dd][Ll][Ll]
+*.[Pp][Kk][Rr]
+*.[Ii][Mm][Gg]
