@@ -1366,7 +1366,7 @@ void FrontScreens::arcade_results_display() {
             g = 0x84 + (0xd8 - 0x84) * u(phase) / 16;
             bl = 0x24 + (0x60 - 0x24) * u(phase) / 16;
         }
-        mess_scale(t.scale);
+        mess_scale(t.grow ? t.scale + 0x40 * u(phase) / 16 : t.scale);
         mess_rgb(r, g, bl);
         mess_justify(t.justify);
         mess_line(t.x, t.y, t.text);

@@ -54,6 +54,10 @@ struct Input {
     int career_total = 0;
     int career_new = 0;
     int career_opened = -1;
+    // a speed run ended before its last goal (pause END RUN, 2026-12-13): its goals so far, of goals_total. Shown only when a goal beat the same goal of the player's
+    // fastest run (beats_best); never recorded, no entry
+    bool unfinished = false;
+    int goals_total = 0;
 };
 
 struct Row {
@@ -71,6 +75,7 @@ struct Text {
     std::uint8_t r = 0x7a, g = 0x7a, b = 0x7a;
     std::uint8_t justify = 0;  // 0 centred, 1 left, 2 right (Mess_SetJustify)
     bool pulse = false;
+    bool grow = false;         // white, its size pulses: the initials entry's letter under the cursor (2026-12-13: the colour pulse alone was too close to the row's orange)
 };
 
 enum class Tone { Plain, Good, Bad };
@@ -238,6 +243,11 @@ inline std::vector<SplitLine> split_lines(const std::vector<sc::Split>& run, con
     return out;
 }
 
+// An unfinished speed run's screen is worth showing: a goal beat the same goal of the player's fastest run
+inline bool beats_best(const Screen& s) {
+    return std::any_of(s.splits.begin(), s.splits.end(), [](const SplitLine& line) { return line.tone == Tone::Good; });
+}
+
 // The screen for a run. `file` is the score file's runs, without this one (it is held until the screen is left).
 inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     Screen out;
@@ -251,6 +261,8 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     const bool has_value = !(in.card && run.score <= 0);
     if (in.card) {
         out.result = has_value ? "BEST COMBO " + sc::thousands(run.score) + (run.tricks > 0 ? "  " + std::to_string(run.tricks) + " TRICKS" : "") : "NO COMBO";
+    } else if (in.unfinished) {
+        out.result = std::to_string(run.splits.size()) + " OF " + std::to_string(in.goals_total) + " GOALS";
     } else if (run.mode == sc::Mode::Competition) {
         out.result = sc::judged_text(run.judged) + (run.medal.empty() || run.medal == "none" ? "" : "  " + upper(run.medal));
     } else {
@@ -270,10 +282,12 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     if (in.cheat) {
         out.status = "CHEATS ON - NOT RECORDED";
         out.status_tone = Tone::Bad;
+    } else if (in.unfinished) {
+        out.status = "RUN ENDED - TIME NOT RECORDED";
     } else if (!in.recorded || !has_value) {
         out.status = has_value ? "NOT RECORDED" : "";
     }
-    const bool ranked = in.recorded && !in.cheat && has_value;
+    const bool ranked = in.recorded && !in.cheat && has_value && !in.unfinished;
     std::vector<sc::Record> with = board_runs;
     if (ranked) {
         with.push_back(run);
@@ -333,6 +347,15 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         // your fastest run on the board before this one (the file holds your rows; this run is not in it yet)
         const std::vector<sc::Split>* fastest = my_best && !my_best->splits.empty() ? &my_best->splits : nullptr;
         out.splits = split_lines(run.splits, fastest);
+        if (in.unfinished) {
+            int faster = 0;
+            for (const SplitLine& line : out.splits) {
+                faster += line.tone == Tone::Good ? 1 : 0;
+            }
+            if (faster > 0) {
+                out.vs_best = {std::to_string(faster) + (faster == 1 ? " GOAL" : " GOALS") + " FASTER THAN YOUR BEST", Tone::Good};
+            }
+        }
     }
     if (in.career_total > 0) {
         out.career.push_back({"GOALS " + std::to_string(in.career_got) + " OF " + std::to_string(in.career_total) +
@@ -369,7 +392,7 @@ inline std::string letters(const Screen& s) { return std::string(s.letters, 3); 
 
 // ---- the layout, in the 512x240 menu space --------------------------------------------------------------------------------------------------------------------
 inline Text text(std::string t, std::int32_t x, std::int32_t y, std::uint32_t scale, std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t justify = 0,
-                 bool pulse = false) {
+                 bool pulse = false, bool grow = false) {
     Text out;
     out.text = std::move(t);
     out.x = x;
@@ -380,6 +403,7 @@ inline Text text(std::string t, std::int32_t x, std::int32_t y, std::uint32_t sc
     out.b = b;
     out.justify = justify;
     out.pulse = pulse;
+    out.grow = grow;
     return out;
 }
 
@@ -420,10 +444,12 @@ inline std::vector<Text> lines(const Screen& s) {
         const std::uint8_t rr = row.you ? 0xb6 : 0x7a, rg = row.you ? 0x84 : 0x7a, rb = row.you ? 0x24 : 0x7a;
         out.push_back(text("#" + std::to_string(row.rank), kRankX - shift, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
         if (row.you && s.entry) {
+            // the letter being changed is white, larger and pulses in size; the other two stay the row's orange (centred, so the growing letter keeps its place)
             for (int k = 0; k < 3; ++k) {
                 const char c = s.letters[k];
                 const bool at = k == s.cursor;
-                out.push_back(text(std::string(1, c == ' ' ? '-' : c), kLettersX - shift + k * kLetterStep, y, 0xb0, at ? 0xff : rr, at ? 0xc8 : rg, at ? 0x30 : rb, 1, at));
+                out.push_back(text(std::string(1, c == ' ' ? '-' : c), kLettersX - shift + k * kLetterStep + kLetterStep / 2, y, at ? 0xd8 : 0xb0, at ? 0xff : rr, at ? 0xff : rg,
+                                   at ? 0xff : rb, 0, false, at));
             }
         } else {
             out.push_back(text(row.initials, kLettersX - shift, y, 0xb0, rr, rg, rb, 1, row.you && !s.entry));
@@ -456,12 +482,16 @@ inline std::vector<Text> lines(const Screen& s) {
         y += 0x0e;
     }
     y = std::max<std::int32_t>(y + 4, 0xcc);
+    const std::int32_t last = s.entry ? 0xcc : 0xd8;   // the entry's key hint takes the bottom line
     for (const std::string& h : s.highlights) {
-        if (y > 0xd8) {
+        if (y > last) {
             break;
         }
         out.push_back(text(h, 0x100 - shift, y, 0x98, 0x7a, 0x7a, 0x7a));
         y += 0x0c;
+    }
+    if (s.entry) {
+        out.push_back(text("UP DOWN LETTER   LEFT RIGHT MOVE   ACCEPT DONE", 0x100, 0xd8, 0x88, 0x9a, 0x9a, 0x9a));
     }
     return out;
 }

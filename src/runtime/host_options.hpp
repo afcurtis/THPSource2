@@ -124,6 +124,7 @@ struct HostOptions {
         std::uint8_t r = 0x7a, g = 0x7a, b = 0x7a;
         std::uint8_t justify = 0;
         bool pulse = false;
+        bool grow = false;   // its size pulses (the results screen's initials entry: the letter under the cursor)
     };
     bool (*arcade_results_open)() = nullptr;
     bool (*arcade_card_open)() = nullptr;

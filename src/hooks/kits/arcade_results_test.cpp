@@ -233,6 +233,43 @@ int main() {
         s = build({other}, in);
         CHECK(s.splits[0].delta.empty());
         CHECK(delta_text(70000, 1000) == "+1:09.00");
+
+        // the entry: the letter under the cursor is white and grows, the other two are the row's orange; the key hint is on the bottom line
+        s = build({}, in);
+        CHECK(s.entry);
+        s.cursor = 1;
+        int grown = 0, hint = 0;
+        for (const Text& t : lines(s)) {
+            if (t.grow) {
+                ++grown;
+                CHECK(t.text == "F" && t.r == 0xff && t.g == 0xff && t.b == 0xff && !t.pulse);
+            } else if (t.text == "A" || t.text == "C") {
+                CHECK(t.r == 0xb6 && t.g == 0x84 && t.b == 0x24);
+            }
+            hint += t.text.rfind("UP DOWN", 0) == 0 ? 1 : 0;
+        }
+        CHECK(grown == 1 && hint == 1);
+    }
+    // a speed run ended before its last goal (2026-12-13): no rank, no entry, nothing recorded; worth a screen only when a goal beat your fastest run's same goal
+    {
+        sc::Record best = speed(3, "AFC", 10000, 0);
+        best.splits = {{0, 3000}, {2, 2000}, {9, 10000}};
+        Input in;
+        in.run = speed(3, "AFC", 6000, 0);
+        in.run.splits = {{2, 1500}, {0, 4000}};
+        in.recorded = false;
+        in.unfinished = true;
+        in.goals_total = 10;
+        in.mine = "AFC";
+        Screen s = build({best}, in);
+        CHECK(!s.entry && s.rank == 0 && s.result == "2 OF 10 GOALS" && s.status == "RUN ENDED - TIME NOT RECORDED");
+        CHECK(beats_best(s) && s.vs_best.text == "1 GOAL FASTER THAN YOUR BEST" && s.vs_best.tone == Tone::Good && s.vs_first.text.empty());
+        CHECK(s.rows.size() == 1 && !s.rows[0].you);   // the board as it is
+        in.run.splits = {{2, 2500}, {0, 4000}};
+        CHECK(!beats_best(build({best}, in)));
+        CHECK(!beats_best(build({}, in)));               // nothing to beat: no screen
+        in.run.splits = {{2, 1000}, {0, 2000}};
+        CHECK(build({best}, in).vs_best.text == "2 GOALS FASTER THAN YOUR BEST");
     }
     // In-game High Scores (A8): an empty board, a level never played on that board, the top 10, your rows, your best below the ten
     {

@@ -31,6 +31,28 @@ expect "speed run: the run's cash is not kept (\$1000 taken back"
 if grep -q "options: arcade: status 0xb," "$run"; then echo "FAIL the level goals screen came up"; fail=1; else echo "ok   no level goals screen"; fi
 # ... but the stats (the launcher's stats and progress) still count it
 if grep -q "cash=1000" "build/play/qs/$name/stats.tsv"; then echo "ok   the stats count the run's cash"; else echo "FAIL the stats count the run's cash"; fail=1; fi
+# an unfinished speed run (2026-12-13): two goals at 0.5 s against the run above (every goal at 1 s, VRT), pause -> END RUN (CONTINUE, RETRY, VIEW GOALS, SOUND LEVELS,
+# END RUN): the results screen with no entry and nothing written, then the end menu. The same at 2 s: no goal faster, no screen.
+for case in fast slow; do
+    part="${name}-unfinished-$case"
+    mkdir -p "build/play/qs/$part"
+    cp "build/play/qs/$name/highscores.tsv" "build/play/qs/$part/prior.tsv"
+    prior="Z:${PWD//\//\\}\\build\\play\\qs\\${part}\\prior.tsv"
+    ticks=$([ "$case" = fast ] && echo 30 || echo 120)
+    timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$part" 3 free 4400 \
+        750:down:2 770:down:2 790:down:2 820:enter:2 860:enter:2 1500:esc:2 1550:down:2 1600:down:2 1650:down:2 1700:down:2 1750:enter:2 1950:enter:2 \
+        OT_ARCADE=1 OT_SPEED_RUN_TEST=$ticks OT_SPEED_RUN_TEST_GOALS=0x3 "OT_SCORES_FILE=$prior" OT_INITIALS=VRT >/dev/null 2>&1
+    run="build/play/qs/$part/run.txt"
+    expect "speed run: ended unfinished, 2 of 10 goals"
+    if [ "$case" = fast ]; then
+        expect "scores: arcade results: SPEED RUN  NY CITY | 2 OF 10 GOALS | RUN ENDED - TIME NOT RECORDED | splits 2 first -0.50"
+        expect "scores: arcade results closed after"
+    else
+        expect "scores: arcade unfinished speed run: no goal beat your best, no results screen"
+    fi
+    expect "options: arcade: status 0xe"
+    if cmp -s "build/play/qs/$name/highscores.tsv" "build/play/qs/$part/prior.tsv"; then echo "ok   nothing written"; else echo "FAIL nothing written"; fail=1; fi
+done
 # the free skate card: FREE SKATE -> New York (the level on screen: play on), 30 s and more skated, pause -> END RUN (the pause is CONTINUE, RETRY, SOUND LEVELS, END RUN
 # since 2026-12-13), the end menu (RETRY, CHANGE LEVEL, QUIT) -> QUIT: the card, Enter, home
 card="${name}-card"

@@ -27,6 +27,9 @@ struct SessionResult {
     std::vector<opentony::scores::Split> splits;   // a speed run's goals in the order got (ArcadeMode.md A7)
 };
 void scores_session(const SessionResult& result);
+// A speed run ended before its last goal (standalone_challenge.cpp): its goals so far (time_ms: the clock when it ended) and how many the run needs; once per run,
+// for Arcade's results screen at the end menu (standalone_scores.cpp arcade_results_open). False: no speed run, finished, no goal got, or already given
+bool speed_run_unfinished(SessionResult& out, int& goals_total);
 // A visit's biggest combo, when the visit closes with no cheat on (standalone_stats.cpp, the collector's combo sink): a `combo` line, the remembered initials
 void scores_combo(int level, int skater, std::int64_t points, int tricks);
 bool scores_cheat_on();     // a cheat that keeps a run off the board is on now

@@ -113,6 +113,7 @@ struct SpeedRun {
     bool held = false;          // the goals screen is up: the clock is held at 0
     std::uint16_t seen = 0;     // the target goals already split (ArcadeMode.md A7)
     std::vector<opentony::scores::Split> splits;   // each target goal's elapsed time as its bit first appeared, in the order got
+    bool told = false;          // an unfinished run's goals went to the results screen (speed_run_unfinished)
 };
 
 struct Competition {
@@ -237,14 +238,20 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
         r.elapsed = std::max(0, clock - r.start);
         const std::uint32_t mask_at = level_mask(record_of(retail<std::uint32_t>(player + kPlayerCharacter)));
         // OT_SPEED_RUN_TEST=<ticks> (a test switch, docs/HOOKS.md): every goal is given at that time, where a headless run cannot get them
+        // OT_SPEED_RUN_TEST_GOALS=<mask> gives only those goals (an unfinished run, 2026-12-13)
         static const long test_ticks = [] {
             const char* text = std::getenv("OT_SPEED_RUN_TEST");
             return text != nullptr && *text != '\0' ? std::strtol(text, nullptr, 10) : -1L;
         }();
-        if (test_ticks >= 0 && r.elapsed >= test_ticks && (retail<std::uint16_t>(mask_at) & g.target) != g.target) {
-            retail<std::uint16_t>(mask_at) = static_cast<std::uint16_t>(retail<std::uint16_t>(mask_at) | g.target);
+        static const std::uint16_t test_goals = [] {
+            const char* text = std::getenv("OT_SPEED_RUN_TEST_GOALS");
+            return static_cast<std::uint16_t>(text != nullptr && *text != '\0' ? std::strtoul(text, nullptr, 0) : 0xffffu);
+        }();
+        const std::uint16_t test_mask = static_cast<std::uint16_t>(g.target & test_goals);
+        if (test_ticks >= 0 && r.elapsed >= test_ticks && (retail<std::uint16_t>(mask_at) & test_mask) != test_mask) {
+            retail<std::uint16_t>(mask_at) = static_cast<std::uint16_t>(retail<std::uint16_t>(mask_at) | test_mask);
             // as Career's give_goal and give_money would: the goals got this run (player +0x31e4, which sends a level's end to the goals screen) and their cash
-            retail<std::uint32_t>(player + kPlayerGoalsGot) = static_cast<std::uint32_t>(std::popcount(g.target));
+            retail<std::uint32_t>(player + kPlayerGoalsGot) = static_cast<std::uint32_t>(std::popcount(test_mask));
             const std::uint32_t record = record_of(retail<std::uint32_t>(player + kPlayerCharacter));
             retail<std::int32_t>(record + kRecCashTotal) += 1000;
             retail<std::int32_t>(record + kRecCashSpend) += 1000;
@@ -525,6 +532,26 @@ bool career_result(int& got, int& total, int& fresh, int& opened) {
     fresh = got - c.before;
     const int next = ac::next(c.id);
     opened = next >= 0 && c.progress().open(next) && !c.next_open_before ? next : -1;
+    return true;
+}
+
+bool speed_run_unfinished(SessionResult& out, int& goals_total) {
+    SpeedRun& r = g.run;
+    if (!active() || g.mode != QuickMode::SpeedRun || !r.running || r.finished || r.told || r.splits.empty()) {
+        return false;
+    }
+    r.told = true;
+    const std::uint32_t player = retail<std::uint32_t>(kPlayers);
+    out = SessionResult{};
+    out.level = g.level;
+    out.skater = player != 0 ? static_cast<int>(retail<std::uint32_t>(player + kPlayerCharacter)) : static_cast<int>(retail<std::uint32_t>(kSkaterSlot));
+    out.score = player != 0 ? static_cast<std::int64_t>(retail<std::uint32_t>(player + kPlayerScore)) : 0;
+    out.time_ms = static_cast<std::int64_t>(r.elapsed) * 1000 / 60;
+    out.cash = g.cash || g.thps1;
+    out.cheat = r.cheat;
+    out.splits = r.splits;
+    goals_total = std::popcount(g.target);
+    say("speed run: ended unfinished, " + std::to_string(r.splits.size()) + " of " + std::to_string(goals_total) + " goals at " + clock_text(r.elapsed));
     return true;
 }
 

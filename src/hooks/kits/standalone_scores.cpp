@@ -253,9 +253,42 @@ void screen_open(const arcade_results::Input& in) {
              (g_screen->splits.empty() ? "" : " | splits " + std::to_string(g_screen->splits.size()) + (g_screen->splits.front().delta.empty() ? "" : " first " + g_screen->splits.front().delta)) + career);
 }
 
-bool arcade_results_open() {
-    if (!g_recorder || !g_recorder->has_outcome()) {
+// A speed run ended before its last goal (pause END RUN): the screen, with no entry and nothing written, only when one of its goals beat the same goal of the
+// player's fastest run (the person, 2026-12-13)
+bool unfinished_speed_run_open() {
+    SessionResult result;
+    int total = 0;
+    if (!speed_run_unfinished(result, total)) {
         return false;
+    }
+    const int level = runtime::host_options().level_set == 1 && result.level >= 0 && result.level < 9 ? opentony::scores::thps1_level(result.level) : result.level;
+    arcade_results::Input in;
+    in.run = opentony::scores::make_record(result.cash ? opentony::scores::Mode::SpeedRunCash : opentony::scores::Mode::SpeedRun, level, result.skater,
+                                           letters_at(kInitials), result.score, std::time(nullptr));
+    in.run.time_ms = result.time_ms;
+    in.run.splits = result.splits;
+    in.recorded = false;
+    in.cheat = result.cheat || cheat_on_now();
+    in.unfinished = true;
+    in.goals_total = total;
+    in.mine = trimmed(letters_at(kInitials));
+    stats_highlights(in.highlights);
+    const opentony::scores::File* file = score_file();
+    const arcade_results::Screen screen = arcade_results::build(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, in);
+    if (in.cheat || !arcade_results::beats_best(screen)) {
+        log_line("scores: arcade unfinished speed run: no goal beat your best, no results screen");
+        return false;
+    }
+    screen_open(in);
+    return true;
+}
+
+bool arcade_results_open() {
+    if (!g_recorder) {
+        return false;
+    }
+    if (!g_recorder->has_outcome()) {
+        return runtime::host_options().speed_run && unfinished_speed_run_open();
     }
     const scores::Outcome outcome = *g_recorder->take_outcome();
     arcade_results::Input in;
@@ -316,6 +349,7 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
         a.b = t.b;
         a.justify = t.justify;
         a.pulse = t.pulse;
+        a.grow = t.grow;
         out.push_back(std::move(a));
     }
 }
