@@ -1665,12 +1665,17 @@ private:
         }
     }
 
-    // A television drawn in `ink` round `c`: the screen and its stand (Console mode's button)
-    static void draw_tv(ImDrawList* draw, ImVec2 c, float h, ImU32 ink, float line) {
-        const float w = h * 0.30f, t = h * 0.20f;
-        draw->AddRect(ImVec2(c.x - w, c.y - t - h * 0.04f), ImVec2(c.x + w, c.y + t - h * 0.04f), ink, h * 0.05f, line);
-        draw->AddLine(ImVec2(c.x, c.y + t - h * 0.04f), ImVec2(c.x, c.y + t + h * 0.06f), ink, line);
-        draw->AddLine(ImVec2(c.x - w * 0.55f, c.y + t + h * 0.08f), ImVec2(c.x + w * 0.55f, c.y + t + h * 0.08f), ink, line);
+    // Four arrows from the centre out to the four corners, each head an L at its corner (Fullscreen launcher's button)
+    static void draw_fullscreen(ImDrawList* draw, ImVec2 c, float h, ImU32 ink, float line) {
+        const float reach = h * 0.27f, start = h * 0.07f, head = h * 0.15f;
+        for (const float sx : {-1.0f, 1.0f}) {
+            for (const float sy : {-1.0f, 1.0f}) {
+                const ImVec2 tip(c.x + sx * reach, c.y + sy * reach);
+                draw->AddLine(ImVec2(c.x + sx * start, c.y + sy * start), tip, ink, line);
+                draw->AddLine(tip, ImVec2(tip.x - sx * head, tip.y), ink, line);
+                draw->AddLine(tip, ImVec2(tip.x, tip.y - sy * head), ink, line);
+            }
+        }
     }
 
     // The header's icons: Progress a bar chart rising left to right, the Leaderboard a podium (the middle step highest)
@@ -1691,17 +1696,22 @@ private:
         }
     }
 
-    // The header's buttons at the right, laid out from the right edge: Progress and the Leaderboard (icons), Console mode, and the cog that opens the settings.
-    // Progress and the Leaderboard are always there, the page's own one lit (pressing it does nothing); the cog is hidden on the settings (the back arrow leaves them).
+    // The header's buttons at the right, laid out from the right edge: Progress and the Leaderboard (icons), the Fullscreen launcher button (Console mode in the code), and the cog that opens the settings.
+    // Progress and the Leaderboard (icon, then the word), and the cog are always there, the page's own one lit (pressing it does nothing; the back arrow leaves the settings).
     void header_buttons(float top, float size) {
         const float height = ImGui::GetFrameHeight() * 1.4f;
         const float gap = px(12.0f);
-        const float stats_w = height, scores_w = height, cog_w = height, tv_w = height;   // square icon buttons alike
-        const bool on_stats = view == View::Stats, on_scores = view == View::Scores, show_cog = view != View::Settings;
+        const float icon_pad = px(10.0f);
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);   // the words' width, at the font they are drawn in
+        const float stats_w = height + ImGui::CalcTextSize("Progress").x + icon_pad;    // icon (a square), then the word
+        const float scores_w = height + ImGui::CalcTextSize("Leaderboard").x + icon_pad;
+        ImGui::PopFont();
+        const float cog_w = height, tv_w = height;   // square icon buttons
+        const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings;
         ImGui::SameLine();
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         float total = stats_w + gap + scores_w;
-        total += show_cog ? gap + cog_w : 0.0f;
+        total += gap + cog_w;
         total += gap + tv_w;
         char clock[16] = "";
         if (console) {   // the time at the left of the buttons, as a console's home screen has it
@@ -1734,7 +1744,8 @@ private:
             }
             {
                 const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-                draw_bars(ImGui::GetWindowDrawList(), ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+                draw_bars(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Progress");
             }
             tooltip("Progress: your career totals, records and trick history.");
             if (stats_pressed && !on_stats) {
@@ -1751,7 +1762,8 @@ private:
             }
             {
                 const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-                draw_podium(ImGui::GetWindowDrawList(), ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+                draw_podium(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Leaderboard");
             }
             tooltip(score_dot ? "Leaderboard: new personal best! Top scores, speed runs, competitions and combos."
                               : "Leaderboard: top scores, speed runs, competitions and combos.");
@@ -1795,21 +1807,25 @@ private:
                     ImGui::EndPopup();
                 }
             } else {
-                draw_tv(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.0f));
-                tooltip("Console mode: full screen, built for a TV and controller. F11, Alt+Enter or hold View.");
+                draw_fullscreen(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.0f));
+                tooltip("Fullscreen launcher: full screen, built for a TV and controller. F11, Alt+Enter or hold View.");
                 if (pressed) {
                     set_console(true);
                 }
             }
             x += tv_w + gap;
         }
-        if (show_cog) {
+        {   // lit on the settings, as Progress and the Leaderboard are on their pages
             ImGui::SetCursorPos(ImVec2(x, y));
+            lit(on_settings);
             const bool pressed = ImGui::Button("##settings", ImVec2(cog_w, height));
+            if (on_settings) {
+                ImGui::PopStyleColor();
+            }
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             draw_gear(ImGui::GetWindowDrawList(), ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
             tooltip("Settings");
-            if (pressed) {
+            if (pressed && !on_settings) {
                 view = View::Settings;
             }
         }
@@ -5292,7 +5308,7 @@ private:
             }
             if (what.after != nullptr) {
                 x += space;
-                draw->AddText(font, what_size, ImVec2(x, ty), ink, what.after);
+                draw->AddText(font, what_size, ImVec2(x, ty), sub, what.after);
             }
         }
         if (soon) {   // the COMING SOON pill at the right
@@ -6597,7 +6613,7 @@ private:
         if (combo_row("Theme", "Launcher colour theme.", theme, kThemes, 3)) {
             settings.theme = static_cast<Theme>(theme);
         }
-        check_row("Start in console mode", "Always open the launcher in console mode. Switch anytime with F11, Alt+Enter or by holding View.",
+        check_row("Start in fullscreen launcher", "Always open the launcher as the fullscreen launcher. Switch anytime with F11, Alt+Enter or by holding View.",
                   settings.start_in_console);
         static const char* const kUnits[] = {"Metric", "Imperial"};
         int imperial = settings.stats_imperial ? 1 : 0;

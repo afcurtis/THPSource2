@@ -73,7 +73,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 | Audio | `docs/launcher/audio.md` | Volume, Custom soundtrack, Vehicle sounds |
 | Crash panel and updater | `docs/launcher/updater.md` | The crash panel, Updates |
 | Debug mode and diagnostics | `docs/launcher/diagnostics.md` | Debug mode, Diagnostics (the FPS log, scenes, slow frames, the driver's messages, the light profile, which build) |
-| Console mode | `docs/launcher/console.md` | Console mode |
+| Console mode ("Fullscreen launcher" to the player) | `docs/launcher/console.md` | Console mode |
 | Split Screen | `docs/launcher/split-screen.md` | Split Screen |
 | Trick sets | `docs/launcher/trick-sets.md` | Trick sets |
 | Upscaler and texture modes | `docs/launcher/upscaler.md` | Upscaled textures, The button, The checkbox, True-colour textures |

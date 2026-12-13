@@ -1,20 +1,21 @@
-# THPSource2 launcher: Console mode
+# THPSource2 launcher: Console mode (player-facing name: Fullscreen launcher)
 
 Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
 
 ## Console mode
 
+Shown to the player since 2026-12-13 as the **Fullscreen launcher** (tooltip, System tab, notices); the code, the INI keys and this doc keep "Console mode".
 The launcher as a full-screen front end for a TV, led by a controller (`set_console`, `rescale`, `hint_bar`, `pad_actions`, `arcade_initials` in `main.cpp`).
 
-- **On and off:** the header's TV button (left of the cog), F11, Alt+Enter, or the controller's View (Back) button held a second (`console_keys`; not while a binding is
+- **On and off:** the header's fullscreen button (four arrows out to the corners; left of the cog), F11, Alt+Enter, or the controller's View (Back) button held a second (`console_keys`; not while a binding is
   being taken or a box typed in). The window goes full screen, borderless at the desktop's size (`SDL_SetWindowFullscreen` with no mode set); leaving full screen another
   way (Windows' keys, a display change) is back to the desktop window. `[Launcher] ConsoleMode` remembers the mode it was left in, and the launcher opens in it;
-  System > Appearance > **Start in console mode** (`[Launcher] StartInConsole`) always opens in it. Reset all keeps the mode it is in.
+  System > Appearance > **Start in fullscreen launcher** (`[Launcher] StartInConsole`) always opens in it. Reset all keeps the mode it is in.
 - **Size:** every size and the text are scaled by the screen's height over 720 lines (1080p 1.5, 1440p 2, 4K 3; never below the display's own scale): the style is made
   again at the scale and Dear ImGui 1.92 draws the glyphs at the size (`style._NextFrameFontSizeBase`, as its own style editor sets it mid-frame).
 - **The game:** a game started in Console mode plays full screen: the Display tab's Fullscreen as it is, else fullscreen at the desktop's size (that launch only; the
   saved Display setting is not changed). When it ends the launcher is shown full screen again and raised.
-- **The header:** the time (HH:MM) left of the Progress icon; the TV button becomes a power button with Return to Desktop Launcher and Quit to Desktop (full screen has no close button).
+- **The header:** the time (HH:MM) left of the Progress icon; the fullscreen button becomes a power button with Return to Desktop Launcher and Quit to Desktop (full screen has no close button).
   B or Esc on the home page asks "Quit to Desktop?" (A or Enter quits, B or Esc stays).
 - **The hint bar** replaces the footer (always shown, the home page too): at the left the status, or else the focused item's tooltip text (hover tooltips are off
   while a controller leads: `tooltip` writes the focused item's text instead), the settings' Presets on their page; at the right what the buttons do on the page, drawn
