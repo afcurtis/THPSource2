@@ -15,7 +15,7 @@ The launcher as a full-screen front end for a TV, led by a controller (`set_cons
   again at the scale and Dear ImGui 1.92 draws the glyphs at the size (`style._NextFrameFontSizeBase`, as its own style editor sets it mid-frame).
 - **The game:** a game started in Console mode plays full screen: the Display tab's Fullscreen as it is, else fullscreen at the desktop's size (that launch only; the
   saved Display setting is not changed). When it ends the launcher is shown full screen again and raised.
-- **The header:** the time (HH:MM) left of the Progress icon; the fullscreen button becomes a power button with Return to Desktop Launcher and Quit to Desktop (full screen has no close button).
+- **The header:** the time (HH:MM) left of the Progress icon; the fullscreen button's arrows point inward and a press goes straight back to the desktop window (2026-12-13; a power menu with Return to Desktop Launcher and Quit to Desktop before). Quitting is Esc or B on the home page.
   B or Esc on the home page asks "Quit to Desktop?" (A or Enter quits, B or Esc stays).
 - **The hint bar** replaces the footer (always shown, the home page too): at the left the status, or else the focused item's tooltip text (hover tooltips are off
   while a controller leads: `tooltip` writes the focused item's text instead), the settings' Presets on their page; at the right what the buttons do on the page, drawn

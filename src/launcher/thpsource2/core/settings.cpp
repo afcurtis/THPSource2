@@ -538,14 +538,14 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     if (!enhanced) {
         s.show_fps = false;
         s.new_gap_message = false;
-        s.haze = s.film_grain = s.night_lights = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = false;
+        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = false;
         s.time_of_day = 0;
         s.weather = 0;
         s.shuffle_time_of_day = s.shuffle_weather = false;
     } else {
         // Enhanced: the new gap message and every picture effect on, at the strengths THPSource2.ini holds
         s.new_gap_message = true;
-        s.haze = s.film_grain = s.night_lights = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
+        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;   // not night_lights: INI only until ready
     }
 }
 

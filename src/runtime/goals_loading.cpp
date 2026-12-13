@@ -552,17 +552,9 @@ void GoalScreens::goals_run() {
             const std::uint32_t arg = (global_byte(m_, kModeFlag) != 2 && global_word(m_, 0x00561c98) == 0) ? 0u : 1u;
             leave = engine_value(0x00452430, {arg}) != 0;
         }
-        if (leave && host_options().arcade) {
-            // Arcade: PLAY alone is shown; Back (Esc) starts the level as PLAY does and goes home at its first frame, the Arcade menu over New York (FrontScreens::update case 0)
-            set_global_word(m_, kLoadWaiting, waiting_before);
-            host_options().arcade_open_levels = true;
-            sfx(0xb0);
-            host_options().goals_screen_up = false;
-            finish_back();
-            return;
-        }
-        if (leave && host_options().quick_wait_play) {
-            // the launcher's single session or competition: PLAY is the screen's only way on (it shows no Back). The back button's latch (FrontScreens::wait_for_button)
+        if (leave && (host_options().arcade || host_options().quick_wait_play)) {
+            // Arcade (2026-12-13: its Back went home and was the cause of issues) and the launcher's single session or competition: PLAY is the screen's only way on
+            // (it shows no Back). The back button's latch (FrontScreens::wait_for_button)
             // is put back too, or the load would read it once the screen is gone and leave for the shell
             leave = false;
             set_global_word(m_, kLoadWaiting, waiting_before);

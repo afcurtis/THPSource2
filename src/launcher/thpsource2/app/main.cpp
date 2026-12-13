@@ -65,7 +65,7 @@ using namespace thpsource2;
 namespace {
 
 constexpr const char* kTitle = "THPSource2";
-constexpr const char* kVersion = "v0.9.5";
+constexpr const char* kVersion = "v1.0.0";
 constexpr const char* kRepoUrl = "https://github.com/afcurtis/THPSource2";
 // the pages the launcher sends the player to, all under kRepoUrl (tests/test_launcher.py checks that): the bug report form (.github/ISSUE_TEMPLATE/bug.md) and
 // the newest release. The update notice opens the second and never an address that came over the network (core/update_check.hpp)
@@ -1703,15 +1703,19 @@ private:
         }
     }
 
-    // Four arrows from the centre out to the four corners, each head an L at its corner (Fullscreen launcher's button)
-    static void draw_fullscreen(ImDrawList* draw, ImVec2 c, float h, ImU32 ink, float line) {
-        const float reach = h * 0.27f, start = h * 0.07f, head = h * 0.15f;
+    // Four arrows on the diagonals, each a shaft and a filled pointed head (a triangle, so the tips are sharp, not the round ends of thick lines).
+    // Outward (heads at the corners): Fullscreen launcher's button on the desktop. Inward (heads near the centre): its button in the Fullscreen launcher, back to the window
+    static void draw_fullscreen(ImDrawList* draw, ImVec2 c, float h, ImU32 ink, float line, bool inward = false) {
+        const float inner = h * 0.06f, outer = h * 0.30f, head = h * 0.13f;
         for (const float sx : {-1.0f, 1.0f}) {
             for (const float sy : {-1.0f, 1.0f}) {
-                const ImVec2 tip(c.x + sx * reach, c.y + sy * reach);
-                draw->AddLine(ImVec2(c.x + sx * start, c.y + sy * start), tip, ink, line);
-                draw->AddLine(tip, ImVec2(tip.x - sx * head, tip.y), ink, line);
-                draw->AddLine(tip, ImVec2(tip.x, tip.y - sy * head), ink, line);
+                const ImVec2 near_pt(c.x + sx * inner, c.y + sy * inner), far_pt(c.x + sx * outer, c.y + sy * outer);
+                const ImVec2 tip = inward ? near_pt : far_pt, tail = inward ? far_pt : near_pt;
+                const float dx = tip.x > tail.x ? 1.0f : -1.0f, dy = tip.y > tail.y ? 1.0f : -1.0f;   // the way the arrow points
+                // the head: a right-angled triangle with its corner at the tip, legs along the box's edges
+                const ImVec2 a(tip.x - dx * head, tip.y), b(tip.x, tip.y - dy * head);
+                draw->AddLine(tail, ImVec2(tip.x - dx * head * 0.4f, tip.y - dy * head * 0.4f), ink, line);
+                draw->AddTriangleFilled(tip, a, b, ink);
             }
         }
     }
@@ -1741,8 +1745,11 @@ private:
         const float gap = px(12.0f);
         const float icon_pad = px(10.0f);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);   // the words' width, at the font they are drawn in
-        const float stats_w = height + ImGui::CalcTextSize("Progress").x + icon_pad;    // icon (a square), then the word
-        const float scores_w = height + ImGui::CalcTextSize("Leaderboard").x + icon_pad;
+        // icon (a square), then the word; both buttons the width of the wider, each icon-and-word group centred in it
+        const float stats_own = height + ImGui::CalcTextSize("Progress").x + icon_pad;
+        const float scores_own = height + ImGui::CalcTextSize("Leaderboard").x + icon_pad;
+        const float stats_w = std::max(stats_own, scores_own), scores_w = stats_w;
+        const float stats_in = (stats_w - stats_own) * 0.5f, scores_in = (scores_w - scores_own) * 0.5f;
         ImGui::PopFont();
         const float cog_w = height, tv_w = height;   // square icon buttons
         const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings;
@@ -1781,7 +1788,7 @@ private:
                 ImGui::PopStyleColor();
             }
             {
-                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                const ImVec2 hi = ImGui::GetItemRectMax(), lo(ImGui::GetItemRectMin().x + stats_in, ImGui::GetItemRectMin().y);
                 draw_bars(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
                 ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Progress");
             }
@@ -1799,7 +1806,7 @@ private:
                 ImGui::PopStyleColor();
             }
             {
-                const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                const ImVec2 hi = ImGui::GetItemRectMax(), lo(ImGui::GetItemRectMin().x + scores_in, ImGui::GetItemRectMin().y);
                 draw_podium(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
                 ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Leaderboard");
             }
@@ -1823,26 +1830,16 @@ private:
             x += scores_w + gap;
         }
         ImGui::PopFont();
-        {   // Console mode's switch on the desktop; in Console mode the power menu (back to the desktop window, or quit: full screen has no close button)
+        {   // Console mode's switch both ways: outward arrows on the desktop, inward in Console mode
             ImGui::SetCursorPos(ImVec2(x, y));
             const bool pressed = ImGui::Button("##console", ImVec2(tv_w, height));
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             const ImVec2 c((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
-            if (console) {
-                draw_power(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.2f));
-                tooltip("Return to Desktop Launcher, or quit to desktop.");
+            if (console) {   // back to the desktop window at once; quitting stays on Escape (pad_actions)
+                draw_fullscreen(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.0f), true);
+                tooltip("Return to Desktop Launcher. F11, Alt+Enter or hold View.");
                 if (pressed) {
-                    ImGui::OpenPopup("##power");
-                }
-                ImGui::SetNextWindowPos(ImVec2(hi.x, hi.y + px(4.0f)), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-                if (ImGui::BeginPopup("##power")) {
-                    if (ImGui::Selectable("Return to Desktop Launcher", false, ImGuiSelectableFlags_None, ImVec2(px(220.0f), 0))) {
-                        set_console(false);
-                    }
-                    if (ImGui::Selectable("Quit to Desktop")) {
-                        quit = true;
-                    }
-                    ImGui::EndPopup();
+                    set_console(false);
                 }
             } else {
                 draw_fullscreen(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.0f));
@@ -2874,8 +2871,6 @@ private:
         };
         const Tick light[] = {
             {"Glow and sun rays", "Lights, sparks and the sun glow softly; with a chosen time of day, rays from the sun.", &settings.glow, &settings.sun_shafts},
-            {"Enhanced Night lights", "Windows, lamps and signs light up at night and light what is near them. Only with a chosen time of day. Off: the game's own lights.",
-             &settings.night_lights},
             {"Film grain", "Fine moving grain and gently darkened corners, as on film.", &settings.film_grain},
         };
         tick_columns("##enhancements", "Atmosphere", atmosphere, std::size(atmosphere), "Light and lens", light, std::size(light));
@@ -5232,22 +5227,33 @@ private:
             ImGui::SetKeyboardFocusHere();
         }
     }
-    // The home page's cards' icons (white-ish ink on the card's colour): Classic a disc, Arcade a joystick, Split Screen a screen in two panes, Network Play two linked PCs
-    enum class CardIcon { Disc, Stick, Split, Network };
+    // The home page's cards' icons (white-ish ink on the card's colour): Classic a play button, Arcade a stopwatch with a star, Split Screen a screen in two panes, Network Play two linked PCs
+    enum class CardIcon { Play, Stopwatch, Split, Network };
     void draw_card_icon(ImDrawList* draw, CardIcon icon, ImVec2 c, float h, ImU32 ink) const {
         const float line = std::max(px(2.0f), h * 0.07f);
         switch (icon) {
-        case CardIcon::Disc:
-            draw->AddCircle(c, h * 0.42f, ink, 48, line);
-            draw->AddCircleFilled(c, h * 0.13f, ink, 24);
-            draw->AddCircle(c, h * 0.27f, ink, 40, line * 0.5f);
+        case CardIcon::Play: {   // a ring and a filled triangle, its centroid on the ring's centre
+            draw->AddCircle(c, h * 0.44f, ink, 64, line);
+            const float r = h * 0.22f;
+            draw->AddTriangleFilled(ImVec2(c.x - r * 0.5f, c.y - r * 0.866f), ImVec2(c.x - r * 0.5f, c.y + r * 0.866f), ImVec2(c.x + r, c.y), ink);
             break;
-        case CardIcon::Stick: {
-            const float base_y = c.y + h * 0.26f;
-            draw->AddRectFilled(ImVec2(c.x - h * 0.40f, base_y), ImVec2(c.x + h * 0.40f, base_y + h * 0.16f), ink, h * 0.05f);
-            draw->AddLine(ImVec2(c.x, base_y), ImVec2(c.x + h * 0.10f, c.y - h * 0.16f), ink, line * 1.2f);
-            draw->AddCircleFilled(ImVec2(c.x + h * 0.11f, c.y - h * 0.24f), h * 0.17f, ink, 28);
-            draw->AddCircleFilled(ImVec2(c.x - h * 0.25f, base_y - h * 0.02f), h * 0.07f, ink, 16);
+        }
+        case CardIcon::Stopwatch: {   // a ring, the crown on top, a side button, and a five-pointed star filled as one polygon (no seams)
+            const ImVec2 o(c.x, c.y + h * 0.06f);
+            const float ring = h * 0.38f;
+            draw->AddCircle(o, ring, ink, 64, line);
+            draw->AddRectFilled(ImVec2(c.x - h * 0.07f, o.y - ring - h * 0.10f), ImVec2(c.x + h * 0.07f, o.y - ring - line * 0.3f), ink, h * 0.02f);
+            const float side = 0.7854f;   // the side button at 45 degrees, along the radius
+            const ImVec2 dir(std::cos(side), -std::sin(side));
+            draw->AddLine(ImVec2(o.x + dir.x * (ring + line * 0.4f), o.y + dir.y * (ring + line * 0.4f)),
+                          ImVec2(o.x + dir.x * (ring + h * 0.09f), o.y + dir.y * (ring + h * 0.09f)), ink, line);
+            ImVec2 pts[10];
+            const float outer = h * 0.24f, inner = outer * 0.42f;
+            for (int i = 0; i < 10; ++i) {
+                const float a = -1.5708f + static_cast<float>(i) * 0.62832f, rad = (i % 2 == 0) ? outer : inner;
+                pts[i] = ImVec2(o.x + std::cos(a) * rad, o.y + h * 0.01f + std::sin(a) * rad);
+            }
+            draw->AddConcavePolyFilled(pts, 10, ink);
             break;
         }
         case CardIcon::Split: {
@@ -5384,7 +5390,7 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
         focus_mode(-1);
-        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", CardLine{"The original game"}, CardIcon::Disc, kCareer,
+        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", CardLine{"The original game"}, CardIcon::Play, kCareer,
                       ImVec2(half, big_h), true)) {
             start_play();
         }
@@ -5394,7 +5400,7 @@ private:
             ImGui::SameLine();
         }
         focus_mode(kLastModeArcade);
-        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{"THPS1+2", nullptr, "Restored"}, CardIcon::Stick,
+        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{"THPS1+2", nullptr, "Restored"}, CardIcon::Stopwatch,
                       kArcade, ImVec2(wide ? width - half - spacing : width, big_h), true)) {
             start_play(-1, false, true);
         }
@@ -7115,14 +7121,6 @@ private:
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
-    }
-
-    // A power symbol drawn in `ink` round `c` (Console mode's menu button)
-    static void draw_power(ImDrawList* draw, ImVec2 c, float h, ImU32 ink, float line) {
-        const float r = h * 0.24f;
-        draw->PathArcTo(c, r, -3.14159265f * 0.5f + 0.75f, -3.14159265f * 0.5f + 2.0f * 3.14159265f - 0.75f, 28);
-        draw->PathStroke(ink, line, ImDrawFlags_None);
-        draw->AddLine(ImVec2(c.x, c.y - r * 1.25f), ImVec2(c.x, c.y - r * 0.15f), ink, line);
     }
 
     // Console mode's initials: three letters changed with the controller as on the game's own entry screen. A (or a click) on a letter begins; up and down change

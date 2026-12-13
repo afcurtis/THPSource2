@@ -180,7 +180,7 @@ void test_settings() {
     // the enhanced defaults of a new file, and what each reaches the game as
     const Settings enhanced = default_settings();
     CHECK(enhanced.aspect == 0 && !enhanced.fov_fixed && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
-          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 2 && enhanced.play_movies && enhanced.night_lights && enhanced.vibration == 1 && !enhanced.quick_start &&
+          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 2 && enhanced.play_movies && !enhanced.night_lights && enhanced.vibration == 1 && !enhanced.quick_start &&
           enhanced.music_now_playing && !enhanced.grind_meter && enhanced.frame_rate == 60 && enhanced.vsync == 0);
     Settings game = enhanced;
     game.aspect = 2;
@@ -2932,20 +2932,20 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = fg;
             apply_preset(p, preset);
-            CHECK(p.film_grain == (preset == 0) && p.night_lights == (preset == 0));
+            CHECK(p.film_grain == (preset == 0) && p.night_lights == fg.night_lights);
         }
         IniFile fg_ini;
         write_settings(fg_ini, fg);
         const Settings back = read_settings(fg_ini);
         CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette_strength == 50);
         CHECK(read_settings(IniFile{}).film_grain);
-        // Enhanced Night lights: on in a new file, nothing sent; off sends OT_NIGHT_LIGHTS=0 and round-trips
-        CHECK(read_settings(IniFile{}).night_lights && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS").empty());
-        fg.night_lights = false;
-        CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS") == "0");
+        // Enhanced Night lights (INI only until ready): off in a new file, sends OT_NIGHT_LIGHTS=0; on sends nothing and round-trips
+        CHECK(!read_settings(IniFile{}).night_lights && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS") == "0");
+        fg.night_lights = true;
+        CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS").empty());
         IniFile nl_ini;
         write_settings(nl_ini, fg);
-        CHECK(!read_settings(nl_ini).night_lights);
+        CHECK(read_settings(nl_ini).night_lights);
     }
     // E4: glow off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
     {
