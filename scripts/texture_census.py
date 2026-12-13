@@ -6,7 +6,8 @@
 The recipe (`re/config/texture_census.yml`) lists runs. Each run is one of
   * a level run: `level`, optional `skater` and `look`, `frames`, optional `actions` (OT_SCENARIO: the scenario bootstrap passes the menus and launches the level), or
   * a session run: `keys` and `deliveries` (the keyed session of re/scenarios/sessions/*.yml, from the boot: menus, screens, the park editor),
-always with `textures: pc|psx` (OT_PSX_TEXTURES), for a session optionally `undrawn: world` (a key only its store holds and no run draws is a 3D texture: the park
+always with `textures: pc|psx` (OT_PSX_TEXTURES), a level run optionally with `set: thps1` (OT_LEVEL_SET: THPS1's levels as rows 0..8; the x86-64 build,
+since the 32-bit one cannot apply the set: `tony hooks build --arch 64` first), for a session optionally `undrawn: world` (a key only its store holds and no run draws is a 3D texture: the park
 editor's pieces; by default such a key of a session is 2D, scripts/texture_classes.py), and the recipe's `env` (unlocks; a run's `unlock` replaces OT_UNLOCK for that run). Each run dumps into OUT_DIR/runs/<name>/ (OT_TEXTURE_DUMP, tagged with the run's
 name) and its output goes to OUT_DIR/runs/<name>.txt; runs go side by side on isolated Wine workers (tony/workers.py). The merge then writes OUT_DIR/<key>.png (one per key),
 OUT_DIR/index.tsv (the dump's columns; use, wrap and mod2x are the union over runs, the tag is the first run that had the key), OUT_DIR/seen.tsv (run, key, draw/walk) and
@@ -48,7 +49,7 @@ def load_recipe(path: Path) -> tuple[dict, list[dict]]:
         raise SystemExit(f"{path}: version 1 expected")
     defaults = {"frames": document.get("frames", 600), "env": dict(document.get("env") or {})}
     runs, names = [], set()
-    allowed = {"name", "level", "skater", "look", "frames", "actions", "keys", "deliveries", "textures", "undrawn", "unlock", "note"}
+    allowed = {"name", "level", "skater", "look", "frames", "actions", "keys", "deliveries", "textures", "undrawn", "unlock", "note", "set"}
     for run in document["runs"]:
         unknown = set(run) - allowed
         if unknown:
@@ -105,6 +106,9 @@ def run_one(run: dict, env_extra: dict[str, str], out: Path) -> tuple[bool, floa
     }
     if "unlock" in run:   # the run's own OT_UNLOCK (the Skate Shop runs own every deck)
         extra["OT_UNLOCK"] = str(run["unlock"])
+    if "set" in run:   # THPS1's levels: only the x86-64 build applies a level set
+        extra["OT_LEVEL_SET"] = str(run["set"])
+        sb.set_arch(64)
     if "keys" in run:
         document = {"name": f"tc-{run['name']}", "deliveries": run["deliveries"], "every": 2, "keys": run["keys"], "masks": []}
     else:
@@ -155,7 +159,7 @@ def run_all(runs: list[dict], recipe: Path, out: Path, jobs: int, first_worker: 
             command = [sys.executable, str(Path(__file__).resolve()), str(out), "--recipe", str(recipe), "--child", run["name"]]
             # Some session runs write session.done and then never exit (boot-menu, two players: seen with the dump on, 11-17). The dump is complete once
             # session.done is there, so the worker's Wine is ended 15 s later; the child then returns as usual.
-            marker = ss.run_dir(sb.standalone_label(f"tc-{run['name']}")) / "session.done"
+            marker = ss.run_dir(sb.standalone_label(f"tc-{run['name']}") + ("-x64" if "set" in run and not sb.arch_suffix() else "")) / "session.done"
             marker.unlink(missing_ok=True)
             child = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=ROOT)
             started, done_at = time.time(), None

@@ -111,14 +111,33 @@ const ModelPin* model(const std::string& name) {
 std::span<const CensusRun> census() { return kCensusRuns; }
 std::string census_unlock() { return kCensusUnlock; }
 
-std::uint64_t census_hash() {
+std::uint64_t census_hash(std::size_t runs) {
     std::uint64_t hash = 0xcbf29ce484222325ull;
     hash = fnv(hash, kCensusUnlock);
-    for (const CensusRun& r : kCensusRuns) {
+    for (std::size_t k = 0; k < runs && k < std::size(kCensusRuns); ++k) {
+        const CensusRun& r = kCensusRuns[k];
+        // the level set only when it is not THPS2's: the runs older than it hash as they did, so an older census.done is still recognised
         hash = fnv(hash, std::string(r.name) + (r.psx ? "psx" : "pc") + std::to_string(r.level) + "/" + std::to_string(r.skater) + "/" + std::to_string(r.look) + "/" +
-                             std::to_string(r.frames) + r.actions + r.keys + std::to_string(r.deliveries) + (r.unlock != nullptr ? r.unlock : "-"));
+                             std::to_string(r.frames) + r.actions + r.keys + std::to_string(r.deliveries) + (r.unlock != nullptr ? r.unlock : "-") +
+                             (r.level_set != 0 ? "/set" + std::to_string(r.level_set) : ""));
     }
     return hash;
+}
+
+std::uint64_t census_hash() { return census_hash(std::size(kCensusRuns)); }
+
+std::size_t census_runs_done(const fs::path& dump) {
+    std::ifstream done(dump / "census.done");
+    std::string line;
+    if (!std::getline(done, line)) {
+        return 0;
+    }
+    for (std::size_t n = std::size(kCensusRuns); n > 0; --n) {
+        if (line == std::to_string(census_hash(n))) {
+            return n;
+        }
+    }
+    return 0;
 }
 
 upscale::Options chosen_options() {
@@ -269,6 +288,9 @@ std::vector<std::pair<std::string, std::string>> census_environment(const Census
         {"OT_PSX_TEXTURES", run.psx ? "1" : "0"},
         {"OT_UNLOCK", run.unlock != nullptr ? run.unlock : kCensusUnlock},
     };
+    if (run.level_set == 1) {
+        env.emplace_back("OT_LEVEL_SET", "thps1");
+    }
     if (run.level < 0) {
         env.emplace_back("OPENTONY_SESSION_KEYS", run.keys);
     } else {
@@ -363,9 +385,9 @@ State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upsc
     for (const Fetch& f : download_plan(upscaler, options)) {
         s.models = s.models && f.zip;   // only the tool is missing (or nothing)
     }
-    std::ifstream done(dump / "census.done");
-    std::string line;
-    s.census = std::getline(done, line) && line == std::to_string(census_hash());
+    const std::size_t done = census_runs_done(dump);
+    s.census = done == census().size();
+    s.census_new = done > 0 && !s.census ? static_cast<int>(census().size() - done) : 0;
     s.dumped = count_pngs(dump, nullptr);
     s.upscaled = count_pngs(upscaled, &s.upscaled_bytes);
     s.stamp = fs::is_regular_file(upscaled / "stamp.txt", ec);

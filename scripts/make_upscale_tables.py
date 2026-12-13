@@ -48,7 +48,7 @@ def render() -> str:
         f"constexpr const char* kCensusUnlock = {c(unlock)};",
         f"constexpr const char* kScenarioSha256 = {c(SUPPORTED_BUILD_SHA256)};   // a scenario file's build line (tony/capture.py)",
         "",
-        "// name, psx textures, level (-1: a session from the boot), skater, look (-1: the scenario's), frames, actions (one a line), session keys, deliveries, unlock (nullptr: kCensusUnlock), undrawn 2d",
+        "// name, psx textures, level (-1: a session from the boot), skater, look (-1: the scenario's), frames, actions (one a line), session keys, deliveries, unlock (nullptr: kCensusUnlock), undrawn 2d, level set (0 THPS2, 1 THPS1)",
         "constexpr CensusRun kCensusRuns[] = {",
     ]
     for run in recipe["runs"]:
@@ -60,6 +60,7 @@ def render() -> str:
                 c(run["name"]), "true" if run["textures"] == "psx" else "false", str(-1 if session else run["level"]), str(run.get("skater", -1)),
                 str(run.get("look", -1)), str(run.get("frames", frames)), '"' + actions + '"', c(keys), str(run.get("deliveries", 0)),
                 c(run["unlock"]) if "unlock" in run else "nullptr", "true" if session and run.get("undrawn", "2d") == "2d" else "false",
+                "1" if run.get("set") == "thps1" else "0",
             ]) + "},")
     lines += ["};", ""]
     def download(tool: dict) -> str:

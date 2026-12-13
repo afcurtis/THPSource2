@@ -307,6 +307,18 @@ bool read_classes(const fs::path& table, std::map<std::string, Class>& classes, 
     return true;
 }
 
+static std::string without_table_line(const std::string& stamp) {
+    std::istringstream in(stamp);
+    std::string line;
+    std::string rest;
+    while (std::getline(in, line)) {
+        if (line.rfind("table ", 0) != 0) {
+            rest += line + "\n";
+        }
+    }
+    return rest;
+}
+
 std::string stamp_text(const Options& options, const std::string& tool, std::uint64_t table_hash) {
     std::ostringstream out;
     out << "pipeline " << kPipelineVersion << "\n"
@@ -516,20 +528,49 @@ Report run(const fs::path& dump, const fs::path& table, const fs::path& out, con
     {
         std::ifstream in(out / "stamp.txt", std::ios::binary);
         const std::string old((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        // Only the class table differs (a table that gained rows: THPS1's levels, 2026-12-13): a texture is kept while its key is still in the table with the
+        // class it was made with (classes.txt beside the stamp; a set from before that file keeps every key still in the table). Anything else is another set.
+        const bool table_only = !old.empty() && without_table_line(old) == without_table_line(stamp);
+        std::map<std::string, Class> made_with;
+        if (table_only) {
+            std::ifstream in_classes(out / "classes.txt");
+            std::string key;
+            std::string cls;
+            while (in_classes >> key >> cls) {
+                made_with[key] = cls == "world" ? Class::World : Class::TwoD;
+            }
+        }
         if (old != stamp) {   // another tool, model, scale or table: what is there is not this set
             int removed = 0;
+            int kept = 0;
             for (const fs::directory_entry& entry : fs::directory_iterator(out, ec)) {
                 const fs::path& path = entry.path();
-                if (path.extension() == ".png" && is_key(path.stem().string())) {
-                    fs::remove(path, ec);
-                    ++removed;
+                const std::string key = path.stem().string();
+                if (path.extension() != ".png" || !is_key(key)) {
+                    continue;
                 }
+                if (table_only) {
+                    const auto now = classes.find(key);
+                    const auto then = made_with.find(key);
+                    if (now != classes.end() && (then == made_with.end() || then->second == now->second)) {
+                        ++kept;
+                        continue;
+                    }
+                }
+                fs::remove(path, ec);
+                ++removed;
             }
-            if (removed != 0) {
+            if (table_only) {
+                log("new class table: " + std::to_string(kept) + " textures kept, " + std::to_string(removed) + " removed");
+            } else if (removed != 0) {
                 log("removed " + std::to_string(removed) + " textures of another stamp");
             }
             std::ofstream stamp_out(out / "stamp.txt", std::ios::binary | std::ios::trunc);
             stamp_out << stamp;
+        }
+        std::ofstream classes_out(out / "classes.txt", std::ios::binary | std::ios::trunc);
+        for (const auto& [key, cls] : classes) {
+            classes_out << key << (cls == Class::World ? " world\n" : " 2d\n");
         }
     }
     const std::set<std::string> only(options.keys.begin(), options.keys.end());

@@ -3265,6 +3265,8 @@ private:
         ImGui::AlignTextToFramePadding();
         if (!have || !detail) {
             ImGui::TextColored(kNote, "%s", !have ? "Not generated" : "Requires Smooth and anisotropic filtering");
+        } else if (st.census_new > 0) {   // a set made before the THPS1 levels were in the census (2026-12-13): Update adds only them
+            ImGui::TextColored(kNote, "%s", "Update available: THPS1 levels");
         } else {
             ImGui::TextDisabled("%d textures, %.0f MB", st.upscaled, static_cast<double>(st.upscaled_bytes) / 1048576.0);
         }
@@ -3314,9 +3316,10 @@ private:
             ImGui::TextUnformatted(value.c_str());
         };
         status_row("Upscaler", st.tool && st.models ? "Installed" : st.tool ? "Model not installed" : "Not installed");
-        status_row("Game textures", st.census      ? opentony::scores::thousands(st.dumped) + " found"
-                                    : st.dumped > 0 ? opentony::scores::thousands(st.dumped) + " found (scan incomplete)"
-                                                    : "Not scanned");
+        status_row("Game textures", st.census           ? opentony::scores::thousands(st.dumped) + " found"
+                                    : st.census_new > 0 ? opentony::scores::thousands(st.dumped) + " found, THPS1 levels not scanned yet"
+                                    : st.dumped > 0      ? opentony::scores::thousands(st.dumped) + " found (scan incomplete)"
+                                                         : "Not scanned");
         status_row("Upscaled textures", have ? opentony::scores::thousands(st.upscaled) + " (" + std::to_string(static_cast<long long>(st.upscaled_bytes >> 20)) + " MB)"
                                              : "None");
 
@@ -3360,6 +3363,15 @@ private:
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
+        if (have && st.census_new > 0) {
+            ImGui::PushTextWrapPos(width - ImGui::GetStyle().WindowPadding.x);
+            ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+            ImGui::TextWrapped("%s", "The THPS1 levels' textures can now be upscaled. Update scans and upscales only those (a few minutes); "
+                                     "the textures you already have are kept.");
+            ImGui::PopStyleColor();
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+        }
         ImGui::BeginDisabled(task.running || !check.usable());
         if (button(have ? "Update" : "Start", "Download what's needed, scan the game's textures and upscale them. Progress is kept.",
                    px(120.0f))) {

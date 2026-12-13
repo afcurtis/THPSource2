@@ -167,19 +167,21 @@ void test_pipeline() {
     CHECK(png::write(dump / "00000000000000a2.png", fence, true, error));
     CHECK(png::write(dump / "00000000000000a3.png", glyph, true, error));
     CHECK(png::write(dump / "00000000000000a4.png", tiny, true, error));
-    put(dump / "index.tsv",
+    const std::string index_text =
         "# key\twidth\theight\tformat\talpha\tuse\twrap\tmod2x\tvolatile\ttag\n"
         "00000000000000a1\t32\t32\targb1555\topaque\tworld\twrap\tno\t0\tpc-L0\n"
         "00000000000000a2\t16\t16\targb1555\tcutout\tworld\tclamp\tno\t0\tpc-L0\n"
         "00000000000000a3\t8\t16\targb1555\tcutout\t2d\tclamp\tno\t0\tpc-L0\n"
-        "00000000000000a4\t8\t8\targb1555\topaque\tworld\twrap\tno\t0\tpc-L0\n");
-    put(table,
+        "00000000000000a4\t8\t8\targb1555\topaque\tworld\twrap\tno\t0\tpc-L0\n";
+    put(dump / "index.tsv", index_text);
+    const std::string table_text =
         "# key\twidth\theight\tclass\tevidence\tcensus\n"
         "00000000000000a1\t32\t32\tworld\tdrawn\t1\n"
         "00000000000000a2\t16\t16\tworld\tdrawn\t1\n"
         "00000000000000a3\t8\t16\t2d\tdrawn\t1\n"
         "00000000000000a4\t8\t8\tworld\tdrawn\t1\n"
-        "00000000000000a5\t8\t8\t2d\trule:global\t1\n");   // in the table, never dumped
+        "00000000000000a5\t8\t8\t2d\trule:global\t1\n";   // in the table, never dumped
+    put(table, table_text);
     const auto quiet = [](const std::string&) {};
 
     up::Options options;
@@ -215,6 +217,34 @@ void test_pipeline() {
     g_model_runs = 0;
     report = up::run(dump, table, out, options, "stub", stub_model, quiet, nullptr);
     CHECK(report.selected == 0 && report.done_before == 3 && g_model_runs == 0);
+
+    // a table that only gained a row (THPS1's levels, 2026-12-13): the set is kept, only the new key is made; a key whose class changed is made again
+    {
+        Image extra(16, 16);
+        for (std::size_t k = 0; k < extra.rgba.size(); ++k) {
+            extra.rgba[k] = static_cast<std::uint8_t>(k % 4 == 3 ? 255 : k * 7);
+        }
+        CHECK(png::write(dump / "00000000000000a6.png", extra, true, error));
+        std::ofstream(dump / "index.tsv", std::ios::app) << "00000000000000a6\t16\t16\targb1555\topaque\tworld\twrap\tno\t0\tthps1-pc-L1\n";
+        std::ofstream(table, std::ios::app) << "00000000000000a6\t16\t16\tworld\tdrawn\t1\n";
+        const auto a1_time = fs::last_write_time(out / "00000000000000a1.png");
+        report = up::run(dump, table, out, options, "stub", stub_model, quiet, nullptr);
+        CHECK(report.written == 1 && report.done_before == 3 && fs::exists(out / "00000000000000a6.png"));
+        CHECK(fs::last_write_time(out / "00000000000000a1.png") == a1_time);
+        put(table,
+            "# key\twidth\theight\tclass\tevidence\tcensus\n"
+            "00000000000000a1\t32\t32\tworld\tdrawn\t1\n"
+            "00000000000000a2\t16\t16\t2d\tperson\t1\n"   // was world
+            "00000000000000a3\t8\t16\t2d\tdrawn\t1\n"
+            "00000000000000a4\t8\t8\tworld\tdrawn\t1\n"
+            "00000000000000a5\t8\t8\t2d\trule:global\t1\n"
+            "00000000000000a6\t16\t16\tworld\tdrawn\t1\n");
+        report = up::run(dump, table, out, options, "stub", stub_model, quiet, nullptr);
+        CHECK(report.written == 1 && report.done_before == 3);   // a2 again, as 2D
+        put(table, table_text);   // the fixture as it was, for the cases below
+        put(dump / "index.tsv", index_text);
+        fs::remove(dump / "00000000000000a6.png");
+    }
 
     // another stamp (2x, bicubic alpha, nearest 2D): the old set goes, the new one is 2x
     options.scale = 2;
@@ -297,6 +327,18 @@ void test_setup() {
 
     // the census: level runs and sessions, its hash stable
     CHECK(us::census().size() > 100 && us::census_hash() == us::census_hash());
+    // the recipe before THPS1's levels (168 runs, shipped until 2026-12-13): its census.done is recognised and only the runs added since go
+    CHECK(us::census().size() == 186 && us::census_hash(168) != us::census_hash());
+    CHECK(us::census_hash(168) == 9190619353569061415ull);   // the census.done of every set made before 2026-12-13 (the test install's)
+    CHECK(std::string(us::census()[168].name) == "thps1-pc-L0" && us::census()[168].level_set == 1 && us::census()[167].level_set == 0);
+    {
+        const auto tenv = us::census_environment(us::census()[170], {root / "game", root / "data", root / "game" / "ALL.PKR", root / "runs" / "t"});
+        bool thps1 = false;
+        for (const auto& [k, v] : tenv) {
+            thps1 = thps1 || (k == "OT_LEVEL_SET" && v == "thps1");
+        }
+        CHECK(thps1);
+    }
     const us::CensusRun* level = nullptr;
     const us::CensusRun* session = nullptr;
     for (const us::CensusRun& r : us::census()) {
@@ -382,7 +424,10 @@ void test_setup() {
     std::ofstream(root / "Upscaled" / "stamp.txt") << "pipeline 1\n";
     std::ofstream(out / "census.done") << us::census_hash() << "\n";
     s = us::state(upscaler, out, root / "Upscaled", chosen);
-    CHECK(s.census && s.upscaled == 1 && us::set_exists(s));
+    CHECK(s.census && s.census_new == 0 && s.upscaled == 1 && us::set_exists(s));
+    std::ofstream(out / "census.done") << us::census_hash(168) << "\n";   // a census of the older recipe
+    s = us::state(upscaler, out, root / "Upscaled", chosen);
+    CHECK(!s.census && s.census_new == 18 && us::census_runs_done(out) == 168);
     fs::remove_all(root, ec);
 }
 

@@ -5,6 +5,8 @@
 
 The runs, and why each is there (measured 2026-11-17, docs/post_phase_5/textureupscale.md, Standing facts T3):
   * every level 0-12 in both texture modes, the default skater (Tony Hawk, look A), 600 frames idle: the level's store (the dump's walk) is the whole level;
+  * THPS1's nine levels the same way (`set: thps1`: OT_LEVEL_SET=thps1, rows 0..8 of the THPS1 set, docs/THPS1_LEVELS.md), both texture modes (THPS1 has only
+    PlayStation level textures, but the mode still picks the skater's and the HUD's); appended last, so an older census keeps its runs and only these run;
   * every other skater, look A, in level 0 and in level 2 (PC textures): the skater's own textures and the three sponsor logos the levels with banners show
     for the chosen pro (64 x 32 in levels 0, 1, 5, 7; 32 x 16 in levels 2, 4: the same logos in every level of one size, and in both texture modes);
   * every look in Warehouse with PSX textures (a skater's own textures differ in one key between the modes), and every further look (B, Hawk's third,
@@ -44,6 +46,7 @@ MENU_BOTH_MODES = ("menu-career-levels",)
 SHOP_ROWS = 16                  # the Select Player rows offered with the skaters unlocked (Right from the 16th wraps to Hawk: measured 2026-11-17)
 DECKS_PER_SET = 8               # a pro's Skate Shop set (EquipSelect::deck_rack_build_sets, 0x00446d80); a created skater's own 20 are not reached (no created skater)
 SHOP_UNLOCK = "levels,skaters,decks"
+THPS1_LEVELS = 9                # the THPS1 set's rows 0..8 (Warehouse .. Roswell)
 DECK_LOOP = 1600                # polls for one deck: Skate Shop, Right, Accept, back on the skater's menu
 
 UP, DOWN, LEFT, RIGHT = 0x1000, 0x4000, 0x8000, 0x2000
@@ -151,6 +154,8 @@ def recipe_text() -> str:
         for name, (deliveries, events) in shop_sessions().items():
             runs.append({"name": f"menu-shop-{mode}-{name}", "textures": mode, "unlock": SHOP_UNLOCK, "deliveries": deliveries,
                          "keys":[{"poll": p, "key": k, "hold": h} for p, k, h in sorted(events)]})
+    for mode in ("pc", "psx"):   # THPS1's levels (added 2026-12-13, after the rest: see the docstring)
+        runs += [{"name": f"thps1-{mode}-L{level}", "level": level, "textures": mode, "set": "thps1"} for level in range(THPS1_LEVELS)]
     head = ["# The full texture census (docs/post_phase_5/textureupscale.md, T3): the runs that dump every texture the game can show, headless.",
             "# Written by scripts/make_texture_census.py (its docstring says why each run is here); run by scripts/texture_census.py. Keys and levels only, no pictures.",
             "version: 1",

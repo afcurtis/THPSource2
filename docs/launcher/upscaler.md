@@ -21,7 +21,11 @@ texture drawn wrapped or of unknown wrap, edge-repeated for a clamped one); each
 cropped; 2x is the mean of 2 x 2 of the 4x result; each original texel's area gets the original's mean colour back (models drift); a world texture's alpha goes
 through the model as a grey picture (or bicubic), a 2D texture's by nearest (a glyph keeps its outline). `stamp.txt` names the tool (file name and size), both
 methods, the scale, the alpha method, the pipeline version and the class table's hash: a run under the same stamp skips what is there (a stopped run resumes),
-another stamp removes the old set first. The launcher's button runs it after the download and the census (below).
+another stamp removes the old set first, except when only the class table's hash differs: then a texture stays while its key is in the new table with the
+class it was made with (`classes.txt` beside the stamp, written every run; a set older than that file keeps every key still in the table), so a table that
+gained rows costs only those rows. Add rows with `scripts/texture_classes.py CENSUS --extend` (keeps every row as it is) from a census of the new runs only
+(`scripts/texture_census.py OUT --only '^thps1-'`: a `set` run uses the x86-64 build). THPS1's Warehouse is THPS2's (no new key); the other eight added
+764 keys, all `world`. The launcher's button runs it after the download and the census (below).
 
 With "sharp menus and HUD" on, a replaced 2D texture is snapped to its picture's texels, not the original's (`u_sharp` takes the real size).
 
@@ -29,18 +33,21 @@ With "sharp menus and HUD" on, a replaced 2D texture is snapped to its picture's
 installed or not, the game textures found, the upscaled count and MB), the scale (4x for 1440p and 4K, 2x for 1080p, with the disk estimates of T4.5, about 710 MB
 and 180 MB; "Recommended for your display" on 4x when the launcher's resolution, or the desktop's, has 1440 lines or more, else on 2x, and with no set yet the
 window opens on that one), the components (the tool and the chosen world model, their licences, the download size), Start (Update once a set exists)
-and Delete. Start runs, in the task window with its progress bar (download MB, census step of 168, textures upscaled of the run's total, from the
+and Delete. Start runs, in the task window with its progress bar (download MB, census step of the runs to do, textures upscaled of the run's total, from the
 pipeline's `progress` callback) and Cancel:
 
 1. **Download** what is missing into `Data\Upscaler` with Windows' own `curl.exe` (the zip unpacked with `tar.exe`, `LICENSE-upscayl-bin.txt` kept beside it),
    each file checked against its pinned size and SHA-256; a wrong one is deleted and named.
-2. **The census**: every run of the shipped recipe (`re/config/texture_census.yml`, 168 runs: every level in both texture modes, every skater and look, the
+2. **The census**: every run of the shipped recipe (`re/config/texture_census.yml`, 186 runs: every level in both texture modes, THPS1's nine levels in both (`set: thps1`, OT_LEVEL_SET; the last 18 runs), every skater and look, the
    menus), `Build\opentony_spike.exe` started directly with no window (`OT_TEXTURE_DUMP` and no `OT_VIDEO_SDL`: recorded-only video), a lockstep clock and the
    session limit, each run into `Data\TextureDump\runs\<name>\` with its own empty saves and config folder (a career run never touches `Saves\` or the player's
    options), several side by side, the environment the launcher's own minus every `OT_` / `OPENTONY_` variable (`run_isolated`). A run that writes `session.done`
    and does not exit is ended 15 s later (seen under Wine since T3); one that runs 20 minutes is ended and counted failed. The runs' dumps are merged into
    `Data\TextureDump` (a dump there already, from Debug mode, is kept; a known key's use, wrap and mod2x are widened as `scripts/texture_census.py` merges), then
    `census.done` holds the recipe's hash and `runs\` is removed. A finished census is not run again; a stopped one goes on from the runs it finished.
+   **New runs are appended to the recipe, never inserted**: `census_hash(n)` is the hash of the first n runs, so a `census.done` of an older recipe names how many
+   runs it covered (`census_runs_done`) and only the runs after them go, merged into the dump there (2026-12-13: 168 -> 186, THPS1's levels; the window then
+   says "Update available: THPS1 levels" and Update takes a few minutes). A run of THPS2's set hashes as before the level set existed.
    A created skater's own textures (its parts, baked from the player's part and colour choices, and its 20 decks) are not in the census and stay original by
    design (decided 12-03: covering the default colours alone would add census runs for every player and still miss any recoloured part).
 3. **The pipeline** above, by the person's pick (`re/config/upscaler.yml` `chosen`), with the class table written from the copy compiled into the launcher

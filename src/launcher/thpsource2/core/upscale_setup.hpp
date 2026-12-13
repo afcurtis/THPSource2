@@ -48,6 +48,7 @@ struct CensusRun {
     int deliveries;        // a session's
     const char* unlock;    // the run's own OT_UNLOCK; nullptr: the recipe's
     bool undrawn_2d;
+    int level_set;         // OT_LEVEL_SET: 0 THPS2's levels, 1 THPS1's (rows 0..8, docs/THPS1_LEVELS.md)
 };
 
 const Download& tool();
@@ -56,6 +57,10 @@ const ModelPin* model(const std::string& name);
 std::span<const CensusRun> census();
 std::string census_unlock();
 std::uint64_t census_hash();   // of the recipe: a finished census is not run again while it is the same
+// The hash of the recipe's first `runs` runs (census_hash() is all of them). New runs are appended to the recipe, so an older finished census's hash is one of
+// these: census_runs_done finds how many runs it covered (0: none, or a census.done of another recipe), and only the rest run (THPS1's levels, 2026-12-13).
+std::uint64_t census_hash(std::size_t runs);
+std::size_t census_runs_done(const std::filesystem::path& dump);   // from Data\TextureDump\census.done
 upscale::Options chosen_options();   // the person's pick (re/config/upscaler.yml `chosen`)
 
 // The class table, written back as re/config/texture_classes.tsv byte for byte (the pipeline reads a file, and the set's stamp holds its hash)
@@ -102,6 +107,7 @@ struct State {
     bool tool = false;            // Data\Upscaler\upscayl-bin.exe
     bool models = false;          // every model the pick needs
     bool census = false;          // Data\TextureDump\census.done with this recipe's hash
+    int census_new = 0;           // a census was finished with an older recipe: the runs added since (they run alone at the next Start)
     int dumped = 0;               // PNGs in Data\TextureDump
     int upscaled = 0;             // PNGs in Data\Upscaled
     std::uintmax_t upscaled_bytes = 0;

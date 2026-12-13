@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """The texture class table (texture-upscaling plan, T3): every known texture key gets a class, `world` (the 3D method) or `2d` (the HUD, fonts and menus method).
 
-    python scripts/texture_classes.py CENSUS_DIR [--play LOG ...] [--table re/config/texture_classes.tsv]
+    python scripts/texture_classes.py CENSUS_DIR [--play LOG ...] [--table re/config/texture_classes.tsv] [--extend]
+
+--extend keeps every row of the table as it is and adds only the keys it lacks, classified from CENSUS_DIR (a census of some runs only: THPS1's levels were
+added so, 2026-12-13, from `--only '^thps1-'`). A player's upscaled set then keeps every texture it has (core/upscale.cpp: a new table that only adds rows
+redoes only those keys).
 
 CENSUS_DIR is the merged output of scripts/texture_census.py (index.tsv, seen.tsv, runs.tsv). A --play LOG is a run.txt of a played session with OT_TEXTURE_PACK_LOG=1
 (`video: pack use: <key> <w>x<h> replaced|missed 2d|world` lines) or with OT_TEXTURE_DUMP (then give its folder: its index.tsv's use column counts as drawn evidence).
@@ -164,6 +168,7 @@ def main() -> int:
     parser.add_argument("census", type=Path)
     parser.add_argument("--play", type=Path, action="append", default=[])
     parser.add_argument("--table", type=Path, default=DEFAULT_TABLE)
+    parser.add_argument("--extend", action="store_true", help="keep the table's rows; add only the keys it lacks")
     args = parser.parse_args()
     evidence = Evidence()
     evidence.add_census(args.census)
@@ -171,7 +176,16 @@ def main() -> int:
         evidence.add_play(play)
     person = read_person(args.table)
     table = classify(evidence, person)
-    write_table(args.table, evidence, table)
+    if args.extend:
+        kept = {cols[0]: "\t".join(cols) for cols in read_tsv(args.table)}
+        added = {key: value for key, value in table.items() if key not in kept}
+        lines = [HEADER] + [kept[key] if key in kept else f"{key}\t{evidence.size[key][0]}\t{evidence.size[key][1]}\t{added[key][0]}\t{added[key][1]}\t1"
+                            for key in sorted({*kept, *added})]
+        args.table.write_text("\n".join(lines) + "\n")
+        table = added
+        print(f"kept {len(kept)} rows; added:", end=" ")
+    else:
+        write_table(args.table, evidence, table)
     counts: dict[tuple[str, str], int] = {}
     for cls, why in table.values():
         counts[(cls, why)] = counts.get((cls, why), 0) + 1
