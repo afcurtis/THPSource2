@@ -108,8 +108,8 @@ const std::array<const char*, 3> kInternalResolutionOptions = {"PSX (512 x 240)"
 const std::array<const char*, 2> kTextureFilterOptions = {"Sharp", "Smooth"};
 const std::array<const char*, 6> kAnisotropyOptions = {"Off", "Trilinear", "2x", "4x", "8x", "16x"};
 const std::array<int, 6> kAnisotropyValues = {0, 1, 2, 4, 8, 16};
-const std::array<const char*, 5> kSupersampleOptions = {"Off", "1.5x", "2x", "3x", "4x"};
-const std::array<int, 5> kSupersampleValues = {100, 150, 200, 300, 400};
+const std::array<const char*, 3> kSupersampleOptions = {"Off", "1.5x", "2x"};
+const std::array<int, 3> kSupersampleValues = {100, 150, 200};
 const std::array<const char*, 5> kAspectOptions = {"Auto", "4:3", "16:9", "16:10", "21:9"};
 const std::array<const char*, 4> kScalingOptions = {"Clean", "Sharp pixels", "Nearest pixels", "CRT"};
 const std::array<const char*, 3> kAmbientOcclusionOptions = {"Off", "Low", "High"};
@@ -589,7 +589,9 @@ Settings read_settings(const IniFile& ini) {
     }
     s.smooth_cutouts = ini.get_bool(kGraphics, "SmoothCutouts", d.smooth_cutouts);
     s.supersample = ini.get_int(kGraphics, "Supersample", d.supersample);
-    if (kSupersampleValues[static_cast<std::size_t>(supersample_option_index(s.supersample))] != s.supersample) {
+    if (s.supersample > 200) {
+        s.supersample = 200;   // 3x and 4x are gone (an old file, a saved preset): the most there is
+    } else if (kSupersampleValues[static_cast<std::size_t>(supersample_option_index(s.supersample))] != s.supersample) {
         s.supersample = 100;   // not one of the options: off
     }
     s.scaling = std::clamp(ini.get_int(kGraphics, "Scaling", d.scaling), 0, static_cast<int>(kScalingOptions.size()) - 1);
@@ -608,6 +610,9 @@ Settings read_settings(const IniFile& ini) {
     s.ambient_effects_amount = std::clamp(ini.get_int(kGraphics, "AmbientEffectsAmount", d.ambient_effects_amount), 1, 100);
     s.ground_mist = ini.get_bool(kGraphics, "GroundMist", d.ground_mist);
     s.ground_mist_strength = std::clamp(ini.get_int(kGraphics, "GroundMistStrength", d.ground_mist_strength), 1, 100);
+    // the launcher's boxes drive pairs (Glow and sun rays; Mist and dust): a file with one of a pair on, as older launchers wrote it, has the pair on
+    s.glow = s.sun_shafts = s.glow || s.sun_shafts;
+    s.ground_mist = s.ambient_effects = s.ground_mist || s.ambient_effects;
     s.ambient_occlusion = std::clamp(ini.get_int(kGraphics, "AmbientOcclusion", chosen ? 0 : d.ambient_occlusion), 0, static_cast<int>(kAmbientOcclusionOptions.size()) - 1);
     s.use_psx_textures = chosen ? ini.get_bool(kGraphics, "UsePSXTextures", d.use_psx_textures) : d.use_psx_textures;
     s.fog_distance = ini.get_int(kGraphics, "FogDistance", d.fog_distance);
@@ -953,7 +958,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_INTERNAL_RESOLUTION", kInternal[std::clamp(s.internal_resolution, 0, 2)]);
     env.emplace_back("OT_MSAA", std::to_string(s.msaa));
     // supersampling multiplies the window's target; the PlayStation and PC sizes ignore it. Smooth cut-outs need multisampling
-    static const char* const kSupersamples[] = {"1", "1.5", "2", "3", "4"};
+    static const char* const kSupersamples[] = {"1", "1.5", "2"};
     env.emplace_back("OT_SUPERSAMPLE", s.internal_resolution < 2 ? "1" : kSupersamples[supersample_option_index(s.supersample)]);
     env.emplace_back("OT_ALPHA_TO_COVERAGE", s.smooth_cutouts && s.msaa != 0 ? "1" : "0");
     static const char* const kScalings[] = {"smooth", "sharp", "nearest", "crt"};

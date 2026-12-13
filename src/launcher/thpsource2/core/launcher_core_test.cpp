@@ -731,7 +731,7 @@ void test_settings() {
             return std::string("<absent>");
         };
         Settings sample = enhanced;
-        const char* const expected[] = {"1", "1.5", "2", "3", "4"};
+        const char* const expected[] = {"1", "1.5", "2"};
         for (std::size_t k = 0; k < kSupersampleValues.size(); ++k) {
             sample.supersample = kSupersampleValues[k];
             CHECK(env_of(sample, "OT_SUPERSAMPLE") == expected[k]);
@@ -763,7 +763,13 @@ void test_settings() {
         IniFile cutouts;
         write_settings(cutouts, sample);
         CHECK(!read_settings(cutouts).smooth_cutouts);
-        CHECK(read_settings(IniFile::parse("[Graphics]\nSupersample=250\n")).supersample == 100);   // not one of the options
+        CHECK(read_settings(IniFile::parse("[Graphics]\nSupersample=125\n")).supersample == 100);   // not one of the options
+        CHECK(read_settings(IniFile::parse("[Graphics]\nSupersample=300\n")).supersample == 200);   // 3x and 4x are gone: the most there is
+        CHECK(read_settings(IniFile::parse("[Graphics]\nSupersample=400\n")).supersample == 200);
+        {   // a saved preset holding 4x reads as 2x
+            const std::vector<CustomPreset> read = read_presets(IniFile::parse("[Old four]\nSupersample=400\n"));
+            CHECK(read.size() == 1 && read[0].values.supersample == 200);
+        }
         CHECK(read_settings(IniFile::parse("[Graphics]\nSupersample=-1\n")).supersample == 100);
         CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n")).smooth_cutouts);   // a file made before the keys existed
         Settings preset = enhanced;
@@ -2877,6 +2883,19 @@ void test_scores(const fs::path& scratch) {
         IniFile gm_ini;
         write_settings(gm_ini, gm);
         CHECK(read_settings(gm_ini).ground_mist && read_settings(gm_ini).ground_mist_strength == 30 && read_settings(IniFile{}).ground_mist);
+    }
+    // the merged boxes: a file with one of a pair on (older launchers wrote them apart) has the pair on; both off stays off; the variables stay apart
+    {
+        const auto pair = [](const char* keys) { return read_settings(IniFile::parse(std::string("[Graphics]\n") + keys)); };
+        Settings a = pair("Glow=0\nSunShafts=1\nGroundMist=1\nAmbientEffects=0\n");
+        CHECK(a.glow && a.sun_shafts && a.ground_mist && a.ambient_effects);
+        Settings b = pair("Glow=1\nSunShafts=0\nGroundMist=0\nAmbientEffects=1\n");
+        CHECK(b.glow && b.sun_shafts && b.ground_mist && b.ambient_effects);
+        Settings c = pair("Glow=0\nSunShafts=0\nGroundMist=0\nAmbientEffects=0\n");
+        CHECK(!c.glow && !c.sun_shafts && !c.ground_mist && !c.ambient_effects);
+        CHECK(value(launch_environment(c, "", 0, "", "", "", ""), "OT_GLOW").empty() && value(launch_environment(c, "", 0, "", "", "", ""), "OT_SUN_SHAFTS").empty());
+        CHECK(!value(launch_environment(a, "", 0, "", "", "", ""), "OT_GLOW").empty() && !value(launch_environment(a, "", 0, "", "", "", ""), "OT_SUN_SHAFTS").empty());
+        CHECK(!value(launch_environment(a, "", 0, "", "", "", ""), "OT_AMBIENT_FX").empty());
     }
     // the presets' display and gameplay options, the custom presets' file, and the light theme
     {

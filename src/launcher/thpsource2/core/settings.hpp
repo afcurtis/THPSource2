@@ -124,7 +124,7 @@ struct Settings {
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
     int msaa = 2;                  // 0 off, 2, 4 or 8 samples
     bool smooth_cutouts = true;    // with multisampling: fences and leaves (cut-out textures) get smooth edges (alpha-to-coverage)
-    int supersample = 100;         // x100: 100 off, 150, 200, 300, 400 times the internal resolution's size; PSX and PC ignore it (the backend lowers a factor the GPU cannot hold)
+    int supersample = 100;         // x100: 100 off, 150, 200 times the internal resolution's size; PSX and PC ignore it (the backend lowers a factor the GPU cannot hold)
     int scaling = 0;               // how the picture is scaled to the window: 0 smooth, 1 sharp (whole pixels, soft edges), 2 nearest, 3 CRT (scanlines, soft columns, a faint mask); only at the PSX and PC render resolutions (Native always sends smooth)
     bool crt_curve = false;        // the picture bent as on a curved tube, with rounded corners; with any output and any render resolution. On in Original PlayStation only
     bool psx_dither = false;       // the PlayStation's 4 x 4 dither and 15-bit colour over the finished picture; only offered at the PSX render resolution, off in every preset (G7); not part of a preset's match
@@ -137,13 +137,13 @@ struct Settings {
     int vignette_strength = 50;
     bool night_lights = true;     // [Graphics] NightLights: Enhanced Night lights (the lit textures and lamp pools at night); off sends OT_NIGHT_LIGHTS=0
     // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
-    bool glow = true;             // OT_GLOW
+    bool glow = true;             // OT_GLOW; the launcher's one box "Glow and sun rays" sets this and sun_shafts together (read_settings makes a pair equal)
     int glow_strength = 5;
     // E5, sun shafts: off in a new file; sends its slider when ticked, else empty. Only shows with a chosen hour (Quick Start), outdoors
     bool sun_shafts = true;       // OT_SUN_SHAFTS
     int sun_shafts_strength = 5;
     // E7, ambient effects (dust in the indoor levels' light beams; later moths and steam): off in a new file; sends its slider (how many) when ticked, else empty
-    bool ambient_effects = true;  // OT_AMBIENT_FX
+    bool ambient_effects = true;  // OT_AMBIENT_FX; one box "Mist and dust" with ground_mist
     int ambient_effects_amount = 40;
     // E9, ground mist (weather only: Quick Start or Split Screen with a chosen hour or weather): off in a new file; adds mist=<slider / 100> to OT_ATMOSPHERE when ticked
     bool ground_mist = true;
@@ -303,8 +303,8 @@ extern const std::array<const char*, 2> kTextureFilterOptions;
 extern const std::array<const char*, 6> kAnisotropyOptions;   // Off, Mip maps, 2x .. 16x, in the order of kAnisotropyValues
 extern const std::array<int, 6> kAnisotropyValues;            // Settings::anisotropy for each
 int anisotropy_option_index(int value);
-extern const std::array<const char*, 5> kSupersampleOptions;  // Off, 1.5x, 2x, 3x, 4x, in the order of kSupersampleValues
-extern const std::array<int, 5> kSupersampleValues;           // Settings::supersample for each
+extern const std::array<const char*, 3> kSupersampleOptions;  // Off, 1.5x, 2x, in the order of kSupersampleValues
+extern const std::array<int, 3> kSupersampleValues;           // Settings::supersample for each
 int supersample_option_index(int value);
 extern const std::array<const char*, 5> kAspectOptions;
 extern const std::array<const char*, 4> kScalingOptions;

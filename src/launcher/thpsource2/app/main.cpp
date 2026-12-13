@@ -1584,6 +1584,7 @@ private:
         const char* label;
         const char* tip;
         bool* value;
+        bool* also = nullptr;   // a second setting the one box drives
     };
     void tick_columns(const char* id, const char* left_heading, const Tick* left, std::size_t left_count, const char* right_heading, const Tick* right,
                       std::size_t right_count) {
@@ -1597,7 +1598,9 @@ private:
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(kDim, "%s", heading);
                 for (std::size_t k = 0; k < count; ++k) {
-                    ImGui::Checkbox(ticks[k].label, ticks[k].value);
+                    if (ImGui::Checkbox(ticks[k].label, ticks[k].value) && ticks[k].also) {
+                        *ticks[k].also = *ticks[k].value;
+                    }
                     tooltip(ticks[k].tip);
                 }
             };
@@ -2803,12 +2806,11 @@ private:
         section("Graphical Enhancements");
         const Tick atmosphere[] = {
             {"Distance haze", "Soft haze over distant scenery.", &settings.haze},
-            {"Ground mist", "Low mist over open ground at dawn and in rain. Only with weather.", &settings.ground_mist},
-            {"Ambient effects", "Dust, steam and moths in the levels.", &settings.ambient_effects},
+            {"Mist and dust", "Low mist over open ground at dawn and in rain (with weather) and dust drifting in light beams indoors.", &settings.ground_mist,
+             &settings.ambient_effects},
         };
         const Tick light[] = {
-            {"Glow", "Lights, sparks and the sun glow softly.", &settings.glow},
-            {"Sun shafts", "Light rays from the sun. Only with a chosen time of day.", &settings.sun_shafts},
+            {"Glow and sun rays", "Lights, sparks and the sun glow softly; with a chosen time of day, rays from the sun.", &settings.glow, &settings.sun_shafts},
             {"Enhanced Night lights", "Windows, lamps and signs light up at night and light what is near them. Only with a chosen time of day. Off: the game's own lights.",
              &settings.night_lights},
             {"Film grain", "Fine moving grain and gently darkened corners, as on film.", &settings.film_grain},
