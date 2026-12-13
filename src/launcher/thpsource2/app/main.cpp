@@ -1538,7 +1538,8 @@ private:
         }
     }
 
-    // A choice of a few, as buttons side by side with the chosen one filled (the view of a page, not a field of a form)
+    // A choice of a few, as buttons side by side with the chosen one filled (the view of a page, not a field of a form).
+    // True on any press, the chosen one's too (the Progress tabs: pressing the open tab again goes back to its grid, by mouse or controller)
     bool segmented(const char* id, int& value, const char* const* names, std::size_t count) {
         bool changed = false;
         ImGui::PushID(id);
@@ -1553,7 +1554,7 @@ private:
                 ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentActive);
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
             }
-            if (ImGui::Button(names[k]) && !on) {
+            if (ImGui::Button(names[k])) {
                 value = static_cast<int>(k);
                 changed = true;
             }
@@ -3529,7 +3530,7 @@ private:
             const float row_left = ImGui::GetCursorPosX();
             const float row_right = row_left + ImGui::GetContentRegionAvail().x;
             ImGui::BeginGroup();
-            if (segmented("##statssub", stats_sub, kStatsPages, kStatsPageCount)) {   // another tab: each opens on its grid, never on a level or skater left open
+            if (segmented("##statssub", stats_sub, kStatsPages, kStatsPageCount)) {   // a tab pressed, another or the open one: it opens on its grid, never on a level or skater left open
                 stats_level = -1;
                 stats_skater = -1;
                 stats_card_cursor = -1;
