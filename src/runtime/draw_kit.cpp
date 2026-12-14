@@ -887,6 +887,8 @@ void DrawKit::present_frame() {
     }
     host_options().hidden_packets.clear();   // this frame's HUD packets have been walked (host_options.hpp)
     host_options().hud_groups.clear();
+    host_options().hud_pick_places = std::move(host_options().hud_places_next);
+    host_options().hud_places_next.clear();
     hud_group_ = -1;
     forget_view_polygons();   // the next frame's polygons are bucketed anew (their arena slots are reused)
     const std::uint32_t frame = g_counters.presents++;
@@ -1067,10 +1069,13 @@ void DrawKit::fit_flat(std::uint32_t count) {
     if (grouped) {
         auto& group = groups[static_cast<std::size_t>(hud_group_)];
         const float height = static_cast<float>(global_int(m_, kScreenHeight));
+        const float scale = host_options().hud_scale;
         if (!group.placed) {
             place_hud_group(group, screen, hud, height);
+            if (group.object != 0) {
+                host_options().hud_places_next[group.object] = {group.from_x, group.to_x, (hud / screen) * scale, group.from_y, group.to_y, scale, screen, height};
+            }
         }
-        const float scale = host_options().hud_scale;
         for (std::uint32_t k = 0; k < count; ++k) {
             fan_[k].x = group.to_x + (fan_[k].x - group.from_x) * (hud / screen) * scale;
             fan_[k].y = group.to_y + (fan_[k].y - group.from_y) * scale;

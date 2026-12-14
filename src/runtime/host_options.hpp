@@ -258,6 +258,7 @@ struct HostOptions {
         float fy = 0.5f;
         int half = 0;               // the Split Screen side by side: 1 the element is in the left half's view, 2 the right's (placed within that half); 0 the whole picture
         float lay_fx = -1.0f;       // where it is laid out, if not at fx (a part of the width): the right player's score, drawn where the game puts it, is placed as the left one's
+        std::uint32_t object = 0;   // the game object drawn (a park editor button), so the pointer's hit tests can follow it (hud_pick_places); 0 for none
         bool placed = false;        // the point below is known (worked out by the first of its primitives that is drawn)
         float from_x = 0.0f;        // the element's point in the game's own layout, and where it goes: x' = to_x + (x - from_x) * scale, the same for y
         float to_x = 0.0f;
@@ -265,6 +266,17 @@ struct HostOptions {
         float to_y = 0.0f;
     };
     std::vector<HudGroup> hud_groups;
+    // Where the laid-out elements that name an object (HudGroup::object) were placed: map a point of the screen back into the game's own layout (pixels of the screen) by
+    // game = from + (screen - to) / k. hud_places_next fills while a frame draws; at its present it becomes hud_pick_places, which the pointer's hit tests read
+    // (NetGame::hit_rect while hud_pick_object names one: the park editor's buttons are clicked where they are drawn). Empty unless the HUD is laid out.
+    struct HudPlace {
+        float from_x = 0.0f, to_x = 0.0f, kx = 1.0f;
+        float from_y = 0.0f, to_y = 0.0f, ky = 1.0f;
+        float screen = 0.0f, height = 0.0f;
+    };
+    std::unordered_map<std::uint32_t, HudPlace> hud_places_next;
+    std::unordered_map<std::uint32_t, HudPlace> hud_pick_places;
+    std::uint32_t hud_pick_object = 0;
     // Panel::display sets it while the horse game's words are drawn into a laid-out HUD (Horse_DisplayWords draws both players' at once): the words then record each
     // player's label and letters as an element of its own, so the second player's follow the right edge as the first's follow the left, instead of riding along with the
     // first's group into the clock. Read only inside the runtime's own module, like hud_groups.

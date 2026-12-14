@@ -12,8 +12,8 @@ namespace opentony::runtime {
 template <typename Cursor>
 class HudElementScope {
 public:
-    HudElementScope(Cursor cursor, bool on, std::int32_t x, std::int32_t y, int half = 0, std::int32_t lay_x = -1)
-        : cursor_(cursor), on_(on), x_(x), y_(y), half_(half), lay_x_(lay_x), begin_(on ? cursor() : 0) {}
+    HudElementScope(Cursor cursor, bool on, std::int32_t x, std::int32_t y, int half = 0, std::int32_t lay_x = -1, std::uint32_t object = 0)
+        : cursor_(cursor), on_(on), x_(x), y_(y), half_(half), lay_x_(lay_x), object_(object), begin_(on ? cursor() : 0) {}
     HudElementScope(const HudElementScope&) = delete;
     HudElementScope& operator=(const HudElementScope&) = delete;
     ~HudElementScope() {
@@ -28,6 +28,7 @@ public:
             group.fx = static_cast<float>(x_) / 512.0f;
             group.fy = static_cast<float>(y_) / 240.0f;
             group.half = half_;
+            group.object = object_;
             group.lay_fx = lay_x_ >= 0 ? static_cast<float>(lay_x_) / 512.0f : -1.0f;
             host_options().hud_groups.push_back(group);
         }
@@ -40,6 +41,7 @@ private:
     std::int32_t y_;
     int half_;
     std::int32_t lay_x_;
+    std::uint32_t object_;
     std::uint32_t begin_;
 };
 

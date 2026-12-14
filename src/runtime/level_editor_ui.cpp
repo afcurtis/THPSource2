@@ -101,7 +101,7 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     // wide, so the two overlap (Piece's left arrow over View's right); laid out, Piece is drawn 52 further along (HudGroup::lay_fx), clear of View with a gap
     auto element = [&](std::uint32_t object, std::int32_t shift) {
         const std::int32_t x = int_at(m_, object + 0x20);
-        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1);
+        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1, object);
         (void)virtual_call(object, 2, {0, 0});
     };
     for (std::uint32_t k = 0; k < 6; ++k) {
@@ -167,8 +167,12 @@ void LevelEditor::ui_draw(std::uint32_t self) {
         level_editor_ui_ui_at(m_, self).set_field_188(1);
         level_editor_ui_ui_at(m_, self).set_field_444(0x100);
     }
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_444(), 0xb2, kMessageBuffer, 0}, m_.cstring(kMessageBuffer, 0x80));
-    if (level_editor_ui_ui_at(m_, self).field_430() == 3) {
+    // parked (0x208), the message is drawn past the 4:3 picture's right edge, unseen there; a wide picture shows its start, so laid out it is not drawn
+    const bool message_shown = !lay || message_x != 0x208;
+    if (message_shown) {
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_444(), 0xb2, kMessageBuffer, 0}, m_.cstring(kMessageBuffer, 0x80));
+    }
+    if (message_shown && level_editor_ui_ui_at(m_, self).field_430() == 3) {
         const std::uint32_t extent = engine_value(0x0044a540, {font, kMessageBuffer}, m_.cstring(kMessageBuffer, 0x80));
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_444(), extent + 0xb2, kMessageBuffer2, 0}, m_.cstring(kMessageBuffer2, 0x80));
     }

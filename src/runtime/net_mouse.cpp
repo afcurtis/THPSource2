@@ -293,8 +293,20 @@ std::uint32_t NetGame::slider_pick(std::uint32_t self) {
 
 // 0x004dbf90: the pointer inside the rectangle, edges included (signed compares)
 std::uint32_t NetGame::hit_rect(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) {
-    const std::int32_t mx = global_int(m_, kMouseX);
-    const std::int32_t my = global_int(m_, kMouseY);
+    std::int32_t mx = global_int(m_, kMouseX);
+    std::int32_t my = global_int(m_, kMouseY);
+    // a laid-out element (the park editor's buttons on a wide picture) is drawn away from where the game tests it: the pointer is taken back into the game's layout
+    const HostOptions& options = host_options();
+    if (options.hud_pick_object != 0) {
+        const auto found = options.hud_pick_places.find(options.hud_pick_object);
+        if (found != options.hud_pick_places.end() && found->second.screen > 0.0f && found->second.height > 0.0f) {
+            const HostOptions::HudPlace& place = found->second;
+            const float px = static_cast<float>(mx) * place.screen / 512.0f;
+            const float py = static_cast<float>(my) * place.height / 240.0f;
+            mx = static_cast<std::int32_t>((place.from_x + (px - place.to_x) / place.kx) * 512.0f / place.screen);
+            my = static_cast<std::int32_t>((place.from_y + (py - place.to_y) / place.ky) * 240.0f / place.height);
+        }
+    }
     const auto sx = static_cast<std::int32_t>(x);
     const auto sy = static_cast<std::int32_t>(y);
     if (mx - sx > static_cast<std::int32_t>(width) || mx < sx || my < sy || my - sy > static_cast<std::int32_t>(height)) {
@@ -540,6 +552,12 @@ std::uint32_t NetGame::image_pick(std::uint32_t self) {
 std::uint32_t NetGame::prompt_window_pick(std::uint32_t self) {
     constexpr std::uint32_t kSetColour = 0x004dcb00;
     auto colour = [&](std::uint32_t level) { engine(kSetColour, {word_at(m_, self + 0x28), level, level, level}); };
+    // its hit tests (its own, its children's) follow where it was drawn, if it was laid out (hit_rect)
+    struct PickObject {
+        explicit PickObject(std::uint32_t object) : before(host_options().hud_pick_object) { host_options().hud_pick_object = object; }
+        ~PickObject() { host_options().hud_pick_object = before; }
+        std::uint32_t before;
+    } pick_object(self);
     (void)element_pick(self);
     if ((virtual_call(word_at(m_, self + 0xac), 7) & 0xff) == 0 && (virtual_call(word_at(m_, self + 0x28), 7) & 0xff) == 0) {
         colour(0x9a);
