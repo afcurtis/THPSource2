@@ -98,14 +98,14 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     set_word_at(m_, at, word_at(m_, head));
     set_word_at(m_, word_at(m_, global_word(m_, kRenderer) + 0x84), at);
     // the panel's windows (View, Piece, Place, Erase, Select and a blank) and the help line. Retail places Piece 70 units after View, and each button's picture is 102
-    // wide, so the two overlap; laid out, Piece is drawn 36 further along (HudGroup::lay_fx), clear of View
+    // wide, so the two overlap (Piece's left arrow over View's right); laid out, Piece is drawn 52 further along (HudGroup::lay_fx), clear of View with a gap
     auto element = [&](std::uint32_t object, std::int32_t shift) {
         const std::int32_t x = int_at(m_, object + 0x20);
         Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1);
         (void)virtual_call(object, 2, {0, 0});
     };
     for (std::uint32_t k = 0; k < 6; ++k) {
-        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 36 : 0);
+        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 52 : 0);
     }
     element(level_editor_ui_ui_at(m_, self).field_160(), 0);
     std::optional<Scope> bar_scope;
@@ -173,7 +173,10 @@ void LevelEditor::ui_draw(std::uint32_t self) {
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_444(), extent + 0xb2, kMessageBuffer2, 0}, m_.cstring(kMessageBuffer2, 0x80));
     }
     level_editor_ui_ui_at(m_, self).set_field_444(static_cast<Word>(message_x));
-    engine(0x00456600, {message_x - 2, 0xb0, level_editor_ui_ui_at(m_, self).field_44c() + 6, level_editor_ui_ui_at(m_, self).field_450() + 6, 0x50, 0x50, 0x50});
+    // parked (0x208), the message's grey frame lies past the 4:3 picture's right edge, unseen there; a wide picture shows it as a dark square, so laid out it is not drawn
+    if (!lay || message_x < 0x200) {
+        engine(0x00456600, {message_x - 2, 0xb0, level_editor_ui_ui_at(m_, self).field_44c() + 6, level_editor_ui_ui_at(m_, self).field_450() + 6, 0x50, 0x50, 0x50});
+    }
     level_editor_ui_ui_at(m_, self).set_field_188(static_cast<Word>(saved_shadow));
 }
 
