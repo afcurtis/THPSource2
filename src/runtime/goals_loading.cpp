@@ -476,6 +476,10 @@ void GoalScreens::goals_run() {
             engine(0x0044a070, {font_at(kFontC), 0x100, 0x2d, kScratchLine, 0}, title);
             std::int32_t y = 0x3c;
             for (std::int32_t goal = 0; y < 0xdc; ++goal, y += 0x10) {
+                // not retail: a row with no goal (type -1, the THPS1 set's rows 6..9, docs/THPS1_LEVELS.md) is left blank, no lone "$0"
+                if (int_at(m_, career::level(level) + career::kLvGoals + career::kGoalStride * u(goal) + career::kGoalType) == -1) {
+                    continue;
+                }
                 if (career_.got(goal)) {
                     const float vertical = static_cast<float>(y - 10);
                     engine(0x004d7990, {global_word(m_, kGoalSprite), word_at(m_, global_word(m_, goals::kRendererPointer) + 0x84), 0x42e60000u, std::bit_cast<std::uint32_t>(vertical)});
@@ -487,9 +491,6 @@ void GoalScreens::goals_run() {
                     text = word_at(m_, row + 0x10);
                 }
                 engine(0x0044a070, {font_at(kFontC), 0x82, u(y), text, 0}, m_.cstring(text, 0x100));
-                if (host_options().arcade) {
-                    continue;   // Arcade's career has no cash: no $ column on the goals screen (createobj_screen.cpp has the same skip)
-                }
                 const std::string reward = retail_format(m_.cstring(0x005252c4), {}, {int_at(m_, row + career::kGoalReward)});
                 set_global_word(m_, kFontC + 4, 2);
                 scratch_line(reward);

@@ -688,6 +688,10 @@ void CreateObjKit::career_loading_screen(Word mode) {
         method(0x0044a070, kFont, {0x100, 0x2d, kTitle, 0}, text_at(kTitle));
         Word y = 0x3c;
         for (Word i = 0; y < 0xdc; ++i, y += 0x10) {
+            // not retail: a row with no goal (type -1, the THPS1 set's rows 6..9, docs/THPS1_LEVELS.md) is left blank, no lone "$0"
+            if (s(word_at(m_, kLevelStride * level + 0x18 * i + 0x53c2b0)) == -1) {
+                continue;
+            }
             if (engine_value(0x00414030, {i}) != 0) {
                 const float above = static_cast<float>(s(y - 10));
                 method(kSpriteDraw, global_word(m_, kScribbleSprite), {word_at(m_, global_word(m_, kRenderer) + 0x84), 0x42e60000u, std::bit_cast<Word>(above)});
@@ -699,9 +703,6 @@ void CreateObjKit::career_loading_screen(Word mode) {
                 text = word_at(m_, row + 0x53c2c0);
             }
             method(0x0044a070, kFont, {0x82, y, text, 0}, text_at(text));
-            if (host_options().arcade) {
-                continue;   // Arcade's career has no cash: no amount column (2026-12-12)
-            }
             set_string(kAmount, "$" + std::to_string(s(word_at(m_, kLevelScores + row))));
             set_global_word(m_, kFont + 4, 2);
             method(0x0044a070, kFont, {0x1a6, y, kAmount, 0}, text_at(kAmount));
