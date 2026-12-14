@@ -1144,6 +1144,7 @@ void DrawKit::place_hud_group(HostOptions::HudGroup& group, float screen, float 
             group.to_y = height - margin_y;
         }
     }
+    group.from_x += drawn;
     group.placed = true;
 }
 
