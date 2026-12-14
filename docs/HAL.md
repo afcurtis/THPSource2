@@ -154,6 +154,11 @@ messages, so the backend drains SDL's own message-only helper windows itself.
 `input=sdl` turns `window=sdl` on (SDL sees keys only through a window it
 knows).
 
+The created window hides the desktop pointer (`OT_SHOW_CURSOR=1` keeps it);
+`show_cursor` shows it again and `set_cursor_image` gives it a picture
+(ARGB, a hot spot; SDL copies it into a colour cursor). The standalone uses
+the two for the menus' arrow (docs/HOOKS.md, "Window, input, sound and clock").
+
 ## Input (`input.h`)
 
 **Retail.** `PCInput_Poll` (reached only through `ReadControllers` from the

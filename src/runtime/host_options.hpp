@@ -222,6 +222,11 @@ struct HostOptions {
     // stick or trigger pushed, and clears it when the mouse moves or a mouse button goes down (standalone_platform.cpp). Only the draw is dropped: the pointer's position, its
     // drag state and the menus' hit tests go on as retail's.
     bool pointer_hidden = false;
+    // The desktop's pointer stands in for the game's arrow (a live run in a window; the host's choice, never set in a scenario): NetGame::mouse_draw_cursor draws nothing
+    // and sets pointer_drawn instead, and the host shows the system pointer with the arrow's picture at the next present when it is set, hides it when not, and clears it.
+    // The menus run at 30 fps, so the drawn arrow trailed the mouse by a frame or two; the system's pointer follows it at the monitor's rate. Position and hit tests as retail.
+    bool os_pointer = false;
+    bool pointer_drawn = false;
     // Single elements of the in-level HUD left out (the launcher's Display > HUD toggles, OT_HUD_HIDE): their draws are muted the way hide_hud mutes the whole HUD
     // (hidden_packets), their code still runs. 0 = every element drawn, as retail.
     enum HudPart : std::uint32_t {

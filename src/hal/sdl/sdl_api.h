@@ -62,6 +62,11 @@
     X(SDL_SetWindowFullscreenMode) \
     X(SDL_ShowCursor)            \
     X(SDL_HideCursor)            \
+    X(SDL_CreateSurfaceFrom)     \
+    X(SDL_CreateColorCursor)     \
+    X(SDL_SetCursor)             \
+    X(SDL_DestroyCursor)         \
+    X(SDL_GetDefaultCursor)      \
     X(SDL_PumpEvents)            \
     X(SDL_PollEvent)             \
     X(SDL_GetKeyboardState)      \

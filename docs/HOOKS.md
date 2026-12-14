@@ -530,7 +530,13 @@ and audio services and hands them over with `ot_standalone_set_platform(input, w
 (the display centre until the pointer has been used, which is where it is in the retail sessions). The game's own arrow pointer is not drawn
 while a pad is the last device used: a pad button, or a stick or trigger pushed past half its travel, sets `HostOptions::pointer_hidden`
 (`pointer_follows_device`), the mouse moving or a mouse button going down clears it, and `MENUPC_DrawMouseCursor` skips only the draw (no
-pad in a scenario, so the gates see retail's pointer). `Game_FrameTick` pumps the window: closing it
+pad in a scenario, so the gates see retail's pointer). In a realtime run with no input script the desktop pointer is the arrow
+(`HostOptions::os_pointer`, `pointer_present`): `MENUPC_DrawMouseCursor` draws nothing and sets `pointer_drawn`, and at each shown present the
+host shows the system pointer with the picture of the bitmap the game loaded for it (`lti\mcursor.bmp`, a mod's included; magenta transparent;
+one bitmap pixel to a display pixel as the game draws it, then scaled to the window; hot spot top left) when the frame drew the arrow, hides it when not. The menus run at
+30 fps, so the drawn arrow trailed the mouse by a frame or two (the park editor, at the level's rate, felt better); the system pointer has no
+lag. Position and hit tests are retail's. `OT_POINTER=game` (or `OT_SHOW_CURSOR`, or a bitmap other than 24/32-bit) keeps the drawn arrow;
+F12 shots no longer show the arrow. `Game_FrameTick` pumps the window: closing it
 ends the program. The `Audio_*` functions of the sound front (`Audio_PlaySound` ... `Audio_ResumeLooping`, `Audio_FreeSoundBank`, and
 `Audio_Init` and `Audio_LoadSoundBank` at their retail addresses) are transcribed from the disassembly on the HAL's audio service; a slot's
 pointers in a session image belong to a heap this program does not have, so those slots are silent until the bank is loaded here. Switches:

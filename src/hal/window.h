@@ -70,6 +70,11 @@ typedef struct OtHalWindowBackend {
     void(OT_HAL_CALL *set_title)(const char *title);
     void(OT_HAL_CALL *show_cursor)(int shown);
     int(OT_HAL_CALL *set_fullscreen)(int fullscreen); /* 1 on success */
+    /* The desktop pointer over this window takes this picture: width x height
+     * pixels, 0xAARRGGBB, rows top down, the hot spot at (hot_x, hot_y).
+     * Null pixels puts back the system's arrow. Whether it is shown is
+     * show_cursor's. 1 on success. */
+    int(OT_HAL_CALL *set_cursor_image)(const uint32_t *pixels, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y);
 } OtHalWindowBackend;
 
 #ifdef __cplusplus

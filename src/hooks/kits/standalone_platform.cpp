@@ -23,6 +23,7 @@
 // The clock (OT_PACING=lockstep|realtime, set by the program): lockstep, the default, moves 1/60 s a Game_FrameTick, so a run is the same on every machine; realtime
 // follows the wall clock and delivers the multimedia timer's ticks as they fall due.
 #include "kit_bridge.hpp"
+#include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_split.hpp"
 #include "standalone_music.hpp"
@@ -47,6 +48,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -751,6 +753,127 @@ bool platform_realtime() { return g_platform.realtime; }
 const OtHalInputBackend* platform_input() { return g_platform.input; }
 std::uint32_t platform_input_polls() { return g_polls; }
 
+
+// ---- the desktop pointer as the menus' arrow ------------------------------------------------------------------------------------
+// The menus run at 30 fps (retail's two-tick limiters), and the game's arrow is a sprite drawn in each of those frames at the pointer the frame read at its start: it trailed
+// the mouse by a frame or two. In a live run the desktop's own pointer takes the arrow's picture (the bitmap the game loaded, at the size the game draws it) and is shown exactly
+// when the game would have drawn the arrow (host_options().os_pointer / pointer_drawn, NetGame::mouse_draw_cursor); it moves at the monitor's rate with no lag. The game's
+// position and hit tests are unchanged (window_to_display maps the same pointer). OT_POINTER=game keeps the drawn arrow; OT_SHOW_CURSOR (the plain desktop arrow for
+// debugging) and an input script keep it too.
+namespace {
+
+struct Arrow {
+    std::vector<std::uint32_t> pixels;   // 0xAARRGGBB, top down; the bitmap's magenta is transparent
+    std::int32_t width = 0, height = 0;
+};
+
+// a 24- or 32-bit uncompressed .bmp (the game's own and any mod's of the same kind); false for anything else
+bool load_arrow(const std::string& path, Arrow& arrow) {
+    std::ifstream file(path, std::ios::binary);
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (bytes.size() < 54 || bytes[0] != 'B' || bytes[1] != 'M') {
+        return false;
+    }
+    const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(bytes[at] | (bytes[at + 1] << 8)); };
+    const auto u32 = [&](std::size_t at) { return u16(at) | (u16(at + 2) << 16); };
+    const std::uint32_t offset = u32(10);
+    const std::int32_t width = static_cast<std::int32_t>(u32(18));
+    const std::int32_t raw_height = static_cast<std::int32_t>(u32(22));
+    const std::uint32_t bits = u16(28);
+    const std::uint32_t compression = u32(30);
+    const std::int32_t height = raw_height < 0 ? -raw_height : raw_height;
+    if (width <= 0 || width > 256 || height <= 0 || height > 256 || (bits != 24 && bits != 32) || (compression != 0 && !(bits == 32 && compression == 3))) {
+        return false;
+    }
+    const std::size_t step = bits / 8;
+    const std::size_t row = (static_cast<std::size_t>(width) * step + 3) & ~static_cast<std::size_t>(3);
+    if (offset + row * static_cast<std::size_t>(height) > bytes.size()) {
+        return false;
+    }
+    arrow.width = width;
+    arrow.height = height;
+    arrow.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0);
+    for (std::int32_t y = 0; y < height; ++y) {
+        const std::uint8_t* source = bytes.data() + offset + row * static_cast<std::size_t>(raw_height < 0 ? y : height - 1 - y);
+        for (std::int32_t x = 0; x < width; ++x) {
+            const std::uint8_t* p = source + static_cast<std::size_t>(x) * step;
+            const std::uint32_t rgb = (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[1]) << 8) | p[0];
+            arrow.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)] = rgb == 0xff00ffu ? 0u : (0xff000000u | rgb);
+        }
+    }
+    return true;
+}
+
+bool os_pointer_allowed() {
+    static const bool chosen = [] {
+        const char* pointer = std::getenv("OT_POINTER");
+        return !(pointer != nullptr && std::strcmp(pointer, "game") == 0) && std::getenv("OT_SHOW_CURSOR") == nullptr;
+    }();
+    return chosen && g_platform.realtime && g_platform.window != nullptr && g_platform.window->set_cursor_image != nullptr &&
+           g_platform.window->show_cursor != nullptr && g_script.empty() && !g_script_mouse;
+}
+
+}  // namespace
+
+// at each present the game shows: the desktop pointer shown with the arrow's picture when the frame drew the arrow, hidden when it did not
+void pointer_present() {
+    auto& options = opentony::runtime::host_options();
+    static bool failed = false;
+    static bool shown = false;
+    static Arrow arrow;
+    static std::int32_t built_width = 0, built_height = 0;
+    const bool drawn = options.pointer_drawn;
+    options.pointer_drawn = false;
+    options.os_pointer = !failed && os_pointer_allowed();
+    bool show = options.os_pointer && drawn;
+    if (show) {
+        if (arrow.pixels.empty() && !load_arrow(cursor_bitmap_path(), arrow)) {
+            std::fprintf(stderr, "platform: the menus' arrow (%s) is not a bitmap the desktop pointer can take: the game draws it\n", cursor_bitmap_path().c_str());
+            failed = true;
+            options.os_pointer = false;
+            show = false;
+        }
+    }
+    if (show) {
+        // the game draws the arrow one bitmap pixel to one display pixel (measured: 30 x 26 on the 640 x 480 display), squeezed into the 2D layer's strip (hud_width, centred)
+        // when that is narrower than the display; the display is then scaled to the picture's rectangle of the window
+        const Display& d = display();
+        const Shown picture = shown_rectangle();
+        const double display_width = (std::max)(d.width, 1), display_height = (std::max)(d.height, 1);
+        const double scale_x = picture.width / display_width * d.hud_width / display_width;
+        const double scale_y = picture.height / display_height;
+        const std::int32_t width = (std::max)(static_cast<std::int32_t>(arrow.width * scale_x + 0.5), 1);
+        const std::int32_t height = (std::max)(static_cast<std::int32_t>(arrow.height * scale_y + 0.5), 1);
+        if (width != built_width || height != built_height) {
+            std::vector<std::uint32_t> scaled(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+            for (std::int32_t y = 0; y < height; ++y) {
+                const std::int32_t from_y = (std::min)(static_cast<std::int32_t>(y / scale_y), arrow.height - 1);
+                for (std::int32_t x = 0; x < width; ++x) {
+                    const std::int32_t from_x = (std::min)(static_cast<std::int32_t>(x / scale_x), arrow.width - 1);
+                    scaled[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)] =
+                        arrow.pixels[static_cast<std::size_t>(from_y) * static_cast<std::size_t>(arrow.width) + static_cast<std::size_t>(from_x)];
+                }
+            }
+            if (g_platform.window->set_cursor_image(scaled.data(), width, height, 0, 0) == 0) {
+                std::fprintf(stderr, "platform: the desktop pointer cannot take the arrow's picture: the game draws it\n");
+                failed = true;
+                options.os_pointer = false;
+                show = false;
+            }
+            built_width = width;
+            built_height = height;
+            if (!failed) {
+                std::printf("platform: the desktop pointer is the menus' arrow, %dx%d from %s\n", static_cast<int>(width), static_cast<int>(height), cursor_bitmap_path().c_str());
+                std::fflush(stdout);
+            }
+        }
+    }
+    if (show != shown && g_platform.window != nullptr && g_platform.window->show_cursor != nullptr) {
+        g_platform.window->show_cursor(show ? 1 : 0);
+        shown = show;
+    }
+}
+
 }  // namespace opentony::kitdll
 
 // The program's window and input (the HAL's backends, already initialised), and the pacing: flags bit 0 = realtime. Null leaves a service out: no window pump, no devices.
@@ -759,6 +882,9 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_platform(const O
     opentony::kitdll::g_platform.window = window;
     opentony::kitdll::g_platform.realtime = (flags & 1u) != 0;
 }
+
+// The video's present (standalone_video.cpp), for each frame the window shows: the desktop pointer as the menus' arrow (pointer_present)
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_pointer_present() { opentony::kitdll::pointer_present(); }
 
 // The video's screenshot key (standalone_video.cpp): true once for each press of the screenshot hotkey since the last call
 extern "C" __declspec(dllexport) int __cdecl ot_standalone_take_screenshot_hotkey() {

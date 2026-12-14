@@ -52,6 +52,8 @@ struct Slot {
 };
 Slot g_slots[kSlots];
 
+std::string g_cursor_bitmap;   // cursor_bitmap_path()
+
 bool log_files() {
     static const bool on = std::getenv("OT_FILES_LOG") != nullptr;
     return on;
@@ -198,6 +200,9 @@ std::uint32_t backend_open(const Args& args) {
     std::fclose(file);
     slot.used = true;
     slot.name = path;
+    if (path.size() >= 11 && _stricmp(path.c_str() + path.size() - 11, "mcursor.bmp") == 0) {
+        g_cursor_bitmap = full;   // the menus' arrow (the desktop pointer takes its picture, standalone_platform.cpp)
+    }
     return static_cast<std::uint32_t>(free_slot);
 }
 
@@ -339,5 +344,7 @@ bool call_file_seam(std::uint32_t address, const std::vector<std::uint32_t>& arg
         return false;
     }
 }
+
+const std::string& cursor_bitmap_path() { return g_cursor_bitmap; }
 
 }  // namespace opentony::kitdll

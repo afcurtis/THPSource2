@@ -299,6 +299,7 @@ std::string g_screenshots;          // the directory; empty = no screenshot key
 std::int32_t g_picture_width = 640;   // the mode: the size the game draws in
 std::int32_t g_picture_height = 480;
 int(__cdecl* g_camera_shown)() = nullptr;   // standalone_options.cpp: the camera drawn since the last present (the launcher's Debug mode counter; null without it)
+void(__cdecl* g_pointer_present)() = nullptr;   // standalone_platform.cpp: the desktop pointer as the menus' arrow, at each present shown
 int(__cdecl* g_hold_present)() = nullptr;                 // standalone_options.cpp: the frame is not shown (the shell between two Arcade levels)
 bool g_picture_stretch = false;       // OT_ASPECT=stretch: the picture fills the window, so it has no shape of its own
 bool g_shot_key_down = false;
@@ -721,6 +722,9 @@ void OT_HAL_CALL rec_present() {
     if (!g_screenshots.empty()) {
         draw_shot_mark();
     }
+    if (g_pointer_present != nullptr) {
+        g_pointer_present();
+    }
     g_inner->present();
 }
 int OT_HAL_CALL rec_read_back(OtHalImage* image) { return g_inner != nullptr ? g_inner->read_back(image) : 0; }
@@ -874,6 +878,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     g_surface = reinterpret_cast<decltype(g_surface)>(GetProcAddress(kits, "ot_standalone_surface"));
     g_take_shot_hotkey = reinterpret_cast<decltype(g_take_shot_hotkey)>(GetProcAddress(kits, "ot_standalone_take_screenshot_hotkey"));
     g_hold_present = reinterpret_cast<decltype(g_hold_present)>(GetProcAddress(kits, "ot_standalone_hold_present"));
+    g_pointer_present = reinterpret_cast<decltype(g_pointer_present)>(GetProcAddress(kits, "ot_standalone_pointer_present"));
     if (const char* debug = std::getenv("OPENTONY_DEBUG"); debug != nullptr && *debug != '\0' && std::strcmp(debug, "0") != 0) {   // the launcher's Debug mode
         g_camera_shown = reinterpret_cast<decltype(g_camera_shown)>(GetProcAddress(kits, "ot_standalone_camera_shown"));
     }

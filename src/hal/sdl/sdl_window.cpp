@@ -291,6 +291,30 @@ void OT_HAL_CALL window_show_cursor(int shown) {
     }
 }
 
+SDL_Cursor *g_cursor = 0;   // the picture set_cursor_image last gave the pointer
+
+int OT_HAL_CALL window_set_cursor_image(const uint32_t *pixels, int32_t width, int32_t height, int32_t hot_x, int32_t hot_y) {
+    SDL_Cursor *cursor = 0;
+    if (pixels != 0 && width > 0 && height > 0) {
+        // SDL copies the pixels into the cursor: the surface only borrows them for the call
+        SDL_Surface *surface = OT_SDL(SDL_CreateSurfaceFrom)(width, height, SDL_PIXELFORMAT_ARGB8888, const_cast<uint32_t *>(pixels), width * 4);
+        if (surface == 0) {
+            return 0;
+        }
+        cursor = OT_SDL(SDL_CreateColorCursor)(surface, hot_x, hot_y);
+        OT_SDL(SDL_DestroySurface)(surface);
+        if (cursor == 0) {
+            return 0;
+        }
+    }
+    OT_SDL(SDL_SetCursor)(cursor != 0 ? cursor : OT_SDL(SDL_GetDefaultCursor)());
+    if (g_cursor != 0) {
+        OT_SDL(SDL_DestroyCursor)(g_cursor);
+    }
+    g_cursor = cursor;
+    return 1;
+}
+
 int OT_HAL_CALL window_set_fullscreen(int fullscreen) {
     // An adopted window belongs to the retail DirectDraw layer, which owns
     // the display mode.
@@ -310,6 +334,7 @@ extern "C" const OtHalWindowBackend ot_hal_sdl_window = {
     window_set_title,
     window_show_cursor,
     window_set_fullscreen,
+    window_set_cursor_image,
 };
 
 extern "C" uint32_t ot_hal_sdl_window_subsystems(void) {

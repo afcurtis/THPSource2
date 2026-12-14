@@ -101,6 +101,10 @@ void NetGame::mouse_draw_cursor() {
     if (host_options().pointer_hidden) {
         return;   // a pad drives the menus (the host's choice, never set in a scenario): the draw retail skips with the cursor hidden
     }
+    if (host_options().os_pointer) {
+        host_options().pointer_drawn = true;   // the system's pointer is the arrow (the host's choice, never set in a scenario)
+        return;
+    }
     virtual_call(sprite, 3, {global_word(m_, kMouseX), global_word(m_, kMouseY), 0});
 }
 
