@@ -262,6 +262,7 @@ void test_settings() {
         CHECK(fresh_parts.hud_score && fresh_parts.hud_clock && fresh_parts.hud_switch_icon && fresh_parts.hud_trick_string && fresh_parts.hud_manual_meter);
     }
     CHECK(gvalue("OT_VEHICLE_SOUND_FIX") == "1" && gvalue("OT_RETAIL_FIXES") == "1");
+    CHECK(gvalue("OT_PARK_UNLIMITED") == "1");
     CHECK(gvalue("OT_TRICK_TIPS") == "0");   // trick tips off by default (Display > HUD)
     CHECK(gvalue("OT_NEW_GAP") == "1");   // the NEW GAP! message on by default (Display > HUD)
     {

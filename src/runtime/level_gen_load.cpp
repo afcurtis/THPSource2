@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "level_gen.hpp"
+#include "host_options.hpp"
 
 namespace opentony::runtime::levelgen {
 
@@ -216,6 +217,9 @@ void LevelGen::dim_fog(std::uint32_t self) {
 
 // 0x0043f710: how many zone items there is room for (4000 less the live count, not below zero).
 std::uint32_t LevelGen::zone_room() {
+    if (host_options().park_unlimited) {
+        return 0x00100000;   // no polygon cap: the count only fed the editor's budget (nothing else reads kLiveCount)
+    }
     const std::int32_t room = 0xfa0 - global_int(m_, kLiveCount);
     return room < 0 ? 0 : static_cast<std::uint32_t>(room);
 }

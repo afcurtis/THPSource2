@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "level_editor.hpp"
+#include "host_options.hpp"
 
 #include <cstring>
 
@@ -103,6 +104,9 @@ std::int32_t LevelEditor::pieces_left() {
 // 0x00435f20: whether the park can take another piece: out of memory, nodes or zone room puts the "full" flag up and the interface into its warning.
 void LevelEditor::refresh_budget(std::uint32_t self) {
     set_global_byte(m_, kBlink, 0);
+    if (host_options().park_unlimited) {
+        return;   // no bar, no warning
+    }
     if (pieces_left() > 0 && static_cast<std::int32_t>(engine_value(0x00440170)) > 0 && static_cast<std::int32_t>(engine_value(0x0043f710)) > 0) {
         return;
     }

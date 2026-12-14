@@ -1,4 +1,5 @@
 #include "gen_views.hpp"
+#include "host_options.hpp"
 
 #include "player_spooler.hpp"
 
@@ -14,6 +15,8 @@ constexpr std::uint32_t kMsgNoTable = 0x0052afdc;       // "ring table"
 constexpr std::uint32_t kMsgRingFull = 0x0052afcc;
 constexpr std::uint32_t kMsgFaceTiling = 0x0052af78;
 constexpr std::uint32_t kLightFormat = 0x0052af9c;
+// the ring's size: retail's, or kParkUnlimitedRing times it with park_unlimited (host_options.hpp)
+std::uint32_t ring_nodes() { return host_options().park_unlimited ? kRingNodes * kParkUnlimitedRing : kRingNodes; }
 }  // namespace
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------
@@ -293,9 +296,9 @@ void GenObjs::out_init() {
         }
     }
     out_build_tables();
-    const std::uint32_t ring = alloc(kRingNodes * 16, 0, 1, 0);
+    const std::uint32_t ring = alloc(ring_nodes() * 16, 0, 1, 0);
     set_global_word(m_, kRingTable, ring);
-    for (std::uint32_t offset = 0; offset < kRingNodes * 16; offset += 0x10) {
+    for (std::uint32_t offset = 0; offset < ring_nodes() * 16; offset += 0x10) {
         set_word_at(m_, ring + offset, kRingFree);
     }
     set_global_word(m_, kRingCursor, 0);
@@ -354,11 +357,12 @@ std::uint32_t GenObjs::node_alloc() {
     s_.check(global_word(m_, kRingTable) != 0, kMsgNoTable);
     const std::uint32_t table = global_word(m_, kRingTable);
     std::uint32_t cursor = global_word(m_, kRingCursor);
-    std::uint32_t left = kRingNodes;
+    const std::uint32_t nodes = ring_nodes();
+    std::uint32_t left = nodes;
     while (word_at(m_, table + (cursor << 4)) != kRingFree) {
         ++cursor;
         set_global_word(m_, kRingCursor, cursor);
-        if (cursor >= kRingNodes) {
+        if (cursor >= nodes) {
             cursor = 0;
             set_global_word(m_, kRingCursor, 0);
         }
@@ -381,7 +385,8 @@ std::uint32_t GenObjs::node_alloc() {
 
 // 0x00440170: how many nodes are left of the 0x898 the generator may use (a small overdraw reads as none).
 std::int32_t GenObjs::node_spare() {
-    const std::int32_t left = 0x898 - static_cast<std::int32_t>(global_word(m_, kRingUsed));
+    const std::int32_t usable = host_options().park_unlimited ? static_cast<std::int32_t>(0x898 * kParkUnlimitedRing) : 0x898;
+    const std::int32_t left = usable - static_cast<std::int32_t>(global_word(m_, kRingUsed));
     if (left >= 0) {
         return left;
     }

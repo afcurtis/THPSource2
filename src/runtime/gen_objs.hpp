@@ -29,7 +29,7 @@ constexpr std::uint32_t kPoolElement = 0x2c;
 constexpr std::uint32_t kRingTable = 0x00561454;        // 0x8c0 sixteen-byte nodes
 constexpr std::uint32_t kRingCursor = 0x00561458;
 constexpr std::uint32_t kRingUsed = 0x005614e4;
-constexpr std::uint32_t kRingNodes = 0x8c0;
+constexpr std::uint32_t kRingNodes = 0x8c0;   // retail's; ring_nodes() (gen_objs_pool.cpp) is the size in use
 constexpr std::uint32_t kRingFree = 0xffffd8f1;         // marker of a free node
 constexpr std::uint32_t kRingLive = 0xffffdd48;         // marker of a node that is in use
 

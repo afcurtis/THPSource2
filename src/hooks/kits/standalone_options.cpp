@@ -390,11 +390,13 @@ void read_options() {
     runtime::host_options().hide_traffic_sky_legs = o.fog_scale > 0.0f;   // a car's road where it leaves the level above it, not drawn: New York's trains flew back through the sky
     runtime::host_options().item_reach_scale = o.fog_scale;   // cash, letters and goal items shown out to the pushed far plane, not popping in at the level's own fog distance (School II)
     runtime::host_options().retail_fixes = flag("OT_RETAIL_FIXES");   // the retail game's own mistakes corrected (host_options.hpp); the launcher always sets it
+    runtime::host_options().park_unlimited = flag("OT_PARK_UNLIMITED");   // the park editor without its piece limit (host_options.hpp); the launcher always sets it
     // the polygon arena those options fill: OT_POLY_BUFFER=N (1 retail .. 16), or 4 times retail's when one of them is on (runtime/host_options.hpp); read here, once per run.
     // The retail fixes take the enlarged arena too: at retail's size several writers test only that the cursor is not past the end and then write up to 0xc0 bytes (past the
     // block, into the game's heap), and a full arena stops the program; the enlarged one is padded and drops a polygon that does not fit (RenderKit::model_allocate_polygon)
     runtime::host_options().poly_buffer_scale = runtime::poly_buffer_scale_for(
-        std::getenv("OT_POLY_BUFFER"), o.detail_distance != 100 || o.fog_scale > 0.0f || runtime::host_options().retail_fixes);
+        std::getenv("OT_POLY_BUFFER"), o.detail_distance != 100 || o.fog_scale > 0.0f || runtime::host_options().retail_fixes ||
+        runtime::host_options().park_unlimited);
     // OT_ATMOSPHERE=hour=19.5,weather=clear (docs/LAUNCHER.md, "Atmosphere"): a time of day over the level, host-side; the launcher sets it only for a quick start
     if (const char* atmosphere = std::getenv("OT_ATMOSPHERE"); atmosphere != nullptr && *atmosphere != '\0') {
         if (runtime::atmosphere::parse(atmosphere, runtime::atmosphere::state())) {

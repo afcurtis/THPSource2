@@ -149,7 +149,7 @@ void CoreKit::init_reset_memory(Word bytes) {
     memory_zone(m_, 0).set_begin(base);
     memory_zone(m_, 0).set_end(base + bytes);
     memory_zone(m_, 1).set_begin(base + bytes);
-    memory_zone(m_, 1).set_end(base + 0x005dc000);
+    memory_zone(m_, 1).set_end(base + game_heap_size());   // retail: 0x5dc000; larger with park_unlimited
     engine(0x0046e8c0);
     for (const Word counter : {0x0056a920u, 0x0056e224u, 0x0056b704u, 0x0056af6cu, 0x0056db44u, 0x0056c4dcu, 0x0055f728u}) {
         set_global_word(m_, counter, 0);
@@ -178,10 +178,11 @@ void CoreKit::init_for_game() {
 
 // 0x00458760: allocate and clear the 6 MB heap block, then the start-up calls of every subsystem
 void CoreKit::init_at_start() {
-    const Word block = engine_value(seam::crt::CRT_operator_new, {0x005dc000});
+    const Word size = game_heap_size();   // retail: 0x5dc000; larger with park_unlimited (the block then comes from the guest heap, not retail's recorded place)
+    const Word block = engine_value(seam::crt::CRT_operator_new, {size});
     set_global_word(m_, kPcMemBuffer, block);
-    if (m_.contains(block, 0x005dc000)) {
-        m_.fill(block, 0, 0x005dc000);        // (retail `rep stosd`; a replay does not hold the block, which is outside every region)
+    if (m_.contains(block, size)) {
+        m_.fill(block, 0, size);        // (retail `rep stosd`; a replay does not hold the block, which is outside every region)
     }
     engine(0x0047a060);
     set_global_word(m_, kRenderViewportEdges, kDefaultViewport);
