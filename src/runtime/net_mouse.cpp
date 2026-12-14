@@ -299,9 +299,9 @@ std::uint32_t NetGame::hit_rect(std::uint32_t x, std::uint32_t y, std::uint32_t 
     const HostOptions& options = host_options();
     if (options.hud_pick_object != 0) {
         const auto found = options.hud_pick_places.find(options.hud_pick_object);
-        if (found != options.hud_pick_places.end() && found->second.screen > 0.0f && found->second.height > 0.0f) {
+        if (found != options.hud_pick_places.end() && found->second.screen > 0.0f && found->second.height > 0.0f && options.pointer_fx != -1.0f) {
             const HostOptions::HudPlace& place = found->second;
-            const float px = static_cast<float>(mx) * place.screen / 512.0f;
+            const float px = options.pointer_fx * place.screen;   // the game's own pointer is held to the 4:3 middle: the host's, across the whole picture
             const float py = static_cast<float>(my) * place.height / 240.0f;
             mx = static_cast<std::int32_t>((place.from_x + (px - place.to_x) / place.kx) * 512.0f / place.screen);
             my = static_cast<std::int32_t>((place.from_y + (py - place.to_y) / place.ky) * 240.0f / place.height);

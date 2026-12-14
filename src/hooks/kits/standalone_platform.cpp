@@ -474,6 +474,7 @@ void window_to_display(std::int32_t x, std::int32_t y) {
     const Display& d = display();
     const Shown shown = shown_rectangle();
     double game_x = (x - shown.left) * d.width / shown.width;
+    opentony::runtime::host_options().pointer_fx = static_cast<float>((x - shown.left) / shown.width);
     const double game_y = (y - shown.top) * d.height / shown.height;
     if (d.hud_width < d.width) {
         game_x = (game_x - (d.width - d.hud_width) / 2.0) * d.width / d.hud_width;
@@ -579,6 +580,7 @@ void poll_devices() {
         if (g_script_mouse) {
             g_mouse_x = state.mouse.x;
             g_mouse_y = state.mouse.y;
+            opentony::runtime::host_options().pointer_fx = -1.0f;
         } else {
             window_to_display(window_x, window_y);
         }

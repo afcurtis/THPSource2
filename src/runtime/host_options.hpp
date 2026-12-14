@@ -14,6 +14,10 @@ struct HostOptions {
     // Fixes of the retail game's own mistakes, the kind a player never chooses (OT_RETAIL_FIXES: the launcher always sets it, as it does OT_VEHICLE_SOUND_FIX; unset, as in
     // every gate and scenario, the game is retail's). Each use names the mistake it corrects.
     bool retail_fixes = false;
+    // The park editor has no piece limit (OT_PARK_UNLIMITED: the launcher always sets it; unset, as in every gate and scenario, retail's): the game's heap block is
+    // kParkUnlimitedHeap instead of 6 MB (CoreKit::init_at_start), the generator's node ring kParkUnlimitedRing times retail's (GenObjs), the zone room never runs out
+    // (LevelGen::zone_room), and the editor's budget bar and its warning are not drawn (LevelEditor::ui_draw, refresh_budget). Its parks save as retail's .prk.
+    bool park_unlimited = false;
     bool unlock_movies = false;   // the movie list (OptionsScreen::movie_unlocked) offers every movie that exists, not only those the career has earned
     bool disable_controls = false;   // Options > Player and Display controls (the pad and key mapping screens) are greyed and answer with the error sound: the player's launcher has its own
     // The main menu wheel's Multiplayer entry (row 0, answer 0x27, the network lobby) is dimmed and answers with the error sound: retail's own state for it with no second
@@ -277,6 +281,9 @@ struct HostOptions {
     std::unordered_map<std::uint32_t, HudPlace> hud_places_next;
     std::unordered_map<std::uint32_t, HudPlace> hud_pick_places;
     std::uint32_t hud_pick_object = 0;
+    // The pointer across the whole picture (0 its left edge, 1 its right; may lie outside), set by the host's poll with the mouse in a window; -1 when not known (a script).
+    // The game's own pointer is held to the 4:3 middle the 2D layer is drawn in, so a laid-out element out at the edges is reached only through this.
+    float pointer_fx = -1.0f;
     // Panel::display sets it while the horse game's words are drawn into a laid-out HUD (Horse_DisplayWords draws both players' at once): the words then record each
     // player's label and letters as an element of its own, so the second player's follow the right edge as the first's follow the left, instead of riding along with the
     // first's group into the clock. Read only inside the runtime's own module, like hud_groups.
@@ -375,6 +382,11 @@ inline float background_depth(float forced, float yon) {
 // The polygon arena's scale (HostOptions::poly_buffer_scale) from the standalone's options. `requested` is OT_POLY_BUFFER: a whole number, held to 1 (retail) ..
 // kPolyBufferScaleMax. Unset, empty or not a number: kPolyBufferScaleAuto when an option draws beyond retail (`beyond_retail`: a detail distance not 100, or a fog
 // distance of the player's), else 1.
+inline constexpr std::uint32_t kRetailHeap = 0x005dc000;          // Init_AtStart's block: the game's two memory zones
+inline constexpr std::uint32_t kParkUnlimitedHeap = 0x02000000;   // 32 MB with park_unlimited
+inline constexpr std::uint32_t kParkUnlimitedRing = 8;            // the generator ring's size and its usable count, times retail's, with park_unlimited
+inline std::uint32_t game_heap_size() { return host_options().park_unlimited ? kParkUnlimitedHeap : kRetailHeap; }
+
 inline constexpr int kPolyBufferScaleMax = 16;
 inline constexpr int kPolyBufferScaleAuto = 4;           // School II's 94% of retail's arena becomes about 24%; the guards then trip at three times retail's whole arena
 inline constexpr std::uint32_t kPolyBufferPad = 0x100;   // a loose check (cursor < end, then a 0xc0-byte slot) can write past the second buffer's end, as retail's can
