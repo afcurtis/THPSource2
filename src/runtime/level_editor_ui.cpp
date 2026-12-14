@@ -58,13 +58,15 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     using Scope = HudElementScope<decltype(cursor)>;
     const std::int32_t panel_y = static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self));
     {
-        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_138()), panel_y);
+        // the set's up/down arrows are clicked through the window at +0x154, which draws nothing of its own: the panel's placement stands for it (NetGame::hit_rect)
+        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_138()), panel_y, 0, -1, word_at(m_, self + 0x154));
         (void)virtual_call(level_editor_ui_ui_at(m_, self).field_134(), 3, {level_editor_ui_ui_at(m_, self).field_138(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_64(), level_editor_ui_ui_at(m_, self).field_6c() + word_at(m_, self), self + 0x14, 0}, m_.cstring(self + 0x14, 0x100));
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_68(), level_editor_ui_ui_at(m_, self).field_70() + word_at(m_, self), self + 0x3c, 0}, m_.cstring(self + 0x3c, 0x100));
     }
     {
-        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_140()), panel_y);
+        // the piece's, through the window at +0x158
+        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_140()), panel_y, 0, -1, word_at(m_, self + 0x158));
         (void)virtual_call(level_editor_ui_ui_at(m_, self).field_13c(), 3, {level_editor_ui_ui_at(m_, self).field_140(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_114(), level_editor_ui_ui_at(m_, self).field_124() + word_at(m_, self), self + 0x74, 0}, m_.cstring(self + 0x74, 0x100));
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_118(), level_editor_ui_ui_at(m_, self).field_128() + word_at(m_, self), self + 0x9c, 0}, m_.cstring(self + 0x9c, 0x100));
@@ -99,68 +101,71 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     set_word_at(m_, word_at(m_, global_word(m_, kRenderer) + 0x84), at);
     // the panel's windows (View, Piece, Place, Erase, Select and a blank) and the help line. Retail places Piece 70 units after View, and each button's picture is 102
     // wide, so the two overlap (Piece's left arrow over View's right); laid out, Piece is drawn 52 further along (HudGroup::lay_fx), clear of View with a gap
-    auto element = [&](std::uint32_t object, std::int32_t shift) {
+    auto element = [&](std::uint32_t object, std::int32_t shift, bool picks = true) {
         const std::int32_t x = int_at(m_, object + 0x20);
-        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1, object);
+        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1, picks ? object : 0);
         (void)virtual_call(object, 2, {0, 0});
     };
     for (std::uint32_t k = 0; k < 6; ++k) {
-        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 52 : 0);
+        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 52 : 0, k != 4 && k != 5);   // the set's and piece's windows take their panel's placement (above)
     }
     element(level_editor_ui_ui_at(m_, self).field_160(), 0);
-    std::optional<Scope> bar_scope;
-    bar_scope.emplace(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_41c()), 0x37);
-    const std::int32_t pieces_left = static_cast<std::int32_t>(engine_value(0x00435f60));
-    level_editor_ui_ui_at(m_, self).set_field_188(2);
-    level_editor_ui_ui_at(m_, self).set_field_18c(2);
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_41c() + 6, 0x36, 0x0052a698, 0}, m_.cstring(0x0052a698, 0x20));
-    level_editor_ui_ui_at(m_, self).set_field_18c(0);
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_41c() + 6, 0xd7, 0x0052a694, 0}, m_.cstring(0x0052a694, 0x20));
-    level_editor_ui_ui_at(m_, self).set_field_188(0);
-    const std::int32_t piece_limit = level_editor_ui_ui_at(m_, self).field_428();
-    std::int32_t fill = ((piece_limit - pieces_left) * 0x9f) / piece_limit;
-    const std::int32_t nodes_left = static_cast<std::int32_t>(engine_value(0x00440170));
-    const std::int32_t node_fill = ((0x8c0 - nodes_left) * 0x9f) / 0x8c0;
-    const std::int32_t zone_limit = level_editor_ui_ui_at(m_, self).field_42c();
-    const std::int32_t zone_left = static_cast<std::int32_t>(engine_value(0x0043f710));
-    const std::int32_t zone_fill = ((zone_limit - zone_left) * 0x9f) / zone_limit;
-    if (fill <= node_fill) {
-        fill = node_fill;
-    }
-    if (zone_fill > fill) {
-        fill = zone_fill;
-    }
-    if (fill > 0x9c && fill < 0x9f) {
-        fill = 0x9c;
-    }
-    const std::int32_t top = 0xd6 - fill;
-    std::uint32_t red;
-    std::uint32_t green;
-    if (fill < 0x8f) {
-        if (fill < 0x77) {
-            red = 0;
-            green = 0xff;
-        } else {
-            red = 0xc0;
-            green = 0xc0;
+    // the budget bar and its two labels; with park_unlimited there is no budget, and neither is drawn
+    if (!host_options().park_unlimited) {
+        std::optional<Scope> bar_scope;
+        bar_scope.emplace(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_41c()), 0x37);
+        const std::int32_t pieces_left = static_cast<std::int32_t>(engine_value(0x00435f60));
+        level_editor_ui_ui_at(m_, self).set_field_188(2);
+        level_editor_ui_ui_at(m_, self).set_field_18c(2);
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_41c() + 6, 0x36, 0x0052a698, 0}, m_.cstring(0x0052a698, 0x20));
+        level_editor_ui_ui_at(m_, self).set_field_18c(0);
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_41c() + 6, 0xd7, 0x0052a694, 0}, m_.cstring(0x0052a694, 0x20));
+        level_editor_ui_ui_at(m_, self).set_field_188(0);
+        const std::int32_t piece_limit = level_editor_ui_ui_at(m_, self).field_428();
+        std::int32_t fill = ((piece_limit - pieces_left) * 0x9f) / piece_limit;
+        const std::int32_t nodes_left = static_cast<std::int32_t>(engine_value(0x00440170));
+        const std::int32_t node_fill = ((0x8c0 - nodes_left) * 0x9f) / 0x8c0;
+        const std::int32_t zone_limit = level_editor_ui_ui_at(m_, self).field_42c();
+        const std::int32_t zone_left = static_cast<std::int32_t>(engine_value(0x0043f710));
+        const std::int32_t zone_fill = ((zone_limit - zone_left) * 0x9f) / zone_limit;
+        if (fill <= node_fill) {
+            fill = node_fill;
         }
-    } else {
-        red = 0xff;
-        green = 0;
-        if (global_byte(m_, kBlink) != 0) {
-            if (level_editor_ui_ui_at(m_, self).field_424() == 0) {
-                level_editor_ui_ui_at(m_, self).set_field_424(0xc);
-            }
-            const std::int32_t count = static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_424()) - 1;
-            level_editor_ui_ui_at(m_, self).set_field_424(static_cast<Word>(static_cast<std::uint32_t>(count)));
-            if (count < 3) {
+        if (zone_fill > fill) {
+            fill = zone_fill;
+        }
+        if (fill > 0x9c && fill < 0x9f) {
+            fill = 0x9c;
+        }
+        const std::int32_t top = 0xd6 - fill;
+        std::uint32_t red;
+        std::uint32_t green;
+        if (fill < 0x8f) {
+            if (fill < 0x77) {
                 red = 0;
+                green = 0xff;
+            } else {
+                red = 0xc0;
+                green = 0xc0;
+            }
+        } else {
+            red = 0xff;
+            green = 0;
+            if (global_byte(m_, kBlink) != 0) {
+                if (level_editor_ui_ui_at(m_, self).field_424() == 0) {
+                    level_editor_ui_ui_at(m_, self).set_field_424(0xc);
+                }
+                const std::int32_t count = static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_424()) - 1;
+                level_editor_ui_ui_at(m_, self).set_field_424(static_cast<Word>(static_cast<std::uint32_t>(count)));
+                if (count < 3) {
+                    red = 0;
+                }
             }
         }
+        engine(0x00456790, {level_editor_ui_ui_at(m_, self).field_41c(), 0x37, 6, static_cast<std::uint32_t>(0x9f - fill), 0, 0, 0});
+        engine(0x00456790, {level_editor_ui_ui_at(m_, self).field_41c(), static_cast<std::uint32_t>(top), 6, static_cast<std::uint32_t>(fill), red, green, 0});
+        bar_scope.reset();
     }
-    engine(0x00456790, {level_editor_ui_ui_at(m_, self).field_41c(), 0x37, 6, static_cast<std::uint32_t>(0x9f - fill), 0, 0, 0});
-    engine(0x00456790, {level_editor_ui_ui_at(m_, self).field_41c(), static_cast<std::uint32_t>(top), 6, static_cast<std::uint32_t>(fill), red, green, 0});
-    bar_scope.reset();
     const std::uint32_t message_x = level_editor_ui_ui_at(m_, self).field_444();
     const std::uint32_t saved_shadow = level_editor_ui_ui_at(m_, self).field_188();
     if (message_x != 0x208) {
