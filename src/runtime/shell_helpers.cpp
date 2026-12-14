@@ -164,6 +164,13 @@ void ShellHelpers::play_game_fmv(std::uint32_t track) {
 
 // 0x0046f550: the first menu press of the pad (0 up/accept ... 3, by the edge bytes the pad keeps), or the direction held (0..3) with a repeat delay; -1 for none. `pad` -1 asks
 // both pads; `flag` makes the pause between repeats a fixed ten frames and keeps an idle pad's counter at ten; `repeat` is the delay before the first repeat.
+namespace {
+framepacing::HoldClock& menu_poll_clock(std::int32_t pad) {   // host-side, per pad: the 30 Hz steps of 0x0056a998's counters
+    static framepacing::HoldClock clocks[2];
+    return clocks[pad & 1];
+}
+}  // namespace
+
 std::int32_t ShellHelpers::menu_pad_poll(std::int32_t pad, std::uint32_t flag, std::uint32_t repeat) {
     std::int32_t result = -1;
     std::int32_t last = pad;
@@ -210,8 +217,13 @@ std::int32_t ShellHelpers::menu_pad_poll(std::int32_t pad, std::uint32_t flag, s
             if ((flag & 0xff) == 0) {
                 set_word_at(m_, counter, repeat);
             }
+            (void)framepacing::hold_steps(menu_poll_clock(k), true, [&] { return global_word(m_, 0x0056e31c); });
         } else {
-            set_word_at(m_, counter, word_at(m_, counter) - 1);
+            // retail: one count a call. Above 30 fps (count_30hz) one count a 30 Hz frame of time, so the park editor's menus (called once a scene in the level) do not
+            // repeat a held direction after 40 ms at 144 and skip lines on a tap; at 30 fps every call is one step, retail's count.
+            const std::uint32_t steps = framepacing::hold_steps(menu_poll_clock(k), false, [&] { return global_word(m_, 0x0056e31c); });
+            const std::uint32_t left = word_at(m_, counter);
+            set_word_at(m_, counter, steps >= left ? 0 : left - steps);
         }
         if (result != -1) {
             return result;

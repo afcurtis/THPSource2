@@ -2,6 +2,7 @@
 #include "hud_panel.hpp"
 #include "frame_pacing.hpp"
 #include "host_options.hpp"
+#include "hud_element_scope.hpp"
 
 #include <cstdio>
 #include <string>
@@ -17,6 +18,11 @@ std::int32_t wrap(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 std::uint32_t uns(std::int32_t v) { return static_cast<std::uint32_t>(v); }
 std::int32_t mul32(std::int32_t a, std::int32_t b) { return wrap(uns(a) * uns(b)); }
 std::uint32_t low16(std::uint32_t v) { return v & 0xffff; }
+
+struct ArenaCursor {
+    RetailMemory* m;
+    std::uint32_t operator()() const { return global_word(*m, kArenaCursor); }
+};
 
 constexpr std::uint32_t kMsgNullFrame = 0x00536278;    // "NULL pFrame"
 constexpr std::uint32_t kMsgNullPoly = 0x00536284;     // "NULL pPol"
@@ -41,39 +47,11 @@ constexpr std::int32_t kSplitClockFromBottom = 0x1c;
 constexpr std::uint32_t kMessageFont = 0x005619e0;   // the messages' copy of the tricks font (Panel::load_runtime_sprites)
 constexpr std::uint32_t kMessageFontBytes = 0x34;
 
-// One element of the HUD (the score block, the clock, the switch icon, ...) for the host's layout of it (host_options.hpp, hud_groups): the arena range its draws write while
-// this is alive, with where the game put it ((x, y) in the 512 x 240 units of the layout). Nothing is recorded, and nothing is read, unless the host asked for a layout.
-class ElementScope {
+// One element of the HUD (the score block, the clock, the switch icon, ...) for the host's layout of it: hud_element_scope.hpp.
+class ElementScope : public HudElementScope<ArenaCursor> {
 public:
     ElementScope(RetailMemory& memory, bool on, std::int32_t x, std::int32_t y, int half = 0, std::int32_t lay_x = -1)
-        : m_(memory), on_(on), x_(x), y_(y), half_(half), lay_x_(lay_x), begin_(on ? global_word(memory, kArenaCursor) : 0) {}
-    ElementScope(const ElementScope&) = delete;
-    ElementScope& operator=(const ElementScope&) = delete;
-    ~ElementScope() {
-        if (!on_) {
-            return;
-        }
-        const std::uint32_t end = global_word(m_, kArenaCursor);
-        if (end > begin_) {
-            HostOptions::HudGroup group;
-            group.begin = begin_;
-            group.end = end;
-            group.fx = static_cast<float>(x_) / 512.0f;
-            group.fy = static_cast<float>(y_) / 240.0f;
-            group.half = half_;
-            group.lay_fx = lay_x_ >= 0 ? static_cast<float>(lay_x_) / 512.0f : -1.0f;
-            host_options().hud_groups.push_back(group);
-        }
-    }
-
-private:
-    RetailMemory& m_;
-    bool on_;
-    std::int32_t x_;
-    std::int32_t y_;
-    int half_;
-    std::int32_t lay_x_;
-    std::uint32_t begin_;
+        : HudElementScope<ArenaCursor>(ArenaCursor{&memory}, on, x, y, half, lay_x) {}
 };
 
 // One element the host leaves out (HostOptions::hud_hidden): the arena range its draws write while this is alive goes to hidden_packets, which DrawKit::walk does not draw.

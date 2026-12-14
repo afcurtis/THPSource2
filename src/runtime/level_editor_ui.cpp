@@ -1,5 +1,9 @@
 #include "auto_views.hpp"
 #include "level_editor.hpp"
+#include "host_options.hpp"
+#include "hud_element_scope.hpp"
+
+#include <optional>
 
 namespace opentony::runtime::leveleditor {
 
@@ -46,12 +50,25 @@ void LevelEditor::ui_destruct(std::uint32_t self) {
 // left; the fullest of the three is drawn) and the message with its frame.
 void LevelEditor::ui_draw(std::uint32_t self) {
     const std::uint32_t font = self + kFontObject;
-    (void)virtual_call(level_editor_ui_ui_at(m_, self).field_134(), 3, {level_editor_ui_ui_at(m_, self).field_138(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_64(), level_editor_ui_ui_at(m_, self).field_6c() + word_at(m_, self), self + 0x14, 0}, m_.cstring(self + 0x14, 0x100));
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_68(), level_editor_ui_ui_at(m_, self).field_70() + word_at(m_, self), self + 0x3c, 0}, m_.cstring(self + 0x3c, 0x100));
-    (void)virtual_call(level_editor_ui_ui_at(m_, self).field_13c(), 3, {level_editor_ui_ui_at(m_, self).field_140(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_114(), level_editor_ui_ui_at(m_, self).field_124() + word_at(m_, self), self + 0x74, 0}, m_.cstring(self + 0x74, 0x100));
-    (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_118(), level_editor_ui_ui_at(m_, self).field_128() + word_at(m_, self), self + 0x9c, 0}, m_.cstring(self + 0x9c, 0x100));
+    // the host's layout of a wide picture (host_options.hpp, hud_groups; the launcher always asks for the anchor): each part of the interface is recorded with where the
+    // game put it (512 x 240 units), so the set's arrows and name hug the left edge, the piece's and the budget bar the right, the buttons the bottom corners, as the level's
+    // HUD does. Off (the gates' runs): nothing is recorded and the interface stays in the 4:3 middle as retail's.
+    const bool lay = host_options().hud_layout();
+    const auto cursor = [this] { return global_word(m_, kLineCursor); };
+    using Scope = HudElementScope<decltype(cursor)>;
+    const std::int32_t panel_y = static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self));
+    {
+        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_138()), panel_y);
+        (void)virtual_call(level_editor_ui_ui_at(m_, self).field_134(), 3, {level_editor_ui_ui_at(m_, self).field_138(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_64(), level_editor_ui_ui_at(m_, self).field_6c() + word_at(m_, self), self + 0x14, 0}, m_.cstring(self + 0x14, 0x100));
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_68(), level_editor_ui_ui_at(m_, self).field_70() + word_at(m_, self), self + 0x3c, 0}, m_.cstring(self + 0x3c, 0x100));
+    }
+    {
+        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_140()), panel_y);
+        (void)virtual_call(level_editor_ui_ui_at(m_, self).field_13c(), 3, {level_editor_ui_ui_at(m_, self).field_140(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_114(), level_editor_ui_ui_at(m_, self).field_124() + word_at(m_, self), self + 0x74, 0}, m_.cstring(self + 0x74, 0x100));
+        (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_118(), level_editor_ui_ui_at(m_, self).field_128() + word_at(m_, self), self + 0x9c, 0}, m_.cstring(self + 0x9c, 0x100));
+    }
     std::uint32_t at = global_word(m_, kLineCursor);
     if (at > global_word(m_, kLineEnd)) {
         return;
@@ -80,10 +97,19 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     const std::uint32_t head = word_at(m_, global_word(m_, kRenderer) + 0x84);
     set_word_at(m_, at, word_at(m_, head));
     set_word_at(m_, word_at(m_, global_word(m_, kRenderer) + 0x84), at);
+    // the panel's windows (View, Piece, Place, Erase, Select and a blank) and the help line. Retail places Piece 70 units after View, and each button's picture is 102
+    // wide, so the two overlap; laid out, Piece is drawn 36 further along (HudGroup::lay_fx), clear of View
+    auto element = [&](std::uint32_t object, std::int32_t shift) {
+        const std::int32_t x = int_at(m_, object + 0x20);
+        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1);
+        (void)virtual_call(object, 2, {0, 0});
+    };
     for (std::uint32_t k = 0; k < 6; ++k) {
-        (void)virtual_call(word_at(m_, self + 0x144 + 4 * k), 2, {0, 0});
+        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 36 : 0);
     }
-    (void)virtual_call(level_editor_ui_ui_at(m_, self).field_160(), 2, {0, 0});
+    element(level_editor_ui_ui_at(m_, self).field_160(), 0);
+    std::optional<Scope> bar_scope;
+    bar_scope.emplace(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_41c()), 0x37);
     const std::int32_t pieces_left = static_cast<std::int32_t>(engine_value(0x00435f60));
     level_editor_ui_ui_at(m_, self).set_field_188(2);
     level_editor_ui_ui_at(m_, self).set_field_18c(2);
@@ -134,6 +160,7 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     }
     engine(0x00456790, {level_editor_ui_ui_at(m_, self).field_41c(), 0x37, 6, static_cast<std::uint32_t>(0x9f - fill), 0, 0, 0});
     engine(0x00456790, {level_editor_ui_ui_at(m_, self).field_41c(), static_cast<std::uint32_t>(top), 6, static_cast<std::uint32_t>(fill), red, green, 0});
+    bar_scope.reset();
     const std::uint32_t message_x = level_editor_ui_ui_at(m_, self).field_444();
     const std::uint32_t saved_shadow = level_editor_ui_ui_at(m_, self).field_188();
     if (message_x != 0x208) {
