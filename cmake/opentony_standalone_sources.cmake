@@ -101,6 +101,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/digest.cpp"
     "${_launcher}/core/png.cpp"
     "${_launcher}/core/true_colour.cpp"
+    "${_launcher}/core/vector_font.cpp"
     "${_launcher}/core/upscale.cpp"
     "${_launcher}/core/upscale_setup.cpp"
     "${_launcher}/core/trick_sets.cpp"

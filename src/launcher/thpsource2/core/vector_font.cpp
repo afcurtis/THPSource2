@@ -5,10 +5,17 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <fstream>
+#include <iterator>
 #include <map>
+#include <mutex>
+#include <system_error>
+#include <thread>
 
 namespace thpsource2::vector_font {
 
@@ -219,17 +226,21 @@ std::vector<std::uint16_t> coverage(const std::vector<Segment>& outline, int out
                 }
             }
             std::sort(hits.begin(), hits.end());
-            std::size_t next = 0;
+            // sample g of the row (g = ox * samples + i) sits at x = (g + 0.5) / k; it counts when the crossings left of it (x > hit) wind nonzero, so a
+            // span (a, b] of nonzero winding holds the samples floor(a k - 0.5) + 1 .. floor(b k - 0.5)
+            const double k = static_cast<double>(samples) * scale;
+            const long long last = static_cast<long long>(out_w) * samples - 1;
+            std::uint16_t* row = count.data() + static_cast<std::size_t>(oy) * static_cast<std::size_t>(out_w);
             int winding = 0;
-            for (int ox = 0; ox < out_w; ++ox) {
-                for (int i = 0; i < samples; ++i) {
-                    const double x = (ox + (i + 0.5) / samples) / scale;
-                    while (next < hits.size() && hits[next].first < x) {
-                        winding += hits[next++].second;
-                    }
-                    if (winding != 0) {
-                        ++count[static_cast<std::size_t>(oy) * static_cast<std::size_t>(out_w) + static_cast<std::size_t>(ox)];
-                    }
+            for (std::size_t h = 0; h + 1 < hits.size(); ++h) {
+                winding += hits[h].second;
+                if (winding == 0) continue;
+                const long long g0 = std::max(0LL, static_cast<long long>(std::floor(hits[h].first * k - 0.5)) + 1);
+                const long long g1 = std::min(last, static_cast<long long>(std::floor(hits[h + 1].first * k - 0.5)));
+                for (long long g = g0; g <= g1;) {
+                    const long long px = g / samples, end = std::min(g1, px * samples + samples - 1);
+                    row[px] = static_cast<std::uint16_t>(row[px] + (end - g + 1));
+                    g = end + 1;
                 }
             }
         }
@@ -515,6 +526,140 @@ png::Image rasterise(const Glyph& glyph, int scale, int samples) {
         px[3] = static_cast<std::uint8_t>(std::lround(std::clamp(d[3], 0.0, 1.0) * 255));
     }
     return image;
+}
+
+int scale_for_lines(int lines) {
+    if (lines <= 0) lines = 1080;
+    return std::clamp((lines + 239) / 240, kMinScale, kMaxScale);
+}
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// The traced fonts present in `dir`, by name, whatever the file's case
+std::vector<std::pair<std::string, fs::path>> font_files(const fs::path& dir) {
+    std::map<std::string, fs::path> found;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::string name = it->path().filename().string();
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".FNT") == 0) found[name.substr(0, name.size() - 4)] = it->path();
+    }
+    std::vector<std::pair<std::string, fs::path>> out;
+    for (const std::string& name : traced_fonts()) {
+        if (auto it = found.find(name); it != found.end()) out.emplace_back(name, it->second);
+    }
+    return out;
+}
+
+bool read_bytes(const fs::path& path, std::vector<std::uint8_t>& bytes) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return true;
+}
+
+// FNV-1a over the fonts' names and bytes: a new import with other files makes the set again
+std::string fonts_hash(const fs::path& dir) {
+    std::uint64_t h = 0xcbf29ce484222325ull;
+    auto mix = [&h](std::uint8_t b) { h = (h ^ b) * 0x100000001b3ull; };
+    for (const auto& [name, path] : font_files(dir)) {
+        for (char c : name) mix(static_cast<std::uint8_t>(c));
+        std::vector<std::uint8_t> bytes;
+        if (!read_bytes(path, bytes)) return {};
+        for (std::uint8_t b : bytes) mix(b);
+    }
+    char text[17];
+    std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(h));
+    return text;
+}
+
+}  // namespace
+
+Result build(const fs::path& fnt_dir, const fs::path& out, int scale) {
+    Result result;
+    scale = std::clamp(scale, kMinScale, kMaxScale);
+    std::error_code ec;
+    fs::remove_all(out, ec);
+    fs::create_directories(out, ec);
+    auto fail = [&result](const std::string& why) {
+        ++result.failed;
+        if (result.error.empty()) result.error = why;
+    };
+    std::vector<Font> fonts;
+    for (const auto& [name, path] : font_files(fnt_dir)) {
+        std::vector<std::uint8_t> bytes;
+        Font font;
+        std::string error;
+        if (!read_bytes(path, bytes) || !parse(bytes, name, font, error)) {
+            fail(error.empty() ? name + ": unreadable" : error);
+            continue;
+        }
+        ++result.fonts;
+        fonts.push_back(std::move(font));
+    }
+    std::vector<std::pair<const Font*, const Glyph*>> work;
+    for (const Font& font : fonts) {
+        for (const Glyph& glyph : font.glyphs) work.emplace_back(&font, &glyph);
+    }
+    // the glyphs are drawn on every core (seconds at 4K instead of tens): each worker takes the next glyph and keeps its own counts
+    std::atomic<std::size_t> next{0};
+    std::mutex merge;
+    auto worker = [&] {
+        Result mine;
+        for (std::size_t i; (i = next.fetch_add(1)) < work.size();) {
+            const Glyph& glyph = *work[i].second;
+            if (glyph.width <= 0 || glyph.height <= 0 || glyph.layers.empty() || !exact(glyph)) {
+                ++mine.skipped;
+                continue;
+            }
+            const png::Image drawn = rasterise(glyph, scale, 16);
+            png::Image picture(pow2(glyph.width) * scale, pow2(glyph.height) * scale);
+            for (int y = 0; y < drawn.height; ++y) {
+                std::copy_n(drawn.rgba.data() + static_cast<std::size_t>(y) * drawn.width * 4, static_cast<std::size_t>(drawn.width) * 4,
+                            picture.rgba.data() + static_cast<std::size_t>(y) * picture.width * 4);
+            }
+            char key[17];
+            std::snprintf(key, sizeof key, "%016llx", static_cast<unsigned long long>(glyph.key));
+            std::string error;
+            if (png::write(out / (std::string(key) + ".png"), picture, true, error)) {
+                ++mine.written;
+            } else {
+                ++mine.failed;
+                if (mine.error.empty()) mine.error = work[i].first->name + ": " + error;
+            }
+        }
+        const std::lock_guard<std::mutex> lock(merge);
+        result.written += mine.written;
+        result.skipped += mine.skipped;
+        result.failed += mine.failed;
+        if (result.error.empty()) result.error = mine.error;
+    };
+    const unsigned cores = std::clamp(std::thread::hardware_concurrency(), 1u, 16u);
+    std::vector<std::thread> threads;
+    for (unsigned t = 1; t < cores; ++t) threads.emplace_back(worker);
+    worker();
+    for (std::thread& t : threads) t.join();
+    if (result.fonts == 0) fail("no font files in " + fnt_dir.string());
+    if (result.failed == 0) write_stamp(fnt_dir, out, scale);
+    return result;
+}
+
+bool write_stamp(const fs::path& fnt_dir, const fs::path& out, int scale) {
+    std::ofstream stamp(out / "stamp.txt", std::ios::trunc);
+    stamp << "vector-fonts " << kVersion << "\nscale " << std::clamp(scale, kMinScale, kMaxScale) << "\nfonts " << fonts_hash(fnt_dir) << "\n";
+    return static_cast<bool>(stamp);
+}
+
+bool is_current(const fs::path& fnt_dir, const fs::path& out, int scale) {
+    std::ifstream stamp(out / "stamp.txt");
+    std::string a, b, c, hash;
+    int version = 0, made = 0;
+    if (!(stamp >> a >> version >> b >> made >> c >> hash) || a != "vector-fonts" || b != "scale" || c != "fonts" || version != kVersion) {
+        return false;
+    }
+    return made == std::clamp(scale, kMinScale, kMaxScale) && !hash.empty() && hash == fonts_hash(fnt_dir);
 }
 
 }  // namespace thpsource2::vector_font

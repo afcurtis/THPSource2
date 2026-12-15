@@ -178,8 +178,52 @@ int fonts(const fs::path& dir, const fs::path& out) {
 
 }  // namespace
 
+// build, is_current and the stamp on a synthetic .FNT: one 3 x 2 glyph, picture of the padded 4 x 2 texture times the scale, the glyph top left
+void build_set() {
+    namespace fs = std::filesystem;
+    CHECK(vf::scale_for_lines(0) == 5 && vf::scale_for_lines(1080) == 5 && vf::scale_for_lines(1440) == 6 && vf::scale_for_lines(2160) == 9);
+    CHECK(vf::scale_for_lines(240) == 2 && vf::scale_for_lines(4320) == 10);
+    const fs::path root = fs::temp_directory_path() / "opentony_vector_font_build";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root / "fnt", ec);
+    std::vector<std::uint8_t> fnt;
+    auto u32 = [&fnt](std::uint32_t v) { for (int i = 0; i < 4; ++i) fnt.push_back(static_cast<std::uint8_t>(v >> (8 * i))); };
+    u32(1);
+    u32(1); u32(2); u32(0); u32(3);              // stride 1 (4 pixels), 2 rows, width 3
+    for (int i = 0; i < 16; ++i) { const std::uint16_t c = i == 0 ? 0 : 0x7fff; fnt.push_back(c & 0xff); fnt.push_back(c >> 8); }
+    fnt.insert(fnt.end(), {0x11, 0x01, 0x11, 0x01});   // rows of 1 1 1 0
+    {
+        std::ofstream out(root / "fnt" / "time.fnt", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(fnt.data()), static_cast<std::streamsize>(fnt.size()));
+    }
+    const fs::path out = root / "VectorFonts";
+    CHECK(!vf::is_current(root / "fnt", out, 3));
+    const vf::Result made = vf::build(root / "fnt", out, 3);
+    CHECK(made.fonts == 1 && made.written == 1 && made.failed == 0);
+    CHECK(vf::is_current(root / "fnt", out, 3) && !vf::is_current(root / "fnt", out, 4));
+    int pictures = 0;
+    for (const auto& entry : fs::directory_iterator(out)) {
+        if (entry.path().extension() != ".png") continue;
+        ++pictures;
+        png::Image image;
+        std::string error;
+        CHECK(png::read(entry.path(), image, error) && image.width == 12 && image.height == 6);
+        CHECK(image.at(1, 1)[3] == 255 && image.at(10, 1)[3] == 0);   // inside the glyph, the padding column
+    }
+    CHECK(pictures == 1);
+    fnt.back() = 0x00;   // other fonts: not current any more
+    {
+        std::ofstream again(root / "fnt" / "time.fnt", std::ios::binary);
+        again.write(reinterpret_cast<const char*>(fnt.data()), static_cast<std::streamsize>(fnt.size()));
+    }
+    CHECK(!vf::is_current(root / "fnt", out, 3));
+    fs::remove_all(root, ec);
+}
+
 int main(int argc, char** argv) {
     synthetic();
+    build_set();
     int result = 0;
     if (argc >= 3) result = fonts(argv[1], argv[2]);
     if (g_failures) {

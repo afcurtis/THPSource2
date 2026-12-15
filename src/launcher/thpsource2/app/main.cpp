@@ -21,6 +21,7 @@
 #include "settings.hpp"
 #include "trick_sets.hpp"
 #include "true_colour.hpp"
+#include "vector_font.hpp"
 #include "update_task.hpp"
 #include "upscale_command.hpp"
 #include "upscale_setup.hpp"
@@ -1358,10 +1359,13 @@ private:
         const bool pack = fs::is_regular_file(where.upscaled() / "stamp.txt", pack_ec);   // a set the pipeline made
         std::error_code colour_ec;
         const bool colour = true_colour_usable(launch) && fs::is_directory(where.package_data() / "newtex", colour_ec);   // made below when it is missing or old
+        const fs::path fonts_source = launch.vector_fonts && fs::is_directory(where.package_data() / "data", colour_ec) ? where.package_data() / "data" : fs::path();
+        const fs::path fonts_out = where.data() / "VectorFonts";
+        const int fonts_scale = vector_font::scale_for_lines(launch.resolution_y > 0 ? launch.resolution_y : desktop != nullptr ? desktop->h : 0);
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()));
+                                              utf8_of(where.stats()), fonts_source.empty() ? std::string() : utf8_of(fonts_out));
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
@@ -1378,13 +1382,20 @@ private:
                 }
             }
         }
-        task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out] {
+        task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out, fonts_source, fonts_out, fonts_scale] {
             std::error_code ec;
             if (!colour_source.empty() && !true_colour::is_current(colour_source, colour_out)) {
                 // seconds, once: the unpacked bitmaps again in all 24 bits (a new import or a new version makes it again)
                 task.add("Preparing true-color textures...");
                 const true_colour::Result made = true_colour::build(colour_source, colour_out);
                 task.add("True-color textures: " + std::to_string(made.written) + " written, " + std::to_string(made.failed) + " failed.");
+            }
+            if (!fonts_source.empty() && !vector_font::is_current(fonts_source, fonts_out, fonts_scale)) {
+                // seconds, once a resolution: every glyph drawn from its vectors at the screen's size (a glyph missing draws the game's own)
+                task.add("Preparing vector fonts...");
+                const vector_font::Result made = vector_font::build(fonts_source, fonts_out, fonts_scale);
+                task.add("Vector fonts: " + std::to_string(made.written) + " glyphs at " + std::to_string(fonts_scale) + "x" +
+                         (made.failed != 0 ? ", " + made.error : std::string()) + ".");
             }
             if (!fs::is_regular_file(exe, ec)) {
                 task.error = "The game program is missing from " + utf8_of(exe.parent_path()) + ". Reinstall THPSource2.";
@@ -2888,6 +2899,10 @@ private:
                   settings.true_colour);
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
+        check_row("Vector fonts",
+                  "Draws the game's lettering (menus, HUD, trick names) from smooth outlines traced from its own fonts, sharp at your resolution. "
+                  "The first launch after changing the resolution takes a few seconds longer.",
+                  settings.vector_fonts);
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);

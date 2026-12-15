@@ -715,6 +715,7 @@ Settings read_settings(const IniFile& ini) {
     s.sharp_hud = ini.get_bool(kGraphics, "SharpHud", d.sharp_hud);   // a file without the key gets the default
     s.upscaled_textures = ini.get_bool(kGraphics, "UpscaledTextures", d.upscaled_textures);
     s.true_colour = ini.get_bool(kGraphics, "TrueColour", d.true_colour);   // a file without the key gets the default
+    s.vector_fonts = ini.get_bool(kGraphics, "VectorFonts", d.vector_fonts);
     s.internal_resolution = chosen ? ini.get_int(kGraphics, "InternalResolution", d.internal_resolution) : d.internal_resolution;
     if (s.internal_resolution < 0 || s.internal_resolution >= static_cast<int>(kInternalResolutionOptions.size())) {
         s.internal_resolution = d.internal_resolution;
@@ -882,6 +883,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "SharpHud", s.sharp_hud);
     ini.set_bool(kGraphics, "UpscaledTextures", s.upscaled_textures);
     ini.set_bool(kGraphics, "TrueColour", s.true_colour);
+    ini.set_bool(kGraphics, "VectorFonts", s.vector_fonts);
     ini.set_bool(kGraphics, "PSXDither", s.psx_dither);
     ini.set_bool(kGraphics, "Haze", s.haze);
     ini.set_bool(kGraphics, "FilmGrain", s.film_grain);
@@ -1009,7 +1011,8 @@ int start_camera(const Settings& s) {
 
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
                                                                   const std::string& music_dir, const std::string& scores_file, const std::string& texture_pack_dir,
-                                                                  const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file) {
+                                                                  const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file,
+                                                                  const std::string& vector_fonts_dir) {
     Settings s = settings;
     clamp_resolution(s);
     std::vector<std::pair<std::string, std::string>> env;
@@ -1047,6 +1050,9 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // the upscaled set: only with smooth textures and texture detail on (a replaced texture without mip maps shimmers when it is drawn smaller), and only once a set exists
     // and the true-colour bitmaps (no mip maps needed: they are the game's own size). The upscaled folder comes first, so its picture wins for a key both hold
     std::string pack = upscaled_textures_usable(s) && !texture_pack_dir.empty() ? texture_pack_dir : "";
+    if (s.vector_fonts && !vector_fonts_dir.empty()) {   // the font glyphs first: no other folder holds their keys today, but theirs must win
+        pack = vector_fonts_dir + (pack.empty() ? "" : "|") + pack;
+    }
     if (true_colour_usable(s) && !true_colour_dir.empty()) {
         pack += (pack.empty() ? "" : "|") + true_colour_dir;
     }

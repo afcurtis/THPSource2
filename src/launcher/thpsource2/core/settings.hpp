@@ -121,6 +121,7 @@ struct Settings {
     int anisotropy = 16;           // texture detail for the 3D world's smooth textures: 0 off, 1 mip maps (trilinear), 2, 4, 8 or 16 taps; unused with sharp textures
     bool sharp_hud = true;         // with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
     bool true_colour = true;       // the PC port's 24-bit bitmaps are drawn in all 24 bits, not cut to 15 (Data\TrueColour, made from the unpacked game files); unused with PSX textures
+    bool vector_fonts = false;     // the game's fonts drawn from vector glyphs at the screen's size (Data\VectorFonts, made at PLAY from the unpacked .FNT files; plans fonts.md F3)
     bool upscaled_textures = false; // the upscaled set (Data\Upscaled, made by "Upscale textures...") is drawn; needs smooth textures with texture detail (mip maps)
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
     int msaa = 2;                  // 0 off, 2, 4 or 8 samples
@@ -385,12 +386,14 @@ bool frame_rate_judders(int frame_rate, int vsync, float refresh_hz);
 // scores_file: <install>\Saves\highscores.tsv (src/launcher/scores.hpp), where the game appends every finished run; empty records nothing
 // texture_pack_dir: <install>\Data\Upscaled when a set exists there (empty otherwise); OT_TEXTURE_PACK is it when "Upscaled textures" is on and usable
 // true_colour_dir: <install>\Data\TrueColour when its set exists (empty otherwise); named after the upscaled folder in OT_TEXTURE_PACK ('|' between) when "True colour" is usable
+// vector_fonts_dir: <install>\Data\VectorFonts when "Vector fonts" is on and its set is made at this launch (empty otherwise): first in OT_TEXTURE_PACK, so its glyphs win
 // stats_file: <install>\Saves\stats.tsv (src/launcher/stats.hpp); OT_STATS_FILE is always it (not a setting: the game always records; empty, no file given, it collects nothing)
 // lit_textures_file: <install>\Config\Atmosphere\lit_textures.txt (the player's `+<key>` / `-<key>` lines over the built-in list of lit textures); OT_LIT_TEXTURES is it for a quick start with an atmosphere
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height = 0,
                                                                   const std::string& music_dir = "", const std::string& scores_file = "",
                                                                   const std::string& texture_pack_dir = "", const std::string& true_colour_dir = "",
-                                                                  const std::string& lit_textures_file = "", const std::string& stats_file = "");
+                                                                  const std::string& lit_textures_file = "", const std::string& stats_file = "",
+                                                                  const std::string& vector_fonts_dir = "");
 
 // The old Saves\camera.txt (until 2026-12-13) as the game wrote it (the camera's id 0..4 and a line end): the id, or 0 (Default close) for anything else, an empty or missing file too
 int parse_camera_file(std::string_view text);

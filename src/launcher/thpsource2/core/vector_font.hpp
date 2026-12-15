@@ -13,6 +13,7 @@
 #include "png.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -73,5 +74,28 @@ png::Image rasterise(const Glyph& glyph, int scale, int samples);
 
 // The curve check, on its own: the quadratic a -> corner -> b (a and b on the corner's two edges) leaves every pixel centre on the side it was
 bool curve_keeps_pixels(double ax, double ay, double cx, double cy, double bx, double by);
+
+// The set the game draws (plan F3): Data\VectorFonts\<key>.png, each glyph's layers drawn at `scale` (16 samples a pixel) on a picture of its texture's
+// padded size times `scale` (the glyph top left, the padding transparent), so the texture pack takes it as the same shape. A glyph that is not exact
+// is left out (the game draws its own).
+constexpr int kVersion = 1;
+constexpr int kMinScale = 2, kMaxScale = 10;
+
+// The scale for a picture of `lines` lines: lines / 240 rounded up, kMinScale..kMaxScale; 0 (unknown) is 1080's
+int scale_for_lines(int lines);
+
+struct Result {
+    int fonts = 0;       // .FNT files read
+    int written = 0;     // glyph pictures written
+    int skipped = 0;     // glyphs not exact, or empty
+    int failed = 0;      // a file that would not parse, or a picture that would not write
+    std::string error;   // the first failure
+};
+
+// The fonts are <fnt_dir>\<NAME>.FNT (the unpacked game files' data folder; any case). Replaces what `out` held, then writes the stamp
+Result build(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale);
+// `out` holds a set made by this version at `scale` from the fonts now in `fnt_dir` (stamp.txt: version, scale, the fonts' hash)
+bool is_current(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale);
+bool write_stamp(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale);
 
 }  // namespace thpsource2::vector_font
