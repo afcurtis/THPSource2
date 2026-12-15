@@ -14,6 +14,8 @@
 //   glyph 14 O: tol 0.5; round 0.3 0.7; sharp 1.2; smooth 0.4; exact
 //   corners round                                                          every edge corner a fillet (`sharp L.V` keeps one sharp)
 //   bowls 5                                                                a 45-degree cut <= 5 long between square edges drawn as a round corner
+//   glyph 1 B: dent 0.1 0.4; radius 1.5; flat 0.0       a dip 0.4 deep in the middle of piece 0.1 (numbered before the dent; the vertices after
+//                                                        it renumber, as the dump shows), corners and bowls of radius 1.5, piece 0.0 level
 //   glyph 0 A: grow 1 0.4                                                  loop 1 moved 0.4 outward from its centre (a 1-pixel counter opened)
 // `round L.V` makes vertex V of loop L (the simplified polygon's, in order, as `dump` prints them) a rounded corner of `radius`, `sharp L.V` a sharp
 // corner, `smooth L.V` part of a curve (not an edge's end), `exact` draws the glyph as the original.
@@ -46,6 +48,9 @@ struct GlyphHints {
     double tol = -1;                    // < 0: the font's
     bool exact = false;
     std::vector<std::pair<int, int>> round, sharp, smooth;   // (loop, vertex)
+    std::vector<std::pair<int, int>> flat;                    // (loop, piece): the edge level
+    std::vector<std::pair<std::pair<int, int>, double>> dent; // (loop, piece), depth: a vertex at the piece's middle moved inward
+    double radius = -1;                                       // < 0: the font's; also how far a bowl's round corner reaches along its edges
     std::vector<std::pair<int, double>> grow;                 // (loop, amount): the loop moved outward from its centre
 };
 

@@ -12,8 +12,13 @@ glyph 55 A umlaut: exact
 glyph 56 O umlaut: exact
 glyph 0 A: grow 1 0.45              # F4b: the 1-pixel counter (rim colour) opened, else the rim fills it
 glyph 16 Q: tol 0.4
-glyph 30 4: smooth 0.3
+glyph 30 4: dent 0.3 -1.1; sharp 0.4 0.3   # the person: the bottom of 4; a foot under the bar (an outward dent)
 glyph 34 8: smooth 0.4
 glyph 42 %: grow 1 0.4
-glyph 12 M: sharp 0.2 0.8 0.12 0.9 0.10 # the crotches pinned (they wobbled)
+glyph 12 M: sharp 0.2 0.8 0.12 0.9 0.10; flat 0.0 # the crotches pinned (they wobbled)
 glyph 6 G: tol 0.45
+glyph 1 B: dent 0.1 0.8             # the person: a small dip in the right side makes it a B
+glyph 2 C: radius 2.5                 # the person: O and C rounder, like the original
+glyph 14 O: radius 2
+glyph 26 0: radius 2
+glyph 13 N: radius 1.5              # the person: more curve, less point

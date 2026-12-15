@@ -190,6 +190,17 @@ void redraw_synthetic() {
     CHECK(fr::parse_hints("straight 2\nbowls 5\n", bowls, error) && fr::parse_hints("straight 2\n", square_cuts, error));
     CHECK(cubics(fr::fit(cut, style, bowls)) == 4);
     CHECK(cubics(fr::fit(cut, style, square_cuts)) == 0);
+    // radius, flat, dent: parsed; a dent bends the square's side (curves where it was a line), radius reaches further along a bowl's edges
+    fr::Hints dent, rounder;
+    CHECK(!fr::parse_hints("glyph 0: dent 0.1\n", dent, error));
+    CHECK(fr::parse_hints("glyph 0 square: dent 0.1 0.6; flat 0.0\n", dent, error));
+    CHECK(fr::parse_hints("straight 2\nbowls 5\nglyph 4 cut: radius 1.5\n", rounder, error));
+    CHECK(cubics(fr::fit(font.glyphs[0], style, dent)) >= 2);
+    const auto wide = fr::fit(cut, style, rounder), narrow = fr::fit(cut, style, bowls);
+    double wide_span = 0, narrow_span = 0;
+    for (const auto& p : wide[0]) wide_span += p.line ? 0 : std::hypot(p.x3 - p.x0, p.y3 - p.y0);
+    for (const auto& p : narrow[0]) narrow_span += p.line ? 0 : std::hypot(p.x3 - p.x0, p.y3 - p.y0);
+    CHECK(wide_span > narrow_span + 2);
     // a 1-pixel hole stays a hole (a ring of curves), and grow opens it
     const auto counter = [](int x, int y) { return x >= 1 && x <= 10 && y >= 1 && y <= 10 && !(x == 5 && y == 5); };
     vf::Glyph holed = styled(3, 12, counter);

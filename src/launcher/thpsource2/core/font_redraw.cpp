@@ -240,9 +240,34 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             if (drop < 0) break;
             keep.erase(keep.begin() + drop);
         }
+        // dent: a vertex added at the middle point of a piece (numbered as before the dent), later moved inward; the vertices after it renumber
+        std::vector<std::pair<int, double>> dents;   // (point index, depth)
+        for (const auto& [at, depth] : gh.dent) {
+            const int mk = static_cast<int>(keep.size());
+            if (at.first != li || at.second < 0 || at.second >= mk) continue;
+            const int a = keep[static_cast<std::size_t>(at.second)], b = keep[static_cast<std::size_t>((at.second + 1) % mk)];
+            dents.emplace_back((a + ((b - a + n) % n) / 2) % n, depth);
+        }
+        for (const auto& [index, depth] : dents) keep.push_back(index);
+        std::sort(keep.begin(), keep.end());
+        keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
         const int m = static_cast<int>(keep.size());
         std::vector<P> v(static_cast<std::size_t>(m));
+        std::vector<bool> dented(static_cast<std::size_t>(m), false);
         for (int k = 0; k < m; ++k) v[static_cast<std::size_t>(k)] = pts[static_cast<std::size_t>(keep[static_cast<std::size_t>(k)])];
+        for (const auto& [index, depth] : dents) {
+            const int k = static_cast<int>(std::find(keep.begin(), keep.end(), index) - keep.begin());
+            if (k >= m) continue;
+            const P before = v[static_cast<std::size_t>((k + m - 1) % m)], after = v[static_cast<std::size_t>((k + 1) % m)];
+            P nrm = unit(P{-(after - before).y, (after - before).x});
+            const P probe = v[static_cast<std::size_t>(k)] + nrm * 0.7;
+            const int px = static_cast<int>(std::floor(probe.x)), py = static_cast<int>(std::floor(probe.y));
+            const bool in = px >= 0 && py >= 0 && px < glyph.width && py < glyph.height &&
+                            mask[static_cast<std::size_t>(py * glyph.width + px)] != 0;
+            if (!in) nrm = nrm * -1;   // inward: into the body
+            v[static_cast<std::size_t>(k)] = v[static_cast<std::size_t>(k)] + nrm * depth;
+            dented[static_cast<std::size_t>(k)] = true;
+        }
         Loop loop;
         if (m < 3) {   // a hole or dot of a pixel or two: a smooth ring through all its points (simplified, it would be a line of no area)
             std::vector<P> ring(pts);
@@ -258,7 +283,8 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
         std::vector<Line> lines(static_cast<std::size_t>(m));
         for (int k = 0; k < m; ++k) {
             const P a = v[static_cast<std::size_t>(k)], b = v[static_cast<std::size_t>((k + 1) % m)];
-            const bool soft = listed(gh.smooth, li, k) || listed(gh.smooth, li, (k + 1) % m);
+            const bool soft = listed(gh.smooth, li, k) || listed(gh.smooth, li, (k + 1) % m) || dented[static_cast<std::size_t>(k)] ||
+                              dented[static_cast<std::size_t>((k + 1) % m)];
             // a piece of a bowl turns a little at both ends: an edge is long, or ends in a real turn (70 degrees)
             // the sides before and after, across a corner cut (a piece no longer than `chamfer`) to the side beyond it
             auto vat = [&](int i) { return v[static_cast<std::size_t>(((i % m) + m) % m)]; };
@@ -280,6 +306,11 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             edge[static_cast<std::size_t>(k)] = true;
             const std::vector<P> run = span(keep[static_cast<std::size_t>(k)], keep[static_cast<std::size_t>((k + 1) % m)]);
             lines[static_cast<std::size_t>(k)] = fit_line(run, b - a, snap, slant);
+            if (listed(gh.flat, li, k)) {   // flat: level whatever the points say
+                Line& l = lines[static_cast<std::size_t>(k)];
+                l.d = {l.d.x >= 0 ? 1.0 : -1.0, 0};
+                l.lean = 0;
+            }
             if (leans && std::abs(b.y - a.y) >= 4 && std::abs(lines[static_cast<std::size_t>(k)].lean) < 0.7 &&
                 std::abs(b.y - a.y) > std::abs(b.x - a.x)) {
                 leans->emplace_back(lines[static_cast<std::size_t>(k)].lean, len(b - a));
@@ -331,7 +362,8 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             Loop& out = joint[ei];
             // the corner's radius, at most 0.45 of either edge so two fillets on one edge never overlap
             const double edge_k = len(vk - v[static_cast<std::size_t>(k)]), edge_j = len(v[static_cast<std::size_t>((j + 1) % m)] - vj);
-            const double r = std::min({hints.radius, 0.45 * edge_k, 0.45 * edge_j});
+            const double radius = gh.radius > 0 ? gh.radius : hints.radius;
+            const double r = std::min({radius, 0.45 * edge_k, 0.45 * edge_j});
             auto fillet = [&](P corner) {
                 a = corner - lk.d * r;
                 b = corner + lj.d * r;
@@ -341,6 +373,10 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             const bool bowl = hints.bowls > 0 && gap >= 1 && gap <= 2 && crosses && turn > 60 && turn < 120 && !any_sharp &&
                               len(b - a) >= 1.5 && len(x - middle) < hints.bowls && dot(x - a, lk.d) > 0 && dot(b - x, lj.d) > 0;
             if (bowl) {
+                if (gh.radius > 0) {   // a rounder bowl: the curve starts further back along both edges
+                    a = a - lk.d * std::min(gh.radius, 0.45 * edge_k);
+                    b = b + lj.d * std::min(gh.radius, 0.45 * edge_j);
+                }
                 add_cubic(out, a, a + (x - a) * 0.55, b + (x - b) * 0.55, b);   // a bowl's corner: round from edge to edge
             } else if (gap == 0) {
                 if (crosses && turn > 20 && len(x - vk) < 2.5) {
@@ -537,6 +573,14 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                 if (!(cw >> verb)) continue;
                 if (verb == "exact") {
                     gh.exact = true;
+                } else if (verb == "radius") {
+                    if (!(cw >> gh.radius) || gh.radius <= 0) return bad("radius without a number");
+                } else if (verb == "dent") {
+                    std::string word;
+                    std::pair<int, int> at;
+                    double depth = 0;
+                    if (!(cw >> word) || !vertex(word, at) || !(cw >> depth)) return bad("dent takes LOOP.PIECE DEPTH");
+                    gh.dent.emplace_back(at, depth);
                 } else if (verb == "grow") {
                     int l = -1;
                     double d = 0;
@@ -544,8 +588,8 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                     gh.grow.emplace_back(l, d);
                 } else if (verb == "tol") {
                     if (!(cw >> gh.tol)) return bad("tol without a number");
-                } else if (verb == "round" || verb == "sharp" || verb == "smooth") {
-                    auto& list = verb == "round" ? gh.round : verb == "sharp" ? gh.sharp : gh.smooth;
+                } else if (verb == "round" || verb == "sharp" || verb == "smooth" || verb == "flat") {
+                    auto& list = verb == "round" ? gh.round : verb == "sharp" ? gh.sharp : verb == "flat" ? gh.flat : gh.smooth;
                     std::string word;
                     while (cw >> word) {
                         std::pair<int, int> at;
