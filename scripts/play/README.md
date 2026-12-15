@@ -171,6 +171,12 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `thps1/arcade.py MODE DOWNS [--speed] [DELIVERIES]` | Arcade headless: the menu -> mode MODE (0 free skate .. 3 competition) -> DOWNS presses of down in its level list (it scrolls; THPS1's levels after its heading) -> enter; `--speed` gives the goals at 10 s; prints the set swap, challenge and score lines and the run's own score file (`build/play/qs/thps1-arcade-MODE-DOWNS/`) |
 | `thps1/split.py ROW [ROW ...]` | Split Screen on THPS1 row ROW as the launcher starts it (`OT_LEVEL_SET=thps1`), a one-minute Trick Attack: the set and split lines, the round line (level 14 + row), a frame (`build/play/qs/thps1-split-ROW/`) |
 
+## fonts/: the game's fonts (plans fonts.md)
+
+| Script | Does |
+|---|---|
+| `fonts/glyph_keys.py FNT_DIR [--check DUMP \| --census OUT]` | every glyph's texture key computed from the `.FNT` files alone (the 15 fonts the PC game loads); `--check`: how many a texture dump holds, per font; `--census`: different glyphs drawn per font in each run of a texture census (`scripts/texture_census.py OUT --only ...`) |
+
 ## repo/
 
 | Script | Does |
