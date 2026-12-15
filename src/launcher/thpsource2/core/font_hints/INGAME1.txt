@@ -1,24 +1,27 @@
 # INGAME1, the chrome font (plans fonts.md F4): constraints for the fitter, never coordinates (font_redraw.hpp)
 tol 0.6
 long 2.5
+straight 3
 chamfer 1.6
 radius 0.8
 corners round                        # the person, F4b: "we went from rounded to points"
 bowls 7                              # the person, F4b: B, D, G, O "not well rounded": the original's 45-degree cuts drawn round
-glyph 10 K: tol 0.4; smooth 0.11; sharp 0.7 0.8 0.9 0.13 0.15                 # the notch between the leg and the stem is one pixel deep
+flats 4                              # flat tops, feet and bars kept flat to their ends (M, W peaks; Z, 2 bars)
+parallel 12                          # a diagonal stroke's two sides parallel (Z, X, N, V, W, M, 7)
+italic                               # nothing upright: the right sides of D, O, P, R lean with the left
 glyph 49 A umlaut: exact             # the two dots are one run of fill told apart only by shade: a shape makes them a bar
 glyph 53 U umlaut: exact
 glyph 55 A umlaut: exact
 glyph 56 O umlaut: exact
 glyph 0 A: grow 1 0.45              # F4b: the 1-pixel counter (rim colour) opened, else the rim fills it
-glyph 16 Q: tol 0.4
-glyph 30 4: dent 0.3 -1.1; sharp 0.4 0.3   # the person: the bottom of 4; a foot under the bar (an outward dent)
-glyph 34 8: smooth 0.4
 glyph 42 %: grow 1 0.4
-glyph 12 M: sharp 0.2 0.8 0.12 0.9 0.10; flat 0.0 # the crotches pinned (they wobbled)
-glyph 6 G: tol 0.45
-glyph 1 B: dent 0.1 0.8             # the person: a small dip in the right side makes it a B
 glyph 2 C: radius 2.5                 # the person: O and C rounder, like the original
 glyph 14 O: radius 2
 glyph 26 0: radius 2
 glyph 13 N: radius 1.5              # the person: more curve, less point
+glyph 30 4: stem 0.4                # the person: the 4 floats: its stem comes down to the line at its full width
+glyph 43 +: stem 0.11 0.1 0.5 0.7   # the upright bar's four sides at the slant (they bowed; the top was a spike)
+glyph 45 box: notches               # the 1-pixel notch in its foot drew as a slot
+glyph 1 B: dent 0.1 0.5             # the person: a small dip in the right side makes it a B
+glyph 10 K: notches; straight 0.2 0.5; stem 0.11   # the stem-arm notch filled; the arm's top one line rising to its tip (it stepped up); the foot's side straight
+glyph 47 $: stem 0.12                 # the upper bowl's left side straight (it bulged out)

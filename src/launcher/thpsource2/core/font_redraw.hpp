@@ -14,9 +14,20 @@
 //   glyph 14 O: tol 0.5; round 0.3 0.7; sharp 1.2; smooth 0.4; exact
 //   corners round                                                          every edge corner a fillet (`sharp L.V` keeps one sharp)
 //   bowls 5                                                                a 45-degree cut <= 5 long between square edges drawn as a round corner
+//   flats 4                                                                a horizontal run of >= 4 pixels kept flat to its two end corners (and
+//                                                                          of >= 3 on the top or bottom line or between two turns the same way;
+//                                                                          an upright run's end where a 1-pixel cut parts it from the flat)
+//   italic                                                                 no edge upright: near upright or the slant, it leans at the slant
+//   parallel 12                                                            diagonal edges of a loop within 12 degrees made parallel (a stroke's sides)
 //   glyph 1 B: dent 0.1 0.4; radius 1.5; flat 0.0       a dip 0.4 deep in the middle of piece 0.1 (numbered before the dent; the vertices after
 //                                                        it renumber, as the dump shows), corners and bowls of radius 1.5, piece 0.0 level
+//   glyph 30 4: stem 0.4; notches                        piece 0.4 a straight edge at the slant (a stem's side, however short); the
+//                                                        body's 1-pixel notches (outside pixels with the body on three sides) filled
+//   glyph 10 K: straight 0.2 0.5                        the outline from vertex 0.2 to 0.5 one straight line between them (the vertices
+//                                                        between dropped; `straight` and `dent` number the vertices as the fit before them)
 //   glyph 0 A: grow 1 0.4                                                  loop 1 moved 0.4 outward from its centre (a 1-pixel counter opened)
+// Whatever the hints, no part of the shape goes above the body's top row or below its bottom row (a curve's overshoot made a letter stand higher
+// or lower than its neighbours), or outside the picture's columns.
 // `round L.V` makes vertex V of loop L (the simplified polygon's, in order, as `dump` prints them) a rounded corner of `radius`, `sharp L.V` a sharp
 // corner, `smooth L.V` part of a curve (not an edge's end), `exact` draws the glyph as the original.
 //
@@ -49,6 +60,9 @@ struct GlyphHints {
     bool exact = false;
     std::vector<std::pair<int, int>> round, sharp, smooth;   // (loop, vertex)
     std::vector<std::pair<int, int>> flat;                    // (loop, piece): the edge level
+    std::vector<std::pair<int, int>> stem;                    // (loop, piece): a straight edge at the font's slant, however short
+    std::vector<std::pair<std::pair<int, int>, std::pair<int, int>>> straight;   // (loop, vertex) to (loop, vertex): one line between them
+    bool notches = false;                                     // a 1-pixel notch in the body (body on three sides) filled
     std::vector<std::pair<std::pair<int, int>, double>> dent; // (loop, piece), depth: a vertex at the piece's middle moved inward
     double radius = -1;                                       // < 0: the font's; also how far a bowl's round corner reaches along its edges
     std::vector<std::pair<int, double>> grow;                 // (loop, amount): the loop moved outward from its centre
@@ -58,6 +72,9 @@ struct Hints {
     double tol = 0.6, long_edge = 2.5, straight = 5, chamfer = 1.6, radius = 0.8;
     bool round_corners = false;         // `corners round`: every corner between edges a fillet of `radius` unless `sharp`
     double bowls = 0;                   // `bowls 5`: a 45-degree cut up to 5 long between two edges at a right angle is a round corner
+    int flats = 0;                      // `flats 4`: a horizontal run of 4 pixels or more is a flat edge to its ends (0: none)
+    bool italic = false;                // `italic`: no edge stays upright; one near upright or the slant leans at the slant
+    double parallel = 0;                // `parallel 12`: a glyph's diagonal edges within 12 degrees of each other made parallel (0: none)
     bool slant_given = false;
     double slant = 0;
     std::map<int, GlyphHints> glyphs;

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <sstream>
 
 namespace thpsource2::font_redraw {
@@ -27,22 +28,55 @@ P unit(P a) {
 }
 
 // The points a loop's outline passes through, in order: the middle of every unit edge (so a run of 1-pixel stairs is the diagonal they stand
-// for), and a corner itself where both its runs are 2 pixels or longer (a real corner, kept whatever the tolerance)
-std::vector<P> midpoints(const std::vector<std::pair<int, int>>& corners) {
+// for), and a corner itself where both its runs are 2 pixels or longer (a real corner). `forced` marks the corners at the ends of a horizontal
+// run of `flats` pixels or more (`flats` 0: none): the simplification keeps them whatever the tolerance, so a flat top or bar stays flat to its end
+std::vector<P> midpoints(const std::vector<std::pair<int, int>>& corners, int flats, int top, int bottom, std::vector<bool>& forced) {
     std::vector<P> out;
+    forced.clear();
     const std::size_t n = corners.size();
     auto run = [&](std::size_t from) {
         const auto [ax, ay] = corners[from % n];
         const auto [bx, by] = corners[(from + 1) % n];
         return std::abs(bx - ax) + std::abs(by - ay);
     };
+    // the way the outline turns at corner k: +1 or -1
+    auto turn = [&](std::size_t k) {
+        const auto [px, py] = corners[(k + n - 1) % n];
+        const auto [cx, cy] = corners[k % n];
+        const auto [nx, ny] = corners[(k + 1) % n];
+        return (cx - px) * (ny - cy) - (cy - py) * (nx - cx) > 0 ? 1 : -1;
+    };
+    // a flat: a horizontal run of `flats` or more; or of 3 or more on the body's top or bottom line (a foot, a stroke's flat top), or whose
+    // two ends turn the same way (a plateau or a trough: a notch's floor, G's counter; a stair's step turns one way then the other)
+    auto flat = [&](std::size_t from) {
+        const int y = corners[from % n].second;
+        if (flats <= 0 || y != corners[(from + 1) % n].second) return false;
+        return run(from) >= flats || (run(from) >= 3 && (y == top || y == bottom || turn(from) == turn(from + 1)));
+    };
+    // pinned corners: both ends of a flat run, and where a flat run's end is cut off by one 1-pixel step (a 45-degree cut) before an upright
+    // run of 2 or more, that run's end at the cut (else the cut and the upright side are one leaning line: Z's left end leant backwards)
+    std::vector<bool> pin(n, false);
+    for (std::size_t k = 0; k < n; ++k) {
+        if (!flat(k)) continue;
+        pin[k] = pin[(k + 1) % n] = true;
+        if (n < 8) continue;
+        if (run(k + 1) == 1 && run(k + 2) == 1 && run(k + 3) >= 2) pin[(k + 3) % n] = true;
+        if (run(k + n - 1) == 1 && run(k + n - 2) == 1 && run(k + n - 3) >= 2) pin[(k + n - 2) % n] = true;
+    }
     for (std::size_t k = 0; k < n; ++k) {
         const auto [ax, ay] = corners[k];
         const auto [bx, by] = corners[(k + 1) % n];
-        if (run(k + n - 1) >= 2 && run(k) >= 2) out.push_back({static_cast<double>(ax), static_cast<double>(ay)});
+        const bool pinned = pin[k];
+        if ((run(k + n - 1) >= 2 && run(k) >= 2) || pinned) {
+            out.push_back({static_cast<double>(ax), static_cast<double>(ay)});
+            forced.push_back(pinned);
+        }
         const int steps = run(k);
         const int dx = (bx > ax) - (bx < ax), dy = (by > ay) - (by < ay);
-        for (int i = 0; i < steps; ++i) out.push_back({ax + dx * (i + 0.5), ay + dy * (i + 0.5)});
+        for (int i = 0; i < steps; ++i) {
+            out.push_back({ax + dx * (i + 0.5), ay + dy * (i + 0.5)});
+            forced.push_back(false);
+        }
     }
     return out;
 }
@@ -54,22 +88,35 @@ double distance_to_segment(P p, P a, P b) {
     return len(p - (a + ab * t));
 }
 
-// Douglas-Peucker over a closed polygon: the indices kept, in order
-std::vector<int> simplify(const std::vector<P>& pts, double tol) {
+// Douglas-Peucker over a closed polygon: the indices kept, in order. The forced points are kept and split the loop into sections
+std::vector<int> simplify(const std::vector<P>& pts, double tol, const std::vector<bool>& forced) {
     const int n = static_cast<int>(pts.size());
     std::vector<int> out;
     if (n < 4) {
         for (int i = 0; i < n; ++i) out.push_back(i);
         return out;
     }
-    int far = 0;
-    for (int i = 1; i < n; ++i) {
-        if (len(pts[static_cast<std::size_t>(i)] - pts[0]) > len(pts[static_cast<std::size_t>(far)] - pts[0])) far = i;
-    }
     std::vector<bool> keep(static_cast<std::size_t>(n), false);
-    keep[0] = keep[static_cast<std::size_t>(far)] = true;
     auto at = [&](int i) { return pts[static_cast<std::size_t>(i % n)]; };
-    std::vector<std::pair<int, int>> todo{{0, far}, {far, n}};
+    std::vector<int> pins;
+    for (int i = 0; i < n; ++i) {
+        if (forced[static_cast<std::size_t>(i)]) pins.push_back(i);
+    }
+    std::vector<std::pair<int, int>> todo;
+    if (pins.empty()) {
+        int far = 0;
+        for (int i = 1; i < n; ++i) {
+            if (len(pts[static_cast<std::size_t>(i)] - pts[0]) > len(pts[static_cast<std::size_t>(far)] - pts[0])) far = i;
+        }
+        keep[0] = keep[static_cast<std::size_t>(far)] = true;
+        todo = {{0, far}, {far, n}};
+    } else {
+        for (std::size_t k = 0; k < pins.size(); ++k) {
+            keep[static_cast<std::size_t>(pins[k])] = true;
+            const int next = k + 1 < pins.size() ? pins[k + 1] : pins[0] + n;
+            todo.emplace_back(pins[k], next);
+        }
+    }
     while (!todo.empty()) {
         const auto [a, b] = todo.back();
         todo.pop_back();
@@ -129,7 +176,7 @@ double worst_off(const Line& l, const std::vector<P>& pts) {
     return worst;
 }
 
-Line fit_line(const std::vector<P>& pts, P chord, bool snap, double slant) {
+Line fit_line(const std::vector<P>& pts, P chord, bool snap, double slant, bool italic) {
     // drop an end point while it is more than a quarter pixel off (a corner's point on the next side); the stair's own points stay, or the
     // line would lean towards the stair's upright runs
     std::vector<P> kept(pts);
@@ -151,7 +198,16 @@ Line fit_line(const std::vector<P>& pts, P chord, bool snap, double slant) {
         line.lean = 0;
     } else if (std::abs(d.y) > std::abs(d.x)) {
         const double to_slant = std::abs(line.lean - slant), to_upright = std::abs(line.lean);
-        if (std::min(to_slant, to_upright) < 0.15) {
+        // italic: nothing stands upright, an edge between upright and the slant, near the slant or all but upright leans at the slant (one
+        // leaning the other way, A's right leg, keeps its lean)
+        const bool between = (line.lean - slant) * line.lean <= 0;
+        if (italic && (between || to_slant < 0.15 || to_upright < 0.06)) {
+            const double sy = d.y > 0 ? 1.0 : -1.0;
+            line.d = unit({slant * sy, sy});
+            line.lean = slant;
+        } else if (italic) {
+            // leaning the other way: as fitted
+        } else if (std::min(to_slant, to_upright) < 0.15) {
             const double lean = to_slant <= to_upright ? slant : 0.0;
             const double sy = d.y > 0 ? 1.0 : -1.0;
             line.d = unit({lean * sy, sy});
@@ -214,10 +270,27 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
     const double tol = gh.tol > 0 ? gh.tol : hints.tol;
     std::vector<std::uint8_t> mask(glyph.psx.size());
     for (std::size_t i = 0; i < mask.size(); ++i) mask[i] = glyph.psx[i] != 0 && !font_style::is_rim(style, glyph.psx[i]);
+    if (gh.notches) {   // a pixel outside the body with the body on three of its four sides is filled (a 1-pixel notch drew as a slot)
+        const std::vector<std::uint8_t> was(mask);
+        auto in = [&](int x, int y) { return x >= 0 && y >= 0 && x < glyph.width && y < glyph.height && was[static_cast<std::size_t>(y * glyph.width + x)] != 0; };
+        for (int y = 0; y < glyph.height; ++y) {
+            for (int x = 0; x < glyph.width; ++x) {
+                if (!in(x, y) && in(x - 1, y) + in(x + 1, y) + in(x, y - 1) + in(x, y + 1) >= 3) mask[static_cast<std::size_t>(y * glyph.width + x)] = 1;
+            }
+        }
+    }
     const auto loops = vector_font::pixel_loops(glyph.width, glyph.height, mask);
+    int body_top = glyph.height, body_bottom = 0;   // the body's top and bottom lines (pixel edges)
+    for (int y = 0; y < glyph.height; ++y) {
+        for (int x = 0; x < glyph.width; ++x) {
+            if (mask[static_cast<std::size_t>(y * glyph.width + x)] == 0) continue;
+            body_top = std::min(body_top, y), body_bottom = std::max(body_bottom, y + 1);
+        }
+    }
     for (int li = 0; li < static_cast<int>(loops.size()); ++li) {
-        const std::vector<P> pts = midpoints(loops[static_cast<std::size_t>(li)]);
-        std::vector<int> keep = simplify(pts, tol);
+        std::vector<bool> forced;
+        const std::vector<P> pts = midpoints(loops[static_cast<std::size_t>(li)], hints.flats, body_top, body_bottom, forced);
+        std::vector<int> keep = simplify(pts, tol, forced);
         const int n = static_cast<int>(pts.size());
         auto span = [&](int from, int to) {   // the points from kept index `from` to `to`, around the loop
             std::vector<P> run;
@@ -231,6 +304,7 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             double best = tol;
             int drop = -1;
             for (int k = 0; k < mk; ++k) {
+                if (forced[static_cast<std::size_t>(keep[static_cast<std::size_t>(k)])]) continue;
                 const int a = keep[static_cast<std::size_t>((k + mk - 1) % mk)], b = keep[static_cast<std::size_t>((k + 1) % mk)];
                 const auto run = span(a, b);
                 const P chord = run.back() - run.front();
@@ -247,6 +321,17 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             if (at.first != li || at.second < 0 || at.second >= mk) continue;
             const int a = keep[static_cast<std::size_t>(at.second)], b = keep[static_cast<std::size_t>((at.second + 1) % mk)];
             dents.emplace_back((a + ((b - a + n) % n) / 2) % n, depth);
+        }
+        // straight: the vertices between V and W dropped (numbered as before the dent and straight hints), the piece V-W one line between them
+        std::vector<std::pair<int, int>> chords;   // (point index, point index)
+        for (const auto& [from, to] : gh.straight) {
+            const int mk = static_cast<int>(keep.size());
+            if (from.first != li || to.first != li || from.second < 0 || to.second < 0 || from.second >= mk || to.second >= mk) continue;
+            chords.emplace_back(keep[static_cast<std::size_t>(from.second)], keep[static_cast<std::size_t>(to.second)]);
+        }
+        for (const auto& [pa, pb] : chords) {
+            const int span_ab = (pb - pa + n) % n;
+            keep.erase(std::remove_if(keep.begin(), keep.end(), [&](int i) { const int d = (i - pa + n) % n; return d > 0 && d < span_ab; }), keep.end());
         }
         for (const auto& [index, depth] : dents) keep.push_back(index);
         std::sort(keep.begin(), keep.end());
@@ -281,10 +366,21 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
         // the edges and their lines
         std::vector<bool> edge(static_cast<std::size_t>(m), false);
         std::vector<Line> lines(static_cast<std::size_t>(m));
+        std::vector<bool> pinned_line(static_cast<std::size_t>(m), false);   // a dent's piece: its line is not made parallel to others
         for (int k = 0; k < m; ++k) {
             const P a = v[static_cast<std::size_t>(k)], b = v[static_cast<std::size_t>((k + 1) % m)];
-            const bool soft = listed(gh.smooth, li, k) || listed(gh.smooth, li, (k + 1) % m) || dented[static_cast<std::size_t>(k)] ||
-                              dented[static_cast<std::size_t>((k + 1) % m)];
+            const bool soft = listed(gh.smooth, li, k) || listed(gh.smooth, li, (k + 1) % m);
+            // a dent's two pieces: straight lines through the dent (a shallow V, crisp; as curves the side waved)
+            const bool by_dent = dented[static_cast<std::size_t>(k)] || dented[static_cast<std::size_t>((k + 1) % m)];
+            const bool chord = std::find(chords.begin(), chords.end(), std::make_pair(keep[static_cast<std::size_t>(k)], keep[static_cast<std::size_t>((k + 1) % m)])) != chords.end();
+            if ((by_dent && !soft) || chord) {
+                edge[static_cast<std::size_t>(k)] = true;
+                pinned_line[static_cast<std::size_t>(k)] = true;
+                Line& l = lines[static_cast<std::size_t>(k)];
+                l.c = a, l.d = unit(b - a);
+                l.lean = std::abs(l.d.y) > std::abs(l.d.x) ? l.d.x / l.d.y : 0;
+                continue;
+            }
             // a piece of a bowl turns a little at both ends: an edge is long, or ends in a real turn (70 degrees)
             // the sides before and after, across a corner cut (a piece no longer than `chamfer`) to the side beyond it
             auto vat = [&](int i) { return v[static_cast<std::size_t>(((i % m) + m) % m)]; };
@@ -292,9 +388,10 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             const P after = len(vat(k + 2) - b) <= hints.chamfer ? vat(k + 3) - vat(k + 2) : vat(k + 2) - b;
             auto turn_deg = [](P u, P w) { return std::acos(std::clamp(dot(unit(u), unit(w)), -1.0, 1.0)) * 180 / kPi; };
             const double end_turn = std::max(turn_deg(before, b - a), turn_deg(b - a, after));
-            if (len(b - a) < hints.long_edge || soft || (len(b - a) < hints.straight && end_turn < 70)) continue;
+            const bool stem = listed(gh.stem, li, k);
+            if (!stem && (len(b - a) < hints.long_edge || soft || (len(b - a) < hints.straight && end_turn < 70))) continue;
             // bowls round: a short cut at about 45 degrees between two edges at about a right angle is a bowl's corner, drawn round
-            if (hints.bowls > 0 && len(b - a) <= hints.bowls) {
+            if (!stem && hints.bowls > 0 && len(b - a) <= hints.bowls) {
                 const P d = unit(b - a);
                 const double slope = std::abs(std::atan2(std::abs(d.y), std::abs(d.x)) * 180 / kPi);
                 const double across = turn_deg(before, after);
@@ -305,7 +402,13 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             }
             edge[static_cast<std::size_t>(k)] = true;
             const std::vector<P> run = span(keep[static_cast<std::size_t>(k)], keep[static_cast<std::size_t>((k + 1) % m)]);
-            lines[static_cast<std::size_t>(k)] = fit_line(run, b - a, snap, slant);
+            lines[static_cast<std::size_t>(k)] = fit_line(run, b - a, snap, slant, hints.italic);
+            if (stem) {   // stem: at the font's slant whatever the points say
+                Line& l = lines[static_cast<std::size_t>(k)];
+                const double sy = (b - a).y >= 0 ? 1.0 : -1.0;
+                l.d = unit({slant * sy, sy});
+                l.lean = slant;
+            }
             if (listed(gh.flat, li, k)) {   // flat: level whatever the points say
                 Line& l = lines[static_cast<std::size_t>(k)];
                 l.d = {l.d.x >= 0 ? 1.0 : -1.0, 0};
@@ -316,11 +419,65 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
                 leans->emplace_back(lines[static_cast<std::size_t>(k)].lean, len(b - a));
             }
         }
+        // a diagonal stroke's two sides are parallel: diagonal edges within `parallel` degrees of each other take their length-weighted mean angle
+        // (the stair's ends lean each fitted side its own way: Z's diagonal tapered)
+        if (snap && hints.parallel > 0) {
+            auto undirected = [](P d) {   // 0..180 degrees
+                double a = std::atan2(d.y, d.x) * 180 / kPi;
+                if (a < 0) a += 180;
+                if (a >= 180) a -= 180;
+                return a;
+            };
+            auto diagonal = [&](int k) {
+                const double a = undirected(lines[static_cast<std::size_t>(k)].d);
+                return edge[static_cast<std::size_t>(k)] && !pinned_line[static_cast<std::size_t>(k)] && a > 12 && a < 168 && std::abs(a - 90) > 4 &&
+                       std::abs(lines[static_cast<std::size_t>(k)].lean - slant) > 1e-9;
+            };
+            std::vector<int> group(static_cast<std::size_t>(m));
+            for (int k = 0; k < m; ++k) group[static_cast<std::size_t>(k)] = k;
+            std::function<int(int)> root = [&](int k) { return group[static_cast<std::size_t>(k)] == k ? k : root(group[static_cast<std::size_t>(k)]); };
+            for (int a = 0; a < m; ++a) {
+                for (int b = a + 1; b < m; ++b) {
+                    if (!diagonal(a) || !diagonal(b)) continue;
+                    double diff = std::abs(undirected(lines[static_cast<std::size_t>(a)].d) - undirected(lines[static_cast<std::size_t>(b)].d));
+                    diff = std::min(diff, 180 - diff);
+                    if (diff < hints.parallel) group[static_cast<std::size_t>(root(a))] = root(b);
+                }
+            }
+            for (int r = 0; r < m; ++r) {
+                // the mean of the doubled angles (an undirected direction), weighted by length
+                double sx = 0, sy = 0;
+                int members = 0;
+                for (int k = 0; k < m; ++k) {
+                    if (!diagonal(k) || root(k) != r) continue;
+                    const double w = len(v[static_cast<std::size_t>((k + 1) % m)] - v[static_cast<std::size_t>(k)]);
+                    const double a = 2 * undirected(lines[static_cast<std::size_t>(k)].d) * kPi / 180;
+                    sx += w * std::cos(a), sy += w * std::sin(a);
+                    ++members;
+                }
+                if (members < 2) continue;
+                const double mean = 0.5 * std::atan2(sy, sx);
+                const P d{std::cos(mean), std::sin(mean)};
+                for (int k = 0; k < m; ++k) {
+                    if (!diagonal(k) || root(k) != r) continue;
+                    Line& l = lines[static_cast<std::size_t>(k)];
+                    l.d = dot(d, l.d) >= 0 ? d : d * -1;
+                    if (std::abs(l.d.y) > std::abs(l.d.x)) l.lean = l.d.x / l.d.y;
+                }
+            }
+        }
         if (dump) {
             char text[96];
             for (int k = 0; k < m; ++k) {
-                std::snprintf(text, sizeof text, "  %d.%d %.1f %.1f%s\n", li, k, v[static_cast<std::size_t>(k)].x, v[static_cast<std::size_t>(k)].y,
+                const P d = lines[static_cast<std::size_t>(k)].d;
+                std::snprintf(text, sizeof text, "  %d.%d %.1f %.1f%s", li, k, v[static_cast<std::size_t>(k)].x, v[static_cast<std::size_t>(k)].y,
                               edge[static_cast<std::size_t>(k)] ? " edge" : "");
+                *dump += text;
+                if (edge[static_cast<std::size_t>(k)]) {   // the edge's angle, degrees from rightward, y down
+                    std::snprintf(text, sizeof text, " %.0f", std::atan2(d.y, d.x) * 180 / kPi);
+                    *dump += text;
+                }
+                std::snprintf(text, sizeof text, "\n");
                 *dump += text;
             }
         }
@@ -427,6 +584,46 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             x = q.x, y = q.y;
         };
         for (Piece& p : loop) move(p.x0, p.y0), move(p.x1, p.y1), move(p.x2, p.y2), move(p.x3, p.y3);
+    }
+    // nothing above the body's top row or below its bottom row (a curve's overshoot made a letter stand higher or lower than its neighbours),
+    // nor outside the picture's columns (9's right side, leaning at the slant, left it). A line that crosses the top or bottom is cut where it
+    // crosses, keeping its slope (two sides meeting in a spike above the top get a flat top); a curve's points and controls are clamped, so it
+    // stays inside; where two pieces no longer meet, a line joins them
+    if (body_top < body_bottom) {
+        const double lo = body_top, hi = body_bottom;
+        auto clamp_point = [&](double& x, double& y) {
+            y = std::clamp(y, lo, hi);
+            x = std::clamp(x, 0.0, static_cast<double>(glyph.width));
+        };
+        for (Loop& loop : shape) {
+            Loop out;
+            for (Piece p : loop) {
+                if (p.line) {
+                    P a{p.x0, p.y0}, b{p.x3, p.y3};
+                    auto cut = [&](P& q, P other) {   // q moved along the line towards `other` until it is between lo and hi
+                        const double limit = q.y < lo ? lo : q.y > hi ? hi : q.y;
+                        if (limit != q.y && std::abs(other.y - q.y) > 1e-9 && (other.y - limit) * (q.y - limit) < 0) {
+                            q = q + (other - q) * ((limit - q.y) / (other.y - q.y));
+                        }
+                    };
+                    const P a0 = a;
+                    cut(a, b);
+                    cut(b, a0);
+                    clamp_point(a.x, a.y);
+                    clamp_point(b.x, b.y);
+                    if (!out.empty() && len(P{out.back().x3, out.back().y3} - a) > 1e-6) add_line(out, {out.back().x3, out.back().y3}, a);
+                    add_line(out, a, b);
+                    continue;
+                }
+                clamp_point(p.x0, p.y0), clamp_point(p.x1, p.y1), clamp_point(p.x2, p.y2), clamp_point(p.x3, p.y3);
+                if (!out.empty() && len(P{out.back().x3, out.back().y3} - P{p.x0, p.y0}) > 1e-6) add_line(out, {out.back().x3, out.back().y3}, {p.x0, p.y0});
+                out.push_back(p);
+            }
+            if (out.size() >= 2 && len(P{out.back().x3, out.back().y3} - P{out.front().x0, out.front().y0}) > 1e-6) {
+                add_line(out, {out.back().x3, out.back().y3}, {out.front().x0, out.front().y0});
+            }
+            loop = std::move(out);
+        }
     }
     return shape;
 }
@@ -588,8 +785,15 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                     gh.grow.emplace_back(l, d);
                 } else if (verb == "tol") {
                     if (!(cw >> gh.tol)) return bad("tol without a number");
-                } else if (verb == "round" || verb == "sharp" || verb == "smooth" || verb == "flat") {
-                    auto& list = verb == "round" ? gh.round : verb == "sharp" ? gh.sharp : verb == "flat" ? gh.flat : gh.smooth;
+                } else if (verb == "straight") {
+                    std::string w1, w2;
+                    std::pair<int, int> from, to;
+                    if (!(cw >> w1 >> w2) || !vertex(w1, from) || !vertex(w2, to)) return bad("straight takes LOOP.VERTEX LOOP.VERTEX");
+                    gh.straight.emplace_back(from, to);
+                } else if (verb == "notches") {
+                    gh.notches = true;
+                } else if (verb == "round" || verb == "sharp" || verb == "smooth" || verb == "flat" || verb == "stem") {
+                    auto& list = verb == "round" ? gh.round : verb == "sharp" ? gh.sharp : verb == "flat" ? gh.flat : verb == "stem" ? gh.stem : gh.smooth;
                     std::string word;
                     while (cw >> word) {
                         std::pair<int, int> at;
@@ -604,6 +808,18 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
         }
         if (head == "bowls") {
             if (!(words >> hints.bowls) || hints.bowls <= 0) return bad("bowls takes the longest cut, in pixels");
+            continue;
+        }
+        if (head == "italic") {
+            hints.italic = true;
+            continue;
+        }
+        if (head == "parallel") {
+            if (!(words >> hints.parallel) || hints.parallel < 0) return bad("parallel takes the widest angle, in degrees");
+            continue;
+        }
+        if (head == "flats") {
+            if (!(words >> hints.flats) || hints.flats < 2) return bad("flats takes the shortest flat run, 2 pixels or more");
             continue;
         }
         if (head == "corners") {
@@ -650,9 +866,12 @@ std::vector<Loop> fit(const vector_font::Glyph& glyph, const font_style::Style& 
 }
 
 double measure_slant(const vector_font::Font& font, const font_style::Style& style, const Hints& hints) {
+    // the font's numbers alone: a glyph's hints or `flats` (which pins the stems' feet) would move the font's slant with every hint
+    Hints plain;
+    plain.tol = hints.tol, plain.long_edge = hints.long_edge, plain.straight = hints.straight, plain.chamfer = hints.chamfer;
     std::vector<std::pair<double, double>> leans;
     for (const vector_font::Glyph& g : font.glyphs) {
-        if (g.width > 0 && g.height > 0) fit_impl(g, style, hints, 0, false, nullptr, &leans);
+        if (g.width > 0 && g.height > 0) fit_impl(g, style, plain, 0, false, nullptr, &leans);
     }
     if (leans.empty()) return 0;
     std::sort(leans.begin(), leans.end());

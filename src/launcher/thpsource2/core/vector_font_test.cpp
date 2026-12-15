@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -195,7 +196,12 @@ void redraw_synthetic() {
     CHECK(!fr::parse_hints("glyph 0: dent 0.1\n", dent, error));
     CHECK(fr::parse_hints("glyph 0 square: dent 0.1 0.6; flat 0.0\n", dent, error));
     CHECK(fr::parse_hints("straight 2\nbowls 5\nglyph 4 cut: radius 1.5\n", rounder, error));
-    CHECK(cubics(fr::fit(font.glyphs[0], style, dent)) >= 2);
+    {   // a dent: the side two straight lines through a vertex moved inside the square's body (2..10)
+        const auto dented = fr::fit(font.glyphs[0], style, dent);
+        int inside = 0;
+        for (const auto& p : dented[0]) inside += p.x0 > 2.2 && p.x0 < 9.8 && p.y0 > 2.2 && p.y0 < 9.8;
+        CHECK(dented.size() == 1 && dented[0].size() == 5 && cubics(dented) == 0 && inside == 1);
+    }
     const auto wide = fr::fit(cut, style, rounder), narrow = fr::fit(cut, style, bowls);
     double wide_span = 0, narrow_span = 0;
     for (const auto& p : wide[0]) wide_span += p.line ? 0 : std::hypot(p.x3 - p.x0, p.y3 - p.y0);
@@ -215,6 +221,59 @@ void redraw_synthetic() {
     const auto grown = fr::fit(holed, style, opened);
     CHECK(grown.size() == 2 && std::abs(grown[1][0].x0 - 5.5) + std::abs(grown[1][0].y0 - 5.5) >
                                    std::abs(hole[1][0].x0 - 5.5) + std::abs(hole[1][0].y0 - 5.5) + 0.4);
+    // flats: a flat top that steps down 1 pixel keeps the step (vertices at its two corners); without it the step leans into one line
+    vf::Glyph step = styled(5, 14, [](int x, int y) { return x >= 1 && x <= 12 && y >= 1 && y <= 10 && (x < 8 || y >= 2); });
+    fr::Hints flats, no_flats;
+    CHECK(fr::parse_hints("flats 4\n", flats, error) && !fr::parse_hints("flats 1\n", no_flats, error));
+    std::string with_dump, without_dump;
+    fr::fit(step, style, flats, &with_dump);
+    fr::fit(step, style, plain, &without_dump);
+    CHECK(with_dump.find(" 8.0 2.0") != std::string::npos && with_dump.find(" 8.0 3.0") != std::string::npos);
+    CHECK(without_dump.find(" 8.0 3.0") == std::string::npos);
+    // with round bowls of a large radius nothing leaves the body's rows or the picture's columns
+    fr::Hints big_round;
+    CHECK(fr::parse_hints("corners round\nbowls 7\nstraight 2\nflats 4\nglyph 4: radius 3\n", big_round, error));
+    {
+        int top = 99, bottom = 0, left = 99, right = 0;
+        for (int y = 0; y < cut.height; ++y)
+            for (int x = 0; x < cut.width; ++x) {
+                const std::uint16_t c = cut.psx[static_cast<std::size_t>(y * cut.width + x)];
+                if (c != 0 && c != 0x0842) top = std::min(top, y), bottom = std::max(bottom, y + 1), left = std::min(left, x), right = std::max(right, x + 1);
+            }
+        bool kept = true;
+        for (const auto& loop : fr::fit(cut, style, big_round))
+            for (const auto& p : loop)
+                for (double y : {p.y0, p.y1, p.y2, p.y3}) kept = kept && y >= top && y <= bottom;
+        for (const auto& loop : fr::fit(cut, style, big_round))
+            for (const auto& p : loop)
+                for (double x : {p.x0, p.x1, p.x2, p.x3}) kept = kept && x >= 0 && x <= cut.width && left < right;
+        CHECK(kept);
+    }
+    // italic: an upright side beside a slanted one leans at the slant too; stem: a piece at the slant however it was drawn
+    vf::Glyph half = styled(6, 12, [](int x, int y) { return x >= static_cast<int>(std::lround(2 + (11 - y) * 0.25)) && x <= 9; });
+    fr::Hints italic, stem;
+    CHECK(fr::parse_hints("italic\n", italic, error) && fr::parse_hints("glyph 0: stem 0.1\n", stem, error));
+    auto at_slant = [&](const std::vector<fr::Loop>& shape) {
+        int n = 0;
+        for (const auto& p : shape[0]) n += p.line && std::abs(p.y3 - p.y0) > 4 && std::abs((p.x3 - p.x0) / (p.y3 - p.y0) - style.slant) < 1e-9;
+        return n;
+    };
+    CHECK(at_slant(fr::fit(half, style, plain)) == 1 && at_slant(fr::fit(half, style, italic)) == 2);
+    CHECK(at_slant(fr::fit(font.glyphs[0], style, plain)) == 0 && at_slant(fr::fit(font.glyphs[0], style, stem)) == 1);
+    // notches: a 1-pixel notch in the square's body foot filled (four sides again); straight: vertices dropped, one line across
+    vf::Glyph notched = font.glyphs[0];
+    notched.index = 7;
+    notched.psx[static_cast<std::size_t>(9 * 12 + 5)] = 0x0842;
+    fr::Hints fill, across;
+    CHECK(fr::parse_hints("glyph 7: notches\n", fill, error) && fr::parse_hints("glyph 0: straight 0.1 0.3\n", across, error));
+    CHECK(!fr::parse_hints("glyph 0: straight 0.1\n", across, error));
+    CHECK(fr::fit(notched, style, plain)[0].size() > 4 && fr::fit(notched, style, fill)[0].size() == 4);
+    fr::Hints across_ok;
+    CHECK(fr::parse_hints("glyph 0: straight 0.1 0.3\n", across_ok, error) && fr::fit(font.glyphs[0], style, across_ok)[0].size() == 3);
+    // parallel: parsed, and the O's fit unchanged by it (no diagonal edges)
+    fr::Hints parallel;
+    CHECK(fr::parse_hints("parallel 12\n", parallel, error) && !fr::parse_hints("parallel x\n", parallel, error));
+    CHECK(cubics(fr::fit(font.glyphs[1], style, parallel)) == cubics(fr::fit(font.glyphs[1], style, plain)));
     // the O: its outer loop has curves (a bowl, not a polygon)
     const auto o = fr::fit(font.glyphs[1], style, plain);
     CHECK(o.size() == 2 && cubics({o[0]}) >= 4);
@@ -253,6 +312,70 @@ png::Image nearest(const vf::Glyph& g, int scale) {
     for (int y = 0; y < out.height; ++y)
         for (int x = 0; x < out.width; ++x) std::copy_n(one.at(x / scale, y / scale), 4, out.at(x, y));
     return out;
+}
+
+// Lines of text as the game sets them (FontTools::draw): each glyph's row `base` on the line, the pen advanced by its width; the original above the
+// set's picture (the redraw, or the original where the set draws it exact), a faint line under each at the baseline. The glyph order is the
+// 59-glyph fonts' (A-Z, 0-9, ? ! : . ' - % +, the box, /): a character outside it is a space.
+void text_sheet(const vf::Font& font, const fr::Redraw& r, const fs::path& out) {
+    constexpr int kScale = 4, kGap = 10;
+    const std::vector<std::string> lines = {"ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789 %+-?!", "NEW PARK  TEST PLAY", "PRE-MADE PARKS",
+                                            "BKMXZ WAVE 2X MAXIMUM"};
+    auto glyph_of = [](char c) {
+        static const std::string order = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?!:.'-%+";
+        const auto at = order.find(c);
+        return at == std::string::npos ? -1 : static_cast<int>(at);
+    };
+    std::map<int, const vf::Glyph*> by_index;
+    int base = 0, below = 0;
+    for (const vf::Glyph& g : font.glyphs) {
+        by_index[g.index] = &g;
+        base = std::max(base, g.base);
+        below = std::max(below, g.height - g.base);
+    }
+    auto width_of = [&](const std::string& line) {
+        int w = 0;
+        for (char c : line) {
+            const int gi = glyph_of(c);
+            w += gi >= 0 && by_index.count(gi) ? by_index[gi]->width : by_index[0]->width * 3 / 4;
+        }
+        return w;
+    };
+    int widest = 0;
+    for (const auto& l : lines) widest = std::max(widest, width_of(l));
+    const int line_h = (base + below) * kScale;
+    png::Image sheet(widest * kScale + 2 * kGap, static_cast<int>(lines.size()) * (2 * line_h + 3 * kGap) + kGap);
+    for (std::size_t i = 0; i < sheet.rgba.size(); i += 4) {
+        sheet.rgba[i] = sheet.rgba[i + 1] = sheet.rgba[i + 2] = 0x50;
+        sheet.rgba[i + 3] = 0xff;
+    }
+    int y = kGap;
+    for (const auto& l : lines) {
+        for (int which = 0; which < 2; ++which) {
+            const int baseline = y + base * kScale;
+            for (int x = kGap; x < sheet.width - kGap; ++x) {
+                std::uint8_t* d = sheet.at(x, baseline);
+                d[0] = d[1] = d[2] = 0x68;
+            }
+            int pen = kGap;
+            for (char c : l) {
+                const int gi = glyph_of(c);
+                if (gi < 0 || !by_index.count(gi)) {
+                    pen += by_index[0]->width * 3 / 4 * kScale;
+                    continue;
+                }
+                const vf::Glyph& g = *by_index[gi];
+                png::Image picture;
+                if (which == 0 || !fr::draw(r, g, kScale, picture)) picture = nearest(g, kScale);
+                put(sheet, picture, pen, baseline - g.base * kScale);
+                pen += g.width * kScale;
+            }
+            y += line_h + kGap;
+        }
+        y += kGap;
+    }
+    std::string error;
+    png::write(out / (font.name + "_text.png"), sheet, true, error);
 }
 
 // A hinted font redrawn: style, faithful measure per glyph (worst ten), sheet of 6x original above 6x redrawn, the fit's vertices
@@ -296,6 +419,7 @@ void redraw_font(const vf::Font& font, const fs::path& out, int cw, int ch) {
     for (std::size_t i = 0; i < scores.size() && i < 10; ++i) std::printf("  %s\n", scores[i].second.c_str());
     std::string error;
     png::write(out / (font.name + "_redraw.png"), sheet, true, error);
+    text_sheet(font, r, out);
 }
 
 int fonts(const fs::path& dir, const fs::path& out) {

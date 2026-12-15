@@ -176,7 +176,8 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | Script | Does |
 |---|---|
 | `fonts/glyph_keys.py FNT_DIR [--check DUMP \| --census OUT]` | every glyph's texture key computed from the `.FNT` files alone (the 15 fonts the PC game loads); `--check`: how many a texture dump holds, per font; `--census`: different glyphs drawn per font in each run of a texture census (`scripts/texture_census.py OUT --only ...`) |
-| `fonts/sheet.sh [FNT_DIR OUT]` | the vector-font tracer on every glyph of the 14 traced fonts: "N of M exact", a sheet per font (1x original, 1x vector, 8x original, 8x vector) and `glyphs.tsv`, in `build/play/fonts/sheet/`; a font with hints (F4: INGAME1) also redrawn: its measured style, the faithful measure's worst ten, `<FONT>_redraw.png` (6x original above 6x redrawn) and `<FONT>_fit.txt` (the vertices `font_hints/<FONT>.txt` names) |
+| `fonts/sheet.sh [FNT_DIR OUT]` | the vector-font tracer on every glyph of the 14 traced fonts: "N of M exact", a sheet per font (1x original, 1x vector, 8x original, 8x vector) and `glyphs.tsv`, in `build/play/fonts/sheet/`; a font with hints (F4: INGAME1) also redrawn: its measured style, the faithful measure's worst ten, `<FONT>_redraw.png` (6x original above 6x redrawn) `<FONT>_fit.txt` (the vertices `font_hints/<FONT>.txt` names) and `<FONT>_text.png` (lines of text set on their baselines as the game sets them, original above the set's picture) |
+| `fonts/zoom.sh FONT OUT.png INDEX...` | a hinted font's glyphs at 24x: the fitted outline and the vertices hints name over the pixels, beside the redraw; the vertices on stdout (for writing `font_hints/<FONT>.txt`) |
 
 ## repo/
 
