@@ -153,6 +153,18 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_upscale_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_upscale_test COMMAND opentony_upscale_test)
 
+    # The vector-font tracer (plans fonts.md F2): synthetic glyphs exact at scale 1. With FNT_DIR OUT_DIR: every glyph of the player's fonts, and the sheets
+    add_executable(opentony_vector_font_test
+        src/launcher/thpsource2/core/vector_font_test.cpp
+        src/launcher/thpsource2/core/vector_font.cpp
+        src/launcher/thpsource2/core/png.cpp
+    )
+    target_include_directories(opentony_vector_font_test PRIVATE src src/launcher/thpsource2/core)
+    target_link_libraries(opentony_vector_font_test PRIVATE ZLIB::ZLIB)
+    target_compile_features(opentony_vector_font_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_vector_font_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_vector_font_test COMMAND opentony_vector_font_test)
+
     # The score file's recorder (docs/LAUNCHER.md, "Scores"): which finished runs are written and when, read back through the launcher's reader
     add_executable(opentony_score_recorder_test src/hooks/kits/score_recorder_test.cpp)
     target_compile_features(opentony_score_recorder_test PRIVATE cxx_std_20)

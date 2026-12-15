@@ -176,6 +176,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | Script | Does |
 |---|---|
 | `fonts/glyph_keys.py FNT_DIR [--check DUMP \| --census OUT]` | every glyph's texture key computed from the `.FNT` files alone (the 15 fonts the PC game loads); `--check`: how many a texture dump holds, per font; `--census`: different glyphs drawn per font in each run of a texture census (`scripts/texture_census.py OUT --only ...`) |
+| `fonts/sheet.sh [FNT_DIR OUT]` | the vector-font tracer on every glyph of the 14 traced fonts: "N of M exact", a sheet per font (1x original, 1x vector, 8x original, 8x vector) and `glyphs.tsv`, in `build/play/fonts/sheet/` |
 
 ## repo/
 
