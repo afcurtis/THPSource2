@@ -244,8 +244,12 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
         std::vector<P> v(static_cast<std::size_t>(m));
         for (int k = 0; k < m; ++k) v[static_cast<std::size_t>(k)] = pts[static_cast<std::size_t>(keep[static_cast<std::size_t>(k)])];
         Loop loop;
-        if (m < 3) {
-            for (int k = 0; k < m; ++k) add_line(loop, v[static_cast<std::size_t>(k)], v[static_cast<std::size_t>((k + 1) % m)]);
+        if (m < 3) {   // a hole or dot of a pixel or two: a smooth ring through all its points (simplified, it would be a line of no area)
+            std::vector<P> ring(pts);
+            ring.push_back(pts[0]);
+            const P t = unit(pts[1] - pts[pts.size() - 1]);
+            add_curve(loop, ring, t, t, std::vector<bool>(ring.size(), false));
+            if (dump) *dump += "  " + std::to_string(li) + ".* small, " + std::to_string(pts.size()) + " points\n";
             shape.push_back(std::move(loop));
             continue;
         }
@@ -312,12 +316,16 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
                 any_round = any_round || listed(gh.round, li, (first + s) % m);
                 any_sharp = any_sharp || listed(gh.sharp, li, (first + s) % m);
             }
+            if (hints.round_corners && !any_sharp) any_round = true;
             P a = project(lk, vk), b = project(lj, vj);
             Loop& out = joint[ei];
+            // the corner's radius, at most 0.45 of either edge so two fillets on one edge never overlap
+            const double edge_k = len(vk - v[static_cast<std::size_t>(k)]), edge_j = len(v[static_cast<std::size_t>((j + 1) % m)] - vj);
+            const double r = std::min({hints.radius, 0.45 * edge_k, 0.45 * edge_j});
             auto fillet = [&](P corner) {
-                a = corner - lk.d * hints.radius;
-                b = corner + lj.d * hints.radius;
-                add_cubic(out, a, a + lk.d * (hints.radius * 0.55), b - lj.d * (hints.radius * 0.55), b);
+                a = corner - lk.d * r;
+                b = corner + lj.d * r;
+                add_cubic(out, a, a + lk.d * (r * 0.55), b - lj.d * (r * 0.55), b);
             };
             const P middle = (a + b) * 0.5;
             if (gap == 0) {
@@ -356,6 +364,19 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             loop.insert(loop.end(), joint[ei].begin(), joint[ei].end());
         }
         shape.push_back(std::move(loop));
+    }
+    // grow: a loop moved outward from its centre by the amount (a hole made larger, a dot made bigger)
+    for (const auto& [l, d] : gh.grow) {
+        if (l >= static_cast<int>(shape.size())) continue;
+        Loop& loop = shape[static_cast<std::size_t>(l)];
+        P c{0, 0};
+        for (const Piece& p : loop) c = c + P{p.x0, p.y0};
+        c = c * (1.0 / static_cast<double>(std::max<std::size_t>(1, loop.size())));
+        auto move = [&](double& x, double& y) {
+            const P q = P{x, y} + unit(P{x, y} - c) * d;
+            x = q.x, y = q.y;
+        };
+        for (Piece& p : loop) move(p.x0, p.y0), move(p.x1, p.y1), move(p.x2, p.y2), move(p.x3, p.y3);
     }
     return shape;
 }
@@ -502,6 +523,11 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                 if (!(cw >> verb)) continue;
                 if (verb == "exact") {
                     gh.exact = true;
+                } else if (verb == "grow") {
+                    int l = -1;
+                    double d = 0;
+                    if (!(cw >> l >> d) || l < 0) return bad("grow takes LOOP AMOUNT");
+                    gh.grow.emplace_back(l, d);
                 } else if (verb == "tol") {
                     if (!(cw >> gh.tol)) return bad("tol without a number");
                 } else if (verb == "round" || verb == "sharp" || verb == "smooth") {
@@ -516,6 +542,13 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                     return bad("unknown " + verb);
                 }
             }
+            continue;
+        }
+        if (head == "corners") {
+            std::string kind;
+            words >> kind;
+            if (kind != "round" && kind != "sharp") return bad("corners takes round or sharp");
+            hints.round_corners = kind == "round";
             continue;
         }
         double value = 0;

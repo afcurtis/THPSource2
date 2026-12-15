@@ -175,6 +175,27 @@ void redraw_synthetic() {
     fr::Hints round_one;
     CHECK(fr::parse_hints("glyph 0 square: round 0.1\n", round_one, error));
     CHECK(cubics(fr::fit(font.glyphs[0], style, round_one)) == 1);
+    // corners round: every corner a fillet, `sharp` keeps one
+    fr::Hints all_round, all_but_one;
+    CHECK(fr::parse_hints("corners round\n", all_round, error));
+    CHECK(!fr::parse_hints("corners soft\n", all_round, error));
+    CHECK(fr::parse_hints("corners round\nglyph 0 square: sharp 0.1\n", all_but_one, error));
+    CHECK(cubics(fr::fit(font.glyphs[0], style, all_round)) == 4);
+    CHECK(cubics(fr::fit(font.glyphs[0], style, all_but_one)) == 3);
+    // a 1-pixel hole stays a hole (a ring of curves), and grow opens it
+    const auto counter = [](int x, int y) { return x >= 1 && x <= 10 && y >= 1 && y <= 10 && !(x == 5 && y == 5); };
+    vf::Glyph holed = styled(3, 12, counter);
+    for (int y = 4; y <= 6; ++y)   // only the hole's own pixel is rim; its neighbours are fill
+        for (int x = 4; x <= 6; ++x)
+            if (!(x == 5 && y == 5)) holed.psx[static_cast<std::size_t>(y * 12 + x)] = 0x7fff;
+    const auto hole = fr::fit(holed, style, plain);
+    CHECK(hole.size() == 2 && !hole[1].empty() && cubics({hole[1]}) == static_cast<int>(hole[1].size()));
+    fr::Hints opened;
+    CHECK(fr::parse_hints("glyph 3 holed: grow 1 0.5\n", opened, error));
+    CHECK(!fr::parse_hints("glyph 3: grow x\n", opened, error));
+    const auto grown = fr::fit(holed, style, opened);
+    CHECK(grown.size() == 2 && std::abs(grown[1][0].x0 - 5.5) + std::abs(grown[1][0].y0 - 5.5) >
+                                   std::abs(hole[1][0].x0 - 5.5) + std::abs(hole[1][0].y0 - 5.5) + 0.4);
     // the O: its outer loop has curves (a bowl, not a polygon)
     const auto o = fr::fit(font.glyphs[1], style, plain);
     CHECK(o.size() == 2 && cubics({o[0]}) >= 4);

@@ -3,8 +3,15 @@ tol 0.6
 long 2.5
 chamfer 1.6
 radius 0.8
-glyph 10 K: tol 0.4                 # the notch between the leg and the stem is one pixel deep
+corners round                        # the person, F4b: "we went from rounded to points"
+glyph 10 K: tol 0.4; smooth 0.11                 # the notch between the leg and the stem is one pixel deep
 glyph 49 A umlaut: exact             # the two dots are one run of fill told apart only by shade: a shape makes them a bar
 glyph 53 U umlaut: exact
 glyph 55 A umlaut: exact
 glyph 56 O umlaut: exact
+glyph 0 A: grow 1 0.45              # F4b: the 1-pixel counter (rim colour) opened, else the rim fills it
+glyph 16 Q: tol 0.4
+glyph 26 0: tol 0.4                 # at 0.6 the right side became one long diagonal
+glyph 30 4: smooth 0.3
+glyph 34 8: smooth 0.4
+glyph 42 %: grow 1 0.4
