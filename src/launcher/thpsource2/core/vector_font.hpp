@@ -32,6 +32,7 @@ struct Layer {
     std::uint16_t psx = 0;               // the PlayStation colour (STP bit kept: 0x8000 is opaque black; 0 is transparent and is no layer)
     std::uint32_t rgba = 0;              // the colour in 8 bits a channel, R in the low byte, alpha 0xff
     std::vector<Segment> outline;        // nonzero winding
+    std::vector<Segment> smooth;         // "Smooth" (F3, after the person's look): the stairs as the line they stand for, real corners kept; not exact
 };
 
 struct Glyph {
@@ -70,7 +71,17 @@ std::uint16_t colour_at(const Glyph& glyph, double x, double y);
 bool exact(const Glyph& glyph, std::string* why = nullptr);
 
 // The glyph drawn at `scale` output pixels a glyph pixel, samples x samples a pixel (straight alpha). At scale 1 with 1 sample, the original picture.
-png::Image rasterise(const Glyph& glyph, int scale, int samples);
+png::Image rasterise(const Glyph& glyph, int scale, int samples, bool smooth = false);
+
+// The glow fonts' look (Smooth): a blurred mask cut at one half for the shape, a Gaussian blend of the colours
+png::Image rasterise_field(const Glyph& glyph, int scale, double shape_sigma, double colour_sigma);
+
+// How a font is drawn in the set (picked by looking at each font's sheet, F3): Outline, a smooth rim around a smooth fill with the shades blended
+// (the chrome and shadowed fonts); Glow, a smooth core grown evenly to the original's area, for the fonts whose letter is a bright core in a ragged
+// dark glow; Exact, the traced layers as they are (the pad symbols: straight arrows that smoothing bends)
+enum class Look { Exact, Outline, Glow };
+Look look_of(const std::string& font);
+png::Image draw(const Glyph& glyph, Look look, int scale);
 
 // The curve check, on its own: the quadratic a -> corner -> b (a and b on the corner's two edges) leaves every pixel centre on the side it was
 bool curve_keeps_pixels(double ax, double ay, double cx, double cy, double bx, double by);
@@ -78,7 +89,7 @@ bool curve_keeps_pixels(double ax, double ay, double cx, double cy, double bx, d
 // The set the game draws (plan F3): Data\VectorFonts\<key>.png, each glyph's layers drawn at `scale` (16 samples a pixel) on a picture of its texture's
 // padded size times `scale` (the glyph top left, the padding transparent), so the texture pack takes it as the same shape. A glyph that is not exact
 // is left out (the game draws its own).
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;   // 2: the remaster looks (look_of)
 constexpr int kMinScale = 2, kMaxScale = 10;
 
 // The scale for a picture of `lines` lines: lines / 240 rounded up, kMinScale..kMaxScale; 0 (unknown) is 1080's

@@ -133,6 +133,75 @@ void add_line(std::vector<Segment>& out, Point a, Point b) {
     out.push_back(s);
 }
 
+// A quadratic added in y-monotone pieces (split at its turning point in y)
+void add_quad(std::vector<Segment>& out, Point a, Point c, Point b) {
+    const double den = a.y - 2 * c.y + b.y;
+    const double t = den != 0 ? (a.y - c.y) / den : -1;
+    if (t > 1e-6 && t < 1 - 1e-6) {
+        const Point ac{a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t}, cb{c.x + (b.x - c.x) * t, c.y + (b.y - c.y) * t};
+        const Point m{ac.x + (cb.x - ac.x) * t, ac.y + (cb.y - ac.y) * t};
+        add_quad(out, a, ac, m);
+        add_quad(out, m, cb, b);
+        return;
+    }
+    if (a.y == b.y) {   // flat (or a sliver): no crossing either way
+        return;
+    }
+    Segment s;
+    s.x0 = a.x;
+    s.y0 = a.y;
+    s.cx = c.x;
+    s.cy = c.y;
+    s.x1 = b.x;
+    s.y1 = b.y;
+    s.quad = true;
+    out.push_back(s);
+}
+
+// The smooth outline (the remaster's look): a quadratic B-spline over control points on the pixel edges. An edge of 3 pixels or more gives points
+// 1 pixel in from each end (the run between stays a straight line), a shorter one its middle, so a run of 1-pixel stairs becomes the diagonal
+// through the stairs' middles and a 1-pixel jog a soft S. A corner whose two edges are both 2 pixels or longer is a real corner: the curve goes
+// through it. No point is moved more than half a pixel from the original edge.
+std::vector<Segment> smooth_outline_of(int w, int h, const std::vector<std::uint8_t>& in) {
+    std::vector<Segment> out;
+    for (const auto& loop : loops_of(w, h, in)) {
+        const std::size_t m = loop.size();
+        struct Control {
+            Point p;
+            bool sharp = false;
+        };
+        std::vector<Control> ctl;
+        for (std::size_t k = 0; k < m; ++k) {
+            const Corner& c = loop[k];
+            const Point p{static_cast<double>(c.x), static_cast<double>(c.y)};
+            if (c.len_in >= 2 && c.len_out >= 2) ctl.push_back({p, true});
+            const double len = c.len_out, dx = kDx[c.dir_out], dy = kDy[c.dir_out];
+            if (len >= 3) {
+                ctl.push_back({{p.x + dx, p.y + dy}, false});
+                ctl.push_back({{p.x + dx * (len - 1), p.y + dy * (len - 1)}, false});
+            } else {
+                ctl.push_back({{p.x + dx * len / 2, p.y + dy * len / 2}, false});
+            }
+        }
+        const std::size_t n = ctl.size();
+        auto mid = [](Point a, Point b) { return Point{(a.x + b.x) / 2, (a.y + b.y) / 2}; };
+        for (std::size_t j = 0; j < n; ++j) {
+            const Control& prev = ctl[(j + n - 1) % n];
+            const Control& cur = ctl[j];
+            const Control& next = ctl[(j + 1) % n];
+            // each piece runs between the middles of its control's two legs, so the pieces join; a sharp control's piece is its two legs, straight
+            if (cur.sharp) {
+                add_line(out, mid(prev.p, cur.p), cur.p);
+                add_line(out, cur.p, mid(cur.p, next.p));
+                continue;
+            }
+            const Point a = mid(prev.p, cur.p), b = mid(cur.p, next.p);
+            add_quad(out, a, cur.p, b);
+        }
+    }
+    return out;
+}
+
 // A layer's outline: every corner a curve where allowed and kept, else the stair; `curves` false gives the pixel-edge outline itself
 std::vector<Segment> outline_of(int w, int h, const std::vector<std::uint8_t>& in, bool curves, int& curved, int& stairs) {
     std::vector<Segment> out;
@@ -392,6 +461,7 @@ Glyph trace(int width, int height, const std::vector<std::uint16_t>& psx) {
             stairs += curved;
             curved = 0;
         }
+        layer.smooth = smooth_outline_of(width, height, in);
         g.curves += curved;
         g.stairs += stairs;
         g.layers.push_back(std::move(layer));
@@ -497,7 +567,91 @@ bool exact(const Glyph& glyph, std::string* why) {
     return true;
 }
 
-png::Image rasterise(const Glyph& glyph, int scale, int samples) {
+png::Image rasterise_field(const Glyph& glyph, int scale, double shape_sigma, double colour_sigma) {
+    // the remaster's look from the letter's core: the core is the glyph's bright pixels (luminance above the middle of its darkest and brightest
+    // opaque colours); its mask blurred (Gaussian, shape_sigma) is a smooth field, and the shape is that field cut at the level that gives the original's
+    // opaque area, so the rim or glow comes out an even width around a clean letter. Anti-aliased over one output pixel by the field's slope. The
+    // colour is a Gaussian blend (colour_sigma) of the opaque pixels' colours; past them, the darkest one.
+    scale = std::max(1, scale);
+    const int w = glyph.width * scale, h = glyph.height * scale;
+    png::Image image(w, h);
+    auto pixel = [&](int px, int py) -> std::uint16_t {
+        if (px < 0 || py < 0 || px >= glyph.width || py >= glyph.height) return 0;
+        return glyph.psx[static_cast<std::size_t>(py) * static_cast<std::size_t>(glyph.width) + static_cast<std::size_t>(px)];
+    };
+    auto luma = [](std::uint32_t rgba) { return 0.299 * (rgba & 0xff) + 0.587 * ((rgba >> 8) & 0xff) + 0.114 * ((rgba >> 16) & 0xff); };
+    double lo = 1e9, hi = -1;
+    std::uint32_t darkest = 0;
+    int opaque = 0;
+    for (std::uint16_t c : glyph.psx) {
+        if (c == 0) continue;
+        ++opaque;
+        const double l = luma(psx_rgba(c));
+        if (l < lo) { lo = l; darkest = psx_rgba(c); }
+        hi = std::max(hi, l);
+    }
+    if (opaque == 0) return image;
+    const double cut = (lo + hi) / 2;
+    std::vector<std::uint8_t> core(glyph.psx.size(), 0);
+    for (std::size_t k = 0; k < core.size(); ++k) core[k] = glyph.psx[k] != 0 && (hi - lo < 1 || luma(psx_rgba(glyph.psx[k])) >= cut) ? 1 : 0;
+    std::vector<double> field(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0);
+    const int reach = 3;
+    for (int oy = 0; oy < h; ++oy) {
+        for (int ox = 0; ox < w; ++ox) {
+            const double gx = (ox + 0.5) / scale - 0.5, gy = (oy + 0.5) / scale - 0.5;
+            const int bx = static_cast<int>(std::floor(gx)), by = static_cast<int>(std::floor(gy));
+            double f = 0, fw = 0, sum[3] = {0, 0, 0}, cw = 0;
+            for (int py = by - reach; py <= by + reach + 1; ++py) {
+                for (int px = bx - reach; px <= bx + reach + 1; ++px) {
+                    const double d2 = (px - gx) * (px - gx) + (py - gy) * (py - gy);
+                    const double ws = std::exp(-d2 / (2 * shape_sigma * shape_sigma));
+                    fw += ws;
+                    const std::uint16_t c = pixel(px, py);
+                    if (c == 0) continue;
+                    if (core[static_cast<std::size_t>(py) * static_cast<std::size_t>(glyph.width) + static_cast<std::size_t>(px)]) f += ws;
+                    const double wc = std::exp(-d2 / (2 * colour_sigma * colour_sigma));
+                    const std::uint32_t rgba = psx_rgba(c);
+                    sum[0] += wc * (rgba & 0xff);
+                    sum[1] += wc * ((rgba >> 8) & 0xff);
+                    sum[2] += wc * ((rgba >> 16) & 0xff);
+                    cw += wc;
+                }
+            }
+            const std::size_t i = static_cast<std::size_t>(oy) * static_cast<std::size_t>(w) + static_cast<std::size_t>(ox);
+            field[i] = f / fw;
+            std::uint8_t* px = image.rgba.data() + i * 4;
+            if (cw > 1e-3) {
+                for (int c = 0; c < 3; ++c) px[c] = static_cast<std::uint8_t>(std::lround(std::clamp(sum[c] / cw, 0.0, 255.0)));
+            } else {
+                px[0] = darkest & 0xff; px[1] = (darkest >> 8) & 0xff; px[2] = (darkest >> 16) & 0xff;
+            }
+        }
+    }
+    // the level whose shape has the original's opaque area
+    const double target = static_cast<double>(opaque) * scale * scale;
+    double a = 0.001, b = 0.999;
+    for (int it = 0; it < 30; ++it) {
+        const double m = (a + b) / 2;
+        const auto inside = std::count_if(field.begin(), field.end(), [m](double f) { return f > m; });
+        (static_cast<double>(inside) > target ? a : b) = m;
+    }
+    const double level = (a + b) / 2;
+    for (int oy = 0; oy < h; ++oy) {
+        for (int ox = 0; ox < w; ++ox) {
+            const std::size_t i = static_cast<std::size_t>(oy) * static_cast<std::size_t>(w) + static_cast<std::size_t>(ox);
+            const std::size_t l = ox > 0 ? i - 1 : i, r = ox + 1 < w ? i + 1 : i;
+            const std::size_t u = oy > 0 ? i - static_cast<std::size_t>(w) : i, d = oy + 1 < h ? i + static_cast<std::size_t>(w) : i;
+            const double fx = (field[r] - field[l]) / std::max<double>(1, static_cast<double>(r - l));
+            const double fy = (field[d] - field[u]) / std::max<double>(1, static_cast<double>((d - u) / static_cast<std::size_t>(w)));
+            const double slope = std::max(std::hypot(fx, fy), 1e-6);
+            const double alpha = std::clamp((field[i] - level) / slope + 0.5, 0.0, 1.0);
+            image.rgba[i * 4 + 3] = static_cast<std::uint8_t>(std::lround(alpha * 255));
+        }
+    }
+    return image;
+}
+
+png::Image rasterise(const Glyph& glyph, int scale, int samples, bool smooth) {
     scale = std::max(1, scale);
     samples = std::max(1, samples);
     const int w = glyph.width * scale, h = glyph.height * scale;
@@ -505,8 +659,47 @@ png::Image rasterise(const Glyph& glyph, int scale, int samples) {
     const std::size_t n = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
     std::vector<std::array<double, 4>> acc(n, {0, 0, 0, 0});   // premultiplied
     const double all = static_cast<double>(samples) * samples;
+    if (smooth && glyph.layers.size() >= 2) {
+        // the remaster's look: the outermost colour (the rim) as one smooth shape, everything inside it as one smooth shape filled with a soft blend
+        // (a Gaussian of the original's inner pixels, sigma 0.45 pixel, weights over inner pixels only) instead of an island per shade
+        const auto rim = coverage(glyph.layers[0].smooth, w, h, scale, samples);
+        const auto fill = coverage(glyph.layers[1].smooth, w, h, scale, samples);
+        const std::uint16_t rim_psx = glyph.layers[0].psx;
+        const double rr = (glyph.layers[0].rgba & 0xff) / 255.0, rg = ((glyph.layers[0].rgba >> 8) & 0xff) / 255.0, rb = ((glyph.layers[0].rgba >> 16) & 0xff) / 255.0;
+        for (int oy = 0; oy < h; ++oy) {
+            for (int ox = 0; ox < w; ++ox) {
+                const std::size_t i = static_cast<std::size_t>(oy) * static_cast<std::size_t>(w) + static_cast<std::size_t>(ox);
+                const double ar = rim[i] / all, af = fill[i] / all;
+                auto& d = acc[i];
+                if (ar > 0) {
+                    d = {rr * ar, rg * ar, rb * ar, ar};
+                }
+                if (af <= 0) continue;
+                const double gx = (ox + 0.5) / scale - 0.5, gy = (oy + 0.5) / scale - 0.5;   // in pixel-centre units
+                double sum[3] = {0, 0, 0}, wsum = 0;
+                for (int py = static_cast<int>(std::floor(gy)) - 1; py <= static_cast<int>(std::floor(gy)) + 2; ++py) {
+                    for (int px = static_cast<int>(std::floor(gx)) - 1; px <= static_cast<int>(std::floor(gx)) + 2; ++px) {
+                        if (px < 0 || py < 0 || px >= glyph.width || py >= glyph.height) continue;
+                        const std::uint16_t c = glyph.psx[static_cast<std::size_t>(py) * static_cast<std::size_t>(glyph.width) + static_cast<std::size_t>(px)];
+                        if (c == 0 || c == rim_psx) continue;
+                        const double dx = px - gx, dy = py - gy, wt = std::exp(-(dx * dx + dy * dy) / (2 * 0.45 * 0.45));
+                        const std::uint32_t rgba = psx_rgba(c);
+                        sum[0] += wt * (rgba & 0xff);
+                        sum[1] += wt * ((rgba >> 8) & 0xff);
+                        sum[2] += wt * ((rgba >> 16) & 0xff);
+                        wsum += wt;
+                    }
+                }
+                if (wsum <= 0) {   // the smooth fill reached past the inner pixels' neighbourhood: the rim's colour
+                    sum[0] = rr * 255; sum[1] = rg * 255; sum[2] = rb * 255; wsum = 1;
+                }
+                for (int c = 0; c < 3; ++c) d[c] = sum[c] / wsum / 255.0 * af + d[c] * (1 - af);
+                d[3] = af + d[3] * (1 - af);
+            }
+        }
+    } else
     for (const Layer& layer : glyph.layers) {
-        const auto cover = coverage(layer.outline, w, h, scale, samples);
+        const auto cover = coverage(smooth ? layer.smooth : layer.outline, w, h, scale, samples);
         const double r = (layer.rgba & 0xff) / 255.0, g = ((layer.rgba >> 8) & 0xff) / 255.0, b = ((layer.rgba >> 16) & 0xff) / 255.0;
         for (std::size_t i = 0; i < n; ++i) {
             const double a = cover[i] / all;
@@ -526,6 +719,23 @@ png::Image rasterise(const Glyph& glyph, int scale, int samples) {
         px[3] = static_cast<std::uint8_t>(std::lround(std::clamp(d[3], 0.0, 1.0) * 255));
     }
     return image;
+}
+
+Look look_of(const std::string& font) {
+    static const char* const glow[] = {"S2FONT2", "S2FONT3", "S2SKATA1", "S2PARK1"};
+    for (const char* name : glow) {
+        if (font == name) return Look::Glow;
+    }
+    return font == "LTISYMBOL" ? Look::Exact : Look::Outline;
+}
+
+png::Image draw(const Glyph& glyph, Look look, int scale) {
+    switch (look) {
+        case Look::Glow: return rasterise_field(glyph, scale, 0.8, 0.6);
+        case Look::Outline: return rasterise(glyph, scale, 16, true);
+        case Look::Exact: break;
+    }
+    return rasterise(glyph, scale, 16, false);
 }
 
 int scale_for_lines(int lines) {
@@ -614,7 +824,7 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale) {
                 ++mine.skipped;
                 continue;
             }
-            const png::Image drawn = rasterise(glyph, scale, 16);
+            const png::Image drawn = draw(glyph, look_of(work[i].first->name), scale);
             png::Image picture(pow2(glyph.width) * scale, pow2(glyph.height) * scale);
             for (int y = 0; y < drawn.height; ++y) {
                 std::copy_n(drawn.rgba.data() + static_cast<std::size_t>(y) * drawn.width * 4, static_cast<std::size_t>(drawn.width) * 4,
