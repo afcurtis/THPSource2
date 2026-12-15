@@ -1,7 +1,9 @@
 #include "auto_views.hpp"
+#include "park_extended.hpp"
 #include "level_editor.hpp"
 #include "seam_addresses_generated.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace opentony::runtime::leveleditor {
@@ -177,7 +179,8 @@ void LevelEditor::alloc_maps() {
     s_.check(global_word(m_, kMapState) == 0, kMsgMapInMemory);
     if (global_word(m_, kRowsSource) == 0) {
         set_global_word(m_, kRowsSource, alloc(0xf0, 1, 1, 0));
-        const std::uint32_t block = alloc(0x3840, 1, 1, 0);
+        // (the block also takes a park file while it loads: the extended editor's holds its largest)
+        const std::uint32_t block = alloc(park_extended::on() ? std::max(0x3840u, park_extended::image_bytes()) : 0x3840u, 1, 1, 0);
         set_word_at(m_, global_word(m_, kRowsSource), block);
     }
     if (global_word(m_, kItemsSource) == 0) {
@@ -412,7 +415,7 @@ std::uint32_t LevelEditor::menu_process(std::uint32_t self) {
             if (choice >= 0 && choice < static_cast<std::int32_t>(kParks)) {
                 const std::uint32_t label = word_at(m_, self + 0x7c + 4 * static_cast<std::uint32_t>(choice));
                 engine(0x004f6140, {label, 1, 0, word_at(m_, global_word(m_, kRowsSource))}, m_.cstring(label, 0x40));
-                m_.copy(level_editor_global_menu_at(m_, self).field_6c(), word_at(m_, global_word(m_, kRowsSource)), 0x780 * 4);
+                m_.copy(level_editor_global_menu_at(m_, self).field_6c(), word_at(m_, global_word(m_, kRowsSource)), park_extended::on() ? park_extended::image_bytes() : 0x780 * 4);
                 set_park_name(label, 1);
                 engine(0x004de180, {1, label}, m_.cstring(label, 0x40));
                 return finish(list, 1);

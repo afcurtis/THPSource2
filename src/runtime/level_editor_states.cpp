@@ -1,5 +1,8 @@
 #include "auto_views.hpp"
 #include "level_editor.hpp"
+#include "park_extended.hpp"
+
+#include <algorithm>
 
 namespace opentony::runtime::leveleditor {
 
@@ -207,7 +210,7 @@ void LevelEditor::run_menus(std::uint32_t self) {
     case 3:
         engine(0x00436fd0, {ui, 3});
         if (word_at(m_, self + 0x190) == 0) {
-            set_word_at(m_, self + 0x18, alloc(0x1e00, 0, 1, 0));
+            set_word_at(m_, self + 0x18, alloc(park_extended::image_bytes(), 0, 1, 0));
             park_menu(1, word_at(m_, self + 0x18), 0);
         } else {
             const std::uint32_t result = step_park_menu();
@@ -227,7 +230,7 @@ void LevelEditor::run_menus(std::uint32_t self) {
     case 4:
         engine(0x00436fd0, {ui, 3});
         if (word_at(m_, self + 0x190) == 0) {
-            set_word_at(m_, self + 0x18, alloc(0x1e00, 0, 1, 0));
+            set_word_at(m_, self + 0x18, alloc(park_extended::image_bytes(), 0, 1, 0));
             park_menu(1, word_at(m_, self + 0x18), 0);
             engine(0x00433090, {word_at(m_, self + 0x190), 1});
         } else {
@@ -347,7 +350,7 @@ void LevelEditor::run_menus(std::uint32_t self) {
             last(0xb);
             state(result != 1 ? 1 : 0);
         } else {
-            set_word_at(m_, self + 0x18, alloc(0x2000, 0, 1, 0));
+            set_word_at(m_, self + 0x18, alloc(park_extended::on() ? std::max(0x2000u, park_extended::image_bytes()) : 0x2000u, 0, 1, 0));
             park_menu(0, word_at(m_, self + 0x18), 0);
         }
         break;

@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "park_extended.hpp"
 #include "level_editor.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -47,8 +48,8 @@ std::uint32_t LevelEditor::load_buffer(std::uint32_t out, std::uint32_t build_no
     const std::uint32_t state = global_word(m_, kMapState);
     if (state == 3) {
         set_global_word(m_, kMapState, 2);
-        const std::uint32_t buffer = alloc(0x1e00, 0, 1, 0);
-        mem_copy(buffer, word_at(m_, global_word(m_, kRowsSource)), 0x1e00);
+        const std::uint32_t buffer = alloc(park_extended::image_bytes(), 0, 1, 0);
+        mem_copy(buffer, word_at(m_, global_word(m_, kRowsSource)), park_extended::image_bytes());
         engine(0x004399a0, {0});
         engine(0x0043c050, {buffer, kScratchParse});
         // the parser leaves the two words of the park (the variant and the version) in the caller's locals

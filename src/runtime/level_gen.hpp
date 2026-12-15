@@ -150,6 +150,11 @@ public:
     void parse_buffer(std::uint32_t buffer, std::uint32_t out);                      // 0x0043c050 (cdecl)
     std::uint32_t serialize_buffer(std::uint32_t out);                               // 0x0043c480 (cdecl)
     void translate_references(std::uint32_t theme);                                  // 0x0043c6b0 (cdecl)
+    // THPSource2's park format (park_format.hpp), with the extended editor only (park_extended.hpp)
+    bool parse_park_file(std::uint32_t buffer, std::uint32_t out);
+    std::uint32_t serialize_park_file(std::uint32_t out);
+    void item_from_record(const std::uint8_t* record, std::uint32_t item);
+    void item_to_record(std::uint32_t item, std::uint8_t* record);
 
     // ---- editing ----
     void place_piece(std::uint32_t self, std::uint32_t x, std::uint32_t z, std::uint32_t layer, std::uint32_t rotation, std::uint32_t type);   // 0x0043c770

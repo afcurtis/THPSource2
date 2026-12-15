@@ -1,4 +1,39 @@
-# Self-contained parks and piece packs (draft)
+# THPSource2 parks, self-contained parks and piece packs
+
+## The park file (built, 2026-12-15)
+
+With the extended park editor (`OT_PARK_UNLIMITED`, the launcher always sets it; plans `leveleditor.md` L2) the game saves every park in
+THPSource2's format and still loads retail parks (magic 0x4e25, 0x4e24) and the 50 disc parks. The file keeps the `.PRK` name, so the
+game's park list, its file calls and the launcher see one kind of file; the first eight bytes tell the formats apart. Retail and other mods
+cannot read it. Code: `src/runtime/park_format.{hpp,cpp}` (bytes, `park_format_test`), `LevelGen::parse_park_file` and
+`serialize_park_file` (`level_gen_prk.cpp`, between the file and the game's cells), `park_extended.hpp` (what the extended editor changes).
+
+```text
+offset  size  field
+0       8     magic "THP2PRKX"
+8       2     format version: 1
+10      2     kind: 1 park
+12      4     0
+16      ...   chunks, PNG style (u32 type, u32 length, data, u32 CRC-32 of type and data), to "END "
+```
+
+| Chunk | What it holds |
+|---|---|
+| `GRID` | u8 size index, u8 theme, u16 width, u16 depth, u16 0; then each cell row by row: u8 layers used (the game's cell byte +0xf), u8 layers stored n, n times (u16 piece: its position in the list of listed pieces, 0xffff none; u8 turn 0..3). Layers after the last stored one are empty |
+| `GAPS` | u16 count, u16 record size (0x24), the gap records as a retail `.prk` keeps them |
+| `HISC` | the eight score records (three initials, 0, u32 score) |
+| `END ` | empty |
+
+An upper-case first letter means a reader must understand the chunk; others are skipped. The game's buffers that hold a park image are
+`park_format::kImageCapacity` (0x50000) with the extended editor (retail 0x1e00): room for 100x100 cells, 10 layers each, 32 gaps. A
+damaged file, a size the editor does not offer, more layers or gaps than it keeps: "park: not loaded: REASON" in the log, the game's
+bad-file message, and the park emptied (the load put the file over the cells). Net play still sends retail's 0x1e00 image (the network
+game is disabled in THPSource2).
+
+The rest of this file is the earlier draft for custom pieces carried inside a park. When it is built, its `PIEC`, `TEXR` and `meta`
+chunks join the file above; `GRID`'s 16-bit piece positions replace the draft's `PARK` and `CREF`.
+
+## Draft: self-contained parks and piece packs
 
 Status: **proposal**, not built yet. It replaces the boot-time `Data\CustomPieces.ini` prototype
 (HOOKS.md, "Custom pieces") as the way new park pieces reach the game.

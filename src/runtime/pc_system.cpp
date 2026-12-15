@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "park_extended.hpp"
 #include "frame_pacing.hpp"
 #include "pc_system.hpp"
 #include "seam_addresses_generated.hpp"
@@ -383,7 +384,7 @@ std::uint32_t PcSystem::load_custom_level(std::uint32_t name, std::uint32_t menu
     if (handle < 0) {
         return static_cast<std::uint32_t>(handle) & 0xffffff00u;       // (retail clears only AL of the failed handle)
     }
-    engine(0x004e7ad0, {static_cast<std::uint32_t>(handle), buffer, 0x2000});
+    engine(0x004e7ad0, {static_cast<std::uint32_t>(handle), buffer, park_extended::on() ? park_extended::image_bytes() : 0x2000u});
     if (!s_.live()) {
         // (a live read has written the bytes itself; only a replay scripts them)
         std::vector<std::uint8_t> bytes;

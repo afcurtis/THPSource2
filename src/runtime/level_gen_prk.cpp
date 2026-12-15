@@ -1,5 +1,9 @@
 #include "auto_views.hpp"
 #include "level_gen.hpp"
+#include "park_extended.hpp"
+
+#include <cstdio>
+#include <cstring>
 
 namespace opentony::runtime::levelgen {
 
@@ -15,12 +19,188 @@ constexpr std::uint32_t kMsgOutdated = 0x0052acb8;
 constexpr std::uint32_t kMsgMustSave = 0x0052ac7c;
 constexpr std::uint32_t kTrailingEnd = 0x0056a23c;
 constexpr std::uint32_t kAaa = 0x00414141;           // "AAA" and its terminator
+constexpr std::uint32_t kRetailSizes = 5;
 }  // namespace
+
+// ---- THPSource2's park format (park_format.hpp), the extended editor's only --------------------------------------------------
+
+// A gap item from its 0x24-byte record as a current retail .prk keeps it (parse_buffer's loop, read from the host's bytes)
+void LevelGen::item_from_record(const std::uint8_t* d, std::uint32_t item) {
+    std::uint32_t low = d[6] | (d[7] << 8);
+    std::uint32_t high = d[8] | (d[9] << 8);
+    for (std::uint32_t end = 0; end < 2; ++end) {
+        set_byte_at(m_, item + end, d[end]);
+        set_byte_at(m_, item + 2 + end, d[2 + end]);
+        set_byte_at(m_, item + 4 + end, d[4 + end]);
+        set_byte_at(m_, item + 8 + end, low & 0xf);
+        low >>= 4;
+        set_byte_at(m_, item + 0xa + end, low & 0xf);
+        low >>= 4;
+        set_byte_at(m_, item + 6 + end, high & 3);
+        high >>= 2;
+    }
+    set_byte_at(m_, item + 0xc, high);
+    set_word_at(m_, item + 0x28, d[10]);
+    const auto* name = reinterpret_cast<const char*>(d + 11);
+    put_string(item + 0xd, std::string(name, strnlen(name, park_format::kGapBytes - 11)));
+}
+
+// ...and back (serialize_buffer's loop, into the host's bytes; the name is cut to fit the record)
+void LevelGen::item_to_record(std::uint32_t item, std::uint8_t* d) {
+    std::memset(d, 0, park_format::kGapBytes);
+    std::uint32_t low = 0;
+    std::uint32_t high = 0;
+    for (std::uint32_t end = 0; end < 2; ++end) {
+        d[end] = static_cast<std::uint8_t>(byte_at(m_, item + end));
+        d[2 + end] = static_cast<std::uint8_t>(byte_at(m_, item + 2 + end));
+        d[4 + end] = static_cast<std::uint8_t>(byte_at(m_, item + 4 + end));
+        const std::uint32_t pair = ((byte_at(m_, item + 0xa + end) & 0xfu) << 4) + (byte_at(m_, item + 8 + end) & 0xfu);
+        low |= pair << (8 * end);
+        high |= static_cast<std::uint32_t>(byte_at(m_, item + 6 + end) & 3) << (2 * end);
+    }
+    high |= static_cast<std::uint32_t>(byte_at(m_, item + 0xc)) << 4;
+    d[6] = static_cast<std::uint8_t>(low);
+    d[7] = static_cast<std::uint8_t>(low >> 8);
+    d[8] = static_cast<std::uint8_t>(high);
+    d[9] = static_cast<std::uint8_t>(high >> 8);
+    d[10] = static_cast<std::uint8_t>(byte_at(m_, item + 0x28));
+    const std::string name = m_.cstring(item + 0xd, park_format::kGapBytes - 12);
+    std::memcpy(d + 11, name.data(), name.size());
+}
+
+// The park in THPSource2's format at `buffer` into the cells, the items and the score table; false (and the reason logged) when the file is damaged or holds
+// what this editor cannot: then nothing has been written.
+bool LevelGen::parse_park_file(std::uint32_t buffer, std::uint32_t out) {
+    const auto read = [&](std::size_t at, std::uint8_t* to, std::size_t n) {
+        const std::vector<std::uint8_t> bytes = m_.bytes(buffer + static_cast<std::uint32_t>(at), n);
+        std::memcpy(to, bytes.data(), n);
+    };
+    const std::size_t length = park_format::file_length(read, park_extended::image_bytes());
+    std::string error = "no END chunk within the buffer";
+    std::optional<park_format::Park> park;
+    if (length != 0) {
+        const std::vector<std::uint8_t> bytes = m_.bytes(buffer, length);
+        park = park_format::decode(bytes.data(), bytes.size(), &error);
+    }
+    const park_extended::CellLayout layout = park_extended::cell_layout();
+    if (park) {
+        if (park->size_index >= kRetailSizes || park->width != word_at(m_, kVersionTable + park->size_index * 8u) ||
+            park->depth != word_at(m_, kVersionTable + 4 + park->size_index * 8u)) {
+            error = "park size not offered";
+            park.reset();
+        } else if (park->gaps.size() > kItemRecords) {
+            error = "more gaps than the editor keeps";
+            park.reset();
+        } else {
+            for (const park_format::Cell& cell : park->cells) {
+                bool fits = cell.used <= layout.layers;
+                for (std::size_t k = layout.layers; k < cell.layers.size(); ++k) {
+                    fits = fits && cell.layers[k].piece == 0xffff;
+                }
+                if (!fits) {
+                    error = "a cell stacks more layers than the editor keeps";
+                    park.reset();
+                    break;
+                }
+            }
+        }
+    }
+    if (!park) {
+        std::fprintf(stderr, "park: not loaded: %s\n", error.c_str());
+        return false;
+    }
+    set_word_at(m_, out, park->size_index);
+    set_word_at(m_, out + 4, park->theme);
+    std::uint32_t cell = word_at(m_, global_word(m_, kRows));
+    for (const park_format::Cell& source : park->cells) {
+        for (std::uint32_t k = 0; k < layout.layers; ++k) {
+            const park_format::Layer layer = k < source.layers.size() ? source.layers[k] : park_format::Layer{};
+            set_half_at(m_, cell + 2 * k, layer.piece == 0xffff ? 0xffffu : static_cast<std::uint32_t>(g_.piece_translate(layer.piece)));
+            set_byte_at(m_, cell + layout.turns + k, layer.turn);
+        }
+        set_byte_at(m_, cell + layout.used, source.used);
+        cell += layout.stride;
+    }
+    for (std::uint32_t i = 0; i < kItemRecords; ++i) {
+        const std::uint32_t item = global_word(m_, kItems) + i * kItemBytes;
+        if (i < park->gaps.size()) {
+            item_from_record(park->gaps[i].data(), item);
+        } else {
+            set_byte_at(m_, item + 0xc, 0x80);
+            put_string(item + 0xd, "Gap " + std::to_string(i + 1));
+            set_word_at(m_, item + 0x28, 0);
+        }
+    }
+    for (std::uint32_t j = 0; j < 8; ++j) {
+        const std::uint8_t* record = park->scores.data() + 8 * j;
+        const bool initials = record[0] != 0 && record[1] != 0 && record[2] != 0 && record[3] == 0;
+        set_word_at(m_, kTrailing + 8 * j, initials ? (record[0] | (record[1] << 8) | (record[2] << 16)) : kAaa);
+        set_word_at(m_, kTrailing + 8 * j + 4, initials ? (record[4] | (record[5] << 8) | (record[6] << 16) | (static_cast<std::uint32_t>(record[7]) << 24)) : 0);
+    }
+    return true;
+}
+
+// The cells, items and score table in THPSource2's format, into a new buffer (rounded to 128 bytes, as the save layer wants); its address goes to `out`
+std::uint32_t LevelGen::serialize_park_file(std::uint32_t out) {
+    const park_extended::CellLayout layout = park_extended::cell_layout();
+    park_format::Park park;
+    park.size_index = static_cast<std::uint8_t>(global_word(m_, kVersion));
+    park.theme = static_cast<std::uint8_t>(global_word(m_, kTheme));
+    park.width = static_cast<std::uint16_t>(global_int(m_, kGridW));
+    park.depth = static_cast<std::uint16_t>(global_int(m_, kGridD));
+    park.cells.resize(static_cast<std::size_t>(park.width) * park.depth);
+    std::uint32_t cell = word_at(m_, global_word(m_, kRows));
+    for (park_format::Cell& target : park.cells) {
+        target.used = static_cast<std::uint8_t>(byte_at(m_, cell + layout.used));
+        target.layers.resize(layout.layers);
+        for (std::uint32_t k = 0; k < layout.layers; ++k) {
+            const std::uint32_t reference = half_at(m_, cell + 2 * k);
+            target.layers[k].piece = reference == 0xffff ? 0xffff : static_cast<std::uint16_t>(g_.piece_list_index(static_cast<std::uint32_t>(short_at(m_, cell + 2 * k))));
+            target.layers[k].turn = static_cast<std::uint8_t>(byte_at(m_, cell + layout.turns + k) & 3);
+        }
+        cell += layout.stride;
+    }
+    park.gaps.resize(kItemRecords);
+    for (std::uint32_t i = 0; i < kItemRecords; ++i) {
+        const std::uint32_t item = global_word(m_, kItems) + i * kItemBytes;
+        if (byte_at(m_, item + 0xc) == 0x81) {
+            set_byte_at(m_, item + 0xc, 0x80);
+        }
+        item_to_record(item, park.gaps[i].data());
+    }
+    for (std::uint32_t j = 0; j < 8; ++j) {
+        for (std::uint32_t b = 0; b < 8; ++b) {
+            park.scores[8 * j + b] = static_cast<std::uint8_t>(byte_at(m_, kTrailing + 8 * j + b));
+        }
+    }
+    const std::vector<std::uint8_t> bytes = park_format::encode(park);
+    const std::uint32_t size = (static_cast<std::uint32_t>(bytes.size()) + 0x7f) & 0xffffff80u;
+    s_.note("alloc", {size, 1, 1, 0});
+    const std::uint32_t buffer = static_cast<std::uint32_t>(s_.value("alloc"));
+    set_word_at(m_, out, buffer);
+    m_.write(buffer, bytes);
+    m_.fill(buffer + static_cast<std::uint32_t>(bytes.size()), 0, size - bytes.size());
+    return size;
+}
 
 // 0x0043c050: a PRK buffer into the generator's cells and item records. The header is the magic (0x4e25 current, 0x4e24 older), the park version (which gives the size) and
 // the theme; then eight bytes per cell, ten items of 0x24 bytes, and eight records of the trailing table. The older file keeps the item byte one earlier and its marker
 // byte whole; its trailing table is taken as it is. A trailing record whose text is not three characters long is replaced by "AAA".
 void LevelGen::parse_buffer(std::uint32_t buffer, std::uint32_t out) {
+    if (park_extended::on()) {
+        const std::vector<std::uint8_t> head = m_.bytes(buffer, park_format::kMagic.size());
+        if (park_format::is_park(head.data(), head.size())) {
+            if (!parse_park_file(buffer, out)) {
+                // (the load put the file over the cells: the park is emptied rather than left as the file's bytes)
+                init_statics(1);
+                log(kMsgBadFile);
+                set_word_at(m_, out, global_word(m_, kVersion));
+                set_word_at(m_, out + 4, global_word(m_, kTheme));
+                s_.check(false, kMsgVersion);
+            }
+            return;
+        }
+    }
     const std::uint32_t base = word_at(m_, global_word(m_, kRows));
     const std::uint32_t magic = word_at(m_, buffer);
     if (magic != kMagicOld && magic != kMagicCurrent) {
@@ -100,6 +280,9 @@ void LevelGen::parse_buffer(std::uint32_t buffer, std::uint32_t out) {
 // 0x0043c480: the generator's cells and items into a new PRK buffer (current format, 0x4e25); the buffer's address is stored at `out`, its size is returned. A cell's
 // pieces are written as their position in the list of listed pieces (0xff: none); an item still carrying the disabled marker 0x81 is written as free (0x80).
 std::uint32_t LevelGen::serialize_buffer(std::uint32_t out) {
+    if (park_extended::on()) {
+        return serialize_park_file(out);
+    }
     std::uint32_t cells = static_cast<std::uint32_t>(global_int(m_, kGridD) * global_int(m_, kGridW));
     const std::uint32_t base = word_at(m_, global_word(m_, kRows));
     const std::uint32_t size = (cells * 8 + 0x22f) & 0xffffff80;

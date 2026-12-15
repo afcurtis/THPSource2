@@ -16,7 +16,8 @@ struct HostOptions {
     bool retail_fixes = false;
     // The park editor has no piece limit (OT_PARK_UNLIMITED: the launcher always sets it; unset, as in every gate and scenario, retail's): the game's heap block is
     // kParkUnlimitedHeap instead of 6 MB (CoreKit::init_at_start), the generator's node ring kParkUnlimitedRing times retail's (GenObjs), the zone room never runs out
-    // (LevelGen::zone_room), and the editor's budget bar and its warning are not drawn (LevelEditor::ui_draw, refresh_budget). Its parks save as retail's .prk.
+    // (LevelGen::zone_room), and the editor's budget bar and its warning are not drawn (LevelEditor::ui_draw, refresh_budget). The rest of the extended
+    // editor (its own park format, sizes) is park_extended.hpp.
     bool park_unlimited = false;
     bool unlock_movies = false;   // the movie list (OptionsScreen::movie_unlocked) offers every movie that exists, not only those the career has earned
     bool disable_controls = false;   // Options > Player and Display controls (the pad and key mapping screens) are greyed and answer with the error sound: the player's launcher has its own
