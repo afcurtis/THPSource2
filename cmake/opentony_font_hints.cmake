@@ -1,0 +1,22 @@
+# The font hints (plans fonts.md F4): src/launcher/thpsource2/core/font_hints/<FONT>.txt made into one table, font_hints.inc, which font_redraw.cpp
+# includes (the launcher has no source tree to read them from). Remade at configure time; a changed or new hints file reconfigures.
+# Sets OPENTONY_FONT_HINTS_INCLUDE, the folder to add to the include path of any target that compiles font_redraw.cpp.
+get_filename_component(_font_hints_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+file(GLOB _font_hints CONFIGURE_DEPENDS "${_font_hints_root}/src/launcher/thpsource2/core/font_hints/*.txt")
+list(SORT _font_hints)
+set(_font_hints_table "")
+foreach(_hints IN LISTS _font_hints)
+    get_filename_component(_hints_name "${_hints}" NAME_WE)
+    file(READ "${_hints}" _hints_text)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hints}")
+    string(APPEND _font_hints_table "{\"${_hints_name}\", R\"hints(${_hints_text})hints\"},\n")
+endforeach()
+set(OPENTONY_FONT_HINTS_INCLUDE "${CMAKE_BINARY_DIR}/generated/font_hints")
+set(_font_hints_out "${OPENTONY_FONT_HINTS_INCLUDE}/font_hints.inc")
+set(_font_hints_old "")
+if(EXISTS "${_font_hints_out}")
+    file(READ "${_font_hints_out}" _font_hints_old)
+endif()
+if(NOT _font_hints_old STREQUAL _font_hints_table)
+    file(WRITE "${_font_hints_out}" "${_font_hints_table}")
+endif()

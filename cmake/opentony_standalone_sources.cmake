@@ -102,6 +102,8 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/png.cpp"
     "${_launcher}/core/true_colour.cpp"
     "${_launcher}/core/vector_font.cpp"
+    "${_launcher}/core/font_style.cpp"
+    "${_launcher}/core/font_redraw.cpp"
     "${_launcher}/core/upscale.cpp"
     "${_launcher}/core/upscale_setup.cpp"
     "${_launcher}/core/trick_sets.cpp"
@@ -114,6 +116,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_hal}/keymap.cpp"
     "${_launcher}/app/build_stamp.cpp"
 )
+include("${CMAKE_CURRENT_LIST_DIR}/opentony_font_hints.cmake")   # OPENTONY_FONT_HINTS_INCLUDE: the launcher's targets add it
 # build_stamp.cpp holds __DATE__/__TIME__ (the launcher's bottom-left corner): it recompiles whenever any launcher source or header changes,
 # so the stamp is the time the launcher's code was last built.
 file(GLOB_RECURSE _launcher_stamp_inputs CONFIGURE_DEPENDS "${_launcher}/*.cpp" "${_launcher}/*.hpp" "${_launcher}/*.h")

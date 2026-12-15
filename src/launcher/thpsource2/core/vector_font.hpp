@@ -32,12 +32,12 @@ struct Layer {
     std::uint16_t psx = 0;               // the PlayStation colour (STP bit kept: 0x8000 is opaque black; 0 is transparent and is no layer)
     std::uint32_t rgba = 0;              // the colour in 8 bits a channel, R in the low byte, alpha 0xff
     std::vector<Segment> outline;        // nonzero winding
-    std::vector<Segment> smooth;         // "Smooth" (F3, after the person's look): the stairs as the line they stand for, real corners kept; not exact
 };
 
 struct Glyph {
     int index = 0;
     int width = 0, height = 0;           // the picture's pixels (record word 3 low byte, capped by the row stride; rows)
+    int base = 0;                        // record word 2 low byte: the row the glyph stands on, from its top (12 for INGAME1's capitals)
     std::uint64_t key = 0;               // the texture key of the game's upload (plan F1 Standing facts)
     std::vector<std::uint16_t> psx;      // the picture, row by row: the PlayStation colour of each pixel (0 = transparent)
     std::vector<Layer> layers;           // back to front
@@ -71,25 +71,19 @@ std::uint16_t colour_at(const Glyph& glyph, double x, double y);
 bool exact(const Glyph& glyph, std::string* why = nullptr);
 
 // The glyph drawn at `scale` output pixels a glyph pixel, samples x samples a pixel (straight alpha). At scale 1 with 1 sample, the original picture.
-png::Image rasterise(const Glyph& glyph, int scale, int samples, bool smooth = false);
+png::Image rasterise(const Glyph& glyph, int scale, int samples);
 
-// The glow fonts' look (Smooth): a blurred mask cut at one half for the shape, a Gaussian blend of the colours
-png::Image rasterise_field(const Glyph& glyph, int scale, double shape_sigma, double colour_sigma);
-
-// How a font is drawn in the set (picked by looking at each font's sheet, F3): Outline, a smooth rim around a smooth fill with the shades blended
-// (the chrome and shadowed fonts); Glow, a smooth core grown evenly to the original's area, for the fonts whose letter is a bright core in a ragged
-// dark glow; Exact, the traced layers as they are (the pad symbols: straight arrows that smoothing bends)
-enum class Look { Exact, Outline, Glow };
-Look look_of(const std::string& font);
-png::Image draw(const Glyph& glyph, Look look, int scale);
+// The closed pixel-edge outlines of a mask (width x height, non-zero inside) as their corners in order, the inside on the right (y down)
+std::vector<std::vector<std::pair<int, int>>> pixel_loops(int width, int height, const std::vector<std::uint8_t>& mask);
 
 // The curve check, on its own: the quadratic a -> corner -> b (a and b on the corner's two edges) leaves every pixel centre on the side it was
 bool curve_keeps_pixels(double ax, double ay, double cx, double cy, double bx, double by);
 
-// The set the game draws (plan F3): Data\VectorFonts\<key>.png, each glyph's layers drawn at `scale` (16 samples a pixel) on a picture of its texture's
-// padded size times `scale` (the glyph top left, the padding transparent), so the texture pack takes it as the same shape. A glyph that is not exact
-// is left out (the game draws its own).
-constexpr int kVersion = 2;   // 2: the remaster looks (look_of)
+// The set the game draws (plan F3): Data\VectorFonts\<key>.png, each glyph drawn at `scale` on a picture of its texture's padded size times `scale`
+// (the glyph top left, the padding transparent), so the texture pack takes it as the same shape. A font with hints (font_redraw.hpp) is redrawn: each
+// glyph that passes the faithful measure; every other glyph is its traced layers (16 samples a pixel), the original look. A glyph whose layers are not
+// exact is left out (the game draws its own).
+constexpr int kVersion = 3;   // 3: INGAME1 redrawn (F4), the rejected looks gone
 constexpr int kMinScale = 2, kMaxScale = 10;
 
 // The scale for a picture of `lines` lines: lines / 240 rounded up, kMinScale..kMaxScale; 0 (unknown) is 1080's
@@ -98,6 +92,7 @@ int scale_for_lines(int lines);
 struct Result {
     int fonts = 0;       // .FNT files read
     int written = 0;     // glyph pictures written
+    int redrawn = 0;     // of them, redrawn (font_redraw) rather than the original look
     int skipped = 0;     // glyphs not exact, or empty
     int failed = 0;      // a file that would not parse, or a picture that would not write
     std::string error;   // the first failure

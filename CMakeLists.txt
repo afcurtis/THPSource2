@@ -157,9 +157,12 @@ if(OPENTONY_BUILD_TESTS)
     add_executable(opentony_vector_font_test
         src/launcher/thpsource2/core/vector_font_test.cpp
         src/launcher/thpsource2/core/vector_font.cpp
+        src/launcher/thpsource2/core/font_style.cpp
+        src/launcher/thpsource2/core/font_redraw.cpp
         src/launcher/thpsource2/core/png.cpp
     )
-    target_include_directories(opentony_vector_font_test PRIVATE src src/launcher/thpsource2/core)
+    include(cmake/opentony_font_hints.cmake)
+    target_include_directories(opentony_vector_font_test PRIVATE src src/launcher/thpsource2/core "${OPENTONY_FONT_HINTS_INCLUDE}")
     target_link_libraries(opentony_vector_font_test PRIVATE ZLIB::ZLIB)
     target_compile_features(opentony_vector_font_test PRIVATE cxx_std_20)
     target_compile_options(opentony_vector_font_test PRIVATE -Wall -Wextra -Wpedantic)

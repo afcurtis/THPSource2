@@ -3,10 +3,16 @@
 //   opentony_vector_font_test                     the synthetic checks
 //   opentony_vector_font_test FNT_DIR OUT_DIR     also every glyph of the 14 traced fonts in FNT_DIR (the player's .FNT files): "N of M exact", one
 //                                                 line per glyph in OUT_DIR/glyphs.tsv, and a sheet per font, OUT_DIR/<font>.png (each glyph: 1x original,
-//                                                 1x vector, 8x original, 8x vector)
+//                                                 1x vector, 8x original, 8x vector). A font with hints (INGAME1) is also redrawn (F4): its style,
+//                                                 the faithful measure of each glyph and the worst ten, OUT_DIR/<font>_redraw.png (each glyph 6x
+//                                                 nearest original above 6x redrawn, also where the measure falls back to exact) and OUT_DIR/<font>_fit.txt (the vertices hints name)
+#include "font_redraw.hpp"
+#include "font_style.hpp"
 #include "vector_font.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +22,8 @@
 namespace fs = std::filesystem;
 namespace vf = thpsource2::vector_font;
 namespace png = thpsource2::png;
+namespace fr = thpsource2::font_redraw;
+namespace fs_ = thpsource2::font_style;
 
 namespace {
 
@@ -103,6 +111,92 @@ void synthetic() {
     CHECK(!vf::parse(fnt, "T", font, error));
 }
 
+// A glyph in a synthetic chrome style: `inside(x, y)` the shape on a 12 x 12 picture; a 1-pixel dark rim, the fill bright on top, darker below
+vf::Glyph styled(int index, int w, const std::function<bool(int, int)>& inside) {
+    constexpr int h = 12;
+    std::vector<std::uint16_t> psx(static_cast<std::size_t>(w * h), 0);
+    auto in = [&](int x, int y) { return x >= 0 && y >= 0 && x < w && y < h && inside(x, y); };
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (!in(x, y)) continue;
+            const bool rim = !in(x - 1, y) || !in(x + 1, y) || !in(x, y - 1) || !in(x, y + 1);
+            psx[static_cast<std::size_t>(y * w + x)] = rim ? 0x0842 : y < 6 ? 0x7fff : 0x4210;
+        }
+    }
+    vf::Glyph g = vf::trace(w, h, psx);
+    g.index = index;
+    g.base = h;
+    return g;
+}
+
+int cubics(const std::vector<fr::Loop>& shape) {
+    int n = 0;
+    for (const auto& loop : shape)
+        for (const auto& p : loop) n += !p.line;
+    return n;
+}
+
+void redraw_synthetic() {
+    vf::Font font;
+    font.name = "SYNTH";
+    font.glyphs.push_back(styled(0, 12, [](int x, int y) { return x >= 1 && x <= 10 && y >= 1 && y <= 10; }));   // a square
+    font.glyphs.push_back(styled(1, 12, [](int x, int y) {                                                     // an O
+        const double dx = x + 0.5 - 6, dy = y + 0.5 - 6, r = std::sqrt(dx * dx + dy * dy);
+        return r <= 5.6 && r >= 1.6;
+    }));
+    font.glyphs.push_back(styled(2, 12, [](int x, int y) {                                                     // a slanted I, 4 wide
+        const int left = static_cast<int>(std::lround(2 + (11 - y) * 0.25));
+        return x >= left && x < left + 4;
+    }));
+    vf::Font squares;
+    squares.glyphs.push_back(font.glyphs[0]);
+    const fs_::Style flat = fs_::measure(squares);   // the square alone: a 1-pixel rim all round
+    CHECK(flat.cap_rows == 12);
+    CHECK(flat.rim_colours == std::vector<std::uint16_t>{0x0842});
+    CHECK(std::abs(flat.rim - 1) < 0.01 && std::abs(flat.rim_dx) < 0.01 && std::abs(flat.rim_dy) < 0.01);
+    CHECK(flat.stops.size() == 12 && flat.stops[3].r > 250 && flat.stops[8].r < 140);
+    fr::Hints hints;
+    std::string error;
+    CHECK(fr::parse_hints("# a comment\ntol 0.6\nglyph 0 square: round 0.1\n", hints, error));
+    CHECK(!fr::parse_hints("glyph 3: bend 0.1\n", hints, error));
+    fr::Hints plain;
+    const std::string plain_text = "tol 0.6\n";
+    const fr::Redraw prepared = fr::prepare(font, &plain_text);
+    CHECK(prepared.ok);
+    const fs_::Style& style = prepared.style;
+    if (std::abs(style.slant + 0.25) >= 0.05) std::fprintf(stderr, "  synthetic slant %.3f\n", style.slant);
+    CHECK(std::abs(style.slant + 0.25) < 0.05);   // the I leans left going down
+    CHECK(style.rim > 0.5 && style.rim < 1.2);    // fitted to the opaque pixels
+    // the square's body (inside its rim): four straight edges meeting at the pixel corners, no curve
+    const auto square = fr::fit(font.glyphs[0], style, plain);
+    CHECK(square.size() == 1 && square[0].size() == 4 && cubics(square) == 0);
+    for (const auto& p : square[0]) CHECK((p.x0 == 2 || p.x0 == 10) && (p.y0 == 2 || p.y0 == 10));
+    // a hint rounds its corner 0.1
+    fr::Hints round_one;
+    CHECK(fr::parse_hints("glyph 0 square: round 0.1\n", round_one, error));
+    CHECK(cubics(fr::fit(font.glyphs[0], style, round_one)) == 1);
+    // the O: its outer loop has curves (a bowl, not a polygon)
+    const auto o = fr::fit(font.glyphs[1], style, plain);
+    CHECK(o.size() == 2 && cubics({o[0]}) >= 4);
+    // the I: its upright edges along the slant
+    const auto i_shape = fr::fit(font.glyphs[2], style, plain);
+    int along = 0;
+    for (const auto& p : i_shape[0]) {
+        if (p.line && std::abs(p.y3 - p.y0) > 4) along += std::abs((p.x3 - p.x0) / (p.y3 - p.y0) - style.slant) < 1e-9;
+    }
+    CHECK(along == 2);
+    for (const auto& g : font.glyphs) {
+        const fr::Faithful f = fr::faithful(fr::fit(g, style, plain), g, style);
+        if (!f.pass()) std::fprintf(stderr, "  synthetic %d: iou %.3f colour %.3f\n", g.index, f.iou, f.colour);
+        CHECK(f.pass());
+    }
+    // drawn: the rim dark around the square's body, the fill bright above and dark below, nothing outside the rim
+    const png::Image big = fr::render(fr::fit(font.glyphs[0], flat, plain), font.glyphs[0], flat, 4);
+    CHECK(big.at(5, 24)[3] == 255 && big.at(5, 24)[0] < 40);
+    CHECK(big.at(24, 10)[0] > 240 && big.at(24, 38)[0] < 140);
+    CHECK(big.at(2, 2)[3] == 0);
+}
+
 void put(png::Image& sheet, const png::Image& part, int x0, int y0) {
     for (int y = 0; y < part.height; ++y) {
         for (int x = 0; x < part.width; ++x) {
@@ -119,6 +213,49 @@ png::Image nearest(const vf::Glyph& g, int scale) {
     for (int y = 0; y < out.height; ++y)
         for (int x = 0; x < out.width; ++x) std::copy_n(one.at(x / scale, y / scale), 4, out.at(x, y));
     return out;
+}
+
+// A hinted font redrawn: style, faithful measure per glyph (worst ten), sheet of 6x original above 6x redrawn, the fit's vertices
+void redraw_font(const vf::Font& font, const fs::path& out, int cw, int ch) {
+    const fr::Redraw r = fr::prepare(font);
+    if (!r.ok) {
+        std::fprintf(stderr, "%s: %s\n", font.name.c_str(), r.error.c_str());
+        ++g_failures;
+        return;
+    }
+    std::printf("%s\n", fs_::describe(r.style).c_str());
+    constexpr int kScale = 6, kGap = 8, kPerRow = 8;
+    const int cell_w = cw * kScale + kGap, cell_h = 2 * ch * kScale + 3 * kGap;
+    const int rows = (static_cast<int>(font.glyphs.size()) + kPerRow - 1) / kPerRow;
+    png::Image sheet(cell_w * kPerRow + kGap, cell_h * rows + kGap);
+    for (std::size_t i = 0; i < sheet.rgba.size(); i += 4) {
+        sheet.rgba[i] = sheet.rgba[i + 1] = sheet.rgba[i + 2] = 0x50;
+        sheet.rgba[i + 3] = 0xff;
+    }
+    std::vector<std::pair<double, std::string>> scores;
+    std::ofstream fit_txt(out / (font.name + "_fit.txt"));
+    int redrawn = 0;
+    for (std::size_t k = 0; k < font.glyphs.size(); ++k) {
+        const vf::Glyph& g = font.glyphs[k];
+        std::string dump;
+        const auto shape = fr::fit(g, r.style, r.hints, &dump);
+        fit_txt << "glyph " << g.index << " (" << g.width << " x " << g.height << ")\n" << dump;
+        png::Image drawn;
+        fr::Faithful f;
+        const bool ok = fr::draw(r, g, kScale, drawn, &f);
+        redrawn += ok;
+        char line[128];
+        std::snprintf(line, sizeof line, "%d iou %.3f colour %.3f%s", g.index, f.iou, f.colour, ok ? "" : " EXACT");
+        scores.emplace_back(std::min(f.iou, f.colour + 0.1), line);
+        const int x0 = static_cast<int>(k % kPerRow) * cell_w + kGap, y0 = static_cast<int>(k / kPerRow) * cell_h + kGap;
+        put(sheet, nearest(g, kScale), x0, y0);
+        put(sheet, fr::render(shape, g, r.style, kScale), x0, y0 + ch * kScale + kGap);   // the redraw even where the measure says exact
+    }
+    std::sort(scores.begin(), scores.end());
+    std::printf("%s: %d of %zu redrawn; worst ten:\n", font.name.c_str(), redrawn, font.glyphs.size());
+    for (std::size_t i = 0; i < scores.size() && i < 10; ++i) std::printf("  %s\n", scores[i].second.c_str());
+    std::string error;
+    png::write(out / (font.name + "_redraw.png"), sheet, true, error);
 }
 
 int fonts(const fs::path& dir, const fs::path& out) {
@@ -171,6 +308,7 @@ int fonts(const fs::path& dir, const fs::path& out) {
         std::string error2;
         png::write(out / (name + ".png"), sheet, false, error2);
         std::printf("%-10s %d of %zu exact\n", name.c_str(), font_good, font.glyphs.size());
+        if (!fr::embedded_hints(name).empty()) redraw_font(font, out, cw, ch);
     }
     std::printf("%d of %d exact\n", good, total);
     return good == total ? 0 : 1;
@@ -223,6 +361,7 @@ void build_set() {
 
 int main(int argc, char** argv) {
     synthetic();
+    redraw_synthetic();
     build_set();
     int result = 0;
     if (argc >= 3) result = fonts(argv[1], argv[2]);

@@ -1,0 +1,10 @@
+# INGAME1, the chrome font (plans fonts.md F4): constraints for the fitter, never coordinates (font_redraw.hpp)
+tol 0.6
+long 2.5
+chamfer 1.6
+radius 0.8
+glyph 10 K: tol 0.4                 # the notch between the leg and the stem is one pixel deep
+glyph 49 A umlaut: exact             # the two dots are one run of fill told apart only by shade: a shape makes them a bar
+glyph 53 U umlaut: exact
+glyph 55 A umlaut: exact
+glyph 56 O umlaut: exact

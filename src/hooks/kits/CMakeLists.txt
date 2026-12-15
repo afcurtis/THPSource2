@@ -152,7 +152,7 @@ add_executable(THPSource2 WIN32
     "${OPENTONY_LAUNCHER_DIR}/app/launcher.rc"
     ${OPENTONY_LAUNCHER_SOURCES}
 )
-target_include_directories(THPSource2 PRIVATE "${OPENTONY_ROOT}/src" "${OPENTONY_LAUNCHER_DIR}/core" "${OPENTONY_LAUNCHER_DIR}/app")
+target_include_directories(THPSource2 PRIVATE "${OPENTONY_ROOT}/src" "${OPENTONY_LAUNCHER_DIR}/core" "${OPENTONY_LAUNCHER_DIR}/app" "${OPENTONY_FONT_HINTS_INCLUDE}")
 target_compile_features(THPSource2 PRIVATE cxx_std_20)
 target_compile_options(THPSource2 PRIVATE -Wall -Wextra)
 target_compile_definitions(THPSource2 PRIVATE NOMINMAX)

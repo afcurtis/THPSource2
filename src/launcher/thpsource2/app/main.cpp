@@ -1394,7 +1394,8 @@ private:
                 // seconds, once a resolution: every glyph drawn from its vectors at the screen's size (a glyph missing draws the game's own)
                 task.add("Preparing vector fonts...");
                 const vector_font::Result made = vector_font::build(fonts_source, fonts_out, fonts_scale);
-                task.add("Vector fonts: " + std::to_string(made.written) + " glyphs at " + std::to_string(fonts_scale) + "x" +
+                task.add("Vector fonts: " + std::to_string(made.written) + " glyphs at " + std::to_string(fonts_scale) + "x, " + std::to_string(made.redrawn) +
+                         " redrawn" +
                          (made.failed != 0 ? ", " + made.error : std::string()) + ".");
             }
             if (!fs::is_regular_file(exe, ec)) {
@@ -2900,7 +2901,8 @@ private:
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
         check_row("Vector fonts",
-                  "Draws the game's lettering (menus, HUD, trick names) from smooth outlines traced from its own fonts, sharp at your resolution. "
+                  "Draws the game's lettering redrawn as clean outlines in its own style, sharp at your resolution. So far the chrome font "
+                  "(park editor menus, gap messages, Arcade screens); the other fonts look as they always have. "
                   "The first launch after changing the resolution takes a few seconds longer.",
                   settings.vector_fonts);
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
