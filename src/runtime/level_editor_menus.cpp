@@ -74,7 +74,9 @@ void LevelEditor::handle_input(std::uint32_t self) {
     // each direction: held and the delay is over, or its edge byte is up (which is then put down).  Left and right share one register, up and down the other: the second of a
     // pair wins.
     const bool idle = word_at(m_, self + 0x1d8) == 0;
+    bool edge = false;      // (the extended editor: a step this frame came from a new press)
     auto pressed = [&](std::uint32_t pad) {
+        edge = edge || byte_at(m_, pad + 1) != 0;
         const bool now = (byte_at(m_, pad) != 0 && idle) || byte_at(m_, pad + 1) != 0;
         if (now) {
             set_byte_at(m_, pad + 1, 0);
@@ -97,7 +99,16 @@ void LevelEditor::handle_input(std::uint32_t self) {
     }
     const std::uint32_t buttons = across | along;
     if (buttons != 0 && global_byte(m_, kPadTurn) == 0) {
-        set_word_at(m_, self + 0x1d8, 4);
+        std::uint32_t delay = 4;
+        if (park_extended::on()) {
+            // a direction held on and on walks faster (one cell a frame after six steps): the big parks are crossed in seconds
+            const bool repeat = idle && !edge;
+            held_steps_ = repeat ? held_steps_ + 1 : 0;
+            if (held_steps_ >= 6) {
+                delay = 1;
+            }
+        }
+        set_word_at(m_, self + 0x1d8, delay);
         const std::uint32_t direction = engine_value(0x00437650, {word_at(m_, self + 0x1b4), buttons});
         engine(0x00437d30, {cursor, direction});
         const std::uint32_t kind = word_at(m_, self + 0x1a8) + 0x434;

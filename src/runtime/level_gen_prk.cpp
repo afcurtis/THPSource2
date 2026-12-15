@@ -19,7 +19,6 @@ constexpr std::uint32_t kMsgOutdated = 0x0052acb8;
 constexpr std::uint32_t kMsgMustSave = 0x0052ac7c;
 constexpr std::uint32_t kTrailingEnd = 0x0056a23c;
 constexpr std::uint32_t kAaa = 0x00414141;           // "AAA" and its terminator
-constexpr std::uint32_t kRetailSizes = 5;
 }  // namespace
 
 // ---- THPSource2's park format (park_format.hpp), the extended editor's only --------------------------------------------------
@@ -84,8 +83,7 @@ bool LevelGen::parse_park_file(std::uint32_t buffer, std::uint32_t out) {
     }
     const park_extended::CellLayout layout = park_extended::cell_layout();
     if (park) {
-        if (park->size_index >= kRetailSizes || park->width != word_at(m_, kVersionTable + park->size_index * 8u) ||
-            park->depth != word_at(m_, kVersionTable + 4 + park->size_index * 8u)) {
+        if (park->size_index >= park_extended::size_count() || std::pair<std::uint32_t, std::uint32_t>(park->width, park->depth) != park_extended::grid_size(m_, park->size_index)) {
             error = "park size not offered";
             park.reset();
         } else if (park->gaps.size() > kItemRecords) {

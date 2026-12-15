@@ -228,8 +228,9 @@ void LevelGen::free_maps(std::uint32_t self) {
 void LevelGen::resize(std::uint32_t self, std::uint32_t version) {
     free_maps(self);
     set_global_word(m_, kVersion, version);
-    set_global_word(m_, kGridW, word_at(m_, kVersionTable + version * 8));
-    set_global_word(m_, kGridD, word_at(m_, kVersionTable + 4 + version * 8));
+    const auto [width, depth] = park_extended::grid_size(m_, version);     // retail: kVersionTable's row
+    set_global_word(m_, kGridW, width);
+    set_global_word(m_, kGridD, depth);
     alloc_maps(self);
     init_statics(1);
 }

@@ -2,6 +2,8 @@
 #include "level_gen.hpp"
 #include "host_options.hpp"
 
+#include <cstdio>
+
 namespace opentony::runtime::levelgen {
 
 using namespace opentony::runtime::autoviews;
@@ -89,8 +91,12 @@ void LevelGen::select_variant(std::uint32_t self, std::uint32_t theme, std::uint
     }
     free_maps(self);
     set_global_word(m_, kVersion, version);
-    set_global_word(m_, kGridW, word_at(m_, kVersionTable + version * 8));
-    set_global_word(m_, kGridD, word_at(m_, kVersionTable + 4 + version * 8));
+    const auto [width, depth] = park_extended::grid_size(m_, version);     // retail: kVersionTable's row
+    set_global_word(m_, kGridW, width);
+    set_global_word(m_, kGridD, depth);
+    if (park_extended::on()) {
+        std::fprintf(stderr, "park: theme %u, size %u (%u x %u)\n", theme + 1, version, width, depth);
+    }
     log(kMsgLoading);
     set_global_word(m_, kTheme, theme);
     put_string(kLevelName, "Ed" + std::to_string(static_cast<std::int32_t>(theme) + 1));
@@ -191,9 +197,12 @@ void LevelGen::set_fog(std::uint32_t self, std::uint32_t halve) {
         const std::uint32_t state = global_word(m_, kLevelState);
         kind = (state == 8 || state == 5 || state == 9 || state == 4) ? 1 : 0;
     }
-    const std::uint32_t version = global_word(m_, kVersion);
+    const std::uint32_t version = park_extended::table_size(global_word(m_, kVersion));   // retail: the size itself
     set_word_at(m_, self + 0x373c, word_at(m_, kFogSize + 4 * (kind + 6 * version)));
     set_word_at(m_, self + 0x3740, word_at(m_, kFogSize + 0xc + 4 * (kind + 6 * version)));
+    if (const std::int32_t percent = park_extended::fog_percent(global_word(m_, kVersion)); percent != 100) {
+        set_word_at(m_, self + 0x373c, static_cast<std::uint32_t>(int_at(m_, self + 0x373c) * percent / 100));
+    }
     if ((halve & 0xff) != 0) {
         set_word_at(m_, self + 0x373c, static_cast<std::uint32_t>(int_at(m_, self + 0x373c) >> 1));
         set_word_at(m_, self + 0x3740, static_cast<std::uint32_t>(int_at(m_, self + 0x3740) >> 1));

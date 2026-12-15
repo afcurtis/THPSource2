@@ -50,7 +50,6 @@ constexpr std::uint32_t kDepthBias = 0x005620ac;
 constexpr std::uint32_t kViewTable = 0x0055f7c8;
 constexpr std::uint32_t kRegionSlot = 0x005613b8;          // the region the park was last built in
 constexpr std::uint32_t kUnsavedPark = 0x0052eb24;         // a pointer to the name "unsaved park"
-constexpr std::uint32_t kVersionDims = 0x005283a4;         // per version: the park's width and depth in cells
 }  // namespace
 
 // ---- helpers --------------------------------------------------------------------------------------------------------------------
@@ -91,7 +90,7 @@ void LevelEditor::reset_state(std::uint32_t self) {
 
 // 0x00435f60: the pieces the memory can still hold: what is free less what the park's theme and version need (and the allowance retail keeps), zero when only just short.
 std::int32_t LevelEditor::pieces_left() {
-    const std::uint32_t index = global_word(m_, kTheme) * 5 + global_word(m_, kVersion);
+    const std::uint32_t index = global_word(m_, kTheme) * 5 + park_extended::table_size(global_word(m_, kVersion));   // retail: the size itself
     const std::int32_t need = int_at(m_, kBudgetTable + 4 * index);
     const std::int32_t free_bytes = static_cast<std::int32_t>(engine_value(0x0046f2c0, {1}));
     std::int32_t left = static_cast<std::int32_t>(static_cast<std::uint32_t>(free_bytes) + static_cast<std::uint32_t>(-0x6338 - need));
@@ -312,8 +311,8 @@ std::uint32_t LevelEditor::editor_update(std::uint32_t self) {
     };
     auto table = [&]() { level_editor_object_editor_at(m_, self).set_field_1b0(static_cast<Word>(word_at(m_, kObjectTables + level_editor_object_editor_at(m_, self).field_1d4() * 0x44))); };
     auto home = [&]() {
-        engine(0x00437cd0, {cursor, static_cast<std::uint32_t>(int_at(m_, kVersionDims + 8 * level_editor_object_editor_at(m_, self).field_8()) >> 1), 0,
-                            static_cast<std::uint32_t>(int_at(m_, kVersionDims + 4 + 8 * level_editor_object_editor_at(m_, self).field_8()) >> 1)});
+        const auto [width, depth] = park_extended::grid_size(m_, level_editor_object_editor_at(m_, self).field_8());   // retail: kVersionDims's row
+        engine(0x00437cd0, {cursor, static_cast<std::uint32_t>(static_cast<std::int32_t>(width) >> 1), 0, static_cast<std::uint32_t>(static_cast<std::int32_t>(depth) >> 1)});
     };
     if (level_editor_object_editor_at(m_, self).field_c() != 0) {
         level_editor_object_editor_at(m_, self).set_field_c(0);

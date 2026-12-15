@@ -263,13 +263,31 @@ void LevelEditor::run_menus(std::uint32_t self) {
         break;
     case 7:
         if (word_at(m_, self + 0x30) == 0) {
-            build({text_at(0x0052e858), text_at(0x0052e85c), text_at(0x0052e860), text_at(0x0052e864), text_at(0x0052e868)}, {0, 1, 2, 3, 4}, 0);
+            std::vector<std::uint32_t> texts = {text_at(0x0052e858), text_at(0x0052e85c), text_at(0x0052e860), text_at(0x0052e864), text_at(0x0052e868)};
+            std::vector<std::uint32_t> ids = {0, 1, 2, 3, 4};
+            if (park_extended::on()) {
+                // THPSource2's sizes: their texts in a block of the game's heap while the menu is up
+                if (size_texts_ == 0) {
+                    size_texts_ = alloc(0x20, 0, 1, 0);
+                }
+                for (std::uint32_t k = 0; k < 2; ++k) {
+                    const std::string text = park_extended::kSizeTexts[k];
+                    m_.write(size_texts_ + 0x10 * k, std::vector<std::uint8_t>(text.c_str(), text.c_str() + text.size() + 1));
+                    texts.push_back(size_texts_ + 0x10 * k);
+                    ids.push_back(park_extended::kRetailSizes + k);
+                }
+            }
+            build(texts, ids, 0);
         } else if (done()) {
             const std::uint32_t choice = chosen();
             set_word_at(m_, self + 8, choice);
             last(7);
             state(choice != 0xffffffff ? 8 : 1);
             close_menu();
+            if (size_texts_ != 0) {
+                free_block(size_texts_);
+                size_texts_ = 0;
+            }
         }
         break;
     case 8:

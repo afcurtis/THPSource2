@@ -30,6 +30,10 @@ damaged file, a size the editor does not offer, more layers or gaps than it keep
 bad-file message, and the park emptied (the load put the file over the cells). Net play still sends retail's 0x1e00 image (the network
 game is disabled in THPSource2).
 
+Size indices: 0-4 retail's (`kVersionTable`), 5 = 60x60, 6 = 100x100 (`park_extended::grid_size`). Retail's per-size tables have no rows
+for 5 and 6; `park_extended::table_size` reads them at the 30x30 row (fog, bar limits, piece counts, lights). Their walls
+(`SkEd<t>_W6.PSX`, `_W7.PSX`) are not on the disc: the standalone file backend makes them from the 30x30 set (`park_walls.cpp`).
+
 The rest of this file is the earlier draft for custom pieces carried inside a park. When it is built, its `PIEC`, `TEXR` and `meta`
 chunks join the file above; `GRID`'s 16-bit piece positions replace the draft's `PARK` and `CREF`.
 

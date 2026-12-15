@@ -88,7 +88,9 @@ std::uint32_t LevelGen::rasterise(std::uint32_t self, std::int32_t extent, std::
         if (z1 < z0) {
             touched += static_cast<std::uint32_t>(z0 - z1);
             for (std::int32_t row = z1; row < z0; ++row) {
-                if ((build & 0xff) != 0) {
+                if ((build & 0xff) != 0 && park_extended::on()) {
+                    zone_lists_[static_cast<std::size_t>(row) * 20 + static_cast<std::size_t>(column)].push_back(index);
+                } else if ((build & 0xff) != 0) {
                     const std::uint32_t cell = word_at(m_, word_at(m_, self + 0x23b4) + 4 * static_cast<std::uint32_t>(row)) + static_cast<std::uint32_t>(column) * kZoneCellBytes;
                     set_half_at(m_, cell + 2 + byte_at(m_, cell) * 2, index);
                     set_byte_at(m_, cell, byte_at(m_, cell) + 1);
@@ -105,7 +107,10 @@ std::uint32_t LevelGen::rasterise(std::uint32_t self, std::int32_t extent, std::
 // positions and the gap members are boxes on the zone grid.
 std::uint32_t LevelGen::create_zone_packet(std::uint32_t self, std::uint32_t dest, std::uint32_t dry, std::uint32_t skip) {
     bool build = false;
-    if ((dry & 0xff) == 0 && (skip & 0xff) == 0) {
+    if ((dry & 0xff) == 0 && (skip & 0xff) == 0 && park_extended::on()) {
+        build = true;
+        zone_lists_.assign(20 * 20, {});
+    } else if ((dry & 0xff) == 0 && (skip & 0xff) == 0) {
         build = true;
         const std::uint32_t rows = alloc(0x50);
         set_word_at(m_, self + 0x23b4, rows);
@@ -119,7 +124,7 @@ std::uint32_t LevelGen::create_zone_packet(std::uint32_t self, std::uint32_t des
     std::int32_t depth = global_int(m_, kGridD);
     std::int32_t cell = global_int(m_, kCellX);
     const std::int32_t extent = cell * (width > depth ? width : depth);
-    if (build) {
+    if (build && !park_extended::on()) {
         for (std::uint32_t row = 0; row < kZoneRows; row += 4) {
             for (std::uint32_t at = 0; at < kZoneRowBytes; at += kZoneCellBytes) {
                 set_byte_at(m_, word_at(m_, word_at(m_, self + 0x23b4) + row) + at, 0);
@@ -194,6 +199,14 @@ std::uint32_t LevelGen::create_zone_packet(std::uint32_t self, std::uint32_t des
                 if (!build) {
                     set_word_at(m_, dest + 4 * (position + 2), 0);
                     next = position + 3;
+                } else if (park_extended::on()) {
+                    next = position + 3;
+                    const std::vector<std::uint32_t>& list = zone_lists_[(row / 4) * 20 + at / kZoneCellBytes];
+                    set_word_at(m_, dest + 4 * (position + 2), static_cast<std::uint32_t>(list.size()));
+                    for (const std::uint32_t item : list) {
+                        set_word_at(m_, dest + 4 * next, item);
+                        ++next;
+                    }
                 } else {
                     next = position + 3;
                     const std::uint32_t count = byte_at(m_, word_at(m_, word_at(m_, self + 0x23b4) + row) + at);
@@ -207,7 +220,9 @@ std::uint32_t LevelGen::create_zone_packet(std::uint32_t self, std::uint32_t des
                 position = next + 1;
             }
         }
-        if (build) {
+        if (build && park_extended::on()) {
+            zone_lists_.clear();
+        } else if (build) {
             free_block(word_at(m_, word_at(m_, self + 0x23b4)));
             free_block(word_at(m_, self + 0x23b4));
         }

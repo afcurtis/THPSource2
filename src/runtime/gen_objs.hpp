@@ -46,6 +46,7 @@ constexpr std::uint32_t kLightCount = 0x00561168;
 constexpr std::uint32_t kLightC = 0x00561194;
 constexpr std::uint32_t kLightPositions = 0x00561350;   // twelve bytes per light: x, y, z
 constexpr std::uint32_t kLightDirections = 0x005613f0;
+constexpr std::uint32_t kStretchedLights = 8;             // the light arrays hold 8 (0x60 bytes each, the next globals follow)
 constexpr std::uint32_t kFalloffTable = 0x005614dc;     // 0x400 bytes
 constexpr std::uint32_t kShadeTable = 0x005614e0;       // 0x100 bytes
 constexpr std::uint32_t kGteInput = 0x006a3eb0;         // the GTE's vector register (three halves) and the squares it leaves

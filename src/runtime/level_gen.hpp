@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gen_objs.hpp"
+#include "park_extended.hpp"
 #include "player_spooler.hpp"
 #include "retail_memory.hpp"
 #include "retail_services.hpp"
@@ -201,6 +202,8 @@ private:
     RetailServices& s_;
     genobjs::GenObjs& g_;
     std::uint32_t rails_list_ = 0;
+    // the extended editor's zone grid while the packet is made (retail's guest table counts a cell's objects in a byte, 0xe6 at most): 20 x 20 lists, row by row
+    std::vector<std::vector<std::uint32_t>> zone_lists_;
 };
 
 }  // namespace levelgen

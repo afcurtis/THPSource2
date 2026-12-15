@@ -424,8 +424,9 @@ void LevelEditor::set_library(std::uint32_t self, std::uint32_t first, std::uint
 // 0x00437220: the limits of the park (how many pieces and how much zone room the version and theme allow)
 void LevelEditor::set_limits(std::uint32_t self) {
     log(kLogLimits);
-    set_word_at(m_, self + 0x428, word_at(m_, kVersionLimits + global_word(m_, kVersion) * 4));
-    set_word_at(m_, self + 0x42c, 4000 - word_at(m_, kThemeLimits + (global_word(m_, kVersion) + global_word(m_, kTheme) * 5) * 4));
+    const std::uint32_t version = park_extended::table_size(global_word(m_, kVersion));   // retail: the size itself
+    set_word_at(m_, self + 0x428, word_at(m_, kVersionLimits + version * 4));
+    set_word_at(m_, self + 0x42c, 4000 - word_at(m_, kThemeLimits + (version + global_word(m_, kTheme) * 5) * 4));
 }
 
 }  // namespace opentony::runtime::leveleditor

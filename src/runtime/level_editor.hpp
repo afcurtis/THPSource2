@@ -1,5 +1,7 @@
 #pragma once
 
+#include "park_extended.hpp"
+
 #include "custom_pieces.hpp"
 #include "retail_memory.hpp"
 #include "retail_services.hpp"
@@ -251,6 +253,8 @@ private:
     RetailMemory& m_;
     RetailServices& s_;
     Dispatch dispatch_;
+    std::uint32_t size_texts_ = 0;      // the extended editor's size menu texts (a heap block while the menu is up)
+    std::uint32_t held_steps_ = 0;      // the extended editor's cursor: steps taken with a direction held (the repeat speeds up)
 };
 
 }  // namespace leveleditor

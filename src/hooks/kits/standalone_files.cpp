@@ -10,6 +10,8 @@
 #include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_userdata.hpp"
+#include "park_extended.hpp"
+#include "park_walls.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -22,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <vector>
 #include "guest_arena.hpp"
@@ -127,6 +130,68 @@ std::uint32_t open_stream(const std::string& path, const char* mode) {
     return static_cast<std::uint32_t>(index);
 }
 
+// The bytes of a game file `path` (normalised: '/', no drive): a mod's file in front, else the data folder's. `full` names where they came from.
+bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, std::string& full) {
+    // the mod overlay of 5.2 answers before the data does (docs/HOOKS.md, "Mods"): the same keys, the same folders, the same trace as the hooked build
+    configure_overlay();
+    char key[OT_OVERLAY_KEY_MAX];
+    const OtOverlayEntry* replacement = ot_overlay_lookup(path.c_str(), key, sizeof key);
+    full = data_root() + "/" + path;
+    std::FILE* file = nullptr;
+    if (replacement != nullptr) {
+        file = host_fopen(replacement->path, "rb");
+        if (file != nullptr) {
+            full = replacement->path;
+            if (ot_overlay_trace() != 0) {
+                ot_log("mods: replaced %s <- %s", key, replacement->path);
+            }
+        } else {
+            ot_log("mods: cannot read %s for %s; the game's own file is used", replacement->path, key);
+        }
+    } else if (ot_overlay_trace() >= 2 && key[0] != 0) {
+        ot_log("mods: open %s (not replaced)", key);
+    }
+    if (file == nullptr) {
+        file = host_fopen(full, "rb");
+    }
+    if (log_files()) {
+        // (errno 22 with a name that looks right is a control byte in it: the log prints it as nothing)
+        std::fprintf(stderr, "files: open %s -> %s (errno %d)\n", full.c_str(), file != nullptr ? "ok" : "NOT FOUND", file != nullptr ? 0 : errno);
+    }
+    if (file == nullptr) {
+        return false;
+    }
+    std::fseek(file, 0, SEEK_END);
+    bytes.resize(static_cast<std::size_t>(std::ftell(file)));
+    std::fseek(file, 0, SEEK_SET);
+    if (!bytes.empty() && std::fread(bytes.data(), 1, bytes.size(), file) != bytes.size()) {
+        std::fclose(file);
+        return false;
+    }
+    std::fclose(file);
+    return true;
+}
+
+// The extended park editor's sizes 5 and 6 (60x60, 100x100) have no surroundings of their own: "SKED<t>_W6.PSX" and "_W7.PSX" are made from "SKED<t>_W3.PSX"
+// (30x30, half width 5100). The source's path for such a request, or "".
+constexpr std::int32_t kParkWallsHalf = 15 * 0x154;
+std::string park_walls_source(const std::string& path) {
+    if (!runtime::park_extended::on() || path.size() < 12) {
+        return {};
+    }
+    const std::string leaf = path.substr(path.size() - 12);   // "SKEDn_Wm.PSX"
+    if (_strnicmp(leaf.c_str(), "SKED", 4) != 0 || leaf[4] < '1' || leaf[4] > '4' || _strnicmp(leaf.c_str() + 5, "_W", 2) != 0 || (leaf[7] != '6' && leaf[7] != '7') ||
+        _stricmp(leaf.c_str() + 8, ".PSX") != 0) {
+        return {};
+    }
+    std::string source = path;
+    source[source.size() - 5] = '3';
+    return source;
+}
+std::int32_t park_walls_half(const std::string& path) {
+    return path[path.size() - 5] == '6' ? 30 * 0x154 : 50 * 0x154;
+}
+
 // (path, mode, ...): the handle, or -1 with no free slot or no such file
 std::uint32_t backend_open(const Args& args) {
     if (args.empty()) {
@@ -159,45 +224,26 @@ std::uint32_t backend_open(const Args& args) {
         }
         return kFailed;
     }
-    // the mod overlay of 5.2 answers before the data does (docs/HOOKS.md, "Mods"): the same keys, the same folders, the same trace as the hooked build
-    configure_overlay();
-    char key[OT_OVERLAY_KEY_MAX];
-    const OtOverlayEntry* replacement = ot_overlay_lookup(path.c_str(), key, sizeof key);
-    std::string full = data_root() + "/" + path;
-    std::FILE* file = nullptr;
-    if (replacement != nullptr) {
-        file = host_fopen(replacement->path, "rb");
-        if (file != nullptr) {
-            full = replacement->path;
-            if (ot_overlay_trace() != 0) {
-                ot_log("mods: replaced %s <- %s", key, replacement->path);
-            }
-        } else {
-            ot_log("mods: cannot read %s for %s; the game's own file is used", replacement->path, key);
-        }
-    } else if (ot_overlay_trace() >= 2 && key[0] != 0) {
-        ot_log("mods: open %s (not replaced)", key);
-    }
-    if (file == nullptr) {
-        file = host_fopen(full, "rb");
-    }
-    if (log_files()) {
-        // (errno 22 with a name that looks right is a control byte in it: the log prints it as nothing)
-        std::fprintf(stderr, "files: open %s -> %s (errno %d)\n", full.c_str(), file != nullptr ? "ok" : "NOT FOUND", file != nullptr ? 0 : errno);
-    }
-    if (file == nullptr) {
-        return kFailed;
-    }
     Slot& slot = g_slots[free_slot];
     slot = Slot{};
-    std::fseek(file, 0, SEEK_END);
-    slot.bytes.resize(static_cast<std::size_t>(std::ftell(file)));
-    std::fseek(file, 0, SEEK_SET);
-    if (!slot.bytes.empty() && std::fread(slot.bytes.data(), 1, slot.bytes.size(), file) != slot.bytes.size()) {
-        std::fclose(file);
+    std::string full;
+    std::string error;
+    const std::string walls = park_walls_source(path);
+    if (!walls.empty()) {
+        // a park size THPSource2 adds: its surroundings are made from the 30x30 ones (runtime/park_walls.hpp)
+        std::vector<std::uint8_t> source;
+        std::optional<std::vector<std::uint8_t>> made;
+        if (read_game_file(walls, source, full)) {
+            made = runtime::park_walls::expand(source, kParkWallsHalf, park_walls_half(path), &error);
+        }
+        if (!made) {
+            std::fprintf(stderr, "files: %s not made from %s (%s)\n", path.c_str(), walls.c_str(), error.empty() ? "not found" : error.c_str());
+            return kFailed;
+        }
+        slot.bytes = std::move(*made);
+    } else if (!read_game_file(path, slot.bytes, full)) {
         return kFailed;
     }
-    std::fclose(file);
     slot.used = true;
     slot.name = path;
     if (path.size() >= 11 && _stricmp(path.c_str() + path.size() - 11, "mcursor.bmp") == 0) {

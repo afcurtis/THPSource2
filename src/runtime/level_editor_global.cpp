@@ -178,9 +178,12 @@ void LevelEditor::mem_copy(std::uint32_t destination, std::uint32_t source, std:
 void LevelEditor::alloc_maps() {
     s_.check(global_word(m_, kMapState) == 0, kMsgMapInMemory);
     if (global_word(m_, kRowsSource) == 0) {
-        set_global_word(m_, kRowsSource, alloc(0xf0, 1, 1, 0));
+        set_global_word(m_, kRowsSource, alloc(park_extended::on() ? 4 * park_extended::kMaxDepth : 0xf0u, 1, 1, 0));   // retail: 60 rows
         // (the block also takes a park file while it loads: the extended editor's holds its largest)
-        const std::uint32_t block = alloc(park_extended::on() ? std::max(0x3840u, park_extended::image_bytes()) : 0x3840u, 1, 1, 0);
+        const std::uint32_t block =
+            alloc(park_extended::on() ? std::max({0x3840u, park_extended::image_bytes(), park_extended::kMaxWidth * park_extended::kMaxDepth * park_extended::cell_layout().stride})
+                                      : 0x3840u,
+                  1, 1, 0);
         set_word_at(m_, global_word(m_, kRowsSource), block);
     }
     if (global_word(m_, kItemsSource) == 0) {

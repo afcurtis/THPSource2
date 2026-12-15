@@ -1,5 +1,8 @@
+#include <algorithm>
+
 #include "gen_views.hpp"
 #include "host_options.hpp"
+#include "park_extended.hpp"
 
 #include "player_spooler.hpp"
 
@@ -274,10 +277,21 @@ void GenObjs::out_init() {
     const std::uint32_t theme = global_word(m_, kTheme);
     const std::uint32_t rows = global_word(m_, kThemeRows);
     s_.note(kLog, {kLightFormat});
-    const std::uint32_t row = kLightRows + (theme * 5 + rows) * 32;
-    const std::uint32_t lights = byte_at(m_, row);
+    // The extended sizes (park_extended.hpp) have no rows: they take their theme's 30x30 row, its lights spread over the
+    // bigger grid and their reach stretched to match (the table holds 5 rows a theme, so size 6 read past theme 4's).
+    const std::uint32_t table_rows = park_extended::table_size(rows);
+    const bool stretched = table_rows != rows;
+    const std::uint32_t row = kLightRows + (theme * 5 + table_rows) * 32;
+    const std::uint32_t lights = stretched ? std::min<std::uint32_t>(byte_at(m_, row), kStretchedLights) : byte_at(m_, row);
+    const std::uint32_t table_width = 30;
+    const std::uint32_t stretch = stretched ? static_cast<std::uint32_t>(global_int(m_, kGridWidth)) : table_width;
     set_global_word(m_, kLightA, word_at(m_, row + 4));
-    set_global_word(m_, kLightB, word_at(m_, row + 8));
+    if (stretched) {
+        const std::uint64_t reach = static_cast<std::uint64_t>(word_at(m_, row + 8)) * stretch * stretch / (table_width * table_width);
+        set_global_word(m_, kLightB, static_cast<std::uint32_t>(std::min<std::uint64_t>(reach, 0x1fffff)));
+    } else {
+        set_global_word(m_, kLightB, word_at(m_, row + 8));
+    }
     set_global_word(m_, kLightCount, lights);
     set_global_word(m_, kLightC, word_at(m_, row + 0xc));
     if (static_cast<std::int32_t>(lights) > 0) {
@@ -285,8 +299,14 @@ void GenObjs::out_init() {
         const std::int32_t half_depth = global_int(m_, kGridDepth) >> 1;
         const std::int32_t half_width = global_int(m_, kGridWidth) >> 1;
         for (std::uint32_t i = 0; i < lights; ++i) {
-            const std::int32_t x = (static_cast<std::int32_t>(byte_at(m_, row + 0x10 + 2 * i)) - half_width) * scale;
-            const std::int32_t z = (half_depth - static_cast<std::int32_t>(byte_at(m_, row + 0x11 + 2 * i))) * scale;
+            std::int32_t cx = static_cast<std::int32_t>(byte_at(m_, row + 0x10 + 2 * i));
+            std::int32_t cz = static_cast<std::int32_t>(byte_at(m_, row + 0x11 + 2 * i));
+            if (stretched) {
+                cx = cx * static_cast<std::int32_t>(stretch) / static_cast<std::int32_t>(table_width);
+                cz = cz * static_cast<std::int32_t>(stretch) / static_cast<std::int32_t>(table_width);
+            }
+            const std::int32_t x = (cx - half_width) * scale;
+            const std::int32_t z = (half_depth - cz) * scale;
             set_word_at(m_, kLightPositions + 12 * i, static_cast<std::uint32_t>(x));
             set_word_at(m_, kLightPositions + 8 + 12 * i, static_cast<std::uint32_t>(z));
             set_word_at(m_, kLightDirections + 12 * i, 0);
