@@ -13,6 +13,7 @@
 //   tol 0.6 | long 2.5 | straight 5 | chamfer 1.6 | radius 0.8 | slant -0.25      the font's numbers (slant: measured when not given)
 //   glyph 14 O: tol 0.5; round 0.3 0.7; sharp 1.2; smooth 0.4; exact
 //   corners round                                                          every edge corner a fillet (`sharp L.V` keeps one sharp)
+//   bowls 5                                                                a 45-degree cut <= 5 long between square edges drawn as a round corner
 //   glyph 0 A: grow 1 0.4                                                  loop 1 moved 0.4 outward from its centre (a 1-pixel counter opened)
 // `round L.V` makes vertex V of loop L (the simplified polygon's, in order, as `dump` prints them) a rounded corner of `radius`, `sharp L.V` a sharp
 // corner, `smooth L.V` part of a curve (not an edge's end), `exact` draws the glyph as the original.
@@ -51,6 +52,7 @@ struct GlyphHints {
 struct Hints {
     double tol = 0.6, long_edge = 2.5, straight = 5, chamfer = 1.6, radius = 0.8;
     bool round_corners = false;         // `corners round`: every corner between edges a fillet of `radius` unless `sharp`
+    double bowls = 0;                   // `bowls 5`: a 45-degree cut up to 5 long between two edges at a right angle is a round corner
     bool slant_given = false;
     double slant = 0;
     std::map<int, GlyphHints> glyphs;

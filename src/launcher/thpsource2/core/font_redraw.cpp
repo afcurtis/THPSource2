@@ -267,6 +267,16 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
             auto turn_deg = [](P u, P w) { return std::acos(std::clamp(dot(unit(u), unit(w)), -1.0, 1.0)) * 180 / kPi; };
             const double end_turn = std::max(turn_deg(before, b - a), turn_deg(b - a, after));
             if (len(b - a) < hints.long_edge || soft || (len(b - a) < hints.straight && end_turn < 70)) continue;
+            // bowls round: a short cut at about 45 degrees between two edges at about a right angle is a bowl's corner, drawn round
+            if (hints.bowls > 0 && len(b - a) <= hints.bowls) {
+                const P d = unit(b - a);
+                const double slope = std::abs(std::atan2(std::abs(d.y), std::abs(d.x)) * 180 / kPi);
+                const double across = turn_deg(before, after);
+                if (slope > 25 && slope < 65 && across > 60 && across < 120 && turn_deg(before, b - a) < 65 && turn_deg(b - a, after) < 65 &&
+                    !listed(gh.sharp, li, k) && !listed(gh.sharp, li, (k + 1) % m)) {
+                    continue;
+                }
+            }
             edge[static_cast<std::size_t>(k)] = true;
             const std::vector<P> run = span(keep[static_cast<std::size_t>(k)], keep[static_cast<std::size_t>((k + 1) % m)]);
             lines[static_cast<std::size_t>(k)] = fit_line(run, b - a, snap, slant);
@@ -328,7 +338,11 @@ std::vector<Loop> fit_impl(const vector_font::Glyph& glyph, const font_style::St
                 add_cubic(out, a, a + lk.d * (r * 0.55), b - lj.d * (r * 0.55), b);
             };
             const P middle = (a + b) * 0.5;
-            if (gap == 0) {
+            const bool bowl = hints.bowls > 0 && gap >= 1 && gap <= 2 && crosses && turn > 60 && turn < 120 && !any_sharp &&
+                              len(b - a) >= 1.5 && len(x - middle) < hints.bowls && dot(x - a, lk.d) > 0 && dot(b - x, lj.d) > 0;
+            if (bowl) {
+                add_cubic(out, a, a + (x - a) * 0.55, b + (x - b) * 0.55, b);   // a bowl's corner: round from edge to edge
+            } else if (gap == 0) {
                 if (crosses && turn > 20 && len(x - vk) < 2.5) {
                     if (any_round) {
                         fillet(x);
@@ -542,6 +556,10 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                     return bad("unknown " + verb);
                 }
             }
+            continue;
+        }
+        if (head == "bowls") {
+            if (!(words >> hints.bowls) || hints.bowls <= 0) return bad("bowls takes the longest cut, in pixels");
             continue;
         }
         if (head == "corners") {

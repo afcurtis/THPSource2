@@ -182,6 +182,14 @@ void redraw_synthetic() {
     CHECK(fr::parse_hints("corners round\nglyph 0 square: sharp 0.1\n", all_but_one, error));
     CHECK(cubics(fr::fit(font.glyphs[0], style, all_round)) == 4);
     CHECK(cubics(fr::fit(font.glyphs[0], style, all_but_one)) == 3);
+    // bowls: a square with its corners cut at 45 degrees (3 pixels) gets round corners, one cubic each; without the hint, straight cuts
+    vf::Glyph cut = styled(4, 14, [](int x, int y) { return x >= 1 && x <= 12 && y >= 1 && y <= 10 && x + y >= 5 && (13 - x) + y >= 5 &&
+                                                            x + (11 - y) >= 5 && (13 - x) + (11 - y) >= 5; });
+    fr::Hints bowls, square_cuts;
+    CHECK(!fr::parse_hints("bowls 0\n", bowls, error));
+    CHECK(fr::parse_hints("straight 2\nbowls 5\n", bowls, error) && fr::parse_hints("straight 2\n", square_cuts, error));
+    CHECK(cubics(fr::fit(cut, style, bowls)) == 4);
+    CHECK(cubics(fr::fit(cut, style, square_cuts)) == 0);
     // a 1-pixel hole stays a hole (a ring of curves), and grow opens it
     const auto counter = [](int x, int y) { return x >= 1 && x <= 10 && y >= 1 && y <= 10 && !(x == 5 && y == 5); };
     vf::Glyph holed = styled(3, 12, counter);
