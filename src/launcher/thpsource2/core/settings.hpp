@@ -243,7 +243,6 @@ struct Settings {
     std::array<HotkeyBinding, kHotkeyCount> hotkeys = {default_hotkey(Hotkey::Screenshot), default_hotkey(Hotkey::Retry), default_hotkey(Hotkey::Quit), default_hotkey(Hotkey::Fullscreen),
                                                          default_hotkey(Hotkey::HourBack), default_hotkey(Hotkey::HourForward), default_hotkey(Hotkey::Weather),
                                                          default_hotkey(Hotkey::NextTrack)};
-    bool pause_on_focus_loss = true;    // [Hotkeys] PauseOnFocusLoss: the pause menu comes up when the window loses the focus (in a level)
 
     // [Launcher] (THPSource2)
     std::string game_dir;          // UTF-8; empty until the setup has found the game's files

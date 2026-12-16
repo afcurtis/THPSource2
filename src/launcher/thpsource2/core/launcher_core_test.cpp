@@ -77,7 +77,7 @@ void test_settings() {
     CHECK(!partymod.use_psx_textures && partymod.fog_distance == 150 && partymod.texture_filter == 1 && partymod.internal_resolution == 2);   // no SettingsVersion: PARTYMOD's graphics values are not read as choices
     CHECK(partymod.movement_stick == MovementStick::Left);
     const Settings fresh = read_settings(IniFile{});
-    CHECK(!fresh.windowed && fresh.window_mode() == WindowMode::Fullscreen && fresh.vsync == 0 && fresh.frame_rate == 60 && fresh.music_now_playing && fresh.pause_on_focus_loss && fresh.game_dir.empty());
+    CHECK(!fresh.windowed && fresh.window_mode() == WindowMode::Fullscreen && fresh.vsync == 0 && fresh.frame_rate == 60 && fresh.music_now_playing && fresh.game_dir.empty());
 
     Settings s;
     s.set_window_mode(WindowMode::Borderless);
@@ -723,23 +723,17 @@ void test_settings() {
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_HOUR_BACK") == "26,0,0,0" && hotkey_env(enhanced, "OT_HOTKEY_HOUR_FORWARD") == "27,0,0,0");   // [ and ]
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_WEATHER") == "53,0,0,0");   // slash
         CHECK(hotkey_env(enhanced, "OT_HOTKEY_NEXT_TRACK") == "49,0,0,0");   // N (A3b)
-        CHECK(hotkey_env(enhanced, "OT_PAUSE_ON_FOCUS_LOSS") == "1");   // on for a new file
         CHECK(hotkey_pad_name(384) == "L3 + R3" && hotkey_pad_name(80) == "Back + Start" && hotkey_pad_name(0) == "None" && hotkey_pad_name((1u << 15) | (1u << 16)) == "LT + RT");
         Settings keys = enhanced;
         keys.hotkeys[0] = HotkeyBinding{};
         keys.hotkeys[1] = HotkeyBinding{0x13, kHotkeyCtrl | kHotkeyShift, 1u << 3, 250};
-        keys.pause_on_focus_loss = true;
-        CHECK(hotkey_env(keys, "OT_HOTKEY_SCREENSHOT") == "0,0,0,0" && hotkey_env(keys, "OT_HOTKEY_RETRY") == "19,5,8,250" && hotkey_env(keys, "OT_PAUSE_ON_FOCUS_LOSS") == "1");
+        CHECK(hotkey_env(keys, "OT_HOTKEY_SCREENSHOT") == "0,0,0,0" && hotkey_env(keys, "OT_HOTKEY_RETRY") == "19,5,8,250");
         IniFile file;
         write_settings(file, keys);
         const Settings again = read_settings(file);
-        CHECK(again.hotkeys == keys.hotkeys && again.pause_on_focus_loss);
-        keys.pause_on_focus_loss = false;
-        IniFile off_file;
-        write_settings(off_file, keys);
-        CHECK(!read_settings(off_file).pause_on_focus_loss);   // a saved choice is kept
+        CHECK(again.hotkeys == keys.hotkeys);
         const Settings none = read_settings(IniFile::parse("[Game]\nScreenshots=1\n"));
-        CHECK(none.hotkeys == enhanced.hotkeys && none.pause_on_focus_loss);
+        CHECK(none.hotkeys == enhanced.hotkeys);
         const Settings wild = read_settings(IniFile::parse("[Hotkeys]\nRetryKey=999\nRetryMods=99\nRetryPad=9999999\nRetryHold=-5\nQuitKey=0\nQuitMods=7\n"));
         CHECK(wild.hotkeys[1].key == 255 && wild.hotkeys[1].mods == 7 && wild.hotkeys[1].pad == (1u << kHotkeyPadBits) - 1 && wild.hotkeys[1].hold_ms == 0);
         CHECK(wild.hotkeys[2].mods == 0);   // modifiers with no key mean nothing
@@ -908,10 +902,9 @@ void test_settings() {
             // what no preset holds stays: the window, V-Sync, hotkeys
             Settings player = enhanced;
             player.vsync = !player.vsync;
-            player.pause_on_focus_loss = !player.pause_on_focus_loss;
-            const bool vsync = player.vsync, pause = player.pause_on_focus_loss;
+            const bool vsync = player.vsync;
             apply_custom_preset(player, back[0]);
-            CHECK(player.vsync == vsync && player.pause_on_focus_loss == pause);
+            CHECK(player.vsync == vsync);
             // a section without the extra keys leaves them alone and does not compare them
             const std::vector<CustomPreset> old = read_presets(IniFile::parse("[Old]\nCameraViews=0\nShowFPS=1\nMusicLevel=2\n"));
             CHECK(old.size() == 1 && old[0].extras.count() == 2);

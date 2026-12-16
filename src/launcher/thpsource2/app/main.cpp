@@ -3263,7 +3263,6 @@ private:
         check_row("Remember last used camera", "Starts each run on the camera you last used.", settings.remember_camera);
 
         section("Game");
-        check_row("Pause when unfocused", "Pauses the game when its window loses focus.", settings.pause_on_focus_loss);
         check_row("Intro movies", "Plays the intro movies at startup.", settings.play_movies);
 
         section("Unlocks");

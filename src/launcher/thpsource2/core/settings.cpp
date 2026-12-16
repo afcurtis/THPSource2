@@ -811,7 +811,6 @@ Settings read_settings(const IniFile& ini) {
             binding.mods = 0;
         }
     }
-    s.pause_on_focus_loss = ini.get_bool(kHotkeysSection, "PauseOnFocusLoss", d.pause_on_focus_loss);
     s.game_dir = ini.get_string(kLauncher, "GameDir", d.game_dir);
     s.play_movies = ini.get_bool(kLauncher, "PlayMovies", d.play_movies);
     s.debug_mode = ini.get_bool(kLauncher, "DebugMode", d.debug_mode);
@@ -975,7 +974,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set_int(kHotkeysSection, (name + "Pad").c_str(), static_cast<int>(s.hotkeys[k].pad));
         ini.set_int(kHotkeysSection, (name + "Hold").c_str(), s.hotkeys[k].hold_ms);
     }
-    ini.set_bool(kHotkeysSection, "PauseOnFocusLoss", s.pause_on_focus_loss);
     ini.set_int(kLauncher, "SettingsVersion", 2);
     ini.set(kLauncher, "GameDir", s.game_dir);
     ini.set_bool(kLauncher, "PlayMovies", s.play_movies);
@@ -1212,7 +1210,6 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     for (std::size_t k = 0; k < kHotkeyCount; ++k) {
         env.emplace_back(std::string("OT_HOTKEY_") + kHotkeys[k].env_name, hotkey_env_value(s.hotkeys[k]));
     }
-    env.emplace_back("OT_PAUSE_ON_FOCUS_LOSS", s.pause_on_focus_loss ? "1" : "");
     env.emplace_back("OPENTONY_DEBUG", s.debug_mode ? "1" : "");   // opentony.exe: the full run history, the texture dump and census (docs/LAUNCHER.md, "Debug mode")
     return env;
 }

@@ -239,7 +239,6 @@ struct HotkeyBinding {
 } g_hotkeys[kHotCount];
 bool g_hotkeys_loaded = false;
 bool g_fullscreen = false;
-bool g_pause_on_focus_loss = false;
 
 void load_hotkeys() {
     g_hotkeys_loaded = true;
@@ -265,8 +264,6 @@ void load_hotkeys() {
     }
     const char* mode = std::getenv("OT_WINDOW_MODE");
     g_fullscreen = mode != nullptr && std::strcmp(mode, "fullscreen") == 0;
-    const char* pause = std::getenv("OT_PAUSE_ON_FOCUS_LOSS");
-    g_pause_on_focus_loss = pause != nullptr && std::strcmp(pause, "1") == 0;
 }
 
 bool hotkey_active(const HotkeyBinding& binding, const OtHalInputState& state) {
@@ -736,11 +733,6 @@ void platform_pump_window() {
     OtHalWindowEvent events[16];
     const std::uint32_t count = g_platform.window->pump(events, 16);
     for (std::uint32_t k = 0; k < count; ++k) {
-        if (events[k].type == OT_HAL_WINDOW_EVENT_FOCUS_LOST && g_pause_on_focus_loss && opentony::runtime::host_options().request == 0) {
-            opentony::runtime::host_options().request = 1;   // the pause menu, if a level is in play
-            std::printf("window: focus lost, pause requested\n");
-            std::fflush(stdout);
-        }
         if (events[k].type == OT_HAL_WINDOW_EVENT_CLOSE_REQUESTED || events[k].type == OT_HAL_WINDOW_EVENT_QUIT) {
             std::printf("window: closed after %u input polls\n", static_cast<unsigned>(g_polls));
             std::fflush(stdout);
