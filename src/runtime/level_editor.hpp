@@ -7,6 +7,7 @@
 #include "retail_services.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -255,6 +256,9 @@ private:
     Dispatch dispatch_;
     std::uint32_t size_texts_ = 0;      // the extended editor's size menu texts (a heap block while the menu is up)
     std::uint32_t held_steps_ = 0;      // the extended editor's cursor: steps taken with a direction held (the repeat speeds up)
+    // not retail (retail_fixes): the cursor's next held step waits for this time too. Retail's delay counts frames (4 = 67 ms at 60 fps), so at 144 fps a tap
+    // outlasted it and the cursor stepped twice.
+    std::chrono::steady_clock::time_point step_until_{};
 };
 
 }  // namespace leveleditor
