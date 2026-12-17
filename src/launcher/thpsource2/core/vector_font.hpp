@@ -83,7 +83,7 @@ bool curve_keeps_pixels(double ax, double ay, double cx, double cy, double bx, d
 // (the glyph top left, the padding transparent), so the texture pack takes it as the same shape. A font with hints (font_redraw.hpp) is redrawn: each
 // glyph that passes the faithful measure; every other glyph is its traced layers (16 samples a pixel), the original look. A glyph whose layers are not
 // exact is left out (the game draws its own).
-constexpr int kVersion = 8;   // 3: INGAME1 redrawn (F4), the rejected looks gone; 4: F4b round corners, counters; 5: bowls round; 6: radius, flat, dent; 7: flats, italic, parallel, stem, straight, notches, the body's rows; 8: F5 glow fonts drawn
+constexpr int kVersion = 9;   // 3: INGAME1 redrawn (F4), the rejected looks gone; 4: F4b round corners, counters; 5: bowls round; 6: radius, flat, dent; 7: flats, italic, parallel, stem, straight, notches, the body's rows; 8: F5 glow fonts drawn; 9: F6 MAINF, S2FONT1, S2TRICKS drawn
 constexpr int kMinScale = 2, kMaxScale = 10;
 
 // The scale for a picture of `lines` lines: lines / 240 rounded up, kMinScale..kMaxScale; 0 (unknown) is 1080's

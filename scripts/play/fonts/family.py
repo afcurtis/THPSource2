@@ -28,6 +28,12 @@ FONTS = {
     "S2FONT3": {"core": 11, "round": 1.5, "skip": {45}, "about": "trick screens, level select, player select; a glow font"},
     "S2SKATA1": {"core": 12, "round": 1.5, "skip": {45}, "about": "the skater's name on the loading screen; a glow font"},
     "S2PARK1": {"core": 12, "round": 1.2, "skip": {45}, "about": "park editor piece names, 7 rows; light letters in a dark rim"},
+    # F6: the shadowed and small fonts (rim style, the game draws the drop shadow)
+    "MAINF": {"core": 13, "round": 1.5, "skip": {45}, "about": "menu items; chrome letters in a dark rim, drop shadow", "rim": True},
+    "S2FONT1": {"core": 13, "round": 1.5, "skip": {45}, "about": "big titles and the loading screen; drop shadow", "rim": True},
+    "S2TRICKS": {"core": 12, "round": 1.5, "skip": {45}, "about": "trick names and HUD text in play; drop shadow", "rim": True},
+    # S2MENU1 stays original: at 7 rows 21 of 59 fall back to exact and a line mixes both looks
+    # S2BIO and S2GOAL stay original: another typeface (plain italic with lowercase), 43 of 57 capitals under 0.6
 }
 
 LETTERS = range(26)   # the frame is measured on the capitals
@@ -208,7 +214,7 @@ def build(name, report=False):
     lines += [f"glyph {g.index}: exact" for g in glyphs if g.index not in designed and g.h > 0]   # no design: the original
     lines.append(outlines.END)
     head = [f"# {name}, {cfg['about']} (plans fonts.md F5): INGAME1's letters (outlines.py) in this font's frame, written by family.py",
-            f"core {cfg['core']}", "glow" if name != "S2PARK1" else "# rim, not a glow", f"frame {frame.cap} {frame.base}",
+            f"core {cfg['core']}", "# rim, not a glow" if name == "S2PARK1" or cfg.get("rim") else "glow", f"frame {frame.cap} {frame.base}",
             f"slant {frame.slant:.3f}"]
     if weak:
         head.append(f"# left original (the design does not fit): {' '.join(map(str, weak))}")
