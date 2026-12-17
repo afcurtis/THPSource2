@@ -2694,7 +2694,8 @@ void test_scores(const fs::path& scratch) {
     // THPS1's levels (plans thps1.md T3): the set column, the row in the file, 14 + the row in memory
     {
         CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skatepark Chicago" &&
-              sc::level_label(22) == "THPS1 Roswell" && sc::level_label(3) == "NY City");
+              sc::level_label(22) == "Roswell (THPS1)" && sc::level_label(3) == "NY City (THPS2)" &&
+              sc::level_label(13) == "Custom park (THPS2)");
         sc::Record t = sc::make_record(sc::Mode::Single, sc::thps1_level(3), 0, "AFC", 4500, 0);
         t.date = "d";
         CHECK(t.level_name == "Skatepark Chicago");
