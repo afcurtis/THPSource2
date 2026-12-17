@@ -790,6 +790,43 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
                     std::pair<int, int> from, to;
                     if (!(cw >> w1 >> w2) || !vertex(w1, from) || !vertex(w2, to)) return bad("straight takes LOOP.VERTEX LOOP.VERTEX");
                     gh.straight.emplace_back(from, to);
+                } else if (verb == "draw") {
+                    std::string op;
+                    Loop loop;
+                    P at{0, 0}, start{0, 0};
+                    auto num = [&](double& v) { return static_cast<bool>(cw >> v); };
+                    while (cw >> op) {
+                        if (op == "M") {
+                            if (!loop.empty()) return bad("draw: M before Z");
+                            if (!num(at.x) || !num(at.y)) return bad("draw: M takes x y");
+                            start = at;
+                        } else if (op == "L" || op == "C") {
+                            Piece p;
+                            p.x0 = at.x, p.y0 = at.y;
+                            if (op == "L") {
+                                if (!num(p.x3) || !num(p.y3)) return bad("draw: L takes x y");
+                                p.x1 = p.x0, p.y1 = p.y0, p.x2 = p.x3, p.y2 = p.y3;
+                            } else {
+                                if (!num(p.x1) || !num(p.y1) || !num(p.x2) || !num(p.y2) || !num(p.x3) || !num(p.y3)) return bad("draw: C takes six numbers");
+                                p.line = false;
+                            }
+                            loop.push_back(p);
+                            at = {p.x3, p.y3};
+                        } else if (op == "Z") {
+                            if (loop.empty()) return bad("draw: an empty outline");
+                            if (at.x != start.x || at.y != start.y) {
+                                Piece p;
+                                p.x0 = p.x1 = at.x, p.y0 = p.y1 = at.y, p.x2 = p.x3 = start.x, p.y2 = p.y3 = start.y;
+                                loop.push_back(p);
+                            }
+                            gh.drawn.push_back(std::move(loop));
+                            loop.clear();
+                            at = start;
+                        } else {
+                            return bad("draw: unknown " + op);
+                        }
+                    }
+                    if (!loop.empty()) return bad("draw: an outline without Z");
                 } else if (verb == "notches") {
                     gh.notches = true;
                 } else if (verb == "round" || verb == "sharp" || verb == "smooth" || verb == "flat" || verb == "stem") {
@@ -862,6 +899,19 @@ const std::string& embedded_hints(const std::string& font) {
 }
 
 std::vector<Loop> fit(const vector_font::Glyph& glyph, const font_style::Style& style, const Hints& hints, std::string* dump) {
+    const GlyphHints& gh = hints_of(hints, glyph.index);
+    if (!gh.drawn.empty()) {   // drawn upright in a capital's frame: leaned about the baseline (y 11), moved to the glyph's rows
+        const double down = glyph.base - 12;
+        auto place = [&](double& x, double& y) {
+            x += style.slant * (y - 11);
+            y += down;
+        };
+        std::vector<Loop> shape = gh.drawn;
+        for (Loop& loop : shape) {
+            for (Piece& p : loop) place(p.x0, p.y0), place(p.x1, p.y1), place(p.x2, p.y2), place(p.x3, p.y3);
+        }
+        return shape;
+    }
     return fit_impl(glyph, style, hints, style.slant, true, dump, nullptr);
 }
 
@@ -1031,7 +1081,8 @@ bool draw(const Redraw& redraw, const vector_font::Glyph& glyph, int scale, png:
     if (!redraw.ok || glyph.width <= 0 || glyph.height <= 0) return false;
     if (hints_of(redraw.hints, glyph.index).exact) return false;
     const std::vector<Loop> shape = fit(glyph, redraw.style, redraw.hints);
-    const Faithful f = faithful(shape, glyph, redraw.style);
+    Faithful f = faithful(shape, glyph, redraw.style);
+    f.drawn = !hints_of(redraw.hints, glyph.index).drawn.empty();
     if (measured) *measured = f;
     if (!f.pass()) return false;
     out = render(shape, glyph, redraw.style, scale, 4);

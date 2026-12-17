@@ -26,6 +26,12 @@
 //   glyph 10 K: straight 0.2 0.5                        the outline from vertex 0.2 to 0.5 one straight line between them (the vertices
 //                                                        between dropped; `straight` and `dent` number the vertices as the fit before them)
 //   glyph 0 A: grow 1 0.4                                                  loop 1 moved 0.4 outward from its centre (a 1-pixel counter opened)
+//   glyph 0 A: draw M 0 11 L 4.6 1 ... Z M ... Z                           the body drawn, not fitted (plans fonts.md F4c): closed outlines of
+//                                                                          M x y, L x y, C x1 y1 x2 y2 x y, Z, filled even-odd, drawn upright in a
+//                                                                          capital's frame (body rows 1..10: top line y 1, baseline y 11, x the
+//                                                                          picture's column at the baseline) and leaned by the font's slant about
+//                                                                          the baseline, moved down by base - 12 rows. Several `draw`s add up.
+//                                                                          Written by scripts/play/fonts/outlines.py, not by hand.
 // Whatever the hints, no part of the shape goes above the body's top row or below its bottom row (a curve's overshoot made a letter stand higher
 // or lower than its neighbours), or outside the picture's columns.
 // `round L.V` makes vertex V of loop L (the simplified polygon's, in order, as `dump` prints them) a rounded corner of `radius`, `sharp L.V` a sharp
@@ -66,6 +72,7 @@ struct GlyphHints {
     std::vector<std::pair<std::pair<int, int>, double>> dent; // (loop, piece), depth: a vertex at the piece's middle moved inward
     double radius = -1;                                       // < 0: the font's; also how far a bowl's round corner reaches along its edges
     std::vector<std::pair<int, double>> grow;                 // (loop, amount): the loop moved outward from its centre
+    std::vector<Loop> drawn;                                  // `draw`: the glyph's outlines as written, upright (see the header), no fit
 };
 
 struct Hints {
@@ -99,8 +106,10 @@ png::Image render(const std::vector<Loop>& shape, const vector_font::Glyph& glyp
 struct Faithful {
     double iou = 0;      // the shape against the original's opaque pixels
     double colour = 0;   // the share of the original's fill pixels whose redrawn colour is within their neighbours' range
-    bool pass() const { return iou >= 0.9 && colour >= kMinColour; }
+    bool drawn = false;  // the glyph's outlines are drawn (`draw`): designed to differ, so only the place is checked (a slip in the outlines)
+    bool pass() const { return drawn ? iou >= kMinDrawn : iou >= 0.9 && colour >= kMinColour; }
     static constexpr double kMinColour = 0.8;
+    static constexpr double kMinDrawn = 0.8;
 };
 Faithful faithful(const std::vector<Loop>& shape, const vector_font::Glyph& glyph, const font_style::Style& style);
 
