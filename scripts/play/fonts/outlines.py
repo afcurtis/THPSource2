@@ -445,6 +445,30 @@ def glyph_slash():
     return [poly((-0.5, B), (7.6, T), (11.6, T), (3.5, B))]
 
 
+def glyph_underscore():
+    return [rect(-0.5, 12.0, 8.5, 14.0)]
+
+
+def glyph_left_paren():
+    return [poly((8.0, T, RO), (4.5, T), (1.0, 4.5, RO), (1.0, 7.5, RO), (4.5, B), (8.0, B))]
+
+
+def glyph_right_paren():
+    return [poly((1.0, T, RO), (4.5, T), (8.0, 4.5, RO), (8.0, 7.5, RO), (4.5, B), (1.0, B))]
+
+
+def glyph_left_angle():
+    return [poly((-0.5, 6.0), (7.0, T), (9.5, T), (2.0, 6.0), (9.5, B), (7.0, B))]
+
+
+def glyph_right_angle():
+    return [poly((9.5, 6.0), (2.0, T), (-0.5, T), (7.0, 6.0), (-0.5, B), (2.0, B))]
+
+
+def glyph_tick():
+    return [poly((-0.5, -1.0, 0.5), (2.0, -1.0, 0.5), (1.5, 3.8), (-0.8, 3.8))]
+
+
 def glyph_dollar():
     l, r = 0.2, 10.8
     top, bottom = 2.2, 9.8
@@ -503,7 +527,8 @@ GLYPHS = [
     (33, "7", glyph_7), (34, "8", glyph_8), (35, "9", glyph_9),
     (36, "?", glyph_question), (37, "!", glyph_exclaim), (38, "colon", glyph_colon), (39, "period", glyph_period), (40, "comma", glyph_comma),
     (41, "minus", glyph_minus), (42, "%", glyph_percent), (43, "+", glyph_plus), (44, "apostrophe", glyph_apostrophe), (45, "box", glyph_box),
-    (46, "/", glyph_slash), (47, "$", glyph_dollar),
+    (46, "/", glyph_slash), (47, "$", glyph_dollar), (48, "_", glyph_underscore),
+    (59, "(", glyph_left_paren), (60, ")", glyph_right_paren), (61, "<", glyph_left_angle), (62, ">", glyph_right_angle), (63, "tick", glyph_tick),
     (49, "A umlaut", lambda: umlaut(glyph_A(), 6.8)), (50, "C cedilla", glyph_C_cedilla), (51, "E acute", glyph_E_acute),
     (52, "E circumflex", glyph_E_circumflex), (53, "U umlaut", lambda: umlaut(glyph_U(), 4.8)), (54, "OE", glyph_OE),
     (55, "A umlaut", lambda: umlaut(glyph_A(), 7.3)), (56, "O umlaut", lambda: umlaut(glyph_O(), 6.3)),

@@ -604,9 +604,9 @@ inline BoardView summary_view(const std::vector<sc::Record>& file, int level, in
 inline std::vector<Text> board_lines(const BoardView& v) {
     std::vector<Text> out;
     out.push_back(text(v.title, 0x100, 0x1a, 0xc0, 0x96, 0x64, 0x19));
-    out.push_back(text("PREV", kBoardArrowLeftX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));   // the chrome font has no < or >
+    out.push_back(text("<", kBoardArrowLeftX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
     out.push_back(text(v.level, 0x100, kBoardArrowY, 0x140, 0xe0, 0xe0, 0xe0));
-    out.push_back(text("NEXT", kBoardArrowRightX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
+    out.push_back(text(">", kBoardArrowRightX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
     if (!v.rows.empty() && !v.rows.front().label.empty()) {   // the summary
         out.push_back(text(v.place, 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
         std::int32_t y = 0x68;

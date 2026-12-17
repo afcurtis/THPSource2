@@ -109,8 +109,15 @@ void test_escape_and_mapping() {
     CHECK(w.fonts.glyph_index(kFont, ' ') == 0xff);
     CHECK(w.fonts.glyph_index(kFont, '?') == 0x24);
     CHECK(w.fonts.glyph_index(kFont, '_') == 0x30);
-    CHECK(w.fonts.glyph_index(kFont, '[') == 0xff);        // an escape character has no glyph
     CHECK(w.fonts.glyph_index(kFont, 0xe9) == 0x31);       // anything else is the sentinel glyph
+    w.mem.set32(kFont + kFontGlyphCount, 64);
+    CHECK(w.fonts.glyph_index(kFont, '/') == 0x2e);
+    CHECK(w.fonts.glyph_index(kFont, '(') == 0x3b);
+    CHECK(w.fonts.glyph_index(kFont, ')') == 0x3c);
+    CHECK(w.fonts.glyph_index(kFont, '<') == 0x3d);
+    CHECK(w.fonts.glyph_index(kFont, '>') == 0x3e);
+    CHECK(w.fonts.glyph_index(kFont, '`') == 0x3f);
+    CHECK(w.fonts.glyph_index(kFont, '[') == 0xff);        // an escape character has no glyph
     CHECK(w.mem.u8(kFont + kFontMap + 'A') == 0);          // set_mapping filled the table
     CHECK(w.mem.u8(kFont + kFontMap + ' ') == 0xff);
     // a font with fewer glyphs than the punctuation needs maps the missing punctuation to the sentinel glyph
