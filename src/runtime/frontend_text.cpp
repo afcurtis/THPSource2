@@ -104,10 +104,9 @@ std::uint32_t FontTools::glyph_index(std::uint32_t font, std::uint32_t c) {
         char c;
         std::int32_t index;
     };
-    static constexpr std::array<Punct, 18> table = {{{'?', 0x24}, {'!', 0x25}, {':', 0x26}, {'.', 0x27}, {',', 0x28},
+    static constexpr std::array<Punct, 13> table = {{{'?', 0x24}, {'!', 0x25}, {':', 0x26}, {'.', 0x27}, {',', 0x28},
                                                      {'-', 0x29}, {'%', 0x2a}, {'+', 0x2b}, {'\'', 0x2c}, {'#', 0x2d},
-                                                     {'/', 0x2e}, {'$', 0x2f}, {'_', 0x30}, {'(', 0x3b}, {')', 0x3c},
-                                                     {'<', 0x3d}, {'>', 0x3e}, {'`', 0x3f}}};
+                                                     {'/', 0x2e}, {'$', 0x2f}, {'_', 0x30}}};
     for (const Punct& p : table) {
         if (static_cast<char>(ch) == p.c) {
             if (p.index < count) {
