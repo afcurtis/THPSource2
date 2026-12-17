@@ -2900,7 +2900,11 @@ private:
                   settings.true_colour);
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
-        // "Vector fonts" (Graphics VectorFonts in the ini) has no row for now: set by hand in Config\THPSource2.ini, off by default
+        check_row("Vector fonts",
+                  "Draws the game's lettering redrawn as clean outlines in its own style, sharp at your resolution. So far the chrome font "
+                  "(park editor menus, gap messages, Arcade screens); the other fonts look as they always have. "
+                  "The first launch after changing the resolution takes a few seconds longer.",
+                  settings.vector_fonts);
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);
