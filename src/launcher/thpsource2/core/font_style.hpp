@@ -35,17 +35,28 @@ struct Style {
     Rgb rim_nx, rim_ny;                      // the rim's light: added per unit of the outward normal's x, y
     std::vector<Rgb> stops;                  // the fill's colour at the middle of each body row where the normal is 0, cap_rows of them
     Rgb fill_nx, fill_ny;                    // the fill's light
+    bool glow = false;                       // the rim is a glow: round, coloured by the distance from the body (`glow` in the hints)
+    std::vector<Rgb> glow_profile;           // the rim's colour by distance from the body's pixels, every half pixel from 0
+    std::vector<Rgb> depth_profile;          // a glow font's fill by depth: the colour by distance from the nearest pixel not body, every half pixel
     double slant = 0;                        // the font's upright strokes: x per y, y down (an italic's is negative; font_redraw measures it)
 };
 
 bool is_rim(const Style& style, std::uint16_t psx);
 
-// The style of a font's glyphs; empty stops when the font has no fill (all rim)
-Style measure(const vector_font::Font& font);
+// A PlayStation colour's level, 0..31: (2 r + 3 g + b) / 6 of its 5-bit channels
+int level(std::uint16_t psx);
+
+// The style of a font's glyphs; empty stops when the font has no fill (all rim). `core` >= 0: the colours below that level are rim (a glow
+// font's dark halo), not the ones touching the outside; `cap` > 0: the row the capitals stand on, not the commonest
+Style measure(const vector_font::Font& font, int core = -1, int cap = -1);
 
 // The fill colour at y (glyph pixel units, from the picture's top) of a glyph standing on `base`, `rows` tall: the gradient by body row. A glyph that
 // is much shorter than the body (a dash, an underline) gets the whole gradient over its own rows instead.
 Rgb fill_at(const Style& style, double y, int base, int rows, double nx = 0, double ny = 0);
+// A glow's colour at `d` glyph pixels outside the body (the profile, from the body's edge)
+Rgb glow_at(const Style& style, double d);
+// A glow font's fill at `d` glyph pixels inside the body
+Rgb depth_at(const Style& style, double d);
 // The rim's colour where the outward normal is (nx, ny)
 Rgb rim_at(const Style& style, double nx, double ny);
 

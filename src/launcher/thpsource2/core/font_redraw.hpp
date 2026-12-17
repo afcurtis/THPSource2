@@ -17,6 +17,8 @@
 //   flats 4                                                                a horizontal run of >= 4 pixels kept flat to its two end corners (and
 //                                                                          of >= 3 on the top or bottom line or between two turns the same way;
 //                                                                          an upright run's end where a 1-pixel cut parts it from the flat)
+//   core 12 | glow | frame 16 13                                           the body is the colours of level 12 of 31 and up; the rim a glow;
+//                                                                          drawn glyphs are drawn for row 16 and leaned about y 13 (INGAME1: 12 11)
 //   italic                                                                 no edge upright: near upright or the slant, it leans at the slant
 //   parallel 12                                                            diagonal edges of a loop within 12 degrees made parallel (a stroke's sides)
 //   glyph 1 B: dent 0.1 0.4; radius 1.5; flat 0.0       a dip 0.4 deep in the middle of piece 0.1 (numbered before the dent; the vertices after
@@ -84,6 +86,10 @@ struct Hints {
     double parallel = 0;                // `parallel 12`: a glyph's diagonal edges within 12 degrees of each other made parallel (0: none)
     bool slant_given = false;
     double slant = 0;
+    int core = -1;                      // `core 12`: the colours darker than 12 of 31 (font_style::level) are rim or glow, the rest the body
+    bool glow = false;                  // `glow`: the rim is a glow, coloured by the distance from the body and round (font_style.hpp)
+    int frame_cap = 12;                 // `frame 16 13`: a drawn glyph is drawn for a glyph standing on row 16, leaned about y 13
+    double frame_pivot = 11;
     std::map<int, GlyphHints> glyphs;
 };
 

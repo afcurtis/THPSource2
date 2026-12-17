@@ -709,6 +709,7 @@ double signed_distance(const std::vector<Seg>& segs, P p, P* normal = nullptr) {
 // square, as the original's are)
 bool in_rim(const std::vector<Seg>& segs, const font_style::Style& style, P p) {
     const P q = p - P{style.rim_dx, style.rim_dy};
+    if (style.glow) return signed_distance(segs, q) > -style.rim;   // a glow is round
     return signed_distance(segs, q) > 0 || square_distance(segs, q) < style.rim;
 }
 
@@ -718,11 +719,11 @@ bool colour_at(const std::vector<Seg>& segs, const vector_font::Glyph& glyph, co
     P n;
     const double d = signed_distance(segs, p, &n);
     if (d > 0) {
-        out = font_style::fill_at(style, p.y, glyph.base, glyph.height, n.x, n.y);
+        out = style.glow ? font_style::depth_at(style, d) : font_style::fill_at(style, p.y, glyph.base, glyph.height, n.x, n.y);
         return true;
     }
     if (!in_rim(segs, style, p)) return false;
-    out = font_style::rim_at(style, n.x, n.y);
+    out = style.glow ? font_style::glow_at(style, -signed_distance(segs, p - P{style.rim_dx, style.rim_dy})) : font_style::rim_at(style, n.x, n.y);
     return true;
 }
 
@@ -847,6 +848,18 @@ bool parse_hints(const std::string& text, Hints& hints, std::string& error) {
             if (!(words >> hints.bowls) || hints.bowls <= 0) return bad("bowls takes the longest cut, in pixels");
             continue;
         }
+        if (head == "glow") {
+            hints.glow = true;
+            continue;
+        }
+        if (head == "core") {
+            if (!(words >> hints.core) || hints.core < 1 || hints.core > 31) return bad("core takes a level, 1 to 31");
+            continue;
+        }
+        if (head == "frame") {
+            if (!(words >> hints.frame_cap >> hints.frame_pivot) || hints.frame_cap < 1) return bad("frame takes the row glyphs stand on and the lean's row");
+            continue;
+        }
         if (head == "italic") {
             hints.italic = true;
             continue;
@@ -900,10 +913,10 @@ const std::string& embedded_hints(const std::string& font) {
 
 std::vector<Loop> fit(const vector_font::Glyph& glyph, const font_style::Style& style, const Hints& hints, std::string* dump) {
     const GlyphHints& gh = hints_of(hints, glyph.index);
-    if (!gh.drawn.empty()) {   // drawn upright in a capital's frame: leaned about the baseline (y 11), moved to the glyph's rows
-        const double down = glyph.base - 12;
+    if (!gh.drawn.empty()) {   // drawn upright in a capital's frame: leaned about the baseline (y 11 in INGAME1), moved to the glyph's rows
+        const double down = glyph.base - hints.frame_cap;
         auto place = [&](double& x, double& y) {
-            x += style.slant * (y - 11);
+            x += style.slant * (y - hints.frame_pivot);
             y += down;
         };
         std::vector<Loop> shape = gh.drawn;
@@ -1069,7 +1082,8 @@ Redraw prepare(const vector_font::Font& font, const std::string* hints) {
         r.error = font.name + " hints: " + r.error;
         return r;
     }
-    r.style = font_style::measure(font);
+    r.style = font_style::measure(font, r.hints.core, r.hints.core >= 0 ? r.hints.frame_cap : -1);
+    r.style.glow = r.hints.glow;
     r.style.slant = r.hints.slant_given ? r.hints.slant : measure_slant(font, r.style, r.hints);
     r.ok = !r.style.stops.empty();
     if (r.ok) calibrate_rim(font, r);

@@ -73,13 +73,36 @@ bool solve(const std::vector<std::vector<double>>& rows, const std::vector<Rgb>&
     return true;
 }
 
+// Mean colours by bin up to the last bin with a pixel; an empty bin takes its nearest neighbour's
+std::vector<Rgb> profile(const std::vector<Rgb>& sum, const std::vector<int>& n) {
+    int last = -1;
+    for (int i = 0; i < static_cast<int>(n.size()); ++i) {
+        if (n[static_cast<std::size_t>(i)] > 0) last = i;
+    }
+    std::vector<Rgb> out(static_cast<std::size_t>(last + 1));
+    for (int i = 0; i <= last; ++i) {
+        int k = -1;
+        for (int step = 0; k < 0; ++step) {
+            for (int c : {i - step, i + step}) {
+                if (k < 0 && c >= 0 && c <= last && n[static_cast<std::size_t>(c)] > 0) k = c;
+            }
+        }
+        const Rgb& s = sum[static_cast<std::size_t>(k)];
+        const double c = n[static_cast<std::size_t>(k)];
+        out[static_cast<std::size_t>(i)] = {s.r / c, s.g / c, s.b / c};
+    }
+    return out;
+}
+
 }  // namespace
 
 bool is_rim(const Style& style, std::uint16_t psx) {
     return std::find(style.rim_colours.begin(), style.rim_colours.end(), psx) != style.rim_colours.end();
 }
 
-Style measure(const vector_font::Font& font) {
+int level(std::uint16_t psx) { return ((psx & 31) * 2 + ((psx >> 5) & 31) * 3 + ((psx >> 10) & 31)) / 6; }
+
+Style measure(const vector_font::Font& font, int core, int cap) {
     Style style;
     style.font = font.name;
     // rim colours: most of their pixels touch the outside
@@ -102,11 +125,69 @@ Style measure(const vector_font::Font& font) {
         }
     }
     for (const auto& [c, counts] : seen) {
-        if (counts.second * 5 >= counts.first * 2) style.rim_colours.push_back(c);   // 40 %: INGAME1's rim colours are 57-100 %, its fill 7-26 %
+        if (core >= 0 ? level(c) < core : counts.second * 5 >= counts.first * 2) style.rim_colours.push_back(c);   // 40 %: INGAME1's rim colours are 57-100 %, its fill 7-26 %
     }
     int best = 0;
     for (const auto& [base, n] : bases) {
         if (n > best) best = n, style.cap_rows = base;
+    }
+    if (cap > 0) style.cap_rows = cap;
+    // the glow's profile: each rim pixel's colour by its distance from the nearest body pixel (centre to centre, so 1 is next to it), every
+    // half pixel; the bins no pixel falls in take their neighbour's
+    {
+        std::vector<Rgb> sum(16);
+        std::vector<int> n(16, 0);
+        for (const vector_font::Glyph& g : font.glyphs) {
+            auto body = [&](int x, int y) {
+                if (x < 0 || y < 0 || x >= g.width || y >= g.height) return false;
+                const std::uint16_t c = g.psx[static_cast<std::size_t>(y * g.width + x)];
+                return c != 0 && !is_rim(style, c);
+            };
+            for (int y = 0; y < g.height; ++y) {
+                for (int x = 0; x < g.width; ++x) {
+                    const std::uint16_t c = g.psx[static_cast<std::size_t>(y * g.width + x)];
+                    if (c == 0 || !is_rim(style, c)) continue;
+                    double d2 = 1e9;
+                    for (int dy = -7; dy <= 7; ++dy) {
+                        for (int dx = -7; dx <= 7; ++dx) {
+                            if (body(x + dx, y + dy)) d2 = std::min(d2, static_cast<double>(dx * dx + dy * dy));
+                        }
+                    }
+                    if (d2 > 1e8) continue;
+                    const int bin = std::min(15, static_cast<int>(std::lround(std::sqrt(d2) * 2)));
+                    const Rgb v = rgb_of(c);
+                    sum[static_cast<std::size_t>(bin)].r += v.r, sum[static_cast<std::size_t>(bin)].g += v.g, sum[static_cast<std::size_t>(bin)].b += v.b;
+                    ++n[static_cast<std::size_t>(bin)];
+                }
+            }
+        }
+        style.glow_profile = profile(sum, n);
+        // the same inside: each body pixel's colour by its distance from the nearest pixel that is not body
+        std::vector<Rgb> in_sum(16);
+        std::vector<int> in_n(16, 0);
+        for (const vector_font::Glyph& g : font.glyphs) {
+            auto body = [&](int x, int y) {
+                if (x < 0 || y < 0 || x >= g.width || y >= g.height) return false;
+                const std::uint16_t c = g.psx[static_cast<std::size_t>(y * g.width + x)];
+                return c != 0 && !is_rim(style, c);
+            };
+            for (int y = 0; y < g.height; ++y) {
+                for (int x = 0; x < g.width; ++x) {
+                    if (!body(x, y)) continue;
+                    double d2 = 1e9;
+                    for (int dy = -7; dy <= 7; ++dy) {
+                        for (int dx = -7; dx <= 7; ++dx) {
+                            if (!body(x + dx, y + dy)) d2 = std::min(d2, static_cast<double>(dx * dx + dy * dy));
+                        }
+                    }
+                    const int bin = std::min(15, static_cast<int>(std::lround(std::sqrt(d2) * 2)));
+                    const Rgb v = rgb_of(g.psx[static_cast<std::size_t>(y * g.width + x)]);
+                    in_sum[static_cast<std::size_t>(bin)].r += v.r, in_sum[static_cast<std::size_t>(bin)].g += v.g, in_sum[static_cast<std::size_t>(bin)].b += v.b;
+                    ++in_n[static_cast<std::size_t>(bin)];
+                }
+            }
+        }
+        style.depth_profile = profile(in_sum, in_n);
     }
     // rim widths, side by side: the run of rim pixels from the outside in, where it ends at a fill pixel within 4
     double sum[4] = {0, 0, 0, 0};
@@ -233,6 +314,29 @@ Rgb lit(Rgb c, const Rgb& lx, const Rgb& ly, double nx, double ny) {
 
 }  // namespace
 
+namespace {
+
+Rgb along(const std::vector<Rgb>& prof, double at) {
+    at = std::clamp(at, 0.0, static_cast<double>(prof.size() - 1));
+    const std::size_t i = static_cast<std::size_t>(at), j = std::min(i + 1, prof.size() - 1);
+    const double t = at - static_cast<double>(i);
+    const Rgb& a = prof[i];
+    const Rgb& b = prof[j];
+    return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
+}
+
+}  // namespace
+
+Rgb glow_at(const Style& style, double d) {
+    if (style.glow_profile.empty()) return style.rim_rgb;
+    return along(style.glow_profile, (d + 0.5) * 2);   // d from the body's outline; the profile from a body pixel's centre, half a pixel in
+}
+
+Rgb depth_at(const Style& style, double d) {
+    if (style.depth_profile.empty()) return style.rim_rgb;
+    return along(style.depth_profile, (d + 0.5) * 2);   // d inside the outline; the profile from the outside pixel's centre
+}
+
 Rgb rim_at(const Style& style, double nx, double ny) { return lit(style.rim_rgb, style.rim_nx, style.rim_ny, nx, ny); }
 
 Rgb fill_at(const Style& style, double y, int base, int rows, double nx, double ny) {
@@ -270,6 +374,22 @@ std::string describe(const Style& style) {
         std::snprintf(line, sizeof line, " %02x%02x%02x", static_cast<int>(std::lround(s.r)), static_cast<int>(std::lround(s.g)),
                       static_cast<int>(std::lround(s.b)));
         out += line;
+    }
+    if (!style.glow_profile.empty()) {
+        out += style.glow ? "\n  glow" : "\n  rim by distance";
+        for (const Rgb& s : style.glow_profile) {
+            std::snprintf(line, sizeof line, " %02x%02x%02x", static_cast<int>(std::lround(s.r)), static_cast<int>(std::lround(s.g)),
+                          static_cast<int>(std::lround(s.b)));
+            out += line;
+        }
+    }
+    if (style.glow && !style.depth_profile.empty()) {
+        out += "\n  fill by depth";
+        for (const Rgb& s : style.depth_profile) {
+            std::snprintf(line, sizeof line, " %02x%02x%02x", static_cast<int>(std::lround(s.r)), static_cast<int>(std::lround(s.g)),
+                          static_cast<int>(std::lround(s.b)));
+            out += line;
+        }
     }
     return out;
 }

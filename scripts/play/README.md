@@ -179,6 +179,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `fonts/sheet.sh [FNT_DIR OUT]` | the vector-font tracer on every glyph of the 14 traced fonts: "N of M exact", a sheet per font (1x original, 1x vector, 8x original, 8x vector) and `glyphs.tsv`, in `build/play/fonts/sheet/`; a font with hints (F4: INGAME1) also redrawn: its measured style, the faithful measure's worst ten, `<FONT>_redraw.png` (6x original above 6x redrawn) `<FONT>_fit.txt` (the vertices `font_hints/<FONT>.txt` names) and `<FONT>_text.png` (lines of text set on their baselines as the game sets them, original above the set's picture) |
 | `fonts/zoom.sh FONT OUT.png INDEX...` | a hinted font's glyphs at 24x: the fitted outline and the vertices hints name over the pixels, beside the redraw; the vertices on stdout (for writing `font_hints/<FONT>.txt`) |
 | `fonts/outlines.py [--print]` | INGAME1's letters drawn (F4c): the design (stems, bars, corner radii, one function per glyph) that writes the `draw` lines between `# BEGIN outlines` and `# END outlines` of `font_hints/INGAME1.txt`; change a letter here, never in the hints file, then `sheet.sh` |
+| `fonts/family.py [FONT...] [--report]` | the glow fonts (F5: S2FONT2, S2FONT3, S2SKATA1, S2PARK1) drawn from INGAME1's designs: measures each font's frame (top, baseline, width, slant) from its bright core, fits each glyph's place and width, writes `font_hints/<FONT>.txt` whole (glyphs that do not fit: `exact`); needs numpy in the venv (`.tools/venv/bin/python -m pip install numpy`), ~25 s a font |
 
 ## repo/
 
