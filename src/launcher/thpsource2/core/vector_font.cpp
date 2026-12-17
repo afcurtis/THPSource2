@@ -576,22 +576,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// The traced fonts present in `dir`, by name, whatever the file's case
-std::vector<std::pair<std::string, fs::path>> font_files(const fs::path& dir) {
-    std::map<std::string, fs::path> found;
-    std::error_code ec;
-    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
-        std::string name = it->path().filename().string();
-        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        if (name.size() > 4 && name.compare(name.size() - 4, 4, ".FNT") == 0) found[name.substr(0, name.size() - 4)] = it->path();
-    }
-    std::vector<std::pair<std::string, fs::path>> out;
-    for (const std::string& name : traced_fonts()) {
-        if (auto it = found.find(name); it != found.end()) out.emplace_back(name, it->second);
-    }
-    return out;
-}
-
 bool read_bytes(const fs::path& path, std::vector<std::uint8_t>& bytes) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return false;
@@ -599,15 +583,91 @@ bool read_bytes(const fs::path& path, std::vector<std::uint8_t>& bytes) {
     return true;
 }
 
+std::string upper(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return name;
+}
+
+// A .PRE: u32 count, then per file a NUL-ended name, padding to 4, u32 size, the bytes, padding to 4 (tony/assets.py PreArchive). Calls `take` for
+// each file; false when the pack is cut short
+template <class Take>
+bool pre_files(const std::vector<std::uint8_t>& b, Take take) {
+    if (b.size() < 4) return false;
+    const std::uint32_t count = read32(b, 0);
+    std::size_t at = 4;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const std::size_t name_at = at;
+        while (at < b.size() && b[at] != 0) ++at;
+        if (at >= b.size()) return false;
+        const std::string name(b.begin() + static_cast<std::ptrdiff_t>(name_at), b.begin() + static_cast<std::ptrdiff_t>(at));
+        at = (at + 1 + 3) & ~std::size_t{3};
+        if (at + 4 > b.size()) return false;
+        const std::uint32_t size = read32(b, at);
+        at += 4;
+        if (size > b.size() - at) return false;
+        take(name, b.begin() + static_cast<std::ptrdiff_t>(at), b.begin() + static_cast<std::ptrdiff_t>(at + size));
+        at = (at + size + 3) & ~std::size_t{3};
+    }
+    return true;
+}
+
+struct FontFile {
+    std::string name;   // NAME of traced_fonts()
+    std::string from;   // the file it came from (a .FNT, or PACK.PRE:name.fnt)
+    std::vector<std::uint8_t> bytes;
+};
+
+// The traced fonts in `dir`, whatever the files' case: each <NAME>.FNT, then each different copy of one inside a .PRE (packs in name order, so the
+// list and its hash do not depend on the directory's order). A copy equal to one already listed is left out. False: a file would not read
+bool font_files(const fs::path& dir, std::vector<FontFile>& out) {
+    std::map<std::string, fs::path> fnt, pre;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = upper(it->path().filename().string());
+        if (name.size() <= 4) continue;
+        const std::string ext = name.substr(name.size() - 4);
+        if (ext == ".FNT") fnt[name.substr(0, name.size() - 4)] = it->path();
+        if (ext == ".PRE") pre[name] = it->path();
+    }
+    const std::vector<std::string>& traced = traced_fonts();
+    bool ok = true;
+    for (const std::string& name : traced) {
+        auto it = fnt.find(name);
+        if (it == fnt.end()) continue;
+        FontFile file{name, it->second.filename().string(), {}};
+        if (!read_bytes(it->second, file.bytes)) ok = false;
+        out.push_back(std::move(file));
+    }
+    for (const auto& [pack, path] : pre) {
+        std::vector<std::uint8_t> bytes;
+        if (!read_bytes(path, bytes)) {
+            ok = false;
+            continue;
+        }
+        pre_files(bytes, [&](const std::string& entry, auto first, auto last) {
+            const std::string name = upper(entry);
+            if (name.size() <= 4 || name.compare(name.size() - 4, 4, ".FNT") != 0) return;
+            const std::string font = name.substr(0, name.size() - 4);
+            if (std::find(traced.begin(), traced.end(), font) == traced.end()) return;
+            std::vector<std::uint8_t> copy(first, last);
+            for (const FontFile& had : out) {
+                if (had.name == font && had.bytes == copy) return;
+            }
+            out.push_back(FontFile{font, pack + ":" + entry, std::move(copy)});
+        });
+    }
+    return ok;
+}
+
 // FNV-1a over the fonts' names and bytes: a new import with other files makes the set again
 std::string fonts_hash(const fs::path& dir) {
     std::uint64_t h = 0xcbf29ce484222325ull;
     auto mix = [&h](std::uint8_t b) { h = (h ^ b) * 0x100000001b3ull; };
-    for (const auto& [name, path] : font_files(dir)) {
-        for (char c : name) mix(static_cast<std::uint8_t>(c));
-        std::vector<std::uint8_t> bytes;
-        if (!read_bytes(path, bytes)) return {};
-        for (std::uint8_t b : bytes) mix(b);
+    std::vector<FontFile> files;
+    if (!font_files(dir, files)) return {};
+    for (const FontFile& file : files) {
+        for (char c : file.name) mix(static_cast<std::uint8_t>(c));
+        for (std::uint8_t b : file.bytes) mix(b);
     }
     char text[17];
     std::snprintf(text, sizeof text, "%016llx", static_cast<unsigned long long>(h));
@@ -616,7 +676,7 @@ std::string fonts_hash(const fs::path& dir) {
 
 }  // namespace
 
-Result build(const fs::path& fnt_dir, const fs::path& out, int scale) {
+Result build(const fs::path& fnt_dir, const fs::path& out, int scale, Progress* progress) {
     Result result;
     scale = std::clamp(scale, kMinScale, kMaxScale);
     std::error_code ec;
@@ -627,26 +687,46 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale) {
         if (result.error.empty()) result.error = why;
     };
     std::vector<Font> fonts;
-    for (const auto& [name, path] : font_files(fnt_dir)) {
-        std::vector<std::uint8_t> bytes;
+    std::vector<bool> copies;   // per font: a copy out of a .PRE
+    std::vector<FontFile> files;
+    if (!font_files(fnt_dir, files)) fail("a font file in " + fnt_dir.string() + " would not read");
+    for (const FontFile& file : files) {
         Font font;
         std::string error;
-        if (!read_bytes(path, bytes) || !parse(bytes, name, font, error)) {
-            fail(error.empty() ? name + ": unreadable" : error);
+        if (!parse(file.bytes, file.name, font, error)) {
+            fail(file.from + ": " + (error.empty() ? "unreadable" : error));
             continue;
         }
         ++result.fonts;
         fonts.push_back(std::move(font));
+        copies.push_back(file.from.find(':') != std::string::npos);
     }
     // a font with hints is redrawn (its style measured once here); the rest keep their original look
-    std::vector<font_redraw::Redraw> redraws;
-    for (const Font& font : fonts) {
-        redraws.push_back(font_redraw::prepare(font));
-        if (!redraws.back().error.empty()) fail(redraws.back().error);
+    // a font's style takes seconds to measure (the rim's calibration): every font on its own thread
+    std::vector<font_redraw::Redraw> redraws(fonts.size());
+    {
+        std::vector<std::thread> measuring;
+        for (std::size_t f = 0; f < fonts.size(); ++f) {
+            measuring.emplace_back([&redraws, &fonts, f] { redraws[f] = font_redraw::prepare(fonts[f]); });
+        }
+        for (std::thread& t : measuring) t.join();
+    }
+    for (std::size_t f = 0; f < fonts.size(); ++f) {
+        // a pack's copy whose colours the style cannot measure keeps its original look (the menus' S2FONT1..3); the loose file's must measure
+        if (!redraws[f].error.empty() && !copies[f]) fail(redraws[f].error);
     }
     std::vector<std::pair<std::size_t, const Glyph*>> work;
+    std::vector<std::uint64_t> keys;   // a key once (two copies may share a glyph)
     for (std::size_t f = 0; f < fonts.size(); ++f) {
-        for (const Glyph& glyph : fonts[f].glyphs) work.emplace_back(f, &glyph);
+        for (const Glyph& glyph : fonts[f].glyphs) {
+            if (std::find(keys.begin(), keys.end(), glyph.key) != keys.end()) continue;
+            keys.push_back(glyph.key);
+            work.emplace_back(f, &glyph);
+        }
+    }
+    if (progress != nullptr) {
+        progress->done = 0;
+        progress->total = static_cast<int>(work.size());
     }
     // the glyphs are drawn on every core (seconds at 4K instead of tens): each worker takes the next glyph and keeps its own counts
     std::atomic<std::size_t> next{0};
@@ -654,6 +734,7 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale) {
     auto worker = [&] {
         Result mine;
         for (std::size_t i; (i = next.fetch_add(1)) < work.size();) {
+            if (progress != nullptr) ++progress->done;
             const Glyph& glyph = *work[i].second;
             if (glyph.width <= 0 || glyph.height <= 0 || glyph.layers.empty() || !exact(glyph)) {
                 ++mine.skipped;

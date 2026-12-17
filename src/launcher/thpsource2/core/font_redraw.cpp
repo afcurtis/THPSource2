@@ -688,7 +688,8 @@ double square_distance(const std::vector<Seg>& segs, P p) {
 
 // Signed distance to the shape: positive inside (even-odd), glyph pixel units; `normal`, when given, the outward unit normal (towards the
 // nearest point of the outline from inside)
-double signed_distance(const std::vector<Seg>& segs, P p, P* normal = nullptr) {
+// `near_segs`: the segments that can be the nearest (render's cull; all of them by default); the inside test always takes every segment
+double signed_distance(const std::vector<Seg>& segs, P p, P* normal = nullptr, const std::vector<Seg>* near_segs = nullptr) {
     bool inside = false;
     double best = 1e30;
     P near{p};
@@ -697,33 +698,63 @@ double signed_distance(const std::vector<Seg>& segs, P p, P* normal = nullptr) {
             const double x = s.a.x + (p.y - s.a.y) / (s.b.y - s.a.y) * (s.b.x - s.a.x);
             if (x > p.x) inside = !inside;
         }
+        if (near_segs != nullptr) continue;
         const P q = nearest_on_segment(p, s.a, s.b);
         const double d = len(q - p);
         if (d < best) best = d, near = q;
+    }
+    if (near_segs != nullptr) {
+        for (const Seg& s : *near_segs) {
+            const P q = nearest_on_segment(p, s.a, s.b);
+            const double d = len(q - p);
+            if (d < best) best = d, near = q;
+        }
     }
     if (normal) *normal = best > 1e-9 ? (inside ? (near - p) : (p - near)) * (1 / best) : P{0, 0};
     return inside ? best : -best;
 }
 
+// The distance from p to the nearest segment (L2), and in `out` the segments within radius(that distance) of p
+template <class Radius>
+double segments_near(const std::vector<Seg>& segs, P p, Radius radius, std::vector<double>& scratch, std::vector<Seg>& out) {
+    scratch.resize(segs.size());
+    double best = 1e30;
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        scratch[i] = len(nearest_on_segment(p, segs[i].a, segs[i].b) - p);
+        best = std::min(best, scratch[i]);
+    }
+    const double r = radius(best);
+    out.clear();
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        if (scratch[i] <= r) out.push_back(segs[i]);
+    }
+    return best;
+}
+
 // The rim reaches p: p moved back by the rim's offset is within the rim's width of the body, with a square pen (L-infinity: the corners stay
 // square, as the original's are)
-bool in_rim(const std::vector<Seg>& segs, const font_style::Style& style, P p) {
+bool in_rim(const std::vector<Seg>& segs, const font_style::Style& style, P p, const std::vector<Seg>* near_segs = nullptr) {
     const P q = p - P{style.rim_dx, style.rim_dy};
-    if (style.glow) return signed_distance(segs, q) > -style.rim;   // a glow is round
-    return signed_distance(segs, q) > 0 || square_distance(segs, q) < style.rim;
+    if (style.glow) return signed_distance(segs, q, nullptr, near_segs) > -style.rim;   // a glow is round
+    return signed_distance(segs, q, nullptr, near_segs) > 0 || square_distance(near_segs != nullptr ? *near_segs : segs, q) < style.rim;
 }
 
 // What the style draws at a point: the body (inside the shape) in the fill, the body moved by the rim's offset and grown by its width in the rim,
 // both lit by the body's outward normal there; false outside both
-bool colour_at(const std::vector<Seg>& segs, const vector_font::Glyph& glyph, const font_style::Style& style, P p, font_style::Rgb& out) {
+// `near_body`, `near_rim` (render's cull): the segments that can be nearest to p and to p moved back by the rim's offset
+// `segs` and `rim_segs` (when given) are the segments for the inside tests of p and of p moved back (all of them, or those spanning p's row)
+bool colour_at(const std::vector<Seg>& segs, const vector_font::Glyph& glyph, const font_style::Style& style, P p, font_style::Rgb& out,
+               const std::vector<Seg>* near_body = nullptr, const std::vector<Seg>* near_rim = nullptr, const std::vector<Seg>* rim_segs = nullptr) {
+    const std::vector<Seg>& moved_segs = rim_segs != nullptr ? *rim_segs : segs;
     P n;
-    const double d = signed_distance(segs, p, &n);
+    const double d = signed_distance(segs, p, &n, near_body);
     if (d > 0) {
         out = style.glow ? font_style::depth_at(style, d) : font_style::fill_at(style, p.y, glyph.base, glyph.height, n.x, n.y);
         return true;
     }
-    if (!in_rim(segs, style, p)) return false;
-    out = style.glow ? font_style::glow_at(style, -signed_distance(segs, p - P{style.rim_dx, style.rim_dy})) : font_style::rim_at(style, n.x, n.y);
+    if (!in_rim(moved_segs, style, p, near_rim)) return false;
+    out = style.glow ? font_style::glow_at(style, -signed_distance(moved_segs, p - P{style.rim_dx, style.rim_dy}, nullptr, near_rim))
+                     : font_style::rim_at(style, n.x, n.y);
     return true;
 }
 
@@ -956,17 +987,38 @@ png::Image render(const std::vector<Loop>& shape, const vector_font::Glyph& glyp
     const std::vector<Seg> segs = flatten(shape);
     const double all = static_cast<double>(samples) * samples;
     const double grow = style.rim * std::sqrt(2.0) + std::hypot(style.rim_dx, style.rim_dy);   // how far past the body the rim can reach
+    std::vector<Seg> near_body, near_rim, row_body, row_rim;
+    std::vector<double> distances;
+    // the segments spanning a y in the row's band (the inside test's only candidates), for the body and for the rim's offset
+    auto spanning = [&segs](double y0, double y1, std::vector<Seg>& out) {
+        out.clear();
+        for (const Seg& s : segs) {
+            if (std::max(s.a.y, s.b.y) >= y0 && std::min(s.a.y, s.b.y) <= y1) out.push_back(s);
+        }
+    };
     for (int oy = 0; oy < h; ++oy) {
+        const double band0 = static_cast<double>(oy) / scale - 1e-9, band1 = static_cast<double>(oy + 1) / scale + 1e-9;
+        spanning(band0, band1, row_body);
+        spanning(band0 - style.rim_dy, band1 - style.rim_dy, row_rim);
         for (int ox = 0; ox < w; ++ox) {
             const P centre{(ox + 0.5) / scale, (oy + 0.5) / scale};
             const double half = 0.75 / scale;   // more than half a pixel's diagonal
-            if (signed_distance(segs, centre) < -grow - half) continue;
+            const double dc = signed_distance(row_body, centre, nullptr, &segs);   // the centre is in the row: its inside test needs only the row's
+            if (dc < -grow - half) continue;
+            // a sample is within `half` of the centre, so its nearest segment is within |dc| + 2 half of the centre (L2); for the rim's square pen
+            // (L-infinity, at most L2 and at least L2 / sqrt 2) within sqrt 2 (|d| + half) + half of the offset centre. Same pixels, fewer segments
+            const P moved = centre - P{style.rim_dx, style.rim_dy};
+            segments_near(segs, centre, [&](double d) { return d + 2 * half; }, distances, near_body);
+            segments_near(segs, moved, [&](double d) { return std::sqrt(2.0) * (d + half) + half; }, distances, near_rim);
             double r = 0, g = 0, b = 0;
             int hit = 0;
             for (int sy = 0; sy < samples; ++sy) {
                 for (int sx = 0; sx < samples; ++sx) {
                     font_style::Rgb c;
-                    if (!colour_at(segs, glyph, style, P{(ox + (sx + 0.5) / samples) / scale, (oy + (sy + 0.5) / samples) / scale}, c)) continue;
+                    if (!colour_at(row_body, glyph, style, P{(ox + (sx + 0.5) / samples) / scale, (oy + (sy + 0.5) / samples) / scale}, c,
+                                   &near_body, &near_rim, &row_rim)) {
+                        continue;
+                    }
                     r += c.r, g += c.g, b += c.b;
                     ++hit;
                 }

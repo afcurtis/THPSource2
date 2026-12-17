@@ -127,6 +127,8 @@ struct Task {
     std::atomic<bool> game_started{false};
     ImportProgress progress;
     UpscaleProgress upscale;   // Kind::Upscale (upscale_task.hpp)
+    std::atomic<bool> preparing{false};   // Kind::Play: textures or fonts made before the game starts (the task window shows while it is set)
+    vector_font::Progress fonts;          // Kind::Play: the vector fonts drawn so far
     bool ok = false;           // set by the worker before `finished`
     std::string error;
     long exit_code = 0;
@@ -1384,16 +1386,21 @@ private:
         }
         task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out, fonts_source, fonts_out, fonts_scale] {
             std::error_code ec;
+            task.fonts.total = 0;
             if (!colour_source.empty() && !true_colour::is_current(colour_source, colour_out)) {
                 // seconds, once: the unpacked bitmaps again in all 24 bits (a new import or a new version makes it again)
                 task.add("Preparing true-color textures...");
+                task.preparing = true;
                 const true_colour::Result made = true_colour::build(colour_source, colour_out);
+                task.preparing = false;
                 task.add("True-color textures: " + std::to_string(made.written) + " written, " + std::to_string(made.failed) + " failed.");
             }
             if (!fonts_source.empty() && !vector_font::is_current(fonts_source, fonts_out, fonts_scale)) {
                 // seconds, once a resolution: every glyph drawn from its vectors at the screen's size (a glyph missing draws the game's own)
-                task.add("Preparing vector fonts...");
-                const vector_font::Result made = vector_font::build(fonts_source, fonts_out, fonts_scale);
+                task.add("Preparing vector fonts (once after an update or a new resolution)...");
+                task.preparing = true;
+                const vector_font::Result made = vector_font::build(fonts_source, fonts_out, fonts_scale, &task.fonts);
+                task.preparing = false;
                 task.add("Vector fonts: " + std::to_string(made.written) + " glyphs at " + std::to_string(fonts_scale) + "x, " + std::to_string(made.redrawn) +
                          " redrawn" +
                          (made.failed != 0 ? ", " + made.error : std::string()) + ".");
@@ -7403,7 +7410,8 @@ private:
     }
 
     void task_popup() {
-        const bool show = task.kind == Task::Kind::Import || task.kind == Task::Kind::Prepare || task.kind == Task::Kind::Upscale;
+        const bool show = task.kind == Task::Kind::Import || task.kind == Task::Kind::Prepare || task.kind == Task::Kind::Upscale ||
+                          (task.kind == Task::Kind::Play && task.running && task.preparing);
         const char* title = task.kind == Task::Kind::Import ? "Importing###task" : task.kind == Task::Kind::Upscale ? "Upscaling textures###task" : "Preparing###task";
         if (show && !ImGui::IsPopupOpen("###task")) {
             ImGui::OpenPopup(title);
@@ -7431,6 +7439,10 @@ private:
                                   opentony::scores::thousands(static_cast<std::int64_t>(all));
                     }
                     ImGui::ProgressBar(static_cast<float>(std::min(1.0, static_cast<double>(done) / static_cast<double>(all))), ImVec2(-FLT_MIN, 0), overlay.c_str());
+                } else if (task.kind == Task::Kind::Play && task.fonts.total != 0) {
+                    const int done = std::min(task.fonts.done.load(), task.fonts.total.load()), all = task.fonts.total;
+                    const std::string overlay = "Drawing vector fonts: " + std::to_string(done) + " of " + std::to_string(all) + " letters";
+                    ImGui::ProgressBar(static_cast<float>(done) / static_cast<float>(all), ImVec2(-FLT_MIN, 0), overlay.c_str());
                 } else {
                     ImGui::ProgressBar(-1.0f * static_cast<float>(ImGui::GetTime()), ImVec2(-FLT_MIN, 0), "Working...");
                 }

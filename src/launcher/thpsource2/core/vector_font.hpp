@@ -12,6 +12,7 @@
 
 #include "png.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -83,7 +84,7 @@ bool curve_keeps_pixels(double ax, double ay, double cx, double cy, double bx, d
 // (the glyph top left, the padding transparent), so the texture pack takes it as the same shape. A font with hints (font_redraw.hpp) is redrawn: each
 // glyph that passes the faithful measure; every other glyph is its traced layers (16 samples a pixel), the original look. A glyph whose layers are not
 // exact is left out (the game draws its own).
-constexpr int kVersion = 9;   // 3: INGAME1 redrawn (F4), the rejected looks gone; 4: F4b round corners, counters; 5: bowls round; 6: radius, flat, dent; 7: flats, italic, parallel, stem, straight, notches, the body's rows; 8: F5 glow fonts drawn; 9: F6 MAINF, S2FONT1, S2TRICKS drawn
+constexpr int kVersion = 10;  // 3: INGAME1 redrawn (F4), the rejected looks gone; 4: F4b round corners, counters; 5: bowls round; 6: radius, flat, dent; 7: flats, italic, parallel, stem, straight, notches, the body's rows; 8: F5 glow fonts drawn; 9: F6 MAINF, S2FONT1, S2TRICKS drawn; 10: the screens' own copies (*.PRE)
 constexpr int kMinScale = 2, kMaxScale = 10;
 
 // The scale for a picture of `lines` lines: lines / 240 rounded up, kMinScale..kMaxScale; 0 (unknown) is 1080's
@@ -98,8 +99,16 @@ struct Result {
     std::string error;   // the first failure
 };
 
-// The fonts are <fnt_dir>\<NAME>.FNT (the unpacked game files' data folder; any case). Replaces what `out` held, then writes the stamp
-Result build(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale);
+// Glyphs drawn so far of all to draw, for a progress bar (read on another thread)
+struct Progress {
+    std::atomic<int> done{0};
+    std::atomic<int> total{0};
+};
+
+// The fonts are <fnt_dir>\<NAME>.FNT (the unpacked game files' data folder; any case) and the copies the screens' packs carry (<fnt_dir>\*.PRE: the
+// level HUD's PANEL.PRE holds its own INGAME1 and S2TRICKS, the menus' packs their own MAINF, S2FONT1..3 and more, other pixels and palettes, so other
+// keys; the PC game draws those). Replaces what `out` held, then writes the stamp
+Result build(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale, Progress* progress = nullptr);
 // `out` holds a set made by this version at `scale` from the fonts now in `fnt_dir` (stamp.txt: version, scale, the fonts' hash)
 bool is_current(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale);
 bool write_stamp(const std::filesystem::path& fnt_dir, const std::filesystem::path& out, int scale);

@@ -10,6 +10,7 @@
 #include "font_style.hpp"
 #include "vector_font.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -520,6 +521,31 @@ void build_set() {
         again.write(reinterpret_cast<const char*>(fnt.data()), static_cast<std::streamsize>(fnt.size()));
     }
     CHECK(!vf::is_current(root / "fnt", out, 3));
+    // a screen's pack with its own copy (other pixels: another key) and a copy equal to the loose file (left out); a font not traced is ignored
+    auto pre_entry = [](std::vector<std::uint8_t>& pre, const std::string& name, const std::vector<std::uint8_t>& bytes) {
+        pre.insert(pre.end(), name.begin(), name.end());
+        pre.push_back(0);
+        while (pre.size() % 4 != 0) pre.push_back(0);
+        for (int i = 0; i < 4; ++i) pre.push_back(static_cast<std::uint8_t>(bytes.size() >> (8 * i)));
+        pre.insert(pre.end(), bytes.begin(), bytes.end());
+        while (pre.size() % 4 != 0) pre.push_back(0);
+    };
+    std::vector<std::uint8_t> copy = fnt;
+    copy.back() = 0x11;
+    std::vector<std::uint8_t> pre = {3, 0, 0, 0};
+    pre_entry(pre, "time.fnt", copy);
+    pre_entry(pre, "TIME.FNT", fnt);
+    pre_entry(pre, "goalf.fnt", copy);
+    {
+        std::ofstream file(root / "fnt" / "panel.pre", std::ios::binary);
+        file.write(reinterpret_cast<const char*>(pre.data()), static_cast<std::streamsize>(pre.size()));
+    }
+    CHECK(!vf::is_current(root / "fnt", out, 3));
+    vf::Progress progress;
+    const vf::Result both = vf::build(root / "fnt", out, 3, &progress);
+    CHECK(both.fonts == 2 && both.written == 2 && both.failed == 0);
+    CHECK(progress.total == 2 && progress.done == 2);
+    CHECK(vf::is_current(root / "fnt", out, 3));
     fs::remove_all(root, ec);
 }
 
@@ -528,7 +554,15 @@ int main(int argc, char** argv) {
     redraw_synthetic();
     build_set();
     int result = 0;
-    if (argc >= 3) result = fonts(argv[1], argv[2]);
+    if (argc >= 5 && std::string(argv[1]) == "--build") {   // the launcher's set from real fonts: --build FNT_DIR OUT SCALE
+        const auto start = std::chrono::steady_clock::now();
+        const vf::Result made = vf::build(argv[2], argv[3], std::atoi(argv[4]));
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        std::printf("fonts %d, written %d, redrawn %d, skipped %d, failed %d %s, %.1f s\n", made.fonts, made.written, made.redrawn, made.skipped,
+                    made.failed, made.error.c_str(), seconds);
+    } else if (argc >= 3) {
+        result = fonts(argv[1], argv[2]);
+    }
     if (g_failures) {
         std::fprintf(stderr, "%d failures\n", g_failures);
         return 1;
