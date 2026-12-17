@@ -78,7 +78,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 | Split Screen | `docs/launcher/split-screen.md` | Split Screen |
 | Trick sets | `docs/launcher/trick-sets.md` | Trick sets |
 | Upscaler and texture modes | `docs/launcher/upscaler.md` | Upscaled textures, The button, The checkbox, True-colour textures |
-| Vector fonts | `docs/launcher/fonts.md` | The redrawn set, styles, hints and faithful measure |
+| Vector fonts and launcher titles | `docs/launcher/fonts.md` | The redrawn set, styles, hints, faithful measure and the optional game lettering in launcher titles |
 | Scores and the Leaderboard | `docs/launcher/scores.md` | Scores, What is recorded, Combos, Initials, The game's own tables, The Leaderboard page |
 | Stats | `docs/launcher/stats.md` | Stats |
 

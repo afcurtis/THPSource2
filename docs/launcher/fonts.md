@@ -24,3 +24,8 @@ of their opaque area against the original, while fitted outlines also check shap
 
 `bash scripts/play/fonts/sheet.sh` builds and writes the font sheets under `build/play/fonts/sheet/`. It writes original and redrawn 6x pictures,
 the worst glyph report and each font's fit text. `opentony_vector_font_test --build FNT_DIR OUT SCALE` rebuilds the set directly.
+
+## Launcher titles
+
+Graphics > Game font titles is an opt-in preview of F9. It draws page titles and the home-card names with redrawn S2FONT1 glyphs from the player's
+unpacked game files. Other launcher text stays in the system font. Turn it off to compare; without S2FONT1.FNT, the launcher keeps its system font.

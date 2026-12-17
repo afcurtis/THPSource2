@@ -77,7 +77,8 @@ void test_settings() {
     CHECK(!partymod.use_psx_textures && partymod.fog_distance == 150 && partymod.texture_filter == 1 && partymod.internal_resolution == 2);   // no SettingsVersion: PARTYMOD's graphics values are not read as choices
     CHECK(partymod.movement_stick == MovementStick::Left);
     const Settings fresh = read_settings(IniFile{});
-    CHECK(!fresh.windowed && fresh.window_mode() == WindowMode::Fullscreen && fresh.vsync == 0 && fresh.frame_rate == 60 && fresh.music_now_playing && fresh.game_dir.empty());
+    CHECK(!fresh.windowed && fresh.window_mode() == WindowMode::Fullscreen && fresh.vsync == 0 && fresh.frame_rate == 60 && fresh.music_now_playing &&
+          fresh.game_dir.empty() && !fresh.game_font_titles);
 
     Settings s;
     s.set_window_mode(WindowMode::Borderless);
@@ -89,12 +90,14 @@ void test_settings() {
     s.game_dir = "C:\\Games\\THPS2";
     s.vsync = 0;
     s.frame_rate = 60;
+    s.game_font_titles = true;
     IniFile ini;
     write_settings(ini, s);
     const Settings back = read_settings(ini);
     CHECK(back.window_mode() == WindowMode::Borderless && back.resolution_x == 640 && back.resolution_y == 1080);
     CHECK(back.fog_distance == 275 && back.internal_resolution == 2 && back.movement_stick == MovementStick::Right && back.vsync == 0);
     CHECK(back.game_dir == "C:\\Games\\THPS2");
+    CHECK(back.game_font_titles && ini.get_bool("Launcher", "GameFontTitles", false));
     CHECK(fog_option_index(100) == 0 && fog_option_index(150) == 1 && fog_option_index(200) == 2 && fog_option_index(500) == 3 && fog_option_index(9999) == 4);
 
     const auto env = launch_environment(back, "");

@@ -14,6 +14,7 @@
 #include "launcher/split_rounds.hpp"
 
 #include "bindings.hpp"
+#include "font_redraw.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
 #include "platform.hpp"
@@ -36,6 +37,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <atomic>
@@ -113,6 +115,179 @@ std::string settings_text(const Settings& s) {
     write_settings(ini, s);
     return ini.text();
 }
+
+struct GameTitleFont {
+    struct Glyph {
+        int x = 0, y = 0, width = 0, height = 0, top = 0;
+    };
+
+    static constexpr int kGlyphCount = 36;
+    static constexpr int kRasterScale = 4;
+    SDL_Texture* texture = nullptr;
+    int atlas_width = 0, atlas_height = 0, cap_units = 0;
+    std::array<Glyph, kGlyphCount> glyphs{};
+    bool attempted = false;
+    std::string error;
+
+    void release() {
+        if (texture != nullptr) {
+            SDL_DestroyTexture(texture);
+            texture = nullptr;
+        }
+        atlas_width = atlas_height = cap_units = 0;
+        glyphs = {};
+    }
+
+    bool load(SDL_Renderer* renderer, const fs::path& data_dir) {
+        if (texture != nullptr) {
+            return true;
+        }
+        if (attempted) {
+            return false;
+        }
+        attempted = true;
+
+        const fs::path path = data_dir / "S2FONT1.FNT";
+        std::ifstream file(path, std::ios::binary);
+        if (!file) {
+            error = "S2FONT1.FNT is missing. Import your game files first.";
+            return false;
+        }
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        vector_font::Font font;
+        if (!vector_font::parse(bytes, "S2FONT1", font, error) || font.glyphs.size() < kGlyphCount) {
+            if (error.empty()) {
+                error = "S2FONT1 does not contain its letter and digit glyphs.";
+            }
+            return false;
+        }
+        const font_redraw::Redraw redraw = font_redraw::prepare(font);
+        if (!redraw.ok) {
+            error = redraw.error.empty() ? "S2FONT1 cannot be redrawn." : redraw.error;
+            return false;
+        }
+
+        std::array<png::Image, kGlyphCount> pictures;
+        int width = 0, height = 0;
+        for (int i = 0; i < kGlyphCount; ++i) {
+            const vector_font::Glyph& source = font.glyphs[static_cast<std::size_t>(i)];
+            png::Image& picture = pictures[static_cast<std::size_t>(i)];
+            if (!font_redraw::draw(redraw, source, kRasterScale, picture)) {
+                picture = vector_font::rasterise(source, kRasterScale, 4);
+            }
+            if (picture.width <= 0 || picture.height <= 0) {
+                error = "S2FONT1 contains an empty title glyph.";
+                return false;
+            }
+            glyphs[static_cast<std::size_t>(i)] = {width + kRasterScale, kRasterScale, picture.width, picture.height, source.base};
+            width += picture.width + kRasterScale * 2;
+            height = std::max(height, picture.height + kRasterScale * 2);
+            if (i < 26) {
+                cap_units = std::max(cap_units, source.base);
+            }
+        }
+        if (cap_units <= 0) {
+            error = "S2FONT1 has no usable capital-height metric.";
+            return false;
+        }
+
+        png::Image atlas(width, height);
+        for (int i = 0; i < kGlyphCount; ++i) {
+            const Glyph& glyph = glyphs[static_cast<std::size_t>(i)];
+            const png::Image& picture = pictures[static_cast<std::size_t>(i)];
+            for (int y = 0; y < picture.height; ++y) {
+                std::copy_n(picture.at(0, y), static_cast<std::size_t>(picture.width) * 4,
+                            atlas.at(glyph.x, y + glyph.y));
+            }
+        }
+
+        SDL_Texture* made = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, atlas.width, atlas.height);
+        if (made == nullptr) {
+            error = std::string("Could not create the game-font texture: ") + SDL_GetError();
+            return false;
+        }
+        if (!SDL_UpdateTexture(made, nullptr, atlas.rgba.data(), atlas.width * 4)) {
+            error = std::string("Could not upload the game-font texture: ") + SDL_GetError();
+            SDL_DestroyTexture(made);
+            return false;
+        }
+        if (!SDL_SetTextureBlendMode(made, SDL_BLENDMODE_BLEND) || !SDL_SetTextureScaleMode(made, SDL_SCALEMODE_LINEAR)) {
+            error = std::string("Could not configure the game-font texture: ") + SDL_GetError();
+            SDL_DestroyTexture(made);
+            return false;
+        }
+        texture = made;
+        atlas_width = atlas.width;
+        atlas_height = atlas.height;
+        return true;
+    }
+
+    static int glyph_index(unsigned char ch) {
+        ch = static_cast<unsigned char>(std::toupper(ch));
+        if (ch >= 'A' && ch <= 'Z') {
+            return ch - 'A';
+        }
+        if (ch >= '0' && ch <= '9') {
+            return 26 + ch - '0';
+        }
+        return -1;
+    }
+
+    bool text_width(const char* text, float size, float& width) const {
+        if (texture == nullptr || text == nullptr) {
+            return false;
+        }
+        const float scale = size * 0.74f / static_cast<float>(cap_units);
+        const float space = static_cast<float>(cap_units) * 0.42f;
+        width = 0.0f;
+        bool has_glyph = false;
+        for (const unsigned char* at = reinterpret_cast<const unsigned char*>(text); *at != '\0'; ++at) {
+            if (*at == ' ') {
+                width += space * scale;
+                continue;
+            }
+            const int index = glyph_index(*at);
+            if (index < 0) {
+                return false;
+            }
+            const Glyph& glyph = glyphs[static_cast<std::size_t>(index)];
+            width += static_cast<float>(glyph.width / kRasterScale + 1) * scale;
+            has_glyph = true;
+        }
+        if (has_glyph) {
+            width -= scale;
+        }
+        return true;
+    }
+
+    bool draw(ImDrawList* list, const char* text, ImVec2 pos, float size, ImU32 tint) const {
+        float width = 0.0f;
+        if (!text_width(text, size, width)) {
+            return false;
+        }
+        const float scale = size * 0.74f / static_cast<float>(cap_units);
+        const float baseline = pos.y + static_cast<float>(cap_units) * scale;
+        const float space = static_cast<float>(cap_units) * 0.42f * scale;
+        float x = pos.x;
+        for (const unsigned char* at = reinterpret_cast<const unsigned char*>(text); *at != '\0'; ++at) {
+            if (*at == ' ') {
+                x += space;
+                continue;
+            }
+            const Glyph& glyph = glyphs[static_cast<std::size_t>(glyph_index(*at))];
+            const ImVec2 min(x, baseline - static_cast<float>(glyph.top) * scale);
+            const ImVec2 max(min.x + static_cast<float>(glyph.width / kRasterScale) * scale,
+                             min.y + static_cast<float>(glyph.height / kRasterScale) * scale);
+            const ImVec2 uv0(static_cast<float>(glyph.x) / static_cast<float>(atlas_width),
+                             static_cast<float>(glyph.y) / static_cast<float>(atlas_height));
+            const ImVec2 uv1(static_cast<float>(glyph.x + glyph.width) / static_cast<float>(atlas_width),
+                             static_cast<float>(glyph.y + glyph.height) / static_cast<float>(atlas_height));
+            list->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), min, max, uv0, uv1, tint);
+            x += static_cast<float>(glyph.width / kRasterScale + 1) * scale;
+        }
+        return true;
+    }
+};
 
 // ---------------------------------------------------------------- background work
 
@@ -195,6 +370,7 @@ void style_ui(float scale);   // the sizes and the dark colours, at a scale (bel
 class App {
 public:
     SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
     bool quit = false;
     std::string page;   // --page: the tab (or "setup") shown first; the screenshot mode of the tests uses it
     std::string controls_page;   // the Controls tab's page to show first (gamepad, keyboard, hotkeys)
@@ -208,6 +384,7 @@ public:
     bool update_check_allowed = true;   // false for --no-update-check and a --screenshot: the launcher makes no web request
     std::string running_version = kVersion;   // the version the update check compares with: --pretend-version sets another, to test an update (docs/LAUNCHER.md, "Updates")
     bool update_now = false;            // --update-now: install a newer release at once, no clicks (a test of the whole update)
+    GameTitleFont game_title_font;
 
     void init(const fs::path& install_dir) {
         where = opentony::layout::Layout{install_dir};
@@ -418,6 +595,7 @@ public:
         if (task.thread.joinable()) {
             task.thread.join();   // an import stops at the cancel; the launcher cannot be closed while the game runs (its window is hidden then)
         }
+        game_title_font.release();
     }
 
     // A hotkey's key (with the modifiers held) or controller combination. Escape cancels either; a modifier alone is not a key; the buttons are taken when the last one is released
@@ -864,6 +1042,11 @@ private:
     }
 
     void load_game(const fs::path& folder) {
+        if (game_dir != folder) {
+            game_title_font.release();
+            game_title_font.attempted = false;
+            game_title_font.error.clear();
+        }
         game_dir = folder;
         trick_catalog.reset();   // read again from the new files when a page needs it
         trick_catalog_tried = 0;
@@ -1435,6 +1618,9 @@ private:
             if (task.ok) {
                 plan.reset();
                 settings.game_dir = stored_game_dir(path_from_utf8(destination));
+                game_title_font.release();
+                game_title_font.attempted = false;
+                game_title_font.error.clear();
                 load_game(path_from_utf8(destination));
                 save_settings_only();
             }
@@ -1442,6 +1628,10 @@ private:
         case Task::Kind::Prepare:
             if (task.ok) {
                 load_game(game_dir);
+                if (game_title_font.texture == nullptr) {
+                    game_title_font.attempted = false;
+                    game_title_font.error.clear();
+                }
                 if (check.usable()) {
                     screen = Screen::Main;
                     task.kind = Task::Kind::None;   // nothing left to show
@@ -1450,6 +1640,10 @@ private:
             }
             break;
         case Task::Kind::Play: {
+            if (game_title_font.texture == nullptr) {
+                game_title_font.attempted = false;
+                game_title_font.error.clear();
+            }
             last_run = last_session_line(where.sessions());
             note_crash(last_run);
             load_scores();   // the runs this session added are marked on the High Scores page
@@ -2916,6 +3110,16 @@ private:
                   "Adds the missing punctuation and arrows to the game's fonts, including Arcade score-board arrows. 64-bit standalone only; "
                   "leave this off for the original font tables.",
                   settings.extended_font_characters);
+        if (check_row("Game font titles",
+                      "Uses redrawn S2FONT1 for page titles and home-card names. Other launcher text keeps its current font.",
+                      settings.game_font_titles) &&
+            game_title_font.texture == nullptr) {
+            game_title_font.attempted = false;
+            game_title_font.error.clear();
+        }
+        if (settings.game_font_titles && !game_title_font.load(renderer, where.package_data() / "data")) {
+            note_if(true, game_title_font.error.empty() ? "Requires imported game files." : game_title_font.error.c_str());
+        }
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);
@@ -4875,12 +5079,26 @@ private:
         }
     }
 
+    bool draw_game_title(const char* text, ImVec2 pos, float size, ImU32 color, float& width) {
+        return settings.game_font_titles && game_title_font.load(renderer, where.package_data() / "data") &&
+               game_title_font.text_width(text, size, width) && game_title_font.draw(ImGui::GetWindowDrawList(), text, pos, size, color);
+    }
+
     // The page's title and what it is for. The way back is the footer's button (where Quick Start was), the header's icon and title, and Esc.
     void page_title(const char* name, const char* what) {
-        ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.25f);
+        const float title_size = ImGui::GetStyle().FontSizeBase * 1.25f;
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(name);
-        ImGui::PopFont();
+        const float line_height = ImGui::GetTextLineHeight();
+        const ImVec2 title_pos = ImGui::GetCursorScreenPos();
+        float title_width = 0.0f;
+        if (draw_game_title(name, ImVec2(title_pos.x, title_pos.y + (line_height - title_size * 0.74f) * 0.5f),
+                            title_size, ImGui::GetColorU32(ImGuiCol_Text), title_width)) {
+            ImGui::Dummy(ImVec2(title_width, line_height));
+        } else {
+            ImGui::PushFont(g_heading_font, title_size);
+            ImGui::TextUnformatted(name);
+            ImGui::PopFont();
+        }
         if (what[0] != '\0') {
             dim_wrapped(what);
         }
@@ -5473,7 +5691,12 @@ private:
         const float right_pad = arrow ? px(46.0f) : pad;
         const float room = std::max(hi.x - right_pad - text_left, px(40.0f));
         float title_size = base * (big ? 2.0f : 1.4f);
-        const float title_w = heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x;
+        float title_w = 0.0f;
+        const bool game_title = settings.game_font_titles && game_title_font.load(renderer, where.package_data() / "data") &&
+                                game_title_font.text_width(title, title_size, title_w);
+        if (!game_title) {
+            title_w = heading->CalcTextSizeA(title_size, FLT_MAX, 0.0f, title).x;
+        }
         if (title_w > room) {
             title_size = std::max(title_size * room / title_w, base * 0.9f);
         }
@@ -5485,7 +5708,10 @@ private:
         const bool show_what = what_w <= room && h >= title_size + what_size + px(12.0f);
         const float block = title_size + (show_what ? gap + what_size : 0.0f);
         const float y = big ? hi.y - pad - block : lo.y + (h - block) * 0.5f;
-        draw->AddText(heading, title_size, ImVec2(text_left, y), ink, title);
+        float drawn_width = 0.0f;
+        if (!game_title || !draw_game_title(title, ImVec2(text_left, y), title_size, ink, drawn_width)) {
+            draw->AddText(heading, title_size, ImVec2(text_left, y), ink, title);
+        }
         if (show_what) {
             float x = text_left;
             const float ty = y + title_size + gap;
@@ -7762,6 +7988,7 @@ int main(int argc, char** argv) {
 
     App app;
     app.window = window;
+    app.renderer = renderer;
     app.scale = scale;
     app.dpi_scale = scale;
     app.font_px = font_px;

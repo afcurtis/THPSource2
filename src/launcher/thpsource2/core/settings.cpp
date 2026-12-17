@@ -820,6 +820,7 @@ Settings read_settings(const IniFile& ini) {
     s.console_mode = ini.get_bool(kLauncher, "ConsoleMode", d.console_mode);
     s.start_in_console = ini.get_bool(kLauncher, "StartInConsole", d.start_in_console);
     s.stats_imperial = ini.get_string(kLauncher, "StatsUnits", d.stats_imperial ? "imperial" : "metric") == "imperial";
+    s.game_font_titles = ini.get_bool(kLauncher, "GameFontTitles", d.game_font_titles);
     const std::string theme = ini.get_string(kLauncher, "Theme", "system");
     s.theme = theme == "light" ? Theme::Light : theme == "dark" ? Theme::Dark : Theme::System;
     return s;
@@ -983,6 +984,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kLauncher, "CheckForUpdates", s.check_updates);
     ini.set(kLauncher, "SkippedUpdate", s.skipped_update);
     ini.set(kLauncher, "StatsUnits", s.stats_imperial ? "imperial" : "metric");
+    ini.set_bool(kLauncher, "GameFontTitles", s.game_font_titles);
     ini.set_bool(kLauncher, "ConsoleMode", s.console_mode);
     ini.set_bool(kLauncher, "StartInConsole", s.start_in_console);
     ini.set(kLauncher, "Theme", s.theme == Theme::Light ? "light" : s.theme == Theme::System ? "system" : "dark");

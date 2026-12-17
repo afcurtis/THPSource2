@@ -254,6 +254,7 @@ struct Settings {
     bool console_mode = false;      // [Launcher] ConsoleMode: the launcher was last left in Console mode (full screen, sized for a TV, led by a controller); it opens in it again
     bool start_in_console = false;  // [Launcher] StartInConsole: the launcher always opens in Console mode (System > Appearance), whatever it was left in
     bool stats_imperial = false;   // [Launcher] StatsUnits: the Stats page's distances and speeds in feet, miles and mph ("imperial"); else metres, km and km/h ("metric")
+    bool game_font_titles = false;  // [Launcher] GameFontTitles: use redrawn S2FONT1 glyphs for page and home-card titles
 
     WindowMode window_mode() const;
     void set_window_mode(WindowMode mode);
