@@ -1,0 +1,26 @@
+# THPSource2: Vector fonts
+
+Part of the launcher documentation; the index: `docs/LAUNCHER.md`.
+
+## The set
+
+"Vector fonts" in Graphics reads the player's unpacked `.FNT` files and matching screen-pack `*.PRE` copies, redraws the fonts that have repository
+hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. The set is built when its stamp is not current. `OT_TEXTURE_PACK` puts
+this folder first, so redrawn glyphs replace the same texture keys while the game's shadow, colour, scale and effects remain.
+
+The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. LTISYMBOL, TIME and SCORE
+have drawn hints in F7 for pad symbols, clock digits and score digits.
+
+## The style and hints
+
+`core/font_style.{hpp,cpp}` measures rim, fill and glow colours from the player's fonts. `core/font_redraw.{hpp,cpp}` draws the hints as closed
+outlines and renders the font's measured style. The embedded hint files are `core/font_hints/*.txt`; `scripts/play/fonts/outlines.py` rewrites
+INGAME1's outlines and `scripts/play/fonts/family.py` rewrites the other font families from the common INGAME1 designs.
+
+The raster is 16 samples per glyph pixel. Redrawn outlines are accepted only by the faithful measure: designed outlines must place at least 80%
+of their opaque area against the original, while fitted outlines also check shape intersection and fill colour against the original.
+
+## Sheets and play checks
+
+`bash scripts/play/fonts/sheet.sh` builds and writes the font sheets under `build/play/fonts/sheet/`. It writes original and redrawn 6x pictures,
+the worst glyph report and each font's fit text. `opentony_vector_font_test --build FNT_DIR OUT SCALE` rebuilds the set directly.

@@ -18,7 +18,7 @@ the system's code page (`C:\Users\Дмитрий\...` on a Western Windows): `op
 | `Data\Unpacked\` | `thawk2_static.img`, `data\` (ALL.PKR unpacked), stamps: made by `opentony.exe --prepare`, safe to delete | `opentony.exe`, the game (`OPENTONY_DATA_DIR`) |
 | `Data\TextureDump\` | the game's own textures as `<key>.png` + `index.tsv`, `seen.tsv` (the texture census): safe to delete | `opentony.exe` with `OT_TEXTURE_DUMP` (set by Debug mode); the upscaler reads it |
 | `Data\TrueColour\` | the PC port's 24-bit bitmaps in all 8 bits a channel, `<key>.png` + `stamp.txt`: safe to delete | the launcher makes it at the first PLAY after an import (seconds); the game reads it (`OT_TEXTURE_PACK`) |
-| `Data\VectorFonts\` | the game's 754 font glyphs drawn from vectors at the screen's scale (`<key>.png` + `stamp.txt`: version, scale, the fonts' hash): safe to delete | the launcher makes it at PLAY with "Vector fonts" on when the stamp is not current (under 2 s; `core/vector_font.cpp`, plans fonts.md); the game reads it first in `OT_TEXTURE_PACK` |
+| `Data\VectorFonts\` | the game's 754 font glyphs drawn from vectors at the screen's scale (`<key>.png` + `stamp.txt`: version, scale, the fonts' hash): safe to delete | the launcher makes it at PLAY with "Vector fonts" on when the stamp is not current (under 2 s; `core/vector_font.cpp`, plans fonts.md); the game reads it first in `OT_TEXTURE_PACK` (`docs/launcher/fonts.md`) |
 | `Data\Upscaled\` | the upscaled set, `<key>.png` + `stamp.txt`: safe to delete | the upscaler writes it; the game reads it (`OT_TEXTURE_PACK`) |
 | `Data\Upscaler\` | `upscayl-bin.exe`, `models\`, `texture_classes.tsv` (downloaded, not shipped: `re/config/upscaler.yml`) | the upscaler |
 | `Saves\` | `*.SAV`, `*.PRK`; `highscores.tsv` (every finished run, "Scores" below); `stats.tsv` (what the game collects as you skate, "Stats" below) | the game (`OPENTONY_SAVES_DIR`; `OT_SCORES_FILE`; `OT_STATS_FILE`); the launcher reads all three |
@@ -78,6 +78,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 | Split Screen | `docs/launcher/split-screen.md` | Split Screen |
 | Trick sets | `docs/launcher/trick-sets.md` | Trick sets |
 | Upscaler and texture modes | `docs/launcher/upscaler.md` | Upscaled textures, The button, The checkbox, True-colour textures |
+| Vector fonts | `docs/launcher/fonts.md` | The redrawn set, styles, hints and faithful measure |
 | Scores and the Leaderboard | `docs/launcher/scores.md` | Scores, What is recorded, Combos, Initials, The game's own tables, The Leaderboard page |
 | Stats | `docs/launcher/stats.md` | Stats |
 

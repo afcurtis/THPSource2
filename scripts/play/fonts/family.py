@@ -32,6 +32,9 @@ FONTS = {
     "MAINF": {"core": 13, "round": 1.5, "skip": {45}, "about": "menu items; chrome letters in a dark rim, drop shadow", "rim": True},
     "S2FONT1": {"core": 13, "round": 1.5, "skip": {45}, "about": "big titles and the loading screen; drop shadow", "rim": True},
     "S2TRICKS": {"core": 12, "round": 1.5, "skip": {45}, "about": "trick names and HUD text in play; drop shadow", "rim": True},
+    # F7: the HUD digits and the clock colon
+    "TIME": {"core": 12, "round": 1.5, "skip": set(), "about": "HUD clock; redrawn digits", "rim": True},
+    "SCORE": {"core": 10, "round": 1.5, "skip": set(), "about": "HUD score; redrawn digits", "rim": True},
     # S2MENU1 stays original: at 7 rows 21 of 59 fall back to exact and a line mixes both looks
     # S2BIO and S2GOAL stay original: another typeface (plain italic with lowercase), 43 of 57 capitals under 0.6
 }
@@ -65,7 +68,11 @@ def load(name, core):
 
 def frame_cap(glyphs):
     """The row the capitals stand on: the commonest base of the letters"""
-    bases = [glyphs[i].base for i in LETTERS if glyphs[i].h > 0]
+    bases = [glyphs[i].base for i in LETTERS if i < len(glyphs) and glyphs[i].h > 0]
+    if not bases:
+        bases = [g.base for g in glyphs if g.h > 0]
+    if not bases:
+        return 0
     return max(set(bases), key=bases.count)
 
 
@@ -73,6 +80,8 @@ def core_lines(glyphs, cap):
     """The capitals' top line and baseline in the frame (a glyph standing on `cap`): the commonest first and last core row"""
     tops, bottoms = [], []
     for i in LETTERS:
+        if i >= len(glyphs):
+            continue
         g = glyphs[i]
         rows = np.nonzero(g.core.any(axis=1))[0]
         if len(rows) == 0:
@@ -80,6 +89,12 @@ def core_lines(glyphs, cap):
         shift = cap - g.base
         tops.append(rows[0] + shift)
         bottoms.append(rows[-1] + 1 + shift)
+    if not tops:
+        tops = [int(np.nonzero(g.core.any(axis=1))[0][0]) for g in glyphs if g.h > 0 and np.nonzero(g.core.any(axis=1))[0].size]
+    if not bottoms:
+        bottoms = [int(np.nonzero(g.core.any(axis=1))[0][-1] + 1) for g in glyphs if g.h > 0 and np.nonzero(g.core.any(axis=1))[0].size]
+    if not tops:
+        return 1, glyphs[0].base
     return max(set(tops), key=tops.count), max(set(bottoms), key=bottoms.count)
 
 
@@ -167,12 +182,17 @@ def measure_frame(name, glyphs, cfg):
     cap = frame_cap(glyphs)
     top, base = core_lines(glyphs, cap)
     designs = {i: make for i, _n, make in outlines.GLYPHS}
+    samples = [i for i in (26, 27, 28, 29, 30, 31, 32, 33, 34, 35) if i < len(glyphs) and glyphs[i].h > 0]
+    if not samples:
+        samples = [i for i in LETTERS if i < len(glyphs) and glyphs[i].h > 0][:6]
+    if not samples:
+        samples = [i for i in range(len(glyphs)) if glyphs[i].h > 0][:6]
     # the width scale and slant: the pair that fits the capitals best
     best = None
     for slant in (-0.30, -0.25, -0.20, -0.15, -0.10, -0.05, 0.0):
         for sx in (0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3):
             f = Frame(cap, top, base, sx, slant, cfg["round"])
-            total = sum(fit_glyph(f, designs[i](), glyphs[i], (1.0, 1.0))[0] for i in (0, 1, 14, 18, 7, 12))
+            total = sum(fit_glyph(f, designs[i](), glyphs[i], (1.0, 1.0))[0] for i in samples)
             if best is None or total > best[0]:
                 best = (total, sx, slant)
     _t, sx, slant = best
@@ -183,7 +203,7 @@ def measure_frame(name, glyphs, cfg):
             scored = []
             for csx, csl in cands:
                 f = Frame(cap, top, base, csx, csl, cfg["round"])
-                scored.append((sum(fit_glyph(f, designs[i](), glyphs[i], (1.0, 1.0))[0] for i in (0, 1, 14, 18, 7, 12)), csx, csl))
+                scored.append((sum(fit_glyph(f, designs[i](), glyphs[i], (1.0, 1.0))[0] for i in samples), csx, csl))
             _t, sx, slant = max(scored)
     return Frame(cap, top, base, sx, slant, cfg["round"])
 
@@ -195,6 +215,43 @@ def build(name, report=False):
     print(f"{name}: stands on {frame.cap}, top {frame.top}, baseline {frame.base}, width x{frame.sx:.3f}, slant {frame.slant:.3f}")
     lines = [outlines.BEGIN]
     weak = []
+    if name in ("TIME", "SCORE"):
+        digit_map = [(26, "0"), (27, "1"), (28, "2"), (29, "3"), (30, "4"),
+                     (31, "5"), (32, "6"), (33, "7"), (34, "8"), (35, "9")]
+        designed = set()
+        for design_index, label in digit_map:
+            glyph_index = design_index - 26
+            if glyph_index >= len(glyphs):
+                continue
+            make = {i: m for i, _n, m in outlines.GLYPHS}[design_index]
+            s, dx, sxg = fit_glyph(frame, make(), glyphs[glyph_index])
+            if report:
+                print(f"  {glyph_index:2} {label:12} iou {s:.3f} dx {dx:+.2f} width x{sxg:.3f}")
+            upright = frame.place(make(), dx, sxg)
+            lines.append(f"glyph {glyph_index} {label}: draw " + " ".join(outlines.path(loop) for loop in upright))
+            designed.add(glyph_index)
+        if len(glyphs) > 10:
+            make = {i: m for i, _n, m in outlines.GLYPHS}[38]
+            s, dx, sxg = fit_glyph(frame, make(), glyphs[10])
+            if report:
+                print(f"  10 colon       iou {s:.3f} dx {dx:+.2f} width x{sxg:.3f}")
+            upright = frame.place(make(), dx, sxg)
+            lines.append("glyph 10 colon: draw " + " ".join(outlines.path(loop) for loop in upright))
+            designed.add(10)
+        for glyph_index in range(len(glyphs)):
+            if glyph_index not in designed and glyph_index not in weak:
+                lines.append(f"glyph {glyph_index}: exact")
+        lines.append(outlines.END)
+        head = [f"# {name}, {cfg['about']} (plans fonts.md F7): INGAME1 digit designs (outlines.py) in this font's frame, written by family.py",
+                f"core {cfg['core']}", "# rim, not a glow", f"frame {frame.cap} {frame.base}",
+                f"slant {frame.slant:.3f}"]
+        if weak:
+            head.append(f"# left original (the design does not fit): {' '.join(map(str, weak))}")
+        text = "\n".join(head) + "\n" + "\n".join(lines) + "\n"
+        with open(HINTS / f"{name}.txt", "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        print(f"{HINTS / (name + '.txt')}: 11 glyphs handled")
+        return
     for index, label, make in outlines.GLYPHS:
         if index >= len(glyphs) or glyphs[index].h == 0:
             continue

@@ -497,7 +497,7 @@ void build_set() {
     for (int i = 0; i < 16; ++i) { const std::uint16_t c = i == 0 ? 0 : 0x7fff; fnt.push_back(c & 0xff); fnt.push_back(c >> 8); }
     fnt.insert(fnt.end(), {0x11, 0x01, 0x11, 0x01});   // rows of 1 1 1 0
     {
-        std::ofstream out(root / "fnt" / "time.fnt", std::ios::binary);
+        std::ofstream out(root / "fnt" / "s2menu1.fnt", std::ios::binary);
         out.write(reinterpret_cast<const char*>(fnt.data()), static_cast<std::streamsize>(fnt.size()));
     }
     const fs::path out = root / "VectorFonts";
@@ -517,7 +517,7 @@ void build_set() {
     CHECK(pictures == 1);
     fnt.back() = 0x00;   // other fonts: not current any more
     {
-        std::ofstream again(root / "fnt" / "time.fnt", std::ios::binary);
+        std::ofstream again(root / "fnt" / "s2menu1.fnt", std::ios::binary);
         again.write(reinterpret_cast<const char*>(fnt.data()), static_cast<std::streamsize>(fnt.size()));
     }
     CHECK(!vf::is_current(root / "fnt", out, 3));
@@ -533,8 +533,8 @@ void build_set() {
     std::vector<std::uint8_t> copy = fnt;
     copy.back() = 0x11;
     std::vector<std::uint8_t> pre = {3, 0, 0, 0};
-    pre_entry(pre, "time.fnt", copy);
-    pre_entry(pre, "TIME.FNT", fnt);
+    pre_entry(pre, "s2menu1.fnt", copy);
+    pre_entry(pre, "S2MENU1.FNT", fnt);
     pre_entry(pre, "goalf.fnt", copy);
     {
         std::ofstream file(root / "fnt" / "panel.pre", std::ios::binary);
