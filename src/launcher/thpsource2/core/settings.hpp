@@ -122,6 +122,7 @@ struct Settings {
     bool sharp_hud = true;         // with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
     bool true_colour = true;       // the PC port's 24-bit bitmaps are drawn in all 24 bits, not cut to 15 (Data\TrueColour, made from the unpacked game files); unused with PSX textures
     bool vector_fonts = false;     // the game's fonts drawn from vector glyphs at the screen's size (Data\VectorFonts, made at PLAY from the unpacked .FNT files; plans fonts.md F3)
+    bool extended_font_characters = false;   // adds the missing punctuation and arrows to 64-bit standalone fonts (plans fonts.md F8)
     bool upscaled_textures = false; // the upscaled set (Data\Upscaled, made by "Upscale textures...") is drawn; needs smooth textures with texture detail (mip maps)
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
     int msaa = 2;                  // 0 off, 2, 4 or 8 samples

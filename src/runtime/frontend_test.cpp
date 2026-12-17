@@ -6,6 +6,7 @@
 #include "frontend_mess.hpp"
 #include "frontend_text.hpp"
 #include "frontend_window.hpp"
+#include "font_extension_codes.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -114,6 +115,16 @@ void test_escape_and_mapping() {
     CHECK(w.fonts.glyph_index(kFont, '[') == 0xff);        // an escape character has no glyph
     CHECK(w.mem.u8(kFont + kFontMap + 'A') == 0);          // set_mapping filled the table
     CHECK(w.mem.u8(kFont + kFontMap + ' ') == 0xff);
+    w.mem.set32(kFont + kFontGlyphCount, font_extensions::kGlyphCount);
+    w.fonts.set_mapping(kFont, 0);
+    CHECK(w.fonts.glyph_index(kFont, '(') == font_extensions::kLeftParenthesisGlyph);
+    CHECK(w.fonts.glyph_index(kFont, ')') == font_extensions::kRightParenthesisGlyph);
+    CHECK(w.fonts.glyph_index(kFont, font_extensions::kLeftArrowCode) == font_extensions::kLeftArrowGlyph);
+    CHECK(w.fonts.glyph_index(kFont, font_extensions::kRightArrowCode) == font_extensions::kRightArrowGlyph);
+    CHECK(w.fonts.glyph_index(kFont, font_extensions::kTickCode) == font_extensions::kTickGlyph);
+    CHECK(w.fonts.glyph_index(kFont, '<') == 0xff && w.fonts.glyph_index(kFont, '>') == 0xff);
+    w.mem.set32(kFont + kFontGlyphCount, 0x31);
+    w.fonts.set_mapping(kFont, 0);
     // a font with fewer glyphs than the punctuation needs maps the missing punctuation to the sentinel glyph
     w.mem.set32(kFont + kFontGlyphCount, 0x28);
     CHECK(w.fonts.glyph_index(kFont, '?') == 0x24);        // present: index 0x24 is below the count

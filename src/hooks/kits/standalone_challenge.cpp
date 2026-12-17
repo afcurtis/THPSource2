@@ -514,12 +514,12 @@ int career_state(int level) {
 
 std::string career_text(int level) {
     career_load();
-    return g_career_run.progress().text(level);
+    return g_career_run.progress().text(level, runtime::host_options().extended_font_characters);
 }
 
 std::string career_cash_text() {
     career_load();
-    return g_career_run.progress().cash_text(runtime::host_options().thps1_levels);
+    return g_career_run.progress().cash_text(runtime::host_options().thps1_levels, runtime::host_options().extended_font_characters);
 }
 
 bool career_result(int& got, int& total, int& fresh, int& opened) {

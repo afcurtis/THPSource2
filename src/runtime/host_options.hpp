@@ -14,6 +14,8 @@ struct HostOptions {
     // Fixes of the retail game's own mistakes, the kind a player never chooses (OT_RETAIL_FIXES: the launcher always sets it, as it does OT_VEHICLE_SOUND_FIX; unset, as in
     // every gate and scenario, the game is retail's). Each use names the mistake it corrects.
     bool retail_fixes = false;
+    // Adds OpenTony's missing punctuation and arrow glyphs to 64-bit standalone fonts (OT_EXTENDED_FONT_CHARACTERS).
+    bool extended_font_characters = false;
     // The park editor has no piece limit (OT_PARK_UNLIMITED: the launcher always sets it; unset, as in every gate and scenario, retail's): the game's heap block is
     // kParkUnlimitedHeap instead of 6 MB (CoreKit::init_at_start), the generator's node ring kParkUnlimitedRing times retail's (GenObjs), the zone room never runs out
     // (LevelGen::zone_room), and the editor's budget bar and its warning are not drawn (LevelEditor::ui_draw, refresh_budget). The rest of the extended

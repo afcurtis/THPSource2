@@ -338,9 +338,10 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
     if (!g_screen) {
         return;
     }
+    const bool extended = runtime::host_options().extended_font_characters;
     for (const arcade_results::Text& t : arcade_results::lines(*g_screen)) {
         runtime::HostOptions::ArcadeText a;
-        a.text = t.text;
+        a.text = arcade_results::extended_count_text(t.text, extended);
         a.x = t.x;
         a.y = t.y;
         a.scale = t.scale;
@@ -369,7 +370,7 @@ void arcade_board_lines(int mode, int level, int index, int count, std::vector<r
         log_line("scores: arcade board " + view.title + " | " + view.level + " | " + view.place + " | " + std::to_string(view.rows.size()) + " rows" +
                  (view.rows.empty() ? "" : " | #1 " + view.rows.front().initials + " " + view.rows.front().value));
     }
-    for (const arcade_results::Text& t : arcade_results::board_lines(view)) {
+    for (const arcade_results::Text& t : arcade_results::board_lines(view, runtime::host_options().extended_font_characters)) {
         runtime::HostOptions::ArcadeText a;
         a.text = t.text;
         a.x = t.x;

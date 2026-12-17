@@ -292,6 +292,14 @@ int main() {
         CHECK(board_view(file, 1, 0, 0, 13, "AFC").rows.empty());     // a level never played
         v = board_view(file, 2, 3, 2, 5, "AFC");
         CHECK(v.rows.size() == 1 && v.rows[0].mine && v.rows[0].value == "0:05.00" && v.footer.empty());
+        const std::vector<Text> extended = board_lines(v, true);
+        CHECK(static_cast<std::uint8_t>(extended[1].text[0]) == opentony::runtime::font_extensions::kLeftArrowCode);
+        CHECK(static_cast<std::uint8_t>(extended[3].text[0]) == opentony::runtime::font_extensions::kRightArrowCode);
+        CHECK(extended[4].text == "FASTEST TIMES   3/5");
+        const std::vector<Text> retail = board_lines(v);
+        CHECK(retail[1].text == "PREV" && retail[3].text == "NEXT");
+        CHECK(extended_count_text("#2 OF 6  4 OF 10", true) == "#2/6  4/10");
+        CHECK(extended_count_text("#2 OF 6", false) == "#2 OF 6");
     }
     {   // the summary (2026-12-12): a level's best on each board, "---" where none
         std::vector<sc::Record> file{run(sc::Mode::Single, 3, "ZZZ", 20000, 0), run(sc::Mode::Single, 3, "AFC", 30000, 1), speed(3, "AFC", 5000, 2)};

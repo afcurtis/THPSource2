@@ -2912,6 +2912,10 @@ private:
                   "(park editor menus, gap messages, Arcade screens); the other fonts look as they always have. "
                   "The first launch after changing the resolution takes a few seconds longer.",
                   settings.vector_fonts);
+        check_row("Extended font characters",
+                  "Adds the missing punctuation and arrows to the game's fonts, including Arcade score-board arrows. 64-bit standalone only; "
+                  "leave this off for the original font tables.",
+                  settings.extended_font_characters);
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);

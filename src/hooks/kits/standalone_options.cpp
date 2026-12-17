@@ -408,6 +408,7 @@ void read_options() {
     }
     o.psx_textures = flag("OT_PSX_TEXTURES");
     o.psx_colour = flag("OT_PSX_COLOR");
+    runtime::host_options().extended_font_characters = sizeof(void*) == 8 && flag("OT_EXTENDED_FONT_CHARACTERS");
     o.autokick = tristate("OT_AUTOKICK");
     if (const char* v = std::getenv("OT_AUTOKICK"); v != nullptr && std::strcmp(v, "2") == 0) {
         o.autokick = 2;   // on until a brake brings the skater to a stop, then off until an ollie or a trick

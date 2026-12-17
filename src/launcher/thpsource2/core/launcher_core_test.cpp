@@ -2895,6 +2895,8 @@ void test_scores(const fs::path& scratch) {
     Settings vf = up;
     vf.true_colour = true;
     CHECK(!default_settings().vector_fonts);
+    CHECK(!default_settings().extended_font_characters);
+    CHECK(value(launch_environment(vf, "", 0, "", "", "", ""), "OT_EXTENDED_FONT_CHARACTERS").empty());
     CHECK(value(launch_environment(vf, "", 0, "", "", "C:\\x\\Data\\Upscaled", "C:\\x\\Data\\TrueColour", "", "", "C:\\x\\Data\\VectorFonts"), "OT_TEXTURE_PACK") ==
           "C:\\x\\Data\\Upscaled|C:\\x\\Data\\TrueColour");
     vf.vector_fonts = true;
@@ -2905,6 +2907,10 @@ void test_scores(const fs::path& scratch) {
     IniFile vf_ini;
     write_settings(vf_ini, vf);
     CHECK(read_settings(vf_ini).vector_fonts && vf_ini.get_string("Graphics", "VectorFonts") == "1");
+    vf.extended_font_characters = true;
+    CHECK(value(launch_environment(vf, "", 0, "", "", "", ""), "OT_EXTENDED_FONT_CHARACTERS") == "1");
+    write_settings(vf_ini, vf);
+    CHECK(read_settings(vf_ini).extended_font_characters && vf_ini.get_string("Graphics", "ExtendedFontCharacters") == "1");
     // ambient occlusion (graphics-2 G8): High by default and in Enhanced, off in the originals, three values, round trip, clamped, its own environment variable
     Settings ao = default_settings();
     CHECK(ao.ambient_occlusion == 2 && value(launch_environment(ao, "", 0, "", "", "", ""), "OT_AMBIENT_OCCLUSION") == "high");

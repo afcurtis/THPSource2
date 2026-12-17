@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "font_extension_codes.hpp"
 #include "frontend_text.hpp"
 
 #include <algorithm>
@@ -60,6 +61,22 @@ std::uint32_t FontTools::glyph_index(std::uint32_t font, std::uint32_t c) {
     const std::int32_t mapping = int_at(m_, font + kFontMapping);
     const std::int32_t count = int_at(m_, font + kFontGlyphCount);
     const std::uint32_t ch = c & 0xff;
+    if (count >= static_cast<std::int32_t>(font_extensions::kGlyphCount)) {
+        switch (ch) {
+            case '(':
+                return font_extensions::kLeftParenthesisGlyph;
+            case ')':
+                return font_extensions::kRightParenthesisGlyph;
+            case font_extensions::kLeftArrowCode:
+                return font_extensions::kLeftArrowGlyph;
+            case font_extensions::kRightArrowCode:
+                return font_extensions::kRightArrowGlyph;
+            case font_extensions::kTickCode:
+                return font_extensions::kTickGlyph;
+            default:
+                break;
+        }
+    }
     auto finish = [&]() -> std::uint32_t {
         // LAB_0044a843: a character with an escape class has no glyph; everything else maps to the sentinel glyph
         if (escape_class(c) != 0) {

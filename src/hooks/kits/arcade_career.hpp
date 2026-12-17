@@ -203,12 +203,12 @@ public:
         return at.goals != was.goals || at.cash[0] != was.cash[0] || at.cash[1] != was.cash[1];
     }
     // the line under CAREER's list for the highlighted level
-    [[nodiscard]] std::string text(int id) const {
+    [[nodiscard]] std::string text(int id, bool extended_font_characters = false) const {
         if (!open(id)) {
             const int before = previous(id);
             return "LOCKED  GET " + std::to_string(needed(before)) + " GOALS ON " + upper(opentony::scores::level_name(before));
         }
-        std::string out = "GOALS " + std::to_string(got(id)) + " OF " + std::to_string(total(id));
+        std::string out = "GOALS " + std::to_string(got(id)) + (extended_font_characters ? "/" : " OF ") + std::to_string(total(id));
         if (complete(id)) {
             out += "  COMPLETE";
         } else if (const int after = next(id); after >= 0 && !open(after)) {
@@ -227,7 +227,9 @@ public:
         return sum;
     }
     // the second line under CAREER's list: "CASH $12,450 OF $89,400"
-    [[nodiscard]] std::string cash_text(bool with_thps1) const { return "CASH " + dollars(cash_total(with_thps1)) + " OF " + dollars(max_cash(with_thps1)); }
+    [[nodiscard]] std::string cash_text(bool with_thps1, bool extended_font_characters = false) const {
+        return "CASH " + dollars(cash_total(with_thps1)) + (extended_font_characters ? "/" : " OF ") + dollars(max_cash(with_thps1));
+    }
     // the first open level of the list not yet complete (the cursor's start), else the list's first
     [[nodiscard]] int first_to_play(const std::vector<int>& list) const {
         for (int id : list) {

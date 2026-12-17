@@ -169,7 +169,7 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   ids 14..22 (`arcade_lists.hpp level_list(mode, thps1)`). Free skate/single 22 lines, speed run 13, competition 16. A list over 14 lines shows 13 at a time
   (`window_top`, the cursor kept a line off the window's edges; up from the first line goes to the last and back). The heading stays an enabled CMenu line: a disabled
   line at the window's edge made CMenu skip it and wrap inside the window; the update steps the cursor over it. THPS1 speed runs: rows 0,1,2,4,5,7; competitions 3,6,8.
-  `host_options().thps1_levels` (Arcade, 64-bit only: `!arena::kFlat`); the 32-bit build keeps the old lists. The font has no `<` `>` glyphs.
+  `host_options().thps1_levels` (Arcade, 64-bit only: `!arena::kFlat`); the 32-bit build keeps the old lists. With Extended font characters enabled, Arcade's Career line shows THPS1 progress as `GOALS x/6`; otherwise it says `GOALS x OF 6`.
 - **Ids:** THPS1 row k = id 14+k in the lists, the score file in memory (`scores::kThps1First`), the stats file (written 14..22 as is) and the boards. The set swaps in
   `options_each_poll` when a list's pick reaches `quick_next_level` (`level_set_apply`), both ways, as T1's swap; the level in play's id is `arcade::level_id(row, set)`.
 - **Speed run on THPS1:** target = goals with type >= 0 and not 7 (mask 0x1f: High, Pro, S-K-A-T-E, the five things, the tape); `cash` off for the target, written as

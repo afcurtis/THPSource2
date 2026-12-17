@@ -1,8 +1,12 @@
 #include "auto_views.hpp"
+#include "font_extension_codes.hpp"
+#include "host_options.hpp"
 #include "resource_kit.hpp"
 #include "seam_addresses_generated.hpp"
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 namespace opentony::runtime::resourcekit {
@@ -432,7 +436,10 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
     set_word_at(m_, self + 0x2c, 0);
     set_word_at(m_, self + 0x30, 0x1000);
     set_word_at(m_, self + 0x40, 0);
-    const std::uint32_t count = word_at(m_, data);
+    const std::uint32_t source_count = word_at(m_, data);
+    constexpr std::uint32_t kAddedGlyphs = font_extensions::kGlyphCount - font_extensions::kFirstGlyph;
+    const bool extend = sizeof(void*) == 8 && host_options().extended_font_characters && source_count == font_extensions::kFirstGlyph;
+    const std::uint32_t count = source_count + (extend ? kAddedGlyphs : 0);
     set_word_at(m_, self + 0x38, count);
     service(kSetMapping, {self, 0});
     const std::uint32_t table = call(kAlloc, {count * 8 + 8, 0, 1, 0});
@@ -442,7 +449,7 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
     const std::uint32_t palette_y = call(kFreeSlot) + global_word(m_, kPalY);
     const std::uint32_t palette = call(kAlloc, {0x20, 0, 1, 0});
     for (std::uint32_t k = 0; k < 16; ++k) {
-        set_half_at(m_, palette + 2 * k, half_at(m_, data + 4 + (k + count * 8) * 2));
+        set_half_at(m_, palette + 2 * k, half_at(m_, data + 4 + (k + source_count * 8) * 2));
     }
     service(kPaletteStub);   // the upload rectangle {palette_x, palette_y, 16, 1} of the PlayStation build, which this build discards
     service(kConvertPalette, {palette, 0x10});
@@ -455,9 +462,9 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
         set_byte_at(m_, glyph + 11, 0);
         set_byte_at(m_, glyph + 5, 1);
     };
-    std::uint32_t pixels = data + count * 16 + 36;
+    std::uint32_t pixels = data + source_count * 16 + 36;
     std::uint32_t entry = data + 4;
-    for (std::uint32_t i = 0; i < count; ++i) {
+    for (std::uint32_t i = 0; i < source_count; ++i) {
         const std::uint32_t at = table + i * 8;
         set_byte_at(m_, at + 4, word_at(m_, entry + 12));
         set_byte_at(m_, at + 5, word_at(m_, entry + 4));
@@ -474,6 +481,74 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
         const std::uint32_t product = height * packed;
         pixels += ((product & 1) != 0 ? 2 : 0) + product * 2;
         entry += 16;
+    }
+
+    if (extend) {
+        struct Missing {
+            std::uint32_t width;
+            std::uint32_t height;
+        };
+        static constexpr Missing kMissing[] = {{10, 12}, {10, 12}, {12, 12}, {12, 12}, {4, 12}};
+        for (std::uint32_t i = 0; i < kAddedGlyphs; ++i) {
+            const std::uint32_t glyph_index = source_count + i;
+            const std::uint32_t at = table + glyph_index * 8;
+            const std::uint32_t width = kMissing[i].width;
+            const std::uint32_t height = kMissing[i].height;
+            const std::uint32_t stride = (width + 3) / 4;
+            const std::uint32_t units = stride * height;
+            const std::uint32_t bytes = units * 2 + ((units & 1) != 0 ? 2 : 0);
+            const std::uint32_t image = call(kAlloc, {bytes, 0, 1, 0});
+            m_.fill(image, 0, bytes);
+            auto dot = [&](std::uint32_t x, std::uint32_t y) {
+                if (x >= width || y >= height) {
+                    return;
+                }
+                const std::uint32_t offset = image + y * stride * 2 + x / 2;
+                const std::uint32_t pixel = byte_at(m_, offset);
+                set_byte_at(m_, offset, pixel | ((x & 1) != 0 ? 0x10 : 0x01));
+            };
+            if (glyph_index == font_extensions::kLeftParenthesisGlyph) {
+                for (std::uint32_t y = 0; y < height; ++y) {
+                    const std::uint32_t x = 4 - y / 4;
+                    dot((std::max)(1u, x), y);
+                    dot((std::max)(2u, x) - 1, y);
+                }
+            } else if (glyph_index == font_extensions::kRightParenthesisGlyph) {
+                for (std::uint32_t y = 0; y < height; ++y) {
+                    const std::uint32_t x = 5 + y / 4;
+                    dot((std::min)(width - 2, x), y);
+                    dot((std::min)(width - 1, x + 1), y);
+                }
+            } else if (glyph_index == font_extensions::kLeftArrowGlyph) {
+                for (std::uint32_t y = 0; y < height; ++y) {
+                    const std::uint32_t arm = (std::min)(width - 2, static_cast<std::uint32_t>(std::abs(static_cast<int>(y) - 6) + 1));
+                    dot(arm, y);
+                    dot(arm + 1, y);
+                }
+            } else if (glyph_index == font_extensions::kRightArrowGlyph) {
+                for (std::uint32_t y = 0; y < height; ++y) {
+                    const std::uint32_t arm = (std::min)(width - 2, static_cast<std::uint32_t>(std::abs(static_cast<int>(y) - 6) + 1));
+                    dot(width - arm - 1, y);
+                    dot(width - arm - 2, y);
+                }
+            } else {
+                dot(1, 0);
+                dot(2, 0);
+                dot(2, 1);
+                dot(1, 2);
+            }
+
+            set_byte_at(m_, at + 4, width);
+            set_byte_at(m_, at + 5, height);
+            set_byte_at(m_, at + 6, glyph_index == font_extensions::kTickGlyph ? 1 : height);
+            set_global_word(m_, kLastClut, call(kCreateRecord, {image, width, height, palette, 0x10, 0}));
+            const std::uint32_t object = call(kNew, {0x5c});
+            const std::uint32_t image_id = (table & 0xffff0000u) | (word_at(m_, self + 0x3c) & 0xffffu);
+            const std::uint32_t glyph = object != 0 ? call(kConstructImage, {object, image, width, height, 0, 0, 4, image_id}) : 0;
+            set_word_at(m_, at, glyph);
+            finish(glyph);
+            service(kMemDelete, {image});
+        }
     }
 
     // the glyph after the last one, from the first record's fields: a blank picture

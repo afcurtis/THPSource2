@@ -44,9 +44,11 @@ int main() {
     {   // the line under the list
         ac::Progress p;
         CHECK(p.text(0) == "GOALS 0 OF 10  GET 5 FOR SCHOOL II");
+        CHECK(p.text(0, true) == "GOALS 0/10  GET 5 FOR SCHOOL II");
         CHECK(p.text(14) == "LOCKED  GET 5 GOALS ON PHILADELPHIA");
         p.merge(6, 0x1f, 0, 0);
         CHECK(p.open(14) && p.text(14) == "GOALS 0 OF 6  GET 3 FOR SCHOOL");
+        CHECK(p.text(14, true) == "GOALS 0/6  GET 3 FOR SCHOOL");
         CHECK(p.text(1) == "LOCKED  GET 5 GOALS ON THE HANGAR");
         CHECK(p.text(15) == "LOCKED  GET 3 GOALS ON WAREHOUSE");
         p.merge(0, 0x3ff, 0, 0);
@@ -71,6 +73,7 @@ int main() {
         CHECK(ac::max_cash(true) == 100000);
         ac::Progress p;
         CHECK(p.cash_total(true) == 0 && p.cash_text(true) == "CASH $0 OF " + ac::dollars(ac::max_cash(true)));
+        CHECK(p.cash_text(true, true) == "CASH $0/" + ac::dollars(ac::max_cash(true)));
         const ac::LevelCash& hangar = *ac::level_cash(0);
         p.merge(0, 0x3, 0x1, 0);   // High, Pro and the first pickup
         CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);

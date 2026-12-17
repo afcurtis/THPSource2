@@ -3,6 +3,7 @@
 // retail code makes (read from the decompilation: tony ghidra decompile); the typed models in src/assets/ are validated against retail traces, and
 // the standalone spike (scripts/standalone_spike.py) runs this Kit over a real session image.
 #include "resource_kit.hpp"
+#include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include <cstdio>
@@ -316,6 +317,51 @@ void test_fonts() {
     expect_eq(rig.engine_host.asserts, 1, "a font that was never loaded asserts");
 }
 
+void test_extended_font_characters() {
+    Rig rig;
+    constexpr std::uint32_t source_count = 59;
+    constexpr std::uint32_t data = kHeap + 0x40000;
+    constexpr std::uint32_t glyph_stride = 3;
+    constexpr std::uint32_t glyph_height = 12;
+    constexpr std::uint32_t glyph_width = 10;
+    rig.memory.set32(data, source_count);
+    for (std::uint32_t i = 0; i < source_count; ++i) {
+        const std::uint32_t record = data + 4 + i * 16;
+        rig.memory.set32(record, glyph_stride);
+        rig.memory.set32(record + 4, glyph_height);
+        rig.memory.set32(record + 8, 0);
+        rig.memory.set32(record + 12, glyph_width);
+    }
+    const std::uint32_t palette = data + 4 + source_count * 16;
+    for (std::uint32_t i = 0; i < 16; ++i) {
+        rig.memory.set16(palette + i * 2, static_cast<std::uint16_t>(i));
+    }
+    rig.text(kName, "base.fnt");
+    const std::uint32_t base_font = rig.kit.font_create(data, kName);
+    expect_eq(rig.memory.u32(base_font + 0x38), source_count, "disabled option preserves the source glyph count");
+    expect_eq(rig.engine_host.images.size(), std::size_t{60}, "disabled option builds only source glyphs and the blank glyph");
+
+    host_options().extended_font_characters = true;
+    rig.text(kName, "extended.fnt");
+    const std::uint32_t font = rig.kit.font_create(data, kName);
+    expect(font != 0, "an extended font object");
+    expect_eq(rig.memory.u32(font + 0x38), 64u, "five glyphs are appended");
+    expect_eq(rig.engine_host.images.size(), std::size_t{125}, "the second font adds five glyphs and its blank glyph");
+    const std::uint32_t table = rig.memory.u32(font + 0x34);
+    for (std::uint32_t i = 59; i < 64; ++i) {
+        expect(rig.memory.u32(table + i * 8) != 0, "each appended glyph has a sprite");
+        expect_eq(rig.memory.u8(table + i * 8 + 5), std::uint8_t{12}, "appended glyph height");
+        expect_eq(rig.memory.u8(table + i * 8 + 6), static_cast<std::uint8_t>(i == 63 ? 1 : 12), "glyph baseline follows its outline");
+    }
+    expect_eq(rig.engine_host.images[119][2], 10u, "parenthesis image width");
+    expect_eq(rig.engine_host.images[121][2], 12u, "arrow image width");
+    expect_eq(rig.engine_host.images[123][2], 4u, "tick image width");
+    const std::uint32_t pixels = rig.engine_host.images[119][1];
+    expect_eq(rig.memory.u8(pixels + 1), std::uint8_t{0x10}, "packed first-row parenthesis stroke");
+    expect_eq(rig.memory.u8(pixels + 2), std::uint8_t{0x01}, "packed first-row parenthesis stroke");
+    host_options().extended_font_characters = false;
+}
+
 }  // namespace
 
 int main() {
@@ -325,6 +371,7 @@ int main() {
     test_texture_records();
     test_sub_dir_rules();
     test_fonts();
+    test_extended_font_characters();
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;

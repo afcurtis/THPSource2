@@ -2,7 +2,7 @@
 // no game memory: standalone_scores.cpp feeds it the file, the run and the stats collector's highlights, and hands the lines to the front end
 // (host_options.hpp arcade_results_lines), which draws them over the frozen level in the 512x240 menu space. opentony_arcade_results_test drives it.
 //
-// No parentheses or underscores in any text: the chrome font has neither (they draw as boxes).
+// Without Extended font characters, the chrome font has no parentheses or arrows (they draw as boxes).
 //
 // The screen: a header (mode and level), the result, a status line (rank, NEW BEST, cheats), a slice of the level's board around the run (the top 5 when the run is
 // below 20th), the gaps to the player's own best and to #1, and the visit's highlights. A run in the top 10 opens an initials entry, prefilled with the last
@@ -11,6 +11,7 @@
 #pragma once
 
 #include "../../launcher/scores.hpp"
+#include "../../runtime/font_extension_codes.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -241,6 +242,18 @@ inline std::vector<SplitLine> split_lines(const std::vector<sc::Split>& run, con
         out.push_back(line);
     }
     return out;
+}
+
+inline std::string extended_count_text(std::string result, bool extended_font_characters) {
+    if (!extended_font_characters) {
+        return result;
+    }
+    std::size_t offset = 0;
+    while ((offset = result.find(" OF ", offset)) != std::string::npos) {
+        result.replace(offset, 4, "/");
+        ++offset;
+    }
+    return result;
 }
 
 // An unfinished speed run's screen is worth showing: a goal beat the same goal of the player's fastest run
@@ -601,14 +614,16 @@ inline BoardView summary_view(const std::vector<sc::Record>& file, int level, in
     return out;
 }
 
-inline std::vector<Text> board_lines(const BoardView& v) {
+inline std::vector<Text> board_lines(const BoardView& v, bool extended_font_characters = false) {
     std::vector<Text> out;
     out.push_back(text(v.title, 0x100, 0x1a, 0xc0, 0x96, 0x64, 0x19));
-    out.push_back(text("PREV", kBoardArrowLeftX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
+    out.push_back(text(extended_font_characters ? std::string(1, static_cast<char>(opentony::runtime::font_extensions::kLeftArrowCode)) : "PREV",
+                       kBoardArrowLeftX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
     out.push_back(text(v.level, 0x100, kBoardArrowY, 0x140, 0xe0, 0xe0, 0xe0));
-    out.push_back(text("NEXT", kBoardArrowRightX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
+    out.push_back(text(extended_font_characters ? std::string(1, static_cast<char>(opentony::runtime::font_extensions::kRightArrowCode)) : "NEXT",
+                       kBoardArrowRightX, kBoardArrowY, 0xa0, 0xb6, 0x84, 0x24));
     if (!v.rows.empty() && !v.rows.front().label.empty()) {   // the summary
-        out.push_back(text(v.place, 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
+        out.push_back(text(extended_count_text(v.place, extended_font_characters), 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
         std::int32_t y = 0x68;
         for (const BoardRow& row : v.rows) {
             const std::uint8_t c = row.mine ? 0 : 0x7a;
@@ -622,7 +637,7 @@ inline std::vector<Text> board_lines(const BoardView& v) {
         }
         return out;
     }
-    out.push_back(text(v.label + "   " + v.place, 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
+    out.push_back(text(v.label + "   " + extended_count_text(v.place, extended_font_characters), 0x100, 0x4c, 0x98, 0x7a, 0x7a, 0x7a));
     if (v.rows.empty()) {
         out.push_back(text("NO SCORE YET", 0x100, 0x80, 0xc0, 0x9a, 0x9a, 0x9a));
         return out;
@@ -638,7 +653,7 @@ inline std::vector<Text> board_lines(const BoardView& v) {
         y += 0x0e;
     }
     if (!v.footer.empty()) {
-        out.push_back(text(v.footer, 0x100, y + 4, 0x98, 0xb6, 0x84, 0x24));
+        out.push_back(text(extended_count_text(v.footer, extended_font_characters), 0x100, y + 4, 0x98, 0xb6, 0x84, 0x24));
     }
     return out;
 }
