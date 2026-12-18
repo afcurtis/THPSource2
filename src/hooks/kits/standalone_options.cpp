@@ -86,6 +86,16 @@ constexpr std::uint32_t kSkaterRowFlags = 0x15c;             // 0x40 / 0x80 / 0x
 constexpr std::uint32_t kCareerRecordCount = 20;             // kCareerRecords (above): one per Select Player row
 constexpr std::uint32_t kRecDecksOwned = 0x34;               // u32: a bit per deck of the character's sponsor set the character owns (EquipSelect::owns_deck, 0x004448c0)
 constexpr std::uint32_t kAllDecks = 0x000fffffu;             // a set holds at most 20 decks
+// the deck and trucks ridden (equip_select_window.cpp, front_shell.cpp sync_skater_slots; Career::options_init resets them: deck 0 of the own set, Medium)
+constexpr std::uint32_t kCharacterDeck = 0x0055fafa;          // + character: the deck in the set
+constexpr std::uint32_t kCharacterDeckSet = 0x0055fb0e;       // + character: the set (a character's own: its row)
+constexpr std::uint32_t kCharacterTruck = 0x0055fb22;         // + character: 0 Tight, 1 Medium, 2 Loose
+constexpr std::uint32_t kPlayerSavedDeck = 0x0055fb36;        // + player: the copies the shell keeps
+constexpr std::uint32_t kPlayerSavedSet = 0x0055fb38;
+constexpr std::uint32_t kPlayerSavedTruck = 0x0055fb3a;
+constexpr std::uint32_t kPlayerDeck = 0x0056a2dc;             // + player: live, read by the level's load (CoreKit) and SkaterKit::init_stats (the trucks)
+constexpr std::uint32_t kPlayerDeckSet = 0x0056a688;
+constexpr std::uint32_t kPlayerTruck = 0x0056a2e0;
 
 // the quick start: the shell's own words (src/runtime/front_main.cpp) and the calls the scenario bootstrap uses (standalone_scenario.cpp)
 constexpr std::uint32_t kFrontStatus = 0x00561bfc;           // GStatus: the in-level front end's screen (0 play)
@@ -213,7 +223,7 @@ std::string arcade_setting(int row, int direction) {
     if (direction != 0 && !arcade::off(c, which)) {
         arcade::step(c, which, direction);
         static std::mt19937 random{std::random_device{}()};
-        if (which == arcade::kSkater || which == arcade::kStyle) {
+        if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kDeck || which == arcade::kTrucks) {
             arcade::reroll(a.next, c, which, static_cast<std::uint32_t>(random()));
         } else {
             arcade::reroll(a.loaded, c, which, static_cast<std::uint32_t>(random()));
@@ -235,10 +245,11 @@ bool arcade_setting_off(int row) {
     return row >= 0 && row < static_cast<int>(rows.size()) && arcade::off(c, rows[static_cast<std::size_t>(row)]);
 }
 
-// The skater or style chosen differs from the one on screen: true, and the next trip (the home's reload) takes it
+// The skater, style or deck chosen differs from the one on screen: true, and the next trip (the home's reload) takes it. New trucks are not seen on the home: they
+// wait for the next level (arcade_pick loads it, even the same level and mode, as they differ from the loaded ones)
 bool arcade_settings_skater() {
     const ArcadeSettingsState& a = g_arcade_settings;
-    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look;
+    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.deck != a.loaded.deck;
 }
 
 // Back with a skater or style not applied: the one on screen chosen again
@@ -247,8 +258,10 @@ void arcade_settings_discard() {
     a.choice.skater = a.loaded.skater;
     a.choice.look = a.loaded.look;
     a.choice.random_skater = false;
+    a.choice.decks[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck;
     a.next.skater = a.loaded.skater;
     a.next.look = a.loaded.look;
+    arcade::equip(a.next, a.choice);   // the deck on screen; the trucks as stepped
 }
 
 void arcade_settings_close() {
@@ -262,9 +275,9 @@ void arcade_settings_close() {
     if (saved) {
         a.written = a.choice;
     }
-    std::printf("options: arcade: settings %s (skater %d%s, look %d, time %d%s, weather %d%s)\n", saved ? "written" : "NOT written", a.choice.skater,
-                a.choice.random_skater ? " random" : "", a.choice.look, a.choice.time_of_day, a.choice.random_time ? " random" : "", a.choice.weather,
-                a.choice.random_weather ? " random" : "");
+    std::printf("options: arcade: settings %s (skater %d%s, look %d, deck %d, trucks %d, time %d%s, weather %d%s)\n", saved ? "written" : "NOT written",
+                a.choice.skater, a.choice.random_skater ? " random" : "", a.choice.look, arcade::deck_of(a.choice), arcade::truck_of(a.choice), a.choice.time_of_day,
+                a.choice.random_time ? " random" : "", a.choice.weather, a.choice.random_weather ? " random" : "");
     std::fflush(stdout);
 }
 
@@ -277,9 +290,10 @@ bool arcade_pick() {
         // reload after a level draws time and weather only. A skater chosen in Settings leaves RANDOM (arcade::step), so it is the choice itself.
         a.next.skater = a.loaded.skater;
         a.next.look = a.loaded.look;
+        arcade::equip(a.next, a.choice);
     }
-    std::printf("options: arcade: pick: skater %d, look %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.time_of_day, a.next.weather,
-                a.next == a.loaded ? "" : " (load)");
+    std::printf("options: arcade: pick: skater %d, look %d, deck %d, trucks %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.deck, a.next.truck,
+                a.next.time_of_day, a.next.weather, a.next == a.loaded ? "" : " (load)");
     std::fflush(stdout);
     return !(a.next == a.loaded);
 }
@@ -316,6 +330,7 @@ void arcade_settings_boot(GameOptions& o) {
             o.quick_look = std::min(a.loaded.look, thpsource2::skater_style_count(o.quick_skater) - 1);   // no OT_QUICK_LOOK: the file's
         }
         a.loaded.look = o.quick_look;
+        arcade::equip(a.loaded, a.choice);
     } else {
         o.quick_skater = a.loaded.skater;
         o.quick_look = a.loaded.look;
@@ -1356,6 +1371,31 @@ void load_saved_custom_skaters() {
     std::fflush(stdout);
 }
 
+// Arcade's deck and trucks (2026-12-18; arcade_settings.hpp): what the Skate Shop's Accept writes (EquipSelect::window_update, 0x004450e0), the skater's own set
+// and the deck in it, for the character (FrontScreens::sync_skater_slots copies those to a player whose character changes) and for player one, kept and live
+// (the level's load reads the live set and deck for the board's picture, SkaterKit::init_stats the live trucks). Ownership is not touched: init_stats raises
+// the stats from the best deck the character owns, not the one ridden, so the stats stay what Arcade's maximum gives.
+void write_arcade_equipment(int skater, const arcade::Run& run) {
+    if (skater < 0 || skater >= 20) {
+        return;
+    }
+    const auto character = static_cast<std::uint32_t>(skater);
+    const auto deck = static_cast<std::uint8_t>(std::clamp(run.deck, 0, thpsource2::skater_deck_count(skater) - 1));
+    const auto truck = static_cast<std::uint8_t>(std::clamp(run.truck, 0, 2));
+    retail<std::uint8_t>(kCharacterDeckSet + character) = static_cast<std::uint8_t>(character);
+    retail<std::uint8_t>(kCharacterDeck + character) = deck;
+    retail<std::uint8_t>(kCharacterTruck + character) = truck;
+    retail<std::uint8_t>(kPlayerSavedSet) = static_cast<std::uint8_t>(character);
+    retail<std::uint8_t>(kPlayerSavedDeck) = deck;
+    retail<std::uint8_t>(kPlayerSavedTruck) = truck;
+    retail<std::uint8_t>(kPlayerDeckSet) = static_cast<std::uint8_t>(character);
+    retail<std::uint8_t>(kPlayerDeck) = deck;
+    retail<std::uint8_t>(kPlayerTruck) = truck;
+    std::printf("options: arcade: skater %d rides deck %d (%s), %s trucks\n", skater, deck, thpsource2::skater_deck_name(skater, deck),
+                thpsource2::kTruckNames[truck]);
+    std::fflush(stdout);
+}
+
 int options_choose_skater(int skater, int look) {
     if (skater >= 0 && skater < 20 && retail<std::uint32_t>(kSkaterRows + static_cast<std::uint32_t>(skater) * kSkaterRowStride + kSkaterRowUnlocked) != 0) {
         call_native_or_seam(kSelectCharacter, {static_cast<std::uint32_t>(skater), 0});
@@ -1405,6 +1445,9 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
             load_saved_custom_skaters();
         }
         options_choose_skater(o.quick_skater, o.quick_look);
+        if (runtime::host_options().arcade && !split_options().active) {
+            write_arcade_equipment(o.quick_skater, g_arcade_settings.loaded);   // after the choice, which copies the character's own bytes to the player
+        }
         if (o.has_quick_tricks && !split_options().active) {
             write_quick_tricks(o.quick_tricks);   // after the choice, so nothing the select does can set the record's tricks again
         }

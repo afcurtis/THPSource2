@@ -1,6 +1,7 @@
 #include "settings.hpp"
 
 #include "../../speed_run_levels.hpp"
+#include "deck_names_generated.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -254,6 +255,8 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_weather = from.arcade_weather;
     to.arcade_shuffle_time_of_day = from.arcade_shuffle_time_of_day;
     to.arcade_shuffle_weather = from.arcade_shuffle_weather;
+    to.arcade_decks = from.arcade_decks;
+    to.arcade_trucks = from.arcade_trucks;
 }
 const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
@@ -332,6 +335,49 @@ bool board_speed_run_level(int level) {
         return row != 3 && row != 6 && row != 8;   // arcade_lists.hpp thps1_contest_row
     }
     return speed_run_level(level);
+}
+
+int skater_deck_count(int skater) { return skater_is_custom(skater) ? 20 : 8; }
+
+const char* skater_deck_name(int skater, int deck) {
+    if (skater < 0 || skater >= static_cast<int>(kDeckSetNames.size())) {
+        return "?";
+    }
+    if (deck < 0 || deck >= skater_deck_count(skater)) {
+        deck = 0;
+    }
+    return deck < 8 ? kDeckSetNames[static_cast<std::size_t>(skater)][static_cast<std::size_t>(deck)] : kExtraDeckNames[static_cast<std::size_t>(deck - 8)];
+}
+
+const std::array<const char*, 3> kTruckNames = {"Tight", "Medium", "Loose"};
+
+namespace {
+int truck_limit(int) { return static_cast<int>(kTruckNames.size()); }
+}  // namespace
+
+std::string per_skater_text(const std::array<int, 20>& values) {
+    std::string text;
+    for (std::size_t k = 0; k < values.size(); ++k) {
+        text += (k == 0 ? "" : ",") + std::to_string(values[k]);
+    }
+    return text;
+}
+
+std::array<int, 20> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater)) {
+    std::array<int, 20> values{};
+    values.fill(fallback);
+    std::size_t at = 0;
+    for (std::size_t k = 0; k < values.size() && at <= text.size(); ++k) {
+        const std::size_t end = std::min(text.find(',', at), text.size());
+        const std::string item = text.substr(at, end - at);
+        char* stop = nullptr;
+        const long value = std::strtol(item.c_str(), &stop, 10);
+        if (!item.empty() && stop != nullptr && *stop == '\0' && value >= 0 && value < limit(static_cast<int>(k))) {
+            values[k] = static_cast<int>(value);
+        }
+        at = end + 1;
+    }
+    return values;
 }
 
 int skater_style_count(int skater) { return skater == 0 ? 3 : skater == 19 ? 4 : skater_is_custom(skater) ? 1 : 2; }   // a created skater has one look, its own
@@ -767,6 +813,8 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_weather = std::clamp(ini.get_int("Arcade", "Weather", d.arcade_weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
     s.arcade_shuffle_time_of_day = ini.get_bool("Arcade", "ShuffleTimeOfDay", d.arcade_shuffle_time_of_day);
     s.arcade_shuffle_weather = ini.get_bool("Arcade", "ShuffleWeather", d.arcade_shuffle_weather);
+    s.arcade_decks = per_skater_values(ini.get_string("Arcade", "Decks"), 0, skater_deck_count);
+    s.arcade_trucks = per_skater_values(ini.get_string("Arcade", "Trucks"), 1, truck_limit);
     // the Split Screen page ([SplitScreen]) and the two players' devices
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
     s.split_level = split_level_id(ini.get_int(kSplitScreen, "Level", d.split_level));
@@ -941,6 +989,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int("Arcade", "Weather", s.arcade_weather);
     ini.set_bool("Arcade", "ShuffleTimeOfDay", s.arcade_shuffle_time_of_day);
     ini.set_bool("Arcade", "ShuffleWeather", s.arcade_shuffle_weather);
+    ini.set("Arcade", "Decks", per_skater_text(s.arcade_decks));
+    ini.set("Arcade", "Trucks", per_skater_text(s.arcade_trucks));
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
     ini.set_bool(kSplitScreen, "ShuffleLevel", s.split_shuffle_level);

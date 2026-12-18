@@ -461,7 +461,12 @@ void test_settings() {
             a.arcade_weather = 3;
             a.arcade_shuffle_weather = true;
             a.quick_skater = 5;
+            a.arcade_decks[5] = 6;
+            a.arcade_decks[14] = 12;
+            a.arcade_trucks[5] = 2;
             write_settings(ini, a);
+            CHECK(ini.get_string("Arcade", "Decks") == "0,0,0,0,0,6,0,0,0,0,0,0,0,0,12,0,0,0,0,0" && ini.get_string("Arcade", "Trucks") == "1,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1");
+            CHECK(std::string(skater_deck_name(5, 6)) == "Boombox" && std::string(skater_deck_name(14, 12)) == "Team Silhouette" && skater_deck_count(14) == 20 && skater_deck_count(5) == 8);
             CHECK(ini.get_int("Arcade", "TimeOfDay", -1) == 2 && ini.get_int("Arcade", "Weather", -1) == 3 && ini.get_bool("Arcade", "ShuffleWeather", false));
             const Settings back = read_settings(ini);
             CHECK(back.arcade_time_of_day == 2 && back.arcade_weather == 3 && back.arcade_shuffle_weather && !back.arcade_shuffle_time_of_day);
@@ -469,6 +474,7 @@ void test_settings() {
             stale.time_of_day = 4;
             copy_arcade_keys(stale, back);
             CHECK(stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
+            CHECK(back.arcade_decks == a.arcade_decks && back.arcade_trucks == a.arcade_trucks && stale.arcade_decks[14] == 12 && stale.arcade_trucks[5] == 2);
             CHECK(Settings{}.arcade_time_of_day == 3 && Settings{}.arcade_weather == 4);   // a new file: Sunset, Clear, as the game's default
         }
         {

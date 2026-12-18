@@ -5558,6 +5558,23 @@ private:
             ImGui::SetNextItemWidth(narrow);
             combo("##style", settings.quick_look, kLooks, static_cast<std::size_t>(styles));
         }
+        // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a random
+        // skater rides each its own, so the rows show only for a chosen one
+        if (!settings.shuffle_skater) {
+            const auto k = static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19));
+            const int decks = skater_deck_count(settings.quick_skater);
+            std::vector<const char*> names;
+            for (int d = 0; d < decks; ++d) {
+                names.push_back(skater_deck_name(settings.quick_skater, d));
+            }
+            settings.arcade_decks[k] = std::clamp(settings.arcade_decks[k], 0, decks - 1);
+            row("Deck", "This skater's deck. Each skater keeps their own. Looks only: the stats are the same on every deck.");
+            ImGui::SetNextItemWidth(narrow);
+            combo("##deck", settings.arcade_decks[k], names.data(), names.size());
+            row("Trucks", "Tight turns slowest on the ground, Loose fastest. Each skater keeps their own.");
+            ImGui::SetNextItemWidth(narrow);
+            combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size());
+        }
         trick_set_row();
         {
             static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";

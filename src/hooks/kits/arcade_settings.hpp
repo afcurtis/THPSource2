@@ -1,4 +1,5 @@
-// Arcade Mode's Settings (plans ArcadeMode.md, A4): skater, style, time of day and weather. The skater and style are the launcher's [Game] keys; the time and
+// Arcade Mode's Settings (plans ArcadeMode.md, A4): skater, style, deck, trucks, time of day and weather. The deck and trucks (2026-12-18) are each skater's own
+// ([Arcade] Decks, Trucks: a value per skater row; the deck one of the skater's own set, retail's Skate Shop scope); the stats do not follow the deck. The skater and style are the launcher's [Game] keys; the time and
 // weather are Arcade's own [Arcade] keys (2026-12-11: the launcher's [Atmosphere] is Career's alone), with RANDOM in place of the launcher's Shuffle boxes. Host-side choices, no game state: the rows the menu shows,
 // a step left or right, the INI round trip, and the values a level pick rolls (RANDOM drawn once per pick; a Retry keeps them).
 // The menu (FrontScreens, status kStatusArcadeSettings) leaves the level on screen alone: the values apply from the next level that loads.
@@ -8,12 +9,15 @@
 #include "../../launcher/thpsource2/core/settings.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace opentony::kitdll::arcade {
+
+[[nodiscard]] inline std::array<int, 20> default_trucks() { return thpsource2::Settings{}.arcade_trucks; }
 
 struct Choice {
     int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
@@ -24,6 +28,8 @@ struct Choice {
     bool random_skater = false;
     bool random_time = false;
     bool random_weather = false;
+    std::array<int, 20> decks{};                                    // by skater row: 0 .. skater_deck_count - 1
+    std::array<int, 20> trucks = default_trucks();         // by skater row: thpsource2::kTruckNames
     bool operator==(const Choice&) const = default;
 };
 
@@ -33,10 +39,12 @@ struct Run {
     int look = 0;
     int time_of_day = 0;
     int weather = 0;
+    int deck = 0;    // the skater's deck and trucks (equip): a new deck reloads the home as a new skater does; trucks wait for the next level
+    int truck = 1;
     bool operator==(const Run&) const = default;
 };
 
-enum Row : int { kSkater, kStyle, kTime, kWeather };
+enum Row : int { kSkater, kStyle, kDeck, kTrucks, kTime, kWeather };
 
 constexpr int kFastCycle = thpsource2::kDayToNight;   // the day passes, morning to night, in kFastCycleSeconds
 constexpr int kRealTime = 6;                          // the hour is the PC's local clock
@@ -45,10 +53,21 @@ constexpr float kFastCycleSeconds = 120.0f;
 
 [[nodiscard]] inline int styles(const Choice& c) { return c.random_skater ? 1 : thpsource2::skater_style_count(c.skater); }
 
-// every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too)
-[[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kTime, kWeather}; }
+// every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too); DECK and TRUCKS
+// for a RANDOM skater (each skater drawn rides its own)
+[[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kDeck, kTrucks, kTime, kWeather}; }
 
-[[nodiscard]] inline bool off(const Choice& c, Row row) { return row == kStyle && styles(c) < 2; }
+[[nodiscard]] inline bool off(const Choice& c, Row row) { return (row == kStyle && styles(c) < 2) || ((row == kDeck || row == kTrucks) && c.random_skater); }
+
+[[nodiscard]] inline int& deck_of(Choice& c) { return c.decks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))]; }
+[[nodiscard]] inline int& truck_of(Choice& c) { return c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))]; }
+
+// A Run's deck and trucks: its skater's own
+inline void equip(Run& run, const Choice& c) {
+    const std::size_t k = static_cast<std::size_t>(std::clamp(run.skater, 0, 19));
+    run.deck = std::clamp(c.decks[k], 0, thpsource2::skater_deck_count(run.skater) - 1);
+    run.truck = std::clamp(c.trucks[k], 0, static_cast<int>(thpsource2::kTruckNames.size()) - 1);
+}
 
 [[nodiscard]] inline std::string upper(std::string text) {
     for (char& ch : text) {
@@ -64,6 +83,13 @@ constexpr float kFastCycleSeconds = 120.0f;
         return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::kSkaterNames[static_cast<std::size_t>(c.skater)]));
     case kStyle:
         return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(off(c, kStyle) ? c.picked_look : c.look, 0, 3));
+    case kDeck:
+        return "DECK  " + (c.random_skater ? std::string("SKATER'S OWN")
+                                           : upper(thpsource2::skater_deck_name(c.skater, c.decks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))])));
+    case kTrucks:
+        return "TRUCKS  " + (c.random_skater ? std::string("SKATER'S OWN")
+                                             : upper(thpsource2::kTruckNames[static_cast<std::size_t>(
+                                                   std::clamp(c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))], 0, 2))]));
     case kTime:
         return "TIME  " + (c.random_time ? std::string("RANDOM")
                                          : c.time_of_day == kFastCycle              ? std::string("FAST CYCLE")
@@ -77,7 +103,8 @@ constexpr float kFastCycleSeconds = 120.0f;
     return {};
 }
 
-// One step of a row (direction -1 or +1), round: the skaters the launcher offers (no RANDOM); the styles; the times, then RANDOM; the weathers, then RANDOM.
+// One step of a row (direction -1 or +1), round: the skaters the launcher offers (no RANDOM); the styles; the skater's decks; the trucks; the times, then RANDOM;
+// the weathers, then RANDOM.
 // A new skater keeps the style when it has it, else takes its last.
 inline void step(Choice& c, Row row, int direction) {
     const auto cycle = [direction](int value, bool& random, int count) {
@@ -115,6 +142,18 @@ inline void step(Choice& c, Row row, int direction) {
         }
         break;
     }
+    case kDeck: {
+        const int count = thpsource2::skater_deck_count(c.skater);
+        int& deck = deck_of(c);
+        deck = ((deck + direction) % count + count) % count;
+        break;
+    }
+    case kTrucks: {
+        const int count = static_cast<int>(thpsource2::kTruckNames.size());
+        int& truck = truck_of(c);
+        truck = ((truck + direction) % count + count) % count;
+        break;
+    }
     case kTime:
         c.time_of_day = cycle(c.time_of_day, c.random_time, kTimes);
         break;
@@ -136,10 +175,12 @@ inline void step(Choice& c, Row row, int direction) {
     c.weather = std::clamp(ini.get_int("Arcade", "Weather", Choice{}.weather), 0, static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
     c.random_time = ini.get_bool("Arcade", "ShuffleTimeOfDay", false);
     c.random_weather = ini.get_bool("Arcade", "ShuffleWeather", false);
+    c.decks = s.arcade_decks;
+    c.trucks = s.arcade_trucks;
     return c;
 }
 
-// Only Arcade's seven keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
+// Only Arcade's nine keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
 inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set_int("Game", "QuickSkater", c.skater);
     ini.set_int("Game", "QuickLook", c.look);
@@ -148,6 +189,8 @@ inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set_int("Arcade", "Weather", c.weather);
     ini.set_bool("Arcade", "ShuffleTimeOfDay", c.random_time);
     ini.set_bool("Arcade", "ShuffleWeather", c.random_weather);
+    ini.set("Arcade", "Decks", thpsource2::per_skater_text(c.decks));
+    ini.set("Arcade", "Trucks", thpsource2::per_skater_text(c.trucks));
 }
 
 // One row of a Run drawn again (a Settings step: the home shows it at once)
@@ -181,14 +224,17 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
     if (c.random_weather) {
         r.weather = 1 + draw(static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
     }
+    equip(r, c);
     return r;
 }
 
 inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random) {
     const Run drawn = roll(c, random);
-    if (row == kSkater || row == kStyle) {
+    if (row == kSkater || row == kStyle || row == kDeck || row == kTrucks) {
         run.skater = drawn.skater;
         run.look = drawn.look;
+        run.deck = drawn.deck;
+        run.truck = drawn.truck;
     } else if (row == kTime) {
         run.time_of_day = drawn.time_of_day;
     } else {

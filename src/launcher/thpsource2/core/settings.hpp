@@ -182,6 +182,10 @@ struct Settings {
     int arcade_weather = 4;        // kWeatherNames (4 Clear, the default)
     bool arcade_shuffle_time_of_day = false;
     bool arcade_shuffle_weather = false;
+    // [Arcade] Decks, Trucks: each skater's own deck (0 .. skater_deck_count - 1, retail's Skate Shop order of the skater's set) and trucks (kTruckNames: 0 Tight,
+    // 1 Medium, 2 Loose), one comma list of 20 a key, by skater row; written by the game's Settings too. Only the ride: the stats stay the Arcade's maximum
+    std::array<int, 20> arcade_decks{};
+    std::array<int, 20> arcade_trucks = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch
     int quick_mode = 0;            // 0 free skate, 1 single session, 2 goals speed run, 3 competition session (the button that started it)
     int quick_level = 0;           // the game's level numbers: 0 Hangar .. 12 Warehouse
@@ -357,6 +361,14 @@ bool speed_run_level(int level);
 bool board_speed_run_level(int level);
 // Why a Split Screen cannot start with these devices ("" when it can): one controller given to both players
 std::string split_device_clash(const Settings& settings);
+// A skater's decks (retail's scope, the Skate Shop's own set: 8; a created skater's set has 12 more, 20) and their names as the shop shows them
+// (deck_names_generated.hpp, from the exe); a deck out of range is the first
+int skater_deck_count(int skater);
+const char* skater_deck_name(int skater, int deck);
+extern const std::array<const char*, 3> kTruckNames;   // the Skate Shop's trucks: Tight, Medium, Loose (the ground turn: 0x3c, 0x78, 0xb4 a frame)
+// [Arcade] Decks / Trucks: 20 numbers, comma-separated, by skater row. Reading takes each number in 0..limit(row) - 1, else `fallback`
+std::string per_skater_text(const std::array<int, 20>& values);
+std::array<int, 20> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater));
 int skater_style_count(int skater);     // styles the row has in retail's table (THawk2.exe): 2 (A, B), Tony 3 (C opens with "All skaters available"), Spider-Man 4
 extern const std::array<const char*, 20> kSkaterNames;   // the game's skater rows, as the skater select lists them
 

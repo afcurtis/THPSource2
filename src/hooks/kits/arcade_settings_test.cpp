@@ -32,13 +32,43 @@ int main() {
     // the rows: STYLE only for a skater with two styles or more; a created skater has one; a RANDOM skater draws its style
     Choice c;
     c.skater = 0;   // Tony Hawk: three
-    CHECK(rows(c).size() == 4 && rows(c)[1] == kStyle && !off(c, kStyle));
+    CHECK(rows(c).size() == 6 && rows(c)[1] == kStyle && !off(c, kStyle));
     c.skater = 13;   // Custom Skater A: one, STYLE stays in place greyed
-    CHECK(rows(c).size() == 4 && rows(c)[1] == kStyle && off(c, kStyle));
+    CHECK(rows(c).size() == 6 && rows(c)[1] == kStyle && off(c, kStyle));
     c.skater = 1;
     c.random_skater = true;
-    CHECK(rows(c).size() == 4 && off(c, kStyle));
+    CHECK(rows(c).size() == 6 && off(c, kStyle));
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
+    // a RANDOM skater rides each its own deck and trucks: both rows greyed
+    CHECK(off(c, kDeck) && off(c, kTrucks) && text(c, kDeck) == "DECK  SKATER'S OWN" && text(c, kTrucks) == "TRUCKS  SKATER'S OWN");
+
+    // the deck and trucks: each skater's own, round through its own set (8; a created skater's 20), the trucks Tight, Medium, Loose (Medium the default)
+    c = Choice{};
+    CHECK(!off(c, kDeck) && !off(c, kTrucks) && text(c, kDeck) == "DECK  FULL SKULL 99" && text(c, kTrucks) == "TRUCKS  MEDIUM");
+    step(c, kDeck, -1);
+    CHECK(c.decks[0] == 7 && text(c, kDeck) == "DECK  BIRDMAN");
+    step(c, kDeck, 1);
+    CHECK(c.decks[0] == 0);
+    step(c, kTrucks, -1);
+    CHECK(c.trucks[0] == 0 && text(c, kTrucks) == "TRUCKS  TIGHT");
+    step(c, kTrucks, -1);
+    CHECK(c.trucks[0] == 2 && text(c, kTrucks) == "TRUCKS  LOOSE");
+    step(c, kSkater, 1);   // Bob: his own, untouched
+    CHECK(c.skater == 1 && c.decks[1] == 0 && c.trucks[1] == 1 && text(c, kTrucks) == "TRUCKS  MEDIUM");
+    step(c, kDeck, 1);
+    CHECK(c.decks[1] == 1 && c.decks[0] == 0 && text(c, kDeck) == "DECK  STENCIL ENFORCER");
+    c.skater = 13;
+    step(c, kDeck, -1);
+    CHECK(c.decks[13] == 19 && text(c, kDeck) == "DECK  BLOODY NOSE");
+    {
+        Run r;
+        r.skater = 1;
+        equip(r, c);
+        CHECK(r.deck == 1 && r.truck == 1);
+        r.skater = 0;
+        equip(r, c);
+        CHECK(r.deck == 0 && r.truck == 2);
+    }
 
     // the skater steps over the ones the launcher offers (no Custom Skater D), round, no RANDOM
     c = Choice{};
@@ -110,6 +140,14 @@ int main() {
                 }
             }
         }
+        for (int d = 0; d < thpsource2::skater_deck_count(s); ++d) {
+            t.decks[static_cast<std::size_t>(s)] = d;
+            CHECK(text(t, kDeck).size() < 0x20);
+        }
+        for (int k = 0; k < 3; ++k) {
+            t.trucks[static_cast<std::size_t>(s)] = k;
+            CHECK(text(t, kTrucks).size() < 0x20);
+        }
     }
 
     // the INI round trip: only the seven keys change, every other line (a comment, another section, a key's spelling) stays byte for byte
@@ -133,10 +171,21 @@ int main() {
     changed.random_time = true;
     changed.weather = 2;
     changed.random_weather = true;
+    changed.decks[19] = 5;
+    changed.decks[13] = 17;
+    changed.trucks[2] = 0;
     to_ini(ini, changed);
+    CHECK(ini.text().find("Decks=0,0,0,0,0,0,0,0,0,0,0,0,0,17,0,0,0,0,0,5\r\n") != std::string::npos);
+    CHECK(ini.text().find("Trucks=1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1\r\n") != std::string::npos);
     CHECK(from_ini(IniFile::parse(ini.text())) == changed);
     CHECK(ini.text().find("Autokick=3\r\n") != std::string::npos && ini.text().find("[Other]\r\nX=1\r\n") != std::string::npos);
     CHECK(from_ini(IniFile{}).skater == 0);   // a file with none: the launcher's defaults
+    {
+        // a bad or short list: each bad entry its default (deck 0, Medium), a pro's deck past its eight too
+        const Choice odd = from_ini(IniFile::parse("[Arcade]\nDecks=3,x,9,,7,0,0,0,0,0,0,0,0,19\nTrucks=2,5,-1\n"));
+        CHECK(odd.decks[0] == 3 && odd.decks[1] == 0 && odd.decks[2] == 0 && odd.decks[4] == 7 && odd.decks[13] == 19 && odd.decks[19] == 0);
+        CHECK(odd.trucks[0] == 2 && odd.trucks[1] == 1 && odd.trucks[2] == 1 && odd.trucks[19] == 1);
+    }
 
     // the rolls: no RANDOM, the choice itself; RANDOM draws every offered skater with its styles, every time, every weather but Level default
     // a step's reroll: only that row's value changes
@@ -159,6 +208,7 @@ int main() {
     for (std::uint32_t k = 0; k < 4000; ++k) {
         const Run r = roll(any, k * 2654435761u);
         CHECK(thpsource2::quick_skater_offered(r.skater) && r.look >= 0 && r.look < thpsource2::skater_style_count(r.skater));
+        CHECK(r.deck == any.decks[static_cast<std::size_t>(r.skater)] && r.truck == 1);
         skaters.insert(r.skater);
         times.insert(r.time_of_day);
         weathers.insert(r.weather);
