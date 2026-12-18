@@ -1113,6 +1113,19 @@ static void arcade_each_poll() {
         std::fflush(stdout);
     }
     last_status = status;
+    {
+        // the run's log, once a skater object: the deck bonus SkaterKit::init_stats gave (tenths of a level on stats 0..3 and 5, from the best deck owned) and the
+        // trucks it took (+0x29b7: 0 Tight, 1 Medium, 2 Loose)
+        static std::uint32_t logged = 0;
+        const std::uint32_t skater = retail<std::uint32_t>(0x0056a960);
+        if (skater != logged && skater >= 0x00400000u && skater < 0x7ff00000u && status == 0x41) {
+            logged = skater;
+            std::printf("options: arcade: skater bonus %d %d %d %d %d, trucks %d\n", retail<std::int16_t>(skater + 0x29f8), retail<std::int16_t>(skater + 0x29fa),
+                        retail<std::int16_t>(skater + 0x29fc), retail<std::int16_t>(skater + 0x29fe), retail<std::int16_t>(skater + 0x2a02),
+                        static_cast<int>(retail<std::uint8_t>(skater + 0x29b7)));
+            std::fflush(stdout);
+        }
+    }
     // the run's log: the line under the cursor of the Arcade menu and level lists, as it opens and moves (the headless flows check where a menu opens)
     static std::string last_line;
     static std::uint32_t last_line_status = 0;
@@ -1373,8 +1386,10 @@ void load_saved_custom_skaters() {
 
 // Arcade's deck and trucks (2026-12-18; arcade_settings.hpp): what the Skate Shop's Accept writes (EquipSelect::window_update, 0x004450e0), the skater's own set
 // and the deck in it, for the character (FrontScreens::sync_skater_slots copies those to a player whose character changes) and for player one, kept and live
-// (the level's load reads the live set and deck for the board's picture, SkaterKit::init_stats the live trucks). Ownership is not touched: init_stats raises
-// the stats from the best deck the character owns, not the one ridden, so the stats stay what Arcade's maximum gives.
+// (the level's load reads the live set and deck for the board's picture, SkaterKit::init_stats the live trucks). Every character owns every deck of its own set
+// (2026-12-18, the person's pick: the full shop's stat bonus): init_stats raises the stats from the best deck owned (the owned bits counted, that deck's three
+// levels), so all owned gives the last deck's 5/5/5: on top of max stats Speed 110, Ollie and Landing 120 (Air and Hangtime capped at 100). Only the set's own
+// bits: a pro with more than 8 counted would read past its set (SkaterKit::deck_record).
 void write_arcade_equipment(int skater, const arcade::Run& run) {
     if (skater < 0 || skater >= 20) {
         return;
@@ -1391,6 +1406,9 @@ void write_arcade_equipment(int skater, const arcade::Run& run) {
     retail<std::uint8_t>(kPlayerDeckSet) = static_cast<std::uint8_t>(character);
     retail<std::uint8_t>(kPlayerDeck) = deck;
     retail<std::uint8_t>(kPlayerTruck) = truck;
+    for (std::uint32_t c = 0; c < 20; ++c) {
+        retail<std::uint32_t>(kCareerRecords + c * kCareerRecordStride + kRecDecksOwned) = thpsource2::skater_is_custom(static_cast<int>(c)) ? 0x000fffffu : 0x000000ffu;
+    }
     std::printf("options: arcade: skater %d rides deck %d (%s), %s trucks\n", skater, deck, thpsource2::skater_deck_name(skater, deck),
                 thpsource2::kTruckNames[truck]);
     std::fflush(stdout);

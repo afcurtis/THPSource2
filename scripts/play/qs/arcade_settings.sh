@@ -27,6 +27,8 @@ expect "options: arcade: settings written (skater 1, look 1, deck 1, trucks 0, t
 expect "options: arcade: skater 0 rides deck 0 (Full Skull 99), Medium trucks" "$run"
 expect "options: arcade: skater 1 rides deck 1 (Stencil Enforcer), Tight trucks" "$run"
 expect "options: quick start: free skate, level 3, skater 1, look 1" "$run"
+expect "options: arcade: skater bonus 20 20 20 20 20, trucks 1" "$run"   # every deck owned: the last deck's 5/5/5 (init_stats)
+expect "options: arcade: skater bonus 20 20 20 20 20, trucks 0" "$run"   # Tight, after APPLY
 expect "options: arcade: pick: skater 1, look 1, deck 1, trucks 0, time 2, weather 3$" "$run"
 expect "QuickSkater=1" "$ini"
 expect "QuickLook=1" "$ini"
