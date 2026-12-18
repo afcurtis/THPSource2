@@ -292,7 +292,7 @@ struct GameTitleFont {
 // ---------------------------------------------------------------- background work
 
 struct Task {
-    enum class Kind { None, Import, Prepare, Play, Upscale };
+    enum class Kind { None, Import, Prepare, Play, Upscale, Fonts };
     Kind kind = Kind::None;
     std::thread thread;
     std::mutex mutex;
@@ -302,8 +302,8 @@ struct Task {
     std::atomic<bool> game_started{false};
     ImportProgress progress;
     UpscaleProgress upscale;   // Kind::Upscale (upscale_task.hpp)
-    std::atomic<bool> preparing{false};   // Kind::Play: textures or fonts made before the game starts (the task window shows while it is set)
-    vector_font::Progress fonts;          // Kind::Play: the vector fonts drawn so far
+    std::atomic<bool> preparing{false};   // Kind::Play: true-color textures made before the game starts (the task window shows while it is set)
+    vector_font::Progress fonts;          // Kind::Fonts: the vector fonts drawn so far
     bool ok = false;           // set by the worker before `finished`
     std::string error;
     long exit_code = 0;
@@ -1545,13 +1545,13 @@ private:
         const bool pack = fs::is_regular_file(where.upscaled() / "stamp.txt", pack_ec);   // a set the pipeline made
         std::error_code colour_ec;
         const bool colour = true_colour_usable(launch) && fs::is_directory(where.package_data() / "newtex", colour_ec);   // made below when it is missing or old
-        const fs::path fonts_source = launch.vector_fonts && fs::is_directory(where.package_data() / "data", colour_ec) ? where.package_data() / "data" : fs::path();
+        // the vector fonts are made by Graphics > Upscale fonts... (start_fonts), never here: a set made at another resolution is used as it is
         const fs::path fonts_out = where.data() / "VectorFonts";
-        const int fonts_scale = vector_font::scale_for_lines(launch.resolution_y > 0 ? launch.resolution_y : desktop != nullptr ? desktop->h : 0);
+        const bool fonts = launch.vector_fonts && fs::is_regular_file(fonts_out / "stamp.txt", colour_ec);
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()), fonts_source.empty() ? std::string() : utf8_of(fonts_out));
+                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string());
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
@@ -1568,9 +1568,8 @@ private:
                 }
             }
         }
-        task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out, fonts_source, fonts_out, fonts_scale] {
+        task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out] {
             std::error_code ec;
-            task.fonts.total = 0;
             if (!colour_source.empty() && !true_colour::is_current(colour_source, colour_out)) {
                 // seconds, once: the unpacked bitmaps again in all 24 bits (a new import or a new version makes it again)
                 task.add("Preparing true-color textures...");
@@ -1578,16 +1577,6 @@ private:
                 const true_colour::Result made = true_colour::build(colour_source, colour_out);
                 task.preparing = false;
                 task.add("True-color textures: " + std::to_string(made.written) + " written, " + std::to_string(made.failed) + " failed.");
-            }
-            if (!fonts_source.empty() && !vector_font::is_current(fonts_source, fonts_out, fonts_scale)) {
-                // seconds, once a resolution: every glyph drawn from its vectors at the screen's size (a glyph missing draws the game's own)
-                task.add("Preparing vector fonts (once after an update or a new resolution)...");
-                task.preparing = true;
-                const vector_font::Result made = vector_font::build(fonts_source, fonts_out, fonts_scale, &task.fonts);
-                task.preparing = false;
-                task.add("Vector fonts: " + std::to_string(made.written) + " glyphs at " + std::to_string(fonts_scale) + "x, " + std::to_string(made.redrawn) +
-                         " redrawn" +
-                         (made.failed != 0 ? ", " + made.error : std::string()) + ".");
             }
             if (!fs::is_regular_file(exe, ec)) {
                 task.error = "The game program is missing from " + utf8_of(exe.parent_path()) + ". Reinstall THPSource2.";
@@ -1681,6 +1670,13 @@ private:
             task.kind = Task::Kind::None;
             break;
         }
+        case Task::Kind::Fonts:
+            fonts_state_valid = false;
+            if (task.ok) {
+                settings.vector_fonts = true;   // made to be used
+            }
+            set_status(task.ok ? "Vector fonts are ready." : "Drawing the vector fonts failed: " + task.error, !task.ok);
+            break;
         case Task::Kind::Upscale:
             upscale_state_valid = false;
             if (task.ok && settings.texture_filter == 1 && settings.anisotropy != 0) {
@@ -3115,11 +3111,6 @@ private:
                   settings.true_colour);
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
-        check_row("Vector fonts",
-                  "Draws the game's lettering redrawn as clean outlines in its own style, sharp at your resolution. So far the chrome font "
-                  "(park editor menus, gap messages, Arcade screens); the other fonts look as they always have. "
-                  "The first launch after changing the resolution takes a few seconds longer.",
-                  settings.vector_fonts);
         check_row("Extended font characters",
                   "Adds the missing punctuation and arrows to the game's fonts, including Arcade score-board arrows. 64-bit standalone only; "
                   "leave this off for the original font tables.",
@@ -3148,6 +3139,7 @@ private:
         check_row("Crisp HUD and menus", "Keeps HUD and menu art sharp when scaled. Needs Smooth filtering.", settings.sharp_hud);
         ImGui::EndDisabled();
         note_if(settings.texture_filter == 0, "Needs Smooth filtering");
+        fonts_rows();
         upscaled_rows();
 
         // enhancedgraphics.md: one box per effect at a fixed strength; your own presets keep them, the built-in ones leave them
@@ -3518,6 +3510,105 @@ private:
     // the upscaled set has been made and the filtering it needs is on (Enhanced's own)
     bool upscaled_set_usable() {
         return upscale_setup::set_exists(upscale_state()) && settings.texture_filter == 1 && settings.anisotropy != 0;
+    }
+
+    // ------------------------------------------------------------ vector fonts (docs/launcher/fonts.md): made by the button, used at PLAY
+
+    struct FontsState {
+        bool have = false;      // a set was made (its stamp)
+        bool current = false;   // made by this version at this resolution from these fonts
+        bool source = false;    // the unpacked .FNT files are there to make it from
+        int letters = 0;
+        std::uintmax_t bytes = 0;
+    };
+    FontsState fonts_state_cached;
+    bool fonts_state_valid = false;
+
+    fs::path fonts_source() const { return where.package_data() / "data"; }
+    int fonts_scale() const {
+        int lines = settings.resolution_y;
+        if (lines == 0) {
+            const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+            lines = desktop != nullptr ? desktop->h : 0;
+        }
+        return vector_font::scale_for_lines(lines);
+    }
+
+    const FontsState& fonts_state() {
+        static int scale_seen = -1;
+        const int scale_now = fonts_scale();
+        if (!fonts_state_valid || scale_now != scale_seen) {   // counted when first drawn, after a task and when the resolution changes
+            FontsState st;
+            std::error_code ec;
+            const fs::path out = where.data() / "VectorFonts";
+            st.source = fs::is_directory(fonts_source(), ec);
+            st.have = fs::is_regular_file(out / "stamp.txt", ec);
+            if (st.have) {
+                for (fs::directory_iterator it(out, ec), end; !ec && it != end; it.increment(ec)) {
+                    if (it->path().extension() == ".png") {
+                        ++st.letters;
+                        std::error_code size_ec;
+                        const std::uintmax_t size = it->file_size(size_ec);
+                        st.bytes += size_ec ? 0 : size;
+                    }
+                }
+                st.current = st.source && vector_font::is_current(fonts_source(), out, scale_now);
+            }
+            fonts_state_cached = st;
+            fonts_state_valid = true;
+            scale_seen = scale_now;
+        }
+        return fonts_state_cached;
+    }
+
+    void fonts_rows() {
+        const FontsState& st = fonts_state();
+        ImGui::BeginDisabled(!st.have);
+        check_row("Vector fonts",
+                  st.have ? "Draws the game's lettering redrawn as clean outlines in its own style, sharp at your resolution. So far the chrome font "
+                            "(park editor menus, gap messages, Arcade screens); the other fonts look as they always have."
+                          : "Generate fonts first with Upscale fonts...",
+                  settings.vector_fonts);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(task.running || !st.source);
+        if (button("Upscale fonts...", "Redraws the game's fonts as sharp outlines at your resolution. Takes a few seconds.")) {
+            start_fonts();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        if (!st.source) {
+            ImGui::TextColored(kNote, "%s", "Requires imported game files");
+        } else if (!st.have) {
+            ImGui::TextColored(kNote, "%s", "Not generated");
+        } else if (!st.current) {
+            ImGui::TextColored(kNote, "%s", "Update available: new resolution or version");
+        } else {
+            ImGui::TextDisabled("%s letters, %.1f MB", opentony::scores::thousands(st.letters).c_str(), static_cast<double>(st.bytes) / 1048576.0);
+        }
+    }
+
+    void start_fonts() {
+        if (!begin_task(Task::Kind::Fonts)) {
+            return;
+        }
+        task.fonts.done = 0;
+        task.fonts.total = 0;
+        const fs::path source = fonts_source(), out = where.data() / "VectorFonts";
+        const int scale = fonts_scale();
+        task.thread = std::thread([this, source, out, scale] {
+            task.add("Drawing the vector fonts at " + std::to_string(scale) + "x...");
+            const vector_font::Result made = vector_font::build(source, out, scale, &task.fonts);
+            task.add("Vector fonts: " + std::to_string(made.written) + " letters at " + std::to_string(scale) + "x, " + std::to_string(made.redrawn) + " redrawn" +
+                     (made.failed != 0 ? ", " + made.error : std::string()) + ".");
+            task.ok = made.written > 0;
+            if (!task.ok) {
+                task.error = made.error.empty() ? "No fonts were found in the game files." : made.error;
+            }
+            task.running = false;
+            task.finished = true;
+        });
     }
 
     void upscaled_rows() {
@@ -7763,9 +7854,11 @@ private:
     }
 
     void task_popup() {
-        const bool show = task.kind == Task::Kind::Import || task.kind == Task::Kind::Prepare || task.kind == Task::Kind::Upscale ||
+        const bool show = task.kind == Task::Kind::Import || task.kind == Task::Kind::Prepare || task.kind == Task::Kind::Upscale || task.kind == Task::Kind::Fonts ||
                           (task.kind == Task::Kind::Play && task.running && task.preparing);
-        const char* title = task.kind == Task::Kind::Import ? "Importing###task" : task.kind == Task::Kind::Upscale ? "Upscaling textures###task" : "Preparing###task";
+        const char* title = task.kind == Task::Kind::Import ? "Importing###task" : task.kind == Task::Kind::Upscale ? "Upscaling textures###task"
+                            : task.kind == Task::Kind::Fonts   ? "Upscaling fonts###task"
+                                                               : "Preparing###task";
         if (show && !ImGui::IsPopupOpen("###task")) {
             ImGui::OpenPopup(title);
         }
@@ -7792,7 +7885,7 @@ private:
                                   opentony::scores::thousands(static_cast<std::int64_t>(all));
                     }
                     ImGui::ProgressBar(static_cast<float>(std::min(1.0, static_cast<double>(done) / static_cast<double>(all))), ImVec2(-FLT_MIN, 0), overlay.c_str());
-                } else if (task.kind == Task::Kind::Play && task.fonts.total != 0) {
+                } else if (task.kind == Task::Kind::Fonts && task.fonts.total != 0) {
                     const int done = std::min(task.fonts.done.load(), task.fonts.total.load()), all = task.fonts.total;
                     const std::string overlay = "Drawing vector fonts: " + std::to_string(done) + " of " + std::to_string(all) + " letters";
                     ImGui::ProgressBar(static_cast<float>(done) / static_cast<float>(all), ImVec2(-FLT_MIN, 0), overlay.c_str());

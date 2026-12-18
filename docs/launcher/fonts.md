@@ -5,7 +5,9 @@ Part of the launcher documentation; the index: `docs/LAUNCHER.md`.
 ## The set
 
 "Vector fonts" in Graphics reads the player's unpacked `.FNT` files and matching screen-pack `*.PRE` copies, redraws the fonts that have repository
-hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. The set is built when its stamp is not current. `OT_TEXTURE_PACK` puts
+hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. The set is built only by the "Upscale fonts..." button beside the checkbox
+(above Upscaled textures; `Task::Kind::Fonts`), never at PLAY (2026-12-18); the checkbox is disabled until a set exists, the row shows its letters and
+size, or "Update available" when the stamp is not current (another resolution or version). PLAY uses whatever set exists. `OT_TEXTURE_PACK` puts
 this folder first, so redrawn glyphs replace the same texture keys while the game's shadow, colour, scale and effects remain.
 
 The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. TIME and SCORE
