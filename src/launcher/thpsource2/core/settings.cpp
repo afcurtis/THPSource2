@@ -257,6 +257,9 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_shuffle_weather = from.arcade_shuffle_weather;
     to.arcade_decks = from.arcade_decks;
     to.arcade_trucks = from.arcade_trucks;
+    to.arcade_stats = from.arcade_stats;
+    to.arcade_vanilla_stats = from.arcade_vanilla_stats;
+    to.arcade_deck_premium = from.arcade_deck_premium;
 }
 const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
@@ -353,7 +356,58 @@ const std::array<const char*, 3> kTruckNames = {"Tight", "Medium", "Loose"};
 
 namespace {
 int truck_limit(int) { return static_cast<int>(kTruckNames.size()); }
+int switch_limit(int) { return 2; }
 }  // namespace
+
+const std::array<const char*, 10> kStatNames = {"Air", "Hangtime", "Ollie", "Speed", "Spin", "Landing", "Switch", "Rail Balance", "Lip Balance", "Manuals"};
+
+std::array<int, 10> vanilla_stats(int skater) {
+    static constexpr std::array<std::array<int, 10>, 20> kBase = {{
+        {7, 5, 2, 6, 8, 5, 3, 3, 6, 5}, {6, 5, 5, 5, 5, 3, 8, 2, 7, 4}, {6, 5, 5, 6, 3, 5, 5, 6, 5, 4}, {7, 2, 6, 5, 8, 4, 5, 6, 2, 5},
+        {7, 7, 5, 6, 5, 3, 4, 4, 6, 3}, {4, 3, 7, 5, 4, 4, 7, 7, 3, 6}, {7, 7, 3, 6, 7, 3, 5, 3, 7, 2}, {2, 2, 6, 5, 8, 2, 8, 7, 2, 8},
+        {4, 3, 8, 6, 4, 7, 5, 8, 3, 2}, {4, 2, 8, 4, 5, 7, 5, 8, 4, 3}, {6, 2, 6, 4, 5, 5, 4, 8, 7, 3}, {6, 4, 5, 5, 5, 4, 5, 6, 5, 5},
+        {4, 3, 7, 6, 4, 8, 4, 7, 4, 3}, {5, 4, 5, 5, 4, 4, 4, 5, 4, 5}, {5, 4, 5, 5, 4, 4, 4, 5, 4, 5}, {5, 4, 5, 5, 4, 4, 4, 5, 4, 5},
+        {5, 4, 5, 5, 4, 4, 4, 5, 4, 5}, {6, 6, 5, 7, 5, 4, 5, 4, 4, 4}, {5, 5, 4, 5, 4, 4, 4, 6, 6, 7}, {7, 7, 5, 5, 5, 4, 4, 6, 3, 4},
+    }};
+    return kBase[static_cast<std::size_t>(std::clamp(skater, 0, 19))];
+}
+
+std::array<int, 10> arcade_skater_stats(const Settings& s, int skater) {
+    const auto k = static_cast<std::size_t>(std::clamp(skater, 0, 19));
+    return s.arcade_vanilla_stats[k] != 0 ? vanilla_stats(skater) : s.arcade_stats[k];
+}
+
+std::string arcade_stats_text(const std::array<std::array<int, 10>, 20>& stats) {
+    std::string text;
+    for (std::size_t k = 0; k < stats.size(); ++k) {
+        text += k == 0 ? "" : ",";
+        for (const int v : stats[k]) {
+            text += v >= 10 ? 'A' : static_cast<char>('0' + std::clamp(v, 0, 9));
+        }
+    }
+    return text;
+}
+
+std::array<std::array<int, 10>, 20> arcade_stats_values(const std::string& text) {
+    auto stats = arcade_max_stats();
+    std::size_t at = 0;
+    for (std::size_t k = 0; k < stats.size() && at < text.size(); ++k) {
+        const std::size_t end = std::min(text.find(',', at), text.size());
+        const std::string item = text.substr(at, end - at);
+        if (item.size() == 10) {
+            for (std::size_t i = 0; i < 10; ++i) {
+                const char c = item[i];
+                if (c >= '0' && c <= '9') {
+                    stats[k][i] = c - '0';
+                } else if (c == 'A' || c == 'a') {
+                    stats[k][i] = 10;
+                }
+            }
+        }
+        at = end + 1;
+    }
+    return stats;
+}
 
 std::string per_skater_text(const std::array<int, 20>& values) {
     std::string text;
@@ -815,6 +869,9 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_shuffle_weather = ini.get_bool("Arcade", "ShuffleWeather", d.arcade_shuffle_weather);
     s.arcade_decks = per_skater_values(ini.get_string("Arcade", "Decks"), 0, skater_deck_count);
     s.arcade_trucks = per_skater_values(ini.get_string("Arcade", "Trucks"), 1, truck_limit);
+    s.arcade_stats = arcade_stats_values(ini.get_string("Arcade", "Stats"));
+    s.arcade_vanilla_stats = per_skater_values(ini.get_string("Arcade", "VanillaStats"), 0, switch_limit);
+    s.arcade_deck_premium = per_skater_values(ini.get_string("Arcade", "DeckPremium"), 1, switch_limit);
     // the Split Screen page ([SplitScreen]) and the two players' devices
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
     s.split_level = split_level_id(ini.get_int(kSplitScreen, "Level", d.split_level));
@@ -991,6 +1048,9 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool("Arcade", "ShuffleWeather", s.arcade_shuffle_weather);
     ini.set("Arcade", "Decks", per_skater_text(s.arcade_decks));
     ini.set("Arcade", "Trucks", per_skater_text(s.arcade_trucks));
+    ini.set("Arcade", "Stats", arcade_stats_text(s.arcade_stats));
+    ini.set("Arcade", "VanillaStats", per_skater_text(s.arcade_vanilla_stats));
+    ini.set("Arcade", "DeckPremium", per_skater_text(s.arcade_deck_premium));
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
     ini.set_bool(kSplitScreen, "ShuffleLevel", s.split_shuffle_level);

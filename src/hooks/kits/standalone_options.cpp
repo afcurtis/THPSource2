@@ -201,6 +201,7 @@ struct ArcadeSettingsState {
     arcade::Run loaded;
     arcade::Run next;
     std::string path;
+    thpsource2::Settings file;   // the boot's read of the file: Arcade's stats ([Arcade] Stats, VanillaStats, DeckPremium; the launcher's Edit Stats)
 } g_arcade_settings;
 
 void arcade_apply_sky(const arcade::Run& run);
@@ -321,6 +322,7 @@ void arcade_settings_boot(GameOptions& o) {
     const char* path = std::getenv("OPENTONY_SETTINGS");
     a.path = path != nullptr ? path : "";
     a.choice = a.path.empty() ? arcade::Choice{} : arcade::from_ini(thpsource2::IniFile::load(a.path));
+    a.file = a.path.empty() ? thpsource2::Settings{} : thpsource2::read_settings(thpsource2::IniFile::load(a.path));
     a.written = a.choice;
     static std::mt19937 random{std::random_device{}()};
     a.loaded = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
@@ -1408,11 +1410,31 @@ void write_arcade_equipment(int skater, const arcade::Run& run) {
     retail<std::uint8_t>(kPlayerDeckSet) = static_cast<std::uint8_t>(character);
     retail<std::uint8_t>(kPlayerDeck) = deck;
     retail<std::uint8_t>(kPlayerTruck) = truck;
+    // the deck bonus is the skater's switch (Edit Stats' Deck bonus, 2026-12-18): off, the first deck alone, which gives no bonus
     for (std::uint32_t c = 0; c < 20; ++c) {
-        retail<std::uint32_t>(kCareerRecords + c * kCareerRecordStride + kRecDecksOwned) = thpsource2::skater_is_custom(static_cast<int>(c)) ? 0x000fffffu : 0x000000ffu;
+        const bool premium = g_arcade_settings.file.arcade_deck_premium[c] != 0;
+        retail<std::uint32_t>(kCareerRecords + c * kCareerRecordStride + kRecDecksOwned) =
+            !premium ? 0x1u : thpsource2::skater_is_custom(static_cast<int>(c)) ? 0x000fffffu : 0x000000ffu;
     }
     std::printf("options: arcade: skater %d rides deck %d (%s), %s trucks\n", skater, deck, thpsource2::skater_deck_name(skater, deck),
                 thpsource2::kTruckNames[truck]);
+    std::fflush(stdout);
+}
+
+// Arcade's stats (2026-12-18, the person's ask; the launcher's Edit Stats): each character's ten stat bytes of the career record (what SkaterKit::profile_value
+// reads, x10, one player) from [Arcade] Stats, or the skater row's base stats with Original stats on; 0..10, the maximum by default. Written after
+// write_max_stats at the level select, like it nothing is saved (quick play's save lock)
+void write_arcade_stats() {
+    for (std::uint32_t character = 0; character < 20; ++character) {
+        const std::array<int, 10> stats = thpsource2::arcade_skater_stats(g_arcade_settings.file, static_cast<int>(character));
+        for (std::uint32_t stat = 0; stat < 10; ++stat) {
+            retail<std::uint8_t>(kCareerRecords + character * kCareerRecordStride + kRecordStatsOffset + stat) = static_cast<std::uint8_t>(std::clamp(stats[stat], 0, 10));
+        }
+    }
+    const auto k = static_cast<std::size_t>(std::clamp(g_arcade_settings.loaded.skater, 0, 19));
+    const std::array<int, 10> mine = thpsource2::arcade_skater_stats(g_arcade_settings.file, static_cast<int>(k));
+    std::printf("options: arcade: stats %d %d %d %d %d %d %d %d %d %d%s, deck bonus %s\n", mine[0], mine[1], mine[2], mine[3], mine[4], mine[5], mine[6], mine[7], mine[8],
+                mine[9], g_arcade_settings.file.arcade_vanilla_stats[k] != 0 ? " (original)" : "", g_arcade_settings.file.arcade_deck_premium[k] != 0 ? "on" : "off");
     std::fflush(stdout);
 }
 
@@ -1467,6 +1489,7 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
         options_choose_skater(o.quick_skater, o.quick_look);
         if (runtime::host_options().arcade && !split_options().active) {
             write_arcade_equipment(o.quick_skater, g_arcade_settings.loaded);   // after the choice, which copies the character's own bytes to the player
+            write_arcade_stats();
         }
         if (o.has_quick_tricks && !split_options().active) {
             write_quick_tricks(o.quick_tricks);   // after the choice, so nothing the select does can set the record's tricks again

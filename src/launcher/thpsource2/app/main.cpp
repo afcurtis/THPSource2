@@ -865,7 +865,7 @@ private:
     // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the ways to start on the left (Play's row, the quick
     // starts under it), the player and the level on the right. The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
     // header's buttons) and the trick sets' editor (the Tricks row's Edit Tricks)
-    enum class View { Home, Settings, Scores, Stats, Tricks, Split };
+    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats };
     View view = View::Home;
     bool styled = false;          // rescale has made the style once
     bool pad_input = false;       // the last input was the controller's (not a key or the mouse): the hint bar shows its buttons, Console mode hides the pointer
@@ -962,6 +962,7 @@ private:
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
     int trick_start_skater = 0;    // Edit Tricks' "Start from" skater
+    int edit_stats_skater = 0;     // Edit Stats: the skater whose table the page shows
     char trick_filter[64] = {};    // the open trick list's search
     char trick_name_edit[48] = {}; // the Rename box
     std::string trick_name_error;
@@ -1903,6 +1904,10 @@ private:
 
     // back to the home page (Quick Start) from any other page
     void go_home() {
+        if (view == View::ArcadeStats) {   // Edit Stats opens from Settings > Player: back there
+            view = View::Settings;
+            return;
+        }
         if (view == View::Tricks && split_edit_player >= 0) {   // the editor was opened from a Split Screen player's Edit Tricks: back to that page
             finish_split_edit();
             view = View::Split;
@@ -2829,6 +2834,15 @@ private:
         if (view == View::Tricks) {   // the Tricks row's Edit Tricks: the trick sets' editor, a page of its own
             page_title("Edit Tricks", "Custom trick sets for Arcade Mode and Split Screen. Classic Mode uses each skater's own tricks.");
             page_area("##trickspage", &App::tricks_page);
+            if (back_pressed()) {
+                go_home();
+            }
+            footer_bar();
+            return;
+        }
+        if (view == View::ArcadeStats) {   // Settings > Player's Stats row: Arcade's stats, a page of its own like Edit Tricks
+            page_title("Edit Stats", "Arcade Mode's stats for each skater. Classic Mode uses your career's stats.");
+            page_area("##statspage", &App::arcade_stats_page);
             if (back_pressed()) {
                 go_home();
             }
@@ -5576,6 +5590,7 @@ private:
             combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size());
         }
         trick_set_row();
+        stats_row();
         {
             static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
             row("Time of day", kTip);
@@ -6444,6 +6459,97 @@ private:
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + control_width());
             ImGui::TextColored(kDim, "%s", "Launch the game once to load the trick list.");
             ImGui::PopTextWrapPos();
+        }
+    }
+
+    // Settings > Player's Stats row: what the chosen skater plays, and the button to the Edit Stats page
+    void stats_row() {
+        static constexpr const char* kTip = "Arcade Mode's stats, set for each skater. All at 10 by default.";
+        row("Stats", kTip);
+        const float edit_width = px(120.0f);
+        const int skater = std::clamp(settings.quick_skater, 0, 19);
+        const auto k = static_cast<std::size_t>(skater);
+        std::string shown;
+        if (settings.shuffle_skater) {
+            shown = "Each skater's own";
+        } else if (settings.arcade_vanilla_stats[k] != 0) {
+            shown = "Original";
+        } else if (settings.arcade_stats[k] == arcade_max_stats()[k]) {
+            shown = "Maxed";
+        } else {
+            int total = 0;
+            for (const int v : settings.arcade_stats[k]) {
+                total += v;
+            }
+            shown = "Custom (" + std::to_string(total) + " of 100)";
+        }
+        if (!settings.shuffle_skater && settings.arcade_deck_premium[k] == 0) {
+            shown += ", no deck bonus";
+        }
+        ImGui::SetNextItemWidth(control_width() - edit_width - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::BeginDisabled();
+        ImGui::InputText("##statsshown", shown.data(), shown.size() + 1, ImGuiInputTextFlags_ReadOnly);
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (button("Edit stats...", "Sets each skater's ten stats for Arcade Mode.", edit_width)) {
+            edit_stats_skater = skater;
+            view = View::ArcadeStats;
+        }
+    }
+
+    // The Edit Stats page: one skater's ten stats (0..10), Original stats (the game's own starting stats, the table greyed), the deck bonus, and Default
+    void arcade_stats_page() {
+        dim_wrapped("Lower any stat from the maximum of 10 down to 0. Each skater keeps their own. The deck bonus is the Skate Shop's: on top of these, it adds 1 or 2 "
+                    "points to Speed, Ollie, Landing, Air and Hangtime, as far as each stat's limit.");
+        section("Skater");
+        row("Skater", nullptr);
+        {
+            std::vector<const char*> names;
+            std::vector<int> rows;
+            int at = 0;
+            for (int k = 0; k < static_cast<int>(kSkaterNames.size()); ++k) {
+                if (quick_skater_offered(k)) {
+                    if (k == edit_stats_skater) {
+                        at = static_cast<int>(names.size());
+                    }
+                    names.push_back(kSkaterNames[static_cast<std::size_t>(k)]);
+                    rows.push_back(k);
+                }
+            }
+            if (combo("##statsskater", at, names.data(), names.size())) {
+                edit_stats_skater = rows[static_cast<std::size_t>(at)];
+            }
+        }
+        const auto k = static_cast<std::size_t>(std::clamp(edit_stats_skater, 0, 19));
+        bool vanilla = settings.arcade_vanilla_stats[k] != 0;
+        if (check_row("Original stats", "This skater's own starting stats from the original game, as a new career begins. The table below shows them.", vanilla)) {
+            settings.arcade_vanilla_stats[k] = vanilla ? 1 : 0;
+        }
+        bool premium = settings.arcade_deck_premium[k] != 0;
+        if (check_row("Deck bonus", "The best deck's stat bonus from the Skate Shop, added on top of the stats below.", premium)) {
+            settings.arcade_deck_premium[k] = premium ? 1 : 0;
+        }
+        section("Stats");
+        ImGui::BeginDisabled(vanilla);
+        std::array<int, 10> shown = arcade_skater_stats(settings, edit_stats_skater);
+        for (std::size_t i = 0; i < shown.size(); ++i) {
+            if (slider_row(kStatNames[i], nullptr, shown[i], 0, 10) && !vanilla) {
+                settings.arcade_stats[k][i] = shown[i];
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::Spacing();
+        indent_to_control();
+        if (button("Default", "Every stat back to 10, Original stats off and the deck bonus on, for this skater.")) {
+            settings.arcade_stats[k] = arcade_max_stats()[k];
+            settings.arcade_vanilla_stats[k] = 0;
+            settings.arcade_deck_premium[k] = 1;
+        }
+        ImGui::SameLine();
+        if (button("Default for all skaters", "Every skater's stats back to 10, Original stats off and the deck bonus on.")) {
+            settings.arcade_stats = arcade_max_stats();
+            settings.arcade_vanilla_stats.fill(0);
+            settings.arcade_deck_premium.fill(1);
         }
     }
 
@@ -7648,7 +7754,7 @@ private:
         const float width = std::clamp(right - left, px(150.0f), px(220.0f));
         ImGui::SetCursorPos(ImVec2(std::max(left, right - width), top));   // placed, not SameLine's: the status text may have moved the line
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
-        const bool done = view == View::Settings || view == View::Tricks || view == View::Split;   // pages that change something say Done; the boards say Back
+        const bool done = view == View::Settings || view == View::Tricks || view == View::Split || view == View::ArcadeStats;   // pages that change something say Done; the boards say Back
         if (ImGui::Button(done ? "Done" : "Back", ImVec2(width, button_height)) && !stats_back()) {
             go_home();
         }

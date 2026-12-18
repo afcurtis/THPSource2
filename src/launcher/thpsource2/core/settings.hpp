@@ -94,6 +94,15 @@ struct SplitPlayer {
     int handicap = 0;         // kHandicapMin..0: the stats start at 10 and it takes from every one
 };
 
+// Arcade's default stats table: every skater's ten stats at 10
+inline std::array<std::array<int, 10>, 20> arcade_max_stats() {
+    std::array<std::array<int, 10>, 20> t{};
+    for (auto& row : t) {
+        row.fill(10);
+    }
+    return t;
+}
+
 struct Settings {
     // [Window] (PARTYMOD). ResolutionX/Y 0 = automatic: the largest whole multiple of 640 x 480 for a window, the desktop's size for fullscreen.
     int resolution_x = 0;
@@ -186,6 +195,12 @@ struct Settings {
     // 1 Medium, 2 Loose), one comma list of 20 a key, by skater row; written by the game's Settings too. Only the ride: the stats stay the Arcade's maximum
     std::array<int, 20> arcade_decks{};
     std::array<int, 20> arcade_trucks = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    // [Arcade] Stats, VanillaStats, DeckPremium (2026-12-18, the person's ask): each skater's ten stats (kStatNames order, 0..10; default all 10), whether the
+    // skater plays their original starting stats instead (vanilla_stats), and whether the full deck shop's bonus goes on top (on by default). The game writes
+    // them into the career records at Arcade's level select (standalone_options.cpp write_arcade_stats); Stats is 20 groups of ten characters 0-9, A for 10
+    std::array<std::array<int, 10>, 20> arcade_stats = arcade_max_stats();
+    std::array<int, 20> arcade_vanilla_stats{};
+    std::array<int, 20> arcade_deck_premium = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch
     int quick_mode = 0;            // 0 free skate, 1 single session, 2 goals speed run, 3 competition session (the button that started it)
     int quick_level = 0;           // the game's level numbers: 0 Hangar .. 12 Warehouse
@@ -364,6 +379,11 @@ std::string split_device_clash(const Settings& settings);
 // A skater's decks (retail's scope, the Skate Shop's own set: 8; a created skater's set has 12 more, 20) and their names as the shop shows them
 // (deck_names_generated.hpp, from the exe); a deck out of range is the first
 int skater_deck_count(int skater);
+extern const std::array<const char*, 10> kStatNames;              // the game's stat order: Air, Hangtime, Ollie, Speed, Spin, Landing, Switch, Rail, Lip, Manuals
+std::array<int, 10> vanilla_stats(int skater);                    // the skater row's base stats in THawk2.exe (0x0053a3b8 + row * 0x170 + 0x144): a new career's
+std::array<int, 10> arcade_skater_stats(const Settings& s, int skater);   // what Arcade plays: the vanilla stats or the skater's own table
+std::string arcade_stats_text(const std::array<std::array<int, 10>, 20>& stats);
+std::array<std::array<int, 10>, 20> arcade_stats_values(const std::string& text);
 const char* skater_deck_name(int skater, int deck);
 extern const std::array<const char*, 3> kTruckNames;   // the Skate Shop's trucks: Tight, Medium, Loose (the ground turn: 0x3c, 0x78, 0xb4 a frame)
 // [Arcade] Decks / Trucks: 20 numbers, comma-separated, by skater row. Reading takes each number in 0..limit(row) - 1, else `fallback`

@@ -478,6 +478,22 @@ void test_settings() {
             CHECK(Settings{}.arcade_time_of_day == 3 && Settings{}.arcade_weather == 4);   // a new file: Sunset, Clear, as the game's default
         }
         {
+            // Arcade's stats: all 10 and the deck bonus on by default; per skater, kept through the file; vanilla plays the skater row's base stats
+            const Settings d;
+            CHECK(arcade_skater_stats(d, 7)[0] == 10 && d.arcade_deck_premium[7] == 1 && d.arcade_vanilla_stats[7] == 0);
+            IniFile ini;
+            Settings a;
+            a.arcade_stats[3] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10};
+            a.arcade_vanilla_stats[0] = 1;
+            a.arcade_deck_premium[3] = 0;
+            write_settings(ini, a);
+            CHECK(ini.get_string("Arcade", "Stats").substr(0, 44) == "AAAAAAAAAA,AAAAAAAAAA,AAAAAAAAAA,012345678A,");
+            const Settings back = read_settings(ini);
+            CHECK(back.arcade_stats == a.arcade_stats && back.arcade_vanilla_stats == a.arcade_vanilla_stats && back.arcade_deck_premium == a.arcade_deck_premium);
+            CHECK(arcade_skater_stats(back, 0) == vanilla_stats(0) && vanilla_stats(0)[4] == 8 && arcade_skater_stats(back, 3)[9] == 10);
+            CHECK(arcade_stats_values("garbage,AAAAAAAA0")[1] == arcade_max_stats()[1]);   // a malformed group keeps the default
+        }
+        {
             Settings career = quick;
             career.time_of_day = kDayToNight;
             career.quick_mode = 2;   // a Quick Start's Speed Run choice is not Career's: the day is the day length
