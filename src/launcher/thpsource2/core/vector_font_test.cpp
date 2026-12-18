@@ -8,6 +8,7 @@
 //                                                 nearest original above 6x redrawn, also where the measure falls back to exact) and OUT_DIR/<font>_fit.txt (the vertices hints name)
 #include "font_redraw.hpp"
 #include "font_style.hpp"
+#include "medal_redraw.hpp"
 #include "vector_font.hpp"
 
 #include <chrono>
@@ -503,11 +504,12 @@ void build_set() {
     const fs::path out = root / "VectorFonts";
     CHECK(!vf::is_current(root / "fnt", out, 3));
     const vf::Result made = vf::build(root / "fnt", out, 3);
-    CHECK(made.fonts == 1 && made.written == 1 && made.failed == 0);
+    CHECK(made.fonts == 1 && made.written == 1 + 3 && made.failed == 0);   // the glyph and the three medals
     CHECK(vf::is_current(root / "fnt", out, 3) && !vf::is_current(root / "fnt", out, 4));
     int pictures = 0;
     for (const auto& entry : fs::directory_iterator(out)) {
         if (entry.path().extension() != ".png") continue;
+        if (entry.path().stem().string().size() == 16 && (entry.path().stem() == "4f209b003080dd3e" || entry.path().stem() == "011488dd89793e6c" || entry.path().stem() == "87db7d6ba4c5b635")) continue;   // the medals (medals())
         ++pictures;
         png::Image image;
         std::string error;
@@ -543,13 +545,35 @@ void build_set() {
     CHECK(!vf::is_current(root / "fnt", out, 3));
     vf::Progress progress;
     const vf::Result both = vf::build(root / "fnt", out, 3, &progress);
-    CHECK(both.fonts == 2 && both.written == 2 && both.failed == 0);
+    CHECK(both.fonts == 2 && both.written == 2 + 3 && both.failed == 0);
     CHECK(progress.total == 2 && progress.done == 2);
     CHECK(vf::is_current(root / "fnt", out, 3));
     fs::remove_all(root, ec);
 }
 
+// Arcade's medals (medal_redraw.hpp): the texture's shape at the scale, clear outside the coin and in the texture's unused right edge, solid at its centre; the
+// three differ; MEDALS OUT writes them to look at
+void medals() {
+    namespace mr = thpsource2::medal_redraw;
+    for (const mr::Medal& m : mr::kMedals) {
+        const png::Image p = mr::draw(m, 3);
+        CHECK(p.width == 192 && p.height == 96);
+        CHECK(p.at(0, 0)[3] == 0 && p.at(190, 48)[3] == 0 && p.at(88, 0)[3] > 0 && p.at(88, 48)[3] == 255);
+    }
+    CHECK(mr::draw(mr::kMedals[0], 1).rgba != mr::draw(mr::kMedals[2], 1).rgba);
+    CHECK(mr::kMedals[2].mid[0] < mr::kMedals[0].mid[0] && mr::kMedals[2].mid[1] < mr::kMedals[0].mid[1]);   // bronze darker and browner than gold
+}
+
 int main(int argc, char** argv) {
+    medals();
+    if (argc >= 3 && std::string(argv[1]) == "--medals") {
+        namespace mr = thpsource2::medal_redraw;
+        for (const mr::Medal& m : mr::kMedals) {
+            std::string error;
+            png::write(std::filesystem::path(argv[2]) / ("medal" + std::to_string(m.digit) + ".png"), mr::draw(m, 8), true, error);
+        }
+        return g_failures ? 1 : 0;
+    }
     synthetic();
     redraw_synthetic();
     build_set();

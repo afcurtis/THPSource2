@@ -2,6 +2,7 @@
 #include "vector_font.hpp"
 
 #include "font_redraw.hpp"
+#include "medal_redraw.hpp"
 
 #include "hal/texture_key_hash.h"
 
@@ -847,6 +848,17 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale, Progress* 
     for (unsigned t = 1; t < cores; ++t) threads.emplace_back(worker);
     worker();
     for (std::thread& t : threads) t.join();
+    // Arcade COMPETITION's medals, drawn at the set's scale (medal_redraw.hpp)
+    for (const medal_redraw::Medal& medal : medal_redraw::kMedals) {
+        char key[17];
+        std::snprintf(key, sizeof key, "%016llx", static_cast<unsigned long long>(medal.key));
+        std::string error;
+        if (png::write(out / (std::string(key) + ".png"), medal_redraw::draw(medal, scale), true, error)) {
+            ++result.written;
+        } else {
+            fail(std::string("medal ") + key + ": " + error);
+        }
+    }
     if (result.fonts == 0) fail("no font files in " + fnt_dir.string());
     if (result.failed == 0) write_stamp(fnt_dir, out, scale);
     return result;

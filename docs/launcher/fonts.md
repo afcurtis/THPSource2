@@ -11,6 +11,12 @@ this folder first, so redrawn glyphs replace the same texture keys while the gam
 The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. LTISYMBOL, TIME and SCORE
 have drawn hints in F7 for pad symbols, clock digits and score digits.
 
+## Arcade's medals
+
+The set also holds Arcade COMPETITION's three medal pictures (S2MEDAL1..3.BMP), redrawn by `core/medal_redraw.hpp` (2026-12-18): a coin shaded as metal with a raised
+number, bronze browner than the game's, at the set's scale. They replace the game's 64 x 32 textures by their keys (fixed: the PC disc's bitmaps as uploaded,
+found with `OT_TEXTURE_DUMP` on the Competition list). With Vector fonts off the game's own medals draw. `opentony_vector_font_test --medals OUT` writes them at 8x.
+
 ## The style and hints
 
 `core/font_style.{hpp,cpp}` measures rim, fill and glow colours from the player's fonts. `core/font_redraw.{hpp,cpp}` draws the hints as closed
