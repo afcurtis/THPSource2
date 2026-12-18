@@ -3,6 +3,7 @@
 // retail code makes (read from the decompilation: tony ghidra decompile); the typed models in src/assets/ are validated against retail traces, and
 // the standalone spike (scripts/standalone_spike.py) runs this Kit over a real session image.
 #include "resource_kit.hpp"
+#include "font_extension_codes.hpp"
 #include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -346,6 +347,7 @@ void test_extended_font_characters() {
     const std::uint32_t font = rig.kit.font_create(data, kName);
     expect(font != 0, "an extended font object");
     expect_eq(rig.memory.u32(font + 0x38), 64u, "five glyphs are appended");
+    expect(font_extensions::extended_fonts().count(font) == 1 && font_extensions::extended_fonts().count(base_font) == 0, "only the extended font maps the new characters");
     expect_eq(rig.engine_host.images.size(), std::size_t{125}, "the second font adds five glyphs and its blank glyph");
     const std::uint32_t table = rig.memory.u32(font + 0x34);
     for (std::uint32_t i = 59; i < 64; ++i) {

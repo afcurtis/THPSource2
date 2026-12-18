@@ -440,6 +440,11 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
     constexpr std::uint32_t kAddedGlyphs = font_extensions::kGlyphCount - font_extensions::kFirstGlyph;
     const bool extend = sizeof(void*) == 8 && host_options().extended_font_characters && source_count == font_extensions::kFirstGlyph;
     const std::uint32_t count = source_count + (extend ? kAddedGlyphs : 0);
+    if (extend) {
+        font_extensions::extended_fonts().insert(self);
+    } else {
+        font_extensions::extended_fonts().erase(self);
+    }
     set_word_at(m_, self + 0x38, count);
     service(kSetMapping, {self, 0});
     const std::uint32_t table = call(kAlloc, {count * 8 + 8, 0, 1, 0});

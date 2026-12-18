@@ -82,10 +82,13 @@ inline const char* level_name(int level) {
     }
     return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level";
 }
-// the level's name with its game ("Warehouse (THPS1)", "NY City (THPS2)"): lists that hold both sets
+// the level's name with its game ("Warehouse (THPS1)", "NY City (THPS2)"): lists that hold both sets. A custom park belongs to neither game and an
+// unknown level has none: no suffix
 inline std::string level_label(int level) {
-    if (level < 0) return "Unknown level";
-    return std::string(level_name(level)) + (is_thps1(level) ? " (THPS1)" : " (THPS2)");
+    if (is_thps1(level)) {
+        return std::string(level_name(level)) + " (THPS1)";
+    }
+    return level >= 0 && level < kCustomParkLevel ? std::string(level_name(level)) + " (THPS2)" : std::string(level_name(level));
 }
 // a name a file carries, under the launcher's current name: files written before Skate Street and Skate Park were renamed Skatestreet and Skatepark Chicago, and
 // before Hangar and New York City took the game's own The Hangar and NY City (2026-12-05)

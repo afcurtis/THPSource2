@@ -117,12 +117,17 @@ void test_escape_and_mapping() {
     CHECK(w.mem.u8(kFont + kFontMap + ' ') == 0xff);
     w.mem.set32(kFont + kFontGlyphCount, font_extensions::kGlyphCount);
     w.fonts.set_mapping(kFont, 0);
+    // a font with 64 glyphs of its own (S2PARK1) is not an extended one: retail's mapping
+    CHECK(w.fonts.glyph_index(kFont, '(') != font_extensions::kLeftParenthesisGlyph);
+    CHECK(w.fonts.glyph_index(kFont, font_extensions::kLeftArrowCode) != font_extensions::kLeftArrowGlyph);
+    font_extensions::extended_fonts().insert(kFont);
     CHECK(w.fonts.glyph_index(kFont, '(') == font_extensions::kLeftParenthesisGlyph);
     CHECK(w.fonts.glyph_index(kFont, ')') == font_extensions::kRightParenthesisGlyph);
     CHECK(w.fonts.glyph_index(kFont, font_extensions::kLeftArrowCode) == font_extensions::kLeftArrowGlyph);
     CHECK(w.fonts.glyph_index(kFont, font_extensions::kRightArrowCode) == font_extensions::kRightArrowGlyph);
     CHECK(w.fonts.glyph_index(kFont, font_extensions::kTickCode) == font_extensions::kTickGlyph);
     CHECK(w.fonts.glyph_index(kFont, '<') == 0xff && w.fonts.glyph_index(kFont, '>') == 0xff);
+    font_extensions::extended_fonts().erase(kFont);
     w.mem.set32(kFont + kFontGlyphCount, 0x31);
     w.fonts.set_mapping(kFont, 0);
     // a font with fewer glyphs than the punctuation needs maps the missing punctuation to the sentinel glyph

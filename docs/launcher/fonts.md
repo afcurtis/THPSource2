@@ -8,8 +8,9 @@ Part of the launcher documentation; the index: `docs/LAUNCHER.md`.
 hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. The set is built when its stamp is not current. `OT_TEXTURE_PACK` puts
 this folder first, so redrawn glyphs replace the same texture keys while the game's shadow, colour, scale and effects remain.
 
-The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. LTISYMBOL, TIME and SCORE
-have drawn hints in F7 for pad symbols, clock digits and score digits.
+The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. TIME and SCORE
+have drawn hints in F7 for the clock and score digits. LTISYMBOL has none: its glyphs are S G J K, arrows, diagonal arrows and a red plus, not pad
+symbols, and the pad-symbol hints written for it in F7 (removed 2026-12-18) replaced arrows with the wrong shapes.
 
 ## Arcade's medals
 
