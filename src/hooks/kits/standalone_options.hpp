@@ -107,6 +107,13 @@ int career_state(int level);
 std::string career_text(int level);
 std::string career_cash_text();   // CAREER's CASH line: this skater's career cash of the whole career's (arcade_career.hpp)
 bool career_result(int& got, int& total, int& fresh, int& opened);
+// Arcade's COMPETITION ladder (2026-12-18; kits/arcade_competition.hpp): a level's medal for the list (-1 locked, 0 none, 1..3 bronze..gold), the two lines under
+// the list ("BEST 91.4  GOLD" or what bronze needs, then medals and cash; level -1: the second alone), and the competition just ended (its medal, the best kept,
+// the cash it paid, the level it opened or -1): false when there is none to show, once per competition
+void competition_ladder_start();   // Arcade's boot: the file read (its first run moves the score file's old competition rows aside)
+int competition_medal(int level);
+std::string competition_text(int level);
+bool competition_result(int& run_medal, int& best, int& cash, int& opened);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session
 bool speed_run_level(int level);    // the level has goals a speed run can finish: Hangar, School II, New York City, Venice Beach, Philadelphia
 // the cash speed runs earned and gave back (never kept in the career record, so it adds to no career's cash) for that character since the game started: the

@@ -819,25 +819,41 @@ void free_sound(std::uint32_t slot) {
 }
 
 // 0x004f2ad0
+constexpr std::uint32_t kCrowdBank = 12;
+constexpr std::uint32_t kCrowdIds[] = {44, 47, 48, 49, 50, 222, 223};
+struct CrowdBorrow {
+    std::uint32_t bank = 0xffffffffu;      // the level bank they were loaded with
+    std::vector<std::uint32_t> entries;    // bank 12's entries loaded
+} g_crowd_borrow;
+
+void crowd_return();
+
+void free_entry(std::uint32_t entry) {
+    const std::uint32_t slot = retail<std::uint32_t>(entry + 0x30);
+    if (slot != 0xffffffffu) {
+        free_sound(slot);
+        retail<std::uint32_t>(entry + 0x30) = 0xffffffffu;
+        retail<std::uint32_t>(kFreeSoundSlot) = 0;
+        const std::uint32_t id = retail<std::uint32_t>(entry);
+        if (id < kIdCount) {
+            retail<std::uint32_t>(kIdMap + 4 * id) = 0;
+        }
+    }
+}
+
 void free_sound_bank(const Args& args) {
     if (args.empty() || static_cast<std::int32_t>(args[0]) > 0x12) {
         return;
+    }
+    if (args[0] == g_crowd_borrow.bank) {
+        crowd_return();   // the competition's borrowed crowd goes with the level's bank
     }
     std::uint32_t entry = kBanks + args[0] * kBankSize;
     for (std::uint32_t k = 0; k < kEntryCount; ++k, entry += kEntrySize) {
         if (retail<std::int32_t>(entry) == -1) {
             return;
         }
-        const std::uint32_t slot = retail<std::uint32_t>(entry + 0x30);
-        if (slot != 0xffffffffu) {
-            free_sound(slot);
-            retail<std::uint32_t>(entry + 0x30) = 0xffffffffu;
-            retail<std::uint32_t>(kFreeSoundSlot) = 0;
-            const std::uint32_t id = retail<std::uint32_t>(entry);
-            if (id < kIdCount) {
-                retail<std::uint32_t>(kIdMap + 4 * id) = 0;
-            }
-        }
+        free_entry(entry);
     }
 }
 
@@ -912,33 +928,79 @@ std::uint32_t create_buffer_from_wav(const std::string& path) {
     return slot;
 }
 
+// one entry of a bank's table: its WAV into a slot, the slot's record and the id map pointed at it
+void load_entry(std::uint32_t entry) {
+    const auto text = [](std::uint32_t address) { return std::string(arena::host<const char>(address)); };
+    const std::uint32_t slot = create_buffer_from_wav(text(kPathPrefix) + text(entry + 0xc) + text(kPathSuffix));
+    retail<std::uint32_t>(entry + 0x30) = slot;
+    // a failed load (slot -1) writes below the table, as retail does
+    const std::uint32_t at = slot_address(0) + kSlotSize * slot;
+    retail<std::uint32_t>(at + 0x24) = entry;
+    const std::uint32_t id = retail<std::uint32_t>(entry);
+    if (id < kIdCount) {
+        retail<std::uint32_t>(kIdMap + 4 * id) = entry;
+    }
+    if (retail<std::uint8_t>(entry + 0x2c) != 0) {
+        retail<std::uint32_t>(at + 0x20) = retail<std::uint32_t>(at + 0x20) | 2u;
+    }
+}
+
+// Arcade's COMPETITION has a crowd on every level (host_options.hpp crowd_everywhere), but only the contests' banks hold its sounds: a level bank loaded then also
+// loads The Bullring's crowd entries (bank 12: the loop 44, the cheers 48/49, the bail 47, the boo 50, the roar 222) whose ids the level's bank left empty, and
+// frees them with that bank. Not retail's: retail plays the crowd only where its level has it.
+void crowd_return() {
+    for (const std::uint32_t entry : g_crowd_borrow.entries) {
+        free_entry(entry);
+    }
+    g_crowd_borrow = CrowdBorrow{};
+}
+
+void crowd_borrow(std::uint32_t bank) {
+    if (!runtime::host_options().crowd_everywhere || bank < 4 || bank > 17 || bank == kCrowdBank) {
+        return;
+    }
+    if (!g_crowd_borrow.entries.empty()) {
+        crowd_return();
+    }
+    std::uint32_t entry = kBanks + kCrowdBank * kBankSize;
+    for (std::uint32_t k = 0; k < kEntryCount && retail<std::int32_t>(entry) != -1; ++k, entry += kEntrySize) {
+        const std::uint32_t id = retail<std::uint32_t>(entry);
+        bool crowd = false;
+        for (const std::uint32_t want : kCrowdIds) {
+            crowd = crowd || id == want;
+        }
+        if (!crowd || id >= kIdCount || retail<std::uint32_t>(kIdMap + 4 * id) != 0) {
+            continue;   // not a crowd sound, or the level's own bank has that id
+        }
+        load_entry(entry);
+        if (retail<std::uint32_t>(entry + 0x30) != 0xffffffffu) {
+            g_crowd_borrow.entries.push_back(entry);
+        }
+    }
+    g_crowd_borrow.bank = bank;
+    std::fprintf(stderr, "audio: competition crowd: %zu of The Bullring's crowd sounds loaded with bank %u\n", g_crowd_borrow.entries.size(), bank);
+}
+
 // 0x004f2960
 void load_sound_bank(const Args& args) {
     if (args.empty() || static_cast<std::int32_t>(args[0]) > 0x12) {
         return;
     }
+    if (args[0] == kCrowdBank && !g_crowd_borrow.entries.empty()) {
+        crowd_return();   // The Bullring's own bank: its entries are its own again
+    }
     const auto text = [](std::uint32_t address) { return std::string(arena::host<const char>(address)); };
     std::uint32_t entry = kBanks + args[0] * kBankSize;
     for (std::uint32_t k = 0; k < kEntryCount; ++k, entry += kEntrySize) {
         if (retail<std::int32_t>(entry) == -1) {
-            return;
+            break;
         }
         if (text(entry + 0xc) == text(kNoName)) {
             continue;
         }
-        const std::uint32_t slot = create_buffer_from_wav(text(kPathPrefix) + text(entry + 0xc) + text(kPathSuffix));
-        retail<std::uint32_t>(entry + 0x30) = slot;
-        // a failed load (slot -1) writes below the table, as retail does
-        const std::uint32_t at = slot_address(0) + kSlotSize * slot;
-        retail<std::uint32_t>(at + 0x24) = entry;
-        const std::uint32_t id = retail<std::uint32_t>(entry);
-        if (id < kIdCount) {
-            retail<std::uint32_t>(kIdMap + 4 * id) = entry;
-        }
-        if (retail<std::uint8_t>(entry + 0x2c) != 0) {
-            retail<std::uint32_t>(at + 0x20) = retail<std::uint32_t>(at + 0x20) | 2u;
-        }
+        load_entry(entry);
     }
+    crowd_borrow(args[0]);
 }
 
 // 0x004f27c0: the device, and the tables cleared (the sound is up when the HAL's audio is)

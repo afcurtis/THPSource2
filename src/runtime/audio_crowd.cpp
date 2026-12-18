@@ -21,6 +21,9 @@ constexpr std::int32_t kRoarScore = 0x3a98;      // 15000
 
 }  // namespace
 
+// the level has a crowd: its record says so (+0x3c: retail's contests), or Arcade's COMPETITION has one on every level (host_options.hpp crowd_everywhere)
+bool AudioGame::has_crowd(std::uint32_t record) { return word_at(m_, record + 0x3c) != 0 || host_options().crowd_everywhere; }
+
 std::int32_t AudioGame::reaction(std::int32_t sound, std::int32_t volume, std::int32_t extra) {
     return host_options().quiet_crowd ? -1 : sfx_play(sound, volume, extra);
 }
@@ -30,7 +33,7 @@ std::int32_t AudioGame::reaction_lr(std::int32_t sound, std::int32_t left, std::
 
 // 0x0042f300: in a level with a crowd and the game type at 1, start the crowd's looping sound (0x2c) and reset its levels and the boo count
 void AudioGame::crowd_start() {
-    if (word_at(m_, level_record() + 0x3c) == 0 || global_int(m_, audio::kModeA) != 1) {
+    if (!has_crowd(level_record()) || global_int(m_, audio::kModeA) != 1) {
         return;
     }
     set_global_word(m_, audio::kCrowdCheers, 0);
@@ -46,7 +49,7 @@ void AudioGame::crowd_start() {
 
 // 0x0042f370: stop the crowd's looping sound
 void AudioGame::crowd_stop() {
-    if (word_at(m_, level_record() + 0x3c) == 0 || global_int(m_, audio::kModeA) != 1) {
+    if (!has_crowd(level_record()) || global_int(m_, audio::kModeA) != 1) {
         return;
     }
     if (global_int(m_, audio::kCrowdVoice) != -1) {
@@ -71,7 +74,7 @@ bool AudioGame::crowd_move_towards(std::uint32_t value, std::int32_t target, std
 
 // 0x0042f430: the crowd's per-frame update: the two levels move towards their targets (a new target is drawn now and then), the voice follows, and a waiting cheer may turn to a boo
 void AudioGame::crowd_update() {
-    if (word_at(m_, level_record() + 0x3c) == 0 || global_int(m_, audio::kModeA) != 1) {
+    if (!has_crowd(level_record()) || global_int(m_, audio::kModeA) != 1) {
         return;
     }
     if (global_int(m_, audio::kCrowdVoice) != -1) {
@@ -100,7 +103,7 @@ void AudioGame::crowd_react_to_score(std::int32_t score) {
         return;
     }
     const std::uint32_t record = level_record();
-    if (word_at(m_, record + 0x3c) == 0 || global_int(m_, audio::kModeB) >= 2) {
+    if (!has_crowd(record) || global_int(m_, audio::kModeB) >= 2) {
         return;
     }
     if (byte_at(m_, record) != 0 && score > kRoarScore) {
@@ -136,7 +139,7 @@ void AudioGame::crowd_react_to_score(std::int32_t score) {
 
 // 0x0042f680: the skater bailed: one more cheer is waiting to turn into a groan
 void AudioGame::crowd_react_to_bail(std::int32_t score) {
-    if (word_at(m_, level_record() + 0x3c) == 0 || global_int(m_, audio::kModeA) != 1) {
+    if (!has_crowd(level_record()) || global_int(m_, audio::kModeA) != 1) {
         return;
     }
     set_global_word(m_, audio::kCrowdCheers, global_word(m_, audio::kCrowdCheers) + 1);
@@ -152,7 +155,7 @@ void AudioGame::crowd_react_to_bail(std::int32_t score) {
 // 0x0042f700: a trick scored: like a score, with its own cheer sounds
 void AudioGame::crowd_react_to_trick(std::int32_t score) {
     const std::uint32_t record = level_record();
-    if (word_at(m_, record + 0x3c) == 0 || global_int(m_, audio::kModeB) >= 2) {
+    if (!has_crowd(record) || global_int(m_, audio::kModeB) >= 2) {
         return;
     }
     if (byte_at(m_, record) != 0 && score > kRoarScore) {
@@ -184,7 +187,7 @@ void AudioGame::crowd_react_to_trick(std::int32_t score) {
 
 // 0x0042f800: a boo from the crowd, panned to a random side
 void AudioGame::crowd_boo(std::int32_t strength) {
-    if (word_at(m_, level_record() + 0x3c) == 0 || global_int(m_, audio::kModeA) != 1) {
+    if (!has_crowd(level_record()) || global_int(m_, audio::kModeA) != 1) {
         return;
     }
     auto level = [&] { return round_zero(mulhi(0x51eb851f, mul32(add32(rnd(0x14), 0x5a), strength)) >> 5); };

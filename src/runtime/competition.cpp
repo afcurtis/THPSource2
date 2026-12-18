@@ -105,6 +105,11 @@ void Competition::judge_score(int participant_arg) {
         t_high = word_at(m_, row + 0x54);
         t_low = word_at(m_, row + 0x58);
         t_mid = word_at(m_, row + 0x50);
+        if (host_options().judge_thresholds[0] != 0) {   // Arcade's COMPETITION ladder (host_options.hpp): its own thresholds
+            t_mid = host_options().judge_thresholds[0];
+            t_high = host_options().judge_thresholds[1];
+            t_low = host_options().judge_thresholds[2];
+        }
     } else {
         const std::uint32_t row = kJudgeRows + global_word(m_, kSetIndex) * 0x20;
         t_high = word_at(m_, row + 4);
@@ -147,6 +152,9 @@ void Competition::judge_score(int participant_arg) {
             deduction = static_cast<std::uint32_t>(rand(10) + 10);
         }
         deduction *= half_at(m_, player + kPlayerDifficulty);
+        if (host_options().judge_bail_percent != 100) {   // Arcade's COMPETITION ladder: falls cost more late on (host_options.hpp)
+            deduction = deduction * static_cast<std::uint32_t>(host_options().judge_bail_percent) / 100u;
+        }
         if (300 < deduction) {
             deduction = 300;
         }

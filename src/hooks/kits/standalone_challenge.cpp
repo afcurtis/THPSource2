@@ -26,6 +26,7 @@
 // The career's own competitions (PLAY: a career level whose contest byte is set, Marseille, Skate Street and The Bullring) are followed the same way and written
 // to the same board, with the medal of the place: a medal won before (the save's bits) does not change what this one is. Nothing of the game is written for them.
 #include "arcade_career.hpp"
+#include "arcade_competition.hpp"
 #include "score_recorder.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
@@ -300,9 +301,93 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
     }
 }
 
+// ---- Arcade's COMPETITION ladder (2026-12-18; arcade_competition.hpp, runtime/arcade_lists.hpp kCompetitionLadder) ----
+// Each skater's best medal on each level of the ladder, in Saves\arcade_competition.tsv; a level opens with any medal on the one before. A competition that ends
+// with a medal better than the one kept stores it and pays the difference of its purse. The file's absence is the ladder's first run: the score file's old
+// competition rows (judged by the old rules) go to highscores_competition_before_ladder.tsv beside it. Without OT_SCORES_FILE the medals live for the session.
+namespace co = arcade_competition;
+struct LadderState {
+    co::Ladder ladder;
+    bool loaded = false;
+    std::filesystem::path path;
+    // the last competition's outcome for the results screen (competition_result): taken once
+    bool result = false;
+    int run_medal = 0;
+    int best = 0;
+    int cash = 0;
+    int opened = -1;
+} g_ladder;
+
+void competition_load() {
+    LadderState& l = g_ladder;
+    if (l.loaded) {
+        return;
+    }
+    l.loaded = true;
+    const std::filesystem::path folder = scores_folder();
+    if (folder.empty()) {
+        return;
+    }
+    l.path = folder / co::kFileName;
+    std::error_code error;
+    if (l.ladder.load(l.path)) {
+        say("competition: ladder medals read");
+        return;
+    }
+    if (std::filesystem::exists(l.path, error)) {
+        say("competition: the ladder's medals could not be read");
+        return;
+    }
+    const std::filesystem::path scores = scores_file_path();
+    const int moved = scores.empty() ? 0 : co::archive_competition_rows(scores, folder / co::kArchiveName);
+    say("competition: the ladder starts; " + std::to_string(moved) + " old competition rows moved to " + co::kArchiveName);
+    if (moved >= 0 && !l.ladder.save(l.path)) {
+        say("competition: the ladder's file could not be written");
+    }
+}
+
+co::Progress& ladder_progress() {
+    const std::uint32_t skater = retail<std::uint32_t>(kSkaterSlot);
+    return g_ladder.ladder.of(skater < 20 ? static_cast<int>(skater) : 0);
+}
+
+std::vector<int> ladder_list() { return runtime::arcade::competition_list(runtime::host_options().thps1_levels); }
+
+int list_id(int row) { return runtime::host_options().level_set == 1 && row >= 0 && row < 9 ? co::ar::kThps1First + row : row; }
+
+// an Arcade COMPETITION ended with this medal: kept when better, its cash paid, the next level opened
+void ladder_award(int row, const char* medal_name, bool cheat) {
+    competition_load();
+    LadderState& l = g_ladder;
+    const int id = list_id(row);
+    const std::vector<int> list = ladder_list();
+    co::Progress& p = ladder_progress();
+    const int medal = cheat ? co::kNone : co::medal_of(medal_name);
+    std::size_t at = list.size();
+    for (std::size_t k = 0; k < list.size(); ++k) {
+        at = list[k] == id ? k : at;
+    }
+    const int next = at + 1 < list.size() ? list[at + 1] : -1;
+    const bool next_open = next >= 0 && p.open(next, list);
+    l.result = true;
+    l.run_medal = medal;
+    l.cash = p.award(id, medal);
+    l.best = p.medal(id);
+    l.opened = next >= 0 && !next_open && p.open(next, list) ? next : -1;
+    say("competition: ladder level " + std::to_string(id) + (cheat ? " (cheats on: no medal)" : "") + ", medal " + std::to_string(medal) + ", best " +
+        std::to_string(l.best) + ", cash +" + std::to_string(l.cash) + " (" + std::to_string(p.cash(list)) + " in all)" +
+        (l.opened >= 0 ? ", opens " + std::to_string(l.opened) : ""));
+    if (l.cash > 0 && !l.path.empty() && !l.ladder.save(l.path)) {
+        say("competition: the ladder's file could not be written");
+    }
+}
+
 void competition_write(Competition& c, int level, const char* medal) {
     c.ending = false;
     c.written = true;
+    if (&c == &g.comp && runtime::host_options().arcade && g.mode == QuickMode::Competition) {
+        ladder_award(level, medal, c.cheat);   // before the run is recorded: the results screen asks for it
+    }
     const std::uint32_t player = retail<std::uint32_t>(kPlayers);
     SessionResult result;
     result.level = level;
@@ -349,7 +434,9 @@ void competition_poll(Competition& c, int level, std::uint32_t player, std::uint
     const auto judging = [](std::uint32_t s) { return s == kStatusJudgesA || s == kStatusJudgesB; };
     if (judging(status) && !judging(g.last_status) && heat < 3) {
         c.heat_score[heat] = static_cast<std::int64_t>(retail<std::uint32_t>(player + kPlayerScore));
-        say("competition: heat " + std::to_string(heat + 1) + " trick score " + std::to_string(c.heat_score[heat]));
+        // (+0x174: the word Competition::judge_score multiplies each judge's random deduction by, logged to learn what it counts)
+        say("competition: heat " + std::to_string(heat + 1) + " trick score " + std::to_string(c.heat_score[heat]) + ", deduction word " +
+            std::to_string(retail<std::uint16_t>(player + 0x174)));
     }
     if (status == kStatusCompetitionEnd && heat >= 3 && !c.written && !c.ending) {
         int seat = -1;
@@ -535,6 +622,45 @@ bool career_result(int& got, int& total, int& fresh, int& opened) {
     return true;
 }
 
+void competition_ladder_start() { competition_load(); }
+
+int competition_medal(int level) {
+    competition_load();
+    return ladder_progress().state(level, ladder_list());
+}
+
+std::string competition_text(int level) {
+    competition_load();
+    const co::Progress& p = ladder_progress();
+    const std::vector<int> list = ladder_list();
+    const std::string totals = p.totals_text(list, runtime::host_options().extended_font_characters);
+    if (level < 0) {
+        return "\n" + totals;
+    }
+    const int medal = p.medal(level);
+    std::string first;
+    if (medal >= co::kBronze) {
+        const std::string best = competition_best_text(level, retail<std::uint32_t>(kSkaterSlot));
+        first = (best.empty() ? std::string() : "BEST " + best + "  ") + co::medal_word(medal);
+    } else {
+        first = "NO MEDAL YET  BRONZE ABOUT " + opentony::scores::thousands(co::bronze_heat(level)) + " A HEAT";
+    }
+    return first + "\n" + totals;
+}
+
+bool competition_result(int& run_medal, int& best, int& cash, int& opened) {
+    LadderState& l = g_ladder;
+    if (!l.result) {
+        return false;
+    }
+    l.result = false;
+    run_medal = l.run_medal;
+    best = l.best;
+    cash = l.cash;
+    opened = l.opened;
+    return true;
+}
+
 bool speed_run_unfinished(SessionResult& out, int& goals_total) {
     SpeedRun& r = g.run;
     if (!active() || g.mode != QuickMode::SpeedRun || !r.running || r.finished || r.told || r.splits.empty()) {
@@ -583,6 +709,11 @@ void challenge_prepare_level() {
         challenge_unmake_contest();
         runtime::host_options().judge_level = -1;
         runtime::host_options().hold_intro = false;
+        // the ladder's judging, and the crowd: on every level in a COMPETITION, quiet in the other modes (the boot's free skate set it quiet for the session before)
+        runtime::host_options().judge_thresholds[0] = runtime::host_options().judge_thresholds[1] = runtime::host_options().judge_thresholds[2] = 0;
+        runtime::host_options().judge_bail_percent = 100;
+        runtime::host_options().crowd_everywhere = o.quick_mode == QuickMode::Competition;
+        runtime::host_options().quiet_crowd = o.quick_mode != QuickMode::Competition;
         runtime::host_options().speed_run = o.quick_mode == QuickMode::SpeedRun;
         if (o.quick_mode == QuickMode::Competition && o.quick_level >= 0 && o.quick_level <= 12 && retail<std::uint8_t>(level_row(o.quick_level) + kLevelContest) == 0) {
             g_made_contest = o.quick_level;
@@ -629,6 +760,17 @@ void challenge_prepare_level() {
         own = own && retail<std::uint32_t>(row + kLevelThresholds + 4 * k) != 0;
     }
     host.judge_level = own ? -1 : host.level_set == 1 ? kRoswell : kBullring;
+    if (host.arcade) {   // the ladder's thresholds and falls (THPS2's three contests: their own, retail's)
+        const co::Judging j = co::judging(list_id(g.level));
+        for (int k = 0; k < 3; ++k) {
+            host.judge_thresholds[k] = j.thresholds[k];
+        }
+        host.judge_bail_percent = j.bail_percent;
+        if (j.thresholds[0] != 0) {
+            say("competition: the ladder judges level " + std::to_string(list_id(g.level)) + " at " + std::to_string(j.thresholds[0]) + "/" +
+                std::to_string(j.thresholds[1]) + "/" + std::to_string(j.thresholds[2]) + ", falls " + std::to_string(j.bail_percent) + "%");
+        }
+    }
     bool shot = false;
     for (std::uint32_t k = 0; k < 3; ++k) {
         shot = shot || retail<std::int32_t>(row + kLevelIntroPoint + 4 * k) != 0 || retail<std::int16_t>(row + kLevelIntroTurns + 2 * k) != 0;

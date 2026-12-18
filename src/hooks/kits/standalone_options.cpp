@@ -343,6 +343,8 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_skater = arcade_settings_skater;
     runtime::host_options().arcade_settings_discard = arcade_settings_discard;
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
+    runtime::host_options().arcade_competition_medal = competition_medal;   // COMPETITION's ladder (2026-12-18; standalone_challenge.cpp)
+    competition_ladder_start();   // the ladder's file read now (its first run moves the old competition rows aside before anything reads the score file)
 }
 
 // Remember last used camera (docs/launcher/settings.md): with OT_REMEMBER_CAMERA=1 (single-screen launches with the launcher's box ticked), the camera the player

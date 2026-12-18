@@ -31,26 +31,76 @@ enum Set : int { kThps2Set, kThps1Set };
 constexpr int kCareerThps2[] = {0, 1, 3, 4, 6};
 constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 4, kThps1First + 5, kThps1First + 7};
 
-// RANDOM first (not CAREER's), then the mode's levels; the Competition list has its three contests, then the other ten (judged by The Bullring's rules), named
-// like the rest with no OPEN heading (the person, A3 play): 14 lines of CMenu's 15
+// COMPETITION's ladder (the person, 2026-12-18): every level once, easiest first, each opened by any medal on the one before (kits/arcade_competition.hpp). `top` is
+// the judges' first score threshold (Competition::judge_score's t_mid; the other two 70% and 40% of it): about what a counted heat needs for gold, 70% silver, 40%
+// bronze. THPS2's three contests (Marseille, Skatestreet, The Bullring) keep their own thresholds and deduction rule (`stock`), so a Classic Mode career contest
+// and an Arcade one are judged alike and share their boards; they sit where their difficulty falls. THPS1's contests (Skate Park, Burnside, Roswell) are judged
+// by the ladder (Classic Mode never plays them). Ids are the score file's (THPS1 14..22).
+struct CompetitionStep {
+    int id;
+    int top;
+    bool stock;
+};
+constexpr CompetitionStep kCompetitionLadder[] = {
+    {kThps1First + 0, 40000, false},    // Warehouse
+    {0, 45000, false},                  // The Hangar
+    {2, 50000, true},                   // Marseille (50000/35000/20000)
+    {kThps1First + 3, 55000, false},    // Skatepark Chicago
+    {kThps1First + 1, 65000, false},    // School
+    {1, 70000, false},                  // School II
+    {5, 75000, true},                   // Skatestreet (75000/50000/25000)
+    {kThps1First + 6, 85000, false},    // Burnside
+    {7, 100000, true},                  // The Bullring (100000/70000/40000)
+    {kThps1First + 8, 110000, false},   // Roswell
+    {kThps1First + 2, 125000, false},   // Mall
+    {4, 135000, false},                 // Venice Beach
+    {kThps1First + 4, 155000, false},   // Downtown
+    {kThps1First + 5, 170000, false},   // Downhill Jam
+    {3, 190000, false},                 // NY City
+    {kThps1First + 7, 215000, false},   // Streets
+    {6, 240000, false},                 // Philadelphia
+    {8, 270000, false},                 // Chopper Drop
+    {9, 300000, false},                 // Skatepark Heaven
+};
+constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder));
+// Without THPS1's levels (the 32-bit build): THPS2's own files of three of them take their places (Warehouse 12, Skatepark Chicago 11, Downhill Jam 10); the others
+// are left out. -1: none
+[[nodiscard]] constexpr int thps2_stand_in(int id) {
+    return id == kThps1First + 0 ? 12 : id == kThps1First + 3 ? 11 : id == kThps1First + 5 ? 10 : id >= kThps1First ? -1 : id;
+}
+// a list id as the ladder (and the progress file) knows it: THPS2's 10..12 are THPS1's levels
+[[nodiscard]] constexpr int ladder_id(int id) { return id == 12 ? kThps1First + 0 : id == 11 ? kThps1First + 3 : id == 10 ? kThps1First + 5 : id; }
+// the step of a level on the ladder (any list id), -1: not on it
+[[nodiscard]] constexpr int competition_step(int id) {
+    const int want = ladder_id(id);
+    for (int k = 0; k < kCompetitionSteps; ++k) {
+        if (kCompetitionLadder[k].id == want) {
+            return k;
+        }
+    }
+    return -1;
+}
+// COMPETITION's list: the ladder in order, no RANDOM (the person, 2026-12-18: played in order)
+[[nodiscard]] inline std::vector<int> competition_list(bool thps1) {
+    std::vector<int> out;
+    for (const CompetitionStep& step : kCompetitionLadder) {
+        const int id = thps1 ? step.id : thps2_stand_in(step.id);
+        if (id >= 0) {
+            out.push_back(id);
+        }
+    }
+    return out;
+}
+
+// RANDOM first (not CAREER's or COMPETITION's), then the mode's levels
 [[nodiscard]] inline std::vector<int> level_list(int mode) {
     if (mode == kCareer) {   // no RANDOM: the career is played in order (the person, 2026-12-12)
         return {std::begin(kCareerThps2), std::end(kCareerThps2)};
     }
-    std::vector<int> out{kRandom};
     if (mode == kCompetition) {
-        for (int level = 0; level < kLevels; ++level) {
-            if (contest_level(level)) {
-                out.push_back(level);
-            }
-        }
-        for (int level = 0; level < kLevels; ++level) {
-            if (!contest_level(level)) {
-                out.push_back(level);
-            }
-        }
-        return out;
+        return competition_list(false);
     }
+    std::vector<int> out{kRandom};
     for (int level = 0; level < kLevels; ++level) {
         if (mode != kSpeedRun || speed_run_level(level)) {
             out.push_back(level);
@@ -60,9 +110,9 @@ constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 
 }
 
 // The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Skatepark Chicago and Warehouse: THPS1's), then THPS1's levels for the
-// mode, one continuous list with no heading (the person, 2026-12-12, ArcadeMode.md A10): speed runs its six goal levels; competitions its three contests (their
-// own thresholds), then its other six (judged by Roswell's: standalone_challenge.cpp). Longer than the menu's 15 lines: the front end shows a window of it that
-// scrolls (front_update_late.cpp). Without THPS1 (the 32-bit build) the old list.
+// mode, one continuous list with no heading (the person, 2026-12-12, ArcadeMode.md A10): speed runs its six goal levels; COMPETITION and CAREER are their own
+// lists (the ladder, the chains). Longer than the menu's 15 lines: the front end shows a window of it that scrolls (front_update_late.cpp). Without THPS1 (the
+// 32-bit build) the old list.
 [[nodiscard]] inline std::vector<int> level_list(int mode, bool thps1) {
     if (!thps1) {
         return level_list(mode);
@@ -71,6 +121,9 @@ constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 
         std::vector<int> out = level_list(mode);
         out.insert(out.end(), std::begin(kCareerThps1), std::end(kCareerThps1));
         return out;
+    }
+    if (mode == kCompetition) {
+        return competition_list(true);
     }
     std::vector<int> out;
     for (int level : level_list(mode)) {

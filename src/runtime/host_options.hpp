@@ -107,6 +107,9 @@ struct HostOptions {
     // CAREER (A11; standalone_challenge.cpp, kits/arcade_career.hpp): a level's state in its chain, 0 locked, 1 open, 2 complete (every goal got). Null (the 32-bit
     // build): no CAREER line
     int (*arcade_career_state)(int level) = nullptr;
+    // COMPETITION (2026-12-18; standalone_challenge.cpp, kits/arcade_competition.hpp): the skater's medal on a level of the ladder, -1 locked, 0 none, 1 bronze,
+    // 2 silver, 3 gold. Null (the 32-bit build): every level open, no medals shown
+    int (*arcade_competition_medal)(int level) = nullptr;
     // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
     // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that
     // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade: home at the level's
@@ -213,6 +216,14 @@ struct HostOptions {
     //                 Chopper Drop): CameraKit::point_mode swoops in from high up and further back, looking down at the skater, instead of swinging in from the world's origin
     int judge_level = -1;
     bool hold_intro = false;
+    // Arcade's COMPETITION ladder (2026-12-18; arcade_lists.hpp kCompetitionLadder, standalone_challenge.cpp): judge_thresholds the three score thresholds
+    // Competition::judge_score uses in place of the level row's (+0x50 t_mid, +0x54 t_high, +0x58 t_low), all 0: the row's; judge_bail_percent scales each judge's
+    // deduction for the skater's falls before its cap of 300 (100: retail's). The game's own random draws are unchanged.
+    std::uint32_t judge_thresholds[3] = {0, 0, 0};
+    int judge_bail_percent = 100;
+    // Arcade's COMPETITION: the crowd (its loop, cheers, roars, groans and boos) on every level, as retail has it on the levels whose record has a crowd (+0x3c: the
+    // contests). The crowd's own random draws then run on those levels too
+    bool crowd_everywhere = false;
     // A Quick Start that is not a competition (single session, free skate): on a level whose record has an opening shot (Marseille, Skate Street, The Bullring,
     // Chopper Drop) the shot plays at the start (CoreKit's level start: retail plays it there only in a contest or on Chopper Drop), and CameraKit::start_competition_intro
     // leaves out the heat title ("level - heat 1"): the fly-in without a competition's words

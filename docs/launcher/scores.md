@@ -34,7 +34,8 @@ skipped and counted; `#` lines are comments. The file is the player's: they may 
 session) in the level's table of eight: the timer running out, End Run, a quick start's run too. A line is written when the run had one player, a score above 0
 (player `+0x16c` at the call, the number the table got), and no cheat on at any poll in a level (status 0 or 1) since the previous run ended: the cheat list
 `0x0056a374`, entries 3-6 and 9-16 on when `+2` is not 0, entry 8 (Weight) when it is not 100; STUD (max stats) and the skater unlocks are allowed. A second end with
-no play between is ignored (one run, one line). Free skate, contests (their judged result is a competition line instead), two players, the horse game and replays are never recorded here. `run.txt` says why a run was not.
+no play between is ignored (one run, one line). Arcade's Competition ladder (2026-12-18, docs/ARCADE_MODE.md) judges harder than the old Arcade competitions: its
+first run (no `Saves\arcade_competition.tsv` yet) moves every `competition` row to `Saves\highscores_competition_before_ladder.tsv`, so the boards start empty. Free skate, contests (their judged result is a competition line instead), two players, the horse game and replays are never recorded here. `run.txt` says why a run was not.
 The quick start's speed runs and competitions, and the career's own competitions, are written by the kit itself when they finish (`Recorder::session`, with the
 remembered initials: there is no entry screen), and a speed run's own career run ends are not.
 **Combos** come from the stats collector (`stats_collector.hpp`, "Stats" below): when a visit to a level closes (the level left, a Retry, the program ending),

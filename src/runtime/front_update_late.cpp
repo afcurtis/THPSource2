@@ -1055,7 +1055,10 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     g_arcade.lines = arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
-    auto locked = [&](int level) { return mode == arcade::kCareer && career != nullptr && level >= 0 && career(level) == 0; };
+    const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)
+    auto locked = [&](int level) {
+        return level >= 0 && ((mode == arcade::kCareer && career != nullptr && career(level) == 0) || (medal != nullptr && medal(level) < 0));
+    };
     if (cursor < 0) {
         g_arcade.via_modes = false;   // (arcade_menu_update sets it again for a list the modes list opened)
         cursor = arcade::start_line(g_arcade.lines, g_arcade.last[mode], current_level_id(global_int(m_, front::kCurrentLevel)));
@@ -1069,6 +1072,17 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
                         want = level;
                         break;
                     }
+                }
+            }
+            cursor = arcade::start_line(g_arcade.lines, want, -1);
+        }
+        if (medal != nullptr) {
+            // COMPETITION: the level last played in it while it is open, else the furthest open level
+            const int last = g_arcade.last[mode];
+            int want = last >= 0 && medal(last) >= 0 ? last : -1;
+            for (int level : g_arcade.lines) {
+                if (last < 0 || want != last) {
+                    want = medal(level) >= 0 ? level : want;
                 }
             }
             cursor = arcade::start_line(g_arcade.lines, want, -1);
@@ -1090,16 +1104,33 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         for (char& c : name) {
             c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         }
+        if (medal != nullptr && level >= 0) {   // the skater's best medal on it, after the name
+            const int got = medal(level);
+            name += got == 3 ? "  GOLD" : got == 2 ? "  SILVER" : got == 1 ? "  BRONZE" : "";
+        }
+        if (name.size() >= kQuickLevelNameBytes) {
+            name.resize(kQuickLevelNameBytes - 1);
+        }
         const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
         m_.write(text, {reinterpret_cast<const std::uint8_t*>(name.c_str()), name.size() + 1});
         cmenu_add_entry(list, text);
         if (level == arcade::kDivider || locked(level)) {
-            cmenu_disable(list, text);   // (CAREER's locked levels: greyed, the cursor passes over them)
+            cmenu_disable(list, text);   // (CAREER's and COMPETITION's locked levels: greyed, the cursor passes over them)
+        }
+        if (medal != nullptr) {
+            // COMPETITION's lines carry the medal: three quarters of the menu's size, as Settings' rows, so "SKATEPARK CHICAGO  SILVER" fits beside the skater
+            const std::uint32_t entry = list + 0x18 * k;
+            set_half_at(m_, entry + 0x20, static_cast<std::uint16_t>(half_at(m_, entry + 0x20) * 3 / 4));
+            set_half_at(m_, entry + 0x22, static_cast<std::uint16_t>(half_at(m_, entry + 0x22) * 3 / 4));
         }
     }
     cmenu_centre_y(list);
     set_word_at(m_, list + 0x10, word_at(m_, list + 0x10) - 8);
     set_word_at(m_, list + 0xc, kArcadeMenuX);
+    if (medal != nullptr) {
+        set_byte_at(m_, list + 4, 1);   // left-aligned at the left edge (CMenu's justify), as Settings
+        set_word_at(m_, list + 0xc, kArcadeSettingsX);
+    }
     cmenu_set_line(list, static_cast<std::uint32_t>(cursor - g_arcade.top));
     host_options().menu_mouse.click = false;
     host_options().menu_mouse.back = false;
@@ -1154,6 +1185,9 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
     const bool career_list = g_arcade.mode == arcade::kCareer && career != nullptr;
     if (career_list && level >= 0 && career(level) == 0) {
         return;   // a locked CAREER level (a click on its greyed line)
+    }
+    if (g_arcade.mode == arcade::kCompetition && host_options().arcade_competition_medal != nullptr && level >= 0 && host_options().arcade_competition_medal(level) < 0) {
+        return;   // a locked COMPETITION level
     }
     if (level == arcade::kRandom) {
         static std::mt19937 roll{std::random_device{}()};

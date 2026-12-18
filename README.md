@@ -52,8 +52,8 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ### Gameplay
 
-- Arcade Mode: straight into a level from an in-game menu; Career (two-minute goal runs that open the next level), Single Session, Free Skate, Goals Speed Run
-  and Competition on any level, everything unlocked,
+- Arcade Mode: straight into a level from an in-game menu; Career (two-minute goal runs that open the next level), Competition (a 19-level ladder from easy to
+  three times the original's hardest, where a medal opens the next level and pays cash), Single Session, Free Skate and Goals Speed Run, everything unlocked,
   a results screen with your rank, splits and initials, and in-game High Scores for every mode and level
 - Classic Mode: the original game, career and saves, with every new setting applied
 - THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen

@@ -31,15 +31,21 @@ int main() {
         const std::vector<int> list = ar::level_list(ar::kSpeedRun);
         CHECK((list == std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6}));
     }
-    {   // Competition: the three contests, then the other ten, no OPEN heading (A3b): 14 lines
+    {   // Competition (2026-12-18): the ladder, easiest first, no RANDOM; without THPS1 THPS2's Warehouse, Skatepark Chicago and Downhill Jam stand in: 13 lines
         const std::vector<int> list = ar::level_list(ar::kCompetition);
-        CHECK((list == std::vector<int>{ar::kRandom, 2, 5, 7, 0, 1, 3, 4, 6, 8, 9, 10, 11, 12}));
-        CHECK(list.size() == 14);
+        CHECK((list == std::vector<int>{12, 0, 2, 11, 1, 5, 7, 4, 10, 3, 6, 8, 9}));
+        CHECK(ar::competition_step(12) == 0 && ar::competition_step(14) == 0 && ar::competition_step(9) == ar::kCompetitionSteps - 1 && ar::competition_step(13) == -1);
+        int last = 0;
+        for (const ar::CompetitionStep& step : ar::kCompetitionLadder) {
+            CHECK(step.top > last);   // harder at every step
+            last = step.top;
+            CHECK(step.stock == ar::contest_level(step.id));   // THPS2's three contests keep their own judging
+        }
     }
     {   // the cursor: the mode's last level, else the level in play, else the first level; never RANDOM or the divider
         const std::vector<int> comp = ar::level_list(ar::kCompetition);
-        CHECK(ar::start_line(comp, 7, 3) == 3);
-        CHECK(ar::start_line(comp, -1, 3) == 6);
+        CHECK(ar::start_line(comp, 7, 3) == 6);
+        CHECK(ar::start_line(comp, -1, 3) == 9);
         CHECK(ar::start_line(ar::level_list(ar::kSpeedRun), -1, 2) == 1);   // Marseille has no speed run: the Hangar
         CHECK(ar::start_line(ar::level_list(ar::kFreeSkate), -1, 3) == 4);
     }
@@ -55,7 +61,7 @@ int main() {
     }
     {   // High Scores (A8): the boards are the list without RANDOM; the first shown is the mode's last level, else the level on screen, else the first
         CHECK((ar::board_levels(ar::kSpeedRun) == std::vector<int>{0, 1, 3, 4, 6}));
-        CHECK(ar::board_levels(ar::kCompetition).front() == 2);
+        CHECK(ar::board_levels(ar::kCompetition).front() == 12);
         CHECK(ar::board_levels(ar::kFreeSkate).size() == 13);
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), 4, 3) == 3);
         CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 3) == 2);
@@ -71,9 +77,8 @@ int main() {
             }
         }
         CHECK(ar::level_list(ar::kSpeedRun, true) == (std::vector<int>{ar::kRandom, 0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
-        // competition: THPS2's contests and the rest, then THPS1's three contests (Skate Park, Burnside, Roswell) and its other six (judged by Roswell's rules)
-        CHECK(ar::level_list(ar::kCompetition, true) ==
-              (std::vector<int>{ar::kRandom, 2, 5, 7, 0, 1, 3, 4, 6, 8, 9, 17, 20, 22, 14, 15, 16, 18, 19, 21}));
+        // competition: the ladder, THPS2's and THPS1's levels mixed, 19 lines
+        CHECK(ar::level_list(ar::kCompetition, true) == (std::vector<int>{14, 0, 2, 17, 15, 1, 5, 20, 7, 22, 16, 4, 18, 19, 3, 21, 6, 8, 9}));
         CHECK(ar::level_list(ar::kSingle, false) == ar::level_list(ar::kSingle));   // the 32-bit build: no THPS1
         CHECK(ar::start_line(free, -1, 17) == 14 && ar::start_line(free, -1, 3) == 4);
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
