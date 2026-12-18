@@ -51,10 +51,10 @@ constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 // levels, the Competition list's OPEN heading: at most 15) take the quick level names' slots, a list at a time (both are held in kMenuRestart).
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
-// (the person's order, 2026-12-12, A11: CAREER, SINGLE SESSION, FREE SKATE as the original's main menu, then Arcade's own; a line's mode is kLineMode's)
-enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeSingle, kArcadeFreeSkate, kArcadeSpeedRun, kArcadeCompetition, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
+// (the person's order, 2026-12-18: CAREER, COMPETITION, SPEED RUN, SINGLE SESSION, FREE SKATE; a line's mode is kLineMode's)
+enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeCompetition, kArcadeSpeedRun, kArcadeSingle, kArcadeFreeSkate, kArcadeSettings, kArcadeHighScores, kArcadeQuit, kArcadeLines };
 static_assert(kArcadeSettings == front::kArcadeSettingsLine);
-constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kSingle, arcade::kFreeSkate, arcade::kSpeedRun, arcade::kCompetition};
+constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kCompetition, arcade::kSpeedRun, arcade::kSingle, arcade::kFreeSkate};
 constexpr std::uint32_t mode_line(int mode) {
     for (std::uint32_t line = 0; line < kArcadeSettings; ++line) {
         if (kLineMode[line] == mode) {
@@ -63,7 +63,7 @@ constexpr std::uint32_t mode_line(int mode) {
     }
     return 0;
 }
-constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SINGLE SESSION", "FREE SKATE", "SPEED RUN", "COMPETITION", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
+constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "COMPETITION", "SPEED RUN", "SINGLE SESSION", "FREE SKATE", "SETTINGS", "HIGH SCORES", "QUIT GAME"};
 constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true, true};   // CAREER, SETTINGS and HIGH SCORES only with the host's side (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit cell (kQuit) points here in Arcade: the in-run menus' QUIT goes to the Arcade menu (A10)
