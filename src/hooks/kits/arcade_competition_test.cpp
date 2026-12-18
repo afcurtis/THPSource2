@@ -23,14 +23,14 @@ namespace ar = opentony::runtime::arcade;
 int main() {
     const std::vector<int> list = ar::competition_list(true);
     const std::vector<int> old = ar::competition_list(false);
-    {   // the purses: $3,500 to $12,500 in $500 steps, $152,000 over the 19; bronze a quarter, silver half, gold all
-        CHECK(co::purse(14) == 3500 && co::purse(9) == 12500 && co::purse(13) == 0);
+    {   // the purses: $3,000 up $500 a step, the last $19,500, $150,000 over the 19; bronze a quarter, silver half, gold all
+        CHECK(co::purse(14) == 3000 && co::purse(2) == 4000 && co::purse(9) == 19500 && co::purse(13) == 0);
         int all = 0;
         for (int id : list) {
             all += co::purse(id);
         }
-        CHECK(all == 152000);
-        CHECK(co::paid(7, co::kBronze) == 1875 && co::paid(7, co::kSilver) == 3750 && co::paid(7, co::kGold) == 7500 && co::paid(7, co::kNone) == 0);
+        CHECK(all == 150000);
+        CHECK(co::paid(7, co::kBronze) == 1750 && co::paid(7, co::kSilver) == 3500 && co::paid(7, co::kGold) == 7000 && co::paid(7, co::kNone) == 0);
         CHECK(co::purse(12) == co::purse(14));   // THPS2's Warehouse stands in for THPS1's: one level
     }
     {   // the judging: THPS2's three contests their own (0s); the rest top, 70%, 40%; falls 150% on the last six
@@ -42,22 +42,21 @@ int main() {
         CHECK(co::judging(9).thresholds[0] == 300000 && co::judging(9).bail_percent == 150);
         CHECK(co::judging(19).bail_percent == 150 && co::judging(18).bail_percent == 100);   // Downhill Jam the first of the last six; Downtown before it
         CHECK(co::judging(13).thresholds[0] == 0);
-        CHECK(co::bronze_heat(14) == 16000 && co::bronze_heat(2) == 20000 && co::bronze_heat(7) == 40000);
     }
     {   // opening: the first level, then any medal opens the next; medals only go up, an upgrade pays the difference
         co::Progress p;
         CHECK(p.state(14, list) == co::kNone && p.state(0, list) == co::kLocked && p.state(9, list) == co::kLocked);
         CHECK(p.state(12, old) == co::kNone && p.state(0, old) == co::kLocked);
         CHECK(p.award(14, co::kNone) == 0 && p.state(0, list) == co::kLocked);
-        CHECK(p.award(14, co::kBronze) == 875);
+        CHECK(p.award(14, co::kBronze) == 750);
         CHECK(p.state(14, list) == co::kBronze && p.state(0, list) == co::kNone && p.state(2, list) == co::kLocked);
         CHECK(p.state(0, old) == co::kNone);   // THPS2's Warehouse (12) is the same level: its medal opens The Hangar there too
-        CHECK(p.award(14, co::kGold) == 3500 - 875);
+        CHECK(p.award(14, co::kGold) == 3000 - 750);
         CHECK(p.award(14, co::kSilver) == 0 && p.medal(14) == co::kGold && p.medal(12) == co::kGold);
-        CHECK(p.award(0, co::kSilver) == 2000);
-        CHECK(p.cash(list) == 5500 && p.furthest_open(list) == 2);
-        CHECK(p.totals_text(list) == "MEDALS 1G 1S 0B   CASH $5,500 OF $152,000");
-        CHECK(p.totals_text(list, true) == "MEDALS 1G 1S 0B   CASH $5,500/$152,000");
+        CHECK(p.award(0, co::kSilver) == 1750);
+        CHECK(p.cash(list) == 4750 && p.furthest_open(list) == 2);
+        CHECK(p.totals_text(list) == "GOLD 1/19   CASH $4,750 OF $150,000");
+        CHECK(p.totals_text(list, true) == "GOLD 1/19   CASH $4,750/$150,000");
         CHECK(co::medal_of("gold") == co::kGold && co::medal_of("bronze") == co::kBronze && co::medal_of("none") == co::kNone);
     }
     {   // the file: per skater, read back the same; bad lines skipped

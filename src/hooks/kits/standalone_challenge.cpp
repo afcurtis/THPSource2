@@ -642,9 +642,7 @@ std::string competition_text(int level) {
     if (medal >= co::kBronze) {
         const std::string best = competition_best_text(level, retail<std::uint32_t>(kSkaterSlot));
         first = (best.empty() ? std::string() : "BEST " + best + "  ") + co::medal_word(medal);
-    } else {
-        first = "NO MEDAL YET  BRONZE ABOUT " + opentony::scores::thousands(co::bronze_heat(level)) + " A HEAT";
-    }
+    }   // no medal yet: the first line stays empty (the person, 2026-12-18: no "bronze about" hint)
     return first + "\n" + totals;
 }
 

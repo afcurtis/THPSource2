@@ -2,8 +2,8 @@
 // each, which levels are open, the purse each medal pays and the lines under the list. Portable, no game memory: standalone_challenge.cpp gives the medal a
 // competition ends with and sets the judging; the front end asks for the list's medals and the two lines. opentony_arcade_competition_test drives it.
 //
-// The person's rules (2026-12-18): the first level is open, any medal opens the next; a medal only ever goes up; each level has a purse ($3,500 on the first,
-// $500 more each step: $152,000 over all 19), bronze pays 25% of it, silver 50%, gold all, an upgrade the difference. Levels are kept by their ladder id (THPS2's
+// The person's rules (2026-12-18): the first level is open, any medal opens the next; a medal only ever goes up; each level has a purse ($3,000 on the first,
+// $500 more each step, the last $19,500: $150,000 over all 19, every level gold; the person, 2026-12-18), bronze pays 25% of it, silver 50%, gold all, an upgrade the difference. Levels are kept by their ladder id (THPS2's
 // Warehouse, Skatepark Chicago and Downhill Jam, the stand-ins without THPS1, are THPS1's ids 14, 17, 19).
 //
 // The file (Saves\arcade_competition.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level with a medal: skater (the Select Player
@@ -33,7 +33,8 @@ constexpr const char* kFileName = "arcade_competition.tsv";
 constexpr const char* kArchiveName = "highscores_competition_before_ladder.tsv";   // the score file's competition rows from before the ladder
 constexpr int kLocked = -1;
 enum Medal : int { kNone, kBronze, kSilver, kGold };
-constexpr int kFirstPurse = 3500;
+constexpr int kFirstPurse = 3000;
+constexpr int kFinalPurse = 19500;   // the top of the ladder: all golds come to $150,000
 constexpr int kPurseStep = 500;
 constexpr int kHardSteps = 6;          // the last six steps: falls cost more
 constexpr int kHardBailPercent = 150;
@@ -45,7 +46,7 @@ constexpr int kHardBailPercent = 150;
 // a level's purse by its step on the ladder (any list id); 0 off the ladder
 [[nodiscard]] constexpr int purse(int id) {
     const int step = ar::competition_step(id);
-    return step < 0 ? 0 : kFirstPurse + kPurseStep * step;
+    return step < 0 ? 0 : step == ar::kCompetitionSteps - 1 ? kFinalPurse : kFirstPurse + kPurseStep * step;
 }
 // what a medal pays of a purse
 [[nodiscard]] constexpr int paid(int id, int medal) {
@@ -71,16 +72,6 @@ struct Judging {
     out.bail_percent = step >= ar::kCompetitionSteps - kHardSteps ? kHardBailPercent : 100;
     return out;
 }
-// about what a counted heat needs for bronze (the lowest threshold: the third computer rider's marks sit there); stock levels their row's
-[[nodiscard]] constexpr int bronze_heat(int id) {
-    const int step = ar::competition_step(id);
-    if (step < 0) {
-        return 0;
-    }
-    const int id2 = ar::kCompetitionLadder[step].id;
-    return id2 == 2 ? 20000 : id2 == 5 ? 25000 : id2 == 7 ? 40000 : ar::kCompetitionLadder[step].top / 10 * 4;
-}
-
 // one skater's medals, by ladder id
 class Progress {
 public:
@@ -122,13 +113,13 @@ public:
         }
         return n;
     }
-    // the line under the list for every level: "MEDALS 1G 1S 1B   CASH $3,750 OF $152,000"
+    // the line under the list for every level: "GOLD 1/19   CASH $3,750 OF $150,000"
     [[nodiscard]] std::string totals_text(const std::vector<int>& list, bool extended_font_characters = false) const {
         int all = 0;
         for (int id : list) {
             all += purse(id);
         }
-        return "MEDALS " + std::to_string(count(list, kGold)) + "G " + std::to_string(count(list, kSilver)) + "S " + std::to_string(count(list, kBronze)) + "B   CASH " +
+        return "GOLD " + std::to_string(count(list, kGold)) + "/" + std::to_string(list.size()) + "   CASH " +
                arcade_career::dollars(cash(list)) + (extended_font_characters ? "/" : " OF ") + arcade_career::dollars(all);
     }
     // the furthest open level of the list (the cursor's start), else the first
