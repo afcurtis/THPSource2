@@ -274,6 +274,13 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
         bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
         return;
     }
+    if (host_options().split_screen) {
+        // the launcher's Split Screen: every mode loads over the game's title picture, as Arcade's home does; the mode captions put the first one's
+        // (Trick Attack's) picture on all of them (the person, 2026-12-18)
+        loading_show(0x0052e0a0, 0x0052e08c, prompts(0));                 // "loadingt.bmp"
+        bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
+        return;
+    }
     if (global_byte(m_, 0x00561990) != 0 || global_short(m_, 0x0056b8d4) != 0) {
         loading_show(0x0052e0a0, 0x0052e08c, 0);                          // "loadingt.bmp"
         const std::int32_t value = global_short(m_, 0x0056b8d4);
