@@ -201,6 +201,8 @@ private:
     void arcade_levels_open(int mode, int cursor = -1);   // cursor: the list line (a scroll), -1 the mode's last level
     void arcade_levels_update(const Buttons& buttons, bool& leave);
     void arcade_to_beat_display();
+    void arcade_medals_load();                        // COMPETITION's medal pictures (front_update_late.cpp)
+    void arcade_medals_display(std::uint32_t list);
     void arcade_settings_open(std::uint32_t line);
     void arcade_settings_update(const Buttons& buttons);
     bool arcade_line_chosen(std::uint32_t menu);

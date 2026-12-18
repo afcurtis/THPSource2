@@ -102,6 +102,12 @@ void CoreKit::init_cleanup(Word mode) {
             }
             set_global_word(m_, 0x0056b73c, 0);
         }
+        for (std::uint32_t& image : host_options().arcade_medal_images) {   // host side: Arcade's medal pictures go with the panels (FrontScreens::arcade_medals_load)
+            if (image != 0) {
+                virtual_call(image, 0, {1});
+                image = 0;
+            }
+        }
         engine(0x004b32b0);
         for (Word node = global_word(m_, kBitsList); node != 0;) {
             const Word next = global_word(m_, node + 4);

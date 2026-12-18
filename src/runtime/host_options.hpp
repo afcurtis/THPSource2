@@ -110,6 +110,7 @@ struct HostOptions {
     // COMPETITION (2026-12-18; standalone_challenge.cpp, kits/arcade_competition.hpp): the skater's medal on a level of the ladder, -1 locked, 0 none, 1 bronze,
     // 2 silver, 3 gold. Null (the 32-bit build): every level open, no medals shown
     int (*arcade_competition_medal)(int level) = nullptr;
+    std::uint32_t arcade_medal_images[3] = {0, 0, 0};   // the COMPETITION list's medal pictures (S2MEDAL1..3.BMP: gold, silver, bronze), made with the list, deleted with the level's panels (CoreKit::init_cleanup)
     // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
     // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that
     // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade: home at the level's

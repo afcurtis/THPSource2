@@ -77,6 +77,9 @@ constexpr std::int32_t kBoardArrowLeftX = 0x50;
 constexpr std::int32_t kBoardArrowRightX = 0x1b0;
 constexpr std::int32_t kBoardArrowHalf = 0x18;
 constexpr std::uint32_t kArcadeLevelSlots = 15;
+constexpr std::uint32_t kArcadeMedalNames = 0x7ff0ff60;   // "s2medal1.bmp".."s2medal3.bmp", 0x10 bytes each, to 0x7ff0ff90 (the COMPETITION list's medal pictures)
+constexpr std::int32_t kArcadeMedalGap = 6;               // between a level's name and its medal
+constexpr std::int32_t kArcadeMedalScale = 0xa00;         // Q12 at the list's 3/4 line scale: the 21-unit picture about a line high
 constexpr int kArcadeVisible = 13;                         // a longer list shows this many lines at a time and scrolls            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
 struct ArcadeLists {
@@ -1104,10 +1107,6 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         for (char& c : name) {
             c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         }
-        if (medal != nullptr && level >= 0) {   // the skater's best medal on it, after the name
-            const int got = medal(level);
-            name += got == 3 ? "  GOLD" : got == 2 ? "  SILVER" : got == 1 ? "  BRONZE" : "";
-        }
         if (name.size() >= kQuickLevelNameBytes) {
             name.resize(kQuickLevelNameBytes - 1);
         }
@@ -1123,6 +1122,9 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
             set_half_at(m_, entry + 0x20, static_cast<std::uint16_t>(half_at(m_, entry + 0x20) * 3 / 4));
             set_half_at(m_, entry + 0x22, static_cast<std::uint16_t>(half_at(m_, entry + 0x22) * 3 / 4));
         }
+    }
+    if (medal != nullptr) {
+        arcade_medals_load();   // the skater's best medal on each line, drawn after its name (arcade_medals_display)
     }
     cmenu_centre_y(list);
     set_word_at(m_, list + 0x10, word_at(m_, list + 0x10) - 8);
@@ -1232,6 +1234,54 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
 
 // The TO BEAT line under a level list: the highlighted level's #1 and the player's best on the mode's board (the host reads its score file); nothing on RANDOM.
 // CAREER's text is two lines (host: "GOALS ...\nCASH ..."): the level's goals in the yellow, the skater's career cash under it in grey, on RANDOM too (2026-12-13)
+// COMPETITION's medals (the person, 2026-12-18: the game's own pictures, not the words): S2MEDAL1..3.BMP (gold "1", silver "2", bronze "3"; magenta clear) as
+// bitmap images (0x00457420, as front_load's panels), made once a level and deleted with its panels (CoreKit::init_cleanup)
+void FrontScreens::arcade_medals_load() {
+    HostOptions& host = host_options();
+    for (std::uint32_t k = 0; k < 3; ++k) {
+        if (host.arcade_medal_images[k] != 0) {
+            continue;
+        }
+        const std::uint32_t name = kArcadeMedalNames + 0x10 * k;
+        const std::string file = "s2medal" + std::to_string(k + 1) + ".bmp";
+        m_.write(name, {reinterpret_cast<const std::uint8_t*>(file.c_str()), file.size() + 1});
+        const std::uint32_t memory = operator_new(0x5c);
+        const std::uint32_t image = memory != 0 ? engine_value(0x00457420, {memory, name, 1, 0x40, 0x40}, file) : 0;
+        if (image != 0) {
+            set_byte_at(m_, image + 0xa, 0);   // anchored at its left edge and its middle: x after the name, y the line's centre
+            set_byte_at(m_, image + 0xb, 1);
+        }
+        host.arcade_medal_images[k] = image;
+    }
+}
+
+// each shown line's medal after its name, at the line's own scale (the cursor's line is drawn larger)
+void FrontScreens::arcade_medals_display(std::uint32_t list) {
+    const auto medal = host_options().arcade_competition_medal;
+    if (g_arcade.mode != arcade::kCompetition || medal == nullptr) {
+        return;
+    }
+    std::uint32_t y = word_at(m_, list + 0x10);
+    for (std::uint32_t e = 0; e < byte_at(m_, list + 9); ++e) {
+        const std::uint32_t at = list + 0x18 * e;
+        y += byte_at(m_, at + 0x24);
+        const std::size_t line = static_cast<std::size_t>(g_arcade.top) + e;
+        const std::int16_t scale = short_at(m_, at + 0x1c);
+        if (byte_at(m_, at + 0x25) != 0 && scale > 0 && line < g_arcade.lines.size() && g_arcade.lines[line] >= 0) {
+            const int got = medal(g_arcade.lines[line]);
+            const std::uint32_t image = got >= 1 && got <= 3 ? host_options().arcade_medal_images[3 - got] : 0;
+            if (image != 0) {
+                mess_scale(u(scale));
+                const std::uint32_t text = word_at(m_, at + 0x18);   // the entry's name (cmenu_display's kNameOffset)
+                const std::int32_t width = static_cast<std::int32_t>(engine_value(0x004739d0, {text}, m_.cstring(text, 0x20)));
+                set_word_at(m_, image + 0xc, u(kArcadeMedalScale * scale / static_cast<std::int32_t>(0x14f * 3 / 4)));
+                s_.note(kSpriteDrawService, {image, u(static_cast<std::int32_t>(word_at(m_, list + 0xc)) + width + kArcadeMedalGap), y, 0});
+            }
+        }
+        y += word_at(m_, list + 0x14);
+    }
+}
+
 void FrontScreens::arcade_to_beat_display() {
     const std::uint32_t list = word_at(m_, front::kMenuRestart);
     const auto to_beat = host_options().arcade_to_beat;
@@ -1243,6 +1293,7 @@ void FrontScreens::arcade_to_beat_display() {
     if (line >= g_arcade.lines.size() || (g_arcade.lines[line] < 0 && !career)) {
         return;
     }
+    arcade_medals_display(list);
     const std::string text = to_beat(g_arcade.mode, g_arcade.lines[line] < 0 ? -1 : g_arcade.lines[line]);
     if (text.empty()) {
         return;
