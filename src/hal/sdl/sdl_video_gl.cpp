@@ -248,7 +248,9 @@ const char *kAtmosphereFragmentShader =
     "        n = nl > 0.0 ? n / nl : vec3(0.0, -1.0, 0.0);\n"
     "        if (dot(n, u_view_pos.xyz - p) < 0.0) n = -n;\n"
     "    }\n"
-    "    if (u_lamps > 0) {\n"
+    // 2026-12-19: not on a lit face (a window, a lamp): it glows already, and its own lamp sits 16 units off it, where the derivative normal's noise far away
+    // turned its pool on and off from frame to frame (a New York window flickered)
+    "    if (u_lamps > 0 && (u_lit.w < 0.5 || u_lit.w > 2.5)) {\n"
     "        ivec2 cell = ivec2(floor((p.xz - u_lamp_at.xy) * u_lamp_at.z));\n"
     "        ivec2 cells = textureSize(u_lamp_grid, 0);\n"
     "        cells.x /= 7;\n"
