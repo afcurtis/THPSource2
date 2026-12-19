@@ -5578,7 +5578,7 @@ void lamp_grid_upload() {
     static float data[kMaxLamps * 8];
     for (int i = 0; i < count; ++i) {
         const Lamp &lamp = g_lamps[index[i]];
-        const float gain = lamp.reach > kBulbReach ? 2.2f : lamp.reach > kLampReach ? 2.4f : 1.0f;   // a floodlight, a bulb: brighter than a window
+        const float gain = lamp.reach > kBulbReach ? 1.5f : lamp.reach > kLampReach ? 2.4f : 1.0f;   // a floodlight, a bulb: brighter than a window
         for (int c = 0; c < 3; ++c) {
             data[i * 8 + c] = lamp.pos[c];
             data[i * 8 + 4 + c] = (lamp.rgb[c] * 0.7f + 0.27f) * warm[c] * gain;

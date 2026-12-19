@@ -518,11 +518,19 @@ preferred backend, OpenGL 3.3 the fallback.
   grade by `OtHalAtmosphere::lit` (on, off, gain), is dimmed with the lights off (a blended
   one, a glow, is faded out), and its faces (the corners of each, unprojected with the scene's
   `view_pos`, `view_inv`, `projection`: `world = cam + R^-1 ((x - cx) / rhw, (y - cy) / rhw,
-  f / rhw)`) are remembered as lamps for the level (`level` changes forget them: up to 768
-  points, none nearer than 140 units to another). Each scene hands the program the eight
-  nearest to the camera; a pixel of a projected world or skater draw adds
-  `colour x (1 - d / 650)^2 x facing` for each, with its place from its depth and its face's
-  direction from the screen derivatives. Nothing of this runs without the option, and with
+  f / rhw)`) are remembered as lamps for the level. **The level's table** (enhancedlights.md
+  L2): once a level, `DrawKit::atmosphere_scene` sends the lit faces of the environment list
+  (0x0056db28), each face's texture resolved to its HAL handle and asked its kind
+  (`ot_hal_sdl_video_gl_texture_lit`), merged within 140 units (`weather::merge_lamps`), through
+  `Output::lamps` -> `ot_hal_sdl_video_gl_lamps`: those lamps light from the first scene.
+  Discovery from draws remains only for lamps more than 140 from a table lamp (lamps on placed
+  objects: cars, `_O` props), with its confirm rule (45 scenes over 1.5 s) so moving lights leave
+  no pools. Table lamps, 2026-12-19: Marseille 12, New York 80, Venice 4, the Bullring 21,
+  every other level 0. **Every confirmed lamp lights** (L3): unit 4 holds the lamps, unit 5 an
+  x/z grid of cells listing the lamps whose pool covers each (at most 24); a projected world or
+  skater pixel adds `colour x (1 - d / reach)^2 x facing` for its cell's lamps. Kind gains are
+  baked in `lamp_grid_upload`: floodlight 1.5 (2.2 washed the Bullring ramp out once all 21
+  pools lit it), bulb 2.4, others 1.0. Nothing of this runs without the option, and with
   the level's own hour (`lit` zero) a lit texture is drawn as any other.
 - **Daylight indoors** (play fix 2026-12-05, same list). Two more lists in `lit_textures.h`,
   found by replaying the person's Night runs with a pixel probe: **panes** (a window or a
