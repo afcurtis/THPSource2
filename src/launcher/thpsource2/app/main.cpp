@@ -6590,10 +6590,14 @@ private:
 
     // The Edit Stats page (2026-12-19, simplified): one table of ten stats (0..10) for every skater, the deck bonus, and Default. The file keeps its 20 rows
     // ([Arcade] Stats, VanillaStats, DeckPremium); the page writes the same values into every row and clears VanillaStats. Row 0 is the one shown.
-    // The deck bonus (SkaterKit::init_stats from the best deck of the set; the run log shows "skater bonus 20 20 20 20 20") is +2 on Air, Hangtime, Ollie, Speed, Landing
+    // The deck bonus: every skater's best deck (retail 0x0053a3fc / 0x0053c078, levels 5 5 5) gives SkaterKit::init_stats +20 tenths on Air, Hangtime, Ollie, Speed,
+    // Landing; profile_value then caps each stat at its limit (0x005368d4: Air 100, Hangtime 100, Ollie 130, Speed 110, Landing 130). The tag shows what is left
+    // after the cap: at 10 that is Ollie +2, Speed +1, Landing +2, nothing on Air and Hangtime
     void arcade_stats_page() {
-        static constexpr std::array<bool, 10> kDeckBonus = {true, true, true, true, false, true, false, false, false, false};
-        static constexpr const char* kDeckTip = "The best deck's bonus from the Skate Shop, on top of the stats below: Air, Hangtime, Ollie, Speed and Landing +2 each.";
+        static constexpr std::array<int, 10> kDeckBonus = {20, 20, 20, 20, 0, 20, 0, 0, 0, 0};          // tenths, before the cap
+        static constexpr std::array<int, 10> kStatLimit = {100, 100, 130, 110, 100, 130, 100, 130, 130, 130};   // tenths
+        static constexpr const char* kDeckTip = "The best deck's bonus from the Skate Shop, as with every deck bought. At 10: Ollie +2, Speed +1, Landing +2. "
+                                                "Lower stats also get up to +2 on Air and Hangtime.";
         dim_wrapped("Lower any stat from the maximum of 10 down to 0. Every skater plays these stats in Arcade Mode.");
         if (settings.arcade_vanilla_stats != std::array<int, 20>{}) {
             settings.arcade_vanilla_stats.fill(0);   // an older file's Original stats: this page has no such choice
@@ -6615,10 +6619,11 @@ private:
                 }
             }
             ImGui::PopID();
-            if (premium && kDeckBonus[i]) {
+            const int bonus = std::min(kDeckBonus[i], kStatLimit[i] - shown[i] * 10) / 10;
+            if (premium && bonus > 0) {
                 ImGui::SameLine();
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextDisabled("+2");
+                ImGui::TextDisabled("+%d", bonus);
                 tooltip(kDeckTip);
             }
         }
