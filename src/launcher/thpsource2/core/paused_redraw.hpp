@@ -110,8 +110,14 @@ inline bool sample(const Source& s, double x, double y, std::array<double, 3>& r
     return true;
 }
 
-// the title's picture: the texture's shape at `scale` (256 x 32 x scale), 4 x 4 samples a texel
+// The game refuses a pack picture with a side past 1024 (kPackMaxSide, src/hal/sdl/sdl_video_gl.cpp): the title at the set's 9x (2304 wide, a 2160-line
+// screen) was dropped and the game's own drawn (the person's play, 2026-12-19). 4x (1024 x 128) is still more than the title's 730 pixels on such a screen.
+inline constexpr int kMaxSide = 1024;
+inline int scale_for(int scale) { return std::clamp(scale, 1, kMaxSide / kTextureWidth); }
+
+// the title's picture: the texture's shape at `scale`, at most kMaxSide wide (256 x 32 x scale_for(scale)), 4 x 4 samples a texel
 inline png::Image draw(const Source& s, int scale) {
+    scale = scale_for(scale);
     png::Image out(kTextureWidth * scale, kTextureHeight * scale);
     if (s.width == 0 || s.height == 0) return out;
     constexpr int kSamples = 4;

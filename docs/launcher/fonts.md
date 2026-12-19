@@ -7,7 +7,9 @@ Part of the launcher documentation; the index: `docs/LAUNCHER.md`.
 "Vector fonts" in Graphics reads the player's unpacked `.FNT` files and matching screen-pack `*.PRE` copies, redraws the fonts that have repository
 hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. The set is built only by the "Upscale fonts..." button beside the checkbox
 (above Upscaled textures; `Task::Kind::Fonts`), never at PLAY (2026-12-18); the checkbox is disabled until a set exists, the row shows its letters and
-size, or "Update available" when the stamp is not current (another resolution or version). PLAY uses whatever set exists. `OT_TEXTURE_PACK` puts
+size, or "Update available" when the stamp is not current (another resolution or version). The button follows the stamp (2026-12-19): "Fonts up to
+date" and disabled when it is current (a redraw would make the same set), "Update fonts..." when not. So **every change to what the set draws (glyphs,
+hints, medals, PAUSED, a new picture) raises `kVersion`** (`vector_font.hpp`), or the button stays disabled and players keep the old set. PLAY uses whatever set exists. `OT_TEXTURE_PACK` puts
 this folder first, so redrawn glyphs replace the same texture keys while the game's shadow, colour, scale and effects remain.
 
 The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. TIME and SCORE
@@ -26,7 +28,9 @@ The set also holds the pause menu's blue "PAUSED" title (one 256 x 32 cutout tex
 traced by `core/paused_redraw.hpp` (2026-12-19) from the player's own `PAUSED.BMP` (130 x 18, 8-bit, beside the fonts): the outline and the dark body are
 two Gaussian-weighted masks cut at one half, the colours the same field over each mask's pixels, so the shapes and shading stay the game's and only the
 stairs round off. A designed lettering was rejected ("looks nothing alike"). No `PAUSED.BMP`: no title in the set. Vector fonts off: the game's own.
-`--medals OUT PAUSED.BMP` also writes it (`paused.png`, 8x).
+`--medals OUT PAUSED.BMP` also writes it (`paused.png`, 8x). Drawn at most 4x (1024 x 128, `paused_redraw::kMaxSide`): the game refuses a pack
+picture with a side past 1024 (`kPackMaxSide`), and at the set's 9x it fell back to the game's own (version 16). Any new picture in the set: its texture
+side x scale must stay within 1024.
 
 ## The style and hints
 

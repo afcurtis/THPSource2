@@ -3636,8 +3636,16 @@ private:
                   settings.vector_fonts);
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::BeginDisabled(task.running || !st.source);
-        if (button("Upscale fonts...", "Redraws the game's fonts as sharp outlines at your resolution. Takes a few seconds.")) {
+        // a set made by this version at this resolution from these fonts is what a redraw would make again: the button waits for a change (kVersion, the
+        // resolution, the game's fonts); deleting Data\VectorFonts brings it back
+        const bool up_to_date = st.have && st.current;
+        ImGui::BeginDisabled(task.running || !st.source || up_to_date);
+        const char* label = up_to_date ? "Fonts up to date" : st.have ? "Update fonts..." : "Upscale fonts...";
+        const char* tip = up_to_date ? "The fonts are already drawn for this resolution by this version. A new resolution or a newer version enables this again."
+                                     : "Redraws the game's fonts as sharp outlines at your resolution. Takes a few seconds.";
+        const bool pressed = ImGui::Button(label);
+        tooltip(tip, ImGuiHoveredFlags_AllowWhenDisabled);
+        if (pressed) {
             start_fonts();
         }
         ImGui::EndDisabled();

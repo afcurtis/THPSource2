@@ -598,6 +598,8 @@ void paused() {
     std::vector<std::uint8_t> bad = paused_bmp();
     bad[28] = 24;
     CHECK(!pr::parse(bad, src));
+    const png::Image big = pr::draw(src, 9);   // the game refuses a side past 1024: the set's 9x is drawn at 4x
+    CHECK(big.width == 1024 && big.height == 128);
 }
 
 int main(int argc, char** argv) {
