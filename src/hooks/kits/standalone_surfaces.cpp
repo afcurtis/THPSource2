@@ -167,6 +167,12 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_cover_sink(void(
     opentony::runtime::drawkit::set_output(opentony::kitdll::g_draw_output);
 }
 
+// enhancedlights.md: the video's lit list answers a texture's lamp kind (drawkit::Output::texture_lit); without it the level's lamps are not read from its faces
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_lit_query(int(__cdecl* query)(std::uint32_t texture, float* rgb_reach)) {
+    opentony::kitdll::g_draw_output.texture_lit = query;
+    opentony::runtime::drawkit::set_output(opentony::kitdll::g_draw_output);
+}
+
 // The Graphical Enhancements (enhancedgraphics.md): the video's world pass takes the scene's look (OtHalLook) once a view while one of them is on (OT_HAZE); without a sink
 // nothing is worked out.
 extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_look_sink(void(__cdecl* sink)(const OtHalLook* look)) {

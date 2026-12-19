@@ -97,6 +97,8 @@ struct Output {
     std::uint32_t (*texture_for)(std::uint32_t surface) = nullptr;
     // retail_fixes: whether a game surface's semi-transparent polygons are drawn solid (HalTextureCache::solid). Null: never
     bool (*texture_solid)(std::uint32_t surface) = nullptr;
+    // enhancedlights.md: a HAL texture's lamp kind from the video's lit list (0 not lit, else 1 + the kind; rgb_reach: the light's colour and its pool's reach). Null: none
+    int (*texture_lit)(std::uint32_t texture, float* rgb_reach) = nullptr;
 };
 void set_output(const Output& output);
 

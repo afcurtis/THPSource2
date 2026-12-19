@@ -915,6 +915,7 @@ struct Texture {
     uint8_t lit_offset;       // 0..255 from the key: this texture's lights come on a little before or after the rest at dusk
     float lit_rgb[3];         // the mean colour of its bright texels (the colour of the light it throws on what is near it)
     uint8_t lit_kind;         // E4b: 0 the art's colour (a sign), 1 warm (a lamp, a window: warm light, off by day outdoors), 2 steady (on at every hour), 3 a bulb (warm at night, its own paint by day, a wider pool: 2026-12-07)
+    uint64_t lit_key;         // enhancedlights.md L1 (temporary): the key the lit list matched
     uint8_t flood;            // 2026-12-09: a floodlight (kLitFloodKeys): a bulb whose pool is kFloodReach, brighter
     uint8_t daylight;         // 2026-12-05 (with the lit list on): 1 a pane (a window, a painted view of the outside: the sky's grade), 2 a beam (daylight drawn additive: faded at night)
     GLint set_filter;         // the filter and wrap last set on the GL texture by a draw (0: not set); only flush_draws sets them
@@ -4002,6 +4003,7 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
         }
     }
     texture.lit = 1;
+    texture.lit_key = key;
     texture.lit_offset = static_cast<uint8_t>((key >> 8) & 0xffu);
     if (count > 0) {
         for (int c = 0; c < 3; ++c) {
@@ -4608,6 +4610,8 @@ bool lit_unproject(const OtHalVertex &vertex, float out[3]) {
     return true;
 }
 
+uint64_t g_lamp_trace_key = 0;   // L1 (temporary)
+uint32_t g_lamp_trace_handle = 0;
 void lit_add_lamp(const float pos[3], const float rgb[3], float reach) {
     const uint32_t now = g_atmo_scene_serial;
     const uint64_t now_ms = OT_SDL(SDL_GetTicksNS)() / 1000000u;
@@ -4623,7 +4627,12 @@ void lit_add_lamp(const float pos[3], const float rgb[3], float reach) {
                 lamp.last = now;
                 lamp.last_ms = now_ms;
                 lamp.seen += lamp.seen < 0xffffu ? 1u : 0u;
+                const bool was = lamp.confirmed;
                 lamp.confirmed = lamp.confirmed || (lamp.seen >= kLampConfirm && now_ms - lamp.first_ms >= kLampConfirmMs);
+                static const bool trace = getenv("OT_LAMP_TRACE") != nullptr;   // enhancedlights.md L1 (temporary): the discovered lamps, to check the level's table against
+                if (trace && !was && lamp.confirmed) {
+                    printf("lamp-trace: level %d confirmed %.0f %.0f %.0f reach %.0f key %016llx hal %u\n", static_cast<int>(g_lamp_level), lamp.pos[0], lamp.pos[1], lamp.pos[2], lamp.reach, static_cast<unsigned long long>(g_lamp_trace_key), g_lamp_trace_handle);
+                }
             }
             return;
         }
@@ -4661,6 +4670,7 @@ void lit_add_lamp(const float pos[3], const float rgb[3], float reach) {
 // The faces of a lit texture drawn in a level are where its light is: a point on each, more on a face larger than a lamp's pool (a facade of windows is a row of them). Kept
 // for the level; the nearest few to the camera light the ground at each scene.
 void lit_harvest(const Texture &texture, uint32_t topology, const OtHalVertex *vertices, uint32_t count) {
+    g_lamp_trace_key = texture.lit_key;
     if (g_atmo_look.lit[3] <= 0.0f || (topology != OT_HAL_TRIANGLE_FAN && topology != OT_HAL_TRIANGLES) || count < 3) {
         return;
     }
@@ -5102,6 +5112,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (run.atmosphere) {
         ++g_stats.atmo_draws;
         if (g_lit_watch && cls == OT_HAL_ATMOSPHERE_WORLD && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures && g_textures[state->texture].lit) {
+            g_lamp_trace_handle = state->texture;
             lit_harvest(g_textures[state->texture], topology, vertices, count);
             ++g_stats.lit_harvests;
         }
@@ -5603,6 +5614,20 @@ extern "C" void ot_hal_sdl_video_gl_cover(const OtHalCover *cover) {
 
 // The list of lit textures is on (weather.md, W4): `overrides` is the text of the player's Config\Atmosphere\lit_textures.txt (`+<key>` or `-<key>` a line, `#` a comment; 0 = no file).
 // Called before the first texture is uploaded; never called, no texture is looked at.
+// enhancedlights.md L1: whether a texture is a lamp and what light it throws (the lit list's answer for the texels it was last uploaded with): 0 not lit, else
+// 1 + its lit_kind; rgb_reach gets the light's colour and the reach of its pool. Only meaningful with the lit list on (ot_hal_sdl_video_gl_lit_textures).
+extern "C" int ot_hal_sdl_video_gl_texture_lit(uint32_t handle, float *rgb_reach) {
+    if (handle == 0 || handle >= kMaxTextures || g_textures[handle].name == 0 || !g_textures[handle].lit) {
+        return 0;
+    }
+    const Texture &texture = g_textures[handle];
+    for (int c = 0; c < 3; ++c) {
+        rgb_reach[c] = texture.lit_rgb[c];
+    }
+    rgb_reach[3] = texture.lit_kind == 3 ? (texture.flood ? kFloodReach : kBulbReach) : kLampReach;
+    return 1 + texture.lit_kind;
+}
+
 extern "C" void ot_hal_sdl_video_gl_lit_textures(const char *overrides) {
     flush_draws();
     g_lit_watch = true;

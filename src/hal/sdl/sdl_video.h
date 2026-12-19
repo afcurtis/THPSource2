@@ -95,6 +95,9 @@ void ot_hal_sdl_video_gl_look(const OtHalLook *look);
  * day, and the lit faces light the ground near them. `overrides` is the text of the player's Config\Atmosphere\lit_textures.txt (a line `+<key>` adds a texture, `-<key>` takes one
  * off; `#` starts a comment), or 0. Call it before the textures are uploaded, once; never called, no texture is looked at. */
 void ot_hal_sdl_video_gl_lit_textures(const char *overrides);
+/* enhancedlights.md L1: a texture's lamp kind from the lit list: 0 not lit, else 1 + its kind (0 sign, 1 warm, 2 steady, 3 bulb); rgb_reach[4] gets its light's colour
+ * and the reach of its pool. */
+int ot_hal_sdl_video_gl_texture_lit(uint32_t handle, float *rgb_reach);
 /* The render target's size right now (the mode's before init). */
 void ot_hal_sdl_video_gl_target(int32_t *width, int32_t *height, int32_t *samples);
 /* The supersampling factor (x100) the target actually has: 100 when off or when it could not be kept. */
