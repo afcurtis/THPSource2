@@ -6564,26 +6564,7 @@ private:
     void stats_row() {
         static constexpr const char* kTip = "Arcade Mode's stats, the same for every skater. All at 10 by default.";
         row("Stats", kTip);
-        const float edit_width = px(120.0f);
-        std::string shown;
-        if (settings.arcade_stats[0] == arcade_max_stats()[0]) {
-            shown = "Maxed";
-        } else {
-            int total = 0;
-            for (const int v : settings.arcade_stats[0]) {
-                total += v;
-            }
-            shown = "Custom (" + std::to_string(total) + " of 100)";
-        }
-        if (settings.arcade_deck_premium[0] == 0) {
-            shown += ", no deck bonus";
-        }
-        ImGui::SetNextItemWidth(control_width() - edit_width - ImGui::GetStyle().ItemSpacing.x);
-        ImGui::BeginDisabled();
-        ImGui::InputText("##statsshown", shown.data(), shown.size() + 1, ImGuiInputTextFlags_ReadOnly);
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (button("Edit stats...", "Sets the ten stats every skater plays in Arcade Mode.", edit_width)) {
+        if (button("Edit stats...", "Sets the ten stats every skater plays in Arcade Mode.", px(120.0f))) {
             view = View::ArcadeStats;
         }
     }
