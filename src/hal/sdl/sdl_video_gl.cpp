@@ -43,7 +43,7 @@ namespace {
 // OpenGL entry points, resolved through SDL_GL_GetProcAddress.
 #define OT_GL_FUNCTIONS(X)                                                                                         \
     X(glGetString) X(glGetError) X(glViewport) X(glScissor) X(glEnable) X(glDisable) X(glClearColor)              \
-    X(glClearDepth) X(glClear) X(glBlendFuncSeparate) X(glBlendEquation) X(glDepthFunc) X(glDepthMask)            \
+    X(glClearDepth) X(glClear) X(glBlendFuncSeparate) X(glBlendEquation) X(glDepthFunc) X(glDepthMask) X(glPolygonOffset)            \
     X(glFinish) X(glGenTextures) X(glDeleteTextures) X(glBindTexture) X(glTexImage2D) X(glTexSubImage2D) X(glTexParameteri)  \
     X(glPixelStorei) X(glActiveTexture) X(glReadPixels) X(glCreateShader) X(glShaderSource) X(glCompileShader)    \
     X(glGetShaderiv) X(glGetShaderInfoLog) X(glCreateProgram) X(glAttachShader) X(glLinkProgram)                  \
@@ -4431,6 +4431,7 @@ struct ReplayState {
     bool sampler_known;
     int blend, depth_test, depth_mask;
     GLenum blend_src, blend_dst, blend_eq, depth_func;
+    float depth_offset;   // 2026-12-19: a lit face's pull toward the camera (0 none)
     int plain_mode, plain_perspective, plain_flat, plain_alpha_test;   // the plain program's uniforms
     float plain_alpha_ref;
     int atmo_mode, atmo_perspective, atmo_flat, atmo_alpha_test, atmo_coverage, atmo_lamps, atmo_sky, atmo_surf;   // the atmosphere program's
@@ -4447,6 +4448,7 @@ void replay_reset(ReplayState &c) {
     c.sampler_known = false;
     c.blend = c.depth_test = c.depth_mask = -1;
     c.blend_src = c.blend_dst = c.blend_eq = c.depth_func = ~0u;
+    c.depth_offset = 2.0f;   // unknown: the first run sets it
     c.plain_mode = c.plain_perspective = c.plain_flat = c.plain_alpha_test = -1;
     c.plain_alpha_ref = kUnset;
     c.atmo_mode = c.atmo_perspective = c.atmo_flat = c.atmo_alpha_test = c.atmo_coverage = c.atmo_lamps = c.atmo_sky = c.atmo_surf = -1;
@@ -4940,6 +4942,22 @@ void apply_run(const DrawRun &run, ReplayState &c) {
     if (c.depth_mask != depth_mask) {
         c.depth_mask = depth_mask;
         gl.glDepthMask(depth_mask ? GL_TRUE : GL_FALSE);
+    }
+    // 2026-12-19: a lit face (a window) laid on a wall in the same plane wins the depth test, so its glow does not flicker with the wall's (a New York window)
+    float depth_offset = 0.0f;
+    if (run.atmosphere && g_lit_watch && (state->flags & OT_HAL_DRAW_DEPTH_TEST) && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures &&
+        g_textures[state->texture].lit &&
+        static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT) == OT_HAL_ATMOSPHERE_WORLD) {
+        depth_offset = (state->flags & OT_HAL_DRAW_DEPTH_GREATER) ? 1.0f : -1.0f;
+    }
+    if (c.depth_offset != depth_offset) {
+        c.depth_offset = depth_offset;
+        if (depth_offset == 0.0f) {
+            gl.glDisable(GL_POLYGON_OFFSET_FILL);
+        } else {
+            gl.glEnable(GL_POLYGON_OFFSET_FILL);
+            gl.glPolygonOffset(depth_offset, depth_offset * 8.0f);
+        }
     }
     if (run.atmosphere) {
         if (!g_atmo_current) {
