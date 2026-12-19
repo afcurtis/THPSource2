@@ -3150,6 +3150,8 @@ private:
         };
         const Tick light[] = {
             {"Glow and sun rays", "Makes lights, sparks and the sun glow softly. With a chosen time of day, adds rays from the sun.", &settings.glow, &settings.sun_shafts},
+            {"Enhanced Night lights", "Windows, lamps and signs light up at night and light what is near them. Only with a chosen time of day. Off: the game's own lights.",
+             &settings.night_lights},
             {"Film grain", "Adds fine moving grain and slightly darkened corners, as on film.", &settings.film_grain},
         };
         tick_columns("##enhancements", "Atmosphere", atmosphere, std::size(atmosphere), "Light and lens", light, std::size(light));

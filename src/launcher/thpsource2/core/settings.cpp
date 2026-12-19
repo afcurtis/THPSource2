@@ -645,7 +645,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     } else {
         // Enhanced: the new gap message and every picture effect on, at the strengths THPSource2.ini holds
         s.new_gap_message = true;
-        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;   // not night_lights: INI only until ready
+        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;   // not night_lights: its own box, off until the player ticks it
     }
 }
 
