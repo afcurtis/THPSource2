@@ -476,4 +476,53 @@ void build_precipitation(const Precipitation& what, const Camera& camera, const 
     }
 }
 
+std::vector<OtHalLamp> merge_lamps(const std::vector<LitFace>& faces) {
+    struct Cluster {
+        float sum[3];
+        float normal[3];
+        int count;
+        OtHalLamp lamp;
+    };
+    std::vector<Cluster> clusters;
+    for (const LitFace& face : faces) {
+        Cluster* into = nullptr;
+        for (Cluster& cluster : clusters) {
+            float d2 = 0.0f;
+            for (int k = 0; k < 3; ++k) {
+                const float d = cluster.sum[k] / static_cast<float>(cluster.count) - face.centre[k];
+                d2 += d * d;
+            }
+            if (d2 < kLampMerge * kLampMerge) {
+                into = &cluster;
+                break;
+            }
+        }
+        if (into == nullptr) {
+            Cluster fresh{};
+            for (int k = 0; k < 3; ++k) {
+                fresh.lamp.rgb[k] = face.rgb[k];
+            }
+            fresh.lamp.kind = static_cast<std::uint8_t>(face.kind);
+            clusters.push_back(fresh);
+            into = &clusters.back();
+        }
+        for (int k = 0; k < 3; ++k) {
+            into->sum[k] += face.centre[k];
+            into->normal[k] += face.normal[k];
+        }
+        into->lamp.reach = std::max(into->lamp.reach, face.reach);
+        ++into->count;
+    }
+    std::vector<OtHalLamp> lamps;
+    lamps.reserve(clusters.size());
+    for (Cluster& cluster : clusters) {
+        const float len = std::sqrt(cluster.normal[0] * cluster.normal[0] + cluster.normal[1] * cluster.normal[1] + cluster.normal[2] * cluster.normal[2]);
+        for (int k = 0; k < 3; ++k) {
+            cluster.lamp.pos[k] = cluster.sum[k] / static_cast<float>(cluster.count) + (len > 1e-4f ? kLampLift * cluster.normal[k] / len : 0.0f);
+        }
+        lamps.push_back(cluster.lamp);
+    }
+    return lamps;
+}
+
 }  // namespace opentony::runtime::weather

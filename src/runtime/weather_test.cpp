@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <vector>
@@ -200,6 +201,30 @@ int main() {
         std::vector<OtHalVertex> shifted;
         weather::build_precipitation(rain, moved, nullptr, shifted);
         CHECK(shifted.size() == first.size() && std::equal(first.begin(), first.end(), shifted.begin(), [](const OtHalVertex& l, const OtHalVertex& r) { return std::fabs(l.x - r.x) < 0.2f && std::fabs(l.y - r.y) < 0.2f; }));
+    }
+    // ---- enhancedlights.md L2: the level's lamps from its lit faces ----
+    {
+        static_assert(sizeof(OtHalLamp) == 32, "OtHalLamp: 7 floats and a kind, padded");
+        static_assert(sizeof(float) * 7 == offsetof(OtHalLamp, kind), "OtHalLamp: the kind after the reach");
+        CHECK(weather::merge_lamps({}).empty());
+        // a lamp housing of two faces 100 apart facing down (-y is up), a third face 500 away, a floodlight face far off
+        std::vector<weather::LitFace> faces(4);
+        faces[0] = {{0, -400, 0}, {0, 1, 0}, {1.0f, 0.7f, 0.4f}, 650.0f, 1};
+        faces[1] = {{100, -400, 0}, {0, 1, 0}, {0.5f, 0.5f, 0.5f}, 1900.0f, 3};
+        faces[2] = {{600, -400, 0}, {1, 0, 0}, {0.2f, 0.3f, 0.4f}, 650.0f, 0};
+        faces[3] = {{0, -2000, 9000}, {0, 0, 0}, {1, 1, 1}, 4200.0f, 3};
+        const auto lamps = weather::merge_lamps(faces);
+        CHECK(lamps.size() == 3);
+        CHECK(std::fabs(lamps[0].pos[0] - 50.0f) < 0.01f && std::fabs(lamps[0].pos[1] - (-400.0f + weather::kLampLift)) < 0.01f && lamps[0].pos[2] == 0.0f);
+        CHECK(lamps[0].reach == 1900.0f && lamps[0].kind == 1 && lamps[0].rgb[0] == 1.0f);   // the first face's colour and kind, the largest reach
+        CHECK(std::fabs(lamps[1].pos[0] - 616.0f) < 0.01f && lamps[1].kind == 0);
+        CHECK(lamps[2].pos[0] == 0.0f && lamps[2].pos[1] == -2000.0f && lamps[2].pos[2] == 9000.0f);   // no normal: not moved
+        // the merge follows the running centre: a chain of faces 120 apart is not one lamp
+        std::vector<weather::LitFace> chain(5);
+        for (int k = 0; k < 5; ++k) {
+            chain[k].centre[0] = 120.0f * static_cast<float>(k);
+        }
+        CHECK(weather::merge_lamps(chain).size() == 3);   // {0, 120}, {240, 360}, {480}
     }
     std::cout << "weather_test passed\n";
     return 0;

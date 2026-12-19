@@ -1072,6 +1072,31 @@ int g_lamp_count = 0;
 int32_t g_lamp_level = -2;
 int g_lamps_shown = 0;               // the nearest of them to the camera of this scene, handed to the program
 float g_lamp_pos[kLampsShown * 4];
+// enhancedlights.md L2: the level's lamp table (ot_hal_sdl_video_gl_lamps), read from its faces at load: put in g_lamps confirmed when its level's first look comes (or at once,
+// if that level is already up); at most half the list, the rest is left for the lamps found as they are drawn (on cars and props, which the table cannot hold)
+const int kMaxTableLamps = kMaxLamps / 2;
+OtHalLamp g_lamp_table[kMaxTableLamps];
+int g_lamp_table_count = 0;
+int32_t g_lamp_table_level = -3;
+void lamps_from_table() {
+    g_lamp_count = 0;
+    if (g_lamp_table_level != g_lamp_level) {
+        return;
+    }
+    for (int k = 0; k < g_lamp_table_count; ++k) {
+        Lamp &lamp = g_lamps[g_lamp_count++];
+        for (int c = 0; c < 3; ++c) {
+            lamp.pos[c] = g_lamp_table[k].pos[c];
+            lamp.rgb[c] = g_lamp_table[k].rgb[c];
+        }
+        lamp.reach = g_lamp_table[k].reach;
+        lamp.seen = kLampConfirm;
+        lamp.last = 0;
+        lamp.first_ms = 0;
+        lamp.last_ms = 0;
+        lamp.confirmed = true;
+    }
+}
 float g_lamp_col[kLampsShown * 4];
 float g_sharp_width = 0.0f;       // u_sharp as last set (the texture's size, 0 = off); only touched with g_options.sharp_2d
 float g_sharp_height = 0.0f;
@@ -5493,7 +5518,7 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
     // the lamps of this level (a new level forgets the last one's), and the nearest few to the camera for this scene
     if (look->level != g_lamp_level) {
         g_lamp_level = look->level;
-        g_lamp_count = 0;
+        lamps_from_table();   // the level's table, if it came; else none yet
     }
     g_lamps_shown = 0;
     if (look->lit[3] <= 0.0f || look->projection[0] <= 0.0f) {
@@ -5626,6 +5651,23 @@ extern "C" int ot_hal_sdl_video_gl_texture_lit(uint32_t handle, float *rgb_reach
     }
     rgb_reach[3] = texture.lit_kind == 3 ? (texture.flood ? kFloodReach : kBulbReach) : kLampReach;
     return 1 + texture.lit_kind;
+}
+
+// enhancedlights.md L2: the level's lamp table (sdl_video.h)
+extern "C" void ot_hal_sdl_video_gl_lamps(const OtHalLamps *lamps) {
+    if (lamps == nullptr) {
+        return;
+    }
+    const uint32_t count = lamps->lamp == nullptr ? 0u : lamps->count;
+    g_lamp_table_count = count > static_cast<uint32_t>(kMaxTableLamps) ? kMaxTableLamps : static_cast<int>(count);
+    for (int k = 0; k < g_lamp_table_count; ++k) {
+        g_lamp_table[k] = lamps->lamp[k];
+    }
+    g_lamp_table_level = lamps->level;
+    printf("video: lamp table of level %d: %u lamps%s\n", static_cast<int>(lamps->level), count, count > static_cast<uint32_t>(kMaxTableLamps) ? " (cut to the list's half)" : "");
+    if (g_lamp_table_level == g_lamp_level) {
+        lamps_from_table();   // the level is up already: what was found so far is found again where the table does not cover it
+    }
 }
 
 extern "C" void ot_hal_sdl_video_gl_lit_textures(const char *overrides) {

@@ -160,6 +160,22 @@ typedef struct OtHalCover {
     const int16_t *top; /* width x height heights, row by row along x */
 } OtHalCover;
 
+/* enhancedlights.md L2: the level's lamps, read from its static faces when it loads (the faces whose texture the video's lit list calls lit, merged within 140 units), given
+ * once a level. `pos` world units, 16 off the lamp's faces; `rgb` the light's colour as the lit list gives it (0..1); `reach` its pool's radius; `kind` the lit list's kind of
+ * its texture. The video copies it; `lamp` need not outlive the call. A count of 0: the level has none (its lamps are found as they are drawn). */
+typedef struct OtHalLamp {
+    float pos[3];
+    float rgb[3];
+    float reach;
+    uint8_t kind;
+    uint8_t pad[3];
+} OtHalLamp;
+typedef struct OtHalLamps {
+    int32_t level;          /* the game's level number (OtHalAtmosphere.level) */
+    uint32_t count;
+    const OtHalLamp *lamp;
+} OtHalLamps;
+
 /* The Graphical Enhancements' scene values (enhancedgraphics.md): handed to the GL backend once a view, before that view's draws, and only while one of the section's options
  * is on (no call at all otherwise: no GL call differs). The backend's world pass (E1) reads it. `view_pos`, `view_inv` and `projection` are as in OtHalAtmosphere ({focal, cx, cy,
  * near / focal}: the game's z is near / Z, so a pixel's Z is projection[3] * focal / z); `level` the game's number, -1 outside a level (nothing is changed then).

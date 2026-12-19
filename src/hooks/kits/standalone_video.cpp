@@ -1243,6 +1243,9 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         if (const auto set_lit = reinterpret_cast<void(__cdecl*)(int(__cdecl*)(std::uint32_t, float*))>(GetProcAddress(kits, "ot_standalone_set_lit_query"))) {
             set_lit(&ot_hal_sdl_video_gl_texture_lit);   // enhancedlights.md: the level's lamps from its faces
         }
+        if (const auto set_lamps = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(const OtHalLamps*))>(GetProcAddress(kits, "ot_standalone_set_lamps_sink"))) {
+            set_lamps(&ot_hal_sdl_video_gl_lamps);   // enhancedlights.md L2: ... and handed back as the level's lamp table
+        }
     }
     std::printf("video: %s, frames to %s; window %s, input %s, audio %s, clock %s\n", g_inner != nullptr ? "SDL GL (recorded)" : "recorded only (no renderer)",
                 directory != nullptr ? directory : "(not kept)", g_inner != nullptr ? (show ? "shown" : "hidden") : "none", input_state, audio_state,

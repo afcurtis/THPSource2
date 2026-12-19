@@ -311,35 +311,25 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
             }
         }
     }
-    // enhancedlights.md L1 (temporary): OT_LAMP_DUMP=<prefix> writes the level's lit faces, read from the environment list, and the lamps they merge into, at
-    // <prefix>_L<level>.tsv, once a level
-    if (const char* dump = std::getenv("OT_LAMP_DUMP"); dump != nullptr && *dump != '\0' && g_output.texture_lit != nullptr) {
-        static std::uint32_t dumped_head = 0;
-        static int dumped_level = -1;
+    // enhancedlights.md L2: the level's lamps, read from its static faces once a level (the faces whose texture the video's lit list calls lit) and handed to the video, which
+    // lights from them at once instead of waiting to see each lamp drawn. OT_LAMP_DUMP=<prefix> also writes them at <prefix>_L<level>.tsv (OT_LAMP_DUMP_ALL=1: the unlit faces
+    // too; OT_LAMP_DUMP_DELAY=<scenes>: that many scenes into the level, the table then too)
+    if (g_output.texture_lit != nullptr && (g_output.lamps != nullptr || std::getenv("OT_LAMP_DUMP") != nullptr)) {
         const std::uint32_t head = weather::environment_head(m_);
-        static int dump_wait = 0;   // OT_LAMP_DUMP_DELAY=<scenes>: dump that many scenes into the level instead of at once
         const char* delay = std::getenv("OT_LAMP_DUMP_DELAY");
-        if (head != 0 && (head != dumped_head || dumped_level != static_cast<int>(level_number)) && ++dump_wait > (delay != nullptr ? std::atoi(delay) : 0)) {
-            dump_wait = 0;
-            dumped_head = head;
-            dumped_level = static_cast<int>(level_number);
+        if (head != 0 && (head != lamps_head_ || lamps_level_ != static_cast<int>(level_number)) && ++lamps_wait_ > (delay != nullptr ? std::atoi(delay) : 0)) {
+            lamps_wait_ = 0;
+            lamps_head_ = head;
+            lamps_level_ = static_cast<int>(level_number);
             const auto faces = weather::collect_textured_faces(m_);
-            struct Lamp {
-                float sum[3];
-                float normal[3];
-                float rgb[3];
-                float reach;
-                int kind;
-                int faces;
-            };
-            std::vector<Lamp> lamps;
-            std::map<std::uint32_t, int> surfaces;   // surface -> 0 no HAL texture, 1 unlit, 2 lit
-            std::size_t lit_faces = 0, rotated_lit = 0;
-            const std::string path = std::string(dump) + "_L" + std::to_string(level_number) + ".tsv";
-            FILE* out = std::fopen(path.c_str(), "w");
+            const char* dump = std::getenv("OT_LAMP_DUMP");
+            const std::string path = dump != nullptr ? std::string(dump) + "_L" + std::to_string(level_number) + ".tsv" : std::string();
+            FILE* out = dump != nullptr && *dump != '\0' ? std::fopen(path.c_str(), "w") : nullptr;
             if (out != nullptr) {
                 std::fprintf(out, "# face\tobject\trotated\tsurface\thal\tkind\tx\ty\tz\tnx\tny\tnz\n");
             }
+            std::vector<weather::LitFace> lit;
+            std::map<std::uint32_t, int> surfaces;   // surface -> 0 no HAL texture, 1 unlit, 2 lit
             for (const auto& face : faces) {
                 const std::uint32_t hal = hal_texture(face.surface);
                 float rgb_reach[4] = {};
@@ -351,55 +341,38 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
                     }
                     continue;
                 }
-                ++lit_faces;
-                rotated_lit += face.rotated ? 1 : 0;
                 if (out != nullptr) {
                     std::fprintf(out, "face\t%u\t%d\t%08x\t%u\t%d\t%.0f\t%.0f\t%.0f\t%.2f\t%.2f\t%.2f\t%.0f\n", face.object, face.rotated ? 1 : 0, face.surface, hal, kind - 1, face.centre[0], face.centre[1],
                                  face.centre[2], face.normal[0], face.normal[1], face.normal[2], face.radius);
                 }
-                bool merged = false;
-                for (auto& lamp : lamps) {
-                    float d2 = 0.0f;
-                    for (int k = 0; k < 3; ++k) {
-                        const float d = lamp.sum[k] / static_cast<float>(lamp.faces) - face.centre[k];
-                        d2 += d * d;
-                    }
-                    if (d2 < 140.0f * 140.0f) {
-                        for (int k = 0; k < 3; ++k) {
-                            lamp.sum[k] += face.centre[k];
-                            lamp.normal[k] += face.normal[k];
-                        }
-                        lamp.reach = std::max(lamp.reach, rgb_reach[3]);
-                        ++lamp.faces;
-                        merged = true;
-                        break;
-                    }
+                weather::LitFace one;
+                for (int k = 0; k < 3; ++k) {
+                    one.centre[k] = face.centre[k];
+                    one.normal[k] = face.normal[k];
+                    one.rgb[k] = rgb_reach[k];
                 }
-                if (!merged) {
-                    lamps.push_back(Lamp{{face.centre[0], face.centre[1], face.centre[2]}, {face.normal[0], face.normal[1], face.normal[2]}, {rgb_reach[0], rgb_reach[1], rgb_reach[2]},
-                                         rgb_reach[3], kind - 1, 1});
-                }
+                one.reach = rgb_reach[3];
+                one.kind = kind - 1;
+                lit.push_back(one);
             }
-            std::size_t none = 0, lit = 0;
-            for (const auto& [surface, state] : surfaces) {
-                none += state == 0 ? 1 : 0;
-                lit += state == 2 ? 1 : 0;
-            }
+            const std::vector<OtHalLamp> lamps = weather::merge_lamps(lit);
             if (out != nullptr) {
                 std::fprintf(out, "# lamp\tkind\tfaces\tx\ty\tz\tr\tg\tb\treach\n");
                 for (const auto& lamp : lamps) {
-                    float n[3] = {lamp.normal[0], lamp.normal[1], lamp.normal[2]};
-                    const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                    float p[3];
-                    for (int k = 0; k < 3; ++k) {
-                        p[k] = lamp.sum[k] / static_cast<float>(lamp.faces) + (len > 0.0f ? 16.0f * n[k] / len : 0.0f);
-                    }
-                    std::fprintf(out, "lamp\t%d\t%d\t%.0f\t%.0f\t%.0f\t%.2f\t%.2f\t%.2f\t%.0f\n", lamp.kind, lamp.faces, p[0], p[1], p[2], lamp.rgb[0], lamp.rgb[1], lamp.rgb[2], lamp.reach);
+                    std::fprintf(out, "lamp\t%d\t0\t%.0f\t%.0f\t%.0f\t%.2f\t%.2f\t%.2f\t%.0f\n", lamp.kind, lamp.pos[0], lamp.pos[1], lamp.pos[2], lamp.rgb[0], lamp.rgb[1], lamp.rgb[2], lamp.reach);
                 }
                 std::fclose(out);
             }
-            std::fprintf(stderr, "lamps: level %u: %zu textured faces, %zu surfaces (%zu with no texture, %zu lit), %zu lit faces (%zu on rotated objects), %zu lamps -> %s\n", level_number,
-                         faces.size(), surfaces.size(), none, lit, lit_faces, rotated_lit, lamps.size(), path.c_str());
+            std::size_t lit_surfaces = 0;
+            for (const auto& [surface, state] : surfaces) {
+                lit_surfaces += state == 2 ? 1 : 0;
+            }
+            std::fprintf(stderr, "lamps: level %u: %zu textured faces, %zu surfaces (%zu lit), %zu lit faces, %zu lamps%s%s\n", level_number, faces.size(), surfaces.size(), lit_surfaces, lit.size(),
+                         lamps.size(), out != nullptr ? " -> " : "", out != nullptr ? path.c_str() : "");
+            if (g_output.lamps != nullptr) {
+                const OtHalLamps table{static_cast<std::int32_t>(level_number), static_cast<std::uint32_t>(lamps.size()), lamps.empty() ? nullptr : lamps.data()};
+                g_output.lamps(&table);
+            }
         }
     }
     // W6: the ground answers the weather: wet under rain, snow lying on it, stepped on the game's time (a pause holds it); only where the video has the level's cover map

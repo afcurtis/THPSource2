@@ -98,6 +98,9 @@ void ot_hal_sdl_video_gl_lit_textures(const char *overrides);
 /* enhancedlights.md L1: a texture's lamp kind from the lit list: 0 not lit, else 1 + its kind (0 sign, 1 warm, 2 steady, 3 bulb); rgb_reach[4] gets its light's colour
  * and the reach of its pool. */
 int ot_hal_sdl_video_gl_texture_lit(uint32_t handle, float *rgb_reach);
+/* enhancedlights.md L2: the level's lamp table (video.h, OtHalLamps), copied: its lamps light from the first scene of the level; lit faces drawn more than 140 units from
+ * them are still found as they are drawn (lamps on cars and props). Never called, every lamp is found as it is drawn. */
+void ot_hal_sdl_video_gl_lamps(const OtHalLamps *lamps);
 /* The render target's size right now (the mode's before init). */
 void ot_hal_sdl_video_gl_target(int32_t *width, int32_t *height, int32_t *samples);
 /* The supersampling factor (x100) the target actually has: 100 when off or when it could not be kept. */

@@ -93,6 +93,19 @@ struct Camera {
 // The weather's drops as one triangle list (alpha in the colour; depth test against the world, no depth write). Appends to `out`. `cover` may be null (nothing stops a drop).
 void build_precipitation(const Precipitation& what, const Camera& camera, const Cover* cover, std::vector<OtHalVertex>& out);
 
+// enhancedlights.md L2: a face of the level whose texture is lit, and the lamps such faces make: faces within 140 units of a lamp's running centre join it; the lamp's
+// point is its faces' centre moved 16 along their mean normal (off the surface); its colour, kind and reach are its first face's (the reach the largest of its faces')
+struct LitFace {
+    float centre[3] = {};
+    float normal[3] = {};
+    float rgb[3] = {};
+    float reach = 0.0f;
+    int kind = 0;
+};
+[[nodiscard]] std::vector<OtHalLamp> merge_lamps(const std::vector<LitFace>& faces);
+constexpr float kLampMerge = 140.0f;
+constexpr float kLampLift = 16.0f;
+
 // The box the drops fill around the camera, and the number of them, for the checks and the log
 struct Box {
     float half_width;    // the box is [camera - half_width, camera + half_width] in x and z

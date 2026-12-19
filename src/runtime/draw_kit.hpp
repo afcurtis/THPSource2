@@ -99,6 +99,8 @@ struct Output {
     bool (*texture_solid)(std::uint32_t surface) = nullptr;
     // enhancedlights.md: a HAL texture's lamp kind from the video's lit list (0 not lit, else 1 + the kind; rgb_reach: the light's colour and its pool's reach). Null: none
     int (*texture_lit)(std::uint32_t texture, float* rgb_reach) = nullptr;
+    // enhancedlights.md L2: the level's lamps, read from its faces with texture_lit, once a level; null: none (the video finds them as they are drawn)
+    void (*lamps)(const OtHalLamps* lamps) = nullptr;
 };
 void set_output(const Output& output);
 
@@ -218,6 +220,10 @@ private:
     weather::Cover cover_;
     std::uint32_t cover_head_ = 0;
     int cover_level_ = -1;
+    // enhancedlights.md L2: the environment list and level the lamp table was last read for, and the scenes waited (OT_LAMP_DUMP_DELAY)
+    std::uint32_t lamps_head_ = 0;
+    int lamps_level_ = -1;
+    int lamps_wait_ = 0;
     std::vector<OtHalVertex> precipitation_vertices_;
     // W6: how wet the open ground is and how much snow lies on it (stepped on the game's time), and whether the video has this level's cover map
     atmosphere::Surface surface_{};
