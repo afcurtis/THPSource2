@@ -91,7 +91,6 @@ void test_settings() {
     s.vsync = 0;
     s.frame_rate = 60;
     s.game_font_titles = true;
-    s.zoom = 120;
     IniFile ini;
     write_settings(ini, s);
     const Settings back = read_settings(ini);
@@ -99,10 +98,6 @@ void test_settings() {
     CHECK(back.fog_distance == 275 && back.internal_resolution == 2 && back.movement_stick == MovementStick::Right && back.vsync == 0);
     CHECK(back.game_dir == "C:\\Games\\THPS2");
     CHECK(back.game_font_titles && ini.get_bool("Launcher", "GameFontTitles", false));
-    CHECK(back.zoom == 120 && ini.get_int("Launcher", "Zoom", 0) == 120);
-    IniFile wild;
-    wild.set("Launcher", "Zoom", "900");
-    CHECK(read_settings(wild).zoom == 200);
     CHECK(fog_option_index(100) == 0 && fog_option_index(150) == 1 && fog_option_index(200) == 2 && fog_option_index(500) == 3 && fog_option_index(9999) == 4);
 
     const auto env = launch_environment(back, "");

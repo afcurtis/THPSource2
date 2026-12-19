@@ -379,7 +379,6 @@ public:
     float dpi_scale = 1.0f;        // the display's content scale
     float font_px = 18.0f;         // the text's size before the scale (15 with ImGui's own font, when Segoe UI is missing)
     bool console = false;          // Console mode: full screen, sized for the screen's height, led by a controller (docs/LAUNCHER.md, "Console mode")
-    bool screenshot_mode = false;   // --screenshot: the zoom is left at 100% (the pictures the tests compare)
     bool console_screenshot = false;   // --page console: Console mode's sizes in the window as it is (a --screenshot), never full screen and not remembered
     SDL_Texture* logo = nullptr;   // the header's picture (resource 2), or none
     bool update_check_allowed = true;   // false for --no-update-check and a --screenshot: the launcher makes no web request
@@ -571,9 +570,6 @@ public:
             }
             wanted = std::max(dpi_scale, static_cast<float>(h) / 720.0f);
         }
-        if (!screenshot_mode) {
-            wanted *= static_cast<float>(settings.zoom) / 100.0f;   // the player's zoom (Ctrl+wheel, Ctrl +/-/0); a --screenshot draws at 100%
-        }   // the player's zoom (Ctrl+wheel, Ctrl +/-/0)
         if (wanted == scale && styled) {
             return;
         }
@@ -584,67 +580,6 @@ public:
         apply_theme(theme_light);
         ImGui::GetStyle().FontSizeBase = font_px * scale;
         ImGui::GetStyle()._NextFrameFontSizeBase = font_px * scale;   // set mid-frame, the size is taken at the next frame (as Dear ImGui's own style editor does)
-    }
-
-    // Zoom: Ctrl+wheel or Ctrl with + / - steps 10%, Ctrl+0 resets; kept in [Launcher] Zoom (autosaved as any setting). True: the event is used up
-    bool zoom_event(const SDL_Event& event) {
-        int step = 0;
-        bool reset = false;
-        if (event.type == SDL_EVENT_MOUSE_WHEEL && (SDL_GetModState() & SDL_KMOD_CTRL) != 0) {
-            const float y = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y;
-            step = y > 0.0f ? 1 : y < 0.0f ? -1 : 0;
-            if (step == 0) {
-                return true;
-            }
-        } else if (event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_CTRL) != 0 && (event.key.mod & SDL_KMOD_ALT) == 0) {
-            switch (event.key.key) {
-            case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: step = 1; break;
-            case SDLK_MINUS: case SDLK_KP_MINUS: step = -1; break;
-            case SDLK_0: case SDLK_KP_0: reset = true; break;
-            default: return false;
-            }
-        } else {
-            return false;
-        }
-        set_zoom(reset ? 100 : settings.zoom + step * 10);
-        return true;
-    }
-    void set_zoom(int percent) {
-        percent = std::clamp(percent, 50, 200);
-        if (percent != settings.zoom) {
-            settings.zoom = percent;
-            rescale();
-        }
-    }
-    // The zoom's badge, bottom right while it is not 100%: "120%" and a Reset button
-    void draw_zoom_badge() {
-        if (settings.zoom == 100) {
-            return;
-        }
-        const ImGuiViewport* view = ImGui::GetMainViewport();
-        const ImGuiStyle& style = ImGui::GetStyle();
-        char label[16];
-        std::snprintf(label, sizeof(label), "%d%%", settings.zoom);
-        const float pad = ImGui::GetFontSize() * 0.5f;
-        const float width = ImGui::CalcTextSize(label).x + ImGui::CalcTextSize("Reset").x + style.FramePadding.x * 2.0f + style.ItemSpacing.x +
-                            style.WindowPadding.x * 2.0f;
-        const float height = ImGui::GetFrameHeight() + style.WindowPadding.y * 2.0f;
-        ImGui::SetNextWindowPos(ImVec2(view->WorkPos.x + view->WorkSize.x - width - pad, view->WorkPos.y + view->WorkSize.y - height - pad));
-        ImGui::SetNextWindowBgAlpha(0.85f);
-        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-                                       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-        if (ImGui::Begin("##zoom", nullptr, flags)) {
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%s", label);
-            ImGui::SameLine();
-            if (ImGui::Button("Reset")) {
-                set_zoom(100);
-            }
-            if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Back to 100%% (Ctrl+0)");
-            }
-        }
-        ImGui::End();
     }
 
     void shutdown() {
@@ -1027,7 +962,6 @@ private:
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
     int trick_start_skater = 0;    // Edit Tricks' "Start from" skater
-    int edit_stats_skater = 0;     // Edit Stats: the skater whose table the page shows
     char trick_filter[64] = {};    // the open trick list's search
     char trick_name_edit[48] = {}; // the Rename box
     std::string trick_name_error;
@@ -2902,7 +2836,7 @@ private:
             return;
         }
         if (view == View::ArcadeStats) {   // Settings > Player's Stats row: Arcade's stats, a page of its own like Edit Tricks
-            page_title("Edit Stats", "Arcade Mode's stats for each skater. Classic Mode uses your career's stats.");
+            page_title("Edit Stats", "Arcade Mode's stats, the same for every skater. Classic Mode uses your career's stats.");
             page_area("##statspage", &App::arcade_stats_page);
             if (back_pressed()) {
                 go_home();
@@ -6626,28 +6560,22 @@ private:
         }
     }
 
-    // Settings > Player's Stats row: what the chosen skater plays, and the button to the Edit Stats page
+    // Settings > Player's Stats row: Arcade's stats (one table for every skater) and the button to the Edit Stats page
     void stats_row() {
-        static constexpr const char* kTip = "Arcade Mode's stats, set for each skater. All at 10 by default.";
+        static constexpr const char* kTip = "Arcade Mode's stats, the same for every skater. All at 10 by default.";
         row("Stats", kTip);
         const float edit_width = px(120.0f);
-        const int skater = std::clamp(settings.quick_skater, 0, 19);
-        const auto k = static_cast<std::size_t>(skater);
         std::string shown;
-        if (settings.shuffle_skater) {
-            shown = "Each skater's own";
-        } else if (settings.arcade_vanilla_stats[k] != 0) {
-            shown = "Original";
-        } else if (settings.arcade_stats[k] == arcade_max_stats()[k]) {
+        if (settings.arcade_stats[0] == arcade_max_stats()[0]) {
             shown = "Maxed";
         } else {
             int total = 0;
-            for (const int v : settings.arcade_stats[k]) {
+            for (const int v : settings.arcade_stats[0]) {
                 total += v;
             }
             shown = "Custom (" + std::to_string(total) + " of 100)";
         }
-        if (!settings.shuffle_skater && settings.arcade_deck_premium[k] == 0) {
+        if (settings.arcade_deck_premium[0] == 0) {
             shown += ", no deck bonus";
         }
         ImGui::SetNextItemWidth(control_width() - edit_width - ImGui::GetStyle().ItemSpacing.x);
@@ -6655,62 +6583,48 @@ private:
         ImGui::InputText("##statsshown", shown.data(), shown.size() + 1, ImGuiInputTextFlags_ReadOnly);
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (button("Edit stats...", "Sets each skater's ten stats for Arcade Mode.", edit_width)) {
-            edit_stats_skater = skater;
+        if (button("Edit stats...", "Sets the ten stats every skater plays in Arcade Mode.", edit_width)) {
             view = View::ArcadeStats;
         }
     }
 
-    // The Edit Stats page: one skater's ten stats (0..10), Original stats (the game's own starting stats, the table greyed), the deck bonus, and Default
+    // The Edit Stats page (2026-12-19, simplified): one table of ten stats (0..10) for every skater, the deck bonus, and Default. The file keeps its 20 rows
+    // ([Arcade] Stats, VanillaStats, DeckPremium); the page writes the same values into every row and clears VanillaStats. Row 0 is the one shown.
+    // The deck bonus (SkaterKit::init_stats from the best deck of the set; the run log shows "skater bonus 20 20 20 20 20") is +2 on Air, Hangtime, Ollie, Speed, Landing
     void arcade_stats_page() {
-        dim_wrapped("Lower any stat from the maximum of 10 down to 0. Each skater keeps their own. The deck bonus is the Skate Shop's: on top of these, it adds 1 or 2 "
-                    "points to Speed, Ollie, Landing, Air and Hangtime, as far as each stat's limit.");
-        section("Skater");
-        row("Skater", nullptr);
-        {
-            std::vector<const char*> names;
-            std::vector<int> rows;
-            int at = 0;
-            for (int k = 0; k < static_cast<int>(kSkaterNames.size()); ++k) {
-                if (quick_skater_offered(k)) {
-                    if (k == edit_stats_skater) {
-                        at = static_cast<int>(names.size());
-                    }
-                    names.push_back(kSkaterNames[static_cast<std::size_t>(k)]);
-                    rows.push_back(k);
-                }
-            }
-            if (combo("##statsskater", at, names.data(), names.size())) {
-                edit_stats_skater = rows[static_cast<std::size_t>(at)];
-            }
+        static constexpr std::array<bool, 10> kDeckBonus = {true, true, true, true, false, true, false, false, false, false};
+        static constexpr const char* kDeckTip = "The best deck's bonus from the Skate Shop, on top of the stats below: Air, Hangtime, Ollie, Speed and Landing +2 each.";
+        dim_wrapped("Lower any stat from the maximum of 10 down to 0. Every skater plays these stats in Arcade Mode.");
+        if (settings.arcade_vanilla_stats != std::array<int, 20>{}) {
+            settings.arcade_vanilla_stats.fill(0);   // an older file's Original stats: this page has no such choice
         }
-        const auto k = static_cast<std::size_t>(std::clamp(edit_stats_skater, 0, 19));
-        bool vanilla = settings.arcade_vanilla_stats[k] != 0;
-        if (check_row("Original stats", "This skater's own starting stats from the original game, as a new career begins. The table below shows them.", vanilla)) {
-            settings.arcade_vanilla_stats[k] = vanilla ? 1 : 0;
-        }
-        bool premium = settings.arcade_deck_premium[k] != 0;
-        if (check_row("Deck bonus", "The best deck's stat bonus from the Skate Shop, added on top of the stats below.", premium)) {
-            settings.arcade_deck_premium[k] = premium ? 1 : 0;
+        bool premium = settings.arcade_deck_premium[0] != 0;
+        if (check_row("Deck bonus", kDeckTip, premium)) {
+            settings.arcade_deck_premium.fill(premium ? 1 : 0);
         }
         section("Stats");
-        ImGui::BeginDisabled(vanilla);
-        std::array<int, 10> shown = arcade_skater_stats(settings, edit_stats_skater);
+        std::array<int, 10> shown = settings.arcade_stats[0];
+        const float tag_width = ImGui::CalcTextSize("+2").x + ImGui::GetStyle().ItemSpacing.x;
         for (std::size_t i = 0; i < shown.size(); ++i) {
-            if (slider_row(kStatNames[i], nullptr, shown[i], 0, 10) && !vanilla) {
-                settings.arcade_stats[k][i] = shown[i];
+            row(kStatNames[i], nullptr);
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::SetNextItemWidth(control_width() - tag_width);
+            if (ImGui::SliderInt("##v", &shown[i], 0, 10, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+                for (auto& skater : settings.arcade_stats) {
+                    skater[i] = shown[i];
+                }
+            }
+            ImGui::PopID();
+            if (premium && kDeckBonus[i]) {
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("+2");
+                tooltip(kDeckTip);
             }
         }
-        ImGui::EndDisabled();
         ImGui::Spacing();
         indent_to_control();
-        if (button("Default", "Every stat back to 10, Original stats off and the deck bonus on, for this skater.")) {
-            settings.arcade_stats[k] = arcade_max_stats()[k];
-            settings.arcade_vanilla_stats[k] = 0;
-            settings.arcade_deck_premium[k] = 1;
-        }
-        ImGui::SameLine();
-        if (button("Default for all skaters", "Every skater's stats back to 10, Original stats off and the deck bonus on.")) {
+        if (button("Default", "Every stat back to 10 and the deck bonus on.")) {
             settings.arcade_stats = arcade_max_stats();
             settings.arcade_vanilla_stats.fill(0);
             settings.arcade_deck_premium.fill(1);
@@ -7260,7 +7174,6 @@ private:
         fresh.skipped_update = settings.skipped_update;
         fresh.stats_imperial = settings.stats_imperial;   // how the Stats page reads, not how the game plays
         fresh.console_mode = settings.console_mode;       // the mode the launcher is in now
-        fresh.zoom = settings.zoom;                       // the zoom has its own reset (the corner's badge)
         // as a new file: the defaults are Enhanced (smooth textures, 16x anisotropy), which uses the upscaled textures once they have been made
         fresh.upscaled_textures = upscale_setup::set_exists(upscale_state());
         return fresh;
@@ -8286,13 +8199,12 @@ int main(int argc, char** argv) {
     app.page = page;
     app.play_requested = play;
     app.update_check_allowed = !no_update_check && screenshot.empty();
-    app.screenshot_mode = !screenshot.empty();
     if (!pretend_version.empty() && update::parse_version(pretend_version)) {
         app.running_version = pretend_version;
     }
     app.update_now = update_now && app.update_check_allowed;
     app.init(install.root);
-    app.rescale();   // the saved zoom ([Launcher] Zoom)
+    app.rescale();
     if (app.opens_in_console() && screenshot.empty()) {   // the mode it was left in, or always with System > Start in console mode
         app.set_console(true, false);
     }
@@ -8309,9 +8221,6 @@ int main(int argc, char** argv) {
             app.note_input(event);
             if (app.capture_event(event)) {
                 continue;
-            }
-            if (app.zoom_event(event)) {
-                continue;   // Ctrl+wheel zooms and does not scroll the page
             }
             ImGui_ImplSDL3_ProcessEvent(&event);
             if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN && event.window.windowID == SDL_GetWindowID(window) && !hidden) {
@@ -8356,9 +8265,6 @@ int main(int argc, char** argv) {
         ImGui::NewFrame();
         app.frame();
         app.draw_build_stamp();
-        if (!app.screenshot_mode) {
-            app.draw_zoom_badge();
-        }
         ImGui::Render();
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         if (app.light()) {
