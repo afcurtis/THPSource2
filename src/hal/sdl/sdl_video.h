@@ -146,7 +146,7 @@ typedef struct OtHalVideoStats {
     uint32_t program_switches; /* glUseProgram calls made by draws */
     uint32_t lit_harvests; /* draws of a lit texture searched for lamps */
     uint32_t lamps;        /* lamps found in this level so far (now) */
-    uint32_t lamps_shown;  /* the nearest of them lighting the scene (now) */
+    uint32_t lamps_shown;  /* the confirmed ones lighting the scene (now; enhancedlights.md L3: all of them) */
     uint32_t indexed_uploads; /* paletted textures expanded and uploaded again at a draw (their palette changed) */
     uint32_t gpu_frames;   /* time_draws: frames whose GPU timestamps were read back (a few frames later, never waited for) */
     uint32_t gpu_dropped;  /* time_draws: frames whose timestamps were not ready when their slot came round again (not counted) */

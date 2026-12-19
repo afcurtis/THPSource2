@@ -168,9 +168,12 @@ const char *kAtmosphereFragmentShader =
     "uniform vec4 u_proj;\n"     // focal, cx, cy, the sky models' y stretch (0: none)
     "uniform vec4 u_screen;\n"   // the game's picture size, the render target's size
     "uniform int u_lamps;\n"     // lamps lighting what is near them (0: none)
-    "uniform float u_lamp_gain;\n" // how much of it this draw takes (the skater a little less than the world)
-    "uniform vec4 u_lamp_pos[32];\n" // world position, reach
-    "uniform vec4 u_lamp_col[32];\n" // colour x strength
+    "uniform float u_lamp_gain;\n" // how much of it this draw takes (the skater a little less than the world) x the night's strength
+    // enhancedlights.md L3: every lamp of the level. u_lamp_data (unit 4): 2 texels a lamp in one row, (pos, reach) and (colour, 0). u_lamp_grid (unit 5): an x/z grid,
+    // kLampCellTexels RGBA32F texels a cell side by side: the count, then up to 24 lamp indices (floats); u_lamp_at: the grid's corner x, z, 1 / cell
+    "uniform sampler2D u_lamp_data;\n"
+    "uniform sampler2D u_lamp_grid;\n"
+    "uniform vec4 u_lamp_at;\n"
     "uniform int u_sky_on;\n"    // a sky model of a level whose sky class is only sky models (W3 follow-up): recolour it and fade its band's edges into the sky behind
     "uniform vec4 u_sky_h;\n"    // the sky behind: rgb at the horizon
     "uniform vec4 u_sky_z;\n"    // rgb overhead, w how far the texels are turned grey
@@ -246,12 +249,19 @@ const char *kAtmosphereFragmentShader =
     "        if (dot(n, u_view_pos.xyz - p) < 0.0) n = -n;\n"
     "    }\n"
     "    if (u_lamps > 0) {\n"
-    "        for (int i = 0; i < u_lamps; ++i) {\n"
-    "            vec3 d = u_lamp_pos[i].xyz - p;\n"
+    "        ivec2 cell = ivec2(floor((p.xz - u_lamp_at.xy) * u_lamp_at.z));\n"
+    "        ivec2 cells = textureSize(u_lamp_grid, 0);\n"
+    "        cells.x /= 7;\n"
+    "        int count = 0;\n"
+    "        if (cell.x >= 0 && cell.y >= 0 && cell.x < cells.x && cell.y < cells.y) count = int(texelFetch(u_lamp_grid, ivec2(cell.x * 7, cell.y), 0).x);\n"
+    "        for (int k = 1; k <= count; ++k) {\n"
+    "            int i = int(texelFetch(u_lamp_grid, ivec2(cell.x * 7 + (k >> 2), cell.y), 0)[k & 3]);\n"
+    "            vec4 at = texelFetch(u_lamp_data, ivec2(i * 2, 0), 0);\n"
+    "            vec3 d = at.xyz - p;\n"
     "            float dist = length(d);\n"
-    "            float f = clamp(1.0 - dist / u_lamp_pos[i].w, 0.0, 1.0);\n"
+    "            float f = clamp(1.0 - dist / at.w, 0.0, 1.0);\n"
     "            float facing = nl > 0.0 ? smoothstep(-0.2, 0.4, dot(n, d / max(dist, 1.0))) : 0.5;\n"
-    "            lamp += u_lamp_col[i].rgb * (f * f * facing);\n"
+    "            lamp += texelFetch(u_lamp_data, ivec2(i * 2 + 1, 0), 0).rgb * (f * f * facing);\n"
     "        }\n"
     "        lamp *= u_lamp_gain * (u_mode == 3 ? 0.5 : 1.0);\n"
     "        light += lamp;\n"
@@ -1035,11 +1045,10 @@ const int kSkyBins = 128;
 float g_sky_band[kSkyBins * 2];
 int32_t g_sky_level = -2;
 GLint g_atmo_lit_kind = -1;   // E4b
-GLint g_atmo_lamp_gain = -1, g_atmo_lit = -1, g_atmo_view_pos = -1, g_atmo_view_inv = -1, g_atmo_proj = -1, g_atmo_screen = -1, g_atmo_lamps = -1, g_atmo_lamp_pos = -1, g_atmo_lamp_col = -1;
+GLint g_atmo_lamp_gain = -1, g_atmo_lit = -1, g_atmo_view_pos = -1, g_atmo_view_inv = -1, g_atmo_proj = -1, g_atmo_screen = -1, g_atmo_lamps = -1, g_atmo_lamp_at = -1;
 // The lit textures and the lamps the lit faces make (W4). The list is the file's (lit_textures.h) with the player's `+` / `-` lines on it; off until the host asks for it.
 const int kMaxLitOverrides = 512;
 const int kMaxLamps = 768;
-const int kLampsShown = 32;   // 2026-12-09: 8 left the Bullring's and Marseille's far lamps dark until the skater came near (the person's play)
 const float kLampReach = 650.0f;      // world units (the skater is about 164 tall)
 const float kFloodReach = 4200.0f;    // a floodlight hung over an arena (2026-12-09, the Bullring's cable lamps): its pool covers the floor below
 const float kBulbReach = 1900.0f;     // a street lamp's bulb sits high on its pole: its pool reaches the ground (2026-12-07, Marseille's T-lamps)
@@ -1070,8 +1079,17 @@ const uint32_t kLampForget = 300;
 Lamp g_lamps[kMaxLamps];             // what the lit faces drawn so far in this level are: points on them
 int g_lamp_count = 0;
 int32_t g_lamp_level = -2;
-int g_lamps_shown = 0;               // the nearest of them to the camera of this scene, handed to the program
-float g_lamp_pos[kLampsShown * 4];
+int g_lamps_shown = 0;               // the confirmed lamps lighting this scene (all of them: enhancedlights.md L3), 0 with the lamps off
+// enhancedlights.md L3: every confirmed lamp lights, through two textures made again when the confirmed set changes (g_lamp_grid_dirty): the lamps (unit 4) and an x/z grid
+// of cells, each listing the lamps whose reach covers it (unit 5); the program loops only its pixel's cell
+const int kLampCellLamps = 24;       // at most this many lamps a cell; past that the strongest at the cell's centre are kept
+const int kLampCellTexels = 7;       // RGBA32F texels a cell: the count, then the indices (1 + 24 = 25 floats)
+const int kLampGridMax = 128;        // cells a side at most
+GLuint g_lamp_data_texture = 0;
+GLuint g_lamp_grid_texture = 0;
+bool g_lamp_grid_dirty = true;
+int g_lamp_grid_lamps = 0;           // the lamps in the textures (0: none made, nothing lights)
+float g_lamp_at[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 // enhancedlights.md L2: the level's lamp table (ot_hal_sdl_video_gl_lamps), read from its faces at load: put in g_lamps confirmed when its level's first look comes (or at once,
 // if that level is already up); at most half the list, the rest is left for the lamps found as they are drawn (on cars and props, which the table cannot hold)
 const int kMaxTableLamps = kMaxLamps / 2;
@@ -1096,8 +1114,8 @@ void lamps_from_table() {
         lamp.last_ms = 0;
         lamp.confirmed = true;
     }
+    g_lamp_grid_dirty = true;
 }
-float g_lamp_col[kLampsShown * 4];
 float g_sharp_width = 0.0f;       // u_sharp as last set (the texture's size, 0 = off); only touched with g_options.sharp_2d
 float g_sharp_height = 0.0f;
 // The world pass (enhancedgraphics.md, E1): once per viewport, before the first 2D draw that follows a world draw (and at a depth clear and at the present), the
@@ -3351,6 +3369,12 @@ void OT_HAL_CALL video_shutdown(void) {
         g_cover_texture = 0;
         g_cover_level = -1;
     }
+    if (g_lamp_data_texture != 0) {
+        gl.glDeleteTextures(1, &g_lamp_data_texture);
+        gl.glDeleteTextures(1, &g_lamp_grid_texture);
+        g_lamp_data_texture = g_lamp_grid_texture = 0;
+        g_lamp_grid_dirty = true;
+    }
     if (g_blank_texture != 0) {
         gl.glDeleteTextures(1, &g_blank_texture);
         g_blank_texture = 0;
@@ -4355,8 +4379,7 @@ bool build_atmosphere_program() {
     g_atmo_sky_h = gl.glGetUniformLocation(g_atmo_program, "u_sky_h");
     g_atmo_sky_z = gl.glGetUniformLocation(g_atmo_program, "u_sky_z");
     g_atmo_sky_band = gl.glGetUniformLocation(g_atmo_program, "u_sky_band");
-    g_atmo_lamp_pos = gl.glGetUniformLocation(g_atmo_program, "u_lamp_pos");
-    g_atmo_lamp_col = gl.glGetUniformLocation(g_atmo_program, "u_lamp_col");
+    g_atmo_lamp_at = gl.glGetUniformLocation(g_atmo_program, "u_lamp_at");
     g_atmo_surf = gl.glGetUniformLocation(g_atmo_program, "u_surf");
     g_atmo_surface = gl.glGetUniformLocation(g_atmo_program, "u_surface");
     g_atmo_reflect = gl.glGetUniformLocation(g_atmo_program, "u_reflect");
@@ -4367,6 +4390,15 @@ bool build_atmosphere_program() {
     }
     gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_texture"), 0);
     gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_cover"), 2);
+    gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_lamp_data"), 4);
+    gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_lamp_grid"), 5);
+    if (g_lamp_data_texture == 0) {   // until the first lamp textures are made (lamp_grid_upload)
+        gl.glActiveTexture(GL_TEXTURE4);
+        gl.glBindTexture(GL_TEXTURE_2D, blank_texture());
+        gl.glActiveTexture(GL_TEXTURE5);
+        gl.glBindTexture(GL_TEXTURE_2D, blank_texture());
+        gl.glActiveTexture(GL_TEXTURE0);
+    }
     if (g_cover_texture == 0) {   // until the level's cover map is made (cover_upload binds it to unit 2)
         gl.glActiveTexture(GL_TEXTURE2);
         gl.glBindTexture(GL_TEXTURE_2D, blank_texture());
@@ -4526,11 +4558,11 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
         gl.glUniform4fv(g_atmo_cover_at, 1, g_cover_at);
     }
     if (lamps > 0) {
-        uniform_float(g_atmo_lamp_gain, cls == OT_HAL_ATMOSPHERE_SKATER ? 0.6f : 1.0f, c.atmo_lamp_gain);
+        // the night's strength (a lamp's colour in the texture is without it)
+        uniform_float(g_atmo_lamp_gain, 0.4f * g_atmo_look.lit[3] * (cls == OT_HAL_ATMOSPHERE_SKATER ? 0.6f : 1.0f), c.atmo_lamp_gain);
         if (g_atmo_lamps_sent != g_atmo_scene_serial) {
             g_atmo_lamps_sent = g_atmo_scene_serial;
-            gl.glUniform4fv(g_atmo_lamp_pos, kLampsShown, g_lamp_pos);
-            gl.glUniform4fv(g_atmo_lamp_col, kLampsShown, g_lamp_col);
+            gl.glUniform4fv(g_atmo_lamp_at, 1, g_lamp_at);
         }
     }
 }
@@ -4654,6 +4686,7 @@ void lit_add_lamp(const float pos[3], const float rgb[3], float reach) {
                 lamp.seen += lamp.seen < 0xffffu ? 1u : 0u;
                 const bool was = lamp.confirmed;
                 lamp.confirmed = lamp.confirmed || (lamp.seen >= kLampConfirm && now_ms - lamp.first_ms >= kLampConfirmMs);
+                g_lamp_grid_dirty = g_lamp_grid_dirty || (!was && lamp.confirmed);
                 static const bool trace = getenv("OT_LAMP_TRACE") != nullptr;   // enhancedlights.md L1 (temporary): the discovered lamps, to check the level's table against
                 if (trace && !was && lamp.confirmed) {
                     printf("lamp-trace: level %d confirmed %.0f %.0f %.0f reach %.0f key %016llx hal %u\n", static_cast<int>(g_lamp_level), lamp.pos[0], lamp.pos[1], lamp.pos[2], lamp.reach, static_cast<unsigned long long>(g_lamp_trace_key), g_lamp_trace_handle);
@@ -5491,6 +5524,131 @@ extern "C" const OtHalVideoBackend ot_hal_sdl_video_gl = {
     video_read_back,
 };
 
+// enhancedlights.md L3: the confirmed lamps into the lamp texture (unit 4) and the grid (unit 5). The grid covers the lamps' pools on x/z, cells square, at most
+// kLampGridMax a side and at least 64 units; a cell lists every lamp whose reach (a sphere, so its x/z circle) touches the cell, the 24 strongest at its centre when more do.
+// A lamp's colour is baked here: the light the texture's bright texels have, a third of the way to white, warmed, with its kind's gain; the night's strength is the
+// program's u_lamp_gain. Unit 0 stays the active one.
+inline float lamp_min(float a, float b) { return a < b ? a : b; }   // the VC6 headers of the 32-bit build have no fminf
+inline float lamp_max(float a, float b) { return a > b ? a : b; }
+void lamp_grid_upload() {
+    g_lamp_grid_dirty = false;
+    g_atmo_lamps_sent = ~0u;
+    static int index[kMaxLamps];
+    int count = 0;
+    float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    for (int k = 0; k < g_lamp_count; ++k) {
+        if (!g_lamps[k].confirmed) {
+            continue;   // not yet seen in one place long enough (or a moving light)
+        }
+        index[count++] = k;
+        const float x = g_lamps[k].pos[0], z = g_lamps[k].pos[2], r = g_lamps[k].reach;
+        lo[0] = lamp_min(lo[0], x - r);
+        lo[1] = lamp_min(lo[1], z - r);
+        hi[0] = lamp_max(hi[0], x + r);
+        hi[1] = lamp_max(hi[1], z + r);
+    }
+    g_lamp_grid_lamps = 0;
+    if (count == 0) {
+        return;
+    }
+    float cell = lamp_max(hi[0] - lo[0], hi[1] - lo[1]) / static_cast<float>(kLampGridMax);
+    cell = cell < 64.0f ? 64.0f : cell * 1.001f;
+    const int gw = static_cast<int>((hi[0] - lo[0]) / cell) + 1, gh = static_cast<int>((hi[1] - lo[1]) / cell) + 1;
+    const float warm[3] = {1.0f, 0.88f, 0.7f};
+    static float data[kMaxLamps * 8];
+    for (int i = 0; i < count; ++i) {
+        const Lamp &lamp = g_lamps[index[i]];
+        const float gain = lamp.reach > kBulbReach ? 2.2f : lamp.reach > kLampReach ? 2.4f : 1.0f;   // a floodlight, a bulb: brighter than a window
+        for (int c = 0; c < 3; ++c) {
+            data[i * 8 + c] = lamp.pos[c];
+            data[i * 8 + 4 + c] = (lamp.rgb[c] * 0.7f + 0.27f) * warm[c] * gain;
+        }
+        data[i * 8 + 3] = lamp.reach;
+        data[i * 8 + 7] = 0.0f;
+    }
+    const size_t cells = static_cast<size_t>(gw) * static_cast<size_t>(gh);
+    float *grid = static_cast<float *>(calloc(cells * kLampCellTexels * 4, sizeof(float)));
+    float *score = static_cast<float *>(malloc(cells * kLampCellLamps * sizeof(float)));
+    if (grid == nullptr || score == nullptr) {
+        free(grid);
+        free(score);
+        return;
+    }
+    int crowded = 0, most = 0;
+    for (int i = 0; i < count; ++i) {
+        const Lamp &lamp = g_lamps[index[i]];
+        const float x = lamp.pos[0], z = lamp.pos[2], r = lamp.reach;
+        const float bright = data[i * 8 + 4] + data[i * 8 + 5] + data[i * 8 + 6];
+        const int x0 = static_cast<int>((x - r - lo[0]) / cell), x1 = static_cast<int>((x + r - lo[0]) / cell);
+        const int z0 = static_cast<int>((z - r - lo[1]) / cell), z1 = static_cast<int>((z + r - lo[1]) / cell);
+        for (int cz = z0 < 0 ? 0 : z0; cz <= z1 && cz < gh; ++cz) {
+            for (int cx = x0 < 0 ? 0 : x0; cx <= x1 && cx < gw; ++cx) {
+                // the circle against the cell: the cell's nearest point to the lamp
+                const float ax = lo[0] + cx * cell, az = lo[1] + cz * cell;
+                const float nx = lamp_min(lamp_max(x, ax), ax + cell) - x, nz = lamp_min(lamp_max(z, az), az + cell) - z;
+                if (nx * nx + nz * nz >= r * r) {
+                    continue;
+                }
+                const float mx = ax + 0.5f * cell - x, mz = az + 0.5f * cell - z;
+                float f = 1.0f - sqrtf(mx * mx + mz * mz) / r;
+                f = f < 0.0f ? 0.0f : f;
+                const float s = bright * (f * f + 0.01f);
+                const size_t c = static_cast<size_t>(cz) * gw + cx;
+                float *list = grid + c * kLampCellTexels * 4;
+                float *scores = score + c * kLampCellLamps;
+                int n = static_cast<int>(list[0]);
+                int slot = n;
+                if (n == kLampCellLamps) {   // full: the weakest there gives way to a stronger one
+                    ++crowded;
+                    slot = 0;
+                    for (int k = 1; k < n; ++k) {
+                        slot = scores[k] < scores[slot] ? k : slot;
+                    }
+                    if (scores[slot] >= s) {
+                        continue;
+                    }
+                } else {
+                    list[0] = static_cast<float>(++n);
+                    most = n > most ? n : most;
+                }
+                list[1 + slot] = static_cast<float>(i);
+                scores[slot] = s;
+            }
+        }
+    }
+    free(score);
+    if (g_lamp_data_texture == 0) {
+        gl.glGenTextures(1, &g_lamp_data_texture);
+        gl.glGenTextures(1, &g_lamp_grid_texture);
+    }
+    gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    const GLuint textures[2] = {g_lamp_data_texture, g_lamp_grid_texture};
+    for (int t = 0; t < 2; ++t) {
+        gl.glActiveTexture(t == 0 ? GL_TEXTURE4 : GL_TEXTURE5);
+        gl.glBindTexture(GL_TEXTURE_2D, textures[t]);
+        if (t == 0) {
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, count * 2, 1, 0, GL_RGBA, GL_FLOAT, data);
+        } else {
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, gw * kLampCellTexels, gh, 0, GL_RGBA, GL_FLOAT, grid);
+        }
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    gl.glActiveTexture(GL_TEXTURE0);
+    free(grid);
+    g_lamp_at[0] = lo[0];
+    g_lamp_at[1] = lo[1];
+    g_lamp_at[2] = 1.0f / cell;
+    g_lamp_at[3] = 0.0f;
+    g_lamp_grid_lamps = count;
+    printf("video: lamp grid of level %d: %d lamps, %dx%d cells of %.0f, at most %d a cell%s\n", static_cast<int>(g_lamp_level), count, gw, gh, cell, most,
+           crowded > 0 ? " (some cells crowded: the strongest kept)" : "");
+}
+
 // The grade of the scene about to be drawn (video.h, OtHalAtmosphere): the first call builds the atmosphere program, which only draws that carry
 // OT_HAL_DRAW_ATMOSPHERE use. Never called, the backend is what it was.
 extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
@@ -5515,7 +5673,7 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
         g_lamps_shown = 0;
         return;
     }
-    // the lamps of this level (a new level forgets the last one's), and the nearest few to the camera for this scene
+    // the lamps of this level (a new level forgets the last one's); every confirmed one lights (L3: through the grid)
     if (look->level != g_lamp_level) {
         g_lamp_level = look->level;
         lamps_from_table();   // the level's table, if it came; else none yet
@@ -5524,60 +5682,10 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
     if (look->lit[3] <= 0.0f || look->projection[0] <= 0.0f) {
         return;
     }
-    // the nearest confirmed lamps, one more than are shown: the one left out sets the edge the shown ones fade out at, so a lamp's light goes smoothly as another
-    // takes its place instead of popping off as the camera moves
-    const int kPicks = kLampsShown + 1;
-    float taken[kPicks];
-    int chosen[kPicks];
-    int picked = 0;
-    for (int slot = 0; slot < kPicks; ++slot) {
-        float best = 1e30f;
-        int pick = -1;
-        for (int lamp = 0; lamp < g_lamp_count; ++lamp) {
-            if (!g_lamps[lamp].confirmed) {
-                continue;   // not yet seen in one place long enough (or a moving light)
-            }
-            const float dx = g_lamps[lamp].pos[0] - look->view_pos[0], dy = g_lamps[lamp].pos[1] - look->view_pos[1], dz = g_lamps[lamp].pos[2] - look->view_pos[2];
-            const float d = dx * dx + dy * dy + dz * dz;
-            bool used = false;
-            for (int before = 0; before < slot; ++before) {
-                used = used || chosen[before] == lamp;
-            }
-            if (!used && d < best) {
-                best = d;
-                pick = lamp;
-            }
-        }
-        if (pick < 0) {
-            break;
-        }
-        chosen[slot] = pick;
-        taken[slot] = sqrtf(best);
-        ++picked;
+    if (g_lamp_grid_dirty) {
+        lamp_grid_upload();   // the draws before were flushed above
     }
-    const int shown = picked > kLampsShown ? kLampsShown : picked;
-    const float edge = picked > kLampsShown ? taken[kLampsShown] : -1.0f;
-    const float strength = 0.4f * look->lit[3];
-    const float warm[3] = {1.0f, 0.88f, 0.7f};
-    for (int slot = 0; slot < shown; ++slot) {
-        const int pick = chosen[slot];
-        // 1 well inside the edge, 0 at it (the lamp the next one replaces is as far as that one)
-        float fade = 1.0f;
-        if (edge > 0.0f) {
-            fade = (edge - taken[slot]) / (0.25f * edge + 1.0f);
-            fade = fade < 0.0f ? 0.0f : (fade > 1.0f ? 1.0f : fade);
-        }
-        g_lamp_pos[slot * 4 + 0] = g_lamps[pick].pos[0];
-        g_lamp_pos[slot * 4 + 1] = g_lamps[pick].pos[1];
-        g_lamp_pos[slot * 4 + 2] = g_lamps[pick].pos[2];
-        g_lamp_pos[slot * 4 + 3] = g_lamps[pick].reach;
-        // a lamp's colour: the light the texture's bright texels have, a little saturated up, by the night's strength
-        for (int c = 0; c < 3; ++c) {
-            g_lamp_col[slot * 4 + c] = (g_lamps[pick].rgb[c] * 0.7f + 0.27f) * warm[c] * strength * fade * (g_lamps[pick].reach > kBulbReach ? 2.2f : g_lamps[pick].reach > kLampReach ? 2.4f : 1.0f);   // a floodlight brighter still   // a bulb a little brighter   // a third of the way to white: a lit window is not sodium
-        }
-        g_lamp_col[slot * 4 + 3] = 0.0f;
-        ++g_lamps_shown;
-    }
+    g_lamps_shown = g_lamp_grid_lamps;
 }
 
 // W6: the level's cover map (video.h, OtHalCover) into a float texture on unit 2 (the heights as they are; 32767 none), read by the atmosphere program with texelFetch. Unit 0
