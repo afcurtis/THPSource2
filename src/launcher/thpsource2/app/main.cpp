@@ -3110,20 +3110,6 @@ private:
                   settings.true_colour);
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
-        check_row("Extended font characters",
-                  "Adds the missing punctuation and arrows to the game's fonts, including Arcade score-board arrows. 64-bit standalone only; "
-                  "leave this off for the original font tables.",
-                  settings.extended_font_characters);
-        if (check_row("Game font titles",
-                      "Uses redrawn S2FONT1 for page titles and home-card names. Other launcher text keeps its current font.",
-                      settings.game_font_titles) &&
-            game_title_font.texture == nullptr) {
-            game_title_font.attempted = false;
-            game_title_font.error.clear();
-        }
-        if (settings.game_font_titles && !game_title_font.load(renderer, where.package_data() / "data")) {
-            note_if(true, game_title_font.error.empty() ? "Requires imported game files." : game_title_font.error.c_str());
-        }
         combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
                   kTextureFilterOptions.size());
         ImGui::BeginDisabled(settings.texture_filter == 0);

@@ -131,7 +131,7 @@ struct Settings {
     bool sharp_hud = true;         // with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
     bool true_colour = true;       // the PC port's 24-bit bitmaps are drawn in all 24 bits, not cut to 15 (Data\TrueColour, made from the unpacked game files); unused with PSX textures
     bool vector_fonts = false;     // the game's fonts drawn from vector glyphs at the screen's size (Data\VectorFonts, made at PLAY from the unpacked .FNT files; plans fonts.md F3)
-    bool extended_font_characters = false;   // adds the missing punctuation and arrows to 64-bit standalone fonts (plans fonts.md F8)
+    bool extended_font_characters = true;    // always on from 2026-12-19 (no box; [Graphics] ExtendedFontCharacters ignored): adds the missing punctuation and arrows to 64-bit standalone fonts (plans fonts.md F8)
     bool upscaled_textures = false; // the upscaled set (Data\Upscaled, made by "Upscale textures...") is drawn; needs smooth textures with texture detail (mip maps)
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
     int msaa = 2;                  // 0 off, 2, 4 or 8 samples
@@ -273,7 +273,7 @@ struct Settings {
     bool console_mode = false;      // [Launcher] ConsoleMode: the launcher was last left in Console mode (full screen, sized for a TV, led by a controller); it opens in it again
     bool start_in_console = false;  // [Launcher] StartInConsole: the launcher always opens in Console mode (System > Appearance), whatever it was left in
     bool stats_imperial = false;   // [Launcher] StatsUnits: the Stats page's distances and speeds in feet, miles and mph ("imperial"); else metres, km and km/h ("metric")
-    bool game_font_titles = false;  // [Launcher] GameFontTitles: use redrawn S2FONT1 glyphs for page and home-card titles
+    bool game_font_titles = false;  // always off from 2026-12-19 (no box; [Launcher] GameFontTitles ignored): use redrawn S2FONT1 glyphs for page and home-card titles
 
     WindowMode window_mode() const;
     void set_window_mode(WindowMode mode);

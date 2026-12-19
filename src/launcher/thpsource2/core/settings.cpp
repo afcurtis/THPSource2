@@ -816,7 +816,6 @@ Settings read_settings(const IniFile& ini) {
     s.upscaled_textures = ini.get_bool(kGraphics, "UpscaledTextures", d.upscaled_textures);
     s.true_colour = ini.get_bool(kGraphics, "TrueColour", d.true_colour);   // a file without the key gets the default
     s.vector_fonts = ini.get_bool(kGraphics, "VectorFonts", d.vector_fonts);
-    s.extended_font_characters = ini.get_bool(kGraphics, "ExtendedFontCharacters", d.extended_font_characters);
     s.internal_resolution = chosen ? ini.get_int(kGraphics, "InternalResolution", d.internal_resolution) : d.internal_resolution;
     if (s.internal_resolution < 0 || s.internal_resolution >= static_cast<int>(kInternalResolutionOptions.size())) {
         s.internal_resolution = d.internal_resolution;
@@ -925,7 +924,6 @@ Settings read_settings(const IniFile& ini) {
     s.console_mode = ini.get_bool(kLauncher, "ConsoleMode", d.console_mode);
     s.start_in_console = ini.get_bool(kLauncher, "StartInConsole", d.start_in_console);
     s.stats_imperial = ini.get_string(kLauncher, "StatsUnits", d.stats_imperial ? "imperial" : "metric") == "imperial";
-    s.game_font_titles = ini.get_bool(kLauncher, "GameFontTitles", d.game_font_titles);
     const std::string theme = ini.get_string(kLauncher, "Theme", "system");
     s.theme = theme == "light" ? Theme::Light : theme == "dark" ? Theme::Dark : Theme::System;
     return s;
@@ -990,7 +988,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGraphics, "UpscaledTextures", s.upscaled_textures);
     ini.set_bool(kGraphics, "TrueColour", s.true_colour);
     ini.set_bool(kGraphics, "VectorFonts", s.vector_fonts);
-    ini.set_bool(kGraphics, "ExtendedFontCharacters", s.extended_font_characters);
     ini.set_bool(kGraphics, "PSXDither", s.psx_dither);
     ini.set_bool(kGraphics, "Haze", s.haze);
     ini.set_bool(kGraphics, "FilmGrain", s.film_grain);
@@ -1094,7 +1091,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kLauncher, "CheckForUpdates", s.check_updates);
     ini.set(kLauncher, "SkippedUpdate", s.skipped_update);
     ini.set(kLauncher, "StatsUnits", s.stats_imperial ? "imperial" : "metric");
-    ini.set_bool(kLauncher, "GameFontTitles", s.game_font_titles);
     ini.set_bool(kLauncher, "ConsoleMode", s.console_mode);
     ini.set_bool(kLauncher, "StartInConsole", s.start_in_console);
     ini.set(kLauncher, "Theme", s.theme == Theme::Light ? "light" : s.theme == Theme::System ? "system" : "dark");
@@ -1159,7 +1155,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_ANISOTROPY", s.texture_filter != 1 || s.anisotropy == 0 ? "0" : s.anisotropy == 1 ? "trilinear" : std::to_string(s.anisotropy));
     // the 2D layer's own filter only exists with smooth textures (sharp ones are nearest already)
     env.emplace_back("OT_HUD_FILTER", s.texture_filter == 1 && s.sharp_hud ? "sharp" : "smooth");
-    env.emplace_back("OT_EXTENDED_FONT_CHARACTERS", s.extended_font_characters ? "1" : "");
+    env.emplace_back("OT_EXTENDED_FONT_CHARACTERS", "1");
     // the upscaled set: only with smooth textures and texture detail on (a replaced texture without mip maps shimmers when it is drawn smaller), and only once a set exists
     // and the true-colour bitmaps (no mip maps needed: they are the game's own size). The upscaled folder comes first, so its picture wins for a key both hold
     std::string pack = upscaled_textures_usable(s) && !texture_pack_dir.empty() ? texture_pack_dir : "";

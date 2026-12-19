@@ -90,14 +90,15 @@ void test_settings() {
     s.game_dir = "C:\\Games\\THPS2";
     s.vsync = 0;
     s.frame_rate = 60;
-    s.game_font_titles = true;
     IniFile ini;
     write_settings(ini, s);
     const Settings back = read_settings(ini);
     CHECK(back.window_mode() == WindowMode::Borderless && back.resolution_x == 640 && back.resolution_y == 1080);
     CHECK(back.fog_distance == 275 && back.internal_resolution == 2 && back.movement_stick == MovementStick::Right && back.vsync == 0);
     CHECK(back.game_dir == "C:\\Games\\THPS2");
-    CHECK(back.game_font_titles && ini.get_bool("Launcher", "GameFontTitles", false));
+    IniFile titles_on;   // game font titles are gone: an old file's key is ignored
+    titles_on.set_bool("Launcher", "GameFontTitles", true);
+    CHECK(!read_settings(titles_on).game_font_titles);
     CHECK(fog_option_index(100) == 0 && fog_option_index(150) == 1 && fog_option_index(200) == 2 && fog_option_index(500) == 3 && fog_option_index(9999) == 4);
 
     const auto env = launch_environment(back, "");
@@ -2921,8 +2922,8 @@ void test_scores(const fs::path& scratch) {
     Settings vf = up;
     vf.true_colour = true;
     CHECK(!default_settings().vector_fonts);
-    CHECK(!default_settings().extended_font_characters);
-    CHECK(value(launch_environment(vf, "", 0, "", "", "", ""), "OT_EXTENDED_FONT_CHARACTERS").empty());
+    CHECK(default_settings().extended_font_characters);   // always on: an old file's 0 is ignored
+    CHECK(value(launch_environment(vf, "", 0, "", "", "", ""), "OT_EXTENDED_FONT_CHARACTERS") == "1");
     CHECK(value(launch_environment(vf, "", 0, "", "", "C:\\x\\Data\\Upscaled", "C:\\x\\Data\\TrueColour", "", "", "C:\\x\\Data\\VectorFonts"), "OT_TEXTURE_PACK") ==
           "C:\\x\\Data\\Upscaled|C:\\x\\Data\\TrueColour");
     vf.vector_fonts = true;
@@ -2933,10 +2934,9 @@ void test_scores(const fs::path& scratch) {
     IniFile vf_ini;
     write_settings(vf_ini, vf);
     CHECK(read_settings(vf_ini).vector_fonts && vf_ini.get_string("Graphics", "VectorFonts") == "1");
-    vf.extended_font_characters = true;
-    CHECK(value(launch_environment(vf, "", 0, "", "", "", ""), "OT_EXTENDED_FONT_CHARACTERS") == "1");
-    write_settings(vf_ini, vf);
-    CHECK(read_settings(vf_ini).extended_font_characters && vf_ini.get_string("Graphics", "ExtendedFontCharacters") == "1");
+    IniFile efc_off;
+    efc_off.set_bool("Graphics", "ExtendedFontCharacters", false);
+    CHECK(read_settings(efc_off).extended_font_characters);
     // ambient occlusion (graphics-2 G8): High by default and in Enhanced, off in the originals, three values, round trip, clamped, its own environment variable
     Settings ao = default_settings();
     CHECK(ao.ambient_occlusion == 2 && value(launch_environment(ao, "", 0, "", "", "", ""), "OT_AMBIENT_OCCLUSION") == "high");
