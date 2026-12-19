@@ -121,14 +121,17 @@ inline png::Image draw(const Source& s, int scale) {
     png::Image out(kTextureWidth * scale, kTextureHeight * scale);
     if (s.width == 0 || s.height == 0) return out;
     constexpr int kSamples = 4;
-    const double sx = static_cast<double>(s.width) / kTextureWidth, sy = static_cast<double>(s.height) / kTextureHeight;
+    // PAUSED.BMP's P and D run into its first and last columns (the game's own title is cut flat there): a clear margin each side lets the outline
+    // close round them (the person's play, 2026-12-19: "end of D is cut off"), the title 3% narrower
+    constexpr double kPad = 2.0;   // source pixels
+    const double sx = (s.width + 2.0 * kPad) / kTextureWidth, sy = static_cast<double>(s.height) / kTextureHeight;
     for (int py = 0; py < out.height; ++py) {
         for (int px = 0; px < out.width; ++px) {
             double sum[3] = {0, 0, 0};
             int in = 0;
             for (int j = 0; j < kSamples; ++j) {
                 for (int i = 0; i < kSamples; ++i) {
-                    const double u = (px + (i + 0.5) / kSamples) / scale * sx, v = (py + (j + 0.5) / kSamples) / scale * sy;
+                    const double u = (px + (i + 0.5) / kSamples) / scale * sx - kPad, v = (py + (j + 0.5) / kSamples) / scale * sy;
                     std::array<double, 3> rgb{};
                     if (sample(s, u, v, rgb)) {
                         sum[0] += rgb[0], sum[1] += rgb[1], sum[2] += rgb[2];

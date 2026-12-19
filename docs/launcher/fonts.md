@@ -29,7 +29,8 @@ traced by `core/paused_redraw.hpp` (2026-12-19) from the player's own `PAUSED.BM
 two Gaussian-weighted masks cut at one half, the colours the same field over each mask's pixels, so the shapes and shading stay the game's and only the
 stairs round off. A designed lettering was rejected ("looks nothing alike"). No `PAUSED.BMP`: no title in the set. Vector fonts off: the game's own.
 `--medals OUT PAUSED.BMP` also writes it (`paused.png`, 8x). Drawn at most 4x (1024 x 128, `paused_redraw::kMaxSide`): the game refuses a pack
-picture with a side past 1024 (`kPackMaxSide`), and at the set's 9x it fell back to the game's own (version 16). Any new picture in the set: its texture
+picture with a side past 1024 (`kPackMaxSide`), and at the set's 9x it fell back to the game's own (version 16). The bitmap's P and D touch its edges (the game's own title is cut flat there): the trace leaves a 2-pixel clear margin each side so
+the outline closes round them (version 17). Any new picture in the set: its texture
 side x scale must stay within 1024.
 
 ## The style and hints
