@@ -27,6 +27,7 @@ int main() {
     bool read = false;
     CHECK(fp::frame_count_step([&] { read = true; return 0u; }) == 1u && !read);
     CHECK(fp::retail_step_offset(13000, 128) == 0);
+    CHECK(!fp::drops_passing_diagonal(8, 1, 100, 101, 2));   // retail: a diagonal is never taken back
 
     fp::Pacing sixty;
     sixty.limiter_ticks = 1;
@@ -34,6 +35,10 @@ int main() {
     sixty.count_30hz = true;
     fp::set_pacing(sixty);
     CHECK(fp::limiter_ticks() == 1);
+    // the trick history: a diagonal press seen under 1/30 s before the stick moved on is taken back; held longer, released to neutral, a release, a cardinal or the same direction: kept
+    CHECK(fp::drops_passing_diagonal(8, 1, 100, 101, 2) && fp::drops_passing_diagonal(5, 1, 100, 100, 4));
+    CHECK(!fp::drops_passing_diagonal(8, 1, 100, 102, 2) && !fp::drops_passing_diagonal(8, 1, 100, 101, 0) && !fp::drops_passing_diagonal(8, 0, 100, 101, 2));
+    CHECK(!fp::drops_passing_diagonal(4, 1, 100, 101, 2) && !fp::drops_passing_diagonal(8, 1, 100, 101, 8) && !fp::drops_passing_diagonal(9, 1, 100, 101, 2));
     // the 30 Hz frames of a 60 fps frame alternate 0 and 1 (the game's carry): the sum over two frames is the retail 1
     CHECK(fp::frame_count_step([] { return 1u; }) == 1u && fp::frame_count_step([] { return 0u; }) == 0u);
     // retail's scale (256) and anything above it: no offset; at 60 fps (128) the offset is -A / 8, and for two such frames the Euler error of one retail frame, -A / 4 in all

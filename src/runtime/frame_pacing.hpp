@@ -300,6 +300,14 @@ inline std::int32_t scaled_carry(CarrySite site, std::uint32_t object, std::int3
 template <typename Frames>
 inline bool runs_30hz_frame(Frames&& frames_this_frame) { return !pacing().count_30hz || frames_this_frame() != 0; }   // lazy: retail's path reads nothing new
 
+// The trick input's pad history (SkaterKit::refresh_trick_history) records every change of the stick's direction (1..4 the four ways, 5..8 the diagonals), and a special such as
+// Right, Down + button fails when a Down-Right sits between Right and Down. Retail looks at the stick once per 30 Hz frame, so a roll through the diagonal shorter than a frame is
+// mostly not seen; at 60 and above it is seen every time. So, with the flag: a diagonal's press that is still the newest record when the stick moves on to another direction, under
+// two clock units (1/30 s) later, is taken back. The clock moves two a frame at 30 fps, so retail's path never drops one.
+inline bool drops_passing_diagonal(std::uint32_t newest_action, std::uint32_t newest_down, std::uint32_t newest_clock, std::uint32_t clock, std::uint32_t pattern) {
+    return pacing().count_30hz && newest_action >= 5 && newest_action <= 8 && newest_down != 0 && pattern != 0 && pattern != newest_action && clock - newest_clock < 2;
+}
+
 struct GateTime {
     std::uint32_t scale = 0;   // the frame scales (0x0056865c) of the frames since the gated update last ran, this one included
     std::uint32_t step = 0;    // and their frame steps (0x0056a93c)

@@ -1,3 +1,4 @@
+#include "frame_pacing.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g: the trick recognition of physics.cpp on retail memory, written from the machine code and the Phase 4 model (trick_recognition.cpp, which replays 3,363 retail updates word for word over
@@ -93,6 +94,14 @@ void SkaterKit::record_trick_state(Word self, Word button, Word value) {
 // 0x00492190 (thiscall)
 void SkaterKit::refresh_trick_history(Word self) {
     const Word pattern = derive_trick_pattern(self);
+    {
+        // above 30 fps: a diagonal the stick only passed through is taken back, as retail's 30 Hz look at the stick would mostly not have seen it (frame_pacing.hpp)
+        const std::int32_t write = static_cast<std::int32_t>(skater_at(m_, self).field_2b14());
+        const Word at = self + word_of(write == 0 ? kHistorySize - 1 : write - 1) * 8 + kHistory;
+        if (framepacing::drops_passing_diagonal(byte_at(m_, at), byte_at(m_, at + 1), word_at(m_, at + 4), global_word(m_, kClock), pattern)) {
+            set_byte_at(m_, at, 0);
+        }
+    }
     for (Word button = 1; button <= 8; ++button) {
         record_trick_state(self, button, pattern == button ? 1 : 0);
     }
