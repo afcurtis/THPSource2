@@ -128,7 +128,7 @@ struct Settings {
     int fog_distance = kFogOffDistance;   // 100 PSX, 150 PC, 275 Dreamcast, 500 max, kFogOffDistance none
     int texture_filter = 1;        // 0 sharp, 1 smooth
     int anisotropy = 16;           // texture detail for the 3D world's smooth textures: 0 off, 1 mip maps (trilinear), 2, 4, 8 or 16 taps; unused with sharp textures
-    bool sharp_hud = true;         // with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
+    bool sharp_hud = true;         // always on from 2026-12-19 (no box; [Graphics] SharpHud ignored and not written): with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
     bool true_colour = true;       // the PC port's 24-bit bitmaps are drawn in all 24 bits, not cut to 15 (Data\TrueColour, made from the unpacked game files); unused with PSX textures
     bool vector_fonts = false;     // the game's fonts drawn from vector glyphs at the screen's size (Data\VectorFonts, made at PLAY from the unpacked .FNT files; plans fonts.md F3)
     bool extended_font_characters = true;    // always on from 2026-12-19 (no box; [Graphics] ExtendedFontCharacters ignored): adds the missing punctuation and arrows to 64-bit standalone fonts (plans fonts.md F8)
@@ -336,6 +336,10 @@ extern const std::array<const char*, 2> kTextureFilterOptions;
 extern const std::array<const char*, 6> kAnisotropyOptions;   // Off, Mip maps, 2x .. 16x, in the order of kAnisotropyValues
 extern const std::array<int, 6> kAnisotropyValues;            // Settings::anisotropy for each
 int anisotropy_option_index(int value);
+// the Graphics tab's one Texture filtering dropdown (2026-12-19): Original (sharp), Bilinear, Trilinear, Anisotropic 2x..16x over texture_filter and anisotropy
+extern const std::array<const char*, 7> kTextureFilteringOptions;
+int texture_filtering_index(const Settings& s);
+void set_texture_filtering(Settings& s, int index);
 extern const std::array<const char*, 3> kSupersampleOptions;  // Off, 1.5x, 2x, in the order of kSupersampleValues
 extern const std::array<int, 3> kSupersampleValues;           // Settings::supersample for each
 int supersample_option_index(int value);

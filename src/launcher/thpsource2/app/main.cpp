@@ -3110,20 +3110,12 @@ private:
                   settings.true_colour);
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
-        combo_row("Texture filtering", "Sharp keeps the original pixelated look.", settings.texture_filter, kTextureFilterOptions.data(),
-                  kTextureFilterOptions.size());
-        ImGui::BeginDisabled(settings.texture_filter == 0);
-        int anisotropy = anisotropy_option_index(settings.anisotropy);
-        if (combo_row("Anisotropic filtering", "Keeps distant surfaces sharp. Needs Smooth filtering.", anisotropy,
-                      kAnisotropyOptions.data(), kAnisotropyOptions.size())) {
-            settings.anisotropy = kAnisotropyValues[static_cast<std::size_t>(anisotropy)];
+        int filtering = texture_filtering_index(settings);
+        if (combo_row("Texture filtering",
+                      "Original keeps the pixelated look. Bilinear and Trilinear smooth textures; Anisotropic also keeps distant ground sharp.",
+                      filtering, kTextureFilteringOptions.data(), kTextureFilteringOptions.size())) {
+            set_texture_filtering(settings, filtering);
         }
-        ImGui::EndDisabled();
-        note_if(settings.texture_filter == 0, "Needs Smooth filtering");
-        ImGui::BeginDisabled(settings.texture_filter == 0);
-        check_row("Crisp HUD and menus", "Keeps HUD and menu art sharp when scaled. Needs Smooth filtering.", settings.sharp_hud);
-        ImGui::EndDisabled();
-        note_if(settings.texture_filter == 0, "Needs Smooth filtering");
         fonts_rows();
         upscaled_rows();
 

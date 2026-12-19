@@ -974,23 +974,24 @@ void test_settings() {
         };
         Settings hud = enhanced;
         CHECK(hud.sharp_hud && hud_env(hud) == "sharp");
-        hud.sharp_hud = false;
-        CHECK(hud_env(hud) == "smooth");
-        IniFile file;
-        write_settings(file, hud);
-        CHECK(!read_settings(file).sharp_hud);
-        hud.sharp_hud = true;
         hud.texture_filter = 0;
         CHECK(hud_env(hud) == "smooth");
-        write_settings(file, hud);
-        CHECK(read_settings(file).sharp_hud);
-        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nTextureFilter=1\n")).sharp_hud);
-        apply_preset(hud, 1);
-        CHECK(!hud.sharp_hud);
-        apply_preset(hud, 2);
-        CHECK(!hud.sharp_hud);
-        apply_preset(hud, 0);
-        CHECK(hud.sharp_hud);
+        // always on: an old file's SharpHud=0 is ignored, every preset keeps it
+        CHECK(read_settings(IniFile::parse("[Launcher]\nSettingsVersion=2\n[Graphics]\nTextureFilter=1\nSharpHud=0\n")).sharp_hud);
+        for (int preset = 0; preset < 3; ++preset) {
+            apply_preset(hud, preset);
+            CHECK(hud.sharp_hud);
+        }
+        // the one Texture filtering dropdown: index round-trips over texture_filter and anisotropy
+        Settings tf = enhanced;
+        for (int k = 0; k < static_cast<int>(kTextureFilteringOptions.size()); ++k) {
+            set_texture_filtering(tf, k);
+            CHECK(texture_filtering_index(tf) == k && tf.texture_filter == (k > 0 ? 1 : 0));
+        }
+        set_texture_filtering(tf, 6);
+        CHECK(tf.anisotropy == 16);
+        set_texture_filtering(tf, 1);
+        CHECK(tf.anisotropy == 0);
     }
 
     // G4: object detail follows the fog. The PlayStation and PC fog keep the game's own 100; farther fog or none is the most; it reaches the game as OT_DETAIL_DISTANCE

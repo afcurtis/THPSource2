@@ -454,6 +454,22 @@ int anisotropy_option_index(int value) {
     return static_cast<int>(kAnisotropyValues.size() - 1);
 }
 
+const std::array<const char*, 7> kTextureFilteringOptions = {"Original (pixelated)", "Bilinear", "Trilinear", "Anisotropic 2x",
+                                                             "Anisotropic 4x", "Anisotropic 8x", "Anisotropic 16x"};
+
+int texture_filtering_index(const Settings& s) {
+    return s.texture_filter != 1 ? 0 : 1 + anisotropy_option_index(s.anisotropy);   // kAnisotropyValues: 0 bilinear, 1 trilinear, 2..16
+}
+
+void set_texture_filtering(Settings& s, int index) {
+    if (index <= 0) {
+        s.texture_filter = 0;   // anisotropy kept: it means nothing with sharp textures
+        return;
+    }
+    s.texture_filter = 1;
+    s.anisotropy = kAnisotropyValues[static_cast<std::size_t>(std::min<int>(index - 1, static_cast<int>(kAnisotropyValues.size()) - 1))];
+}
+
 // the fog sets object detail too: the PlayStation and PC fog keep the game's own distances (100: its pop-in and rougher models, as the originals),
 // any farther fog or none draws every object at full detail as far as it can (OT_DETAIL_DISTANCE=max)
 int detail_distance_for_fog(int fog_distance) {
@@ -617,7 +633,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.supersample = 100;
     s.texture_filter = psx ? 0 : 1;
     s.anisotropy = enhanced ? 16 : 0;
-    s.sharp_hud = enhanced;
+    s.sharp_hud = true;   // always: no box since 2026-12-19
     s.scaling = psx ? 3 : 0;
     s.crt_curve = psx;
     s.psx_colour = preset != 1;
@@ -812,7 +828,6 @@ Settings read_settings(const IniFile& ini) {
     if (kAnisotropyValues[static_cast<std::size_t>(anisotropy_option_index(s.anisotropy))] != s.anisotropy) {
         s.anisotropy = d.anisotropy;
     }
-    s.sharp_hud = ini.get_bool(kGraphics, "SharpHud", d.sharp_hud);   // a file without the key gets the default
     s.upscaled_textures = ini.get_bool(kGraphics, "UpscaledTextures", d.upscaled_textures);
     s.true_colour = ini.get_bool(kGraphics, "TrueColour", d.true_colour);   // a file without the key gets the default
     s.vector_fonts = ini.get_bool(kGraphics, "VectorFonts", d.vector_fonts);
@@ -984,7 +999,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGraphics, "FogDistance", s.fog_distance);
     ini.set_int(kGraphics, "TextureFilter", s.texture_filter);
     ini.set_int(kGraphics, "Anisotropy", s.anisotropy);
-    ini.set_bool(kGraphics, "SharpHud", s.sharp_hud);
     ini.set_bool(kGraphics, "UpscaledTextures", s.upscaled_textures);
     ini.set_bool(kGraphics, "TrueColour", s.true_colour);
     ini.set_bool(kGraphics, "VectorFonts", s.vector_fonts);
