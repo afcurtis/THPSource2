@@ -3,6 +3,7 @@
 
 #include "font_redraw.hpp"
 #include "medal_redraw.hpp"
+#include "paused_redraw.hpp"
 
 #include "hal/texture_key_hash.h"
 
@@ -857,6 +858,16 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale, Progress* 
             ++result.written;
         } else {
             fail(std::string("medal ") + key + ": " + error);
+        }
+    }
+    if (paused_redraw::Source paused; paused_redraw::load(fnt_dir / paused_redraw::kFile, paused)) {   // the pause menu's PAUSED title (paused_redraw.hpp)
+        char key[17];
+        std::snprintf(key, sizeof key, "%016llx", static_cast<unsigned long long>(paused_redraw::kKey));
+        std::string error;
+        if (png::write(out / (std::string(key) + ".png"), paused_redraw::draw(paused, scale), true, error)) {
+            ++result.written;
+        } else {
+            fail(std::string("paused ") + key + ": " + error);
         }
     }
     if (result.fonts == 0) fail("no font files in " + fnt_dir.string());

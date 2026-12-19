@@ -9,6 +9,7 @@
 #include "font_redraw.hpp"
 #include "font_style.hpp"
 #include "medal_redraw.hpp"
+#include "paused_redraw.hpp"
 #include "vector_font.hpp"
 
 #include <chrono>
@@ -504,12 +505,12 @@ void build_set() {
     const fs::path out = root / "VectorFonts";
     CHECK(!vf::is_current(root / "fnt", out, 3));
     const vf::Result made = vf::build(root / "fnt", out, 3);
-    CHECK(made.fonts == 1 && made.written == 1 + 3 && made.failed == 0);   // the glyph and the three medals
+    CHECK(made.fonts == 1 && made.written == 1 + 3 && made.failed == 0);   // the glyph and the three medals (no PAUSED.BMP: no PAUSED)
     CHECK(vf::is_current(root / "fnt", out, 3) && !vf::is_current(root / "fnt", out, 4));
     int pictures = 0;
     for (const auto& entry : fs::directory_iterator(out)) {
         if (entry.path().extension() != ".png") continue;
-        if (entry.path().stem().string().size() == 16 && (entry.path().stem() == "4f209b003080dd3e" || entry.path().stem() == "011488dd89793e6c" || entry.path().stem() == "87db7d6ba4c5b635")) continue;   // the medals (medals())
+        if (entry.path().stem().string().size() == 16 && (entry.path().stem() == "4f209b003080dd3e" || entry.path().stem() == "011488dd89793e6c" || entry.path().stem() == "87db7d6ba4c5b635" || entry.path().stem() == "c9f4eea8f5631250")) continue;   // the medals (medals())
         ++pictures;
         png::Image image;
         std::string error;
@@ -564,13 +565,54 @@ void medals() {
     CHECK(mr::kMedals[2].mid[0] < mr::kMedals[0].mid[0] && mr::kMedals[2].mid[1] < mr::kMedals[0].mid[1]);   // bronze darker and browner than gold
 }
 
+// the PAUSED title (paused_redraw.hpp): a synthetic 8-bit BMP (a 6 x 4 block of dark body in a light outline, magenta round it) parses, draws at the
+// texture's shape, clear in the magenta corners, the body dark and the outline light; a file that is not an 8-bit BMP is refused
+std::vector<std::uint8_t> paused_bmp() {
+    constexpr int w = 12, h = 8, stride = 12;
+    std::vector<std::uint8_t> f(54 + 3 * 4 + stride * h, 0);
+    auto put = [&f](std::size_t o, std::uint32_t v, int n) { for (int k = 0; k < n; ++k) f[o + k] = static_cast<std::uint8_t>(v >> (8 * k)); };
+    f[0] = 'B', f[1] = 'M';
+    put(2, static_cast<std::uint32_t>(f.size()), 4), put(10, 54 + 12, 4), put(14, 40, 4), put(18, w, 4), put(22, h, 4), put(26, 1, 2), put(28, 8, 2), put(46, 3, 4);
+    const std::uint8_t pal[3][3] = {{255, 0, 255}, {83, 138, 238}, {0, 0, 34}};   // RGB: clear, outline, body
+    for (int c = 0; c < 3; ++c) f[54 + c * 4] = pal[c][2], f[54 + c * 4 + 1] = pal[c][1], f[54 + c * 4 + 2] = pal[c][0];
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const bool outline = x >= 1 && x <= 10 && y >= 1 && y <= 6, body = x >= 3 && x <= 8 && y >= 2 && y <= 5;
+            f[54 + 12 + static_cast<std::size_t>(h - 1 - y) * stride + x] = body ? 2 : outline ? 1 : 0;   // rows bottom first
+        }
+    }
+    return f;
+}
+
+void paused() {
+    namespace pr = thpsource2::paused_redraw;
+    pr::Source src;
+    CHECK(pr::parse(paused_bmp(), src) && src.width == 12 && src.height == 8 && src.body(4, 3) && !src.body(1, 1) && src.solid(1, 1) && !src.solid(0, 0));
+    const png::Image p = pr::draw(src, 2);
+    CHECK(p.width == 512 && p.height == 64);
+    CHECK(p.at(0, 0)[3] == 0 && p.at(511, 63)[3] == 0);
+    const std::uint8_t* centre = p.at(256, 28);   // the body's middle
+    CHECK(centre[3] == 255 && centre[0] < 20 && centre[2] < 60);
+    const std::uint8_t* rim = p.at(256, 12);      // between the body and the edge, above
+    CHECK(rim[3] == 255 && rim[0] > 60 && rim[2] > 200);
+    std::vector<std::uint8_t> bad = paused_bmp();
+    bad[28] = 24;
+    CHECK(!pr::parse(bad, src));
+}
+
 int main(int argc, char** argv) {
     medals();
+    paused();
     if (argc >= 3 && std::string(argv[1]) == "--medals") {
         namespace mr = thpsource2::medal_redraw;
         for (const mr::Medal& m : mr::kMedals) {
             std::string error;
             png::write(std::filesystem::path(argv[2]) / ("medal" + std::to_string(m.digit) + ".png"), mr::draw(m, 8), true, error);
+        }
+        std::string error;
+        thpsource2::paused_redraw::Source src;
+        if (argc >= 4 && thpsource2::paused_redraw::load(argv[3], src)) {   // --medals OUT [PAUSED.BMP]
+            png::write(std::filesystem::path(argv[2]) / "paused.png", thpsource2::paused_redraw::draw(src, 8), true, error);
         }
         return g_failures ? 1 : 0;
     }

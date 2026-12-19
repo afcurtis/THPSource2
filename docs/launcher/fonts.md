@@ -20,6 +20,14 @@ The set also holds Arcade COMPETITION's three medal pictures (S2MEDAL1..3.BMP), 
 number, bronze browner than the game's, at the set's scale. They replace the game's 64 x 32 textures by their keys (fixed: the PC disc's bitmaps as uploaded,
 found with `OT_TEXTURE_DUMP` on the Competition list). With Vector fonts off the game's own medals draw. `opentony_vector_font_test --medals OUT` writes them at 8x.
 
+## The pause menu's PAUSED
+
+The set also holds the pause menu's blue "PAUSED" title (one 256 x 32 cutout texture, key `c9f4eea8f5631250`, found in the test install's texture dump),
+traced by `core/paused_redraw.hpp` (2026-12-19) from the player's own `PAUSED.BMP` (130 x 18, 8-bit, beside the fonts): the outline and the dark body are
+two Gaussian-weighted masks cut at one half, the colours the same field over each mask's pixels, so the shapes and shading stay the game's and only the
+stairs round off. A designed lettering was rejected ("looks nothing alike"). No `PAUSED.BMP`: no title in the set. Vector fonts off: the game's own.
+`--medals OUT PAUSED.BMP` also writes it (`paused.png`, 8x).
+
 ## The style and hints
 
 `core/font_style.{hpp,cpp}` measures rim, fill and glow colours from the player's fonts. `core/font_redraw.{hpp,cpp}` draws the hints as closed
