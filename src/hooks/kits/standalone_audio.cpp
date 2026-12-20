@@ -819,11 +819,11 @@ void free_sound(std::uint32_t slot) {
 }
 
 // 0x004f2ad0
-constexpr std::uint32_t kCrowdBank = 12;
+constexpr std::uint32_t kCrowdBank = 9;    // Skatestreet: its crowd clips fade in and out (The Bullring's whistle, id 49, starts and stops at full volume)
 constexpr std::uint32_t kCrowdIds[] = {44, 47, 48, 49, 50, 222, 223};
 struct CrowdBorrow {
     std::uint32_t bank = 0xffffffffu;      // the level bank they were loaded with
-    std::vector<std::uint32_t> entries;    // bank 12's entries loaded
+    std::vector<std::uint32_t> entries;    // bank 9's entries loaded
 } g_crowd_borrow;
 
 void crowd_return();
@@ -946,7 +946,7 @@ void load_entry(std::uint32_t entry) {
 }
 
 // Arcade's COMPETITION has a crowd on every level (host_options.hpp crowd_everywhere), but only the contests' banks hold its sounds: a level bank loaded then also
-// loads The Bullring's crowd entries (bank 12: the loop 44, the cheers 48/49, the bail 47, the boo 50, the roar 222) whose ids the level's bank left empty, and
+// loads Skatestreet's crowd entries (bank 9: the loop 44, the cheers 48/49, the bail 47, the boo 50, the roar 222) whose ids the level's bank left empty, and
 // frees them with that bank. Not retail's: retail plays the crowd only where its level has it.
 void crowd_return() {
     for (const std::uint32_t entry : g_crowd_borrow.entries) {
@@ -978,7 +978,7 @@ void crowd_borrow(std::uint32_t bank) {
         }
     }
     g_crowd_borrow.bank = bank;
-    std::fprintf(stderr, "audio: competition crowd: %zu of The Bullring's crowd sounds loaded with bank %u\n", g_crowd_borrow.entries.size(), bank);
+    std::fprintf(stderr, "audio: competition crowd: %zu of Skatestreet's crowd sounds loaded with bank %u\n", g_crowd_borrow.entries.size(), bank);
 }
 
 // 0x004f2960
@@ -987,7 +987,7 @@ void load_sound_bank(const Args& args) {
         return;
     }
     if (args[0] == kCrowdBank && !g_crowd_borrow.entries.empty()) {
-        crowd_return();   // The Bullring's own bank: its entries are its own again
+        crowd_return();   // Skatestreet's own bank: its entries are its own again
     }
     const auto text = [](std::uint32_t address) { return std::string(arena::host<const char>(address)); };
     std::uint32_t entry = kBanks + args[0] * kBankSize;
