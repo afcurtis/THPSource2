@@ -36,7 +36,7 @@ enum Medal : int { kNone, kBronze, kSilver, kGold };
 constexpr int kFirstPurse = 3000;
 constexpr int kFinalPurse = 19500;   // the top of the ladder: all golds come to $150,000
 constexpr int kPurseStep = 500;
-constexpr int kHardSteps = 6;          // the last six steps: falls cost more
+constexpr int kHardSteps = 10;         // the last ten steps (Roswell on): falls cost more
 constexpr int kHardBailPercent = 150;
 
 // the medal of a competition's place (score_recorder.hpp medal_of_place's names): "gold" 3 .. "bronze" 1, anything else none
@@ -67,8 +67,8 @@ struct Judging {
     }
     const std::uint32_t top = static_cast<std::uint32_t>(ar::kCompetitionLadder[step].top);
     out.thresholds[0] = top;
-    out.thresholds[1] = top / 10 * 7;
-    out.thresholds[2] = top / 10 * 4;
+    out.thresholds[1] = top / 20 * 15;
+    out.thresholds[2] = top / 2;
     out.bail_percent = step >= ar::kCompetitionSteps - kHardSteps ? kHardBailPercent : 100;
     return out;
 }
@@ -79,11 +79,11 @@ public:
         const auto it = medals_.find(ar::ladder_id(id));
         return it == medals_.end() ? kNone : it->second;
     }
-    // open: the list's first level, or any medal on the one before it in the list
+    // open: the list's first level, any medal on the one before it in the list, or a medal of its own
     [[nodiscard]] bool open(int id, const std::vector<int>& list) const {
         for (std::size_t k = 0; k < list.size(); ++k) {
             if (list[k] == id) {
-                return k == 0 || medal(list[k - 1]) >= kBronze;
+                return k == 0 || medal(list[k - 1]) >= kBronze || medal(id) >= kBronze;   // a medal won is never locked away (the 2026-12-20 reorder)
             }
         }
         return false;

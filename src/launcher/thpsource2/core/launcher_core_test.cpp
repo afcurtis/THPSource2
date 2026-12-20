@@ -2495,7 +2495,7 @@ void test_stats(const fs::path& scratch) {
               !more.rows[10].contest && more.rows[10].medal == "silver" && more.rows[10].total == 7);
         CHECK(st::level_gaps({}, 0).size() == 21 && st::level_gaps({}, 9).size() == 70 && st::level_gaps({}, 12).empty() && st::level_gaps({}, 13).empty() && st::level_goal_count(14) == 6 && st::level_goal_count(17) == 0);
         const st::SkaterMedals medals = st::skater_medals({silver, gold, hangar_gold, ware1, ware2, other}, 0);
-        CHECK((medals.golds == 2 && medals.silvers == 2 && medals.bronzes == 0 && medals.levels == 19 && medals.gold_levels == std::vector<int>{0, 5}));
+        CHECK((medals.golds == 2 && medals.silvers == 2 && medals.bronzes == 0 && medals.levels == 19 && medals.gold_levels == std::vector<int>{5, 0}));
         CHECK(st::is_medal_level(0) && st::is_medal_level(12) && st::is_medal_level(22) && !st::is_medal_level(13));
         CHECK(st::level_completion({}, {hangar_gold}, 0).golds == 1 && st::contest_golds({ware1, gold}, 12).skaters.empty() &&
               st::contest_golds({hangar_gold}, 0).golds == 1);

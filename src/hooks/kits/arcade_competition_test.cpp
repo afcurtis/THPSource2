@@ -24,40 +24,42 @@ int main() {
     const std::vector<int> list = ar::competition_list(true);
     const std::vector<int> old = ar::competition_list(false);
     {   // the purses: $3,000 up $500 a step, the last $19,500, $150,000 over the 19; bronze a quarter, silver half, gold all
-        CHECK(co::purse(14) == 3000 && co::purse(2) == 4000 && co::purse(9) == 19500 && co::purse(13) == 0);
+        CHECK(co::purse(2) == 3000 && co::purse(7) == 4000 && co::purse(14) == 4500 && co::purse(9) == 19500 && co::purse(13) == 0);
         int all = 0;
         for (int id : list) {
             all += co::purse(id);
         }
         CHECK(all == 150000);
-        CHECK(co::paid(7, co::kBronze) == 1750 && co::paid(7, co::kSilver) == 3500 && co::paid(7, co::kGold) == 7000 && co::paid(7, co::kNone) == 0);
+        CHECK(co::paid(7, co::kBronze) == 1000 && co::paid(7, co::kSilver) == 2000 && co::paid(7, co::kGold) == 4000 && co::paid(7, co::kNone) == 0);
         CHECK(co::purse(12) == co::purse(14));   // THPS2's Warehouse stands in for THPS1's: one level
     }
-    {   // the judging: THPS2's three contests their own (0s); the rest top, 70%, 40%; falls 150% on the last six
+    {   // the judging: THPS2's three contests their own (0s); the rest top, 75%, 50%; falls 150% on the last ten
         CHECK(co::judging(2).thresholds[0] == 0 && co::judging(5).thresholds[0] == 0 && co::judging(7).thresholds[0] == 0);
         CHECK(co::judging(7).bail_percent == 100);
         const co::Judging w = co::judging(14);
-        CHECK(w.thresholds[0] == 40000 && w.thresholds[1] == 28000 && w.thresholds[2] == 16000 && w.bail_percent == 100);
-        CHECK(co::judging(17).thresholds[0] == 55000);   // THPS1's Skate Park: the ladder's, not its own 30000
-        CHECK(co::judging(9).thresholds[0] == 300000 && co::judging(9).bail_percent == 150);
-        CHECK(co::judging(19).bail_percent == 150 && co::judging(18).bail_percent == 100);   // Downhill Jam the first of the last six; Downtown before it
+        CHECK(w.thresholds[0] == 110000 && w.thresholds[1] == 82500 && w.thresholds[2] == 55000 && w.bail_percent == 100);
+        CHECK(co::judging(17).thresholds[0] == 140000);   // THPS1's Skate Park: the ladder's, not its own 30000
+        CHECK(co::judging(9).thresholds[0] == 750000 && co::judging(9).bail_percent == 150);
+        CHECK(co::judging(22).bail_percent == 150 && co::judging(20).bail_percent == 100);   // Roswell the first of the last ten; Burnside before it
         CHECK(co::judging(13).thresholds[0] == 0);
     }
-    {   // opening: the first level, then any medal opens the next; medals only go up, an upgrade pays the difference
+    {   // opening: the first level (Marseille), then any medal opens the next; a medal of its own keeps a level open; medals only go up, an upgrade pays the difference
         co::Progress p;
-        CHECK(p.state(14, list) == co::kNone && p.state(0, list) == co::kLocked && p.state(9, list) == co::kLocked);
-        CHECK(p.state(12, old) == co::kNone && p.state(0, old) == co::kLocked);
-        CHECK(p.award(14, co::kNone) == 0 && p.state(0, list) == co::kLocked);
-        CHECK(p.award(14, co::kBronze) == 750);
-        CHECK(p.state(14, list) == co::kBronze && p.state(0, list) == co::kNone && p.state(2, list) == co::kLocked);
-        CHECK(p.state(0, old) == co::kNone);   // THPS2's Warehouse (12) is the same level: its medal opens The Hangar there too
-        CHECK(p.award(14, co::kGold) == 3000 - 750);
-        CHECK(p.award(14, co::kSilver) == 0 && p.medal(14) == co::kGold && p.medal(12) == co::kGold);
-        CHECK(p.award(0, co::kSilver) == 1750);
-        CHECK(p.cash(list) == 4750 && p.furthest_open(list) == 2);
+        CHECK(p.state(2, list) == co::kNone && p.state(5, list) == co::kLocked && p.state(14, list) == co::kLocked);
+        CHECK(p.state(2, old) == co::kNone && p.state(12, old) == co::kLocked);
+        CHECK(p.award(2, co::kNone) == 0 && p.state(5, list) == co::kLocked);
+        CHECK(p.award(2, co::kBronze) == 750);
+        CHECK(p.state(2, list) == co::kBronze && p.state(5, list) == co::kNone && p.state(7, list) == co::kLocked);
+        CHECK(p.award(2, co::kGold) == 3000 - 750);
+        CHECK(p.award(2, co::kSilver) == 0 && p.medal(2) == co::kGold);
+        CHECK(p.award(5, co::kSilver) == 1750);
+        CHECK(p.cash(list) == 4750 && p.furthest_open(list) == 7);
         CHECK(p.totals_text(list) == "GOLD 1/19   CASH $4,750 OF $150,000");
         CHECK(p.totals_text(list, true) == "GOLD 1/19   CASH $4,750/$150,000");
         CHECK(co::medal_of("gold") == co::kGold && co::medal_of("bronze") == co::kBronze && co::medal_of("none") == co::kNone);
+        co::Progress was;   // medals from the 2026-12-18 order (Warehouse first): kept and still open; THPS2's Warehouse (12) is the same level
+        was.award(14, co::kGold);
+        CHECK(was.state(14, list) == co::kGold && was.state(12, old) == co::kGold && was.state(0, list) == co::kNone && was.state(5, list) == co::kLocked);
     }
     {   // the file: per skater, read back the same; bad lines skipped
         co::Ladder ladder;

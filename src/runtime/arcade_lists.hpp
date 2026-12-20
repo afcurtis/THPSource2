@@ -32,8 +32,8 @@ constexpr int kCareerThps2[] = {0, 1, 3, 4, 6};
 constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 4, kThps1First + 5, kThps1First + 7};
 
 // COMPETITION's ladder (the person, 2026-12-18): every level once, easiest first, each opened by any medal on the one before (kits/arcade_competition.hpp). `top` is
-// the judges' first score threshold (Competition::judge_score's t_mid; the other two 70% and 40% of it): about what a counted heat needs for gold, 70% silver, 40%
-// bronze. THPS2's three contests (Marseille, Skatestreet, The Bullring) keep their own thresholds and deduction rule (`stock`), so a Classic Mode career contest
+// the judges' first score threshold (Competition::judge_score's t_mid; the other two 75% and 50% of it): about what a counted heat needs for gold, 75% silver, 50%
+// bronze; the person, 2026-12-20: harder for veterans, the stock contests first, then ~14% a step to 750000). THPS2's three contests (Marseille, Skatestreet, The Bullring) keep their own thresholds and deduction rule (`stock`), so a Classic Mode career contest
 // and an Arcade one are judged alike and share their boards; they sit where their difficulty falls. THPS1's contests (Skate Park, Burnside, Roswell) are judged
 // by the ladder (Classic Mode never plays them). Ids are the score file's (THPS1 14..22).
 struct CompetitionStep {
@@ -42,25 +42,25 @@ struct CompetitionStep {
     bool stock;
 };
 constexpr CompetitionStep kCompetitionLadder[] = {
-    {kThps1First + 0, 40000, false},    // Warehouse
-    {0, 45000, false},                  // The Hangar
     {2, 50000, true},                   // Marseille (50000/35000/20000)
-    {kThps1First + 3, 55000, false},    // Skatepark Chicago
-    {kThps1First + 1, 65000, false},    // School
-    {1, 70000, false},                  // School II
     {5, 75000, true},                   // Skatestreet (75000/50000/25000)
-    {kThps1First + 6, 85000, false},    // Burnside
     {7, 100000, true},                  // The Bullring (100000/70000/40000)
-    {kThps1First + 8, 110000, false},   // Roswell
-    {kThps1First + 2, 125000, false},   // Mall
-    {4, 135000, false},                 // Venice Beach
-    {kThps1First + 4, 155000, false},   // Downtown
-    {kThps1First + 5, 170000, false},   // Downhill Jam
-    {3, 190000, false},                 // NY City
-    {kThps1First + 7, 215000, false},   // Streets
-    {6, 240000, false},                 // Philadelphia
-    {8, 270000, false},                 // Chopper Drop
-    {9, 300000, false},                 // Skatepark Heaven
+    {kThps1First + 0, 110000, false},   // Warehouse
+    {0, 125000, false},                 // The Hangar
+    {kThps1First + 3, 140000, false},   // Skatepark Chicago
+    {kThps1First + 1, 160000, false},   // School
+    {1, 185000, false},                 // School II
+    {kThps1First + 6, 210000, false},   // Burnside
+    {kThps1First + 8, 235000, false},   // Roswell
+    {kThps1First + 2, 270000, false},   // Mall
+    {4, 305000, false},                 // Venice Beach
+    {kThps1First + 4, 350000, false},   // Downtown
+    {kThps1First + 5, 395000, false},   // Downhill Jam
+    {3, 450000, false},                 // NY City
+    {kThps1First + 7, 510000, false},   // Streets
+    {6, 580000, false},                 // Philadelphia
+    {8, 660000, false},                 // Chopper Drop
+    {9, 750000, false},                 // Skatepark Heaven
 };
 constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder));
 // Without THPS1's levels (the 32-bit build): THPS2's own files of three of them take their places (Warehouse 12, Skatepark Chicago 11, Downhill Jam 10); the others
