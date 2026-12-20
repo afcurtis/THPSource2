@@ -27,7 +27,8 @@ machine) names it, the test install and any local rules. Read this file whole; r
    `launcher/settings.md` is one table: grep the `OT_*` variable or the INI key. A whole read stays in every later call of the session.
 3. **One item a session.** Each call re-reads the whole conversation, so the cost grows with calls × context: a 300-call session costs about
    30 times what a 40-call one does. Once an item is installed and committed, say so and suggest the person `/clear` before the next ask,
-   rather than taking more work into the session. Two or three small asks in one area, in one prompt, are fine together.
+   rather than taking more work into the session. With that suggestion, give a short prompt to paste after `/clear` for the next step (in a
+   code block: what to do, the plan or doc to read, what this session found that it needs), since the new session starts with none of it. Two or three small asks in one area, in one prompt, are fine together.
 4. Helper scripts are in `scripts/play/`, a folder per topic (`qs/`, `shots/`, `replay/`, `fuzz/`, `perf/`, `wine/`, `retail/`, `port/`,
    `capture/`; index: `scripts/play/README.md`). A script path in an old note (a milestone folder under `build/` or
    `scripts/play/`) predates the 2026-12-09 sort: the README's "Old paths" says how to find where it went.
