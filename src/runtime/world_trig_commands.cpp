@@ -886,21 +886,14 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             // in every mode (the person, 2026-12-20); retail ends the run there
             if (level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))) == 10 && one_player_start() != 0xffff &&
                 global_word(m_, kOwner) != 0) {
-                // the level streams its pieces: the start node's own loads and clears (0x7e, 0x80, 0x7f) bring the top back first, waited on, or the
-                // skater stands over nothing (floats, never lands: the person, 2026-12-20)
+                // Jam hides the sections behind the skater as it rides down (its command points: SetVisibilityInBox 0x8d, sections on or off), and a hidden section has
+                // no collision: at the top the skater floated and never landed (the person, 2026-12-20, twice). The start node's SendPulse (0x3) is what
+                // shows the top at level start (its links 79 and 80: 0x8d on / off); pulse its links again. Its other links (3, 332, 540: rails,
+                // pickups, pedestrians) spent their one pulse (SetInitialPulses 1) at the start and send nothing again. Its 0x80 (`skjam`) is the
+                // level file, already loaded: not rerun.
                 const Word start = one_player_start();
-                const Word record = word_at(m_, global_word(m_, kRecords) + 4 * start);
-                for (Word c = trg_skip_aligned_cstring(((record + 2 * half_at(m_, record + 2) + 7) & ~3u) + 12 + 6); c != 0 && half_at(m_, c) != 0xffff;
-                     c = trg_skip_command_payload(c)) {
-                    const Word op = half_at(m_, c);
-                    if (op == 0x7e || op == 0x80) {
-                        engine(kQueueResource, {c + 2, op == 0x80 ? 1u : 0u, 0, 1});
-                        engine(kDrainSpooler);
-                    } else if (op == 0x7f) {
-                        engine(kClearNamedRegion, {c + 2});
-                    }
-                }
                 put_skater_at_restart(start, false);
+                engine(kExecuteCommandList, {engine_value(kGetNodeLinks, {start})});
                 break;
             }
             engine(kLevelEvent);

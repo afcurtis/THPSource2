@@ -176,7 +176,10 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   inside each level's total, so the career still totals $100,000. Launcher `stats.hpp level_goals` lists it seventh; Progress totals count it.
 - **Downhill Jam's finish (2026-12-20, the person: as THPS1+2).** Trigger command 0x9e (LevelEvent_InitializeAndDispatch: retail ends the run) is in SKJAM_T.TRG only
   (nodes 54, 74, 161, 364 by a halfword scan; none in Warehouse). On `level_set::render_row(level) == 10` (THPS2's row 10, the set's Jam) `world_trig_commands.cpp`
-  puts the skater at `one_player_start()` instead (`put_skater_at_restart`, KILLBRUCE's steps without the out-of-bounds panel), every mode. Not play-checked headless.
+  puts the skater at `one_player_start()` instead (`put_skater_at_restart`, KILLBRUCE's steps without the out-of-bounds panel), every mode, then pulses the start node's links as the level start does: Jam has no streamed
+  pieces (the start's 0x80 is `skjam`, the whole level); command points down the hill hide the sections behind (SetVisibilityInBox 0x8d), a hidden
+  section has no collision, and the start's links 79/80 (0x8d on/off) show the top again (links 3, 332, 540 spawn rails, pickups, pedestrians: spent
+  at the start, SetInitialPulses 1). Without it the skater floated at the top. Not play-checked headless.
 - **Sick score in a speed run (2026-12-20):** `challenge_prepare_level` types slot 6 -1 for a THPS1 speed run (`g_hid_sick`; back to 0 at the next pick or swap), so the
   goals screen, VIEW GOALS (`arcade_goals_display` skips type -1) and `check_score` pass it by.
 - Lights (`render_scene.cpp` `kLevelLights`, rows 10..12): copies of rows 1 and 0; the THPS1 rows use the model's own lights, as PARTYMOD. Nothing looked wrong.
