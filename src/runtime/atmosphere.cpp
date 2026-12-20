@@ -288,11 +288,12 @@ LevelInfo level_info(int level) {
         {13.0f, false, 1.0f, false, {0.83f, 0.86f, 0.90f}, false, false},   // 10 Downhill Jam: hazy day (2026-12-05: keeps its own; its slopes are in the no-fog class and went missing)
         {12.5f, true, 0.0f, false, {1.46f, 1.50f, 1.58f}, true, false},    // 11 Skate Park (Vans)
         {12.5f, true, 0.0f, false, {1.30f, 1.40f, 1.55f}, true, true},    // 12 Warehouse
+        {12.5f, false, 1.0f, false, {1.00f, 1.00f, 1.00f}, false, false},   // 13 a park editor park: open air, its own sky models graded (2026-12-20)
     };
     if (level >= 0 && level < static_cast<int>(sizeof(table) / sizeof(table[0]))) {
         return table[level];
     }
-    return {12.5f, true, 0.0f, false, {1.00f, 1.00f, 1.00f}, false, false};   // the park editor's parks and anything else: no way to know
+    return {12.5f, true, 0.0f, false, {1.00f, 1.00f, 1.00f}, false, false};   // anything else: no way to know
 }
 
 HazeShape haze_shape(int level) {
@@ -1151,7 +1152,7 @@ WeatherLook weather_look(const State& st) {
 
 Surface surface_target(const State& st, int level) {
     Surface target{};
-    if (!st.on || level < 0 || level > 12 || level_info(level).indoor) {
+    if (!st.on || level < 0 || level > 13 || level_info(level).indoor) {
         return target;
     }
     const float i = clampf(st.intensity, 0.0f, 1.0f);

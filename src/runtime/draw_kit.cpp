@@ -223,7 +223,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     }
     const std::uint32_t level_number = global_word(m_, kCurrentLevel);
     const int atmo_level = level_set::atmosphere_row(static_cast<int>(level_number));   // THPS1 set: the THPS2 row that plays the same files
-    if (level_number > 12) {
+    if (level_number > 13) {   // 13: a park editor park in play (the editor itself has no skater camera)
         return;
     }
     // the fog's own scale: a pixel's distance as a part of the far plane, which fog_level works out from the reciprocal depth (far edge / (span x yon scale) / rhw)
