@@ -83,14 +83,14 @@ int main() {
         }
         expect(named, "a row's vab names one of the eight banks");
     }
-    // Warehouse's goals: High, Pro, S-K-A-T-E, the boxes (5), the tape, 100%, then none
+    // Warehouse's goals: High, Pro, S-K-A-T-E, the boxes (5), the tape, 100%, Sick (2026-12-20), then none
     const std::uint32_t ware = kLevelTable;
-    const std::int32_t types[10] = {0, 0, 1, 4, 6, 7, -1, -1, -1, -1};
+    const std::int32_t types[10] = {0, 0, 1, 4, 6, 7, 0, -1, -1, -1};
     for (int g = 0; g < 10; ++g) {
         expect(static_cast<std::int32_t>(image.word_at(ware + 0xb8 + 0x18 * g)) == types[g], "Warehouse goal types");
     }
     expect(image.word_at(ware + 0xb8 + 0x18 * 3 + 4) == 5 && image.text(image.word_at(ware + 0xb8 + 0x18 * 3 + 8)) == "BOXES", "Warehouse's five boxes");
-    expect(image.text(image.word_at(ware + 0xb8 + 0x18 * 0 + 16)) == "High Score - 5,000 Points", "Warehouse's High Score goal");
+    expect(image.text(image.word_at(ware + 0xb8 + 0x18 * 0 + 16)) == "High Score - 55,000 Points", "Warehouse's High Score goal");
 
     // the gaps: PARTYMOD's 165 and the end (id 0xffff), 0x2c bytes each
     expect(kThps1GapCount == 166, "166 gap entries");

@@ -45,7 +45,7 @@ def main() -> int:
         levels.append((row, r["name"], goals, pickups(r["trg"].upper().removesuffix("_T"))))
     for row in THPS1_CHAIN:
         key = rows.ORDER[row]
-        goals = list(convert.GOAL_CASH[key]) + [0] * 4
+        goals = list(convert.GOAL_CASH[key]) + [0] * (10 - len(convert.GOAL_CASH[key]))
         levels.append((14 + row, key, goals, pickups(THPS1_TRG[row])))
     L = []
     w = L.append

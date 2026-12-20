@@ -829,7 +829,8 @@ void challenge_prepare_level() {
         g.target = 0;
         for (std::uint32_t goal = 0; goal < 10; ++goal) {
             const std::int32_t type = retail<std::int32_t>(level_row(g.level) + kLevelGoals + goal * kGoalStride);
-            if (type >= 0 && (g.cash || type != kGoalTypeAll)) {   // (THPS1's rows end at six goals: -1 after)
+            // THPS1's rows: -1 after the seventh; the seventh (slot 6) is the Sick score of 2026-12-20, left out of a speed run (the person)
+            if (type >= 0 && (g.cash || (type != kGoalTypeAll && goal != 6))) {
                 g.target = static_cast<std::uint16_t>(g.target | (1u << goal));
             }
         }
