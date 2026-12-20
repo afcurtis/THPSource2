@@ -2743,6 +2743,22 @@ void test_scores(const fs::path& scratch) {
         CHECK(sc::best_per_level(f1.records, sc::Board::Scores).size() == 1);
     }
     CHECK(sc::thousands(48210) == "48,210" && sc::thousands(999) == "999" && sc::thousands(1234567) == "1,234,567" && sc::thousands(0) == "0");
+    {   // the Leaderboard's When column
+        std::tm now{};
+        now.tm_year = 2026 - 1900;
+        now.tm_mon = 11;
+        now.tm_mday = 20;
+        now.tm_hour = 14;
+        CHECK(sc::short_date("2026-12-20 13:10:40", now) == "Today 13:10");
+        CHECK(sc::short_date("2026-12-19 21:04:33", now) == "Yesterday 21:04");
+        CHECK(sc::short_date("2026-12-15 08:00:00", now) == "Dec 15");
+        CHECK(sc::short_date("2025-11-03 10:00:00", now) == "2025-11-03");
+        CHECK(sc::short_date("garbage", now) == "garbage" && sc::short_date("2026-13-01 00:00:00", now) == "2026-13-01 00:00:00");
+        std::tm first = now;   // the 1st's yesterday is the month before's last day
+        first.tm_mon = 0;
+        first.tm_mday = 1;
+        CHECK(sc::short_date("2025-12-31 23:59:00", first) == "Yesterday 23:59");
+    }
 
     // the speed runs and the competitions: their lines, an old file's column line given the new columns once, and their boards
     {

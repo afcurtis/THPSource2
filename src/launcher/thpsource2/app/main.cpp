@@ -802,6 +802,7 @@ public:
         const auto pressed = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, false); };
         if (pressed(ImGuiKey_GamepadFaceRight) || (console && view == View::Home && pressed(ImGuiKey_Escape))) {
             if (stats_back()) {   // a level's or a skater's page: back to the grid (on the card it was opened from)
+            } else if (scores_back()) {   // a level's leaderboard: back to All
             } else if (view != View::Home) {
                 go_home();
             } else if (console) {
@@ -1004,6 +1005,9 @@ private:
     static constexpr std::size_t kBoardRows = 20;   // a table's rows: a level's top 20, or the overall top 20 on All (the file keeps every run)
     int board_kind = 0;   // 0 Scores, 1 Speed Runs, 2 Competitions, 3 Combos (board_index)
     int board_level = kAllLevels;
+    static constexpr int kNoLevel = -2;
+    int board_nav_level = kNoLevel;   // the Leaderboard's level list: the row the keyboard or controller is on (moving onto a row shows its level)
+    bool board_scroll_level = false;  // the level was chosen outside the list (a row of All, the banner): the list scrolls to it once
     std::size_t board_before_play = static_cast<std::size_t>(-1);
     // the upscaled textures' panel (Graphics > Upscale textures...)
     bool upscale_panel = false;
@@ -2690,6 +2694,13 @@ private:
             page.clear();
             board_kind = 3;
             open_scores();
+        } else if (page.rfind("scores-level-", 0) == 0 || page.rfind("combos-level-", 0) == 0) {   // --page scores-level-N: the Leaderboard on board level N's table
+            board_kind = page[0] == 'c' ? 3 : 0;
+            const int level = std::atoi(page.c_str() + std::strlen("scores-level-"));
+            page.clear();
+            open_scores();
+            board_level = level;
+            board_scroll_level = true;
         } else if (page == "stats" || page.rfind("stats-", 0) == 0) {   // --page stats: the Stats page (its Levels); stats-you and the like its sub-pages
             for (int k = 0; k < kStatsPageCount; ++k) {
                 std::string name = kStatsPages[k];
@@ -2807,8 +2818,8 @@ private:
             scores_page();
             pad_scroll();
             ImGui::EndChild();
-            // Escape goes back, unless a list or a box has it
-            if (back_pressed()) {
+            // Escape goes back (a level to All, All to the home page), unless a list or a box has it
+            if (back_pressed() && !scores_back()) {
                 go_home();
             }
             footer_bar();
@@ -3896,6 +3907,16 @@ private:
     bool stats_grid_pad() const {
         return screen == Screen::Main && view == View::Stats && ((stats_sub == 0 && stats_level < 0) || (stats_sub == 1 && stats_skater < 0)) && !capture.active &&
                !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    }
+
+    // The Leaderboard on one level: back to All (Esc, B)
+    bool scores_back() {
+        if (view != View::Scores || board_level == kAllLevels) {
+            return false;
+        }
+        board_level = kAllLevels;
+        board_scroll_level = true;
+        return true;
     }
 
     bool stats_back() {
@@ -5197,6 +5218,276 @@ private:
         ImGui::Separator();
     }
 
+    // The Leaderboard page (docs/launcher/scores.md): the four boards' tabs; a gold card when the session set a new best; the level list at the left (All levels,
+    // THPS2's, THPS1's, the custom park, each with its best on the board) and the chosen level's table at the right
+    static opentony::scores::Board board_of_kind(int kind) {
+        namespace sc = opentony::scores;
+        return kind == 1   ? sc::Board::SpeedRunsCash   // one Goals Speed Run (ArcadeMode.md A5): old all-goals rows stay in the file, unshown
+               : kind == 2 ? sc::Board::Competitions
+               : kind == 3 ? sc::Board::Combos
+                           : sc::Board::Scores;
+    }
+
+    // a run from the session that just ended that places on its level's table (its top 20): the table marks it NEW
+    bool placed_this_session(const opentony::scores::Record& r) const {
+        namespace sc = opentony::scores;
+        if (r.order < board_before_play) {
+            return false;
+        }
+        const sc::Placing at = sc::placing(board.records, r);
+        return at.rank >= 1 && at.rank <= static_cast<int>(kBoardRows);
+    }
+
+    // the medal colours of a table's first three places (darker on the light theme, where the bright ones wash out)
+    ImVec4 place_colour(int rank) const {
+        if (rank == 1) {
+            return light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
+        }
+        if (rank == 2) {
+            return light() ? ImVec4(0.42f, 0.46f, 0.52f, 1.0f) : ImVec4(0.74f, 0.77f, 0.82f, 1.0f);
+        }
+        if (rank == 3) {
+            return light() ? ImVec4(0.62f, 0.34f, 0.12f, 1.0f) : ImVec4(0.84f, 0.55f, 0.30f, 1.0f);
+        }
+        return ImGui::GetStyle().Colors[ImGuiCol_Text];
+    }
+
+    // a small orange NEW pill at the cursor, on the line's middle, then the cursor after it on the same line
+    void new_pill() {
+        ImFont* font = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        const float size = ImGui::GetStyle().FontSizeBase * 0.72f;
+        const ImVec2 text = font->CalcTextSizeA(size, FLT_MAX, 0.0f, "NEW");
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float line = ImGui::GetTextLineHeight();
+        const float h = size + px(5.0f);
+        const ImVec2 lo(pos.x, pos.y + (line - h) * 0.5f), hi(pos.x + text.x + px(12.0f), pos.y + (line + h) * 0.5f);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(lo, hi, ImGui::GetColorU32(kAccent), h * 0.5f);
+        draw->AddText(font, size, ImVec2(lo.x + px(6.0f), lo.y + (h - size) * 0.5f), IM_COL32(255, 255, 255, 255), "NEW");
+        ImGui::Dummy(ImVec2(hi.x - lo.x, line));
+        ImGui::SameLine(0.0f, px(6.0f));
+    }
+
+    // The new-best card: shown while the session that just ended holds a new best (the best of its level on its board). One line: NEW BEST, the run's number
+    // large, what and where it was; at the right how many other runs placed. A click opens the run's board on its level.
+    void scores_banner() {
+        namespace sc = opentony::scores;
+        const std::vector<sc::Record> fresh = sc::new_bests(board.records, board_before_play);
+        if (fresh.empty()) {
+            return;
+        }
+        const auto here = std::find_if(fresh.begin(), fresh.end(), [this](const sc::Record& r) { return board_index(r.mode) == board_kind; });
+        const sc::Record& r = here != fresh.end() ? *here : fresh.front();   // this board's first, else the button's (note_banner)
+        int placed = 0;
+        for (const sc::Record& s : sc::session_runs(board.records, board_before_play)) {
+            placed += placed_this_session(s) ? 1 : 0;
+        }
+        const int more = placed - 1;
+
+        ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        const float base = ImGui::GetStyle().FontSizeBase;
+        const float label_size = base * 0.85f, value_size = base * 1.35f;
+        const float pad = px(10.0f), strip = px(5.0f);
+        const float height = value_size + pad * 2.0f;
+        const float width = ImGui::GetContentRegionAvail().x;
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const bool open = ImGui::InvisibleButton("##newbest", ImVec2(width, height));
+        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+        if (hot && ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        tooltip("Shows this run on its board.");
+        if (open) {
+            board_kind = board_index(r.mode);
+            board_level = r.level;
+            board_scroll_level = true;
+        }
+        const ImVec2 max = ImGui::GetItemRectMax();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec4 gold = place_colour(1);
+        const auto tint = [&gold](float a) { return ImGui::GetColorU32(ImVec4(gold.x, gold.y, gold.z, a)); };
+        const float rounding = px(8.0f);
+        // the Last run card's look: a gold wash fading to the right, the strip at the left edge, a fine edge (brighter under the pointer)
+        draw->AddRectFilled(min, max, tint(hot ? 0.10f : 0.05f), rounding);
+        {
+            const float fade_w = std::min(width * 0.55f, px(320.0f));
+            draw->AddRectFilledMultiColor(ImVec2(min.x + strip, min.y + px(1.0f)), ImVec2(min.x + strip + fade_w, max.y - px(1.0f)), tint(0.14f), tint(0.0f),
+                                          tint(0.0f), tint(0.14f));
+        }
+        draw->AddRectFilled(min, ImVec2(min.x + strip, max.y), tint(hot ? 1.0f : 0.85f), rounding, ImDrawFlags_RoundCornersLeft);
+        draw->AddRect(min, max, tint(hot ? 0.85f : 0.28f), rounding, hot ? px(1.5f) : px(1.0f));
+
+        const float mid = (min.y + max.y) * 0.5f;
+        float x = min.x + strip + pad + px(4.0f);
+        draw->AddText(heading, label_size, ImVec2(x, mid - label_size * 0.5f), tint(1.0f), "NEW BEST");
+        x += heading->CalcTextSizeA(label_size, FLT_MAX, 0.0f, "NEW BEST").x + px(14.0f);
+        const std::string value = run_value(r);
+        draw->AddText(heading, value_size, ImVec2(x, mid - value_size * 0.55f), ImGui::GetColorU32(ImGuiCol_Text), value.c_str());
+        x += heading->CalcTextSizeA(value_size, FLT_MAX, 0.0f, value.c_str()).x + px(12.0f);
+        std::string what = std::string(run_kind(r.mode)) + "  \xc2\xb7  " + sc::level_label(r.level);
+        if (r.mode == sc::Mode::Combo && r.tricks >= 0) {
+            what = std::to_string(r.tricks) + (r.tricks == 1 ? " trick" : " tricks") + "  \xc2\xb7  " + what;
+        }
+        draw->AddText(ImVec2(x, mid - ImGui::GetFontSize() * 0.5f), ImGui::GetColorU32(kDim), what.c_str());
+        if (more > 0) {
+            const std::string rest = "+" + std::to_string(more) + " more placed this session";
+            const float rest_w = ImGui::CalcTextSize(rest.c_str()).x;
+            const float rest_x = max.x - pad - rest_w;
+            if (rest_x > x + ImGui::CalcTextSize(what.c_str()).x + px(16.0f)) {   // only when it fits beside what the run was
+                draw->AddText(ImVec2(rest_x, mid - ImGui::GetFontSize() * 0.5f), ImGui::GetColorU32(kDim), rest.c_str());
+            }
+        }
+        ImGui::Spacing();
+    }
+
+    // The level list: All levels, then THPS2's levels, THPS1's nine and the custom park (once it has a run), each with its best on the board at its right
+    // (dim when it has none). The chosen one is lit, with an orange strip; a dot marks a level whose table got a run this session. Moving onto a row with the
+    // keyboard or a controller shows its level.
+    void scores_levels(opentony::scores::Board kind, float width, bool values) {
+        namespace sc = opentony::scores;
+        struct Row {
+            int id;
+            std::string name, best;
+            bool fresh;
+        };
+        bool custom_park = false;
+        for (const sc::Record& r : board.records) {
+            custom_park = custom_park || r.level == sc::kCustomParkLevel;
+        }
+        const auto row_of = [&](int id) {
+            Row row{id, id == kAllLevels ? std::string("All levels") : std::string(sc::level_name(id)), std::string(), false};
+            const std::vector<sc::Record> top = id == kAllLevels ? (kind == sc::Board::Scores || kind == sc::Board::Combos ? sc::best_overall(board.records, kind, 1)
+                                                                                                                             : std::vector<sc::Record>())
+                                                                 : sc::best(board.records, id, kind, 1);
+            row.best = top.empty() ? std::string() : run_value(top.front());
+            if (id != kAllLevels) {
+                for (const sc::Record& r : board.records) {
+                    if (r.level == id && sc::on_board(r, kind) && placed_this_session(r)) {
+                        row.fresh = true;
+                        break;
+                    }
+                }
+            }
+            return row;
+        };
+        // the groups: a heading (none for All), its rows
+        std::vector<std::pair<const char*, std::vector<Row>>> groups;
+        groups.push_back({nullptr, {row_of(kAllLevels)}});
+        groups.push_back({"THPS2", {}});
+        for (int id = 0; id < sc::kLevelCount; ++id) {
+            if (!sc::thps2_copy(id) && id != sc::kCustomParkLevel) {
+                groups.back().second.push_back(row_of(id));
+            }
+        }
+        groups.push_back({"THPS1", {}});
+        for (int id = sc::kThps1First; id < sc::kBoardLevelCount; ++id) {
+            groups.back().second.push_back(row_of(id));
+        }
+        if (custom_park || board_level == sc::kCustomParkLevel) {
+            groups.push_back({"Parks", {row_of(sc::kCustomParkLevel)}});
+        }
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(style.Colors[ImGuiCol_FrameBg].x, style.Colors[ImGuiCol_FrameBg].y, style.Colors[ImGuiCol_FrameBg].z, 0.55f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(8.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(6.0f), px(6.0f)));
+        ImGui::BeginChild("##levels", ImVec2(width, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, style.Colors[ImGuiCol_FrameBgHovered]);
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.24f));
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        const float row_h = ImGui::GetFrameHeight();
+        const float inset = px(10.0f);   // the names start after the strip
+        bool any_focused = false;
+        for (const auto& [title, rows] : groups) {
+            if (title != nullptr) {
+                ImGui::Dummy(ImVec2(0.0f, px(4.0f)));
+                const float size = style.FontSizeBase * 0.78f;
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                draw->AddText(heading, size, ImVec2(at.x + inset, at.y), ImGui::GetColorU32(kDim), title);
+                ImGui::Dummy(ImVec2(0.0f, size + px(2.0f)));
+            }
+            for (const Row& row : rows) {
+                const bool chosen = row.id == board_level;
+                const bool empty = row.best.empty() && row.id != kAllLevels;
+                ImGui::PushID(row.id);
+                const ImVec2 lo = ImGui::GetCursorScreenPos();
+                if (ImGui::Selectable("##level", chosen, ImGuiSelectableFlags_None, ImVec2(0.0f, row_h))) {
+                    board_level = row.id;
+                }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                }
+                if (ImGui::IsItemFocused()) {   // the keyboard or the controller moved onto it: its level, once (a click on a table row is not undone)
+                    any_focused = true;
+                    if (board_nav_level != row.id) {
+                        board_nav_level = row.id;
+                        if (ImGui::GetIO().NavVisible) {
+                            board_level = row.id;
+                        }
+                    }
+                }
+                if (chosen && board_scroll_level) {
+                    ImGui::SetScrollHereY(0.5f);
+                    board_scroll_level = false;
+                }
+                const ImVec2 hi = ImGui::GetItemRectMax();
+                const float mid = (lo.y + hi.y) * 0.5f;
+                if (chosen) {
+                    draw->AddRectFilled(ImVec2(lo.x, lo.y + px(4.0f)), ImVec2(lo.x + px(3.0f), hi.y - px(4.0f)), ImGui::GetColorU32(kAccent), px(1.5f));
+                }
+                const ImU32 ink = ImGui::GetColorU32(empty ? kDim : style.Colors[ImGuiCol_Text]);
+                const float text_y = mid - ImGui::GetFontSize() * 0.5f;
+                if (chosen || row.id == kAllLevels) {
+                    draw->AddText(heading, ImGui::GetFontSize(), ImVec2(lo.x + inset, text_y), ink, row.name.c_str());
+                } else {
+                    draw->AddText(ImVec2(lo.x + inset, text_y), ink, row.name.c_str());
+                }
+                float right = hi.x - px(6.0f);
+                if (values && !row.best.empty()) {
+                    const float w = ImGui::CalcTextSize(row.best.c_str()).x;
+                    right -= w;
+                    draw->AddText(ImVec2(right, text_y), ImGui::GetColorU32(kDim), row.best.c_str());
+                    right -= px(8.0f);
+                }
+                if (row.fresh) {
+                    draw->AddCircleFilled(ImVec2(right - px(3.0f), mid), px(3.5f), ImGui::GetColorU32(kAccent));
+                }
+                ImGui::PopID();
+            }
+        }
+        if (!any_focused) {
+            board_nav_level = kNoLevel;
+        }
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
+        pad_scroll();
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+    }
+
+    // The width the level list needs: its longest name, a best value, the strip and the dot
+    float scores_levels_width(opentony::scores::Board kind, bool values) const {
+        namespace sc = opentony::scores;
+        float name_w = ImGui::CalcTextSize("All levels").x;
+        for (int id = 0; id < sc::kBoardLevelCount; ++id) {
+            name_w = std::max(name_w, ImGui::CalcTextSize(sc::level_name(id)).x);
+        }
+        float value_w = 0.0f;
+        if (values) {
+            for (const sc::Record& r : sc::best_per_level(board.records, kind)) {
+                value_w = std::max(value_w, ImGui::CalcTextSize(run_value(r).c_str()).x);
+            }
+            for (const sc::Record& r : sc::best_overall(board.records, kind, 1)) {
+                value_w = std::max(value_w, ImGui::CalcTextSize(run_value(r).c_str()).x);
+            }
+        }
+        return name_w * 1.08f + (value_w > 0.0f ? value_w + px(8.0f) : 0.0f) + px(10.0f + 6.0f + 14.0f + 12.0f + 12.0f);   // the heading font's wider name
+    }
+
     void scores_page() {
         namespace sc = opentony::scores;
         score_dot = false;   // the player is here: the dot has done its work
@@ -5205,209 +5496,202 @@ private:
         // combos (each visit's biggest, any mode)
         static const char* const kBoards[] = {"Scores", "Speed Runs", "Competitions", "Combos"};
         segmented("##boards", board_kind, kBoards, 4);
-        const sc::Board kind = board_kind == 1   ? sc::Board::SpeedRunsCash   // one Goals Speed Run (ArcadeMode.md A5): old all-goals rows stay in the file, unshown
-                               : board_kind == 2 ? sc::Board::Competitions
-                               : board_kind == 3 ? sc::Board::Combos
-                                                 : sc::Board::Scores;
+        const sc::Board kind = board_of_kind(board_kind);
         ImGui::Spacing();
-        // the second row: the speed runs' two kinds (nothing to choose on the other boards), the level, and at the right the file's folder
-        const float row_right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        {
-            bool custom_park = false;
-            for (const sc::Record& r : board.records) {
-                custom_park = custom_park || r.level == sc::kCustomParkLevel;
-            }
-            // All, THPS2's levels, the custom park once it has a run, THPS1's nine (plans thps1.md T3); THPS2's rows 10..12 are THPS1's levels (sc::as_thps1), not listed
-            std::vector<int> ids{kAllLevels};
-            std::vector<std::string> labels{"All"};
-            for (int id = 0; id < sc::kBoardLevelCount; ++id) {
-                if (!sc::thps2_copy(id) && (id != sc::kCustomParkLevel || custom_park || board_level == sc::kCustomParkLevel)) {
-                    ids.push_back(id);
-                    labels.push_back(sc::level_label(id));
-                }
-            }
-            std::vector<const char*> names;
-            int shown = 0;
-            for (std::size_t k = 0; k < ids.size(); ++k) {
-                names.push_back(labels[k].c_str());
-                shown = ids[k] == board_level ? static_cast<int>(k) : shown;
-            }
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted("Level");
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(px(260.0f));
-            if (combo("##level", shown, names.data(), names.size())) {
-                board_level = ids[static_cast<std::size_t>(shown)];
-            }
-            // one level shown (from the list, or a row clicked on All): straight back to every level's best, beside the list
-            if (board_level != kAllLevels) {
-                ImGui::SameLine();
-                if (button("Back to all", "Shows all levels.")) {
-                    board_level = kAllLevels;
-                }
-            }
-        }
-        if (board.bad_lines > 0) {   // what was skipped in Saves/highscores.tsv, at the right of the row
-            const std::string skipped = std::to_string(board.bad_lines) + " unreadable line" + (board.bad_lines == 1 ? "" : "s") + " skipped";
-            ImGui::SameLine();
-            ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), row_right - ImGui::CalcTextSize(skipped.c_str()).x));
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kNote, "%s", skipped.c_str());
-        }
+        scores_banner();
         ImGui::Spacing();
-
-        {   // the runs of the session that just ended that place on their level's table (its top 20), newest first, each with its place there; a run that does not
-            // place is left out, and no run placing leaves the heading out too
-            std::vector<std::pair<sc::Record, sc::Placing>> session;
-            for (const sc::Record& r : sc::session_runs(board.records, board_before_play)) {
-                const sc::Placing at = sc::placing(board.records, r);
-                if (at.rank >= 1 && at.rank <= static_cast<int>(kBoardRows)) {
-                    session.emplace_back(r, sc::Placing{at.rank, std::min(at.of, static_cast<int>(kBoardRows))});   // "#3 of 20": the table shows 20 at most
-                }
-            }
-            if (!session.empty()) {
-                ImGui::TextColored(kDim, "This session");
-                constexpr std::size_t kSessionRows = 5;
-                for (std::size_t k = 0; k < session.size() && k < kSessionRows; ++k) {
-                    const sc::Record& r = session[session.size() - 1 - k].first;
-                    const sc::Placing& at = session[session.size() - 1 - k].second;
-                    std::string value = run_value(r);
-                    if (r.mode == sc::Mode::Combo && r.tricks >= 0) {
-                        value += " (" + std::to_string(r.tricks) + (r.tricks == 1 ? " trick)" : " tricks)");
-                    }
-                    static const char* const kKinds[] = {"Run", "Speed run", "Competition", "Combo"};
-                    const char* kind_text = r.mode == sc::Mode::SpeedRunCash ? "100% speed run" : kKinds[board_index(r.mode)];
-                    if (at.rank == 1) {
-                        ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
-                    }
-                    ImGui::Text("%s: %s on %s  -  #%d of %d  -  %s, %s", kind_text, value.c_str(), r.level_name.c_str(), at.rank, at.of, r.initials.c_str(), r.skater_name.c_str());
-                    if (at.rank == 1) {
-                        ImGui::PopStyleColor();
-                    }
-                }
-                if (session.size() > kSessionRows) {
-                    ImGui::TextColored(kDim, "and %d earlier", static_cast<int>(session.size() - kSessionRows));
-                }
-                ImGui::Spacing();
-            }
+        // the level list at the left, the table at the right; a narrow window drops the list's values before the table gets too narrow
+        const float gap = px(14.0f);
+        const float avail = ImGui::GetContentRegionAvail().x;
+        bool values = true;
+        float list_w = scores_levels_width(kind, true);
+        if (avail - list_w - gap < px(620.0f)) {
+            values = false;
+            list_w = scores_levels_width(kind, false);
         }
-
+        scores_levels(kind, list_w, values);
+        ImGui::SameLine(0.0f, gap);
         ImGui::BeginChild("##board_area", ImVec2(0, 0));
+        scores_table(kind);
+        ImGui::EndChild();
+    }
+
+    // The right side: the level's name and how many runs it has, then its table (All: the top 20 whatever the level on Scores and Combos, each level's best on
+    // Speed Runs and Competitions; a row opens its level)
+    void scores_table(opentony::scores::Board kind) {
+        namespace sc = opentony::scores;
         bool none = true;   // nothing on this board yet (no file, or none of its runs)
+        int level_runs = 0;
         for (const sc::Record& r : board.records) {
             none = none && !sc::on_board(r, kind);
+            level_runs += sc::on_board(r, kind) && r.level == board_level ? 1 : 0;
         }
         const bool all = board_level == kAllLevels;
+        const bool competition = kind == sc::Board::Competitions;
+        const bool speed = kind == sc::Board::SpeedRuns || kind == sc::Board::SpeedRunsCash;
+        const bool combos = kind == sc::Board::Combos;
         std::vector<sc::Record> rows;
-        if (!none && all && (kind == sc::Board::Scores || kind == sc::Board::Combos)) {   // the top 20 whatever the level (a level can fill several rows); a row opens its level's table
+        if (!none && all && (kind == sc::Board::Scores || combos)) {   // the top 20 whatever the level (a level can fill several rows)
             rows = sc::best_overall(board.records, kind, kBoardRows);
-        } else if (!none && all) {   // times and placings don't compare across levels: the best run of each level, best first; a row opens its level's table
+        } else if (!none && all) {   // times and placings don't compare across levels: the best run of each level, best first
             rows = sc::best_per_level(board.records, kind);
             std::stable_sort(rows.begin(), rows.end(), [kind](const sc::Record& a, const sc::Record& b) { return sc::better_on(kind, a, b); });
         } else if (!none) {
             rows = sc::best(board.records, board_level, kind, kBoardRows);
         }
-        const bool ranked = true;   // (every view is a ranking since Recent went)
-        const bool level_column = all;
-        const bool competition = kind == sc::Board::Competitions;
-        const bool speed = kind == sc::Board::SpeedRuns || kind == sc::Board::SpeedRunsCash;
-        const bool combos = kind == sc::Board::Combos;
+
+        // the heading line: the level (with its game), what the table is, and at the right what was skipped in Saves/highscores.tsv
+        {
+            const std::string title = all ? std::string("All levels") : sc::level_label(board_level);
+            ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(title.c_str());
+            ImGui::PopFont();
+            std::string what;
+            if (all) {
+                what = kind == sc::Board::Scores || combos ? "The top 20 on any level" : "Each level's best";
+            } else if (level_runs > 0) {
+                what = std::to_string(level_runs) + (level_runs == 1 ? " run" : " runs") + (level_runs > static_cast<int>(kBoardRows) ? ", the top 20 shown" : "");
+            }
+            if (!what.empty()) {
+                ImGui::SameLine(0.0f, px(10.0f));
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(kDim, "%s", what.c_str());
+            }
+            if (board.bad_lines > 0) {
+                const std::string skipped = std::to_string(board.bad_lines) + " unreadable line" + (board.bad_lines == 1 ? "" : "s") + " skipped";
+                ImGui::SameLine();
+                ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(skipped.c_str()).x));
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(kNote, "%s", skipped.c_str());
+            }
+        }
+
         if (rows.empty()) {
             const char* empty = kind == sc::Board::Scores ? "No scores yet. Finish a Single Session or career level."
                                 : speed                   ? "No speed runs yet. Try a Speed Run in Arcade Mode."
                                 : combos                  ? "No combos yet. Land one in any mode."
                                                           : "No competitions yet. Enter one in Classic Mode's career or in Arcade Mode.";
-            ImGui::TextColored(kDim, "%s", none ? empty : "Nothing recorded on this level yet.");
-        } else {
-            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
-            if (ImGui::BeginTable("##board", 5 + (ranked ? 1 : 0) + (level_column ? 1 : 0) + (competition ? 2 : 0) + (combos ? 1 : 0), flags)) {
-                ImGui::TableSetupScrollFreeze(0, 1);
-                if (ranked) {
-                    ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, px(28.0f));
+            ImGui::Spacing();
+            if (none) {
+                ImGui::TextColored(kDim, "%s", empty);
+            } else {
+                ImGui::TextColored(kDim, "No runs on %s yet.", sc::level_name(board_level));
+            }
+            return;
+        }
+
+        const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos ? 1 : 0);
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(8.0f), px(5.0f)));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);   // a row of All under the pointer: faint, as the level list's
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.24f));
+        if (ImGui::BeginTable("##board", columns, flags)) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, px(30.0f));
+            if (all) {
+                ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+            }
+            ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch, 1.5f);   // the initials, then the skater
+            if (competition) {
+                ImGui::TableSetupColumn("Total", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
+                ImGui::TableSetupColumn("Medal", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
+            }
+            ImGui::TableSetupColumn(speed ? "Time" : competition ? "Best heat" : combos ? "Combo" : "Score", ImGuiTableColumnFlags_WidthFixed, px(96.0f));
+            if (combos) {
+                ImGui::TableSetupColumn("Tricks", ImGuiTableColumnFlags_WidthFixed, px(56.0f));
+            }
+            ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthFixed, px(158.0f));   // a NEW pill and "Yesterday 21:04"
+            ImGui::TableHeadersRow();
+            const std::time_t now_t = std::time(nullptr);
+            std::tm now{};
+            if (const std::tm* local = std::localtime(&now_t); local != nullptr) {
+                now = *local;
+            }
+            const auto right_aligned = [](const std::string& text) {
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetColumnWidth() - ImGui::CalcTextSize(text.c_str()).x);
+                ImGui::TextUnformatted(text.c_str());
+            };
+            int open_level = kAllLevels;
+            for (std::size_t k = 0; k < rows.size(); ++k) {
+                const sc::Record& r = rows[k];
+                const bool fresh = r.order >= board_before_play;   // from the session that just ended
+                const int rank = static_cast<int>(k + 1);
+                ImGui::TableNextRow();
+                if (fresh) {
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(ImVec4(kAccent.x, kAccent.y, kAccent.z, light() ? 0.10f : 0.14f)));
                 }
-                if (level_column) {
-                    ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+                ImGui::TableNextColumn();
+                char rank_text[16];
+                std::snprintf(rank_text, sizeof rank_text, "%d", rank);
+                ImGui::PushStyleColor(ImGuiCol_Text, place_colour(rank));
+                if (rank <= 3) {
+                    ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase);
                 }
-                ImGui::TableSetupColumn("Initials", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
+                if (all) {   // the whole row is the level's link
+                    ImGui::PushID(static_cast<int>(k));
+                    if (ImGui::Selectable(rank_text, false, ImGuiSelectableFlags_SpanAllColumns)) {
+                        open_level = r.level;
+                    }
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    }
+                    const std::string tip = "Shows " + sc::level_label(r.level) + "'s leaderboard. Played " + r.date + ".";
+                    tooltip(tip.c_str());
+                    ImGui::PopID();
+                } else {
+                    ImGui::TextUnformatted(rank_text);
+                }
+                if (rank <= 3) {
+                    ImGui::PopFont();
+                }
+                ImGui::PopStyleColor();
+                if (all) {
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(sc::level_name(r.level));   // no game after it: the level list's headings say which
+                }
+                ImGui::TableNextColumn();   // the player: the initials, the skater dim after them
+                ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase);
+                ImGui::TextUnformatted(r.initials.c_str());
+                ImGui::PopFont();
+                if (!r.skater_name.empty()) {
+                    ImGui::SameLine(0.0f, px(10.0f));
+                    ImGui::TextColored(kDim, "%s", r.skater_name.c_str());
+                }
                 if (competition) {
-                    ImGui::TableSetupColumn("Total", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
-                    ImGui::TableSetupColumn("Medal", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
+                    ImGui::TableNextColumn();
+                    right_aligned(sc::judged_text(r.judged));
+                    ImGui::TableNextColumn();
+                    std::string medal = r.medal.empty() || r.medal == "none" ? std::string("-") : r.medal;
+                    medal[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(medal[0])));
+                    const int medal_rank = medal == "Gold" ? 1 : medal == "Silver" ? 2 : medal == "Bronze" ? 3 : 0;
+                    ImGui::TextColored(medal_rank > 0 ? place_colour(medal_rank) : kDim, "%s", medal.c_str());
                 }
-                ImGui::TableSetupColumn(speed ? "Time" : competition ? "Best heat" : combos ? "Combo" : "Score", ImGuiTableColumnFlags_WidthFixed, px(90.0f));
+                ImGui::TableNextColumn();
+                ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase);
+                right_aligned(speed ? sc::run_time(r.time_ms) : sc::thousands(r.score));
+                ImGui::PopFont();
                 if (combos) {
-                    ImGui::TableSetupColumn("Tricks", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
+                    ImGui::TableNextColumn();
+                    right_aligned(r.tricks >= 0 ? std::to_string(r.tricks) : std::string("-"));
                 }
-                ImGui::TableSetupColumn("Skater", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-                ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthFixed, px(160.0f));   // "2026-11-15 21:04:33" whole
-                ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, px(40.0f));
-                ImGui::TableHeadersRow();
-                int open_level = kAllLevels;
-                for (std::size_t k = 0; k < rows.size(); ++k) {
-                    const sc::Record& r = rows[k];
-                    const bool fresh = r.order >= board_before_play;   // from the session that just ended
-                    ImGui::TableNextRow();
-                    if (fresh) {
-                        ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
-                    }
-                    ImGui::TableNextColumn();
-                    if (all) {   // the whole row is the level's link
-                        ImGui::PushID(static_cast<int>(k));
-                        char rank[16];
-                        std::snprintf(rank, sizeof rank, "%d", static_cast<int>(k + 1));
-                        if (ImGui::Selectable(rank, false, ImGuiSelectableFlags_SpanAllColumns)) {
-                            open_level = r.level;
-                        }
-                        if (ImGui::IsItemHovered()) {
-                            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                        }
-                        tooltip("Shows this level's leaderboard.");
-                        ImGui::PopID();
-                    } else if (ranked) {
-                        ImGui::Text("%d", static_cast<int>(k + 1));
-                    }
-                    if (level_column) {
-                        if (ranked) {
-                            ImGui::TableNextColumn();
-                        }
-                        ImGui::TextUnformatted(r.level_name.c_str());
-                    }
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(r.initials.c_str());
-                    if (competition) {
-                        ImGui::TableNextColumn();
-                        ImGui::TextUnformatted(sc::judged_text(r.judged).c_str());
-                        ImGui::TableNextColumn();
-                        std::string medal = r.medal.empty() || r.medal == "none" ? std::string("-") : r.medal;
-                        medal[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(medal[0])));
-                        ImGui::TextUnformatted(medal.c_str());
-                    }
-                    ImGui::TableNextColumn();
-                    const std::string score = speed ? sc::run_time(r.time_ms) : sc::thousands(r.score);
-                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetColumnWidth() - ImGui::CalcTextSize(score.c_str()).x);
-                    ImGui::TextUnformatted(score.c_str());
-                    if (combos) {
-                        ImGui::TableNextColumn();
-                        const std::string tricks = r.tricks >= 0 ? std::to_string(r.tricks) : std::string("-");
-                        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetColumnWidth() - ImGui::CalcTextSize(tricks.c_str()).x);
-                        ImGui::TextUnformatted(tricks.c_str());
-                    }
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(r.skater_name.c_str());
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(r.date.c_str());
-                    ImGui::TableNextColumn();
-                    if (fresh) {
-                        ImGui::TextUnformatted("New");
-                        ImGui::PopStyleColor();
-                    }
+                ImGui::TableNextColumn();   // when: NEW for a run of the session that just ended, the short date (the whole one in the tooltip)
+                if (fresh) {
+                    new_pill();
                 }
-                ImGui::EndTable();
-                if (open_level != kAllLevels) {
-                    board_level = open_level;   // the dropdown follows
+                ImGui::TextColored(kDim, "%s", sc::short_date(r.date, now).c_str());
+                if (!all) {
+                    tooltip(r.date.c_str());
                 }
             }
+            ImGui::EndTable();
+            if (open_level != kAllLevels) {
+                board_level = open_level;   // the list follows
+                board_scroll_level = true;
+            }
         }
-        ImGui::EndChild();
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar();
     }
 
     // what the Shuffle boxes picked for the last Quick Start, for the line under the buttons (empty with no box ticked)

@@ -727,4 +727,32 @@ inline std::string thousands(std::int64_t value) {
     return (value < 0 ? "-" : "") + digits;
 }
 
+// A run's date as the Leaderboard's When column shows it, against `now` (local time, as the dates are written): "Today 13:10", "Yesterday 21:04", "Dec 15"
+// this year, "2025-11-03" before it. A date it cannot read is shown as it is.
+inline std::string short_date(std::string_view date, const std::tm& now) {
+    int year = 0, month = 0, day = 0, hour = 0, minute = 0;
+    if (date.size() < 16 || std::sscanf(std::string(date).c_str(), "%4d-%2d-%2d %2d:%2d", &year, &month, &day, &hour, &minute) != 5 || month < 1 ||
+        month > 12) {
+        return std::string(date);
+    }
+    std::tm yesterday = now;
+    yesterday.tm_mday -= 1;
+    yesterday.tm_isdst = -1;
+    std::mktime(&yesterday);   // normalised: the 1st's yesterday is the month before's last day
+    const auto same_day = [&](const std::tm& t) { return t.tm_year + 1900 == year && t.tm_mon + 1 == month && t.tm_mday == day; };
+    char clock[8];
+    std::snprintf(clock, sizeof clock, "%02d:%02d", hour % 100, minute % 100);
+    if (same_day(now)) {
+        return std::string("Today ") + clock;
+    }
+    if (same_day(yesterday)) {
+        return std::string("Yesterday ") + clock;
+    }
+    if (now.tm_year + 1900 == year) {
+        static constexpr const char* kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        return std::string(kMonths[month - 1]) + " " + std::to_string(day);
+    }
+    return std::string(date.substr(0, 10));
+}
+
 }  // namespace opentony::scores

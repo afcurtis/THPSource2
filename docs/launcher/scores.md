@@ -57,10 +57,17 @@ saved now keeps the merged tables in its `.SAV` (loading it later matches them, 
 fewer runs do than against the game's random default names; those names stay below the player's runs until pushed out.
 
 **The Leaderboard page** (`app/main.cpp` `scores_page`, `View::Scores`; the header's gold "Leaderboard" button or `--page scores`) reads the file when it first opens and again when
-the game returns, and always opens on All. Four boards: Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
-(by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown) and Competitions (by the judges' total, then the trick score; the
-medal and the best heat shown; career contests and quick starts together, each level judged by one set of rules). Combos (each visit's biggest combo, by points, with its trick count; a new best on a level flashes the button like the
-others: "New combo record! 24,560 on Warehouse"). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores. On each board the level list shows All
-(Scores and Combos: the top 20 runs whatever the level, so one level can fill several rows; Speed Runs and Competitions: the best run of each level, best first, since times and placings don't compare across levels; clicking a row shows that level's table and sets the level list to it) or one level's top 20 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them) (the 13 levels, and Custom
-park when the file has one), with a "Back to all" button beside the list. There is no list of recent runs. The runs of the session that just ended are marked "New". There is no delete: the
-file (`Saves\highscores.tsv`) is plain text. The initials are on the home page's Player rows.
+the game returns, and always opens on All. Four boards (tabs; LB/RB): Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
+(by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown), Competitions (by the judges' total, then the trick score; the
+medal and the best heat shown; career contests and quick starts together) and Combos (each visit's biggest combo, by points, with its trick count). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores.
+Redesigned 2026-12-20 (the person: the old "This session" text lines read as a jumble): under the tabs, `scores_banner` is one gold card in the Last run card's look, shown only while the
+session that just ended holds a new best (`new_bests`): "NEW BEST 32,072 Best combo · Burnside (THPS1)", the board in view's first new best else the button's, and "+N more placed this session"
+at the right when it fits; a click opens that run's board and level. There is no per-run session list (the home page's Last run card is that). Below, `scores_levels` is the level list at the left:
+All levels, then the headings THPS2 (rows 0..9), THPS1 (the nine) and Parks (the custom park once it has a run; the person likes the headings), each row with its best on the board at the right (dim
+rows have none), an orange dot on a level whose table got a placing run this session, the chosen one lit with an orange strip; keyboard or controller focus moving onto a row shows that level
+(`board_nav_level`, `io.NavVisible`). A window too narrow for a 620 px table drops the list's values. At the right, `scores_table`: the level's name (with its game) and its run count, then the
+table: #, Level (All only, the name without its game), Player (initials, then the skater dim), the board's columns, When (`sc::short_date`: "Today 13:10", "Yesterday 21:04", "Dec 15", older
+"2025-11-03"; the whole date in the tooltip). Places 1 to 3 are gold, silver and bronze; a run from the session that just ended gets a faint orange row and a NEW pill. All shows, on Scores and
+Combos, the top 20 runs whatever the level; on Speed Runs and Competitions each level's best, best first (times and placings don't compare across levels); a click on a row opens that level.
+A level shows its top 20 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them). Esc or B on a level goes back to All, on All home.
+`--page scores-level-N` (`combos-level-N`) opens board level N's table, for screenshots. There is no delete: the file (`Saves\highscores.tsv`) is plain text. The initials are on the home page's Player rows.
