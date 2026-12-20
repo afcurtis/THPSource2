@@ -4492,9 +4492,9 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
             on = 1.0f;
             off = 0.0f;
         }
-        if (texture.lit_kind == 3) {
-            off = 0.0f;   // a bulb keeps its paint by day, blended or not (a blended draw ignores u_lit_kind.y)
-        }
+        // 2026-12-20: every lit texture keeps the game's own art by day (was: a lamp's or window's bright texels dimmed 85%, a blended sign's whole colour, which went
+        // black on New York's windows and signs; Marseille's bulbs were the first kept). With the lights off the draw is the art under the hour's grade.
+        off = 0.0f;
         lit[0] = on;
         lit[1] = off;
         lit[2] = g_atmo_look.lit[2] > 0.0f || on < 1.0f ? g_atmo_look.lit[2] : 0.35f;

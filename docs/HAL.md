@@ -515,8 +515,8 @@ preferred backend, OpenGL 3.3 the fallback.
   light source (`Texture::lit`; the mean colour of its bright texels is its light's colour; a
   stagger from the key makes the lights of a street come on one after another). A world
   draw of such a texture, in the atmosphere program, keeps its bright texels out of the
-  grade by `OtHalAtmosphere::lit` (on, off, gain), is dimmed with the lights off (a blended
-  one, a glow, is faded out), and its faces (the corners of each, unprojected with the scene's
+  grade by `OtHalAtmosphere::lit` (on, off, gain), is the game's own art with the lights off (by day:
+  the backend ignores `off` since 2026-12-20; dimming turned New York's windows and signs black), and its faces (the corners of each, unprojected with the scene's
   `view_pos`, `view_inv`, `projection`: `world = cam + R^-1 ((x - cx) / rhw, (y - cy) / rhw,
   f / rhw)`) are remembered as lamps for the level. **The level's table** (enhancedlights.md
   L2): once a level, `DrawKit::atmosphere_scene` sends the lit faces of the environment list
