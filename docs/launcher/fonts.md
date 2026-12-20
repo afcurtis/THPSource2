@@ -15,6 +15,13 @@ this folder first, so redrawn glyphs replace the same texture keys while the gam
 The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. TIME and SCORE
 have drawn hints in F7 for the clock and score digits. LTISYMBOL has none: its glyphs are S G J K, arrows, diagonal arrows and a red plus, not pad
 symbols, and the pad-symbol hints written for it in F7 (removed 2026-12-18) replaced arrows with the wrong shapes.
+TIME's 4 (open at the top, no diagonal), 9 (no bottom bar) and colon (small dots 7 rows apart) are not INGAME1's shapes: `family.py` draws them
+from TIME's own designs (`TIME_OWN`, 2026-12-20, version 18). With INGAME1's they failed the faithful measure and the set kept the originals.
+
+**A drawn hint can still fall back.** `font_redraw::draw` keeps the original bitmap of any glyph whose drawn outline places under 80% of its area
+(`Faithful::kMinDrawn`); the set then holds a trace of the original under that key, with no warning. The `_redraw.png` sheets draw every hint
+whether it passed or not, so they can show a redrawn glyph the game never gets: read the sheet script's "N of M redrawn; worst ten" on stdout,
+where `EXACT` marks a glyph that kept its original (a hint of `exact`, or a failed measure).
 
 ## Arcade's medals
 

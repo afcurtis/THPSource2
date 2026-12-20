@@ -208,6 +208,32 @@ def measure_frame(name, glyphs, cfg):
     return Frame(cap, top, base, sx, slant, cfg["round"])
 
 
+def time_4():
+    """TIME's own 4: open at the top, a left stem down to the bar, the right stem the full height (INGAME1's has a diagonal)"""
+    l, r, s = -0.9, 11.4, outlines.STEM
+    bar_t, bar_b = 6.2, 7.9
+    return [outlines.poly((l, outlines.T), (l + s, outlines.T), (l + s, bar_t, 0.3), (r - s, bar_t, 0.3), (r - s, outlines.T), (r, outlines.T),
+                          (r, outlines.B, 0.5), (r - s, outlines.B, 0.5), (r - s, bar_b, 0.3), (l, bar_b, 0.8))]
+
+
+def time_9():
+    """TIME's own 9: the bowl on top and the right stem straight down, no bottom bar (INGAME1's is the 6 turned)"""
+    l, r, s = -0.9, 11.4, outlines.STEM
+    bowl_b = 7.9
+    outer = outlines.poly((l, outlines.T, outlines.RO), (r, outlines.T, outlines.RO), (r, outlines.B, 0.5), (r - s, outlines.B, 0.5),
+                          (r - s, bowl_b, 0.3), (l, bowl_b, outlines.RM))
+    return [outer, outlines.rect(l + s, 3.0, r - 3.6, 5.6, outlines.RI)]
+
+
+def time_colon():
+    """TIME's colon: two small dots 7 rows apart, the top one level with the digits' top bar"""
+    return [outlines.rect(0.0, 3.3, 2.4, 4.9, 0.4), outlines.rect(0.0, 8.7, 2.4, 10.3, 0.4)]
+
+
+# glyphs whose shape in TIME is not INGAME1's (the 4 open at the top, the 9 with no bottom bar, the colon's small far-apart dots)
+TIME_OWN = {4: time_4, 9: time_9, 10: time_colon}
+
+
 def build(name, report=False):
     cfg = FONTS[name]
     glyphs = load(name, cfg["core"])
@@ -224,6 +250,8 @@ def build(name, report=False):
             if glyph_index >= len(glyphs):
                 continue
             make = {i: m for i, _n, m in outlines.GLYPHS}[design_index]
+            if name == "TIME":
+                make = TIME_OWN.get(glyph_index, make)
             s, dx, sxg = fit_glyph(frame, make(), glyphs[glyph_index])
             if report:
                 print(f"  {glyph_index:2} {label:12} iou {s:.3f} dx {dx:+.2f} width x{sxg:.3f}")
@@ -232,6 +260,8 @@ def build(name, report=False):
             designed.add(glyph_index)
         if len(glyphs) > 10:
             make = {i: m for i, _n, m in outlines.GLYPHS}[38]
+            if name == "TIME":
+                make = TIME_OWN[10]
             s, dx, sxg = fit_glyph(frame, make(), glyphs[10])
             if report:
                 print(f"  10 colon       iou {s:.3f} dx {dx:+.2f} width x{sxg:.3f}")
