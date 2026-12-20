@@ -147,7 +147,7 @@ struct Settings {
     bool film_grain = true;       // OT_FILM_GRAIN and OT_VIGNETTE
     int film_grain_strength = 30;
     int vignette_strength = 50;
-    bool night_lights = false;    // [Graphics] NightLights: Enhanced Night lights (the lit textures and lamp pools at night); off sends OT_NIGHT_LIGHTS=0. Off by default, no preset touches it; a box in Graphical Enhancements again from 2026-12-19 (INI only 2026-12-13..19)
+    bool night_lights = false;    // [Graphics] NightLights: Enhanced night lighting (the lit textures and lamp pools at night); off sends OT_NIGHT_LIGHTS=0. Off by default, no preset touches it; a box in Graphical Enhancements again from 2026-12-19 (INI only 2026-12-13..19)
     // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
     bool glow = true;             // OT_GLOW; the launcher's one box "Glow and sun rays" sets this and sun_shafts together (read_settings makes a pair equal)
     int glow_strength = 5;

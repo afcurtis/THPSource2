@@ -5,6 +5,7 @@
 #include "draw_kit.hpp"
 
 #include "host_options.hpp"
+#include "level_set.hpp"
 #include "math_kit.hpp"
 #include "render_presentation.hpp"
 
@@ -221,6 +222,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         return;
     }
     const std::uint32_t level_number = global_word(m_, kCurrentLevel);
+    const int atmo_level = level_set::atmosphere_row(static_cast<int>(level_number));   // THPS1 set: the THPS2 row that plays the same files
     if (level_number > 12) {
         return;
     }
@@ -253,7 +255,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         }
         atmosphere::pass_hour(atmosphere::day_progress(run, day_clock_, step, fresh, state.day_seconds));
     }
-    atmosphere::Scene scene = atmosphere::evaluate(state, static_cast<int>(level_number), clear & 0x00ffffffu, fog, scale);
+    atmosphere::Scene scene = atmosphere::evaluate(state, atmo_level, clear & 0x00ffffffu, fog, scale);
     atmosphere_active_ = true;
     atmo_fog_[0] = scene.look.fog[0];
     atmo_fog_[1] = scene.look.fog[1];
@@ -264,7 +266,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     const std::uint32_t view = global_word(m_, kViewRecord);
     // W5: what falls (rain, snow) is placed by the same camera; only in the open (an indoor level's weather is drops you do not see)
     const atmosphere::WeatherLook weather_now = atmosphere::weather_look(state);
-    const bool precipitation_wanted = weather_now.precipitation != 0 && !atmosphere::level_info(static_cast<int>(level_number)).indoor && g_output.video != nullptr;
+    const bool precipitation_wanted = weather_now.precipitation != 0 && !atmosphere::level_info(atmo_level).indoor && g_output.video != nullptr;
     const bool in_view = (state.hour >= 0.0f || precipitation_wanted) && view != 0 && edges != 0;
     atmosphere::SkyView seen{};
     if (in_view) {
@@ -291,7 +293,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     }
     // E9, ground mist: thick at dawn and in rain over the open ground; the player's strength (mist=) times the hour's and the weather's. Off (no mist=): nothing differs.
     const float mist_amount = state.mist > 0.0f && g_output.video != nullptr && level_number != 9 && view != 0 && edges != 0
-                                  ? state.mist * atmosphere::mist_density(state, static_cast<int>(level_number))
+                                  ? state.mist * atmosphere::mist_density(state, atmo_level)
                                   : 0.0f;
     const bool mist_wanted = mist_amount > 0.005f;
     // W5: the level's cover map (stops the drops; W6: keeps the ground under a roof dry; E9: lays the mist on the ground), read from the game's memory once a level
@@ -381,7 +383,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         const float step = paused ? 0.0f : static_cast<float>(framepacing::pacing().period_ticks / 60.0);
         const std::uint32_t clock = global_word(m_, kRunClock);
         const bool fresh = surface_level_ != static_cast<int>(level_number) || clock < surface_clock_;   // a new level, or a new run of this one
-        surface_ = atmosphere::surface_step(state, static_cast<int>(level_number), surface_, step, fresh);
+        surface_ = atmosphere::surface_step(state, atmo_level, surface_, step, fresh);
         surface_level_ = static_cast<int>(level_number);
         surface_clock_ = clock;
         const bool have_cover = cover_.built() && cover_level_ == static_cast<int>(level_number) && g_output.cover != nullptr;
@@ -413,12 +415,12 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     if (global_word(m_, kPausedWord) == 0) {
         sky_seconds_ += framepacing::pacing().period_ticks / 60.0;
     }
-    shadow_fade_ = atmosphere::shadow_strength(state, static_cast<int>(level_number));
+    shadow_fade_ = atmosphere::shadow_strength(state, atmo_level);
     if (in_view && precipitation_wanted) {
         precipitation_.kind = weather_now.precipitation == 2 ? weather::kSnow : weather::kRain;
         precipitation_.intensity = state.intensity;
         precipitation_.wind = state.wind;
-        precipitation_.ambient = atmosphere::daylight(state, static_cast<int>(level_number));
+        precipitation_.ambient = atmosphere::daylight(state, atmo_level);
         precipitation_.seconds = sky_seconds_;
         weather::Camera& camera = precipitation_camera_;
         for (int k = 0; k < 9; ++k) {
@@ -443,7 +445,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         mist_.wind = state.wind;
         mist_.seconds = mist_seconds_;
         // the scene's light: a pale blue-grey at night to a soft white by day, a little warm at dawn in a clear sky
-        const float day = atmosphere::daylight(state, static_cast<int>(level_number));
+        const float day = atmosphere::daylight(state, atmo_level);
         const bool clear_sky = state.weather == atmosphere::kClear || state.weather == atmosphere::kSunny;
         const float warm = clear_sky ? 0.08f * day * (1.0f - day) * 4.0f : 0.0f;
         const float night[3] = {0.26f, 0.29f, 0.36f};
@@ -458,7 +460,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
             mist_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
         }
     }
-    if (in_view && g_output.video != nullptr && !atmosphere::level_info(static_cast<int>(level_number)).indoor) {
+    if (in_view && g_output.video != nullptr && !atmosphere::level_info(atmo_level).indoor) {
         sky_view_ = seen;
         sky_pending_ = sky_view_.focal > 0.0f;
         backdrop_look_ = scene.look;
@@ -585,14 +587,15 @@ void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool fla
     look_ = OtHalLook{};
     look_.level = -1;
     const std::uint32_t level_number = global_word(m_, kCurrentLevel);
+    const int atmo_level = level_set::atmosphere_row(static_cast<int>(level_number));   // THPS1 set: the THPS2 row that plays the same files
     const std::uint32_t view = global_word(m_, kViewRecord);
     const std::uint32_t edges = global_word(m_, kViewportEdges);
-    const atmosphere::HazeShape shape = atmosphere::haze_shape(static_cast<int>(level_number));
+    const atmosphere::HazeShape shape = atmosphere::haze_shape(atmo_level);
     if (flat_screen || global_word(m_, kSkaterCamera) == 0 || level_number > 12 || view == 0 || edges == 0 || (!(shape.reach > 0.0f) && !host_options().lens)) {
         g_output.look(&look_);
         return;
     }
-    look_.level = static_cast<int32_t>(level_number);
+    look_.level = atmo_level;
     float sky[3];
     float fog[3];
     for (int k = 0; k < 3; ++k) {
@@ -621,8 +624,8 @@ void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool fla
     look_.haze_shape[2] = shape.falloff;
     look_.haze_shape[3] = shape.warmth;
     const atmosphere::State& state = atmosphere::state();
-    const float hour = state.on && state.hour >= 0.0f ? state.hour : atmosphere::level_info(static_cast<int>(level_number)).own_hour;
-    const atmosphere::SkyBodies bodies = atmosphere::sky_bodies(hour, static_cast<int>(level_number));
+    const float hour = state.on && state.hour >= 0.0f ? state.hour : atmosphere::level_info(atmo_level).own_hour;
+    const atmosphere::SkyBodies bodies = atmosphere::sky_bodies(hour, atmo_level);
     look_sun_[0] = bodies.sun[0];
     look_sun_[1] = bodies.sun[1];
     look_sun_[2] = bodies.sun[2];
@@ -639,7 +642,7 @@ void DrawKit::look_scene(std::uint32_t fog_colour, std::uint32_t clear, bool fla
         look_.glow[1] = cloud > 1.0f ? 0.0f : 1.0f - cloud;
         const float wet_air = weather.haze * 1.6f;
         look_.glow[2] = 1.0f + (wet_air > 0.8f ? 0.8f : wet_air);
-        look_.glow[3] = atmosphere::level_info(static_cast<int>(level_number)).indoor ? 0.0f : 1.0f;
+        look_.glow[3] = atmosphere::level_info(atmo_level).indoor ? 0.0f : 1.0f;
     }
     look_view(view, edges);
     const std::uint32_t layout = global_word(m_, kSplitViewportMode);
@@ -698,7 +701,7 @@ void DrawKit::ambient_scene(bool flat_screen) {
     if (flat_screen || global_word(m_, kSkaterCamera) == 0 || level_number > 12 || level_number == 9 || view == 0 || edges == 0) {
         return;
     }
-    const int level_index = static_cast<int>(level_number);
+    const int level_index = level_set::atmosphere_row(static_cast<int>(level_number));
     dust_.amount = static_cast<float>(host_options().ambient > 100 ? 100 : host_options().ambient) / 100.0f;
     dust_.seconds = dust_seconds_;
     dust_.light = 1.0f;
@@ -836,7 +839,7 @@ void DrawKit::sky_pass() {
     }
     sky_vertices_.clear();
     const auto now = static_cast<double>(std::time(nullptr));
-    atmosphere::build_sky(atmosphere::state(), static_cast<int>(global_word(m_, kCurrentLevel)), sky_view_, sky_seconds_, now, sky_vertices_);
+    atmosphere::build_sky(atmosphere::state(), level_set::atmosphere_row(static_cast<int>(global_word(m_, kCurrentLevel))), sky_view_, sky_seconds_, now, sky_vertices_);
     if (!sky_vertices_.empty()) {
         OtHalDrawState state{};
         state.texture = OT_HAL_INVALID_HANDLE;

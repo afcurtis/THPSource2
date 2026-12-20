@@ -52,6 +52,7 @@ int main() {
     for (std::int32_t level = -1; level <= 14; ++level) {
         expect(thps1_row(level) == (level >= 10 && level != 13), "THPS2: thps1_row is retail's level >= 10 && level != 13");
         expect(render_row(level) == level, "THPS2: render_row is the level");
+        expect(atmosphere_row(level) == level, "THPS2: atmosphere_row is the level");
     }
 
     const std::vector<Write> writes = thps1_writes();
@@ -117,6 +118,7 @@ int main() {
         expect(thps1_row(level) == ((level >= 0 && level <= 8) || (level >= 10 && level != 13)), "THPS1: rows 0..8 and retail's");
     }
     expect(render_row(0) == 12 && render_row(3) == 11 && render_row(5) == 10 && render_row(6) == 14 && render_row(9) == 9 && render_row(12) == 12, "THPS1: render rows");
+    expect(atmosphere_row(0) == 12 && atmosphere_row(3) == 11 && atmosphere_row(5) == 10 && atmosphere_row(6) == 6 && atmosphere_row(8) == 8 && atmosphere_row(12) == 12, "THPS1: atmosphere rows");
     host_options().level_set = kThps2;
 
     if (g_failures == 0) {

@@ -3044,7 +3044,7 @@ void test_scores(const fs::path& scratch) {
         const Settings back = read_settings(fg_ini);
         CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette_strength == 50);
         CHECK(read_settings(IniFile{}).film_grain);
-        // Enhanced Night lights (INI only until ready): off in a new file, sends OT_NIGHT_LIGHTS=0; on sends nothing and round-trips
+        // Enhanced night lighting (INI only until ready): off in a new file, sends OT_NIGHT_LIGHTS=0; on sends nothing and round-trips
         CHECK(!read_settings(IniFile{}).night_lights && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS") == "0");
         fg.night_lights = true;
         CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS").empty());

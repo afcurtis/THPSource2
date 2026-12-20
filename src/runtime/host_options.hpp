@@ -176,7 +176,7 @@ struct HostOptions {
     int haze = 0;
     // E3, film grain and vignette (OT_FILM_GRAIN, OT_VIGNETTE; drawn by the video): either on, DrawKit sends the look as for the haze, so the video knows a level is in view
     bool lens = false;
-    // Enhanced Night lights (OT_NIGHT_LIGHTS=0 turns them off; the launcher's Graphical Enhancements): with a chosen hour the lit textures (W4) come on at night and throw
+    // Enhanced night lighting (OT_NIGHT_LIGHTS=0 turns them off; the launcher's Graphical Enhancements): with a chosen hour the lit textures (W4) come on at night and throw
     // light on what is near them. Off: the atmosphere's look leaves look.lit zero, the game's own lights under the hour's grade.
     bool night_lights = true;
     // E7, ambient effects (OT_AMBIENT_FX, the launcher's Graphical Enhancements): 1..100 percent of the most motes, 0 off. On, DrawKit keeps the scene's additive world draws

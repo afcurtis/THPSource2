@@ -382,7 +382,7 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     // dark as Venice Beach at Night); only Default is the level's own picture. The level's paint (its textures' brightness and tint) is brought to the levels' mean first.
     const float strength = info.indoor ? 0.5f : 1.0f;
     // W4: the lights of the place. On by night; dimmed off by day (a lit car's headlights at noon in New York)
-    // Enhanced Night lights off (OT_NIGHT_LIGHTS=0, host_options.hpp): look.lit stays zero, the lit textures and lamps are the game's own under the hour's grade
+    // Enhanced night lighting off (OT_NIGHT_LIGHTS=0, host_options.hpp): look.lit stays zero, the lit textures and lamps are the game's own under the hour's grade
     const float lights = lights_on(st.hour);
     const float added = host_options().night_lights ? lights : 0.0f;
     look.lit[0] = added;

@@ -70,6 +70,14 @@ constexpr std::uint32_t kBusModel = 0x00524e60;     // "c_bus", the traffic bus'
     }
 }
 
+// The row the atmosphere (draw_kit.cpp: the hour's grade, its level table, the sky, the dust and beams) reads a level as: the level itself, or in the THPS1 set the
+// THPS2 row that plays the same files (Warehouse 12: its sunbeams fade at night, Skate Park 11, Downhill Jam 10). The others keep their own row (the person's play
+// 2026-12-20: THPS1 Warehouse at Night read as the Hangar, row 0, and kept its window beams)
+[[nodiscard]] inline int atmosphere_row(int level) noexcept {
+    const std::int32_t row = render_row(level);
+    return row == 14 && thps1() && level >= 0 && level < kThps1Levels ? level : row;
+}
+
 // The guest address of bank `id`'s name for Audio_OpenLevelVab in the THPS1 set (ids 4..11), 0 for any other id
 [[nodiscard]] inline std::uint32_t thps1_bank_name(int id) noexcept {
     return id >= kThps1FirstBank && id < kThps1FirstBank + kThps1BankCount ? kBankNames + static_cast<std::uint32_t>(id - kThps1FirstBank) * kBankNameBytes : 0;

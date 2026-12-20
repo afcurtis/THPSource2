@@ -156,6 +156,8 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   (render_model.cpp: pushbacks `level*2000`, the face-colour hacks of rows 3 and 6, the material test of rows 6 and 10): Warehouse reads row 12, Skate Park 11,
   Downhill Jam 10 (THPS2's rows of the same files), the rest row 14 (empty). So Burnside gets PARTYMOD's transparency fix; Jam keeps retail's row-10 rule
   (PARTYMOD does not).
+- **The atmosphere** (2026-12-20, the person's play: THPS1 Warehouse at Night kept its window beams) reads a level as `level_set::atmosphere_row`: Warehouse
+  12, Skate Park 11, Downhill Jam 10 (`level_info`, haze, sky, dust and the Warehouse's beam fade of THPS2's rows of the same files); the others their own row 0..8.
 - Not done in T2 (career, T5): save names, checklist rows, cash lines, doubled goal count, 100% at 10, medal cuts, completion at 36, level-select FMVs, Roswell on the
   globe, decks/stats by tapes. `level_open_career_mode` and the pause menu's "skip to restart" keep retail's rule (PARTYMOD leaves them).
 - **Played** (`boot.py K --set`, 2 minutes of seeded random riding each, `build/play/thps1/set/K/`, sheet `build/play/thps1/set_sheet.png`): all nine run to the end,
