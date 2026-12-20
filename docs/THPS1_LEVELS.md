@@ -174,6 +174,11 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   contests copy their place's). `Career::check_score` walks all ten rows, so no engine change; `check_clear` gives 100% at 6 goals on a THPS1 row. Arcade CAREER:
   7 goals a level (`arcade_career.hpp` 0x7f, 4 of 7 opens the next); the speed run leaves slot 6 out (`standalone_challenge.cpp`); `GOAL_CASH` rebalanced
   inside each level's total, so the career still totals $100,000. Launcher `stats.hpp level_goals` lists it seventh; Progress totals count it.
+- **Downhill Jam's finish (2026-12-20, the person: as THPS1+2).** Trigger command 0x9e (LevelEvent_InitializeAndDispatch: retail ends the run) is in SKJAM_T.TRG only
+  (nodes 54, 74, 161, 364 by a halfword scan; none in Warehouse). On `level_set::render_row(level) == 10` (THPS2's row 10, the set's Jam) `world_trig_commands.cpp`
+  puts the skater at `one_player_start()` instead (`put_skater_at_restart`, KILLBRUCE's steps without the out-of-bounds panel), every mode. Not play-checked headless.
+- **Sick score in a speed run (2026-12-20):** `challenge_prepare_level` types slot 6 -1 for a THPS1 speed run (`g_hid_sick`; back to 0 at the next pick or swap), so the
+  goals screen, VIEW GOALS (`arcade_goals_display` skips type -1) and `check_score` pass it by.
 - Lights (`render_scene.cpp` `kLevelLights`, rows 10..12): copies of rows 1 and 0; the THPS1 rows use the model's own lights, as PARTYMOD. Nothing looked wrong.
 
 ### T3 facts (2026-12-11)

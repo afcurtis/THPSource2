@@ -151,6 +151,64 @@ constexpr Word kLocalPulsePosition = kLocals + 0x40;            // ... and TRG_S
 
 }  // namespace
 
+// (host) KILLBRUCE's steps from the restart node on (the case 0x98 below, as retail inlines them): the skater put at `target`, the trick run ended, the camera
+// settled; `killed` (KILLBRUCE) also tells the panel the skater went out of bounds. Not killed: Downhill Jam's finish (case 0x9e)
+void WorldKit::put_skater_at_restart(Word target, bool killed) {
+    for (Word k = 0; k < 3; ++k) {
+        set_word_at(m_, kLocalPosition + 4 * k, 0);
+    }
+    const Word angles = engine_value(kDecodeNodePosition, {kLocalPosition, target});
+    const Word skater = global_word(m_, kOwner);
+    set_word_at(m_, skater + 8, global_word(m_, kLocalPosition));
+    set_word_at(m_, skater + 0xc, global_word(m_, kLocalPosition + 4));
+    set_word_at(m_, skater + 0x4c, 0);
+    set_word_at(m_, skater + 0x50, 0xffffc000);
+    set_word_at(m_, skater + 0x10, global_word(m_, kLocalPosition + 8));
+    set_word_at(m_, skater + 0x54, 0);
+    set_word_at(m_, skater + 0x58, 0);
+    set_word_at(m_, skater + 0x5c, 0);
+    set_word_at(m_, skater + 0x60, 0);
+    set_word_at(m_, skater + 0xc, word_at(m_, skater + 0xc) + 0xfffe7000);
+    thiscall(kTrickBail, skater);
+    set_word_at(m_, skater + 0x2c68, 0);
+    set_word_at(m_, skater + 0x2de0, 0);
+    set_word_at(m_, skater + 0x2de8, 0);
+    thiscall(kResetTrickBuffers, skater);
+    thiscall(kClearTrickFlags, skater);
+    set_word_at(m_, skater + 0x2e94, 0);
+    thiscall(kResetOrientationRows, skater);
+    set_word_at(m_, skater + 0x14, word_at(m_, angles));
+    set_half_at(m_, skater + 0x18, half_at(m_, angles + 4));
+    engine(kFudgeAngles, {skater});
+    set_word_at(m_, skater + kGapBlocked, 0);
+    for (Word k = 0; k < 3; ++k) {
+        set_word_at(m_, skater + 0xbc + 4 * k, word_at(m_, skater + 8 + 4 * k));
+    }
+    for (Word k = 0; k < 3; ++k) {
+        set_word_at(m_, skater + 0x2e0c + 4 * k, word_at(m_, skater + 8 + 4 * k));
+    }
+    thiscall(kCameraResetAndSettle, word_at(m_, skater + 0x29b0));
+    set_word_at(m_, skater + 0x2ddc, 0);
+    set_word_at(m_, skater + 0x30c0, 0);
+    set_word_at(m_, skater + 0x30b8, 0);
+    thiscall(kAnimationStart, skater, {0, 0, 0xffffffff, 0xffffffff});
+    set_word_at(m_, skater + 0x29c8, 0);
+    set_word_at(m_, skater + 0x29e0, 0);
+    set_word_at(m_, skater + 0x2c78, 0);
+    set_word_at(m_, skater + 0x2c7c, 0);
+    for (Word k = 0; k < 0x20; ++k) {
+        set_byte_at(m_, skater + 0x2a14 + 8 * k, 0);
+    }
+    if (global_word(m_, kGameMode) == 9 && skater == global_word(m_, kTagSkater)) {
+        engine(kTagSwapRoles);
+    } else if (killed && (engine_value(kIsRemotePlayer, {global_word(m_, kOwner)}) & 0xff) == 0 && (engine_value(kVideoPlaying) & 0xff) == 0) {
+        thiscall(kOutOfBounds, skater + 0x168);
+    }
+    if (global_word(m_, kGameMode) == 7) {
+        set_word_at(m_, skater + 0x2cc8, 0);
+    }
+}
+
 // 0x004c58b0 (cdecl): what a pulse does to a node, by the type of its record
 void WorldKit::trg_send_pulse(Word index) {
     trig_stamp(0x332);
@@ -801,56 +859,7 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             const Word target = half_at(m_, links + 2);
             trig_stamp(0x808);
             check(half_at(m_, word_at(m_, global_word(m_, kRecords) + 4 * target)) == 8, 0x00547d80);
-            const Word angles = engine_value(kDecodeNodePosition, {kLocalPosition, target});
-            const Word skater = global_word(m_, kOwner);
-            set_word_at(m_, skater + 8, global_word(m_, kLocalPosition));
-            set_word_at(m_, skater + 0xc, global_word(m_, kLocalPosition + 4));
-            set_word_at(m_, skater + 0x4c, 0);
-            set_word_at(m_, skater + 0x50, 0xffffc000);
-            set_word_at(m_, skater + 0x10, global_word(m_, kLocalPosition + 8));
-            set_word_at(m_, skater + 0x54, 0);
-            set_word_at(m_, skater + 0x58, 0);
-            set_word_at(m_, skater + 0x5c, 0);
-            set_word_at(m_, skater + 0x60, 0);
-            set_word_at(m_, skater + 0xc, word_at(m_, skater + 0xc) + 0xfffe7000);
-            thiscall(kTrickBail, skater);
-            set_word_at(m_, skater + 0x2c68, 0);
-            set_word_at(m_, skater + 0x2de0, 0);
-            set_word_at(m_, skater + 0x2de8, 0);
-            thiscall(kResetTrickBuffers, skater);
-            thiscall(kClearTrickFlags, skater);
-            set_word_at(m_, skater + 0x2e94, 0);
-            thiscall(kResetOrientationRows, skater);
-            set_word_at(m_, skater + 0x14, word_at(m_, angles));
-            set_half_at(m_, skater + 0x18, half_at(m_, angles + 4));
-            engine(kFudgeAngles, {skater});
-            set_word_at(m_, skater + kGapBlocked, 0);
-            for (Word k = 0; k < 3; ++k) {
-                set_word_at(m_, skater + 0xbc + 4 * k, word_at(m_, skater + 8 + 4 * k));
-            }
-            for (Word k = 0; k < 3; ++k) {
-                set_word_at(m_, skater + 0x2e0c + 4 * k, word_at(m_, skater + 8 + 4 * k));
-            }
-            thiscall(kCameraResetAndSettle, word_at(m_, skater + 0x29b0));
-            set_word_at(m_, skater + 0x2ddc, 0);
-            set_word_at(m_, skater + 0x30c0, 0);
-            set_word_at(m_, skater + 0x30b8, 0);
-            thiscall(kAnimationStart, skater, {0, 0, 0xffffffff, 0xffffffff});
-            set_word_at(m_, skater + 0x29c8, 0);
-            set_word_at(m_, skater + 0x29e0, 0);
-            set_word_at(m_, skater + 0x2c78, 0);
-            set_word_at(m_, skater + 0x2c7c, 0);
-            for (Word k = 0; k < 0x20; ++k) {
-                set_byte_at(m_, skater + 0x2a14 + 8 * k, 0);
-            }
-            if (global_word(m_, kGameMode) == 9 && skater == global_word(m_, kTagSkater)) {
-                engine(kTagSwapRoles);
-            } else if ((engine_value(kIsRemotePlayer, {global_word(m_, kOwner)}) & 0xff) == 0 && (engine_value(kVideoPlaying) & 0xff) == 0) {
-                thiscall(kOutOfBounds, skater + 0x168);
-            }
-            if (global_word(m_, kGameMode) == 7) {
-                set_word_at(m_, skater + 0x2cc8, 0);
-            }
+            put_skater_at_restart(target, true);
             break;
         }
         case 0x99:
@@ -873,6 +882,13 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             at += 2;
             break;
         case 0x9e:
+            // not retail: Downhill Jam's finish line (THPS2's row 10 and the THPS1 set's Jam, the same files) puts the skater back at the top, as THPS1+2 does,
+            // in every mode (the person, 2026-12-20); retail ends the run there
+            if (level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))) == 10 && one_player_start() != 0xffff &&
+                global_word(m_, kOwner) != 0) {
+                put_skater_at_restart(one_player_start(), false);
+                break;
+            }
             engine(kLevelEvent);
             break;
         case 0x9f:

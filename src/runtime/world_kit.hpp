@@ -135,6 +135,7 @@ public:
     std::uint32_t trg_decode_node_position(std::uint32_t out, std::uint32_t index);             // 0x004c8650 TRG_DecodeNodePosition (cdecl)
 
     // ---- the trigger command interpreter and its helpers (world_trig_commands.cpp, milestone 10c) ----
+    void put_skater_at_restart(std::uint32_t target, bool killed);   // (host) KILLBRUCE's steps from the node on; Downhill Jam's finish
     void trg_send_pulse(std::uint32_t index);                                                   // 0x004c58b0 TRG_SendPulse (cdecl)
     std::string guest_name(std::uint32_t at);   // (host diagnostic) a guest string, printable characters only
     void trg_execute_command_list(std::uint32_t links);                                         // 0x004c5b00 TRG_ExecuteCommandList (cdecl)
