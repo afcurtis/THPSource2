@@ -1252,6 +1252,11 @@ void FrontScreens::arcade_medals_load() {
         if (image != 0) {
             set_byte_at(m_, image + 0xa, 0);   // anchored at its left edge and its middle: x after the name, y the line's centre
             set_byte_at(m_, image + 0xb, 1);
+            // drawn tinted (the prim's colour, 0x80 = as is), a little dark and warm: full bright the pictures read as glossy clip art (the person, 2026-12-20)
+            set_byte_at(m_, image + 5, 1);
+            set_byte_at(m_, image + 7, 0x6c);
+            set_byte_at(m_, image + 8, 0x66);
+            set_byte_at(m_, image + 9, 0x5c);
         }
         host.arcade_medal_images[k] = image;
     }
@@ -1275,7 +1280,8 @@ void FrontScreens::arcade_medals_display(std::uint32_t list) {
                 mess_scale(u(scale));
                 const std::uint32_t text = word_at(m_, at + 0x18);   // the entry's name (cmenu_display's kNameOffset)
                 const std::int32_t width = static_cast<std::int32_t>(engine_value(0x004739d0, {text}, m_.cstring(text, 0x20)));
-                arcade_medal_at(got, static_cast<std::int32_t>(word_at(m_, list + 0xc)) + width + kArcadeMedalGap, static_cast<std::int32_t>(y), scale);
+                // 2 up: the line's y sits below its capitals' middle (the person, 2026-12-20: the medals hung low)
+                arcade_medal_at(got, static_cast<std::int32_t>(word_at(m_, list + 0xc)) + width + kArcadeMedalGap, static_cast<std::int32_t>(y) - 2, scale);
             }
         }
         y += word_at(m_, list + 0x14);
