@@ -62,9 +62,12 @@ int main() {
         CHECK(ap::levels_preview("Tony Hawk", t, {t, none}, static_cast<int>(list.size()), false) ==
               "TONY HAWK  GOLD 1 OF 19   GOALS 13 OF 86\nALL  GOLD 1 OF 38   GOALS 13 OF 172");
         CHECK(ap::levels_preview("Tony Hawk", t, {t, t}, static_cast<int>(list.size()), true) == "TONY HAWK  GOLD 1/19   GOALS 13/86\nALL  GOLD 2/38   GOALS 26/172");
-        CHECK(ap::skaters_preview("Tony Hawk", none, {none, none}) == "TONY HAWK  CASH $0\nALL  CASH $0   0 SKATERS WITH PROGRESS");
-        CHECK(ap::skaters_preview("Tony Hawk", t, {t, none}) == "TONY HAWK  CASH " + ac::dollars(t.cash()) + "\nALL  CASH " + ac::dollars(t.cash()) + "   1 SKATER WITH PROGRESS");
-        CHECK(ap::skaters_preview("Tony Hawk", t, {t, t, none}).find("ALL  CASH " + ac::dollars(2 * t.cash()) + "   2 SKATERS") != std::string::npos);
+        const std::string m = ac::dollars(none.career_max + none.ladder_max);
+        CHECK(ap::skaters_preview("Tony Hawk", none, {none, none}) == "TONY HAWK CASH $0 / " + m + "\nALL CASH $0 / " + ac::dollars(2 * (none.career_max + none.ladder_max)));
+        ap::Totals full = none;
+        full.career_cash = full.career_max, full.ladder_cash = full.ladder_max;
+        CHECK(ap::skaters_preview("Tony Hawk", t, {t, full, none}).find("   1 COMPLETE") != std::string::npos);
+        CHECK(ap::skaters_preview("Tony Hawk", t, {t, none}).find("COMPLETE") == std::string::npos);
     }
     if (g_failures != 0) {
         std::printf("%d failures\n", g_failures);

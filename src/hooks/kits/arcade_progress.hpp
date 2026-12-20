@@ -87,14 +87,16 @@ struct Totals {
            gold_goals(sum(all), ladder_levels * static_cast<int>(all.size()), extended_font_characters);
 }
 
-// the two lines under SKATERS: the skater's cash, then every skater's and how many have any progress
+// the two lines under SKATERS (the person, 2026-12-20): the skater's cash of its most, then every paged skater's and how many have all of theirs:
+// "TONY HAWK CASH $28,500 / $250,000\nALL CASH $X / $4,750,000   3 COMPLETE"
 [[nodiscard]] inline std::string skaters_preview(const std::string& name, const Totals& t, const std::vector<Totals>& all) {
-    int skaters = 0;
+    int complete = 0;
     for (const Totals& x : all) {
-        skaters += x.any() ? 1 : 0;
+        complete += x.career_max + x.ladder_max > 0 && x.cash() >= x.career_max + x.ladder_max ? 1 : 0;
     }
-    return ac::upper(name) + "  CASH " + ac::dollars(t.cash()) + "\nALL  CASH " + ac::dollars(sum(all).cash()) + "   " + std::to_string(skaters) +
-           (skaters == 1 ? " SKATER" : " SKATERS") + " WITH PROGRESS";
+    const Totals a = sum(all);
+    return ac::upper(name) + " CASH " + ac::dollars(t.cash()) + " / " + ac::dollars(t.career_max + t.ladder_max) + "\nALL CASH " + ac::dollars(a.cash()) + " / " +
+           ac::dollars(a.career_max + a.ladder_max) + (complete > 0 ? "   " + std::to_string(complete) + " COMPLETE" : "");
 }
 
 // a skater's page: the arrows with the skater's name (the skater `index` of `count`), CAREER and COMPETITION, each with its cash, then the total
