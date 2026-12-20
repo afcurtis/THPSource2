@@ -11,6 +11,7 @@
 //
 // House rows (2026-12-20, the person's ask): the Score and Combo boards of every level hold 20 placeholder runs, as retail's tables held eight (Career::reset_save_image):
 // 20,000 down to 1,000 (Combo 10,000 down to 500), the same on every level, retail's initials. Never written to the score file and never the player's; the launcher's
+// A run below the 20th shows no rank and no count, and its gap line is to the 20th (2026-12-20).
 // boards show the file alone. A run must beat the 20th row for the entry, so a 250 point session is not asked for letters.
 #pragma once
 
@@ -370,7 +371,9 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         }
         out.of = static_cast<int>(with.size());
         const bool new_best = !my_best || compare(board, run, *my_best) > 0;
-        out.status = (new_best && my_best ? "NEW BEST   #" : "#") + std::to_string(out.rank) + " OF " + std::to_string(out.of);
+        // below the 20th (2026-12-20, the person's ask): not a placing, so no rank and no count (the count grew with every run kept in the file)
+        const bool placed = out.rank <= kTopRows;
+        out.status = new_best && my_best ? (placed ? "NEW BEST   #" + std::to_string(out.rank) : "NEW BEST") : placed ? "#" + std::to_string(out.rank) : "";
         out.status_tone = new_best && my_best ? Tone::Good : Tone::Plain;
     }
 
@@ -404,6 +407,9 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
             out.vs_first = {"FIRST ON THE BOARD", Tone::Good};
         } else if (out.rank == 1) {
             out.vs_first = {"NEW #1  BY " + difference(board, run, *first), Tone::Good};
+        } else if (out.rank > kTopRows) {
+            const sc::Record& last = with[static_cast<std::size_t>(kTopRows - 1)];   // the 20th place: what it takes to get on the board
+            out.vs_first = {difference(board, run, last) + " TO #" + std::to_string(kTopRows) + "  " + last.initials, Tone::Plain};
         } else {
             out.vs_first = {difference(board, run, *first) + " TO #1  " + first->initials, Tone::Plain};
         }

@@ -39,7 +39,7 @@ int main() {
         in.mine = "AFC";
         const Screen s = build({}, in);
         CHECK(s.rank == 1 && s.of == 21);
-        CHECK(s.status == "#1 OF 21");
+        CHECK(s.status == "#1");
         CHECK(s.vs_best.text == "FIRST RUN HERE");
         CHECK(s.vs_first.text == "NEW #1  BY 30,000");
         CHECK(s.entry);
@@ -57,7 +57,7 @@ int main() {
         in.mine = "AFC";
         const Screen s = build(file, in);
         CHECK(s.rank == 3 && s.of == 24);   // 90,000, BOB's 60,000 (earlier), mine, then the 20 house rows
-        CHECK(s.status == "NEW BEST   #3 OF 24");
+        CHECK(s.status == "NEW BEST   #3");
         CHECK(s.status_tone == Tone::Good);
         CHECK(s.vs_best.text == "+20,000 OVER YOUR BEST");
         CHECK(s.vs_first.text == "30,000 TO #1  ZZZ");
@@ -70,7 +70,7 @@ int main() {
         in.run = run(sc::Mode::Single, 3, "AFC", 37000, 0);
         in.mine = "afc";
         const Screen s = build(file, in);
-        CHECK(s.status == "#2 OF 22");
+        CHECK(s.status == "#2");
         CHECK(s.vs_best.text == "-3,000 TO YOUR BEST" && s.vs_best.tone == Tone::Bad);
     }
     // a run below 20th: the top five, no entry; the slice keeps five rows round a middle run
@@ -133,8 +133,8 @@ int main() {
         in.run = run(sc::Mode::Single, 4, "AFC", 300, 0);
         in.mine = "AFC";
         Screen s = build({}, in);
-        CHECK(s.rank == 21 && s.of == 21 && !s.entry && s.status == "#21 OF 21");
-        CHECK(s.rows.size() == 5 && s.rows[0].rank == 1 && s.vs_first.text == "19,700 TO #1  " + house_rows(4, sc::Board::Scores).front().initials);
+        CHECK(s.rank == 21 && s.of == 21 && !s.entry && s.status.empty());
+        CHECK(s.rows.size() == 5 && s.rows[0].rank == 1 && s.vs_first.text == "700 TO #20  " + house_rows(4, sc::Board::Scores).back().initials);
         // between house rows: 5,500 is 16th of 21, an entry
         in.run.score = 5500;
         s = build({}, in);
@@ -179,7 +179,7 @@ int main() {
         const Screen s = build(file, in);
         CHECK(s.title == "SPEED RUN  VENICE BEACH");
         CHECK(s.result == "3:00.00");
-        CHECK(s.rank == 2 && s.status == "NEW BEST   #2 OF 3");
+        CHECK(s.rank == 2 && s.status == "NEW BEST   #2");
         CHECK(s.vs_best.text == "-0:20.00 ON YOUR BEST");
         CHECK(s.vs_first.text == "0:30.00 TO #1  ZZZ");
     }
