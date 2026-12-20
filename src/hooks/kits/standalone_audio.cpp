@@ -821,10 +821,15 @@ void free_sound(std::uint32_t slot) {
 // 0x004f2ad0
 constexpr std::uint32_t kCrowdBank = 9;    // Skatestreet: its crowd clips fade in and out (The Bullring's whistle, id 49, starts and stops at full volume)
 constexpr std::uint32_t kCrowdIds[] = {44, 47, 48, 49, 50, 222, 223};
+constexpr std::uint32_t kCrowdIdCount = sizeof(kCrowdIds) / sizeof(kCrowdIds[0]);
+// the copies of Skatestreet's crowd entries: the last 7 of bank 16's 66 (it uses 26; no load or free reads past its -1). Copies because the THPS1 level set
+// writes its own banks over 4..11, Skatestreet's 9 among them
+constexpr std::uint32_t kCrowdCopies = kBanks + 16 * kBankSize + (kEntryCount - kCrowdIdCount) * kEntrySize;
 struct CrowdBorrow {
     std::uint32_t bank = 0xffffffffu;      // the level bank they were loaded with
-    std::vector<std::uint32_t> entries;    // bank 9's entries loaded
+    std::vector<std::uint32_t> entries;    // the copies loaded
 } g_crowd_borrow;
+std::uint32_t g_crowd_kept = 0;            // copies made (0: not yet)
 
 void crowd_return();
 
@@ -955,22 +960,30 @@ void crowd_return() {
     g_crowd_borrow = CrowdBorrow{};
 }
 
+// the level's bank loaded a sound of that id (its own entry, not the id map, which only says some entry once had the id)
+bool bank_has(std::uint32_t bank, std::uint32_t id) {
+    std::uint32_t entry = kBanks + bank * kBankSize;
+    for (std::uint32_t k = 0; k < kEntryCount && retail<std::int32_t>(entry) != -1; ++k, entry += kEntrySize) {
+        if (retail<std::uint32_t>(entry) == id && retail<std::uint32_t>(entry + 0x30) != 0xffffffffu) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void crowd_borrow(std::uint32_t bank) {
-    if (!runtime::host_options().crowd_everywhere || bank < 4 || bank > 17 || bank == kCrowdBank) {
+    if (!runtime::host_options().crowd_everywhere || bank < 4 || bank > 17) {
         return;
     }
     if (!g_crowd_borrow.entries.empty()) {
         crowd_return();
     }
-    std::uint32_t entry = kBanks + kCrowdBank * kBankSize;
-    for (std::uint32_t k = 0; k < kEntryCount && retail<std::int32_t>(entry) != -1; ++k, entry += kEntrySize) {
+    audio_keep_crowd();
+    std::uint32_t entry = kCrowdCopies;
+    for (std::uint32_t k = 0; k < g_crowd_kept; ++k, entry += kEntrySize) {
         const std::uint32_t id = retail<std::uint32_t>(entry);
-        bool crowd = false;
-        for (const std::uint32_t want : kCrowdIds) {
-            crowd = crowd || id == want;
-        }
-        if (!crowd || id >= kIdCount || retail<std::uint32_t>(kIdMap + 4 * id) != 0) {
-            continue;   // not a crowd sound, or the level's own bank has that id
+        if (id >= kIdCount || bank_has(bank, id)) {
+            continue;   // the level's own bank has that id (Skatestreet's, The Bullring's and Marseille's have them all)
         }
         load_entry(entry);
         if (retail<std::uint32_t>(entry + 0x30) != 0xffffffffu) {
@@ -985,9 +998,6 @@ void crowd_borrow(std::uint32_t bank) {
 void load_sound_bank(const Args& args) {
     if (args.empty() || static_cast<std::int32_t>(args[0]) > 0x12) {
         return;
-    }
-    if (args[0] == kCrowdBank && !g_crowd_borrow.entries.empty()) {
-        crowd_return();   // Skatestreet's own bank: its entries are its own again
     }
     const auto text = [](std::uint32_t address) { return std::string(arena::host<const char>(address)); };
     std::uint32_t entry = kBanks + args[0] * kBankSize;
@@ -1029,6 +1039,35 @@ void audio_init() {
 // The level set's swap of banks first .. first + count - 1 (standalone_level_set.cpp): their sounds are freed while the table still names them (the game frees a level's
 // bank only as it leaves, after the swap: through the new set's entries, which never loaded, so the old sounds stayed and the 128 slots filled), and after the new
 // entries are written every one is marked not loaded (the THPS2 bytes put back carry the slots of the time they were kept)
+// Skatestreet's crowd entries copied to kCrowdCopies, once, while bank 9 is still THPS2's (the level set's first swap calls this before it writes)
+void audio_keep_crowd() {
+    if (g_crowd_kept != 0) {
+        return;
+    }
+    std::uint32_t entry = kBanks + kCrowdBank * kBankSize;
+    std::uint32_t copy = kCrowdCopies;
+    std::uint32_t kept = 0;
+    bool loop = false;
+    for (std::uint32_t k = 0; k < kEntryCount && retail<std::int32_t>(entry) != -1 && kept < kCrowdIdCount; ++k, entry += kEntrySize) {
+        const std::uint32_t id = retail<std::uint32_t>(entry);
+        bool crowd = false;
+        for (const std::uint32_t want : kCrowdIds) {
+            crowd = crowd || id == want;
+        }
+        if (!crowd) {
+            continue;
+        }
+        loop = loop || id == 44;
+        std::memcpy(arena::host(copy), arena::host(entry), kEntrySize);
+        retail<std::uint32_t>(copy + 0x30) = 0xffffffffu;
+        copy += kEntrySize;
+        ++kept;
+    }
+    if (loop) {
+        g_crowd_kept = kept;   // (no loop 44: bank 9 is already THPS1's, nothing kept)
+    }
+}
+
 void audio_free_banks(int first, int count) {
     for (int bank = first; bank < first + count; ++bank) {
         free_sound_bank({static_cast<std::uint32_t>(bank)});

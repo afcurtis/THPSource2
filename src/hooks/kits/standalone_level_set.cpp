@@ -44,6 +44,7 @@ bool level_set_apply(int set) {
         return false;
     }
     challenge_unmake_contest();   // a contest byte an Arcade COMPETITION set is THPS2's or THPS1's row: cleared before the rows are kept or swapped
+    audio_keep_crowd();   // Skatestreet's crowd (bank 9), for Arcade's COMPETITION on any level, before THPS1's banks go over it
     audio_free_banks(ls::kThps1FirstBank, ls::kThps1BankCount);   // the sounds the old set's banks loaded, before their entries are overwritten
     if (set == ls::kThps1) {
         if (!g_window) {

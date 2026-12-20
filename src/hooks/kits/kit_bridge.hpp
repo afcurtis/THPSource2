@@ -88,6 +88,7 @@ bool call_audio_seam(std::uint32_t address, const std::vector<std::uint32_t>& ar
 bool has_audio_seam(std::uint32_t address);
 void audio_free_banks(int first, int count);            // the level set's swap (standalone_level_set.cpp)
 void audio_mark_banks_unloaded(int first, int count);
+void audio_keep_crowd();                                // Skatestreet's crowd copied before the level set writes over bank 9
 // standalone_movie.cpp (5.3b): the Bink seams (SetupFullScreenMovie ... CloseBinkMovie, and _beginthread for the music thread) and the
 // Bink imports the natives report by name (`win32_BinkWait` ...). True when the address or the name is one of theirs.
 bool call_movie_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
