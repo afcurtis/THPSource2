@@ -2243,10 +2243,10 @@ void test_stats(const fs::path& scratch) {
         st::Visit cheat = at(30, "2026-12-01 09:00:00", 1, 2, 300000, 4, true);
         cheat.records = {{"top_speed", 9999, ""}};
         const std::vector<st::Visit> vs = {one, park, cheat};
-        // the cards: every level in order, the park only once visited; a level never visited has nothing
+        // the cards: every level in order, never the custom park; a level never visited has nothing
         const std::vector<st::Place> levels = st::level_places(vs);
-        CHECK(levels.size() == 20 && levels[0].id == 0 && !levels[0].any() && levels[1].visits == 2 && levels[1].millis == 420000 && levels[1].bails == 6 &&
-              levels[10].id == 14 && levels[19].id == 13 && levels[19].bails == 9 && levels[1].has_dist && levels[1].dist == 2000);
+        CHECK(levels.size() == 19 && levels[0].id == 0 && !levels[0].any() && levels[1].visits == 2 && levels[1].millis == 420000 && levels[1].bails == 6 &&
+              levels[10].id == 14 && levels[18].id == 22 && levels[1].has_dist && levels[1].dist == 2000);
         CHECK(st::level_places({one}).size() == 19 && st::visited_count(levels, true) == std::make_pair(1, 19));
         CHECK(st::progress_level(10) == 19 && st::progress_level(12) == 14 && st::progress_level(11) == 17 && st::progress_level(9) == 9);
         const std::vector<st::Place> skaters = st::skater_places(vs);

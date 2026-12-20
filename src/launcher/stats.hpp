@@ -1544,10 +1544,9 @@ inline void add_place(Place& p, const Visit& v) {
 }
 }  // namespace detail
 
-// Every level in the game's order (0..12), visited or not, and the custom park (13) and THPS1's levels (14..22, plans thps1.md) once they have a visit
-// The level cards in order: THPS2's eight, its bonus levels (Chopper Drop, Skatepark Heaven), THPS1's nine (Downhill Jam, Skate Park and Warehouse
-// among them, progress_level), the custom park once visited
-inline constexpr int kProgressLevels[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22, 13};
+// The level cards in order, visited or not: THPS2's eight, its bonus levels (Chopper Drop, Skatepark Heaven), THPS1's nine (Downhill Jam, Skate Park and
+// Warehouse among them, progress_level). Never the custom park (13): any park can be built for a record (the person, 2026-12-20; the launcher drops its visits)
+inline constexpr int kProgressLevels[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22};
 inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
     std::vector<Place> out;
     for (const int level : kProgressLevels) {
@@ -1559,9 +1558,7 @@ inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
                 detail::add_place(p, v);
             }
         }
-        if (level != opentony::scores::kCustomParkLevel || p.any()) {
-            out.push_back(std::move(p));
-        }
+        out.push_back(std::move(p));
     }
     return out;
 }

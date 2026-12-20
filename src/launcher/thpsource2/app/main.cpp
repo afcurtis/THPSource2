@@ -2770,12 +2770,12 @@ private:
             page.clear();
         } else if (page == "session") {   // --page session: the High Scores page as after a run, the file's last run taken as the session's (the screenshot mode of the tests)
             load_scores();
-            board_before_play = board.records.empty() ? 0 : board.records.size() - 1;
+            board_before_play = board.records.empty() ? 0 : board.records.back().order;   // the file's numbering (load_scores drops the custom park's)
             page.clear();
             open_scores();
         } else if (page == "lastrun") {   // --page lastrun: the home page's Last run card, the file's last run taken as the session's (the screenshot mode of the tests)
             load_scores();
-            board_before_play = board.records.empty() ? 0 : board.records.size() - 1;
+            board_before_play = board.records.empty() ? 0 : board.records.back().order;   // the file's numbering (load_scores drops the custom park's)
             note_last_card("2026-01-01 12:00:00 | OK | played 3 min 12 s | folder runs\\x");
             page.clear();
         }
@@ -3818,7 +3818,11 @@ private:
     // ------------------------------------------------------------ the High Scores page (docs/LAUNCHER.md, "Scores"): Saves\highscores.tsv, which the game appends to
 
     void load_scores() {
-        board = opentony::scores::load(where.scores());
+        namespace sc = opentony::scores;
+        board = sc::load(where.scores());
+        // a custom park's runs stay in the file but are never shown: any park can be built for a record (the person, 2026-12-20). `order` keeps the file's
+        // numbering, so board_before_play (the file's count) still marks the session's runs
+        std::erase_if(board.records, [](const sc::Record& r) { return r.level == sc::kCustomParkLevel; });
         board_loaded = true;
     }
 
@@ -3826,6 +3830,8 @@ private:
 
     void load_stats() {
         stat_file = opentony::stats::load(where.stats());
+        // a custom park's visits are not on Progress (no card, no records, no totals): as its runs are not on the Leaderboard (load_scores)
+        std::erase_if(stat_file.visits, [](const opentony::stats::Visit& v) { return v.level == opentony::scores::kCustomParkLevel; });
         stat_loaded = true;
     }
 
@@ -5340,7 +5346,7 @@ private:
         ImGui::Spacing();
     }
 
-    // The level list: All levels, then THPS2's levels, THPS1's nine and the custom park (once it has a run), each with its best on the board at its right
+    // The level list: All levels, then THPS2's levels and THPS1's nine (no headings, no custom park), each with its best on the board at its right
     // (dim when it has none). The chosen one is lit, with an orange strip; a dot marks a level whose table got a run this session. Moving onto a row with the
     // keyboard or a controller shows its level.
     void scores_levels(opentony::scores::Board kind, float width, bool values) {
@@ -5350,10 +5356,6 @@ private:
             std::string name, best;
             bool fresh;
         };
-        bool custom_park = false;
-        for (const sc::Record& r : board.records) {
-            custom_park = custom_park || r.level == sc::kCustomParkLevel;
-        }
         const auto row_of = [&](int id) {
             Row row{id, id == kAllLevels ? std::string("All levels") : std::string(sc::level_name(id)), std::string(), false};
             const std::vector<sc::Record> top = id == kAllLevels ? (kind == sc::Board::Scores || kind == sc::Board::Combos ? sc::best_overall(board.records, kind, 1)
@@ -5370,21 +5372,14 @@ private:
             }
             return row;
         };
-        // the groups: a heading (none for All), its rows
-        std::vector<std::pair<const char*, std::vector<Row>>> groups;
-        groups.push_back({nullptr, {row_of(kAllLevels)}});
-        groups.push_back({"THPS2", {}});
-        for (int id = 0; id < sc::kLevelCount; ++id) {
-            if (!sc::thps2_copy(id) && id != sc::kCustomParkLevel) {
-                groups.back().second.push_back(row_of(id));
+        // All levels, THPS2's levels, THPS1's nine (never the custom park: load_scores drops its runs); on Speed Runs only the levels with goals
+        // (board_speed_run_level: no contest or bonus level has a speed run)
+        const bool speed = kind == sc::Board::SpeedRuns || kind == sc::Board::SpeedRunsCash;
+        std::vector<Row> rows{row_of(kAllLevels)};
+        for (int id = 0; id < sc::kBoardLevelCount; ++id) {
+            if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id))) {
+                rows.push_back(row_of(id));
             }
-        }
-        groups.push_back({"THPS1", {}});
-        for (int id = sc::kThps1First; id < sc::kBoardLevelCount; ++id) {
-            groups.back().second.push_back(row_of(id));
-        }
-        if (custom_park || board_level == sc::kCustomParkLevel) {
-            groups.push_back({"Parks", {row_of(sc::kCustomParkLevel)}});
         }
 
         const ImGuiStyle& style = ImGui::GetStyle();
@@ -5401,14 +5396,7 @@ private:
         const float row_h = ImGui::GetFrameHeight();
         const float inset = px(10.0f);   // the names start after the strip
         bool any_focused = false;
-        for (const auto& [title, rows] : groups) {
-            if (title != nullptr) {
-                ImGui::Dummy(ImVec2(0.0f, px(4.0f)));
-                const float size = style.FontSizeBase * 0.78f;
-                const ImVec2 at = ImGui::GetCursorScreenPos();
-                draw->AddText(heading, size, ImVec2(at.x + inset, at.y), ImGui::GetColorU32(kDim), title);
-                ImGui::Dummy(ImVec2(0.0f, size + px(2.0f)));
-            }
+        {
             for (const Row& row : rows) {
                 const bool chosen = row.id == board_level;
                 const bool empty = row.best.empty() && row.id != kAllLevels;
