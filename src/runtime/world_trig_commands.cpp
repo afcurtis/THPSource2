@@ -886,7 +886,21 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             // in every mode (the person, 2026-12-20); retail ends the run there
             if (level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))) == 10 && one_player_start() != 0xffff &&
                 global_word(m_, kOwner) != 0) {
-                put_skater_at_restart(one_player_start(), false);
+                // the level streams its pieces: the start node's own loads and clears (0x7e, 0x80, 0x7f) bring the top back first, waited on, or the
+                // skater stands over nothing (floats, never lands: the person, 2026-12-20)
+                const Word start = one_player_start();
+                const Word record = word_at(m_, global_word(m_, kRecords) + 4 * start);
+                for (Word c = trg_skip_aligned_cstring(((record + 2 * half_at(m_, record + 2) + 7) & ~3u) + 12 + 6); c != 0 && half_at(m_, c) != 0xffff;
+                     c = trg_skip_command_payload(c)) {
+                    const Word op = half_at(m_, c);
+                    if (op == 0x7e || op == 0x80) {
+                        engine(kQueueResource, {c + 2, op == 0x80 ? 1u : 0u, 0, 1});
+                        engine(kDrainSpooler);
+                    } else if (op == 0x7f) {
+                        engine(kClearNamedRegion, {c + 2});
+                    }
+                }
+                put_skater_at_restart(start, false);
                 break;
             }
             engine(kLevelEvent);
