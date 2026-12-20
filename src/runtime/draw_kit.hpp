@@ -73,6 +73,7 @@ constexpr std::uint32_t kBackgroundYScale = 0x00549d60;   // float (1.15): the s
 constexpr std::uint32_t kPausedWord = 0x00561c04;         // 1 in the pause menu
 constexpr std::uint32_t kRunClock = 0x0056e320;           // the simulation time: set to 0 when a run starts (Game_Init's reset), runs only while not paused
 constexpr std::uint32_t kSkaterCamera = 0x0056a960;       // the skater camera's record: 0 while a level loads and in the shells, a pointer in play
+constexpr std::uint32_t kParkTheme = 0x005614c8;          // a park editor park's theme (level_gen.hpp kTheme): 0 Power Plant and 1 Industrial are indoors, 2 Outdoor and 3 School open air
 constexpr std::uint32_t kTextureMode = 0x006a6964;        // D3DTextureMode
 constexpr std::uint32_t kSoftwareRenderer = 0x029da3a0;   // D3DSoftwareRenderer
 constexpr std::uint32_t kStagingTextured = 0x00549dc0;    // the D3DTLVERTEX staging buffers of the PSX handlers: four 28-byte entries, then four 20-byte ones

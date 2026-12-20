@@ -389,8 +389,8 @@ void test_settings() {
         quick.quick_mode = 3;
         quick.ground_mist = quick.glow = false;   // the effects on by default; the strings below are without them
         CHECK(env_of(quick, "OT_QUICK_MODE") == "competition" && env_of(quick, "OT_QUICK_WAIT") == "1");
-        // the Experimental dropdowns: nothing for the level's own time and a clear sky, and nothing at all outside a quick start
-        CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
+        // the dropdowns' Default and a clear sky are sent as the level's own (the hotkeys need the atmosphere on, 2026-12-20)
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 4;
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=23.5,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         quick.time_of_day = 3;
@@ -406,7 +406,7 @@ void test_settings() {
         quick.ground_mist_strength = 100;
         CHECK(env_of(quick, "OT_ATMOSPHERE").ends_with(",mist=1.00"));
         quick.time_of_day = 0;
-        CHECK(env_of(quick, "OT_ATMOSPHERE").empty());
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=own,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");   // no mist at Default: the game's own picture
         quick.ground_mist = false;
         // the weather's settings are fixed (the Advanced tab was taken out, 2026-12-06), the same with every weather; no weather sound
         for (const char* name : {"overcast", "rain", "snow", "sunny"}) {
@@ -428,9 +428,7 @@ void test_settings() {
             Settings plain = quick;
             plain.weather = 0;
             plain.glow = false;
-            CHECK(with_lit(plain).empty());   // the level's own time and a clear sky: today's launch
-            plain.glow = true;
-            CHECK(with_lit(plain) == lit);   // E4: the glow reads the lit textures too
+            CHECK(with_lit(plain) == lit);   // the level's own time and a clear sky is an atmosphere too (the hotkeys, 2026-12-20); the lit textures act only at an hour set
         }
         quick.quick_start = false;
         CHECK(env_of(quick, "OT_ATMOSPHERE").rfind("hour=own,weather=rain,", 0) == 0);   // Career (PLAY) takes it too, from 2026-12-07
@@ -3599,7 +3597,7 @@ void test_split_screen() {
     CHECK(env_of(s, "OT_ATMOSPHERE").find(",weather=rain,") != std::string::npos);
     s.time_of_day = 0;
     s.weather = 0;
-    CHECK(env_of(s, "OT_ATMOSPHERE").empty());
+    CHECK(env_of(s, "OT_ATMOSPHERE").rfind("hour=own,weather=clear,", 0) == 0);
     {
         Settings shuffled = s;
         shuffled.shuffle_time_of_day = true;

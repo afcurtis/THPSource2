@@ -1280,12 +1280,13 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         env.emplace_back("OT_P2_INPUT", !split ? "" : two_pad >= 0 ? "pad" + std::to_string(two_pad + 1) : "keys:" + key_set_text(s.player_two_keys));
     }
     // the home page's Time of day and Weather (docs/LAUNCHER.md, "Atmosphere"): every launch takes them, Career, Quick Start and Split Screen alike (from 2026-12-07),
-    // and nothing at all for the level's own time and a clear sky, so that launch is the game's own.
+    // Default and a clear sky are sent too (hour=own,weather=clear: the game's own picture), so the hour and weather hotkeys can move away from them in play
+    // (2026-12-20); nothing is kept, the next launch is the launcher's again.
     {
         std::string atmosphere;
         const int time_of_day = s.time_of_day;
         const int weather = s.weather;
-        if (time_of_day > 0 || weather > 0 || arcade) {
+        {
             const float hour = time_of_day_hour(time_of_day);
             static constexpr const char* kWeatherKeys[] = {"clear", "overcast", "rain", "snow", "sunny"};
             // Arcade: the game sets the hour and weather from its own Settings ([Arcade]); the fixed weather values and the ground mist come from here (always sent)
@@ -1300,8 +1301,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             }
             // the weather's fixed settings (the Advanced tab's sliders were taken out on 2026-12-06): moderate rain or snow, no wind, the ground wet or white at 60 %
             atmosphere += ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6";
-            // E9, ground mist (Graphical Enhancements): only when ticked, so an unticked launch is today's
-            if (s.ground_mist) {
+            // E9, ground mist (Graphical Enhancements): only when ticked, and not at Default with a clear sky (New York's own night would take it: that launch stays the game's)
+            if (s.ground_mist && (time_of_day > 0 || weather > 0 || arcade)) {
                 const int mist = std::clamp(s.ground_mist_strength, 1, 100);
                 atmosphere += std::string(",mist=") + std::to_string(mist / 100) + "." + (mist % 100 < 10 ? "0" : "") + std::to_string(mist % 100);
             }

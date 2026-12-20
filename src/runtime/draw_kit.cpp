@@ -223,7 +223,9 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     }
     const std::uint32_t level_number = global_word(m_, kCurrentLevel);
     const int atmo_level = level_set::atmosphere_row(static_cast<int>(level_number));   // THPS1 set: the THPS2 row that plays the same files
-    if (level_number > 13) {   // 13: a park editor park in play (the editor itself has no skater camera)
+    // 13: a park editor park in play (the editor itself has no skater camera); only the open-air themes (Outdoor, School) take an hour and weather, Power Plant and
+    // Industrial (themes 0 and 1) are indoors and stay as the game draws them
+    if (level_number > 13 || (level_number == 13 && global_word(m_, kParkTheme) < 2)) {
         return;
     }
     // the fog's own scale: a pixel's distance as a part of the far plane, which fog_level works out from the reciprocal depth (far edge / (span x yon scale) / rhw)
