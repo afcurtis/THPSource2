@@ -2,6 +2,8 @@
 // memory at the places the game itself would set it. Nothing is set and nothing changes when the variables are absent, which is how every scenario and gate runs.
 #pragma once
 
+#include "../../runtime/host_options.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -114,6 +116,13 @@ void competition_ladder_start();   // Arcade's boot: the file read (its first ru
 int competition_medal(int level);
 std::string competition_text(int level);
 bool competition_result(int& run_medal, int& best, int& cash, int& opened);
+// Arcade's PROGRESS (2026-12-20; kits/arcade_progress.hpp): the loaded skater's medal (0 none .. 3 gold) and career goals ("6 OF 10"; empty off the career) on a
+// level for LEVELS' page, the submenu's lines, SKATERS' skaters and pages (host_options.hpp arcade_progress_*)
+int progress_medal(int level);
+std::string progress_goals(int level);
+std::string progress_preview(int line);
+void progress_skaters(std::vector<int>& skaters, int& start);
+void progress_skater_lines(int skater, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session
 bool speed_run_level(int level);    // the level has goals a speed run can finish: Hangar, School II, New York City, Venice Beach, Philadelphia
 // the cash speed runs earned and gave back (never kept in the career record, so it adds to no career's cash) for that character since the game started: the

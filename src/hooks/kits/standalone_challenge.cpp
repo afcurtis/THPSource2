@@ -27,6 +27,7 @@
 // to the same board, with the medal of the place: a medal won before (the save's bits) does not change what this one is. Nothing of the game is written for them.
 #include "arcade_career.hpp"
 #include "arcade_competition.hpp"
+#include "arcade_progress.hpp"
 #include "score_recorder.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
@@ -35,6 +36,7 @@
 
 #include "../../runtime/host_options.hpp"
 #include "../../launcher/speed_run_levels.hpp"
+#include "../../launcher/thpsource2/core/settings.hpp"
 #include "guest_arena.hpp"
 
 #include <algorithm>
@@ -657,6 +659,92 @@ bool competition_result(int& run_medal, int& best, int& cash, int& opened) {
     cash = l.cash;
     opened = l.opened;
     return true;
+}
+
+// ---- Arcade's PROGRESS (2026-12-20; arcade_progress.hpp): LEVELS' medal and goals rows for the loaded skater, SKATERS' pages, the submenu's lines ----
+namespace ap = arcade_progress;
+
+int loaded_skater() {
+    const std::uint32_t skater = retail<std::uint32_t>(kSkaterSlot);
+    return skater < 20 ? static_cast<int>(skater) : 0;
+}
+
+ap::Totals progress_totals(int skater) {
+    career_load();
+    competition_load();
+    return ap::totals(g_career_run.career.find(skater), g_ladder.ladder.find(skater), ladder_list(), runtime::host_options().thps1_levels);
+}
+
+// the skaters SKATERS pages through: the Settings' (quick_skater_offered), the loaded one also when it is not offered
+std::vector<int> progress_skater_list() {
+    std::vector<int> out;
+    for (int k = 0; k < static_cast<int>(thpsource2::kSkaterNames.size()); ++k) {
+        if (thpsource2::quick_skater_offered(k) || k == loaded_skater()) {
+            out.push_back(k);
+        }
+    }
+    return out;
+}
+
+int progress_medal(int level) {
+    competition_load();
+    const co::Progress* p = g_ladder.ladder.find(loaded_skater());
+    return p != nullptr ? p->medal(level) : 0;
+}
+
+std::string progress_goals(int level) {
+    if (!ac::career_level(level)) {
+        return {};
+    }
+    career_load();
+    const ac::Progress* p = g_career_run.career.find(loaded_skater());
+    return std::to_string(p != nullptr ? p->got(level) : 0) + " OF " + std::to_string(ac::total(level));
+}
+
+std::string progress_preview(int line) {
+    const bool extended = runtime::host_options().extended_font_characters;
+    std::vector<ap::Totals> all;
+    for (int k : progress_skater_list()) {
+        all.push_back(progress_totals(k));
+    }
+    const int skater = loaded_skater();
+    const std::string name = thpsource2::kSkaterNames[static_cast<std::size_t>(skater)];
+    if (line == 0) {
+        return ap::levels_preview(name, progress_totals(skater), all, static_cast<int>(ladder_list().size()), extended);
+    }
+    return ap::skaters_preview(name, progress_totals(skater), all);
+}
+
+void progress_skaters(std::vector<int>& skaters, int& start) {
+    skaters = progress_skater_list();
+    const auto at = std::find(skaters.begin(), skaters.end(), loaded_skater());
+    start = at == skaters.end() ? 0 : static_cast<int>(at - skaters.begin());
+}
+
+void progress_skater_lines(int skater, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out) {
+    out.clear();
+    const ap::Totals t = progress_totals(skater);
+    static int said = -1;
+    if (said != skater) {
+        said = skater;
+        say("progress: skater " + std::to_string(skater) + " " + thpsource2::kSkaterNames[static_cast<std::size_t>(skater)] + " | goals " + std::to_string(t.goals) +
+            " | levels " + std::to_string(t.levels) + " | medals " + std::to_string(t.gold) + "/" + std::to_string(t.silver) + "/" + std::to_string(t.bronze) +
+            " | cash " + std::to_string(t.career_cash) + " + " + std::to_string(t.ladder_cash));
+    }
+    for (const arcade_results::Text& x : ap::skater_lines(thpsource2::kSkaterNames[static_cast<std::size_t>(skater)], t, index, count,
+                                                         runtime::host_options().extended_font_characters)) {
+        runtime::HostOptions::ArcadeText a;
+        a.text = x.text;
+        a.x = x.x;
+        a.y = x.y;
+        a.scale = x.scale;
+        a.r = x.r;
+        a.g = x.g;
+        a.b = x.b;
+        a.justify = x.justify;
+        a.pulse = x.pulse;
+        out.push_back(std::move(a));
+    }
 }
 
 bool speed_run_unfinished(SessionResult& out, int& goals_total) {

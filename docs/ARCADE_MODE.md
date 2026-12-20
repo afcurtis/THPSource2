@@ -4,7 +4,7 @@ The Standing facts of the closed plan ArcadeMode (A1 to A11, 2026-12-09 to 2026-
 names (A1..A11) are the plan's own. Player-facing behaviour is in `docs/launcher/home.md` and `docs/launcher/scores.md`; the scripts are in `scripts/play/qs/`.
 
 Sections are milestones and later asks: `grep -n '^## ' docs/ARCADE_MODE.md`, then read only the sections the task needs. By topic:
-menus, pause and end: A2, A3, A10, "Pause and end menus"; results, entry, recording: A6; boards: A8; splits and speed runs: A7, "Speed run",
+menus, pause and end: A2, A3, A10, "Pause and end menus"; results, entry, recording: A6; boards and PROGRESS: A8, "Progress"; splits and speed runs: A7, "Speed run",
 "Unfinished speed run"; career: A11, "New York subway"; competition: A10, "Competition ladder"; Arcade Settings: A4, A4b, "Deck and trucks";
 the launcher: A5, "Stats editor"; sky, camera, sounds: A3, A3b, "After the plan", "Menu camera".
 
@@ -119,6 +119,9 @@ A1, 2026-12-09, read at THPSource2 `9835b34`. The timings are the person's own r
 
 ## A8: High Scores boards
 
+Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is its submenu and 0x46 its pages.
+
+
 - **A8 (2026-12-11).** Statuses `kStatusArcadeBoards = 0x45` (the four modes, a CMenu in `kMenuRestart`, names in the quick level names' slots) and
   `kStatusArcadeBoard = 0x46` (host lines: `HostOptions::arcade_board_lines`, `arcade_results.hpp` `board_view`/`board_lines`, Top 10 with skater, your best below
   the ten as a footer). Levels: `arcade::board_levels` (the list without RANDOM), first `board_start` (last played in the mode, else the level on screen). The chrome
@@ -144,7 +147,7 @@ A1, 2026-12-09, read at THPSource2 `9835b34`. The timings are the person's own r
 ## A11: Arcade CAREER
 
 - **A11 (2026-12-12).**
-  - **Menu.** `ArcadeLine` order CAREER, COMPETITION, SPEED RUN, SINGLE SESSION, FREE SKATE, SETTINGS (`front::kArcadeSettingsLine` 5), HIGH SCORES, QUIT GAME; `kLineMode` gives a line's `arcade::Mode` (CAREER = 4 = `QuickMode::Career`), `mode_line` the reverse. High Scores keeps four modes (`arcade::kBoardModes`). The boot cursor is on CAREER.
+  - **Menu.** `ArcadeLine` order CAREER, COMPETITION, SPEED RUN, SINGLE SESSION, FREE SKATE, SETTINGS (`front::kArcadeSettingsLine` 5), HIGH SCORES (PROGRESS since 2026-12-20), QUIT GAME; `kLineMode` gives a line's `arcade::Mode` (CAREER = 4 = `QuickMode::Career`), `mode_line` the reverse. High Scores keeps four modes (`arcade::kBoardModes`). The boot cursor is on CAREER.
   - **List.** `arcade::level_list(kCareer, thps1)`: RANDOM, 0 1 3 4 6, then 14 15 16 18 19 21. `host_options().arcade_career_state(level)` (0 locked, 1 open, 2 complete; null in the 32-bit build, CAREER greyed) greys locked lines (`cmenu_disable`: the cursor skips them, so a LOCKED text never shows: the open level's line says what the next needs). Cursor: last played while open, else first open not complete, else first open. RANDOM picks among open levels.
   - **Run.** Front mode 1 with the retail clock (`quick_front_mode`), waits on its goals screen (`player_starts_run`). `standalone_challenge.cpp`: `challenge_prepare_level` sets the level id; the video-masks call (every run's object set-up, Retry too) writes the record's goal word and both cash words from the progress (overwrite, not OR: a competition earlier set every goal there), snapshots the goals before; `career_poll` (status 0) merges goal word & 0x3ff and the cash words into the progress, saving when changed. `OT_CAREER_TEST=polls[:mask]`.
   - **File.** `Saves\arcade_career.tsv` beside `OT_SCORES_FILE` (`scores_folder()`): `# THPSource2 arcade career v1`, `level goals cash0 cash1`, decimal; whole-file write through `.tmp` + rename. Model `kits/arcade_career.hpp` (ctest `opentony_arcade_career_test`): THPS2 counts bits 0-9 (10), THPS1 bits 0-5 (6; bit 5 is THPS1's "100% Goals", given with the other five since 2026-12-13: `career.cpp` `check_clear` takes 5 not 9 on a THPS1 row of the set); needed = half rounded up (3 of 6 as of 5).
@@ -207,3 +210,14 @@ A1, 2026-12-09, read at THPSource2 `9835b34`. The timings are the person's own r
 ## New York subway outside the career
 
 - **New York subway open outside the career (2026-12-20, the person's ask).** The subway is opened by NY node scripts' IfCareerFlag (trigger command 0xcc, flags 5 and 6; SKNY_T.TRG has no IfGoal and no object-script 0x4122 — a raw scan for 0x4122 hits an offset table), set by SetCareerFlag only in game mode 1. `level_set::subway_open_outside_career` makes every NY flag read as set under Arcade (`host_options().arcade`) when the mode is not 1 (Free Skate, Single Session, Competition; Classic stays retail's); Career and Speed Run (both mode 1) keep the goal. Applied in `world_script.cpp` 0x4122 and `world_trig_commands.cpp` 0xcc; not under the THPS1 set.
+
+## Progress
+
+- **PROGRESS (2026-12-20, the person's design).** The main menu's HIGH SCORES became PROGRESS (`kArcadeProgress`). It opens a submenu (status 0x45, `arcade_boards_open`, `ProgressLine`) of LEVELS and SKATERS, with a line under it at the TO BEAT row (`arcade_progress_display`, `arcade_low_line`; host `arcade_progress_preview`): two lines, as CAREER's (the person, 2026-12-20): the loaded skater's in the yellow, then ALL (every paged skater added up) in grey. LEVELS "TONY HAWK  GOLD 1 OF 19   GOALS 6 OF 86" / "ALL  GOLD 1 OF 361   GOALS 6 OF 1634" (ALL's golds are of the levels times the skaters); SKATERS "TONY HAWK  CASH $15,300" / "ALL  CASH $X   N SKATERS WITH PROGRESS". Both pages are status 0x46: no new status joined the menu-up checks. Back from a page goes to the submenu on its line, Back from the submenu to the main menu on PROGRESS.
+  - **LEVELS** is A8's summary (`kBoardSummary`), titled LEVELS. For the loaded skater (`kSkaterSlot`), the HIGHEST JUDGE SCORE row carries the ladder medal: `BoardRow::medal` → `Text::medal` → `HostOptions::ArcadeText::medal`. `arcade_board_display` draws it with `arcade_medal_at` after the text's width (0x004739d0, at the text's scale). `arcade_board_open` calls `arcade_medals_load` (it keeps images already made). A career level gets a fifth row, CAREER GOALS "6 OF 10"; five rows are 0x1c apart, four 0x20. Host: `progress_medal`, `progress_goals` in `standalone_challenge.cpp`, passed to `summary_view`.
+  - **SKATERS** is `kBoardSkaters` (5). `board_levels` holds skater rows (host `arcade_progress_skaters`: the Settings' `quick_skater_offered` skaters plus the loaded one, starting on the loaded one). Each page comes from `kits/arcade_progress.hpp skater_lines` (ctest `opentony_arcade_progress_test`):
+    - CAREER: cash of `max_cash`, then goals and levels complete.
+    - COMPETITION: cash of the purses, then the medal counts.
+    - TOTAL CASH.
+    - The figures are read with `Career::find` and `Ladder::find`, never `of()`, so paging does not give a skater the v1 file's shared career. The log line is `challenge: progress: skater N NAME | goals .. | levels .. | medals g/s/b | cash career + ladder`.
+  - Checked by `scripts/play/qs/arcade_boards.sh`, which uses its own folder (`build/play/qs/NAME-data`) with a seeded career and a medal.

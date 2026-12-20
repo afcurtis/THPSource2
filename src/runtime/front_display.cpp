@@ -196,10 +196,12 @@ void FrontScreens::display() {
             hint_text(str(kTxtSelect), 0);
             if (global_word(m_, front::kStatus) == front::kStatusArcadeLevels) {
                 arcade_to_beat_display();
+            } else if (global_word(m_, front::kStatus) == front::kStatusArcadeBoards) {
+                arcade_progress_display();
             }
         }
         return;
-    case front::kStatusArcadeBoard:   // Arcade's High Scores board (FrontScreens::arcade_board_update)
+    case front::kStatusArcadeBoard:   // Arcade's PROGRESS pages, LEVELS and SKATERS (FrontScreens::arcade_board_update)
         arcade_board_display();
         hint_text(str(kTxtSelect), 0);
         return;

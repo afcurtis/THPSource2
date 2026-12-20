@@ -143,6 +143,10 @@ private:
 class Ladder {
 public:
     Progress& of(int skater) { return skaters_[skater]; }
+    [[nodiscard]] const Progress* find(int skater) const {   // read only (PROGRESS's pages): null for a skater with no medal
+        const auto it = skaters_.find(skater);
+        return it == skaters_.end() ? nullptr : &it->second;
+    }
     void read(std::istream& in) {
         skaters_.clear();
         std::string line;

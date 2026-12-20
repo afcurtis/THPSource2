@@ -251,6 +251,11 @@ private:
 // every skater's progress, and the file
 class Career {
 public:
+    // a skater's own progress, read only (PROGRESS's pages): null for one with none; never takes the v1 file's shared progress, as of() does
+    [[nodiscard]] const Progress* find(int skater) const {
+        const auto it = skaters_.find(skater);
+        return it == skaters_.end() ? nullptr : &it->second;
+    }
     // this skater's progress; a skater with none takes the v1 file's shared progress
     Progress& of(int skater) {
         auto it = skaters_.find(skater);

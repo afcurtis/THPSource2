@@ -375,7 +375,8 @@ void arcade_board_lines(int mode, int level, int index, int count, std::vector<r
     const std::vector<opentony::scores::Record> none;
     const std::vector<opentony::scores::Record>& records = file != nullptr ? file->records : none;
     const arcade_results::BoardView view = mode == arcade_results::kSummaryMode
-                                               ? arcade_results::summary_view(records, level, index, count, trimmed(letters_at(kInitials)))
+                                               ? arcade_results::summary_view(records, level, index, count, trimmed(letters_at(kInitials)), progress_medal(level),
+                                                                              progress_goals(level))
                                                : arcade_results::board_view(records, mode, level, index, count, trimmed(letters_at(kInitials)));
     static int said = -1;
     if (said != mode * 100 + level) {
@@ -394,6 +395,7 @@ void arcade_board_lines(int mode, int level, int index, int count, std::vector<r
         a.b = t.b;
         a.justify = t.justify;
         a.pulse = t.pulse;
+        a.medal = t.medal;
         out.push_back(std::move(a));
     }
 }

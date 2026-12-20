@@ -202,6 +202,8 @@ private:
     void arcade_levels_update(const Buttons& buttons, bool& leave);
     void arcade_to_beat_display();
     void arcade_medals_load();                        // COMPETITION's medal pictures (front_update_late.cpp)
+    void arcade_medal_at(int medal, std::int32_t x, std::int32_t y, std::int32_t scale);
+    void arcade_low_line(std::int32_t y, const std::string& words);   // the TO BEAT row's x and height
     void arcade_medals_display(std::uint32_t list);
     void arcade_settings_open(std::uint32_t line);
     void arcade_settings_update(const Buttons& buttons);
@@ -213,6 +215,7 @@ private:
     void arcade_write_lines();
     void arcade_boards_open(std::uint32_t line);
     void arcade_boards_update(const Buttons& buttons);
+    void arcade_progress_display();                   // the line under PROGRESS's submenu
     void arcade_board_open(int mode);
     void arcade_board_update(const Buttons& buttons);
     void arcade_board_display();

@@ -367,10 +367,23 @@ int main() {
         CHECK(extended_count_text("#2 OF 6  4 OF 10", true) == "#2/6  4/10");
         CHECK(extended_count_text("#2 OF 6", false) == "#2 OF 6");
     }
+    {   // PROGRESS > LEVELS (2026-12-20): the loaded skater's medal after HIGHEST JUDGE SCORE, a CAREER GOALS row on a career level
+        const std::vector<sc::Record> file;
+        const BoardView v = summary_view(file, 3, 0, 13, "AFC", 3, "6 OF 10");
+        CHECK(v.rows.size() == 5 && v.rows[3].medal == 3 && v.rows[0].medal == 0 && v.rows[4].label == "CAREER GOALS" && v.rows[4].value == "6 OF 10" && v.rows[4].mine);
+        bool medal = false, slash = false;
+        for (const Text& t : board_lines(v, true)) {
+            medal = medal || (t.text == "HIGHEST JUDGE SCORE" && t.medal == 3);
+            slash = slash || t.text == "6/10";
+            CHECK(t.y < 0xe0);
+        }
+        CHECK(medal && slash);
+        CHECK(summary_view(file, 3, 0, 13, "AFC").rows.size() == 4);
+    }
     {   // the summary (2026-12-12): a level's best on each board, "---" where none
         std::vector<sc::Record> file{run(sc::Mode::Single, 3, "ZZZ", 20000, 0), run(sc::Mode::Single, 3, "AFC", 30000, 1), speed(3, "AFC", 5000, 2)};
         const BoardView v = summary_view(file, 3, 0, 13, "AFC");
-        CHECK(v.title == "HIGH SCORES" && v.rows.size() == 4 && v.rows[0].label == "HIGHEST SCORE" && v.rows[0].value == "30,000" && v.rows[0].mine);
+        CHECK(v.title == "LEVELS" && v.rows.size() == 4 && v.rows[0].label == "HIGHEST SCORE" && v.rows[0].value == "30,000" && v.rows[0].mine);
         CHECK(v.rows[1].label == "HIGHEST COMBO" && v.rows[1].value == "10,000" && !v.rows[1].initials.empty() && !v.rows[1].mine);   // the house's
         CHECK(v.rows[2].label == "SPEED RUN" && v.rows[2].value == "0:05.00" && v.rows[3].label == "HIGHEST JUDGE SCORE" && v.rows[3].value == "---");
         bool label = false;

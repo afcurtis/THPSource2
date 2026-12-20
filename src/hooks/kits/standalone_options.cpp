@@ -346,6 +346,9 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_discard = arcade_settings_discard;
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
     runtime::host_options().arcade_competition_medal = competition_medal;   // COMPETITION's ladder (2026-12-18; standalone_challenge.cpp)
+    runtime::host_options().arcade_progress_preview = progress_preview;     // PROGRESS (2026-12-20; standalone_challenge.cpp)
+    runtime::host_options().arcade_progress_skaters = progress_skaters;
+    runtime::host_options().arcade_skater_lines = progress_skater_lines;
     competition_ladder_start();   // the ladder's file read now (its first run moves the old competition rows aside before anything reads the score file)
 }
 
