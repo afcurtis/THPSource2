@@ -4680,7 +4680,7 @@ private:
                 }
             }
             ImGui::Spacing();
-            stats_heading(level ? "Skaters" : "Levels skated");
+            stats_heading(level ? "Top skaters" : "Top levels");
             const std::vector<st::UseRow> rows = level ? st::skaters_used(mine) : st::levels_skated(mine);
             const std::int64_t most = rows.empty() ? 1 : std::max<std::int64_t>(rows.front().millis, 1);
             int used = 0;
