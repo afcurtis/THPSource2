@@ -776,6 +776,17 @@ std::uint32_t speed_run_cash_taken(std::int32_t character) { return character >=
 // the rest of the session, while the clear landed on the THPS1 row in its place
 namespace {
 int g_made_contest = -1;
+// a THPS1 speed run leaves the Sick score (slot 6) out (the person, 2026-12-20): its row is typed -1 for the run, as rows 7..9 are, so the goals screen, the
+// pause menu's VIEW GOALS and Career::check_score (type 0 only) all pass it by; the next pick, or the set's swap, types it 0 again
+constexpr std::uint32_t kSickSlot = 6;
+int g_hid_sick = -1;
+
+void unhide_sick() {
+    if (g_hid_sick >= 0) {
+        retail<std::int32_t>(level_row(g_hid_sick) + kLevelGoals + kSickSlot * kGoalStride) = 0;
+        g_hid_sick = -1;
+    }
+}
 }  // namespace
 
 void challenge_unmake_contest() {
@@ -783,6 +794,7 @@ void challenge_unmake_contest() {
         retail<std::uint8_t>(level_row(g_made_contest) + kLevelContest) = 0;
         g_made_contest = -1;
     }
+    unhide_sick();
 }
 
 void challenge_prepare_level() {
@@ -790,6 +802,7 @@ void challenge_prepare_level() {
     // a speed run left before its end (Arcade's pause: END RUN, CHANGE LEVEL, QUIT) kept the count-up byte: the next timed run (a heat, a session) then read its
     // deadline as the time, the clock stood at 1:00 and never ran out. Every run starts counting down; speed_run_poll sets the byte again for a speed run
     retail<std::uint8_t>(kTimeCountsUp) = 0;
+    unhide_sick();
     if (runtime::host_options().arcade) {
         // Arcade changes the mode between runs: an OPEN contest made earlier is a plain level again, and the judging and the held opening shot are the game's
         challenge_unmake_contest();
@@ -826,6 +839,10 @@ void challenge_prepare_level() {
         host.speed_run = true;
         g.thps1 = runtime::host_options().level_set == 1 && g.level < 9;
         g.cash = !g.thps1;   // THPS1's rows: High, Pro, S-K-A-T-E, the five things, the tape; 100% Goals (type 7) needs a goal count THPS1's rows never reach
+        if (g.thps1 && retail<std::int32_t>(level_row(g.level) + kLevelGoals + kSickSlot * kGoalStride) == 0) {
+            retail<std::int32_t>(level_row(g.level) + kLevelGoals + kSickSlot * kGoalStride) = -1;
+            g_hid_sick = g.level;
+        }
         g.target = 0;
         for (std::uint32_t goal = 0; goal < 10; ++goal) {
             const std::int32_t type = retail<std::int32_t>(level_row(g.level) + kLevelGoals + goal * kGoalStride);
