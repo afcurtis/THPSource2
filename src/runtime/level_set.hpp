@@ -42,13 +42,13 @@ constexpr std::uint32_t kBusModel = 0x00524e60;     // "c_bus", the traffic bus'
 // The set in play
 [[nodiscard]] inline bool thps1() noexcept { return host_options().level_set == kThps1; }
 
-// New York's subway (the tracks and the secret area past the turnstile gate): its object script opens the gate on IfCareerFlag 0 (0x4122), the level's
-// career byte that the subway tokens goal sets (SetCareerFlag 0x4121 runs only in the career, game mode 1). Retail read the skater's record in every mode, so
-// free skate, single session and competition opened it only after a career had got the tokens. Not retail (the person's ask, 2026-12-20): under Arcade only,
-// outside game mode 1 (Arcade's Career and Speed Run) New York's flag 0 reads as set, so the gate starts open. Classic (not Arcade) stays retail's.
-[[nodiscard]] inline bool subway_open_outside_career(std::uint32_t game_mode, std::uint32_t level, std::uint32_t flag) noexcept {
+// New York's subway (the tracks and the secret area past the gate): the level's node scripts open it on IfCareerFlag (trigger command 0xcc; SKNY_T.TRG
+// checks flags 5 and 6, set by SetCareerFlag 0xcb, which runs only in the career, game mode 1). Retail read the skater's record in every mode, so free skate
+// and single session opened them only after a career had earned them. Not retail (the person's ask, 2026-12-20): under Arcade only, outside game mode 1
+// (Arcade's Career and Speed Run), every New York career flag reads as set, so they start open. Classic (not Arcade) stays retail's.
+[[nodiscard]] inline bool subway_open_outside_career(std::uint32_t game_mode, std::uint32_t level, std::uint32_t /*flag*/) noexcept {
     constexpr std::uint32_t kNewYork = 3;
-    return host_options().arcade && game_mode != 1 && level == kNewYork && flag == 0 && !thps1();
+    return host_options().arcade && game_mode != 1 && level == kNewYork && !thps1();
 }
 
 // The engine's "first-game level" test: retail's `level >= 10 && level != 13`, and rows 0..8 in the THPS1 set
