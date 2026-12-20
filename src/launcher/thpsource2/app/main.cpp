@@ -4695,13 +4695,11 @@ private:
                 share_bar(static_cast<float>(r.millis) / static_cast<float>(most), r.name + "  " + st::duration_text(r.millis), ImVec4(0.30f, 0.62f, 0.95f, 0.55f), bar_w);
             }
             if (level && st::level_gap_total(id) > 0) {
-                const std::vector<st::GapFound> gaps = st::gaps_found(mine);
+                const std::vector<st::GapFound> gaps = st::level_gaps(mine, id);
+                const auto found = std::count_if(gaps.begin(), gaps.end(), [](const st::GapFound& g) { return g.times > 0; });
                 ImGui::Spacing();
-                stats_heading(("Gaps found: " + std::to_string(gaps.size()) + " / " + std::to_string(st::level_gap_total(id))).c_str());
-                if (gaps.empty()) {
-                    ImGui::TextColored(kDim, "%s", "None yet.");
-                }
-                // the gaps found as tiles, as the trick checklists are (the ones not found stay hidden: the checklist has no names for them); the tip says how often
+                stats_heading(("Gaps found: " + std::to_string(found) + " / " + std::to_string(st::level_gap_total(id))).c_str());
+                // every gap of the level as a tile, as the trick checklists are: the found ones lit, the others dim; the tip says how often
                 std::vector<st::ChecklistTrick> tiles;
                 for (const st::GapFound& g : gaps) {
                     tiles.push_back(st::ChecklistTrick{g.name, g.times});
@@ -4935,7 +4933,7 @@ private:
                     tip = r.medal.empty() ? "No medal yet." : done ? "Gold." : "Best: " + r.medal + ". Gold counts.";
                 } else {
                     if (r.missing.empty()) {
-                        tip = "All ten goals.";
+                        tip = "All " + std::to_string(st::level_goal_count(r.level)) + " goals.";
                     } else {
                         tip = "Still to get:";
                         for (const std::string& m : r.missing) {
@@ -4954,7 +4952,8 @@ private:
                 ImGui::TextColored(done ? gold : r.medal.empty() ? kDim : ImGui::GetStyle().Colors[ImGuiCol_Text], "%s", medal.c_str());
             } else {
                 // a thin bar of the ten, the count and a small medal, lit with a gold
-                const std::string count = std::to_string(r.goals) + " / " + std::to_string(st::kGoalsALevel);
+                const int goal_count = st::level_goal_count(r.level);
+                const std::string count = std::to_string(r.goals) + " / " + std::to_string(goal_count);
                 const float count_w = ImGui::CalcTextSize("10 / 10").x;
                 const float medal_w = ImGui::GetTextLineHeight() * 0.62f;
                 const float bar_w = std::max(ImGui::GetContentRegionAvail().x - count_w - medal_w - px(16.0f), px(20.0f));
@@ -4963,12 +4962,13 @@ private:
                 ImDrawList* draw = ImGui::GetWindowDrawList();
                 draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + bar_w, bar_y + bar_h), ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.18f)), bar_h);
                 if (r.goals > 0) {
-                    const float share = static_cast<float>(r.goals) / static_cast<float>(st::kGoalsALevel);
+                    const float share = static_cast<float>(r.goals) / static_cast<float>(goal_count);
                     draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + std::max(bar_w * share, bar_h), bar_y + bar_h), ImGui::GetColorU32(gold), bar_h);
                 }
-                ImGui::Dummy(ImVec2(bar_w + px(10.0f), ImGui::GetTextLineHeight()));
+                // the count right-aligned in the width of "10 / 10", so "9 / 10" and "6 / 6" line up with it
+                ImGui::Dummy(ImVec2(bar_w + px(10.0f) + count_w - ImGui::CalcTextSize(count.c_str()).x, ImGui::GetTextLineHeight()));
                 ImGui::SameLine(0.0f, 0.0f);
-                const bool all_goals = r.goals >= st::kGoalsALevel;
+                const bool all_goals = r.goals >= goal_count;
                 ImGui::TextColored(all_goals ? gold : r.goals > 0 ? ImGui::GetStyle().Colors[ImGuiCol_Text] : kDim, "%s", count.c_str());
                 ImGui::SameLine(0.0f, px(6.0f));
                 const ImVec2 m_at = ImGui::GetCursorScreenPos();

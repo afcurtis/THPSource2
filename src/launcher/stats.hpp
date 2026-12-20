@@ -29,6 +29,7 @@
 #pragma once
 
 #include "launcher/scores.hpp"   // the level and skater names, and the small text helpers
+#include "launcher/gap_names.hpp"   // each THPS2 level's gap names
 #include "runtime/arcade_lists.hpp"   // Arcade's competition ladder: the levels with a medal
 
 #include <algorithm>
@@ -846,6 +847,25 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
 // 0: no gaps, so the launcher shows none for them. scripts/play/retail/gap_totals.py reads them out of a static image.
 inline constexpr int kLevelGapTotals[13] = {21, 43, 33, 41, 41, 36, 41, 31, 9, 70, 0, 0, 0};
 inline int level_gap_total(int level) { return level >= 0 && level < 13 ? kLevelGapTotals[level] : 0; }
+// A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given (0: not found), in name order; empty for a level without a list
+inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level) {
+    std::vector<GapFound> out;
+    if (level < 0 || level >= 10) {
+        return out;
+    }
+    for (int n = 0; n < kLevelGapTotals[level]; ++n) {
+        out.push_back(GapFound{level, gap_case(kGapNames[level][n]), 0});
+    }
+    for (const GapFound& g : gaps_found(visits)) {
+        for (GapFound& o : out) {
+            if (g.level == level && detail::lower(o.name) == detail::lower(g.name)) {
+                o.times += g.times;
+                break;
+            }
+        }
+    }
+    return out;
+}
 
 // How many different gaps each level has had landed (gaps_found by level), indexed by level
 inline std::array<int, kLevelCount> gaps_found_by_level(const std::vector<Visit>& visits) {
@@ -2243,7 +2263,26 @@ inline const char* const* level_goals(int level) {
     static constexpr const char* kPhilly[kGoalsALevel] = {"High Score - 50,000", "Pro Score - 125,000", "SICK Score! - 250,000", "Collect S-K-A-T-E",
                                                          "Drain the Fountain", "Collect 5 Bells", "Bluntslide the Awning", "Liptrick 4 Skatepark Lips",
                                                          "Find The Secret Tape", "100% Goals and Cash"};
+    // THPS1's six goal levels (ids 14 + row; runtime/thps1_data.cpp, PARTYMOD's rows): five goals and 100%. Its contests (Skatepark Chicago, Burnside, Roswell) none.
+    static constexpr const char* kWare1[kGoalsALevel] = {"High Score - 5,000 Points", "Pro Score - 15,000 Points", "Collect S-K-A-T-E", "Smash the Boxes",
+                                                        "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kSchool1[kGoalsALevel] = {"High Score - 7,500 Points", "Pro Score - 25,000 Points", "Collect S-K-A-T-E", "Grind 5 Tables",
+                                                          "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kMall1[kGoalsALevel] = {"High Score - 10,000 Points", "Pro Score - 30,000 Points", "Collect S-K-A-T-E", "Destroy 5 Directories",
+                                                        "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kDown1[kGoalsALevel] = {"High Score - 15,000 Points", "Pro Score - 40,000 Points", "Collect S-K-A-T-E", "Break 5 No Skating Signs",
+                                                        "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kJam1[kGoalsALevel] = {"High Score - 20,000 Points", "Pro Score - 40,000 Points", "Collect S-K-A-T-E", "Open 5 Valves",
+                                                       "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kStreets1[kGoalsALevel] = {"High Score - 25,000 Points", "Pro Score - 50,000 Points", "Collect S-K-A-T-E", "Wreck 5 Cop Cars",
+                                                           "Find the Hidden Tape", "100% Goals"};
     switch (level) {
+        case 14: return kWare1;
+        case 15: return kSchool1;
+        case 16: return kMall1;
+        case 18: return kDown1;
+        case 19: return kJam1;
+        case 21: return kStreets1;
         case 0: return kHangar;
         case 1: return kSchool;
         case 3: return kNewYork;
@@ -2252,6 +2291,9 @@ inline const char* const* level_goals(int level) {
         default: return nullptr;
     }
 }
+
+// How many goals a goal level has: THPS2's ten, THPS1's six (0: no goals)
+inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 ? 6 : kGoalsALevel; }
 
 // A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got)
 struct GoalRow {
@@ -2266,7 +2308,7 @@ inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int
         return out;
     }
     const std::vector<GoalTime> times = goal_times(visits);
-    for (int n = 0; n < kGoalsALevel; ++n) {
+    for (int n = 0; n < level_goal_count(level); ++n) {
         GoalRow row{goals[n], false, {}};
         for (const GoalTime& g : times) {
             if (g.level == level && (g.number == n || (g.number < 0 && detail::lower(g.words) == detail::lower(row.words)))) {
@@ -2344,7 +2386,7 @@ inline Career skater_career(const std::vector<Visit>& visits, int skater, const 
                     row.missing.push_back(g.words);
                 }
             }
-            row.total = kGoalsALevel;
+            row.total = level_goal_count(level);
         } else {
             row.contest = true;
         }
@@ -2451,7 +2493,7 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
         out.gaps = std::min(static_cast<int>(gaps_found(here).size()), out.gaps_total);
     }
     if (level_goals(level) != nullptr) {
-        out.goals_total = kGoalsALevel * kSkaterCount;
+        out.goals_total = level_goal_count(level) * kSkaterCount;
         for (const GoalRow& g : goal_checklist(here, level)) {
             out.goals += g.got ? skater_count(g.time.skater_ids) : 0;
         }

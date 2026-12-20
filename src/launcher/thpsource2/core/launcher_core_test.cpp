@@ -2474,14 +2474,14 @@ void test_stats(const fs::path& scratch) {
         CHECK(school.size() == 10 && std::none_of(school.begin(), school.end(), [](const st::GoalRow& r) { return r.got; }));   // "Barrel Hunt" is the Hangar's
         g4.records = {{"goal", 60000, "wallride 5 bells"}};
         CHECK(st::goal_checklist({g4}, 1)[4].got && st::goal_checklist({g1}, 2).empty() && st::goal_checklist({g1}, 10).empty() && st::level_goals(6) != nullptr);
-        // a skater's career: the goals got with that skater on the five goal levels and a gold on each of the ladder's 19 levels, 69 in all
+        // a skater's career: the goals got with that skater on the five goal levels and a gold on each of the ladder's 19 levels, THPS1 six goal levels too, 105 in all
         opentony::scores::Record silver, gold, other;
         silver.mode = gold.mode = other.mode = opentony::scores::Mode::Competition;
         silver.level = 2, silver.skater = 0, silver.medal = "silver";
         gold.level = 5, gold.skater = 0, gold.medal = "gold";
         other.level = 7, other.skater = 1, other.medal = "gold";   // another skater's
         const st::Career tony = st::skater_career({g1, g2, g3, g4}, 0, {silver, gold, other});
-        CHECK(tony.total == 69 && tony.rows.size() == 19 && tony.rows[0].level == 0 && tony.rows[0].got == 2 && tony.rows[0].total == 11 && tony.rows[0].missing.size() == 8 &&
+        CHECK(tony.total == 105 && tony.rows.size() == 19 && tony.rows[0].level == 0 && tony.rows[0].got == 2 && tony.rows[0].total == 11 && tony.rows[0].missing.size() == 8 &&
               tony.rows[1].level == 1 && tony.rows[1].got == 1 && tony.rows[2].contest && tony.rows[2].medal == "silver" && tony.rows[2].got == 0 &&
               tony.rows[5].level == 5 && tony.rows[5].got == 1 && tony.rows[7].level == 7 && tony.rows[7].medal.empty() && tony.got == 4);
         CHECK(st::skater_career({g1, g2}, 1, {other}).got == 2 && st::skater_career({}, 3, {}).got == 0);
@@ -2492,7 +2492,8 @@ void test_stats(const fs::path& scratch) {
         ware2.level = 12;
         const st::Career more = st::skater_career({g1, g2, g3, g4}, 0, {silver, gold, hangar_gold, ware1, ware2});
         CHECK(more.rows[0].got == 3 && more.rows[0].goals == 2 && more.rows[0].medal == "gold" && more.got == 5 && more.rows[10].level == 14 &&
-              more.rows[10].contest && more.rows[10].medal == "silver" && more.rows[10].total == 1);
+              !more.rows[10].contest && more.rows[10].medal == "silver" && more.rows[10].total == 7);
+        CHECK(st::level_gaps({}, 0).size() == 21 && st::level_gaps({}, 9).size() == 70 && st::level_gaps({}, 14).empty() && st::level_goal_count(14) == 6 && st::level_goal_count(17) == 0);
         const st::SkaterMedals medals = st::skater_medals({silver, gold, hangar_gold, ware1, ware2, other}, 0);
         CHECK((medals.golds == 2 && medals.silvers == 2 && medals.bronzes == 0 && medals.levels == 19 && medals.gold_levels == std::vector<int>{0, 5}));
         CHECK(st::is_medal_level(0) && st::is_medal_level(12) && st::is_medal_level(22) && !st::is_medal_level(13));
