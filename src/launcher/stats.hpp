@@ -29,6 +29,7 @@
 #pragma once
 
 #include "launcher/scores.hpp"   // the level and skater names, and the small text helpers
+#include "runtime/arcade_lists.hpp"   // Arcade's competition ladder: the levels with a medal
 
 #include <algorithm>
 #include <cctype>
@@ -2279,24 +2280,48 @@ inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int
     return out;
 }
 
-// A skater's career as the stats saw it: the ten goals of each goal level (got in a visit with this skater, goal_checklist's rule) and a gold at each contest
-// (Marseille, Skate Street, the Bullring: a competition run on the scores board with this skater and a gold medal). 50 goals and 3 golds make 53.
+// A skater's career as the stats saw it: the ten goals of each goal level (got in a visit with this skater, goal_checklist's rule) and a gold on each level of Arcade's
+// competition ladder (runtime/arcade_lists.hpp kCompetitionLadder: all 19, the three contests Marseille, Skate Street and the Bullring among them; a competition run
+// on the scores board with this skater and a gold medal). 5 x 10 goals and 19 golds make 69 (the person, 2026-12-20: the ladder's golds count).
 inline constexpr int kContestLevels[3] = {2, 5, 7};
+inline bool is_contest_level(int level) {
+    return std::find(std::begin(kContestLevels), std::end(kContestLevels), level) != std::end(kContestLevels);
+}
+// a level with a medal to win: on the ladder (THPS2's Downhill Jam, Skatepark Chicago and Warehouse files, 10..12, stand for THPS1's)
+inline bool is_medal_level(int level) { return opentony::runtime::arcade::competition_step(level) >= 0; }
+// the same ladder level (10..12 and THPS1's 19, 17, 14)
+inline bool same_medal_level(int a, int b) {
+    namespace ar = opentony::runtime::arcade;
+    return ar::ladder_id(a) == ar::ladder_id(b);
+}
+inline int medal_rank(const std::string& m) { return m == "gold" ? 3 : m == "silver" ? 2 : m == "bronze" ? 1 : 0; }
+// a skater's best medal on a ladder level: "gold", "silver", "bronze" or empty
+inline std::string best_medal(const std::vector<opentony::scores::Record>& runs, int skater, int level) {
+    namespace sc = opentony::scores;
+    std::string best;
+    for (const sc::Record& r : runs) {
+        if (r.mode == sc::Mode::Competition && r.skater == skater && same_medal_level(r.level, level) && medal_rank(r.medal) > medal_rank(best)) {
+            best = r.medal;
+        }
+    }
+    return best;
+}
 struct CareerRow {
     int level = 0;
-    bool contest = false;
-    int got = 0;          // goals got; a contest: 1 with a gold
-    int total = 0;        // 10; a contest: 1
-    std::string medal;    // a contest's best medal: "gold", "silver", "bronze", empty for none
+    bool contest = false;   // no goals: the medal alone
+    int got = 0;            // goals got, and 1 more with a gold
+    int total = 0;          // 10 goals and the gold; a level with no goals: 1
+    int goals = 0;          // goals got (a goal level)
+    std::string medal;      // the best medal: "gold", "silver", "bronze", empty for none
     std::vector<std::string> missing;   // a goal level's goals not got, in the level table's words
 };
 struct Career {
-    std::vector<CareerRow> rows;   // the goal levels, then the contests, in level order
+    std::vector<CareerRow> rows;   // THPS2's levels, then THPS1's, in level order
     int got = 0;
     int total = 0;
 };
 inline Career skater_career(const std::vector<Visit>& visits, int skater, const std::vector<opentony::scores::Record>& runs) {
-    namespace sc = opentony::scores;
+    namespace ar = opentony::runtime::arcade;
     Career out;
     std::vector<Visit> mine;
     for (const Visit& v : visits) {
@@ -2304,31 +2329,30 @@ inline Career skater_career(const std::vector<Visit>& visits, int skater, const 
             mine.push_back(v);
         }
     }
-    const auto medal_rank = [](const std::string& m) { return m == "gold" ? 3 : m == "silver" ? 2 : m == "bronze" ? 1 : 0; };
-    for (int level = 0; level < kLevelCount; ++level) {
+    for (int level = 0; level < ar::kThps1First + ar::kThps1Levels; ++level) {
+        const bool medal = is_medal_level(level) && ar::ladder_id(level) == level;   // the stand-ins once, as THPS1's
+        if (level_goals(level) == nullptr && !medal) {
+            continue;
+        }
         CareerRow row;
         row.level = level;
         if (level_goals(level) != nullptr) {
             for (const GoalRow& g : goal_checklist(mine, level)) {
                 if (g.got) {
-                    ++row.got;
+                    ++row.goals;
                 } else {
                     row.missing.push_back(g.words);
                 }
             }
             row.total = kGoalsALevel;
-        } else if (std::find(std::begin(kContestLevels), std::end(kContestLevels), level) != std::end(kContestLevels)) {
-            row.contest = true;
-            row.total = 1;
-            for (const sc::Record& r : runs) {
-                if (r.mode == sc::Mode::Competition && r.level == level && r.skater == skater && medal_rank(r.medal) > medal_rank(row.medal)) {
-                    row.medal = r.medal;
-                }
-            }
-            row.got = row.medal == "gold" ? 1 : 0;
         } else {
-            continue;
+            row.contest = true;
         }
+        if (medal) {
+            row.medal = best_medal(runs, skater, level);
+            row.total += 1;
+        }
+        row.got = row.goals + (row.medal == "gold" ? 1 : 0);
         out.got += row.got;
         out.total += row.total;
         out.rows.push_back(std::move(row));
@@ -2336,11 +2360,30 @@ inline Career skater_career(const std::vector<Visit>& visits, int skater, const 
     return out;
 }
 
-// A contest level's golds on the scores board (a level's Stats page): every competition run there with a gold medal, and the different skaters who won one,
-// in the roster's order. The board only grows, so every gold since it began is counted.
-inline bool is_contest_level(int level) {
-    return std::find(std::begin(kContestLevels), std::end(kContestLevels), level) != std::end(kContestLevels);
+// A skater's ladder medals: the best on each level, counted by colour, and the levels with a gold
+struct SkaterMedals {
+    int golds = 0, silvers = 0, bronzes = 0;
+    int levels = 0;   // the ladder's levels (19)
+    std::vector<int> gold_levels;
+};
+inline SkaterMedals skater_medals(const std::vector<opentony::scores::Record>& runs, int skater) {
+    namespace ar = opentony::runtime::arcade;
+    SkaterMedals out;
+    for (const ar::CompetitionStep& step : ar::kCompetitionLadder) {
+        ++out.levels;
+        const int m = medal_rank(best_medal(runs, skater, step.id));
+        out.golds += m == 3 ? 1 : 0;
+        out.silvers += m == 2 ? 1 : 0;
+        out.bronzes += m == 1 ? 1 : 0;
+        if (m == 3) {
+            out.gold_levels.push_back(step.id);
+        }
+    }
+    return out;
 }
+
+// A level's golds on the scores board (a level's Stats page): every competition run there with a gold medal, and the different skaters who won one,
+// in the roster's order. The board only grows, so every gold since it began is counted.
 struct ContestGolds {
     int golds = 0;
     std::vector<int> skaters;   // the skaters with a gold here, by id
@@ -2350,7 +2393,7 @@ inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& r
     ContestGolds out;
     std::vector<bool> won(sc::kSkaterNames.size(), false);
     for (const sc::Record& r : runs) {
-        if (r.mode == sc::Mode::Competition && r.level == level && r.medal == "gold") {
+        if (r.mode == sc::Mode::Competition && same_medal_level(r.level, level) && r.medal == "gold") {
             ++out.golds;
             if (r.skater >= 0 && r.skater < static_cast<int>(won.size())) {
                 won[static_cast<std::size_t>(r.skater)] = true;
@@ -2413,7 +2456,7 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
             out.goals += g.got ? skater_count(g.time.skater_ids) : 0;
         }
     }
-    if (is_contest_level(level)) {
+    if (is_medal_level(level)) {
         out.golds_total = kSkaterCount;
         out.golds = skater_count(contest_golds(runs, level).skaters);
     }

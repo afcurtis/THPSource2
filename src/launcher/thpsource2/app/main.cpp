@@ -4646,6 +4646,10 @@ private:
         // two columns: the tricks and the people or places at the left, the records and the moments at the right
         if (ImGui::BeginTable("##placecols", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
             ImGui::TableNextColumn();
+            if (!level) {
+                stats_skater_golds(id);
+                ImGui::Spacing();
+            }
             stats_heading("Top tricks");
             const std::vector<st::TrickCount> tricks = st::trick_counts(mine);
             const float bar_w = ImGui::GetContentRegionAvail().x - px(8.0f);
@@ -4708,6 +4712,10 @@ private:
             if (!level) {
                 stats_career(id);
             }
+            if (level && st::is_medal_level(id) && !st::is_contest_level(id)) {   // the ladder's gold, small, above the goals
+                stats_golds(id, true);
+                ImGui::Spacing();
+            }
             if (level && st::level_goals(id) != nullptr) {
                 const std::vector<st::GoalRow> goals = st::goal_checklist(mine, id);
                 const auto got = std::count_if(goals.begin(), goals.end(), [](const st::GoalRow& g) { return g.got; });
@@ -4745,7 +4753,7 @@ private:
             if (level && st::is_contest_level(id)) {
                 stats_golds(id);
             }
-            if (!level || st::level_goals(id) != nullptr || st::is_contest_level(id)) {   // under the goals, the career or the golds
+            if (!level || st::level_goals(id) != nullptr || st::is_medal_level(id)) {   // under the goals, the career or the golds
                 ImGui::Spacing();
                 ImGui::Spacing();
             }
@@ -4816,26 +4824,28 @@ private:
         }
     }
 
-    // A contest level's page: the golds won there and with how many of the roster's skaters (named in the tooltip), beside a medal
-    void stats_golds(int level) {
+    // A medal level's page: the golds won there and with how many of the roster's skaters (named in the tooltip), beside a medal. `small`: the ladder's other levels,
+    // above their goals (the three contests keep the big one under theirs)
+    void stats_golds(int level, bool small = false) {
         namespace st = opentony::stats;
         namespace sc = opentony::scores;
         if (!board_loaded) {
             load_scores();
         }
         const st::ContestGolds g = st::contest_golds(board.records, level);
-        const float size = ImGui::GetTextLineHeight() * 3.4f;
+        const float size = ImGui::GetTextLineHeight() * (small ? 1.9f : 3.4f);
+        const float font_scale = small ? 1.3f : 2.0f;
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float height = size * 0.62f + size * 0.5f * 1.78f;
         ImGui::BeginGroup();
         gold_medal(at, size, g.golds > 0);
         ImGui::Dummy(ImVec2(size, height));
-        ImGui::SameLine(0.0f, px(14.0f));
+        ImGui::SameLine(0.0f, px(small ? 10.0f : 14.0f));
         ImGui::BeginGroup();
-        const float text_h = ImGui::GetTextLineHeight() * 2.0f + ImGui::GetTextLineHeightWithSpacing();
+        const float text_h = ImGui::GetTextLineHeight() * font_scale + ImGui::GetTextLineHeightWithSpacing();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max((height - text_h) * 0.5f, 0.0f));
         const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
-        ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 2.0f);
+        ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * font_scale);
         if (g.golds > 0) {
             ImGui::TextColored(gold, "%s %s", sc::thousands(g.golds).c_str(), g.golds == 1 ? "gold" : "golds");
         } else {
@@ -4854,6 +4864,39 @@ private:
         }
     }
 
+    // A skater's page, above Top tricks: the ladder's levels with a gold with this skater, the silvers and bronzes under it (the best medal of each level)
+    void stats_skater_golds(int skater) {
+        namespace st = opentony::stats;
+        namespace sc = opentony::scores;
+        if (!board_loaded) {
+            load_scores();
+        }
+        const st::SkaterMedals m = st::skater_medals(board.records, skater);
+        const float size = ImGui::GetTextLineHeight() * 1.9f;
+        const float height = size * 0.62f + size * 0.5f * 1.78f;
+        ImGui::BeginGroup();
+        gold_medal(ImGui::GetCursorScreenPos(), size, m.golds > 0);
+        ImGui::Dummy(ImVec2(size, height));
+        ImGui::SameLine(0.0f, px(10.0f));
+        ImGui::BeginGroup();
+        const float text_h = ImGui::GetTextLineHeight() * 1.3f + ImGui::GetTextLineHeightWithSpacing();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max((height - text_h) * 0.5f, 0.0f));
+        const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
+        ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.3f);
+        ImGui::TextColored(m.golds > 0 ? gold : kDim, "Golds: %d / %d levels", m.golds, m.levels);
+        ImGui::PopFont();
+        ImGui::TextColored(kDim, "%d %s \xc2\xb7 %d bronze", m.silvers, m.silvers == 1 ? "silver" : "silvers", m.bronzes);
+        ImGui::EndGroup();
+        ImGui::EndGroup();
+        if (ImGui::IsItemHovered()) {
+            std::string names;
+            for (const int l : m.gold_levels) {
+                names += "\n  " + std::string(sc::level_name(l));
+            }
+            ImGui::SetTooltip("%s", m.gold_levels.empty() ? "Win a competition with this skater to earn a gold." : ("Gold at:" + names).c_str());
+        }
+    }
+
     // A skater's page: "Career: 41 / 53", a row a goal level (a bar of the goals got, the ones not got in its tooltip) and a contest (the best medal; gold
     // counts). A click on a row opens that level's page.
     void stats_career(int skater) {
@@ -4865,7 +4908,7 @@ private:
         const st::Career career = st::skater_career(stat_file.visits, skater, board.records);
         stats_heading(("Career: " + std::to_string(career.got) + " / " + std::to_string(career.total)).c_str());
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", "Goals count from a normal career or a speed run.");
+            ImGui::SetTooltip("%s", "Goals count from a normal career or a speed run.\nGolds from any competition.");
         }
         if (!ImGui::BeginTable("##career", 3, ImGuiTableFlags_SizingStretchProp)) {
             return;
@@ -4890,13 +4933,16 @@ private:
                 std::string tip;
                 if (r.contest) {
                     tip = r.medal.empty() ? "No medal yet." : done ? "Gold." : "Best: " + r.medal + ". Gold counts.";
-                } else if (r.missing.empty()) {
-                    tip = "All ten goals.";
                 } else {
-                    tip = "Still to get:";
-                    for (const std::string& m : r.missing) {
-                        tip += "\n  " + m;
+                    if (r.missing.empty()) {
+                        tip = "All ten goals.";
+                    } else {
+                        tip = "Still to get:";
+                        for (const std::string& m : r.missing) {
+                            tip += "\n  " + m;
+                        }
                     }
+                    tip += r.medal == "gold" ? "\nGold." : r.medal.empty() ? "\nNo medal yet." : "\nBest medal: " + r.medal + ". Gold counts.";
                 }
                 ImGui::SetTooltip("%s\nClick for the level's page.", tip.c_str());
             }
@@ -4907,21 +4953,27 @@ private:
                 medal[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(medal[0])));
                 ImGui::TextColored(done ? gold : r.medal.empty() ? kDim : ImGui::GetStyle().Colors[ImGuiCol_Text], "%s", medal.c_str());
             } else {
-                // a thin bar of the ten and the count
-                const std::string count = std::to_string(r.got) + " / " + std::to_string(r.total);
+                // a thin bar of the ten, the count and a small medal, lit with a gold
+                const std::string count = std::to_string(r.goals) + " / " + std::to_string(st::kGoalsALevel);
                 const float count_w = ImGui::CalcTextSize("10 / 10").x;
-                const float bar_w = std::max(ImGui::GetContentRegionAvail().x - count_w - px(10.0f), px(20.0f));
+                const float medal_w = ImGui::GetTextLineHeight() * 0.62f;
+                const float bar_w = std::max(ImGui::GetContentRegionAvail().x - count_w - medal_w - px(16.0f), px(20.0f));
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 const float bar_h = px(4.0f), bar_y = at.y + (ImGui::GetTextLineHeight() - bar_h) * 0.5f;
                 ImDrawList* draw = ImGui::GetWindowDrawList();
                 draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + bar_w, bar_y + bar_h), ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.18f)), bar_h);
-                if (r.got > 0) {
-                    const float share = static_cast<float>(r.got) / static_cast<float>(r.total);
+                if (r.goals > 0) {
+                    const float share = static_cast<float>(r.goals) / static_cast<float>(st::kGoalsALevel);
                     draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + std::max(bar_w * share, bar_h), bar_y + bar_h), ImGui::GetColorU32(gold), bar_h);
                 }
                 ImGui::Dummy(ImVec2(bar_w + px(10.0f), ImGui::GetTextLineHeight()));
                 ImGui::SameLine(0.0f, 0.0f);
-                ImGui::TextColored(done ? gold : r.got > 0 ? ImGui::GetStyle().Colors[ImGuiCol_Text] : kDim, "%s", count.c_str());
+                const bool all_goals = r.goals >= st::kGoalsALevel;
+                ImGui::TextColored(all_goals ? gold : r.goals > 0 ? ImGui::GetStyle().Colors[ImGuiCol_Text] : kDim, "%s", count.c_str());
+                ImGui::SameLine(0.0f, px(6.0f));
+                const ImVec2 m_at = ImGui::GetCursorScreenPos();
+                gold_medal(m_at, medal_w, r.medal == "gold");
+                ImGui::Dummy(ImVec2(medal_w, ImGui::GetTextLineHeight()));
             }
         }
         ImGui::EndTable();
