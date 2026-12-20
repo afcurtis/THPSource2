@@ -228,7 +228,7 @@ std::string arcade_to_beat(int mode, int level) {
     const sc::File& file = *loaded;
     static constexpr sc::Board kBoards[] = {sc::Board::Combos, sc::Board::Scores, sc::Board::SpeedRunsCash, sc::Board::Competitions};
     const sc::Board board = kBoards[mode >= 0 && mode < 4 ? mode : 1];
-    const std::vector<sc::Record> all = sc::best(file.records, level, board, file.records.size());
+    const std::vector<sc::Record> all = arcade_results::board_runs(file.records, level, board);   // with the house rows (Score, Combo)
     if (all.empty()) {
         return "NO SCORE YET";
     }
@@ -398,6 +398,9 @@ void arcade_board_lines(int mode, int level, int index, int count, std::vector<r
     }
 }
 
+// the initials entry is open: the front end's letter and cursor sounds play only then (2026-12-20: they played with no entry to change)
+bool arcade_results_entry() { return g_screen && g_screen->entry; }
+
 int g_screen_frames = 0;
 bool arcade_results_input(int letter, int cursor, bool done) {
     if (!g_screen) {
@@ -457,6 +460,7 @@ void install() {
         runtime::host_options().arcade_card_open = arcade_card_open;
         runtime::host_options().arcade_results_lines = arcade_results_lines;
         runtime::host_options().arcade_results_input = arcade_results_input;
+        runtime::host_options().arcade_results_entry = arcade_results_entry;
         runtime::host_options().arcade_board_lines = arcade_board_lines;
     }
     std::atexit([] { scores_shutdown(); });   // ExitProcess runs the DLL's exit list: a run still held for its initials is written

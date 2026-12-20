@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arcade Mode's results screen headless (plans ArcadeMode.md, A6): bash scripts/play/qs/arcade_results.sh [NAME]
-# OT_ARCADE=1 boots the home; SPEED RUN -> NY City (the cursor's level), PLAY; OT_SPEED_RUN_TEST gives every goal after 1 s, the run ends, the results screen comes up
+# OT_ARCADE=1 boots the home (on CAREER; the menu is CAREER, COMPETITION, SPEED RUN, SINGLE SESSION, FREE SKATE since the competition ladder); SPEED RUN -> NY City (the cursor's level), PLAY; OT_SPEED_RUN_TEST gives every goal after 1 s, the run ends, the results screen comes up
 # (status 0x44) with an initials entry (#1 of 1); Up twice steps the first letter (TST -> VST), Right, Down (VRT), Enter closes it, the run is written with VRT, the end menu follows. Then the free skate card (OT_STATS_FILE, 30 s skated, pause -> END RUN, the end menu's QUIT: the card, then home).
 # The speed run's test switch also sets the goals-got count and adds $1000 as a real goal would: no level goals screen, the cash taken back
 # from the career record but counted in the stats file (OT_STATS_FILE) as cash=1000.
@@ -11,7 +11,7 @@ name="${1:-arcade-results}"
 rm -f "build/play/qs/$name/stats.tsv"
 sr_stats="Z:${PWD//\//\\}\\build\\play\\qs\\${name}\\stats.tsv"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 3400 \
-    750:down:2 770:down:2 790:down:2 820:enter:2 860:enter:2 1400:up:2 1450:up:2 1500:right:2 1550:down:2 1650:enter:2 OT_ARCADE=1 OT_SPEED_RUN_TEST=60 "OT_STATS_FILE=$sr_stats" >/dev/null 2>&1
+    750:down:2 770:down:2 820:enter:2 860:enter:2 1400:up:2 1450:up:2 1500:right:2 1550:down:2 1650:enter:2 OT_ARCADE=1 OT_SPEED_RUN_TEST=60 "OT_STATS_FILE=$sr_stats" >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0
 expect() {
@@ -40,7 +40,7 @@ for case in fast slow; do
     prior="Z:${PWD//\//\\}\\build\\play\\qs\\${part}\\prior.tsv"
     ticks=$([ "$case" = fast ] && echo 30 || echo 120)
     timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$part" 3 free 4400 \
-        750:down:2 770:down:2 790:down:2 820:enter:2 860:enter:2 1500:esc:2 1550:down:2 1600:down:2 1650:down:2 1700:down:2 1750:enter:2 1950:enter:2 \
+        750:down:2 770:down:2 820:enter:2 860:enter:2 1500:esc:2 1550:down:2 1600:down:2 1650:down:2 1700:down:2 1750:enter:2 1950:enter:2 \
         OT_ARCADE=1 OT_SPEED_RUN_TEST=$ticks OT_SPEED_RUN_TEST_GOALS=0x3 "OT_SCORES_FILE=$prior" OT_INITIALS=VRT >/dev/null 2>&1
     run="build/play/qs/$part/run.txt"
     expect "speed run: ended unfinished, 2 of 10 goals"
@@ -58,7 +58,7 @@ done
 card="${name}-card"
 stats="Z:${PWD//\//\\}\\build\\play\\qs\\${card}\\stats.tsv"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$card" 3 free 7600 \
-    750:down:2 770:down:2 800:enter:2 850:enter:2 3000:esc:2 3050:down:2 3100:down:2 3150:down:2 3200:enter:2 3300:down:2 3350:down:2 3400:enter:2 3550:enter:2 OT_ARCADE=1 "OT_STATS_FILE=$stats" >/dev/null 2>&1
+    750:down:2 770:down:2 790:down:2 810:down:2 840:enter:2 880:enter:2 3000:esc:2 3050:down:2 3100:down:2 3150:down:2 3200:enter:2 3300:down:2 3350:down:2 3400:enter:2 3550:enter:2 OT_ARCADE=1 "OT_STATS_FILE=$stats" >/dev/null 2>&1
 run="build/play/qs/$card/run.txt"
 expect "scores: arcade results: FREE SKATE  NY CITY | NO COMBO"
 expect "scores: arcade results closed after"

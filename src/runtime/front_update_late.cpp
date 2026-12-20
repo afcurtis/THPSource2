@@ -1415,10 +1415,13 @@ void FrontScreens::arcade_results_update(const Buttons& buttons) {
         }
     }
     const bool done = buttons.accept != 0 || buttons.back != 0 || click;
-    if (letter != 0) {
-        play(0x11f);
-    } else if (cursor != 0) {
-        play(5);
+    const auto entry = host_options().arcade_results_entry;
+    if (entry != nullptr && entry()) {   // no entry (a run below the top 20, the card without a combo): the keys change nothing and make no sound
+        if (letter != 0) {
+            play(0x11f);
+        } else if (cursor != 0) {
+            play(5);
+        }
     }
     if (input != nullptr && !input(letter, cursor, done)) {
         return;

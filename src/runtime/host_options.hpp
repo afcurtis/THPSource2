@@ -141,6 +141,7 @@ struct HostOptions {
     bool (*arcade_card_open)() = nullptr;
     void (*arcade_results_lines)(std::vector<ArcadeText>& out) = nullptr;
     bool (*arcade_results_input)(int letter, int cursor, bool done) = nullptr;
+    bool (*arcade_results_entry)() = nullptr;   // the initials entry is open (the letter and cursor sounds play only then); null: never
     // In-game High Scores (A8; standalone_scores.cpp, kits/arcade_results.hpp board_view): the lines of `mode`'s Top 10 on `level`, the level `index` of `count` in the
     // mode's list. Null (no score file, the 32-bit build): HIGH SCORES stays greyed
     void (*arcade_board_lines)(int mode, int level, int index, int count, std::vector<ArcadeText>& out) = nullptr;

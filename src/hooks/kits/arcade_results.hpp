@@ -5,9 +5,13 @@
 // Without Extended font characters, the chrome font has no parentheses or arrows (they draw as boxes).
 //
 // The screen: a header (mode and level), the result, a status line (rank, NEW BEST, cheats), a slice of the level's board around the run (the top 5 when the run is
-// below 20th), the gaps to the player's own best and to #1, and the visit's highlights. A run in the top 10 opens an initials entry, prefilled with the last
+// below 20th), the gaps to the player's own best and to #1, and the visit's highlights. A run in the top 20 opens an initials entry, prefilled with the last
 // letters entered (the launcher's [Game] Initials); what is accepted there goes on that run and becomes the default (standalone_options.cpp initials_entered,
 // 2026-12-13).
+//
+// House rows (2026-12-20, the person's ask): the Score and Combo boards of every level hold 20 placeholder runs, as retail's tables held eight (Career::reset_save_image):
+// 20,000 down to 1,000 (Combo 10,000 down to 500), the same on every level, retail's initials. Never written to the score file and never the player's; the launcher's
+// boards show the file alone. A run must beat the 20th row for the entry, so a 250 point session is not asked for letters.
 #pragma once
 
 #include "../../launcher/scores.hpp"
@@ -27,7 +31,8 @@ namespace opentony::kitdll::arcade_results {
 namespace sc = opentony::scores;
 
 constexpr int kTopRows = 20;        // the launcher's tables: a run below this is "far down"
-constexpr int kEntryRows = 10;      // a run this high or higher asks for initials
+constexpr int kEntryRows = 20;      // a run this high or higher asks for initials (10 before 2026-12-20)
+constexpr int kHouseRows = 20;      // the placeholder runs on a level's Score and Combo boards
 constexpr int kSliceRows = 5;
 constexpr std::int64_t kCardMinMs = 30 * 1000;   // a free skate shorter than this has no card
 
@@ -129,7 +134,53 @@ inline bool is_mine(const sc::Record& r, const std::string& mine) {
         }
         return out;
     };
-    return !mine.empty() && norm(r.initials) == norm(mine);
+    return !r.house && !mine.empty() && norm(r.initials) == norm(mine);
+}
+
+// retail's placeholder initials, the pool its default high score tables draw from (VA 0x00524ed8's 39 pointers, in that order; career_tables.cpp kRegion2)
+inline constexpr const char* kHouseInitials[] = {"RJM", "RAD", "JKU", "JKS", "JGA", "MIK", "SIL", "SMP", "JOW", "ECF", "ARS", "DDT", "NSN",
+                                                 "DAB", "GAJ", "NIC", "NAH", "CJR", "AJC", "RED", "JAF", "NVF", "TMJ", "JRS", "CRA", "EAB",
+                                                 "DRM", "AJG", "HSM", "JLS", "IAN", "ALO", "LEC", "BDC", "MST", "DJA", "NF ", "FOO", "DAV"};
+constexpr int kHousePros = 13;   // the pros, skaters 0..12
+
+// A level's placeholder runs on a board (none on the speed run and competition boards), best first. Initials and skater are fixed per level, board and row (the
+// step 7 is prime to the 39 initials, so a board's 20 are all different); orders 0..19, before the file's runs (board_runs shifts those), so a tie goes to the house
+inline std::vector<sc::Record> house_rows(int level, sc::Board board) {
+    std::vector<sc::Record> out;
+    if (board != sc::Board::Scores && board != sc::Board::Combos) {
+        return out;
+    }
+    const bool combo = board == sc::Board::Combos;
+    constexpr int kNames = static_cast<int>(sizeof kHouseInitials / sizeof kHouseInitials[0]);
+    const int lv = level < 0 ? 0 : level;
+    for (int k = 0; k < kHouseRows; ++k) {
+        sc::Record r;
+        r.mode = combo ? sc::Mode::Combo : sc::Mode::Single;
+        r.level = level;
+        r.level_name = sc::level_name(level);
+        r.skater = (lv * 3 + k * 5 + (combo ? 1 : 0)) % kHousePros;
+        r.skater_name = sc::skater_name(r.skater);
+        r.initials = kHouseInitials[(lv * 11 + (combo ? 5 : 0) + k * 7) % kNames];
+        r.score = static_cast<std::int64_t>(kHouseRows - k) * (combo ? 500 : 1000);
+        r.order = static_cast<std::size_t>(k);
+        r.house = true;
+        out.push_back(r);
+    }
+    return out;
+}
+
+// A level's board as the game shows it: the file's runs on it and the house rows, best first. The file's orders move past the house rows' (house_order)
+inline std::size_t house_order(std::size_t order) { return order + kHouseRows; }
+inline std::vector<sc::Record> board_runs(const std::vector<sc::Record>& file, int level, sc::Board board) {
+    std::vector<sc::Record> out = house_rows(level, board);
+    for (const sc::Record& r : file) {
+        if (r.level == level && sc::on_board(r, board)) {
+            out.push_back(r);
+            out.back().order = house_order(r.order);
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), [board](const sc::Record& a, const sc::Record& b) { return sc::better_on(board, a, b); });
+    return out;
 }
 
 inline std::string upper(std::string text) {
@@ -275,6 +326,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     for (const sc::Record& r : file) {
         run.order = std::max(run.order, r.order + 1);
     }
+    run.order = house_order(run.order);
     const sc::Board board = sc::board_of(run);
     out.title = std::string(mode_title(in)) + "  " + upper(sc::level_name(run.level));
     const bool has_value = !(in.card && run.score <= 0);
@@ -288,7 +340,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         out.result = value_text(run);
     }
 
-    std::vector<sc::Record> board_runs = sc::best(file, run.level, board, file.size());
+    std::vector<sc::Record> board_runs = arcade_results::board_runs(file, run.level, board);
     std::optional<sc::Record> first = board_runs.empty() ? std::nullopt : std::optional<sc::Record>(board_runs.front());
     std::optional<sc::Record> my_best;
     for (const sc::Record& r : board_runs) {
@@ -596,7 +648,7 @@ inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int l
     out.place = std::to_string(index + 1) + " OF " + std::to_string(count);
     out.label = board_label(mode);
     const sc::Board board = mode_board(mode);
-    const std::vector<sc::Record> all = sc::best(file, level, board, file.size());
+    const std::vector<sc::Record> all = board_runs(file, level, board);
     for (std::size_t k = 0; k < all.size(); ++k) {
         const sc::Record& r = all[k];
         const bool own = is_mine(r, mine);
@@ -637,7 +689,7 @@ inline BoardView summary_view(const std::vector<sc::Record>& file, int level, in
     for (const auto& k : kRows) {
         BoardRow row;
         row.label = k.label;
-        const std::vector<sc::Record> best = sc::best(file, level, mode_board(k.mode), 1);
+        const std::vector<sc::Record> best = board_runs(file, level, mode_board(k.mode));
         if (best.empty()) {
             row.value = "---";
         } else {

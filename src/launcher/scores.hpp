@@ -146,6 +146,7 @@ struct Record {
     int tricks = -1;           // a combo's tricks; -1 none
     std::vector<Split> splits; // a speed run's goals in the order got; empty none
     std::size_t order = 0;     // the line's place among the file's runs (0 first): the reader's, not written. Ties go to the earlier run
+    bool house = false;        // a placeholder row the game's Arcade boards add (arcade_results.hpp house_rows): never in the file, never the player's
 };
 
 // A run that ranks on the score board: career runs and single sessions. A speed run's score is the trick score of an open-ended run and a competition's that of a

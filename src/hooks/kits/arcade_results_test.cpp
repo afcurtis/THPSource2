@@ -32,18 +32,18 @@ sc::Record speed(int level, const char* initials, std::int64_t ms, std::size_t o
 int main() {
     using namespace opentony::kitdll::arcade_results;
 
-    // an empty board: #1 of 1, first run, first on the board, an entry
+    // a board with no runs in the file: the 20 house rows; above them #1 of 21, first run, NEW #1 over the house, an entry
     {
         Input in;
         in.run = run(sc::Mode::Single, 3, "AFC", 50000, 0);
         in.mine = "AFC";
         const Screen s = build({}, in);
-        CHECK(s.rank == 1 && s.of == 1);
-        CHECK(s.status == "#1 OF 1");
+        CHECK(s.rank == 1 && s.of == 21);
+        CHECK(s.status == "#1 OF 21");
         CHECK(s.vs_best.text == "FIRST RUN HERE");
-        CHECK(s.vs_first.text == "FIRST ON THE BOARD");
+        CHECK(s.vs_first.text == "NEW #1  BY 30,000");
         CHECK(s.entry);
-        CHECK(s.rows.size() == 1 && s.rows[0].you);
+        CHECK(s.rows.size() == 5 && s.rows[0].you && s.rows[1].value == "20,000");
         CHECK(s.title == "SINGLE SESSION  NY CITY");
         CHECK(s.result == "50,000");
         CHECK(letters(s) == "AFC");
@@ -56,12 +56,12 @@ int main() {
         in.run = run(sc::Mode::Single, 3, "AFC", 60000, 0);
         in.mine = "AFC";
         const Screen s = build(file, in);
-        CHECK(s.rank == 3 && s.of == 4);   // 90,000, BOB's 60,000 (earlier), mine
-        CHECK(s.status == "NEW BEST   #3 OF 4");
+        CHECK(s.rank == 3 && s.of == 24);   // 90,000, BOB's 60,000 (earlier), mine, then the 20 house rows
+        CHECK(s.status == "NEW BEST   #3 OF 24");
         CHECK(s.status_tone == Tone::Good);
         CHECK(s.vs_best.text == "+20,000 OVER YOUR BEST");
         CHECK(s.vs_first.text == "30,000 TO #1  ZZZ");
-        CHECK(s.rows.size() == 4 && s.rows[2].you && s.rows[1].initials == "BOB");
+        CHECK(s.rows.size() == 5 && s.rows[2].you && s.rows[1].initials == "BOB");
     }
     // below my best
     {
@@ -70,7 +70,7 @@ int main() {
         in.run = run(sc::Mode::Single, 3, "AFC", 37000, 0);
         in.mine = "afc";
         const Screen s = build(file, in);
-        CHECK(s.status == "#2 OF 2");
+        CHECK(s.status == "#2 OF 22");
         CHECK(s.vs_best.text == "-3,000 TO YOUR BEST" && s.vs_best.tone == Tone::Bad);
     }
     // a run below 20th: the top five, no entry; the slice keeps five rows round a middle run
@@ -83,15 +83,18 @@ int main() {
         in.run = run(sc::Mode::Single, 0, "AFC", 1, 0);
         in.mine = "AFC";
         Screen s = build(file, in);
-        CHECK(s.rank == 31 && s.of == 31 && !s.entry);
+        CHECK(s.rank == 51 && s.of == 51 && !s.entry);   // 30 runs and the 20 house rows above it
         CHECK(s.rows.size() == 5 && s.rows[0].rank == 1 && !s.rows[4].you);
         in.run.score = 92500;   // between 8th and 9th
         s = build(file, in);
         CHECK(s.rank == 9 && s.entry);
         CHECK(s.rows.size() == 5 && s.rows[0].rank == 7 && s.rows[2].you);
-        in.run.score = 85500;   // 16th: no entry
+        in.run.score = 85500;   // 16th: an entry (top 20 since 2026-12-20)
         s = build(file, in);
-        CHECK(s.rank == 16 && !s.entry);
+        CHECK(s.rank == 16 && s.entry);
+        in.run.score = 79500;   // 22nd: no entry
+        s = build(file, in);
+        CHECK(s.rank == 22 && !s.entry);
     }
     // cheats: not recorded, no rank, no entry; the board's top shown
     {
@@ -103,7 +106,69 @@ int main() {
         const Screen s = build(file, in);
         CHECK(s.status == "CHEATS ON - NOT RECORDED" && s.status_tone == Tone::Bad);
         CHECK(s.rank == 0 && !s.entry && s.vs_best.text.empty());
-        CHECK(s.rows.size() == 1 && !s.rows[0].you);
+        CHECK(s.rows.size() == 5 && s.rows[0].initials == "ZZZ" && !s.rows[0].you && !s.rows[4].you);
+    }
+    // house rows (2026-12-20): 20 a level on the Score and Combo boards, 20,000..1,000 and 10,000..500 on every level, retail's initials, the same every time,
+    // never the player's; none on the speed run and competition boards
+    {
+        for (const int level : {0, 4, 13, 20}) {
+            const std::vector<sc::Record> h = house_rows(level, sc::Board::Scores);
+            const std::vector<sc::Record> c = house_rows(level, sc::Board::Combos);
+            CHECK(h.size() == 20 && c.size() == 20);
+            CHECK(h.front().score == 20000 && h.back().score == 1000 && c.front().score == 10000 && c.back().score == 500);
+            CHECK(c.front().mode == sc::Mode::Combo && h.front().mode == sc::Mode::Single && h.front().house && h.front().level == level);
+            for (std::size_t k = 0; k < h.size(); ++k) {
+                CHECK(h[k].initials.size() == 3 && h[k].skater >= 0 && h[k].skater < 13);
+                for (std::size_t j = 0; j < k; ++j) {
+                    CHECK(h[j].initials != h[k].initials);
+                }
+            }
+            CHECK(house_rows(level, sc::Board::Scores)[7].initials == h[7].initials);
+        }
+        CHECK(house_rows(3, sc::Board::SpeedRunsCash).empty() && house_rows(3, sc::Board::Competitions).empty() && house_rows(3, sc::Board::SpeedRuns).empty());
+        sc::Record h = house_rows(3, sc::Board::Scores).front();
+        CHECK(!is_mine(h, h.initials));
+        // a fresh level: 300 is under the house, no entry
+        Input in;
+        in.run = run(sc::Mode::Single, 4, "AFC", 300, 0);
+        in.mine = "AFC";
+        Screen s = build({}, in);
+        CHECK(s.rank == 21 && s.of == 21 && !s.entry && s.status == "#21 OF 21");
+        CHECK(s.rows.size() == 5 && s.rows[0].rank == 1 && s.vs_first.text == "19,700 TO #1  " + house_rows(4, sc::Board::Scores).front().initials);
+        // between house rows: 5,500 is 16th of 21, an entry
+        in.run.score = 5500;
+        s = build({}, in);
+        CHECK(s.rank == 16 && s.entry);
+        // a tie with a house row goes to the house
+        in.run.score = 5000;
+        CHECK(build({}, in).rank == 17);
+        // the person's Venice Beach (2026-12-20): 12 runs of theirs, 3,566 down to 250; 3,566 keeps its place among the house rows, a new 300 gets no entry and
+        // their best is theirs, not a house row's
+        std::vector<sc::Record> file;
+        const std::int64_t mine[] = {611991, 250000, 90000, 40000, 25000, 8000, 3566, 3566, 300, 300, 300, 250};
+        for (std::size_t k = 0; k < 12; ++k) {
+            file.push_back(run(sc::Mode::Single, 4, "AFC", mine[k], k));
+        }
+        in.run.score = 300;
+        s = build(file, in);
+        CHECK(!s.entry && s.rank > 20 && s.vs_best.text == "-611,691 TO YOUR BEST");
+        const BoardView v = board_view(file, 1, 4, 4, 13, "AFC");
+        CHECK(v.rows[0].mine && v.rows[0].value == "611,991" && v.rows[4].mine && v.rows[5].value == "20,000" && !v.rows[5].mine);
+        int above = 0;   // 3,566's place: 6 runs of theirs above and the house rows 20,000..4,000
+        for (const sc::Record& r : board_runs(file, 4, sc::Board::Scores)) {
+            if (r.score > 3566) {
+                ++above;
+            }
+        }
+        CHECK(above == 6 + 17);
+        // the card's Combo board holds the house too
+        Input card;
+        card.card = true;
+        card.run = run(sc::Mode::Combo, 4, "AFC", 300, 0);
+        card.mine = "AFC";
+        CHECK(!build({}, card).entry && build({}, card).rank == 21);
+        card.run.score = 12000;
+        CHECK(build({}, card).entry && build({}, card).rank == 1);
     }
     // a speed run compares times: lower is better
     {
@@ -288,8 +353,9 @@ int main() {
         file.push_back(speed(3, "AFC", 5000, 13));                     // another board
         v = board_view(file, 1, 3, 3, 13, "afc");
         CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[0].rank == 1 && !v.rows[0].mine);
-        CHECK(v.footer == "YOUR BEST  #12 OF 12  9,000");
-        CHECK(board_view(file, 1, 0, 0, 13, "AFC").rows.empty());     // a level never played
+        CHECK(v.footer == "YOUR BEST  #24 OF 32  9,000");            // 11 runs and 12 house rows (ties: the house first) above it
+        v = board_view(file, 1, 0, 0, 13, "AFC");                      // a level never played: the house's ten
+        CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[9].value == "11,000" && !v.rows[0].mine && v.footer.empty());
         v = board_view(file, 2, 3, 2, 5, "AFC");
         CHECK(v.rows.size() == 1 && v.rows[0].mine && v.rows[0].value == "0:05.00" && v.footer.empty());
         const std::vector<Text> extended = board_lines(v, true);
@@ -305,7 +371,7 @@ int main() {
         std::vector<sc::Record> file{run(sc::Mode::Single, 3, "ZZZ", 20000, 0), run(sc::Mode::Single, 3, "AFC", 30000, 1), speed(3, "AFC", 5000, 2)};
         const BoardView v = summary_view(file, 3, 0, 13, "AFC");
         CHECK(v.title == "HIGH SCORES" && v.rows.size() == 4 && v.rows[0].label == "HIGHEST SCORE" && v.rows[0].value == "30,000" && v.rows[0].mine);
-        CHECK(v.rows[1].label == "HIGHEST COMBO" && v.rows[1].value == "---" && v.rows[1].initials.empty());
+        CHECK(v.rows[1].label == "HIGHEST COMBO" && v.rows[1].value == "10,000" && !v.rows[1].initials.empty() && !v.rows[1].mine);   // the house's
         CHECK(v.rows[2].label == "SPEED RUN" && v.rows[2].value == "0:05.00" && v.rows[3].label == "HIGHEST JUDGE SCORE" && v.rows[3].value == "---");
         bool label = false;
         for (const Text& t : board_lines(v)) {
