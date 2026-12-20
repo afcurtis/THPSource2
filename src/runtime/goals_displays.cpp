@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "frame_pacing.hpp"
 #include "goals.hpp"
+#include "host_options.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -257,7 +258,7 @@ void GoalScreens::comp_results_display(std::uint32_t self) {
             ++slot;
         }
     }
-    const bool last_level = level == 7;
+    const bool last_level = level == 7 && !host_options().arcade;   // Arcade: The Bullring ends like any contest, no "enjoy the show"
     const std::int32_t prize = static_cast<std::int32_t>(goals_displays_comp_at(m_, self).field_104());
     if (prize != 0 && global_word(m_, goals::kEndSettle) == 0) {
         comp_prize_money_display(self, prize);
