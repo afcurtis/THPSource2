@@ -672,7 +672,7 @@ inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int l
                 shown = shown || row.mine;
             }
             if (!shown) {
-                out.footer = "YOUR BEST  #" + std::to_string(k + 1) + " OF " + std::to_string(all.size()) + "  " + value_text(r);
+                out.footer = k < static_cast<std::size_t>(kTopRows) ? "YOUR BEST  #" + std::to_string(k + 1) + "  " + value_text(r) : "YOUR BEST  " + value_text(r);   // below the 20th: no place, no count (2026-12-20)
             }
         }
     }

@@ -353,7 +353,7 @@ int main() {
         file.push_back(speed(3, "AFC", 5000, 13));                     // another board
         v = board_view(file, 1, 3, 3, 13, "afc");
         CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[0].rank == 1 && !v.rows[0].mine);
-        CHECK(v.footer == "YOUR BEST  #24 OF 32  9,000");            // 11 runs and 12 house rows (ties: the house first) above it
+        CHECK(v.footer == "YOUR BEST  9,000");            // #24: below the 20th, no place
         v = board_view(file, 1, 0, 0, 13, "AFC");                      // a level never played: the house's ten
         CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[9].value == "11,000" && !v.rows[0].mine && v.footer.empty());
         v = board_view(file, 2, 3, 2, 5, "AFC");
