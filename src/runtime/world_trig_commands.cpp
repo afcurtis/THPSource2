@@ -1,4 +1,5 @@
 #include "world_views.hpp"
+#include "level_set.hpp"
 
 #include <cstdio>
 #include <map>
@@ -1064,7 +1065,8 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
                 const Word config = engine_value(kTrickConfigFind, {word_at(m_, global_word(m_, kPlayer) + 0x2cc0)});
                 flags = sbyte_at(m_, global_word(m_, kCurrentLevel) + config + 0x26);
             }
-            if ((static_cast<Word>(flags) & (1u << (flag & 31))) != 0) {
+            if ((static_cast<Word>(flags) & (1u << (flag & 31))) != 0 ||
+                level_set::subway_open_outside_career(global_word(m_, kGameMode), global_word(m_, kCurrentLevel), flag)) {
                 ++depth;
             } else {
                 skip_block(false);

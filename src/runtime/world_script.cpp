@@ -358,7 +358,7 @@ Word WorldKit::base_script_command(Word self, Word command) {
         baddy_stamp(0x3f1);
         check(flag <= 7, 0x0052434c);
         const Word flags = video_playing() ? u(static_cast<std::int8_t>(global_byte(m_, kReplayFlags))) : u(static_cast<std::int8_t>(byte_at(m_, career() + global_word(m_, kLevel) + 0x26)));
-        if ((flags & (1u << (flag & 31u))) == 0) {
+        if ((flags & (1u << (flag & 31u))) == 0 && !level_set::subway_open_outside_career(global_word(m_, kGameMode), global_word(m_, kLevel), flag)) {
             skip();
         }
         return 1;
