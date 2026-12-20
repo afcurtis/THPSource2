@@ -5988,8 +5988,7 @@ private:
             ImGui::SetNextItemWidth(narrow);
             combo("##deck", settings.arcade_decks[k], names.data(), names.size());
         }
-        row("Trucks", settings.shuffle_skater ? "Tight turns slowest on the ground, Loose fastest. Set for every skater while Shuffle is on."
-                                              : "Tight turns slowest on the ground, Loose fastest. Each skater keeps their own.");
+        row("Trucks", "How quickly you turn on the ground: Tight is slowest, Loose is fastest.");
         ImGui::SetNextItemWidth(narrow);
         if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
             settings.arcade_trucks.fill(settings.arcade_trucks[k]);
