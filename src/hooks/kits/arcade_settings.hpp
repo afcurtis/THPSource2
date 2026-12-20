@@ -23,7 +23,7 @@ struct Choice {
     int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
     int look = 0;            // 0 .. skater_style_count - 1
     int picked_look = 0;     // the style last chosen: kept through a skater of fewer styles, shown greyed for one of one style (2026-12-12)
-    int time_of_day = 3;     // kTimes: thpsource2::kTimeOfDayNames (3 Sunset, the default since 2026-12-13 (later; Dawn before); 5 the Fast Cycle), then 6 Real Time (the PC's clock)
+    int time_of_day = 6;     // kTimes: thpsource2::kTimeOfDayNames (6 Real Time, the PC's clock, the default from v1.2.0 as the launcher's; Sunset 2026-12-13..20, Dawn before; 5 the Fast Cycle)
     int weather = 4;         // thpsource2::kWeatherNames (4 Clear, the default since 2026-12-13; Snowy before)
     bool random_skater = false;
     bool random_time = false;

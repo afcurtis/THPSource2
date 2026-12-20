@@ -89,3 +89,8 @@ A pack picture is decoded (5-40 ms of PNG) the first time the game uploads that 
 showed as 20-50 ms frames. After a load's burst (8 uploads of pack textures in one frame, then 60 frames) `pack_replace_timed` queues the picture to
 a worker thread (plain Win32: the HAL builds with the VC6 SDK, no C++ library) and the upload keeps the game's own texels; `pack_take` (start of a
 frame, 2 a frame) makes the picture level 0 if the texture's `serial` is unchanged. A load itself stays synchronous.
+
+**The upscale banner** (v1.2.0, `upscale_banner` in `main.cpp`): a slim notice above every page of the main screen while `Data\VectorFonts` has no set or the
+upscaled set does not exist, once the game files are in (so on the first boot after setup, and for a player updating from v1.1.0: the fonts are new). Its line
+names what is missing (both, the fonts as new, or the textures). **Upscale now** opens Settings > Graphics scrolled to Textures (`scroll_to_textures`), where both
+buttons are; **Not now** sets `[Launcher] UpscalePromptDismissed=1` for good. It goes by itself once both sets exist.

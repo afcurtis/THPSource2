@@ -658,10 +658,19 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
         s.time_of_day = 0;
         s.weather = 0;
         s.shuffle_time_of_day = s.shuffle_weather = false;
+        s.night_lights = false;
+        s.arcade_time_of_day = 0;   // Arcade too: the level's own time of day and weather (v1.2.0)
+        s.arcade_weather = 0;
+        s.arcade_shuffle_time_of_day = s.arcade_shuffle_weather = false;
     } else {
         // Enhanced: the new gap message and every picture effect on, at the strengths THPSource2.ini holds
         s.new_gap_message = true;
-        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;   // not night_lights: its own box, off until the player ticks it
+        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
+        s.night_lights = true;   // v1.2.0: Enhanced night lighting is part of Enhanced
+        // Arcade at the PC's own hour under a clear sky (v1.2.0); Classic Mode's time of day and weather stay the player's
+        s.arcade_time_of_day = kRealTimeOfDay;
+        s.arcade_weather = 4;
+        s.arcade_shuffle_time_of_day = s.arcade_shuffle_weather = false;
     }
 }
 
@@ -936,11 +945,17 @@ Settings read_settings(const IniFile& ini) {
     s.debug_mode = ini.get_bool(kLauncher, "DebugMode", d.debug_mode);
     s.check_updates = ini.get_bool(kLauncher, "CheckForUpdates", d.check_updates);
     s.skipped_update = ini.get_string(kLauncher, "SkippedUpdate", d.skipped_update);
+    s.upscale_prompt_dismissed = ini.get_bool(kLauncher, "UpscalePromptDismissed", d.upscale_prompt_dismissed);
     s.console_mode = ini.get_bool(kLauncher, "ConsoleMode", d.console_mode);
     s.start_in_console = ini.get_bool(kLauncher, "StartInConsole", d.start_in_console);
     s.stats_imperial = ini.get_string(kLauncher, "StatsUnits", d.stats_imperial ? "imperial" : "metric") == "imperial";
     const std::string theme = ini.get_string(kLauncher, "Theme", "system");
     s.theme = theme == "light" ? Theme::Light : theme == "dark" ? Theme::Dark : Theme::System;
+    // SettingsVersion 3 (v1.2.0): Enhanced night lighting joined the Enhanced preset. A version 2 file wrote NightLights=0 while it was hidden, not chosen: one
+    // still on Enhanced gets it on, once (the next save writes 3). Arcade's time of day is left alone: its old default (Sunset) cannot be told from a pick
+    if (ini.get_int(kLauncher, "SettingsVersion", 0) == 2 && (preset_of(s, false) == 0 || preset_of(s, true) == 0)) {
+        s.night_lights = true;
+    }
     return s;
 }
 
@@ -1098,12 +1113,13 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set_int(kHotkeysSection, (name + "Pad").c_str(), static_cast<int>(s.hotkeys[k].pad));
         ini.set_int(kHotkeysSection, (name + "Hold").c_str(), s.hotkeys[k].hold_ms);
     }
-    ini.set_int(kLauncher, "SettingsVersion", 2);
+    ini.set_int(kLauncher, "SettingsVersion", 3);   // 3 from v1.2.0 (read_settings: the night lights of a version 2 file on Enhanced)
     ini.set(kLauncher, "GameDir", s.game_dir);
     ini.set_bool(kLauncher, "PlayMovies", s.play_movies);
     ini.set_bool(kLauncher, "DebugMode", s.debug_mode);
     ini.set_bool(kLauncher, "CheckForUpdates", s.check_updates);
     ini.set(kLauncher, "SkippedUpdate", s.skipped_update);
+    ini.set_bool(kLauncher, "UpscalePromptDismissed", s.upscale_prompt_dismissed);
     ini.set(kLauncher, "StatsUnits", s.stats_imperial ? "imperial" : "metric");
     ini.set_bool(kLauncher, "ConsoleMode", s.console_mode);
     ini.set_bool(kLauncher, "StartInConsole", s.start_in_console);

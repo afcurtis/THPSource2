@@ -68,7 +68,7 @@ using namespace thpsource2;
 namespace {
 
 constexpr const char* kTitle = "THPSource2";
-constexpr const char* kVersion = "v1.1.0";
+constexpr const char* kVersion = "v1.2.0";
 constexpr const char* kRepoUrl = "https://github.com/afcurtis/THPSource2";
 // the pages the launcher sends the player to, all under kRepoUrl (tests/test_launcher.py checks that): the bug report form (.github/ISSUE_TEMPLATE/bug.md) and
 // the newest release. The update notice opens the second and never an address that came over the network (core/update_check.hpp)
@@ -2677,11 +2677,45 @@ private:
         }
     }
 
+    // A slim notice above the page while the vector fonts or the upscaled textures have not been made (v1.2.0): on the first boot after the game files are in, and
+    // for a player from an older version (the fonts are new; the textures only if they never made them). Upscale now opens Graphics at its Textures section,
+    // where both buttons are; Not now is remembered ([Launcher] UpscalePromptDismissed). It goes by itself once both sets exist.
+    bool scroll_to_textures = false;   // graphics_tab scrolls its Textures section into view once
+    void upscale_banner() {
+        if (settings.upscale_prompt_dismissed) {   // the main screen: the game files are in
+            return;
+        }
+        const bool fonts = !fonts_state().have;
+        const bool textures = !upscale_setup::set_exists(upscale_state());
+        if (!fonts && !textures) {
+            return;
+        }
+        const char* text = fonts && textures ? "Upscale the fonts and textures for a sharper picture."
+                           : fonts            ? "New: vector fonts. Upscale the fonts for sharp lettering at your resolution."
+                                              : "Upscale the textures for sharper surfaces.";
+        ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
+        ImGui::BeginChild("##upscaleprompt", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kAccent, "%s", text);
+        ImGui::SameLine(0.0f, ImGui::GetFontSize());
+        if (button("Upscale now", "Opens Graphics > Textures.")) {
+            page = "graphics";
+            scroll_to_textures = true;
+        }
+        ImGui::SameLine();
+        if (button("Not now##upscaleprompt", "Hides this message. Both buttons stay in Graphics > Textures.")) {
+            settings.upscale_prompt_dismissed = true;
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    }
+
     void main_screen() {
         if (crash.active) {
             crash_panel();
         }
         update_banner();
+        upscale_banner();
         // --page: the old tab names still open the page that holds them
         static const std::pair<const char*, const char*> kAliases[] = {{"sound", "audio"}, {"game", "gameplay"}, {"files", "system"}, {"gamepad", "controls"},
                                                                          {"keyboard", "controls"}, {"hotkeys", "controls"}};
@@ -3105,6 +3139,10 @@ private:
         }
 
         section("Textures");
+        if (scroll_to_textures) {   // the upscale banner's Upscale now
+            ImGui::SetScrollHereY(0.0f);
+            scroll_to_textures = false;
+        }
         static const char* const kTextureSets[] = {"PC (higher resolution)", "PSX (original console)"};
         int texture_set = settings.use_psx_textures ? 1 : 0;
         if (combo_row("Texture set", "PC textures are higher resolution. PSX uses the console's originals.",

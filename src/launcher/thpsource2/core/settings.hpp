@@ -147,7 +147,7 @@ struct Settings {
     bool film_grain = true;       // OT_FILM_GRAIN and OT_VIGNETTE
     int film_grain_strength = 30;
     int vignette_strength = 50;
-    bool night_lights = false;    // [Graphics] NightLights: Enhanced night lighting (the lit textures and lamp pools at night); off sends OT_NIGHT_LIGHTS=0. Off by default, no preset touches it; a box in Graphical Enhancements again from 2026-12-19 (INI only 2026-12-13..19)
+    bool night_lights = true;     // [Graphics] NightLights: Enhanced night lighting (the lit textures and lamp pools at night); off sends OT_NIGHT_LIGHTS=0. Enhanced ticks it and the originals untick it (v1.2.0; untouched by presets and off by default 2026-12-13..20), not part of a built-in's match; a box in Graphical Enhancements
     // E4, glow: off in a new file; sends its slider (1..100, 50 the middle) when ticked, else empty
     bool glow = true;             // OT_GLOW; the launcher's one box "Glow and sun rays" sets this and sun_shafts together (read_settings makes a pair equal)
     int glow_strength = 5;
@@ -187,7 +187,8 @@ struct Settings {
     int last_camera = 0;           // [Game] LastCamera, written by the game (0 Default close, 1 Default far, 2 High, 3 Low, 4 Wide); Saves\camera.txt until 2026-12-13, taken once
     bool arcade_start = false;     // never stored: the home page's Arcade tile sets it for one launch (OT_ARCADE=1; the game reads [Game] and [Arcade] itself)
     // [Arcade] (plans ArcadeMode.md A4b): Arcade's own time of day and weather, written by the game's Settings too (the launcher re-reads them after a run)
-    int arcade_time_of_day = 3;    // kArcadeTimeNames: kTimeOfDayNames (3 Sunset, the default; 5 Fast Cycle in Arcade), then 6 Real Time (the PC's clock)
+    // Presets set them (v1.2.0): Enhanced Real Time and Clear, the originals Level default for both, each with its Shuffle box off; not part of a built-in's match
+    int arcade_time_of_day = 6;    // kArcadeTimeNames: kTimeOfDayNames (6 Real Time, the PC's clock, the default from v1.2.0, Sunset before; 5 Fast Cycle)
     int arcade_weather = 4;        // kWeatherNames (4 Clear, the default)
     bool arcade_shuffle_time_of_day = false;
     bool arcade_shuffle_weather = false;
@@ -270,6 +271,7 @@ struct Settings {
     bool debug_mode = false;       // [Launcher] DebugMode: every run is logged and kept in full (input log, texture dump, run history); off, only the last session is kept and a crash asks what happened
     bool check_updates = true;     // [Launcher] CheckForUpdates: when the launcher opens it asks GitHub for the newest release (core/update_check.hpp); off, it never touches the network
     std::string skipped_update;    // [Launcher] SkippedUpdate: the release tag ("v0.8") whose notice the player dismissed; a newer release shows its notice again
+    bool upscale_prompt_dismissed = false;   // [Launcher] UpscalePromptDismissed: the player closed the banner asking to upscale the fonts and textures (v1.2.0); it also goes once both sets are made
     bool console_mode = false;      // [Launcher] ConsoleMode: the launcher was last left in Console mode (full screen, sized for a TV, led by a controller); it opens in it again
     bool start_in_console = false;  // [Launcher] StartInConsole: the launcher always opens in Console mode (System > Appearance), whatever it was left in
     bool stats_imperial = false;   // [Launcher] StatsUnits: the Stats page's distances and speeds in feet, miles and mph ("imperial"); else metres, km and km/h ("metric")

@@ -196,7 +196,7 @@ void test_settings() {
     // the enhanced defaults of a new file, and what each reaches the game as
     const Settings enhanced = default_settings();
     CHECK(enhanced.aspect == 0 && !enhanced.fov_fixed && !enhanced.use_psx_textures && enhanced.psx_colour && enhanced.fog_distance == kFogOffDistance && enhanced.texture_filter == 1 &&
-          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 2 && enhanced.play_movies && !enhanced.night_lights && enhanced.vibration == 1 && !enhanced.quick_start &&
+          enhanced.internal_resolution == 2 && enhanced.msaa == 2 && enhanced.supersample == 100 && preset_of(enhanced) == 0 && enhanced.scaling == 0 && enhanced.autokick == 2 && enhanced.play_movies && enhanced.night_lights && enhanced.vibration == 1 && !enhanced.quick_start &&
           enhanced.music_now_playing && !enhanced.grind_meter && enhanced.frame_rate == 60 && enhanced.vsync == 0);
     Settings game = enhanced;
     game.aspect = 2;
@@ -474,7 +474,7 @@ void test_settings() {
             copy_arcade_keys(stale, back);
             CHECK(stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
             CHECK(back.arcade_decks == a.arcade_decks && back.arcade_trucks == a.arcade_trucks && stale.arcade_decks[14] == 12 && stale.arcade_trucks[5] == 2);
-            CHECK(Settings{}.arcade_time_of_day == 3 && Settings{}.arcade_weather == 4);   // a new file: Sunset, Clear, as the game's default
+            CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && !Settings{}.upscale_prompt_dismissed);   // a new file: Real Time, Clear, as the game's default
         }
         {
             // Arcade's stats: all 10 and the deck bonus on by default; per skater, kept through the file; vanilla plays the skater row's base stats
@@ -884,9 +884,20 @@ void test_settings() {
         Settings vanilla = extras;
         apply_preset(vanilla, 1);
         CHECK(!vanilla.show_fps && !vanilla.new_gap_message && !vanilla.glow && !vanilla.haze && !vanilla.shuffle_weather && vanilla.time_of_day == 0 && vanilla.weather == 0);
+        // v1.2.0: Enhanced night lighting follows the preset, and Arcade's time of day and weather too (Enhanced Real Time and Clear, the originals Level default)
+        CHECK(!vanilla.night_lights && vanilla.arcade_time_of_day == 0 && vanilla.arcade_weather == 0 && !vanilla.arcade_shuffle_time_of_day && !vanilla.arcade_shuffle_weather);
+        Settings psx = extras;
+        psx.arcade_shuffle_weather = true;
+        apply_preset(psx, 2);
+        CHECK(!psx.night_lights && psx.arcade_time_of_day == 0 && psx.arcade_weather == 0 && !psx.arcade_shuffle_weather);
         Settings kept = extras;
+        kept.night_lights = false;
+        kept.arcade_time_of_day = 2;
+        kept.arcade_weather = 3;
+        kept.arcade_shuffle_time_of_day = true;
         apply_preset(kept, 0);
         CHECK(kept.show_fps && kept.new_gap_message && kept.glow && kept.time_of_day == 3 && kept.weather == 2);
+        CHECK(kept.night_lights && kept.arcade_time_of_day == kRealTimeOfDay && kept.arcade_weather == 4 && !kept.arcade_shuffle_time_of_day);
         {   // a player's preset also keeps the extras the built-ins leave alone, and matches on them
             Settings mine = enhanced;
             mine.show_fps = true;
@@ -3037,20 +3048,37 @@ void test_scores(const fs::path& scratch) {
         for (int preset = 0; preset < 3; ++preset) {
             Settings p = fg;
             apply_preset(p, preset);
-            CHECK(p.film_grain == (preset == 0) && p.night_lights == fg.night_lights);
+            CHECK(p.film_grain == (preset == 0) && p.night_lights == (preset == 0));   // night lights follow the preset from v1.2.0
         }
         IniFile fg_ini;
         write_settings(fg_ini, fg);
         const Settings back = read_settings(fg_ini);
         CHECK(back.film_grain && back.film_grain_strength == 35 && back.vignette_strength == 50);
         CHECK(read_settings(IniFile{}).film_grain);
-        // Enhanced night lighting (INI only until ready): off in a new file, sends OT_NIGHT_LIGHTS=0; on sends nothing and round-trips
-        CHECK(!read_settings(IniFile{}).night_lights && value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS") == "0");
+        // Enhanced night lighting: on in a new file (Enhanced's, v1.2.0); off sends OT_NIGHT_LIGHTS=0; on sends nothing and round-trips
+        CHECK(read_settings(IniFile{}).night_lights);
+        fg.night_lights = false;
+        CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS") == "0");
         fg.night_lights = true;
         CHECK(value(launch_environment(fg, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS").empty());
         IniFile nl_ini;
         write_settings(nl_ini, fg);
         CHECK(read_settings(nl_ini).night_lights);
+        // v1.2.0: a version 2 file (v1.1.0 wrote NightLights=0, a hidden option) still on Enhanced gets night lights once; on another preset, or version 3, it keeps its 0
+        {
+            Settings old = default_settings();
+            old.night_lights = false;
+            IniFile v2;
+            write_settings(v2, old);
+            CHECK(v2.get_int("Launcher", "SettingsVersion", 0) == 3 && !read_settings(v2).night_lights);
+            v2.set_int("Launcher", "SettingsVersion", 2);
+            CHECK(read_settings(v2).night_lights);
+            apply_preset(old, 1);
+            IniFile pc;
+            write_settings(pc, old);
+            pc.set_int("Launcher", "SettingsVersion", 2);
+            CHECK(!read_settings(pc).night_lights);
+        }
     }
     // E4: glow off in a new file, ticked sends the slider, unticked nothing, round-trips, no preset touches it
     {
