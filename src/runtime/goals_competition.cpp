@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "goals.hpp"
+#include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include <cstdio>
@@ -272,7 +273,8 @@ void GoalScreens::comp_win_lose_logic(std::uint32_t self, std::uint32_t result, 
         return;
     }
     menu_line_yes();
-    if (comp_.all_golds_won()) {
+    // Arcade (host_options.hpp): a contest ends like any other level, never with the career's ending video
+    if (comp_.all_golds_won() && !host_options().arcade) {
         set_global_byte(m_, goals::kEndFlagA, 1);
         set_global_word(m_, goals::kEndFlagB, 7);
         set_global_word(m_, goals::kEndFlagC, 1);
@@ -315,7 +317,7 @@ void GoalScreens::comp_end_game_logic(std::uint32_t self, std::uint32_t result, 
             set_word_at(m_, result, 0x0e);
             comp_destroy_medals(self);
         } else if (comp_.medal_display_done()) {
-            if (comp_.all_medals_won()) {
+            if (comp_.all_medals_won() && !host_options().arcade) {   // Arcade: no bails video after the last contest
                 goals_competition_comp_at(m_, self).set_field_169(1);
                 engine(0x004498a0, {0x20, 0});
                 next_frame();
