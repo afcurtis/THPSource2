@@ -17,6 +17,15 @@ have drawn hints in F7 for the clock and score digits. LTISYMBOL has none: its g
 symbols, and the pad-symbol hints written for it in F7 (removed 2026-12-18) replaced arrows with the wrong shapes.
 TIME's 4 (open at the top, no diagonal), 9 (no bottom bar) and colon (small dots 7 rows apart) are not INGAME1's shapes: `family.py` draws them
 from TIME's own designs (`TIME_OWN`, 2026-12-20, version 18). With INGAME1's they failed the faithful measure and the set kept the originals.
+MAINF's period is a rounder dot placed in its frame (`family.py` `PLACED`, version 19): INGAME1's dot fitted to its core measured 0.79 against the
+drop shadow's corner. **The seven added glyphs** (59..65: ( ) < > tick up down, the 64-bit game's Extended font characters) are made by one
+function for the game and the launcher, `runtime/font_extension_glyphs.hpp` (2026-12-20, version 19): `outlines.ADDED`'s polygons sized to the
+font's 'A' body, leaned 0.2, with a rim as wide as the 'A''s on each side. Until then the launcher drew its own 2-pixel strokes with no rim while
+the game had added a rim, so the set's keys for them never matched what the game uploaded. INGAME1 draws them from `outlines.py`, the other
+fonts from `family.py --only 59-65`, which fits the designs to the Python copy of the same pictures (`added_glyphs`; keep the two alike).
+S2TRICKS keeps all seven and S2FONT3 its up and down as the game's pictures (`exact`, the `skip` sets): S2TRICKS's letters stand in a
+filled dark cell no rim copies (0.66 to 0.75), S2FONT3's arrows measured 0.78 and 0.80. `family.py FONT --only LIST` rewrites only those lines in the file's own slant: a whole rerun moves every glyph (the measured slant has drifted).
+`sheet.sh "" "" MAINF` draws one font (15 s, all of them a minute); `<FONT>_fit.txt` has every glyph's measure.
 
 **A drawn hint can still fall back.** `font_redraw::draw` keeps the original bitmap of any glyph whose drawn outline places under 80% of its area
 (`Faithful::kMinDrawn`); the set then holds a trace of the original under that key, with no warning. The `_redraw.png` sheets draw every hint

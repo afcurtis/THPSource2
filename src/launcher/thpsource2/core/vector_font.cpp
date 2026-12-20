@@ -6,6 +6,8 @@
 #include "paused_redraw.hpp"
 
 #include "hal/texture_key_hash.h"
+#include "runtime/font_extension_codes.hpp"
+#include "runtime/font_extension_glyphs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -509,78 +511,42 @@ bool parse(const std::vector<std::uint8_t>& fnt, const std::string& name, Font& 
         g.key = ot_hal_texture_key(tw, th, kFormatArgb1555, texels.data(), texels.size());
         font.glyphs.push_back(std::move(g));
     }
-    // F8: the PC font files end at index 58, but OpenTony's own Arcade and THPS1
-    // screens use five additional punctuation glyphs.  Add them as synthetic
-    // 4-bit glyphs with the font's own palette, so the character table and the
-    // texture pack use the same 64-entry glyph set even with vector fonts off.
-    struct Missing {
-        int index;
-        int width;
-        int height;
-    };
-    if (count >= 59) {
-        std::vector<std::uint32_t> existing;
-        for (const Glyph& glyph : font.glyphs) existing.push_back(static_cast<std::uint32_t>(glyph.index));
-        for (const Missing missing : {Missing{48, 10, 12}, Missing{59, 10, 12}, Missing{60, 10, 12},
-                                      Missing{61, 12, 12}, Missing{62, 12, 12}, Missing{63, 4, 12}}) {
-            if (std::find(existing.begin(), existing.end(), static_cast<std::uint32_t>(missing.index)) != existing.end()) continue;
-        std::vector<std::uint16_t> pixels(static_cast<std::size_t>(missing.width) * missing.height, 0);
-        auto dot = [&](int x, int y) {
-            if (x >= 0 && x < missing.width && y >= 0 && y < missing.height) {
-                pixels[static_cast<std::size_t>(y * missing.width + x)] = pal[1];
-            }
-        };
-        if (missing.index == 48) {
-            for (int x = 0; x < missing.width; ++x) {
-                dot(x, missing.height - 2);
-                dot(x, missing.height - 1);
-            }
-        } else if (missing.index == 59) {
-            for (int y = 0; y < missing.height; ++y) {
-                int x = 4 - y / 4;
-                dot(std::max(1, x), y);
-                dot(std::max(2, x) - 1, y);
-            }
-        } else if (missing.index == 60) {
-            for (int y = 0; y < missing.height; ++y) {
-                int x = 5 + y / 4;
-                dot(std::min(missing.width - 2, x), y);
-                dot(std::min(missing.width - 1, x + 1), y);
-            }
-        } else if (missing.index == 61) {
-            for (int y = 0; y < missing.height; ++y) {
-                int arm = std::min(missing.width - 2, std::abs(y - missing.height / 2) + 1);
-                dot(arm, y);
-                dot(arm + 1, y);
-            }
-        } else if (missing.index == 62) {
-            for (int y = 0; y < missing.height; ++y) {
-                int arm = std::min(missing.width - 2, std::abs(y - missing.height / 2) + 1);
-                dot(missing.width - arm - 1, y);
-                dot(missing.width - arm - 2, y);
-            }
-        } else {
-            dot(1, 0);
-            dot(2, 0);
-            dot(2, 1);
-            dot(1, 2);
-        }
-        const int tw = pow2(missing.width), th = pow2(missing.height);
-        std::vector<std::uint8_t> texels(static_cast<std::size_t>(tw) * th * 2, 0);
-        for (int y = 0; y < missing.height; ++y) {
-            for (int x = 0; x < missing.width; ++x) {
-                const std::uint16_t c = pixels[static_cast<std::size_t>(y * missing.width + x)];
-                const std::uint16_t t = c == 0 ? 0 : static_cast<std::uint16_t>(0x8000 | ((c & 31) << 10) | (c & 0x3e0) | ((c >> 10) & 31));
-                const std::size_t at = (static_cast<std::size_t>(y) * tw + x) * 2;
-                texels[at] = static_cast<std::uint8_t>(t & 0xff);
-                texels[at + 1] = static_cast<std::uint8_t>(t >> 8);
+    // The game adds seven glyphs to a 59-glyph font at load (ResourceKit::font_parse): ( ) < > tick up down, one source for both
+    // (runtime/font_extension_glyphs.hpp), so these keys are the ones the game uploads.
+    if (count == opentony::runtime::font_extensions::kFirstGlyph && count > 0) {
+        const std::size_t rec = 4;
+        const std::uint32_t stride = read32(fnt, rec);
+        const int rows = static_cast<int>(read32(fnt, rec + 4) & 0xff);
+        const int width = static_cast<int>(std::min<std::uint32_t>(read32(fnt, rec + 12) & 0xff, stride * 4));
+        const int base = static_cast<int>(read32(fnt, rec + 8) & 0xff);
+        std::vector<std::uint8_t> a_index(static_cast<std::size_t>(width) * static_cast<std::size_t>(rows));
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const std::uint8_t byte = fnt[palette + 32 + static_cast<std::size_t>(y) * stride * 2 + static_cast<std::size_t>(x / 2)];
+                a_index[static_cast<std::size_t>(y * width + x)] = static_cast<std::uint8_t>((x & 1) ? (byte >> 4) : (byte & 15));
             }
         }
-        Glyph g = trace(missing.width, missing.height, pixels);
-        g.index = missing.index;
-        g.base = missing.index == 63 ? 1 : missing.height;
-        g.key = ot_hal_texture_key(tw, th, kFormatArgb1555, texels.data(), texels.size());
-        font.glyphs.push_back(std::move(g));
+        const auto added = opentony::runtime::font_extensions::added_glyphs(pal, width, rows, base, a_index);
+        for (std::size_t i = 0; i < added.size(); ++i) {
+            const auto& a = added[i];
+            std::vector<std::uint16_t> pixels(a.cell.size());
+            for (std::size_t k = 0; k < a.cell.size(); ++k) pixels[k] = a.cell[k] == 0 ? 0 : pal[a.cell[k]];
+            const int tw = pow2(a.width), th = pow2(a.height);
+            std::vector<std::uint8_t> texels(static_cast<std::size_t>(tw) * th * 2, 0);
+            for (int y = 0; y < a.height; ++y) {
+                for (int x = 0; x < a.width; ++x) {
+                    const std::uint16_t c = pixels[static_cast<std::size_t>(y * a.width + x)];
+                    const std::uint16_t t = c == 0 ? 0 : static_cast<std::uint16_t>(0x8000 | ((c & 31) << 10) | (c & 0x3e0) | ((c >> 10) & 31));
+                    const std::size_t at = (static_cast<std::size_t>(y) * tw + x) * 2;
+                    texels[at] = static_cast<std::uint8_t>(t & 0xff);
+                    texels[at + 1] = static_cast<std::uint8_t>(t >> 8);
+                }
+            }
+            Glyph g = trace(a.width, a.height, pixels);
+            g.index = static_cast<int>(count + i);
+            g.base = a.base;
+            g.key = ot_hal_texture_key(tw, th, kFormatArgb1555, texels.data(), texels.size());
+            font.glyphs.push_back(std::move(g));
         }
     }
     return true;

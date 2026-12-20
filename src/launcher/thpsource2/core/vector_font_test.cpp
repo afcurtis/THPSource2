@@ -18,6 +18,7 @@
 #include <functional>
 #include <map>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -413,6 +414,7 @@ void redraw_font(const vf::Font& font, const fs::path& out, int cw, int ch) {
         char line[128];
         std::snprintf(line, sizeof line, "%d iou %.3f colour %.3f%s", g.index, f.iou, f.colour, ok ? "" : " EXACT");
         scores.emplace_back(std::min(f.iou, f.colour + 0.1), line);
+        fit_txt << "measure " << line << "\n";
         const int x0 = static_cast<int>(k % kPerRow) * cell_w + kGap, y0 = static_cast<int>(k / kPerRow) * cell_h + kGap;
         put(sheet, nearest(g, kScale), x0, y0);
         put(sheet, fr::render(shape, g, r.style, kScale), x0, y0 + ch * kScale + kGap);   // the redraw even where the measure says exact
@@ -430,7 +432,9 @@ int fonts(const fs::path& dir, const fs::path& out) {
     std::ofstream tsv(out / "glyphs.tsv");
     tsv << "font\tglyph\twidth\theight\tkey\tlayers\texact\tcurves\tstairs\tfallback\tbanded\n";
     int total = 0, good = 0;
+    const char* only = std::getenv("OT_SHEET_FONTS");   // sheet.sh's third argument: "MAINF,INGAME1" draws only those (all take a minute)
     for (const std::string& name : vf::traced_fonts()) {
+        if (only != nullptr && *only != 0 && ("," + std::string(only) + ",").find("," + name + ",") == std::string::npos) continue;
         std::ifstream in(dir / (name + ".FNT"), std::ios::binary);
         const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         vf::Font font;

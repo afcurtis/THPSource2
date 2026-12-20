@@ -2,6 +2,7 @@
 
     family.py FONT...            rewrite the outlines block of each font's hints file (S2FONT2 S2FONT3 S2SKATA1 S2PARK1)
     family.py FONT --report      print each glyph's fit instead
+    family.py FONT --only 39,59-65   rewrite only those glyphs' lines, in the file's own slant (a whole rewrite moves every glyph a little)
 
 THPS2's fonts are one family of lettering at different sizes: each font is INGAME1's letters (outlines.py) put in its own frame. The frame
 (the capitals' top and baseline, the width, the slant) is measured from the font's body, its bright core (colours of level `core` and up,
@@ -9,6 +10,8 @@ font_style::level); then each glyph's place and width are fitted to its own core
 design does not fit (another shape at the same index: S2FONT2's 45 is a heart, not INGAME1's box) stays the original (`skip`).
 The C++ side leans each glyph by the font's slant about its baseline (`frame CAP PIVOT` in the hints) and draws it in the font's style.
 """
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -22,16 +25,17 @@ ROOT = Path(__file__).resolve().parents[3]
 FNT = ROOT / "build/assets/all-pkr/files/data"
 HINTS = ROOT / "src/launcher/thpsource2/core/font_hints"
 
-# per font: the body's level, a header for the hints file, how much rounder than INGAME1 its corners are, glyphs left original
+# per font: the body's level, a header for the hints file, how much rounder than INGAME1 its corners are, glyphs left original (the added
+# 59..65 measured under 0.8 in the launcher: S2TRICKS's letters stand in a filled dark cell no rim copies; S2FONT3's up and down 0.78, 0.80)
 FONTS = {
     "S2FONT2": {"core": 12, "round": 1.5, "skip": {45}, "about": "the workhorse: nearly every menu; bright letters in a dark glow"},
-    "S2FONT3": {"core": 11, "round": 1.5, "skip": {45}, "about": "trick screens, level select, player select; a glow font"},
+    "S2FONT3": {"core": 11, "round": 1.5, "skip": {45, 64, 65}, "about": "trick screens, level select, player select; a glow font"},
     "S2SKATA1": {"core": 12, "round": 1.5, "skip": {45}, "about": "the skater's name on the loading screen; a glow font"},
     "S2PARK1": {"core": 12, "round": 1.2, "skip": {45}, "about": "park editor piece names, 7 rows; light letters in a dark rim"},
     # F6: the shadowed and small fonts (rim style, the game draws the drop shadow)
     "MAINF": {"core": 13, "round": 1.5, "skip": {45}, "about": "menu items; chrome letters in a dark rim, drop shadow", "rim": True},
     "S2FONT1": {"core": 13, "round": 1.5, "skip": {45}, "about": "big titles and the loading screen; drop shadow", "rim": True},
-    "S2TRICKS": {"core": 12, "round": 1.5, "skip": {45}, "about": "trick names and HUD text in play; drop shadow", "rim": True},
+    "S2TRICKS": {"core": 12, "round": 1.5, "skip": {45, *range(59, 66)}, "about": "trick names and HUD text in play; drop shadow", "rim": True},
     # F7: the HUD digits and the clock colon
     "TIME": {"core": 12, "round": 1.5, "skip": set(), "about": "HUD clock; redrawn digits", "rim": True},
     "SCORE": {"core": 10, "round": 1.5, "skip": set(), "about": "HUD score; redrawn digits", "rim": True},
@@ -63,7 +67,82 @@ class Glyph:
 
 def load(name, core):
     pal, recs = parse((FNT / f"{name}.FNT").read_bytes())
-    return [Glyph(i, pal, r, core) for i, r in enumerate(recs)]
+    return [Glyph(i, pal, r, core) for i, r in enumerate(recs)] + added_glyphs(name, core)
+
+
+def added_glyphs(name, core):
+    """The seven glyphs the game adds to a 59-glyph font (runtime/font_extension_glyphs.hpp, the same steps): outlines.ADDED sized to the 'A''s
+    body, leaned, in the brightest colour with a rim of the darkest"""
+    pal, recs = parse((FNT / f"{name}.FNT").read_bytes())
+    if len(recs) != 59:
+        return []
+    lv = lambda c: (c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31)
+    ink = rim = 1
+    bright, dark = -1, 1 << 20
+    for k in range(1, 16):
+        if pal[k] == 0:
+            continue
+        if lv(pal[k]) > bright:
+            bright, ink = lv(pal[k]), k
+        if lv(pal[k]) < dark:
+            dark, rim = lv(pal[k]), k
+    stride, rows, third, width, pix = recs[0]
+    w = min(width, stride * 4)
+    at = lambda x, y: (pix[y * stride * 2 + x // 2] >> (4 * (x & 1))) & 15
+    top = bottom = first = last = -1
+    lefts, rights = [], []
+    for y in range(rows):
+        ox = [x for x in range(w) if at(x, y)]
+        bx = [x for x in ox if lv(pal[at(x, y)]) * 2 > bright + dark]
+        if ox:
+            first = y if first < 0 else first
+            last = y
+        if bx:
+            top = y if top < 0 else top
+            bottom = y
+            lefts.append(bx[0] - ox[0])
+            rights.append(ox[-1] - bx[-1])
+    if top < 0:
+        top = first = 1
+        bottom = last = max(1, rows - 2)
+        lefts = rights = [1]
+    reach = lambda v: min(3, max(1, v))
+    rim_t, rim_b = reach(top - first), reach(last - bottom)
+    rim_l, rim_r = reach(sorted(lefts)[len(lefts) // 2]), reach(sorted(rights)[len(rights) // 2])
+    body = max(3, bottom - top + 1)
+    k = body / 10.0
+    lean = outlines.ADDED_LEAN
+
+    def inside(poly, x, y):
+        n, inn = len(poly), False
+        for i in range(n):
+            (ax, ay), (bx, by) = poly[i], poly[i - 1]
+            if (ay > y) != (by > y) and x < ax + (y - ay) / (by - ay) * (bx - ax):
+                inn = not inn
+        return inn
+
+    out = []
+    for index in range(59, 66):
+        poly = outlines.ADDED[index]
+        gw = rim_l + math.ceil((max(x for x, _y in poly) - 1 + lean * 10) * k) + rim_r
+        gh = rim_t + body + rim_b
+        cell = np.zeros((gh, gw), np.uint8)
+        for y in range(gh):
+            dy = 1 + (y + 0.5 - rim_t) / k
+            for x in range(gw):
+                if inside(poly, 1 + (x + 0.5 - rim_l) / k - lean * (11 - dy), dy):
+                    cell[y, x] = ink
+        if rim != ink:
+            near = np.zeros_like(cell, bool)
+            for y, x in zip(*np.nonzero(cell == ink)):
+                near[max(0, y - rim_t):y + rim_b + 1, max(0, x - rim_l):x + rim_r + 1] = True
+            cell[(cell == 0) & near] = rim
+        g = Glyph.__new__(Glyph)
+        g.index, g.h, g.w, g.base = index, gh, gw, (third & 0xFF) - bottom + rim_t + body - 1
+        g.opaque = cell != 0
+        g.core = g.opaque & np.vectorize(lambda v: v != 0 and level(pal[v]) >= core)(cell)
+        out.append(g)
+    return out
 
 
 def frame_cap(glyphs):
@@ -232,6 +311,49 @@ def time_colon():
 
 # glyphs whose shape in TIME is not INGAME1's (the 4 open at the top, the 9 with no bottom bar, the colon's small far-apart dots)
 TIME_OWN = {4: time_4, 9: time_9, 10: time_colon}
+OWN = {"TIME": TIME_OWN}
+
+# outlines already in a font's frame, written as they are (not fitted): MAINF's period with INGAME1's dot fitted to its core measured 0.79 against
+# the original's opaque pixels (the drop shadow's corner) and fell back; rounder and 0.5 to the right it measures 0.825 (2026-12-20)
+PLACED = {"MAINF": {39: lambda: [outlines.rect(0.0, 12.2, 4.0, 15.0, 1.2)]}}
+
+
+def own(name, index):
+    """A design of the font's own in place of INGAME1's (TIME's 4, 9 and colon; MAINF's period)"""
+    return OWN.get(name, {}).get(index)
+
+
+def rewrite_only(name, only):
+    """Only the glyphs in `only` written again, fitted in the frame and slant the file already has"""
+    cfg = FONTS[name]
+    glyphs = load(name, cfg["core"])
+    frame = measure_frame(name, glyphs, cfg)
+    path = HINTS / f"{name}.txt"
+    text = path.read_text(encoding="utf-8")
+    frame.slant = float(re.search(r"^slant (\S+)", text, re.MULTILINE).group(1))
+    designs = {i: (label, m) for i, label, m in outlines.GLYPHS}
+    lines = text.split("\n")
+    for index in sorted(only):
+        if index >= len(glyphs) or glyphs[index].h == 0:
+            continue
+        label, make = designs[index]
+        placed = PLACED.get(name, {}).get(index)
+        if index in cfg["skip"]:
+            line = f"glyph {index} {label}: exact"
+        elif placed:
+            line = f"glyph {index} {label}: draw {' '.join(outlines.path(loop) for loop in placed())}"
+        else:
+            make = own(name, index) or make
+            s, dx, sxg = fit_glyph(frame, make(), glyphs[index])
+            print(f"  {index:2} {label:12} iou {s:.3f} dx {dx:+.2f} width x{sxg:.3f}")
+            line = f"glyph {index} {label}: " + (f"draw {' '.join(outlines.path(loop) for loop in frame.place(make(), dx, sxg))}" if s >= 0.6 else "exact")
+        at = [i for i, x in enumerate(lines) if re.match(rf"glyph {index}[ :]", x)]
+        if at:
+            lines[at[0]] = line
+        else:
+            lines.insert(lines.index(outlines.END), line)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
 
 
 def build(name, report=False):
@@ -288,6 +410,7 @@ def build(name, report=False):
         if index in cfg["skip"]:
             lines.append(f"glyph {index} {label}: exact")
             continue
+        make = own(name, index) or make
         s, dx, sxg = fit_glyph(frame, make(), glyphs[index])
         if report or s < 0.6:
             print(f"  {index:2} {label:12} iou {s:.3f} dx {dx:+.2f} width x{sxg:.3f}")
@@ -295,7 +418,7 @@ def build(name, report=False):
             weak.append(index)
             lines.append(f"glyph {index} {label}: exact")
             continue
-        upright = frame.place(make(), dx, sxg)
+        upright = PLACED[name][index]() if index in PLACED.get(name, {}) else frame.place(make(), dx, sxg)
         lines.append(f"glyph {index} {label}: draw " + " ".join(outlines.path(loop) for loop in upright))
     designed = {index for index, _l, _m in outlines.GLYPHS}
     lines += [f"glyph {g.index}: exact" for g in glyphs if g.index not in designed and g.h > 0]   # no design: the original
@@ -313,10 +436,27 @@ def build(name, report=False):
         print(f"{out}: {len(lines) - 2} glyphs drawn")
 
 
+def parse_only(spec):
+    out = set()
+    for part in spec.split(","):
+        a, _, b = part.partition("-")
+        out.update(range(int(a), int(b or a) + 1))
+    return out
+
+
 def main():
-    names = [a for a in sys.argv[1:] if not a.startswith("--")] or list(FONTS)
+    args = sys.argv[1:]
+    only = None
+    if "--only" in args:
+        at = args.index("--only")
+        only = parse_only(args[at + 1])
+        del args[at:at + 2]
+    names = [a for a in args if not a.startswith("--")] or list(FONTS)
     for name in names:
-        build(name, "--report" in sys.argv)
+        if only is not None:
+            rewrite_only(name, only)
+        else:
+            build(name, "--report" in args)
 
 
 if __name__ == "__main__":

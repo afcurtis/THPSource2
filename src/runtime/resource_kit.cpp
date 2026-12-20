@@ -1,10 +1,12 @@
 #include "auto_views.hpp"
 #include "font_extension_codes.hpp"
+#include "font_extension_glyphs.hpp"
 #include "host_options.hpp"
 #include "resource_kit.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <utility>
@@ -489,111 +491,44 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
     }
 
     if (extend) {
-        struct Missing {
-            std::uint32_t width;
-            std::uint32_t height;
-        };
-        // the added glyphs' colours from the font's palette: the stroke the brightest entry, the rim the darkest (index 0 is clear). Index 1 alone was
-        // INGAME1's dark rim colour: the arrows and parentheses drew black (2026-12-20)
-        std::uint32_t ink = 1, rim = 1;
-        int brightest = -1, darkest = 1 << 20;
-        for (std::uint32_t k = 1; k < 16; ++k) {
-            const std::uint32_t c = half_at(m_, palette + 2 * k);
-            if ((c & 0x7fff) == 0 && (c & 0x8000) == 0) {
-                continue;   // transparent
-            }
-            const int level = static_cast<int>((c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31));
-            if (level > brightest) {
-                brightest = level;
-                ink = k;
-            }
-            if (level < darkest) {
-                darkest = level;
-                rim = k;
+        // the added glyphs (font_extension_glyphs.hpp): sized to the font's 'A', in its brightest colour with a rim of its darkest
+        std::array<std::uint16_t, 16> colours{};
+        for (std::uint32_t k = 0; k < 16; ++k) colours[k] = half_at(m_, data + 4 + (k + source_count * 8) * 2);   // the file's (the copy is converted)
+        const std::uint32_t a_stride = word_at(m_, data + 4);
+        const int a_height = static_cast<int>(byte_at(m_, data + 4 + 4));
+        const int a_width = static_cast<int>(byte_at(m_, data + 4 + 12));
+        const int a_base = static_cast<int>(byte_at(m_, data + 4 + 8));
+        const std::uint32_t a_pixels = data + source_count * 16 + 36;
+        std::vector<std::uint8_t> a_index(static_cast<std::size_t>(a_width * a_height));
+        for (int y = 0; y < a_height; ++y) {
+            for (int x = 0; x < a_width; ++x) {
+                const std::uint32_t byte = byte_at(m_, a_pixels + static_cast<std::uint32_t>(y) * a_stride * 2 + static_cast<std::uint32_t>(x) / 2);
+                a_index[static_cast<std::size_t>(y * a_width + x)] = static_cast<std::uint8_t>((x & 1) != 0 ? byte >> 4 : byte & 15);
             }
         }
-        static constexpr Missing kMissing[] = {{10, 12}, {10, 12}, {12, 12}, {12, 12}, {4, 12}, {12, 12}, {12, 12}};
+        const std::vector<font_extensions::AddedGlyph> added = font_extensions::added_glyphs(colours, a_width, a_height, a_base, a_index);
         for (std::uint32_t i = 0; i < kAddedGlyphs; ++i) {
+            const font_extensions::AddedGlyph& g = added[i];
             const std::uint32_t glyph_index = source_count + i;
             const std::uint32_t at = table + glyph_index * 8;
-            const std::uint32_t width = kMissing[i].width;
-            const std::uint32_t height = kMissing[i].height;
+            const std::uint32_t width = static_cast<std::uint32_t>(g.width);
+            const std::uint32_t height = static_cast<std::uint32_t>(g.height);
             const std::uint32_t stride = (width + 3) / 4;
             const std::uint32_t units = stride * height;
             const std::uint32_t bytes = units * 2 + ((units & 1) != 0 ? 2 : 0);
             const std::uint32_t image = call(kAlloc, {bytes, 0, 1, 0});
             m_.fill(image, 0, bytes);
-            auto texel = [&](std::uint32_t x, std::uint32_t y) { return (byte_at(m_, image + y * stride * 2 + x / 2) >> ((x & 1) != 0 ? 4 : 0)) & 0xf; };
-            auto put = [&](std::uint32_t x, std::uint32_t y, std::uint32_t index) {
-                const std::uint32_t offset = image + y * stride * 2 + x / 2;
-                const std::uint32_t pixel = byte_at(m_, offset);
-                set_byte_at(m_, offset, (x & 1) != 0 ? ((pixel & 0x0f) | (index << 4)) : ((pixel & 0xf0) | index));
-            };
-            auto dot = [&](std::uint32_t x, std::uint32_t y) {
-                if (x < width && y < height) {
-                    put(x, y, ink);
-                }
-            };
-            if (glyph_index == font_extensions::kLeftParenthesisGlyph) {
-                for (std::uint32_t y = 0; y < height; ++y) {
-                    const std::uint32_t x = 4 - y / 4;
-                    dot((std::max)(1u, x), y);
-                    dot((std::max)(2u, x) - 1, y);
-                }
-            } else if (glyph_index == font_extensions::kRightParenthesisGlyph) {
-                for (std::uint32_t y = 0; y < height; ++y) {
-                    const std::uint32_t x = 5 + y / 4;
-                    dot((std::min)(width - 2, x), y);
-                    dot((std::min)(width - 1, x + 1), y);
-                }
-            } else if (glyph_index == font_extensions::kLeftArrowGlyph) {
-                for (std::uint32_t y = 0; y < height; ++y) {
-                    const std::uint32_t arm = (std::min)(width - 2, static_cast<std::uint32_t>(std::abs(static_cast<int>(y) - 6) + 1));
-                    dot(arm, y);
-                    dot(arm + 1, y);
-                }
-            } else if (glyph_index == font_extensions::kRightArrowGlyph) {
-                for (std::uint32_t y = 0; y < height; ++y) {
-                    const std::uint32_t arm = (std::min)(width - 2, static_cast<std::uint32_t>(std::abs(static_cast<int>(y) - 6) + 1));
-                    dot(width - arm - 1, y);
-                    dot(width - arm - 2, y);
-                }
-            } else if (glyph_index == font_extensions::kUpArrowGlyph || glyph_index == font_extensions::kDownArrowGlyph) {
-                // the left arrow's chevron turned a quarter: rows 3..10 of 12 either way, so both sit on the line as the left and right ones do
-                for (std::uint32_t x = 0; x < width; ++x) {
-                    const std::uint32_t arm = static_cast<std::uint32_t>(std::abs(static_cast<int>(x) - 6) + 1);
-                    const std::uint32_t y = glyph_index == font_extensions::kUpArrowGlyph ? arm + 2 : 10 - arm;
-                    dot(x, y);
-                    dot(x, y + 1);
-                }
-            } else {
-                dot(1, 0);
-                dot(2, 0);
-                dot(2, 1);
-                dot(1, 2);
-            }
-            // the rim: every clear texel beside the stroke in the font's darkest colour, as the font's own letters have
             for (std::uint32_t y = 0; y < height; ++y) {
                 for (std::uint32_t x = 0; x < width; ++x) {
-                    if (texel(x, y) != 0) {
-                        continue;
-                    }
-                    bool beside = false;
-                    for (int dy = -1; dy <= 1 && !beside; ++dy) {
-                        for (int dx = -1; dx <= 1 && !beside; ++dx) {
-                            const std::int64_t nx = static_cast<std::int64_t>(x) + dx, ny = static_cast<std::int64_t>(y) + dy;
-                            beside = nx >= 0 && ny >= 0 && nx < width && ny < height && texel(static_cast<std::uint32_t>(nx), static_cast<std::uint32_t>(ny)) == ink;
-                        }
-                    }
-                    if (beside) {
-                        put(x, y, rim);
-                    }
+                    const std::uint32_t index = g.cell[y * width + x];
+                    const std::uint32_t offset = image + y * stride * 2 + x / 2;
+                    const std::uint32_t pixel = byte_at(m_, offset);
+                    set_byte_at(m_, offset, (x & 1) != 0 ? ((pixel & 0x0f) | (index << 4)) : ((pixel & 0xf0) | index));
                 }
             }
-
             set_byte_at(m_, at + 4, width);
             set_byte_at(m_, at + 5, height);
-            set_byte_at(m_, at + 6, glyph_index == font_extensions::kTickGlyph ? 1 : height);
+            set_byte_at(m_, at + 6, static_cast<std::uint32_t>(g.base));
             set_global_word(m_, kLastClut, call(kCreateRecord, {image, width, height, palette, 0x10, 0}));
             const std::uint32_t object = call(kNew, {0x5c});
             const std::uint32_t image_id = (table & 0xffff0000u) | (word_at(m_, self + 0x3c) & 0xffffu);

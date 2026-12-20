@@ -446,27 +446,35 @@ def glyph_slash():
 
 
 def glyph_underscore():
-    return [rect(-0.5, 12.0, 8.5, 14.0)]
+    return [rect(1.5, 13.0, 13.5, 14.0, 0.3)]
 
 
-def glyph_left_paren():
-    return [poly((8.0, T, RO), (4.5, T), (1.0, 4.5, RO), (1.0, 7.5, RO), (4.5, B), (8.0, B))]
+# 59..65: the glyphs the game adds to a 59-glyph font, the same polygons as src/runtime/font_extension_glyphs.hpp (keep the two alike). The game
+# leans its pictures (kLean there); these are upright, as every design: the redraw leans them by the font's slant. family.py makes the game's pictures
+# from these to fit the other fonts' designs to.
+ADDED = {
+    59: [(7.5, 1), (4, 1), (1, 4.2), (1, 7.8), (4, 11), (7.5, 11), (7.5, 8.4), (5.4, 8.4), (4.2, 7.2), (4.2, 4.8), (5.4, 3.6), (7.5, 3.6)],
+    60: [(1, 1), (4.5, 1), (7.5, 4.2), (7.5, 7.8), (4.5, 11), (1, 11), (1, 8.4), (3.1, 8.4), (4.3, 7.2), (4.3, 4.8), (3.1, 3.6), (1, 3.6)],
+    61: [(1, 6), (7.5, 1), (11.5, 1), (5, 6), (11.5, 11), (7.5, 11)],
+    62: [(11.5, 6), (5, 1), (1, 1), (7.5, 6), (1, 11), (5, 11)],
+    63: [(1, 6), (4.2, 6), (5.2, 7.4), (9, 1), (12.4, 1), (6.6, 11), (3.8, 11)],   # tick: a check mark
+    64: [(6.25, 1), (11.5, 7), (11.5, 11), (6.25, 5), (1, 11), (1, 7)],
+    65: [(6.25, 11), (11.5, 5), (11.5, 1), (6.25, 7), (1, 1), (1, 5)],
+}
+ADDED_LEAN = 0.2
 
 
-def glyph_right_paren():
-    return [poly((1.0, T, RO), (4.5, T), (8.0, 4.5, RO), (8.0, 7.5, RO), (4.5, B), (1.0, B))]
+def added(index, rounded=()):
+    return lambda: [poly(*[(x, y, 0.6) if i in rounded else (x, y) for i, (x, y) in enumerate(ADDED[index])])]
 
 
-def glyph_left_angle():
-    return [poly((-0.5, 6.0), (7.0, T), (9.5, T), (2.0, 6.0), (9.5, B), (7.0, B))]
-
-
-def glyph_right_angle():
-    return [poly((9.5, 6.0), (2.0, T), (-0.5, T), (7.0, 6.0), (-0.5, B), (2.0, B))]
-
-
-def glyph_tick():
-    return [poly((-0.5, -1.0, 0.5), (2.0, -1.0, 0.5), (1.5, 3.8), (-0.8, 3.8))]
+glyph_left_paren = added(59, (1, 2, 3, 4))
+glyph_right_paren = added(60, (1, 2, 3, 4))
+glyph_left_angle = added(61)
+glyph_right_angle = added(62)
+glyph_tick = added(63)
+glyph_up_arrow = added(64)
+glyph_down_arrow = added(65)
 
 
 def glyph_dollar():
@@ -529,6 +537,7 @@ GLYPHS = [
     (41, "minus", glyph_minus), (42, "%", glyph_percent), (43, "+", glyph_plus), (44, "apostrophe", glyph_apostrophe), (45, "box", glyph_box),
     (46, "/", glyph_slash), (47, "$", glyph_dollar), (48, "_", glyph_underscore),
     (59, "(", glyph_left_paren), (60, ")", glyph_right_paren), (61, "<", glyph_left_angle), (62, ">", glyph_right_angle), (63, "tick", glyph_tick),
+    (64, "up", glyph_up_arrow), (65, "down", glyph_down_arrow),
     (49, "A umlaut", lambda: umlaut(glyph_A(), 6.8)), (50, "C cedilla", glyph_C_cedilla), (51, "E acute", glyph_E_acute),
     (52, "E circumflex", glyph_E_circumflex), (53, "U umlaut", lambda: umlaut(glyph_U(), 4.8)), (54, "OE", glyph_OE),
     (55, "A umlaut", lambda: umlaut(glyph_A(), 7.3)), (56, "O umlaut", lambda: umlaut(glyph_O(), 6.3)),

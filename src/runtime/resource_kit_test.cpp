@@ -350,23 +350,32 @@ void test_extended_font_characters() {
     expect(font_extensions::extended_fonts().count(font) == 1 && font_extensions::extended_fonts().count(base_font) == 0, "only the extended font maps the new characters");
     expect_eq(rig.engine_host.images.size(), std::size_t{127}, "the second font adds seven glyphs and its blank glyph");
     const std::uint32_t table = rig.memory.u32(font + 0x34);
+    // glyph 0 is blank here: the added glyphs take INGAME1's size (a 10-row body, a 1-pixel rim all round), stand on the record's base (0) less
+    // the body's last row (10) plus the rim and body (font_extension_glyphs.hpp)
     for (std::uint32_t i = 59; i < 66; ++i) {
         expect(rig.memory.u32(table + i * 8) != 0, "each appended glyph has a sprite");
         expect_eq(rig.memory.u8(table + i * 8 + 5), std::uint8_t{12}, "appended glyph height");
-        expect_eq(rig.memory.u8(table + i * 8 + 6), static_cast<std::uint8_t>(i == 63 ? 1 : 12), "glyph baseline follows its outline");
+        expect_eq(rig.memory.u8(table + i * 8 + 6), std::uint8_t{0}, "appended glyph base: the 'A''s body's last row");
     }
-    expect_eq(rig.engine_host.images[119][2], 10u, "parenthesis image width");
-    expect_eq(rig.engine_host.images[121][2], 12u, "arrow image width");
-    expect_eq(rig.engine_host.images[123][2], 4u, "tick image width");
-    expect_eq(rig.engine_host.images[124][2], 12u, "up arrow image width");
-    expect_eq(rig.engine_host.images[125][2], 12u, "down arrow image width");
+    expect_eq(rig.engine_host.images[119][2], 11u, "parenthesis image width (leaned)");
+    expect_eq(rig.engine_host.images[121][2], 15u, "arrow image width");
+    expect_eq(rig.engine_host.images[123][2], 16u, "tick image width");
+    expect_eq(rig.engine_host.images[124][2], 15u, "up arrow image width");
+    expect_eq(rig.engine_host.images[125][2], 15u, "down arrow image width");
+    // the stroke in the palette's brightest entry (15 here), a rim of its darkest (1) beside it, nothing else; the top row rim only
     const std::uint32_t pixels = rig.engine_host.images[119][1];
-    // the stroke (x 3 and 4 on the first row) in the palette's brightest entry (15 here), a rim of its darkest (1) beside it (x 2 and 5)
-    expect_eq(rig.memory.u8(pixels + 1), std::uint8_t{0xf1}, "packed first-row parenthesis stroke and rim");
-    expect_eq(rig.memory.u8(pixels + 2), std::uint8_t{0x1f}, "packed first-row parenthesis stroke and rim");
-    // the up arrow's tip: x 6 on rows 3 and 4 (stride 3: 6 bytes a row), rim at x 5 and 7 of row 3
-    const std::uint32_t up = rig.engine_host.images[124][1];
-    expect_eq(rig.memory.u8(up + 3 * 6 + 3), std::uint8_t{0x1f}, "up arrow tip and rim");
+    const std::uint32_t stride = (11 + 3) / 4;
+    int ink = 0, rim = 0, other = 0, top_ink = 0;
+    for (std::uint32_t y = 0; y < 12; ++y) {
+        for (std::uint32_t x = 0; x < 11; ++x) {
+            const std::uint32_t v = (rig.memory.u8(pixels + y * stride * 2 + x / 2) >> ((x & 1) != 0 ? 4 : 0)) & 15;
+            ink += v == 15;
+            rim += v == 1;
+            other += v != 0 && v != 1 && v != 15;
+            top_ink += y == 0 && v == 15;
+        }
+    }
+    expect(ink > 20 && rim > 20 && other == 0 && top_ink == 0, "the parenthesis: a stroke in the brightest colour with a rim of the darkest");
     host_options().extended_font_characters = false;
 }
 
