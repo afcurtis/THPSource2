@@ -62,7 +62,8 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `shots/split_duel_input.txt` | an `OT_INPUT_LOG` script for `shots/split_screen.py`: both players skate forward on Hangar and land ollie + flip lines (player one on the keyboard, player two on the second pad), then Enter at poll 2100 past a one-minute round's GAME OVER. With `OT_SPLIT_SCREEN=mode=combo,layout=side,p2=1:0,time=1` and `OT_SPLIT_RESULT=Z:<file>` it plays a Combo Duel to its result line |
 | `shots/launcher_page.sh TSV\|none PAGE OUT.png [W,H]` | the 64-bit launcher (`cmake --build build/hooks/kits64 --target THPSource2`) draws `--page PAGE` (`stats`, `stats-levels`, `stats-level-N`, `stats-skater-N`, ...) against that stats file under Wine and Xvfb, in a scratch install whose `Data` links to the test install's; `XVFB_SCREEN=1600x2400x24` for a size taller than 1200 |
 | `shots/stats_tsv.py OUT one\|many` | a made-up `stats.tsv` for it: one visit, or 60 visits over six levels and four skaters |
-| `shots/bmp2png.py IN.bmp OUT.png` | a `--screenshot` BMP as a PNG (no PIL in the venv) |
+| `shots/bmp2png.py IN.bmp OUT.png` | a `--screenshot` BMP as a PNG (no Pillow needed) |
+| `shots/fit.py IN [IN ...] [--width 1280] [--box X0,Y0,X1,Y1] [--out DIR]` | any picture cropped and scaled down to read it: `build/play/shots/fit/<name>.png`. Every frame or screenshot the agent reads goes through it first (`docs/WORKING.md` section 2; Pillow) |
 
 ## replay/: a player's input or a scripted run, again
 

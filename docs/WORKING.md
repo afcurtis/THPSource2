@@ -21,7 +21,14 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | THPS1 levels in Arcade, Split Screen and the Competition lists (`OT_LEVEL_SET=thps1`) | `docs/working/FEATURES.md`, then `docs/THPS1_LEVELS.md` (code facts) |
 | A gate or test fails for a reason the change does not explain, gate timing, freeing disk | `docs/working/HARNESS.md` |
 
-3. Helper scripts are in `scripts/play/`, a folder per topic (`qs/`, `shots/`, `replay/`, `fuzz/`, `perf/`, `wine/`, `retail/`, `port/`,
+   **Read big docs by section.** `HOOKS.md`, `HAL.md`, `ARCADE_MODE.md`, `THPS1_LEVELS.md`, `launcher/home.md`, `launcher/stats.md` and
+   `launcher/settings.md` are 20 to 65 KB: their outline first (`grep -nE '^(#|- \*\*|\*\*)' FILE | cut -c1-100`: headings and bold
+   leads; `ARCADE_MODE.md` also has a topic index at its top), then `sed -n` only the sections the task needs.
+   `launcher/settings.md` is one table: grep the `OT_*` variable or the INI key. A whole read stays in every later call of the session.
+3. **One item a session.** Each call re-reads the whole conversation, so the cost grows with calls × context: a 300-call session costs about
+   30 times what a 40-call one does. Once an item is installed and committed, say so and suggest the person `/clear` before the next ask,
+   rather than taking more work into the session. Two or three small asks in one area, in one prompt, are fine together.
+4. Helper scripts are in `scripts/play/`, a folder per topic (`qs/`, `shots/`, `replay/`, `fuzz/`, `perf/`, `wine/`, `retail/`, `port/`,
    `capture/`; index: `scripts/play/README.md`). A script path in an old note (a milestone folder under `build/` or
    `scripts/play/`) predates the 2026-12-09 sort: the README's "Old paths" says how to find where it went.
 
@@ -37,6 +44,10 @@ pytest) go in a `run_in_background` call.
   `scripts/play/repo/eol.sh` lists files that differ only by line endings; the pre-commit hook refuses a whole-file change (section 5).
 - **Killing:** by PID only. `pkill -f NAME` inside `bash -c` kills its own shell and `while pgrep -f NAME` matches itself: wait on a done-file.
   A script named `dis.py` / `bisect.py` shadows a module: pick another name.
+- **Pictures cost tokens for the rest of the session** (a 4K screenshot ~5k, every later call). Before reading a screenshot, a test-install
+  `Screenshots\` file or a captured frame, shrink it: `.tools/venv/bin/python scripts/play/shots/fit.py IN [--box X0,Y0,X1,Y1] [--width 1280]`
+  (`build/play/shots/fit/<name>.png`); crop to the part in question when there is one. Full size only to check pixel detail, and then a `--box`.
+  A sheet of many frames beats reading frames one by one.
 - **Never edit a generated file** (`*_generated.*`, `standalone_natives.yml`): change its source and regenerate. A new ctest or a deleted
   fixture needs `cmake -S . -B build/native` first (CMake globs).
 
