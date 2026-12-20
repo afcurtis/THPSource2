@@ -32,6 +32,8 @@ void write(std::uint32_t address, const std::vector<std::uint8_t>& bytes) {
 
 }  // namespace
 
+bool level_set_window_committed() { return g_window; }
+
 bool level_set_apply(int set) {
     if (set == runtime::host_options().level_set) {
         return true;

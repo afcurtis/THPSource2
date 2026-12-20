@@ -11,6 +11,7 @@
 #include "kit_bridge.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/gap_hooks.hpp"
+#include "../../runtime/level_set.hpp"   // kWindow: the THPS1 set's gap names
 
 #ifdef _WIN32
 #include <windows.h>
@@ -337,9 +338,12 @@ public:
         return e;
     }
     void name(std::uint32_t name_ptr, char* out, std::size_t size) const override {
-        // a name in the image (0x0532cd24 "BS Boardslide") or the heap (the trick set's strings); anything else is not followed
+        // a name in the image (0x0532cd24 "BS Boardslide"), the heap (the trick set's strings) or the THPS1 set's data window (its gap list's names,
+        // runtime/level_set.hpp kWindow, once committed); anything else is not followed
         std::size_t n = 0;
-        if (name_ptr >= 0x00400000u && name_ptr < 0x7ff00000u - size) {
+        const bool in_window = level_set_window_committed() && name_ptr >= runtime::level_set::kWindow &&
+                               name_ptr + size <= runtime::level_set::kWindow + runtime::level_set::kWindowSize;
+        if ((name_ptr >= 0x00400000u && name_ptr < 0x7ff00000u - size) || in_window) {
             for (; n + 1 < size; ++n) {
                 const char c = static_cast<char>(retail<std::uint8_t>(name_ptr + static_cast<std::uint32_t>(n)));
                 if (c == 0) {
