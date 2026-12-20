@@ -2090,7 +2090,7 @@ void test_stats(const fs::path& scratch) {
         g3.records = {{"gap", 4, "Over the Pipe"}};
         const std::vector<st::Visit> gv = {g1, g2, g3};
         const auto gaps = st::gaps_found(gv);
-        CHECK(gaps.size() == 3 && gaps[0].level == 0 && gaps[0].name == "Kicker gap" && gaps[0].times == 1 && gaps[1].name == "Over the pipe" && gaps[1].times == 3 &&
+        CHECK(gaps.size() == 3 && gaps[0].level == 0 && gaps[0].name == "Kicker Gap" && gaps[0].times == 1 && gaps[1].name == "Over the Pipe" && gaps[1].times == 3 &&
               gaps[2].level == 12 && gaps[2].times == 4);
         const auto best_g = st::best_records(gv);
         CHECK(best_g.size() == 1 && best_g.count("gap") == 0);
@@ -2285,7 +2285,7 @@ void test_stats(const fs::path& scratch) {
         const auto grid = st::skater_level_grid(vs);
         CHECK(grid.size() == 3 && grid.at({1, 1}).visits == 1 && grid.at({2, 1}).millis == 300000 && grid.count({0, 1}) == 0);
         // gaps: a bracketed trick line is a gap, not a trick; with the S5 records
-        CHECK(st::trick_counts({one}).size() == 1 && st::gaps_found({one}).size() == 1 && st::gaps_found({one})[0].name == "Table transfer" &&
+        CHECK(st::trick_counts({one}).size() == 1 && st::gaps_found({one}).size() == 1 && st::gaps_found({one})[0].name == "Table Transfer" &&
               st::gaps_found({one})[0].times == 2 && st::gaps_found({one})[0].level == 1);
         CHECK(st::level_places({}).size() == 19 && !st::level_places({})[1].any() && st::skater_places({}).size() == 19);
     }
@@ -2493,7 +2493,7 @@ void test_stats(const fs::path& scratch) {
         const st::Career more = st::skater_career({g1, g2, g3, g4}, 0, {silver, gold, hangar_gold, ware1, ware2});
         CHECK(more.rows[0].got == 3 && more.rows[0].goals == 2 && more.rows[0].medal == "gold" && more.got == 5 && more.rows[10].level == 14 &&
               !more.rows[10].contest && more.rows[10].medal == "silver" && more.rows[10].total == 7);
-        CHECK(st::level_gaps({}, 0).size() == 21 && st::level_gaps({}, 9).size() == 70 && st::level_gaps({}, 14).empty() && st::level_goal_count(14) == 6 && st::level_goal_count(17) == 0);
+        CHECK(st::level_gaps({}, 0).size() == 21 && st::level_gaps({}, 9).size() == 70 && st::level_gaps({}, 12).empty() && st::level_gaps({}, 13).empty() && st::level_goal_count(14) == 6 && st::level_goal_count(17) == 0);
         const st::SkaterMedals medals = st::skater_medals({silver, gold, hangar_gold, ware1, ware2, other}, 0);
         CHECK((medals.golds == 2 && medals.silvers == 2 && medals.bronzes == 0 && medals.levels == 19 && medals.gold_levels == std::vector<int>{0, 5}));
         CHECK(st::is_medal_level(0) && st::is_medal_level(12) && st::is_medal_level(22) && !st::is_medal_level(13));
@@ -2515,7 +2515,7 @@ void test_stats(const fs::path& scratch) {
         CHECK(goals[1].skater_ids == std::vector<int>({0, 1}));
         // a level's completion: its gaps (any skater), each goal with each of the 19 skaters, a contest's gold with each; one item each
         st::Visit spidey = make(75, "2026-12-02 10:25:00", "career", 0, 19, 120000);   // a secret skater's goal counts as any other
-        spidey.records = {{"goal", 1000, "4. Barrel Hunt"}, {"gap", 2, "[SOME GAP]"}};
+        spidey.records = {{"goal", 1000, "4. Barrel Hunt"}, {"gap", 2, "[BIG LIGHT HOPPER]"}, {"gap", 1, "[SOME GAP]"}};   // a name not on the list counts nothing
         const st::Completion hangar_done = st::level_completion({g1, g2, g3, g4, spidey}, {}, 0);
         CHECK(hangar_done.goals_total == 190 && hangar_done.goals == 4 && hangar_done.gaps == 1 && hangar_done.gaps_total == st::level_gap_total(0) &&
               hangar_done.golds_total == 19 && hangar_done.total() == 190 + 19 + st::level_gap_total(0) && hangar_done.got() == 5);
@@ -2523,6 +2523,18 @@ void test_stats(const fs::path& scratch) {
         CHECK(street.golds == 2 && street.golds_total == 19 && street.goals_total == 0 && street.total() == 19 + st::level_gap_total(5));
         CHECK(st::level_completion({}, {}, 13).total() == 0);   // a park: no goals, no gaps, no medal
         CHECK(st::percent_of(0, 10) == "0%" && st::percent_of(199, 200) == "99%" && st::percent_of(3, 3) == "100%" && st::percent_of(1, 0) == "-");
+    }
+    // THPS1's levels (14 + row): each level's gaps from its TRG, Streets' two Ramp 2 Ramps one name; a gap found on Warehouse lights its tile there only
+    {
+        CHECK(st::level_gap_total(14) == 16 && st::level_gap_total(18) == 25 && st::level_gap_total(21) == 23 && st::level_gap_total(22) == 10 &&
+              st::level_gap_total(13) == 0 && st::level_gap_total(23) == 0 && st::level_gaps({}, 19).front().name == "25 Feet");
+        st::Visit ware = make(76, "2026-12-02 10:30:00", "career", 14, 0, 60000);
+        ware.records = {{"gap", 3, "[KICKER GAP]"}, {"gap", 1, "[LOMBARD GAP]"}};   // Streets' gap on Warehouse: not on its list
+        const std::vector<st::GapFound> found = st::level_gaps({ware}, 14);
+        CHECK(std::count_if(found.begin(), found.end(), [](const st::GapFound& g) { return g.times > 0; }) == 1 &&
+              std::find_if(found.begin(), found.end(), [](const st::GapFound& g) { return g.name == "Kicker Gap"; })->times == 3);
+        const st::Completion ware_done = st::level_completion({ware}, {}, 14);
+        CHECK(ware_done.gaps == 1 && ware_done.gaps_total == 16 && ware_done.goals_total == 6 * 19 && st::level_completion({ware}, {}, 18).gaps == 0);
     }
     // a skater's points: the `points` counter of the visits with no cheat mark, in short past a million
     {
@@ -2536,12 +2548,17 @@ void test_stats(const fs::path& scratch) {
               st::points_text(12345678) == "12.34m" && st::points_text(1205000000) == "1.20b" && st::points_text(25000000000LL) == "25.00b" &&
               st::counter_text("cash", 2130000) == "$2.13m" && st::counter_text("points", 2134567) == "2.13m");
     }
-    // a gap's name in sentence case: acronyms and the game's places and people kept, a new sentence after "!", not after "Co."
-    CHECK(st::gap_case("[TC'S ROOF GAP]") == "TC's roof gap" && st::gap_case("[Table Transfer]") == "Table transfer" &&
-          st::gap_case("[VB! HUGE TRANSFER!!!]") == "VB! Huge transfer!!!" && st::gap_case("[BUUURP!  NOW GO SKATE.]") == "Buuurp! Now go skate." &&
-          st::gap_case("[TELEPHONE CO. GAP]") == "Telephone Co. gap" && st::gap_case("[SURFIN U.S.A.]") == "Surfin U.S.A." &&
-          st::gap_case("[GUTTER 2 SAN DIEGUITO ROOF]") == "Gutter 2 San Dieguito roof" && st::gap_case("['ROUND THE HORN!!!]") == "'Round the horn!!!" &&
-          st::gap_case("[JOEY'S SCULPTURE]") == "Joey's sculpture" && st::gap_case("[HP TO BOWL]") == "HP to bowl" && st::gap_case("[]").empty());
+    // a gap's name in title case: small words small inside a name, acronyms kept, a capital after a hyphen and an opening apostrophe, none after a digit
+    CHECK(st::gap_case("[TC'S ROOF GAP]") == "TC's Roof Gap" && st::gap_case("[Table Transfer]") == "Table Transfer" &&
+          st::gap_case("[VB! HUGE TRANSFER!!!]") == "VB! Huge Transfer!!!" && st::gap_case("[BUUURP!  NOW GO SKATE.]") == "Buuurp! Now Go Skate." &&
+          st::gap_case("[TELEPHONE CO. GAP]") == "Telephone Co. Gap" && st::gap_case("[SURFIN U.S.A.]") == "Surfin U.S.A." &&
+          st::gap_case("[GUTTER 2 SAN DIEGUITO ROOF]") == "Gutter 2 San Dieguito Roof" && st::gap_case("['ROUND THE HORN!!!]") == "'Round the Horn!!!" &&
+          st::gap_case("[JOEY'S SCULPTURE]") == "Joey's Sculpture" && st::gap_case("[HP TO BOWL]") == "HP to Bowl" && st::gap_case("[]").empty());
+    CHECK(st::gap_case("[SKATIN ON THE DOCK OF THE BAY]") == "Skatin on the Dock of the Bay" && st::gap_case("[GRAB A SNACK AND SIT DOWN.]") == "Grab a Snack and Sit Down." &&
+          st::gap_case("[THE OTHER HALF PIPE LIP]") == "The Other Half Pipe Lip" && st::gap_case("[RAIL-GUIDED MISSILE]") == "Rail-Guided Missile" &&
+          st::gap_case("[RACK 'EM UP]") == "Rack 'Em Up" && st::gap_case("[70FT]") == "70ft" && st::gap_case("[MR. SMALL LIPS]") == "Mr. Small Lips" &&
+          st::gap_case("[BS GRIND]") == "BS Grind" && st::gap_case("[MB EMERSON GRIND]") == "MB Emerson Grind" && st::gap_case("[ROLL IN CHANNEL GAP]") == "Roll In Channel Gap" &&
+          st::gap_case("[DROPPING IN ON TONY]") == "Dropping In on Tony" && st::gap_case("[AND AWAY!!!]") == "And Away!!!");
     // where you skate and bail (S13): the lines, checkpoints, the heat map and the hotspot
     {
         st::Visit v = make(80, "2026-12-02 10:00:00", "free", 0, 0, 60000);

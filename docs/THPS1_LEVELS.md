@@ -118,6 +118,11 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   (score 10) in the exe, Warehouse-area gaps ("[KICKER 2 STREET]", ...) in PARTYMOD's. PARTYMOD adds 1110..1114, 3000..3005 (Burnside), 3300..3322 (Streets).
   T2 writes PARTYMOD's list. Every THPS1 row's gap range is 0xa8c..0xaef (as rows 10..12), so `gap_active` is no use on them: another reason to skip
   `complete_gap`.
+  Which level a gap is on (2026-12-20, `scripts/play/retail/gap_totals.py`): a TRG command 0xc9 with a non-zero checksum opens the gap of its id, a command
+  point (type 6) with that key that runs a 0xc9 closes it; with checksum 0 the id is never read. 140 ids are opened and closed, one level each but TRANSFER
+  1001 (Warehouse, Chicago, Downtown, Burnside) and KICKER GAP 1006 (Warehouse, Downtown); WIMPY GAP 0 and PHAT GAP 2 only on Downtown; 2609 (Small Water
+  Hazard, Downhill Jam) is opened but never closed; 26 ids no level opens (every plain "[GAP]", "[]", Hawk Bridge Grind, ...). The id ranges are by kind
+  and area, not level: 1300s are Burnside's, 3000s Roswell's.
 - **Sound banks.** VABLookup 0x0054ca50, 18 banks x 66 entries x 52 bytes (index, volume float, tuning, name[32], loop, -1). Bank ids by name in
   `audio_sfx.cpp` 47 (`hangar` 4 ... `JAM` 17). THPS1 needs eight: `ware` 15, `comp` 16, `JAM` 17 exist but differ from PARTYMOD's (32, 27 and 1 entries);
   `school`, `mall`, `downtown`, `sf`, `roswell` are new (PARTYMOD writes them over ids 4..11). Every sound PARTYMOD's banks name is in ALL.PKR's

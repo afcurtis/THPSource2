@@ -120,7 +120,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `retail/level_log.sh SECONDS LEVEL...` | retail headless into each level (no input): its own `THPCERR.LOG`, the game's prints with their numbers filled, kept as `build/play/retail/levelN.LOG` (the original's side of a `game:` line in a run.txt) |
 | `retail/play_level.py LEVEL` | retail into a level headless under GDB, as `tony play --level` does, without its ISO mount |
 | `retail/bank_table.py LEVEL OUT [SOUND ...]` | retail's sound bank table at the level's first skater frame: which sound numbers the level has (a `Playing unloaded sound N` that is empty there is the original's too) |
-| `retail/gap_totals.py [IMAGE]` | each level's gap count from the retail gap checklist in a static image (the launcher's `kLevelGapTotals`, Stats > Levels) |
+| `retail/gap_totals.py [IMAGE] [--cpp]` | each level's gaps: THPS2's from the retail gap checklist in a static image, THPS1's from each level's TRG; `--cpp` writes `src/launcher/gap_names.hpp` (`kLevelGapTotals`, Progress > Levels) |
 | `retail/goal_names.py [IMAGE]` | each level's ten career goals as the level table words them, from a static image (the launcher's `level_goals`) |
 | `retail/watch.py LABEL SESSION DELIVERIES ADDR:BYTES[,...]` (`retail/watch.sh`) | a retail session run with `OPENTONY_SESSION_WATCH`: every call through those addresses with its delivery and poll |
 | `retail/idle_watch.sh ADDR:BYTES,... [N]` | the same on the Warehouse idle scenario (`tony standalone warehouse`), the watch lines from `build/hooks/runtime/opentony.log` |

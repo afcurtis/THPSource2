@@ -576,13 +576,15 @@ inline std::string shown_name(std::string_view name) {
     return std::string(name);
 }
 
-// A gap's name in sentence case, as the launcher shows it: the game writes them in capitals ("[TC'S ROOF GAP]"), an older file's trick line in title case
-// ("[Table Transfer]"). The marks and doubled spaces go, the first word of each sentence (after ". ", "! ", "? ") is capitalised, the game's acronyms are kept
-// in capitals ("TC's", "HP", "VB", "U.S.A.") and its places and people as names ("San Dieguito", "Joey's"). "Mr." and "Co." do not end a sentence.
+// A gap's name in title case, as the launcher shows it: the game writes them in capitals ("[TC'S ROOF GAP]"), an older file's trick line in title case
+// ("[Table Transfer]"). The marks and doubled spaces go; each word is capitalised at its first letter and after a hyphen ("Rail-Guided Missile", "'Round the
+// Horn!!!"), the rest small ("Rack 'Em Up", "70ft"); the small words (kSmall) stay small inside a name ("Skatin on the Dock of the Bay") but not first or after
+// a sentence's end ("Grab a Snack and Sit Down."); the game's acronyms stay capitals ("TC's", "VB!", "U.S.A."). "Mr." and "Co." do not end a sentence.
+// kGapCaseExceptions: whole names the rules get wrong (an "in" that belongs to its verb).
+inline constexpr std::pair<const char*, const char*> kGapCaseExceptions[] = {{"dropping in on tony", "Dropping In on Tony"}, {"roll in channel gap", "Roll In Channel Gap"}};
 inline std::string gap_case(std::string_view name) {
-    static constexpr const char* kAcronyms[] = {"tc", "hp", "vb", "thps", "u.s.a.", "u.u.a."};
-    static constexpr const char* kNames[] = {"tony", "tonys", "joey", "jamie", "muska", "bendy", "chen", "gonz", "san", "dieguito", "carlsbad",
-                                             "venice", "phillyside", "sadlands", "rancho", "mr.", "co.", "opunsezmee"};
+    static constexpr const char* kAcronyms[] = {"tc", "hp", "vb", "ny", "bs", "et", "mb", "thps", "u.s.a.", "u.u.a."};
+    static constexpr const char* kSmall[] = {"a", "an", "and", "at", "by", "for", "in", "n", "'n'", "o", "of", "on", "or", "the", "to"};
     const std::string shown = shown_name(name);
     std::string out;
     bool sentence = true;   // the next word starts a sentence
@@ -610,18 +612,25 @@ inline std::string gap_case(std::string_view name) {
             for (std::size_t c = 0; c < upto; ++c) {
                 word[c] = static_cast<char>(std::toupper(static_cast<unsigned char>(word[c])));
             }
-        } else if (sentence || listed(kNames)) {
+        } else if (sentence || !listed(kSmall)) {
+            bool start = true;   // the word's first letter, or the first after a hyphen; a word that starts with a digit has none ("70ft")
             for (char& c : word) {
-                if (std::isalpha(static_cast<unsigned char>(c))) {
+                const bool letter = std::isalpha(static_cast<unsigned char>(c)) != 0;
+                if (start && letter) {
                     c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-                    break;
                 }
+                start = c == '-' || (start && !letter && !std::isdigit(static_cast<unsigned char>(c)));
             }
         }
         const char last = word.back();
         sentence = last == '!' || last == '?' || (last == '.' && bare != "mr." && bare != "co." && !listed(kAcronyms));
         out += (out.empty() ? "" : " ") + word;
         k = end;
+    }
+    for (const auto& [lower, cased] : kGapCaseExceptions) {
+        if (detail::lower(out) == lower) {
+            return cased;
+        }
     }
     return out;
 }
@@ -842,18 +851,15 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
     return out;
 }
 
-// The gaps a level has: the retail gap checklist's (the table at 0x00541990, its entries in each level's id range, the level record's +0xb0..+0xb4), counted by name
-// as gaps_found counts them (Skatepark Heaven lists one name twice). Downhill Jam, the Skate Park and the Warehouse have no list of their own (their range is the Hangar's):
-// 0: no gaps, so the launcher shows none for them. scripts/play/retail/gap_totals.py reads them out of a static image.
-inline constexpr int kLevelGapTotals[13] = {21, 43, 33, 41, 41, 36, 41, 31, 9, 70, 0, 0, 0};
-inline int level_gap_total(int level) { return level >= 0 && level < 13 ? kLevelGapTotals[level] : 0; }
+// The gaps a level has (gap_names.hpp, scripts/play/retail/gap_totals.py): THPS2's from the retail gap checklist (the table at 0x00541990, its entries in each
+// level's id range, the level record's +0xb0..+0xb4), THPS1's (14..22) the ids each level's TRG opens and closes; counted by name as gaps_found counts them
+// (Skatepark Heaven lists one name twice, Streets has two Ramp 2 Ramps). 10..12 (their visits count as THPS1's, progress_level) and 13 (a park): 0, no gaps shown.
+static_assert(std::size(kLevelGapTotals) == static_cast<std::size_t>(opentony::scores::kBoardLevelCount));
+inline int level_gap_total(int level) { return level >= 0 && level < opentony::scores::kBoardLevelCount ? kLevelGapTotals[level] : 0; }
 // A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given (0: not found), in name order; empty for a level without a list
 inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level) {
     std::vector<GapFound> out;
-    if (level < 0 || level >= 10) {
-        return out;
-    }
-    for (int n = 0; n < kLevelGapTotals[level]; ++n) {
+    for (int n = 0; n < level_gap_total(level); ++n) {
         out.push_back(GapFound{level, gap_case(kGapNames[level][n]), 0});
     }
     for (const GapFound& g : gaps_found(visits)) {
@@ -2489,8 +2495,8 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
         }
     }
     out.gaps_total = level_gap_total(level);
-    if (out.gaps_total > 0) {
-        out.gaps = std::min(static_cast<int>(gaps_found(here).size()), out.gaps_total);
+    for (const GapFound& g : level_gaps(here, level)) {   // only the level's own gaps: a name not on its list counts nothing
+        out.gaps += g.times > 0 ? 1 : 0;
     }
     if (level_goals(level) != nullptr) {
         out.goals_total = level_goal_count(level) * kSkaterCount;
