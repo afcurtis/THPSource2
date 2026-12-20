@@ -245,7 +245,7 @@ const char* split_level_name(int id) {
     }
     return id >= 0 && id < static_cast<int>(kLevelNames.size()) ? kLevelNames[static_cast<std::size_t>(id)] : "?";
 }
-const std::array<const char*, 6> kTimeOfDayNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Day to Night Transition"};
+const std::array<const char*, 7> kTimeOfDayNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Fast Cycle", "Real Time"};   // as Arcade's (2026-12-20)
 const std::array<const char*, 7> kArcadeTimeNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Fast Cycle", "Real Time"};
 void copy_arcade_keys(Settings& to, const Settings& from) {
     to.quick_skater = from.quick_skater;
@@ -1291,13 +1291,12 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             static constexpr const char* kWeatherKeys[] = {"clear", "overcast", "rain", "snow", "sunny"};
             // Arcade: the game sets the hour and weather from its own Settings ([Arcade]); the fixed weather values and the ground mist come from here (always sent)
             atmosphere = arcade ? std::string("hour=own,weather=clear")
-                                : std::string("hour=") + (hour < 0.0f ? std::string("own") : std::to_string(hour).substr(0, std::to_string(hour).find('.') + 2)) +
+                                : std::string("hour=") + (time_of_day == kRealTimeOfDay ? std::string("clock") : hour < 0.0f ? std::string("own") : std::to_string(hour).substr(0, std::to_string(hour).find('.') + 2)) +
                                       ",weather=" + kWeatherKeys[std::clamp(weather, 0, static_cast<int>(kWeatherNames.size()) - 1)];
-            // Day to Night: the hour passes from Morning over the run (a countdown's own length; a Goals Speed Run's day is two minutes, as a Single Session's, and goes
-            // round after; else the day length, in seconds)
+            // Fast Cycle (Day to Night before 2026-12-20): the hour passes from Morning over the run (a countdown's own length), else a day in two minutes and round,
+            // as Arcade's; Real Time (hour=clock) follows the PC's clock
             if (time_of_day == kDayToNight && !arcade) {
-                const bool speed_run = s.quick_start && s.quick_mode == 2;
-                atmosphere += ",pass=day,day=" + std::to_string(speed_run ? 120 : kDayLengthMinutes * 60);
+                atmosphere += ",pass=day,day=" + std::to_string(kFastCycleSeconds);
             }
             // the weather's fixed settings (the Advanced tab's sliders were taken out on 2026-12-06): moderate rain or snow, no wind, the ground wet or white at 60 %
             atmosphere += ",intensity=0.4,wind=0.0,wet=0.6,cover=0.6";

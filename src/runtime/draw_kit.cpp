@@ -257,6 +257,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         }
         atmosphere::pass_hour(atmosphere::day_progress(run, day_clock_, step, fresh, state.day_seconds));
     }
+    atmosphere::follow_clock();   // Real Time
     atmosphere::Scene scene = atmosphere::evaluate(state, atmo_level, clear & 0x00ffffffu, fog, scale);
     atmosphere_active_ = true;
     atmo_fog_[0] = scene.look.fog[0];

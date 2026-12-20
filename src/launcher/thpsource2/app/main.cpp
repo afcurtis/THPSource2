@@ -6007,7 +6007,7 @@ private:
         }
         section("Classic Mode");
         {
-            static constexpr const char* kTip = "The lighting and sky. Day to Night Transition runs from morning to night over the session.";
+            static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
             row("Time of day", kTip);
             shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTip);
             shuffle_box("time", settings.shuffle_time_of_day, "A random time of day each start.");
@@ -6541,7 +6541,7 @@ private:
         note_if(horse, "Horse is played full screen, one turn at a time");
         {   // the page's own time of day and weather
             static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
-            static constexpr const char* kTip = "The lighting and sky. Day to Night Transition runs from morning to night over the session.";
+            static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
             row("Time of day", kTip);
             shuffle_combo("splittime", settings.split_time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.split_shuffle_time_of_day, kTip);
             shuffle_box("splittime", settings.split_shuffle_time_of_day, "A random time of day each start.");
@@ -6886,7 +6886,6 @@ private:
         static constexpr std::array<int, 10> kStatLimit = {100, 100, 130, 110, 100, 130, 100, 130, 130, 130};   // tenths
         static constexpr const char* kDeckTip = "The best deck's bonus from the Skate Shop, as with every deck bought. At 10: Ollie +2, Speed +1, Landing +2. "
                                                 "Lower stats also get up to +2 on Air and Hangtime.";
-        dim_wrapped("Lower any stat from the maximum of 10 down to 0. Every skater plays these stats in Arcade Mode.");
         if (settings.arcade_vanilla_stats != std::array<int, 20>{}) {
             settings.arcade_vanilla_stats.fill(0);   // an older file's Original stats: this page has no such choice
         }

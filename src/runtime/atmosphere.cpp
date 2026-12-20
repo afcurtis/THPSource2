@@ -141,7 +141,11 @@ bool parse(const char* text, State& out) {
         const std::string key = item.substr(0, equals);
         const std::string value = item.substr(equals + 1);
         if (key == "hour") {
-            if (value == "own") {
+            s.clock = value == "clock";
+            if (s.clock) {
+                s.hour = local_clock_hour();
+                any = true;
+            } else if (value == "own") {
                 s.hour = -1.0f;
                 any = true;
             } else {
@@ -217,7 +221,7 @@ void set_hour(float hour) {
 
 void step_hour(float delta) {
     State& s = state();
-    if (s.passing) {
+    if (s.passing || s.clock) {
         s.hour_offset = std::fmod(s.hour_offset + delta, 24.0f);   // the next scene's pass_hour keeps it; the step shows at once too
     }
     const float from = s.hour < 0.0f ? 12.0f : s.hour;
@@ -260,6 +264,25 @@ void pass_hour(float progress) {
     float hour = std::fmod(passing_hour(progress) + s.hour_offset, 24.0f);
     hour = hour < 0.0f ? hour + 24.0f : hour;
     if (hour != s.hour) {
+        s.hour = hour;
+        ++s.revision;
+    }
+}
+
+float local_clock_hour() {
+    const std::time_t now = std::time(nullptr);
+    const std::tm* local = std::localtime(&now);
+    return local != nullptr ? static_cast<float>(local->tm_hour) + static_cast<float>(local->tm_min) / 60.0f : 12.0f;
+}
+
+void follow_clock() {
+    State& s = state();
+    if (!s.clock) {
+        return;
+    }
+    float hour = std::fmod(local_clock_hour() + s.hour_offset, 24.0f);
+    hour = hour < 0.0f ? hour + 24.0f : hour;
+    if (std::fabs(hour - s.hour) > 0.01f) {
         s.hour = hour;
         ++s.revision;
     }

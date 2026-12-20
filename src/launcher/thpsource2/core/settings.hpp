@@ -213,7 +213,7 @@ struct Settings {
     bool shuffle_time_of_day = false; // any of the six, Default and Day to Night too
     bool shuffle_weather = false;     // any of the five, Default too
     // [Atmosphere] (the weather plan, W2): the Quick Start page's Experimental dropdowns. Read only for a quick start launch (a PLAY launch gets no OT_ATMOSPHERE at all)
-    int time_of_day = 0;           // kTimeOfDayNames: 0 Default (the game's own picture), then morning, midday, sunset, night, 5 Day to Night (morning to night over the run)
+    int time_of_day = 0;           // kTimeOfDayNames: 0 Default (the game's own picture), then morning, midday, sunset, night, 5 Fast Cycle (morning to night over the run), 6 Real Time (the PC's clock)
     int weather = 0;               // kWeatherNames: 0 Default (the game's own: no weather added), 1 Overcast, 2 Rainy, 3 Snowy, 4 Clear (the engine's sunny) (warmer by day, none of it at night)
     std::string quick_trick_set;   // quick start only: the trick set (Config\TrickSets.ini, trick_sets.hpp) every skater gets; empty: each skater's own tricks
     std::string quick_tricks;      // the chosen set as the game takes it (106 hex digits, trick_block_hex); never stored: the launch sets it from the set
@@ -356,9 +356,10 @@ extern const std::array<const char*, 19> kSplitLevelNames;   // "THPS1 Warehouse
 int split_level_id(int stored);                              // an INI value to a listed id: THPS2's 10, 11 and 12 to THPS1's Downhill Jam, Skate Park and Warehouse, else Hangar
 int split_level_index(int id);                               // the id's line in kSplitLevelIds (0 if not listed)
 const char* split_level_name(int id);                        // a round's or a pick's level name ("THPS1 Mall"), "?" if none
-extern const std::array<const char*, 6> kTimeOfDayNames;
+extern const std::array<const char*, 7> kTimeOfDayNames;
 constexpr int kDayToNight = 5;   // kTimeOfDayNames: the hour passes from Morning to Night
-constexpr int kDayLengthMinutes = 8;   // Day to Night with no countdown (Free Skate): minutes from morning to night
+constexpr int kFastCycleSeconds = 120;   // Fast Cycle with no countdown (Free Skate, a speed run): seconds from morning to night, as Arcade's
+constexpr int kRealTimeOfDay = 6;   // kTimeOfDayNames: the PC's clock (OT_ATMOSPHERE hour=clock)
 extern const std::array<const char*, 5> kWeatherNames;
 float time_of_day_hour(int time_of_day);
 extern const std::array<const char*, 7> kArcadeTimeNames;   // Arcade's time of day list ([Arcade] TimeOfDay), as the game's Settings name them

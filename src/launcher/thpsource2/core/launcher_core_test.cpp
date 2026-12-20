@@ -495,17 +495,19 @@ void test_settings() {
         {
             Settings career = quick;
             career.time_of_day = kDayToNight;
-            career.quick_mode = 2;   // a Quick Start's Speed Run choice is not Career's: the day is the day length
-            CHECK(env_of(career, "OT_ATMOSPHERE").find(",day=480,") != std::string::npos);
+            career.quick_mode = 2;   // Fast Cycle's day is two minutes, as Arcade's
+            CHECK(env_of(career, "OT_ATMOSPHERE").find(",day=120,") != std::string::npos);
+            career.time_of_day = kRealTimeOfDay;   // Real Time: the PC's clock
+            CHECK(env_of(career, "OT_ATMOSPHERE").rfind("hour=clock,", 0) == 0);
         }
         quick.quick_start = true;
         quick.time_of_day = 0;
         quick.weather = 0;
         CHECK(time_of_day_hour(0) < 0.0f && time_of_day_hour(2) == 12.5f && time_of_day_hour(99) < 0.0f);
         // Day to Night: Morning's hour, the passing and the day length in seconds (a countdown's own length wins in the game)
-        CHECK(time_of_day_hour(kDayToNight) == 6.0f && std::string(kTimeOfDayNames[kDayToNight]) == "Day to Night Transition");
+        CHECK(time_of_day_hour(kDayToNight) == 6.0f && std::string(kTimeOfDayNames[kDayToNight]) == "Fast Cycle");
         quick.time_of_day = kDayToNight;
-        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=480,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
+        CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
         const int mode_was = quick.quick_mode;
         quick.quick_mode = 2;   // a Goals Speed Run's day is two minutes whatever the day length
         CHECK(env_of(quick, "OT_ATMOSPHERE") == "hour=6.0,weather=clear,pass=day,day=120,intensity=0.4,wind=0.0,wet=0.6,cover=0.6");
@@ -575,7 +577,7 @@ void test_settings() {
     CHECK(reloaded.unlock_cheats && reloaded.unlock_movies && !reloaded.quick_start && reloaded.quick_level == 12 && reloaded.quick_skater == 19 &&
           reloaded.quick_mode == 1 && reloaded.quick_look == 3);
     CHECK(reloaded.time_of_day == 3 && reloaded.weather == 2 && default_settings().time_of_day == 0 && default_settings().weather == 0);
-    CHECK(read_settings(IniFile::parse("[Atmosphere]\nTimeOfDay=99\nWeather=-4\n")).time_of_day == 5 && read_settings(IniFile::parse("[Atmosphere]\nWeather=-4\n")).weather == 0);
+    CHECK(read_settings(IniFile::parse("[Atmosphere]\nTimeOfDay=99\nWeather=-4\n")).time_of_day == 6 && read_settings(IniFile::parse("[Atmosphere]\nWeather=-4\n")).weather == 0);
     // the created skaters A..C are Quick Start choices that keep (2026-12-05); the fourth (16) is never offered and becomes Tony; one look each; files written with the
     // old names read them as the new
     CHECK(read_settings(IniFile::parse("[Game]\nQuickSkater=14\n")).quick_skater == 14 && read_settings(IniFile::parse("[Game]\nQuickSkater=16\n")).quick_skater == 0);
@@ -599,7 +601,7 @@ void test_settings() {
             Settings pick = boxes;
             shuffle_quick_start(pick, k * 2654435761u);
             picks_ok = picks_ok && quick_skater_offered(pick.quick_skater) && pick.quick_look >= 0 && pick.quick_look < skater_style_count(pick.quick_skater) &&
-                       pick.time_of_day >= 0 && pick.time_of_day <= kDayToNight && pick.weather >= 1 && pick.weather < static_cast<int>(kWeatherNames.size()) && pick.quick_level >= 0 && pick.quick_level <= 12;
+                       pick.time_of_day >= 0 && pick.time_of_day <= kRealTimeOfDay && pick.weather >= 1 && pick.weather < static_cast<int>(kWeatherNames.size()) && pick.quick_level >= 0 && pick.quick_level <= 12;
             seen_skater[pick.quick_skater] = seen_hour[pick.time_of_day] = seen_weather[pick.weather] = seen_level[pick.quick_level] = true;
         }
         CHECK(picks_ok);
