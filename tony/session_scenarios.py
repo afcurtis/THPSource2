@@ -46,7 +46,9 @@ DEFAULT_MASKS = "568638:4,56881c:40,563a2a:e,563b22:2,563b04:4,6a3f48:8"
 # lives; they were masked only in the sessions that had tripped on them. A heap moved on purpose (the same retail run
 # started by its Z:\ path instead of D:\) changes these cells and nothing else in the five sessions. Not in DEFAULT_MASKS:
 # the standalone comparison adds its own to those, and the recorders hold 32 (`kMaxMasks`).
-HEAP_ADDRESS_MASKS = "55dce8:4,55dd0c:8,55dd28:4,55dd5c:4,6a0080:4,6a04c0:c,6a051c:10,6a7674:8"
+# 0x00562070 (2026-12-20): Career_LoadingScreen's D3DSprite (0x00415cf4, `new` on the CRT heap for s2_scrib.bmp); boot-career-hangar and
+# -end-run's native-default moved it by 0x20 at record 802 with nothing else of the image different (session_1606.img against retail's).
+HEAP_ADDRESS_MASKS = "55dce8:4,55dd0c:8,55dd28:4,55dd5c:4,562070:4,6a0080:4,6a04c0:c,6a051c:10,6a7674:8"
 
 # Blocks of process-identity cells (the DirectInput/DirectDraw wrapper pointers, the CRT heap handles);
 # any Kit hook shifts the Wine heap, so these differ by address once native code has run.
