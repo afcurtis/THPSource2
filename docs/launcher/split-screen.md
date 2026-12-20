@@ -56,7 +56,7 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
   combo wins. **Gap Hunt:** the score is the number of different gaps the player has landed (`splitrounds::GapCounter`, `src/launcher/split_rounds.hpp`: a gap counts when
   its line lands, as the stats collector reads the trick stack; the same gap twice counts once; a bailed line's gap is lost). A Retry starts both over.
 - **The rounds** (`src/launcher/split_rounds.hpp`): each round that reaches the game's results (Trick Attack, Graffiti, Tag and the new modes; not Free Skate, and
-  not Horse, whose results come between turns) is a line `round <mode> <level> <p1> <p2> <winner>` in the file `OT_SPLIT_RESULT` names, `Saves\splitscreen.txt`,
+  not Horse, whose results come between turns) is a line `round <mode> <level> <p1> <p2> <winner>` in the file `OT_SPLIT_RESULT` names, `Logs\splitscreen.txt` (Saves\ until 2026-12-20; the launcher deletes the old one),
   which the launcher empties at each Split Screen start (every other launch sets the variable empty). The home page's **Last run** card then lists the rounds
   ("Combo Duel, Hangar: Player 1 wins, 2,150 to 900", the last four) and, after more than one, the tally. Points, gaps and Graffiti's objects are the round's numbers; Tag
   has only its winner (`0x006a3d48`).

@@ -412,6 +412,7 @@ public:
         } else if (fs::is_regular_file(where.old_camera(), old_camera_ec)) {
             fs::remove(where.old_camera(), old_camera_ec);   // already taken
         }
+        fs::remove(where.old_split_rounds(), old_camera_ec);   // the last Split Screen's rounds moved to Logs\ (2026-12-20): not a save
         saved_settings = settings;
         trick_sets = read_trick_sets(IniFile::load(trick_sets_file()));
         saved_trick_sets = trick_sets;

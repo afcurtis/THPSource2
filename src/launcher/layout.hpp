@@ -36,7 +36,7 @@ struct Layout {
     std::filesystem::path saves() const { return root / "Saves"; }
     std::filesystem::path scores() const { return saves() / "highscores.tsv"; }   // every finished run (scores.hpp); the memory card's scan of *.SAV passes it by
     std::filesystem::path stats() const { return saves() / "stats.tsv"; }   // what the game collects as the player skates (stats.hpp); not a *.SAV, so the memory card's scan passes it by
-    std::filesystem::path split_rounds() const { return saves() / "splitscreen.txt"; }   // the last Split Screen's rounds (split_rounds.hpp), emptied at each Split Screen start
+    std::filesystem::path old_split_rounds() const { return saves() / "splitscreen.txt"; }   // until 2026-12-20 split_rounds' place; the launcher deletes it
     std::filesystem::path old_camera() const { return saves() / "camera.txt"; }   // until 2026-12-13 the camera last chosen in the game; now [Game] LastCamera, taken once
     std::filesystem::path mods() const { return root / "Mods"; }
     std::filesystem::path screenshots() const { return root / "Screenshots"; }
@@ -45,6 +45,7 @@ struct Layout {
     std::filesystem::path sessions() const { return logs() / "sessions.txt"; }
     std::filesystem::path crashes() const { return logs() / "crashes.txt"; }
     std::filesystem::path notes() const { return logs() / "notes.txt"; }
+    std::filesystem::path split_rounds() const { return logs() / "splitscreen.txt"; }   // the last Split Screen's rounds (split_rounds.hpp), emptied at each Split Screen start
     std::filesystem::path licenses() const { return root / "Licenses"; }
 };
 
