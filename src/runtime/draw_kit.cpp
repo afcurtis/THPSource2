@@ -458,7 +458,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
             mist_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
         }
     }
-    if (in_view && g_output.video != nullptr && (!atmosphere::level_info(static_cast<int>(level_number)).indoor || atmosphere::level_info(static_cast<int>(level_number)).open_sky)) {
+    if (in_view && g_output.video != nullptr && !atmosphere::level_info(static_cast<int>(level_number)).indoor) {
         sky_view_ = seen;
         sky_pending_ = sky_view_.focal > 0.0f;
         backdrop_look_ = scene.look;

@@ -74,7 +74,6 @@ struct LevelInfo {
     float paint[3];        // W10: the gain that brings the level's textures to the levels' mean at a chosen hour (measured: weather.md, W10), so an hour looks alike everywhere
     bool sky_outside;      // an indoor level whose sky class is the world outside (Skate Street's treeline and buildings): it takes the hour's whole curve, not the indoor half
     bool sun_shafts;       // its untextured additive world draws are sunlight through the windows (the Warehouse's beams): faded out at night
-    bool open_sky = false; // an indoor level with an open-air part (Skate Street's yard): the program's sky (backdrop, sun, moon, stars) is drawn behind and over its own graded sky models
 };
 [[nodiscard]] LevelInfo level_info(int level);
 // E2, distance haze (enhancedgraphics.md): a level's haze in world units, independent of the fog option. `start` where it begins, `reach` the distance past the start at which

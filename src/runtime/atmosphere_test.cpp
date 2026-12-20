@@ -165,10 +165,6 @@ int main() {
         own_hour.hour = -1.0f;
         const auto warehouse_own = atmo::evaluate(own_hour, 12, 0x00000000, 0x80000000, 0.5f);
         CHECK(warehouse_own.look.daylight[0] == 0.0f && warehouse_own.look.daylight[1] == 0.0f);
-        // 2026-12-20: Skate Street's yard gets the program's sky behind its own sky models (a night-blue horizon, not its inside's brown); the Warehouse none
-        CHECK(atmo::level_info(5).open_sky && !atmo::level_info(12).open_sky && !atmo::level_info(9).open_sky);
-        CHECK(skate_street_night.look.sky_horizon[2] > skate_street_night.look.sky_horizon[0] && skate_street_night.look.sky_horizon[2] > 0.0f && !skate_street_night.own_sky_hidden);
-        CHECK(warehouse_night.look.sky_horizon[0] == 0.0f && warehouse_night.look.sky_horizon[2] == 0.0f);
         CHECK(!atmo::level_info(9).sky_outside && atmo::level_info(5).sky_outside && atmo::level_info(12).sun_shafts && !atmo::level_info(5).sun_shafts);
     }
     CHECK(warehouse_night.look.fog[3] == 0.0f);
