@@ -40,7 +40,7 @@ int main() {
     CHECK(rows(c).size() == 6 && off(c, kStyle));
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
     // a RANDOM skater rides each its own deck and trucks: both rows greyed
-    CHECK(off(c, kDeck) && off(c, kTrucks) && text(c, kDeck) == "DECK  SKATER'S OWN" && text(c, kTrucks) == "TRUCKS  SKATER'S OWN");
+    CHECK(off(c, kDeck) && !off(c, kTrucks) && text(c, kDeck) == "DECK  RANDOM");
 
     // the deck and trucks: each skater's own, round through its own set (8; a created skater's 20), the trucks Tight, Medium, Loose (Medium the default)
     c = Choice{};
@@ -208,7 +208,7 @@ int main() {
     for (std::uint32_t k = 0; k < 4000; ++k) {
         const Run r = roll(any, k * 2654435761u);
         CHECK(thpsource2::quick_skater_offered(r.skater) && r.look >= 0 && r.look < thpsource2::skater_style_count(r.skater));
-        CHECK(r.deck == any.decks[static_cast<std::size_t>(r.skater)] && r.truck == 1);
+        CHECK(r.deck >= 0 && r.deck < thpsource2::skater_deck_count(r.skater) && r.truck == 1);
         skaters.insert(r.skater);
         times.insert(r.time_of_day);
         weathers.insert(r.weather);

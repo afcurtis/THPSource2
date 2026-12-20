@@ -54,10 +54,10 @@ constexpr float kFastCycleSeconds = 120.0f;
 [[nodiscard]] inline int styles(const Choice& c) { return c.random_skater ? 1 : thpsource2::skater_style_count(c.skater); }
 
 // every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too); DECK and TRUCKS
-// for a RANDOM skater (each skater drawn rides its own)
+// is greyed for a RANDOM skater (drawn with the skater, 2026-12-20); TRUCKS stays: a RANDOM skater's step sets every skater's trucks
 [[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kDeck, kTrucks, kTime, kWeather}; }
 
-[[nodiscard]] inline bool off(const Choice& c, Row row) { return (row == kStyle && styles(c) < 2) || ((row == kDeck || row == kTrucks) && c.random_skater); }
+[[nodiscard]] inline bool off(const Choice& c, Row row) { return (row == kStyle && styles(c) < 2) || (row == kDeck && c.random_skater); }
 
 [[nodiscard]] inline int& deck_of(Choice& c) { return c.decks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))]; }
 [[nodiscard]] inline int& truck_of(Choice& c) { return c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))]; }
@@ -84,11 +84,10 @@ inline void equip(Run& run, const Choice& c) {
     case kStyle:
         return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(off(c, kStyle) ? c.picked_look : c.look, 0, 3));
     case kDeck:
-        return "DECK  " + (c.random_skater ? std::string("SKATER'S OWN")
+        return "DECK  " + (c.random_skater ? std::string("RANDOM")
                                            : upper(thpsource2::skater_deck_name(c.skater, c.decks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))])));
     case kTrucks:
-        return "TRUCKS  " + (c.random_skater ? std::string("SKATER'S OWN")
-                                             : upper(thpsource2::kTruckNames[static_cast<std::size_t>(
+        return "TRUCKS  " + (upper(thpsource2::kTruckNames[static_cast<std::size_t>(
                                                    std::clamp(c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))], 0, 2))]));
     case kTime:
         return "TIME  " + (c.random_time ? std::string("RANDOM")
@@ -152,6 +151,9 @@ inline void step(Choice& c, Row row, int direction) {
         const int count = static_cast<int>(thpsource2::kTruckNames.size());
         int& truck = truck_of(c);
         truck = ((truck + direction) % count + count) % count;
+        if (c.random_skater) {   // any skater may be drawn: one trucks for all
+            c.trucks.fill(truck);
+        }
         break;
     }
     case kTime:
@@ -225,6 +227,9 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
         r.weather = 1 + draw(static_cast<int>(thpsource2::kWeatherNames.size()) - 1);
     }
     equip(r, c);
+    if (c.random_skater) {   // the deck drawn with the skater (2026-12-20)
+        r.deck = draw(thpsource2::skater_deck_count(r.skater));
+    }
     return r;
 }
 

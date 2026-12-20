@@ -292,6 +292,7 @@ bool arcade_pick() {
         a.next.skater = a.loaded.skater;
         a.next.look = a.loaded.look;
         arcade::equip(a.next, a.choice);
+        a.next.deck = a.loaded.deck;   // drawn with the skater, held with it
     }
     std::printf("options: arcade: pick: skater %d, look %d, deck %d, trucks %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.deck, a.next.truck,
                 a.next.time_of_day, a.next.weather, a.next == a.loaded ? "" : " (load)");
@@ -333,6 +334,9 @@ void arcade_settings_boot(GameOptions& o) {
         }
         a.loaded.look = o.quick_look;
         arcade::equip(a.loaded, a.choice);
+        if (a.choice.random_skater) {   // the launcher's Shuffle drew the skater: the deck drawn too
+            a.loaded.deck = static_cast<int>(random() % static_cast<std::uint32_t>(thpsource2::skater_deck_count(o.quick_skater)));
+        }
     } else {
         o.quick_skater = a.loaded.skater;
         o.quick_look = a.loaded.look;

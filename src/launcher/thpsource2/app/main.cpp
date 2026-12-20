@@ -5974,10 +5974,10 @@ private:
             ImGui::SetNextItemWidth(narrow);
             combo("##style", settings.quick_look, kLooks, static_cast<std::size_t>(styles));
         }
-        // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a random
-        // skater rides each its own, so the rows show only for a chosen one
+        // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
+        // skater draws its deck too, and its Trucks row sets every skater's trucks
+        const auto k = static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19));
         if (!settings.shuffle_skater) {
-            const auto k = static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19));
             const int decks = skater_deck_count(settings.quick_skater);
             std::vector<const char*> names;
             for (int d = 0; d < decks; ++d) {
@@ -5987,9 +5987,12 @@ private:
             row("Deck", "This skater's deck. Each skater keeps their own. Looks only: the stats are the same on every deck.");
             ImGui::SetNextItemWidth(narrow);
             combo("##deck", settings.arcade_decks[k], names.data(), names.size());
-            row("Trucks", "Tight turns slowest on the ground, Loose fastest. Each skater keeps their own.");
-            ImGui::SetNextItemWidth(narrow);
-            combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size());
+        }
+        row("Trucks", settings.shuffle_skater ? "Tight turns slowest on the ground, Loose fastest. Set for every skater while Shuffle is on."
+                                              : "Tight turns slowest on the ground, Loose fastest. Each skater keeps their own.");
+        ImGui::SetNextItemWidth(narrow);
+        if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
+            settings.arcade_trucks.fill(settings.arcade_trucks[k]);
         }
         trick_set_row();
         stats_row();
