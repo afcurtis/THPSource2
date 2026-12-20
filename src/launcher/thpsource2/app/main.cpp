@@ -4685,7 +4685,7 @@ private:
             const std::int64_t most = rows.empty() ? 1 : std::max<std::int64_t>(rows.front().millis, 1);
             int used = 0;
             for (const st::UseRow& r : rows) {
-                if (level && used++ == 5) {   // a level's five skaters with the most time there
+                if (used++ == 5) {   // the five with the most time: a level's skaters, a skater's levels
                     break;
                 }
                 share_bar(static_cast<float>(r.millis) / static_cast<float>(most), r.name + "  " + st::duration_text(r.millis), ImVec4(0.30f, 0.62f, 0.95f, 0.55f), bar_w);
