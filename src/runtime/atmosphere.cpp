@@ -280,7 +280,7 @@ LevelInfo level_info(int level) {
         {19.0f, false, 1.0f, true, {1.15f, 1.15f, 1.05f}, false, false},    // 2 Marseille: sunset
         {23.0f, false, 1.0f, true, {1.34f, 1.36f, 1.32f}, false, false},    // 3 New York: night
         {12.5f, false, 1.0f, true, {0.90f, 0.93f, 0.99f}, false, false},    // 4 Venice Beach: day
-        {12.5f, true, 0.0f, false, {0.96f, 1.06f, 1.26f}, true, false},    // 5 Skate Street: a covered street
+        {12.5f, true, 0.0f, false, {0.96f, 1.06f, 1.26f}, true, false, true},    // 5 Skate Street: a covered street (2026-12-20: its yard shows the program's night sky)
         {13.5f, false, 1.0f, true, {0.95f, 0.92f, 0.91f}, false, false},    // 6 Philadelphia: an overcast day (2026-12-05: the program's sky, no scenery is in its sky models)
         {12.5f, false, 1.0f, true, {0.82f, 0.93f, 1.15f}, false, false},   // 7 The Bullring: an open-air arena, floodlit (2026-12-05: outdoor, the program's sky)
         {19.5f, false, 0.4f, true, {1.34f, 1.25f, 1.23f}, false, false},    // 8 Chopper Drop: grey dusk at sea (2026-12-05: the program's sky; its thick sea fog keeps 0.4 of the hour's colour, at 1.0 the sea was all sunset)
@@ -444,9 +444,10 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     // the sky behind the sky models (W3 follow-up): the clear colour at the horizon, overhead the hour's zenith in the same proportion to its horizon. W10: a level whose no-fog
     // draws are only sky models has them left out (the video never gets them) and shows this sky with the program's clouds instead, so every open level has the same sky at an
     // hour; Philadelphia and Chopper Drop keep theirs (their distant scenery is in the same class), graded. No band is recoloured or faded any more (sky_horizon[3] stays 0).
-    if (!info.indoor) {
+    if (!info.indoor || info.open_sky) {
         for (int c = 0; c < 3; ++c) {
-            look.sky_horizon[c] = clampf(static_cast<float>((scene.clear >> (16 - 8 * c)) & 0xffu) / 255.0f, 0.0f, 1.0f);
+            // an indoor level's clear colour is its inside's (Skate Street's dark brown): its yard's sky takes the hour's own colour
+            look.sky_horizon[c] = info.indoor ? clampf(target.sky_colour[c], 0.0f, 1.0f) : clampf(static_cast<float>((scene.clear >> (16 - 8 * c)) & 0xffu) / 255.0f, 0.0f, 1.0f);
             const float ratio = clampf(target.zenith[c] / std::max(target.sky_colour[c], 0.02f), 0.2f, 1.3f);
             look.sky_zenith[c] = clampf(look.sky_horizon[c] * ratio, 0.0f, 1.0f);
         }
@@ -762,7 +763,7 @@ float shadow_strength(const State& st, int level) {
 }
 
 void build_sky(const State& st, int level, const SkyView& view, double seconds, double /*now: the moon is fixed*/, std::vector<OtHalVertex>& out) {
-    if (!st.on || st.hour < 0.0f || level_info(level).indoor) {
+    if (!st.on || st.hour < 0.0f || (level_info(level).indoor && !level_info(level).open_sky)) {
         return;
     }
     const SkyBodies bodies = sky_bodies(st.hour, level);
