@@ -7,10 +7,12 @@
 #include "frontend_text.hpp"
 #include "frontend_window.hpp"
 #include "font_extension_codes.hpp"
+#include "host_options.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace opentony::runtime;
@@ -126,6 +128,8 @@ void test_escape_and_mapping() {
     CHECK(w.fonts.glyph_index(kFont, font_extensions::kLeftArrowCode) == font_extensions::kLeftArrowGlyph);
     CHECK(w.fonts.glyph_index(kFont, font_extensions::kRightArrowCode) == font_extensions::kRightArrowGlyph);
     CHECK(w.fonts.glyph_index(kFont, font_extensions::kTickCode) == font_extensions::kTickGlyph);
+    CHECK(w.fonts.glyph_index(kFont, font_extensions::kUpArrowCode) == font_extensions::kUpArrowGlyph);
+    CHECK(w.fonts.glyph_index(kFont, font_extensions::kDownArrowCode) == font_extensions::kDownArrowGlyph);
     CHECK(w.fonts.glyph_index(kFont, '<') == 0xff && w.fonts.glyph_index(kFont, '>') == 0xff);
     font_extensions::extended_fonts().erase(kFont);
     w.mem.set32(kFont + kFontGlyphCount, 0x31);
@@ -223,6 +227,37 @@ void test_escapes_and_draw() {
     c2.fonts.draw(kFont, 100, 0, kText, 0);
     CHECK(c1.svc.calls().front().args[1] == 100);
     CHECK(c2.svc.calls().front().args[1] == 100 - 9);
+}
+
+// Retail fixes: a glyph a row shorter than its neighbours sits on the same line (2026-12-20). "388,391" in a centred Mess line at scale 0xa8: the 12-row
+// 3 at line 99, the 11-row 9 at 100, both drawn 7 lines tall, so the 9 ended a line lower; hung from the cut bottom, both end on line 107.
+void test_glyph_baseline() {
+    for (bool fixes : {false, true}) {
+        World w;
+        w.make_font(kFont, kGlyphs, kSprites, 0x31, 8, 0);
+        w.mem.set32(kFont + kFontScale, 0xa80);
+        w.mem.set32(kFont + kFontVAlign, 1);
+        const std::uint32_t tall = w.fonts.glyph_index(kFont, '3'), short_one = w.fonts.glyph_index(kFont, '9'), comma = w.fonts.glyph_index(kFont, ',');
+        for (const auto& [g, rows, top] : {std::tuple{tall, 12u, 12u}, std::tuple{short_one, 11u, 11u}, std::tuple{comma, 6u, 4u}}) {
+            w.mem.set8(kGlyphs + g * kGlyphStride + kGlyphBottom, rows);
+            w.mem.set8(kGlyphs + g * kGlyphStride + kGlyphTop, top);
+        }
+        w.put(kText, "3,9");
+        host_options().retail_fixes = fixes;
+        w.fonts.draw(kFont, 100, 104, kText, 0);   // the baseline at 107.28, as the game had it
+        host_options().retail_fixes = false;
+        std::vector<std::uint32_t> ys;
+        for (const auto& call : w.svc.calls()) {
+            if (call.name == std::string(kSpriteDraw)) {
+                ys.push_back(call.args[2]);
+            }
+        }
+        CHECK(ys.size() == 3);
+        if (ys.size() == 3) {
+            // retail: 3 at 99, 9 at 100 (bottoms 106 and 107); fixed: both at 100, ending on 107 (each 7 lines tall)
+            CHECK(fixes ? ys[0] == 100 && ys[2] == 100 : ys[0] == 99 && ys[2] == 100);
+        }
+    }
 }
 
 void test_window_base() {
@@ -356,6 +391,7 @@ int main() {
     test_metrics();
     test_ellipsize();
     test_escapes_and_draw();
+    test_glyph_baseline();
     test_window_base();
     test_messages();
     test_text_effects();

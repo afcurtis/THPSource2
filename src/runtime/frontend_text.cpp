@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "font_extension_codes.hpp"
 #include "frontend_text.hpp"
+#include "host_options.hpp"
 
 #include <algorithm>
 #include <array>
@@ -73,6 +74,10 @@ std::uint32_t FontTools::glyph_index(std::uint32_t font, std::uint32_t c) {
                 return font_extensions::kRightArrowGlyph;
             case font_extensions::kTickCode:
                 return font_extensions::kTickGlyph;
+            case font_extensions::kUpArrowCode:
+                return font_extensions::kUpArrowGlyph;
+            case font_extensions::kDownArrowCode:
+                return font_extensions::kDownArrowGlyph;
             default:
                 break;
         }
@@ -475,6 +480,15 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
             continue;
         }
         const std::uint32_t sprite = word_at(m_, glyphs + g * kGlyphStride);
+        if (host_options().retail_fixes) {
+            // Retail cuts each glyph's top to a whole layout line and draws it (rows * scale) >> 12 lines tall. When the baseline falls between lines
+            // (centred text: Mess lines, valign 1) a glyph a row shorter than its neighbours (INGAME1's 1 4 6 9 are 11 rows, the other digits 12) can
+            // start a line lower and so end a line lower: "388,391" at scale 0xa8 had its 3 at line 99 and its 9 and 1 at 100, all 7 lines tall (one
+            // line is 9 pixels at 2160). Cut the glyph's bottom instead and hang it from there: every glyph ends on the baseline's line.
+            const std::int32_t rows_scaled = mul(static_cast<std::int32_t>(byte_at(m_, glyphs + g * kGlyphStride + kGlyphBottom)), scale);
+            const std::int32_t bottom = add(add(ys[i], y_start), rows_scaled) >> 12;
+            ys[i] = sub(shl12(bottom - (rows_scaled >> 12)), y_start);
+        }
         set_word_at(m_, sprite + kSpriteScale, static_cast<std::uint32_t>(scale));
         set_byte_at(m_, sprite + kSpriteShadow, 0);
         set_byte_at(m_, sprite + kSpriteMode, 1);

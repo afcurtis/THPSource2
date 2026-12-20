@@ -493,7 +493,26 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
             std::uint32_t width;
             std::uint32_t height;
         };
-        static constexpr Missing kMissing[] = {{10, 12}, {10, 12}, {12, 12}, {12, 12}, {4, 12}};
+        // the added glyphs' colours from the font's palette: the stroke the brightest entry, the rim the darkest (index 0 is clear). Index 1 alone was
+        // INGAME1's dark rim colour: the arrows and parentheses drew black (2026-12-20)
+        std::uint32_t ink = 1, rim = 1;
+        int brightest = -1, darkest = 1 << 20;
+        for (std::uint32_t k = 1; k < 16; ++k) {
+            const std::uint32_t c = half_at(m_, palette + 2 * k);
+            if ((c & 0x7fff) == 0 && (c & 0x8000) == 0) {
+                continue;   // transparent
+            }
+            const int level = static_cast<int>((c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31));
+            if (level > brightest) {
+                brightest = level;
+                ink = k;
+            }
+            if (level < darkest) {
+                darkest = level;
+                rim = k;
+            }
+        }
+        static constexpr Missing kMissing[] = {{10, 12}, {10, 12}, {12, 12}, {12, 12}, {4, 12}, {12, 12}, {12, 12}};
         for (std::uint32_t i = 0; i < kAddedGlyphs; ++i) {
             const std::uint32_t glyph_index = source_count + i;
             const std::uint32_t at = table + glyph_index * 8;
@@ -504,13 +523,16 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
             const std::uint32_t bytes = units * 2 + ((units & 1) != 0 ? 2 : 0);
             const std::uint32_t image = call(kAlloc, {bytes, 0, 1, 0});
             m_.fill(image, 0, bytes);
-            auto dot = [&](std::uint32_t x, std::uint32_t y) {
-                if (x >= width || y >= height) {
-                    return;
-                }
+            auto texel = [&](std::uint32_t x, std::uint32_t y) { return (byte_at(m_, image + y * stride * 2 + x / 2) >> ((x & 1) != 0 ? 4 : 0)) & 0xf; };
+            auto put = [&](std::uint32_t x, std::uint32_t y, std::uint32_t index) {
                 const std::uint32_t offset = image + y * stride * 2 + x / 2;
                 const std::uint32_t pixel = byte_at(m_, offset);
-                set_byte_at(m_, offset, pixel | ((x & 1) != 0 ? 0x10 : 0x01));
+                set_byte_at(m_, offset, (x & 1) != 0 ? ((pixel & 0x0f) | (index << 4)) : ((pixel & 0xf0) | index));
+            };
+            auto dot = [&](std::uint32_t x, std::uint32_t y) {
+                if (x < width && y < height) {
+                    put(x, y, ink);
+                }
             };
             if (glyph_index == font_extensions::kLeftParenthesisGlyph) {
                 for (std::uint32_t y = 0; y < height; ++y) {
@@ -536,11 +558,37 @@ std::uint32_t ResourceKit::font_parse(std::uint32_t self, std::uint32_t data) {
                     dot(width - arm - 1, y);
                     dot(width - arm - 2, y);
                 }
+            } else if (glyph_index == font_extensions::kUpArrowGlyph || glyph_index == font_extensions::kDownArrowGlyph) {
+                // the left arrow's chevron turned a quarter: rows 3..10 of 12 either way, so both sit on the line as the left and right ones do
+                for (std::uint32_t x = 0; x < width; ++x) {
+                    const std::uint32_t arm = static_cast<std::uint32_t>(std::abs(static_cast<int>(x) - 6) + 1);
+                    const std::uint32_t y = glyph_index == font_extensions::kUpArrowGlyph ? arm + 2 : 10 - arm;
+                    dot(x, y);
+                    dot(x, y + 1);
+                }
             } else {
                 dot(1, 0);
                 dot(2, 0);
                 dot(2, 1);
                 dot(1, 2);
+            }
+            // the rim: every clear texel beside the stroke in the font's darkest colour, as the font's own letters have
+            for (std::uint32_t y = 0; y < height; ++y) {
+                for (std::uint32_t x = 0; x < width; ++x) {
+                    if (texel(x, y) != 0) {
+                        continue;
+                    }
+                    bool beside = false;
+                    for (int dy = -1; dy <= 1 && !beside; ++dy) {
+                        for (int dx = -1; dx <= 1 && !beside; ++dx) {
+                            const std::int64_t nx = static_cast<std::int64_t>(x) + dx, ny = static_cast<std::int64_t>(y) + dy;
+                            beside = nx >= 0 && ny >= 0 && nx < width && ny < height && texel(static_cast<std::uint32_t>(nx), static_cast<std::uint32_t>(ny)) == ink;
+                        }
+                    }
+                    if (beside) {
+                        put(x, y, rim);
+                    }
+                }
             }
 
             set_byte_at(m_, at + 4, width);

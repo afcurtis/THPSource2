@@ -334,6 +334,44 @@ int main() {
         in.career_opened = -1;
         const Screen done = build({}, in);
         CHECK(done.career.size() == 1 && done.career[0].text == "GOALS 10 OF 10  COMPLETE");
+
+        // four notes and the initials entry (a CAREER competition, 2026-12-19: the fourth sat on the key hint): every note clear of the hint and of the rows,
+        // at least 0x0a apart; the hint's arrows with Extended font characters
+        Screen four = s;
+        four.entry = true;
+        four.vs_best = {"FIRST RUN HERE", Tone::Plain};
+        four.vs_first = {"FIRST ON THE BOARD", Tone::Good};
+        for (int rows : {1, 5}) {
+            four.rows.resize(static_cast<std::size_t>(rows));
+            std::vector<std::int32_t> notes;
+            std::int32_t hint_y = -1;
+            std::string hint;
+            for (const Text& t : lines(four, true)) {
+                if (t.text == "FIRST RUN HERE" || t.text == "FIRST ON THE BOARD" || t.text.rfind("GOALS", 0) == 0 || t.text.rfind("NEXT LEVEL", 0) == 0) {
+                    notes.push_back(t.y);
+                } else if (t.text.find("LETTER") != std::string::npos) {
+                    hint_y = t.y;
+                    hint = t.text;
+                }
+            }
+            CHECK(notes.size() == 4 && hint_y == 0xd8);
+            CHECK(notes.front() >= 0x60 + rows * 0x0f && notes.back() + 0x0e <= hint_y);
+            for (std::size_t k = 1; k < notes.size(); ++k) {
+                CHECK(notes[k] - notes[k - 1] >= 0x0a);
+            }
+            namespace fx = opentony::runtime::font_extensions;
+            CHECK(hint.size() > 4 && static_cast<std::uint8_t>(hint[0]) == fx::kUpArrowCode && static_cast<std::uint8_t>(hint[1]) == fx::kDownArrowCode);
+            CHECK(hint.find(static_cast<char>(fx::kLeftArrowCode)) != std::string::npos);
+        }
+        // two notes keep their place
+        std::vector<std::int32_t> two;
+        four.career.clear();
+        for (const Text& t : lines(four)) {
+            if (t.text == "FIRST RUN HERE" || t.text == "FIRST ON THE BOARD") {
+                two.push_back(t.y);
+            }
+        }
+        CHECK(two.size() == 2 && two[0] == 0xb0 && two[1] == 0xbe);
     }
     if (failures == 0) {
         std::printf("arcade_results_test: all checks passed\n");

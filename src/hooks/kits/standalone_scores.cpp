@@ -352,7 +352,7 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
         return;
     }
     const bool extended = runtime::host_options().extended_font_characters;
-    for (const arcade_results::Text& t : arcade_results::lines(*g_screen)) {
+    for (const arcade_results::Text& t : arcade_results::lines(*g_screen, extended)) {
         runtime::HostOptions::ArcadeText a;
         a.text = arcade_results::extended_count_text(t.text, extended);
         a.x = t.x;

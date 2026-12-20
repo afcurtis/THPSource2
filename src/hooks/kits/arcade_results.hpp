@@ -460,7 +460,7 @@ constexpr std::int32_t kSplitDeltaX = 0x1f4;
 constexpr std::int32_t kSplitTop = 0x5c;
 constexpr std::int32_t kSplitStep = 0x0b;
 
-inline std::vector<Text> lines(const Screen& s) {
+inline std::vector<Text> lines(const Screen& s, bool extended_font_characters = false) {
     std::vector<Text> out;
     const std::int32_t shift = s.splits.empty() ? 0 : kSplitShift;
     out.push_back(text(s.title, 0x100, 0x1c, 0xc0, 0x96, 0x64, 0x19));
@@ -500,19 +500,33 @@ inline std::vector<Text> lines(const Screen& s) {
         }
         sy += kSplitStep;
     }
-    y = 0xb0;
+    // the notes: from 0xb0 a line each, raised (and then closer, never under 0x0a: a note is about 8 lines tall) when there are more than fit above the entry's key hint
+    // (a CAREER competition's four, 2026-12-19: the last one sat on the hint)
+    std::vector<const Note*> notes;
     for (const Note* note : {&s.vs_best, &s.vs_first}) {
-        if (note->text.empty()) {
-            continue;
+        if (!note->text.empty()) {
+            notes.push_back(note);
         }
-        tone_rgb(note->tone, r, g, b);
-        out.push_back(text(note->text, 0x100 - shift, y, 0xa8, r, g, b));
-        y += 0x0e;
     }
     for (const Note& note : s.career) {   // a CAREER run's goals and the level opened, before the highlights
-        tone_rgb(note.tone, r, g, b);
-        out.push_back(text(note.text, 0x100 - shift, y, 0xa8, r, g, b));
-        y += 0x0e;
+        notes.push_back(&note);
+    }
+    const std::int32_t lowest = s.entry ? 0xca : 0xda;   // the last note's line
+    const std::int32_t below_rows = 0x60 + static_cast<std::int32_t>(s.rows.size()) * 0x0f;
+    std::int32_t step = 0x0e;
+    y = 0xb0;
+    if (notes.size() > 1) {
+        const std::int32_t gaps = static_cast<std::int32_t>(notes.size()) - 1;
+        y = std::min<std::int32_t>(y, lowest - gaps * step);
+        if (y < below_rows) {
+            y = below_rows;
+            step = std::max<std::int32_t>(0x0a, (lowest - y) / gaps);
+        }
+    }
+    for (const Note* note : notes) {
+        tone_rgb(note->tone, r, g, b);
+        out.push_back(text(note->text, 0x100 - shift, y, 0xa8, r, g, b));
+        y += step;
     }
     y = std::max<std::int32_t>(y + 4, 0xcc);
     const std::int32_t last = s.entry ? 0xcc : 0xd8;   // the entry's key hint takes the bottom line
@@ -524,7 +538,11 @@ inline std::vector<Text> lines(const Screen& s) {
         y += 0x0c;
     }
     if (s.entry) {
-        out.push_back(text("UP DOWN LETTER   LEFT RIGHT MOVE   ACCEPT DONE", 0x100, 0xd8, 0x88, 0x9a, 0x9a, 0x9a));
+        namespace fx = opentony::runtime::font_extensions;
+        const std::string hint = extended_font_characters ? std::string{static_cast<char>(fx::kUpArrowCode), static_cast<char>(fx::kDownArrowCode)} + " LETTER   " +
+                                                                std::string{static_cast<char>(fx::kLeftArrowCode), static_cast<char>(fx::kRightArrowCode)} + " MOVE   ACCEPT DONE"
+                                                          : "UP DOWN LETTER   LEFT RIGHT MOVE   ACCEPT DONE";
+        out.push_back(text(hint, 0x100, 0xd8, 0x88, 0x9a, 0x9a, 0x9a));
     }
     return out;
 }
