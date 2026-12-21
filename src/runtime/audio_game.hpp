@@ -164,10 +164,12 @@ private:
     std::int32_t reaction_lr(std::int32_t sound, std::int32_t left, std::int32_t right, std::int32_t extra);
     bool has_crowd(std::uint32_t record);
     std::uint32_t level_record() { return audio::kLevelRecords + audio::kLevelRecordSize * guest::read_scalar<std::uint32_t>(m_, audio::kCurrentLevel); }
-    // retail reads past the table for any id; in the THPS3/THPS4 sets an id outside it is a sound not loaded (the word past it read as a record crashed Skater Island)
+    // retail reads past the table for any id; in the THPS3/THPS4 sets an id outside it is the id the set's own banks hold it under (level_set.hpp sound_alias),
+    // else a sound not loaded (the word past it read as a record crashed Skater Island)
     std::uint32_t bank_record(std::int32_t sound) {
         if (level_set::imported() && static_cast<std::uint32_t>(sound) >= audio::kBankTableCount) {
-            return 0;
+            const int alias = level_set::sound_alias(static_cast<std::uint32_t>(sound));
+            return alias < 0 ? 0 : guest::read_scalar<std::uint32_t>(m_, audio::kBankTable + 4u * static_cast<std::uint32_t>(alias));
         }
         return guest::read_scalar<std::uint32_t>(m_, audio::kBankTable + 4u * static_cast<std::uint32_t>(sound));
     }

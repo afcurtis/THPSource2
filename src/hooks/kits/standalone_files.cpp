@@ -161,6 +161,9 @@ bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, s
         }
         if (runtime::level_set::imported_file(runtime::host_options().level_set, leaf)) {
             full = level_set_import_dir(runtime::host_options().level_set) + "/" + leaf;
+        } else if (runtime::level_set::ps1_sound_file(leaf)) {
+            // the disc's own sounds (L6): audio/ps1_<bank>_<program>_<tone>.wav, from the import's sound folder
+            full = level_set_import_dir(runtime::host_options().level_set) + "/" + runtime::level_set::kSoundFolder + "/" + leaf;
         }
     }
     if (file == nullptr) {

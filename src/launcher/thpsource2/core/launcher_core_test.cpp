@@ -16,6 +16,7 @@
 #include "lzma.hpp"
 #include "lzma_test_vectors.inc"
 #include "neversoft_wad.hpp"
+#include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
 #include "zip_archive.hpp"
 #include "settings.hpp"
@@ -3971,6 +3972,9 @@ std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, co
     return sectors;
 }
 
+std::string ps1_test_vab();
+std::string ps1_test_sfx();
+
 void test_ps1_levels(const fs::path& scratch) {
     namespace ls = opentony::runtime::level_set;
     CHECK(neversoft_name_hash("a1col_g.psx") == 0x1188fcc3u && neversoft_name_hash("AAFOUN.PSX") == 0x1bc10c51u);
@@ -4015,6 +4019,7 @@ void test_ps1_levels(const fs::path& scratch) {
         CHECK(import_ps1_levels(chd, root, result, [&](std::uint64_t done, std::uint64_t total) { seen = done; all = total; return true; }, error));
     }
     CHECK(result.set == ls::kThps4 && result.folder == "THPS4" && result.files.size() == 32 && seen == all && all == result.bytes);
+    CHECK(result.sound_files == 0 && result.sound_error.empty() && !ps1_levels_sound(root, ls::kThps4));   // no banks on that disc: THPS2's sound
     bool same = true;
     for (std::size_t k = 0; k < 32; ++k) same = same && read_file(root / "THPS4" / files[k].first) == files[k].second;
     CHECK(same && !fs::exists(root / "THPS4" / "a1col_2.psx") && !fs::exists(root / "THPS4.part"));
@@ -4022,6 +4027,18 @@ void test_ps1_levels(const fs::path& scratch) {
     CHECK(manifest.find("boot = SLUS_014.85") != std::string::npos &&
           manifest.find("a1col_g.psx = " + std::to_string(files[0].second.size()) + " " + sha256_bytes(files[0].second.data(), files[0].second.size())) !=
               std::string::npos);
+
+    // with the bank (L6): the WAVs under sound/, the .sfx beside the levels, the manifest's [sound]
+    {
+        auto with_sound = files;
+        with_sound.emplace_back("sub.vab", ps1_test_vab());
+        with_sound.emplace_back("sub.sfx", ps1_test_sfx());
+        write_image(scratch / "sound.iso", build_ps1_iso("SLUS_014.85", with_sound), 2048, 0);
+        CHECK(import_ps1_levels(scratch / "sound.iso", scratch / "ImportedSound", result, {}, error) && result.sound_files == 3);
+        const fs::path set = scratch / "ImportedSound" / "THPS4";
+        CHECK(fs::file_size(set / "sound" / "ps1_sub_0_0.wav") == 44 + 56 * 4 * 2 && read_file(set / "sub.sfx") == ps1_test_sfx() &&
+              ps1_levels_sound(scratch / "ImportedSound", ls::kThps4) && read_file(set / "manifest.ini").find("[sound]\nsound/ps1_sub_0_0.wav = 492\n") != std::string::npos);
+    }
 
     // the same disc as a raw .bin and its .cue
     write_image(scratch / "thps4.bin", disc, 2352, 24);
@@ -4054,6 +4071,91 @@ void test_ps1_levels(const fs::path& scratch) {
     CHECK(remove_ps1_levels(scratch / "Imported2", 3, error) && !ps1_levels_imported(scratch / "Imported2", 3) && !fs::exists(scratch / "Imported2" / "THPS4"));
 }
 
+// A bank of two tones over one VAG (THPS4's "sub"), and its .sfx: id 1 looping at tuning 60, id 450 (past the bank table) at volume 2.0
+std::string ps1_test_vab() {
+    std::string v(0x20 + 128 * 16 + 16 * 32 + 512, '\0');
+    auto at16 = [&](std::size_t at, std::uint16_t x) { v[at] = static_cast<char>(x); v[at + 1] = static_cast<char>(x >> 8); };
+    std::memcpy(v.data(), "pBAV", 4);
+    at16(0x12, 1);                       // one program
+    at16(0x14, 2);                       // two tones
+    at16(0x16, 1);                       // one VAG
+    v[0x20] = 2;                         // program 0: two tones, volume 127
+    v[0x21] = 127;
+    const std::size_t tones = 0x20 + 128 * 16;
+    v[tones + 2] = 127;                  // tone 0: volume 127, centre 84 (11025 Hz), VAG 1
+    v[tones + 4] = 84;
+    at16(tones + 22, 1);
+    v[tones + 32 + 2] = 127;             // tone 1: centre 72 (22050 Hz), VAG 1
+    v[tones + 32 + 4] = 72;
+    at16(tones + 32 + 22, 1);
+    at16(tones + 16 * 32 + 2, 4);        // VAG 1: 32 bytes
+    std::string block(16, '\0');
+    for (int k = 2; k < 16; ++k) block[k] = 0x11;        // filter 0, shift 0: 28 samples of 4096
+    std::string last(16, '\0');
+    last[1] = 1;                                           // the end
+    for (int k = 2; k < 16; ++k) last[k] = 0x77;           // 28 samples of 28672
+    return v + block + last;
+}
+std::string ps1_test_sfx() {
+    std::string s;
+    auto entry = [&](unsigned char loop, unsigned char tone, unsigned char tuning, std::uint16_t volume, std::uint16_t id) {
+        const unsigned char e[16] = {loop, 0, tone, tuning, 0, 0x10, static_cast<unsigned char>(volume), static_cast<unsigned char>(volume >> 8),
+                                     static_cast<unsigned char>(id), static_cast<unsigned char>(id >> 8), 0, 0, 0, 0, 0, 0};
+        s.append(reinterpret_cast<const char*>(e), 16);
+    };
+    entry(0xfe, 0, 60, 4096, 1);
+    entry(0, 1, 70, 8192, 450);
+    return s + std::string(4, '\xff');
+}
+
+void test_ps1_sound() {
+    namespace ls = opentony::runtime::level_set;
+    const std::string vab_text = ps1_test_vab(), sfx_text = ps1_test_sfx();
+    const std::vector<std::uint8_t> vab(vab_text.begin(), vab_text.end()), sfx(sfx_text.begin(), sfx_text.end());
+    // the .sfx and the VAB
+    const auto sounds = ls::parse_ps1_sfx(sfx);
+    CHECK(sounds.size() == 2 && sounds[0].loop && sounds[0].id == 1 && sounds[0].volume == 4096 && sounds[0].tuning == 60 && !sounds[1].loop &&
+          sounds[1].tone == 1 && sounds[1].id == 450 && sounds[1].volume == 8192);
+    CHECK(ls::parse_ps1_sfx(std::vector<std::uint8_t>(sfx.begin(), sfx.end() - 4)).empty());   // no end word
+    Vab parsed;
+    std::string error;
+    CHECK(parse_vab(vab, parsed, error) && parsed.tones.size() == 2 && parsed.vags.size() == 1 && parsed.vags[0].second == 32 && parsed.tones[1].centre == 72);
+    const auto pcm = decode_vag(vab.data() + parsed.vags[0].first, 32);
+    CHECK(pcm.size() == 56 && pcm[0] == 4096 && pcm[27] == 4096 && pcm[28] > 4096 && pcm[55] > 28000);   // the second block's filter 0: 28672
+    // the WAVs: one a tone, 44100 Hz, resampled from the tone's rate at note 60
+    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> wavs;
+    std::vector<std::uint8_t> kept;
+    CHECK(ps1_bank_wavs("sub", vab, sfx, wavs, kept, error) && kept == sfx && wavs.size() == 2 && wavs[0].first == "ps1_sub_0_0.wav" && wavs[1].first == "ps1_sub_0_1.wav");
+    auto u32 = [](const std::vector<std::uint8_t>& b, std::size_t at) { return static_cast<std::uint32_t>(b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24); };
+    CHECK(wavs.size() == 2 && u32(wavs[0].second, 24) == 44100 && u32(wavs[0].second, 40) == 56 * 4 * 2 && u32(wavs[1].second, 40) == 56 * 2 * 2);
+    auto missing = sfx;
+    missing[16 + 2] = 5;   // a tone the VAB lacks: its entry left out
+    CHECK(ps1_bank_wavs("sub", vab, missing, wavs, kept, error) && wavs.size() == 1 && kept.size() == 20 && ls::parse_ps1_sfx(kept).size() == 1);
+    missing[2] = 5;        // none it has
+    CHECK(!ps1_bank_wavs("sub", vab, missing, wavs, kept, error) && error.find("none of the samples") != std::string::npos);
+    // the bank records: THPS4's one bank at 4, id 450 under the highest id nothing names (399), the end; the rows name bank 4 ("hangar")
+    CHECK(ls::imported_banks(ls::kThps4) == std::vector<std::string>{"sub"} && ls::imported_banks(ls::kThps3).size() == 9 && ls::imported_banks(ls::kThps3)[8] == "down");
+    const ls::SoundBanks banks = ls::imported_sound_banks(ls::kThps4, {sfx}, nullptr);
+    CHECK(banks.writes.size() == 1 && banks.writes[0].address == ls::kVabLookup + 4 * ls::kBankBytes && banks.aliases.size() == 1 && banks.aliases[0].first == 450 &&
+          banks.aliases[0].second == 399);
+    if (banks.writes.size() == 1) {
+        const auto& b = banks.writes[0].bytes;
+        float volume = 0;
+        std::memcpy(&volume, b.data() + 52 + 4, 4);
+        CHECK(u32(b, 0) == 1 && u32(b, 8) == 60 && std::string(reinterpret_cast<const char*>(b.data() + 12)) == "ps1_sub_0_0" && u32(b, 44) == 1);
+        CHECK(u32(b, 52) == 399 && volume == 2.0f && u32(b, 52 + 8) == 70 && u32(b, 52 + 44) == 0 && u32(b, 104) == 0xffffffffu);
+    }
+    ls::set_sound_aliases(banks.aliases);
+    CHECK(ls::sound_alias(450) == 399 && ls::sound_alias(451) == -1);
+    ls::set_sound_aliases({});
+    CHECK(ls::sound_alias(450) == -1 && ls::imported_sound_banks(ls::kThps3, {sfx}, nullptr).writes.empty());   // THPS3 needs its nine
+    const auto rows = ls::imported_writes(ls::kThps4, true);
+    const auto strings = std::find_if(rows.begin(), rows.end(), [](const ls::Write& w) { return w.address == ls::kStrings; });
+    CHECK(strings != rows.end() && std::string(strings->bytes.begin(), strings->bytes.end()).find(std::string("hangar\0", 7)) != std::string::npos &&
+          std::string(strings->bytes.begin(), strings->bytes.end()).find("school2") == std::string::npos);
+    CHECK(ls::ps1_sound_file("ps1_sub_0_1.wav") && !ls::ps1_sound_file("ps1_.wav") && !ls::ps1_sound_file("rollwooda.wav"));
+}
+
 // The person's own discs (OPENTONY_PS1_DISCS: a folder with "Tony Hawk's Pro Skater 3 (USA).chd" and "... 4 (USA).chd"); skipped without it
 void test_real_ps1_discs(const fs::path& scratch) {
     const char* folder = std::getenv("OPENTONY_PS1_DISCS");
@@ -4073,7 +4175,8 @@ void test_real_ps1_discs(const fs::path& scratch) {
         LevelImport result;
         std::string error;
         const bool ok = import_ps1_levels(image, scratch / "RealImported", result, {}, error);
-        CHECK(ok && result.set == d.set && result.files.size() == d.files);
+        CHECK(ok && result.set == d.set && result.files.size() == d.files && result.sound_error.empty() && result.sound_files > 0);   // the levels' sound (L6)
+        std::printf("launcher_core_test: %s: %d sound files%s%s\n", d.file, result.sound_files, result.sound_error.empty() ? "" : ": ", result.sound_error.c_str());
         if (!ok) {
             std::fprintf(stderr, "  %s: %s\n", d.file, error.c_str());
         }
@@ -4106,6 +4209,7 @@ int main(int argc, char** argv) {
     test_real_tables();
     test_real_disc(scratch);
     test_ps1_levels(scratch);
+    test_ps1_sound();
     test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
     fs::remove_all(scratch);

@@ -2,6 +2,7 @@
 
 #include "game_files.hpp"
 #include "iso9660.hpp"
+#include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
 
 #include <algorithm>
@@ -221,6 +222,22 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
             total += entry->size;
         }
     }
+    // the levels' own sound (L6): each bank's .vab and .sfx; a disc without them still gives its levels (they play with THPS2's banks)
+    struct Bank {
+        std::string name;
+        NeversoftWad::Entry vab, sfx;
+    };
+    std::vector<Bank> banks;
+    for (const std::string& name : ls::imported_banks(result.set)) {
+        const auto vab = wad->find(name + ".vab");
+        const auto sfx = wad->find(name + ".sfx");
+        if (!vab || !sfx) {
+            banks.clear();
+            break;
+        }
+        banks.push_back({name, *vab, *sfx});
+        total += vab->size;
+    }
     std::error_code ec;
     const fs::path final_dir = imported_root / result.folder;
     const fs::path work = imported_root / (result.folder + ".part");
@@ -256,6 +273,44 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
             fs::remove_all(work, ec);
             return false;
         }
+    }
+    // a bank that does not convert leaves the set without its own sound, never without its levels
+    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> sound_files;   // (path under the set's folder, bytes)
+    for (const Bank& bank : banks) {
+        std::vector<std::uint8_t> vab, sfx, kept;
+        std::vector<std::pair<std::string, std::vector<std::uint8_t>>> wavs;
+        std::string why;
+        if (!wad->read(bank.vab, vab) || !wad->read(bank.sfx, sfx) || !ps1_bank_wavs(bank.name, vab, sfx, wavs, kept, why)) {
+            result.sound_error = why.empty() ? "cannot read " + bank.name + ".vab from the image" : why;
+            sound_files.clear();
+            break;
+        }
+        for (auto& [name, bytes] : wavs) {
+            sound_files.emplace_back(std::string(ls::kSoundFolder) + "/" + name, std::move(bytes));
+        }
+        sound_files.emplace_back(bank.name + ".sfx", std::move(kept));   // only the entries with a WAV
+        done += bank.vab.size;
+        if (progress && !progress(done, total)) {
+            error = "stopped";
+            fs::remove_all(work, ec);
+            return false;
+        }
+    }
+    if (!sound_files.empty()) {
+        fs::create_directories(work / ls::kSoundFolder, ec);
+        manifest += "\n[sound]\n";
+    }
+    for (const auto& [name, bytes] : sound_files) {
+        std::ofstream out(work / name, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        if (!out) {
+            error = "cannot write " + (work / name).string();
+            fs::remove_all(work, ec);
+            return false;
+        }
+        manifest += name + " = " + std::to_string(bytes.size()) + "\n";
+        result.sound_files += 1;
     }
     result.bytes = done;
     {
@@ -295,6 +350,14 @@ bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* im
         }
     }
     return true;
+}
+
+bool ps1_levels_sound(const fs::path& imported_root, int set) {
+    const std::vector<std::string> banks = ls::imported_banks(set);
+    std::error_code ec;
+    return !banks.empty() && std::all_of(banks.begin(), banks.end(), [&](const std::string& bank) {
+        return fs::is_regular_file(imported_root / ls::imported_folder(set) / (bank + ".sfx"), ec);
+    });
 }
 
 bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {

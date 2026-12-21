@@ -72,6 +72,28 @@ bool imported_files_present(int set, bool quiet = false) {
     return false;
 }
 
+// The set's own sound (plans THPS3+4.md L6): every bank's .sfx beside the level files (an import made before L6 has none: the THPS2 banks then)
+std::vector<std::vector<std::uint8_t>> imported_sfx(int set) {
+    std::vector<std::vector<std::uint8_t>> tables;
+    for (const std::string& bank : ls::imported_banks(set)) {
+        std::FILE* file = host_fopen(level_set_import_dir(set) + "/" + bank + ".sfx", "rb");
+        if (file == nullptr) {
+            return {};
+        }
+        std::vector<std::uint8_t> bytes;
+        std::uint8_t chunk[1024];
+        for (std::size_t n; (n = std::fread(chunk, 1, sizeof chunk, file)) > 0;) {
+            bytes.insert(bytes.end(), chunk, chunk + n);
+        }
+        std::fclose(file);
+        if (ls::parse_ps1_sfx(bytes).empty()) {
+            return {};
+        }
+        tables.push_back(std::move(bytes));
+    }
+    return tables;
+}
+
 }  // namespace
 
 bool level_set_window_committed() { return g_window; }
@@ -104,7 +126,7 @@ bool level_set_apply(int set) {
     }
     challenge_unmake_contest();   // a contest byte an Arcade COMPETITION set is THPS2's or THPS1's row: cleared before the rows are kept or swapped
     audio_keep_crowd();   // Skatestreet's crowd (bank 9), for Arcade's COMPETITION on any level, before THPS1's banks go over it
-    audio_free_banks(ls::kThps1FirstBank, ls::kThps1BankCount);   // the sounds the old set's banks loaded, before their entries are overwritten
+    audio_free_banks(ls::kSetFirstBank, ls::kSetBankCount);   // the sounds the old set's banks loaded, before their entries are overwritten
     for (const auto& [address, bytes] : g_thps2) {
         write(address, bytes);   // THPS2's bytes back first: a set's writes are made over the game's own table, never over another set's
     }
@@ -117,7 +139,19 @@ bool level_set_apply(int set) {
             }
             g_window = true;
         }
-        const std::vector<ls::Write> writes = ls::set_writes(set);
+        std::vector<ls::Write> writes;
+        if (ls::imported_set(set)) {
+            // the set's own banks over 4.. (THPS2's VABLookup is back in place: its ids are the ones an alias must not take)
+            const std::vector<std::vector<std::uint8_t>> sfx = imported_sfx(set);
+            ls::SoundBanks banks = sfx.empty() ? ls::SoundBanks{} : ls::imported_sound_banks(set, sfx, arena::host(ls::kVabLookup));
+            writes = ls::imported_writes(set, !banks.writes.empty());
+            writes.insert(writes.end(), banks.writes.begin(), banks.writes.end());
+            ls::set_sound_aliases(banks.aliases);
+            std::printf("level set: %s sound: %s (%zu banks, %zu ids aliased)\n", set_name(set), banks.writes.empty() ? "THPS2's banks" : "the disc's own",
+                        banks.writes.size(), banks.aliases.size());
+        } else {
+            writes = ls::set_writes(set);
+        }
         for (const ls::Write& w : writes) {
             if ((w.address < ls::kWindow || w.address >= ls::kWindow + ls::kWindowSize) && g_thps2.find(w.address) == g_thps2.end()) {
                 const std::uint8_t* at = arena::host(w.address);
@@ -128,7 +162,10 @@ bool level_set_apply(int set) {
             write(w.address, w.bytes);
         }
     }
-    audio_mark_banks_unloaded(ls::kThps1FirstBank, ls::kThps1BankCount);
+    if (!ls::imported_set(set)) {
+        ls::set_sound_aliases({});
+    }
+    audio_mark_banks_unloaded(ls::kSetFirstBank, ls::kSetBankCount);
     runtime::host_options().level_set = set;
     switch (set) {
     case ls::kThps1: std::printf("level set: THPS1 (rows 0..8: PARTYMOD's rows, gaps, sound banks)\n"); break;

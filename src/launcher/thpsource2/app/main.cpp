@@ -1339,7 +1339,9 @@ private:
         }
         int count = 0;
         (void)opentony::runtime::level_set::imported_levels(done.result.set, &count);
-        levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added. Play them in Split Screen.";
+        levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added" +
+                         (done.result.sound_files > 0 ? ", with their own sound" : done.result.sound_error.empty() ? "" : " (their sound could not be read: " + done.result.sound_error + ")") +
+                         ". Play them in Split Screen.";
         levels_message_bad = false;
     }
 
@@ -1364,6 +1366,10 @@ private:
             if (!image.empty()) {
                 ImGui::SameLine();
                 ImGui::TextColored(kDim, "  from %s", image.c_str());
+            }
+            if (!ps1_levels_sound(imported_root(), set)) {
+                ImGui::SameLine();
+                ImGui::TextColored(kDim, "  (THPS2's sounds: drop the disc again for their own)");
             }
             ImGui::SameLine();
             ImGui::BeginDisabled(importing_levels());

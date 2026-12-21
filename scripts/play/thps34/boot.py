@@ -1,10 +1,11 @@
 """A THPS3 or THPS4 PS1 level booted in the 64-bit standalone over row 0 (plans THPS3+4.md L1), as thps1/boot.py does THPS1's.
 
     .tools/venv/bin/python scripts/play/thps34/boot.py DIR BASE [--seed N] [--deliveries N] [--poke P:ADDR=V,...] [VAR=value ...]
-    .tools/venv/bin/python scripts/play/thps34/boot.py --set thps3|thps4 K [--seed N] [--deliveries N] [VAR=value ...]
+    .tools/venv/bin/python scripts/play/thps34/boot.py --set thps3|thps4 K [--seed N] [--deliveries N] [--import DIR] [VAR=value ...]
 
 --set (L2 on): no mod and no pokes; OT_LEVEL_SET=thps3|thps4 and a quick start into row K, the game's own set (its rows, files served from
-OT_IMPORT_DIR = build/play/thps34/disc/imported, whose THPS3 and THPS4 link to files3 and files4). Outputs go to build/play/thps34/set/<set>-K/.
+OT_IMPORT_DIR = build/play/thps34/disc/imported, whose THPS3 and THPS4 link to files3 and files4; --import DIR another, such as a launcher import with
+the levels' sound: L6). Outputs go to build/play/thps34/set/<set>-K/.
 
 DIR: extract.py's output; BASE: the level's base name (aafoun, a1col). The level's files go into a mod (build/play/thps34/disc/mod/<BASE>/Data/, under
 their own names: THPS4's TRG asks for `<base>_g.psx` itself), row 0's name field becomes "<BASE>_T" and its TRG pointer points at it (OT_POKE_AT_POLL at poll 0); the rest of
@@ -38,7 +39,7 @@ def string_pokes(address: int, text: str) -> list[str]:
 
 def main() -> int:
     args = sys.argv[1:]
-    seed, deliveries, more_pokes, extra, pos, use_set = 1, 7600, [], [], [], ""
+    seed, deliveries, more_pokes, extra, pos, use_set, import_dir = 1, 7600, [], [], [], "", None
     while args:
         a = args.pop(0)
         if a == "--set":
@@ -47,6 +48,8 @@ def main() -> int:
             seed = int(args.pop(0))
         elif a == "--deliveries":
             deliveries = int(args.pop(0))
+        elif a == "--import":
+            import_dir = Path(args.pop(0)).resolve()
         elif a == "--poke":
             more_pokes.append(args.pop(0))
         elif "=" in a:
@@ -59,10 +62,10 @@ def main() -> int:
     polls = deliveries // 2
     shots = ",".join(str(f) for f in (150, 400, 900, 1800, 2700, polls - 100))
     if use_set:
-        imported = ROOT / "build/play/thps34/disc/imported"
+        imported = import_dir or ROOT / "build/play/thps34/disc/imported"
         imported.mkdir(parents=True, exist_ok=True)
         for game, files in (("THPS3", "files3"), ("THPS4", "files4")):
-            if not (imported / game).exists():
+            if import_dir is None and not (imported / game).exists():
                 (imported / game).symlink_to(Path("..") / files)
         base = f"{use_set}-{int(pos[0])}"
         name = f"thps34-set-{base}"

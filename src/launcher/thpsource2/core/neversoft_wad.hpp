@@ -50,16 +50,21 @@ struct LevelImport {
     std::string boot;                  // "SLUS_014.19"
     std::vector<std::string> files;    // written, lower case
     std::uint64_t bytes = 0;
+    int sound_files = 0;               // the levels' own sound (plans THPS3+4.md L6): the WAVs and .sfx written (0: the levels play with THPS2's banks)
+    std::string sound_error;           // why there is no sound when the disc has its banks
 };
 
 // Reads the image (.chd, .bin/.cue, .iso), and writes every level's one-player files (runtime/level_set.hpp imported_files) to
 // `imported_root`/<THPS3|THPS4>/ under their own lower-case names, through a folder beside it that replaces the old one only when all are written,
-// with manifest.ini ([disc] boot, image, game; [files] name = size sha256). `progress` gets (bytes done, bytes in all) and may stop it.
+// with manifest.ini ([disc] boot, image, game; [files] name = size sha256; [sound] name = size). The levels' sound banks become WAVs under sound/ and
+// their .sfx tables beside the level files (ps1_sound.hpp). `progress` gets (bytes done, bytes in all) and may stop it.
 bool import_ps1_levels(const std::filesystem::path& image, const std::filesystem::path& imported_root, LevelImport& result,
                        const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error);
 
 // The set's import is whole (`imported_root`/<THPS3|THPS4>/manifest.ini, written last), and the image it came from ("" if none)
 bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, std::string* image = nullptr);
+// The import has the levels' own sound (every bank's .sfx; an import made before L6 has none)
+bool ps1_levels_sound(const std::filesystem::path& imported_root, int set);
 // Deletes the set's folder (the launcher's Settings > Remove)
 bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);
 }  // namespace thpsource2

@@ -96,6 +96,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/iso9660.cpp"
     "${_launcher}/core/chd.cpp"
     "${_launcher}/core/neversoft_wad.cpp"
+    "${_launcher}/core/ps1_sound.cpp"
     "${_launcher}/core/game_files.cpp"
     "${_launcher}/core/inno_setup.cpp"
     "${_launcher}/core/zip_archive.cpp"

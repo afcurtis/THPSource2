@@ -72,3 +72,16 @@ and on Arcade's FREE SKATE and SINGLE SESSION pages (`docs/ARCADE_MODE.md` "Leve
 column `thps3` / `thps4` with the row; the stats file's level 23..39; `scores.hpp` `set_level`); no gaps are counted on them. Split Screen's round lines
 carry the id (`standalone_split.cpp` `write_round`). The launcher's Leaderboard lists THPS3's and THPS4's levels when that disc is imported or a run on
 them is in the file; the Progress level cards do not list them yet.
+
+**The levels' own sound (L6).** The import also reads each bank of the set (`level_set.hpp` `imported_banks`: THPS3 one a level, `foun` ... `down`;
+THPS4 one for all, its own `sub`) as `<bank>.vab` + `<bank>.sfx` and writes `sound\ps1_<bank>_<program>_<tone>.wav` (16-bit mono, 44100 Hz, `core/ps1_sound.cpp`:
+SPU ADPCM decoded, resampled from the tone's rate at note 60, the tone's and program's volumes folded in) and `<bank>.sfx` (only the entries with a
+sample) beside the level files, listed under the manifest's `[sound]`. THPS3 343 files (34 MB), THPS4 31 (3 MB), under a second a disc. A disc without
+the banks still imports its levels (`LevelImport::sound_files` 0); a bank that does not convert gives `sound_error` and no sound for the set. An import
+made before L6 has no `.sfx` (`ps1_levels_sound` false): Settings shows "THPS2's sounds: drop the disc again for their own". The game's side
+(`standalone_level_set.cpp` `level_set_apply`): with every bank's `.sfx` present the set writes them over VABLookup banks 4.. (THPS3 row k: bank 4 + k;
+THPS4: bank 4) as `ps1_...` records (`imported_sound_banks`) and the rows name those banks by THPS2's names (`hangar` ... `b1`); `standalone_files.cpp`
+serves `audio/ps1_*.wav` from `sound\`. THPS3's own ids run past the 400-entry bank table (419..480): each gets an id below 400 that no THPS2 bank and no
+`.sfx` of the set names (from 399 down) and `audio_game.hpp` `bank_record` reads it there (`sound_alias`). The PS1 exe's side: `SFX_PlayX` 0x800532f8 in
+THPS3's `SLUS_014.19` looks the id up in the level bank's list, then the skater's (0x80054648, 0x800545f4: 72 u16 ids each), filled from `<bank>.SFX`
+(0x80054430, the name's `VAB` swapped for `SFX`). PC THPS2's `ALL.PKR` `data\*.SFX` are the same tables: its VABLookup is made from them.

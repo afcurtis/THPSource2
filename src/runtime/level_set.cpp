@@ -95,27 +95,34 @@ std::vector<std::uint8_t> pack_row(const Thps1Row& row, Pool& pool) {
     return out;
 }
 
-// THPS3's levels (the PS1 exe's level table: aa<name>_T) and THPS4's (a<n><name>_T; no a4), each with a THPS2 bank of a like place (plans THPS3+4.md L6 is
-// their own banks)
+// THPS3's levels (the PS1 exe's level table: aa<name>_T, the row's +8 its bank) and THPS4's (a<n><name>_T; no a4; every row's bank is "sub"), each with a
+// THPS2 bank of a like place for an import without the discs' sound
 constexpr ImportedLevel kThps3Levels[] = {
-    {"aafoun", "aafoun_T", "Foundry", "hangar"},        {"aala", "aala_T", "Los Angeles", "ny"},      {"aario", "aario_T", "Rio", "ss"},
-    {"aaburb", "aaburb_T", "Suburbia", "venice"},       {"aaair", "aaair_T", "Airport", "hangar"},    {"aaskil", "aaskil_T", "Skater Island", "ss"},
-    {"aacana", "aacana_T", "Canada", "philly"},         {"aajap", "aajap_T", "Tokyo", "bullring"},    {"aadnhl", "aadnhl_T", "Downhill", "JAM"},
+    {"aafoun", "aafoun_T", "Foundry", "hangar", "foun"},     {"aala", "aala_T", "Los Angeles", "ny", "la"},       {"aario", "aario_T", "Rio", "ss", "rio"},
+    {"aaburb", "aaburb_T", "Suburbia", "venice", "sub"},     {"aaair", "aaair_T", "Airport", "hangar", "ap"},     {"aaskil", "aaskil_T", "Skater Island", "ss", "skil"},
+    {"aacana", "aacana_T", "Canada", "philly", "can"},       {"aajap", "aajap_T", "Tokyo", "bullring", "jap"},    {"aadnhl", "aadnhl_T", "Downhill", "JAM", "down"},
 };
 constexpr ImportedLevel kThps4Levels[] = {
-    {"a1col", "a1col_T", "College", "school2"},         {"a2sfp", "a2sfp_T", "San Francisco", "venice"},   {"a3alc", "a3alc_T", "Alcatraz", "philly"},
-    {"a5und", "a5und_T", "The Sewers", "hangar"},       {"a6shp", "a6shp_T", "Shipyard", "ware"},          {"a7kon", "a7kon_T", "Kona", "ss"},
-    {"a8lon", "a8lon_T", "London", "ny"},               {"a9xxx", "a9xxx_T", "Little Big World", "hangar"},
+    {"a1col", "a1col_T", "College", "school2", "sub"},       {"a2sfp", "a2sfp_T", "San Francisco", "venice", "sub"},   {"a3alc", "a3alc_T", "Alcatraz", "philly", "sub"},
+    {"a5und", "a5und_T", "The Sewers", "hangar", "sub"},     {"a6shp", "a6shp_T", "Shipyard", "ware", "sub"},          {"a7kon", "a7kon_T", "Kona", "ss", "sub"},
+    {"a8lon", "a8lon_T", "London", "ny", "sub"},             {"a9xxx", "a9xxx_T", "Little Big World", "hangar", "sub"},
 };
+// THPS2's names of banks 4..12 (Audio_OpenLevelVab's), which the rows name when the set's own banks are written over them
+constexpr const char* kThps2BankNames[kSetBankCount] = {"hangar", "school2", "mar", "ny", "venice", "ss", "philly", "bullring", "b1"};
+
+// the bank a row plays with its own sound: THPS3 one a level, THPS4 one for all
+int own_bank(int set, int row) { return kSetFirstBank + (set == kThps3 ? row : 0); }
+
+std::vector<std::pair<std::uint16_t, std::uint16_t>> g_aliases;
 static_assert(sizeof kThps3Levels / sizeof kThps3Levels[0] == set_levels(kThps3));
 static_assert(sizeof kThps4Levels / sizeof kThps4Levels[0] == set_levels(kThps4));
 
 // A THPS3 or THPS4 row: THPS1's rows' pictures and map words, intro position 0 (the TRG's restart), no goals (type -1), not a contest
-Thps1Row imported_row_data(int set, const ImportedLevel& level) {
+Thps1Row imported_row_data(int set, const ImportedLevel& level, const char* vab) {
     Thps1Row row{};
     row.name = level.name;
     row.city = set == kThps3 ? "THPS3" : "THPS4";
-    row.vab = level.vab;
+    row.vab = vab;
     row.trg = level.trg;
     row.image = "s2rend14.bmp";
     row.map[0] = 0x1b;
@@ -155,13 +162,14 @@ bool imported_file(int set, const std::string& name) {
     return false;
 }
 
-std::vector<Write> imported_writes(int set) {
+std::vector<Write> imported_writes(int set, bool own_sound) {
     std::vector<Write> writes;
     Pool pool;
     int count = 0;
     const ImportedLevel* levels = imported_levels(set, &count);
     for (int k = 0; k < count; ++k) {
-        writes.push_back({kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes, pack_row(imported_row_data(set, levels[k]), pool)});
+        const char* vab = own_sound ? kThps2BankNames[own_bank(set, k) - kSetFirstBank] : levels[k].vab;
+        writes.push_back({kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes, pack_row(imported_row_data(set, levels[k], vab), pool)});
     }
     // the gap list: its terminator alone (id 0xffff at +4): a gap the level's scripts name is in no list, and the skater's gap code passes over it
     std::vector<std::uint8_t> gaps(0x2c, 0);
@@ -170,6 +178,130 @@ std::vector<Write> imported_writes(int set) {
     writes.push_back({kGapList, std::move(gaps)});
     writes.push_back({kStrings, pool.bytes()});
     return writes;
+}
+
+std::vector<Ps1Sound> parse_ps1_sfx(const std::vector<std::uint8_t>& bytes) {
+    std::vector<Ps1Sound> out;
+    const auto u16 = [&](std::size_t at) { return static_cast<std::uint16_t>(bytes[at] | bytes[at + 1] << 8); };
+    std::size_t at = 0;
+    for (; at + 4 <= bytes.size(); at += 16) {
+        if (u16(at) == 0xffff && u16(at + 2) == 0xffff) {
+            return out;
+        }
+        if (at + 16 > bytes.size() || out.size() == 66 || (bytes[at] != 0 && bytes[at] != 0xfe) || bytes[at + 2] > 15) {
+            return {};
+        }
+        Ps1Sound sound;
+        sound.loop = bytes[at] == 0xfe;
+        sound.program = bytes[at + 1];
+        sound.tone = bytes[at + 2];
+        sound.tuning = bytes[at + 3];
+        sound.volume = u16(at + 6);
+        sound.id = u16(at + 8);
+        out.push_back(sound);
+    }
+    return {};   // no end word
+}
+
+std::string ps1_sound_name(const char* bank, int program, int tone) {
+    return "ps1_" + std::string(bank) + "_" + std::to_string(program) + "_" + std::to_string(tone);
+}
+
+bool ps1_sound_file(const std::string& leaf) {
+    return leaf.size() > 8 && leaf.compare(0, 4, "ps1_") == 0 && leaf.compare(leaf.size() - 4, 4, ".wav") == 0;
+}
+
+std::vector<std::string> imported_banks(int set) {
+    std::vector<std::string> banks;
+    int count = 0;
+    const ImportedLevel* levels = imported_levels(set, &count);
+    for (int k = 0; k < count; ++k) {
+        if (own_bank(set, k) - kSetFirstBank == static_cast<int>(banks.size())) {
+            banks.emplace_back(levels[k].ps1_bank);
+        }
+    }
+    return banks;
+}
+
+SoundBanks imported_sound_banks(int set, const std::vector<std::vector<std::uint8_t>>& sfx, const std::uint8_t* vab_lookup) {
+    SoundBanks result;
+    const std::vector<std::string> banks = imported_banks(set);
+    if (sfx.size() != banks.size()) {
+        return result;
+    }
+    std::vector<std::vector<Ps1Sound>> tables;
+    std::vector<bool> taken(kSoundIds, false);
+    taken[0] = true;
+    for (const std::vector<std::uint8_t>& bytes : sfx) {
+        tables.push_back(parse_ps1_sfx(bytes));
+        for (const Ps1Sound& sound : tables.back()) {
+            if (sound.id < kSoundIds) {
+                taken[sound.id] = true;
+            }
+        }
+    }
+    for (int b = 0; vab_lookup != nullptr && b < 18; ++b) {
+        for (std::uint32_t k = 0; k < 66; ++k) {
+            const std::uint8_t* record = vab_lookup + b * kBankBytes + k * 52;
+            const std::int32_t id = static_cast<std::int32_t>(record[0] | record[1] << 8 | record[2] << 16 | static_cast<std::uint32_t>(record[3]) << 24);
+            if (id == -1) {
+                break;
+            }
+            if (id >= 0 && static_cast<std::uint32_t>(id) < kSoundIds) {
+                taken[static_cast<std::size_t>(id)] = true;
+            }
+        }
+    }
+    std::map<std::uint16_t, std::uint16_t> alias;
+    std::uint32_t next = kSoundIds;   // the free ids from the top: THPS2's reach 0x18b, so 396..399 go first
+    for (std::size_t b = 0; b < banks.size(); ++b) {
+        std::vector<std::uint8_t> out(kBankBytes, 0);
+        std::size_t k = 0;
+        for (const Ps1Sound& sound : tables[b]) {
+            std::uint32_t id = sound.id;
+            if (id >= kSoundIds) {
+                auto found = alias.find(sound.id);
+                if (found == alias.end()) {
+                    while (next > 0 && taken[next - 1]) {
+                        --next;
+                    }
+                    if (next == 0) {
+                        continue;   // no id left (not met: THPS3 has under 90 such ids, some 170 are free)
+                    }
+                    taken[--next] = true;
+                    found = alias.emplace(sound.id, static_cast<std::uint16_t>(next)).first;
+                }
+                id = found->second;
+            }
+            const std::size_t at = k++ * 52;
+            put32(out, at, id);
+            const float volume = static_cast<float>(sound.volume) / 4096.0f;
+            std::uint32_t bits = 0;
+            std::memcpy(&bits, &volume, 4);
+            put32(out, at + 4, bits);
+            put32(out, at + 8, sound.tuning);
+            put_text(out, at + 12, ps1_sound_name(banks[b].c_str(), sound.program, sound.tone).c_str(), 32);
+            put32(out, at + 44, sound.loop ? 1 : 0);
+            put32(out, at + 48, 0xffffffffu);
+        }
+        if (k < 66) {
+            put32(out, k * 52, 0xffffffffu);   // the list's end (the load stops at an index of -1)
+        }
+        result.writes.push_back({kVabLookup + static_cast<std::uint32_t>(kSetFirstBank + static_cast<int>(b)) * kBankBytes, std::move(out)});
+    }
+    result.aliases.assign(alias.begin(), alias.end());
+    return result;
+}
+
+void set_sound_aliases(const std::vector<std::pair<std::uint16_t, std::uint16_t>>& aliases) { g_aliases = aliases; }
+
+int sound_alias(std::uint32_t id) noexcept {
+    for (const auto& [from, to] : g_aliases) {
+        if (from == id) {
+            return to;
+        }
+    }
+    return -1;
 }
 
 std::vector<Write> set_writes(int set) {

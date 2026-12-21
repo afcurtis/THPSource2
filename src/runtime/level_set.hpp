@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "host_options.hpp"
@@ -189,7 +190,8 @@ struct ImportedLevel {
     const char* base;    // the files' base name: <base>.psx (THPS3) or <base>_g.psx (THPS4), <base>_l.psx, <base>_o.psx, <base>_t.trg
     const char* trg;     // the row's TRG name (<base>_T)
     const char* name;    // the row's name
-    const char* vab;     // the THPS2 sound bank it plays with (Audio_OpenLevelVab's names)
+    const char* vab;     // the THPS2 sound bank it plays with when the import has no sound of its own (Audio_OpenLevelVab's names)
+    const char* ps1_bank;   // its own bank on the disc (<ps1_bank>.vab + .sfx; THPS4's levels all use "sub", THPS4's own)
 };
 // the set's levels (THPS3 nine, THPS4 eight; nullptr and 0 for another set)
 [[nodiscard]] const ImportedLevel* imported_levels(int set, int* count) noexcept;
@@ -199,8 +201,45 @@ struct ImportedLevel {
 [[nodiscard]] std::vector<std::string> imported_files(int set, const ImportedLevel& level);
 // a file (a lower-case name, no folder) belongs to one of the set's levels: <base>.<ext> or <base>_<rest>
 [[nodiscard]] bool imported_file(int set, const std::string& name);
-// What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings
-[[nodiscard]] std::vector<Write> imported_writes(int set);
+// What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings. With `own_sound` the rows name
+// banks 4.. (imported_sound_banks), else each level's THPS2 bank.
+[[nodiscard]] std::vector<Write> imported_writes(int set, bool own_sound = false);
+
+// The levels' own sound (plans THPS3+4.md L6). A PS1 bank is <name>.vab (VAG samples in programs of tones) and <name>.sfx, which the PS1 exe reads for the
+// sound ids (0x80054430 in THPS3's SLUS_014.19): 16-byte entries {u8 0xfe = looping, u8 program, u8 tone, u8 tuning (60: as sampled; PC's VABLookup
+// field), u16 pitch word (4096 or 8192; PC has none), u16 volume (4096 = 1.0), u16 sound id, u16 0, u32 0}, ended by a -1 word. The launcher's import
+// turns each tone a .sfx names into Data\Imported\<set>\sound\<ps1_sound_name>.wav and copies the .sfx beside the level files; the game writes the
+// tables into VABLookup banks 4.. (THPS3 row k: bank 4 + k; THPS4: bank 4 for all) and the rows name those banks.
+struct Ps1Sound {
+    std::uint16_t id = 0;
+    std::uint8_t program = 0;
+    std::uint8_t tone = 0;
+    std::uint8_t tuning = 60;
+    bool loop = false;
+    std::uint16_t volume = 4096;
+};
+constexpr int kSetFirstBank = 4;   // the VABLookup banks a set writes (THPS1: 4..11, THPS3: 4..12, THPS4: 4)
+constexpr int kSetBankCount = 9;
+constexpr std::uint32_t kSoundIds = 400;   // the bank table's ids (audio_game.hpp kBankTableCount); THPS3's own reach 480
+// the entries of a .sfx (at most 66: a VABLookup bank's records); empty when the bytes are not one
+[[nodiscard]] std::vector<Ps1Sound> parse_ps1_sfx(const std::vector<std::uint8_t>& bytes);
+// the WAV of a bank's tone, without folder or extension ("ps1_foun_0_4"), and the folder of the set's import they are in
+[[nodiscard]] std::string ps1_sound_name(const char* bank, int program, int tone);
+constexpr const char* kSoundFolder = "sound";
+// a game file's lower-case leaf is one of those WAVs
+[[nodiscard]] bool ps1_sound_file(const std::string& leaf);
+// the set's banks, in the order imported_sound_banks takes their .sfx (THPS3: its nine levels' own; THPS4: "sub")
+[[nodiscard]] std::vector<std::string> imported_banks(int set);
+// The bank records of the set (one Write a bank) from each imported_banks .sfx. An id at or past kSoundIds gets an alias below it that no THPS2 bank
+// (`vab_lookup`: the 18 banks of THPS2's own VABLookup) and no .sfx of the set names; the records carry the alias and sound_alias answers it.
+struct SoundBanks {
+    std::vector<Write> writes;
+    std::vector<std::pair<std::uint16_t, std::uint16_t>> aliases;   // (the level's id, the id the bank table holds it under)
+};
+[[nodiscard]] SoundBanks imported_sound_banks(int set, const std::vector<std::vector<std::uint8_t>>& sfx, const std::uint8_t* vab_lookup);
+// The aliases in play (the host sets them with the set; none for THPS2 or THPS1, or an import without sound): the id the bank table holds `id` under, -1 none
+void set_sound_aliases(const std::vector<std::pair<std::uint16_t, std::uint16_t>>& aliases);
+[[nodiscard]] int sound_alias(std::uint32_t id) noexcept;
 // The set's writes (THPS1's or an imported set's; none for THPS2)
 [[nodiscard]] std::vector<Write> set_writes(int set);
 
