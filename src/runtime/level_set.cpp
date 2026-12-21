@@ -95,7 +95,86 @@ std::vector<std::uint8_t> pack_row(const Thps1Row& row, Pool& pool) {
     return out;
 }
 
+// THPS3's levels (the PS1 exe's level table: aa<name>_T) and THPS4's (a<n><name>_T; no a4), each with a THPS2 bank of a like place (plans THPS3+4.md L6 is
+// their own banks)
+constexpr ImportedLevel kThps3Levels[] = {
+    {"aafoun", "aafoun_T", "Foundry", "hangar"},        {"aala", "aala_T", "Los Angeles", "ny"},      {"aario", "aario_T", "Rio", "ss"},
+    {"aaburb", "aaburb_T", "Suburbia", "venice"},       {"aaair", "aaair_T", "Airport", "hangar"},    {"aaskil", "aaskil_T", "Skater Island", "ss"},
+    {"aacana", "aacana_T", "Canada", "philly"},         {"aajap", "aajap_T", "Tokyo", "bullring"},    {"aadnhl", "aadnhl_T", "Downhill", "JAM"},
+};
+constexpr ImportedLevel kThps4Levels[] = {
+    {"a1col", "a1col_T", "College", "school2"},         {"a2sfp", "a2sfp_T", "San Francisco", "venice"},   {"a3alc", "a3alc_T", "Alcatraz", "philly"},
+    {"a5und", "a5und_T", "The Sewers", "hangar"},       {"a6shp", "a6shp_T", "Shipyard", "ware"},          {"a7kon", "a7kon_T", "Kona", "ss"},
+    {"a8lon", "a8lon_T", "London", "ny"},               {"a9xxx", "a9xxx_T", "a9xxx", "hangar"},
+};
+static_assert(sizeof kThps3Levels / sizeof kThps3Levels[0] == set_levels(kThps3));
+static_assert(sizeof kThps4Levels / sizeof kThps4Levels[0] == set_levels(kThps4));
+
+// A THPS3 or THPS4 row: THPS1's rows' pictures and map words, intro position 0 (the TRG's restart), no goals (type -1), not a contest
+Thps1Row imported_row_data(int set, const ImportedLevel& level) {
+    Thps1Row row{};
+    row.name = level.name;
+    row.city = set == kThps3 ? "THPS3" : "THPS4";
+    row.vab = level.vab;
+    row.trg = level.trg;
+    row.image = "s2rend14.bmp";
+    row.map[0] = 0x1b;
+    row.map[1] = 0xffffffffu;
+    row.goals_image = "s2levl11.bmp";
+    row.gap_lower = 0xa8c;
+    row.gap_upper = 0xaef;
+    for (Thps1Goal& goal : row.goals) {
+        goal = {-1, 0, "", 0, "", 0};
+    }
+    return row;
+}
+
 }  // namespace
+
+const ImportedLevel* imported_levels(int set, int* count) noexcept {
+    *count = set_levels(set);
+    return set == kThps3 ? kThps3Levels : set == kThps4 ? kThps4Levels : (*count = 0, nullptr);
+}
+
+const char* imported_folder(int set) noexcept { return set == kThps3 ? "THPS3" : set == kThps4 ? "THPS4" : ""; }
+
+std::vector<std::string> imported_files(int set, const ImportedLevel& level) {
+    const std::string base = level.base;
+    return {base + (set == kThps4 ? "_g.psx" : ".psx"), base + "_l.psx", base + "_o.psx", base + "_t.trg"};
+}
+
+bool imported_file(int set, const std::string& name) {
+    int count = 0;
+    const ImportedLevel* levels = imported_levels(set, &count);
+    for (int k = 0; k < count; ++k) {
+        const std::size_t n = std::strlen(levels[k].base);
+        if (name.size() > n && name.compare(0, n, levels[k].base) == 0 && (name[n] == '.' || name[n] == '_')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<Write> imported_writes(int set) {
+    std::vector<Write> writes;
+    Pool pool;
+    int count = 0;
+    const ImportedLevel* levels = imported_levels(set, &count);
+    for (int k = 0; k < count; ++k) {
+        writes.push_back({kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes, pack_row(imported_row_data(set, levels[k]), pool)});
+    }
+    // the gap list: its terminator alone (id 0xffff at +4): a gap the level's scripts name is in no list, and the skater's gap code passes over it
+    std::vector<std::uint8_t> gaps(0x2c, 0);
+    put32(gaps, 0, 0);
+    put16(gaps, 4, 0xffff);
+    writes.push_back({kGapList, std::move(gaps)});
+    writes.push_back({kStrings, pool.bytes()});
+    return writes;
+}
+
+std::vector<Write> set_writes(int set) {
+    return set == kThps1 ? thps1_writes() : imported_set(set) ? imported_writes(set) : std::vector<Write>{};
+}
 
 std::vector<Write> thps1_writes() {
     std::vector<Write> writes;

@@ -1,4 +1,5 @@
-// The level set (plans thps1.md; runtime/level_set.hpp): OT_LEVEL_SET=thps1 puts THPS1's nine career levels in rows 0..8 of the game's level table for the run.
+// The level set (plans thps1.md, THPS3+4.md; runtime/level_set.hpp): OT_LEVEL_SET=thps1 puts THPS1's nine career levels in rows 0..8 of the game's level table for the
+// run; thps3 / thps4 the levels imported from the player's PS1 disc (Data\Imported\THPS3|THPS4, or OT_IMPORT_DIR's THPS3|THPS4), served by standalone_files.cpp.
 // The data (PARTYMOD's rows, gap list and sound banks) goes into guest memory here; the ported functions read host_options().level_set for the behaviours.
 // level_set_apply can also go back to THPS2 (the game's own bytes, kept the first time the THPS1 data is written) for a later swap between levels.
 #include "standalone_options.hpp"
@@ -7,10 +8,12 @@
 #include "../../runtime/level_set.hpp"
 #include "guest_arena.hpp"
 #include "kit_bridge.hpp"
+#include "standalone_userdata.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -19,62 +22,120 @@ namespace {
 
 namespace ls = runtime::level_set;
 
-struct Kept {
-    std::uint32_t address;
-    std::vector<std::uint8_t> bytes;
-};
-std::vector<Kept> g_thps2;          // the game's own bytes under every write outside the window
+std::map<std::uint32_t, std::vector<std::uint8_t>> g_thps2;   // the game's own bytes under every write outside the window any set made, by address
 bool g_window = false;
 
 void write(std::uint32_t address, const std::vector<std::uint8_t>& bytes) {
     std::memcpy(arena::host(address), bytes.data(), bytes.size());
 }
 
+const char* set_name(int set) {
+    switch (set) {
+    case ls::kThps1: return "THPS1";
+    case ls::kThps3: return "THPS3";
+    case ls::kThps4: return "THPS4";
+    default: return "THPS2";
+    }
+}
+
+bool file_present(const std::string& path) {
+    std::FILE* file = host_fopen(path, "rb");
+    if (file == nullptr) {
+        return false;
+    }
+    std::fclose(file);
+    return true;
+}
+
+// a THPS3 or THPS4 set is taken only with every file of every level: a level whose file is missing never finishes loading (L1: "PClseek failed" and a loop)
+bool imported_files_present(int set) {
+    const std::string folder = level_set_import_dir(set);
+    std::string missing;
+    int missing_count = 0;
+    int count = 0;
+    const ls::ImportedLevel* levels = ls::imported_levels(set, &count);
+    for (int k = 0; k < count; ++k) {
+        for (const std::string& name : ls::imported_files(set, levels[k])) {
+            if (!file_present(folder + "/" + name)) {
+                if (++missing_count <= 6) {
+                    missing += (missing.empty() ? "" : ", ") + name;
+                }
+            }
+        }
+    }
+    if (missing_count == 0) {
+        return true;
+    }
+    std::printf("level set: %s refused: %s lacks %d of its levels' files (%s%s)\n", set_name(set), folder.c_str(), missing_count, missing.c_str(),
+                missing_count > 6 ? ", ..." : "");
+    std::fflush(stdout);
+    return false;
+}
+
 }  // namespace
 
 bool level_set_window_committed() { return g_window; }
+
+std::string level_set_import_dir(int set) {
+    std::string root;
+    if (const char* dir = std::getenv("OT_IMPORT_DIR"); dir != nullptr && *dir != '\0') {
+        root = dir;
+    } else if (const char* data = std::getenv("OPENTONY_DATA_DIR"); data != nullptr && *data != '\0') {
+        root = std::string(data) + "/../../Imported";   // Data\Unpacked\data -> Data\Imported
+    } else {
+        root = "Data/Imported";
+    }
+    return root + "/" + ls::imported_folder(set);
+}
 
 bool level_set_apply(int set) {
     if (set == runtime::host_options().level_set) {
         return true;
     }
-    if (set == ls::kThps1 && arena::kFlat) {
-        std::printf("level set: THPS1 needs the 64-bit build\n");
+    if (set != ls::kThps2 && arena::kFlat) {
+        std::printf("level set: %s needs the 64-bit build\n", set_name(set));
         std::fflush(stdout);
+        return false;
+    }
+    if (ls::imported_set(set) && !imported_files_present(set)) {
         return false;
     }
     challenge_unmake_contest();   // a contest byte an Arcade COMPETITION set is THPS2's or THPS1's row: cleared before the rows are kept or swapped
     audio_keep_crowd();   // Skatestreet's crowd (bank 9), for Arcade's COMPETITION on any level, before THPS1's banks go over it
     audio_free_banks(ls::kThps1FirstBank, ls::kThps1BankCount);   // the sounds the old set's banks loaded, before their entries are overwritten
-    if (set == ls::kThps1) {
+    for (const auto& [address, bytes] : g_thps2) {
+        write(address, bytes);   // THPS2's bytes back first: a set's writes are made over the game's own table, never over another set's
+    }
+    if (set != ls::kThps2) {
         if (!g_window) {
             if (!arena::commit(ls::kWindow, ls::kWindowSize)) {
-                std::printf("level set: cannot commit the THPS1 data window\n");
+                std::printf("level set: cannot commit the set's data window\n");
                 std::fflush(stdout);
                 return false;
             }
             g_window = true;
         }
-        const std::vector<ls::Write> writes = ls::thps1_writes();
-        if (g_thps2.empty()) {
-            for (const ls::Write& w : writes) {
-                if (w.address < ls::kWindow || w.address >= ls::kWindow + ls::kWindowSize) {
-                    const std::uint8_t* at = arena::host(w.address);
-                    g_thps2.push_back({w.address, std::vector<std::uint8_t>(at, at + w.bytes.size())});
-                }
+        const std::vector<ls::Write> writes = ls::set_writes(set);
+        for (const ls::Write& w : writes) {
+            if ((w.address < ls::kWindow || w.address >= ls::kWindow + ls::kWindowSize) && g_thps2.find(w.address) == g_thps2.end()) {
+                const std::uint8_t* at = arena::host(w.address);
+                g_thps2.emplace(w.address, std::vector<std::uint8_t>(at, at + w.bytes.size()));
             }
         }
         for (const ls::Write& w : writes) {
             write(w.address, w.bytes);
         }
-    } else {
-        for (const Kept& k : g_thps2) {
-            write(k.address, k.bytes);
-        }
     }
     audio_mark_banks_unloaded(ls::kThps1FirstBank, ls::kThps1BankCount);
     runtime::host_options().level_set = set;
-    std::printf("level set: %s\n", set == ls::kThps1 ? "THPS1 (rows 0..8: PARTYMOD's rows, gaps, sound banks)" : "THPS2");
+    switch (set) {
+    case ls::kThps1: std::printf("level set: THPS1 (rows 0..8: PARTYMOD's rows, gaps, sound banks)\n"); break;
+    case ls::kThps3:
+    case ls::kThps4:
+        std::printf("level set: %s (rows 0..%d from %s)\n", set_name(set), ls::set_levels(set) - 1, level_set_import_dir(set).c_str());
+        break;
+    default: std::printf("level set: THPS2\n"); break;
+    }
     std::fflush(stdout);
     return true;
 }
@@ -85,7 +146,16 @@ int level_set_from_environment() {
         return ls::kThps2;
     }
     const std::string value = text;
-    return value == "thps1" || value == "THPS1" || value == "1" ? ls::kThps1 : ls::kThps2;
+    if (value == "thps1" || value == "THPS1" || value == "1") {
+        return ls::kThps1;
+    }
+    if (value == "thps3" || value == "THPS3") {
+        return ls::kThps3;
+    }
+    if (value == "thps4" || value == "THPS4") {
+        return ls::kThps4;
+    }
+    return ls::kThps2;
 }
 
 }  // namespace opentony::kitdll

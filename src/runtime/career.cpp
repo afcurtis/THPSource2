@@ -323,8 +323,9 @@ void Career::award_trick_gap(std::uint32_t gap) {
 // (Like the rest of the career, it leaves the assertion macro's line and file name words, 0x00568638 and 0x0056881c, alone: the gates mask them.)
 void Career::complete_gap(std::uint32_t gap) {
     const std::int32_t level_now = current_level();
-    // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8)
-    if (level_set::thps1_row(level_now) || global_byte(m_, kCustomParkFlag) != 0) {
+    // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8; nor a THPS3 or
+    // THPS4 row, whose gap list is empty)
+    if (level_set::thps1_row(level_now) || level_set::imported_row(level_now) || global_byte(m_, kCustomParkFlag) != 0) {
         return;
     }
     s_.check(gap_active(gap), kMsgGapNotInLevel);

@@ -178,14 +178,15 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 
 ## thps34/: the THPS3 and THPS4 PS1 discs' levels (plans THPS3+4.md)
 
-The discs are the person's (`/mnt/c/VSCode/THPS2/Reference/THPS3+4/*.chd`): what is read out of them stays in `build/thps34/`, never in Git or `tests/`.
-A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb (plans THPS3+4.md Standing facts; `build/thps34/chdman/`).
+The discs are the person's (`/mnt/c/VSCode/THPS2/Reference/THPS3+4/*.chd`): what is read out of them stays in `build/play/thps34/disc/`, never in Git or `tests/`.
+A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb (plans THPS3+4.md Standing facts; `build/play/thps34/disc/chdman/`).
 
 | Script | Does |
 |---|---|
 | `thps34/extract.py IMAGE OUT [--all]` | a raw `.bin` or `.iso`: the disc id from the ISO root, `CD.HED`/`CD.WAD`, the name hash; writes each level's `.psx`/`_l`/`_o`/`_2`/`_g`/`_t.trg` and the `.vab` banks to OUT, every HED entry to `OUT/names.txt` (`--all`: the unnamed ones too) |
 | `thps34/inspect_levels.py DIR [BASE ...]` | per level: world objects, models, vertices, faces, face-flag words, the `_l`/`_o`/`_2` files, TRG node counts by type. Works on `build/assets/all-pkr/files/data` (BASE like `SKWARE`) for comparison |
 | `thps34/boot.py DIR BASE [--seed N] [--deliveries N] [--poke ...]` | the level over row 0 in a 64-bit quick start (its files in a mod under their own names, row 0's TRG pointer at "BASE_T" by pokes), `thps1/boot.py`'s seeded riding, frames, the files the mod served and the asserts: `build/play/thps34/boot/BASE/` (about 3 minutes) |
+| `thps34/boot.py --set thps3\|thps4 K [--seed N] [--deliveries N]` | the game's own set (L2): `OT_LEVEL_SET` and a quick start into row K, files served from `OT_IMPORT_DIR=build/play/thps34/disc/imported` (`THPS3`/`THPS4` link to `files3`/`files4`); `build/play/thps34/set/<set>-K/` |
 
 ## fonts/: the game's fonts (plans fonts.md)
 

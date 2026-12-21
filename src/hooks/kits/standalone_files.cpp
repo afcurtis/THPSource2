@@ -12,6 +12,7 @@
 #include "standalone_userdata.hpp"
 #include "park_extended.hpp"
 #include "park_walls.hpp"
+#include "../../runtime/level_set.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -20,6 +21,7 @@
 #endif
 
 #include <cstdint>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -150,6 +152,16 @@ bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, s
         }
     } else if (ot_overlay_trace() >= 2 && key[0] != 0) {
         ot_log("mods: open %s (not replaced)", key);
+    }
+    // a THPS3 or THPS4 set's level files (plans THPS3+4.md): from the import folder, under their own lower-case names (a mod's still in front)
+    if (file == nullptr && runtime::level_set::imported()) {
+        std::string leaf = path.substr(path.find_last_of('/') == std::string::npos ? 0 : path.find_last_of('/') + 1);
+        for (char& c : leaf) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        if (runtime::level_set::imported_file(runtime::host_options().level_set, leaf)) {
+            full = level_set_import_dir(runtime::host_options().level_set) + "/" + leaf;
+        }
     }
     if (file == nullptr) {
         file = host_fopen(full, "rb");

@@ -486,6 +486,9 @@ Word WorldKit::trg_skip_command_payload(Word command) {
     case 0xffff:
         return 0;
     default:
+        if (const int operands = level_set::imported_opcode_operands(opcode); operands >= 0) {
+            return at + static_cast<Word>(operands);   // THPS4's 0x12c..0x12e in the THPS3/THPS4 sets (level_set.hpp)
+        }
         trig_stamp(0x5d3);
         check(false, 0x00547f60);
         return at;
@@ -1113,6 +1116,10 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             break;
         }
         default:
+            if (const int operands = level_set::imported_opcode_operands(opcode); operands >= 0) {
+                at += static_cast<Word>(operands);   // THPS4's 0x12c..0x12e in the THPS3/THPS4 sets: stepped over with their operands (level_set.hpp)
+                break;
+            }
             trig_stamp(0x9bd);
             check(false, 0x00547b20);
             break;

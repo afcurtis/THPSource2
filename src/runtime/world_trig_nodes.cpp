@@ -509,6 +509,10 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
         if (level_set::thps1() && kind >= 0x15 && kind <= 0x17) {
             break;
         }
+        // nor have THPS4's kinds 1, 2, 3, 7, 0x11, 0x15..0x17 (plans THPS3+4.md L1): a THPS3 or THPS4 row hides every power-up below
+        if (level_set::imported_row(s(global_word(m_, kCurrentLevel)))) {
+            break;
+        }
         set_global_word(m_, kAssertionLine, 0x149);
         set_string(kAssertionFile, kPowerupFile);
         check(false, kBadPowerup);
@@ -536,8 +540,10 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
     if (powerup_at(m_, self).visual_active() == 0) {
         thiscall(kPowerupHide, self);
     }
-    // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there)
-    if ((s(global_word(m_, kCurrentLevel)) >= 10 && global_word(m_, kCurrentLevel) != 0xd) || (level_set::thps1() && kind >= 0x15 && kind <= 0x17)) {
+    // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there. A THPS3 or THPS4 row has no goals: every power-up is hidden,
+    // as retail's first-game rows 10..12; kind 0x21 above read goal index -1, the row's +0xa4, 0 with the set's intro position 0: kind 4's model, never shown)
+    if ((s(global_word(m_, kCurrentLevel)) >= 10 && global_word(m_, kCurrentLevel) != 0xd) || (level_set::thps1() && kind >= 0x15 && kind <= 0x17) ||
+        level_set::imported_row(s(global_word(m_, kCurrentLevel)))) {
         thiscall(kPowerupHide, self);
         set_byte_at(m_, self + 0x6a, byte_at(m_, self + 0x6a) | 0x40);
     }

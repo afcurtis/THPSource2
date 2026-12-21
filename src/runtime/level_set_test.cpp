@@ -119,7 +119,60 @@ int main() {
     }
     expect(render_row(0) == 12 && render_row(3) == 11 && render_row(5) == 10 && render_row(6) == 14 && render_row(9) == 9 && render_row(12) == 12, "THPS1: render rows");
     expect(atmosphere_row(0) == 12 && atmosphere_row(3) == 11 && atmosphere_row(5) == 10 && atmosphere_row(6) == 6 && atmosphere_row(8) == 8 && atmosphere_row(12) == 12, "THPS1: atmosphere rows");
+    expect(imported_opcode_operands(0x12d) == -1 && !imported_row(0) && set_row(8) && !set_row(9), "THPS1: no imported rows, rows 0..8 the set's");
     host_options().level_set = kThps2;
+    expect(imported_opcode_operands(0x12c) == -1 && !set_row(0) && set_writes(kThps2).empty(), "THPS2: no set rows, no writes");
+
+    // the THPS3 and THPS4 sets: their rows from row 0 (TRG <base>_T, a THPS2 bank, no goals, not a contest), the empty gap list, nothing else outside the window
+    const char* thps2_banks[] = {"hangar", "school2", "mar", "ny", "venice", "ss", "philly", "bullring", "b1", "heaven", "sked", "ware", "comp", "JAM"};
+    for (const int set : {kThps3, kThps4}) {
+        const std::vector<Write> set_w = set_writes(set);
+        const Image set_image(set_w);
+        int count = 0;
+        const ImportedLevel* levels = imported_levels(set, &count);
+        expect(count == (set == kThps3 ? 9 : 8), "nine THPS3 levels, eight THPS4");
+        for (const Write& w : set_w) {
+            const std::uint32_t end = w.address + static_cast<std::uint32_t>(w.bytes.size());
+            const bool row = w.address >= kLevelTable && end <= kLevelTable + static_cast<std::uint32_t>(count) * kRowBytes;
+            const bool window = w.address >= kWindow && end <= kWindow + kWindowSize;
+            expect(row || window, "an imported set writes only its rows and the window");
+        }
+        for (int k = 0; k < count; ++k) {
+            const std::uint32_t row = kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes;
+            expect(set_image.text(row) == levels[k].name, "imported row name");
+            expect(set_image.text(set_image.word_at(row + 0x4c)) == std::string(levels[k].base) + "_T", "imported row TRG <base>_T");
+            expect(set_image.word_at(row + 0x48) == 0, "imported rows are no contest");
+            expect(set_image.word_at(row + 0x9c) == 0 && set_image.word_at(row + 0xa0) == 0 && set_image.word_at(row + 0xa4) == 0, "intro position 0");
+            expect(set_image.word_at(row + 0x1a8) == kOobMessages, "imported row: the out-of-bounds messages");
+            for (int g = 0; g < 10; ++g) {
+                expect(set_image.word_at(row + 0xb8 + 0x18 * g) == 0xffffffffu, "imported rows have no goals");
+            }
+            const std::string vab = set_image.text(set_image.word_at(row + 0x44));
+            bool known = false;
+            for (const char* bank : thps2_banks) {
+                known = known || vab == bank;
+            }
+            expect(known, "an imported row's vab is a THPS2 bank");
+            const std::vector<std::string> files = imported_files(set, levels[k]);
+            expect(files.size() == 4 && files[0] == std::string(levels[k].base) + (set == kThps3 ? ".psx" : "_g.psx") && files[3] == std::string(levels[k].base) + "_t.trg",
+                   "a level's files");
+            for (const std::string& f : files) {
+                expect(imported_file(set, f), "a level's file is the set's");
+            }
+        }
+        expect((set_image.word_at(kGapList + 4) & 0xffff) == 0xffff, "the empty gap list");
+        expect(!imported_file(set, "skware_t.trg") && !imported_file(set, "foun.vab") && !imported_file(set, "a1col") && !imported_file(set, "aafounx.psx"),
+               "THPS2's and other files are not the set's");
+        host_options().level_set = set;
+        expect(imported() && imported_row(0) && imported_row(count - 1) && !imported_row(count) && !thps1_row(0) && thps1_row(10), "imported rows keep THPS2's rail layout");
+        expect(render_row(0) == 14 && render_row(count - 1) == 14 && render_row(9) == 9 && atmosphere_row(3) == 0 && atmosphere_row(9) == 9, "imported: render and atmosphere rows");
+        expect(imported_opcode_operands(0x12c) == 0 && imported_opcode_operands(0x12d) == 2 && imported_opcode_operands(0x12e) == 0 && imported_opcode_operands(0x12f) == -1 &&
+                   imported_opcode_operands(0x95) == -1,
+               "THPS4's opcodes");
+        expect(!subway_open_outside_career(0, 3, 5), "no subway rule on an imported row 3");
+        host_options().level_set = kThps2;
+    }
+    expect(imported_file(kThps3, "aafoun_l.psx") && !imported_file(kThps4, "aafoun_l.psx") && imported_file(kThps4, "a9xxx_g.psx"), "each set's own files");
 
     if (g_failures == 0) {
         std::printf("level_set_test: ok\n");
