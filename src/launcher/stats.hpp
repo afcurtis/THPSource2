@@ -30,6 +30,7 @@
 
 #include "launcher/scores.hpp"   // the level and skater names, and the small text helpers
 #include "launcher/gap_names.hpp"   // each THPS2 level's gap names
+#include "runtime/level_set.hpp"   // THPS3/THPS4 gaps.bin rows (imported_gap_level)
 #include "runtime/arcade_lists.hpp"   // Arcade's competition ladder: the levels with a medal
 
 #include <algorithm>
@@ -854,14 +855,45 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
 // The gaps a level has (gap_names.hpp, scripts/play/retail/gap_totals.py): THPS2's from the retail gap checklist (the table at 0x00541990, its entries in each
 // level's id range, the level record's +0xb0..+0xb4), THPS1's (14..22) the ids each level's TRG opens and closes; counted by name as gaps_found counts them
 // (Skatepark Heaven lists one name twice, Streets has two Ramp 2 Ramps). 10..12 (their visits count as THPS1's, progress_level) and 13 (a park): 0, no gaps shown.
-// THPS3's and THPS4's imported levels (23..39) count no gaps (plans THPS3+4.md): past the table, 0
+// THPS3's and THPS4's imported levels (23..39): their names come at run time from the import's gaps.bin (set_imported_gap_names; plans THPS3+4.md L8),
+// none until it is read (no import, or one from before L8)
 static_assert(std::size(kLevelGapTotals) == static_cast<std::size_t>(opentony::scores::kThps3First));
-inline int level_gap_total(int level) { return level >= 0 && level < static_cast<int>(std::size(kLevelGapTotals)) ? kLevelGapTotals[level] : 0; }
+inline std::array<std::vector<std::string>, opentony::scores::kBoardLevelCount - opentony::scores::kThps3First>& imported_gap_names() {
+    static std::array<std::vector<std::string>, opentony::scores::kBoardLevelCount - opentony::scores::kThps3First> names;
+    return names;
+}
+// The set's (kThps3Set, kThps4Set) rows from gaps.bin, by level (level_set.hpp imported_gap_level), headers dropped; empty rows clear the set's levels
+inline void set_imported_gap_names(int set, const std::vector<opentony::runtime::level_set::GapRow>& rows) {
+    const int first = opentony::runtime::arcade::set_first(set), count = opentony::runtime::arcade::set_levels(set);
+    if (first < opentony::scores::kThps3First || first + count > opentony::scores::kBoardLevelCount) {
+        return;
+    }
+    for (int k = 0; k < count; ++k) {
+        imported_gap_names()[static_cast<std::size_t>(first + k - opentony::scores::kThps3First)].clear();
+    }
+    for (const auto& row : rows) {
+        const int k = row.header() ? -1 : opentony::runtime::level_set::imported_gap_level(set, row.id);
+        if (k >= 0 && k < count) {
+            imported_gap_names()[static_cast<std::size_t>(first + k - opentony::scores::kThps3First)].push_back(row.name.substr(0, 35));   // as the game's list carries it (imported_gap_lists), so a landed name matches
+        }
+    }
+}
+inline int level_gap_total(int level) {
+    if (level >= 0 && level < static_cast<int>(std::size(kLevelGapTotals))) {
+        return kLevelGapTotals[level];
+    }
+    if (level >= opentony::scores::kThps3First && level < opentony::scores::kBoardLevelCount) {
+        return static_cast<int>(imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)].size());
+    }
+    return 0;
+}
 // A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given (0: not found), in name order; empty for a level without a list
 inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level) {
     std::vector<GapFound> out;
     for (int n = 0; n < level_gap_total(level); ++n) {
-        out.push_back(GapFound{level, gap_case(kGapNames[level][n]), 0});
+        const std::string name = level < opentony::scores::kThps3First ? std::string(kGapNames[level][n])
+                                                                       : imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)][static_cast<std::size_t>(n)];
+        out.push_back(GapFound{level, gap_case(name), 0});
     }
     for (const GapFound& g : gaps_found(visits)) {
         for (GapFound& o : out) {

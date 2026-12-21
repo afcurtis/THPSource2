@@ -2553,6 +2553,22 @@ void test_stats(const fs::path& scratch) {
         const st::Completion ware_done = st::level_completion({ware}, {}, 14);
         CHECK(ware_done.gaps == 1 && ware_done.gaps_total == 16 && ware_done.goals_total == 7 * 19 && st::level_completion({ware}, {}, 18).gaps == 0);
     }
+    // THPS3's imported levels: gap names from gaps.bin rows at run time, by id; headers dropped; a long name cut to the game's 35; cleared with no rows
+    {
+        namespace ls = opentony::runtime::level_set;
+        namespace ar = opentony::runtime::arcade;
+        const std::string long_name(40, 'X');
+        const std::vector<ls::GapRow> rows = {{0x80, 0xfffe, 0, "AIR GAPS"}, {0x13, 2500, 100, "FOUNDRY ONE"}, {0x13, 2501, 50, long_name}, {0x13, 1000, 75, "LA ONE"}};
+        st::set_imported_gap_names(ar::kThps3Set, rows);
+        const int foundry = ar::kThps3First + ls::imported_gap_level(ar::kThps3Set, 2500), la = ar::kThps3First + ls::imported_gap_level(ar::kThps3Set, 1000);
+        CHECK(foundry != la && st::level_gap_total(foundry) == 2 && st::level_gap_total(la) == 1 && st::level_gap_total(ar::kThps4First) == 0);
+        st::Visit v = make(77, "2026-12-21 10:30:00", "freeskate", foundry, 0, 60000);
+        v.records = {{"gap", 2, "[FOUNDRY ONE]"}, {"gap", 1, "[" + long_name.substr(0, 35) + "]"}, {"gap", 1, "[LA ONE]"}};
+        const st::Completion done = st::level_completion({v}, {}, foundry);
+        CHECK(done.gaps == 2 && done.gaps_total == 2 && st::level_gaps({v}, foundry).front().name == "Foundry One");
+        st::set_imported_gap_names(ar::kThps3Set, {});
+        CHECK(st::level_gap_total(foundry) == 0 && st::level_gaps({v}, foundry).empty());
+    }
     // a skater's points: the `points` counter of the visits with no cheat mark, in short past a million
     {
         st::Visit a = make(90, "d", "free", 0, 0, 1000), b = make(91, "d", "free", 1, 0, 1000), c = make(92, "d", "free", 1, 0, 1000, true);

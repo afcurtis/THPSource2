@@ -4018,6 +4018,17 @@ private:
         stat_file = opentony::stats::load(where.stats());
         // a custom park's visits are not on Progress (no card, no records, no totals): as its runs are not on the Leaderboard (load_scores)
         std::erase_if(stat_file.visits, [](const opentony::stats::Visit& v) { return v.level == opentony::scores::kCustomParkLevel; });
+        // THPS3's and THPS4's gap names, from the import's gaps.bin (none without one): their cards count gaps as THPS2's do (plans THPS3+4.md L8)
+        for (const int set : {opentony::runtime::arcade::kThps3Set, opentony::runtime::arcade::kThps4Set}) {
+            namespace ls = opentony::runtime::level_set;
+            const char* folder = ls::imported_folder(set);
+            std::vector<std::uint8_t> bytes;
+            if (folder != nullptr && *folder != '\0' && levels_in(set)) {
+                std::ifstream in(imported_root() / folder / ls::kGapsFile, std::ios::binary);
+                bytes.assign(std::istreambuf_iterator<char>(in), {});
+            }
+            opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
+        }
         stat_loaded = true;
     }
 
