@@ -2,6 +2,7 @@
 
 #include "../../speed_run_levels.hpp"
 #include "deck_names_generated.hpp"
+#include "runtime/level_set.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -225,7 +226,56 @@ int split_level_index(int id) {
     }
     return 0;
 }
+namespace {
+// "THPS3 Foundry" .. "THPS4 a9xxx": the imported sets' names, index = id - kSplitThps3First
+const std::vector<std::string>& imported_split_names() {
+    static const std::vector<std::string> names = [] {
+        std::vector<std::string> out;
+        for (const int set : {opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
+            int count = 0;
+            const opentony::runtime::level_set::ImportedLevel* levels = opentony::runtime::level_set::imported_levels(set, &count);
+            for (int k = 0; k < (set == opentony::runtime::level_set::kThps3 ? kSplitThps4First - kSplitThps3First : count); ++k) {
+                out.push_back(k < count ? std::string(set == opentony::runtime::level_set::kThps3 ? "THPS3 " : "THPS4 ") + levels[k].name : std::string("?"));
+            }
+        }
+        return out;
+    }();
+    return names;
+}
+}  // namespace
+int split_level_set(int id) {
+    const int thps4 = static_cast<int>(imported_split_names().size()) + kSplitThps3First;
+    return id >= kSplitThps4First && id < thps4 ? opentony::runtime::level_set::kThps4 : id >= kSplitThps3First && id < kSplitThps4First ? opentony::runtime::level_set::kThps3
+         : id >= kSplitThps1First && id < kSplitThps3First                         ? opentony::runtime::level_set::kThps1
+                                                                                     : 0;
+}
+int split_level_row(int id) {
+    switch (split_level_set(id)) {
+    case opentony::runtime::level_set::kThps1: return id - kSplitThps1First;
+    case opentony::runtime::level_set::kThps3: return id - kSplitThps3First;
+    case opentony::runtime::level_set::kThps4: return id - kSplitThps4First;
+    default: return id;
+    }
+}
+SplitLevelList split_level_list(bool thps3, bool thps4) {
+    SplitLevelList list;
+    list.ids.assign(kSplitLevelIds.begin(), kSplitLevelIds.end());
+    list.names.assign(kSplitLevelNames.begin(), kSplitLevelNames.end());
+    const std::vector<std::string>& names = imported_split_names();
+    for (int k = 0; k < static_cast<int>(names.size()); ++k) {
+        const int id = kSplitThps3First + k;
+        const int set = split_level_set(id);
+        if (names[static_cast<std::size_t>(k)] != "?" && ((set == opentony::runtime::level_set::kThps3 && thps3) || (set == opentony::runtime::level_set::kThps4 && thps4))) {
+            list.ids.push_back(id);
+            list.names.push_back(names[static_cast<std::size_t>(k)].c_str());
+        }
+    }
+    return list;
+}
 int split_level_id(int stored) {
+    if (split_level_set(stored) >= opentony::runtime::level_set::kThps3 && imported_split_names()[static_cast<std::size_t>(stored - kSplitThps3First)] != "?") {
+        return stored;   // an imported level (whether it is still imported is checked at launch)
+    }
     if (stored == 10) {
         return kSplitThps1First + 5;   // Downhill Jam: THPS1's row 5
     }
@@ -242,6 +292,9 @@ const char* split_level_name(int id) {
         if (kSplitLevelIds[k] == id) {
             return kSplitLevelNames[k];
         }
+    }
+    if (split_level_set(id) >= opentony::runtime::level_set::kThps3) {
+        return imported_split_names()[static_cast<std::size_t>(id - kSplitThps3First)].c_str();
     }
     return id >= 0 && id < static_cast<int>(kLevelNames.size()) ? kLevelNames[static_cast<std::size_t>(id)] : "?";
 }
@@ -1263,9 +1316,9 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     const SplitPlayer& one = s.split_players[0];
     // a Split Screen on THPS1's levels (plans thps1.md T4): the row in the THPS1 set for the run; every other launch sets the variable empty
     const int split_id = split_level_id(s.split_level);
-    const bool split_thps1 = split && split_id >= kSplitThps1First;
-    env.emplace_back("OT_LEVEL_SET", split_thps1 ? "thps1" : "");
-    env.emplace_back("OT_QUICK_START", split ? std::to_string(split_thps1 ? split_id - kSplitThps1First : split_id) + "," + std::to_string(one.skater)
+    static constexpr const char* kSetNames[] = {"", "thps1", "thps3", "thps4"};   // THPS3 / THPS4: plans THPS3+4.md L5
+    env.emplace_back("OT_LEVEL_SET", split ? kSetNames[split_level_set(split_id)] : "");
+    env.emplace_back("OT_QUICK_START", split ? std::to_string(split_level_row(split_id)) + "," + std::to_string(one.skater)
                                        : s.quick_start ? std::to_string(s.quick_level) + (s.quick_skater >= 0 ? "," + std::to_string(s.quick_skater) : "") : "");
     static constexpr const char* kQuickModes[] = {"", "single", "speedrun", "competition"};
     env.emplace_back("OT_QUICK_MODE", s.quick_start && s.quick_mode >= 1 && s.quick_mode <= 3 ? kQuickModes[s.quick_mode] : "");

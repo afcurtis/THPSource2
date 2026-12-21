@@ -491,6 +491,8 @@ void write_round(const SplitOptions& o, std::uint32_t one, std::uint32_t two) {
     r.level = static_cast<int>(retail<std::uint32_t>(kLevelNumber));
     if (runtime::host_options().level_set == 1 && r.level >= 0 && r.level < 9) {
         r.level += 14;   // THPS1's row in the THPS1 set (plans thps1.md T4): the launcher's id, scores.hpp kThps1First
+    } else if (runtime::host_options().level_set >= 2 && r.level >= 0 && r.level < 9) {
+        r.level += runtime::host_options().level_set == 2 ? 23 : 32;   // THPS3's / THPS4's row (plans THPS3+4.md L5): settings.hpp kSplitThps3First / kSplitThps4First
     }
     if (o.mode == 9) {
         r.winner = retail<std::uint8_t>(kTagWinner) == 0 ? 1 : 2;

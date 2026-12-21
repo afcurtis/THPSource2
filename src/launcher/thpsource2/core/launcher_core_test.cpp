@@ -3625,6 +3625,19 @@ void test_split_screen() {
             CHECK(kSplitLevelIds[k] != 10 && kSplitLevelIds[k] != 12);
         }
     }
+    {   // THPS3's and THPS4's (plans THPS3+4.md L5): ids 23 + row and 32 + row, listed only when imported, played in their set
+        Settings t = s;
+        t.split_level = 25;
+        t.split_start = true;
+        CHECK(env_of(t, "OT_QUICK_START") == "2,3" && env_of(t, "OT_LEVEL_SET") == "thps3");
+        t.split_level = 39;
+        CHECK(env_of(t, "OT_QUICK_START") == "7,3" && env_of(t, "OT_LEVEL_SET") == "thps4");
+        CHECK(split_level_id(23) == 23 && split_level_id(39) == 39 && split_level_id(40) == 0 && split_level_set(31) == 2 && split_level_set(32) == 3);
+        CHECK(std::string(split_level_name(23)) == "THPS3 Foundry" && std::string(split_level_name(32)) == "THPS4 College");
+        CHECK(split_level_list(false, false).ids.size() == kSplitLevelIds.size() && split_level_list(true, false).ids.size() == kSplitLevelIds.size() + 9);
+        const SplitLevelList both = split_level_list(true, true);
+        CHECK(both.ids.size() == kSplitLevelIds.size() + 17 && both.ids.back() == 39 && both.names.size() == both.ids.size());
+    }
     CHECK(env_of(s, "OT_ATMOSPHERE").rfind("hour=12.5,", 0) == 0);   // the home page's time of day reaches it (2026-12-07)
     s.weather = 2;
     CHECK(env_of(s, "OT_ATMOSPHERE").find(",weather=rain,") != std::string::npos);
@@ -4018,6 +4031,14 @@ void test_ps1_levels(const fs::path& scratch) {
     write_chd(scratch / "damaged.chd", disc, true);
     CHECK(DiscImage::open(scratch / "damaged.chd", error) == nullptr && error.find("hunk map is damaged") != std::string::npos);
     CHECK(!import_ps1_levels(scratch / "plain.iso", none, result, {}, error) && error.find("PC disc") != std::string::npos);
+
+    // the launcher's drop (L5): a PS1 disc is told from the PC game's files; the imported set is seen and removed
+    CHECK(ps1_image_level_set(scratch / "thps4.cue", error) == 3 && ps1_image_level_set(chd, error) == 3);
+    CHECK(ps1_image_level_set(scratch / "pal.iso", error) == 0 && error.find("only the USA discs") != std::string::npos);
+    CHECK(ps1_image_level_set(scratch / "plain.iso", error) == -1 && ps1_image_level_set(scratch, error) == -1);
+    std::string from;
+    CHECK(ps1_levels_imported(root, 3, &from) && from == chd.filename().string() && !ps1_levels_imported(root, 2) && !ps1_levels_imported(none, 3));
+    CHECK(remove_ps1_levels(scratch / "Imported2", 3, error) && !ps1_levels_imported(scratch / "Imported2", 3) && !fs::exists(scratch / "Imported2" / "THPS4"));
 }
 
 // The person's own discs (OPENTONY_PS1_DISCS: a folder with "Tony Hawk's Pro Skater 3 (USA).chd" and "... 4 (USA).chd"); skipped without it

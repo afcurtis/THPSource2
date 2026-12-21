@@ -8,6 +8,7 @@
 #include "standalone_stats.hpp"
 
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/level_set.hpp"
 #include "../../runtime/score_hooks.hpp"
 #include "guest_arena.hpp"
 #include "standalone_options.hpp"
@@ -148,7 +149,7 @@ std::string letters_at(std::uint32_t address) {
 }
 
 void on_run_end(const runtime::scorehooks::RunEnd& run) {
-    if (!g_recorder) {
+    if (!g_recorder || runtime::level_set::imported()) {   // a THPS3 / THPS4 level (plans THPS3+4.md L5): not recorded, its row is a THPS2 level's id
         return;
     }
     scores::RunEnd e;
@@ -339,7 +340,7 @@ bool arcade_card_open() {
                                            h.best_combo, std::time(nullptr));
     in.run.tricks = static_cast<int>(h.best_combo_tricks);
     in.cheat = h.cheat || cheat_on_now();
-    in.recorded = h.best_combo > 0 && !in.cheat;
+    in.recorded = h.best_combo > 0 && !in.cheat && !runtime::level_set::imported();
     in.mine = trimmed(letters_at(kInitials));
     in.highlights = h;
     screen_open(in);
@@ -560,7 +561,7 @@ void scores_session(const SessionResult& result) {
     if (!g_checked) {
         install();
     }
-    if (!g_recorder) {
+    if (!g_recorder || runtime::level_set::imported()) {
         return;
     }
     const bool speed_run = result.time_ms >= 0;

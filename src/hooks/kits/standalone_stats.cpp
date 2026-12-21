@@ -392,6 +392,9 @@ void stats_each_poll() {
     if (preview > 0 && platform_input_polls() == static_cast<std::uint32_t>(preview)) {
         show_new_gap(12, 38, "[WORLDS SECOND MOST OBVIOUS GAP]");
     }
+    if (runtime::level_set::imported()) {
+        return;   // a THPS3 / THPS4 level (plans THPS3+4.md L5): not counted, its row is a THPS2 level's id
+    }
     statscol::Sample s;
     s.loop_exit = retail<std::uint32_t>(kLoopExit);
     s.player = retail<std::uint32_t>(kPlayerOne);

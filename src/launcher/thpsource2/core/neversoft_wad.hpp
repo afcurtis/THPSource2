@@ -41,6 +41,9 @@ private:
 // THPS4 USA PS1 disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
 int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error);
 
+// The same for a file (a .cue stands for its data track): -1 when it is no PlayStation disc image at all (no image, no SYSTEM.CNF: the PC game's files
+// go on to the setup's own reading), 0 a PS1 disc refused with `error`, else the set
+int ps1_image_level_set(const std::filesystem::path& path, std::string& error);
 struct LevelImport {
     int set = 0;                       // kThps3 / kThps4
     std::string folder;                // "THPS3" / "THPS4"
@@ -55,4 +58,8 @@ struct LevelImport {
 bool import_ps1_levels(const std::filesystem::path& image, const std::filesystem::path& imported_root, LevelImport& result,
                        const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error);
 
+// The set's import is whole (`imported_root`/<THPS3|THPS4>/manifest.ini, written last), and the image it came from ("" if none)
+bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, std::string* image = nullptr);
+// Deletes the set's folder (the launcher's Settings > Remove)
+bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);
 }  // namespace thpsource2

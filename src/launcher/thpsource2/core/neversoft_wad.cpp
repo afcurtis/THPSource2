@@ -148,10 +148,10 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
     return 0;
 }
 
-bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
-                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
-    result = {};
-    fs::path track = image_path;
+namespace {
+// the image file itself: a .cue sheet's data track
+bool image_track(const fs::path& image_path, fs::path& track, std::string& error) {
+    track = image_path;
     std::string ext = image_path.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ext == ".cue") {   // the sheet stands for its data track
@@ -162,6 +162,31 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
             return false;
         }
         track = image_path.parent_path() / data;
+    }
+    return true;
+}
+}  // namespace
+
+int ps1_image_level_set(const fs::path& path, std::string& error) {
+    fs::path track;
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec) || !image_track(path, track, error)) {
+        return -1;
+    }
+    auto image = DiscImage::open(track, error);
+    if (!image || !image->find("SYSTEM.CNF")) {
+        return -1;
+    }
+    std::string boot;
+    return ps1_disc_level_set(*image, boot, error);
+}
+
+bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
+                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
+    result = {};
+    fs::path track;
+    if (!image_track(image_path, track, error)) {
+        return false;
     }
     auto image = DiscImage::open(track, error);
     if (!image) {
@@ -246,6 +271,42 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
     fs::rename(work, final_dir, ec);
     if (ec) {
         error = "cannot put the levels in " + final_dir.string() + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* image) {
+    const char* folder = ls::imported_folder(set);
+    if (folder == nullptr || *folder == '\0') {
+        return false;
+    }
+    std::ifstream in(imported_root / folder / "manifest.ini", std::ios::binary);
+    if (!in) {
+        return false;
+    }
+    std::string line;
+    while (image != nullptr && std::getline(in, line)) {
+        if (line.rfind("image = ", 0) == 0) {
+            *image = line.substr(8);
+            while (!image->empty() && (image->back() == '\r' || image->back() == '\n')) {
+                image->pop_back();
+            }
+        }
+    }
+    return true;
+}
+
+bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {
+    const char* folder = ls::imported_folder(set);
+    if (folder == nullptr || *folder == '\0') {
+        error = "not an imported level set";
+        return false;
+    }
+    std::error_code ec;
+    fs::remove_all(imported_root / folder, ec);
+    if (ec) {
+        error = "cannot delete " + (imported_root / folder).string() + ": " + ec.message();
         return false;
     }
     return true;

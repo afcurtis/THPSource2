@@ -59,4 +59,14 @@ known by `SYSTEM.CNF`'s boot name (`SLUS_014.19` THPS3, `SLUS_014.85` THPS4; THP
 are `runtime/level_set.cpp` `imported_files` of each level (the one-player four; no `_2.psx`): all are found before anything is written, written
 to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` name = size sha256), then renamed over `THPS3\` / `THPS4\`. ~0.3 s a disc.
 ctest `opentony_launcher_core_test` builds a THPS4 disc as a CHD and a `.bin`/`.cue`; `OPENTONY_PS1_DISCS` (a folder with the two USA `.chd`s)
-adds the real discs. The page that calls it: L5.
+adds the real discs.
+
+**In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PS1 disc (`ps1_image_level_set`: -1 no PS1
+image, it goes on to the game's setup; 0 a PS1 disc refused, its reason shown; else the set). A THPS3/THPS4 disc imports on another thread
+(`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The section "THPS3 and THPS4 levels"
+(`imported_levels_section`) is on the setup screen once the game is found and on Settings > System under Game files: each set's state (`ps1_levels_imported`:
+`manifest.ini` present; the image's name from it), **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add from a disc image...**
+(`Pick::Ps1Disc`). The game finds the folder from `OPENTONY_DATA_DIR` (`Data\Unpacked\data\..\..\Imported`; `OT_IMPORT_DIR` overrides it).
+The levels are listed in Split Screen's level list only (`settings.hpp` `split_level_list`, ids 23 + row THPS3, 32 + row THPS4: `docs/launcher/split-screen.md`).
+Runs on an imported set write no scores or stats (`standalone_scores.cpp`, `standalone_stats.cpp`: its rows are THPS2's level ids); Split Screen's
+round lines carry the id (`standalone_split.cpp` `write_round`). Not yet in Arcade's lists.

@@ -17,6 +17,8 @@
 #include "font_redraw.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
+#include "neversoft_wad.hpp"
+#include "runtime/level_set.hpp"
 #include "platform.hpp"
 #include "png.hpp"
 #include "settings.hpp"
@@ -325,7 +327,7 @@ struct Task {
 
 // GameFiles: one file dialog for anything the game can come from (THawk2.exe, a disc image, an installer, a zip); GameFolder: a folder dialog (a drive
 // letter, a copied disc, an installed game)
-enum class Pick { None, GameFiles, GameFolder };
+enum class Pick { None, GameFiles, GameFolder, Ps1Disc };   // Ps1Disc: a THPS3 / THPS4 PS1 disc image for its levels (plans THPS3+4.md L5)
 
 struct DialogSlot {
     std::mutex mutex;
@@ -485,6 +487,14 @@ public:
     void dropped(const char* path) {
         drag_seen_at = 0;
         if (path == nullptr || task.running || game_running() || searching()) {
+            return;
+        }
+        if (screen == Screen::Main && use_level_disc(path_from_utf8(path))) {
+            view = View::Settings;   // a THPS3 / THPS4 PS1 disc: its levels are added, as Settings > System's button does
+            settings_tab_request = kSettingsTabs - 1;
+            return;
+        }
+        if (screen == Screen::Setup && use_level_disc(path_from_utf8(path))) {
             return;
         }
         screen = Screen::Setup;
@@ -728,6 +738,7 @@ public:
         }
         poll_dialog();
         poll_scan();
+        poll_level_import();
         poll_check();
         poll_task();
         console_keys();
@@ -1192,7 +1203,10 @@ private:
         }
         if (purpose == Pick::GameFiles) {
             static const SDL_DialogFileFilter filters[] = {
-                {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;zip;pkr"}, {"All files", "*"}};
+                {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;chd;zip;pkr"}, {"All files", "*"}};
+            SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
+        } else if (purpose == Pick::Ps1Disc) {
+            static const SDL_DialogFileFilter filters[] = {{"PS1 disc images (.chd, .cue, .bin, .iso)", "chd;cue;bin;iso;img"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
@@ -1219,6 +1233,13 @@ private:
         case Pick::GameFiles:
         case Pick::GameFolder:
             use_pick(chosen);
+            break;
+        case Pick::Ps1Disc:
+            last_pick_folder = chosen.parent_path();
+            if (!use_level_disc(chosen)) {
+                levels_message = utf8_of(chosen.filename()) + " isn't a PlayStation disc image.";
+                levels_message_bad = true;
+            }
             break;
         case Pick::None:
             break;
@@ -1262,6 +1283,114 @@ private:
         }
     }
 
+
+    // ------------------------------------------------------------ THPS3 / THPS4 levels from a PS1 disc (plans THPS3+4.md L5)
+
+    struct LevelImportDone {
+        LevelImport result;
+        std::string error;
+        bool ok = false;
+    };
+    std::future<LevelImportDone> level_import;
+    std::string levels_message;
+    bool levels_message_bad = false;
+
+    fs::path imported_root() const { return where.data() / "Imported"; }
+    bool importing_levels() const { return level_import.valid(); }
+    bool levels_in(int set) const { return ps1_levels_imported(imported_root(), set); }
+    SplitLevelList split_levels() const { return split_level_list(levels_in(opentony::runtime::level_set::kThps3), levels_in(opentony::runtime::level_set::kThps4)); }
+
+    // A PlayStation disc image: THPS3's or THPS4's USA disc is read on another thread into Data\Imported (core/neversoft_wad.hpp import_ps1_levels), any other
+    // is refused with the reason. False when it is no PS1 disc image (the PC game's files: the setup reads them)
+    bool use_level_disc(const fs::path& path) {
+        if (importing_levels()) {
+            return true;
+        }
+        std::string error;
+        const int set = ps1_image_level_set(path, error);
+        if (set < 0) {
+            return false;
+        }
+        if (set == 0) {
+            levels_message = utf8_of(path.filename()) + ": " + error + ".";
+            levels_message_bad = true;
+            return true;
+        }
+        const fs::path root = imported_root();
+        levels_message = "Adding the levels from " + utf8_of(path.filename()) + "...";
+        levels_message_bad = false;
+        level_import = std::async(std::launch::async, [path, root] {
+            LevelImportDone done;
+            done.ok = import_ps1_levels(path, root, done.result, [](std::uint64_t, std::uint64_t) { return true; }, done.error);
+            return done;
+        });
+        return true;
+    }
+
+    void poll_level_import() {
+        if (!level_import.valid() || level_import.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return;
+        }
+        const LevelImportDone done = level_import.get();
+        if (!done.ok) {
+            levels_message = "Couldn't add the levels: " + done.error + ".";
+            levels_message_bad = true;
+            return;
+        }
+        int count = 0;
+        (void)opentony::runtime::level_set::imported_levels(done.result.set, &count);
+        levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added. Play them in Split Screen.";
+        levels_message_bad = false;
+    }
+
+    // The imported sets, with Add and Remove: the setup page (once the game is found) and Settings > System
+    void imported_levels_section() {
+        section("THPS3 and THPS4 levels");
+        dim_wrapped("Optional: drop your own THPS3 or THPS4 PlayStation disc image (USA, .chd, .cue/.bin or .iso) on this window to add its levels. "
+                    "They're copied once, so the image can be moved or deleted afterwards.");
+        for (const int set : {opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
+            const char* name = opentony::runtime::level_set::imported_folder(set);
+            std::string image;
+            const bool have = ps1_levels_imported(imported_root(), set, &image);
+            row(name, nullptr);
+            ImGui::AlignTextToFramePadding();
+            if (!have) {
+                ImGui::TextColored(kDim, "Not added");
+                continue;
+            }
+            int count = 0;
+            (void)opentony::runtime::level_set::imported_levels(set, &count);
+            ImGui::TextColored(kGood, "%d levels", count);
+            if (!image.empty()) {
+                ImGui::SameLine();
+                ImGui::TextColored(kDim, "  from %s", image.c_str());
+            }
+            ImGui::SameLine();
+            ImGui::BeginDisabled(importing_levels());
+            if (button((std::string("Remove##") + name).c_str(), "Deletes these levels from Data\\Imported. Add them again from the disc image any time.")) {
+                std::string error;
+                if (remove_ps1_levels(imported_root(), set, error)) {
+                    levels_message = std::string(name) + "'s levels were removed.";
+                    levels_message_bad = false;
+                } else {
+                    levels_message = "Couldn't remove them: " + error + ".";
+                    levels_message_bad = true;
+                }
+            }
+            ImGui::EndDisabled();
+        }
+        indent_to_control();
+        ImGui::BeginDisabled(importing_levels() || task.running);
+        if (button(importing_levels() ? "Adding..." : "Add from a disc image...", "Choose a THPS3 or THPS4 PlayStation disc image (USA).")) {
+            open_dialog(Pick::Ps1Disc);
+        }
+        ImGui::EndDisabled();
+        if (!levels_message.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, levels_message_bad ? kBad : kGood);
+            ImGui::TextWrapped("%s", levels_message.c_str());
+            ImGui::PopStyleColor();
+        }
+    }
 
     void start_scan(const fs::path& folder) {
         plan.reset();
@@ -1501,8 +1630,12 @@ private:
         if (quick < 0 && !arcade) {   // Split Screen's level box, and the home page's time of day and weather boxes for Career and Split Screen: picked again at every start (Retry keeps them)
             std::string picked;
             if (split && launch.split_shuffle_level) {
-                launch.split_level = kSplitLevelIds[(std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS())) % kSplitLevelIds.size()];   // both sets
+                const SplitLevelList levels = split_levels();   // every set, THPS3 / THPS4 when imported
+                launch.split_level = levels.ids[(std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS())) % levels.ids.size()];
                 picked = split_level_name(launch.split_level);
+            }
+            if (split && split_level_set(launch.split_level) >= opentony::runtime::level_set::kThps3 && !levels_in(split_level_set(launch.split_level))) {
+                launch.split_level = 0;   // a THPS3 / THPS4 level whose set was removed since: The Hangar
             }
             if (split) {   // the Split Screen page's own time of day and weather (the Settings page's pair is Classic Mode's)
                 launch.time_of_day = launch.split_time_of_day;
@@ -2334,6 +2467,9 @@ private:
             section("Current game folder");
             ImGui::TextUnformatted(utf8_of(game_dir).c_str());
             ImGui::TextColored(kBad, "%s", check.summary().c_str());
+        }
+        if (check.usable() && !plan) {
+            imported_levels_section();
         }
         if (check.usable() && !busy) {
             ImGui::Spacing();
@@ -6570,9 +6706,13 @@ private:
         }
         row("Level", nullptr);
         {   // THPS2's levels, then THPS1's (plans thps1.md T4); the setting is the id (kSplitLevelIds)
-            int line = split_level_index(settings.split_level);
-            if (shuffle_combo("splitlevel", line, kSplitLevelNames.data(), kSplitLevelNames.size(), settings.split_shuffle_level, nullptr)) {
-                settings.split_level = kSplitLevelIds[static_cast<std::size_t>(line)];
+            const SplitLevelList levels = split_levels();   // then THPS3's and THPS4's, when imported (plans THPS3+4.md L5)
+            int line = 0;
+            for (std::size_t k = 0; k < levels.ids.size(); ++k) {
+                line = levels.ids[k] == settings.split_level ? static_cast<int>(k) : line;
+            }
+            if (shuffle_combo("splitlevel", line, levels.names.data(), levels.names.size(), settings.split_shuffle_level, nullptr)) {
+                settings.split_level = levels.ids[static_cast<std::size_t>(line)];
             }
         }
         shuffle_box("splitlevel", settings.split_shuffle_level, "Random level each start.");
@@ -7581,6 +7721,8 @@ private:
         ImGui::SameLine();
         ImGui::TextColored(kDim, "%s", check.music ? (check.movies ? "  Music and movies found" : "  Music found, no movies") : check.movies ? "  Movies found, no music" : "  No music or movies");
         tooltip("The game runs without music and movies if they're missing.");
+
+        imported_levels_section();
 
         section("Appearance");
         static const char* const kThemes[] = {"Dark", "Light", "Follow system"};
