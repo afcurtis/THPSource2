@@ -34,7 +34,9 @@
 
 #include "kit_bridge.hpp"
 
+#include "../../runtime/arcade_lists.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/level_set.hpp"
 #include "../../launcher/speed_run_levels.hpp"
 #include "../../launcher/thpsource2/core/settings.hpp"
 #include "guest_arena.hpp"
@@ -528,7 +530,7 @@ struct CareerRun {
     ac::Progress& progress();
     bool loaded = false;
     std::filesystem::path path;
-    int id = -1;                  // the level's id (the score file's: THPS1's 14..22)
+    int id = -1;                  // the level's id (the score file's: THPS1's 14..22, THPS3's 23..31)
     int before = 0;               // its goals as the run started
     bool next_open_before = false;
     bool ended = false;           // a run of it has started (the results ask for it)
@@ -554,7 +556,7 @@ void career_load() {
     }
 }
 
-int career_id(int row) { return runtime::host_options().level_set == 1 && row >= 0 && row < 9 ? ac::kThps1First + row : row; }
+int career_id(int row) { return runtime::arcade::level_id(row, runtime::host_options().level_set); }
 
 void career_poll(std::uint32_t player, std::uint32_t status) {
     CareerRun& c = g_career_run;
@@ -594,6 +596,36 @@ void career_poll(std::uint32_t player, std::uint32_t status) {
 }
 
 }  // namespace
+
+// THPS3's career levels (THPS3goals.md G4): what their goals and cash pickups pay, from the player's import (never shipped)
+bool career_import_start() {
+    namespace ls = runtime::level_set;
+    const std::vector<ls::GoalLevel> goals = ls::parse_imported_goals(level_set_import_file(ls::kThps3, ls::kGoalsFile));
+    int count = 0;
+    const ls::ImportedLevel* levels = ls::imported_levels(ls::kThps3, &count);
+    std::vector<ac::LevelCash> cash;
+    for (const int id : ac::kThps3Chain) {
+        const int row = id - runtime::arcade::kThps3First;
+        const ls::GoalLevel* own = ls::imported_goal_level(ls::kThps3, row, goals);
+        if (row >= count || own == nullptr || own->contest != 0) {
+            break;
+        }
+        ac::LevelCash at{};
+        at.id = id;
+        for (std::size_t goal = 0; goal < at.goals.size(); ++goal) {
+            at.goals[goal] = static_cast<int>(own->goals[goal].cash);
+        }
+        for (const int pays : ls::trg_cash_pickups(level_set_import_file(ls::kThps3, std::string(levels[row].base) + "_t.trg"))) {
+            if (at.pickup_count < static_cast<int>(at.pickups.size())) {
+                at.pickups[static_cast<std::size_t>(at.pickup_count++)] = pays;
+            }
+        }
+        cash.push_back(at);
+    }
+    const bool in = ac::set_thps3_cash(std::move(cash));
+    say(in ? "career: THPS3's levels are in, " + ac::dollars(ac::max_cash(true)) + " in all" : std::string("career: the THPS3 import has no goals"));
+    return in;
+}
 
 int career_state(int level) {
     career_load();

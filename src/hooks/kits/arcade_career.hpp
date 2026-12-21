@@ -4,7 +4,11 @@
 //
 // The person's rules (2026-12-12): THPS2's chain is Hangar, School II, NY City, Venice Beach, Philadelphia; THPS1's Warehouse, School, Mall, Downtown, Downhill Jam,
 // Streets; Hangar is open, THPS1's chain follows Philadelphia (2026-12-12); a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 6, the sixth "100% Goals", given with
-// the other five since 2026-12-13: career.cpp check_clear). Level ids are the score file's (THPS2 0..12, THPS1 14..22).
+// the other five since 2026-12-13: career.cpp check_clear). Level ids are the score file's (THPS2 0..12, THPS1 14..22, THPS3 23..31).
+//
+// THPS3's chain (plans THPS3goals.md G4; the person, 2026-12-21: a page of its own, open from Foundry with no THPS2 or THPS1 goals): its five goal levels in
+// THPS3's career order, by the same rule (5 of 10). It is in the career only with the player's import: set_thps3_cash gives what its goals (goals.bin) and
+// cash pickups (the TRGs) pay, read by the host; without it its levels are no career levels, but their progress stays in the file.
 //
 // The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level: skater (the Select Player row), id, the goal
 // word, the two cash words (decimal). Read whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.
@@ -24,12 +28,14 @@
 #include <sstream>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace opentony::kitdll::arcade_career {
 
 constexpr std::array<int, 5> kThps2Chain = {0, 1, 3, 4, 6};
 constexpr std::array<int, 6> kThps1Chain = {14, 15, 16, 18, 19, 21};
+constexpr std::array<int, 5> kThps3Chain = {23, 24, 26, 27, 29};   // Foundry, Los Angeles, Suburbia, Airport, Canada (Rio, Skater Island, Tokyo: contests; Downhill: no goals)
 constexpr int kThps1First = 14;
 constexpr const char* kVersionLine = "# THPSource2 arcade career v2";
 constexpr const char* kHeaderLine = "skater\tlevel\tgoals\tcash0\tcash1";
@@ -43,7 +49,23 @@ constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 [[nodiscard]] constexpr int total(int id) { return thps1(id) ? 7 : 10; }
 [[nodiscard]] constexpr int needed(int id) { return (total(id) + 1) / 2; }   // half, rounded up: 5 of 10, 4 of 7
 
-[[nodiscard]] constexpr bool career_level(int id) {
+// THPS3's levels' cash, from the player's import (empty: no import, or one with no goals); set once as Arcade starts
+[[nodiscard]] inline std::vector<LevelCash>& thps3_cash() {
+    static std::vector<LevelCash> cash;
+    return cash;
+}
+[[nodiscard]] inline bool thps3_in() { return !thps3_cash().empty(); }
+// taken only with every level of the chain, else none
+inline bool set_thps3_cash(std::vector<LevelCash> cash) {
+    bool whole = cash.size() == kThps3Chain.size();
+    for (std::size_t k = 0; whole && k < cash.size(); ++k) {
+        whole = cash[k].id == kThps3Chain[k];
+    }
+    thps3_cash() = whole ? std::move(cash) : std::vector<LevelCash>{};
+    return whole;
+}
+
+[[nodiscard]] inline bool career_level(int id) {
     for (int level : kThps2Chain) {
         if (level == id) {
             return true;
@@ -54,19 +76,27 @@ constexpr int kShared = -1;   // a v1 line's owner: no skater yet
             return true;
         }
     }
+    for (int level : kThps3Chain) {
+        if (level == id) {
+            return thps3_in();
+        }
+    }
     return false;
 }
 
-// the list CAREER shows: THPS2's chain, then THPS1's (with THPS1 off, the 32-bit build, THPS2's alone)
+// CAREER's levels: THPS2's chain, then THPS1's (with THPS1 off, the 32-bit build, THPS2's alone), then THPS3's when it is in
 [[nodiscard]] inline std::vector<int> levels(bool with_thps1) {
     std::vector<int> out(kThps2Chain.begin(), kThps2Chain.end());
     if (with_thps1) {
         out.insert(out.end(), kThps1Chain.begin(), kThps1Chain.end());
     }
+    if (thps3_in()) {
+        out.insert(out.end(), kThps3Chain.begin(), kThps3Chain.end());
+    }
     return out;
 }
 
-// the level before this one: THPS1's chain follows THPS2's (THPS1's Warehouse opens with Philadelphia's half, the person 2026-12-12); -1 for Hangar or a level in no chain
+// the level before this one: THPS1's chain follows THPS2's (THPS1's Warehouse opens with Philadelphia's half, the person 2026-12-12); -1 for Hangar, Foundry or a level in no chain
 [[nodiscard]] constexpr int previous(int id) {
     if (id == kThps1Chain.front()) {
         return kThps2Chain.back();
@@ -81,10 +111,15 @@ constexpr int kShared = -1;   // a v1 line's owner: no skater yet
             return kThps1Chain[k - 1];
         }
     }
+    for (std::size_t k = 1; k < kThps3Chain.size(); ++k) {
+        if (kThps3Chain[k] == id) {
+            return kThps3Chain[k - 1];
+        }
+    }
     return -1;
 }
 
-// the level after this one (Philadelphia's is THPS1's Warehouse), -1 for Streets
+// the level after this one (Philadelphia's is THPS1's Warehouse), -1 for Streets and Canada
 [[nodiscard]] constexpr int next(int id) {
     if (id == kThps2Chain.back()) {
         return kThps1Chain.front();
@@ -99,6 +134,11 @@ constexpr int kShared = -1;   // a v1 line's owner: no skater yet
             return kThps1Chain[k + 1];
         }
     }
+    for (std::size_t k = 0; k + 1 < kThps3Chain.size(); ++k) {
+        if (kThps3Chain[k] == id) {
+            return kThps3Chain[k + 1];
+        }
+    }
     return -1;
 }
 
@@ -107,9 +147,14 @@ struct Level {
     std::uint32_t cash[2] = {0, 0};
 };
 
-// what a level's goals and cash pickups pay (arcade_career_cash_generated.hpp); null for a level outside the career
-[[nodiscard]] constexpr const LevelCash* level_cash(int id) {
+// what a level's goals and cash pickups pay (arcade_career_cash_generated.hpp; THPS3's: thps3_cash); null for a level outside the career
+[[nodiscard]] inline const LevelCash* level_cash(int id) {
     for (const LevelCash& at : kLevelCash) {
+        if (at.id == id) {
+            return &at;
+        }
+    }
+    for (const LevelCash& at : thps3_cash()) {
         if (at.id == id) {
             return &at;
         }
@@ -118,7 +163,7 @@ struct Level {
 }
 
 // the cash a level's got goals and pickups paid
-[[nodiscard]] constexpr int cash(int id, const Level& at) {
+[[nodiscard]] inline int cash(int id, const Level& at) {
     const LevelCash* c = level_cash(id);
     if (c == nullptr) {
         return 0;
@@ -137,13 +182,11 @@ struct Level {
     return sum;
 }
 
-// the whole career's cash: every goal and pickup of every level (THPS1's levels only with_thps1)
-[[nodiscard]] constexpr int max_cash(bool with_thps1) {
+// the whole career's cash: every goal and pickup of every level (THPS1's levels only with_thps1, THPS3's when it is in)
+[[nodiscard]] inline int max_cash(bool with_thps1) {
     int sum = 0;
-    for (const LevelCash& at : kLevelCash) {
-        if (!with_thps1 && thps1(at.id)) {
-            continue;
-        }
+    for (const int id : levels(with_thps1)) {
+        const LevelCash& at = *level_cash(id);
         for (int v : at.goals) {
             sum += v;
         }

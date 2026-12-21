@@ -219,6 +219,8 @@ struct HostOptions {
     bool thps1_levels = false;
     // and THPS3's and THPS4's pages (plans THPS3+4.md L5b), open when the player imported that disc: bit 1 << set (level_set.hpp kThps3, kThps4); greyed without
     unsigned imported_sets = 0;
+    // CAREER's THPS3 page (plans THPS3goals.md G4) open: the import has its goals too (goals.bin; an import made before it has none)
+    bool career_thps3 = false;
     // Arcade's PARKS page (plans THPS3+4.md L9): the 50 pre-made parks' names (CDPARKS.TXT, read by the host at the first level select; empty: "PARK n"), and the
     // park in play (its index, -1 none): the host loaded it for the game's level 0xd, so the lists, scores and stats name it kParkFirst + index
     std::vector<std::string> park_names;

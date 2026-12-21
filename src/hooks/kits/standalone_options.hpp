@@ -78,6 +78,7 @@ bool level_set_window_committed();
 // the folder a THPS3 or THPS4 set's files are read from: OT_IMPORT_DIR (the folder holding THPS3\ and THPS4\), else Data\Imported beside OPENTONY_DATA_DIR's
 // Data\Unpacked, then the set's own folder
 std::string level_set_import_dir(int set);
+std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name);   // a file of the set's import folder, empty when missing
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }
 void options_after_options_reset();
@@ -114,6 +115,7 @@ void challenge_shutdown();
 // Arcade's CAREER (ArcadeMode.md A11; kits/arcade_career.hpp): a level's state in its chain (0 locked, 1 open, 2 complete), the line under CAREER's list, and the
 // run just ended (the level's goals now, of how many, how many the run added, the level it opened or -1): false when the last run was not a CAREER run
 int career_state(int level);
+bool career_import_start();   // Arcade starts with THPS3 imported: its goals' and pickups' cash read (goals.bin, the TRGs); false: an import without goals
 std::string career_text(int level);
 std::string career_cash_text();   // CAREER's CASH line: this skater's career cash of the whole career's (arcade_career.hpp)
 bool career_result(int& got, int& total, int& fresh, int& opened);

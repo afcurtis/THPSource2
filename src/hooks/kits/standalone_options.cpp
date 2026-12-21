@@ -483,6 +483,7 @@ void read_options() {
                 runtime::host_options().imported_sets |= 1u << set;
             }
         }
+        runtime::host_options().career_thps3 = (runtime::host_options().imported_sets & (1u << 2)) != 0 && career_import_start();   // CAREER's THPS3 page
         if (!runtime::atmosphere::state().on) {
             // the launcher's fixed weather settings (settings.cpp launch_environment), for a weather Arcade's Settings choose
             (void)runtime::atmosphere::parse("hour=own,intensity=0.4,wind=0.0,wet=0.6,cover=0.6", runtime::atmosphere::state());   // the home's clock hour needs the atmosphere on (standalone_video.cpp does too)

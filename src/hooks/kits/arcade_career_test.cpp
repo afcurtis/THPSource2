@@ -89,6 +89,32 @@ int main() {
         CHECK(p.cash_total(false) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);
         CHECK(ac::level_cash(2) == nullptr && ac::cash(2, ac::Level{0x3ff, {1, 1}}) == 0);   // Marseille: no career level
     }
+    {   // THPS3's chain (THPS3goals.md G4): in only with the import's cash, open from Foundry on its own, 5 of 10 a step; made-up figures
+        CHECK(!ac::thps3_in() && !ac::career_level(23) && !ac::Progress{}.open(23) && ac::levels(true).size() == 11);
+        std::vector<ac::LevelCash> cash;
+        for (int id : ac::kThps3Chain) {
+            ac::LevelCash at{};
+            at.id = id;
+            at.goals = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+            at.pickup_count = 2;
+            at.pickups[0] = 100, at.pickups[1] = 250;
+            cash.push_back(at);
+        }
+        ac::Progress p;
+        p.merge(23, 0x3, 0x2, 0);
+        CHECK(p.cash_total(true) == 0);   // kept in the file, not counted without the import
+        CHECK(!ac::set_thps3_cash({cash[0]}) && !ac::thps3_in());
+        CHECK(ac::set_thps3_cash(cash) && ac::thps3_in());
+        CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21, 23, 24, 26, 27, 29}));
+        CHECK(ac::max_cash(true) == 100000 + 5 * (55 + 350) && p.cash_total(true) == 3 + 250);
+        CHECK(p.open(23) && !p.open(24) && !p.open(25) && !ac::career_level(25) && !ac::career_level(31) && !p.open(14));
+        CHECK(ac::total(23) == 10 && ac::needed(23) == 5 && ac::previous(23) == -1 && ac::previous(26) == 24 && ac::next(24) == 26 && ac::next(29) == -1 && ac::next(21) == -1);
+        CHECK(p.text(23) == "GOALS 2 OF 10  GET 5 FOR LOS ANGELES" && p.text(24) == "LOCKED  GET 5 GOALS ON FOUNDRY");
+        p.merge(23, 0x31f, 0, 0);
+        CHECK(p.got(23) == 7 && p.open(24) && !p.open(26));
+        ac::set_thps3_cash({});
+        CHECK(!ac::thps3_in() && ac::max_cash(true) == 100000);
+    }
     {   // the file: a round trip; bad lines skipped, the rest kept
         ac::Career c;
         ac::Progress& p = c.of(3);

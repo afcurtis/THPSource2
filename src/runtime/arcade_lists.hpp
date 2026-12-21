@@ -50,6 +50,8 @@ constexpr int kLeftOutPark = 9;   // PARK9 "Montana": a near-empty 30x30 lot (7 
 // CAREER's two chains of goal levels (A11; kits/arcade_career.hpp keeps the same lists and what is open): THPS2's, then THPS1's
 constexpr int kCareerThps2[] = {0, 1, 3, 4, 6};
 constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 4, kThps1First + 5, kThps1First + 7};
+// and THPS3's (plans THPS3goals.md G4), on its own page: Foundry, Los Angeles, Suburbia, Airport, Canada
+constexpr int kCareerThps3[] = {kThps3First + 0, kThps3First + 1, kThps3First + 3, kThps3First + 4, kThps3First + 6};
 
 // COMPETITION's ladder (the person, 2026-12-18): every level once, easiest first, each opened by any medal on the one before (kits/arcade_competition.hpp). `top` is
 // the judges' first score threshold (Competition::judge_score's t_mid; the other two 75% and 50% of it): about what a counted heat needs for gold, 75% silver, 50%
@@ -188,7 +190,10 @@ constexpr int kParksPage = 4;
 constexpr const char* kPageTitles[kPages] = {"THPS1 LEVELS", "THPS2 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS", "PARKS"};
 constexpr int kPageSets[kPages] = {kThps1Set, kThps2Set, kThps3Set, kThps4Set, kThps2Set};
 constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line of every level page
-[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle); }
+// CAREER has the first three (the person, 2026-12-21: THPS3goals.md G4): each its game's chain in order, no RANDOM.
+constexpr int kCareerPages = 3;
+[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle || mode == kCareer); }
+[[nodiscard]] constexpr int page_count(int mode) { return mode == kCareer ? kCareerPages : kPages; }
 // the page a level is on (THPS2's 10..12 are THPS1's levels; a park PARKS); THPS2's for anything else
 [[nodiscard]] constexpr int page_of(int id) {
     if (park_level(id)) {
@@ -220,6 +225,32 @@ constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line o
     }
     return out;
 }
+// CAREER's page: its game's chain
+[[nodiscard]] inline std::vector<int> career_page(int page) {
+    if (page == 0) {
+        return {std::begin(kCareerThps1), std::end(kCareerThps1)};
+    }
+    if (page == 2) {
+        return {std::begin(kCareerThps3), std::end(kCareerThps3)};
+    }
+    return {std::begin(kCareerThps2), std::end(kCareerThps2)};
+}
+// The page CAREER opens on: the level last played in it (`last`, -1 none) while open, else the first of THPS2's, THPS1's and THPS3's with a level open and not
+// complete, else THPS2's. `state` as host_options().arcade_career_state: 0 locked, 1 open, 2 complete
+template <typename State>
+[[nodiscard]] int career_start_page(int last, State state) {
+    if (last >= 0 && state(last) != 0) {
+        return page_of(last);
+    }
+    for (const int page : {1, 0, 2}) {
+        for (const int level : career_page(page)) {
+            if (state(level) == 1) {
+                return page;
+            }
+        }
+    }
+    return 1;
+}
 [[nodiscard]] inline std::vector<int> page_list(int page) {
     std::vector<int> out = page_levels(page);
     if (page == kParksPage) {
@@ -244,8 +275,8 @@ constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line o
     }
     return out;
 }
-// the next page left (-1) or right (1), round
-[[nodiscard]] constexpr int page_step(int page, int step) { return ((page + step) % kPages + kPages) % kPages; }
+// the next page left (-1) or right (1), round the mode's
+[[nodiscard]] constexpr int page_step(int page, int step, int pages = kPages) { return ((page + step) % pages + pages) % pages; }
 
 // The line the cursor starts on: the level last played in this mode, else the level in play, else the first level (never RANDOM or the divider)
 [[nodiscard]] inline int start_line(const std::vector<int>& list, int last, int current) {
@@ -304,7 +335,7 @@ struct HomeLanding {
             out.push_back(level);
         }
     }
-    if (paged(mode, thps1)) {
+    if (mode != kCareer && paged(mode, thps1)) {
         for (const int set : {kThps3Set, kThps4Set}) {
             for (int row = 0; (imported & (1u << set)) != 0 && row < set_levels(set); ++row) {
                 out.push_back(set_first(set) + row);

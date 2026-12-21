@@ -210,6 +210,41 @@ bool imported_file(int set, const std::string& name) {
     return false;
 }
 
+const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLevel>& goals) {
+    int count = 0;
+    const ImportedLevel* levels = imported_levels(set, &count);
+    if (row >= 0 && row < count) {
+        for (const GoalLevel& level : goals) {
+            if (same_name(level.world, levels[row].trg)) {
+                return &level;
+            }
+        }
+    }
+    return nullptr;
+}
+
+std::vector<int> trg_cash_pickups(const std::vector<std::uint8_t>& bytes) {
+    std::vector<int> out;
+    const auto word = [&](std::size_t at) {
+        return static_cast<std::uint32_t>(bytes[at]) | static_cast<std::uint32_t>(bytes[at + 1]) << 8 | static_cast<std::uint32_t>(bytes[at + 2]) << 16 |
+               static_cast<std::uint32_t>(bytes[at + 3]) << 24;
+    };
+    if (bytes.size() < 12 || std::memcmp(bytes.data(), "_TRG", 4) != 0 || word(8) > (bytes.size() - 12) / 4) {
+        return out;
+    }
+    for (std::uint32_t k = 0; k < word(8); ++k) {
+        const std::size_t node = word(12 + 4 * static_cast<std::size_t>(k));   // u16 type (5: a power-up), then its kind
+        if (node > bytes.size() - 3 || bytes[node] != 5 || bytes[node + 1] != 0) {
+            continue;
+        }
+        const int kind = bytes[node + 2];
+        if (kind >= 24 && kind <= 26) {
+            out.push_back(kind == 24 ? 250 : kind == 25 ? 50 : 100);
+        }
+    }
+    return out;
+}
+
 std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<GoalLevel>& goals) {
     std::vector<Write> writes;
     Pool pool;
@@ -224,12 +259,8 @@ std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<Go
             row.gap_upper = high;
         }
         // the level's goals (G3): goals.bin's level of the same world name, its strings with Cannonball's stand-in (kept alive until packed)
-        GoalLevel own;
-        for (const GoalLevel& level : goals) {
-            if (same_name(level.world, levels[k].trg)) {
-                own = level;
-            }
-        }
+        const GoalLevel* named = imported_goal_level(set, k, goals);
+        GoalLevel own = named != nullptr ? *named : GoalLevel{};
         if (own.contest == 0) {
             for (int g = 0; g < 10; ++g) {
                 GoalRow& goal = own.goals[g];

@@ -325,6 +325,11 @@ constexpr const char* kGoalsFile = "goals.bin";
 [[nodiscard]] std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& levels);
 // empty when the bytes are not a goals.bin
 [[nodiscard]] std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes);
+// the goals.bin level of a set's row (by the row's TRG name, case-insensitively), nullptr when none names it
+[[nodiscard]] const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLevel>& goals);
+// a TRG's cash pickups in node order, what each pays (power-up kinds 24 $250, 25 $50, 26 $100): the bits of the career record's two cash words, as the level's
+// load numbers them (retail 0x00415510). Empty for bytes that are no TRG. (scripts/play/qs/career_cash.py does the same for THPS2's levels.)
+[[nodiscard]] std::vector<int> trg_cash_pickups(const std::vector<std::uint8_t>& bytes);
 
 // What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings, the set's counters and gap bits
 // zeroed. With `own_sound` the rows name banks 4.. (imported_sound_banks), else each level's THPS2 bank. `goals` (goals.bin's levels, plans THPS3goals.md

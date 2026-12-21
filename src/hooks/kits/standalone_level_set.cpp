@@ -126,6 +126,8 @@ std::string level_set_import_dir(int set) {
     return root + "/" + ls::imported_folder(set);
 }
 
+std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name) { return read_file(level_set_import_dir(set) + "/" + name); }
+
 bool level_set_apply(int set) {
     if (set == runtime::host_options().level_set) {
         return true;

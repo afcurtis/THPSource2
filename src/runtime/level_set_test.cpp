@@ -215,6 +215,12 @@ int main() {
         goals[1].goals[0] = {0, 10000, 1000, "", "High Score - 10,000"};
         goals[2].world = "aadnhl_T";
         goals[2].goals[0] = {8, 1000, 1000, "", ""};
+        expect(imported_goal_level(kThps3, 0, goals) == &goals[0] && imported_goal_level(kThps3, 1, goals) == nullptr && imported_goal_level(kThps3, 9, goals) == nullptr,
+               "a row's goals.bin level");
+        // a TRG of four nodes: a $250, a letter, a node of another type, a $100; one whose offset is outside
+        const std::vector<std::uint8_t> trg = {'_', 'T', 'R', 'G', 2, 0, 0, 0, 5, 0, 0, 0, 32, 0, 0, 0, 36, 0, 0, 0, 40, 0, 0, 0, 44, 0, 0, 0, 200, 0, 0, 0,
+                                               5, 0, 24, 0, 5, 0, 4, 0, 1, 0, 25, 0, 5, 0, 26, 0};
+        expect(trg_cash_pickups(trg) == std::vector<int>{250, 100} && trg_cash_pickups({1, 2, 3}).empty(), "a TRG's cash pickups");
         const std::vector<Write> w = imported_writes(kThps3, false, goals);
         const Image image(w);
         const auto goal = [&](int row, int g, int field) { return image.word_at(kLevelTable + static_cast<std::uint32_t>(row) * kRowBytes + 0xb8 + 0x18 * g + 4 * field); };

@@ -5,7 +5,7 @@ names (A1..A11) are the plan's own. Player-facing behaviour is in `docs/launcher
 
 Sections are milestones and later asks: `grep -n '^## ' docs/ARCADE_MODE.md`, then read only the sections the task needs. By topic:
 menus, pause and end: A2, A3, A10, "Pause and end menus"; results, entry, recording: A6; boards and PROGRESS: A8, "Progress"; splits and speed runs: A7, "Speed run",
-"Unfinished speed run"; career: A11, "New York subway"; level pages and parks: "Level pages", "Parks page"; competition: A10, "Competition ladder"; Arcade Settings: A4, A4b, "Deck and trucks";
+"Unfinished speed run"; career: A11, "CAREER pages", "New York subway"; level pages and parks: "Level pages", "Parks page"; competition: A10, "Competition ladder"; Arcade Settings: A4, A4b, "Deck and trucks";
 the launcher: A5, "Stats editor"; sky, camera, sounds: A3, A3b, "After the plan", "Menu camera".
 
 
@@ -230,7 +230,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   `page_list`, `page_of`, `page_step`, `kPageTitles`, `kPageSets`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a,
   arrows at the menu's x -/+ 0x60), the page's lines from y 0x2e at 16 apart, `kArcadePageVisible` = 11 on screen (to y 0xce). The list opens on the page of
   the level last played in the mode (else the level in play: New York's THPS2 at the boot); a page turn puts the cursor on its first level. Speed run,
-  competition and career keep their one list (THPS1's speed-run and career levels in it, no THPS3/4).
+  competition keep their one list (THPS1's speed-run levels in it, no THPS3/4); career has pages of its own ("CAREER pages").
 - **One RANDOM for the levels (L9).** No RANDOM at the top of a level page: `page_list` pads a page with `kDivider` lines (blank, disabled: CMenu's cursor
   passes over them) to `kPageRandomLine` = 10 and puts `kRandom` there, so RANDOM is on the same line (y 0xce, right under THPS2's tenth level) on all four
   pages. It picks from `random_pool(imported_sets)`: every level of THPS1, THPS2 and the imported THPS3/THPS4, never a park.
@@ -244,6 +244,22 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   (run end, combo card, sessions) and `standalone_stats.cpp`. PROGRESS's boards (`board_levels(mode, thps1, imported_sets)`) add the imported sets'
   levels to FREE SKATE's and SINGLE SESSION's (and the summary's).
 - Checked by `scripts/play/thps34/arcade.py PAGES [--none]` (FREE SKATE, right PAGES times, Enter: Foundry with 1, College with 2).
+
+## CAREER pages (THPS3goals.md G4)
+
+- **Three pages (2026-12-21, the person's choice).** CAREER (64-bit) shows THPS1 | THPS2 | THPS3 with FREE SKATE's title and arrows, each page its game's
+  chain, no RANDOM (`arcade_lists.hpp` `career_page`, `page_count`, `career_start_page`). THPS3's chain is its own career order less the contests and Downhill:
+  Foundry 23, Los Angeles 24, Suburbia 26, Airport 27, Canada 29; open from Foundry at once, 5 of 10 goals open the next (THPS3's own goal and medal counts
+  in goals.bin are not used). THPS1's Warehouse still opens with Philadelphia's 5.
+- **The page it opens on:** the last level played in CAREER, else the first of THPS2, THPS1, THPS3 with a level open and not complete, else THPS2.
+- **A page with nothing open** (THPS1's at first, THPS3's not imported) keeps its first line live: CMenu loops forever with every line disabled. Enter there does
+  nothing; the lines below say "LOCKED  GET 5 GOALS ON PHILADELPHIA", or the import hint ("... AGAIN": an import from before goals.bin).
+- **The import decides** (`career_import_start`, at the Arcade start -> `host_options().career_thps3`): each chain level's goal cash from goals.bin and pickups
+  from its TRG (`level_set::trg_cash_pickups`), into `arcade_career::thps3_cash()`; nothing read from the disc is in the source. Without it THPS3's ids are no career
+  levels: not in the totals, PROGRESS or the cash, but their rows stay in `arcade_career.tsv`. With the USA disc: 1,900 + 750 a level, $113,250 the whole career.
+- **The run:** `career_id` is `arcade::level_id(row, level_set)`; the seed at each run's set-up and the merge every poll cover ids 23..31 as THPS1's (record
+  rows 0..8 are overwritten). The goals screens show THPS3's rows and texts as they are.
+- Checked: `opentony_arcade_career_test`, `opentony_arcade_lists_test`, `opentony_level_set_test`; `scripts/play/thps34/arcade_career.py` (three runs).
 
 ## Parks page (THPS3+4.md L9)
 

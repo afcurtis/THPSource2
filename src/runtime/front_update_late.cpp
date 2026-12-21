@@ -1090,16 +1090,24 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         // the page of the level last played in the mode, else of the level in play
         const int last = g_arcade.last[mode];
         g_arcade.page = arcade::page_of(last >= 0 ? last : current_level_id(global_int(m_, front::kCurrentLevel)));
+        if (mode == arcade::kCareer) {
+            g_arcade.page = arcade::career_start_page(last, [](int level) {
+                return host_options().arcade_career_state != nullptr ? host_options().arcade_career_state(level) : 0;
+            });
+        }
     }
     const int set = arcade::kPageSets[g_arcade.page];
-    g_arcade.page_closed = paged && set >= arcade::kThps3Set && (host_options().imported_sets & (1u << set)) == 0;
-    g_arcade.lines = paged ? arcade::page_list(g_arcade.page) : arcade::level_list(mode, host_options().thps1_levels);
+    g_arcade.page_closed = paged && set >= arcade::kThps3Set && (mode == arcade::kCareer ? !host_options().career_thps3 : (host_options().imported_sets & (1u << set)) == 0);
+    g_arcade.lines = paged ? (mode == arcade::kCareer ? arcade::career_page(g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
     const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)
     auto locked = [&](int level) {
         return level >= 0 && (g_arcade.page_closed || (mode == arcade::kCareer && career != nullptr && career(level) == 0) || (medal != nullptr && medal(level) < 0));
     };
+    // a CAREER page with every level locked (THPS1's before Philadelphia's goals, THPS3's not imported) has no RANDOM to stand on: its first line stays live (CMenu
+    // loops forever with every line disabled), Enter there does nothing and the lines under the list say what opens it
+    const bool first_live = paged && mode == arcade::kCareer && std::all_of(g_arcade.lines.begin(), g_arcade.lines.end(), locked);
     if (cursor < 0) {
         if (!page_turn) {
             g_arcade.via_modes = false;   // (arcade_menu_update sets it again for a list the modes list opened)
@@ -1108,7 +1116,8 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         if (mode == arcade::kCareer && career != nullptr) {
             // CAREER (A11): the level last played in it while it is open, else the first open level not yet complete, else the first open
             const int last = g_arcade.last[mode];
-            int want = last >= 0 && career(last) != 0 ? last : -1;
+            const bool listed = std::find(g_arcade.lines.begin(), g_arcade.lines.end(), last) != g_arcade.lines.end();   // (on this page)
+            int want = last >= 0 && listed && career(last) != 0 ? last : -1;
             for (int pass = 0; pass < 2 && want < 0; ++pass) {
                 for (int level : g_arcade.lines) {
                     if (level >= 0 && career(level) == (pass == 0 ? 1 : 2)) {
@@ -1131,7 +1140,7 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
             cursor = arcade::start_line(g_arcade.lines, want, -1);
         }
         if (g_arcade.page_closed) {
-            cursor = arcade::kPageRandomLine;   // the page's one live line (RANDOM): CMenu needs one it can stand on
+            cursor = first_live ? 0 : arcade::kPageRandomLine;   // the page's one live line (RANDOM): CMenu needs one it can stand on
         }
         g_arcade.top = 0;
         for (std::uint32_t latch : {0x0056b079u, 0x0056b1e5u, 0x0056b089u, 0x0056b1f5u}) {
@@ -1164,7 +1173,7 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
         m_.write(text, {reinterpret_cast<const std::uint8_t*>(name.c_str()), name.size() + 1});
         cmenu_add_entry(list, text);
-        if (level == arcade::kDivider || locked(level)) {
+        if (level == arcade::kDivider || (locked(level) && !(first_live && k == 0 && g_arcade.top == 0))) {
             cmenu_disable(list, text);   // (CAREER's and COMPETITION's locked levels: greyed, the cursor passes over them)
         }
         if (medal != nullptr || (paged && g_arcade.page == arcade::kParksPage)) {
@@ -1232,7 +1241,7 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         }
         if (step != 0) {
             play(6);
-            g_arcade.page = arcade::page_step(g_arcade.page, step);
+            g_arcade.page = arcade::page_step(g_arcade.page, step, arcade::page_count(g_arcade.mode));
             g_arcade.page_turn = true;
             arcade_levels_open(g_arcade.mode);
             return;
@@ -1436,7 +1445,7 @@ void FrontScreens::arcade_to_beat_display() {
             mess_justify(1);
             mess_rgb(0xb6, 0x84, 0x24);
             // (under the levels' RANDOM on line 10, L9: the two lines closer and lower than CAREER's pair)
-            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC");
+            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (career && (host_options().imported_sets & (1u << arcade::kThps3Set)) != 0 ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
             mess_rgb(0x80, 0x80, 0x80);
             arcade_low_line(0xec, "LAUNCHER: SETTINGS, SYSTEM");
             mess_justify(0);
