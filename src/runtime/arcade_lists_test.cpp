@@ -83,13 +83,25 @@ int main() {
         CHECK(ar::start_line(free, -1, 17) == 14 && ar::start_line(free, -1, 3) == 4);
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
         CHECK(ar::level_id(3, ar::kThps3Set) == 26 && ar::level_id(7, ar::kThps4Set) == 39 && ar::level_id(8, ar::kThps4Set) == 8);
-        // FREE SKATE's and SINGLE SESSION's pages (THPS3+4.md L5b): RANDOM, then the game's levels
+        // FREE SKATE's and SINGLE SESSION's pages (THPS3+4.md L5b, L9): THPS1 | THPS2 | THPS3 | THPS4 | PARKS; the levels' RANDOM on line 10 of every level page
         CHECK(ar::paged(ar::kFreeSkate, true) && ar::paged(ar::kSingle, true) && !ar::paged(ar::kSpeedRun, true) && !ar::paged(ar::kSingle, false));
-        CHECK((ar::page_list(0) == std::vector<int>{ar::kRandom, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9}));
-        CHECK((ar::page_list(1) == std::vector<int>{ar::kRandom, 14, 15, 16, 17, 18, 19, 20, 21, 22}));
-        CHECK(ar::page_list(2).size() == 10 && ar::page_list(2)[1] == 23 && ar::page_list(3).size() == 9 && ar::page_list(3).back() == 39);
-        CHECK(ar::page_of(3) == 0 && ar::page_of(12) == 1 && ar::page_of(20) == 1 && ar::page_of(23) == 2 && ar::page_of(39) == 3 && ar::page_of(-1) == 0);
-        CHECK(ar::page_step(0, -1) == 3 && ar::page_step(3, 1) == 0 && ar::page_step(1, 1) == 2);
+        const int D = ar::kDivider;
+        const int R = ar::kRandom;
+        CHECK((ar::page_list(1) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, R}));
+        CHECK((ar::page_list(0) == std::vector<int>{14, 15, 16, 17, 18, 19, 20, 21, 22, D, R}));
+        CHECK((ar::page_list(3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38, 39, D, D, R}));
+        CHECK(ar::page_list(2).size() == 11 && ar::page_list(2)[0] == 23 && ar::page_list(2)[ar::kPageRandomLine] == R);
+        const std::vector<int> parks = ar::page_list(ar::kParksPage);
+        CHECK(parks.size() == 52 && parks[0] == ar::kRandomPark && parks[1] == D && parks[2] == ar::kParkFirst && parks.back() == ar::kParkFirst + 49);
+        CHECK(ar::page_of(3) == 1 && ar::page_of(12) == 0 && ar::page_of(20) == 0 && ar::page_of(23) == 2 && ar::page_of(39) == 3 && ar::page_of(-1) == 1);
+        CHECK(ar::page_of(ar::kParkFirst) == ar::kParksPage && ar::page_of(ar::kParkFirst + 49) == ar::kParksPage && ar::page_of(ar::kParkFirst + 50) == 1);
+        CHECK(ar::page_step(0, -1) == ar::kParksPage && ar::page_step(ar::kParksPage, 1) == 0 && ar::page_step(1, 1) == 2);
+        CHECK(ar::set_of(ar::kParkFirst + 3) == ar::kThps2Set && ar::park_level(ar::kParkFirst) && !ar::park_level(ar::kParkFirst - 1) && !ar::park_level(13));
+        // the levels' RANDOM: THPS1's and THPS2's 19 levels, the imported games' added, never a park
+        CHECK(ar::random_pool(0).size() == 19 && ar::random_pool(1u << ar::kThps3Set).size() == 28 && ar::random_pool(0xc).size() == 36);
+        for (int level : ar::random_pool(0xc)) {
+            CHECK(level >= 0 && !ar::park_level(level));
+        }
         CHECK(ar::set_of(31) == ar::kThps3Set && ar::set_of(32) == ar::kThps4Set && ar::set_of(40) == ar::kThps2Set && ar::set_first(ar::kThps4Set) == 32);
         CHECK(ar::board_levels(ar::kSingle, true, 1u << ar::kThps4Set).back() == 39 && ar::board_levels(ar::kSingle, true).back() == 22);
         CHECK(ar::board_levels(ar::kSpeedRun, true, 0xc) == ar::board_levels(ar::kSpeedRun, true));

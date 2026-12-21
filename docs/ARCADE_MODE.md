@@ -5,7 +5,7 @@ names (A1..A11) are the plan's own. Player-facing behaviour is in `docs/launcher
 
 Sections are milestones and later asks: `grep -n '^## ' docs/ARCADE_MODE.md`, then read only the sections the task needs. By topic:
 menus, pause and end: A2, A3, A10, "Pause and end menus"; results, entry, recording: A6; boards and PROGRESS: A8, "Progress"; splits and speed runs: A7, "Speed run",
-"Unfinished speed run"; career: A11, "New York subway"; competition: A10, "Competition ladder"; Arcade Settings: A4, A4b, "Deck and trucks";
+"Unfinished speed run"; career: A11, "New York subway"; level pages and parks: "Level pages", "Parks page"; competition: A10, "Competition ladder"; Arcade Settings: A4, A4b, "Deck and trucks";
 the launcher: A5, "Stats editor"; sky, camera, sounds: A3, A3b, "After the plan", "Menu camera".
 
 
@@ -224,19 +224,44 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 
 ## Level pages (THPS3+4.md L5b)
 
-- **Level pages (2026-12-21, the person's ask).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show four pages, left and right (the pads'
-  latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows) round them: THPS2 LEVELS (RANDOM, 0..9),
-  THPS1 LEVELS (14..22), THPS3 LEVELS (23..31), THPS4 LEVELS (32..39), each RANDOM first (one of the page's levels). `arcade_lists.hpp` `paged`, `page_list`,
-  `page_of`, `page_step`, `kPageTitles`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a, arrows at the menu's x
-  -/+ 0x60), the page's lines from y 0x2e at 16 apart so the title stays put. The list opens on the page of the level last played in the mode (else the
-  level in play); a page turn puts the cursor on its first level. Speed run, competition and career keep their one list (THPS1's speed-run and career
-  levels in it, no THPS3/4).
+- **Level pages (2026-12-21, the person's ask; order and RANDOM from L9).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show five pages, left
+  and right (the pads' latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows) round them: THPS1 LEVELS
+  (14..22), THPS2 LEVELS (0..9), THPS3 LEVELS (23..31), THPS4 LEVELS (32..39), PARKS ("Parks page" below). `arcade_lists.hpp` `paged`, `page_levels`,
+  `page_list`, `page_of`, `page_step`, `kPageTitles`, `kPageSets`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a,
+  arrows at the menu's x -/+ 0x60), the page's lines from y 0x2e at 16 apart, `kArcadePageVisible` = 11 on screen (to y 0xce). The list opens on the page of
+  the level last played in the mode (else the level in play: New York's THPS2 at the boot); a page turn puts the cursor on its first level. Speed run,
+  competition and career keep their one list (THPS1's speed-run and career levels in it, no THPS3/4).
+- **One RANDOM for the levels (L9).** No RANDOM at the top of a level page: `page_list` pads a page with `kDivider` lines (blank, disabled: CMenu's cursor
+  passes over them) to `kPageRandomLine` = 10 and puts `kRandom` there, so RANDOM is on the same line (y 0xce, right under THPS2's tenth level) on all four
+  pages. It picks from `random_pool(imported_sets)`: every level of THPS1, THPS2 and the imported THPS3/THPS4, never a park.
 - **A page not imported** (`host_options().imported_sets`, bit 1 << set, from `level_set_imported` at the Arcade start: every level file in the import
-  folder): its first line reads NOT IMPORTED (enabled: CMenu loops forever when every line is disabled), the level lines disabled (CMenu's half
-  brightness), Enter does nothing, and the TO BEAT row says "IMPORT YOUR THPS3 PS1 DISC" / "LAUNCHER: SETTINGS, SYSTEM".
+  folder): the level lines disabled (CMenu's half brightness), the cursor on RANDOM (the page's live line: CMenu loops forever when every line is disabled;
+  before L9 a NOT IMPORTED first line), Enter on a level does nothing, RANDOM picks as on any page; under RANDOM at y 0xe0/0xec "IMPORT YOUR THPS3 PS1 DISC" /
+  "LAUNCHER: SETTINGS, SYSTEM". (The page title and that hint are drawn by `arcade_to_beat_display`: a run with no score file draws neither.)
 - **The set swap** (`options_each_poll`): `arcade::set_of(next)` picks the set, `level_set_apply` swaps, `next -= set_first`; a refused set (files gone)
   goes back to THPS2 and New York. The level in play's id is `arcade::level_id(row, level_set)`.
 - **Recording:** scores and stats of THPS3/THPS4 runs are kept (the L5 skips are gone): `scores::set_level(level_set, row)` in `standalone_scores.cpp`
   (run end, combo card, sessions) and `standalone_stats.cpp`. PROGRESS's boards (`board_levels(mode, thps1, imported_sets)`) add the imported sets'
   levels to FREE SKATE's and SINGLE SESSION's (and the summary's).
-- Checked by `scripts/play/thps34/arcade.py PAGES [--none]` (FREE SKATE, right PAGES times, Enter: Foundry with 2, College with 3).
+- Checked by `scripts/play/thps34/arcade.py PAGES [--none]` (FREE SKATE, right PAGES times, Enter: Foundry with 1, College with 2).
+
+## Parks page (THPS3+4.md L9)
+
+- **What it lists.** The game's 50 pre-made parks: `PARK0.PRK`..`PARK49.PRK` in ALL.PKR `data/` (all retail format 0x4e25), named by `CDPARKS.TXT`
+  (`N<TAB>$Name`, the game's own labels; LevelEditor::load_labels). Ids `arcade::kParkFirst` (64) + index (`park_level`, `scores::is_park`). Page lines:
+  RANDOM PARK (`kRandomPark` -3: one of the 50), a blank `kDivider`, the parks; 11 on screen, scrolled with `window_top`; names at 3/4 of the menu's size
+  (COMPETITION's scaling) so "THE MILVE RACEWAY" fits highlighted. Not the player's saved parks.
+- **Names.** The host reads `CDParks.txt` at the first level select (`standalone_options.cpp` `park_names_load`; the editor's block is free then) into
+  `host_options().park_names`; none read: "PARK n".
+- **Boot.** Retail's Pre-made parks route, done by the host at the skipped level select (`arcade_park_answer`, from `options_before_call`): the file name at
+  0x7ff0ffc0, FileIO_OpenResource 0x00449030 / LoadResource 0x00449230 / SyncResource 0x00449660 into the park editor's block `*(*0x005614cc)` (made by the
+  front shell's `alloc_maps`), map state 0x005614bc = 3 (LevelEditor::load_buffer parses it at the load and sets 2; Retry builds from the parsed cells), the
+  custom-park byte 0x005614c4 = 1 (score table 13, the HUD, the end menus), 0x00561450 = 0, the name at 0x0053d7b4; the answer is level 0xd.
+  `host_options().arcade_park` holds the index; the next level select first puts 0x005614c4 back to 0 and `arcade_park` to -1. A park pick goes through
+  `options_each_poll`'s set swap as THPS2's (`set_of` of a park id is THPS2's set). `current_level_id(0xd)` is the park's id while `arcade_park` is set.
+- **Scores.** `on_run_end` and the combo card name a park run's level `kParkFirst + index`; the score file writes it with set word `park` and the index in the
+  level column (`scores.hpp` `format_line`/`parse_line`). The game's end-of-run board (results screen, card) is the park's own, titled with its name
+  (`arcade_results::Input::level_title`); house rows as on any level. The launcher drops those rows (`load_scores`: `is_park`), as it drops custom park runs.
+- **Stats.** A park visit is level 13, as a custom park's (`standalone_stats.cpp`). The launcher keeps level-13 visits (before L9 it dropped them): they
+  count in the lifetime totals (time, distance, tricks) and set no record, name no home turf or nemesis, have no card (`stats.hpp` `park_visit`).
+- Checked by `scripts/play/thps34/parks.py [DOWNS]` (FREE SKATE, left twice, DOWNS, Enter: park DOWNS). Facts and frames: plan THPS3+4.md, L9 step 2 facts.

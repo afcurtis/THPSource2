@@ -9,7 +9,8 @@ namespace opentony::runtime::arcade {
 enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kCareer, kModes };   // as standalone_options.hpp QuickMode (CAREER: A11)
 constexpr int kBoardModes = 4;   // High Scores' modes: the first four (a CAREER run's score is on the Single Session board)
 constexpr int kRandom = -1;    // the RANDOM line: one of the list's levels
-constexpr int kDivider = -2;   // a line that cannot be chosen (no list has one since A3b)
+constexpr int kDivider = -2;   // a line that cannot be chosen: blank on the level pages (the room above the floating RANDOM and under the parks' RANDOM)
+constexpr int kRandomPark = -3;   // the PARKS page's RANDOM PARK: one of the pre-made parks (THPS3+4.md L9)
 constexpr int kLevels = 13;    // the game's levels 0..12 (no park editor level)
 constexpr int kNewYork = 3;
 // THPS1's nine levels (plans thps1.md): ids kThps1First + row (row 0..8 in THPS1's career order, the rows the THPS1 set plays them on), as the score file's
@@ -22,6 +23,12 @@ constexpr int kThps3Levels = 9;
 constexpr int kThps4First = kThps3First + kThps3Levels;
 constexpr int kThps4Levels = 8;
 enum Set : int { kThps2Set, kThps1Set, kThps3Set, kThps4Set };   // runtime/level_set.hpp's numbers
+// The game's 50 pre-made parks (THPS3+4.md L9: PARK0..PARK49.PRK in ALL.PKR, names in CDPARKS.TXT): ids kParkFirst + index, played as the park editor's level 0xd
+// (the host loads the file as retail's Pre-made parks menu does). Their runs keep their own boards in the score file, never shown by the launcher
+constexpr int kParkFirst = 64;
+constexpr int kParks = 50;
+constexpr int kParkLevel = 0xd;   // the game's row of a park
+[[nodiscard]] constexpr bool park_level(int id) { return id >= kParkFirst && id < kParkFirst + kParks; }
 [[nodiscard]] constexpr bool thps1_level(int id) { return id >= kThps1First && id < kThps1First + kThps1Levels; }
 [[nodiscard]] constexpr int set_first(int set) { return set == kThps1Set ? kThps1First : set == kThps3Set ? kThps3First : set == kThps4Set ? kThps4First : 0; }
 [[nodiscard]] constexpr int set_levels(int set) { return set == kThps1Set ? kThps1Levels : set == kThps3Set ? kThps3Levels : set == kThps4Set ? kThps4Levels : 0; }
@@ -170,29 +177,67 @@ constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder)
 // The id of the level in play: its row, or the set's id when THPS1's, THPS3's or THPS4's set is in (its rows)
 [[nodiscard]] constexpr int level_id(int row, int set) { return set != kThps2Set && row >= 0 && row < set_levels(set) ? set_first(set) + row : row; }
 
-// FREE SKATE's and SINGLE SESSION's lists with THPS1's levels on (the person, 2026-12-21: THPS3+4.md L5b): four pages, left and right between them, a title naming
-// the game: THPS2's levels (less Downhill Jam, Skatepark Chicago and Warehouse: THPS1's), THPS1's nine, THPS3's nine, THPS4's eight, each with RANDOM first (one of
-// the page's levels). THPS3's and THPS4's pages are greyed until the player imports that disc (the launcher's Settings > System). The other modes keep one list.
-constexpr int kPages = 4;
-constexpr const char* kPageTitles[kPages] = {"THPS2 LEVELS", "THPS1 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS"};
-constexpr int kPageSets[kPages] = {kThps2Set, kThps1Set, kThps3Set, kThps4Set};
+// FREE SKATE's and SINGLE SESSION's lists with THPS1's levels on (the person, 2026-12-21: THPS3+4.md L5b, L9): five pages, left and right round them, a title
+// naming each: THPS1's nine, THPS2's levels (less Downhill Jam, Skatepark Chicago and Warehouse: THPS1's), THPS3's nine, THPS4's eight, then the pre-made PARKS.
+// The four level pages have no RANDOM at the top: one RANDOM sits below the list at the same line on all four (kPageRandomLine, under THPS2's tenth level; the
+// shorter pages fill the room with blank lines the cursor passes over) and picks from every level of the four games the player has (never a park). PARKS has
+// its own RANDOM PARK at the top, a blank line under it, then the 50 parks, scrolled. THPS3's and THPS4's pages are greyed until the player imports that disc.
+constexpr int kPages = 5;
+constexpr int kParksPage = 4;
+constexpr const char* kPageTitles[kPages] = {"THPS1 LEVELS", "THPS2 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS", "PARKS"};
+constexpr int kPageSets[kPages] = {kThps1Set, kThps2Set, kThps3Set, kThps4Set, kThps2Set};
+constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line of every level page
 [[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle); }
-// the page a level is on (THPS2's 10..12 are THPS1's levels)
+// the page a level is on (THPS2's 10..12 are THPS1's levels; a park PARKS); THPS2's for anything else
 [[nodiscard]] constexpr int page_of(int id) {
+    if (park_level(id)) {
+        return kParksPage;
+    }
     const int set = set_of(ladder_id(id));
-    return set == kThps1Set ? 1 : set == kThps3Set ? 2 : set == kThps4Set ? 3 : 0;
+    return set == kThps1Set ? 0 : set == kThps3Set ? 2 : set == kThps4Set ? 3 : 1;
 }
-[[nodiscard]] inline std::vector<int> page_list(int page) {
-    std::vector<int> out{kRandom};
-    if (page <= 0) {
+// a page's levels in order (no RANDOM)
+[[nodiscard]] inline std::vector<int> page_levels(int page) {
+    std::vector<int> out;
+    if (page == kParksPage) {
+        for (int k = 0; k < kParks; ++k) {
+            out.push_back(kParkFirst + k);
+        }
+        return out;
+    }
+    if (page == 1) {
         for (int level = 0; level < 10; ++level) {
             out.push_back(level);
         }
         return out;
     }
-    const int set = kPageSets[page < kPages ? page : kPages - 1];
+    const int set = kPageSets[page >= 0 && page < kPages ? page : 1];
     for (int row = 0; row < set_levels(set); ++row) {
         out.push_back(set_first(set) + row);
+    }
+    return out;
+}
+[[nodiscard]] inline std::vector<int> page_list(int page) {
+    std::vector<int> out = page_levels(page);
+    if (page == kParksPage) {
+        out.insert(out.begin(), {kRandomPark, kDivider});
+        return out;
+    }
+    while (static_cast<int>(out.size()) < kPageRandomLine) {
+        out.push_back(kDivider);
+    }
+    out.push_back(kRandom);
+    return out;
+}
+// the levels' RANDOM's pool: every level of the four games' pages the player has (`imported`: bit 1 << set; THPS1's and THPS2's always), never a park
+[[nodiscard]] inline std::vector<int> random_pool(unsigned imported) {
+    std::vector<int> out;
+    for (int page = 0; page < kParksPage; ++page) {
+        const int set = kPageSets[page];
+        if (set < kThps3Set || (imported & (1u << set)) != 0) {
+            const std::vector<int> levels = page_levels(page);
+            out.insert(out.end(), levels.begin(), levels.end());
+        }
     }
     return out;
 }

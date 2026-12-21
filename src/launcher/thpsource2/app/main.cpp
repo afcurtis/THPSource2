@@ -4008,7 +4008,7 @@ private:
         board = sc::load(where.scores());
         // a custom park's runs stay in the file but are never shown: any park can be built for a record (the person, 2026-12-20). `order` keeps the file's
         // numbering, so board_before_play (the file's count) still marks the session's runs
-        std::erase_if(board.records, [](const sc::Record& r) { return r.level == sc::kCustomParkLevel; });
+        std::erase_if(board.records, [](const sc::Record& r) { return r.level == sc::kCustomParkLevel || sc::is_park(r.level); });   // (and the pre-made parks: L9)
         board_loaded = true;
     }
 
@@ -4016,8 +4016,8 @@ private:
 
     void load_stats() {
         stat_file = opentony::stats::load(where.stats());
-        // a custom park's visits are not on Progress (no card, no records, no totals): as its runs are not on the Leaderboard (load_scores)
-        std::erase_if(stat_file.visits, [](const opentony::stats::Visit& v) { return v.level == opentony::scores::kCustomParkLevel; });
+        // a park's visits (a custom park, Arcade's pre-made parks: level 13) count in the totals and set no record, have no card and name no home turf
+        // (stats.hpp park_visit; plans THPS3+4.md L9, the person 2026-12-21; before, they were dropped whole)
         // THPS3's and THPS4's gap names, from the import's gaps.bin (none without one): their cards count gaps as THPS2's do (plans THPS3+4.md L8)
         for (const int set : {opentony::runtime::arcade::kThps3Set, opentony::runtime::arcade::kThps4Set}) {
             namespace ls = opentony::runtime::level_set;

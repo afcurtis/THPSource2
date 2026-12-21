@@ -2044,6 +2044,14 @@ void test_stats(const fs::path& scratch) {
     const auto sessions = st::sessions(all);
     CHECK(sessions.size() == 3 && sessions[0].key == 99 && sessions[0].visits == std::vector<std::size_t>({0, 1}) && sessions[1].key == 150 && sessions[1].visits.size() == 1 &&
           sessions[2].key == 0 && sessions[2].visits == std::vector<std::size_t>({3}));
+    {   // a park's visit (level 13: THPS3+4.md L9) counts in the totals and sets no record
+        st::Visit pk = make(105, "2026-11-28 10:00:00", "free", 13, 1, 5000);
+        pk.records = {{"longest_air", 99999, ""}};
+        all.push_back(pk);
+        CHECK(st::best_records(all).at("longest_air").visit_id == 103 && st::lifetime(all).visits == static_cast<std::int64_t>(all.size()) && st::park_visit(pk));
+        CHECK(st::home_turf(all).id != 13 && st::nemesis(all).id != 13);
+        all.pop_back();
+    }
     CHECK(st::lifetime({}).visits == 0 && st::best_records({}).empty() && st::sessions({}).empty() && st::visits_per_day({}).empty() && st::trick_counts({}).empty());
     // a sitting: game starts within 30 minutes of the one before's end (its start plus its skating) are one session; a start earlier than the one before is not joined
     {
@@ -2783,7 +2791,7 @@ void test_scores(const fs::path& scratch) {
     {
         CHECK(sc::kBoardLevelCount == 40 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skatepark Chicago" &&
               sc::level_label(22) == "Roswell (THPS1)" && sc::level_label(3) == "NY City (THPS2)" &&
-              sc::level_label(13) == "Custom park" && sc::level_label(99) == "Unknown level");
+              sc::level_label(13) == "Custom park" && sc::level_label(200) == "Unknown level");
         sc::Record t = sc::make_record(sc::Mode::Single, sc::thps1_level(3), 0, "AFC", 4500, 0);
         t.date = "d";
         CHECK(t.level_name == "Skatepark Chicago");
@@ -2810,6 +2818,15 @@ void test_scores(const fs::path& scratch) {
             CHECK(c.level == 39 && cb && cb->level == 39 && sc::format_line(c).ends_with("\tthps4"));
             CHECK(!sc::parse_line("d\tsingle\t8\tX\t0\tTony Hawk\tAFC\t1\t\t\t\t\t\tthps4"));   // THPS4 has eight levels
             CHECK(sc::set_level(1, 3) == 17 && sc::set_level(0, 3) == 3 && sc::set_level(2, 9) == 9 && sc::set_level(3, 13) == 13);
+        }
+        {   // Arcade's pre-made parks (plans THPS3+4.md L9): id 64 + index, the set column "park", the level column the index; never THPS2's
+            sc::Record pk = sc::make_record(sc::Mode::Single, sc::kParkFirst + 9, 0, "AFC", 5000, 0);
+            pk.date = "d";
+            CHECK(sc::is_park(pk.level) && !sc::is_park(sc::kCustomParkLevel) && pk.level_name == "Pre-made park");
+            CHECK(sc::format_line(pk).ends_with("\tpark") && sc::format_line(pk).starts_with("d\tsingle\t9\t"));
+            const auto pb = sc::parse_line(sc::format_line(pk));
+            CHECK(pb && pb->level == sc::kParkFirst + 9 && sc::level_set_of(pb->level) == 0);
+            CHECK(!sc::parse_line("d\tsingle\t50\tX\t0\tTony Hawk\tAFC\t1\t\t\t\t\t\tpark"));   // fifty parks
         }
         // an old file (no set column) gets the column line again before its first THPS1 run
         const fs::path v1 = scratch / "v1.tsv";

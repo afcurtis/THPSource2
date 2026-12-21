@@ -158,6 +158,8 @@ void on_run_end(const runtime::scorehooks::RunEnd& run) {
     if (run.table != static_cast<std::uint32_t>(opentony::scores::kCustomParkLevel)) {
         // THPS1's levels in the THPS1 set (plans thps1.md T3), THPS3's and THPS4's in theirs (plans THPS3+4.md L5b): their own ids
         e.level = opentony::scores::set_level(runtime::host_options().level_set, run.level);
+    } else if (runtime::host_options().arcade_park >= 0) {
+        e.level = opentony::scores::kParkFirst + runtime::host_options().arcade_park;   // a pre-made park from Arcade's PARKS (L9): its own board, hidden by the launcher
     }
     e.table = run.table;
     e.place = run.place;
@@ -253,7 +255,12 @@ std::string trimmed(std::string text) {
     return text;
 }
 
-void screen_open(const arcade_results::Input& in) {
+void screen_open(const arcade_results::Input& given) {
+    arcade_results::Input in = given;
+    if (const int park = runtime::host_options().arcade_park; park >= 0 && opentony::scores::is_park(in.run.level) &&
+        static_cast<std::size_t>(park) < runtime::host_options().park_names.size()) {
+        in.level_title = runtime::host_options().park_names[static_cast<std::size_t>(park)];   // a pre-made park's board: its own name (L9)
+    }
     const opentony::scores::File* file = score_file();
     g_screen = arcade_results::build(file != nullptr ? file->records : std::vector<opentony::scores::Record>{}, in);
     g_screen_card = in.card;
@@ -334,7 +341,8 @@ bool arcade_card_open() {
     arcade_results::Input in;
     in.card = true;
     int level = static_cast<int>(retail<std::uint32_t>(kCurrentLevel));
-    level = opentony::scores::set_level(runtime::host_options().level_set, level);
+    level = level == opentony::scores::kCustomParkLevel && runtime::host_options().arcade_park >= 0 ? opentony::scores::kParkFirst + runtime::host_options().arcade_park
+                                                                                                     : opentony::scores::set_level(runtime::host_options().level_set, level);
     in.run = opentony::scores::make_record(opentony::scores::Mode::Combo, level, skater, letters_at(kInitials),
                                            h.best_combo, std::time(nullptr));
     in.run.tricks = static_cast<int>(h.best_combo_tricks);

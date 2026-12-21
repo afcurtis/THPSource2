@@ -761,10 +761,14 @@ struct BestRecord {
     std::string skater_name;
 };
 
+// A park's visit (level 13: a custom park, or one of the game's pre-made parks from Arcade's PARKS page; plans THPS3+4.md L9) counts in the totals (time, distance,
+// tricks) and sets no record, names no home turf or nemesis, and has no card (the person, 2026-12-21)
+inline bool park_visit(const Visit& v) { return v.level == opentony::scores::kCustomParkLevel; }
+
 inline std::map<std::string, BestRecord> best_records(const std::vector<Visit>& visits) {
     std::map<std::string, BestRecord> best;
     for (const Visit& v : visits) {
-        if (v.cheat) {
+        if (v.cheat || park_visit(v)) {
             continue;
         }
         for (const Record& r : v.records) {
@@ -786,7 +790,7 @@ inline std::map<std::string, BestRecord> best_records(const std::vector<Visit>& 
 inline std::optional<BestRecord> most_gaps_in_run(const std::vector<Visit>& visits) {
     std::optional<BestRecord> best;
     for (const Visit& v : visits) {
-        if (v.cheat || v.mode == "free") {
+        if (v.cheat || v.mode == "free" || park_visit(v)) {
             continue;
         }
         const std::int64_t gaps = v.counter("gaps");
@@ -1378,6 +1382,9 @@ inline Pick home_turf(const std::vector<Visit>& visits) {
     std::vector<int> order;
     std::map<int, std::string> names;
     for (const Visit& v : visits) {
+        if (park_visit(v)) {
+            continue;
+        }
         if (time.count(v.level) == 0) {
             order.push_back(v.level);
             names[v.level] = v.level_name.empty() ? opentony::scores::level_name(v.level) : v.level_name;
@@ -1403,6 +1410,9 @@ inline Pick nemesis(const std::vector<Visit>& visits) {
     std::vector<int> order;
     std::map<int, std::string> names;
     for (const Visit& v : visits) {
+        if (park_visit(v)) {
+            continue;
+        }
         if (sums.count(v.level) == 0) {
             order.push_back(v.level);
             names[v.level] = v.level_name.empty() ? opentony::scores::level_name(v.level) : v.level_name;

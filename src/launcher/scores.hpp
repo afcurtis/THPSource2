@@ -80,6 +80,11 @@ inline constexpr std::array<const char*, kThps1Count> kThps1Names = {"Warehouse"
 inline constexpr std::array<const char*, kThps3Count> kThps3Names = {"Foundry", "Los Angeles", "Rio", "Suburbia", "Airport", "Skater Island", "Canada", "Tokyo", "Downhill"};
 inline constexpr std::array<const char*, kThps4Count> kThps4Names = {"College", "San Francisco", "Alcatraz", "The Sewers", "Shipyard", "Kona", "London",
                                                                      "Little Big World"};
+// The game's 50 pre-made parks played from Arcade's PARKS page (plans THPS3+4.md L9; runtime/arcade_lists.hpp kParkFirst): each its own board in the file (set
+// word "park", the level its index), for the game's end-of-run board only: the launcher shows none of them, as it shows no custom park (load_scores)
+inline constexpr int kParkFirst = 64;
+inline constexpr int kParkCount = 50;
+inline constexpr bool is_park(int level) { return level >= kParkFirst && level < kParkFirst + kParkCount; }
 inline constexpr bool is_thps1(int level) { return level >= kThps1First && level < kThps1First + kThps1Count; }
 inline constexpr bool is_thps3(int level) { return level >= kThps3First && level < kThps3First + kThps3Count; }
 inline constexpr bool is_thps4(int level) { return level >= kThps4First && level < kThps4First + kThps4Count; }
@@ -111,6 +116,9 @@ inline const char* level_name(int level) {
     }
     if (is_thps4(level)) {
         return kThps4Names[static_cast<std::size_t>(level - kThps4First)];
+    }
+    if (is_park(level)) {
+        return "Pre-made park";
     }
     return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level";
 }
@@ -304,8 +312,9 @@ inline std::string header_text() {
 // (a career or single run's line ends at its score, as before the session columns came)
 inline std::string format_line(const Record& r) {
     const int set = level_set_of(r.level);
-    const bool thps1 = set != 0;   // another game's level: its row and the set column
-    std::string line = detail::clean(r.date) + "\t" + mode_text(r.mode) + "\t" + std::to_string(r.level - set_first(set)) + "\t" + detail::clean(r.level_name) + "\t" +
+    const bool park = is_park(r.level);
+    const bool thps1 = set != 0 || park;   // another game's level, or a pre-made park: its row (index) and the set column
+    std::string line = detail::clean(r.date) + "\t" + mode_text(r.mode) + "\t" + std::to_string(park ? r.level - kParkFirst : r.level - set_first(set)) + "\t" + detail::clean(r.level_name) + "\t" +
                        std::to_string(r.skater) + "\t" + detail::clean(r.skater_name) + "\t" + detail::clean(r.initials) + "\t" + std::to_string(r.score);
     if (has_session_columns(r.mode)) {
         line +="\t" + (r.time_ms >= 0 ? std::to_string(r.time_ms) : std::string()) + "\t" + (r.judged >= 0 ? std::to_string(r.judged) : std::string()) + "\t" +
@@ -324,7 +333,7 @@ inline std::string format_line(const Record& r) {
         for (; columns < kSetColumn; ++columns) {
             line += "\t";
         }
-        line += std::string("\t") + set_word(r.level);
+        line += std::string("\t") + (park ? "park" : set_word(r.level));
     }
     return line;
 }
@@ -420,11 +429,14 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     const auto score = field(7) ? detail::number(*field(7)) : std::nullopt;
     const std::string_view set_text = field(kSetColumn) ? *field(kSetColumn) : std::string_view();
     const int set = set_text == "thps1" ? 1 : set_text == "thps3" ? 2 : set_text == "thps4" ? 3 : 0;
-    if (!level || *level < 0 || *level >= (set != 0 ? set_count(set) : kLevelCount) || !score || *score < 0) {
+    const bool park = set_text == "park";
+    if (!level || *level < 0 || *level >= (park ? kParkCount : set != 0 ? set_count(set) : kLevelCount) || !score || *score < 0) {
         return std::nullopt;
     }
     r.level = static_cast<int>(*level);
-    if (set != 0) {
+    if (park) {
+        r.level = kParkFirst + r.level;
+    } else if (set != 0) {
         r.level = set_first(set) + r.level;
     } else {
         r.level = as_thps1(r.level);   // Downhill Jam, Skatepark Chicago and Warehouse, every mode: THPS1's levels

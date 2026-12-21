@@ -1513,7 +1513,8 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
                                o.has_quick_tricks ? o.quick_tricks : nullptr);
         }
         challenge_prepare_level();
-        *arena::host<volatile std::uint32_t>(live(args[1])) = static_cast<std::uint32_t>(o.quick_level);
+        const std::uint32_t answer_level = arcade_park_answer(o.quick_level);
+        *arena::host<volatile std::uint32_t>(live(args[1])) = answer_level;
         q.level_select = 2;
         static const char* const kModeNames[] = {"free skate", "single session", "goals speed run", "competition session", "career"};
         std::printf("options: quick start: %s, level %d, skater %d, look %d%s\n", kModeNames[static_cast<int>(o.quick_mode)], o.quick_level, o.quick_skater, o.quick_look,
@@ -1526,6 +1527,105 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
         return true;
     }
     return false;
+}
+
+namespace {
+// Arcade's pre-made parks (plans THPS3+4.md L9; docs/ARCADE_MODE.md "Parks page"), as retail's Pre-made parks menu loads one (LevelEditor::menu_process mode 0):
+// the file through FileIO_OpenResource / LoadResource / SyncResource into the park editor's block (*(*0x005614cc), taken by the front shell's alloc_maps), map
+// state 3 (LevelEditor::load_buffer parses it at the level's load), the custom-park byte (the end menus, the HUD and the score table 13 read it) and the name.
+constexpr std::uint32_t kParkFileName = 0x7ff0ffc0;   // the file's name for FileIO (0x20, free in the scratch window)
+constexpr std::uint32_t kParkRows = 0x005614cc;       // a pointer to the editor's block pointer
+constexpr std::uint32_t kParkMapState = 0x005614bc;   // 0 none, 1 allocated, 2 loaded, 3 to parse from the block
+constexpr std::uint32_t kCustomParkByte = 0x005614c4;
+constexpr std::uint32_t kParkIsNew = 0x00561450;
+constexpr std::uint32_t kParkName = 0x0053d7b4;       // "Custom park name goes here"
+constexpr std::uint32_t kParkNameBytes = 0x20;
+
+// a game file into the editor's block (its size, 0: not loaded)
+std::uint32_t park_block_load(const char* name) {
+    const std::uint32_t rows = retail<std::uint32_t>(kParkRows);
+    const std::uint32_t block = rows != 0 ? retail<std::uint32_t>(rows) : 0;
+    if (block == 0 || retail<std::uint32_t>(kParkMapState) == 0) {
+        return 0;
+    }
+    std::snprintf(arena::chars(kParkFileName), 0x20, "%s", name);
+    const std::uint32_t size = call_native_or_seam(0x00449030, {kParkFileName});   // FileIO_OpenResource
+    if (size == 0 || size > 0x3840) {
+        return 0;   // (the block holds 0x3840 bytes at least; a park file is 7680 at most)
+    }
+    call_native_or_seam(0x00449230, {block});   // FileIO_LoadResource
+    call_native_or_seam(0x00449660, {});        // FileIO_SyncResource
+    return size;
+}
+
+// CDPARKS.TXT ("N<tab>$Name" a line, the game's own labels) into host_options().park_names, upper case; read once, while the block is free (the boot's level select)
+void park_names_load() {
+    std::vector<std::string>& names = runtime::host_options().park_names;
+    if (!names.empty()) {
+        return;
+    }
+    const std::uint32_t size = park_block_load("CDParks.txt");
+    if (size == 0) {
+        std::printf("options: arcade: CDParks.txt not read: the parks are named PARK n\n");
+        return;
+    }
+    const std::uint32_t block = retail<std::uint32_t>(retail<std::uint32_t>(kParkRows));
+    const std::string text(arena::text(block), size);
+    names.assign(runtime::arcade::kParks, std::string());
+    std::size_t at = 0;
+    while (at < text.size()) {
+        std::size_t end = text.find_first_of("\r\n", at);
+        end = end == std::string::npos ? text.size() : end;
+        const std::string line = text.substr(at, end - at);
+        at = end + 1;
+        const std::size_t dollar = line.find('$');
+        const int index = std::atoi(line.c_str());
+        if (dollar == std::string::npos || index < 0 || index >= runtime::arcade::kParks) {
+            continue;
+        }
+        std::string name = line.substr(dollar + 1);
+        while (!name.empty() && name.back() == ' ') {
+            name.pop_back();
+        }
+        names[static_cast<std::size_t>(index)] = name;
+    }
+    std::printf("options: arcade: %zu park names\n", names.size());
+}
+}  // namespace
+
+// The level select's answer for the quick start's level: the game's row, or for a pre-made park (Arcade's PARKS page) 0xd after the park is loaded
+std::uint32_t arcade_park_answer(int level) {
+    runtime::HostOptions& host = runtime::host_options();
+    if (host.arcade && host.thps1_levels) {
+        park_names_load();
+    }
+    if (host.arcade_park >= 0) {
+        retail<std::uint8_t>(kCustomParkByte) = 0;   // the park played last: the next level is a level again (its own score table, HUD and end menus)
+        host.arcade_park = -1;
+    }
+    if (!runtime::arcade::park_level(level)) {
+        return static_cast<std::uint32_t>(level);
+    }
+    const int index = level - runtime::arcade::kParkFirst;
+    char file[0x20];
+    std::snprintf(file, sizeof file, "park%d.prk", index);
+    const std::uint32_t size = park_block_load(file);
+    if (size == 0) {
+        std::printf("options: arcade: %s not loaded: New York\n", file);
+        std::fflush(stdout);
+        return 3;
+    }
+    retail<std::uint32_t>(kParkMapState) = 3;
+    retail<std::uint8_t>(kCustomParkByte) = 1;
+    retail<std::uint8_t>(kParkIsNew) = 0;
+    const std::string name = static_cast<std::size_t>(index) < host.park_names.size() && !host.park_names[static_cast<std::size_t>(index)].empty()
+                                 ? host.park_names[static_cast<std::size_t>(index)]
+                                 : "Park " + std::to_string(index + 1);
+    std::snprintf(arena::chars(kParkName), kParkNameBytes, "%s", name.c_str());
+    host.arcade_park = index;
+    std::printf("options: arcade: park %d (%s), %u bytes\n", index, name.c_str(), size);
+    std::fflush(stdout);
+    return runtime::arcade::kParkLevel;
 }
 
 void options_after_call(std::uint32_t address,const std::vector<std::uint32_t>& args, std::uint32_t (*live)(std::uint32_t)) {
