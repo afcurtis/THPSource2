@@ -256,6 +256,12 @@ constexpr Word kSignalNodes = 0x004c5b60, kExecuteList = 0x004c5b00, kSignalNode
 constexpr Word kFade = 0x00449810;             // Fade_Start
 constexpr Word kGotGoalType = 0x00414650;      // Career_GotGoalType(type)
 constexpr Word kCollectible = 0x0048d8a0;      // Panel_CollectibleCounted(argument)
+constexpr Word kCareerGot = 0x00414030;        // Career_Got(goal)
+constexpr Word kGiveGoal = 0x004142e0;         // Career_GiveGoal(goal)
+constexpr Word kMessDeleteByText = 0x004736c0; // Mess_DeleteByText(text)
+constexpr Word kMessAdd = 0x004736f0;          // Mess_AddMessage(text, program, stacked, x, y)
+constexpr Word kCollectBuffer = 0x0056b714;    // Panel_CollectibleCounted's message text
+constexpr Word kCollectStyle = 0x00534ec8;     // ... and its message program
 constexpr Word kNodeLocal = kScratch + 0x2c0;  // the locals of the retail code: a node's position (12 bytes)
 constexpr Word kStaged = kScratch + 0x2d0;     // ... the operand words of an arithmetic command and its result (at most 8 words)
 constexpr Word kConeLocal = kScratch + 0x2e0;  // ... the spark cone (three words)
@@ -634,6 +640,37 @@ Word WorldKit::base_script_command(Word self, Word command) {
     }
     case 0x42c0: {
         const Word argument = next();
+        if (level_set::imported_row(static_cast<std::int32_t>(global_word(m_, kLevel)))) {
+            // Not retail: THPS3's count goals are one a script argument (plans THPS3goals.md G3b; THPS3's handler 0x8004785c, CollectibleCounted 0x80066cc8):
+            // N counts the level's Nth type-4 row on a counter of its own, and that row's goal is given at its count. THPS2's ignores N (its scripts pass 0)
+            if (global_word(m_, kGameMode) != 1 || video_playing()) {
+                return 1;
+            }
+            const Word level = global_word(m_, kLevel);
+            const Word rows = level_set::kLevelTable + level * level_set::kRowBytes + 0xb8;
+            std::int32_t types[10];
+            for (Word g = 0; g < 10; ++g) {
+                types[g] = static_cast<std::int32_t>(word_at(m_, rows + g * 0x18));
+            }
+            const int index = level_set::nth_count_goal(types, argument);
+            if (index < 0 || (engine_value(kCareerGot, {u(index)}) & 0xffu) != 0) {
+                return 1;
+            }
+            const Word goal = rows + u(index) * 0x18;
+            const Word counter = level_set::kSetCounts + u(index) * 4;
+            const Word counted = word_at(m_, counter) + 1;
+            const Word total = word_at(m_, goal + 4);
+            if (counted >= total) {
+                set_word_at(m_, counter, 99);
+                engine(kGiveGoal, {u(index)});
+                return 1;
+            }
+            set_word_at(m_, counter, counted);
+            set_string(kCollectBuffer, std::to_string(counted) + " OF " + std::to_string(total) + " " + m_.cstring(word_at(m_, goal + 8)));
+            engine(kMessDeleteByText, {kCollectBuffer});
+            engine(kMessAdd, {kCollectBuffer, kCollectStyle, 1, 0, 0});   // as Panel_CollectibleCounted's "%d OF %d %s"
+            return 1;
+        }
         if (global_word(m_, kGameMode) != 1 || engine_value(kGotGoalType, {4}) != 0 || video_playing()) {
             return 1;
         }

@@ -156,6 +156,8 @@ def recipe_text() -> str:
                          "keys":[{"poll": p, "key": k, "hold": h} for p, k, h in sorted(events)]})
     for mode in ("pc", "psx"):   # THPS1's levels (added 2026-12-13, after the rest: see the docstring)
         runs += [{"name": f"thps1-{mode}-L{level}", "level": level, "textures": mode, "set": "thps1"} for level in range(THPS1_LEVELS)]
+    for set_name, levels in (("thps3", 9), ("thps4", 8)):   # the PSX discs' levels (added 2026-12-21, PSX textures only; run only while the disc is imported)
+        runs += [{"name": f"{set_name}-psx-L{level}", "level": level, "textures": "psx", "set": set_name} for level in range(levels)]
     head = ["# The full texture census (docs/post_phase_5/textureupscale.md, T3): the runs that dump every texture the game can show, headless.",
             "# Written by scripts/make_texture_census.py (its docstring says why each run is here); run by scripts/texture_census.py. Keys and levels only, no pictures.",
             "version: 1",

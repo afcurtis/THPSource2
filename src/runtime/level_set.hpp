@@ -6,7 +6,7 @@
 // (thps1_row). Everything here is the game's own behaviour while host_options().level_set is 0.
 //
 // The THPS3 and THPS4 sets (plans THPS3+4.md) put the PSX discs' levels (THPS2-format files the player imported from their own disc into Data\Imported\THPS3|THPS4)
-// in rows 0..8 (THPS3, nine) or 0..7 (THPS4, eight): a row naming the level's TRG and a THPS2 sound bank, no goals, the level's own gap list (L8) or an empty one. Their rail nodes have THPS2's
+// in rows 0..8 (THPS3, nine) or 0..7 (THPS4, eight): a row naming the level's TRG and a THPS2 sound bank, its goals from goals.bin (THPS3goals.md G3) or none, the level's own gap list (L8) or an empty one. Their rail nodes have THPS2's
 // layout, so thps1_row stays false for them; set_row is the test for "a row of a set other than THPS2's".
 #pragma once
 
@@ -30,6 +30,8 @@ constexpr int kThps1Levels = 9;   // Warehouse, School, Mall, Skate Park, Downto
 //   +0x0000 the gap list (0x2c-byte entries, as ActiveGapDefinitionTable 0x0056dd58 points at; id 0xffff ends it)
 //   +0x1d00 the eight sound bank names (16 bytes each) Audio_OpenLevelVab matches for banks 4..11
 //   +0x1d80 the rows' strings (city, vab, TRG, pictures, goal names and units), NUL-terminated
+//   +0x1000 the THPS3 or THPS4 set's count goals' counters, one word a goal row (plans THPS3goals.md G3b; zeroed by Career_CountThings at each level's load)
+//   +0x1040 the THPS3 or THPS4 set's gap bits, three words a row as kGapBits (G3c: the game's own bits are THPS2's rows'; zeroed with each set)
 //   +0x4000 the THPS3 or THPS4 set's gap lists, one a level (imported_gap_lists)
 constexpr std::uint32_t kWindow = 0x7ff10000;
 constexpr std::uint32_t kWindowSize = 0x8000;
@@ -37,6 +39,9 @@ constexpr std::uint32_t kGapList = kWindow;
 constexpr std::uint32_t kBankNames = kWindow + 0x1d00;
 constexpr std::uint32_t kBankNameBytes = 16;
 constexpr std::uint32_t kStrings = kWindow + 0x1d80;
+constexpr std::uint32_t kSetCounts = kWindow + 0x1000;
+constexpr std::uint32_t kSetGapBits = kWindow + 0x1040;
+constexpr std::uint32_t kSetGapBitsBytes = 9 * 3 * 4;
 constexpr std::uint32_t kSetGapLists = kWindow + 0x4000;
 constexpr std::uint32_t kSetGapListsBytes = 0x4000;
 
@@ -204,9 +209,7 @@ struct ImportedLevel {
 [[nodiscard]] std::vector<std::string> imported_files(int set, const ImportedLevel& level);
 // a file (a lower-case name, no folder) belongs to one of the set's levels: <base>.<ext> or <base>_<rest>
 [[nodiscard]] bool imported_file(int set, const std::string& name);
-// What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings. With `own_sound` the rows name
-// banks 4.. (imported_sound_banks), else each level's THPS2 bank.
-[[nodiscard]] std::vector<Write> imported_writes(int set, bool own_sound = false);
+// (imported_writes, what the set writes, is declared after GoalLevel below)
 
 // The levels' own sound (plans THPS3+4.md L6). A PSX bank is <name>.vab (VAG samples in programs of tones) and <name>.sfx, which the PSX exe reads for the
 // sound ids (0x80054430 in THPS3's SLUS_014.19): 16-byte entries {u8 0xfe = looping, u8 program, u8 tone, u8 tuning (60: as sampled; PC's VABLookup
@@ -265,6 +268,28 @@ constexpr const char* kGapsFile = "gaps.bin";
 // Island 22xx, Airport 23xx, Rio 24xx, Foundry 25xx, Tokyo 26xx, Downhill 28xx); THPS4 by the base's digit d (a<d>...): ids d00..d99 and d000..d999
 // (College's 1xx and 1xxx). gaps.bin keeps THPS4's rows category by category (every level's AIR block, then MANUAL, ...), so the lists go by id.
 [[nodiscard]] int imported_gap_level(int set, std::uint16_t id) noexcept;
+// The gap id range a THPS3 level's row reads its gaps by (+0xb0, +0xb4; Career's gap_active): its hundreds (Foundry 2500..2599). false for THPS4 (two
+// ranges a level) and another set: the row keeps a range no gap is in.
+[[nodiscard]] bool imported_gap_range(int set, int level, std::uint32_t* low, std::uint32_t* high) noexcept;
+// The guest address of the gap bit word `word` (0..2) of `level`: kGapBits' for THPS2's and THPS1's rows, the window's for a THPS3 or THPS4 row
+[[nodiscard]] inline std::uint32_t gap_bits(std::uint32_t game_bits, std::int32_t level, std::uint32_t word) noexcept {
+    return (imported_row(level) ? kSetGapBits : game_bits) + static_cast<std::uint32_t>(level * 3 + static_cast<std::int32_t>(word)) * 4;
+}
+// THPS3's Foundry names a trick THPS2 lacks in its trick gap goal: the THPS2 trick that stands in for it, in the noun and the text (plans THPS3goals.md
+// open question 4). The noun is matched in the combo's trick names (hud_panel.cpp, case-insensitively).
+constexpr const char* kCannonball = "Cannonball";
+constexpr const char* kCannonballStandIn = "Rocket Air";
+// The THPS3 or THPS4 count goal a 0x42c0 N counts (plans THPS3goals.md G3b; THPS3 0x80066cc8): the goal index of the Nth type-4 row of `rows` (ten
+// type words, 0x18 apart, from the row's +0xb8), -1 none
+[[nodiscard]] inline int nth_count_goal(const std::int32_t types[10], std::uint32_t n) noexcept {   // (inline: the world layer's tests link no level_set.cpp)
+    std::uint32_t seen = 0;
+    for (int g = 0; g < 10; ++g) {
+        if (types[g] == 4 && seen++ == n) {
+            return g;
+        }
+    }
+    return -1;
+}
 // Each level's gap list as ActiveGapDefinitionTable reads it (0x2c-byte entries: +0 kind, +4 id, +6 points, +8 name[36]; id 0xffff ends it), the
 // section headers that have a gap of the level kept before it, laid out from kSetGapLists. `lists[k]` is row k's list (kGapList, the empty one, for a
 // level with no gap or a list that would not fit).
@@ -300,5 +325,11 @@ constexpr const char* kGoalsFile = "goals.bin";
 [[nodiscard]] std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& levels);
 // empty when the bytes are not a goals.bin
 [[nodiscard]] std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes);
+
+// What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings, the set's counters and gap bits
+// zeroed. With `own_sound` the rows name banks 4.. (imported_sound_banks), else each level's THPS2 bank. `goals` (goals.bin's levels, plans THPS3goals.md
+// G3) gives a row its goal rows when one names the row's TRG (case-insensitively; a contest and a type outside THPS2's 0..7: none); a row with none, or
+// no goals.bin, keeps no goals (type -1).
+[[nodiscard]] std::vector<Write> imported_writes(int set, bool own_sound = false, const std::vector<GoalLevel>& goals = {});
 
 }  // namespace opentony::runtime::level_set

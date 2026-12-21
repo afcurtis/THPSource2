@@ -3,6 +3,8 @@
 // (career_retail_calls_test.cpp) is the evidence; these pin the rules in readable scenarios.
 #include "career.hpp"
 #include "career_tables.hpp"
+#include "host_options.hpp"
+#include "level_set.hpp"
 #include "skater_manager.hpp"
 #include "trick_database.hpp"
 
@@ -111,6 +113,58 @@ void test_gap_numbering_and_awarding() {
     CHECK(w.memory.u32(kGoalGapsGot) == 1);
     CHECK(w.services.calls().back().name == "message");
     CHECK(w.services.calls().back().text.substr(0, 6) == "1 of 3");
+}
+
+// plans THPS3goals.md G3c: on a THPS3 row of the set (rows 0..8) a completed gap counts: its bit goes to the set's own bits in the window (THPS2's rows' bits
+// untouched), a goal gap is parked and awarded as on THPS2's rows
+void test_imported_row_gaps() {
+    Setup w;
+    w.memory.add_region(level_set::kWindow, level_set::kWindowSize);
+    w.memory.add_region(0x005614c4, 4);   // the custom park flag complete_gap reads
+    host_options().level_set = level_set::kThps3;
+    const std::uint32_t table = level_set::kSetGapLists;
+    w.memory.set32(kGapTablePointer, table);
+    w.memory.set16(table + 4, 0xfffe);                  // a section header
+    w.memory.set32(table + kGapRecordSize, 0x10019);    // goal gap
+    w.memory.set16(table + kGapRecordSize + 4, 2554);
+    w.memory.set32(table + 2 * kGapRecordSize, 0x20013);   // trick gap
+    w.memory.set16(table + 2 * kGapRecordSize + 4, 2500);
+    w.memory.set16(table + 3 * kGapRecordSize + 4, 0xffff);
+    w.memory.set32(kCurrentLevel, 1);
+    w.memory.set32(level(1) + kLvGapLow, 2500);
+    w.memory.set32(level(1) + kLvGapHigh, 2599);
+    for (int g = 0; g < 10; ++g) {
+        w.memory.set32(level(1) + 0xb8 + 0x18 * g, 0xffffffffu);
+    }
+    w.memory.set32(level(1) + 0xb8, kGoalTypeGoalGaps);
+    w.memory.set32(level(1) + 0xb8 + 4, 1);
+    w.memory.set32(level(1) + 0xb8 + 0x18, kGoalTypeTrickGaps);
+    w.memory.set32(kGoalGapCount, 1);
+    w.memory.set32(kTrickGapCount, 1);
+    const std::uint32_t goal_gap = table + kGapRecordSize, trick_gap = table + 2 * kGapRecordSize;
+    w.career.complete_gap(goal_gap);
+    CHECK(w.memory.u32(0x00600000 + kPlayerPendingGoalGap) == goal_gap);
+    CHECK(w.memory.u32(level_set::kSetGapBits + 3 * 4) == 1);   // row 1's first word, gap number 0
+    CHECK(w.memory.u32(kGapBits + 3 * 4) == 0);
+    CHECK(w.career.anyone_got_gap(goal_gap) != 0);
+    w.career.complete_gap(trick_gap);
+    CHECK(w.memory.u32(0x00600000 + kPlayerPendingTrickGap) == trick_gap);
+    CHECK(w.memory.u32(level_set::kSetGapBits + 3 * 4) == 3);
+    w.career.award_goal_gap(goal_gap);
+    CHECK(w.career.got(0));
+    w.career.award_trick_gap(trick_gap);
+    CHECK(w.career.got(1));
+    // a THPS3 row without the gap goals (a contest, an import without goals.bin): the gap counts, nothing is parked
+    w.memory.set32(level(1) + 0xb8, 0xffffffffu);
+    w.memory.set32(level(1) + 0xb8 + 0x18, 0xffffffffu);
+    w.memory.set32(0x00600000 + kPlayerPendingGoalGap, 0);
+    w.memory.set32(0x00600000 + kPlayerPendingTrickGap, 0);
+    w.memory.set32(kGoalGapsGot, 0);
+    w.memory.set32(kTrickGapsGot, 0);
+    w.career.complete_gap(goal_gap);
+    w.career.complete_gap(trick_gap);
+    CHECK(w.memory.u32(0x00600000 + kPlayerPendingGoalGap) == 0 && w.memory.u32(0x00600000 + kPlayerPendingTrickGap) == 0);
+    host_options().level_set = level_set::kThps2;
 }
 
 void test_levels_open_with_cash() {
@@ -293,6 +347,7 @@ int main() {
     test_giving_a_tape_awards_cash_and_reports_it();
     test_score_goals_are_given_when_the_score_is_reached();
     test_gap_numbering_and_awarding();
+    test_imported_row_gaps();
     test_levels_open_with_cash();
     test_clear_game_makes_a_cleared_character();
     test_cheats();

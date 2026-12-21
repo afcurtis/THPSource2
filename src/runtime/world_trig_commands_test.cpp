@@ -4,6 +4,8 @@
 // TRGs) for every opcode both know. The interpreter itself is replayed against retail by world_trig_commands_trace_test.cpp.
 #include "world_kit.hpp"
 
+#include "host_options.hpp"
+#include "level_set.hpp"
 #include "trg_runtime.hpp"
 
 #include <cstddef>
@@ -432,8 +434,63 @@ void test_sprite_shadow_normal() {
     expect_eq(found ? 1 : 0, 1, "shadow: OrientUsing called");
 }
 
+// plans THPS3goals.md G3b: script command 0x42c0 N on a THPS3 row of the set counts the row's Nth type-4 goal on its own counter (the set's window), says "n OF
+// total NOUN" as Panel_CollectibleCounted, gives that goal at its count; on THPS2's rows the retail path (GotGoalType(4), then Panel_CollectibleCounted(N))
+void test_imported_count_goals() {
+    World w;
+    namespace ls = level_set;
+    w.memory.add_region(ls::kWindow, ls::kWindowSize);
+    constexpr std::uint32_t kGameMode = 0x00533f38, kLevel = 0x0056a898;
+    w.memory.set32(kGameMode, 1);
+    w.memory.set32(kLevel, 0);
+    const std::uint32_t rows = ls::kLevelTable + 0xb8;
+    for (std::uint32_t g = 0; g < 10; ++g) {
+        w.memory.set32(rows + 0x18 * g, 0xffffffffu);
+    }
+    const std::uint32_t noun = kHeap + 0x9800;
+    w.memory.write(noun, std::vector<std::uint8_t>{'V', 'A', 'L', 'V', 'E', 'S', 0});
+    w.memory.set32(rows + 0x18 * 4, 4);
+    w.memory.set32(rows + 0x18 * 4 + 4, 2);
+    w.memory.set32(rows + 0x18 * 4 + 8, noun);
+    w.memory.set32(rows + 0x18 * 7, 4);
+    w.memory.set32(rows + 0x18 * 7 + 4, 1);
+    const std::uint32_t self = w.object(0), stream = kHeap + 0x9000;
+    const auto command = [&](std::uint32_t n, int got = 0) {
+        w.memory.set16(stream, n);
+        w.memory.set32(self + 0x17c, stream);
+        w.services.clear();
+        if (got != 0) {
+            w.services.script("engine_00414030", got);
+        }
+        expect_eq(w.kit.base_script_command(self, 0x42c0), 1, "0x42c0 goes on");
+    };
+    host_options().level_set = ls::kThps3;
+    command(0);
+    expect_eq(w.memory.u32(ls::kSetCounts + 4 * 4), 1, "count 0: goal 4's counter");
+    if (w.memory.cstring(0x0056b714) != "1 OF 2 VALVES") {
+        ++failures;
+        std::cerr << "FAIL: count message " << w.memory.cstring(0x0056b714) << "\n";
+    }
+    expect_calls(w.services, {{"engine_004cde70", {}, ""}, {"engine_00414030", {4}, ""}, {"engine_004736c0", {0x0056b714}, ""},
+                              {"engine_004736f0", {0x0056b714, 0x00534ec8, 1, 0, 0}, ""}},
+                 "count 0: got? then the message");
+    command(0);
+    expect_eq(w.memory.u32(ls::kSetCounts + 4 * 4), 99, "count 0 done");
+    expect_calls(w.services, {{"engine_004cde70", {}, ""}, {"engine_00414030", {4}, ""}, {"engine_004142e0", {4}, ""}}, "count 0: goal 4 given");
+    command(1);
+    expect_calls(w.services, {{"engine_004cde70", {}, ""}, {"engine_00414030", {7}, ""}, {"engine_004142e0", {7}, ""}}, "count 1: goal 7 given at once");
+    command(1, 1);
+    expect_calls(w.services, {{"engine_004cde70", {}, ""}, {"engine_00414030", {7}, ""}}, "count 1 got: nothing");
+    command(2);
+    expect_calls(w.services, {{"engine_004cde70", {}, ""}}, "count 2: no such row");
+    host_options().level_set = ls::kThps2;
+    command(1);
+    expect_calls(w.services, {{"engine_00414650", {4}, ""}, {"engine_004cde70", {}, ""}, {"engine_0048d8a0", {1}, ""}}, "THPS2's row: the retail path");
+}
+
 int main() {
     try {
+        test_imported_count_goals();
         test_stamp();
         test_pulse();
         test_command_list();

@@ -405,6 +405,22 @@ Word WorldKit::powerup_create_from_trigger(Word type, Word position, Word flags,
 // 0x004a7c50 (thiscall on the storage): a collectable power-up of `type` at the position vector `position` (copied to +0x08 and the home position +0xdc) with the velocity vector `velocity`
 // (+0x4c; flag 8 sets a fixed upward speed instead). `flags` bit 2 snaps the home height to the ground, bit 4 sets the settled bytes; the model comes from the "items" PSX region (the medals from
 // "skmedals"; type 0x21 is the level goal's item), a type that none of them names asserts "Bad powerup type". The callees are services.
+// A THPS3 or THPS4 row's power-up of `kind` plays a goal of the row (plans THPS3goals.md G3): S, K, A, T, E with a S-K-A-T-E goal (type 1), the tape (0x10) with a
+// tape goal (6), cash (0x18..0x1a) on a row with any goal
+bool WorldKit::imported_goal_powerup(Word kind) {
+    const Word rows = level_set::kLevelTable + global_word(m_, kCurrentLevel) * level_set::kRowBytes + 0xb8;
+    const auto has = [&](std::int32_t type) {
+        for (Word g = 0; g < 10; ++g) {
+            const std::int32_t row_type = s(word_at(m_, rows + g * 0x18));
+            if (row_type == type || (type == -2 && row_type >= 0)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    return ((kind == 4 || kind == 5 || kind == 6 || kind == 10 || kind == 0xf) && has(1)) || (kind == 0x10 && has(6)) || (kind >= 0x18 && kind <= 0x1a && has(-2));
+}
+
 Word WorldKit::powerup_construct(Word self, Word type, Word position, Word velocity, Word flags, Word word, Word node) {
     thiscall(kObjectConstruct, self);
     for (Word k = 0; k < 3; ++k) {
@@ -540,10 +556,11 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
     if (powerup_at(m_, self).visual_active() == 0) {
         thiscall(kPowerupHide, self);
     }
-    // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there. A THPS3 or THPS4 row has no goals: every power-up is hidden,
-    // as retail's first-game rows 10..12; kind 0x21 above read goal index -1, the row's +0xa4, 0 with the set's intro position 0: kind 4's model, never shown)
+    // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there. A THPS3 or THPS4 row hides every power-up, as retail's
+    // first-game rows 10..12, but the THPS2 kinds its goal rows play (plans THPS3goals.md G3: goals.bin's): the letters with a S-K-A-T-E goal, the tape with a tape
+    // goal, cash on a level with goals. Kind 0x21 above read goal index -1, the row's +0xa4, 0 with the set's intro position 0: kind 4's model, never shown)
     if ((s(global_word(m_, kCurrentLevel)) >= 10 && global_word(m_, kCurrentLevel) != 0xd) || (level_set::thps1() && kind >= 0x15 && kind <= 0x17) ||
-        level_set::imported_row(s(global_word(m_, kCurrentLevel)))) {
+        (level_set::imported_row(s(global_word(m_, kCurrentLevel))) && !imported_goal_powerup(kind))) {
         thiscall(kPowerupHide, self);
         set_byte_at(m_, self + 0x6a, byte_at(m_, self + 0x6a) | 0x40);
     }

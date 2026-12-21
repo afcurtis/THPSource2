@@ -154,6 +154,7 @@ public:
     std::uint32_t construct_traffic_object(std::uint32_t self, std::uint32_t record, std::uint32_t node, std::uint32_t object_type);   // 0x00412640 TRG_ConstructTrafficObject (thiscall, three arguments, world_trig_nodes.cpp)
     std::uint32_t powerup_create_from_trigger(std::uint32_t type, std::uint32_t position, std::uint32_t flags, std::uint32_t word, std::uint32_t node);   // 0x004a8e50 Powerup_CreateFromTrigger (cdecl, world_trig_nodes.cpp)
     std::uint32_t powerup_construct(std::uint32_t self, std::uint32_t type, std::uint32_t position, std::uint32_t velocity, std::uint32_t flags, std::uint32_t word, std::uint32_t node);   // 0x004a7c50 Powerup_Construct (thiscall, six arguments)
+    bool imported_goal_powerup(std::uint32_t kind);   // not retail: a THPS3 or THPS4 row's power-up kind its goals play (plans THPS3goals.md G3)
     std::uint32_t trg_create_object(std::uint32_t index);                                       // 0x004c5460 TRG_CreateObject (cdecl, world_trig_nodes.cpp)
     void trg_register_camera_point(std::uint32_t index);                                        // 0x00411f30 TRG_RegisterCameraPoint (cdecl, world_trig_nodes.cpp)
     void trg_parse_nodes();                                                                   // 0x004c8130 TRG_ParseNodes (cdecl, world_trig_nodes.cpp)

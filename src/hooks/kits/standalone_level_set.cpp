@@ -158,7 +158,10 @@ bool level_set_apply(int set) {
             // the set's own banks over 4.. (THPS2's VABLookup is back in place: its ids are the ones an alias must not take)
             const std::vector<std::vector<std::uint8_t>> sfx = imported_sfx(set);
             ls::SoundBanks banks = sfx.empty() ? ls::SoundBanks{} : ls::imported_sound_banks(set, sfx, arena::host(ls::kVabLookup));
-            writes = ls::imported_writes(set, !banks.writes.empty());
+            // the career goals (plans THPS3goals.md G3): goals.bin's rows (an import made before G2 has none: every row keeps no goals)
+            const std::vector<ls::GoalLevel> goals = ls::parse_imported_goals(read_file(level_set_import_dir(set) + "/" + ls::kGoalsFile));
+            writes = ls::imported_writes(set, !banks.writes.empty(), goals);
+            std::printf("level set: %s goals: %zu levels\n", set_name(set), goals.size());
             writes.insert(writes.end(), banks.writes.begin(), banks.writes.end());
             ls::set_sound_aliases(banks.aliases);
             // the levels' gaps (L8): gaps.bin's rows as one list a level (an import made before L8 has none: every row keeps the empty list)

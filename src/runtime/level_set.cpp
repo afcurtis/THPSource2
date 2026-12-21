@@ -1,6 +1,7 @@
 // The THPS1 level set's writes (level_set.hpp): PARTYMOD's rows, gaps and sound banks laid out as the game reads them.
 #include "level_set.hpp"
 
+#include <cctype>
 #include <cstring>
 #include <map>
 #include <stdexcept>
@@ -136,7 +137,54 @@ Thps1Row imported_row_data(int set, const ImportedLevel& level, const char* vab)
     return row;
 }
 
+bool same_name(const std::string& a, const char* b) {
+    const std::size_t n = std::strlen(b);
+    if (a.size() != n) {
+        return false;
+    }
+    for (std::size_t k = 0; k < n; ++k) {
+        if (std::tolower(static_cast<unsigned char>(a[k])) != std::tolower(static_cast<unsigned char>(b[k]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Cannonball (no THPS2 trick) put as its stand-in, in the case it is written in ("Cannonball", "CANNONBALL")
+std::string stand_in(std::string text) {
+    const std::size_t n = std::strlen(kCannonball);
+    for (std::size_t at = 0; at + n <= text.size(); ++at) {
+        if (same_name(text.substr(at, n), kCannonball)) {
+            std::string with = kCannonballStandIn;
+            if (text.compare(at, n, "CANNONBALL") == 0) {
+                for (char& c : with) {
+                    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                }
+            }
+            text.replace(at, n, with);
+            at += with.size() - 1;
+        }
+    }
+    return text;
+}
+
 }  // namespace
+
+bool imported_gap_range(int set, int level, std::uint32_t* low, std::uint32_t* high) noexcept {
+    int count = 0;
+    static_cast<void>(imported_levels(set, &count));
+    if (set != kThps3 || level < 0 || level >= count) {
+        return false;
+    }
+    for (std::uint16_t hundreds = 0; hundreds < 100; ++hundreds) {
+        if (imported_gap_level(set, static_cast<std::uint16_t>(hundreds * 100)) == level) {
+            *low = hundreds * 100u;
+            *high = hundreds * 100u + 99u;
+            return true;
+        }
+    }
+    return false;
+}
 
 const ImportedLevel* imported_levels(int set, int* count) noexcept {
     *count = set_levels(set);
@@ -162,15 +210,43 @@ bool imported_file(int set, const std::string& name) {
     return false;
 }
 
-std::vector<Write> imported_writes(int set, bool own_sound) {
+std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<GoalLevel>& goals) {
     std::vector<Write> writes;
     Pool pool;
     int count = 0;
     const ImportedLevel* levels = imported_levels(set, &count);
     for (int k = 0; k < count; ++k) {
         const char* vab = own_sound ? kThps2BankNames[own_bank(set, k) - kSetFirstBank] : levels[k].vab;
-        writes.push_back({kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes, pack_row(imported_row_data(set, levels[k], vab), pool)});
+        Thps1Row row = imported_row_data(set, levels[k], vab);
+        std::uint32_t low = 0, high = 0;
+        if (imported_gap_range(set, k, &low, &high)) {
+            row.gap_lower = low;
+            row.gap_upper = high;
+        }
+        // the level's goals (G3): goals.bin's level of the same world name, its strings with Cannonball's stand-in (kept alive until packed)
+        GoalLevel own;
+        for (const GoalLevel& level : goals) {
+            if (same_name(level.world, levels[k].trg)) {
+                own = level;
+            }
+        }
+        if (own.contest == 0) {
+            for (int g = 0; g < 10; ++g) {
+                GoalRow& goal = own.goals[g];
+                if (goal.type < 0 || goal.type > 7) {
+                    continue;
+                }
+                if (goal.type == 5) {
+                    goal.noun = stand_in(goal.noun);
+                    goal.text = stand_in(goal.text);
+                }
+                row.goals[g] = {goal.type, goal.count, goal.noun.c_str(), goal.cash, goal.text.c_str(), 0};
+            }
+        }
+        writes.push_back({kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes, pack_row(row, pool)});
     }
+    writes.push_back({kSetCounts, std::vector<std::uint8_t>(0x28, 0)});
+    writes.push_back({kSetGapBits, std::vector<std::uint8_t>(kSetGapBitsBytes, 0)});
     // the gap list: its terminator alone (id 0xffff at +4): a gap the level's scripts name is in no list, and the skater's gap code passes over it
     std::vector<std::uint8_t> gaps(0x2c, 0);
     put32(gaps, 0, 0);

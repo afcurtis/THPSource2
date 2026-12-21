@@ -258,13 +258,13 @@ void Career::give_trick_gap(std::uint32_t gap) {
 
 std::uint32_t Career::anyone_got_gap(std::uint32_t gap) {
     const int n = gap_number(gap);
-    const std::uint32_t at = kGapBits + static_cast<std::uint32_t>(current_level() * 3 + (n >> 5)) * 4;
+    const std::uint32_t at = level_set::gap_bits(kGapBits, current_level(), static_cast<std::uint32_t>(n >> 5));   // (a THPS3 or THPS4 row: the set's own bits)
     return word_at(m_, at) & (1u << (n & 31));
 }
 
 void Career::give_gap(std::uint32_t gap) {
     const int n = gap_number(gap);
-    const std::uint32_t at = kGapBits + static_cast<std::uint32_t>(current_level() * 3 + (n >> 5)) * 4;
+    const std::uint32_t at = level_set::gap_bits(kGapBits, current_level(), static_cast<std::uint32_t>(n >> 5));   // (a THPS3 or THPS4 row: the set's own bits)
     set_word_at(m_, at, word_at(m_, at) | (1u << (n & 31)));
 }
 
@@ -323,9 +323,9 @@ void Career::award_trick_gap(std::uint32_t gap) {
 // (Like the rest of the career, it leaves the assertion macro's line and file name words, 0x00568638 and 0x0056881c, alone: the gates mask them.)
 void Career::complete_gap(std::uint32_t gap) {
     const std::int32_t level_now = current_level();
-    // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8; nor a THPS3 or
-    // THPS4 row, whose gap list is empty)
-    if (level_set::thps1_row(level_now) || level_set::imported_row(level_now) || global_byte(m_, kCustomParkFlag) != 0) {
+    // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8. A THPS3 or
+    // THPS4 row counts its gaps (plans THPS3goals.md G3c): its own list, range and bits, level_set::gap_bits)
+    if (level_set::thps1_row(level_now) || global_byte(m_, kCustomParkFlag) != 0) {
         return;
     }
     s_.check(gap_active(gap), kMsgGapNotInLevel);
@@ -337,7 +337,9 @@ void Career::complete_gap(std::uint32_t gap) {
     if (global_word(m_, kGameMode) != 1) {
         return;
     }
-    if (gap_is_goal(gap) && !got_goal_gap(gap) && !got_goal_type(kGoalTypeGoalGaps)) {
+    // (a THPS3 or THPS4 row without the goal, as a contest's, Downhill's or an import's without goals.bin: its flagged gaps park nothing; THPS2's rows all have both)
+    const bool imported = level_set::imported_row(level_now);
+    if (gap_is_goal(gap) && !got_goal_gap(gap) && !got_goal_type(kGoalTypeGoalGaps) && (!imported || goal_index(kGoalTypeGoalGaps) != -1)) {
         const std::uint32_t pending = word_at(m_, player() + kPlayerPendingGoalGap);
         if (pending != 0) {
             award_goal_gap(pending);
@@ -346,7 +348,7 @@ void Career::complete_gap(std::uint32_t gap) {
         set_word_at(m_, player() + kPlayerPendingGoalGap, gap);
         return;
     }
-    if (gap_is_trick(gap) && !got_trick_gap(gap) && !got_goal_type(kGoalTypeTrickGaps)) {
+    if (gap_is_trick(gap) && !got_trick_gap(gap) && !got_goal_type(kGoalTypeTrickGaps) && (!imported || goal_index(kGoalTypeTrickGaps) != -1)) {
         set_word_at(m_, player() + kPlayerPendingTrickGap, gap);
     }
 }
@@ -439,6 +441,11 @@ void Career::count_things() {
     set_global_word(m_, kGoalGapsGot, 0);
     set_global_word(m_, kTrickGapsGot, 0);
     set_global_word(m_, kTotalGaps, 0);
+    if (level_set::imported_row(current_level())) {
+        for (std::uint32_t k = 0; k < 10; ++k) {
+            set_word_at(m_, level_set::kSetCounts + 4 * k, 0);   // the set's count goals start the level at 0, as THPS2's skater +0x299c (plans THPS3goals.md G3b)
+        }
+    }
     std::uint32_t at = global_word(m_, kGapTablePointer);
     std::int16_t id = short_at(m_, at + 4);
     while (id != -1) {

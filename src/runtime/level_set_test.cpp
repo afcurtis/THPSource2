@@ -201,6 +201,44 @@ int main() {
         expect(imported_gap_lists(kThps3, {}).writes.empty(), "no gaps.bin: no list");
     }
 
+    // G3: goals.bin's levels give the THPS3 rows their goals, matched by world name whatever its case; Cannonball's stand-in; a contest and Downhill's
+    // type 8 none; the gap ranges by hundreds; the counters and gap bits zeroed in the window
+    {
+        std::vector<GoalLevel> goals(3);
+        goals[0].world = "AAFOUN_T";
+        goals[0].goals[0] = {0, 10000, 100, "", "High Score - 10,000"};
+        goals[0].goals[4] = {4, 5, 150, "VALVES", "Valves Unjammed"};
+        goals[0].goals[6] = {5, 1, 150, "Cannonball", "Cannonball over the Halfpipe"};
+        goals[0].goals[9] = {7, 0, 200, "", "100% Goals, Stats, and Decks"};
+        goals[1].world = "aario_T";
+        goals[1].contest = 1;
+        goals[1].goals[0] = {0, 10000, 1000, "", "High Score - 10,000"};
+        goals[2].world = "aadnhl_T";
+        goals[2].goals[0] = {8, 1000, 1000, "", ""};
+        const std::vector<Write> w = imported_writes(kThps3, false, goals);
+        const Image image(w);
+        const auto goal = [&](int row, int g, int field) { return image.word_at(kLevelTable + static_cast<std::uint32_t>(row) * kRowBytes + 0xb8 + 0x18 * g + 4 * field); };
+        expect(goal(0, 0, 0) == 0 && goal(0, 0, 1) == 10000 && goal(0, 0, 3) == 100 && image.text(goal(0, 0, 4)) == "High Score - 10,000", "Foundry's High score");
+        expect(goal(0, 4, 0) == 4 && goal(0, 4, 1) == 5 && image.text(goal(0, 4, 2)) == "VALVES", "Foundry's valves");
+        expect(goal(0, 6, 0) == 5 && image.text(goal(0, 6, 2)) == "Rocket Air" && image.text(goal(0, 6, 4)) == "Rocket Air over the Halfpipe", "Cannonball's stand-in");
+        expect(goal(0, 9, 0) == 7 && goal(0, 1, 0) == 0xffffffffu, "Foundry's 100%, an empty row none");
+        expect(goal(2, 0, 0) == 0xffffffffu && goal(8, 0, 0) == 0xffffffffu && goal(1, 0, 0) == 0xffffffffu, "Rio (a contest), Downhill (type 8) and LA (no level) have none");
+        const std::uint32_t foundry = kLevelTable, la = kLevelTable + kRowBytes;
+        expect(image.word_at(foundry + 0xb0) == 2500 && image.word_at(foundry + 0xb4) == 2599 && image.word_at(la + 0xb0) == 1000 && image.word_at(la + 0xb4) == 1099,
+               "THPS3 gap ranges");
+        std::uint32_t low = 0, high = 0;
+        expect(!imported_gap_range(kThps4, 0, &low, &high) && !imported_gap_range(kThps3, 9, &low, &high), "no range for THPS4 or past the set");
+        expect(image.word_at(kSetCounts) == 0 && image.word_at(kSetCounts + 0x24) == 0 && image.word_at(kSetGapBits + kSetGapBitsBytes - 4) == 0, "counters and gap bits zeroed");
+        expect(image.at(kSetGapBits + kSetGapBitsBytes) == 0xcc && kSetGapBits + kSetGapBitsBytes <= kBankNames, "the gap bits end inside their part");
+        expect(Image(imported_writes(kThps4, true, goals)).word_at(kLevelTable + 0xb8) == 0xffffffffu, "THPS4 rows take no THPS3 goals");
+        const std::int32_t types[10] = {0, 0, 0, 1, 4, 4, 5, 4, 6, 7};
+        expect(nth_count_goal(types, 0) == 4 && nth_count_goal(types, 1) == 5 && nth_count_goal(types, 2) == 7 && nth_count_goal(types, 3) == -1, "the Nth count goal");
+        host_options().level_set = kThps3;
+        expect(gap_bits(0x0056a23c, 2, 1) == kSetGapBits + 7 * 4 && gap_bits(0x0056a23c, 9, 0) == 0x0056a23c + 27 * 4, "the set's gap bits for its rows only");
+        host_options().level_set = kThps2;
+        expect(gap_bits(0x0056a23c, 2, 1) == 0x0056a23c + 7 * 4, "THPS2's gap bits");
+    }
+
     if (g_failures == 0) {
         std::printf("level_set_test: ok\n");
     }
