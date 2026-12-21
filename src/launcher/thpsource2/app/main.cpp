@@ -1343,6 +1343,7 @@ private:
         levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added" +
                          (done.result.sound_files > 0 ? ", with their own sound" : done.result.sound_error.empty() ? "" : " (their sound could not be read: " + done.result.sound_error + ")") +
                          (done.result.gaps > 0 ? ", " + std::to_string(done.result.gaps) + " gaps" : done.result.gaps_error.empty() ? "" : " (their gaps could not be read: " + done.result.gaps_error + ")") +
+                         (done.result.goals_error.empty() ? "" : " (their goals could not be read: " + done.result.goals_error + ")") +
                          ". Play them in Split Screen.";
         levels_message_bad = false;
     }
@@ -1371,10 +1372,16 @@ private:
             }
             const bool sound = ps1_levels_sound(imported_root(), set);
             const bool gaps = ps1_levels_gaps(imported_root(), set);
-            if (!sound || !gaps) {
+            const bool goals = set != opentony::runtime::level_set::kThps3 || ps1_levels_goals(imported_root(), set);   // THPS3goals G2
+            if (!sound || !gaps || !goals) {
+                std::string missing;
+                for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no goals"}, std::pair{!sound, "THPS2's sounds"}}) {
+                    if (lacks) {
+                        missing += (missing.empty() ? "" : ", ") + std::string(what);
+                    }
+                }
                 ImGui::SameLine();
-                ImGui::TextColored(kDim, "  (%s: drop the disc again for them)",
-                                   !sound && !gaps ? "no gaps, THPS2's sounds" : !sound ? "THPS2's sounds" : "no gaps");
+                ImGui::TextColored(kDim, "  (%s: drop the disc again for them)", missing.c_str());
             }
             ImGui::SameLine();
             ImGui::BeginDisabled(importing_levels());

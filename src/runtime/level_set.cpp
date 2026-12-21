@@ -490,4 +490,86 @@ std::uint32_t imported_gap_list(std::int32_t level) noexcept {
     return level >= 0 && static_cast<std::size_t>(level) < g_gap_lists.size() ? g_gap_lists[static_cast<std::size_t>(level)] : kGapList;
 }
 
+std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& levels) {
+    std::vector<std::uint8_t> out{'O', 'T', 'G', 'L'};
+    const auto u32 = [&](std::uint32_t v) {
+        for (int k = 0; k < 4; ++k) {
+            out.push_back(static_cast<std::uint8_t>(v >> (8 * k)));
+        }
+    };
+    std::string strings;
+    const auto str = [&](const std::string& t) {
+        const auto at = static_cast<std::uint32_t>(strings.size());
+        strings += t;
+        strings += '\0';
+        return at;
+    };
+    u32(static_cast<std::uint32_t>(levels.size()));
+    for (const GoalLevel& level : levels) {
+        u32(str(level.world));
+        u32(level.contest);
+        u32(level.open_goals);
+        u32(level.open_medals);
+        for (const GoalRow& goal : level.goals) {
+            u32(static_cast<std::uint32_t>(goal.type));
+            u32(goal.count);
+            u32(goal.cash);
+            u32(goal.noun.empty() ? 0xffffffffu : str(goal.noun));
+            u32(goal.text.empty() ? 0xffffffffu : str(goal.text));
+        }
+    }
+    out.insert(out.end(), strings.begin(), strings.end());
+    return out;
+}
+
+std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes) {
+    constexpr std::size_t kLevelBytes = 16 + 10 * 20;
+    const auto u32 = [&](std::size_t at) {
+        return static_cast<std::uint32_t>(bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | static_cast<std::uint32_t>(bytes[at + 3]) << 24);
+    };
+    if (bytes.size() < 8 || bytes[0] != 'O' || bytes[1] != 'T' || bytes[2] != 'G' || bytes[3] != 'L') {
+        return {};
+    }
+    const std::size_t count = u32(4);
+    if (count > 64 || 8 + count * kLevelBytes > bytes.size()) {
+        return {};
+    }
+    const std::size_t strings = 8 + count * kLevelBytes;
+    bool ok = true;
+    const auto str = [&](std::uint32_t offset) {
+        if (offset == 0xffffffffu) {
+            return std::string();
+        }
+        const std::size_t at = strings + offset;
+        std::size_t end = at;
+        while (end < bytes.size() && bytes[end] != 0) {
+            ++end;
+        }
+        if (at >= bytes.size() || end == bytes.size()) {
+            ok = false;
+            return std::string();
+        }
+        return std::string(bytes.begin() + static_cast<std::ptrdiff_t>(at), bytes.begin() + static_cast<std::ptrdiff_t>(end));
+    };
+    std::vector<GoalLevel> levels(count);
+    for (std::size_t k = 0; k < count; ++k) {
+        std::size_t at = 8 + k * kLevelBytes;
+        GoalLevel& level = levels[k];
+        level.world = str(u32(at));
+        level.contest = u32(at + 4);
+        level.open_goals = u32(at + 8);
+        level.open_medals = u32(at + 12);
+        at += 16;
+        for (GoalRow& goal : level.goals) {
+            goal.type = static_cast<std::int32_t>(u32(at));
+            goal.count = u32(at + 4);
+            goal.cash = u32(at + 8);
+            goal.noun = str(u32(at + 12));
+            goal.text = str(u32(at + 16));
+            at += 20;
+        }
+    }
+    return ok ? levels : std::vector<GoalLevel>{};
+}
+
 }  // namespace opentony::runtime::level_set

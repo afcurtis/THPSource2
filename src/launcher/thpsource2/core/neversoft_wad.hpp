@@ -56,6 +56,8 @@ struct LevelImport {
     std::string sound_error;           // why there is no sound when the disc has its banks
     int gaps = 0;                      // the gaps.bin rows that are gaps, not headers (plans THPS3+4.md L8; 0: none read)
     std::string gaps_error;            // why there are none
+    int goal_levels = 0;               // the goals.bin levels (plans THPS3goals.md G2; THPS3 only, 0: none read)
+    std::string goals_error;           // why there are none
 };
 
 // The levels' gap rows (runtime/level_set.hpp GapRow): THPS3's table in its exe (SLUS_014.19 at 0x800bd108, loaded at 0x80010000 from file +0x800,
@@ -65,6 +67,10 @@ constexpr std::uint32_t kThps3GapTable = 0x800bd108;
 constexpr std::uint32_t kThps4GapOverlay = 0x9eb19417;
 std::vector<opentony::runtime::level_set::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why);
 std::vector<opentony::runtime::level_set::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overlay, std::string& why);
+
+// THPS3's career goals (runtime/level_set.hpp GoalLevel): the exe's level table (USA SLUS_014.19: 0x800b9404, 0x174 bytes a row), found by the row
+// whose world name pointer (+0x14) names "aafoun_T"; the rows from there while +0x14 names an "aa..._T" world. Empty with `why` when there is none.
+std::vector<opentony::runtime::level_set::GoalLevel> ps1_exe_goals(const std::vector<std::uint8_t>& exe, std::string& why);
 
 // Reads the image (.chd, .bin/.cue, .iso), and writes every level's one-player files (runtime/level_set.hpp imported_files) to
 // `imported_root`/<THPS3|THPS4>/ under their own lower-case names, through a folder beside it that replaces the old one only when all are written,
@@ -79,6 +85,8 @@ bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, st
 bool ps1_levels_sound(const std::filesystem::path& imported_root, int set);
 // The import has the gaps (gaps.bin; an import made before L8 has none)
 bool ps1_levels_gaps(const std::filesystem::path& imported_root, int set);
+// The import has the goals (goals.bin; THPS3 only, an import made before THPS3goals G2 has none)
+bool ps1_levels_goals(const std::filesystem::path& imported_root, int set);
 // Deletes the set's folder (the launcher's Settings > Remove)
 bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);
 }  // namespace thpsource2

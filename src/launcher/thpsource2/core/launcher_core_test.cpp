@@ -4238,6 +4238,41 @@ void test_ps1_gaps() {
     CHECK(ls::parse_imported_gaps(std::vector<std::uint8_t>(file.begin(), file.end() - 1)).empty() && ls::parse_imported_gaps({}).empty());
 }
 
+// THPS3's goals (THPS3goals G2): a synthetic level table found by "aafoun_T", rows read while +0x14 names an "aa..._T" world; goals.bin round trip
+void test_ps1_goals() {
+    namespace ls = opentony::runtime::level_set;
+    const std::uint32_t load = 0x80010000 - 0x800;
+    std::vector<std::uint8_t> exe(0x3000, 0);
+    const auto put = [&](std::size_t at, std::uint32_t v) { for (int k = 0; k < 4; ++k) exe[at + k] = static_cast<std::uint8_t>(v >> (8 * k)); };
+    const auto text = [&](std::size_t at, const char* s) { std::copy(s, s + std::strlen(s) + 1, exe.begin() + static_cast<std::ptrdiff_t>(at)); return load + static_cast<std::uint32_t>(at); };
+    const std::uint32_t foun = text(0x2000, "aafoun_T");
+    const std::uint32_t la = text(0x2010, "aaLA_T");
+    const std::uint32_t high = text(0x2020, "High Score - 10,000");
+    const std::uint32_t valves = text(0x2040, "VALVES");
+    const std::uint32_t unjam = text(0x2050, "Valves Unjammed");
+    const std::size_t row = 0x400;
+    put(row + 0x14, foun);
+    put(row + 0x174 + 0x14, la);
+    put(row + 0x174 + 0xc, 1);
+    put(row + 0x174 + 0x44, 4);
+    for (std::size_t r : {row, row + 0x174}) {
+        for (int g = 0; g < 10; ++g) put(r + 0x80 + g * 0x18, 0xffffffffu);
+    }
+    put(row + 0x80, 0); put(row + 0x84, 10000); put(row + 0x8c, 100); put(row + 0x90, high);
+    put(row + 0x98, 4); put(row + 0x9c, 5); put(row + 0xa0, valves); put(row + 0xa4, 150); put(row + 0xa8, unjam);
+    std::string why;
+    auto levels = ps1_exe_goals(exe, why);
+    CHECK(levels.size() == 2 && levels[0].world == "aafoun_T" && levels[1].world == "aaLA_T" && levels[1].contest == 1 && levels[1].open_goals == 4);
+    CHECK(levels.size() == 2 && levels[0].goals[0].type == 0 && levels[0].goals[0].count == 10000 && levels[0].goals[0].text == "High Score - 10,000" &&
+          levels[0].goals[1].type == 4 && levels[0].goals[1].noun == "VALVES" && levels[0].goals[1].cash == 150 && levels[0].goals[2].type == -1);
+    const auto file = ls::write_imported_goals(levels);
+    const auto back = ls::parse_imported_goals(file);
+    CHECK(back.size() == 2 && back[0].goals[1].text == "Valves Unjammed" && back[0].goals[1].noun == "VALVES" && back[0].goals[2].text.empty() && back[1].world == "aaLA_T");
+    CHECK(ls::parse_imported_goals(std::vector<std::uint8_t>(file.begin(), file.end() - 1)).empty() && ls::parse_imported_goals({}).empty());
+    put(row + 0x90, 0x12345678);   // a text pointer off the exe: no table
+    CHECK(ps1_exe_goals(exe, why).empty() && why.find("THPS3") != std::string::npos);
+}
+
 void test_real_ps1_discs(const fs::path& scratch) {
     const char* folder = std::getenv("OPENTONY_PS1_DISCS");
     if (folder == nullptr || *folder == '\0') {
@@ -4264,6 +4299,12 @@ void test_real_ps1_discs(const fs::path& scratch) {
         CHECK(ok && result.set == d.set && result.files.size() == d.files && result.sound_error.empty() && result.sound_files > 0);   // the levels' sound (L6)
         CHECK(result.gaps == d.gaps && ps1_levels_gaps(scratch / "RealImported", d.set) &&   // the gaps (L8)
               ls_gaps(scratch / "RealImported" / opentony::runtime::level_set::imported_folder(d.set)) == static_cast<std::size_t>(d.gaps));
+        if (d.set == opentony::runtime::level_set::kThps3) {   // the goals (THPS3goals G2): Foundry .. Downhill
+            std::ifstream in(scratch / "RealImported" / opentony::runtime::level_set::imported_folder(d.set) / opentony::runtime::level_set::kGoalsFile, std::ios::binary);
+            const auto goals = opentony::runtime::level_set::parse_imported_goals(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {}));
+            CHECK(result.goal_levels == 9 && goals.size() == 9 && goals[0].world == "aafoun_T" && goals[0].goals[6].noun == "Cannonball" &&
+                  goals[2].contest == 1 && goals[8].world == "aadnhl_T" && ps1_levels_goals(scratch / "RealImported", d.set));
+        }
         std::printf("launcher_core_test: %s: %d gaps%s%s\n", d.file, result.gaps, result.gaps_error.empty() ? "" : ": ", result.gaps_error.c_str());
         std::printf("launcher_core_test: %s: %d sound files%s%s\n", d.file, result.sound_files, result.sound_error.empty() ? "" : ": ", result.sound_error.c_str());
         if (!ok) {
@@ -4300,6 +4341,7 @@ int main(int argc, char** argv) {
     test_ps1_levels(scratch);
     test_ps1_sound();
     test_ps1_gaps();
+    test_ps1_goals();
     test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
     fs::remove_all(scratch);

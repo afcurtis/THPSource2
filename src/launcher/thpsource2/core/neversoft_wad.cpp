@@ -234,6 +234,84 @@ std::vector<ls::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::
     return rows;
 }
 
+std::vector<ls::GoalLevel> ps1_exe_goals(const std::vector<std::uint8_t>& exe, std::string& why) {
+    constexpr std::uint32_t kLoad = 0x80010000 - 0x800;   // the address of file offset 0
+    constexpr std::size_t kRow = 0x174;
+    const auto u32 = [&](std::size_t o) {
+        return static_cast<std::uint32_t>(exe[o] | exe[o + 1] << 8 | exe[o + 2] << 16 | static_cast<std::uint32_t>(exe[o + 3]) << 24);
+    };
+    // the printable string at address `a` ("" when there is none; NULL is "")
+    const auto text = [&](std::uint32_t a, bool& ok) {
+        ok = true;
+        if (a == 0) {
+            return std::string();
+        }
+        const std::size_t at = a - kLoad;
+        std::size_t end = at;
+        while (a >= kLoad && end < exe.size() && exe[end] >= 32 && exe[end] < 127 && end - at < 80) {
+            ++end;
+        }
+        if (a < kLoad || end >= exe.size() || exe[end] != 0) {
+            ok = false;
+            return std::string();
+        }
+        return std::string(exe.begin() + static_cast<std::ptrdiff_t>(at), exe.begin() + static_cast<std::ptrdiff_t>(end));
+    };
+    const auto world = [&](std::size_t row) {
+        bool ok = false;
+        std::string w = row + kRow <= exe.size() ? text(u32(row + 0x14), ok) : std::string();
+        return ok && w.size() > 4 && w.compare(0, 2, "aa") == 0 && w.compare(w.size() - 2, 2, "_T") == 0 ? w : std::string();
+    };
+    const auto read = [&](std::size_t row, ls::GoalLevel& level) {
+        level.world = world(row);
+        level.contest = u32(row + 0xc);
+        level.open_goals = u32(row + 0x44);
+        level.open_medals = u32(row + 0x48);
+        for (int g = 0; g < 10; ++g) {
+            const std::size_t at = row + 0x80 + static_cast<std::size_t>(g) * 0x18;
+            ls::GoalRow& goal = level.goals[g];
+            bool noun_ok = false;
+            bool text_ok = false;
+            goal.type = static_cast<std::int32_t>(u32(at));
+            goal.count = u32(at + 4);
+            goal.noun = text(u32(at + 8), noun_ok);
+            goal.cash = u32(at + 0xc);
+            goal.text = text(u32(at + 0x10), text_ok);
+            if (!noun_ok || !text_ok || goal.type < -1 || goal.type > 15) {
+                return false;
+            }
+        }
+        return !level.world.empty();
+    };
+    std::vector<ls::GoalLevel> levels;
+    static constexpr char kFirst[] = "aafoun_T";
+    for (auto it = exe.begin(); levels.empty();) {
+        it = std::search(it, exe.end(), kFirst, kFirst + sizeof kFirst);   // with its NUL
+        if (it == exe.end()) {
+            break;
+        }
+        const auto name = static_cast<std::uint32_t>(it - exe.begin()) + kLoad;
+        for (std::size_t at = 0x14; at + kRow <= exe.size() + 0x14 && levels.empty(); at += 4) {
+            if (u32(at) != name) {
+                continue;
+            }
+            for (std::size_t row = at - 0x14; row + kRow <= exe.size() && !world(row).empty(); row += kRow) {
+                ls::GoalLevel level;
+                if (!read(row, level)) {
+                    levels.clear();
+                    break;
+                }
+                levels.push_back(std::move(level));
+            }
+        }
+        ++it;
+    }
+    if (levels.empty()) {
+        why = "the exe has no level table where THPS3's is";
+    }
+    return levels;
+}
+
 std::vector<ls::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overlay, std::string& why) {
     std::vector<ls::GapRow> rows;
     ls::GapRow row;
@@ -415,6 +493,30 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
             manifest += std::string("\n[gaps]\n") + ls::kGapsFile + " = " + std::to_string(file.size()) + " " + std::to_string(result.gaps) + "\n";
         }
     }
+    // the goals (THPS3goals G2): THPS3's level table; a disc whose table cannot be read still gives its levels
+    if (result.set == ls::kThps3) {
+        std::vector<std::uint8_t> bytes;
+        std::vector<ls::GoalLevel> levels;
+        const auto exe = image->find(result.boot);
+        if (exe && image->read(*exe, bytes, 8u << 20)) {
+            levels = ps1_exe_goals(bytes, result.goals_error);
+        } else {
+            result.goals_error = "cannot read " + result.boot + " from the image";
+        }
+        if (!levels.empty()) {
+            const std::vector<std::uint8_t> file = ls::write_imported_goals(levels);
+            std::ofstream out(work / ls::kGoalsFile, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+            out.close();
+            if (!out) {
+                error = "cannot write " + (work / ls::kGoalsFile).string();
+                fs::remove_all(work, ec);
+                return false;
+            }
+            result.goal_levels = static_cast<int>(levels.size());
+            manifest += std::string("\n[goals]\n") + ls::kGoalsFile + " = " + std::to_string(file.size()) + " " + std::to_string(result.goal_levels) + "\n";
+        }
+    }
     result.bytes = done;
     {
         std::ofstream out(work / "manifest.ini", std::ios::binary | std::ios::trunc);
@@ -467,6 +569,11 @@ bool ps1_levels_gaps(const fs::path& imported_root, int set) {
     const char* folder = ls::imported_folder(set);
     std::error_code ec;
     return folder != nullptr && *folder != '\0' && fs::is_regular_file(imported_root / folder / ls::kGapsFile, ec);
+}
+
+bool ps1_levels_goals(const fs::path& imported_root, int set) {
+    std::error_code ec;
+    return set == ls::kThps3 && fs::is_regular_file(imported_root / ls::imported_folder(set) / ls::kGoalsFile, ec);
 }
 
 bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {
