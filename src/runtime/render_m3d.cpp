@@ -177,13 +177,15 @@ void RenderKit::apply_texture_wib(Word region) {
             u3 += s(wibble(entries + 0xc, 2));
             v3 += s(wibble(entries + 0xc, 3));
             auto mixed = [](std::int32_t a, std::int32_t b, std::int32_t c, std::int32_t d) { return (((a | b | c | d) ^ (a & b & c & d)) & 0x10000) != 0; };
-            while (mixed(u0, u1, u2, u3)) {
+            // retail loops until the four agree; a face whose texture word has no size bits (wrap 0: THPS3's Airport and Tokyo, plans THPS3+4.md L3) never ends. The test is
+            // bit 16 and the smallest step 0x800, so 64 steps reach every case that ends: the cap changes nothing that retail finishes
+            for (int step = 0; step < 64 && wrap_u != 0 && mixed(u0, u1, u2, u3); ++step) {
                 u0 += wrap_u;
                 u1 += wrap_u;
                 u2 += wrap_u;
                 u3 += wrap_u;
             }
-            while (mixed(v0, v1, v2, v3)) {
+            for (int step = 0; step < 64 && wrap_v != 0 && mixed(v0, v1, v2, v3); ++step) {
                 v0 += wrap_v;
                 v1 += wrap_v;
                 v2 += wrap_v;

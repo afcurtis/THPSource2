@@ -105,7 +105,7 @@ constexpr ImportedLevel kThps3Levels[] = {
 constexpr ImportedLevel kThps4Levels[] = {
     {"a1col", "a1col_T", "College", "school2"},         {"a2sfp", "a2sfp_T", "San Francisco", "venice"},   {"a3alc", "a3alc_T", "Alcatraz", "philly"},
     {"a5und", "a5und_T", "The Sewers", "hangar"},       {"a6shp", "a6shp_T", "Shipyard", "ware"},          {"a7kon", "a7kon_T", "Kona", "ss"},
-    {"a8lon", "a8lon_T", "London", "ny"},               {"a9xxx", "a9xxx_T", "a9xxx", "hangar"},
+    {"a8lon", "a8lon_T", "London", "ny"},               {"a9xxx", "a9xxx_T", "Little Big World", "hangar"},
 };
 static_assert(sizeof kThps3Levels / sizeof kThps3Levels[0] == set_levels(kThps3));
 static_assert(sizeof kThps4Levels / sizeof kThps4Levels[0] == set_levels(kThps4));

@@ -2,6 +2,7 @@
 
 #include "pc_platform.hpp"
 #include "guest_view.hpp"
+#include "level_set.hpp"
 
 #include <cstdint>
 #include <string>
@@ -17,7 +18,8 @@ namespace audio {
 // the settings and the bank table
 constexpr std::uint32_t kSfxVolume = 0x0052be44;           // the sound effect volume scale (0x4000 = full): every positional and plain play multiplies by it (>> 14)
 constexpr std::uint32_t kMusicVolume = 0x0052be48;         // the music volume (0..0xff); non-zero also means the music is the CD / XA tracks
-constexpr std::uint32_t kBankTable = 0x029d7d20;           // 128 pointers to the bank records (+4 the pitch scale as a float, +0x2c a byte: non-zero when the sound is loaded)
+constexpr std::uint32_t kBankTable = 0x029d7d20;           // 400 pointers (up to kAudioOpen) to the bank records (+4 the pitch scale as a float, +0x2c a byte: non-zero when the sound is loaded)
+constexpr std::uint32_t kBankTableCount = 400;             // THPS2's ids reach 0x18b; THPS3's and THPS4's scripts ask for more (Foundry 1104, 641)
 constexpr std::uint32_t kPitchScale = 0x00519728;          // the float the pitch scale is multiplied by
 constexpr std::uint32_t kPlayPitch = 0x0056bed8;           // the pitch Audio_PlaySound reads (written by every play)
 constexpr std::uint32_t kVoiceSlots = 0x029d6920;          // 128 voice slots of 0x28 bytes: the first dword is the buffer (non-zero: in use)
@@ -162,7 +164,13 @@ private:
     std::int32_t reaction_lr(std::int32_t sound, std::int32_t left, std::int32_t right, std::int32_t extra);
     bool has_crowd(std::uint32_t record);
     std::uint32_t level_record() { return audio::kLevelRecords + audio::kLevelRecordSize * guest::read_scalar<std::uint32_t>(m_, audio::kCurrentLevel); }
-    std::uint32_t bank_record(std::int32_t sound) { return guest::read_scalar<std::uint32_t>(m_, audio::kBankTable + 4u * static_cast<std::uint32_t>(sound)); }
+    // retail reads past the table for any id; in the THPS3/THPS4 sets an id outside it is a sound not loaded (the word past it read as a record crashed Skater Island)
+    std::uint32_t bank_record(std::int32_t sound) {
+        if (level_set::imported() && static_cast<std::uint32_t>(sound) >= audio::kBankTableCount) {
+            return 0;
+        }
+        return guest::read_scalar<std::uint32_t>(m_, audio::kBankTable + 4u * static_cast<std::uint32_t>(sound));
+    }
     void store_pitch(std::uint32_t record);
     // a Win32 or Bink import: reported as win32_<name> and answered from the script
     std::uint32_t win32(const std::string& name, std::vector<std::uint32_t> args) {

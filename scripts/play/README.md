@@ -187,6 +187,7 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 | `thps34/inspect_levels.py DIR [BASE ...]` | per level: world objects, models, vertices, faces, face-flag words, the `_l`/`_o`/`_2` files, TRG node counts by type. Works on `build/assets/all-pkr/files/data` (BASE like `SKWARE`) for comparison |
 | `thps34/boot.py DIR BASE [--seed N] [--deliveries N] [--poke ...]` | the level over row 0 in a 64-bit quick start (its files in a mod under their own names, row 0's TRG pointer at "BASE_T" by pokes), `thps1/boot.py`'s seeded riding, frames, the files the mod served and the asserts: `build/play/thps34/boot/BASE/` (about 3 minutes) |
 | `thps34/boot.py --set thps3\|thps4 K [--seed N] [--deliveries N]` | the game's own set (L2): `OT_LEVEL_SET` and a quick start into row K, files served from `OT_IMPORT_DIR=build/play/thps34/disc/imported` (`THPS3`/`THPS4` link to `files3`/`files4`); `build/play/thps34/set/<set>-K/` |
+| `thps34/split.py thps3\|thps4 ROW [ROW ...]` | Split Screen on the set's rows (L3) as `thps1/split.py` does THPS1's: a one-minute Trick Attack, `OT_FILES_LOG`; prints the level set and split lines, the round, the `.psx`/`.trg` files opened, the asserts; `build/play/thps34/split/<set>-ROW/` |
 
 ## fonts/: the game's fonts (plans fonts.md)
 

@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "front.hpp"
+#include "level_set.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -281,7 +282,9 @@ bool FrontScreens::check_unlocks(std::uint32_t resume) {
         }
         (void)level;
     }
-    if (global_byte(m_, kPark) == 0 && (engine_value(0x00415590) & 0xff) != 0 && (global_word(m_, 0x0056a68c) & 4) == 0 && global_int(m_, front::kCurrentLevel) < 10) {
+    // every gap found (Private Carrera's unlock): never on a THPS3 or THPS4 row, whose window gap list is empty (0 of 0 would be "all"; plans THPS3+4.md L3)
+    if (global_byte(m_, kPark) == 0 && !level_set::imported_row(global_int(m_, front::kCurrentLevel)) && (engine_value(0x00415590) & 0xff) != 0 &&
+        (global_word(m_, 0x0056a68c) & 4) == 0 && global_int(m_, front::kCurrentLevel) < 10) {
         set_global_word(m_, 0x0056a68c, global_word(m_, 0x0056a68c) | 4);
         engine(0x00416f80, {0x80});
         set_status(0x1423, 0x35);
