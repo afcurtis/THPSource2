@@ -70,6 +70,8 @@ void options_after_load();      // the boot, after WINMAIN_LoadOptions has read 
 // eight (imported from the player's PS1 disc). apply writes the set's data (or puts THPS2's back) and sets host_options().level_set; false when it cannot (the 32-bit
 // build; an imported set with any of its levels' files missing)
 bool level_set_apply(int set);
+// every file of the THPS3 (2) or THPS4 (3) set's levels is in the import folder (64-bit only): Arcade's page of that set is offered
+bool level_set_imported(int set);
 int level_set_from_environment();
 // the THPS1 data window (runtime/level_set.hpp kWindow) is committed: the set was applied once this run (its gap names live there)
 bool level_set_window_committed();

@@ -2762,7 +2762,7 @@ void test_scores(const fs::path& scratch) {
 
     // THPS1's levels (plans thps1.md T3): the set column, the row in the file, 14 + the row in memory
     {
-        CHECK(sc::kBoardLevelCount == 23 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skatepark Chicago" &&
+        CHECK(sc::kBoardLevelCount == 40 && sc::is_thps1(14) && !sc::is_thps1(13) && std::string(sc::level_name(17)) == "Skatepark Chicago" &&
               sc::level_label(22) == "Roswell (THPS1)" && sc::level_label(3) == "NY City (THPS2)" &&
               sc::level_label(13) == "Custom park" && sc::level_label(99) == "Unknown level");
         sc::Record t = sc::make_record(sc::Mode::Single, sc::thps1_level(3), 0, "AFC", 4500, 0);
@@ -2779,6 +2779,19 @@ void test_scores(const fs::path& scratch) {
         const auto tsb = sc::parse_line(sc::format_line(ts));
         CHECK(tsb && tsb->level == 21 && tsb->splits.size() == 2);
         CHECK(!sc::parse_line("d\tsingle\t9\tX\t0\tTony Hawk\tAFC\t1\t\t\t\t\t\tthps1"));   // THPS1 has nine levels
+        {   // THPS3's and THPS4's imported levels (plans THPS3+4.md L5b): ids 23 + row and 32 + row, the set column "thps3" / "thps4"
+            sc::Record f = sc::make_record(sc::Mode::Combo, sc::set_level(2, 0), 0, "AFC", 1200, 0);
+            f.date = "d";
+            CHECK(f.level == 23 && f.level_name == "Foundry" && sc::level_label(23) == "Foundry (THPS3)" && sc::level_label(39) == "Little Big World (THPS4)");
+            CHECK(sc::format_line(f).ends_with("\tthps3") && sc::format_line(f).starts_with("d\tcombo\t0\tFoundry\t"));
+            const auto fb = sc::parse_line(sc::format_line(f));
+            CHECK(fb && fb->level == 23 && fb->level_name == "Foundry");
+            sc::Record c = sc::make_record(sc::Mode::Single, sc::set_level(3, 7), 0, "AFC", 1200, 0);
+            const auto cb = sc::parse_line(sc::format_line(c));
+            CHECK(c.level == 39 && cb && cb->level == 39 && sc::format_line(c).ends_with("\tthps4"));
+            CHECK(!sc::parse_line("d\tsingle\t8\tX\t0\tTony Hawk\tAFC\t1\t\t\t\t\t\tthps4"));   // THPS4 has eight levels
+            CHECK(sc::set_level(1, 3) == 17 && sc::set_level(0, 3) == 3 && sc::set_level(2, 9) == 9 && sc::set_level(3, 13) == 13);
+        }
         // an old file (no set column) gets the column line again before its first THPS1 run
         const fs::path v1 = scratch / "v1.tsv";
         { std::ofstream(v1, std::ios::binary) << "# THPSource2 scores v1\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\n"; }

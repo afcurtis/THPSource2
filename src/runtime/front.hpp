@@ -200,6 +200,7 @@ private:
     void arcade_menu_update(const Buttons& buttons);
     void arcade_levels_open(int mode, int cursor = -1);   // cursor: the list line (a scroll), -1 the mode's last level
     void arcade_levels_update(const Buttons& buttons, bool& leave);
+    void arcade_page_title_display();
     void arcade_to_beat_display();
     void arcade_medals_load();                        // COMPETITION's medal pictures (front_update_late.cpp)
     void arcade_medal_at(int medal, std::int32_t x, std::int32_t y, std::int32_t scale);

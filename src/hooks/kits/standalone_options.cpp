@@ -9,6 +9,7 @@
 
 #include "../../hal/audio.h"
 #include "../../hal/input.h"
+#include "../../runtime/arcade_lists.hpp"
 #include "../../runtime/atmosphere.hpp"
 #include "../../runtime/camera_choice.hpp"
 #include "../../runtime/draw_kit.hpp"
@@ -477,6 +478,11 @@ void read_options() {
         runtime::host_options().arcade_home = true;
         runtime::host_options().arcade_hold_music = !flag("OT_ARCADE_MENU_SOUNDTRACK");
         runtime::host_options().thps1_levels = !arena::kFlat;   // THPS1's page of the level lists (plans thps1.md T3): the set swap needs the 64-bit arena
+        for (const int set : {2, 3}) {   // THPS3's and THPS4's pages (plans THPS3+4.md L5b): open with the disc imported
+            if (level_set_imported(set)) {
+                runtime::host_options().imported_sets |= 1u << set;
+            }
+        }
         if (!runtime::atmosphere::state().on) {
             // the launcher's fixed weather settings (settings.cpp launch_environment), for a weather Arcade's Settings choose
             (void)runtime::atmosphere::parse("hour=own,intensity=0.4,wind=0.0,wet=0.6,cover=0.6", runtime::atmosphere::state());   // the home's clock hour needs the atmosphere on (standalone_video.cpp does too)
@@ -1215,8 +1221,6 @@ static bool autokick_until_stopped() {
     return !stopped;
 }
 
-constexpr int kThps1First = 14;   // arcade_lists.hpp, scores.hpp kThps1First
-
 void options_each_poll() {
     const GameOptions& o = game_options();
     sound_levels_sync();
@@ -1234,13 +1238,16 @@ void options_each_poll() {
         std::printf("options: quick start: level select, level %d next\n", next);
         std::fflush(stdout);
         if (runtime::host_options().thps1_levels) {
-            // Arcade's THPS1 page (plans thps1.md T3; arcade_lists.hpp): ids 14..22 are THPS1's rows 0..8 in the THPS1 set. The set is swapped here, as the game
-            // leaves the level: the next load reads its row, gap list and bank afresh (T1's swap)
-            const bool thps1 = next >= kThps1First && next < kThps1First + 9;
-            if (!level_set_apply(thps1 ? 1 : 0)) {
-                next = 3;   // cannot happen with thps1_levels; New York rather than a row of the wrong set
-            } else if (thps1) {
-                next -= kThps1First;
+            // Arcade's THPS1 page (plans thps1.md T3; arcade_lists.hpp): ids 14..22 are THPS1's rows 0..8 in the THPS1 set, 23..31 THPS3's and 32..39 THPS4's
+            // (THPS3+4.md L5b). The set is swapped here, as the game leaves the level: the next load reads its row, gap list and bank afresh (T1's swap)
+            const int set = runtime::arcade::set_of(next);
+            if (!level_set_apply(set)) {
+                std::printf("options: arcade: level %d's set refused, New York\n", next);
+                std::fflush(stdout);
+                (void)level_set_apply(0);
+                next = 3;   // a set whose files are gone: New York rather than a row of the wrong set
+            } else {
+                next -= runtime::arcade::set_first(set);
             }
         }
         g_options.quick_level = next;

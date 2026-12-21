@@ -67,6 +67,8 @@ image, it goes on to the game's setup; 0 a PS1 disc refused, its reason shown; e
 (`imported_levels_section`) is on the setup screen once the game is found and on Settings > System under Game files: each set's state (`ps1_levels_imported`:
 `manifest.ini` present; the image's name from it), **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add from a disc image...**
 (`Pick::Ps1Disc`). The game finds the folder from `OPENTONY_DATA_DIR` (`Data\Unpacked\data\..\..\Imported`; `OT_IMPORT_DIR` overrides it).
-The levels are listed in Split Screen's level list only (`settings.hpp` `split_level_list`, ids 23 + row THPS3, 32 + row THPS4: `docs/launcher/split-screen.md`).
-Runs on an imported set write no scores or stats (`standalone_scores.cpp`, `standalone_stats.cpp`: its rows are THPS2's level ids); Split Screen's
-round lines carry the id (`standalone_split.cpp` `write_round`). Not yet in Arcade's lists.
+The levels are listed in Split Screen's level list (`settings.hpp` `split_level_list`, ids 23 + row THPS3, 32 + row THPS4: `docs/launcher/split-screen.md`)
+and on Arcade's FREE SKATE and SINGLE SESSION pages (`docs/ARCADE_MODE.md` "Level pages"). Runs on them are recorded under those ids (`highscores.tsv` set
+column `thps3` / `thps4` with the row; the stats file's level 23..39; `scores.hpp` `set_level`); no gaps are counted on them. Split Screen's round lines
+carry the id (`standalone_split.cpp` `write_round`). The launcher's Leaderboard lists THPS3's and THPS4's levels when that disc is imported or a run on
+them is in the file; the Progress level cards do not list them yet.

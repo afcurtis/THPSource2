@@ -82,6 +82,17 @@ int main() {
         CHECK(ar::level_list(ar::kSingle, false) == ar::level_list(ar::kSingle));   // the 32-bit build: no THPS1
         CHECK(ar::start_line(free, -1, 17) == 14 && ar::start_line(free, -1, 3) == 4);
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
+        CHECK(ar::level_id(3, ar::kThps3Set) == 26 && ar::level_id(7, ar::kThps4Set) == 39 && ar::level_id(8, ar::kThps4Set) == 8);
+        // FREE SKATE's and SINGLE SESSION's pages (THPS3+4.md L5b): RANDOM, then the game's levels
+        CHECK(ar::paged(ar::kFreeSkate, true) && ar::paged(ar::kSingle, true) && !ar::paged(ar::kSpeedRun, true) && !ar::paged(ar::kSingle, false));
+        CHECK((ar::page_list(0) == std::vector<int>{ar::kRandom, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9}));
+        CHECK((ar::page_list(1) == std::vector<int>{ar::kRandom, 14, 15, 16, 17, 18, 19, 20, 21, 22}));
+        CHECK(ar::page_list(2).size() == 10 && ar::page_list(2)[1] == 23 && ar::page_list(3).size() == 9 && ar::page_list(3).back() == 39);
+        CHECK(ar::page_of(3) == 0 && ar::page_of(12) == 1 && ar::page_of(20) == 1 && ar::page_of(23) == 2 && ar::page_of(39) == 3 && ar::page_of(-1) == 0);
+        CHECK(ar::page_step(0, -1) == 3 && ar::page_step(3, 1) == 0 && ar::page_step(1, 1) == 2);
+        CHECK(ar::set_of(31) == ar::kThps3Set && ar::set_of(32) == ar::kThps4Set && ar::set_of(40) == ar::kThps2Set && ar::set_first(ar::kThps4Set) == 32);
+        CHECK(ar::board_levels(ar::kSingle, true, 1u << ar::kThps4Set).back() == 39 && ar::board_levels(ar::kSingle, true).back() == 22);
+        CHECK(ar::board_levels(ar::kSpeedRun, true, 0xc) == ar::board_levels(ar::kSpeedRun, true));
         // the window: 13 of 22 lines, the cursor kept off its edges
         CHECK(ar::window_top(0, 0, 22, 13) == 0 && ar::window_top(5, 0, 22, 13) == 0 && ar::window_top(12, 0, 22, 13) == 1);
         CHECK(ar::window_top(21, 0, 22, 13) == 9 && ar::window_top(9, 9, 22, 13) == 8 && ar::window_top(16, 0, 22, 13) == 5 && ar::window_top(3, 0, 10, 13) == 0);

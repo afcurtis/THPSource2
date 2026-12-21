@@ -16,9 +16,21 @@ constexpr int kNewYork = 3;
 // board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12) are those files, listed once, in THPS1's page
 constexpr int kThps1First = 14;
 constexpr int kThps1Levels = 9;
-enum Set : int { kThps2Set, kThps1Set };
+// THPS3's nine and THPS4's eight (plans THPS3+4.md L5b: imported from the player's PS1 discs): ids 23 + row and 32 + row, as Split Screen and the score file
+constexpr int kThps3First = kThps1First + kThps1Levels;
+constexpr int kThps3Levels = 9;
+constexpr int kThps4First = kThps3First + kThps3Levels;
+constexpr int kThps4Levels = 8;
+enum Set : int { kThps2Set, kThps1Set, kThps3Set, kThps4Set };   // runtime/level_set.hpp's numbers
 [[nodiscard]] constexpr bool thps1_level(int id) { return id >= kThps1First && id < kThps1First + kThps1Levels; }
-[[nodiscard]] constexpr int set_of(int id) { return thps1_level(id) ? kThps1Set : kThps2Set; }
+[[nodiscard]] constexpr int set_first(int set) { return set == kThps1Set ? kThps1First : set == kThps3Set ? kThps3First : set == kThps4Set ? kThps4First : 0; }
+[[nodiscard]] constexpr int set_levels(int set) { return set == kThps1Set ? kThps1Levels : set == kThps3Set ? kThps3Levels : set == kThps4Set ? kThps4Levels : 0; }
+[[nodiscard]] constexpr int set_of(int id) {
+    return thps1_level(id)                                          ? kThps1Set
+           : id >= kThps3First && id < kThps3First + kThps3Levels   ? kThps3Set
+           : id >= kThps4First && id < kThps4First + kThps4Levels   ? kThps4Set
+                                                                    : kThps2Set;
+}
 // THPS1's goal levels (Warehouse, School, Mall, Downtown, Downhill Jam, Streets) and its three contests (Skate Park, Burnside, Roswell), by row
 [[nodiscard]] constexpr bool thps1_contest_row(int row) { return row == 3 || row == 6 || row == 8; }
 
@@ -155,8 +167,37 @@ constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder)
     return top < 0 ? 0 : top > count - visible ? count - visible : top;
 }
 
-// The id of the level in play: its row, or THPS1's id when the THPS1 set is in (rows 0..8)
-[[nodiscard]] constexpr int level_id(int row, bool thps1_set) { return thps1_set && row >= 0 && row < kThps1Levels ? kThps1First + row : row; }
+// The id of the level in play: its row, or the set's id when THPS1's, THPS3's or THPS4's set is in (its rows)
+[[nodiscard]] constexpr int level_id(int row, int set) { return set != kThps2Set && row >= 0 && row < set_levels(set) ? set_first(set) + row : row; }
+
+// FREE SKATE's and SINGLE SESSION's lists with THPS1's levels on (the person, 2026-12-21: THPS3+4.md L5b): four pages, left and right between them, a title naming
+// the game: THPS2's levels (less Downhill Jam, Skatepark Chicago and Warehouse: THPS1's), THPS1's nine, THPS3's nine, THPS4's eight, each with RANDOM first (one of
+// the page's levels). THPS3's and THPS4's pages are greyed until the player imports that disc (the launcher's Settings > System). The other modes keep one list.
+constexpr int kPages = 4;
+constexpr const char* kPageTitles[kPages] = {"THPS2 LEVELS", "THPS1 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS"};
+constexpr int kPageSets[kPages] = {kThps2Set, kThps1Set, kThps3Set, kThps4Set};
+[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle); }
+// the page a level is on (THPS2's 10..12 are THPS1's levels)
+[[nodiscard]] constexpr int page_of(int id) {
+    const int set = set_of(ladder_id(id));
+    return set == kThps1Set ? 1 : set == kThps3Set ? 2 : set == kThps4Set ? 3 : 0;
+}
+[[nodiscard]] inline std::vector<int> page_list(int page) {
+    std::vector<int> out{kRandom};
+    if (page <= 0) {
+        for (int level = 0; level < 10; ++level) {
+            out.push_back(level);
+        }
+        return out;
+    }
+    const int set = kPageSets[page < kPages ? page : kPages - 1];
+    for (int row = 0; row < set_levels(set); ++row) {
+        out.push_back(set_first(set) + row);
+    }
+    return out;
+}
+// the next page left (-1) or right (1), round
+[[nodiscard]] constexpr int page_step(int page, int step) { return ((page + step) % kPages + kPages) % kPages; }
 
 // The line the cursor starts on: the level last played in this mode, else the level in play, else the first level (never RANDOM or the divider)
 [[nodiscard]] inline int start_line(const std::vector<int>& list, int last, int current) {
@@ -206,12 +247,20 @@ struct HomeLanding {
     return levels.empty() ? kNewYork : levels[roll % levels.size()];
 }
 
-// High Scores (A8): a mode's boards are its levels in its list's order, without RANDOM (THPS2's, then THPS1's)
-[[nodiscard]] inline std::vector<int> board_levels(int mode, bool thps1 = false) {
+// High Scores (A8): a mode's boards are its levels in its list's order, without RANDOM (THPS2's, then THPS1's), then for FREE SKATE and SINGLE SESSION THPS3's and
+// THPS4's when imported (`imported`: bit 1 << set)
+[[nodiscard]] inline std::vector<int> board_levels(int mode, bool thps1 = false, unsigned imported = 0) {
     std::vector<int> out;
     for (int level : level_list(mode, thps1)) {
         if (level >= 0) {
             out.push_back(level);
+        }
+    }
+    if (paged(mode, thps1)) {
+        for (const int set : {kThps3Set, kThps4Set}) {
+            for (int row = 0; (imported & (1u << set)) != 0 && row < set_levels(set); ++row) {
+                out.push_back(set_first(set) + row);
+            }
         }
     }
     return out;

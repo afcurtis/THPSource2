@@ -392,9 +392,6 @@ void stats_each_poll() {
     if (preview > 0 && platform_input_polls() == static_cast<std::uint32_t>(preview)) {
         show_new_gap(12, 38, "[WORLDS SECOND MOST OBVIOUS GAP]");
     }
-    if (runtime::level_set::imported()) {
-        return;   // a THPS3 / THPS4 level (plans THPS3+4.md L5): not counted, its row is a THPS2 level's id
-    }
     statscol::Sample s;
     s.loop_exit = retail<std::uint32_t>(kLoopExit);
     s.player = retail<std::uint32_t>(kPlayerOne);
@@ -408,8 +405,9 @@ void stats_each_poll() {
     s.pause2 = retail<std::uint32_t>(kPause2);
     s.game_time = retail<std::uint32_t>(kSimulationTime);
     s.level = retail<std::uint8_t>(kCustomPark) != 0 ? 13 : static_cast<std::int32_t>(retail<std::uint32_t>(kLevel));
-    if (runtime::host_options().level_set == 1 && s.level >= 0 && s.level < 9) {
-        s.level += opentony::scores::kThps1First;   // THPS1's levels in the THPS1 set (plans thps1.md T3): their own ids in the stats and score files
+    if (s.level != 13) {
+        // THPS1's levels in the THPS1 set (plans thps1.md T3), THPS3's and THPS4's in theirs (THPS3+4.md L5b): their own ids in the stats and score files
+        s.level = opentony::scores::set_level(runtime::host_options().level_set, s.level);
     }
     s.cheat = cheat_on_now();
     if (statscol::in_level_loop(s) && plausible_object(s.player)) {   // the player is followed only while the loop runs

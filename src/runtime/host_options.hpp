@@ -217,6 +217,8 @@ struct HostOptions {
     int level_set = 0;
     // Arcade's level lists offer THPS1's nine levels on a second page (plans thps1.md T3; arcade_lists.hpp): the host can swap the set between levels (64-bit)
     bool thps1_levels = false;
+    // and THPS3's and THPS4's pages (plans THPS3+4.md L5b), open when the player imported that disc: bit 1 << set (level_set.hpp kThps3, kThps4); greyed without
+    unsigned imported_sets = 0;
     // The quick start's Competition Session (OT_QUICK_MODE=competition), on any level (the host marks the level a contest for the session):
     //   judge_level   the level whose judging Competition::judge_score uses (its three score thresholds and its deduction rule), -1 the level in play: 7, The Bullring.
     //                 Set, GoalScreens::loading_start gives a contest that is not one of the three the plain loading picture (retail leaves its lines unset there)

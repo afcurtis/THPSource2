@@ -230,7 +230,7 @@ inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>
     const auto id = detail::number(f[1]);
     const auto level = detail::number(f[4]);
     const auto millis = detail::seconds_to_millis(f[9]);
-    if (!id || *id < 0 || !level || *level < 0 || *level >= opentony::scores::kBoardLevelCount || !millis || f[3].empty()) {   // THPS1's levels 14..22
+    if (!id || *id < 0 || !level || *level < 0 || *level >= opentony::scores::kBoardLevelCount || !millis || f[3].empty()) {   // THPS1's levels 14..22, THPS3's 23..31, THPS4's 32..39
         return std::nullopt;
     }
     Visit v;
@@ -238,7 +238,7 @@ inline std::optional<Visit> parse_visit_line(const std::vector<std::string_view>
     v.date = std::string(f[2]);
     v.mode = std::string(f[3]);
     v.level = progress_level(static_cast<int>(*level));
-    v.level_name = f[5].empty() || opentony::scores::is_thps1(v.level) ? opentony::scores::level_name(v.level) : opentony::scores::current_level_name(f[5]);
+    v.level_name = f[5].empty() || opentony::scores::level_set_of(v.level) != 0 ? opentony::scores::level_name(v.level) : opentony::scores::current_level_name(f[5]);
     const auto skater = detail::number(f[6]);
     v.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
     v.skater_name = f[7].empty() ? opentony::scores::skater_name(v.skater) : opentony::scores::current_skater_name(f[7]);
@@ -854,8 +854,9 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
 // The gaps a level has (gap_names.hpp, scripts/play/retail/gap_totals.py): THPS2's from the retail gap checklist (the table at 0x00541990, its entries in each
 // level's id range, the level record's +0xb0..+0xb4), THPS1's (14..22) the ids each level's TRG opens and closes; counted by name as gaps_found counts them
 // (Skatepark Heaven lists one name twice, Streets has two Ramp 2 Ramps). 10..12 (their visits count as THPS1's, progress_level) and 13 (a park): 0, no gaps shown.
-static_assert(std::size(kLevelGapTotals) == static_cast<std::size_t>(opentony::scores::kBoardLevelCount));
-inline int level_gap_total(int level) { return level >= 0 && level < opentony::scores::kBoardLevelCount ? kLevelGapTotals[level] : 0; }
+// THPS3's and THPS4's imported levels (23..39) count no gaps (plans THPS3+4.md): past the table, 0
+static_assert(std::size(kLevelGapTotals) == static_cast<std::size_t>(opentony::scores::kThps3First));
+inline int level_gap_total(int level) { return level >= 0 && level < static_cast<int>(std::size(kLevelGapTotals)) ? kLevelGapTotals[level] : 0; }
 // A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given (0: not found), in name order; empty for a level without a list
 inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level) {
     std::vector<GapFound> out;

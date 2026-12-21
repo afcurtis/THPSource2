@@ -48,7 +48,7 @@ bool file_present(const std::string& path) {
 }
 
 // a THPS3 or THPS4 set is taken only with every file of every level: a level whose file is missing never finishes loading (L1: "PClseek failed" and a loop)
-bool imported_files_present(int set) {
+bool imported_files_present(int set, bool quiet = false) {
     const std::string folder = level_set_import_dir(set);
     std::string missing;
     int missing_count = 0;
@@ -63,8 +63,8 @@ bool imported_files_present(int set) {
             }
         }
     }
-    if (missing_count == 0) {
-        return true;
+    if (missing_count == 0 || quiet) {
+        return missing_count == 0;
     }
     std::printf("level set: %s refused: %s lacks %d of its levels' files (%s%s)\n", set_name(set), folder.c_str(), missing_count, missing.c_str(),
                 missing_count > 6 ? ", ..." : "");
@@ -75,6 +75,8 @@ bool imported_files_present(int set) {
 }  // namespace
 
 bool level_set_window_committed() { return g_window; }
+
+bool level_set_imported(int set) { return ls::imported_set(set) && !arena::kFlat && imported_files_present(set, true); }
 
 std::string level_set_import_dir(int set) {
     std::string root;

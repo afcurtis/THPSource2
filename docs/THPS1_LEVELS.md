@@ -186,6 +186,7 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
 
 ### T3 facts (2026-12-11)
 
+- **Since 2026-12-21 FREE SKATE and SINGLE SESSION are four pages** (THPS2, THPS1, THPS3, THPS4: `docs/ARCADE_MODE.md` "Level pages"); speed run, competition and career keep the one list below.
 - **One list, scrolled** (the person, 2026-12-11: no hidden page): RANDOM, THPS2's levels less Downhill Jam (10) and Warehouse (12), a "- THPS1 LEVELS -" heading, THPS1's
   ids 14..22 (`arcade_lists.hpp level_list(mode, thps1)`). Free skate/single 22 lines, speed run 13, competition 16. A list over 14 lines shows 13 at a time
   (`window_top`, the cursor kept a line off the window's edges; up from the first line goes to the last and back). The heading stays an enabled CMenu line: a disabled

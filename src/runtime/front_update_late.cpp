@@ -3,6 +3,7 @@
 #include "host_options.hpp"
 #include "score_hooks.hpp"
 #include "arcade_lists.hpp"
+#include "font_extension_codes.hpp"
 #include "../launcher/scores.hpp"   // kLevelNames: the launcher's level names, which the quick start's Level Select shows
 
 #include <algorithm>
@@ -82,6 +83,10 @@ constexpr std::uint32_t kArcadeLevelSlots = 15;
 constexpr std::uint32_t kArcadeMedalNames = 0x7ff0ff60;   // "s2medal1.bmp".."s2medal3.bmp", 0x10 bytes each, to 0x7ff0ff90 (the COMPETITION list's medal pictures)
 constexpr std::int32_t kArcadeMedalGap = 6;               // between a level's name and its medal
 constexpr std::int32_t kArcadeMedalScale = 0xa00;         // Q12 at the list's 3/4 line scale: the 21-unit picture about a line high
+constexpr std::int32_t kArcadePageTitleY = 0x1a;                // a level list's page title (FREE SKATE, SINGLE SESSION) and its arrows
+constexpr std::int32_t kArcadePageTop = 0x2e;                   // its first line's y (measured: CMenu draws the first line about here)
+constexpr std::int32_t kArcadePageArrowLeftX = static_cast<std::int32_t>(kArcadeMenuX) - 0x60;
+constexpr std::int32_t kArcadePageArrowRightX = static_cast<std::int32_t>(kArcadeMenuX) + 0x60;
 constexpr int kArcadeVisible = 13;                         // a longer list shows this many lines at a time and scrolls            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
 struct ArcadeLists {
@@ -89,6 +94,11 @@ struct ArcadeLists {
     int mode = 0;
     int last[arcade::kModes] = {-1, -1, -1, -1, -1};
     int top = 0;                        // the list's first line on screen (a list longer than kArcadeVisible scrolls: THPS1's levels on)
+    // FREE SKATE's and SINGLE SESSION's pages (arcade_lists.hpp kPages; THPS3+4.md L5b): the page on screen, whether it is a set not imported (greyed), the title's y
+    int page = 0;
+    bool page_turn = false;             // arcade_levels_open keeps the page (left or right was pressed)
+    bool page_closed = false;
+    std::int32_t title_y = 0;
     int cursor = 0;                     // the list line the cursor was on
     // CHANGE LEVEL (A10): the modes list (the main menu's mode lines alone) first, then the mode's level list; Back steps back the same way, from the modes list
     // to the menu it came from (modes_back: the pause menu 1 or the end-of-run menu 0xe, which stay built meanwhile)
@@ -107,7 +117,7 @@ struct ArcadeLists {
 static_assert(arcade::kThps1First == opentony::scores::kThps1First && arcade::kThps1Levels == opentony::scores::kThps1Count);
 
 // the level in play as the lists name it (THPS1's ids in the THPS1 set)
-int current_level_id(std::int32_t row) { return arcade::level_id(row, host_options().level_set == 1); }
+int current_level_id(std::int32_t row) { return arcade::level_id(row, host_options().level_set); }
 
 bool arcade_wired(std::uint32_t line) {
     return line < kArcadeLines && kArcadeWired[line] && (line != kArcadeSettings || host_options().arcade_setting != nullptr) &&
@@ -1057,15 +1067,26 @@ void FrontScreens::arcade_menu_update(const Buttons& buttons) {
 // (FrontScreens::display). Back is the main menu again, on the mode's line.
 void FrontScreens::arcade_levels_open(int mode, int cursor) {
     g_arcade.mode = mode;
-    g_arcade.lines = arcade::level_list(mode, host_options().thps1_levels);
+    const bool paged = arcade::paged(mode, host_options().thps1_levels);
+    const bool page_turn = std::exchange(g_arcade.page_turn, false);
+    if (paged && cursor < 0 && !page_turn) {
+        // the page of the level last played in the mode, else of the level in play
+        const int last = g_arcade.last[mode];
+        g_arcade.page = arcade::page_of(last >= 0 ? last : current_level_id(global_int(m_, front::kCurrentLevel)));
+    }
+    const int set = arcade::kPageSets[g_arcade.page];
+    g_arcade.page_closed = paged && set >= arcade::kThps3Set && (host_options().imported_sets & (1u << set)) == 0;
+    g_arcade.lines = paged ? arcade::page_list(g_arcade.page) : arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
     const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)
     auto locked = [&](int level) {
-        return level >= 0 && ((mode == arcade::kCareer && career != nullptr && career(level) == 0) || (medal != nullptr && medal(level) < 0));
+        return level >= 0 && (g_arcade.page_closed || (mode == arcade::kCareer && career != nullptr && career(level) == 0) || (medal != nullptr && medal(level) < 0));
     };
     if (cursor < 0) {
-        g_arcade.via_modes = false;   // (arcade_menu_update sets it again for a list the modes list opened)
+        if (!page_turn) {
+            g_arcade.via_modes = false;   // (arcade_menu_update sets it again for a list the modes list opened)
+        }
         cursor = arcade::start_line(g_arcade.lines, g_arcade.last[mode], current_level_id(global_int(m_, front::kCurrentLevel)));
         if (mode == arcade::kCareer && career != nullptr) {
             // CAREER (A11): the level last played in it while it is open, else the first open level not yet complete, else the first open
@@ -1092,7 +1113,13 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
             }
             cursor = arcade::start_line(g_arcade.lines, want, -1);
         }
+        if (g_arcade.page_closed) {
+            cursor = 0;   // the page's one live line (NOT IMPORTED): CMenu needs one it can stand on
+        }
         g_arcade.top = 0;
+        for (std::uint32_t latch : {0x0056b079u, 0x0056b1e5u, 0x0056b089u, 0x0056b1f5u}) {
+            set_byte_at(m_, latch, 0);   // left and right turn a page: none left over from the menu before
+        }
     }
     const int visible = all > kArcadeVisible + 1 ? kArcadeVisible : all;   // 14 lines still fit whole (the old lists)
     g_arcade.top = arcade::window_top(cursor, g_arcade.top, all, visible);
@@ -1100,10 +1127,11 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     delete_menu(front::kMenuRestart);
     const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
     const std::uint32_t count = static_cast<std::uint32_t>(visible);
-    set_word_at(m_, list + 0x14, count > 14 ? 0xd : count > 10 ? 0xe : 0x14);   // 15 lines at 13 apart leave the bottom for the TO BEAT line (A1: 17 is too many)
+    set_word_at(m_, list + 0x14, paged ? 0x10 : count > 14 ? 0xd : count > 10 ? 0xe : 0x14);   // 15 lines at 13 apart leave the bottom for the TO BEAT line (A1: 17 is too many); a page's 9..11 at 16, under its title
     for (std::uint32_t k = 0; k < count && k < kArcadeLevelSlots; ++k) {
         const int level = g_arcade.lines[static_cast<std::size_t>(g_arcade.top) + k];
-        std::string name = level == arcade::kRandom    ? "RANDOM"
+        std::string name = level == arcade::kRandom && g_arcade.page_closed ? "NOT IMPORTED"
+                           : level == arcade::kRandom    ? "RANDOM"
                            : level == arcade::kDivider ? "OPEN"
                                                        : opentony::scores::level_name(level);
         for (char& c : name) {
@@ -1130,6 +1158,11 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     }
     cmenu_centre_y(list);
     set_word_at(m_, list + 0x10, word_at(m_, list + 0x10) - 8);
+    if (paged) {
+        // a page's lines start under its title at the same y whatever their count, so the title and the arrows stay put as the pages turn
+        set_word_at(m_, list + 0x10, static_cast<std::uint32_t>(kArcadePageTop));
+        g_arcade.title_y = kArcadePageTitleY;
+    }
     set_word_at(m_, list + 0xc, kArcadeMenuX);
     if (medal != nullptr) {
         set_byte_at(m_, list + 4, 1);   // left-aligned at the left edge (CMenu's justify), as Settings
@@ -1150,12 +1183,38 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         return;
     }
     Buttons b = buttons;
+    const bool paged = arcade::paged(g_arcade.mode, host_options().thps1_levels);
+    const HostOptions::MenuMouse seen = host_options().menu_mouse;   // (menu_mouse takes the click: a click on a page arrow is read from this)
     cmenu_update(list);
     menu_mouse(list, b);
     if (b.back != 0) {
         play(2);
         arcade_menu_open(mode_line(g_arcade.mode), g_arcade.via_modes);   // the modes list it came from, else the main menu
         return;
+    }
+    if (paged) {
+        // left and right on either pad (the sound page's latches), or a click on an arrow: the page before or after
+        int step = 0;
+        for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
+            if (byte_at(m_, latch) != 0) {
+                set_byte_at(m_, latch, 0);
+                step = sign;
+            }
+        }
+        if (seen.click && seen.seen && seen.y >= g_arcade.title_y - 10 && seen.y <= g_arcade.title_y + 10) {
+            if (seen.x >= kArcadePageArrowLeftX - kBoardArrowHalf && seen.x <= kArcadePageArrowLeftX + kBoardArrowHalf) {
+                step = -1;
+            } else if (seen.x >= kArcadePageArrowRightX - kBoardArrowHalf && seen.x <= kArcadePageArrowRightX + kBoardArrowHalf) {
+                step = 1;
+            }
+        }
+        if (step != 0) {
+            play(6);
+            g_arcade.page = arcade::page_step(g_arcade.page, step);
+            g_arcade.page_turn = true;
+            arcade_levels_open(g_arcade.mode);
+            return;
+        }
     }
     // a list longer than the screen scrolls: the cursor's list line, the menu's wrap from one end to the other kept, the window moved when the cursor nears its edge
     {
@@ -1181,8 +1240,8 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         return;
     }
     const std::uint32_t line = static_cast<std::uint32_t>(g_arcade.top) + byte_at(m_, list + 6);
-    if (line >= g_arcade.lines.size() || g_arcade.lines[line] == arcade::kDivider) {
-        return;
+    if (line >= g_arcade.lines.size() || g_arcade.lines[line] == arcade::kDivider || g_arcade.page_closed) {
+        return;   // (a page not imported: its NOT IMPORTED line does nothing)
     }
     int level = g_arcade.lines[line];
     const auto career = host_options().arcade_career_state;
@@ -1318,6 +1377,20 @@ void FrontScreens::arcade_medal_at(int medal, std::int32_t x, std::int32_t y, st
     s_.note(kSpriteDrawService, {image, u(x), u(y), 0});
 }
 
+// a page's title over its list, the arrows either side (PROGRESS's pages' look: kits/arcade_results.hpp board_header)
+void FrontScreens::arcade_page_title_display() {
+    const bool arrows = host_options().extended_font_characters;
+    mess_justify(0);
+    mess_scale(0xa0);
+    mess_rgb(0xb6, 0x84, 0x24);
+    mess_line(kArcadePageArrowLeftX, g_arcade.title_y, arrows ? std::string(1, static_cast<char>(font_extensions::kLeftArrowCode)) : "PREV");
+    mess_line(kArcadePageArrowRightX, g_arcade.title_y, arrows ? std::string(1, static_cast<char>(font_extensions::kRightArrowCode)) : "NEXT");
+    mess_scale(0xd0);
+    mess_rgb(0xe0, 0xe0, 0xe0);
+    mess_line(static_cast<std::int32_t>(kArcadeMenuX), g_arcade.title_y, arcade::kPageTitles[g_arcade.page]);
+    mess_scale(0x100);
+}
+
 void FrontScreens::arcade_to_beat_display() {
     const std::uint32_t list = word_at(m_, front::kMenuRestart);
     const auto to_beat = host_options().arcade_to_beat;
@@ -1326,6 +1399,22 @@ void FrontScreens::arcade_to_beat_display() {
     }
     const std::uint32_t line = static_cast<std::uint32_t>(g_arcade.top) + byte_at(m_, list + 6);
     const bool career = g_arcade.mode == 4;
+    if (arcade::paged(g_arcade.mode, host_options().thps1_levels)) {
+        arcade_page_title_display();
+        if (g_arcade.page_closed) {
+            // where the TO BEAT line goes: how to open the page (the launcher imports the PS1 disc: Settings > System, or a drop on its window)
+            const char* game = g_arcade.page == 2 ? "THPS3" : "THPS4";
+            mess_scale(0xa0);
+            mess_justify(1);
+            mess_rgb(0xb6, 0x84, 0x24);
+            arcade_low_line(0xe2 - kArcadeCareerCashGap, std::string("IMPORT YOUR ") + game + " PS1 DISC");
+            mess_rgb(0x80, 0x80, 0x80);
+            arcade_low_line(0xe2, "LAUNCHER: SETTINGS, SYSTEM");
+            mess_justify(0);
+            mess_scale(0x100);
+            return;
+        }
+    }
     if (line >= g_arcade.lines.size() || (g_arcade.lines[line] < 0 && !career)) {
         return;
     }
@@ -1663,7 +1752,7 @@ void FrontScreens::arcade_board_open(int mode) {
         }
     } else {
         const int list = mode == kBoardSummary ? 1 : mode;   // the summary goes through Single Session's levels: every level
-        g_arcade.board_levels = arcade::board_levels(list, host_options().thps1_levels);
+        g_arcade.board_levels = arcade::board_levels(list, host_options().thps1_levels, host_options().imported_sets);
         g_arcade.board_index = arcade::board_start(g_arcade.board_levels, g_arcade.last[list], current_level_id(global_int(m_, front::kCurrentLevel)));
         arcade_medals_load();   // the loaded skater's medal after HIGHEST JUDGE SCORE (made once a level; a second call keeps them)
     }

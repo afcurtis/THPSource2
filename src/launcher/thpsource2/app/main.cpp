@@ -4579,7 +4579,7 @@ private:
             // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), "THPS1" in blue (the custom park none); the bonus
             // skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
             const bool bonus = !levels && p.id >= 17;
-            const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::is_thps1(p.id) ? "THPS1" : "THPS2";
+            const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::game_name(p.id);
             stats_card("##card", nullptr, card_h, [&]() {
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
                 ImGui::TextUnformatted(p.name.c_str());
@@ -4608,7 +4608,7 @@ private:
                     }
                 }
                 if (game_tag != nullptr) {
-                    place_tag(game_tag, name_min.y, name_max.y, false, tag_x, sc::is_thps1(p.id));
+                    place_tag(game_tag, name_min.y, name_max.y, false, tag_x, sc::level_set_of(p.id) != 0);
                 }
                 // the same two lines on both: every point scored there or with them, then the time skated and the distance (a placeholder when never skated)
                 const std::vector<st::Visit> theirs = levels ? st::level_visits(visits, p.id) : st::skater_visits(visits, p.id);
@@ -5573,7 +5573,7 @@ private:
         ImGui::Spacing();
     }
 
-    // The level list: All levels, then THPS2's levels and THPS1's nine (no headings, no custom park), each with its best on the board at its right
+    // The level list: All levels, then THPS2's levels, THPS1's nine, THPS3's and THPS4's when imported or run on (no headings, no custom park), each with its best on the board at its right
     // (dim when it has none). The chosen one is lit, with an orange strip; a dot marks a level whose table got a run this session. Moving onto a row with the
     // keyboard or a controller shows its level.
     void scores_levels(opentony::scores::Board kind, float width, bool values) {
@@ -5604,7 +5604,10 @@ private:
         const bool speed = kind == sc::Board::SpeedRuns || kind == sc::Board::SpeedRunsCash;
         std::vector<Row> rows{row_of(kAllLevels)};
         for (int id = 0; id < sc::kBoardLevelCount; ++id) {
-            if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id))) {
+            // THPS3's and THPS4's levels (23..39) when that disc is imported, or a run on them is in the file (plans THPS3+4.md L5b)
+            const int set = sc::level_set_of(id);
+            const bool offered = set < opentony::runtime::level_set::kThps3 || levels_in(set) || !sc::best(board.records, id, kind, 1).empty();
+            if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id)) && offered) {
                 rows.push_back(row_of(id));
             }
         }

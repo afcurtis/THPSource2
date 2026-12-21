@@ -149,14 +149,15 @@ std::string letters_at(std::uint32_t address) {
 }
 
 void on_run_end(const runtime::scorehooks::RunEnd& run) {
-    if (!g_recorder || runtime::level_set::imported()) {   // a THPS3 / THPS4 level (plans THPS3+4.md L5): not recorded, its row is a THPS2 level's id
+    if (!g_recorder) {
         return;
     }
     scores::RunEnd e;
     e.mode = run.mode;
     e.level = run.level;
-    if (runtime::host_options().level_set == 1 && run.level >= 0 && run.level < 9 && run.table != static_cast<std::uint32_t>(opentony::scores::kCustomParkLevel)) {
-        e.level = opentony::scores::thps1_level(run.level);   // THPS1's levels in the THPS1 set (plans thps1.md T3)
+    if (run.table != static_cast<std::uint32_t>(opentony::scores::kCustomParkLevel)) {
+        // THPS1's levels in the THPS1 set (plans thps1.md T3), THPS3's and THPS4's in theirs (plans THPS3+4.md L5b): their own ids
+        e.level = opentony::scores::set_level(runtime::host_options().level_set, run.level);
     }
     e.table = run.table;
     e.place = run.place;
@@ -272,7 +273,7 @@ bool unfinished_speed_run_open() {
     if (!speed_run_unfinished(result, total)) {
         return false;
     }
-    const int level = runtime::host_options().level_set == 1 && result.level >= 0 && result.level < 9 ? opentony::scores::thps1_level(result.level) : result.level;
+    const int level = opentony::scores::set_level(runtime::host_options().level_set, result.level);
     arcade_results::Input in;
     in.run = opentony::scores::make_record(result.cash ? opentony::scores::Mode::SpeedRunCash : opentony::scores::Mode::SpeedRun, level, result.skater,
                                            letters_at(kInitials), result.score, std::time(nullptr));
@@ -333,14 +334,12 @@ bool arcade_card_open() {
     arcade_results::Input in;
     in.card = true;
     int level = static_cast<int>(retail<std::uint32_t>(kCurrentLevel));
-    if (runtime::host_options().level_set == 1 && level >= 0 && level < 9) {
-        level = opentony::scores::thps1_level(level);
-    }
+    level = opentony::scores::set_level(runtime::host_options().level_set, level);
     in.run = opentony::scores::make_record(opentony::scores::Mode::Combo, level, skater, letters_at(kInitials),
                                            h.best_combo, std::time(nullptr));
     in.run.tricks = static_cast<int>(h.best_combo_tricks);
     in.cheat = h.cheat || cheat_on_now();
-    in.recorded = h.best_combo > 0 && !in.cheat && !runtime::level_set::imported();
+    in.recorded = h.best_combo > 0 && !in.cheat;
     in.mine = trimmed(letters_at(kInitials));
     in.highlights = h;
     screen_open(in);
@@ -506,7 +505,7 @@ void scores_combo(int level, int skater, std::int64_t points, int tricks) {
     if (!g_checked) {
         install();
     }
-    if (!g_recorder || level < 0 || level >= opentony::scores::kBoardLevelCount || points <= 0) {   // the stats collector's ids: THPS1's 14..22 too
+    if (!g_recorder || level < 0 || level >= opentony::scores::kBoardLevelCount || points <= 0) {   // the stats collector's ids: THPS1's 14..22, THPS3's and THPS4's 23..39 too
         return;
     }
     opentony::scores::Record record =
@@ -561,12 +560,12 @@ void scores_session(const SessionResult& result) {
     if (!g_checked) {
         install();
     }
-    if (!g_recorder || runtime::level_set::imported()) {
+    if (!g_recorder) {
         return;
     }
     const bool speed_run = result.time_ms >= 0;
     const opentony::scores::Mode mode = !speed_run ? opentony::scores::Mode::Competition : result.cash ? opentony::scores::Mode::SpeedRunCash : opentony::scores::Mode::SpeedRun;
-    const int level = runtime::host_options().level_set == 1 && result.level >= 0 && result.level < 9 ? opentony::scores::thps1_level(result.level) : result.level;
+    const int level = opentony::scores::set_level(runtime::host_options().level_set, result.level);
     opentony::scores::Record record = opentony::scores::make_record(mode, level, result.skater, letters_at(kInitials), result.score, std::time(nullptr));
     record.time_ms = result.time_ms;
     record.judged = result.judged;

@@ -27,6 +27,7 @@
 // missing is THPS2. Only THPS1 lines write it (padded with empty columns). In memory a THPS1 run's level is 14 + its row (kThps1First), so every board, list and
 // lookup by level number keeps one number a level. THPS2 lines on Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12), career runs too, read as the THPS1
 // levels (the same files and scoring; THPS2 only carried them in its tables, the person 2026-12-13: always THPS1's, as_thps1).
+// "thps3" and "thps4" (plans THPS3+4.md L5b): the same for the imported THPS3 and THPS4 levels, rows 0..8 and 0..7, in memory 23 + row and 32 + row.
 #pragma once
 
 #include <algorithm>
@@ -67,11 +68,36 @@ inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob B
 // THPS1's nine levels (plans thps1.md), board levels kThps1First.. in THPS1's career order (the rows the THPS1 set plays them on)
 inline constexpr int kThps1First = kLevelCount;
 inline constexpr int kThps1Count = 9;
-inline constexpr int kBoardLevelCount = kThps1First + kThps1Count;   // every level a run can be on: THPS2's 0..12, the custom park 13, THPS1's 14..22
+// THPS3's nine and THPS4's eight (plans THPS3+4.md L5b: the PS1 discs' levels the player imported), board levels kThps3First.. and kThps4First.. in the
+// rows of their sets (runtime/level_set.cpp kThps3Levels, kThps4Levels: the same names), the ids Split Screen and Arcade's lists use
+inline constexpr int kThps3First = kThps1First + kThps1Count;
+inline constexpr int kThps3Count = 9;
+inline constexpr int kThps4First = kThps3First + kThps3Count;
+inline constexpr int kThps4Count = 8;
+inline constexpr int kBoardLevelCount = kThps4First + kThps4Count;   // every level a run can be on: THPS2's 0..12, the park 13, THPS1's 14..22, THPS3's 23..31, THPS4's 32..39
 inline constexpr std::array<const char*, kThps1Count> kThps1Names = {"Warehouse", "School",  "Mall",    "Skatepark Chicago", "Downtown",
                                                                      "Downhill Jam", "Burnside", "Streets", "Roswell"};
-inline constexpr bool is_thps1(int level) { return level >= kThps1First && level < kBoardLevelCount; }
+inline constexpr std::array<const char*, kThps3Count> kThps3Names = {"Foundry", "Los Angeles", "Rio", "Suburbia", "Airport", "Skater Island", "Canada", "Tokyo", "Downhill"};
+inline constexpr std::array<const char*, kThps4Count> kThps4Names = {"College", "San Francisco", "Alcatraz", "The Sewers", "Shipyard", "Kona", "London",
+                                                                     "Little Big World"};
+inline constexpr bool is_thps1(int level) { return level >= kThps1First && level < kThps1First + kThps1Count; }
+inline constexpr bool is_thps3(int level) { return level >= kThps3First && level < kThps3First + kThps3Count; }
+inline constexpr bool is_thps4(int level) { return level >= kThps4First && level < kThps4First + kThps4Count; }
 inline constexpr int thps1_level(int row) { return kThps1First + row; }
+// a level of another game than THPS2: its set (runtime/level_set.hpp: 1 THPS1, 2 THPS3, 3 THPS4), else 0
+inline constexpr int level_set_of(int level) { return is_thps1(level) ? 1 : is_thps3(level) ? 2 : is_thps4(level) ? 3 : 0; }
+inline constexpr int set_first(int set) { return set == 1 ? kThps1First : set == 2 ? kThps3First : set == 3 ? kThps4First : 0; }
+inline constexpr int set_count(int set) { return set == 1 ? kThps1Count : set == 2 ? kThps3Count : set == 3 ? kThps4Count : 0; }
+// the level in play as the files know it: a row of the set in (level_set) is that set's id; THPS2's rows and the park as they are
+inline constexpr int set_level(int set, int row) { return row >= 0 && row < set_count(set) ? set_first(set) + row : row; }
+// the set column's word of a level ("thps1", "thps3", "thps4"), empty for THPS2's
+inline const char* set_word(int level) {
+    static constexpr const char* kWords[] = {"", "thps1", "thps3", "thps4"};
+    return kWords[level_set_of(level)];
+}
+inline constexpr const char* game_name(int level) {
+    return level_set_of(level) == 1 ? "THPS1" : level_set_of(level) == 2 ? "THPS3" : level_set_of(level) == 3 ? "THPS4" : "THPS2";
+}
 // THPS2's rows 10..12 (Downhill Jam, Skatepark Chicago, Warehouse) are THPS1's levels, never THPS2's own: a run or visit on one counts as THPS1's (rows 5, 3, 0)
 inline constexpr bool thps2_copy(int level) { return level >= 10 && level <= 12; }
 inline constexpr int as_thps1(int level) { return level == 10 ? thps1_level(5) : level == 11 ? thps1_level(3) : level == 12 ? thps1_level(0) : level; }
@@ -80,13 +106,19 @@ inline const char* level_name(int level) {
     if (is_thps1(level)) {
         return kThps1Names[static_cast<std::size_t>(level - kThps1First)];
     }
+    if (is_thps3(level)) {
+        return kThps3Names[static_cast<std::size_t>(level - kThps3First)];
+    }
+    if (is_thps4(level)) {
+        return kThps4Names[static_cast<std::size_t>(level - kThps4First)];
+    }
     return level >= 0 && level < kLevelCount ? kLevelNames[static_cast<std::size_t>(level)] : "Unknown level";
 }
 // the level's name with its game ("Warehouse (THPS1)", "NY City (THPS2)"): lists that hold both sets. A custom park belongs to neither game and an
 // unknown level has none: no suffix
 inline std::string level_label(int level) {
-    if (is_thps1(level)) {
-        return std::string(level_name(level)) + " (THPS1)";
+    if (level_set_of(level) != 0) {
+        return std::string(level_name(level)) + " (" + game_name(level) + ")";
     }
     return level >= 0 && level < kCustomParkLevel ? std::string(level_name(level)) + " (THPS2)" : std::string(level_name(level));
 }
@@ -134,7 +166,7 @@ struct Split {
 struct Record {
     std::string date;          // local date and time, "2026-11-15 21:04:33"
     Mode mode = Mode::Single;
-    int level = 0;             // 0..12, 13 a park editor level, 14..22 THPS1's levels (kThps1First)
+    int level = 0;             // 0..12, 13 a park editor level, 14..22 THPS1's levels (kThps1First), 23..31 THPS3's, 32..39 THPS4's
     std::string level_name;
     int skater = -1;           // the game's character number (the score table's byte 3), -1 unknown
     std::string skater_name;
@@ -271,8 +303,9 @@ inline std::string header_text() {
 // One run as a line, without its line end
 // (a career or single run's line ends at its score, as before the session columns came)
 inline std::string format_line(const Record& r) {
-    const bool thps1 = is_thps1(r.level);
-    std::string line = detail::clean(r.date) + "\t" + mode_text(r.mode) + "\t" + std::to_string(thps1 ? r.level - kThps1First : r.level) + "\t" + detail::clean(r.level_name) + "\t" +
+    const int set = level_set_of(r.level);
+    const bool thps1 = set != 0;   // another game's level: its row and the set column
+    std::string line = detail::clean(r.date) + "\t" + mode_text(r.mode) + "\t" + std::to_string(r.level - set_first(set)) + "\t" + detail::clean(r.level_name) + "\t" +
                        std::to_string(r.skater) + "\t" + detail::clean(r.skater_name) + "\t" + detail::clean(r.initials) + "\t" + std::to_string(r.score);
     if (has_session_columns(r.mode)) {
         line +="\t" + (r.time_ms >= 0 ? std::to_string(r.time_ms) : std::string()) + "\t" + (r.judged >= 0 ? std::to_string(r.judged) : std::string()) + "\t" +
@@ -291,7 +324,7 @@ inline std::string format_line(const Record& r) {
         for (; columns < kSetColumn; ++columns) {
             line += "\t";
         }
-        line += "\tthps1";
+        line += std::string("\t") + set_word(r.level);
     }
     return line;
 }
@@ -385,19 +418,20 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     }
     const auto level = field(2) ? detail::number(*field(2)) : std::nullopt;
     const auto score = field(7) ? detail::number(*field(7)) : std::nullopt;
-    const bool thps1 = field(kSetColumn) && *field(kSetColumn) == "thps1";
-    if (!level || *level < 0 || *level >= (thps1 ? kThps1Count : kLevelCount) || !score || *score < 0) {
+    const std::string_view set_text = field(kSetColumn) ? *field(kSetColumn) : std::string_view();
+    const int set = set_text == "thps1" ? 1 : set_text == "thps3" ? 2 : set_text == "thps4" ? 3 : 0;
+    if (!level || *level < 0 || *level >= (set != 0 ? set_count(set) : kLevelCount) || !score || *score < 0) {
         return std::nullopt;
     }
     r.level = static_cast<int>(*level);
-    if (thps1) {
-        r.level = thps1_level(r.level);
+    if (set != 0) {
+        r.level = set_first(set) + r.level;
     } else {
         r.level = as_thps1(r.level);   // Downhill Jam, Skatepark Chicago and Warehouse, every mode: THPS1's levels
     }
     r.score = *score;
     r.date = std::string(field(0).value_or(""));
-    r.level_name = !is_thps1(r.level) && field(3) && !field(3)->empty() ? current_level_name(*field(3)) : level_name(r.level);
+    r.level_name = level_set_of(r.level) == 0 && field(3) && !field(3)->empty() ? current_level_name(*field(3)) : level_name(r.level);
     const auto skater = field(4) ? detail::number(*field(4)) : std::nullopt;
     r.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
     r.skater_name = field(5) && !field(5)->empty() ? current_skater_name(*field(5)) : skater_name(r.skater);
@@ -472,7 +506,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
         if (!old.empty() && old.back() != '\n') {
             text = "\n";
         }
-        if (has_session_columns(record.mode) || is_thps1(record.level)) {
+        if (has_session_columns(record.mode) || level_set_of(record.level) != 0) {
             // the file's columns as a reader will take them at its end: a column line from before the session columns would hide this run's time, total or tricks
             Columns columns;
             bool named = false;
@@ -494,7 +528,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
                     }
                 }
             }
-            if (named && (!columns.has_session_columns() || (is_thps1(record.level) && columns.at[kSetColumn] < 0))) {
+            if (named && (!columns.has_session_columns() || (level_set_of(record.level) != 0 && columns.at[kSetColumn] < 0))) {
                 const std::string header = header_text();
                 text += header.substr(header.find('\n') + 1);   // the column line again (not the magic line)
             }

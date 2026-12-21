@@ -221,3 +221,22 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
     - TOTAL CASH.
     - The figures are read with `Career::find` and `Ladder::find`, never `of()`, so paging does not give a skater the v1 file's shared career. The log line is `challenge: progress: skater N NAME | goals .. | levels .. | medals g/s/b | cash career + ladder`.
   - Checked by `scripts/play/qs/arcade_boards.sh`, which uses its own folder (`build/play/qs/NAME-data`) with a seeded career and a medal.
+
+## Level pages (THPS3+4.md L5b)
+
+- **Level pages (2026-12-21, the person's ask).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show four pages, left and right (the pads'
+  latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows) round them: THPS2 LEVELS (RANDOM, 0..9),
+  THPS1 LEVELS (14..22), THPS3 LEVELS (23..31), THPS4 LEVELS (32..39), each RANDOM first (one of the page's levels). `arcade_lists.hpp` `paged`, `page_list`,
+  `page_of`, `page_step`, `kPageTitles`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a, arrows at the menu's x
+  -/+ 0x60), the page's lines from y 0x2e at 16 apart so the title stays put. The list opens on the page of the level last played in the mode (else the
+  level in play); a page turn puts the cursor on its first level. Speed run, competition and career keep their one list (THPS1's speed-run and career
+  levels in it, no THPS3/4).
+- **A page not imported** (`host_options().imported_sets`, bit 1 << set, from `level_set_imported` at the Arcade start: every level file in the import
+  folder): its first line reads NOT IMPORTED (enabled: CMenu loops forever when every line is disabled), the level lines disabled (CMenu's half
+  brightness), Enter does nothing, and the TO BEAT row says "IMPORT YOUR THPS3 PS1 DISC" / "LAUNCHER: SETTINGS, SYSTEM".
+- **The set swap** (`options_each_poll`): `arcade::set_of(next)` picks the set, `level_set_apply` swaps, `next -= set_first`; a refused set (files gone)
+  goes back to THPS2 and New York. The level in play's id is `arcade::level_id(row, level_set)`.
+- **Recording:** scores and stats of THPS3/THPS4 runs are kept (the L5 skips are gone): `scores::set_level(level_set, row)` in `standalone_scores.cpp`
+  (run end, combo card, sessions) and `standalone_stats.cpp`. PROGRESS's boards (`board_levels(mode, thps1, imported_sets)`) add the imported sets'
+  levels to FREE SKATE's and SINGLE SESSION's (and the summary's).
+- Checked by `scripts/play/thps34/arcade.py PAGES [--none]` (FREE SKATE, right PAGES times, Enter: Foundry with 2, College with 3).
