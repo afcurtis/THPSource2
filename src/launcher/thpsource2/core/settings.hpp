@@ -358,7 +358,7 @@ extern const std::array<const char*, 19> kSplitLevelNames;   // "THPS1 Warehouse
 int split_level_id(int stored);                              // an INI value to a listed id: THPS2's 10, 11 and 12 to THPS1's Downhill Jam, Skate Park and Warehouse, else Hangar
 int split_level_index(int id);                               // the id's line in kSplitLevelIds (0 if not listed)
 const char* split_level_name(int id);                        // a round's or a pick's level name ("THPS1 Mall"), "?" if none
-// THPS3's and THPS4's levels imported from a PS1 disc (plans THPS3+4.md L5): ids 23 + row and 32 + row, listed after THPS1's only while the set is
+// THPS3's and THPS4's levels imported from a PSX disc (plans THPS3+4.md L5): ids 23 + row and 32 + row, listed after THPS1's only while the set is
 // imported (Data\Imported\THPS3|THPS4\manifest.ini); played in that set (OT_LEVEL_SET=thps3|thps4, OT_QUICK_START=row)
 constexpr int kSplitThps3First = 23;
 constexpr int kSplitThps4First = 32;

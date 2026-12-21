@@ -68,7 +68,7 @@ inline constexpr std::array<const char*, 20> kSkaterNames = {"Tony Hawk", "Bob B
 // THPS1's nine levels (plans thps1.md), board levels kThps1First.. in THPS1's career order (the rows the THPS1 set plays them on)
 inline constexpr int kThps1First = kLevelCount;
 inline constexpr int kThps1Count = 9;
-// THPS3's nine and THPS4's eight (plans THPS3+4.md L5b: the PS1 discs' levels the player imported), board levels kThps3First.. and kThps4First.. in the
+// THPS3's nine and THPS4's eight (plans THPS3+4.md L5b: the PSX discs' levels the player imported), board levels kThps3First.. and kThps4First.. in the
 // rows of their sets (runtime/level_set.cpp kThps3Levels, kThps4Levels: the same names), the ids Split Screen and Arcade's lists use
 inline constexpr int kThps3First = kThps1First + kThps1Count;
 inline constexpr int kThps3Count = 9;

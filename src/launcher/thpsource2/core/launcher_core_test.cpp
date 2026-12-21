@@ -3824,7 +3824,7 @@ void test_split_rounds() {
     CHECK(gaps.found() == 0);
 }
 
-// ---- THPS3 / THPS4 PS1 discs (plans THPS3+4.md L4): CHD, CD.HED/CD.WAD, the import ----
+// ---- THPS3 / THPS4 PSX discs (plans THPS3+4.md L4): CHD, CD.HED/CD.WAD, the import ----
 
 // MSB-first bits, as the CHD map reads them
 struct BitWriter {
@@ -3967,7 +3967,7 @@ void write_chd(const fs::path& path, const std::vector<std::vector<std::uint8_t>
     std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
 }
 
-// A PS1 disc's root: SYSTEM.CNF booting `boot`, CD.HED and CD.WAD with `files` (name, bytes) at unaligned offsets
+// A PSX disc's root: SYSTEM.CNF booting `boot`, CD.HED and CD.WAD with `files` (name, bytes) at unaligned offsets
 std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, const std::vector<std::pair<std::string, std::string>>& files) {
     std::string wad, hed;
     auto le = [](std::string& s, std::uint32_t v) {
@@ -4082,12 +4082,12 @@ void test_ps1_levels(const fs::path& scratch) {
     CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && result.files.size() == 32);
     CHECK(read_file(scratch / "Imported2" / "THPS4" / "a9xxx_t.trg") == files[31].second);
 
-    // refusals: another region, THPS2's PS1 disc, a level file missing, a stop, a damaged map; nothing written
+    // refusals: another region, THPS2's PSX disc, a level file missing, a stop, a damaged map; nothing written
     const fs::path none = scratch / "ImportedNone";
     write_image(scratch / "pal.iso", build_ps1_iso("SLES_039.54", files), 2048, 0);
     CHECK(!import_ps1_levels(scratch / "pal.iso", none, result, {}, error) && error.find("only the USA discs") != std::string::npos);
     write_image(scratch / "thps2ps1.iso", build_ps1_iso("SLUS_010.66", files), 2048, 0);
-    CHECK(!import_ps1_levels(scratch / "thps2ps1.iso", none, result, {}, error) && error.find("THPS2's PS1 disc") != std::string::npos);
+    CHECK(!import_ps1_levels(scratch / "thps2ps1.iso", none, result, {}, error) && error.find("THPS2's PSX disc") != std::string::npos);
     auto short_files = files;
     short_files.erase(short_files.begin() + 5);
     write_image(scratch / "short.iso", build_ps1_iso("SLUS_014.85", short_files), 2048, 0);
@@ -4098,7 +4098,7 @@ void test_ps1_levels(const fs::path& scratch) {
     CHECK(DiscImage::open(scratch / "damaged.chd", error) == nullptr && error.find("hunk map is damaged") != std::string::npos);
     CHECK(!import_ps1_levels(scratch / "plain.iso", none, result, {}, error) && error.find("PC disc") != std::string::npos);
 
-    // the launcher's drop (L5): a PS1 disc is told from the PC game's files; the imported set is seen and removed
+    // the launcher's drop (L5): a PSX disc is told from the PC game's files; the imported set is seen and removed
     CHECK(ps1_image_level_set(scratch / "thps4.cue", error) == 3 && ps1_image_level_set(chd, error) == 3);
     CHECK(ps1_image_level_set(scratch / "pal.iso", error) == 0 && error.find("only the USA discs") != std::string::npos);
     CHECK(ps1_image_level_set(scratch / "plain.iso", error) == -1 && ps1_image_level_set(scratch, error) == -1);
@@ -4195,7 +4195,7 @@ void test_ps1_sound() {
 // The person's own discs (OPENTONY_PS1_DISCS: a folder with "Tony Hawk's Pro Skater 3 (USA).chd" and "... 4 (USA).chd"); skipped without it
 void test_ps1_gaps() {
     namespace ls = opentony::runtime::level_set;
-    // a table of THPS2's PS1 records: a header, two gaps; names after it
+    // a table of THPS2's PSX records: a header, two gaps; names after it
     const auto put = [](std::vector<std::uint8_t>& d, std::size_t at, std::uint32_t kind, std::uint16_t id, std::uint16_t points, std::uint32_t name) {
         const std::uint32_t w[3] = {kind, static_cast<std::uint32_t>(id) | static_cast<std::uint32_t>(points) << 16, name};
         for (int k = 0; k < 12; ++k) d[at + k] = static_cast<std::uint8_t>(w[k / 4] >> (8 * (k % 4)));

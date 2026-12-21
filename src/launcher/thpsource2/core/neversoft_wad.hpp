@@ -1,4 +1,4 @@
-// THPSource2 launcher: the THPS3 / THPS4 PS1 discs' CD.HED + CD.WAD, and the import of their levels into Data\Imported (plans THPS3+4.md L4).
+// THPSource2 launcher: the THPS3 / THPS4 PSX discs' CD.HED + CD.WAD, and the import of their levels into Data\Imported (plans THPS3+4.md L4).
 // CD.HED: 12-byte entries {u32 name hash, u32 byte offset into CD.WAD, u32 size}, little-endian, ended by a zero word; names are only hashed
 // (neversoft_name_hash). The disc is known by SYSTEM.CNF's boot name: SLUS_014.19 THPS3, SLUS_014.85 THPS4 (USA only); any other is refused.
 #pragma once
@@ -39,12 +39,12 @@ private:
     std::vector<Entry> entries_;
 };
 
-// The level set a PS1 disc holds: runtime/level_set.hpp's kThps3 / kThps4, or 0 with `error` the reason ("this is THPS2's PS1 disc", "not a THPS3 or
-// THPS4 USA PS1 disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
+// The level set a PSX disc holds: runtime/level_set.hpp's kThps3 / kThps4, or 0 with `error` the reason ("this is THPS2's PSX disc", "not a THPS3 or
+// THPS4 USA PSX disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
 int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error);
 
 // The same for a file (a .cue stands for its data track): -1 when it is no PlayStation disc image at all (no image, no SYSTEM.CNF: the PC game's files
-// go on to the setup's own reading), 0 a PS1 disc refused with `error`, else the set
+// go on to the setup's own reading), 0 a PSX disc refused with `error`, else the set
 int ps1_image_level_set(const std::filesystem::path& path, std::string& error);
 struct LevelImport {
     int set = 0;                       // kThps3 / kThps4

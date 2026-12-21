@@ -38,7 +38,7 @@ pipeline's `progress` callback) and Cancel:
 
 1. **Download** what is missing into `Data\Upscaler` with Windows' own `curl.exe` (the zip unpacked with `tar.exe`, `LICENSE-upscayl-bin.txt` kept beside it),
    each file checked against its pinned size and SHA-256; a wrong one is deleted and named.
-2. **The census**: every run of the shipped recipe (`re/config/texture_census.yml`, 186 runs: every level in both texture modes, THPS1's nine levels in both (`set: thps1`, OT_LEVEL_SET; the last 18 runs), every skater and look, the
+2. **The census**: every run of the shipped recipe (`re/config/texture_census.yml`, 203 runs: every level in both texture modes, THPS1's nine levels in both (`set: thps1`, OT_LEVEL_SET; runs 168..185), the imported discs' levels (below), every skater and look, the
    menus), `Build\opentony_spike.exe` started directly with no window (`OT_TEXTURE_DUMP` and no `OT_VIDEO_SDL`: recorded-only video), a lockstep clock and the
    session limit, each run into `Data\TextureDump\runs\<name>\` with its own empty saves and config folder (a career run never touches `Saves\` or the player's
    options), several side by side, the environment the launcher's own minus every `OT_` / `OPENTONY_` variable (`run_isolated`). A run that writes `session.done`
@@ -47,7 +47,12 @@ pipeline's `progress` callback) and Cancel:
    `census.done` holds the recipe's hash and `runs\` is removed. A finished census is not run again; a stopped one goes on from the runs it finished.
    **New runs are appended to the recipe, never inserted**: `census_hash(n)` is the hash of the first n runs, so a `census.done` of an older recipe names how many
    runs it covered (`census_runs_done`) and only the runs after them go, merged into the dump there (2026-12-13: 168 -> 186, THPS1's levels; the window then
-   says "Update available: THPS1 levels" and Update takes a few minutes). A run of THPS2's set hashes as before the level set existed.
+   says "Update available: new levels" and Update takes a few minutes). A run of THPS2's set hashes as before the level set existed.
+   **An imported THPS3 / THPS4 PSX disc's levels** (2026-12-21: `set: thps3|thps4`, 17 runs after the 186, PSX textures, `OT_IMPORT_DIR` = `Data\Imported`) run only
+   while that disc is imported (`census_sets`, `ps1_levels_imported`): `census_base()` (186) is every player's runs and `census_hash()` theirs; census.done's later
+   lines `set<N> <census_set_hash(N)>` name the discs done, so a disc imported after a census shows "Update available" and Update runs its runs alone
+   (`census_todo`). Their 1,660 keys (all `world`) were classified from the person's USA discs (`scripts/texture_census.py OUT --only '^thps[34]-'` with
+   `OT_IMPORT_DIR` set to an install's `Data\Imported`, then `texture_classes.py --extend`); another region's disc would add keys no row has (left original).
    A created skater's own textures (its parts, baked from the player's part and colour choices, and its 20 decks) are not in the census and stay original by
    design (decided 12-03: covering the default colours alone would add census runs for every player and still miss any recoloured part).
 3. **The pipeline** above, by the person's pick (`re/config/upscaler.yml` `chosen`), with the class table written from the copy compiled into the launcher

@@ -1,4 +1,4 @@
-"""The THPS3/THPS4 PS1 disc's level files out of an image (plans THPS3+4.md L1).
+"""The THPS3/THPS4 PSX disc's level files out of an image (plans THPS3+4.md L1).
 
     .tools/venv/bin/python scripts/play/thps34/extract.py IMAGE OUT [--all]
 
@@ -41,7 +41,7 @@ class Image:
         elif self.data[16 * 2048 + 1:16 * 2048 + 6] == b"CD001":
             self.raw = False
         else:
-            raise SystemExit(f"{path}: no ISO 9660 volume (not a PS1 data track)")
+            raise SystemExit(f"{path}: no ISO 9660 volume (not a PSX data track)")
 
     def sector(self, lba: int) -> bytes:
         if self.raw:
@@ -95,7 +95,7 @@ def main() -> int:
     game = next((g for k, g in DISC_IDS.items() if k in root), None)
     if game is None:
         ids = [k for k in root if k.startswith(("SLUS", "SLES", "SLPM", "SCUS"))]
-        raise SystemExit(f"not a THPS3 or THPS4 USA PS1 disc (ids {ids})")
+        raise SystemExit(f"not a THPS3 or THPS4 USA PSX disc (ids {ids})")
     hed = image.read(*root["CD.HED"])
     wad_lba, wad_size = root["CD.WAD"]
     exe = image.read(*root[next(k for k in DISC_IDS if k in root)])

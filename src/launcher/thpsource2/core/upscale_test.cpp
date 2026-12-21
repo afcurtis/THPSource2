@@ -7,6 +7,7 @@
 
 #include "hal/texture_key_hash.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -328,7 +329,7 @@ void test_setup() {
     // the census: level runs and sessions, its hash stable
     CHECK(us::census().size() > 100 && us::census_hash() == us::census_hash());
     // the recipe before THPS1's levels (168 runs, shipped until 2026-12-13): its census.done is recognised and only the runs added since go
-    CHECK(us::census().size() == 186 && us::census_hash(168) != us::census_hash());
+    CHECK(us::census_base() == 186 && us::census().size() == 203 && us::census_hash(168) != us::census_hash());
     CHECK(us::census_hash(168) == 9190619353569061415ull);   // the census.done of every set made before 2026-12-13 (the test install's)
     CHECK(std::string(us::census()[168].name) == "thps1-pc-L0" && us::census()[168].level_set == 1 && us::census()[167].level_set == 0);
     {
@@ -428,6 +429,17 @@ void test_setup() {
     std::ofstream(out / "census.done") << us::census_hash(168) << "\n";   // a census of the older recipe
     s = us::state(upscaler, out, root / "Upscaled", chosen);
     CHECK(!s.census && s.census_new == 18 && us::census_runs_done(out) == 168);
+    // an imported disc's runs (THPS3's nine, THPS4's eight after every player's) go only for a disc that is in, once each
+    std::ofstream(out / "census.done") << us::census_hash() << "\n";
+    CHECK(us::census_todo(out, 0).empty() && us::census_todo(out, 1u << 2).size() == 9 && us::census_todo(out, (1u << 2) | (1u << 3)).size() == 17);
+    CHECK(us::census_todo(out, 1u << 3).front() == 195 && us::census()[195].level_set == 3);
+    std::ofstream(out / "census.done") << us::census_done_text(1u << 2);
+    CHECK(us::census_runs_done(out) == 186 && us::census_sets_done(out) == (1u << 2) && us::census_todo(out, 1u << 2).empty() &&
+          us::census_todo(out, (1u << 2) | (1u << 3)).size() == 8);
+    {
+        const auto tenv = us::census_environment(us::census()[186], {root / "game", root / "data", root / "game" / "ALL.PKR", root / "runs" / "t", root / "Imported"});
+        CHECK(std::find(tenv.begin(), tenv.end(), std::pair<std::string, std::string>{"OT_LEVEL_SET", "thps3"}) != tenv.end());
+    }
     fs::remove_all(root, ec);
 }
 

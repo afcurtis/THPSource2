@@ -1,4 +1,4 @@
-// THPSource2 launcher: read-only CHD v5 (MAME's compressed disc image), for importing the THPS3 / THPS4 levels from the player's PS1 disc
+// THPSource2 launcher: read-only CHD v5 (MAME's compressed disc image), for importing the THPS3 / THPS4 levels from the player's PSX disc
 // (plans THPS3+4.md L4). The compressed hunk map, hunks stored plain, as a copy of another hunk, or packed with zlib/deflate, LZMA, or the CD codecs
 // cdzl/cdlz (the 2352-byte sector data and the 96-byte subcode packed apart; only the sector data is unpacked, the subcode reads as zeros). No
 // parent images, no FLAC (cdfl): such a hunk fails with the reason. Written from the format as libchdr (BSD-3) reads it; nothing from MAME's source.

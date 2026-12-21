@@ -327,7 +327,7 @@ struct Task {
 
 // GameFiles: one file dialog for anything the game can come from (THawk2.exe, a disc image, an installer, a zip); GameFolder: a folder dialog (a drive
 // letter, a copied disc, an installed game)
-enum class Pick { None, GameFiles, GameFolder, Ps1Disc };   // Ps1Disc: a THPS3 / THPS4 PS1 disc image for its levels (plans THPS3+4.md L5)
+enum class Pick { None, GameFiles, GameFolder, Ps1Disc };   // Ps1Disc: a THPS3 / THPS4 PSX disc image for its levels (plans THPS3+4.md L5)
 
 struct DialogSlot {
     std::mutex mutex;
@@ -490,7 +490,7 @@ public:
             return;
         }
         if (screen == Screen::Main && use_level_disc(path_from_utf8(path))) {
-            view = View::Settings;   // a THPS3 / THPS4 PS1 disc: its levels are added, as Settings > System's button does
+            view = View::Settings;   // a THPS3 / THPS4 PSX disc: its levels are added, as Settings > System's button does
             settings_tab_request = kSettingsTabs - 1;
             return;
         }
@@ -1207,7 +1207,7 @@ private:
                 {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;chd;zip;pkr"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else if (purpose == Pick::Ps1Disc) {
-            static const SDL_DialogFileFilter filters[] = {{"PS1 disc images (.chd, .cue, .bin, .iso)", "chd;cue;bin;iso;img"}, {"All files", "*"}};
+            static const SDL_DialogFileFilter filters[] = {{"PSX disc images (.chd, .cue, .bin, .iso)", "chd;cue;bin;iso;img"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
@@ -1285,7 +1285,7 @@ private:
     }
 
 
-    // ------------------------------------------------------------ THPS3 / THPS4 levels from a PS1 disc (plans THPS3+4.md L5)
+    // ------------------------------------------------------------ THPS3 / THPS4 levels from a PSX disc (plans THPS3+4.md L5)
 
     struct LevelImportDone {
         LevelImport result;
@@ -1302,7 +1302,7 @@ private:
     SplitLevelList split_levels() const { return split_level_list(levels_in(opentony::runtime::level_set::kThps3), levels_in(opentony::runtime::level_set::kThps4)); }
 
     // A PlayStation disc image: THPS3's or THPS4's USA disc is read on another thread into Data\Imported (core/neversoft_wad.hpp import_ps1_levels), any other
-    // is refused with the reason. False when it is no PS1 disc image (the PC game's files: the setup reads them)
+    // is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
     bool use_level_disc(const fs::path& path) {
         if (importing_levels()) {
             return true;
@@ -3677,7 +3677,9 @@ private:
 
     const upscale_setup::State& upscale_state() {
         if (!upscale_state_valid) {   // counted when the tab or the panel is drawn first, and again after a task: not every frame
-            upscale_state_cached = upscale_setup::state(where.upscaler(), where.texture_dump(), where.upscaled(), upscale_options());
+            upscale_state_cached = upscale_setup::state(where.upscaler(), where.texture_dump(), where.upscaled(), upscale_options(),
+                                                           (levels_in(opentony::runtime::level_set::kThps3) ? 1u << opentony::runtime::level_set::kThps3 : 0u) |
+                                                               (levels_in(opentony::runtime::level_set::kThps4) ? 1u << opentony::runtime::level_set::kThps4 : 0u));
             upscale_state_valid = true;
         }
         return upscale_state_cached;
@@ -3813,8 +3815,8 @@ private:
         ImGui::AlignTextToFramePadding();
         if (!have || !detail) {
             ImGui::TextColored(kNote, "%s", !have ? "Not generated" : "Needs Smooth and anisotropic filtering");
-        } else if (st.census_new > 0) {   // a set made before the THPS1 levels were in the census (2026-12-13): Update adds only them
-            ImGui::TextColored(kNote, "%s", "Update available: THPS1 levels");
+        } else if (st.census_new > 0) {   // a set made before new levels were in the census (THPS1's 2026-12-13, an imported THPS3 / THPS4 disc): Update adds only them
+            ImGui::TextColored(kNote, "%s", "Update available: new levels");
         } else {
             ImGui::TextDisabled("%d textures, %.0f MB", st.upscaled, static_cast<double>(st.upscaled_bytes) / 1048576.0);
         }
@@ -3865,7 +3867,7 @@ private:
         };
         status_row("Upscaler", st.tool && st.models ? "Installed" : st.tool ? "Model not installed" : "Not installed");
         status_row("Game textures", st.census           ? opentony::scores::thousands(st.dumped) + " found"
-                                    : st.census_new > 0 ? opentony::scores::thousands(st.dumped) + " found, THPS1 levels not scanned yet"
+                                    : st.census_new > 0 ? opentony::scores::thousands(st.dumped) + " found, new levels not scanned yet"
                                     : st.dumped > 0      ? opentony::scores::thousands(st.dumped) + " found (scan incomplete)"
                                                          : "Not scanned");
         status_row("Upscaled textures", have ? opentony::scores::thousands(st.upscaled) + " (" + std::to_string(static_cast<long long>(st.upscaled_bytes >> 20)) + " MB)"
@@ -3914,7 +3916,7 @@ private:
         if (have && st.census_new > 0) {
             ImGui::PushTextWrapPos(width - ImGui::GetStyle().WindowPadding.x);
             ImGui::PushStyleColor(ImGuiCol_Text, kNote);
-            ImGui::TextWrapped("%s", "The THPS1 levels' textures can now be upscaled. Update scans and upscales only those (a few minutes); "
+            ImGui::TextWrapped("%s", "New levels' textures can now be upscaled. Update scans and upscales only those (a few minutes); "
                                      "the textures you already have are kept.");
             ImGui::PopStyleColor();
             ImGui::PopTextWrapPos();
@@ -4742,7 +4744,7 @@ private:
             if (missing) {
                 ImGui::PopStyleVar();
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                    ImGui::SetTooltip("Import your %s PS1 disc image in Settings > System to add its levels.", kGames[g]);
+                    ImGui::SetTooltip("Import your %s PSX disc image in Settings > System to add its levels.", kGames[g]);
                 }
             } else if (pressed && !on) {
                 stats_level_game = g;
@@ -6462,7 +6464,10 @@ private:
             ImGui::SameLine();
         }
         focus_mode(kLastModeArcade);
-        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{"THPS1+2", nullptr, "Restored"}, CardIcon::Stopwatch,
+        // the games Arcade plays: THPS1+2, and +3 / +4 for each PSX disc imported
+        const std::string arcade_games = std::string("THPS1+2") + (levels_in(opentony::runtime::level_set::kThps3) ? "+3" : "") +
+                                         (levels_in(opentony::runtime::level_set::kThps4) ? "+4" : "");
+        if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{arcade_games.c_str(), nullptr, "Restored"}, CardIcon::Stopwatch,
                       kArcade, ImVec2(wide ? width - half - spacing : width, big_h), true)) {
             start_play(-1, false, true);
         }

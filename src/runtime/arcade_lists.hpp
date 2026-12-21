@@ -17,7 +17,7 @@ constexpr int kNewYork = 3;
 // board levels (scores.hpp kThps1First); THPS2's Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12) are those files, listed once, in THPS1's page
 constexpr int kThps1First = 14;
 constexpr int kThps1Levels = 9;
-// THPS3's nine and THPS4's eight (plans THPS3+4.md L5b: imported from the player's PS1 discs): ids 23 + row and 32 + row, as Split Screen and the score file
+// THPS3's nine and THPS4's eight (plans THPS3+4.md L5b: imported from the player's PSX discs): ids 23 + row and 32 + row, as Split Screen and the score file
 constexpr int kThps3First = kThps1First + kThps1Levels;
 constexpr int kThps3Levels = 9;
 constexpr int kThps4First = kThps3First + kThps3Levels;

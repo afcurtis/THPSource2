@@ -5,7 +5,7 @@
 // writes PARTYMOD's nine rows over rows 0..8 (with its gap list and sound banks: thps1_data.cpp) and makes those places answer "first-game level" for rows 0..8 too
 // (thps1_row). Everything here is the game's own behaviour while host_options().level_set is 0.
 //
-// The THPS3 and THPS4 sets (plans THPS3+4.md) put the PS1 discs' levels (THPS2-format files the player imported from their own disc into Data\Imported\THPS3|THPS4)
+// The THPS3 and THPS4 sets (plans THPS3+4.md) put the PSX discs' levels (THPS2-format files the player imported from their own disc into Data\Imported\THPS3|THPS4)
 // in rows 0..8 (THPS3, nine) or 0..7 (THPS4, eight): a row naming the level's TRG and a THPS2 sound bank, no goals, the level's own gap list (L8) or an empty one. Their rail nodes have THPS2's
 // layout, so thps1_row stays false for them; set_row is the test for "a row of a set other than THPS2's".
 #pragma once
@@ -208,7 +208,7 @@ struct ImportedLevel {
 // banks 4.. (imported_sound_banks), else each level's THPS2 bank.
 [[nodiscard]] std::vector<Write> imported_writes(int set, bool own_sound = false);
 
-// The levels' own sound (plans THPS3+4.md L6). A PS1 bank is <name>.vab (VAG samples in programs of tones) and <name>.sfx, which the PS1 exe reads for the
+// The levels' own sound (plans THPS3+4.md L6). A PSX bank is <name>.vab (VAG samples in programs of tones) and <name>.sfx, which the PSX exe reads for the
 // sound ids (0x80054430 in THPS3's SLUS_014.19): 16-byte entries {u8 0xfe = looping, u8 program, u8 tone, u8 tuning (60: as sampled; PC's VABLookup
 // field), u16 pitch word (4096 or 8192; PC has none), u16 volume (4096 = 1.0), u16 sound id, u16 0, u32 0}, ended by a -1 word. The launcher's import
 // turns each tone a .sfx names into Data\Imported\<set>\sound\<ps1_sound_name>.wav and copies the .sfx beside the level files; the game writes the
@@ -246,7 +246,7 @@ void set_sound_aliases(const std::vector<std::pair<std::uint16_t, std::uint16_t>
 // The set's writes (THPS1's or an imported set's; none for THPS2)
 [[nodiscard]] std::vector<Write> set_writes(int set);
 
-// The levels' gaps (plans THPS3+4.md L8). Both discs keep THPS2's PS1 gap record: 12 bytes {u32 kind, u16 id, u16 points, u32 name pointer}; a section
+// The levels' gaps (plans THPS3+4.md L8). Both discs keep THPS2's PSX gap record: 12 bytes {u32 kind, u16 id, u16 points, u32 name pointer}; a section
 // header is kind 0x80, id 0xfffe, points 0 ("AIR GAPS"). THPS3's one table is in its exe, THPS4's per-level blocks in a CD.WAD overlay. The launcher's
 // import writes the rows, headers included, in the disc's order (THPS4's empty slots dropped) to Data\Imported\<set>\gaps.bin: "OTGP", u32 row count,
 // the rows with the name pointer an offset into the names that follow (NUL-terminated).

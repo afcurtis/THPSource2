@@ -60,7 +60,7 @@ DiscImage::~DiscImage() = default;
 std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, std::string& error) {
     auto image = std::unique_ptr<DiscImage>(new DiscImage());
     if (ChdFile::is_chd(path)) {
-        // a CD CHD: 2448-byte frames (2352 + subcode); the data is at 0 (cooked Mode 1), 16 (raw Mode 1) or 24 (raw Mode 2, the PS1's)
+        // a CD CHD: 2448-byte frames (2352 + subcode); the data is at 0 (cooked Mode 1), 16 (raw Mode 1) or 24 (raw Mode 2, the PSX's)
         image->chd_ = ChdFile::open(path, error);
         if (!image->chd_) {
             return nullptr;

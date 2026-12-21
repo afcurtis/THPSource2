@@ -1430,13 +1430,13 @@ void FrontScreens::arcade_to_beat_display() {
     if (arcade::paged(g_arcade.mode, host_options().thps1_levels)) {
         arcade_page_title_display();
         if (g_arcade.page_closed) {
-            // where the TO BEAT line goes: how to open the page (the launcher imports the PS1 disc: Settings > System, or a drop on its window)
+            // where the TO BEAT line goes: how to open the page (the launcher imports the PSX disc: Settings > System, or a drop on its window)
             const char* game = g_arcade.page == 2 ? "THPS3" : "THPS4";
             mess_scale(0xa0);
             mess_justify(1);
             mess_rgb(0xb6, 0x84, 0x24);
             // (under the levels' RANDOM on line 10, L9: the two lines closer and lower than CAREER's pair)
-            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PS1 DISC");
+            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC");
             mess_rgb(0x80, 0x80, 0x80);
             arcade_low_line(0xec, "LAUNCHER: SETTINGS, SYSTEM");
             mess_justify(0);

@@ -67,7 +67,7 @@ void freelook_each_poll(int player, bool connected, const std::int16_t axes[4]);
 void options_after_load();      // the boot, after WINMAIN_LoadOptions has read the options file
 
 // The level set (OT_LEVEL_SET=thps1|thps3|thps4, standalone_level_set.cpp; runtime/level_set.hpp): 0 THPS2, 1 THPS1's nine levels as rows 0..8, 2 THPS3's nine, 3 THPS4's
-// eight (imported from the player's PS1 disc). apply writes the set's data (or puts THPS2's back) and sets host_options().level_set; false when it cannot (the 32-bit
+// eight (imported from the player's PSX disc). apply writes the set's data (or puts THPS2's back) and sets host_options().level_set; false when it cannot (the 32-bit
 // build; an imported set with any of its levels' files missing)
 bool level_set_apply(int set);
 // every file of the THPS3 (2) or THPS4 (3) set's levels is in the import folder (64-bit only): Arcade's page of that set is offered

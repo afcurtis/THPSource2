@@ -95,7 +95,7 @@ std::vector<std::uint8_t> pack_row(const Thps1Row& row, Pool& pool) {
     return out;
 }
 
-// THPS3's levels (the PS1 exe's level table: aa<name>_T, the row's +8 its bank) and THPS4's (a<n><name>_T; no a4; every row's bank is "sub"), each with a
+// THPS3's levels (the PSX exe's level table: aa<name>_T, the row's +8 its bank) and THPS4's (a<n><name>_T; no a4; every row's bank is "sub"), each with a
 // THPS2 bank of a like place for an import without the discs' sound
 constexpr ImportedLevel kThps3Levels[] = {
     {"aafoun", "aafoun_T", "Foundry", "hangar", "foun"},     {"aala", "aala_T", "Los Angeles", "ny", "la"},       {"aario", "aario_T", "Rio", "ss", "rio"},

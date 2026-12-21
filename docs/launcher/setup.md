@@ -51,18 +51,18 @@ Part of the launcher's doc; the index, the install folder and where each area is
    or folder replaces it. The import checks the exe again as soon as it is copied.
    The launcher then runs `opentony.exe --prepare` once.
 
-## THPS3 / THPS4 levels from a PS1 disc (plans THPS3+4.md)
+## THPS3 / THPS4 levels from a PSX disc (plans THPS3+4.md)
 
 `core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`) through `DiscImage`, the disc
-known by `SYSTEM.CNF`'s boot name (`SLUS_014.19` THPS3, `SLUS_014.85` THPS4; THPS2's PS1 discs, other regions, the PC disc refused with the reason),
+known by `SYSTEM.CNF`'s boot name (`SLUS_014.19` THPS3, `SLUS_014.85` THPS4; THPS2's PSX discs, other regions, the PC disc refused with the reason),
 `CD.HED` (`{u32 name hash, u32 byte offset, u32 size}`; `neversoft_name_hash`: the rotating CRC of the lower-cased name) over `CD.WAD`. The files
 are `runtime/level_set.cpp` `imported_files` of each level (the one-player four; no `_2.psx`): all are found before anything is written, written
 to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` name = size sha256), then renamed over `THPS3\` / `THPS4\`. ~0.3 s a disc.
 ctest `opentony_launcher_core_test` builds a THPS4 disc as a CHD and a `.bin`/`.cue`; `OPENTONY_PS1_DISCS` (a folder with the two USA `.chd`s)
 adds the real discs.
 
-**In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PS1 disc (`ps1_image_level_set`: -1 no PS1
-image, it goes on to the game's setup; 0 a PS1 disc refused, its reason shown; else the set). A THPS3/THPS4 disc imports on another thread
+**In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PSX disc (`ps1_image_level_set`: -1 no PSX
+image, it goes on to the game's setup; 0 a PSX disc refused, its reason shown; else the set). A THPS3/THPS4 disc imports on another thread
 (`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The section "THPS3 and THPS4 levels"
 (`imported_levels_section`) is on the setup screen once the game is found and on Settings > System under Game files: each set's state (`ps1_levels_imported`:
 `manifest.ini` present; the image's name from it), **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add from a disc image...**
@@ -83,7 +83,7 @@ The game's side (L8 step 3): `standalone_level_set.cpp` `level_set_apply` reads 
 ending each) from `kSetGapLists` (the data window's second 16 KB: THPS3 11.8 KB, THPS4 14.6 KB); `front_shell.cpp` `launch_game_level` points
 0x0056dd58 at the row's list (`imported_gap_list`). A row's gaps are the ids of its range (`imported_gap_level`: THPS3 by the hundreds, LA 10xx ...
 Downhill 28xx; THPS4 by the base's digit, d00..d99 and d000..d999), because THPS4's rows come category by category; every disc gap has a level.
-The PS1 kinds are THPS2's cancel masks (the dispatcher reads the low 16 bits: 0x1 air, 0x2 rail, 0x4 manual, 0x10 lip, 0x20); `complete_gap` stays
+The PSX kinds are THPS2's cancel masks (the dispatcher reads the low 16 bits: 0x1 air, 0x2 rail, 0x4 manual, 0x10 lip, 0x20); `complete_gap` stays
 skipped on the rows (no gap counted, no every-gap award). The run prints "level set: THPS3 gaps: 237".
 
 **The levels' own sound (L6).** The import also reads each bank of the set (`level_set.hpp` `imported_banks`: THPS3 one a level, `foun` ... `down`;
@@ -95,6 +95,6 @@ made before L6 has no `.sfx` (`ps1_levels_sound` false): Settings shows "THPS2's
 (`standalone_level_set.cpp` `level_set_apply`): with every bank's `.sfx` present the set writes them over VABLookup banks 4.. (THPS3 row k: bank 4 + k;
 THPS4: bank 4) as `ps1_...` records (`imported_sound_banks`) and the rows name those banks by THPS2's names (`hangar` ... `b1`); `standalone_files.cpp`
 serves `audio/ps1_*.wav` from `sound\`. THPS3's own ids run past the 400-entry bank table (419..480): each gets an id below 400 that no THPS2 bank and no
-`.sfx` of the set names (from 399 down) and `audio_game.hpp` `bank_record` reads it there (`sound_alias`). The PS1 exe's side: `SFX_PlayX` 0x800532f8 in
+`.sfx` of the set names (from 399 down) and `audio_game.hpp` `bank_record` reads it there (`sound_alias`). The PSX exe's side: `SFX_PlayX` 0x800532f8 in
 THPS3's `SLUS_014.19` looks the id up in the level bank's list, then the skater's (0x80054648, 0x800545f4: 72 u16 ids each), filled from `<bank>.SFX`
 (0x80054430, the name's `VAB` swapped for `SFX`). PC THPS2's `ALL.PKR` `data\*.SFX` are the same tables: its VABLookup is made from them.

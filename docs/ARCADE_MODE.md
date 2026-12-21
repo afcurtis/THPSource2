@@ -236,7 +236,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   pages. It picks from `random_pool(imported_sets)`: every level of THPS1, THPS2 and the imported THPS3/THPS4, never a park.
 - **A page not imported** (`host_options().imported_sets`, bit 1 << set, from `level_set_imported` at the Arcade start: every level file in the import
   folder): the level lines disabled (CMenu's half brightness), the cursor on RANDOM (the page's live line: CMenu loops forever when every line is disabled;
-  before L9 a NOT IMPORTED first line), Enter on a level does nothing, RANDOM picks as on any page; under RANDOM at y 0xe0/0xec "IMPORT YOUR THPS3 PS1 DISC" /
+  before L9 a NOT IMPORTED first line), Enter on a level does nothing, RANDOM picks as on any page; under RANDOM at y 0xe0/0xec "IMPORT YOUR THPS3 PSX DISC" /
   "LAUNCHER: SETTINGS, SYSTEM". (The page title and that hint are drawn by `arcade_to_beat_display`: a run with no score file draws neither.)
 - **The set swap** (`options_each_poll`): `arcade::set_of(next)` picks the set, `level_set_apply` swaps, `next -= set_first`; a refused set (files gone)
   goes back to THPS2 and New York. The level in play's id is `arcade::level_id(row, level_set)`.

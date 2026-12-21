@@ -124,7 +124,25 @@ std::uint64_t census_hash(std::size_t runs) {
     return hash;
 }
 
-std::uint64_t census_hash() { return census_hash(std::size(kCensusRuns)); }
+std::size_t census_base() {
+    std::size_t n = 0;
+    while (n < std::size(kCensusRuns) && kCensusRuns[n].level_set < 2) {
+        ++n;
+    }
+    return n;
+}
+
+std::uint64_t census_hash() { return census_hash(census_base()); }
+
+std::uint64_t census_set_hash(int set) {
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    for (const CensusRun& r : kCensusRuns) {
+        if (r.level_set == set) {
+            hash = fnv(hash, std::string(r.name) + (r.psx ? "psx" : "pc") + std::to_string(r.level) + "/" + std::to_string(r.frames));
+        }
+    }
+    return hash;
+}
 
 std::size_t census_runs_done(const fs::path& dump) {
     std::ifstream done(dump / "census.done");
@@ -132,12 +150,50 @@ std::size_t census_runs_done(const fs::path& dump) {
     if (!std::getline(done, line)) {
         return 0;
     }
-    for (std::size_t n = std::size(kCensusRuns); n > 0; --n) {
+    for (std::size_t n = census_base(); n > 0; --n) {
         if (line == std::to_string(census_hash(n))) {
             return n;
         }
     }
     return 0;
+}
+
+unsigned census_sets_done(const fs::path& dump) {
+    std::ifstream done(dump / "census.done");
+    std::string line;
+    unsigned sets = 0;
+    std::getline(done, line);   // the every-player runs' hash
+    while (std::getline(done, line)) {
+        for (int set = 2; set <= 3; ++set) {
+            if (line == "set" + std::to_string(set) + " " + std::to_string(census_set_hash(set))) {
+                sets |= 1u << set;
+            }
+        }
+    }
+    return sets;
+}
+
+std::vector<std::size_t> census_todo(const fs::path& dump, unsigned sets) {
+    std::vector<std::size_t> todo;
+    const std::size_t covered = census_runs_done(dump);
+    const unsigned sets_done = census_sets_done(dump);
+    for (std::size_t k = 0; k < std::size(kCensusRuns); ++k) {
+        const int set = kCensusRuns[k].level_set;
+        if (set < 2 ? k >= covered : (sets & (1u << set)) != 0 && (sets_done & (1u << set)) == 0) {
+            todo.push_back(k);
+        }
+    }
+    return todo;
+}
+
+std::string census_done_text(unsigned sets) {
+    std::string text = std::to_string(census_hash()) + "\n";
+    for (int set = 2; set <= 3; ++set) {
+        if ((sets & (1u << set)) != 0) {
+            text += "set" + std::to_string(set) + " " + std::to_string(census_set_hash(set)) + "\n";
+        }
+    }
+    return text;
 }
 
 upscale::Options chosen_options() {
@@ -288,8 +344,12 @@ std::vector<std::pair<std::string, std::string>> census_environment(const Census
         {"OT_PSX_TEXTURES", run.psx ? "1" : "0"},
         {"OT_UNLOCK", run.unlock != nullptr ? run.unlock : kCensusUnlock},
     };
-    if (run.level_set == 1) {
-        env.emplace_back("OT_LEVEL_SET", "thps1");
+    if (run.level_set != 0) {   // THPS1's levels, or an imported disc's (Data\Imported beside OPENTONY_DATA_DIR)
+        static constexpr const char* kSets[] = {"", "thps1", "thps3", "thps4"};
+        env.emplace_back("OT_LEVEL_SET", kSets[run.level_set]);
+        if (!paths.imported.empty()) {
+            env.emplace_back("OT_IMPORT_DIR", native(paths.imported));
+        }
     }
     if (run.level < 0) {
         env.emplace_back("OPENTONY_SESSION_KEYS", run.keys);
@@ -377,7 +437,7 @@ int merge_dumps(const std::vector<fs::path>& runs, const fs::path& out, std::str
 
 // ---- what is on disk ----
 
-State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upscaled, const upscale::Options& options) {
+State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upscaled, const upscale::Options& options, unsigned sets) {
     State s;
     std::error_code ec;
     s.tool = fs::is_regular_file(upscaler / opentony::layout::program_file("upscayl-bin"), ec);
@@ -385,9 +445,9 @@ State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upsc
     for (const Fetch& f : download_plan(upscaler, options)) {
         s.models = s.models && f.zip;   // only the tool is missing (or nothing)
     }
-    const std::size_t done = census_runs_done(dump);
-    s.census = done == census().size();
-    s.census_new = done > 0 && !s.census ? static_cast<int>(census().size() - done) : 0;
+    const std::size_t todo = census_todo(dump, sets).size();
+    s.census = todo == 0;
+    s.census_new = census_runs_done(dump) > 0 ? static_cast<int>(todo) : 0;
     s.dumped = count_pngs(dump, nullptr);
     s.upscaled = count_pngs(upscaled, &s.upscaled_bytes);
     s.stamp = fs::is_regular_file(upscaled / "stamp.txt", ec);

@@ -126,7 +126,7 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
     const auto cnf = image.find("SYSTEM.CNF");
     std::vector<std::uint8_t> bytes;
     if (!cnf || cnf->directory || !image.read(*cnf, bytes, 4096)) {
-        error = image.find("THAWK2.EXE") || image.find("SETUP") ? "this is THPS2's PC disc, not a THPS3 or THPS4 PS1 disc"
+        error = image.find("THAWK2.EXE") || image.find("SETUP") ? "this is THPS2's PC disc, not a THPS3 or THPS4 PSX disc"
                                                                  : "not a PlayStation disc (it has no SYSTEM.CNF)";
         return 0;
     }
@@ -137,14 +137,14 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
     if (boot == "SLUS_014.85") {
         return ls::kThps4;
     }
-    // THPS2's PS1 discs: USA SLUS-01066, Europe SLES-02908 (and its language releases), Japan SLPM-86751
+    // THPS2's PSX discs: USA SLUS-01066, Europe SLES-02908 (and its language releases), Japan SLPM-86751
     if (boot == "SLUS_010.66" || boot.rfind("SLES_029", 0) == 0 || boot == "SLPM_867.51") {
-        error = "this is THPS2's PS1 disc (" + boot + "): its levels are already in the game";
+        error = "this is THPS2's PSX disc (" + boot + "): its levels are already in the game";
     } else if (image.find("CD.HED") && image.find("CD.WAD")) {
-        error = "this PS1 disc (" + (boot.empty() ? std::string("no boot name") : boot) +
+        error = "this PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) +
                 ") is not the USA THPS3 (SLUS-01419) or THPS4 (SLUS-01485): only the USA discs are read";
     } else {
-        error = "not a THPS3 or THPS4 PS1 disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
+        error = "not a THPS3 or THPS4 PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
     }
     return 0;
 }
@@ -317,7 +317,7 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
         error = "cannot make " + work.string() + ": " + ec.message();
         return false;
     }
-    std::string manifest = "; THPSource2: the levels imported from the player's PS1 disc (plans THPS3+4.md); the launcher writes this file\n[disc]\n";
+    std::string manifest = "; THPSource2: the levels imported from the player's PSX disc (plans THPS3+4.md); the launcher writes this file\n[disc]\n";
     manifest += "game = " + result.folder + "\nboot = " + result.boot + "\nimage = " + image_path.filename().string() + "\n\n[files]\n";
     std::uint64_t done = 0;
     std::vector<std::uint8_t> bytes;

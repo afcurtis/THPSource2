@@ -191,3 +191,20 @@ runs:
   - {name: thps1-psx-L6, level: 6, textures: psx, set: thps1}
   - {name: thps1-psx-L7, level: 7, textures: psx, set: thps1}
   - {name: thps1-psx-L8, level: 8, textures: psx, set: thps1}
+  - {name: thps3-psx-L0, level: 0, textures: psx, set: thps3}
+  - {name: thps3-psx-L1, level: 1, textures: psx, set: thps3}
+  - {name: thps3-psx-L2, level: 2, textures: psx, set: thps3}
+  - {name: thps3-psx-L3, level: 3, textures: psx, set: thps3}
+  - {name: thps3-psx-L4, level: 4, textures: psx, set: thps3}
+  - {name: thps3-psx-L5, level: 5, textures: psx, set: thps3}
+  - {name: thps3-psx-L6, level: 6, textures: psx, set: thps3}
+  - {name: thps3-psx-L7, level: 7, textures: psx, set: thps3}
+  - {name: thps3-psx-L8, level: 8, textures: psx, set: thps3}
+  - {name: thps4-psx-L0, level: 0, textures: psx, set: thps4}
+  - {name: thps4-psx-L1, level: 1, textures: psx, set: thps4}
+  - {name: thps4-psx-L2, level: 2, textures: psx, set: thps4}
+  - {name: thps4-psx-L3, level: 3, textures: psx, set: thps4}
+  - {name: thps4-psx-L4, level: 4, textures: psx, set: thps4}
+  - {name: thps4-psx-L5, level: 5, textures: psx, set: thps4}
+  - {name: thps4-psx-L6, level: 6, textures: psx, set: thps4}
+  - {name: thps4-psx-L7, level: 7, textures: psx, set: thps4}

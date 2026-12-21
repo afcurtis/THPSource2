@@ -1,6 +1,6 @@
 // THPSource2 launcher: read-only ISO 9660 (with Joliet names when present) for importing the game's files from a disc image. Sectors may be the plain
 // 2048-byte kind (.iso) or raw 2352-byte ones (.bin/.img, Mode 1 or Mode 2 Form 1, as the disc image tony works from: game/THPS2.img), or a CD CHD's
-// frames (core/chd.hpp: a PS1 disc of THPS3 / THPS4).
+// frames (core/chd.hpp: a PSX disc of THPS3 / THPS4).
 #pragma once
 
 #include <cstdint>

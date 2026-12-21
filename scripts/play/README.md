@@ -176,7 +176,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 | `thps1/arcade.py MODE DOWNS [--speed] [DELIVERIES]` | Arcade headless: the menu -> mode MODE (0 free skate .. 3 competition) -> DOWNS presses of down in its level list (it scrolls; THPS1's levels after its heading) -> enter; `--speed` gives the goals at 10 s; prints the set swap, challenge and score lines and the run's own score file (`build/play/qs/thps1-arcade-MODE-DOWNS/`) |
 | `thps1/split.py ROW [ROW ...]` | Split Screen on THPS1 row ROW as the launcher starts it (`OT_LEVEL_SET=thps1`), a one-minute Trick Attack: the set and split lines, the round line (level 14 + row), a frame (`build/play/qs/thps1-split-ROW/`) |
 
-## thps34/: the THPS3 and THPS4 PS1 discs' levels (plans THPS3+4.md)
+## thps34/: the THPS3 and THPS4 PSX discs' levels (plans THPS3+4.md)
 
 The discs are the person's (`/mnt/c/VSCode/THPS2/Reference/THPS3+4/*.chd`): what is read out of them stays in `build/play/thps34/disc/`, never in Git or `tests/`.
 A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb (plans THPS3+4.md Standing facts; `build/play/thps34/disc/chdman/`).

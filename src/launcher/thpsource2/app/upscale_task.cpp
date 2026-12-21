@@ -1,5 +1,7 @@
 // THPSource2 launcher: the "Upscale textures" button's work (upscale_task.hpp).
 #include "upscale_task.hpp"
+#include "neversoft_wad.hpp"
+#include "runtime/level_set.hpp"
 #include "launcher/layout.hpp"
 
 #include "platform.hpp"
@@ -119,6 +121,15 @@ bool download_all(const opentony::layout::Layout& where, const upscale::Options&
 }
 
 // ---- the census ----
+// bit 1 << set of each THPS3 / THPS4 disc imported into Data\Imported: its levels' runs are in the census
+unsigned imported_sets(const fs::path& imported) {
+    unsigned sets = 0;
+    for (const int set : {opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
+        sets |= thpsource2::ps1_levels_imported(imported, set) ? 1u << set : 0u;
+    }
+    return sets;
+}
+
 struct CensusJob {
     const us::CensusRun* run;
     bool finished = false;
@@ -148,25 +159,25 @@ bool run_census(const opentony::layout::Layout& where, const fs::path& game, int
     }
     const std::span<const us::CensusRun> recipe = us::census();
     // a census finished with an older recipe (census.done holds the hash of its runs, the first runs of this one): its textures are in the dump, only the runs
-    // added since go (THPS1's levels for a player who upscaled before 2026-12-13)
+    // added since go (THPS1's levels for a player who upscaled before 2026-12-13); an imported THPS3 / THPS4 disc's runs go once, when the disc is in
+    const fs::path imported = where.data() / "Imported";
+    const unsigned sets = imported_sets(imported);
+    const std::vector<std::size_t> todo_runs = us::census_todo(dump, sets);
     const std::size_t covered = us::census_runs_done(dump);
     if (covered > 0) {
-        log("census: " + std::to_string(covered) + " runs done by an earlier scan, " + std::to_string(recipe.size() - covered) + " new");
+        log("census: " + std::to_string(covered) + " runs done by an earlier scan, " + std::to_string(todo_runs.size()) + " new");
     }
     std::vector<CensusJob> todo;
     std::vector<fs::path> run_dirs;
-    for (std::size_t k = 0; k < recipe.size(); ++k) {
+    for (const std::size_t k : todo_runs) {
         const us::CensusRun& run = recipe[k];
-        if (k < covered) {
-            continue;
-        }
         run_dirs.push_back(runs_root / run.name);
         if (!fs::is_regular_file(runs_root / run.name / "done.txt", ec)) {
             todo.push_back({&run});
         }
     }
     progress.phase = 2;
-    progress.total = recipe.size() - covered;
+    progress.total = todo_runs.size();
     progress.done = run_dirs.size() - todo.size();
     log("census: " + std::to_string(run_dirs.size()) + " runs, " + std::to_string(run_dirs.size() - todo.size()) + " done already, " + std::to_string(todo.size()) +
         " to run, " + std::to_string(jobs) + " at a time, no window");
@@ -212,7 +223,7 @@ bool run_census(const opentony::layout::Layout& where, const fs::path& game, int
             };
             std::string run_error;
             const long code = run_isolated(spike, {utf8_of(image), utf8_of(standalone), "-", utf8_of(empty)}, game,
-                                           us::census_environment(run, {game, where.package_data(), pkr, dir}), dir / "run.txt", keep_going, run_error);
+                                           us::census_environment(run, {game, where.package_data(), pkr, dir, imported}), dir / "run.txt", keep_going, run_error);
             job->seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
             fs::remove(dir / "census.otcap", e);
             job->finished = fs::exists(dir / "session.done", e) && fs::is_regular_file(dir / "index.tsv", e);
@@ -250,7 +261,7 @@ bool run_census(const opentony::layout::Layout& where, const fs::path& game, int
     }
     log("census: " + std::to_string(keys) + " textures in " + utf8_of(dump) + (failed != 0 ? ", " + std::to_string(failed) + " runs failed" : ""));
     if (failed == 0) {
-        std::ofstream(dump / "census.done") << us::census_hash() << "\n";
+        std::ofstream(dump / "census.done") << us::census_done_text(sets | us::census_sets_done(dump));
         fs::remove_all(runs_root, ec);
     }
     return true;   // a failed run leaves a gap (its textures stay original); the next press of the button runs it again
@@ -353,7 +364,7 @@ bool run_upscale_task(const opentony::layout::Layout& where, const fs::path& gam
         return false;
     }
     if (steps.census) {
-        const us::State before = us::state(where.upscaler(), where.texture_dump(), where.upscaled(), given);
+        const us::State before = us::state(where.upscaler(), where.texture_dump(), where.upscaled(), given, imported_sets(where.data() / "Imported"));
         if (before.census) {
             say("census: done already (" + std::to_string(before.dumped) + " textures in " + utf8_of(where.texture_dump()) + ")");
         } else if (!run_census(where, game, jobs, say, progress, error)) {

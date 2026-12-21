@@ -1,4 +1,4 @@
-// THPSource2 launcher: a PS1 disc's sound banks as WAVs (ps1_sound.hpp)
+// THPSource2 launcher: a PSX disc's sound banks as WAVs (ps1_sound.hpp)
 #include "ps1_sound.hpp"
 
 #include "runtime/level_set.hpp"

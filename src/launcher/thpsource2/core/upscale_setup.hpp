@@ -48,7 +48,7 @@ struct CensusRun {
     int deliveries;        // a session's
     const char* unlock;    // the run's own OT_UNLOCK; nullptr: the recipe's
     bool undrawn_2d;
-    int level_set;         // OT_LEVEL_SET: 0 THPS2's levels, 1 THPS1's (rows 0..8, docs/THPS1_LEVELS.md)
+    int level_set;         // OT_LEVEL_SET: 0 THPS2's levels, 1 THPS1's (rows 0..8, docs/THPS1_LEVELS.md), 2 THPS3's, 3 THPS4's (an imported disc's)
 };
 
 const Download& tool();
@@ -60,7 +60,15 @@ std::uint64_t census_hash();   // of the recipe: a finished census is not run ag
 // The hash of the recipe's first `runs` runs (census_hash() is all of them). New runs are appended to the recipe, so an older finished census's hash is one of
 // these: census_runs_done finds how many runs it covered (0: none, or a census.done of another recipe), and only the rest run (THPS1's levels, 2026-12-13).
 std::uint64_t census_hash(std::size_t runs);
-std::size_t census_runs_done(const std::filesystem::path& dump);   // from Data\TextureDump\census.done
+std::size_t census_runs_done(const std::filesystem::path& dump);   // from Data\TextureDump\census.done's first line
+// The recipe's first census_base() runs are every player's (THPS2's and THPS1's levels; census_hash() is theirs); after them come the runs of an imported
+// THPS3 / THPS4 disc's levels (level_set 2, 3), run only when that disc is in Data\Imported (the caller's `sets`). census.done's later lines name each set whose runs finished:
+// "set<N> <census_set_hash(N)>", so importing a disc after a census makes Update run that disc's runs alone.
+std::size_t census_base();
+std::uint64_t census_set_hash(int set);
+unsigned census_sets_done(const std::filesystem::path& dump);
+std::vector<std::size_t> census_todo(const std::filesystem::path& dump, unsigned sets);   // the recipe's indices still to run
+std::string census_done_text(unsigned sets);   // census.done after a census that covered every player's runs and these sets
 upscale::Options chosen_options();   // the person's pick (re/config/upscaler.yml `chosen`)
 
 // The class table, written back as re/config/texture_classes.tsv byte for byte (the pipeline reads a file, and the set's stamp holds its hash)
@@ -91,6 +99,7 @@ struct CensusPaths {
     std::filesystem::path data;       // Data\Unpacked\data (OPENTONY_DATA_DIR)
     std::filesystem::path pkr;        // ALL.PKR
     std::filesystem::path run_dir;    // Data\TextureDump\runs\<name>: the dump, the log, the scenario file, an empty saves and config folder
+    std::filesystem::path imported = {};   // Data\Imported (OT_IMPORT_DIR for a THPS3 / THPS4 run)
 };
 // The run's environment (every OT_ and OPENTONY_ variable the game reads that the run needs; the app starts from its own environment without any of them)
 std::vector<std::pair<std::string, std::string>> census_environment(const CensusRun& run, const CensusPaths& paths);
@@ -107,13 +116,14 @@ struct State {
     bool tool = false;            // Data\Upscaler\upscayl-bin.exe
     bool models = false;          // every model the pick needs
     bool census = false;          // Data\TextureDump\census.done with this recipe's hash
-    int census_new = 0;           // a census was finished with an older recipe: the runs added since (they run alone at the next Start)
+    int census_new = 0;           // a census was finished before: the runs to add (an older recipe's new runs, a disc imported since; they run alone at the next Start)
     int dumped = 0;               // PNGs in Data\TextureDump
     int upscaled = 0;             // PNGs in Data\Upscaled
     std::uintmax_t upscaled_bytes = 0;
     bool stamp = false;           // Data\Upscaled\stamp.txt is there: a set the pipeline made (and finished, or was stopped)
 };
-State state(const std::filesystem::path& upscaler, const std::filesystem::path& dump, const std::filesystem::path& upscaled, const upscale::Options& options);
+State state(const std::filesystem::path& upscaler, const std::filesystem::path& dump, const std::filesystem::path& upscaled, const upscale::Options& options,
+            unsigned sets = 0);   // sets: bit 1 << set of each imported disc (ps1_levels_imported), whose runs the census takes
 // A set exists that the game can use: at least one upscaled PNG and a stamp
 inline bool set_exists(const State& s) { return s.upscaled > 0 && s.stamp; }
 // The disk a full set takes (T4.5, measured on the person's PC: 709 MB at 4x; 2x is a quarter of the texels)

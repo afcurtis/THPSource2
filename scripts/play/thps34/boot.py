@@ -1,4 +1,4 @@
-"""A THPS3 or THPS4 PS1 level booted in the 64-bit standalone over row 0 (plans THPS3+4.md L1), as thps1/boot.py does THPS1's.
+"""A THPS3 or THPS4 PSX level booted in the 64-bit standalone over row 0 (plans THPS3+4.md L1), as thps1/boot.py does THPS1's.
 
     .tools/venv/bin/python scripts/play/thps34/boot.py DIR BASE [--seed N] [--deliveries N] [--poke P:ADDR=V,...] [VAR=value ...]
     .tools/venv/bin/python scripts/play/thps34/boot.py --set thps3|thps4 K [--seed N] [--deliveries N] [--import DIR] [VAR=value ...]

@@ -1,5 +1,5 @@
 // The level set (plans thps1.md, THPS3+4.md; runtime/level_set.hpp): OT_LEVEL_SET=thps1 puts THPS1's nine career levels in rows 0..8 of the game's level table for the
-// run; thps3 / thps4 the levels imported from the player's PS1 disc (Data\Imported\THPS3|THPS4, or OT_IMPORT_DIR's THPS3|THPS4), served by standalone_files.cpp.
+// run; thps3 / thps4 the levels imported from the player's PSX disc (Data\Imported\THPS3|THPS4, or OT_IMPORT_DIR's THPS3|THPS4), served by standalone_files.cpp.
 // The data (PARTYMOD's rows, gap list and sound banks) goes into guest memory here; the ported functions read host_options().level_set for the behaviours.
 // level_set_apply can also go back to THPS2 (the game's own bytes, kept the first time the THPS1 data is written) for a later swap between levels.
 #include "standalone_options.hpp"
