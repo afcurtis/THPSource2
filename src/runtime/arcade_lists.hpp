@@ -27,7 +27,8 @@ enum Set : int { kThps2Set, kThps1Set, kThps3Set, kThps4Set };   // runtime/leve
 // (the host loads the file as retail's Pre-made parks menu does). Their runs keep their own boards in the score file, never shown by the launcher
 constexpr int kParkFirst = 64;
 constexpr int kParks = 50;
-constexpr int kParkLevel = 0xd;   // the game's row of a park
+constexpr int kParkLevel = 0xd;
+constexpr int kLeftOutPark = 9;   // PARK9 "Montana": a near-empty 30x30 lot (7 pieces), off the list and RANDOM PARK (the person, 2026-12-21)   // the game's row of a park
 [[nodiscard]] constexpr bool park_level(int id) { return id >= kParkFirst && id < kParkFirst + kParks; }
 [[nodiscard]] constexpr bool thps1_level(int id) { return id >= kThps1First && id < kThps1First + kThps1Levels; }
 [[nodiscard]] constexpr int set_first(int set) { return set == kThps1Set ? kThps1First : set == kThps3Set ? kThps3First : set == kThps4Set ? kThps4First : 0; }
@@ -201,7 +202,9 @@ constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line o
     std::vector<int> out;
     if (page == kParksPage) {
         for (int k = 0; k < kParks; ++k) {
-            out.push_back(kParkFirst + k);
+            if (k != kLeftOutPark) {
+                out.push_back(kParkFirst + k);
+            }
         }
         return out;
     }

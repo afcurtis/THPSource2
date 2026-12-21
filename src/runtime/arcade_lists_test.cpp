@@ -1,3 +1,4 @@
+#include <algorithm>
 // Arcade Mode's level lists (arcade_lists.hpp; plans ArcadeMode.md, A3): what each mode offers, where the cursor starts, RANDOM's pick.
 
 #include "arcade_lists.hpp"
@@ -92,7 +93,7 @@ int main() {
         CHECK((ar::page_list(3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38, 39, D, D, R}));
         CHECK(ar::page_list(2).size() == 11 && ar::page_list(2)[0] == 23 && ar::page_list(2)[ar::kPageRandomLine] == R);
         const std::vector<int> parks = ar::page_list(ar::kParksPage);
-        CHECK(parks.size() == 52 && parks[0] == ar::kRandomPark && parks[1] == D && parks[2] == ar::kParkFirst && parks.back() == ar::kParkFirst + 49);
+        CHECK(parks.size() == 51 && std::find(parks.begin(), parks.end(), ar::kParkFirst + 9) == parks.end() && parks[0] == ar::kRandomPark && parks[1] == D && parks[2] == ar::kParkFirst && parks.back() == ar::kParkFirst + 49);
         CHECK(ar::page_of(3) == 1 && ar::page_of(12) == 0 && ar::page_of(20) == 0 && ar::page_of(23) == 2 && ar::page_of(39) == 3 && ar::page_of(-1) == 1);
         CHECK(ar::page_of(ar::kParkFirst) == ar::kParksPage && ar::page_of(ar::kParkFirst + 49) == ar::kParksPage && ar::page_of(ar::kParkFirst + 50) == 1);
         CHECK(ar::page_step(0, -1) == ar::kParksPage && ar::page_step(ar::kParksPage, 1) == 0 && ar::page_step(1, 1) == 2);

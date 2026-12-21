@@ -251,6 +251,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   (`N<TAB>$Name`, the game's own labels; LevelEditor::load_labels). Ids `arcade::kParkFirst` (64) + index (`park_level`, `scores::is_park`). Page lines:
   RANDOM PARK (`kRandomPark` -3: one of the 50), a blank `kDivider`, the parks; 11 on screen, scrolled with `window_top`; names at 3/4 of the menu's size
   (COMPETITION's scaling) so "THE MILVE RACEWAY" fits highlighted. Not the player's saved parks.
+  PARK9 "Montana" is left out (`kLeftOutPark`: a near-empty lot; the person, 2026-12-21): 49 on the page and in RANDOM PARK.
 - **Names.** The host reads `CDParks.txt` at the first level select (`standalone_options.cpp` `park_names_load`; the editor's block is free then) into
   `host_options().park_names`; none read: "PARK n".
 - **Boot.** Retail's Pre-made parks route, done by the host at the skipped level select (`arcade_park_answer`, from `options_before_call`): the file name at
