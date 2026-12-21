@@ -1,5 +1,6 @@
 #include "iso9660.hpp"
 
+#include "chd.hpp"
 #include "ini.hpp"
 
 #include <algorithm>
@@ -53,8 +54,34 @@ DiscImage::Entry entry_of(const std::uint8_t* record, bool joliet) {
 
 }  // namespace
 
+DiscImage::DiscImage() = default;
+DiscImage::~DiscImage() = default;
+
 std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, std::string& error) {
     auto image = std::unique_ptr<DiscImage>(new DiscImage());
+    if (ChdFile::is_chd(path)) {
+        // a CD CHD: 2448-byte frames (2352 + subcode); the data is at 0 (cooked Mode 1), 16 (raw Mode 1) or 24 (raw Mode 2, the PS1's)
+        image->chd_ = ChdFile::open(path, error);
+        if (!image->chd_) {
+            return nullptr;
+        }
+        image->sector_size_ = image->chd_->unit_bytes();
+        bool found = false;
+        for (const std::uint32_t offset : {24u, 16u, 0u}) {
+            image->data_offset_ = offset;
+            std::uint8_t sector[kSector];
+            if (image->read_sector(16, sector) && sector[0] >= 1 && std::memcmp(sector + 1, "CD001", 5) == 0) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            error = image->chd_->error().empty() ? path.filename().string() + " is a CHD with no ISO 9660 data track (not a CD of a game's files)"
+                                                 : path.filename().string() + ": " + image->chd_->error();
+            return nullptr;
+        }
+        return open_volume(std::move(image), path, error);
+    }
     image->file_.open(path, std::ios::binary);
     if (!image->file_) {
         error = "cannot open " + path.string();
@@ -109,6 +136,10 @@ std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, st
         error = path.filename().string() + " is not an ISO 9660 disc image (no CD001 volume descriptor)";
         return nullptr;
     }
+    return open_volume(std::move(image), path, error);
+}
+
+std::unique_ptr<DiscImage> DiscImage::open_volume(std::unique_ptr<DiscImage> image, const std::filesystem::path& path, std::string& error) {
     std::uint8_t sector[kSector];
     bool have_primary = false;
     for (std::uint32_t lba = 16; lba < 64; ++lba) {
@@ -135,6 +166,10 @@ std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, st
 }
 
 bool DiscImage::read_sector(std::uint32_t lba, std::uint8_t* out) {
+    if (chd_) {
+        const std::uint64_t at = static_cast<std::uint64_t>(lba) * sector_size_ + data_offset_;
+        return at + kSector <= chd_->logical_bytes() && chd_->read(at, out, kSector);
+    }
     file_.clear();
     file_.seekg(static_cast<std::streamoff>(lba) * sector_size_ + data_offset_);
     file_.read(reinterpret_cast<char*>(out), kSector);

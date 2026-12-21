@@ -94,6 +94,8 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/settings.cpp"
     "${_launcher}/core/bindings.cpp"
     "${_launcher}/core/iso9660.cpp"
+    "${_launcher}/core/chd.cpp"
+    "${_launcher}/core/neversoft_wad.cpp"
     "${_launcher}/core/game_files.cpp"
     "${_launcher}/core/inno_setup.cpp"
     "${_launcher}/core/zip_archive.cpp"
@@ -110,6 +112,8 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/update_check.cpp"
     "${OPENTONY_ROOT}/src/runtime/trick_database.cpp"
     "${OPENTONY_ROOT}/src/runtime/trick_combo_tables.cpp"
+    "${OPENTONY_ROOT}/src/runtime/level_set.cpp"      # the THPS3/THPS4 levels' files, for core/neversoft_wad.cpp's import
+    "${OPENTONY_ROOT}/src/runtime/thps1_data.cpp"
     "${_launcher}/app/upscale_command.cpp"
     "${_launcher}/app/upscale_task.cpp"
     "${_launcher}/app/update_task.cpp"

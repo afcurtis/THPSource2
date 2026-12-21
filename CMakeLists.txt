@@ -108,14 +108,15 @@ if(OPENTONY_BUILD_TESTS)
     ot_add_test(NAME opentony_physics_state_machine_test COMMAND opentony_physics_state_machine_test)
 
     # The THPSource2 launcher's portable core (docs/LAUNCHER.md): settings, the game's binding rules, disc images, installers, zips, the import.
-    # OPENTONY_THAWK2_EXE / OPENTONY_DISC_IMAGE / OPENTONY_INNO_SETUP / OPENTONY_THAWK2_VARIANTS in the environment add the checks on the player's own
-    # THawk2.exe, disc image, a repack's installer and other builds of THawk2.exe.
+    # OPENTONY_THAWK2_EXE / OPENTONY_DISC_IMAGE / OPENTONY_INNO_SETUP / OPENTONY_THAWK2_VARIANTS / OPENTONY_PS1_DISCS in the environment add the checks on the player's
+    # own THawk2.exe, disc image, THPS3/THPS4 PS1 discs (a folder; plans THPS3+4.md), a repack's installer and other builds of THawk2.exe.
     add_executable(opentony_launcher_core_test
         src/launcher/thpsource2/core/launcher_core_test.cpp
         src/launcher/thpsource2/core/ini.cpp
         src/launcher/thpsource2/core/settings.cpp
         src/launcher/thpsource2/core/bindings.cpp
         src/launcher/thpsource2/core/iso9660.cpp
+        src/launcher/thpsource2/core/chd.cpp
         src/launcher/thpsource2/core/game_files.cpp
         src/launcher/thpsource2/core/inno_setup.cpp
         src/launcher/thpsource2/core/zip_archive.cpp
@@ -123,6 +124,9 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/digest.cpp
         src/launcher/thpsource2/core/trick_sets.cpp
         src/launcher/thpsource2/core/update_check.cpp
+        src/launcher/thpsource2/core/neversoft_wad.cpp
+        src/runtime/level_set.cpp
+        src/runtime/thps1_data.cpp
         src/runtime/trick_database.cpp
         src/runtime/trick_combo_tables.cpp
     )
@@ -143,6 +147,7 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/lzma.cpp
         src/launcher/thpsource2/core/digest.cpp
         src/launcher/thpsource2/core/iso9660.cpp
+        src/launcher/thpsource2/core/chd.cpp
         src/launcher/thpsource2/core/ini.cpp
         src/launcher/thpsource2/core/png.cpp
         src/launcher/thpsource2/core/true_colour.cpp

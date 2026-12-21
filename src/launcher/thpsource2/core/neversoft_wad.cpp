@@ -1,0 +1,254 @@
+#include "neversoft_wad.hpp"
+
+#include "game_files.hpp"
+#include "iso9660.hpp"
+#include "runtime/level_set.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <system_error>
+
+namespace thpsource2 {
+
+namespace fs = std::filesystem;
+namespace ls = opentony::runtime::level_set;
+
+namespace {
+
+std::uint32_t le32(const std::uint8_t* p) {
+    return static_cast<std::uint32_t>(p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<std::uint32_t>(p[3]) << 24));
+}
+
+std::string upper(std::string s) {
+    for (char& c : s) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+// SYSTEM.CNF: "BOOT = cdrom:\SLUS_014.19;1" -> "SLUS_014.19"
+std::string boot_name(const std::vector<std::uint8_t>& cnf) {
+    const std::string text(cnf.begin(), cnf.end());
+    const std::size_t boot = upper(text).find("BOOT");
+    if (boot == std::string::npos) {
+        return {};
+    }
+    std::size_t at = text.find_first_of(":\\", boot);
+    std::size_t end = text.find_first_of(";\r\n", boot);
+    if (at == std::string::npos || (end != std::string::npos && at > end)) {
+        return {};
+    }
+    while (at < text.size() && (text[at] == ':' || text[at] == '\\')) {
+        ++at;
+    }
+    end = text.find_first_of(";\r\n \t", at);
+    return upper(text.substr(at, end == std::string::npos ? std::string::npos : end - at));
+}
+
+}  // namespace
+
+std::uint32_t neversoft_name_hash(std::string_view name) {
+    std::uint32_t r = 0xffffffffu;
+    for (const char ch : name) {
+        std::uint32_t m = r ^ static_cast<std::uint8_t>(std::tolower(static_cast<unsigned char>(ch)));
+        for (int k = 0; k < 8; ++k) {
+            r = (r << 1) | (r >> 31);
+            if (m & 1u) {
+                r ^= 0xedb88320u;
+            }
+            m >>= 1;
+        }
+    }
+    return r;
+}
+
+std::unique_ptr<NeversoftWad> NeversoftWad::open(DiscImage& image, std::string& error) {
+    const auto hed = image.find("CD.HED");
+    const auto wad = image.find("CD.WAD");
+    if (!hed || !wad || hed->directory || wad->directory) {
+        error = "the disc has no CD.HED / CD.WAD";
+        return nullptr;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!image.read(*hed, bytes, 1u << 20)) {
+        error = "CD.HED cannot be read";
+        return nullptr;
+    }
+    auto archive = std::unique_ptr<NeversoftWad>(new NeversoftWad(image));
+    archive->wad_extent_ = wad->extent;
+    archive->wad_size_ = wad->size;
+    for (std::size_t at = 0; at + 12 <= bytes.size(); at += 12) {
+        Entry e{le32(bytes.data() + at), le32(bytes.data() + at + 4), le32(bytes.data() + at + 8)};
+        if (e.hash == 0 && e.offset == 0 && e.size == 0) {
+            break;
+        }
+        if (static_cast<std::uint64_t>(e.offset) + e.size > wad->size) {
+            error = "CD.HED names data past the end of CD.WAD (a damaged image)";
+            return nullptr;
+        }
+        archive->entries_.push_back(e);
+    }
+    if (archive->entries_.empty()) {
+        error = "CD.HED is empty";
+        return nullptr;
+    }
+    return archive;
+}
+
+std::optional<NeversoftWad::Entry> NeversoftWad::find(std::string_view name) const {
+    const std::uint32_t hash = neversoft_name_hash(name);
+    for (const Entry& e : entries_) {
+        if (e.hash == hash) {
+            return e;
+        }
+    }
+    return std::nullopt;
+}
+
+bool NeversoftWad::read(const Entry& entry, std::vector<std::uint8_t>& out) {
+    // CD.WAD is one file on the disc: its byte offsets run on over its sectors. Read the sectors the entry spans as a file of their own.
+    const std::uint32_t skip = entry.offset % 2048;
+    DiscImage::Entry span;
+    span.extent = wad_extent_ + entry.offset / 2048;
+    span.size = skip + entry.size;
+    std::vector<std::uint8_t> sectors;
+    if (!image_.read(span, sectors, 64u << 20)) {
+        return false;
+    }
+    out.assign(sectors.begin() + skip, sectors.end());
+    return true;
+}
+
+int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) {
+    boot.clear();
+    const auto cnf = image.find("SYSTEM.CNF");
+    std::vector<std::uint8_t> bytes;
+    if (!cnf || cnf->directory || !image.read(*cnf, bytes, 4096)) {
+        error = image.find("THAWK2.EXE") || image.find("SETUP") ? "this is THPS2's PC disc, not a THPS3 or THPS4 PS1 disc"
+                                                                 : "not a PlayStation disc (it has no SYSTEM.CNF)";
+        return 0;
+    }
+    boot = boot_name(bytes);
+    if (boot == "SLUS_014.19") {
+        return ls::kThps3;
+    }
+    if (boot == "SLUS_014.85") {
+        return ls::kThps4;
+    }
+    // THPS2's PS1 discs: USA SLUS-01066, Europe SLES-02908 (and its language releases), Japan SLPM-86751
+    if (boot == "SLUS_010.66" || boot.rfind("SLES_029", 0) == 0 || boot == "SLPM_867.51") {
+        error = "this is THPS2's PS1 disc (" + boot + "): its levels are already in the game";
+    } else if (image.find("CD.HED") && image.find("CD.WAD")) {
+        error = "this PS1 disc (" + (boot.empty() ? std::string("no boot name") : boot) +
+                ") is not the USA THPS3 (SLUS-01419) or THPS4 (SLUS-01485): only the USA discs are read";
+    } else {
+        error = "not a THPS3 or THPS4 PS1 disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
+    }
+    return 0;
+}
+
+bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
+                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
+    result = {};
+    fs::path track = image_path;
+    std::string ext = image_path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (ext == ".cue") {   // the sheet stands for its data track
+        std::ifstream in(image_path, std::ios::binary);
+        const std::string data = cue_data_file(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        if (data.empty()) {
+            error = image_path.filename().string() + " names no data track";
+            return false;
+        }
+        track = image_path.parent_path() / data;
+    }
+    auto image = DiscImage::open(track, error);
+    if (!image) {
+        return false;
+    }
+    result.set = ps1_disc_level_set(*image, result.boot, error);
+    if (result.set == 0) {
+        return false;
+    }
+    auto wad = NeversoftWad::open(*image, error);
+    if (!wad) {
+        return false;
+    }
+    result.folder = ls::imported_folder(result.set);
+    // every file first: a disc that lacks one is refused before anything is written
+    struct Item {
+        std::string name;
+        NeversoftWad::Entry entry;
+    };
+    std::vector<Item> items;
+    std::uint64_t total = 0;
+    int count = 0;
+    const ls::ImportedLevel* levels = ls::imported_levels(result.set, &count);
+    for (int k = 0; k < count; ++k) {
+        for (const std::string& name : ls::imported_files(result.set, levels[k])) {
+            const auto entry = wad->find(name);
+            if (!entry) {
+                error = "the disc lacks " + name + " (" + levels[k].name + "): a damaged or modified image";
+                return false;
+            }
+            items.push_back({name, *entry});
+            total += entry->size;
+        }
+    }
+    std::error_code ec;
+    const fs::path final_dir = imported_root / result.folder;
+    const fs::path work = imported_root / (result.folder + ".part");
+    fs::remove_all(work, ec);
+    fs::create_directories(work, ec);
+    if (ec) {
+        error = "cannot make " + work.string() + ": " + ec.message();
+        return false;
+    }
+    std::string manifest = "; THPSource2: the levels imported from the player's PS1 disc (plans THPS3+4.md); the launcher writes this file\n[disc]\n";
+    manifest += "game = " + result.folder + "\nboot = " + result.boot + "\nimage = " + image_path.filename().string() + "\n\n[files]\n";
+    std::uint64_t done = 0;
+    std::vector<std::uint8_t> bytes;
+    for (const Item& item : items) {
+        if (!wad->read(item.entry, bytes)) {
+            error = "cannot read " + item.name + " from the image";
+            fs::remove_all(work, ec);
+            return false;
+        }
+        std::ofstream out(work / item.name, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        if (!out) {
+            error = "cannot write " + (work / item.name).string();
+            fs::remove_all(work, ec);
+            return false;
+        }
+        manifest += item.name + " = " + std::to_string(bytes.size()) + " " + sha256_bytes(bytes.data(), bytes.size()) + "\n";
+        result.files.push_back(item.name);
+        done += bytes.size();
+        if (progress && !progress(done, total)) {
+            error = "stopped";
+            fs::remove_all(work, ec);
+            return false;
+        }
+    }
+    result.bytes = done;
+    {
+        std::ofstream out(work / "manifest.ini", std::ios::binary | std::ios::trunc);
+        out << manifest;
+        if (!out) {
+            error = "cannot write the manifest";
+            fs::remove_all(work, ec);
+            return false;
+        }
+    }
+    fs::remove_all(final_dir, ec);
+    fs::rename(work, final_dir, ec);
+    if (ec) {
+        error = "cannot put the levels in " + final_dir.string() + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+}  // namespace thpsource2

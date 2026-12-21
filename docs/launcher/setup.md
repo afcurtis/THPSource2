@@ -14,7 +14,9 @@ Part of the launcher's doc; the index, the install folder and where each area is
    - a disc image, read directly with no mounting (`core/iso9660.cpp`): 2048-byte sectors (`.iso`), raw 2352-byte Mode 1 or Mode 2 (`.bin`, `.img`,
      `.mdf`), 2336-byte Mode 2 or 2448 bytes with the subchannel; an image that starts late (a pregap, a container header such as `.nrg`) is found by
      searching its first 8 MB for the volume descriptor. A `.cue` sheet stands for its data track (the `FILE` before the first `MODE1`/`MODE2` track);
-     an audio track (`Track 2.bin`) for the data track a cue sheet beside it names, or its own name points to (`Track 1`/`Track 01`);
+     an audio track (`Track 2.bin`) for the data track a cue sheet beside it names, or its own name points to (`Track 1`/`Track 01`). A CD CHD v5
+     (`core/chd.cpp`: the Huffman-coded hunk map, plain/copy hunks, `zlib`, `lzma`, `cdzl`, `cdlz`; no FLAC, no parent) reads as 2448-byte frames
+     under the same ISO 9660 reader;
    - an Inno Setup installer, such as the "repacks" of download sites (`core/inno_setup.cpp`, Inno Setup 5.0 to 6.x): its files are read out of it,
      nothing is installed or run. The loader table gives the setup header; its two CRC-checked LZMA blocks are the entries and the data entries. The
      launcher finds the file entries by their destination string (`{app}\...` after an empty source), unpacks each file's chunk (`zlb\x1a`, LZMA1,
@@ -48,3 +50,13 @@ Part of the launcher's doc; the index, the install folder and where each area is
    removes it). Only a copy that passes is offered: the **To** line shows `Data\Game` (fixed, not editable) and **Import** starts it; picking another file
    or folder replaces it. The import checks the exe again as soon as it is copied.
    The launcher then runs `opentony.exe --prepare` once.
+
+## THPS3 / THPS4 levels from a PS1 disc (plans THPS3+4.md)
+
+`core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`) through `DiscImage`, the disc
+known by `SYSTEM.CNF`'s boot name (`SLUS_014.19` THPS3, `SLUS_014.85` THPS4; THPS2's PS1 discs, other regions, the PC disc refused with the reason),
+`CD.HED` (`{u32 name hash, u32 byte offset, u32 size}`; `neversoft_name_hash`: the rotating CRC of the lower-cased name) over `CD.WAD`. The files
+are `runtime/level_set.cpp` `imported_files` of each level (the one-player four; no `_2.psx`): all are found before anything is written, written
+to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` name = size sha256), then renamed over `THPS3\` / `THPS4\`. ~0.3 s a disc.
+ctest `opentony_launcher_core_test` builds a THPS4 disc as a CHD and a `.bin`/`.cue`; `OPENTONY_PS1_DISCS` (a folder with the two USA `.chd`s)
+adds the real discs. The page that calls it: L5.

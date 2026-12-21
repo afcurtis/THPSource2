@@ -1,5 +1,6 @@
 // THPSource2 launcher: read-only ISO 9660 (with Joliet names when present) for importing the game's files from a disc image. Sectors may be the plain
-// 2048-byte kind (.iso) or raw 2352-byte ones (.bin/.img, Mode 1 or Mode 2 Form 1, as the disc image tony works from: game/THPS2.img).
+// 2048-byte kind (.iso) or raw 2352-byte ones (.bin/.img, Mode 1 or Mode 2 Form 1, as the disc image tony works from: game/THPS2.img), or a CD CHD's
+// frames (core/chd.hpp: a PS1 disc of THPS3 / THPS4).
 #pragma once
 
 #include <cstdint>
@@ -14,6 +15,8 @@
 
 namespace thpsource2 {
 
+class ChdFile;
+
 class DiscImage {
 public:
     struct Entry {
@@ -23,6 +26,8 @@ public:
         std::uint32_t size = 0;     // bytes
     };
 
+    DiscImage();
+    ~DiscImage();
     static std::unique_ptr<DiscImage> open(const std::filesystem::path& path, std::string& error);
 
     const Entry& root() const { return root_; }
@@ -35,8 +40,10 @@ public:
     bool read(const Entry& file, std::vector<std::uint8_t>& out, std::uint64_t limit);
 
 private:
+    static std::unique_ptr<DiscImage> open_volume(std::unique_ptr<DiscImage> image, const std::filesystem::path& path, std::string& error);
     bool read_sector(std::uint32_t lba, std::uint8_t* out);
     std::ifstream file_;
+    std::unique_ptr<ChdFile> chd_;   // set: the sectors are the CHD's frames
     std::uint32_t sector_size_ = 2048;
     std::uint32_t data_offset_ = 0;
     bool joliet_ = false;

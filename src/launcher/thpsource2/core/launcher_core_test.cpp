@@ -10,10 +10,13 @@
 #include "game_files.hpp"
 #include "ini.hpp"
 #include "inno_setup.hpp"
+#include "chd.hpp"
 #include "iso9660.hpp"
 #include "launcher/static_image.hpp"
 #include "lzma.hpp"
 #include "lzma_test_vectors.inc"
+#include "neversoft_wad.hpp"
+#include "runtime/level_set.hpp"
 #include "zip_archive.hpp"
 #include "settings.hpp"
 #include "trick_sets.hpp"
@@ -3759,6 +3762,290 @@ void test_split_rounds() {
     CHECK(gaps.found() == 0);
 }
 
+// ---- THPS3 / THPS4 PS1 discs (plans THPS3+4.md L4): CHD, CD.HED/CD.WAD, the import ----
+
+// MSB-first bits, as the CHD map reads them
+struct BitWriter {
+    std::vector<std::uint8_t> bytes;
+    int used = 8;
+    void put(std::uint64_t value, int count) {
+        for (int k = count - 1; k >= 0; --k) {
+            if (used == 8) {
+                bytes.push_back(0);
+                used = 0;
+            }
+            if ((value >> k) & 1u) {
+                bytes.back() |= static_cast<std::uint8_t>(0x80 >> used);
+            }
+            ++used;
+        }
+    }
+};
+
+std::vector<std::uint8_t> deflate_raw(const std::uint8_t* data, std::size_t size) {
+    z_stream z{};
+    deflateInit2(&z, 9, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+    std::vector<std::uint8_t> out(deflateBound(&z, static_cast<uLong>(size)) + 16);
+    z.next_in = const_cast<Bytef*>(data);
+    z.avail_in = static_cast<uInt>(size);
+    z.next_out = out.data();
+    z.avail_out = static_cast<uInt>(out.size());
+    deflate(&z, Z_FINISH);
+    out.resize(z.total_out);
+    deflateEnd(&z);
+    return out;
+}
+
+// A CD CHD v5 of 2448-byte frames (2048 data at +24, Mode 2), 8 frames a hunk: hunk 1 plain, an all-zero hunk after the first as a copy of it, the
+// rest cdzl; the map Huffman-coded with every symbol 4 bits. `damage_map` breaks the map's CRC.
+void write_chd(const fs::path& path, const std::vector<std::vector<std::uint8_t>>& sectors, bool damage_map) {
+    constexpr std::uint32_t kFrame = 2448, kFrames = 8, kHunk = kFrame * kFrames;
+    std::vector<std::uint8_t> frames;
+    for (const auto& s : sectors) {
+        std::vector<std::uint8_t> f(kFrame, 0);
+        std::memcpy(f.data() + 24, s.data(), 2048);
+        frames.insert(frames.end(), f.begin(), f.end());
+    }
+    frames.resize((frames.size() / kHunk + 3) * kHunk, 0);   // two zero hunks at least at the end
+    const std::uint32_t hunks = static_cast<std::uint32_t>(frames.size() / kHunk);
+    struct Hunk {
+        int type;
+        std::vector<std::uint8_t> data;
+        std::uint32_t self = 0;
+        std::uint16_t crc = 0;
+    };
+    std::vector<Hunk> list;
+    std::int64_t first_zero = -1;
+    for (std::uint32_t h = 0; h < hunks; ++h) {
+        const std::uint8_t* p = frames.data() + static_cast<std::size_t>(h) * kHunk;
+        Hunk hunk{0, {}, 0, ChdFile::crc16(p, kHunk)};
+        const bool zero = std::all_of(p, p + kHunk, [](std::uint8_t b) { return b == 0; });
+        if (zero && first_zero >= 0) {
+            hunk.type = 5;
+            hunk.self = static_cast<std::uint32_t>(first_zero);
+        } else if (h == 1) {
+            hunk.type = 4;
+            hunk.data.assign(p, p + kHunk);
+        } else {
+            if (zero) {
+                first_zero = h;
+            }
+            std::vector<std::uint8_t> data, sub;
+            for (std::uint32_t f = 0; f < kFrames; ++f) {
+                data.insert(data.end(), p + f * kFrame, p + f * kFrame + 2352);
+                sub.insert(sub.end(), p + f * kFrame + 2352, p + (f + 1) * kFrame);
+            }
+            const auto base = deflate_raw(data.data(), data.size());
+            const auto subcode = deflate_raw(sub.data(), sub.size());
+            hunk.data = {0x00, static_cast<std::uint8_t>(base.size() >> 8), static_cast<std::uint8_t>(base.size())};
+            hunk.data.insert(hunk.data.end(), base.begin(), base.end());
+            hunk.data.insert(hunk.data.end(), subcode.begin(), subcode.end());
+        }
+        list.push_back(std::move(hunk));
+    }
+    BitWriter bits;
+    for (int k = 0; k < 16; ++k) {
+        bits.put(4, 4);   // every code 4 bits long: code = symbol
+    }
+    for (const Hunk& h : list) {
+        bits.put(static_cast<std::uint64_t>(h.type), 4);
+    }
+    for (const Hunk& h : list) {
+        if (h.type == 0) {
+            bits.put(h.data.size(), 24);
+            bits.put(h.crc, 16);
+        } else if (h.type == 4) {
+            bits.put(h.crc, 16);
+        } else {
+            bits.put(h.self, 16);
+        }
+    }
+    const std::uint64_t first = 124 + 16 + bits.bytes.size();
+    std::vector<std::uint8_t> raw;
+    std::uint64_t offset = first;
+    for (const Hunk& h : list) {
+        const std::uint32_t length = h.type == 5 ? 0 : static_cast<std::uint32_t>(h.data.size());
+        const std::uint64_t at = h.type == 5 ? h.self : offset;
+        const std::uint16_t crc = h.type == 5 ? 0 : h.crc;
+        raw.push_back(static_cast<std::uint8_t>(h.type));
+        for (int b = 2; b >= 0; --b) raw.push_back(static_cast<std::uint8_t>(length >> (8 * b)));
+        for (int b = 5; b >= 0; --b) raw.push_back(static_cast<std::uint8_t>(at >> (8 * b)));
+        raw.push_back(static_cast<std::uint8_t>(crc >> 8));
+        raw.push_back(static_cast<std::uint8_t>(crc));
+        offset += length;
+    }
+    std::uint16_t map_crc = ChdFile::crc16(raw.data(), raw.size());
+    if (damage_map) {
+        map_crc ^= 0x5a5a;
+    }
+    auto be = [](std::vector<std::uint8_t>& out, std::uint64_t v, int bytes) {
+        for (int b = bytes - 1; b >= 0; --b) out.push_back(static_cast<std::uint8_t>(v >> (8 * b)));
+    };
+    std::vector<std::uint8_t> file(reinterpret_cast<const std::uint8_t*>("MComprHD"), reinterpret_cast<const std::uint8_t*>("MComprHD") + 8);
+    be(file, 124, 4);
+    be(file, 5, 4);
+    be(file, 0x63647a6c, 4);   // cdzl
+    be(file, 0, 12);
+    be(file, frames.size(), 8);
+    be(file, 124, 8);   // the map
+    be(file, 0, 8);     // no metadata
+    be(file, kHunk, 4);
+    be(file, kFrame, 4);
+    file.resize(124, 0);
+    be(file, bits.bytes.size(), 4);
+    be(file, first, 6);
+    be(file, map_crc, 2);
+    file.insert(file.end(), {24, 16, 0, 0});
+    file.insert(file.end(), bits.bytes.begin(), bits.bytes.end());
+    for (const Hunk& h : list) {
+        if (h.type != 5) {
+            file.insert(file.end(), h.data.begin(), h.data.end());
+        }
+    }
+    std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+}
+
+// A PS1 disc's root: SYSTEM.CNF booting `boot`, CD.HED and CD.WAD with `files` (name, bytes) at unaligned offsets
+std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, const std::vector<std::pair<std::string, std::string>>& files) {
+    std::string wad, hed;
+    auto le = [](std::string& s, std::uint32_t v) {
+        for (int k = 0; k < 4; ++k) s.push_back(static_cast<char>(v >> (8 * k)));
+    };
+    for (const auto& [name, bytes] : files) {
+        wad += std::string(37, '\xee');   // something between the files, so no offset is a sector's start
+        le(hed, neversoft_name_hash(name));
+        le(hed, static_cast<std::uint32_t>(wad.size()));
+        le(hed, static_cast<std::uint32_t>(bytes.size()));
+        wad += bytes;
+    }
+    le(hed, 0);
+    const std::string cnf = "BOOT = cdrom:\\" + boot + ";1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n";
+    const std::uint32_t hed_at = 20, wad_at = hed_at + static_cast<std::uint32_t>((hed.size() + 2047) / 2048);
+    const std::size_t count = wad_at + (wad.size() + 2047) / 2048;
+    std::vector<std::vector<std::uint8_t>> sectors(count, std::vector<std::uint8_t>(2048, 0));
+    auto& pvd = sectors[16];
+    pvd[0] = 1;
+    std::memcpy(pvd.data() + 1, "CD001", 5);
+    std::size_t at = 156;
+    record(pvd, at, std::string(1, '\0'), 18, 2048, true);
+    sectors[17][0] = 255;
+    std::memcpy(sectors[17].data() + 1, "CD001", 5);
+    at = 0;
+    record(sectors[18], at, std::string(1, '\0'), 18, 2048, true);
+    record(sectors[18], at, std::string(1, '\1'), 18, 2048, true);
+    record(sectors[18], at, "CD.HED;1", hed_at, static_cast<std::uint32_t>(hed.size()), false);
+    record(sectors[18], at, "CD.WAD;1", wad_at, static_cast<std::uint32_t>(wad.size()), false);
+    record(sectors[18], at, "SYSTEM.CNF;1", 19, static_cast<std::uint32_t>(cnf.size()), false);
+    std::memcpy(sectors[19].data(), cnf.data(), cnf.size());
+    auto put = [&](std::uint32_t first, const std::string& bytes) {
+        for (std::size_t k = 0; k < bytes.size(); ++k) sectors[first + k / 2048][k % 2048] = static_cast<std::uint8_t>(bytes[k]);
+    };
+    put(hed_at, hed);
+    put(wad_at, wad);
+    return sectors;
+}
+
+void test_ps1_levels(const fs::path& scratch) {
+    namespace ls = opentony::runtime::level_set;
+    CHECK(neversoft_name_hash("a1col_g.psx") == 0x1188fcc3u && neversoft_name_hash("AAFOUN.PSX") == 0x1bc10c51u);
+    // THPS4's 32 files, each its own bytes (some over a sector, some over a hunk), and a file the import leaves (a _2.psx)
+    std::vector<std::pair<std::string, std::string>> files;
+    int count = 0;
+    const ls::ImportedLevel* levels = ls::imported_levels(ls::kThps4, &count);
+    for (int k = 0; k < count; ++k) {
+        for (const std::string& name : ls::imported_files(ls::kThps4, levels[k])) {
+            std::string bytes;
+            for (std::size_t n = 0; n < 500 + 1311u * files.size(); ++n) bytes.push_back(static_cast<char>((n * 7 + files.size()) & 0xff));
+            files.emplace_back(name, bytes);
+        }
+    }
+    CHECK(files.size() == 32);
+    files.emplace_back("a1col_2.psx", std::string(100, 'x'));
+    const auto disc = build_ps1_iso("SLUS_014.85", files);
+    const fs::path chd = scratch / "thps4.chd";
+    write_chd(chd, disc, false);
+
+    // the CHD reads as a disc: frame 16's descriptor, the root, a file across hunks
+    std::string error;
+    auto image = DiscImage::open(chd, error);
+    CHECK(image != nullptr);
+    if (!image) {
+        std::fprintf(stderr, "  %s\n", error.c_str());
+        return;
+    }
+    std::string boot;
+    CHECK(ps1_disc_level_set(*image, boot, error) == ls::kThps4 && boot == "SLUS_014.85");
+    auto wad = NeversoftWad::open(*image, error);
+    CHECK(wad && wad->entries().size() == 33);
+    std::vector<std::uint8_t> got;
+    const auto last = wad ? wad->find("A9XXX_T.TRG") : std::nullopt;
+    CHECK(last && wad->read(*last, got) && std::string(got.begin(), got.end()) == files[31].second);
+
+    // the import: every file under its name, the manifest, no _2.psx; again over the first (replaces it)
+    const fs::path root = scratch / "Imported";
+    LevelImport result;
+    std::uint64_t seen = 0, all = 0;
+    for (int round = 0; round < 2; ++round) {
+        CHECK(import_ps1_levels(chd, root, result, [&](std::uint64_t done, std::uint64_t total) { seen = done; all = total; return true; }, error));
+    }
+    CHECK(result.set == ls::kThps4 && result.folder == "THPS4" && result.files.size() == 32 && seen == all && all == result.bytes);
+    bool same = true;
+    for (std::size_t k = 0; k < 32; ++k) same = same && read_file(root / "THPS4" / files[k].first) == files[k].second;
+    CHECK(same && !fs::exists(root / "THPS4" / "a1col_2.psx") && !fs::exists(root / "THPS4.part"));
+    const std::string manifest = read_file(root / "THPS4" / "manifest.ini");
+    CHECK(manifest.find("boot = SLUS_014.85") != std::string::npos &&
+          manifest.find("a1col_g.psx = " + std::to_string(files[0].second.size()) + " " + sha256_bytes(files[0].second.data(), files[0].second.size())) !=
+              std::string::npos);
+
+    // the same disc as a raw .bin and its .cue
+    write_image(scratch / "thps4.bin", disc, 2352, 24);
+    std::ofstream(scratch / "thps4.cue") << "FILE \"thps4.bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n";
+    CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && result.files.size() == 32);
+    CHECK(read_file(scratch / "Imported2" / "THPS4" / "a9xxx_t.trg") == files[31].second);
+
+    // refusals: another region, THPS2's PS1 disc, a level file missing, a stop, a damaged map; nothing written
+    const fs::path none = scratch / "ImportedNone";
+    write_image(scratch / "pal.iso", build_ps1_iso("SLES_039.54", files), 2048, 0);
+    CHECK(!import_ps1_levels(scratch / "pal.iso", none, result, {}, error) && error.find("only the USA discs") != std::string::npos);
+    write_image(scratch / "thps2ps1.iso", build_ps1_iso("SLUS_010.66", files), 2048, 0);
+    CHECK(!import_ps1_levels(scratch / "thps2ps1.iso", none, result, {}, error) && error.find("THPS2's PS1 disc") != std::string::npos);
+    auto short_files = files;
+    short_files.erase(short_files.begin() + 5);
+    write_image(scratch / "short.iso", build_ps1_iso("SLUS_014.85", short_files), 2048, 0);
+    CHECK(!import_ps1_levels(scratch / "short.iso", none, result, {}, error) && error.find("a2sfp_l.psx") != std::string::npos);
+    CHECK(!import_ps1_levels(chd, none, result, [](std::uint64_t, std::uint64_t) { return false; }, error) && error == "stopped");
+    CHECK(!fs::exists(none / "THPS4") && !fs::exists(none / "THPS4.part"));
+    write_chd(scratch / "damaged.chd", disc, true);
+    CHECK(DiscImage::open(scratch / "damaged.chd", error) == nullptr && error.find("hunk map is damaged") != std::string::npos);
+    CHECK(!import_ps1_levels(scratch / "plain.iso", none, result, {}, error) && error.find("PC disc") != std::string::npos);
+}
+
+// The person's own discs (OPENTONY_PS1_DISCS: a folder with "Tony Hawk's Pro Skater 3 (USA).chd" and "... 4 (USA).chd"); skipped without it
+void test_real_ps1_discs(const fs::path& scratch) {
+    const char* folder = std::getenv("OPENTONY_PS1_DISCS");
+    if (folder == nullptr || *folder == '\0') {
+        std::printf("launcher_core_test: OPENTONY_PS1_DISCS not set, the THPS3/THPS4 import is checked on built images only\n");
+        return;
+    }
+    const struct { const char* file; int set; std::size_t files; } discs[] = {
+        {"Tony Hawk's Pro Skater 3 (USA).chd", opentony::runtime::level_set::kThps3, 36},
+        {"Tony Hawk's Pro Skater 4 (USA).chd", opentony::runtime::level_set::kThps4, 32}};
+    for (const auto& d : discs) {
+        const fs::path image = fs::path(folder) / d.file;
+        if (!fs::exists(image)) {
+            std::printf("launcher_core_test: %s absent, skipped\n", d.file);
+            continue;
+        }
+        LevelImport result;
+        std::string error;
+        const bool ok = import_ps1_levels(image, scratch / "RealImported", result, {}, error);
+        CHECK(ok && result.set == d.set && result.files.size() == d.files);
+        if (!ok) {
+            std::fprintf(stderr, "  %s: %s\n", d.file, error.c_str());
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     const fs::path scratch = fs::temp_directory_path() / ("thpsource2_core_test_" + std::to_string(std::rand()));
     fs::remove_all(scratch);
@@ -3784,6 +4071,8 @@ int main(int argc, char** argv) {
     test_real_installer(scratch);
     test_real_tables();
     test_real_disc(scratch);
+    test_ps1_levels(scratch);
+    test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
     fs::remove_all(scratch);
     if (g_failures != 0) {
