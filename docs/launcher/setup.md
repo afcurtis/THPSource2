@@ -78,6 +78,13 @@ them is in the file; the Progress level cards do not list them yet.
 `write_imported_gaps` / `parse_imported_gaps`: "OTGP", the rows with headers in the disc's order, names after), listed under the manifest's `[gaps]`
 (size, gap count: THPS3 237, THPS4 285). A table that does not read leaves the levels without gaps, never refused. An import made before L8 has no
 `gaps.bin`: Settings shows "no gaps: drop the disc again" (`ps1_levels_gaps`).
+The game's side (L8 step 3): `standalone_level_set.cpp` `level_set_apply` reads `gaps.bin` and writes one list a level (`level_set.hpp`
+`imported_gap_lists`: the 0x2c-byte entries ActiveGapDefinitionTable reads, a section header kept before the level's first gap under it, id 0xffff
+ending each) from `kSetGapLists` (the data window's second 16 KB: THPS3 11.8 KB, THPS4 14.6 KB); `front_shell.cpp` `launch_game_level` points
+0x0056dd58 at the row's list (`imported_gap_list`). A row's gaps are the ids of its range (`imported_gap_level`: THPS3 by the hundreds, LA 10xx ...
+Downhill 28xx; THPS4 by the base's digit, d00..d99 and d000..d999), because THPS4's rows come category by category; every disc gap has a level.
+The PS1 kinds are THPS2's cancel masks (the dispatcher reads the low 16 bits: 0x1 air, 0x2 rail, 0x4 manual, 0x10 lip, 0x20); `complete_gap` stays
+skipped on the rows (no gap counted, no every-gap award). The run prints "level set: THPS3 gaps: 237".
 
 **The levels' own sound (L6).** The import also reads each bank of the set (`level_set.hpp` `imported_banks`: THPS3 one a level, `foun` ... `down`;
 THPS4 one for all, its own `sub`) as `<bank>.vab` + `<bank>.sfx` and writes `sound\ps1_<bank>_<program>_<tone>.wav` (16-bit mono, 44100 Hz, `core/ps1_sound.cpp`:

@@ -72,6 +72,20 @@ bool imported_files_present(int set, bool quiet = false) {
     return false;
 }
 
+std::vector<std::uint8_t> read_file(const std::string& path) {
+    std::vector<std::uint8_t> bytes;
+    std::FILE* file = host_fopen(path, "rb");
+    if (file == nullptr) {
+        return bytes;
+    }
+    std::uint8_t chunk[1024];
+    for (std::size_t n; (n = std::fread(chunk, 1, sizeof chunk, file)) > 0;) {
+        bytes.insert(bytes.end(), chunk, chunk + n);
+    }
+    std::fclose(file);
+    return bytes;
+}
+
 // The set's own sound (plans THPS3+4.md L6): every bank's .sfx beside the level files (an import made before L6 has none: the THPS2 banks then)
 std::vector<std::vector<std::uint8_t>> imported_sfx(int set) {
     std::vector<std::vector<std::uint8_t>> tables;
@@ -147,6 +161,11 @@ bool level_set_apply(int set) {
             writes = ls::imported_writes(set, !banks.writes.empty());
             writes.insert(writes.end(), banks.writes.begin(), banks.writes.end());
             ls::set_sound_aliases(banks.aliases);
+            // the levels' gaps (L8): gaps.bin's rows as one list a level (an import made before L8 has none: every row keeps the empty list)
+            const ls::ImportedGapLists gaps = ls::imported_gap_lists(set, ls::parse_imported_gaps(read_file(level_set_import_dir(set) + "/" + ls::kGapsFile)));
+            writes.insert(writes.end(), gaps.writes.begin(), gaps.writes.end());
+            ls::set_imported_gap_lists(gaps.lists);
+            std::printf("level set: %s gaps: %zu\n", set_name(set), gaps.gaps);
             std::printf("level set: %s sound: %s (%zu banks, %zu ids aliased)\n", set_name(set), banks.writes.empty() ? "THPS2's banks" : "the disc's own",
                         banks.writes.size(), banks.aliases.size());
         } else {
@@ -164,6 +183,7 @@ bool level_set_apply(int set) {
     }
     if (!ls::imported_set(set)) {
         ls::set_sound_aliases({});
+        ls::set_imported_gap_lists({});
     }
     audio_mark_banks_unloaded(ls::kSetFirstBank, ls::kSetBankCount);
     runtime::host_options().level_set = set;

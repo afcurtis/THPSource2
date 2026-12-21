@@ -6,7 +6,7 @@
 // (thps1_row). Everything here is the game's own behaviour while host_options().level_set is 0.
 //
 // The THPS3 and THPS4 sets (plans THPS3+4.md) put the PS1 discs' levels (THPS2-format files the player imported from their own disc into Data\Imported\THPS3|THPS4)
-// in rows 0..8 (THPS3, nine) or 0..7 (THPS4, eight): a row naming the level's TRG and a THPS2 sound bank, no goals, an empty gap list. Their rail nodes have THPS2's
+// in rows 0..8 (THPS3, nine) or 0..7 (THPS4, eight): a row naming the level's TRG and a THPS2 sound bank, no goals, the level's own gap list (L8) or an empty one. Their rail nodes have THPS2's
 // layout, so thps1_row stays false for them; set_row is the test for "a row of a set other than THPS2's".
 #pragma once
 
@@ -30,12 +30,15 @@ constexpr int kThps1Levels = 9;   // Warehouse, School, Mall, Skate Park, Downto
 //   +0x0000 the gap list (0x2c-byte entries, as ActiveGapDefinitionTable 0x0056dd58 points at; id 0xffff ends it)
 //   +0x1d00 the eight sound bank names (16 bytes each) Audio_OpenLevelVab matches for banks 4..11
 //   +0x1d80 the rows' strings (city, vab, TRG, pictures, goal names and units), NUL-terminated
+//   +0x4000 the THPS3 or THPS4 set's gap lists, one a level (imported_gap_lists)
 constexpr std::uint32_t kWindow = 0x7ff10000;
-constexpr std::uint32_t kWindowSize = 0x4000;
+constexpr std::uint32_t kWindowSize = 0x8000;
 constexpr std::uint32_t kGapList = kWindow;
 constexpr std::uint32_t kBankNames = kWindow + 0x1d00;
 constexpr std::uint32_t kBankNameBytes = 16;
 constexpr std::uint32_t kStrings = kWindow + 0x1d80;
+constexpr std::uint32_t kSetGapLists = kWindow + 0x4000;
+constexpr std::uint32_t kSetGapListsBytes = 0x4000;
 
 // The game's data the set rewrites
 constexpr std::uint32_t kLevelTable = 0x0053c1f8;   // 0x1ac bytes a row
@@ -258,5 +261,21 @@ constexpr const char* kGapsFile = "gaps.bin";
 [[nodiscard]] std::vector<std::uint8_t> write_imported_gaps(const std::vector<GapRow>& rows);
 // empty when the bytes are not a gaps.bin
 [[nodiscard]] std::vector<GapRow> parse_imported_gaps(const std::vector<std::uint8_t>& bytes);
+// The set's level (index into imported_levels) whose TRG opens gap `id`, -1 none. THPS3 by the hundreds (LA 10xx, Canada 20xx, Suburbia 21xx, Skater
+// Island 22xx, Airport 23xx, Rio 24xx, Foundry 25xx, Tokyo 26xx, Downhill 28xx); THPS4 by the base's digit d (a<d>...): ids d00..d99 and d000..d999
+// (College's 1xx and 1xxx). gaps.bin keeps THPS4's rows category by category (every level's AIR block, then MANUAL, ...), so the lists go by id.
+[[nodiscard]] int imported_gap_level(int set, std::uint16_t id) noexcept;
+// Each level's gap list as ActiveGapDefinitionTable reads it (0x2c-byte entries: +0 kind, +4 id, +6 points, +8 name[36]; id 0xffff ends it), the
+// section headers that have a gap of the level kept before it, laid out from kSetGapLists. `lists[k]` is row k's list (kGapList, the empty one, for a
+// level with no gap or a list that would not fit).
+struct ImportedGapLists {
+    std::vector<Write> writes;
+    std::vector<std::uint32_t> lists;
+    std::size_t gaps = 0;
+};
+[[nodiscard]] ImportedGapLists imported_gap_lists(int set, const std::vector<GapRow>& rows);
+// The lists in play (the host sets them with the set; none for THPS2 or THPS1): the gap list launch_game_level points the game at for an imported row
+void set_imported_gap_lists(const std::vector<std::uint32_t>& lists);
+[[nodiscard]] std::uint32_t imported_gap_list(std::int32_t level) noexcept;
 
 }  // namespace opentony::runtime::level_set

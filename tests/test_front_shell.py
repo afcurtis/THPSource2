@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = sorted((ROOT / "re/evidence/fixtures").glob("front-calls-*.txt"))
-SOURCES = ["src/runtime/screen_kit.cpp", "src/runtime/front_menu.cpp", "src/runtime/front_display.cpp", "src/runtime/front_screens.cpp", "src/runtime/front_states.cpp",
+SOURCES = ["src/runtime/screen_kit.cpp", "src/runtime/level_set.cpp", "src/runtime/thps1_data.cpp", "src/runtime/front_menu.cpp", "src/runtime/front_display.cpp", "src/runtime/front_screens.cpp", "src/runtime/front_states.cpp",
            "src/runtime/front_update.cpp", "src/runtime/front_update_late.cpp", "src/runtime/front_update_screens.cpp", "src/runtime/front_load.cpp",
            "src/runtime/front_shell.cpp", "src/runtime/front_main.cpp", "src/runtime/shell_helpers.cpp", "src/runtime/shell_bitmap.cpp", "src/runtime/netmenu.cpp", "src/runtime/netmenu_update.cpp",
            "src/runtime/netmenu_state.cpp", "src/runtime/netmenu_summary.cpp",

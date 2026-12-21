@@ -404,4 +404,90 @@ std::vector<GapRow> parse_imported_gaps(const std::vector<std::uint8_t>& bytes) 
     return rows;
 }
 
+int imported_gap_level(int set, std::uint16_t id) noexcept {
+    int count = 0;
+    const ImportedLevel* levels = imported_levels(set, &count);
+    if (set == kThps3) {
+        static constexpr struct {
+            const char* base;
+            int hundreds;
+        } kThps3Gaps[] = {{"aala", 10}, {"aacana", 20}, {"aaburb", 21}, {"aaskil", 22}, {"aaair", 23}, {"aario", 24}, {"aafoun", 25}, {"aajap", 26}, {"aadnhl", 28}};
+        for (const auto& range : kThps3Gaps) {
+            if (id / 100 == range.hundreds) {
+                for (int k = 0; k < count; ++k) {
+                    if (std::strcmp(levels[k].base, range.base) == 0) {
+                        return k;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+    if (set == kThps4 && id < 10000) {
+        const int digit = id >= 1000 ? id / 1000 : id / 100;
+        for (int k = 0; k < count; ++k) {
+            if (levels[k].base[1] - '0' == digit) {
+                return k;
+            }
+        }
+    }
+    return -1;
+}
+
+ImportedGapLists imported_gap_lists(int set, const std::vector<GapRow>& rows) {
+    ImportedGapLists out;
+    int count = 0;
+    static_cast<void>(imported_levels(set, &count));
+    out.lists.assign(static_cast<std::size_t>(count), kGapList);
+    std::vector<std::uint8_t> bytes;
+    for (int level = 0; level < count; ++level) {
+        std::vector<std::uint8_t> list;
+        std::size_t gaps = 0;
+        const GapRow* header = nullptr;
+        const GapRow* written = nullptr;
+        const auto entry = [&](const GapRow& row) {
+            const std::size_t at = list.size();
+            list.resize(at + 0x2c, 0);
+            put32(list, at, row.kind);
+            put16(list, at + 4, row.id);
+            put16(list, at + 6, row.points);
+            put_text(list, at + 8, row.name.substr(0, 35).c_str(), 36);   // a longer name cut to the entry's 35
+        };
+        for (const GapRow& row : rows) {
+            if (row.header()) {
+                header = &row;
+            } else if (imported_gap_level(set, row.id) == level) {
+                if (header != nullptr && header != written) {
+                    entry(*header);
+                    written = header;
+                }
+                entry(row);
+                ++gaps;
+            }
+        }
+        if (gaps == 0 || bytes.size() + list.size() + 0x2c > kSetGapListsBytes) {
+            continue;
+        }
+        list.resize(list.size() + 0x2c, 0);
+        put16(list, list.size() - 0x2c + 4, 0xffff);
+        out.lists[static_cast<std::size_t>(level)] = kSetGapLists + static_cast<std::uint32_t>(bytes.size());
+        bytes.insert(bytes.end(), list.begin(), list.end());
+        out.gaps += gaps;
+    }
+    if (!bytes.empty()) {
+        out.writes.push_back({kSetGapLists, std::move(bytes)});
+    }
+    return out;
+}
+
+namespace {
+std::vector<std::uint32_t> g_gap_lists;
+}
+
+void set_imported_gap_lists(const std::vector<std::uint32_t>& lists) { g_gap_lists = lists; }
+
+std::uint32_t imported_gap_list(std::int32_t level) noexcept {
+    return level >= 0 && static_cast<std::size_t>(level) < g_gap_lists.size() ? g_gap_lists[static_cast<std::size_t>(level)] : kGapList;
+}
+
 }  // namespace opentony::runtime::level_set

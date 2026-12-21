@@ -174,6 +174,33 @@ int main() {
     }
     expect(imported_file(kThps3, "aafoun_l.psx") && !imported_file(kThps4, "aafoun_l.psx") && imported_file(kThps4, "a9xxx_g.psx"), "each set's own files");
 
+    // L8: the levels' gap lists, by id range, headers kept only before a level's gaps (a synthetic table in THPS4's category order)
+    expect(imported_gap_level(kThps3, 2501) == 0 && imported_gap_level(kThps3, 1075) == 1 && imported_gap_level(kThps3, 2840) == 8 && imported_gap_level(kThps3, 2700) == -1,
+           "THPS3 gap levels");
+    expect(imported_gap_level(kThps4, 104) == 0 && imported_gap_level(kThps4, 1501) == 0 && imported_gap_level(kThps4, 2324) == 1 && imported_gap_level(kThps4, 9311) == 7 &&
+               imported_gap_level(kThps4, 4100) == -1 && imported_gap_level(kThps4, 65534) == -1,
+           "THPS4 gap levels");
+    {
+        const std::vector<GapRow> rows = {{0x80, 0xfffe, 0, "AIR GAPS"},      {0x117, 1104, 250, "[OVER THE TRENCH]"}, {0x80, 0xfffe, 0, "AIR GAPS"},
+                                          {0x17, 2101, 100, "[SF AIR]"},      {0x80, 0xfffe, 0, "GRIND GAPS"},         {0x31, 1301, 50, std::string(40, 'x')},
+                                          {0x80, 0xfffe, 0, "LIP GAPS"}};
+        const ImportedGapLists gaps = imported_gap_lists(kThps4, rows);
+        expect(gaps.gaps == 3 && gaps.lists.size() == 8 && gaps.writes.size() == 1 && gaps.writes[0].address == kSetGapLists, "THPS4: two lists written");
+        const std::vector<std::uint8_t>& b = gaps.writes[0].bytes;
+        const auto id = [&](std::size_t e) { return static_cast<unsigned>(b[e * 0x2c + 4] | b[e * 0x2c + 5] << 8); };
+        const auto name = [&](std::size_t e) { return std::string(reinterpret_cast<const char*>(b.data() + e * 0x2c + 8)); };
+        // College: AIR GAPS, 1104, GRIND GAPS, 1301 (cut to 35), end; San Francisco: AIR GAPS, 2101, end
+        expect(b.size() == 8 * 0x2c && gaps.lists[0] == kSetGapLists && gaps.lists[1] == kSetGapLists + 5 * 0x2c, "the lists' places");
+        expect(id(0) == 0xfffe && name(0) == "AIR GAPS" && id(1) == 1104 && b[1 * 0x2c + 6] == 250 && b[1 * 0x2c] == 0x17 && b[1 * 0x2c + 1] == 1, "College's air gap");
+        expect(name(2) == "GRIND GAPS" && id(3) == 1301 && name(3) == std::string(35, 'x') && id(4) == 0xffff, "College's grind gap, the end");
+        expect(id(5) == 0xfffe && id(6) == 2101 && id(7) == 0xffff, "San Francisco's list");
+        expect(gaps.lists[2] == kGapList && gaps.lists[7] == kGapList, "a level without gaps keeps the empty list");
+        set_imported_gap_lists(gaps.lists);
+        expect(imported_gap_list(1) == gaps.lists[1] && imported_gap_list(8) == kGapList && imported_gap_list(-1) == kGapList, "the lists in play");
+        set_imported_gap_lists({});
+        expect(imported_gap_lists(kThps3, {}).writes.empty(), "no gaps.bin: no list");
+    }
+
     if (g_failures == 0) {
         std::printf("level_set_test: ok\n");
     }

@@ -11,7 +11,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = ROOT / "re/evidence/fixtures"
-SOURCES = ["src/runtime/audio_crowd.cpp", "src/runtime/audio_redbook.cpp", "src/runtime/audio_sfx.cpp", "src/runtime/audio_movie.cpp"]
+SOURCES = ["src/runtime/audio_crowd.cpp", "src/runtime/level_set.cpp", "src/runtime/thps1_data.cpp", "src/runtime/audio_redbook.cpp", "src/runtime/audio_sfx.cpp", "src/runtime/audio_movie.cpp"]
 SLICES = ["crowd-audio", "redbook-sequencer", "sfx-front", "vab-banks", "game-fmv-and-movie-interface"]
 
 
