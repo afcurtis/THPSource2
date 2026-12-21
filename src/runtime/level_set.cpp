@@ -353,4 +353,55 @@ std::vector<Write> thps1_writes() {
     return writes;
 }
 
+std::vector<std::uint8_t> write_imported_gaps(const std::vector<GapRow>& rows) {
+    std::vector<std::uint8_t> out{'O', 'T', 'G', 'P'};
+    const auto u32 = [&](std::uint32_t v) {
+        for (int k = 0; k < 4; ++k) {
+            out.push_back(static_cast<std::uint8_t>(v >> (8 * k)));
+        }
+    };
+    u32(static_cast<std::uint32_t>(rows.size()));
+    std::string names;
+    for (const GapRow& row : rows) {
+        u32(row.kind);
+        u32(static_cast<std::uint32_t>(row.id) | static_cast<std::uint32_t>(row.points) << 16);
+        u32(static_cast<std::uint32_t>(names.size()));
+        names += row.name;
+        names += '\0';
+    }
+    out.insert(out.end(), names.begin(), names.end());
+    return out;
+}
+
+std::vector<GapRow> parse_imported_gaps(const std::vector<std::uint8_t>& bytes) {
+    const auto u32 = [&](std::size_t at) {
+        return static_cast<std::uint32_t>(bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | static_cast<std::uint32_t>(bytes[at + 3]) << 24);
+    };
+    if (bytes.size() < 8 || bytes[0] != 'O' || bytes[1] != 'T' || bytes[2] != 'G' || bytes[3] != 'P') {
+        return {};
+    }
+    const std::size_t count = u32(4);
+    if (count > 4096 || 8 + count * 12 > bytes.size()) {
+        return {};
+    }
+    const std::size_t names = 8 + count * 12;
+    std::vector<GapRow> rows(count);
+    for (std::size_t k = 0; k < count; ++k) {
+        const std::size_t at = 8 + k * 12;
+        rows[k].kind = u32(at);
+        rows[k].id = static_cast<std::uint16_t>(u32(at + 4));
+        rows[k].points = static_cast<std::uint16_t>(u32(at + 4) >> 16);
+        const std::size_t name = names + u32(at + 8);
+        std::size_t end = name;
+        while (end < bytes.size() && bytes[end] != 0) {
+            ++end;
+        }
+        if (name >= bytes.size() || end == bytes.size()) {
+            return {};
+        }
+        rows[k].name.assign(bytes.begin() + static_cast<std::ptrdiff_t>(name), bytes.begin() + static_cast<std::ptrdiff_t>(end));
+    }
+    return rows;
+}
+
 }  // namespace opentony::runtime::level_set

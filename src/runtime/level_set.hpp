@@ -243,4 +243,20 @@ void set_sound_aliases(const std::vector<std::pair<std::uint16_t, std::uint16_t>
 // The set's writes (THPS1's or an imported set's; none for THPS2)
 [[nodiscard]] std::vector<Write> set_writes(int set);
 
+// The levels' gaps (plans THPS3+4.md L8). Both discs keep THPS2's PS1 gap record: 12 bytes {u32 kind, u16 id, u16 points, u32 name pointer}; a section
+// header is kind 0x80, id 0xfffe, points 0 ("AIR GAPS"). THPS3's one table is in its exe, THPS4's per-level blocks in a CD.WAD overlay. The launcher's
+// import writes the rows, headers included, in the disc's order (THPS4's empty slots dropped) to Data\Imported\<set>\gaps.bin: "OTGP", u32 row count,
+// the rows with the name pointer an offset into the names that follow (NUL-terminated).
+struct GapRow {
+    std::uint32_t kind = 0;
+    std::uint16_t id = 0;
+    std::uint16_t points = 0;
+    std::string name;
+    [[nodiscard]] bool header() const { return id == 0xfffe; }
+};
+constexpr const char* kGapsFile = "gaps.bin";
+[[nodiscard]] std::vector<std::uint8_t> write_imported_gaps(const std::vector<GapRow>& rows);
+// empty when the bytes are not a gaps.bin
+[[nodiscard]] std::vector<GapRow> parse_imported_gaps(const std::vector<std::uint8_t>& bytes);
+
 }  // namespace opentony::runtime::level_set

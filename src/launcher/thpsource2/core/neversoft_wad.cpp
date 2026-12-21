@@ -182,6 +182,76 @@ int ps1_image_level_set(const fs::path& path, std::string& error) {
     return ps1_disc_level_set(*image, boot, error);
 }
 
+namespace {
+// a gap record at `at`: kind, id, points and a printable name at pointer - `base`; headers are kind 0x80 id 0xfffe points 0
+bool gap_record(const std::vector<std::uint8_t>& d, std::size_t at, std::uint32_t base, ls::GapRow& row) {
+    if (at + 12 > d.size()) {
+        return false;
+    }
+    const auto u32 = [&](std::size_t o) {
+        return static_cast<std::uint32_t>(d[o] | d[o + 1] << 8 | d[o + 2] << 16 | static_cast<std::uint32_t>(d[o + 3]) << 24);
+    };
+    row.kind = u32(at);
+    row.id = static_cast<std::uint16_t>(u32(at + 4));
+    row.points = static_cast<std::uint16_t>(u32(at + 4) >> 16);
+    const std::uint32_t pointer = u32(at + 8) - base;
+    if (row.kind == 0 || row.kind >= 0x100000 || pointer >= d.size()) {
+        return false;
+    }
+    std::size_t end = pointer;
+    while (end < d.size() && d[end] != 0 && d[end] >= 32 && d[end] < 127 && end - pointer < 60) {
+        ++end;
+    }
+    if (end == pointer || end >= d.size() || d[end] != 0) {
+        return false;
+    }
+    row.name.assign(d.begin() + pointer, d.begin() + static_cast<std::ptrdiff_t>(end));
+    if (row.header()) {
+        return row.kind == 0x80 && row.points == 0;
+    }
+    return row.name.front() == '[' && row.points <= 5000;
+}
+
+std::size_t gap_count(const std::vector<ls::GapRow>& rows) {
+    return static_cast<std::size_t>(std::count_if(rows.begin(), rows.end(), [](const ls::GapRow& r) { return !r.header(); }));
+}
+}  // namespace
+
+std::vector<ls::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why) {
+    constexpr std::uint32_t kLoad = 0x80010000 - 0x800;   // the address of file offset 0
+    std::vector<ls::GapRow> rows;
+    std::size_t at = kThps3GapTable - kLoad;
+    ls::GapRow row;
+    for (; at + 12 <= exe.size() && gap_record(exe, at, kLoad, row); at += 12) {
+        rows.push_back(row);
+    }
+    const bool ended = at + 12 <= exe.size() && exe[at + 4] == 0xff && exe[at + 5] == 0xff &&
+                       std::all_of(exe.begin() + static_cast<std::ptrdiff_t>(at), exe.begin() + static_cast<std::ptrdiff_t>(at + 4), [](std::uint8_t b) { return b == 0; });
+    if (rows.empty() || !rows.front().header() || !ended || gap_count(rows) == 0) {
+        why = "the exe has no gap table where THPS3's is";
+        return {};
+    }
+    return rows;
+}
+
+std::vector<ls::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overlay, std::string& why) {
+    std::vector<ls::GapRow> rows;
+    ls::GapRow row;
+    for (std::size_t at = 0; at + 12 <= overlay.size();) {
+        if (gap_record(overlay, at, 0, row)) {
+            rows.push_back(row);
+            at += 12;
+        } else {
+            at += 4;
+        }
+    }
+    if (rows.empty() || !rows.front().header() || gap_count(rows) == 0) {
+        why = "the gap overlay holds no gap table";
+        return {};
+    }
+    return rows;
+}
+
 bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
                        const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
     result = {};
@@ -312,6 +382,39 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
         manifest += name + " = " + std::to_string(bytes.size()) + "\n";
         result.sound_files += 1;
     }
+    // the gaps (L8): a disc whose table cannot be read still gives its levels
+    {
+        std::vector<std::uint8_t> bytes;
+        std::vector<ls::GapRow> rows;
+        if (result.set == ls::kThps3) {
+            const auto exe = image->find(result.boot);
+            if (exe && image->read(*exe, bytes, 8u << 20)) {
+                rows = ps1_exe_gaps(bytes, result.gaps_error);
+            } else {
+                result.gaps_error = "cannot read " + result.boot + " from the image";
+            }
+        } else {
+            const auto it = std::find_if(wad->entries().begin(), wad->entries().end(), [](const NeversoftWad::Entry& e) { return e.hash == kThps4GapOverlay; });
+            if (it != wad->entries().end() && wad->read(*it, bytes)) {
+                rows = ps1_overlay_gaps(bytes, result.gaps_error);
+            } else {
+                result.gaps_error = "the disc lacks its gap overlay";
+            }
+        }
+        if (!rows.empty()) {
+            const std::vector<std::uint8_t> file = ls::write_imported_gaps(rows);
+            std::ofstream out(work / ls::kGapsFile, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+            out.close();
+            if (!out) {
+                error = "cannot write " + (work / ls::kGapsFile).string();
+                fs::remove_all(work, ec);
+                return false;
+            }
+            result.gaps = static_cast<int>(gap_count(rows));
+            manifest += std::string("\n[gaps]\n") + ls::kGapsFile + " = " + std::to_string(file.size()) + " " + std::to_string(result.gaps) + "\n";
+        }
+    }
     result.bytes = done;
     {
         std::ofstream out(work / "manifest.ini", std::ios::binary | std::ios::trunc);
@@ -358,6 +461,12 @@ bool ps1_levels_sound(const fs::path& imported_root, int set) {
     return !banks.empty() && std::all_of(banks.begin(), banks.end(), [&](const std::string& bank) {
         return fs::is_regular_file(imported_root / ls::imported_folder(set) / (bank + ".sfx"), ec);
     });
+}
+
+bool ps1_levels_gaps(const fs::path& imported_root, int set) {
+    const char* folder = ls::imported_folder(set);
+    std::error_code ec;
+    return folder != nullptr && *folder != '\0' && fs::is_regular_file(imported_root / folder / ls::kGapsFile, ec);
 }
 
 bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {

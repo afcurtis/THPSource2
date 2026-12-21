@@ -4022,6 +4022,7 @@ void test_ps1_levels(const fs::path& scratch) {
     }
     CHECK(result.set == ls::kThps4 && result.folder == "THPS4" && result.files.size() == 32 && seen == all && all == result.bytes);
     CHECK(result.sound_files == 0 && result.sound_error.empty() && !ps1_levels_sound(root, ls::kThps4));   // no banks on that disc: THPS2's sound
+    CHECK(result.gaps == 0 && result.gaps_error.find("gap overlay") != std::string::npos && !ps1_levels_gaps(root, ls::kThps4));   // no overlay: no gaps
     bool same = true;
     for (std::size_t k = 0; k < 32; ++k) same = same && read_file(root / "THPS4" / files[k].first) == files[k].second;
     CHECK(same && !fs::exists(root / "THPS4" / "a1col_2.psx") && !fs::exists(root / "THPS4.part"));
@@ -4159,15 +4160,65 @@ void test_ps1_sound() {
 }
 
 // The person's own discs (OPENTONY_PS1_DISCS: a folder with "Tony Hawk's Pro Skater 3 (USA).chd" and "... 4 (USA).chd"); skipped without it
+void test_ps1_gaps() {
+    namespace ls = opentony::runtime::level_set;
+    // a table of THPS2's PS1 records: a header, two gaps; names after it
+    const auto put = [](std::vector<std::uint8_t>& d, std::size_t at, std::uint32_t kind, std::uint16_t id, std::uint16_t points, std::uint32_t name) {
+        const std::uint32_t w[3] = {kind, static_cast<std::uint32_t>(id) | static_cast<std::uint32_t>(points) << 16, name};
+        for (int k = 0; k < 12; ++k) d[at + k] = static_cast<std::uint8_t>(w[k / 4] >> (8 * (k % 4)));
+    };
+    const auto text = [](std::vector<std::uint8_t>& d, std::size_t at, const char* s) { std::copy(s, s + std::strlen(s) + 1, d.begin() + static_cast<std::ptrdiff_t>(at)); };
+    // THPS3: the exe, the table at 0x800bd108 = file +0xad908, the end row kind 0 id 0xffff
+    std::vector<std::uint8_t> exe(0xae000, 0);
+    const std::uint32_t load = 0x80010000 - 0x800;
+    text(exe, 0xadc00, "AIR GAPS");
+    text(exe, 0xadc10, "[Flyin High!]");
+    text(exe, 0xadc20, "[carwash]");
+    put(exe, 0xad908, 0x80, 0xfffe, 0, load + 0xadc00);
+    put(exe, 0xad914, 0x13, 1000, 250, load + 0xadc10);
+    put(exe, 0xad920, 0x20013, 1001, 500, load + 0xadc20);
+    put(exe, 0xad92c, 0, 0xffff, 0, 0);
+    std::string why;
+    auto rows = ps1_exe_gaps(exe, why);
+    CHECK(rows.size() == 3 && rows[0].header() && rows[0].name == "AIR GAPS" && rows[2].kind == 0x20013 && rows[2].id == 1001 && rows[2].points == 500 &&
+          rows[2].name == "[carwash]");
+    put(exe, 0xad92c, 0x13, 1002, 100, 0x12345678);   // no end row
+    CHECK(ps1_exe_gaps(exe, why).empty() && why.find("THPS3") != std::string::npos);
+    // THPS4: an overlay, name pointers offsets into it, empty slots and strings between the blocks skipped
+    std::vector<std::uint8_t> ov(0x400, 0);
+    text(ov, 0x300, "AIR GAPS");
+    text(ov, 0x310, "[OVER THE TRENCH]");
+    text(ov, 0x330, "GRIND GAPS");
+    text(ov, 0x340, "[TOP RAIL]");
+    put(ov, 0x100, 0x80, 0xfffe, 0, 0x300);
+    put(ov, 0x10c, 0x117, 1104, 250, 0x310);
+    text(ov, 0x150, "[Quarter strings between blocks]");
+    put(ov, 0x1a4, 0x80, 0xfffe, 0, 0x330);
+    put(ov, 0x1b0, 0x37, 2001, 150, 0x340);
+    rows = ps1_overlay_gaps(ov, why);
+    CHECK(rows.size() == 4 && rows[1].id == 1104 && rows[1].name == "[OVER THE TRENCH]" && rows[2].name == "GRIND GAPS" && rows[3].points == 150);
+    CHECK(ps1_overlay_gaps(std::vector<std::uint8_t>(64, 0), why).empty());
+    // gaps.bin round trip; a cut file is refused
+    const auto file = ls::write_imported_gaps(rows);
+    const auto back = ls::parse_imported_gaps(file);
+    CHECK(back.size() == 4 && back[1].kind == 0x117 && back[1].name == "[OVER THE TRENCH]" && back[3].id == 2001);
+    CHECK(ls::parse_imported_gaps(std::vector<std::uint8_t>(file.begin(), file.end() - 1)).empty() && ls::parse_imported_gaps({}).empty());
+}
+
 void test_real_ps1_discs(const fs::path& scratch) {
     const char* folder = std::getenv("OPENTONY_PS1_DISCS");
     if (folder == nullptr || *folder == '\0') {
         std::printf("launcher_core_test: OPENTONY_PS1_DISCS not set, the THPS3/THPS4 import is checked on built images only\n");
         return;
     }
-    const struct { const char* file; int set; std::size_t files; } discs[] = {
-        {"Tony Hawk's Pro Skater 3 (USA).chd", opentony::runtime::level_set::kThps3, 36},
-        {"Tony Hawk's Pro Skater 4 (USA).chd", opentony::runtime::level_set::kThps4, 32}};
+    const struct { const char* file; int set; std::size_t files; int gaps; } discs[] = {
+        {"Tony Hawk's Pro Skater 3 (USA).chd", opentony::runtime::level_set::kThps3, 36, 237},
+        {"Tony Hawk's Pro Skater 4 (USA).chd", opentony::runtime::level_set::kThps4, 32, 285}};
+    const auto ls_gaps = [](const fs::path& set) {
+        std::ifstream in(set / opentony::runtime::level_set::kGapsFile, std::ios::binary);
+        const auto rows = opentony::runtime::level_set::parse_imported_gaps(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {}));
+        return static_cast<std::size_t>(std::count_if(rows.begin(), rows.end(), [](const auto& r) { return !r.header(); }));
+    };
     for (const auto& d : discs) {
         const fs::path image = fs::path(folder) / d.file;
         if (!fs::exists(image)) {
@@ -4178,6 +4229,9 @@ void test_real_ps1_discs(const fs::path& scratch) {
         std::string error;
         const bool ok = import_ps1_levels(image, scratch / "RealImported", result, {}, error);
         CHECK(ok && result.set == d.set && result.files.size() == d.files && result.sound_error.empty() && result.sound_files > 0);   // the levels' sound (L6)
+        CHECK(result.gaps == d.gaps && ps1_levels_gaps(scratch / "RealImported", d.set) &&   // the gaps (L8)
+              ls_gaps(scratch / "RealImported" / opentony::runtime::level_set::imported_folder(d.set)) == static_cast<std::size_t>(d.gaps));
+        std::printf("launcher_core_test: %s: %d gaps%s%s\n", d.file, result.gaps, result.gaps_error.empty() ? "" : ": ", result.gaps_error.c_str());
         std::printf("launcher_core_test: %s: %d sound files%s%s\n", d.file, result.sound_files, result.sound_error.empty() ? "" : ": ", result.sound_error.c_str());
         if (!ok) {
             std::fprintf(stderr, "  %s: %s\n", d.file, error.c_str());
@@ -4212,6 +4266,7 @@ int main(int argc, char** argv) {
     test_real_disc(scratch);
     test_ps1_levels(scratch);
     test_ps1_sound();
+    test_ps1_gaps();
     test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
     fs::remove_all(scratch);

@@ -12,6 +12,8 @@
 #include <string_view>
 #include <vector>
 
+#include "runtime/level_set.hpp"
+
 namespace thpsource2 {
 
 class DiscImage;
@@ -52,7 +54,17 @@ struct LevelImport {
     std::uint64_t bytes = 0;
     int sound_files = 0;               // the levels' own sound (plans THPS3+4.md L6): the WAVs and .sfx written (0: the levels play with THPS2's banks)
     std::string sound_error;           // why there is no sound when the disc has its banks
+    int gaps = 0;                      // the gaps.bin rows that are gaps, not headers (plans THPS3+4.md L8; 0: none read)
+    std::string gaps_error;            // why there are none
 };
+
+// The levels' gap rows (runtime/level_set.hpp GapRow): THPS3's table in its exe (SLUS_014.19 at 0x800bd108, loaded at 0x80010000 from file +0x800,
+// name pointers addresses, up to the end row kind 0 id 0xffff); THPS4's per-level blocks in a CD.WAD overlay (HED hash kThps4GapOverlay, name pointers
+// offsets into it; every 12-byte record found, empty slots and the strings between blocks skipped). Empty with `why` when the bytes hold no table.
+constexpr std::uint32_t kThps3GapTable = 0x800bd108;
+constexpr std::uint32_t kThps4GapOverlay = 0x9eb19417;
+std::vector<opentony::runtime::level_set::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why);
+std::vector<opentony::runtime::level_set::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overlay, std::string& why);
 
 // Reads the image (.chd, .bin/.cue, .iso), and writes every level's one-player files (runtime/level_set.hpp imported_files) to
 // `imported_root`/<THPS3|THPS4>/ under their own lower-case names, through a folder beside it that replaces the old one only when all are written,
@@ -65,6 +77,8 @@ bool import_ps1_levels(const std::filesystem::path& image, const std::filesystem
 bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, std::string* image = nullptr);
 // The import has the levels' own sound (every bank's .sfx; an import made before L6 has none)
 bool ps1_levels_sound(const std::filesystem::path& imported_root, int set);
+// The import has the gaps (gaps.bin; an import made before L8 has none)
+bool ps1_levels_gaps(const std::filesystem::path& imported_root, int set);
 // Deletes the set's folder (the launcher's Settings > Remove)
 bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);
 }  // namespace thpsource2

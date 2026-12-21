@@ -73,6 +73,12 @@ column `thps3` / `thps4` with the row; the stats file's level 23..39; `scores.hp
 carry the id (`standalone_split.cpp` `write_round`). The launcher's Leaderboard lists THPS3's and THPS4's levels when that disc is imported or a run on
 them is in the file; the Progress level cards do not list them yet.
 
+**The levels' gaps (L8).** The import also reads the gap table (`neversoft_wad.hpp` `ps1_exe_gaps`: THPS3's in `SLUS_014.19` at 0x800bd108;
+`ps1_overlay_gaps`: THPS4's in the CD.WAD overlay of HED hash 0x9eb19417, every record found) into `gaps.bin` (`level_set.hpp` `GapRow`,
+`write_imported_gaps` / `parse_imported_gaps`: "OTGP", the rows with headers in the disc's order, names after), listed under the manifest's `[gaps]`
+(size, gap count: THPS3 237, THPS4 285). A table that does not read leaves the levels without gaps, never refused. An import made before L8 has no
+`gaps.bin`: Settings shows "no gaps: drop the disc again" (`ps1_levels_gaps`).
+
 **The levels' own sound (L6).** The import also reads each bank of the set (`level_set.hpp` `imported_banks`: THPS3 one a level, `foun` ... `down`;
 THPS4 one for all, its own `sub`) as `<bank>.vab` + `<bank>.sfx` and writes `sound\ps1_<bank>_<program>_<tone>.wav` (16-bit mono, 44100 Hz, `core/ps1_sound.cpp`:
 SPU ADPCM decoded, resampled from the tone's rate at note 60, the tone's and program's volumes folded in) and `<bank>.sfx` (only the entries with a
