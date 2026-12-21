@@ -85,7 +85,7 @@ int main() {
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
         CHECK(ar::level_id(3, ar::kThps3Set) == 26 && ar::level_id(7, ar::kThps4Set) == 39 && ar::level_id(8, ar::kThps4Set) == 8);
         // FREE SKATE's and SINGLE SESSION's pages (THPS3+4.md L5b, L9): THPS1 | THPS2 | THPS3 | THPS4 | PARKS; the levels' RANDOM on line 10 of every level page
-        CHECK(ar::paged(ar::kFreeSkate, true) && ar::paged(ar::kSingle, true) && !ar::paged(ar::kSpeedRun, true) && !ar::paged(ar::kSingle, false));
+        CHECK(ar::paged(ar::kFreeSkate, true) && ar::paged(ar::kSingle, true) && !ar::paged(ar::kSpeedRun, false) && !ar::paged(ar::kSingle, false));
         const int D = ar::kDivider;
         const int R = ar::kRandom;
         CHECK((ar::page_list(1) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, R}));
@@ -105,7 +105,10 @@ int main() {
         }
         CHECK(ar::set_of(31) == ar::kThps3Set && ar::set_of(32) == ar::kThps4Set && ar::set_of(40) == ar::kThps2Set && ar::set_first(ar::kThps4Set) == 32);
         CHECK(ar::board_levels(ar::kSingle, true, 1u << ar::kThps4Set).back() == 39 && ar::board_levels(ar::kSingle, true).back() == 22);
-        CHECK(ar::board_levels(ar::kSpeedRun, true, 0xc) == ar::board_levels(ar::kSpeedRun, true));
+        // SPEED RUN's pages (THPS3goals.md G5): CAREER's three; its boards add THPS3's five goal levels when imported, never THPS4's
+        CHECK(ar::paged(ar::kSpeedRun, true) && ar::page_count(ar::kSpeedRun) == 3 && ar::chain_pages(ar::kSpeedRun) && !ar::chain_pages(ar::kSingle));
+        CHECK(ar::board_levels(ar::kSpeedRun, true, 1u << ar::kThps4Set) == ar::board_levels(ar::kSpeedRun, true));
+        CHECK((ar::board_levels(ar::kSpeedRun, true, 0xc) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21, 23, 24, 26, 27, 29}));
         // the window: 13 of 22 lines, the cursor kept off its edges
         CHECK(ar::window_top(0, 0, 22, 13) == 0 && ar::window_top(5, 0, 22, 13) == 0 && ar::window_top(12, 0, 22, 13) == 1);
         CHECK(ar::window_top(21, 0, 22, 13) == 9 && ar::window_top(9, 9, 22, 13) == 8 && ar::window_top(16, 0, 22, 13) == 5 && ar::window_top(3, 0, 10, 13) == 0);

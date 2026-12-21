@@ -390,6 +390,10 @@ bool board_speed_run_level(int level) {
         const int row = level - 14;
         return row != 3 && row != 6 && row != 8;   // arcade_lists.hpp thps1_contest_row
     }
+    if (level >= 23 && level < 32) {   // THPS3's goal levels: Foundry, Los Angeles, Suburbia, Airport, Canada (arcade_lists.hpp kCareerThps3)
+        const int row = level - 23;
+        return row == 0 || row == 1 || row == 3 || row == 4 || row == 6;
+    }
     return speed_run_level(level);
 }
 

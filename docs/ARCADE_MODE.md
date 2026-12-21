@@ -230,7 +230,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   `page_list`, `page_of`, `page_step`, `kPageTitles`, `kPageSets`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a,
   arrows at the menu's x -/+ 0x60), the page's lines from y 0x2e at 16 apart, `kArcadePageVisible` = 11 on screen (to y 0xce). The list opens on the page of
   the level last played in the mode (else the level in play: New York's THPS2 at the boot); a page turn puts the cursor on its first level. Speed run,
-  competition keep their one list (THPS1's speed-run levels in it, no THPS3/4); career has pages of its own ("CAREER pages").
+  competition keeps its one list; career and speed run have pages of their own ("CAREER pages", "SPEED RUN pages").
 - **One RANDOM for the levels (L9).** No RANDOM at the top of a level page: `page_list` pads a page with `kDivider` lines (blank, disabled: CMenu's cursor
   passes over them) to `kPageRandomLine` = 10 and puts `kRandom` there, so RANDOM is on the same line (y 0xce, right under THPS2's tenth level) on all four
   pages. It picks from `random_pool(imported_sets)`: every level of THPS1, THPS2 and the imported THPS3/THPS4, never a park.
@@ -260,6 +260,16 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 - **The run:** `career_id` is `arcade::level_id(row, level_set)`; the seed at each run's set-up and the merge every poll cover ids 23..31 as THPS1's (record
   rows 0..8 are overwritten). The goals screens show THPS3's rows and texts as they are.
 - Checked: `opentony_arcade_career_test`, `opentony_arcade_lists_test`, `opentony_level_set_test`; `scripts/play/thps34/arcade_career.py` (three runs).
+
+## SPEED RUN pages (THPS3goals.md G5)
+
+- **CAREER's three pages** (2026-12-21): SPEED RUN shows THPS1 | THPS2 | THPS3, each the game's goal levels = its career chain (`arcade::chain_pages`, `career_page`),
+  no RANDOM (the old list's RANDOM is gone). It opens on the page of the level last played in it, else of the level in play (a THPS4 level or a park: THPS2's).
+  THPS3's page is greyed without goals.bin (`career_thps3`, as CAREER: the import hint, "AGAIN" for an import with no goals).
+- **The run:** a THPS3 row takes THPS2's set-up (`g.thps1` is THPS1's set only): goals.bin gives each goal level ten typed rows, so the target is every goal and
+  the cash (mask 1023, the speedrun_cash board; THPS3's 100% is THPS2's rule, G3a). Splits, the unfinished screen and the board use `scores::set_level`: ids 23..31.
+- **Boards:** `board_levels(kSpeedRun, ...)` adds 23, 24, 26, 27, 29 when THPS3 is imported (PROGRESS); the launcher's `board_speed_run_level` takes the same five.
+- Checked: `opentony_arcade_lists_test`, `launcher_core_test`; `scripts/play/thps34/arcade_speed.py` (a finished run on Foundry, an unfinished one on LA).
 
 ## Parks page (THPS3+4.md L9)
 

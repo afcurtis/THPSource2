@@ -1090,6 +1090,9 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         // the page of the level last played in the mode, else of the level in play
         const int last = g_arcade.last[mode];
         g_arcade.page = arcade::page_of(last >= 0 ? last : current_level_id(global_int(m_, front::kCurrentLevel)));
+        if (g_arcade.page >= arcade::page_count(mode)) {
+            g_arcade.page = 1;   // SPEED RUN's three pages: a THPS4 level or a park in play opens on THPS2's
+        }
         if (mode == arcade::kCareer) {
             g_arcade.page = arcade::career_start_page(last, [](int level) {
                 return host_options().arcade_career_state != nullptr ? host_options().arcade_career_state(level) : 0;
@@ -1097,8 +1100,8 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         }
     }
     const int set = arcade::kPageSets[g_arcade.page];
-    g_arcade.page_closed = paged && set >= arcade::kThps3Set && (mode == arcade::kCareer ? !host_options().career_thps3 : (host_options().imported_sets & (1u << set)) == 0);
-    g_arcade.lines = paged ? (mode == arcade::kCareer ? arcade::career_page(g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
+    g_arcade.page_closed = paged && set >= arcade::kThps3Set && (arcade::chain_pages(mode) ? !host_options().career_thps3 : (host_options().imported_sets & (1u << set)) == 0);
+    g_arcade.lines = paged ? (arcade::chain_pages(mode) ? arcade::career_page(g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
     const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)
@@ -1107,7 +1110,7 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     };
     // a CAREER page with every level locked (THPS1's before Philadelphia's goals, THPS3's not imported) has no RANDOM to stand on: its first line stays live (CMenu
     // loops forever with every line disabled), Enter there does nothing and the lines under the list say what opens it
-    const bool first_live = paged && mode == arcade::kCareer && std::all_of(g_arcade.lines.begin(), g_arcade.lines.end(), locked);
+    const bool first_live = paged && arcade::chain_pages(mode) && std::all_of(g_arcade.lines.begin(), g_arcade.lines.end(), locked);
     if (cursor < 0) {
         if (!page_turn) {
             g_arcade.via_modes = false;   // (arcade_menu_update sets it again for a list the modes list opened)
@@ -1445,7 +1448,7 @@ void FrontScreens::arcade_to_beat_display() {
             mess_justify(1);
             mess_rgb(0xb6, 0x84, 0x24);
             // (under the levels' RANDOM on line 10, L9: the two lines closer and lower than CAREER's pair)
-            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (career && (host_options().imported_sets & (1u << arcade::kThps3Set)) != 0 ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
+            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (arcade::chain_pages(g_arcade.mode) && (host_options().imported_sets & (1u << arcade::kThps3Set)) != 0 ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
             mess_rgb(0x80, 0x80, 0x80);
             arcade_low_line(0xec, "LAUNCHER: SETTINGS, SYSTEM");
             mess_justify(0);

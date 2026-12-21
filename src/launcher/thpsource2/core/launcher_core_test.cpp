@@ -527,7 +527,9 @@ void test_settings() {
         // the boards' speed run levels: those, and THPS1's goal levels (rows 0,1,2,4,5,7 at 14 + row), not its contests
         CHECK(board_speed_run_level(0) && !board_speed_run_level(2) && !board_speed_run_level(13));
         CHECK(board_speed_run_level(14) && board_speed_run_level(15) && board_speed_run_level(16) && board_speed_run_level(18) && board_speed_run_level(19) && board_speed_run_level(21));
-        CHECK(!board_speed_run_level(17) && !board_speed_run_level(20) && !board_speed_run_level(22) && !board_speed_run_level(23));
+        CHECK(!board_speed_run_level(17) && !board_speed_run_level(20) && !board_speed_run_level(22));
+        CHECK(board_speed_run_level(23) && board_speed_run_level(24) && board_speed_run_level(26) && board_speed_run_level(27) && board_speed_run_level(29));
+        CHECK(!board_speed_run_level(25) && !board_speed_run_level(28) && !board_speed_run_level(30) && !board_speed_run_level(31) && !board_speed_run_level(32));
     }
     // the in-level HUD's layout: anchored and sized Auto by default (the game's size up to 1080 lines, smaller beyond), a size or a margin of the player's
     CHECK(enhanced.hud_size == 0 && enhanced.hud_margin == 0);

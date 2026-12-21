@@ -190,10 +190,12 @@ constexpr int kParksPage = 4;
 constexpr const char* kPageTitles[kPages] = {"THPS1 LEVELS", "THPS2 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS", "PARKS"};
 constexpr int kPageSets[kPages] = {kThps1Set, kThps2Set, kThps3Set, kThps4Set, kThps2Set};
 constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line of every level page
-// CAREER has the first three (the person, 2026-12-21: THPS3goals.md G4): each its game's chain in order, no RANDOM.
+// CAREER has the first three (the person, 2026-12-21: THPS3goals.md G4): each its game's chain in order, no RANDOM. SPEED RUN the same three (G5): its goal
+// levels are the chains' levels
 constexpr int kCareerPages = 3;
-[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle || mode == kCareer); }
-[[nodiscard]] constexpr int page_count(int mode) { return mode == kCareer ? kCareerPages : kPages; }
+[[nodiscard]] constexpr bool chain_pages(int mode) { return mode == kCareer || mode == kSpeedRun; }
+[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle || chain_pages(mode)); }
+[[nodiscard]] constexpr int page_count(int mode) { return chain_pages(mode) ? kCareerPages : kPages; }
 // the page a level is on (THPS2's 10..12 are THPS1's levels; a park PARKS); THPS2's for anything else
 [[nodiscard]] constexpr int page_of(int id) {
     if (park_level(id)) {
@@ -335,7 +337,9 @@ struct HomeLanding {
             out.push_back(level);
         }
     }
-    if (mode != kCareer && paged(mode, thps1)) {
+    if (mode == kSpeedRun && paged(mode, thps1) && (imported & (1u << kThps3Set)) != 0) {
+        out.insert(out.end(), std::begin(kCareerThps3), std::end(kCareerThps3));   // THPS3's goal levels (G5)
+    } else if (!chain_pages(mode) && paged(mode, thps1)) {
         for (const int set : {kThps3Set, kThps4Set}) {
             for (int row = 0; (imported & (1u << set)) != 0 && row < set_levels(set); ++row) {
                 out.push_back(set_first(set) + row);
