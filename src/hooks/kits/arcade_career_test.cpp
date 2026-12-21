@@ -1,4 +1,4 @@
-// Arcade Mode's CAREER progress (arcade_career.hpp; plans ArcadeMode.md A11): the chains, what opens a level, the line under the list, the file.
+// Arcade Mode's CAREER progress (arcade_career.hpp; plans ArcadeMode.md A11, ClassicCareer.md C3): the orders, what opens a level, medals and purses, the lines under the list, the file.
 
 #include "arcade_career.hpp"
 
@@ -19,47 +19,72 @@ static int g_failures = 0;
 namespace ac = opentony::kitdll::arcade_career;
 
 int main() {
-    {   // the chains: THPS2's five goal levels, then THPS1's six; Hangar open, the rest locked; THPS1's chain follows Philadelphia
-        CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
+    {   // the orders (ClassicCareer.md C3): each game's career with its contests; each game's first level open, the rest locked
+        CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));   // the goal levels
         CHECK((ac::levels(false) == std::vector<int>{0, 1, 3, 4, 6}));
+        CHECK((ac::order(2) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}) && (ac::order(1) == std::vector<int>{14, 15, 16, 17, 18, 19, 20, 21, 22}) && ac::order(3).empty());
         const ac::Progress none;
-        CHECK(none.open(0) && !none.open(14));
-        CHECK(!none.open(1) && !none.open(6) && !none.open(15) && !none.open(21));
-        CHECK(!none.open(2) && !none.open(17));   // a contest is in no chain
-        CHECK(ac::next(6) == 14 && ac::next(21) == -1 && ac::next(0) == 1 && ac::previous(14) == 6 && ac::previous(0) == -1 && ac::previous(16) == 15);
+        CHECK(none.open(0) && none.open(14));
+        CHECK(!none.open(1) && !none.open(2) && !none.open(7) && !none.open(15) && !none.open(22));
+        CHECK(ac::career_level(2) && ac::career_level(22) && !ac::career_level(8) && !ac::career_level(23));
+        CHECK(ac::next(6) == 7 && ac::next(7) == -1 && ac::next(22) == -1 && ac::next(0) == 1 && ac::previous(14) == -1 && ac::previous(0) == -1 && ac::previous(17) == 16);
+        CHECK(ac::total(2) == 0 && ac::countable(17) == 0 && ac::total(14) == 6 && ac::total(0) == 10);
     }
-    {   // half the goals open the next: 5 of THPS2's 10, 3 of THPS1's 6 (its sixth row, 100% Goals, counts since 2026-12-13)
+    {   // THPS2 by cash: School II $1,000, Marseille $3,000, NY City a medal, Venice $15,000, Skatestreet $25,000, Philadelphia 2 medals, The Bullring $60,000
         ac::Progress p;
-        CHECK(p.merge(0, 0x0f, 0, 0));
-        CHECK(p.got(0) == 4 && !p.open(1));
-        CHECK(p.merge(0, 0x100, 0, 0));
-        CHECK(p.got(0) == 5 && p.open(1) && !p.open(3));
-        CHECK(!p.merge(0, 0x0f, 0, 0));   // nothing new
-        p.merge(14, 0x43, 0, 0);          // bits 0, 1 and 6 (6 is no THPS1 goal)
-        CHECK(p.got(14) == 2 && !p.open(15));
-        p.merge(14, 0x20, 0, 0);          // bit 5, THPS1's 100% row
-        CHECK(p.got(14) == 3 && p.open(15));
-        CHECK(ac::needed(0) == 5 && ac::needed(14) == 3);
+        const ac::LevelCash& hangar = *ac::level_cash(0);
+        p.merge(0, 0x3ff, 0xff, 0);   // the whole Hangar: $2,500
+        CHECK(p.counter(2) == 2500 && p.open(1) && !p.open(2));
+        CHECK(hangar.goals[0] == 100 && ac::level_max(0) == 2500);
+        p.merge(1, 0x3, 0, 0);        // + $550
+        CHECK(p.counter(2) == 3050 && p.open(2) && !p.open(3));
+        CHECK(p.award(2, ac::kBronze) == 2000 && p.medal(2) == ac::kBronze && p.open(3) && p.counter(2) == 5050);
+        CHECK(p.award(2, ac::kBronze) == 0 && p.award(2, ac::kSilver) == 2250 && p.award(2, ac::kGold) == 2750 && p.counter(2) == 10050);
+        CHECK(p.level(2).goals == 0x1c00 && p.medal(2) == ac::kGold && p.complete(2) && p.award(2, ac::kSilver) == 0);
+        CHECK(!p.open(4));            // Venice: $15,000
+        p.merge(3, 0x3ff, 0, 0);      // + $9,000
+        CHECK(p.open(4) && !p.open(5));
+        ac::Progress q;               // cumulative: NY City's medal need holds Venice even with the cash
+        q.merge(0, 0x3ff, 0xff, 0);
+        q.merge(1, 0x3ff, 0xfff, 0);
+        q.merge(4, 0x3ff, 0xfff, 0);
+        CHECK(q.counter(2) >= 15000 && !q.open(3) && !q.open(4));
+        CHECK(ac::purse_paid(5, ac::kGold) == 19000 && ac::purse_paid(7, ac::kGold) == 62500 && ac::purse_paid(7, ac::kBronze) == 12500 && ac::purse_paid(14, ac::kGold) == 0);
     }
-    {   // the line under the list
+    {   // THPS1 by tapes (goals 0..4 of its goal levels; the 100% row is no tape): School 2, Mall 5, Chicago 8, Downtown a medal, ..., Roswell 26
         ac::Progress p;
-        CHECK(p.text(0) == "GOALS 0 OF 10  GET 5 FOR SCHOOL II");
-        CHECK(p.text(0, true) == "GOALS 0/10  GET 5 FOR SCHOOL II");
-        CHECK(p.text(14) == "LOCKED  GET 5 GOALS ON PHILADELPHIA");
-        p.merge(6, 0x1f, 0, 0);
-        CHECK(p.open(14) && p.text(14) == "GOALS 0 OF 6  GET 3 FOR SCHOOL");
-        CHECK(p.text(14, true) == "GOALS 0/6  GET 3 FOR SCHOOL");
-        CHECK(p.text(1) == "LOCKED  GET 5 GOALS ON THE HANGAR");
-        CHECK(p.text(15) == "LOCKED  GET 3 GOALS ON WAREHOUSE");
-        p.merge(0, 0x3ff, 0, 0);
-        CHECK(p.text(0) == "GOALS 10 OF 10  COMPLETE" && p.complete(0));
+        p.merge(14, 0x21, 0, 0);
+        CHECK(p.counter(1) == 1 && !p.open(15));
+        p.merge(14, 0x02, 0, 0);
+        CHECK(p.counter(1) == 2 && p.open(15) && !p.open(16) && p.got(14) == 3);
         p.merge(14, 0x1f, 0, 0);
-        CHECK(p.text(14) == "GOALS 5 OF 6" && !p.complete(14));
-        p.merge(14, 0x20, 0, 0);
-        CHECK(p.text(14) == "GOALS 6 OF 6  COMPLETE");
-        CHECK(p.first_to_play(ac::levels(true)) == 1);   // Hangar complete: School II
+        p.merge(15, 0x07, 0, 0);
+        CHECK(p.counter(1) == 8 && p.open(17) && !p.open(18));
+        CHECK(p.award(17, ac::kGold) == 0 && p.open(18) && p.medal(17) == ac::kGold);
+        CHECK(ac::Progress{}.open(0) && !ac::Progress{}.open(1));
     }
-    {   // the cash: got goals by their table cash, got pickups by theirs, out of every level's all
+    {   // the lines under the list
+        ac::Progress p;
+        CHECK(p.text(0) == "GOALS 0 OF 10  NEED $1,000 FOR SCHOOL II");
+        CHECK(p.text(0, true) == "GOALS 0/10  NEED $1,000 FOR SCHOOL II");
+        CHECK(p.text(14) == "GOALS 0 OF 6  NEED 2 GOALS FOR SCHOOL");
+        CHECK(p.text(1) == "LOCKED  NEED $1,000" && p.text(3) == "LOCKED  NEED $1,000 FOR SCHOOL II");
+        p.merge(0, 0x3ff, 0xff, 0);
+        p.merge(1, 0x3, 0, 0);
+        CHECK(p.text(1) == "GOALS 2 OF 10" && p.text(2) == "NO MEDAL  MEDAL OPENS NY CITY");
+        p.award(2, ac::kSilver);
+        CHECK(p.text(2) == "SILVER" && p.text(3) == "GOALS 0 OF 10  NEED $15,000 FOR VENICE BEACH");
+        CHECK(p.text(0) == "GOALS 10 OF 10  COMPLETE" && p.complete(0) && !p.complete(2));
+        CHECK(p.first_to_play(ac::order(2)) == 1);   // Hangar complete: School II
+        p.award(2, ac::kGold);
+        CHECK(p.text(2) == "GOLD");
+        ac::Progress t;
+        t.merge(14, 0x1f, 0, 0);
+        t.merge(15, 0x7, 0, 0);
+        CHECK(t.text(17) == "NO MEDAL  MEDAL OPENS DOWNTOWN" && t.text(16) == "GOALS 0 OF 6");
+        CHECK(ac::Progress::need_text(21) == "2 MEDALS" && ac::Progress::need_text(18) == "A MEDAL" && ac::Progress::need_text(19) == "13 GOALS");
+    }
+    {   // the cash: got goals by their table cash, got pickups by theirs, contests' purses by the best medal, out of every level's all
         CHECK(ac::dollars(0) == "$0" && ac::dollars(950) == "$950" && ac::dollars(1000) == "$1,000" && ac::dollars(89400) == "$89,400" && ac::dollars(1234567) == "$1,234,567");
         int all = 0;
         for (const ac::LevelCash& at : ac::kLevelCash) {
@@ -69,11 +94,11 @@ int main() {
             full.cash[0] = full.cash[1] = 0xffffffffu;
             all += ac::cash(at.id, full);
         }
-        CHECK(all == ac::max_cash(true) && ac::max_cash(false) < all && ac::kLevelCash.size() == 11);
-        CHECK(ac::max_cash(true) == 100000);
+        CHECK(all == 100000 && ac::kLevelCash.size() == 11);
+        CHECK(ac::game_max_cash(2) == 57500 + 88500 && ac::game_max_cash(1) == 42500 && ac::max_cash(true) == 188500 && ac::max_cash(false) == 146000);
         ac::Progress p;
-        CHECK(p.cash_total(true) == 0 && p.cash_text(true) == "CASH $0 OF " + ac::dollars(ac::max_cash(true)));
-        CHECK(p.cash_text(true, true) == "CASH $0/" + ac::dollars(ac::max_cash(true)));
+        CHECK(p.cash_total(true) == 0 && p.cash_text(2) == "CASH $0 OF $146,000" && p.cash_text(2, true) == "CASH $0/$146,000");
+        CHECK(p.cash_text(1) == "GOALS 0 OF 30   CASH $0");
         const ac::LevelCash& hangar = *ac::level_cash(0);
         p.merge(0, 0x3, 0x1, 0);   // High, Pro and the first pickup
         CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);
@@ -82,34 +107,43 @@ int main() {
         CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && warehouse.goals[6] == 0);
         p.merge(14, 0x20, 0, 0);   // the 100% row pays
         CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] + warehouse.goals[5] && warehouse.goals[5] > 0);
-        CHECK(p.cash_total(false) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);
-        CHECK(ac::level_cash(2) == nullptr && ac::cash(2, ac::Level{0x3ff, {1, 1}}) == 0);   // Marseille: no career level
+        CHECK(p.cash_total(false) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && p.game_cash(2) == p.cash_total(false));
+        CHECK(p.cash_text(1) == "GOALS 0 OF 30   CASH " + ac::dollars(warehouse.goals[5]));
+        CHECK(ac::level_cash(2) == nullptr && ac::cash(2, ac::Level{0x3ff, {1, 1}}) == 0 && ac::cash(2, ac::Level{0x1000, {0, 0}}) == 2000);
     }
-    {   // THPS3's chain (THPS3goals.md G4): in only with the import's cash, open from Foundry on its own, 5 of 10 a step; made-up figures
+    {   // THPS3 (THPS3goals.md G4, ClassicCareer.md C3): in only with the import, open from Foundry on its own, by goals; made-up cash, C1's needs
         CHECK(!ac::thps3_in() && !ac::career_level(23) && !ac::Progress{}.open(23) && ac::levels(true).size() == 11);
-        std::vector<ac::LevelCash> cash;
+        ac::Thps3 data;
         for (int id : ac::kThps3Chain) {
             ac::LevelCash at{};
             at.id = id;
             at.goals = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
             at.pickup_count = 2;
             at.pickups[0] = 100, at.pickups[1] = 250;
-            cash.push_back(at);
+            data.cash.push_back(at);
         }
+        data.needs = {{{0, 0}, {4, 0}, {10, 0}, {0, 1}, {18, 0}, {26, 0}, {0, 2}, {35, 0}}};
+        data.purses = {{{20000, 7000, 3000}, {20000, 7000, 3000}, {20000, 7000, 3000}}};
         ac::Progress p;
         p.merge(23, 0x3, 0x2, 0);
         CHECK(p.cash_total(true) == 0);   // kept in the file, not counted without the import
-        CHECK(!ac::set_thps3_cash({cash[0]}) && !ac::thps3_in());
-        CHECK(ac::set_thps3_cash(cash) && ac::thps3_in());
+        ac::Thps3 part = data;
+        part.cash.resize(1);
+        CHECK(!ac::set_thps3(part) && !ac::thps3_in());
+        CHECK(ac::set_thps3(data) && ac::thps3_in());
         CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21, 23, 24, 26, 27, 29}));
-        CHECK(ac::max_cash(true) == 100000 + 5 * (55 + 350) && p.cash_total(true) == 3 + 250);
-        CHECK(p.open(23) && !p.open(24) && !p.open(25) && !ac::career_level(25) && !ac::career_level(31) && !p.open(14));
-        CHECK(ac::total(23) == 10 && ac::needed(23) == 5 && ac::previous(23) == -1 && ac::previous(26) == 24 && ac::next(24) == 26 && ac::next(29) == -1 && ac::next(21) == -1);
-        CHECK(p.text(23) == "GOALS 2 OF 10  GET 5 FOR LOS ANGELES" && p.text(24) == "LOCKED  GET 5 GOALS ON FOUNDRY");
+        CHECK(ac::game_max_cash(3) == 5 * (55 + 350) + 3 * 30000 && p.cash_total(true) == 3 + 250);
+        CHECK(p.open(23) && !p.open(24) && ac::career_level(25) && !ac::career_level(31) && p.open(14));
+        CHECK(ac::total(23) == 10 && ac::previous(23) == -1 && ac::previous(26) == 25 && ac::next(24) == 25 && ac::next(30) == -1);
+        CHECK(p.text(23) == "GOALS 2 OF 10  NEED 4 GOALS FOR LOS ANGELES" && p.text(24) == "LOCKED  NEED 4 GOALS");
         p.merge(23, 0x31f, 0, 0);
-        CHECK(p.got(23) == 7 && p.open(24) && !p.open(26));
-        ac::set_thps3_cash({});
-        CHECK(!ac::thps3_in() && ac::max_cash(true) == 100000);
+        CHECK(p.got(23) == 7 && p.counter(3) == 7 && p.open(24) && !p.open(25));
+        p.merge(24, 0x7, 0, 0);
+        CHECK(p.open(25) && !p.open(26) && p.text(25) == "NO MEDAL  MEDAL OPENS SUBURBIA");
+        CHECK(p.award(25, ac::kGold) == 30000 && p.open(26) && p.game_cash(3) == ac::cash(23, p.level(23)) + ac::cash(24, p.level(24)) + 30000);
+        CHECK(p.cash_text(3) == "GOALS 10 OF 50   CASH " + ac::dollars(p.game_cash(3)));
+        ac::set_thps3({});
+        CHECK(!ac::thps3_in() && ac::max_cash(true) == 188500);
     }
     {   // the file: a round trip; bad lines skipped, the rest kept
         ac::Career c;

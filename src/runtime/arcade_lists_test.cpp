@@ -123,6 +123,8 @@ int main() {
         CHECK(ar::paged(ar::kCareer, true) && !ar::paged(ar::kCareer, false) && ar::page_count(ar::kCareer) == 3 && ar::page_count(ar::kSingle) == ar::kPages);
         CHECK((ar::career_page(0) == std::vector<int>{14, 15, 16, 18, 19, 21}) && (ar::career_page(1) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK((ar::career_page(2) == std::vector<int>{23, 24, 26, 27, 29}));
+        CHECK((ar::career_page(1, true) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}) && ar::career_page(0, true).size() == 9 && ar::career_page(2, true).size() == 8);
+        CHECK((ar::chain_page(ar::kCareer, 2) == std::vector<int>{23, 24, 25, 26, 27, 28, 29, 30}) && (ar::chain_page(ar::kSpeedRun, 1) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK(ar::page_step(0, -1, 3) == 2 && ar::page_step(2, 1, 3) == 0);
         CHECK(ar::board_levels(ar::kCareer, true, 0xc) == ar::level_list(ar::kCareer, true));
         // the page it opens on

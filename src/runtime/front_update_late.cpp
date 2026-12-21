@@ -1100,8 +1100,11 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         }
     }
     const int set = arcade::kPageSets[g_arcade.page];
-    g_arcade.page_closed = paged && set >= arcade::kThps3Set && (arcade::chain_pages(mode) ? !host_options().career_thps3 : (host_options().imported_sets & (1u << set)) == 0);
-    g_arcade.lines = paged ? (arcade::chain_pages(mode) ? arcade::career_page(g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
+    // (CAREER's THPS3 page needs the contests' judges too, C3: an import from before them is closed, "AGAIN"; SPEED RUN's the goals alone)
+    g_arcade.page_closed = paged && set >= arcade::kThps3Set &&
+                           (arcade::chain_pages(mode) ? !(mode == arcade::kCareer ? host_options().career_thps3_contests : host_options().career_thps3)
+                                                      : (host_options().imported_sets & (1u << set)) == 0);
+    g_arcade.lines = paged ? (arcade::chain_pages(mode) ? arcade::chain_page(mode, g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
     const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)

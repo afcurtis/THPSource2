@@ -245,21 +245,47 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   levels to FREE SKATE's and SINGLE SESSION's (and the summary's).
 - Checked by `scripts/play/thps34/arcade.py PAGES [--none]` (FREE SKATE, right PAGES times, Enter: Foundry with 1, College with 2).
 
-## CAREER pages (THPS3goals.md G4)
+## CAREER pages (THPS3goals.md G4, ClassicCareer.md C3)
 
-- **Three pages (2026-12-21, the person's choice).** CAREER (64-bit) shows THPS1 | THPS2 | THPS3 with FREE SKATE's title and arrows, each page its game's
-  chain, no RANDOM (`arcade_lists.hpp` `career_page`, `page_count`, `career_start_page`). THPS3's chain is its own career order less the contests and Downhill:
-  Foundry 23, Los Angeles 24, Suburbia 26, Airport 27, Canada 29; open from Foundry at once, 5 of 10 goals open the next (THPS3's own goal and medal counts
-  in goals.bin are not used). THPS1's Warehouse still opens with Philadelphia's 5.
+- **Three pages (2026-12-21, the person's choice).** CAREER (64-bit) shows THPS1 | THPS2 | THPS3 with FREE SKATE's title and arrows, no RANDOM. Since C3 each page
+  is its game's whole career order, contests in place (`arcade_lists.hpp` `career_page(page, true)` / `chain_page(mode, page)`; SPEED RUN keeps the goal levels):
+  THPS2 Hangar .. The Bullring (0..7), THPS1 Warehouse .. Roswell (14..22), THPS3 Foundry, Los Angeles, Rio, Suburbia, Airport, Skater Island, Canada, Tokyo
+  (23..30; Downhill never). The nine contests: 2 5 7, 17 20 22, 25 28 30 (`arcade_career.hpp contest`).
+- **Unlocks: each game's own rule** (`arcade_career.hpp`, ctest `opentony_arcade_career_test`; the rule of retail's `level_open_career_mode` 0x00415910): a level
+  is open when every row of its game up to it is met; a row with no medals need needs the game's counter, else that many of its contests with a medal. Counter:
+  THPS2 its cash (goals + pickups + purses of ids 0..7), THPS1 its tapes (goal bits 0..4 of its goal levels; the 100% row is no tape), THPS3 its goals got on its
+  goal levels. Needs: THPS2 `kThps2Needs` (School II $1,000, Marseille $3,000, NY City 1 medal, Venice $15,000, Skatestreet $25,000, Philadelphia 2 medals, The
+  Bullring $60,000), THPS1 `kThps1Needs` (PARTYMOD's rows: 2, 5, 8 tapes, 1 medal, 13, 18, 2 medals, 26), THPS3 goals.bin's open goals / open medals (4, 10,
+  1 medal, 18, 26, 2 medals, 35). Each game's first level is open at once; no game opens another (the A11 / G4 chains of "5 goals on the previous level" are gone).
+- **A contest's medal** is in its own line of `arcade_career.tsv` (no new column, the v2 file reads unchanged), in the goal word as retail's record keeps it:
+  0x400 gold, 0x800 silver, 0x1000 bronze, ORed; the best is the lowest bit (`medal_of_word`). `countable()` is 0 for a contest: no goals, `total` 0;
+  `complete` = gold. Its purse (`purse_paid`) is retail's steps summed by the best medal: THPS2 Marseille 2,750/2,250/2,000 (gold $7,000), Skatestreet
+  $19,000, The Bullring $62,500 (`thps2_purse`); THPS1 none; THPS3 from goals.bin (20,000/7,000/3,000 each: gold $30,000). `cash()` adds it, so the totals,
+  PROGRESS's cash and `max_cash` carry it (THPS2 $146,000, THPS1 $42,500, THPS3 $103,250 with the USA disc).
+- **Lines under the list** (`Progress::text`, `cash_text(game)`): a goal level "GOALS 3 OF 10  NEED $3,000 FOR MARSEILLE" / "... COMPLETE"; a contest "NO MEDAL
+  MEDAL OPENS NY CITY", "SILVER", "BRONZE  NEED $15,000 FOR VENICE BEACH"; THPS1 "NEED 8 GOALS FOR SKATEPARK CHICAGO". The grey line is the page's game: THPS2
+  "CASH $X OF $146,000", THPS1 / THPS3 "GOALS N OF 30 (50)   CASH $X" (N the counter). A locked line (seen only when nothing is open) "LOCKED  NEED $1,000".
+  Each goal run's CAREER TOTAL (+0x04) is the level's game's cash (`game_cash`), no longer the whole career's.
+- **A contest pick** (`standalone_challenge.cpp`): front mode 1 on the contest row, as COMPETITION. `challenge_prepare_level` sets `g.contest` (Arcade, a contest
+  id, the row's contest byte set) and takes the competition set-up without the ladder: `judge_level` -1 and `judge_thresholds` 0 (the row's own +0x50..,
+  the games' defaults), the held opening shot when the row has none, `crowd_everywhere` and not `quiet_crowd` (THPS1's and THPS3's contests borrow
+  Skatestreet's crowd; THPS2's play their own). `challenge_before_call` at heat 0 puts the skater's stored medal bits in the record's level mask (retail's prize
+  screen then pays only an upgrade's steps) and +0x04/+0x08 = the game's cash. `competition_poll` follows the heats; `competition_write` calls `career_award`:
+  `Progress::award` keeps a better medal, the file is saved, the outcome goes to the results screen through `g_ladder`'s result (`career`, `improved`, `hint`).
+  `scores_session` writes the `competition` row as before (stock judging: the boards stay valid). Results (`arcade_results.hpp` `comp_career`): "NEW BEST MEDAL
+  GOLD  +$7,000" (THPS1: no cash), "YOUR BEST STAYS SILVER", "NO MEDAL  MEDAL OPENS NY CITY", then "NEXT LEVEL OPEN  NY CITY" (the first level of the game the
+  medal opened).
+- **THPS3's contests need an import with their judges** (C3): goals.bin is "OTG2" (each level + judges[3] + purses[3], THPS3 +0x18..+0x2c read by the launcher's
+  `ps1_exe_goals`); "OTGL" (G2) still reads, judges 0. `imported_writes` makes a judged contest row a contest (+0x48 1, +0x50.. judges, +0x5c.. purses, crowd 1).
+  `career_import_start` returns 2 (all: `career_thps3_contests`, CAREER's THPS3 page), 1 (an OTGL import: SPEED RUN's page only, `career_thps3`; CAREER's says
+  "IMPORT YOUR THPS3 PSX DISC AGAIN") or 0. The launcher's Settings counts an OTGL import as "no goals: drop the disc again" (`ps1_levels_goals`).
+  `launcher_core_test` with `OPENTONY_PS1_KEEP=<dir>` copies its real-disc import there (an `OT_IMPORT_DIR` for headless runs).
 - **The page it opens on:** the last level played in CAREER, else the first of THPS2, THPS1, THPS3 with a level open and not complete, else THPS2.
-- **A page with nothing open** (THPS1's at first, THPS3's not imported) keeps its first line live: CMenu loops forever with every line disabled. Enter there does
-  nothing; the lines below say "LOCKED  GET 5 GOALS ON PHILADELPHIA", or the import hint ("... AGAIN": an import from before goals.bin).
-- **The import decides** (`career_import_start`, at the Arcade start -> `host_options().career_thps3`): each chain level's goal cash from goals.bin and pickups
-  from its TRG (`level_set::trg_cash_pickups`), into `arcade_career::thps3_cash()`; nothing read from the disc is in the source. Without it THPS3's ids are no career
-  levels: not in the totals, PROGRESS or the cash, but their rows stay in `arcade_career.tsv`. With the USA disc: 1,900 + 750 a level, $113,250 the whole career.
+- **A page with nothing open** (THPS3's not imported) keeps its first line live: CMenu loops forever with every line disabled; the import hint shows.
 - **The run:** `career_id` is `arcade::level_id(row, level_set)`; the seed at each run's set-up and the merge every poll cover ids 23..31 as THPS1's (record
   rows 0..8 are overwritten). The goals screens show THPS3's rows and texts as they are.
-- Checked: `opentony_arcade_career_test`, `opentony_arcade_lists_test`, `opentony_level_set_test`; `scripts/play/thps34/arcade_career.py` (three runs).
+- Checked: `opentony_arcade_career_test`, `opentony_arcade_lists_test`, `opentony_arcade_results_test`, `opentony_level_set_test`, `launcher_core_test` (with
+  the USA discs); `scripts/play/qs/career_contests.py` (a gold on Marseille, Skatepark Chicago and Rio from a seeded file); `scripts/play/thps34/arcade_career.py`.
 
 ## SPEED RUN pages (THPS3goals.md G5)
 

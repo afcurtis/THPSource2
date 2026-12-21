@@ -261,7 +261,15 @@ std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<Go
         // the level's goals (G3): goals.bin's level of the same world name, its strings with Cannonball's stand-in (kept alive until packed)
         const GoalLevel* named = imported_goal_level(set, k, goals);
         GoalLevel own = named != nullptr ? *named : GoalLevel{};
-        if (own.contest == 0) {
+        if (contest_judged(own)) {
+            // a contest (ClassicCareer.md C3): its byte, the judges' thresholds and the purse steps, as THPS2's contest rows have them; the crowd word set
+            row.competition = 1;
+            for (int k = 0; k < 3; ++k) {
+                row.scores[k] = own.judges[k];
+                row.scores[3 + k] = own.purses[k];
+            }
+            row.crowd = 1;
+        } else if (own.contest == 0) {
             for (int g = 0; g < 10; ++g) {
                 GoalRow& goal = own.goals[g];
                 if (goal.type < 0 || goal.type > 7) {
@@ -598,7 +606,7 @@ std::uint32_t imported_gap_list(std::int32_t level) noexcept {
 }
 
 std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& levels) {
-    std::vector<std::uint8_t> out{'O', 'T', 'G', 'L'};
+    std::vector<std::uint8_t> out{'O', 'T', 'G', '2'};
     const auto u32 = [&](std::uint32_t v) {
         for (int k = 0; k < 4; ++k) {
             out.push_back(static_cast<std::uint8_t>(v >> (8 * k)));
@@ -617,6 +625,12 @@ std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& lev
         u32(level.contest);
         u32(level.open_goals);
         u32(level.open_medals);
+        for (const std::uint32_t v : level.judges) {
+            u32(v);
+        }
+        for (const std::uint32_t v : level.purses) {
+            u32(v);
+        }
         for (const GoalRow& goal : level.goals) {
             u32(static_cast<std::uint32_t>(goal.type));
             u32(goal.count);
@@ -630,13 +644,14 @@ std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& lev
 }
 
 std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes) {
-    constexpr std::size_t kLevelBytes = 16 + 10 * 20;
     const auto u32 = [&](std::size_t at) {
         return static_cast<std::uint32_t>(bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | static_cast<std::uint32_t>(bytes[at + 3]) << 24);
     };
-    if (bytes.size() < 8 || bytes[0] != 'O' || bytes[1] != 'T' || bytes[2] != 'G' || bytes[3] != 'L') {
+    if (bytes.size() < 8 || bytes[0] != 'O' || bytes[1] != 'T' || bytes[2] != 'G' || (bytes[3] != 'L' && bytes[3] != '2')) {
         return {};
     }
+    const bool contests = bytes[3] == '2';   // (OTGL, THPS3goals G2: no judges or purses)
+    const std::size_t kLevelBytes = 16 + (contests ? 24 : 0) + 10 * 20;
     const std::size_t count = u32(4);
     if (count > 64 || 8 + count * kLevelBytes > bytes.size()) {
         return {};
@@ -667,6 +682,11 @@ std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& byt
         level.open_goals = u32(at + 8);
         level.open_medals = u32(at + 12);
         at += 16;
+        for (int k = 0; contests && k < 3; ++k) {
+            level.judges[k] = u32(at + 4 * static_cast<std::size_t>(k));
+            level.purses[k] = u32(at + 12 + 4 * static_cast<std::size_t>(k));
+        }
+        at += contests ? 24 : 0;
         for (GoalRow& goal : level.goals) {
             goal.type = static_cast<std::int32_t>(u32(at));
             goal.count = u32(at + 4);

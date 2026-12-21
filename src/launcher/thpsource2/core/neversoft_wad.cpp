@@ -267,6 +267,10 @@ std::vector<ls::GoalLevel> ps1_exe_goals(const std::vector<std::uint8_t>& exe, s
         level.contest = u32(row + 0xc);
         level.open_goals = u32(row + 0x44);
         level.open_medals = u32(row + 0x48);
+        for (int k = 0; k < 3; ++k) {   // a contest's judges and purse steps (ClassicCareer.md C3; every row has purses, only contests use them)
+            level.judges[k] = u32(row + 0x18 + 4 * static_cast<std::size_t>(k));
+            level.purses[k] = u32(row + 0x24 + 4 * static_cast<std::size_t>(k));
+        }
         for (int g = 0; g < 10; ++g) {
             const std::size_t at = row + 0x80 + static_cast<std::size_t>(g) * 0x18;
             ls::GoalRow& goal = level.goals[g];
@@ -572,8 +576,13 @@ bool ps1_levels_gaps(const fs::path& imported_root, int set) {
 }
 
 bool ps1_levels_goals(const fs::path& imported_root, int set) {
-    std::error_code ec;
-    return set == ls::kThps3 && fs::is_regular_file(imported_root / ls::imported_folder(set) / ls::kGoalsFile, ec);
+    if (set != ls::kThps3) {
+        return false;
+    }
+    // an import from before ClassicCareer C3 ("OTGL") has no contests' judges: Settings asks for the disc again
+    std::ifstream in(imported_root / ls::imported_folder(set) / ls::kGoalsFile, std::ios::binary);
+    char magic[4] = {};
+    return in.read(magic, 4) && std::string(magic, 4) == "OTG2";
 }
 
 bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {

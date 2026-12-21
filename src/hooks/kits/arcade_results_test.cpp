@@ -414,6 +414,33 @@ int main() {
         const Screen done = build({}, in);
         CHECK(done.career.size() == 1 && done.career[0].text == "GOALS 10 OF 10  COMPLETE");
 
+        // a CAREER contest (ClassicCareer.md C3): no medal says what opens the next; a new medal with a purse or none (THPS1); the ladder's lines unchanged
+        Input c;
+        c.run = run(sc::Mode::Competition, 2, "TST", 60000, 0);
+        c.comp_medal = 0;
+        c.comp_career = true;
+        c.comp_hint = "MEDAL OPENS NY CITY";
+        const Screen none = build({}, c);
+        CHECK(none.career.size() == 1 && none.career[0].text == "NO MEDAL  MEDAL OPENS NY CITY");
+        c.comp_medal = c.comp_best = 3;
+        c.comp_cash = 7000;
+        c.comp_new = true;
+        c.comp_hint.clear();
+        c.comp_opened = 3;
+        const Screen gold = build({}, c);
+        CHECK(gold.career.size() == 2 && gold.career[0].text == "NEW BEST MEDAL  GOLD  +$7,000" && gold.career[1].text == "NEXT LEVEL OPEN  NY CITY");
+        CHECK(gold.title == "CAREER  MARSEILLE");
+        c.comp_cash = 0;
+        c.comp_opened = -1;
+        const Screen thps1 = build({}, c);
+        CHECK(thps1.career.size() == 1 && thps1.career[0].text == "NEW BEST MEDAL  GOLD");
+        c.comp_new = false;
+        c.comp_medal = 2;
+        CHECK(build({}, c).career[0].text == "YOUR BEST STAYS GOLD");
+        c.comp_career = false;
+        c.comp_medal = c.comp_best = 0;
+        CHECK(build({}, c).career[0].text == "NO MEDAL  TOP 3 OPENS THE NEXT LEVEL");
+
         // four notes and the initials entry (a CAREER competition, 2026-12-19: the fourth sat on the key hint): every note clear of the hint and of the rows,
         // at least 0x0a apart; the hint's arrows with Extended font characters
         Screen four = s;

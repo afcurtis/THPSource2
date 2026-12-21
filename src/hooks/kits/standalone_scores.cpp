@@ -209,7 +209,7 @@ std::string arcade_to_beat(int mode, int level) {
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;
-        std::string what = mode == 4 && level >= 0 ? ": " + career_text(level) + ", " + career_cash_text() : "";
+        std::string what = mode == 4 && level >= 0 ? ": " + career_text(level) + ", " + career_cash_text(level) : "";
         if (mode == 3 && runtime::host_options().arcade_competition_medal != nullptr) {
             what = ": " + competition_text(level);
             std::replace(what.begin(), what.end(), '\n', '|');
@@ -223,7 +223,7 @@ std::string arcade_to_beat(int mode, int level) {
     }
     if (mode == 4) {
         // CAREER (A11): the level's goals and what opens the next; after a newline the skater's career cash (front_update_late.cpp draws it as a second line)
-        return (level >= 0 ? career_text(level) : std::string()) + "\n" + career_cash_text();
+        return (level >= 0 ? career_text(level) : std::string()) + "\n" + career_cash_text(level);
     }
     const sc::File* loaded = score_file();
     if (loaded == nullptr) {
@@ -325,7 +325,8 @@ bool arcade_results_open() {
         return false;
     }
     if (outcome.record.mode == opentony::scores::Mode::Competition) {
-        competition_result(in.comp_medal, in.comp_best, in.comp_cash, in.comp_opened);   // the ladder's medal, cash and the level it opened (false: none)
+        // the ladder's or a CAREER contest's medal, cash and the level it opened (false: none)
+        competition_result(in.comp_medal, in.comp_best, in.comp_cash, in.comp_opened, in.comp_career, in.comp_new, in.comp_hint);
     }
     screen_open(in);
     return true;

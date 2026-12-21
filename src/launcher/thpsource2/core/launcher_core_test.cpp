@@ -4257,6 +4257,8 @@ void test_ps1_goals() {
     put(row + 0x174 + 0x14, la);
     put(row + 0x174 + 0xc, 1);
     put(row + 0x174 + 0x44, 4);
+    put(row + 0x174 + 0x18, 50000); put(row + 0x174 + 0x1c, 35000); put(row + 0x174 + 0x20, 20000);   // LA made a contest: judges and purses (C3)
+    put(row + 0x174 + 0x24, 20000); put(row + 0x174 + 0x28, 7000); put(row + 0x174 + 0x2c, 3000);
     for (std::size_t r : {row, row + 0x174}) {
         for (int g = 0; g < 10; ++g) put(r + 0x80 + g * 0x18, 0xffffffffu);
     }
@@ -4270,6 +4272,17 @@ void test_ps1_goals() {
     const auto file = ls::write_imported_goals(levels);
     const auto back = ls::parse_imported_goals(file);
     CHECK(back.size() == 2 && back[0].goals[1].text == "Valves Unjammed" && back[0].goals[1].noun == "VALVES" && back[0].goals[2].text.empty() && back[1].world == "aaLA_T");
+    CHECK(back.size() == 2 && back[1].judges[0] == 50000 && back[1].judges[2] == 20000 && back[1].purses[0] == 20000 && back[1].purses[2] == 3000 &&
+          ls::contest_judged(back[1]) && !ls::contest_judged(back[0]) && file[3] == '2');
+    {   // a goals.bin from before C3 ("OTGL", no judges or purses) still reads, its contests not judged
+        std::vector<std::uint8_t> old{'O', 'T', 'G', 'L', 1, 0, 0, 0};
+        const std::uint32_t words[4] = {0, 1, 0, 0};
+        for (std::uint32_t w : words) for (int k = 0; k < 4; ++k) old.push_back(static_cast<std::uint8_t>(w >> (8 * k)));
+        for (int g = 0; g < 10; ++g) for (int k = 0; k < 20; ++k) old.push_back(k < 4 || k >= 12 ? 0xff : 0);
+        old.insert(old.end(), {'a', 'a', 'r', 'i', 'o', '_', 'T', 0});
+        const auto read = ls::parse_imported_goals(old);
+        CHECK(read.size() == 1 && read[0].world == "aario_T" && read[0].contest == 1 && read[0].goals[0].type == -1 && !ls::contest_judged(read[0]));
+    }
     CHECK(ls::parse_imported_goals(std::vector<std::uint8_t>(file.begin(), file.end() - 1)).empty() && ls::parse_imported_goals({}).empty());
     put(row + 0x90, 0x12345678);   // a text pointer off the exe: no table
     CHECK(ps1_exe_goals(exe, why).empty() && why.find("THPS3") != std::string::npos);
@@ -4306,6 +4319,16 @@ void test_real_ps1_discs(const fs::path& scratch) {
             const auto goals = opentony::runtime::level_set::parse_imported_goals(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {}));
             CHECK(result.goal_levels == 9 && goals.size() == 9 && goals[0].world == "aafoun_T" && goals[0].goals[6].noun == "Cannonball" &&
                   goals[2].contest == 1 && goals[8].world == "aadnhl_T" && ps1_levels_goals(scratch / "RealImported", d.set));
+            CHECK(goals.size() == 9 && goals[2].judges[0] == 50000 && goals[2].judges[1] == 35000 && goals[2].judges[2] == 20000 && goals[2].purses[0] == 20000 &&
+                  goals[7].judges[0] == 100000 && goals[3].open_medals == 1 && goals[7].open_goals == 35);
+        }
+        if (const char* keep = std::getenv("OPENTONY_PS1_KEEP"); keep != nullptr && *keep != '\0' && ok) {
+            // OPENTONY_PS1_KEEP=<folder>: the import copied there, an OT_IMPORT_DIR for headless runs (scripts/play/thps34/*.py)
+            std::error_code ec;
+            fs::create_directories(keep, ec);
+            fs::copy(scratch / "RealImported" / opentony::runtime::level_set::imported_folder(d.set), fs::path(keep) / opentony::runtime::level_set::imported_folder(d.set),
+                     fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+            std::printf("launcher_core_test: %s kept in %s%s\n", d.file, keep, ec ? (": " + ec.message()).c_str() : "");
         }
         std::printf("launcher_core_test: %s: %d gaps%s%s\n", d.file, result.gaps, result.gaps_error.empty() ? "" : ": ", result.gaps_error.c_str());
         std::printf("launcher_core_test: %s: %d sound files%s%s\n", d.file, result.sound_files, result.sound_error.empty() ? "" : ": ", result.sound_error.c_str());

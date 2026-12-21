@@ -1,14 +1,18 @@
-// Arcade Mode's CAREER (plans ArcadeMode.md A11): the two chains of goal levels, the goals got on each (they stay got from run to run, as the career keeps them), which
-// levels are open, and the line under the list. Progress is each skater's own (the person, 2026-12-12, after a day of one shared progress). Portable, no game memory: standalone_challenge.cpp seeds and reads the career record's goal and cash words, the front end
-// asks for the list's greyed lines and the progress text. opentony_arcade_career_test drives it.
+// Arcade Mode's CAREER (plans ArcadeMode.md A11, ClassicCareer.md C3): each game's career in its own order, contests in place, the goals got on each level (they
+// stay got from run to run, as the career keeps them), each contest's best medal, which levels are open, and the lines under the list. Progress is each skater's
+// own (the person, 2026-12-12). Portable, no game memory: standalone_challenge.cpp seeds and reads the career record's goal and cash words, the front end asks for
+// the list's greyed lines and the progress text. opentony_arcade_career_test drives it.
 //
-// The person's rules (2026-12-12): THPS2's chain is Hangar, School II, NY City, Venice Beach, Philadelphia; THPS1's Warehouse, School, Mall, Downtown, Downhill Jam,
-// Streets; Hangar is open, THPS1's chain follows Philadelphia (2026-12-12); a level opens the next in its chain once half its goals are got (5 of THPS2's 10; 3 of THPS1's 6, the sixth "100% Goals", given with
-// the other five since 2026-12-13: career.cpp check_clear). Level ids are the score file's (THPS2 0..12, THPS1 14..22, THPS3 23..31).
+// The rule (ClassicCareer.md C1, the three games' own; the person, 2026-12-21: each game's unlocks): a level is open when every row of its game up to it is met.
+// A row with no medals need needs the game's counter at its need, else that many of the game's contests with a medal. THPS2's counter is its cash (goals,
+// pickups, purses), THPS1's its tapes (goals 0..4 of its goal levels: High, Pro, S-K-A-T-E, the five things, the hidden tape), THPS3's its goals got on its goal
+// levels. Each game starts open on its first level; no game opens another. Level ids are the score file's (THPS2 0..12, THPS1 14..22, THPS3 23..31).
 //
-// THPS3's chain (plans THPS3goals.md G4; the person, 2026-12-21: a page of its own, open from Foundry with no THPS2 or THPS1 goals): its five goal levels in
-// THPS3's career order, by the same rule (5 of 10). It is in the career only with the player's import: set_thps3_cash gives what its goals (goals.bin) and
-// cash pickups (the TRGs) pay, read by the host; without it its levels are no career levels, but their progress stays in the file.
+// A contest's medal is kept in its line's goal word as retail's record keeps it (0x400 gold, 0x800 silver, 0x1000 bronze); the best is the lowest bit set. Its
+// purse is paid by steps (retail comp_win_lose_display): a medal pays its own step and every lower one, so a skater's purse is a sum by the best medal.
+//
+// THPS3 (plans THPS3goals.md G4) is in the career only with the player's import: set_thps3 gives what its goal levels' goals (goals.bin) and cash pickups (the
+// TRGs) pay, its rows' needs and its contests' purse steps, read by the host; without it its levels are no career levels, but their progress stays in the file.
 //
 // The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level: skater (the Select Player row), id, the goal
 // word, the two cash words (decimal). Read whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.
@@ -33,57 +37,119 @@
 
 namespace opentony::kitdll::arcade_career {
 
+// the goal levels (the cash table, SPEED RUN's pages, PROGRESS's goal totals)
 constexpr std::array<int, 5> kThps2Chain = {0, 1, 3, 4, 6};
 constexpr std::array<int, 6> kThps1Chain = {14, 15, 16, 18, 19, 21};
-constexpr std::array<int, 5> kThps3Chain = {23, 24, 26, 27, 29};   // Foundry, Los Angeles, Suburbia, Airport, Canada (Rio, Skater Island, Tokyo: contests; Downhill: no goals)
+constexpr std::array<int, 5> kThps3Chain = {23, 24, 26, 27, 29};   // Foundry, Los Angeles, Suburbia, Airport, Canada
+// each game's career order, contests in place (C3): Hangar .. The Bullring; Warehouse .. Roswell; Foundry .. Tokyo (THPS3's Downhill: never, 50,000,000 goals)
+constexpr std::array<int, 8> kThps2Order = {0, 1, 2, 3, 4, 5, 6, 7};
+constexpr std::array<int, 9> kThps1Order = {14, 15, 16, 17, 18, 19, 20, 21, 22};
+constexpr std::array<int, 8> kThps3Order = {23, 24, 25, 26, 27, 28, 29, 30};
 constexpr int kThps1First = 14;
+constexpr int kThps3First = 23;
 constexpr const char* kVersionLine = "# THPSource2 arcade career v2";
 constexpr const char* kHeaderLine = "skater\tlevel\tgoals\tcash0\tcash1";
 constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 
+enum Medal : int { kNone, kBronze, kSilver, kGold };   // as arcade_competition.hpp
+constexpr std::uint16_t kGoldBit = 0x400;
+constexpr std::uint16_t kSilverBit = 0x800;
+constexpr std::uint16_t kBronzeBit = 0x1000;
+
 [[nodiscard]] constexpr bool thps1(int id) { return id >= kThps1First && id < kThps1First + 9; }
-
-// the goals that count, as bits of the career record's goal word: THPS2's ten (the tenth is "100% Goals and Cash"), THPS1's six (the sixth "100% Goals")
-[[nodiscard]] constexpr std::uint16_t countable(int id) { return thps1(id) ? 0x3f : 0x3ff; }
-[[nodiscard]] constexpr int total(int id) { return thps1(id) ? 6 : 10; }
-[[nodiscard]] constexpr int needed(int id) { return (total(id) + 1) / 2; }   // half, rounded up: 5 of 10, 3 of 6
-
-// THPS3's levels' cash, from the player's import (empty: no import, or one with no goals); set once as Arcade starts
-[[nodiscard]] inline std::vector<LevelCash>& thps3_cash() {
-    static std::vector<LevelCash> cash;
-    return cash;
+[[nodiscard]] constexpr bool thps3(int id) { return id >= kThps3First && id < kThps3First + 9; }
+[[nodiscard]] constexpr int game_of(int id) { return thps1(id) ? 1 : thps3(id) ? 3 : 2; }
+// the nine contests: Marseille, Skatestreet, The Bullring; Skatepark Chicago, Burnside, Roswell; Rio, Skater Island, Tokyo
+[[nodiscard]] constexpr bool contest(int id) {
+    return id == 2 || id == 5 || id == 7 || id == 17 || id == 20 || id == 22 || id == 25 || id == 28 || id == 30;
 }
-[[nodiscard]] inline bool thps3_in() { return !thps3_cash().empty(); }
-// taken only with every level of the chain, else none
-inline bool set_thps3_cash(std::vector<LevelCash> cash) {
-    bool whole = cash.size() == kThps3Chain.size();
-    for (std::size_t k = 0; whole && k < cash.size(); ++k) {
-        whole = cash[k].id == kThps3Chain[k];
+
+// the goals that count, as bits of the career record's goal word: THPS2's ten (the tenth is "100% Goals and Cash"), THPS1's six (the sixth "100% Goals"); a contest none
+[[nodiscard]] constexpr std::uint16_t countable(int id) { return contest(id) ? 0 : thps1(id) ? 0x3f : 0x3ff; }
+[[nodiscard]] constexpr int total(int id) { return contest(id) ? 0 : thps1(id) ? 6 : 10; }
+
+// a row's need: `medals` 0: the game's counter at `counter`, else that many of its contests with a medal (THPS2 cash in dollars, THPS1 tapes, THPS3 goals)
+struct Need {
+    int counter = 0;
+    int medals = 0;
+};
+// THPS2's from the exe's level table (+0x7c / +0x80), THPS1's from PARTYMOD's rows (CashToUnlock is a tape count; ClassicCareer.md C1)
+constexpr std::array<Need, 8> kThps2Needs = {{{0, 0}, {1000, 0}, {3000, 0}, {0, 1}, {15000, 0}, {25000, 0}, {0, 2}, {60000, 0}}};
+constexpr std::array<Need, 9> kThps1Needs = {{{0, 0}, {2, 0}, {5, 0}, {8, 0}, {0, 1}, {13, 0}, {18, 0}, {0, 2}, {26, 0}}};
+// a contest's purse steps (row +0x5c gold, +0x60 silver, +0x64 bronze); THPS1's contests pay none
+struct Purse {
+    int gold = 0;
+    int silver = 0;
+    int bronze = 0;
+};
+[[nodiscard]] constexpr Purse thps2_purse(int id) {
+    return id == 2 ? Purse{2750, 2250, 2000} : id == 5 ? Purse{7000, 6500, 5500} : id == 7 ? Purse{30000, 20000, 12500} : Purse{};
+}
+
+// THPS3's part, from the player's import (empty: no import, or one without goals or the contests' judges); set once as Arcade starts
+struct Thps3 {
+    std::vector<LevelCash> cash;      // its goal levels, kThps3Chain's order
+    std::array<Need, 8> needs{};      // kThps3Order's rows (goals.bin's goals and medals to open)
+    std::array<Purse, 3> purses{};    // Rio, Skater Island, Tokyo
+};
+[[nodiscard]] inline Thps3& thps3_data() {
+    static Thps3 data;
+    return data;
+}
+[[nodiscard]] inline bool thps3_in() { return !thps3_data().cash.empty(); }
+// taken only with every goal level of the chain, else none
+inline bool set_thps3(Thps3 data) {
+    bool whole = data.cash.size() == kThps3Chain.size();
+    for (std::size_t k = 0; whole && k < data.cash.size(); ++k) {
+        whole = data.cash[k].id == kThps3Chain[k];
     }
-    thps3_cash() = whole ? std::move(cash) : std::vector<LevelCash>{};
+    thps3_data() = whole ? std::move(data) : Thps3{};
     return whole;
 }
 
+// a game's career order (THPS3's only when it is in)
+[[nodiscard]] inline std::vector<int> order(int game) {
+    if (game == 1) {
+        return {kThps1Order.begin(), kThps1Order.end()};
+    }
+    if (game == 3) {
+        return thps3_in() ? std::vector<int>(kThps3Order.begin(), kThps3Order.end()) : std::vector<int>{};
+    }
+    return {kThps2Order.begin(), kThps2Order.end()};
+}
+
 [[nodiscard]] inline bool career_level(int id) {
-    for (int level : kThps2Chain) {
+    for (const int level : order(game_of(id))) {
         if (level == id) {
             return true;
-        }
-    }
-    for (int level : kThps1Chain) {
-        if (level == id) {
-            return true;
-        }
-    }
-    for (int level : kThps3Chain) {
-        if (level == id) {
-            return thps3_in();
         }
     }
     return false;
 }
 
-// CAREER's levels: THPS2's chain, then THPS1's (with THPS1 off, the 32-bit build, THPS2's alone), then THPS3's when it is in
+[[nodiscard]] inline Need need(int id) {
+    if (thps1(id) && id - kThps1First < static_cast<int>(kThps1Needs.size())) {
+        return kThps1Needs[static_cast<std::size_t>(id - kThps1First)];
+    }
+    if (thps3(id) && id - kThps3First < static_cast<int>(kThps3Order.size())) {
+        return thps3_data().needs[static_cast<std::size_t>(id - kThps3First)];
+    }
+    return id >= 0 && id < static_cast<int>(kThps2Needs.size()) ? kThps2Needs[static_cast<std::size_t>(id)] : Need{};
+}
+
+[[nodiscard]] inline Purse purse(int id) {
+    if (id == 25 || id == 28 || id == 30) {
+        return thps3_data().purses[static_cast<std::size_t>((id - 25) / 3)];
+    }
+    return thps2_purse(id);
+}
+// what a contest has paid a skater whose best is `medal`: its step and every lower one
+[[nodiscard]] inline int purse_paid(int id, int medal) {
+    const Purse p = purse(id);
+    return (medal >= kGold ? p.gold : 0) + (medal >= kSilver ? p.silver : 0) + (medal >= kBronze ? p.bronze : 0);
+}
+
+// CAREER's goal levels: THPS2's chain, then THPS1's (with THPS1 off, the 32-bit build, THPS2's alone), then THPS3's when it is in (PROGRESS's goal totals)
 [[nodiscard]] inline std::vector<int> levels(bool with_thps1) {
     std::vector<int> out(kThps2Chain.begin(), kThps2Chain.end());
     if (with_thps1) {
@@ -95,47 +161,21 @@ inline bool set_thps3_cash(std::vector<LevelCash> cash) {
     return out;
 }
 
-// the level before this one: THPS1's chain follows THPS2's (THPS1's Warehouse opens with Philadelphia's half, the person 2026-12-12); -1 for Hangar, Foundry or a level in no chain
-[[nodiscard]] constexpr int previous(int id) {
-    if (id == kThps1Chain.front()) {
-        return kThps2Chain.back();
-    }
-    for (std::size_t k = 1; k < kThps2Chain.size(); ++k) {
-        if (kThps2Chain[k] == id) {
-            return kThps2Chain[k - 1];
-        }
-    }
-    for (std::size_t k = 1; k < kThps1Chain.size(); ++k) {
-        if (kThps1Chain[k] == id) {
-            return kThps1Chain[k - 1];
-        }
-    }
-    for (std::size_t k = 1; k < kThps3Chain.size(); ++k) {
-        if (kThps3Chain[k] == id) {
-            return kThps3Chain[k - 1];
+// the level before / after this one in its game's order; -1 at either end or for a level in no order
+[[nodiscard]] inline int previous(int id) {
+    const std::vector<int> list = order(game_of(id));
+    for (std::size_t k = 1; k < list.size(); ++k) {
+        if (list[k] == id) {
+            return list[k - 1];
         }
     }
     return -1;
 }
-
-// the level after this one (Philadelphia's is THPS1's Warehouse), -1 for Streets and Canada
-[[nodiscard]] constexpr int next(int id) {
-    if (id == kThps2Chain.back()) {
-        return kThps1Chain.front();
-    }
-    for (std::size_t k = 0; k + 1 < kThps2Chain.size(); ++k) {
-        if (kThps2Chain[k] == id) {
-            return kThps2Chain[k + 1];
-        }
-    }
-    for (std::size_t k = 0; k + 1 < kThps1Chain.size(); ++k) {
-        if (kThps1Chain[k] == id) {
-            return kThps1Chain[k + 1];
-        }
-    }
-    for (std::size_t k = 0; k + 1 < kThps3Chain.size(); ++k) {
-        if (kThps3Chain[k] == id) {
-            return kThps3Chain[k + 1];
+[[nodiscard]] inline int next(int id) {
+    const std::vector<int> list = order(game_of(id));
+    for (std::size_t k = 0; k + 1 < list.size(); ++k) {
+        if (list[k] == id) {
+            return list[k + 1];
         }
     }
     return -1;
@@ -146,14 +186,23 @@ struct Level {
     std::uint32_t cash[2] = {0, 0};
 };
 
-// what a level's goals and cash pickups pay (arcade_career_cash_generated.hpp; THPS3's: thps3_cash); null for a level outside the career
+// a contest's best medal in its goal word
+[[nodiscard]] constexpr int medal_of_word(std::uint16_t goals) {
+    return (goals & kGoldBit) != 0 ? kGold : (goals & kSilverBit) != 0 ? kSilver : (goals & kBronzeBit) != 0 ? kBronze : kNone;
+}
+[[nodiscard]] constexpr std::uint16_t medal_bit(int medal) {
+    return medal == kGold ? kGoldBit : medal == kSilver ? kSilverBit : medal == kBronze ? kBronzeBit : 0;
+}
+[[nodiscard]] constexpr const char* medal_word(int medal) { return medal == kGold ? "GOLD" : medal == kSilver ? "SILVER" : medal == kBronze ? "BRONZE" : ""; }
+
+// what a level's goals and cash pickups pay (arcade_career_cash_generated.hpp; THPS3's: the import); null for a contest or a level outside the career
 [[nodiscard]] inline const LevelCash* level_cash(int id) {
     for (const LevelCash& at : kLevelCash) {
         if (at.id == id) {
             return &at;
         }
     }
-    for (const LevelCash& at : thps3_cash()) {
+    for (const LevelCash& at : thps3_data().cash) {
         if (at.id == id) {
             return &at;
         }
@@ -161,8 +210,11 @@ struct Level {
     return nullptr;
 }
 
-// the cash a level's got goals and pickups paid
+// the cash a level's got goals and pickups paid, or a contest's purse
 [[nodiscard]] inline int cash(int id, const Level& at) {
+    if (contest(id)) {
+        return purse_paid(id, medal_of_word(at.goals));
+    }
     const LevelCash* c = level_cash(id);
     if (c == nullptr) {
         return 0;
@@ -181,20 +233,33 @@ struct Level {
     return sum;
 }
 
-// the whole career's cash: every goal and pickup of every level (THPS1's levels only with_thps1, THPS3's when it is in)
-[[nodiscard]] inline int max_cash(bool with_thps1) {
+// a level's whole cash: every goal and pickup, or a contest's gold purse
+[[nodiscard]] inline int level_max(int id) {
+    if (contest(id)) {
+        return purse_paid(id, kGold);
+    }
+    const LevelCash* at = level_cash(id);
     int sum = 0;
-    for (const int id : levels(with_thps1)) {
-        const LevelCash& at = *level_cash(id);
-        for (int v : at.goals) {
-            sum += v;
-        }
-        for (int k = 0; k < at.pickup_count; ++k) {
-            sum += at.pickups[static_cast<std::size_t>(k)];
-        }
+    for (int k = 0; at != nullptr && k < 10; ++k) {
+        sum += at->goals[static_cast<std::size_t>(k)];
+    }
+    for (int k = 0; at != nullptr && k < at->pickup_count; ++k) {
+        sum += at->pickups[static_cast<std::size_t>(k)];
     }
     return sum;
 }
+
+// one game's whole cash
+[[nodiscard]] inline int game_max_cash(int game) {
+    int sum = 0;
+    for (const int id : order(game)) {
+        sum += level_max(id);
+    }
+    return sum;
+}
+
+// the whole career's cash: every game's (THPS1's only with_thps1, THPS3's when it is in)
+[[nodiscard]] inline int max_cash(bool with_thps1) { return game_max_cash(2) + (with_thps1 ? game_max_cash(1) : 0) + game_max_cash(3); }
 
 // $12,450
 [[nodiscard]] inline std::string dollars(int amount) {
@@ -227,14 +292,42 @@ public:
         return it == levels_.end() ? Level{} : it->second;
     }
     [[nodiscard]] int got(int id) const { return popcount16(static_cast<std::uint16_t>(level(id).goals & countable(id))); }
-    [[nodiscard]] bool complete(int id) const { return got(id) >= total(id); }
-    // open: Hangar, or the one before it has half its goals
+    [[nodiscard]] int medal(int id) const { return contest(id) ? medal_of_word(level(id).goals) : kNone; }
+    // a goal level with every goal, a contest with gold
+    [[nodiscard]] bool complete(int id) const { return contest(id) ? medal(id) >= kGold : got(id) >= total(id); }
+    // the game's counter: THPS2 its cash, THPS1 its tapes, THPS3 its goals
+    [[nodiscard]] int counter(int game) const {
+        int sum = 0;
+        for (const int id : order(game)) {
+            sum += game == 2 ? cash(id, level(id)) : contest(id) ? 0 : popcount16(static_cast<std::uint16_t>(level(id).goals & (game == 1 ? 0x1f : 0x3ff)));
+        }
+        return sum;
+    }
+    [[nodiscard]] int medals(int game) const {
+        int n = 0;
+        for (const int id : order(game)) {
+            n += medal(id) >= kBronze ? 1 : 0;
+        }
+        return n;
+    }
+    [[nodiscard]] bool meets(int id) const {
+        const Need n = need(id);
+        return n.medals == 0 ? counter(game_of(id)) >= n.counter : medals(game_of(id)) >= n.medals;
+    }
+    // open: every row of its game up to it met
     [[nodiscard]] bool open(int id) const {
         if (!career_level(id)) {
             return false;
         }
-        const int before = previous(id);
-        return before < 0 || got(before) >= needed(before);
+        for (const int row : order(game_of(id))) {
+            if (!meets(row)) {
+                return false;
+            }
+            if (row == id) {
+                return true;
+            }
+        }
+        return false;
     }
     // what a run's goal and cash words add (the bits only ever go on); true when anything is new
     bool merge(int id, std::uint16_t goals, std::uint32_t cash0, std::uint32_t cash1) {
@@ -245,21 +338,59 @@ public:
         at.cash[1] |= cash1;
         return at.goals != was.goals || at.cash[0] != was.cash[0] || at.cash[1] != was.cash[1];
     }
+    // a contest ended with this medal: kept when better (its bit merged); returns the purse it adds (0: no better medal)
+    int award(int id, int got_medal) {
+        const int before = medal(id);
+        if (!contest(id) || got_medal <= before) {
+            return 0;
+        }
+        merge(id, medal_bit(got_medal), 0, 0);
+        return purse_paid(id, got_medal) - purse_paid(id, before);
+    }
+    // a need in words: "$3,000", "8 GOALS", "A MEDAL", "2 MEDALS"
+    [[nodiscard]] static std::string need_text(int id) {
+        const Need n = need(id);
+        if (n.medals > 0) {
+            return n.medals == 1 ? std::string("A MEDAL") : std::to_string(n.medals) + " MEDALS";
+        }
+        return game_of(id) == 2 ? dollars(n.counter) : std::to_string(n.counter) + " GOALS";
+    }
+    // what opens `after` (locked, its rows before it met): "MEDAL OPENS NY CITY", "NEED $15,000 FOR VENICE BEACH"
+    [[nodiscard]] std::string opens_text(int after) const {
+        const Need n = need(after);
+        const std::string name = upper(opentony::scores::level_name(after));
+        if (n.medals > 0) {
+            const int short_by = n.medals - medals(game_of(after));
+            return (short_by <= 1 ? std::string("MEDAL OPENS ") : std::to_string(short_by) + " MEDALS OPEN ") + name;
+        }
+        return "NEED " + need_text(after) + " FOR " + name;
+    }
     // the line under CAREER's list for the highlighted level
     [[nodiscard]] std::string text(int id, bool extended_font_characters = false) const {
         if (!open(id)) {
-            const int before = previous(id);
-            return "LOCKED  GET " + std::to_string(needed(before)) + " GOALS ON " + upper(opentony::scores::level_name(before));
+            for (const int row : order(game_of(id))) {
+                if (!meets(row)) {
+                    return "LOCKED  NEED " + need_text(row) + (row == id ? "" : " FOR " + upper(opentony::scores::level_name(row)));
+                }
+            }
+            return "LOCKED";
+        }
+        const int after = next(id);
+        const bool next_locked = after >= 0 && !open(after);   // (the cursor never rests on a locked line: the open one says what opens it)
+        if (contest(id)) {
+            const int m = medal(id);
+            const std::string first = m >= kBronze ? medal_word(m) : "NO MEDAL";
+            return first + (next_locked ? "  " + opens_text(after) : "");
         }
         std::string out = "GOALS " + std::to_string(got(id)) + (extended_font_characters ? "/" : " OF ") + std::to_string(total(id));
-        if (complete(id)) {
+        if (next_locked) {
+            out += "  " + opens_text(after);
+        } else if (complete(id)) {
             out += "  COMPLETE";
-        } else if (const int after = next(id); after >= 0 && !open(after)) {
-            out += "  GET " + std::to_string(needed(id)) + " FOR " + upper(opentony::scores::level_name(after));   // the cursor never rests on a locked line
         }
         return out;
     }
-    // the cash this skater's goals and pickups paid, over the career's levels (THPS1's only with_thps1)
+    // the cash this skater's goals, pickups and purses paid, over the career's levels (THPS1's only with_thps1)
     [[nodiscard]] int cash_total(bool with_thps1) const {
         int sum = 0;
         for (const auto& [id, at] : levels_) {
@@ -269,9 +400,24 @@ public:
         }
         return sum;
     }
-    // the second line under CAREER's list: "CASH $12,450 OF $89,400"
-    [[nodiscard]] std::string cash_text(bool with_thps1, bool extended_font_characters = false) const {
-        return "CASH " + dollars(cash_total(with_thps1)) + (extended_font_characters ? "/" : " OF ") + dollars(max_cash(with_thps1));
+    [[nodiscard]] int game_cash(int game) const {
+        int sum = 0;
+        for (const int id : order(game)) {
+            sum += cash(id, level(id));
+        }
+        return sum;
+    }
+    // the second line under CAREER's list, the page's game: THPS2 "CASH $12,450 OF $146,000" (its counter); THPS1 and THPS3 "GOALS 12 OF 30   CASH $4,000"
+    [[nodiscard]] std::string cash_text(int game, bool extended_font_characters = false) const {
+        const std::string of = extended_font_characters ? "/" : " OF ";
+        if (game == 2) {
+            return "CASH " + dollars(game_cash(2)) + of + dollars(game_max_cash(2));
+        }
+        int goals_of = 0;
+        for (const int id : order(game)) {
+            goals_of += contest(id) ? 0 : game == 1 ? 5 : 10;
+        }
+        return "GOALS " + std::to_string(counter(game)) + of + std::to_string(goals_of) + "   CASH " + dollars(game_cash(game));
     }
     // the first open level of the list not yet complete (the cursor's start), else the list's first
     [[nodiscard]] int first_to_play(const std::vector<int>& list) const {

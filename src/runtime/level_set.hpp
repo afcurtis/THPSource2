@@ -305,8 +305,9 @@ void set_imported_gap_lists(const std::vector<std::uint32_t>& lists);
 
 // The levels' career goals (plans THPS3goals.md G2). THPS3's level table in its exe holds per level ten THPS2-shaped goal rows (+0x80, 0x18 each:
 // type, count, noun pointer, cash, text pointer). The import writes the career levels (the rows whose world name is "aa<base>_T") to
-// Data\Imported\<set>\goals.bin: "OTGL", u32 level count, per level u32 world, contest, goals to open, medals to open, then ten {u32 type, count,
-// cash, noun, text}; world, noun and text are offsets into the strings that follow (NUL-terminated; 0xffffffff: none).
+// Data\Imported\<set>\goals.bin: "OTG2", u32 level count, per level u32 world, contest, goals to open, medals to open, the judges' three score thresholds
+// and the three purse steps (THPS3 +0x18..+0x2c = PC +0x50..+0x64; plans ClassicCareer.md C3), then ten {u32 type, count, cash, noun, text}; world, noun and
+// text are offsets into the strings that follow (NUL-terminated; 0xffffffff: none). "OTGL" (THPS3goals G2) is the same without the six words: read with them 0.
 struct GoalRow {
     std::int32_t type = -1;      // THPS2's: 0 score, 1 SKATE, 2 goal gap, 4 count, 5 trick gap, 6 tape, 7 100%; THPS3's Downhill 8 (no THPS2 kind)
     std::uint32_t count = 0;     // the score, or how many
@@ -319,9 +320,13 @@ struct GoalLevel {
     std::uint32_t contest = 0;
     std::uint32_t open_goals = 0;
     std::uint32_t open_medals = 0;
+    std::uint32_t judges[3] = {0, 0, 0};   // a contest's score thresholds, as PC's row +0x50 +0x54 +0x58 (0: an import from before C3)
+    std::uint32_t purses[3] = {0, 0, 0};   // its purse steps, as PC's +0x5c +0x60 +0x64 (gold, silver, bronze: a fresh gold pays all three)
     GoalRow goals[10];
 };
 constexpr const char* kGoalsFile = "goals.bin";
+// a contest the judges can mark: its three thresholds read (Competition::judge_score divides by them)
+[[nodiscard]] inline bool contest_judged(const GoalLevel& level) { return level.contest != 0 && level.judges[0] != 0 && level.judges[1] != 0 && level.judges[2] != 0; }
 [[nodiscard]] std::vector<std::uint8_t> write_imported_goals(const std::vector<GoalLevel>& levels);
 // empty when the bytes are not a goals.bin
 [[nodiscard]] std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes);

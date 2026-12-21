@@ -68,6 +68,9 @@ struct Input {
     int comp_best = 0;
     int comp_cash = 0;
     int comp_opened = -1;
+    bool comp_career = false;   // a CAREER contest's (ClassicCareer.md C3): its lines say what opens the next level (comp_hint), not the ladder's
+    bool comp_new = false;      // (CAREER: a better medal than the one kept; THPS1's contests pay no purse, so the cash cannot say it)
+    std::string comp_hint;
     // a speed run ended before its last goal (pause END RUN, 2026-12-13): its goals so far, of goals_total. Shown only when a goal beat the same goal of the player's
     // fastest run (beats_best); never recorded, no entry
     bool unfinished = false;
@@ -207,7 +210,7 @@ inline const char* mode_title(const Input& in) {
     if (in.card) {
         return "FREE SKATE";
     }
-    if (in.career_total > 0) {
+    if (in.career_total > 0 || in.comp_career) {   // (a CAREER contest too, C3: its row is on the Competition board)
         return "CAREER";
     }
     switch (in.run.mode) {
@@ -448,8 +451,12 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     if (in.comp_medal >= 0) {
         static constexpr const char* kMedals[] = {"", "BRONZE", "SILVER", "GOLD"};
         const auto word = [](int medal) { return kMedals[medal >= 0 && medal <= 3 ? medal : 0]; };
-        if (in.comp_cash > 0) {
+        if (in.comp_career && in.comp_new && in.comp_cash == 0) {
+            out.career.push_back({std::string("NEW BEST MEDAL  ") + word(in.comp_best), Tone::Good});
+        } else if (in.comp_cash > 0) {
             out.career.push_back({std::string("NEW BEST MEDAL  ") + word(in.comp_best) + "  +$" + sc::thousands(in.comp_cash), Tone::Good});
+        } else if (in.comp_career && in.comp_best == 0) {
+            out.career.push_back({"NO MEDAL" + (in.comp_hint.empty() ? std::string() : "  " + in.comp_hint), Tone::Plain});
         } else if (in.comp_best > 0) {
             out.career.push_back({std::string(in.comp_medal > 0 ? "" : "NO MEDAL  ") + "YOUR BEST STAYS " + word(in.comp_best), Tone::Plain});
         } else {

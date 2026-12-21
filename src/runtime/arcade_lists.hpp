@@ -52,6 +52,12 @@ constexpr int kCareerThps2[] = {0, 1, 3, 4, 6};
 constexpr int kCareerThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 4, kThps1First + 5, kThps1First + 7};
 // and THPS3's (plans THPS3goals.md G4), on its own page: Foundry, Los Angeles, Suburbia, Airport, Canada
 constexpr int kCareerThps3[] = {kThps3First + 0, kThps3First + 1, kThps3First + 3, kThps3First + 4, kThps3First + 6};
+// CAREER's pages (ClassicCareer.md C3): each game's whole career order, its contests in place (SPEED RUN keeps the goal levels above)
+constexpr int kCareerOrderThps2[] = {0, 1, 2, 3, 4, 5, 6, 7};
+constexpr int kCareerOrderThps1[] = {kThps1First + 0, kThps1First + 1, kThps1First + 2, kThps1First + 3, kThps1First + 4,
+                                     kThps1First + 5, kThps1First + 6, kThps1First + 7, kThps1First + 8};
+constexpr int kCareerOrderThps3[] = {kThps3First + 0, kThps3First + 1, kThps3First + 2, kThps3First + 3,
+                                     kThps3First + 4, kThps3First + 5, kThps3First + 6, kThps3First + 7};
 
 // COMPETITION's ladder (the person, 2026-12-18): every level once, easiest first, each opened by any medal on the one before (kits/arcade_competition.hpp). `top` is
 // the judges' first score threshold (Competition::judge_score's t_mid; the other two 75% and 50% of it): about what a counted heat needs for gold, 75% silver, 50%
@@ -227,16 +233,18 @@ constexpr int kCareerPages = 3;
     }
     return out;
 }
-// CAREER's page: its game's chain
-[[nodiscard]] inline std::vector<int> career_page(int page) {
+// SPEED RUN's page: its game's goal levels; CAREER's (`contests`, C3): its game's whole career order
+[[nodiscard]] inline std::vector<int> career_page(int page, bool contests = false) {
     if (page == 0) {
-        return {std::begin(kCareerThps1), std::end(kCareerThps1)};
+        return contests ? std::vector<int>(std::begin(kCareerOrderThps1), std::end(kCareerOrderThps1)) : std::vector<int>(std::begin(kCareerThps1), std::end(kCareerThps1));
     }
     if (page == 2) {
-        return {std::begin(kCareerThps3), std::end(kCareerThps3)};
+        return contests ? std::vector<int>(std::begin(kCareerOrderThps3), std::end(kCareerOrderThps3)) : std::vector<int>(std::begin(kCareerThps3), std::end(kCareerThps3));
     }
-    return {std::begin(kCareerThps2), std::end(kCareerThps2)};
+    return contests ? std::vector<int>(std::begin(kCareerOrderThps2), std::end(kCareerOrderThps2)) : std::vector<int>(std::begin(kCareerThps2), std::end(kCareerThps2));
 }
+// a chain mode's page: CAREER's with its contests, SPEED RUN's without
+[[nodiscard]] inline std::vector<int> chain_page(int mode, int page) { return career_page(page, mode == kCareer); }
 // The page CAREER opens on: the level last played in it (`last`, -1 none) while open, else the first of THPS2's, THPS1's and THPS3's with a level open and not
 // complete, else THPS2's. `state` as host_options().arcade_career_state: 0 locked, 1 open, 2 complete
 template <typename State>
@@ -245,7 +253,7 @@ template <typename State>
         return page_of(last);
     }
     for (const int page : {1, 0, 2}) {
-        for (const int level : career_page(page)) {
+        for (const int level : career_page(page, true)) {
             if (state(level) == 1) {
                 return page;
             }

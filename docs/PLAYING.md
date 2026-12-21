@@ -32,7 +32,8 @@ On Linux the programs have no `.exe`. It needs glibc 2.39 or later (Ubuntu 24.04
 The home page has four doors:
 
 - **Arcade Mode** starts in New York, beside a menu: Career, Single Session, Free Skate, Speed Run, Competition, Settings, High Scores. Everything is unlocked, every stat is 10 and
-  your save is untouched. It includes THPS1's nine levels, played with THPS2's moves. Competition is a ladder of every level from easiest to hardest: any medal
+  your save is untouched. It includes THPS1's nine levels, played with THPS2's moves. Career has a page for each game (THPS3's once its disc is imported):
+  its levels and contests in the original order, opened as the original opened them, each contest's best medal kept and its prize paid. Competition is a ladder of every level from easiest to hardest: any medal
   opens the next one and pays cash, and each skater has their own medals.
 - **Classic Mode** is the original game, with its career, saves and menus, using your settings.
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
