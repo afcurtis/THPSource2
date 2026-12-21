@@ -73,13 +73,13 @@ struct Totals {
     return a + (extended_font_characters ? "/" : " OF ") + b;
 }
 
-// golds and goals: "GOLD 3 OF 19   GOALS 24 OF 92"
+// golds and goals: "GOLD 3 OF 19   GOALS 24 OF 86"
 [[nodiscard]] inline std::string gold_goals(const Totals& t, int ladder_levels, bool extended_font_characters) {
     return "GOLD " + of(std::to_string(t.gold), std::to_string(ladder_levels), extended_font_characters) + "   GOALS " +
            of(std::to_string(t.goals), std::to_string(t.goals_of), extended_font_characters);
 }
 
-// the two lines under the submenu's LEVELS (the person, 2026-12-20: the skater's and every skater's): "TONY HAWK  GOLD 1 OF 19   GOALS 6 OF 92\nALL  GOLD .."
+// the two lines under the submenu's LEVELS (the person, 2026-12-20: the skater's and every skater's): "TONY HAWK  GOLD 1 OF 19   GOALS 6 OF 86\nALL  GOLD .."
 // (`all`: every paged skater's totals; the ALL golds are of the ladder's levels times the skaters)
 [[nodiscard]] inline std::string levels_preview(const std::string& name, const Totals& t, const std::vector<Totals>& all, int ladder_levels,
                                                 bool extended_font_characters) {

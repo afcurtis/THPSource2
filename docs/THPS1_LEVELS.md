@@ -168,20 +168,12 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   scale instead (4,000..11,000 a level: Warehouse 500..1000 up to Streets 1500..2500, 100% row 500; $42,500 in all, so the Arcade career totals $100,000), shown on the level goals screen after an Arcade CAREER run and added to
   the career cash. The rows' empty goals (type -1, rows 6..9) are not drawn there (`front_update_late.cpp` case 0xb). The 100% row is given with the other five since 2026-12-13 (`career.cpp` `check_clear`: 5 on a THPS1 row of the set, 9 elsewhere; checked with
   `SET=1 scripts/play/thps1/goals.py 0`).
-- **Sick score (2026-12-20, the person).** Each THPS1 row gets a Sick score goal in slot 6 (empty, type -1, in PARTYMOD's data; slot 6 so saved bits 0..5 keep
-  their meaning): `convert.py SCORES`, High/Pro/Sick ramping in career order from THPS2's Philadelphia (50k/125k/250k) at a veteran's scale, ~27% a level:
-  Warehouse 55k/140k/275k, School 70k/175k/350k, Mall 90k/225k/450k, Downtown 115k/285k/575k, Downhill Jam 140k/350k/700k, Streets 180k/450k/900k (the
-  contests copy their place's). `Career::check_score` walks all ten rows, so no engine change; `check_clear` gives 100% at 6 goals on a THPS1 row. Arcade CAREER:
-  7 goals a level (`arcade_career.hpp` 0x7f, 4 of 7 opens the next); the speed run leaves slot 6 out (`standalone_challenge.cpp`); `GOAL_CASH` rebalanced
-  inside each level's total, so the career still totals $100,000. Launcher `stats.hpp level_goals` lists it seventh; Progress totals count it.
 - **Downhill Jam's finish (2026-12-20, the person: as THPS1+2).** Trigger command 0x9e (LevelEvent_InitializeAndDispatch: retail ends the run) is in SKJAM_T.TRG only
   (nodes 54, 74, 161, 364 by a halfword scan; none in Warehouse). On `level_set::render_row(level) == 10` (THPS2's row 10, the set's Jam) `world_trig_commands.cpp`
   puts the skater at `one_player_start()` instead (`put_skater_at_restart`, KILLBRUCE's steps without the out-of-bounds panel), every mode, then pulses the start node's links as the level start does: Jam has no streamed
   pieces (the start's 0x80 is `skjam`, the whole level); command points down the hill hide the sections behind (SetVisibilityInBox 0x8d), a hidden
   section has no collision, and the start's links 79/80 (0x8d on/off) show the top again (links 3, 332, 540 spawn rails, pickups, pedestrians: spent
   at the start, SetInitialPulses 1). Without it the skater floated at the top. Not play-checked headless.
-- **Sick score in a speed run (2026-12-20):** `challenge_prepare_level` types slot 6 -1 for a THPS1 speed run (`g_hid_sick`; back to 0 at the next pick or swap), so the
-  goals screen, VIEW GOALS (`arcade_goals_display` skips type -1) and `check_score` pass it by.
 - Lights (`render_scene.cpp` `kLevelLights`, rows 10..12): copies of rows 1 and 0; the THPS1 rows use the model's own lights, as PARTYMOD. Nothing looked wrong.
 
 ### T3 facts (2026-12-11)
@@ -191,10 +183,10 @@ polls 17 to 22; the strings sit in rows 1..9's name fields, so the probes write 
   ids 14..22 (`arcade_lists.hpp level_list(mode, thps1)`). Free skate/single 22 lines, speed run 13, competition 16. A list over 14 lines shows 13 at a time
   (`window_top`, the cursor kept a line off the window's edges; up from the first line goes to the last and back). The heading stays an enabled CMenu line: a disabled
   line at the window's edge made CMenu skip it and wrap inside the window; the update steps the cursor over it. THPS1 speed runs: rows 0,1,2,4,5,7; competitions 3,6,8.
-  `host_options().thps1_levels` (Arcade, 64-bit only: `!arena::kFlat`); the 32-bit build keeps the old lists. With Extended font characters enabled, Arcade's Career line shows THPS1 progress as `GOALS x/7`; otherwise it says `GOALS x OF 7` (6 before the Sick score, 2026-12-20).
+  `host_options().thps1_levels` (Arcade, 64-bit only: `!arena::kFlat`); the 32-bit build keeps the old lists. With Extended font characters enabled, Arcade's Career line shows THPS1 progress as `GOALS x/6`; otherwise it says `GOALS x OF 6`.
 - **Ids:** THPS1 row k = id 14+k in the lists, the score file in memory (`scores::kThps1First`), the stats file (written 14..22 as is) and the boards. The set swaps in
   `options_each_poll` when a list's pick reaches `quick_next_level` (`level_set_apply`), both ways, as T1's swap; the level in play's id is `arcade::level_id(row, set)`.
-- **Speed run on THPS1:** target = goals with type >= 0, not 7 and not slot 6's Sick (mask 0x1f: High, Pro, S-K-A-T-E, the five things, the tape); `cash` off for the target, written as
+- **Speed run on THPS1:** target = goals with type >= 0 and not 7 (mask 0x1f: High, Pro, S-K-A-T-E, the five things, the tape); `cash` off for the target, written as
   `speedrun_cash` (the one board). `type >= 0` added for THPS1's -1 rows 6..9; THPS2's rows all have ten types.
   The launcher's Progress cards and level pages show the SPEED RUN tile by `board_speed_run_level` (core/settings.cpp: THPS2's five, THPS1's rows 0,1,2,4,5,7 at
   14 + row; 2026-12-12). `speed_run_level` itself stays THPS2-only: the game passes it set-local ids.

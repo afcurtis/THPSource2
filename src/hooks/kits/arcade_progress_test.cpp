@@ -36,7 +36,7 @@ int main() {
     const std::vector<int> old = ar::competition_list(false);
     {   // a skater with nothing: zeros of the whole career's and ladder's
         const ap::Totals t = ap::totals(nullptr, nullptr, list, true);
-        CHECK(t.goals == 0 && t.goals_of == 5 * 10 + 6 * 7 && t.levels == 0 && t.levels_of == 11);
+        CHECK(t.goals == 0 && t.goals_of == 5 * 10 + 6 * 6 && t.levels == 0 && t.levels_of == 11);
         CHECK(t.career_cash == 0 && t.career_max == ac::max_cash(true) && t.ladder_cash == 0 && t.ladder_max == 150000 && !t.any());
         const ap::Totals two = ap::totals(nullptr, nullptr, old, false);
         CHECK(two.goals_of == 50 && two.levels_of == 5 && two.career_max == ac::max_cash(false));
@@ -57,11 +57,11 @@ int main() {
         CHECK(t.gold == 1 && t.silver == 0 && t.bronze == 1 && t.ladder_cash == ladder.cash(list) && t.ladder_cash > 3000 && t.any());
         CHECK(t.cash() == t.career_cash + t.ladder_cash);
         const auto lines = ap::skater_lines("Bob Burnquist", t, 4, 20, true);
-        CHECK(has(lines, "GOALS 13/92   LEVELS COMPLETE 1/11") && has(lines, "GOLD 1   SILVER 0   BRONZE 1") && has(lines, ac::dollars(t.cash())));
+        CHECK(has(lines, "GOALS 13/86   LEVELS COMPLETE 1/11") && has(lines, "GOLD 1   SILVER 0   BRONZE 1") && has(lines, ac::dollars(t.cash())));
         const ap::Totals none = ap::totals(nullptr, nullptr, list, true);
         CHECK(ap::levels_preview("Tony Hawk", t, {t, none}, static_cast<int>(list.size()), false) ==
-              "TONY HAWK  GOLD 1 OF 19   GOALS 13 OF 92\nALL  GOLD 1 OF 38   GOALS 13 OF 184");
-        CHECK(ap::levels_preview("Tony Hawk", t, {t, t}, static_cast<int>(list.size()), true) == "TONY HAWK  GOLD 1/19   GOALS 13/92\nALL  GOLD 2/38   GOALS 26/184");
+              "TONY HAWK  GOLD 1 OF 19   GOALS 13 OF 86\nALL  GOLD 1 OF 38   GOALS 13 OF 172");
+        CHECK(ap::levels_preview("Tony Hawk", t, {t, t}, static_cast<int>(list.size()), true) == "TONY HAWK  GOLD 1/19   GOALS 13/86\nALL  GOLD 2/38   GOALS 26/172");
         const std::string m = ac::dollars(none.career_max + none.ladder_max);
         CHECK(ap::skaters_preview("Tony Hawk", none, {none, none}) == "TONY HAWK CASH $0 / " + m + "\nALL CASH $0 / " + ac::dollars(2 * (none.career_max + none.ladder_max)));
         ap::Totals full = none;

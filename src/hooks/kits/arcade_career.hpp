@@ -43,11 +43,10 @@ constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 
 [[nodiscard]] constexpr bool thps1(int id) { return id >= kThps1First && id < kThps1First + 9; }
 
-// the goals that count, as bits of the career record's goal word: THPS2's ten (the tenth is "100% Goals and Cash"), THPS1's seven (the sixth "100% Goals",
-// the seventh the Sick score added 2026-12-20 in an empty row, so older progress keeps its bits)
-[[nodiscard]] constexpr std::uint16_t countable(int id) { return thps1(id) ? 0x7f : 0x3ff; }
-[[nodiscard]] constexpr int total(int id) { return thps1(id) ? 7 : 10; }
-[[nodiscard]] constexpr int needed(int id) { return (total(id) + 1) / 2; }   // half, rounded up: 5 of 10, 4 of 7
+// the goals that count, as bits of the career record's goal word: THPS2's ten (the tenth is "100% Goals and Cash"), THPS1's six (the sixth "100% Goals")
+[[nodiscard]] constexpr std::uint16_t countable(int id) { return thps1(id) ? 0x3f : 0x3ff; }
+[[nodiscard]] constexpr int total(int id) { return thps1(id) ? 6 : 10; }
+[[nodiscard]] constexpr int needed(int id) { return (total(id) + 1) / 2; }   // half, rounded up: 5 of 10, 3 of 6
 
 // THPS3's levels' cash, from the player's import (empty: no import, or one with no goals); set once as Arcade starts
 [[nodiscard]] inline std::vector<LevelCash>& thps3_cash() {

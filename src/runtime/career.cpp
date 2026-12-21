@@ -166,9 +166,9 @@ void Career::check_clear() {
             return;
         }
         if (!got_goal_type(kGoalTypeAll)) {
-            // not retail: a THPS1 row of the set (runtime/thps1_data.cpp) has six goals besides its "100% Goals" row (THPS2's nine: five, then the Sick
-            // score of 2026-12-20); PARTYMOD doubles the count instead (docs/THPS1_LEVELS.md). Retail's rule while the set is THPS2's
-            const int all_but_one = level_set::thps1() && current_level() >= 0 && current_level() < level_set::kThps1Levels ? 6 : 9;
+            // not retail: a THPS1 row of the set (runtime/thps1_data.cpp) has five goals before its "100% Goals" row (THPS2's nine); PARTYMOD doubles the
+            // count instead (docs/THPS1_LEVELS.md). Retail's rule while the set is THPS2's
+            const int all_but_one = level_set::thps1() && current_level() >= 0 && current_level() < level_set::kThps1Levels ? 5 : 9;
             if (num_level_goals() == all_but_one) {
                 give_goal_type(kGoalTypeAll);
             }

@@ -2315,19 +2315,19 @@ inline const char* const* level_goals(int level) {
     static constexpr const char* kPhilly[kGoalsALevel] = {"High Score - 50,000", "Pro Score - 125,000", "SICK Score! - 250,000", "Collect S-K-A-T-E",
                                                          "Drain the Fountain", "Collect 5 Bells", "Bluntslide the Awning", "Liptrick 4 Skatepark Lips",
                                                          "Find The Secret Tape", "100% Goals and Cash"};
-    // THPS1's six goal levels (ids 14 + row; runtime/thps1_data.cpp, PARTYMOD's rows): five goals, 100% and the Sick score (2026-12-20, slot 6). Its contests (Skatepark Chicago, Burnside, Roswell) none.
-    static constexpr const char* kWare1[kGoalsALevel] = {"High Score - 55,000 Points", "Pro Score - 140,000 Points", "Collect S-K-A-T-E", "Smash the Boxes",
-                                                        "Find the Hidden Tape", "100% Goals", "Sick Score - 275,000 Points"};
-    static constexpr const char* kSchool1[kGoalsALevel] = {"High Score - 70,000 Points", "Pro Score - 175,000 Points", "Collect S-K-A-T-E", "Grind 5 Tables",
-                                                          "Find the Hidden Tape", "100% Goals", "Sick Score - 350,000 Points"};
-    static constexpr const char* kMall1[kGoalsALevel] = {"High Score - 90,000 Points", "Pro Score - 225,000 Points", "Collect S-K-A-T-E", "Destroy 5 Directories",
-                                                        "Find the Hidden Tape", "100% Goals", "Sick Score - 450,000 Points"};
-    static constexpr const char* kDown1[kGoalsALevel] = {"High Score - 115,000 Points", "Pro Score - 285,000 Points", "Collect S-K-A-T-E", "Break 5 No Skating Signs",
-                                                        "Find the Hidden Tape", "100% Goals", "Sick Score - 575,000 Points"};
-    static constexpr const char* kJam1[kGoalsALevel] = {"High Score - 140,000 Points", "Pro Score - 350,000 Points", "Collect S-K-A-T-E", "Open 5 Valves",
-                                                       "Find the Hidden Tape", "100% Goals", "Sick Score - 700,000 Points"};
-    static constexpr const char* kStreets1[kGoalsALevel] = {"High Score - 180,000 Points", "Pro Score - 450,000 Points", "Collect S-K-A-T-E", "Wreck 5 Cop Cars",
-                                                           "Find the Hidden Tape", "100% Goals", "Sick Score - 900,000 Points"};
+    // THPS1's six goal levels (ids 14 + row; runtime/thps1_data.cpp, PARTYMOD's rows): five goals and 100%. Its contests (Skatepark Chicago, Burnside, Roswell) none.
+    static constexpr const char* kWare1[kGoalsALevel] = {"High Score - 5,000 Points", "Pro Score - 15,000 Points", "Collect S-K-A-T-E", "Smash the Boxes",
+                                                        "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kSchool1[kGoalsALevel] = {"High Score - 7,500 Points", "Pro Score - 25,000 Points", "Collect S-K-A-T-E", "Grind 5 Tables",
+                                                          "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kMall1[kGoalsALevel] = {"High Score - 10,000 Points", "Pro Score - 30,000 Points", "Collect S-K-A-T-E", "Destroy 5 Directories",
+                                                        "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kDown1[kGoalsALevel] = {"High Score - 15,000 Points", "Pro Score - 40,000 Points", "Collect S-K-A-T-E", "Break 5 No Skating Signs",
+                                                        "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kJam1[kGoalsALevel] = {"High Score - 20,000 Points", "Pro Score - 40,000 Points", "Collect S-K-A-T-E", "Open 5 Valves",
+                                                       "Find the Hidden Tape", "100% Goals"};
+    static constexpr const char* kStreets1[kGoalsALevel] = {"High Score - 25,000 Points", "Pro Score - 50,000 Points", "Collect S-K-A-T-E", "Wreck 5 Cop Cars",
+                                                           "Find the Hidden Tape", "100% Goals"};
     switch (level) {
         case 14: return kWare1;
         case 15: return kSchool1;
@@ -2344,8 +2344,8 @@ inline const char* const* level_goals(int level) {
     }
 }
 
-// How many goals a goal level has: THPS2's ten, THPS1's seven (0: no goals)
-inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 ? 7 : kGoalsALevel; }
+// How many goals a goal level has: THPS2's ten, THPS1's six (0: no goals)
+inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 ? 6 : kGoalsALevel; }
 
 // A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got)
 struct GoalRow {

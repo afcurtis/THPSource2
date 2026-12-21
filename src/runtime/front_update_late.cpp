@@ -1907,7 +1907,7 @@ void FrontScreens::arcade_goals_display() {
     std::int32_t y = 0x40;
     for (std::uint32_t k = 0; k < 10; ++k) {
         const std::uint32_t row = 0x1ac * u(level) + 0x18 * k;
-        // a row with no goal (type -1): THPS1's rows 7..9, and its Sick score (slot 6) in a speed run, which leaves it out (standalone_challenge.cpp)
+        // a row with no goal (type -1): THPS1's rows 6..9
         if (int_at(m_, 0x0053c2b0 + row) == -1) {
             continue;
         }
