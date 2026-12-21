@@ -1009,6 +1009,7 @@ private:
     opentony::stats::File stat_file;
     bool stat_loaded = false;
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
+    int stats_level_game = 0;       // the Levels grid's filter: 0 every game, 1..4 THPS1..THPS4 alone (not saved: All at each start, the person 2026-12-21)
     int stats_card_cursor = -1;     // the Levels or Skaters grid: the card the controller is on (its index in the grid; -1 the first card skated)
     int stats_level = -1;           // the Levels sub-page's open level (-1 the grid of every level), the Skaters' open skater
     int stats_skater = -1;
@@ -4685,8 +4686,57 @@ private:
 
     void stats_levels(opentony::stats::Units units) {
         namespace st = opentony::stats;
-        const std::vector<st::Place> places = st::level_places(stat_file.visits);
+        namespace sc = opentony::scores;
+        namespace ls = opentony::runtime::level_set;
+        // a game's number (1..4) for the filter: THPS2's set is 0, THPS1's 1, THPS3's 2, THPS4's 3
+        const auto game_of = [](int id) {
+            const int set = sc::level_set_of(id);
+            return set == 0 ? 2 : set == 1 ? 1 : set + 1;
+        };
+        // THPS3's and THPS4's cards only when that disc is imported or a visit is there (as the Leaderboard's list)
+        const bool have3 = levels_in(ls::kThps3), have4 = levels_in(ls::kThps4);
+        std::vector<st::Place> places;
+        for (st::Place& p : st::level_places(stat_file.visits)) {
+            const int game = game_of(p.id);
+            const bool offered = (game != 3 || have3 || p.any()) && (game != 4 || have4 || p.any());
+            if (offered && (stats_level_game == 0 || stats_level_game == game)) {
+                places.push_back(std::move(p));
+            }
+        }
         dim_wrapped("Select a level for details.");
+        ImGui::Spacing();
+        // the filter: All, then a badge per game; THPS3's and THPS4's greyed until that disc is imported (a hover says how)
+        static constexpr const char* kGames[] = {"All", "THPS1", "THPS2", "THPS3", "THPS4"};
+        for (int g = 0; g < 5; ++g) {
+            const bool missing = (g == 3 && !have3) || (g == 4 && !have4);
+            const bool on = stats_level_game == g;
+            if (g > 0) {
+                ImGui::SameLine(0.0f, px(6.0f));
+            }
+            ImGui::PushID(g);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(12.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(12.0f), px(4.0f)));
+            const ImVec4 frame = ImGui::GetStyle().Colors[ImGuiCol_FrameBg];
+            ImGui::PushStyleColor(ImGuiCol_Button, on ? kAccent : frame);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, missing ? frame : on ? kAccentHover : ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, missing ? frame : kAccentActive);
+            if (missing) {
+                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.4f);
+            }
+            const bool pressed = ImGui::Button(kGames[g]);
+            if (missing) {
+                ImGui::PopStyleVar();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::SetTooltip("Import your %s PS1 disc image in Settings > System to add its levels.", kGames[g]);
+                }
+            } else if (pressed && !on) {
+                stats_level_game = g;
+                stats_card_cursor = -1;
+            }
+            ImGui::PopStyleColor(3);
+            ImGui::PopStyleVar(2);
+            ImGui::PopID();
+        }
         ImGui::Spacing();
         stats_place_cards(places, true, units);
     }

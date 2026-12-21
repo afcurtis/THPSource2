@@ -1572,9 +1572,12 @@ inline void add_place(Place& p, const Visit& v) {
 }
 }  // namespace detail
 
-// The level cards in order, visited or not: THPS2's eight, its bonus levels (Chopper Drop, Skatepark Heaven), THPS1's nine (Downhill Jam, Skate Park and
-// Warehouse among them, progress_level). Never the custom park (13): any park can be built for a record (the person, 2026-12-20; the launcher drops its visits)
-inline constexpr int kProgressLevels[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22};
+// The level cards in order, visited or not, game by game (the person, 2026-12-21): THPS1's nine in its career order (Downhill Jam, Skate Park and Warehouse
+// among them, progress_level), THPS2's eight then its bonus levels (Chopper Drop, Skatepark Heaven), THPS3's nine in its career order (Foundry, Canada, Rio,
+// Suburbia, Airport, Skater Island, Los Angeles, Tokyo, then Downhill), THPS4's eight in their row order. The launcher shows THPS3's and THPS4's only when
+// that disc is imported or a visit is there. Never the custom park (13): any park can be built for a record (the person, 2026-12-20; the launcher drops its visits)
+inline constexpr int kProgressLevels[] = {14, 15, 16, 17, 18, 19, 20, 21, 22, 0,  1,  2,  3,  4,  5,  6,  7,  8,
+                                          9,  23, 29, 25, 26, 27, 28, 24, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
 inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
     std::vector<Place> out;
     for (const int level : kProgressLevels) {
