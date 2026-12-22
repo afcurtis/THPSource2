@@ -59,11 +59,9 @@ constexpr int kCareerOrderThps1[] = {kThps1First + 0, kThps1First + 1, kThps1Fir
 constexpr int kCareerOrderThps3[] = {kThps3First + 0, kThps3First + 1, kThps3First + 2, kThps3First + 3,
                                      kThps3First + 4, kThps3First + 5, kThps3First + 6, kThps3First + 7};
 
-// COMPETITION's ladder (the person, 2026-12-18): every level once, easiest first, each opened by any medal on the one before (kits/arcade_competition.hpp). `top` is
-// the judges' first score threshold (Competition::judge_score's t_mid; the other two 75% and 50% of it): about what a counted heat needs for gold, 75% silver, 50%
-// bronze; the person, 2026-12-20: harder for veterans, the stock contests first, then ~14% a step to 750000). THPS2's three contests (Marseille, Skatestreet, The Bullring) keep their own thresholds and deduction rule (`stock`), so a Classic Mode career contest
-// and an Arcade one are judged alike and share their boards; they sit where their difficulty falls. THPS1's contests (Skate Park, Burnside, Roswell) are judged
-// by the ladder (Classic Mode never plays them). Ids are the score file's (THPS1 14..22).
+// The COMPETITION ladder's levels (the person, 2026-12-18; retired 2026-12-22, ClassicCareer.md C4: the contests are CAREER's). The game reads none of it; the
+// launcher's Progress still takes its medal levels from it (launcher/stats.hpp is_medal_level, stats_golds) until C5 puts the nine contests there. Ids are the
+// score file's (THPS1 14..22).
 struct CompetitionStep {
     int id;
     int top;
@@ -91,11 +89,6 @@ constexpr CompetitionStep kCompetitionLadder[] = {
     {9, 750000, false},                 // Skatepark Heaven
 };
 constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder));
-// Without THPS1's levels (the 32-bit build): THPS2's own files of three of them take their places (Warehouse 12, Skatepark Chicago 11, Downhill Jam 10); the others
-// are left out. -1: none
-[[nodiscard]] constexpr int thps2_stand_in(int id) {
-    return id == kThps1First + 0 ? 12 : id == kThps1First + 3 ? 11 : id == kThps1First + 5 ? 10 : id >= kThps1First ? -1 : id;
-}
 // a list id as the ladder (and the progress file) knows it: THPS2's 10..12 are THPS1's levels
 [[nodiscard]] constexpr int ladder_id(int id) { return id == 12 ? kThps1First + 0 : id == 11 ? kThps1First + 3 : id == 10 ? kThps1First + 5 : id; }
 // the step of a level on the ladder (any list id), -1: not on it
@@ -108,25 +101,10 @@ constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder)
     }
     return -1;
 }
-// COMPETITION's list: the ladder in order, no RANDOM (the person, 2026-12-18: played in order)
-[[nodiscard]] inline std::vector<int> competition_list(bool thps1) {
-    std::vector<int> out;
-    for (const CompetitionStep& step : kCompetitionLadder) {
-        const int id = thps1 ? step.id : thps2_stand_in(step.id);
-        if (id >= 0) {
-            out.push_back(id);
-        }
-    }
-    return out;
-}
-
-// RANDOM first (not CAREER's or COMPETITION's), then the mode's levels
+// RANDOM first (not CAREER's), then the mode's levels
 [[nodiscard]] inline std::vector<int> level_list(int mode) {
     if (mode == kCareer) {   // no RANDOM: the career is played in order (the person, 2026-12-12)
         return {std::begin(kCareerThps2), std::end(kCareerThps2)};
-    }
-    if (mode == kCompetition) {
-        return competition_list(false);
     }
     std::vector<int> out{kRandom};
     for (int level = 0; level < kLevels; ++level) {
@@ -138,8 +116,8 @@ constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder)
 }
 
 // The list with THPS1's levels on: RANDOM, THPS2's levels for the mode (without Downhill Jam, Skatepark Chicago and Warehouse: THPS1's), then THPS1's levels for the
-// mode, one continuous list with no heading (the person, 2026-12-12, ArcadeMode.md A10): speed runs its six goal levels; COMPETITION and CAREER are their own
-// lists (the ladder, the chains). Longer than the menu's 15 lines: the front end shows a window of it that scrolls (front_update_late.cpp). Without THPS1 (the
+// mode, one continuous list with no heading (the person, 2026-12-12, ArcadeMode.md A10): speed runs its six goal levels; CAREER is its own
+// list (the chains). Longer than the menu's 15 lines: the front end shows a window of it that scrolls (front_update_late.cpp). Without THPS1 (the
 // 32-bit build) the old list.
 [[nodiscard]] inline std::vector<int> level_list(int mode, bool thps1) {
     if (!thps1) {
@@ -150,21 +128,15 @@ constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder)
         out.insert(out.end(), std::begin(kCareerThps1), std::end(kCareerThps1));
         return out;
     }
-    if (mode == kCompetition) {
-        return competition_list(true);
-    }
     std::vector<int> out;
     for (int level : level_list(mode)) {
         if (level != 10 && level != 11 && level != 12) {
             out.push_back(level);
         }
     }
-    for (int pass = 0; pass < 2; ++pass) {   // a competition's contests first, then its other levels; every other mode one pass in row order
-        for (int row = 0; row < kThps1Levels; ++row) {
-            const bool contest = thps1_contest_row(row);
-            if (mode == kCompetition ? contest == (pass == 0) : pass == 0 && (mode != kSpeedRun || !contest)) {
-                out.push_back(kThps1First + row);
-            }
+    for (int row = 0; row < kThps1Levels; ++row) {
+        if (mode != kSpeedRun || !thps1_contest_row(row)) {
+            out.push_back(kThps1First + row);
         }
     }
     return out;

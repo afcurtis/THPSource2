@@ -51,7 +51,7 @@ constexpr const char* kVersionLine = "# THPSource2 arcade career v2";
 constexpr const char* kHeaderLine = "skater\tlevel\tgoals\tcash0\tcash1";
 constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 
-enum Medal : int { kNone, kBronze, kSilver, kGold };   // as arcade_competition.hpp
+enum Medal : int { kNone, kBronze, kSilver, kGold };
 constexpr std::uint16_t kGoldBit = 0x400;
 constexpr std::uint16_t kSilverBit = 0x800;
 constexpr std::uint16_t kBronzeBit = 0x1000;
@@ -161,6 +161,19 @@ inline bool set_thps3(Thps3 data) {
     return out;
 }
 
+// the contests CAREER has: THPS2's three, THPS1's (with_thps1), THPS3's when it is in (PROGRESS's medals)
+[[nodiscard]] inline std::vector<int> contests(bool with_thps1) {
+    std::vector<int> out;
+    for (const int game : {2, 1, 3}) {
+        for (const int id : order(game)) {
+            if (contest(id) && (game != 1 || with_thps1)) {
+                out.push_back(id);
+            }
+        }
+    }
+    return out;
+}
+
 // the level before / after this one in its game's order; -1 at either end or for a level in no order
 [[nodiscard]] inline int previous(int id) {
     const std::vector<int> list = order(game_of(id));
@@ -193,6 +206,8 @@ struct Level {
 [[nodiscard]] constexpr std::uint16_t medal_bit(int medal) {
     return medal == kGold ? kGoldBit : medal == kSilver ? kSilverBit : medal == kBronze ? kBronzeBit : 0;
 }
+// the medal of a competition's place (score_recorder.hpp medal_of_place's names): anything else none
+[[nodiscard]] inline int medal_of(const std::string& name) { return name == "gold" ? kGold : name == "silver" ? kSilver : name == "bronze" ? kBronze : kNone; }
 [[nodiscard]] constexpr const char* medal_word(int medal) { return medal == kGold ? "GOLD" : medal == kSilver ? "SILVER" : medal == kBronze ? "BRONZE" : ""; }
 
 // what a level's goals and cash pickups pay (arcade_career_cash_generated.hpp; THPS3's: the import); null for a contest or a level outside the career

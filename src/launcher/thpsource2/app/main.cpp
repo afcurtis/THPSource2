@@ -6035,7 +6035,7 @@ private:
             const char* empty = kind == sc::Board::Scores ? "No scores yet. Finish a Single Session or career level."
                                 : speed                   ? "No speed runs yet. Try a Speed Run in Arcade Mode."
                                 : combos                  ? "No combos yet. Land one in any mode."
-                                                          : "No competitions yet. Enter one in Classic Mode's career or in Arcade Mode.";
+                                                          : "No competitions yet. Enter one in Classic Mode's career or in Arcade Mode's.";
             ImGui::Spacing();
             if (none) {
                 ImGui::TextColored(kDim, "%s", empty);
@@ -6645,7 +6645,7 @@ private:
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Career, Single Session, Free Skate, Speed Run and Competition, chosen in the game. Every level and skater is unlocked and every stat is at 10. Your save isn't affected.");
+        tooltip("Career, Speed Run, Single Session and Free Skate, chosen in the game. Every level and skater is unlocked and every stat is at 10. Your save isn't affected.");
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();

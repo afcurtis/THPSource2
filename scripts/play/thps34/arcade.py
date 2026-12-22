@@ -34,7 +34,7 @@ def main() -> int:
     imported = ROOT / "build/play/thps34/disc" / ("empty" if none else "imported")
     imported = given or imported
     imported.mkdir(parents=True, exist_ok=True)
-    keys = [f"{760 + 20 * k}:down:3" for k in range(4)] + ["840:enter:3"]   # FREE SKATE: the menu's fifth line
+    keys = [f"{760 + 20 * k}:down:3" for k in range(3)] + ["840:enter:3"]   # FREE SKATE: the menu's fourth line
     at = 920
     for k in range(pages):
         keys.append(f"{at + 30 * k}:right:3")

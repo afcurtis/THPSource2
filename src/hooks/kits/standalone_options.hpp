@@ -132,7 +132,6 @@ int options_choose_skater(int skater, int look);
 //                             and the career's own contests, read only)
 //   challenge_shutdown        the program ends (the quick start's Quit): a result not yet written is
 void challenge_prepare_level();
-void challenge_unmake_contest();   // Arcade: the contest byte an OPEN competition set is cleared (before a level set swap, and at the next pick)
 bool challenge_watches(std::uint32_t address);
 void challenge_before_call(std::uint32_t address);
 void challenge_each_poll();
@@ -144,14 +143,9 @@ int career_import_start();   // Arcade starts with THPS3 imported: its goals' an
 std::string career_text(int level);
 std::string career_cash_text(int level);   // CAREER's second line: this skater's cash (THPS2) or goals and cash (THPS1, THPS3) in the level's game (arcade_career.hpp)
 bool career_result(int& got, int& total, int& fresh, int& opened);
-// Arcade's COMPETITION ladder (2026-12-18; kits/arcade_competition.hpp): a level's medal for the list (-1 locked, 0 none, 1..3 bronze..gold), the two lines under
-// the list ("BEST 91.4  GOLD" or what bronze needs, then medals and cash; level -1: the second alone), and the competition just ended (its medal, the best kept,
-// the cash it paid, the level it opened or -1): false when there is none to show, once per competition
-void competition_ladder_start();   // Arcade's boot: the file read (its first run moves the score file's old competition rows aside)
-int competition_medal(int level);
-std::string competition_text(int level);
-// (`career`: a CAREER contest's, ClassicCareer.md C3: `improved` a better medal kept, `hint` what opens the next level, empty when it is open)
-bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool& career, bool& improved, std::string& hint);
+// The CAREER contest just ended (ClassicCareer.md C3; standalone_challenge.cpp): its medal, the best kept, the purse it added, the level it opened or -1, `improved` a
+// better medal kept, `hint` what opens the next level (empty when it is open). False when there is none to show, once per contest
+bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool& improved, std::string& hint);
 // Arcade's PROGRESS (2026-12-20; kits/arcade_progress.hpp): the loaded skater's medal (0 none .. 3 gold) and career goals ("6 OF 10"; empty off the career) on a
 // level for LEVELS' page, the submenu's lines, SKATERS' skaters and pages (host_options.hpp arcade_progress_*)
 int progress_medal(int level);

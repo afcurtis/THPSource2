@@ -414,11 +414,10 @@ int main() {
         const Screen done = build({}, in);
         CHECK(done.career.size() == 1 && done.career[0].text == "GOALS 10 OF 10  COMPLETE");
 
-        // a CAREER contest (ClassicCareer.md C3): no medal says what opens the next; a new medal with a purse or none (THPS1); the ladder's lines unchanged
+        // a CAREER contest (ClassicCareer.md C3): no medal says what opens the next; a new medal with a purse or none (THPS1)
         Input c;
         c.run = run(sc::Mode::Competition, 2, "TST", 60000, 0);
         c.comp_medal = 0;
-        c.comp_career = true;
         c.comp_hint = "MEDAL OPENS NY CITY";
         const Screen none = build({}, c);
         CHECK(none.career.size() == 1 && none.career[0].text == "NO MEDAL  MEDAL OPENS NY CITY");
@@ -437,9 +436,6 @@ int main() {
         c.comp_new = false;
         c.comp_medal = 2;
         CHECK(build({}, c).career[0].text == "YOUR BEST STAYS GOLD");
-        c.comp_career = false;
-        c.comp_medal = c.comp_best = 0;
-        CHECK(build({}, c).career[0].text == "NO MEDAL  TOP 3 OPENS THE NEXT LEVEL");
 
         // four notes and the initials entry (a CAREER competition, 2026-12-19: the fourth sat on the key hint): every note clear of the hint and of the rows,
         // at least 0x0a apart; the hint's arrows with Extended font characters

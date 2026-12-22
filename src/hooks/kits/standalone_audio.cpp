@@ -950,7 +950,7 @@ void load_entry(std::uint32_t entry) {
     }
 }
 
-// Arcade's COMPETITION has a crowd on every level (host_options.hpp crowd_everywhere), but only the contests' banks hold its sounds: a level bank loaded then also
+// Arcade CAREER's contests have a crowd in every game (host_options.hpp crowd_everywhere), but only the contests' banks hold its sounds: a level bank loaded then also
 // loads Skatestreet's crowd entries (bank 9: the loop 44, the cheers 48/49, the bail 47, the boo 50, the roar 222) whose ids the level's bank left empty, and
 // frees them with that bank. Not retail's: retail plays the crowd only where its level has it.
 void crowd_return() {

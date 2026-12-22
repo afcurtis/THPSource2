@@ -62,14 +62,13 @@ struct Input {
     int career_total = 0;
     int career_new = 0;
     int career_opened = -1;
-    // a COMPETITION of the ladder (2026-12-18): the medal it ended with (-1: not one; 0 none .. 3 gold), the skater's best kept on the level, the cash the
-    // medal added, the level it opened (-1: none)
+    // a CAREER contest (ClassicCareer.md C3): the medal it ended with (-1: not one; 0 none .. 3 gold), the skater's best kept on the level, the purse the medal
+    // added, the level it opened (-1: none), a better medal than the one kept (THPS1's contests pay no purse: the cash cannot say it), what opens the next level
     int comp_medal = -1;
     int comp_best = 0;
     int comp_cash = 0;
     int comp_opened = -1;
-    bool comp_career = false;   // a CAREER contest's (ClassicCareer.md C3): its lines say what opens the next level (comp_hint), not the ladder's
-    bool comp_new = false;      // (CAREER: a better medal than the one kept; THPS1's contests pay no purse, so the cash cannot say it)
+    bool comp_new = false;
     std::string comp_hint;
     // a speed run ended before its last goal (pause END RUN, 2026-12-13): its goals so far, of goals_total. Shown only when a goal beat the same goal of the player's
     // fastest run (beats_best); never recorded, no entry
@@ -210,7 +209,7 @@ inline const char* mode_title(const Input& in) {
     if (in.card) {
         return "FREE SKATE";
     }
-    if (in.career_total > 0 || in.comp_career) {   // (a CAREER contest too, C3: its row is on the Competition board)
+    if (in.career_total > 0 || in.comp_medal >= 0) {   // (a CAREER contest too, C3: its row is on the Competition board)
         return "CAREER";
     }
     switch (in.run.mode) {
@@ -451,16 +450,12 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     if (in.comp_medal >= 0) {
         static constexpr const char* kMedals[] = {"", "BRONZE", "SILVER", "GOLD"};
         const auto word = [](int medal) { return kMedals[medal >= 0 && medal <= 3 ? medal : 0]; };
-        if (in.comp_career && in.comp_new && in.comp_cash == 0) {
-            out.career.push_back({std::string("NEW BEST MEDAL  ") + word(in.comp_best), Tone::Good});
-        } else if (in.comp_cash > 0) {
-            out.career.push_back({std::string("NEW BEST MEDAL  ") + word(in.comp_best) + "  +$" + sc::thousands(in.comp_cash), Tone::Good});
-        } else if (in.comp_career && in.comp_best == 0) {
+        if (in.comp_new) {
+            out.career.push_back({std::string("NEW BEST MEDAL  ") + word(in.comp_best) + (in.comp_cash > 0 ? "  +$" + sc::thousands(in.comp_cash) : ""), Tone::Good});
+        } else if (in.comp_best == 0) {
             out.career.push_back({"NO MEDAL" + (in.comp_hint.empty() ? std::string() : "  " + in.comp_hint), Tone::Plain});
-        } else if (in.comp_best > 0) {
-            out.career.push_back({std::string(in.comp_medal > 0 ? "" : "NO MEDAL  ") + "YOUR BEST STAYS " + word(in.comp_best), Tone::Plain});
         } else {
-            out.career.push_back({"NO MEDAL  TOP 3 OPENS THE NEXT LEVEL", Tone::Plain});
+            out.career.push_back({std::string(in.comp_medal > 0 ? "" : "NO MEDAL  ") + "YOUR BEST STAYS " + word(in.comp_best), Tone::Plain});
         }
         if (in.comp_opened >= 0) {
             out.career.push_back({"NEXT LEVEL OPEN  " + upper(sc::level_name(in.comp_opened)), Tone::Good});

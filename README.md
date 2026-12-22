@@ -52,8 +52,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ### Gameplay
 
-- Arcade Mode: straight into a level from an in-game menu; Career (each game's levels and contests in its own order, opened as the original opened them: cash in THPS2, goals in THPS1 and THPS3, a medal after a contest; THPS4's is its own free-roam career, below), Competition (a 19-level ladder from easy to
-  three times the original's hardest, where a medal opens the next level and pays cash), Single Session, Free Skate and Goals Speed Run, everything unlocked,
+- Arcade Mode: straight into a level from an in-game menu; Career (each game's levels and contests in its own order, opened as the original opened them: cash in THPS2, goals in THPS1 and THPS3, a medal after a contest; THPS4's is its own free-roam career, below), Single Session, Free Skate and Goals Speed Run, everything unlocked,
   a results screen with your rank, splits and initials, and an in-game Progress menu: every level's best runs and medal, and each skater's cash
 - Classic Mode: the original game, career and saves, with every new setting applied
 - THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen

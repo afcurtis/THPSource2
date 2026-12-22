@@ -53,10 +53,10 @@ constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 // levels, the Competition list's OPEN heading: at most 15) take the quick level names' slots, a list at a time (both are held in kMenuRestart).
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
-// (the person's order, 2026-12-18: CAREER, COMPETITION, SPEED RUN, SINGLE SESSION, FREE SKATE; a line's mode is kLineMode's)
-enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeCompetition, kArcadeSpeedRun, kArcadeSingle, kArcadeFreeSkate, kArcadeSettings, kArcadeProgress, kArcadeQuit, kArcadeLines };
+// (the person's order, 2026-12-18, without COMPETITION since 2026-12-22: its contests are CAREER's, ClassicCareer.md C4; a line's mode is kLineMode's)
+enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeSpeedRun, kArcadeSingle, kArcadeFreeSkate, kArcadeSettings, kArcadeProgress, kArcadeQuit, kArcadeLines };
 static_assert(kArcadeSettings == front::kArcadeSettingsLine);
-constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kCompetition, arcade::kSpeedRun, arcade::kSingle, arcade::kFreeSkate};
+constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kSpeedRun, arcade::kSingle, arcade::kFreeSkate};
 constexpr std::uint32_t mode_line(int mode) {
     for (std::uint32_t line = 0; line < kArcadeSettings; ++line) {
         if (kLineMode[line] == mode) {
@@ -65,8 +65,8 @@ constexpr std::uint32_t mode_line(int mode) {
     }
     return 0;
 }
-constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "COMPETITION", "SPEED RUN", "SINGLE SESSION", "FREE SKATE", "SETTINGS", "PROGRESS", "QUIT GAME"};
-constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true, true};   // CAREER, SETTINGS and PROGRESS (HIGH SCORES before 2026-12-20) only with the host's side (arcade_wired)
+constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SPEED RUN", "SINGLE SESSION", "FREE SKATE", "SETTINGS", "PROGRESS", "QUIT GAME"};
+constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true};   // CAREER, SETTINGS and PROGRESS (HIGH SCORES before 2026-12-20) only with the host's side (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit cell (kQuit) points here in Arcade: the in-run menus' QUIT goes to the Arcade menu (A10)
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
@@ -81,7 +81,7 @@ constexpr std::int32_t kBoardArrowLeftX = 0x50;
 constexpr std::int32_t kBoardArrowRightX = 0x1b0;
 constexpr std::int32_t kBoardArrowHalf = 0x18;
 constexpr std::uint32_t kArcadeLevelSlots = 15;
-constexpr std::uint32_t kArcadeMedalNames = 0x7ff0ff60;   // "s2medal1.bmp".."s2medal3.bmp", 0x10 bytes each, to 0x7ff0ff90 (the COMPETITION list's medal pictures)
+constexpr std::uint32_t kArcadeMedalNames = 0x7ff0ff60;   // "s2medal1.bmp".."s2medal3.bmp", 0x10 bytes each, to 0x7ff0ff90 (the medal pictures)
 constexpr std::int32_t kArcadeMedalGap = 6;               // between a level's name and its medal
 constexpr std::int32_t kArcadeMedalScale = 0xa00;         // Q12 at the list's 3/4 line scale: the 21-unit picture about a line high
 constexpr std::int32_t kArcadePageTitleY = 0x1a;                // a level list's page title (FREE SKATE, SINGLE SESSION) and its arrows
@@ -1116,11 +1116,10 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     g_arcade.lines = paged ? (arcade::chain_pages(mode) ? arcade::chain_page(mode, g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
-    const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)
     host_options().arcade_career_asking = -1;
     const bool shop = paged && mode == arcade::kCareer && set == arcade::kThps4Set && !g_arcade.page_closed;   // (locked levels are bought there: the cursor stands on them)
     auto locked = [&](int level) {
-        return level >= 0 && (g_arcade.page_closed || (mode == arcade::kCareer && career != nullptr && career(level) == 0) || (medal != nullptr && medal(level) < 0));
+        return level >= 0 && (g_arcade.page_closed || (mode == arcade::kCareer && career != nullptr && career(level) == 0));
     };
     // a CAREER page with every level locked (THPS1's before Philadelphia's goals, THPS3's not imported) has no RANDOM to stand on: its first line stays live (CMenu
     // loops forever with every line disabled), Enter there does nothing and the lines under the list say what opens it
@@ -1141,17 +1140,6 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
                         want = level;
                         break;
                     }
-                }
-            }
-            cursor = arcade::start_line(g_arcade.lines, want, -1);
-        }
-        if (medal != nullptr) {
-            // COMPETITION: the level last played in it while it is open, else the furthest open level
-            const int last = g_arcade.last[mode];
-            int want = last >= 0 && medal(last) >= 0 ? last : -1;
-            for (int level : g_arcade.lines) {
-                if (last < 0 || want != last) {
-                    want = medal(level) >= 0 ? level : want;
                 }
             }
             cursor = arcade::start_line(g_arcade.lines, want, -1);
@@ -1196,7 +1184,7 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
                 set_byte_at(m_, at, static_cast<std::uint8_t>(byte_at(m_, at) / 2));
             }
         } else if (level == arcade::kDivider || (locked(level) && !(first_live && k == 0 && g_arcade.top == 0))) {
-            cmenu_disable(list, text);   // (CAREER's and COMPETITION's locked levels: greyed, the cursor passes over them)
+            cmenu_disable(list, text);   // (CAREER's locked levels: greyed, the cursor passes over them)
         }
         if (shop && name.size() > 14) {   // LITTLE BIG WORLD ran off the left edge under the cursor
             for (const std::uint32_t scale : {0x20u, 0x22u}) {
@@ -1204,16 +1192,13 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
                 set_half_at(m_, at, static_cast<std::uint16_t>(half_at(m_, at) * 7 / 8));
             }
         }
-        if (medal != nullptr || (paged && g_arcade.page == arcade::kParksPage)) {
+        if (paged && g_arcade.page == arcade::kParksPage) {
             // (PARKS, L9: its long names, "THE MILVE RACEWAY", fit the left third so, highlighted too)
-            // COMPETITION's lines carry the medal: three quarters of the menu's size, as Settings' rows, so "SKATEPARK CHICAGO  SILVER" fits beside the skater
+            // three quarters of the menu's size, as Settings' rows
             const std::uint32_t entry = list + 0x18 * k;
             set_half_at(m_, entry + 0x20, static_cast<std::uint16_t>(half_at(m_, entry + 0x20) * 3 / 4));
             set_half_at(m_, entry + 0x22, static_cast<std::uint16_t>(half_at(m_, entry + 0x22) * 3 / 4));
         }
-    }
-    if (medal != nullptr) {
-        arcade_medals_load();   // the skater's best medal on each line, drawn after its name (arcade_medals_display)
     }
     cmenu_centre_y(list);
     set_word_at(m_, list + 0x10, word_at(m_, list + 0x10) - 8);
@@ -1223,10 +1208,6 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         g_arcade.title_y = kArcadePageTitleY;
     }
     set_word_at(m_, list + 0xc, kArcadeMenuX);
-    if (medal != nullptr) {
-        set_byte_at(m_, list + 4, 1);   // left-aligned at the left edge (CMenu's justify), as Settings
-        set_word_at(m_, list + 0xc, kArcadeSettingsX);
-    }
     cmenu_set_line(list, static_cast<std::uint32_t>(cursor - g_arcade.top));
     host_options().menu_mouse.click = false;
     host_options().menu_mouse.back = false;
@@ -1334,9 +1315,6 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         }
         return;   // a locked CAREER level (a click on its greyed line)
     }
-    if (g_arcade.mode == arcade::kCompetition && host_options().arcade_competition_medal != nullptr && level >= 0 && host_options().arcade_competition_medal(level) < 0) {
-        return;   // a locked COMPETITION level
-    }
     if (level == arcade::kRandom || level == arcade::kRandomPark) {
         static std::mt19937 roll{std::random_device{}()};
         std::vector<int> pool;
@@ -1386,7 +1364,7 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
 
 // The TO BEAT line under a level list: the highlighted level's #1 and the player's best on the mode's board (the host reads its score file); nothing on RANDOM.
 // CAREER's text is two lines (host: "GOALS ...\nCASH ..."): the level's goals in the yellow, the skater's career cash under it in grey, on RANDOM too (2026-12-13)
-// COMPETITION's medals (the person, 2026-12-18: the game's own pictures, not the words): S2MEDAL1..3.BMP (gold "1", silver "2", bronze "3"; magenta clear) as
+// Arcade's medals (the person, 2026-12-18: the game's own pictures, not the words): S2MEDAL1..3.BMP (gold "1", silver "2", bronze "3"; magenta clear) as
 // bitmap images (0x00457420, as front_load's panels), made once a level and deleted with its panels (CoreKit::init_cleanup)
 void FrontScreens::arcade_medals_load() {
     HostOptions& host = host_options();
@@ -1412,32 +1390,6 @@ void FrontScreens::arcade_medals_load() {
     }
 }
 
-// each shown line's medal after its name, at the line's own scale (the cursor's line is drawn larger)
-void FrontScreens::arcade_medals_display(std::uint32_t list) {
-    const auto medal = host_options().arcade_competition_medal;
-    if (g_arcade.mode != arcade::kCompetition || medal == nullptr) {
-        return;
-    }
-    std::uint32_t y = word_at(m_, list + 0x10);
-    for (std::uint32_t e = 0; e < byte_at(m_, list + 9); ++e) {
-        const std::uint32_t at = list + 0x18 * e;
-        y += byte_at(m_, at + 0x24);
-        const std::size_t line = static_cast<std::size_t>(g_arcade.top) + e;
-        const std::int16_t scale = short_at(m_, at + 0x1c);
-        if (byte_at(m_, at + 0x25) != 0 && scale > 0 && line < g_arcade.lines.size() && g_arcade.lines[line] >= 0) {
-            const int got = medal(g_arcade.lines[line]);
-            if (got >= 1 && got <= 3 && host_options().arcade_medal_images[3 - got] != 0) {
-                mess_scale(u(scale));
-                const std::uint32_t text = word_at(m_, at + 0x18);   // the entry's name (cmenu_display's kNameOffset)
-                const std::int32_t width = static_cast<std::int32_t>(engine_value(0x004739d0, {text}, m_.cstring(text, 0x20)));
-                // 2 up: the line's y sits below its capitals' middle (the person, 2026-12-20: the medals hung low)
-                arcade_medal_at(got, static_cast<std::int32_t>(word_at(m_, list + 0xc)) + width + kArcadeMedalGap, static_cast<std::int32_t>(y) - 2, scale);
-            }
-        }
-        y += word_at(m_, list + 0x14);
-    }
-}
-
 // a line at the TO BEAT row's x, top-aligned at the row a capital letter's centred line has (2026-12-12: the font centres a line on its tallest glyph, so a
 // score's comma moved it off NO SCORE YET's row); the caller sets the scale, colour and justification
 void FrontScreens::arcade_low_line(std::int32_t y, const std::string& words) {
@@ -1458,7 +1410,7 @@ void FrontScreens::arcade_low_line(std::int32_t y, const std::string& words) {
     mess_line(static_cast<std::int32_t>(kArcadeToBeatX), y, words);
 }
 
-// a medal picture (1 bronze .. 3 gold) with its left edge at x and its middle at y, sized for text at `scale` (the COMPETITION list's 3/4 line: kArcadeMedalScale)
+// a medal picture (1 bronze .. 3 gold) with its left edge at x and its middle at y, sized for text at `scale` (a 3/4 line: kArcadeMedalScale)
 void FrontScreens::arcade_medal_at(int medal, std::int32_t x, std::int32_t y, std::int32_t scale) {
     const std::uint32_t image = medal >= 1 && medal <= 3 ? host_options().arcade_medal_images[3 - medal] : 0;
     if (image == 0) {
@@ -1510,7 +1462,6 @@ void FrontScreens::arcade_to_beat_display() {
     if (line >= g_arcade.lines.size() || (g_arcade.lines[line] < 0 && !career)) {
         return;
     }
-    arcade_medals_display(list);
     const std::string text = to_beat(g_arcade.mode, g_arcade.lines[line] < 0 ? -1 : g_arcade.lines[line]);
     if (text.empty()) {
         return;

@@ -34,9 +34,9 @@ where `EXACT` marks a glyph that kept its original (a hint of `exact`, or a fail
 
 ## Arcade's medals
 
-The set also holds Arcade COMPETITION's three medal pictures (S2MEDAL1..3.BMP), redrawn by `core/medal_redraw.hpp` (2026-12-18): a coin shaded as metal with a raised
+The set also holds Arcade's three medal pictures (PROGRESS, THPS4's contests) (S2MEDAL1..3.BMP), redrawn by `core/medal_redraw.hpp` (2026-12-18): a coin shaded as metal with a raised
 number, bronze browner than the game's, at the set's scale. They replace the game's 64 x 32 textures by their keys (fixed: the PC disc's bitmaps as uploaded,
-found with `OT_TEXTURE_DUMP` on the Competition list). With Vector fonts off the game's own medals draw. `opentony_vector_font_test --medals OUT` writes them at 8x.
+found with `OT_TEXTURE_DUMP` on the Competition list, since retired). With Vector fonts off the game's own medals draw. `opentony_vector_font_test --medals OUT` writes them at 8x.
 
 ## The pause menu's PAUSED
 

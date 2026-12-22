@@ -26,7 +26,6 @@
 // The career's own competitions (PLAY: a career level whose contest byte is set, Marseille, Skate Street and The Bullring) are followed the same way and written
 // to the same board, with the medal of the place: a medal won before (the save's bits) does not change what this one is. Nothing of the game is written for them.
 #include "arcade_career.hpp"
-#include "arcade_competition.hpp"
 #include "arcade_progress.hpp"
 #include "score_recorder.hpp"
 #include "standalone_options.hpp"
@@ -306,101 +305,24 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
     }
 }
 
-// ---- Arcade's COMPETITION ladder (2026-12-18; arcade_competition.hpp, runtime/arcade_lists.hpp kCompetitionLadder) ----
-// Each skater's best medal on each level of the ladder, in Saves\arcade_competition.tsv; a level opens with any medal on the one before. A competition that ends
-// with a medal better than the one kept stores it and pays the difference of its purse. The file's absence is the ladder's first run: the score file's old
-// competition rows (judged by the old rules) go to highscores_competition_before_ladder.tsv beside it. Without OT_SCORES_FILE the medals live for the session.
-namespace co = arcade_competition;
-struct LadderState {
-    co::Ladder ladder;
-    bool loaded = false;
-    std::filesystem::path path;
-    // the last competition's outcome for the results screen (competition_result): taken once
-    bool result = false;
+// A CAREER contest's outcome for the results screen (competition_result), taken once
+struct ContestResult {
+    bool waiting = false;
     int run_medal = 0;
     int best = 0;
     int cash = 0;
     int opened = -1;
-    std::string hint;           // a CAREER contest's (C3): what opens the next level ("MEDAL OPENS NY CITY"), empty for the ladder's
-    bool career = false;
-    bool improved = false;      // (a CAREER contest's: a better medal kept)
-} g_ladder;
-
-void competition_load() {
-    LadderState& l = g_ladder;
-    if (l.loaded) {
-        return;
-    }
-    l.loaded = true;
-    const std::filesystem::path folder = scores_folder();
-    if (folder.empty()) {
-        return;
-    }
-    l.path = folder / co::kFileName;
-    std::error_code error;
-    if (l.ladder.load(l.path)) {
-        say("competition: ladder medals read");
-        return;
-    }
-    if (std::filesystem::exists(l.path, error)) {
-        say("competition: the ladder's medals could not be read");
-        return;
-    }
-    const std::filesystem::path scores = scores_file_path();
-    const int moved = scores.empty() ? 0 : co::archive_competition_rows(scores, folder / co::kArchiveName);
-    say("competition: the ladder starts; " + std::to_string(moved) + " old competition rows moved to " + co::kArchiveName);
-    if (moved >= 0 && !l.ladder.save(l.path)) {
-        say("competition: the ladder's file could not be written");
-    }
-}
-
-co::Progress& ladder_progress() {
-    const std::uint32_t skater = retail<std::uint32_t>(kSkaterSlot);
-    return g_ladder.ladder.of(skater < 20 ? static_cast<int>(skater) : 0);
-}
-
-std::vector<int> ladder_list() { return runtime::arcade::competition_list(runtime::host_options().thps1_levels); }
-
-int list_id(int row) { return runtime::host_options().level_set == 1 && row >= 0 && row < 9 ? co::ar::kThps1First + row : row; }
-
-// an Arcade COMPETITION ended with this medal: kept when better, its cash paid, the next level opened
-void ladder_award(int row, const char* medal_name, bool cheat) {
-    competition_load();
-    LadderState& l = g_ladder;
-    const int id = list_id(row);
-    const std::vector<int> list = ladder_list();
-    co::Progress& p = ladder_progress();
-    const int medal = cheat ? co::kNone : co::medal_of(medal_name);
-    std::size_t at = list.size();
-    for (std::size_t k = 0; k < list.size(); ++k) {
-        at = list[k] == id ? k : at;
-    }
-    const int next = at + 1 < list.size() ? list[at + 1] : -1;
-    const bool next_open = next >= 0 && p.open(next, list);
-    l.result = true;
-    l.career = false;
-    l.hint.clear();
-    l.run_medal = medal;
-    l.cash = p.award(id, medal);
-    l.best = p.medal(id);
-    l.opened = next >= 0 && !next_open && p.open(next, list) ? next : -1;
-    say("competition: ladder level " + std::to_string(id) + (cheat ? " (cheats on: no medal)" : "") + ", medal " + std::to_string(medal) + ", best " +
-        std::to_string(l.best) + ", cash +" + std::to_string(l.cash) + " (" + std::to_string(p.cash(list)) + " in all)" +
-        (l.opened >= 0 ? ", opens " + std::to_string(l.opened) : ""));
-    if (l.cash > 0 && !l.path.empty() && !l.ladder.save(l.path)) {
-        say("competition: the ladder's file could not be written");
-    }
-}
+    bool improved = false;      // a better medal kept
+    std::string hint;           // what opens the next level ("MEDAL OPENS NY CITY"), empty when it is open
+} g_contest_result;
 
 void career_award(int row, const char* medal_name, bool cheat);   // (Arcade's CAREER, below)
 
 void competition_write(Competition& c, int level, const char* medal) {
     c.ending = false;
     c.written = true;
-    if (&c == &g.comp && runtime::host_options().arcade && g.mode == QuickMode::Competition) {
-        ladder_award(level, medal, c.cheat);   // before the run is recorded: the results screen asks for it
-    } else if (&c == &g.comp && runtime::host_options().arcade && g.mode == QuickMode::Career && g.contest) {
-        career_award(level, medal, c.cheat);
+    if (&c == &g.comp && g.mode == QuickMode::Career && g.contest) {
+        career_award(level, medal, c.cheat);   // before the run is recorded: the results screen asks for it
     }
     const std::uint32_t player = retail<std::uint32_t>(kPlayers);
     SessionResult result;
@@ -617,10 +539,9 @@ void career_award(int row, const char* medal_name, bool cheat) {
     for (const int level : order) {
         was_open.push_back(p.open(level));
     }
-    const int medal = cheat ? ac::kNone : co::medal_of(medal_name);
-    LadderState& l = g_ladder;
-    l.result = true;
-    l.career = true;
+    const int medal = cheat ? ac::kNone : ac::medal_of(medal_name);
+    ContestResult& l = g_contest_result;
+    l.waiting = true;
     l.run_medal = medal;
     const int before = p.medal(id);
     l.cash = p.award(id, medal);
@@ -728,37 +649,12 @@ bool career_result(int& got, int& total, int& fresh, int& opened) {
     return true;
 }
 
-void competition_ladder_start() { competition_load(); }
-
-int competition_medal(int level) {
-    competition_load();
-    return ladder_progress().state(level, ladder_list());
-}
-
-std::string competition_text(int level) {
-    competition_load();
-    const co::Progress& p = ladder_progress();
-    const std::vector<int> list = ladder_list();
-    const std::string totals = p.totals_text(list, runtime::host_options().extended_font_characters);
-    if (level < 0) {
-        return "\n" + totals;
-    }
-    const int medal = p.medal(level);
-    std::string first;
-    if (medal >= co::kBronze) {
-        const std::string best = competition_best_text(level, retail<std::uint32_t>(kSkaterSlot));
-        first = (best.empty() ? std::string() : "BEST " + best + "  ") + co::medal_word(medal);
-    }   // no medal yet: the first line stays empty (the person, 2026-12-18: no "bronze about" hint)
-    return first + "\n" + totals;
-}
-
-bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool& career, bool& improved, std::string& hint) {
-    LadderState& l = g_ladder;
-    if (!l.result) {
+bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool& improved, std::string& hint) {
+    ContestResult& l = g_contest_result;
+    if (!l.waiting) {
         return false;
     }
-    l.result = false;
-    career = std::exchange(l.career, false);
+    l.waiting = false;
     improved = l.improved;
     hint = l.hint;
     run_medal = l.run_medal;
@@ -778,8 +674,7 @@ int loaded_skater() {
 
 ap::Totals progress_totals(int skater) {
     career_load();
-    competition_load();
-    ap::Totals t = ap::totals(g_career_run.career.find(skater), g_ladder.ladder.find(skater), ladder_list(), runtime::host_options().thps1_levels);
+    ap::Totals t = ap::totals(g_career_run.career.find(skater), runtime::host_options().thps1_levels);
     if (const Thps4Totals own = thps4_totals(skater); own.in) {
         t.goals += own.goals, t.goals_of += own.goals_of, t.levels += own.levels, t.levels_of += own.levels_of;
         t.thps4 = true, t.thps4_goals = own.goals, t.thps4_goals_of = own.goals_of, t.thps4_medals = own.medals, t.thps4_points = own.balance;
@@ -799,9 +694,9 @@ std::vector<int> progress_skater_list() {
 }
 
 int progress_medal(int level) {
-    competition_load();
-    const co::Progress* p = g_ladder.ladder.find(loaded_skater());
-    return p != nullptr ? p->medal(level) : 0;
+    career_load();
+    const ac::Progress* p = g_career_run.career.find(loaded_skater());
+    return p != nullptr ? p->medal(level) : 0;   // (a contest's; none on any other level)
 }
 
 std::string progress_goals(int level) {
@@ -825,7 +720,7 @@ std::string progress_preview(int line) {
     const int skater = loaded_skater();
     const std::string name = thpsource2::kSkaterNames[static_cast<std::size_t>(skater)];
     if (line == 0) {
-        return ap::levels_preview(name, progress_totals(skater), all, static_cast<int>(ladder_list().size()), extended);
+        return ap::levels_preview(name, progress_totals(skater), all, extended);
     }
     return ap::skaters_preview(name, progress_totals(skater), all);
 }
@@ -844,7 +739,7 @@ void progress_skater_lines(int skater, int index, int count, std::vector<runtime
         said = skater;
         say("progress: skater " + std::to_string(skater) + " " + thpsource2::kSkaterNames[static_cast<std::size_t>(skater)] + " | goals " + std::to_string(t.goals) +
             " | levels " + std::to_string(t.levels) + " | medals " + std::to_string(t.gold) + "/" + std::to_string(t.silver) + "/" + std::to_string(t.bronze) +
-            " | cash " + std::to_string(t.career_cash) + " + " + std::to_string(t.ladder_cash));
+            " | cash " + std::to_string(t.career_cash) + " + " + std::to_string(t.contest_cash));
     }
     for (const arcade_results::Text& x : ap::skater_lines(thpsource2::kSkaterNames[static_cast<std::size_t>(skater)], t, index, count,
                                                          runtime::host_options().extended_font_characters)) {
@@ -886,42 +781,21 @@ bool speed_run_level(int level) { return opentony::speed_run_level(level); }
 
 std::uint32_t speed_run_cash_taken(std::int32_t character) { return character >= 0 && character < 20 ? g_cash_taken[character] : 0; }
 
-// Arcade's COMPETITION on a level that is not a contest sets the row's contest byte for that run (challenge_prepare_level); the next pick clears it again. The
-// THPS1 swap (level_set_apply) calls this first: its first swap keeps a copy of THPS2's rows to put back, and a byte still set there made the level a contest for
-// the rest of the session, while the clear landed on the THPS1 row in its place
-namespace {
-int g_made_contest = -1;
-}  // namespace
-
-void challenge_unmake_contest() {
-    if (g_made_contest >= 0) {
-        retail<std::uint8_t>(level_row(g_made_contest) + kLevelContest) = 0;
-        g_made_contest = -1;
-    }
-}
-
 void challenge_prepare_level() {
     const GameOptions& o = game_options();
     // a speed run left before its end (Arcade's pause: END RUN, CHANGE LEVEL, QUIT) kept the count-up byte: the next timed run (a heat, a session) then read its
     // deadline as the time, the clock stood at 1:00 and never ran out. Every run starts counting down; speed_run_poll sets the byte again for a speed run
     retail<std::uint8_t>(kTimeCountsUp) = 0;
     if (runtime::host_options().arcade) {
-        // Arcade changes the mode between runs: an OPEN contest made earlier is a plain level again, and the judging and the held opening shot are the game's
-        challenge_unmake_contest();
+        // Arcade changes the mode between runs: the judging and the held opening shot are the game's
         runtime::host_options().judge_level = -1;
         runtime::host_options().hold_intro = false;
-        // the ladder's judging, and the crowd: on every level in a COMPETITION, quiet in the other modes (the boot's free skate set it quiet for the session before)
-        runtime::host_options().judge_thresholds[0] = runtime::host_options().judge_thresholds[1] = runtime::host_options().judge_thresholds[2] = 0;
-        runtime::host_options().judge_bail_percent = 100;
-        // (a CAREER contest, C3, has the crowd too: borrowed where the level's bank has none, THPS1's and THPS3's contests; THPS2's play their own)
+        // the crowd: CAREER's contests only (C3), borrowed where the level's bank has none, THPS1's and THPS3's contests; THPS2's play their own. Every other run is quiet
         const bool career_contest = o.quick_mode == QuickMode::Career && o.quick_level >= 0 && o.quick_level <= 12 && ac::contest(career_id(o.quick_level)) &&
                                     retail<std::uint8_t>(level_row(o.quick_level) + kLevelContest) != 0;
-        runtime::host_options().crowd_everywhere = o.quick_mode == QuickMode::Competition || career_contest;
-        runtime::host_options().quiet_crowd = o.quick_mode != QuickMode::Competition && !career_contest;
+        runtime::host_options().crowd_everywhere = career_contest;
+        runtime::host_options().quiet_crowd = !career_contest;
         runtime::host_options().speed_run = o.quick_mode == QuickMode::SpeedRun;
-        if (o.quick_mode == QuickMode::Competition && o.quick_level >= 0 && o.quick_level <= 12 && retail<std::uint8_t>(level_row(o.quick_level) + kLevelContest) == 0) {
-            g_made_contest = o.quick_level;
-        }
     }
     g = State{};
     g.mode = o.quick_mode;
@@ -947,7 +821,7 @@ void challenge_prepare_level() {
                 std::to_string(ac::total(g_career_run.id)) + " goals got)");
             return;
         }
-        // a contest (ClassicCareer.md C3): the competition's set-up below, judged by the row's own thresholds (the games' defaults), no ladder judging
+        // a contest (ClassicCareer.md C3): the competition's set-up below, judged by the row's own thresholds (the games' defaults)
         say("career: a CAREER contest on level " + std::to_string(g_career_run.id) + " (best medal " + std::to_string(g_career_run.progress().medal(g_career_run.id)) + ")");
     }
     if (g.mode == QuickMode::SpeedRun) {
@@ -974,17 +848,6 @@ void challenge_prepare_level() {
         own = own && retail<std::uint32_t>(row + kLevelThresholds + 4 * k) != 0;
     }
     host.judge_level = own ? -1 : host.level_set == 1 ? kRoswell : kBullring;
-    if (host.arcade && !g.contest) {   // the ladder's thresholds and falls (THPS2's three contests: their own, retail's)
-        const co::Judging j = co::judging(list_id(g.level));
-        for (int k = 0; k < 3; ++k) {
-            host.judge_thresholds[k] = j.thresholds[k];
-        }
-        host.judge_bail_percent = j.bail_percent;
-        if (j.thresholds[0] != 0) {
-            say("competition: the ladder judges level " + std::to_string(list_id(g.level)) + " at " + std::to_string(j.thresholds[0]) + "/" +
-                std::to_string(j.thresholds[1]) + "/" + std::to_string(j.thresholds[2]) + ", falls " + std::to_string(j.bail_percent) + "%");
-        }
-    }
     bool shot = false;
     for (std::uint32_t k = 0; k < 3; ++k) {
         shot = shot || retail<std::int32_t>(row + kLevelIntroPoint + 4 * k) != 0 || retail<std::int16_t>(row + kLevelIntroTurns + 2 * k) != 0;

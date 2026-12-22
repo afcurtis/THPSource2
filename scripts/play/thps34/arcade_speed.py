@@ -46,7 +46,7 @@ def main() -> int:
     data.mkdir(parents=True, exist_ok=True)
     for old in data.glob("*.tsv"):
         old.unlink()
-    menu = ["750:down:2", "770:down:2", "820:enter:2", "900:right:3"]
+    menu = ["750:down:2", "820:enter:2", "900:right:3"]
     enters = [f"{t}:enter:2" for t in range(3000, 9000, 400)]
     text = run(1, 10000, "850:1000:25", [*menu, "1000:enter:2", *enters], ["OT_SPEED_RUN_TEST=60"], imported, data)
     expect(text, "options: quick start: goals speed run, level 0")

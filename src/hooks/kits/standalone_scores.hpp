@@ -36,8 +36,6 @@ bool scores_cheat_on();     // a cheat that keeps a run off the board is on now
 bool scores_recording();
 std::filesystem::path scores_folder();   // OT_SCORES_FILE's folder (Saves\), read wide; empty without the variable
 std::filesystem::path scores_file_path();   // OT_SCORES_FILE, read wide; empty without the variable
-// Arcade COMPETITION: the player's best judged total on a level (any list id) with this skater, "91.4"; empty with none (standalone_scores.cpp)
-std::string competition_best_text(int level, std::uint32_t skater);
 void scores_set_speed_run(bool on);   // Arcade changed the mode of the next run (standalone_options.cpp): a speed run's times are kept    // OT_SCORES_FILE is set: finished runs are written (false before the first poll)
 
 }  // namespace opentony::kitdll

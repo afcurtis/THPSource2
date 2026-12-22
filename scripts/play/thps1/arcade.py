@@ -1,5 +1,5 @@
-"""Arcade's THPS1 levels (plans thps1.md T3), headless in the 64-bit standalone: the Arcade menu -> a mode (0 FREE SKATE .. 3 COMPETITION) -> its level list ->
-DOWNS presses of down from where the cursor starts (New York in free skate and single, the Hangar in speed run, Marseille in competition; the list scrolls
+"""Arcade's THPS1 levels (plans thps1.md T3), headless in the 64-bit standalone: the Arcade menu -> a mode (0 FREE SKATE, 1 SINGLE SESSION, 2 SPEED RUN) -> its level list ->
+DOWNS presses of down from where the cursor starts (New York in free skate and single, the Hangar in speed run; the list scrolls
 past 14 lines, THPS1's after its heading) -> enter. With --speed the goals are given at 10 s of the run (OT_SPEED_RUN_TEST) so a Goals
 Speed Run ends and its line is written. Frames and run.txt in build/play/qs/thps1-arcade-MODE-LINE/; the score file printed.
 
@@ -25,8 +25,9 @@ def main() -> int:
     scores = ROOT / "build/play/qs" / name / "highscores.tsv"
     scores.parent.mkdir(parents=True, exist_ok=True)
     scores.unlink(missing_ok=True)
-    keys = [f"{760 + 20 * k}:down:3" for k in range(mode)] + [f"{780 + 20 * mode}:enter:3"]
-    at = 840 + 20 * mode
+    menu = {0: 3, 1: 2, 2: 1}[mode]   # the mode's line under CAREER
+    keys = [f"{760 + 20 * k}:down:3" for k in range(menu)] + [f"{780 + 20 * menu}:enter:3"]
+    at = 840 + 20 * menu
     keys += [f"{at + 30 + 20 * k}:down:3" for k in range(line)]
     keys.append(f"{at + 40 + 20 * line}:enter:3")
     env = ["OT_ARCADE=1", f"OT_SCORES_FILE={scores}"]

@@ -8,7 +8,7 @@ the plan's own. The probes are in `scripts/play/thps1/`; the data is `src/runtim
   `NAMES`, so the checklist title and the debug overlay), `scores.hpp` `kLevelNames[11]`/`kThps1Names[3]`, the launcher's lists ("THPS1 Skatepark Chicago"). The
   older names (Skate Park, Vans Skatepark, Chicago Skate Park) are read from files as it (`current_level_name`). THPS2's rows 10..12 are THPS1's levels in every
   mode: scores (`as_thps1`, career runs too), stats (`progress_level`), the Leaderboard's list (`thps2_copy` not listed).
-- **Arcade lists and open contests (ArcadeMode.md A10, 2026-12-12).** No "- THPS1 LEVELS -" heading any more; Competition lists all nine THPS1 levels (its contests first). THPS1's non-contest levels as a competition are judged by Roswell (row 8 of the THPS1 set); row 7 there is Streets with no thresholds, which the old `judge_level = 7` read.
+- **Arcade lists and open contests (ArcadeMode.md A10, 2026-12-12; Arcade's Competition went 2026-12-22, ClassicCareer.md C4).** No "- THPS1 LEVELS -" heading any more; Competition lists all nine THPS1 levels (its contests first). THPS1's non-contest levels as a competition are judged by Roswell (row 8 of the THPS1 set); row 7 there is Streets with no thresholds, which the old `judge_level = 7` read.
 
 - **The goals are in ALL.PKR (checked 2026-12-11, static).** Power-up nodes (TRG type 5, kind = byte at node+2;
   `scratchpad`-style count: `tony.assets.TrgArchive`, read `data[node.offset+2]`):

@@ -21,7 +21,7 @@ constexpr std::int32_t kRoarScore = 0x3a98;      // 15000
 
 }  // namespace
 
-// the level has a crowd: its record says so (+0x3c: retail's contests), or Arcade's COMPETITION has one on every level (host_options.hpp crowd_everywhere)
+// the level has a crowd: its record says so (+0x3c: retail's contests), or the run is an Arcade CAREER contest (host_options.hpp crowd_everywhere)
 bool AudioGame::has_crowd(std::uint32_t record) { return word_at(m_, record + 0x3c) != 0 || host_options().crowd_everywhere; }
 
 std::int32_t AudioGame::reaction(std::int32_t sound, std::int32_t volume, std::int32_t extra) {

@@ -156,8 +156,7 @@ bool level_set_apply(int set) {
     if (ls::imported_set(set) && !imported_files_present(set)) {
         return false;
     }
-    challenge_unmake_contest();   // a contest byte an Arcade COMPETITION set is THPS2's or THPS1's row: cleared before the rows are kept or swapped
-    audio_keep_crowd();   // Skatestreet's crowd (bank 9), for Arcade's COMPETITION on any level, before THPS1's banks go over it
+    audio_keep_crowd();   // Skatestreet's crowd (bank 9), for Arcade CAREER's contests, before THPS1's banks go over it
     audio_free_banks(ls::kSetFirstBank, ls::kSetBankCount);   // the sounds the old set's banks loaded, before their entries are overwritten
     for (const auto& [address, bytes] : g_thps2) {
         write(address, bytes);   // THPS2's bytes back first: a set's writes are made over the game's own table, never over another set's

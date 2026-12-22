@@ -66,7 +66,7 @@ constexpr std::uint32_t kStatusArcadeBoard = 0x46;
 // Arcade's VIEW GOALS (2026-12-13): the pause menu's line in a career run or speed run; the level's goals over the frozen level, the ones got greyed, Back to the pause
 constexpr std::uint32_t kStatusArcadeGoals = 0x47;
 constexpr std::uint32_t kArcadeViewGoalsText = 0x7ff0ff00;   // "VIEW GOALS" (scratch, front_update_late.cpp arcade_write_lines; ARCADE MENU's old slot)
-constexpr std::uint32_t kArcadeSettingsLine = 5;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
+constexpr std::uint32_t kArcadeSettingsLine = 4;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
 [[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard; }
 
 }  // namespace front
@@ -203,10 +203,9 @@ private:
     void arcade_levels_update(const Buttons& buttons, bool& leave);
     void arcade_page_title_display();
     void arcade_to_beat_display();
-    void arcade_medals_load();                        // COMPETITION's medal pictures (front_update_late.cpp)
+    void arcade_medals_load();                        // the medal pictures, PROGRESS's and THPS4's (front_update_late.cpp)
     void arcade_medal_at(int medal, std::int32_t x, std::int32_t y, std::int32_t scale);
     void arcade_low_line(std::int32_t y, const std::string& words);   // the TO BEAT row's x and height
-    void arcade_medals_display(std::uint32_t list);
     void arcade_settings_open(std::uint32_t line);
     void arcade_settings_update(const Buttons& buttons);
     bool arcade_line_chosen(std::uint32_t menu);
