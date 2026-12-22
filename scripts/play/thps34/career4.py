@@ -23,6 +23,8 @@ STEPS, in order, from the poll the skater is there (+ the opening's 60):
 Writes build/play/thps34/career4/NAME/{run.txt,NN_tag.png}; prints the thps4: lines, the asserts and the stop. Two runs (the same boot, the same heap): the
 skater's address, then the steps. DIR (the folder holding THPS4/): default build/thps4-import.
 OT_THPS4_GOT=8020 (hex bits) has rows 5 and 15 got from the start, for goals behind others.
+OT_THPS4_TOTAL=100[,1]: so many goals got on the other levels [and a pro's among them], for the pros' rows; OT_THPS4_ITEMS=1f (hex bits): the level's items taken.
+A big `to:` right after a goal's start may be undone by the level (a wall between, the goal's area): wait, or go in two steps.
 """
 from __future__ import annotations
 

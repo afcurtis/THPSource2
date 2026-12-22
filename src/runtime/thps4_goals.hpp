@@ -65,6 +65,7 @@ struct Goal {
         std::int32_t by[3] = {0, 0, 0};     // units, y down; across, only inside its cell of the level's blockmap (the collision query looks nowhere else)
     };
     std::vector<Move> moves;
+    std::uint32_t kind_off = 0;             // conditions of its gap (thps4_hooks.hpp's kGap bits) taken off
 };
 struct Level {
     std::string name;

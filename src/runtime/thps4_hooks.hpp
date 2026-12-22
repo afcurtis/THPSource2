@@ -26,6 +26,7 @@ struct Hooks {
     bool (*gap_crossed)(std::uint32_t id, std::uint32_t kind);                    // command 0xc9 opens a gap; true: it has counted already, none is opened
     void (*landed)(const std::vector<std::string>& tricks);                       // Panel::commit_landed_stack: the combo's tricks, "360 Kickflip"
     bool (*clock_shown)();                                                        // Panel::display_holding
+    bool (*page_shown)();                                                         // Panel::display: a contest's judges or standings are up, without the HUD under them
     void (*lines)(std::vector<HostOptions::ArcadeText>& out);                      // FrontScreens::display in play: the prompt, the briefing, the goal's text
     std::uint32_t (*pause_line)(int index);                                       // the pause menu's lines after CONTINUE (guest strings), 0 past the last
     void (*pause_chosen)(int index);

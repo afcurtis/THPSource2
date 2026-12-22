@@ -213,6 +213,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/thps4_goals.cpp
     src/runtime/thps4_standins.cpp
     src/runtime/thps4_career.cpp
+    src/runtime/thps4_contest.cpp
     src/runtime/thps1_data.cpp
     src/runtime/front_main.cpp
     src/runtime/shell_helpers.cpp

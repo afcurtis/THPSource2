@@ -1,6 +1,7 @@
 #include "thps4_career.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 
 namespace opentony::runtime::thps4 {
@@ -18,6 +19,24 @@ std::string upper(std::string text) {
 }
 
 }  // namespace
+
+int goals_got(std::uint32_t got) { return std::popcount(got & kGoalBits); }
+
+int medal_got(std::uint32_t got) { return (got & kGoldBit) != 0 ? 3 : (got & kSilverBit) != 0 ? 2 : (got & kBronzeBit) != 0 ? 1 : 0; }
+
+int goal_points(std::uint32_t got) {
+    const int medal = medal_got(got);   // (gold's third point is the goal's own)
+    return goals_got(got) + std::min(medal, 2);
+}
+
+bool pro_got(const Level& level, std::uint32_t got) {
+    for (std::size_t row = 0; row < kRows; ++row) {
+        if (level.goals[row].skater >= 0 && (got & (1u << row)) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 bool Career::begin(const Goals& goals, int level, int difficulty, std::uint32_t got, const std::vector<Powerup>& powerups) {
     clear();
@@ -46,6 +65,9 @@ std::int64_t Career::target(int row) const {
     if (g.type == kScore) {
         return pick(goals_->score[difficulty_], 8);
     }
+    if (g.type == kHorse) {
+        return 1000 * static_cast<std::int64_t>(goals_->horse[difficulty_][row == active_ ? std::clamp(beaten_, 0, 4) : 0]);
+    }
     return g.type == kComboScore ? pick(goals_->combo[difficulty_], 3) : 0;
 }
 
@@ -54,8 +76,27 @@ bool Career::available(int row) const {
         return false;
     }
     const Goal& g = goal(row);
-    // (a pro goal, `skater` a number or -2, waits for F5's rule)
-    return playable(g.type) && g.type != kTape && g.skater == -1 && ((got_ | lacking_) & (1u << row)) == 0 && (g.needs & ~got_) == 0;
+    const bool open = g.skater == -1 || (pros_open() && (g.skater >= 0 || pro_elsewhere_ || pro_got(*level_, got_)));
+    return playable(g.type) && g.type != kTape && g.type != kComplete && open && ((got_ | lacking_) & (1u << row)) == 0 && (g.needs & ~got_) == 0;
+}
+
+bool Career::pros_open() const { return goals_elsewhere_ + goals_got(got_) >= kProGoals; }
+
+int Career::item_index(std::uint16_t node) const {
+    int index = 0;
+    for (const Powerup& p : items_) {
+        if (p.kind >= 0x18 && p.kind <= 0x1a) {
+            if (p.node == node) {
+                return index;
+            }
+            ++index;
+        }
+    }
+    return -1;
+}
+
+int Career::item_count() const {
+    return static_cast<int>(std::count_if(items_.begin(), items_.end(), [](const Powerup& p) { return p.kind >= 0x18 && p.kind <= 0x1a; }));
 }
 
 int Career::icon_row(std::uint16_t node) const {
@@ -70,10 +111,18 @@ int Career::icon_node(int row) const {
 
 const char* Career::word() const {
     const std::int32_t type = active_ >= 0 ? goal(active_).type : kEmpty;
-    return type == kSkate ? "SKATE" : type == kCombo ? "COMBO" : "";
+    return type == kSkate ? "SKATE" : type == kCombo ? "COMBO" : type == kHorse ? "HORSE" : "";
 }
 
 void Career::start(int row, std::vector<Event>& out) {
+    const bool next_heat = active_ == row && (phase_ == Phase::kJudged || phase_ == Phase::kStandings);
+    if (goal(row).type == kContest && !next_heat) {
+        seed_ = seed_ * 69069u + 1;
+        contest_.begin(*goals_, difficulty_, seed_);
+    }
+    beaten_ = 0;
+    since_letter_ = kLetterHold;
+    heat_bails_ = 0;
     active_ = last_ = row;
     prompt_ = -1;
     phase_ = Phase::kBriefing;
@@ -97,10 +146,59 @@ void Career::finish(Event::Kind kind, std::vector<Event>& out) {
         got_ |= 1u << active_;
         last_ = -1;
     }
-    out.push_back({kind, active_, true});
+    out.push_back({kind, active_, phase_ == Phase::kBriefing || phase_ == Phase::kRunning});   // (a heat's end has signalled already)
     active_ = -1;
     phase_ = Phase::kFreeRoam;
     letters_ = 0;
+    if (kind == Event::kGot) {
+        complete(out);
+    }
+}
+
+void Career::complete(std::vector<Event>& out) {
+    std::uint32_t wanted = 0;
+    int row = -1;
+    for (int k = 0; k < static_cast<int>(kRows); ++k) {
+        const Goal& g = goal(k);
+        if (g.type == kComplete) {
+            row = k;
+        } else if (g.type != kEmpty && g.skater == -1) {
+            wanted |= 1u << k;
+        }
+    }
+    if (row >= 0 && (got_ & (1u << row)) == 0 && (got_ & wanted) == wanted && std::popcount(taken_) >= item_count()) {
+        got_ |= 1u << row;
+        out.push_back({Event::kGot, row, false});
+    }
+}
+
+void Career::next_target() {
+    clock_ = static_cast<std::int32_t>(goal(active_).seconds) * 60 + kStartTicks;
+}
+
+void Career::miss(std::vector<Event>& out) {
+    if (since_letter_ < kLetterHold) {
+        return;
+    }
+    since_letter_ = 0;
+    letters_ = letters_ << 1 | 1;
+    out.push_back({Event::kLetter, active_, false});
+    if (letters_ == kAllLetters) {
+        finish(Event::kFailed, out);
+    } else {
+        next_target();
+    }
+}
+
+void Career::heat_over(std::vector<Event>& out) {
+    contest_.judge(score_, heat_bails_);
+    if (contest_.over()) {   // kept from here on, whatever the player does with the pages
+        constexpr std::uint32_t kMedals[4] = {0, kBronzeBit, kSilverBit, kGoldBit};
+        got_ |= kMedals[contest_.medal()];
+    }
+    phase_ = Phase::kJudged;
+    page_ticks_ = 0;
+    out.push_back({Event::kHeat, active_, true});
 }
 
 std::vector<Event> Career::tick(const Tick& t) {
@@ -116,6 +214,23 @@ std::vector<Event> Career::tick(const Tick& t) {
         pending_gap_ = -1;
         pending_trick_ = false;
         pending_count_ = 0;
+    }
+    if (phase_ == Phase::kJudged || phase_ == Phase::kStandings) {
+        score_ = t.score;
+        page_ticks_ += t.ticks;
+        if (!pressed || page_ticks_ < kPageHold) {
+            return out;
+        }
+        page_ticks_ = 0;
+        if (phase_ == Phase::kJudged) {
+            phase_ = Phase::kStandings;
+        } else if (contest_.over()) {
+            finish(contest_.medal() == 3 ? Event::kGot : Event::kFailed, out);
+        } else {
+            out.push_back({Event::kPlace, active_, false});
+            start(active_, out);
+        }
+        return out;
     }
     const std::int32_t counts = active_ >= 0 ? goal(active_).type : kEmpty;
     pending_count_ += counts == kLipExtensions && t.lip && !lip_was_ ? 1 : 0;
@@ -156,6 +271,30 @@ std::vector<Event> Career::tick(const Tick& t) {
     const std::int64_t banked = t.score - score_;
     score_ = t.score;
     const std::int32_t type = goal(active_).type;
+    since_letter_ += t.ticks;
+    heat_bails_ += bailed ? 1 : 0;
+    if (type == kContest) {
+        if (clock_ <= 0 && t.grounded && !t.in_combo) {
+            heat_over(out);
+        }
+        return out;
+    }
+    if (type == kHorse) {
+        if (bailed) {
+            miss(out);
+        } else if (banked > 0 && banked >= target(active_)) {
+            ++beaten_;
+            if (beaten_ >= 5) {
+                finish(Event::kGot, out);
+            } else {
+                next_target();
+                out.push_back({Event::kBeaten, active_, false});
+            }
+        } else if (banked > 0 || (clock_ <= 0 && t.grounded && !t.in_combo)) {
+            miss(out);
+        }
+        return out;
+    }
     if ((type == kScore && banked > 0 && t.score >= target(active_)) || (type == kComboScore && banked > 0 && banked >= target(active_))) {
         finish(Event::kGot, out);
     } else if (type == kCombo && letters_ != 0 && (bailed || !t.in_combo)) {
@@ -168,8 +307,7 @@ std::vector<Event> Career::tick(const Tick& t) {
 
 std::vector<Event> Career::letter(std::uint32_t kind, std::uint16_t node, bool in_combo) {
     std::vector<Event> out;
-    const std::string spelled = word();
-    if (spelled.empty()) {
+    if (active_ < 0 || (goal(active_).type != kCombo && goal(active_).type != kSkate)) {
         return out;
     }
     const bool combo = goal(active_).type == kCombo;
@@ -201,8 +339,19 @@ std::vector<Event> Career::tape() {
         if (goal(row).type == kTape && (got_ & (1u << row)) == 0) {
             got_ |= 1u << row;
             out.push_back({Event::kGot, row, false});
+            complete(out);
             break;
         }
+    }
+    return out;
+}
+
+std::vector<Event> Career::item(std::uint16_t node) {
+    std::vector<Event> out;
+    const int index = item_index(node);
+    if (index >= 0) {
+        taken_ |= 1u << index;
+        complete(out);
     }
     return out;
 }
@@ -219,6 +368,8 @@ std::vector<Event> Career::out_of_bounds() {
     std::vector<Event> out;
     if (active_ >= 0 && (goal(active_).type == kCombo || goal(active_).type == kComboScore)) {
         finish(Event::kFailed, out);
+    } else if (active_ >= 0 && goal(active_).type == kHorse) {
+        miss(out);
     }
     return out;
 }
@@ -341,6 +492,12 @@ std::vector<Event> Career::retry() {
         return out;
     }
     const int row = last_;
+    if (active_ == row && contest_.over() && goal(row).type == kContest) {   // (a contest that is decided: gold needs no retry)
+        out = end();
+        if (last_ < 0) {
+            return out;
+        }
+    }
     finish(Event::kEnded, out);
     out.push_back({Event::kPlace, row, false});
     start(row, out);
@@ -349,11 +506,23 @@ std::vector<Event> Career::retry() {
 
 std::vector<Event> Career::end() {
     std::vector<Event> out;
-    finish(Event::kEnded, out);
+    const bool decided = active_ >= 0 && (phase_ == Phase::kJudged || phase_ == Phase::kStandings) && contest_.over();
+    finish(!decided ? Event::kEnded : contest_.medal() == 3 ? Event::kGot : Event::kFailed, out);
     return out;
 }
 
-std::vector<std::string> Career::lines(int row, const std::string& text) const { return plain_lines(text, target(row) / 1000); }
+std::vector<Event> Career::end_heat() {
+    std::vector<Event> out;
+    if (active_ >= 0 && goal(active_).type == kContest && (phase_ == Phase::kRunning || phase_ == Phase::kBriefing)) {
+        heat_over(out);
+    }
+    return out;
+}
+
+std::vector<std::string> Career::lines(int row, const std::string& text) const {
+    const bool heat = goal(row).type == kContest;   // (its "%d" is the heat)
+    return plain_lines(text, heat ? (row == active_ ? contest_.heat() + 1 : 1) : target(row) / 1000);
+}
 
 std::vector<std::string> plain_lines(const std::string& text, std::int64_t thousands) {
     std::vector<std::string> out(1);

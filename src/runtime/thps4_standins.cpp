@@ -11,11 +11,16 @@ struct StandIn {
     std::int32_t argument;          // 0: the disc's
     const char* noun;               // these: null, the disc's. '|' between tricks that will do
     const char* name;
-    const char* hud;                // "%n" the argument
+    const char* hud;                // "%n" the argument; "" the disc's
     const char* briefing;
     bool crossed = false;
     Goal::Move moves[3] = {};
+    std::uint32_t seconds = 0;      // 0: the disc's
+    std::uint32_t kind_off = 0;
 };
+
+// a manual from line to line is a manual at each: what lies between them may be ground or air
+constexpr std::uint32_t kLoose = 0x1 | 0x100;
 
 constexpr StandIn kStandIns[] = {
     // College: a revert, the fingerflip (a special here), a pivot, lip extensions
@@ -24,26 +29,46 @@ constexpr StandIn kStandIns[] = {
     {0, 9, kTrickGap, 0, "VARIAL HEELFLIP|FINGERFLIP", "GRASS FLIP", "VARIAL HEELFLIP\nTHE GRASS", "DO A VARIAL HEELFLIP OVER THE GRASS\nFROM ONE WOODEN KICKER TO THE OTHER"},
     {0, 10, kTrickGap, 0, "MANUAL", "BRIDGE MANUAL", "MANUAL\nACROSS THE BRIDGE", "HOLD A MANUAL\nFROM ONE END OF THE BRIDGE TO THE OTHER"},
     {0, 17, kLipExtensions, 0, "LIP TRICKS", "LIP TRICKS", "%n LIP TRICKS", "LAND %n LIP TRICKS\nBEFORE THE TIME IS UP"},
-    // San Francisco, Alcatraz: grind extensions (Koston's goal is F5's to open)
+    // The pros' own goals ask for their specials: here a trick anyone has will do as well
+    {0, 21, kTrickGap, 0, "THE 900|540|720", nullptr, "540 OR THE 900\nALONG THE ROOF", "TAKE OFF FROM THIS ROOF'S QUARTERPIPE\nAND TRAVEL ALONG IT TO ITS OTHER HALF\nWITH A 540 TRICK, OR THE 900", true,
+     {{0, 0, {-1100, 0, 0}}}},
+    // San Francisco, Alcatraz: grind extensions (Koston's among them)
     {1, 8, kGrindExtensions, 0, "GRINDS", "GRIND COMBO", "%n GRINDS\nIN ONE COMBO", "LAND %n GRINDS IN ONE COMBO\nHOP OFF THE RAIL AND BACK ON IT\nOR MANUAL TO ANOTHER"},
+    // (7000 units with a ramp down: a manual here stops short of it, or flies off the ramp)
+    {1, 19, kTrickGap, 0, "NOSE MAN", nullptr, "NOSE MANUAL\nFIRST AND LAST CONES", "NOSE MANUAL THROUGH THE FIRST CONES\nFOLLOW THE CONES DOWN THE STREET\nAND NOSE MANUAL THROUGH THE LAST", false, {}, 0, kLoose},
+    // (the line over the other pier is past the longest jump at a push's speed: brought to its near edge)
+    {1, 20, kTrickGap, 0, "360 KICKFLIP|540 KICKFLIP|KICKFLIP MCTWIST|KICKFLIP TO INDY", nullptr, "360 KICKFLIP\nTO THE OTHER PIER",
+     "FROM THE WALKWAY, OVER THE WATER\nTO THE OTHER PIER WITH A 360 KICKFLIP", false, {{0, 0, {-800, 0, -700}}}},
+    // (8800 units away: seven seconds at a push's top speed here)
+    {1, 22, kCollect, 0, nullptr, nullptr, "", "SKATE TO THE HUGE BASKET OF FRIES\nYOU HAVE 12 SECONDS: DO NOT STOP", false, {}, 12},
     {2, 10, kGrindExtensions, 0, "GRINDS", "GRIND COMBO", "%n GRINDS\nIN ONE COMBO", "LAND %n GRINDS IN ONE COMBO\nHOP OFF THE RAIL AND BACK ON IT\nOR MANUAL TO ANOTHER"},
     {2, 20, kGrindExtensions, 6, "GRINDS", nullptr, "%n GRINDS\nIN ONE COMBO", "LAND %n GRINDS IN ONE COMBO\nHOP OFF THE RAIL AND BACK ON IT\nOR MANUAL TO ANOTHER"},
+// (the path's crest throws a manual into the air)
+    {2, 21, kTrickGap, 0, "CASPER|NOSE MAN", nullptr, "CASPER OR NOSE MANUAL\nFIRST AND LAST LINE", "CASPER OR NOSE MANUAL\nOVER THE PATH'S FIRST LINE\nFOLLOW IT DOWN, AND AGAIN OVER THE LAST", false, {}, 0, kLoose},
     // The Sewers: a spine transfer; the light over the spine hangs higher than this game's skaters jump, so the spine itself takes its three triggers
     {3, 4, kTrickGap, 0, nullptr, "KICKFLIP THE SPINE", "KICKFLIP\nOVER THE WALL SPINE", "KICKFLIP IN THE AIR ABOVE THE SPINE\nON THE RAISED AREA"},
     {3, 15, kGapSet, 0, nullptr, nullptr, "LIP TRICK, GRIND, AIR\nTHE SPINE", "ON THE SPINE IN THIS ROOM, IN ANY ORDER\nLAND A LIP TRICK, A GRIND OFF ITS END\nAND A TRICK IN THE AIR ABOVE IT", false,
      {{0, -1, {0, 1250, 0}}, {1, -1, {0, 1040, 0}}, {2, -1, {0, 1177, 0}}}},
+    // (the line at the pool is past the longest transfer here: the first one, a little past the wall's end)
+    {3, 20, kTrickGap, 0, "CHRIST|MELON", nullptr, "CHRIST AIR OR MELON\nTOWARDS THE POOL", "FLY OFF THE END OF THIS QUARTERPIPE\nTOWARDS THE POOL IN THE CENTER OF THE ROOM\nWITH A CHRIST AIR OR A MELON", true, {{0, 0, {0, 0, 500}}}},
+    {3, 22, kCollect, 0, nullptr, nullptr, "", "A WRENCH LIES IN THE CENTER\nOF EACH SECTION OF THE SEWERS\nGET ALL THREE IN 40 SECONDS", false, {}, 40},
     // Shipyard
     {4, 5, kTrickGap, 0, "540|720|900", nullptr, "540 OR MORE\nOVER THE SPINE", "SPIN 540 OR MORE\nIN THE AIR ABOVE THE SPINE AND LAND IT"},
     {4, 8, kTrickGap, 0, "360 ROCKET AIR|540 ROCKET AIR", nullptr, "360 ROCKET AIR\nBETWEEN THE KICKERS", "DO A ROCKET AIR WITH A 360 SPIN\nOVER THE WATER, FROM KICKER TO KICKER"},
     {4, 9, kLipExtensions, 3, "LIP TRICKS", nullptr, "%n LIP TRICKS", "LAND %n LIP TRICKS\nBEFORE THE TIME IS UP"},
+    {4, 19, kTrickGap, 0, "FEEBLE|SMITH|LAYBACK", nullptr, "FEEBLE OR SMITH\nON A BAR", "FROM THE CEMENT RAFTERS IN THE MIDDLE\nJUMP TO A BAR ON EITHER SIDE\nAND GRIND IT, FEEBLE OR SMITH"},
     // Kona: spines, the triple (a special here), and a bar higher than this game's skaters jump
     {5, 4, kTrickGap, 0, nullptr, nullptr, "NOSEGRAB\nOVER THE SPINE", "DO A NOSEGRAB\nIN THE AIR ABOVE THE SPINE"},
     {5, 7, kTrickGap, 0, "ROCKET AIR", "ROCKET SNAKE", "ROCKET AIR\nOVER THE SNAKE'S HEAD", "DO A ROCKET AIR IN THE AIR ABOVE THE SPINE\nBETWEEN THE SNAKE'S HEAD AND THE POOL"},
     {5, 15, kTrickGap, 0, "360 FLIP|TRIPLE", "360 FLIP HALF GAP", "360 FLIP\nTHE HALFPIPE GAP", "DO A 360 FLIP\nOVER THE GAP IN THE HALFPIPE"},
     {5, 16, kGap, 0, nullptr, nullptr, "VERT TRICK\n40FT", "THE BAR IS HIGHER NOW\nDO A VERT TRICK 40FT UP", false, {{0, -1, {0, 672, 0}}}},
+    {5, 20, kTrickGap, 0, "360 HARDFLIP|540 HARDFLIP|720 HARDFLIP|HARDFLIP LATE", nullptr, "360 HARDFLIP\nIN THE HALFPIPE", "DO A 360 HARDFLIP\nOR A HARDFLIP LATE FLIP\nIN THE HALFPIPE"},
+    {5, 21, kTrickGap, 0, "360 VARIAL HEELFLIP|540 VARIAL HEELFLIP|FLIP CASPER", nullptr, "360 VARIAL HEELFLIP\nIN THE HALFPIPE",
+     "DO A 360 VARIAL HEELFLIP\nOR A HALF FLIP CASPER\nIN THE HALFPIPE"},
     // London: a 720 takes the whole of the longest air here, so a 540 will do; the fountain is wider than a slow skater's jump, so its far edge is brought in
     {6, 4, kTrickGap, 0, "ROCKET AIR", nullptr, "ROCKET AIR\nOVER THE FOUNTAIN", "DO A ROCKET AIR\nOVER THE FOUNTAIN", false, {{0, 1, {-400, 0, 0}}}},
     {6, 6, kTrickGap, 0, "540|720|900", "540 SPINE", "540 OR MORE\nOVER THE SPINE", "SPIN 540 OR MORE\nIN THE AIR ABOVE THE SPINE AND LAND IT"},
+    {6, 21, kTrickGap, 0, "NOSEGRIND", nullptr, "NOSEGRIND\nTHE RED WIRE", "GRIND YOUR WAY TO THE RED LINE\nAND NOSEGRIND THE RED WIRE\nA COMBO THAT GOES ON KEEPS YOU IN THE GAME", false, {}, 15},
 };
 
 std::string with_number(std::string text, std::int32_t number) {
@@ -67,9 +92,11 @@ void apply_stand_ins(Goals& goals) {
         g.argument = s.argument != 0 ? s.argument : g.argument;
         g.noun = s.noun != nullptr ? s.noun : g.noun;
         g.name = s.name != nullptr ? s.name : g.name;
-        g.hud = with_number(s.hud, g.argument);
+        g.hud = *s.hud != '\0' ? with_number(s.hud, g.argument) : g.hud;
+        g.seconds = s.seconds != 0 ? s.seconds : g.seconds;
         g.briefing = with_number(s.briefing, g.argument);
         g.crossed = s.crossed;
+        g.kind_off = s.kind_off;
         g.moves.clear();
         for (const Goal::Move& m : s.moves) {
             if (m.by[0] != 0 || m.by[1] != 0 || m.by[2] != 0) {

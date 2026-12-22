@@ -15,7 +15,7 @@ void expect(bool ok, const char* what) {
     }
 }
 
-enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowLips = 12, kRowGrinds = 13, kRowOver = 14, kRowTape = 26 };
+enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowLips = 12, kRowGrinds = 13, kRowOver = 14, kRowContest = 15, kRowLate = 16, kRowTape = 26, kRowAll = 27 };
 
 Goals goals() {
     Goals g;
@@ -48,6 +48,17 @@ Goals goals() {
     row(kRowTrick, kTrickGap, 300, 10);
     rows[kRowTrick].noun = "KICKFLIP";
     row(kRowHorse, kHorse, 0, 10);
+    for (std::uint32_t k = 0; k < 5; ++k) {
+        g.horse[0][k] = 1 + k;
+    }
+    row(kRowContest, kContest, 0, 10);
+    g.judges[0][0] = 10000;
+    g.judges[0][1] = 6000;
+    g.judges[0][2] = 3000;
+    g.bail[0][0] = 40;
+    g.bail[0][1] = 5;
+    row(kRowLate, kScore, 1, 10, 0, -2);
+    row(kRowAll, kComplete, 0, 0);
     row(kRowTape, kTape, 0, 1);
     row(kRowLips, kLipExtensions, 2, 10);
     rows[kRowLips].noun = "LIPS";
@@ -61,7 +72,7 @@ Goals goals() {
 
 std::vector<Powerup> icons() {
     std::vector<Powerup> out;
-    for (int row = 0; row <= kRowOver; ++row) {
+    for (int row = 0; row <= kRowLate; ++row) {
         Powerup p;
         p.node = static_cast<std::uint16_t>(100 + row);
         p.kind = 0x15;
@@ -78,6 +89,12 @@ std::vector<Powerup> icons() {
     item.kind = 0x21;
     item.last = 3;
     out.push_back(item);
+    for (const std::uint8_t kind : {0x18, 0x1a}) {
+        Powerup found;
+        found.node = static_cast<std::uint16_t>(400 + kind);
+        found.kind = kind;
+        out.push_back(found);
+    }
     return out;
 }
 
@@ -119,8 +136,8 @@ bool one(const std::vector<Event>& events, Event::Kind kind, int row) { return e
 void test_icons() {
     Play p;
     expect(p.c.phase() == Phase::kFreeRoam && p.c.active() == -1 && p.c.last() == -1 && p.c.prompt() == kRowScore, "free roam, at the first icon");
-    expect(p.c.available(kRowScore) && !p.c.available(kRowHigher) && !p.c.available(kRowPro) && p.c.available(kRowGap) && !p.c.available(kRowHorse) && !p.c.available(kRowTape) && !p.c.available(28),
-           "icons: what needs another goal, a pro's and a type not played yet are hidden");
+    expect(p.c.available(kRowScore) && !p.c.available(kRowHigher) && !p.c.available(kRowPro) && p.c.available(kRowGap) && p.c.available(kRowHorse) && p.c.available(kRowContest) && !p.c.available(kRowAll) && !p.c.available(kRowTape) && !p.c.available(28),
+           "icons: what needs another goal and a pro's are hidden, the tape and 100% have none");
     expect(p.c.icon_row(103) == 3 && p.c.icon_row(200) == -1 && p.c.icon_node(4) == 104 && p.c.icon_node(26) == -1, "icons by node");
     p.t.position[0] = Career::kReach;
     (void)p.step();
@@ -389,7 +406,15 @@ void test_stand_ins() {
     Goal& set = g.levels[3].goals[15];
     set.type = kGapSet;
     set.name = "PEARS";
+    Goal& cones = g.levels[1].goals[19];
+    cones.type = kTrickGap;
+    cones.seconds = 30;
+    Goal& fries = g.levels[1].goals[22];
+    fries.type = kCollect;
+    fries.seconds = 5;
+    fries.hud = "PEARS";
     apply_stand_ins(g);
+    expect(cones.kind_off != 0 && cones.seconds == 30 && fries.seconds == 12 && fries.kind_off == 0 && fries.hud == "PEARS", "its gap's conditions, its time");
     expect(grinds.argument == 4 && grinds.noun == "GRINDS" && grinds.hud == "4 GRINDS\nIN ONE COMBO", "the disc's number in this game's words");
     expect(other.name == "PEARS" && !other.crossed && other.hud.empty(), "another type is left alone");
     expect(set.name == "PEARS" && set.moves.size() == 3 && set.moves[2].gap == 2, "its triggers moved, its name kept");
@@ -421,6 +446,201 @@ void test_out_of_bounds() {
     expect(one(p.c.out_of_bounds(), Event::kFailed, kRowBig), "a one-combo score does not");
 }
 
+bool has(const std::vector<Event>& events, Event::Kind kind) {
+    for (const Event& e : events) {
+        if (e.kind == kind) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void test_horse() {
+    Play p;
+    p.run(kRowHorse);
+    expect(std::string(p.c.word()) == "HORSE" && p.c.target(kRowHorse) == 1000 && p.c.beaten() == 0 && p.c.clock() < 630, "the first target");
+    p.t.ticks = 100;
+    (void)p.step();
+    p.t.score = 1000;
+    expect(one(p.step(), Event::kBeaten, kRowHorse) && p.c.target(kRowHorse) == 2000 && p.c.clock() == 630 && p.c.letters() == 0, "beaten: the next one, the clock anew");
+    p.t.score = 2500;
+    expect(one(p.step(), Event::kLetter, kRowHorse) && p.c.letters() == 1 && p.c.beaten() == 1 && p.c.clock() == 630, "too low: a letter, the same target");
+    p.t.bails = 1;
+    expect(one(p.step(), Event::kLetter, kRowHorse) && p.c.letters() == 3, "a fall");
+    p.t.ticks = 10;
+    expect(p.c.out_of_bounds().empty() && p.c.letters() == 3, "out of bounds with it: the same miss");
+    p.t.ticks = 100;
+    (void)p.step();
+    expect(one(p.c.out_of_bounds(), Event::kLetter, kRowHorse) && p.c.letters() == 7, "out of bounds alone");
+    p.t.ticks = 700;
+    p.t.in_combo = true;
+    expect(p.step().empty(), "time up waits for the combo");
+    p.t.in_combo = false;
+    expect(one(p.step(), Event::kLetter, kRowHorse) && p.c.letters() == 15 && p.c.clock() == 630, "time up");
+    p.t.ticks = 100;
+    p.t.score = 2600;
+    const auto last = p.step();
+    expect(last.size() == 2 && last[0].kind == Event::kLetter && last[1].kind == Event::kFailed && last[1].started && p.c.phase() == Phase::kFreeRoam && p.c.available(kRowHorse), "the fifth letter fails");
+
+    Play q;
+    q.run(kRowHorse);
+    q.t.ticks = 100;
+    std::vector<Event> events;
+    for (int k = 1; k <= 5; ++k) {
+        q.t.score += 1000 * k;
+        events = q.step();
+        expect(events.size() == 1 && events[0].kind == (k < 5 ? Event::kBeaten : Event::kGot), "all five in turn");
+    }
+    expect(q.c.got() == 1u << kRowHorse, "got");
+}
+
+void test_contest_rules() {
+    const auto played = [](std::int64_t score, std::uint32_t bails, std::uint32_t seed) {
+        Contest c;
+        c.begin(g_goals, 0, seed);
+        for (int heat = 0; heat < kHeats; ++heat) {
+            c.judge(score, bails);
+        }
+        return c;
+    };
+    for (std::uint32_t seed = 1; seed < 40; ++seed) {
+        const Contest best = played(100000, 0, seed), none = played(0, 0, seed);
+        expect(best.over() && best.medal() == 3 && best.place() == 0 && best.at(0) == 0, "far over gold wins");
+        expect(none.medal() == 0 && none.place() == kRiders - 1 && none.total(0) == 0, "nothing is last");
+        const Contest falls = played(100000, 4, seed);
+        expect(falls.score(0, 0) < best.score(0, 0) - 100, "falls cost");
+        int sum = 0, dropped = 0;
+        for (int j = 0; j < kJudges; ++j) {
+            sum += best.dropped(j) ? 0 : best.marks(j);
+            dropped += best.dropped(j) ? 1 : 0;
+            expect(best.marks(j) >= 0 && best.marks(j) <= 999, "a mark's range");
+        }
+        expect(dropped == 2 && best.score(0, kHeats - 1) == sum / 3, "the highest and the lowest are dropped");
+        for (int k = 1; k < kRiders; ++k) {
+            expect(best.total(best.at(k - 1)) >= best.total(best.at(k)), "the table is sorted");
+        }
+        const int a = best.score(3, 0), b = best.score(3, 1), c = best.score(3, 2);
+        expect(best.total(3) == a + b + c - (a < b ? (a < c ? a : c) : (b < c ? b : c)), "the best two of three");
+    }
+    Contest low;
+    low.begin(g_goals, 0, 5);
+    low.judge(1000, 0);
+    const int small = low.score(0, 0);
+    low.judge(5000, 0);
+    expect(low.heat() == 2 && !low.over() && low.medal() == 0 && low.score(0, 1) > small, "more points, a better mark");
+}
+
+// a contest played to its end with the same score in each heat; the medal it gave
+int contest(Play& p, std::int64_t score) {
+    p.t.ticks = 100;
+    std::vector<Event> events;
+    for (int heat = 0; heat < kHeats; ++heat) {
+        expect(p.c.contest().heat() == heat && p.c.lines(kRowContest, "HEAT %d")[0] == "HEAT " + std::to_string(heat + 1), "the heat's number");
+        p.t.moving_off = true;
+        p.t.score += score;
+        (void)p.step();
+        p.t.moving_off = false;
+        expect(p.c.phase() == Phase::kRunning, "under way");
+        events = p.c.end_heat();
+        expect(one(events, Event::kHeat, kRowContest) && events[0].started && p.c.phase() == Phase::kJudged && p.c.end_heat().empty(), "judged");
+        expect(p.press().empty() && p.c.phase() == Phase::kStandings, "then the table");
+        events = p.press();
+        if (heat + 1 < kHeats) {
+            expect(events.size() == 2 && events[0].kind == Event::kPlace && events[1].kind == Event::kStart && p.c.phase() == Phase::kBriefing, "then the next heat");
+            p.t.score = 0;
+            (void)p.c.tick(p.t);
+        }
+    }
+    expect(events.size() == 1 && !events[0].started && p.c.phase() == Phase::kFreeRoam, "over");
+    expect(has(events, Event::kGot) == ((p.c.got() & (1u << kRowContest)) != 0), "got with gold only");
+    return medal_got(p.c.got());
+}
+
+void test_contest() {
+    Play p;
+    p.run(kRowContest);
+    expect(contest(p, 100000) == 3 && goal_points(p.c.got()) == 3 && goals_got(p.c.got()) == 1 && !p.c.available(kRowContest), "gold");
+
+    Play none;
+    none.run(kRowContest);
+    expect(contest(none, 0) == 0 && none.c.got() == 0 && none.c.available(kRowContest) && none.c.last() == kRowContest, "no medal: the icon stays, a retry is there");
+
+    bool seen[4] = {};
+    for (std::uint32_t seed = 1; seed < 60; ++seed) {
+        Play q;
+        q.c.seed(seed);
+        q.run(kRowContest);
+        const int medal = contest(q, 6000);
+        seen[medal] = true;
+        expect(goal_points(q.c.got()) == medal, "a medal's points");
+    }
+    expect(seen[1] && seen[2], "silver and bronze");
+    expect(goal_points(kBronzeBit | kSilverBit) == 2 && goal_points(kBronzeBit | kSilverBit | kGoldBit | 1u << kRowContest) == 3, "a better medal pays the difference");
+
+    Play held;
+    held.run(kRowContest);
+    held.t.ticks = 700;
+    held.t.in_combo = true;
+    expect(held.step().empty(), "the heat waits for the combo");
+    held.t.in_combo = false;
+    expect(one(held.step(), Event::kHeat, kRowContest), "and is over by the clock");
+    held.t.ticks = 2;
+    expect(held.press().empty() && held.c.phase() == Phase::kJudged, "a page is not pressed away at once");
+    expect(held.c.retry().size() == 3 && held.c.contest().heat() == 0 && held.c.phase() == Phase::kBriefing, "retry: from the first heat");
+    expect(one(held.c.end(), Event::kEnded, kRowContest) && held.c.got() == 0, "ended by the player");
+    held.run(kRowContest);
+    for (int heat = 0; heat < kHeats; ++heat) {
+        held.t.ticks = 100;
+        held.t.moving_off = true;
+        held.t.score = 100000;
+        (void)held.step();
+        held.t.moving_off = false;
+        (void)held.c.end_heat();
+        if (heat + 1 < kHeats) {
+            (void)held.press();
+            (void)held.press();
+            held.t.score = 0;
+            (void)held.step();
+        }
+    }
+    expect(one(held.c.retry(), Event::kGot, kRowContest) && (held.c.got() & kGoldBit) != 0, "gold is kept, whatever the pause menu is asked for");
+}
+
+void test_pros() {
+    Play p;
+    p.c.elsewhere(99, false);
+    expect(!p.c.pros_open() && !p.c.available(kRowPro), "99 goals");
+    p.run(kRowScore);
+    p.t.score = 5000;
+    (void)p.step();
+    expect(p.c.pros_open() && p.c.available(kRowPro) && !p.c.available(kRowLate), "the hundredth opens the pros' goals");
+    p.t.score = 0;
+    p.run(kRowPro);
+    p.t.score = 1000;
+    (void)p.step();
+    expect(p.c.available(kRowLate) && pro_got(g_goals.levels[0], p.c.got()) && !pro_got(g_goals.levels[0], 1u << kRowLate), "a pro's goal the ones after");
+    Play q;
+    q.c.elsewhere(100, true);
+    expect(q.c.available(kRowPro) && q.c.available(kRowLate), "with a pro's goal on another level");
+}
+
+void test_complete() {
+    std::uint32_t wanted = 0;
+    for (int row = 0; row < kRowAll; ++row) {
+        const Goal& g = g_goals.levels[0].goals[row];
+        wanted |= g.type != kEmpty && g.skater == -1 ? 1u << row : 0;
+    }
+    expect((wanted & (1u << kRowPro)) == 0, "a pro's goal is not wanted");
+    Play p(0, wanted);
+    expect(p.c.item_count() == 2 && p.c.item_index(424) == 0 && p.c.item_index(426) == 1 && p.c.item_index(300) == -1, "a level's items");
+    expect(p.c.item(424).empty() && p.c.item(424).empty() && p.c.items() == 1 && p.c.item(300).empty(), "one of two");
+    expect(one(p.c.item(426), Event::kGot, kRowAll) && p.c.items() == 3 && p.c.item(426).empty(), "the last item: 100%");
+    Play q(0, wanted & ~(1u << kRowTape));
+    q.c.taken(3);
+    const auto events = q.c.tape();
+    expect(events.size() == 2 && events[0].row == kRowTape && events[1].row == kRowAll && events[1].kind == Event::kGot, "or the last goal");
+}
+
 void test_text() {
     const auto lines = plain_lines("[SCORE]\n{%d,000 PTS!]\nWITH ^^|A^^|\n~HI] ^^|F D^^| THERE\n", 12);
     expect(lines.size() == 4 && lines[0] == "SCORE" && lines[1] == "12,000 PTS!" && lines[2] == "WITH" && lines[3] == "HI THERE", "plain lines");
@@ -444,6 +664,11 @@ int main() {
     test_stand_ins();
     test_triggers();
     test_out_of_bounds();
+    test_horse();
+    test_contest_rules();
+    test_contest();
+    test_pros();
+    test_complete();
     test_text();
     std::printf("thps4_career: %s\n", g_failures == 0 ? "ok" : "FAILED");
     return g_failures == 0 ? 0 : 1;

@@ -1,4 +1,4 @@
-// THPS4's own career in play (plans THPS4career.md F3, F4): the host's side of runtime/thps4_career.hpp. A run on rows 0..7 of the THPS4 set in game mode 1 with the
+// THPS4's own career in play (plans THPS4career.md F3 to F5): the host's side of runtime/thps4_career.hpp. A run on rows 0..7 of the THPS4 set in game mode 1 with the
 // import's goals (goals4.bin, sk4items.psx) sets thps4::hooks(); every other run leaves it null and plays as it did.
 //
 // Once a frame of the skater's physics (SkaterKit::handle_timer) the state machine gets the skater's state and its events are done here: a start zeroes the score,
@@ -11,6 +11,7 @@
 //
 // OT_THPS4_CAREER=1 (until F6's page): OT_QUICK_MODE=career on a THPS4 level, and Arcade's FREE SKATE picks of THPS4's levels, are career runs.
 // OT_THPS4_GOT=BITS (hex): these rows count as got when a level is entered, for the probes to reach goals behind others.
+// OT_THPS4_TOTAL=N[,1] adds N goals (and a pro's goal) got on other levels, for the pros' rows; OT_THPS4_ITEMS=BITS (hex) has the level's items taken.
 #include "standalone_options.hpp"
 
 #include "guest_arena.hpp"
@@ -24,6 +25,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -63,10 +65,13 @@ constexpr std::uint32_t kPlaySound = 0x004ad620, kItemFlash = 0x0047fe90;
 constexpr std::uint32_t kSoundLetter = 0x14, kSoundGot = 0x17c, kSoundTimeUp = 0xa0;   // retail's: a letter, a career goal, the end of a run
 constexpr std::uint32_t kGroundHeight = 0x004ca140, kLeaveRail = 0x00494180, kOrientationAngles = 0x0049c8d0, kOrientationBasis = 0x0049c7d0;
 constexpr std::uint32_t kLockedOut = 0x2f64;               // the skater is down
+constexpr std::uint32_t kInManual = 0x2dd4;                // of the skater; its trick comes on the stack a few frames later
 constexpr std::uint32_t kGapList = 0x0056dd58;             // the level's gaps, 0x2c bytes each: +0 kind, +4 id, 0xffff ends them
 constexpr std::uint32_t kTricksBin = 0x0056a894, kTricksBytes = 33168;   // the game's TRICKS.BIN, as retail loads it
 constexpr std::uint32_t kTrickTable = 0x00568a50;          // player one's trick table (halfwords: count, buttons, script, flags; a count of 0 ends it)
 constexpr std::uint32_t kPlayer = 0x0056a858, kFindEnviroItem = 0x004b1ef0;
+constexpr std::uint32_t kSkaterSlot = 0x0056c584, kSkaterNames = 0x0053a3b8 + 0x20, kSkaterRowStride = 0x170;   // player one's character; the roster's names
+constexpr std::uint32_t kSkaterCount = 20, kCustomSkaters = 13;   // the four Create Skaters' rows stay out of the computer's riders
 constexpr std::int32_t kBannerTicks = 180;
 constexpr std::int32_t kFreeRoamTicks = 300;
 
@@ -76,6 +81,7 @@ struct Play {
     t4::Hooks hooks{};
     std::map<std::uint32_t, int> icons;     // object -> goal row, this run's
     std::map<int, std::uint32_t> got;       // level -> goals got since the program started (F6 keeps them)
+    std::map<int, std::uint32_t> taken;     // and the decks, tracks and stat points taken
     std::vector<t4::Event> later;           // to be done at the next frame
     bool teleporting = false;               // and the place a 0x12c asked for
     std::int32_t to[3]{}, look[3]{}, speed[3]{};
@@ -91,8 +97,9 @@ struct Play {
     bool banner_good = false;
     std::int32_t banner_until = 0;
     std::int32_t opening_until = 0;
-    std::vector<std::pair<std::uint32_t, int>> pause;   // the pause menu's lines: a guest string, 0 retry or 1 end
-    std::uint32_t text_retry = 0, text_end = 0;
+    std::vector<std::pair<std::uint32_t, int>> pause;   // the pause menu's lines: a guest string, 0 retry, 1 end, 2 end the heat
+    std::uint32_t text_retry = 0, text_end = 0, text_heat = 0;
+    std::array<std::uint32_t, t4::kRiders> riders{};   // the running contest's characters, the player's first
     bool pad = false;
     bool unequipped = false;                // the running goal's trick is on none of the skater's buttons
     std::vector<std::uint8_t> trg;          // the level's, as imported
@@ -131,7 +138,7 @@ bool grounded(std::uint32_t skater) {
 }
 // the original's test (its skater +0x1994): a trick begun and not yet landed, a manual among them; and what is still on the trick stack
 bool in_combo(std::uint32_t skater) {
-    return !grounded(skater) || retail<std::uint32_t>(skater + kCombo) != 0 || retail<std::int32_t>(skater + kStackCount) > 0;
+    return !grounded(skater) || retail<std::uint32_t>(skater + kCombo) != 0 || retail<std::uint32_t>(skater + kInManual) != 0 || retail<std::int32_t>(skater + kStackCount) > 0;
 }
 bool pressed(std::uint32_t skater, std::uint32_t action) {
     const std::uint32_t record = retail<std::uint32_t>(skater + kInput);
@@ -189,11 +196,43 @@ void icon_links(int row, std::uint32_t action) {
     }
 }
 
-void banner(const char* what, int row, bool good) {
+void banner(const std::string& what, const std::string& name, bool good) {
     g.banner = what;
-    g.banner_name = g.career.goal(row).name;
+    g.banner_name = name;
     g.banner_good = good;
     g.banner_until = retail<std::int32_t>(kAnimationClock) + kBannerTicks;
+}
+
+constexpr const char* kMedalNames[4] = {"", "BRONZE", "SILVER", "GOLD"};
+
+// 975 is "97.5", as the game's judges show it
+std::string tenths(int score) { return std::to_string(score / 10) + "." + std::to_string(score % 10); }
+
+// The level's goal points as things stand (the goals, and the contest's medal)
+int points() { return t4::goal_points(g.career.got()); }
+
+// seven of the roster besides the player's skater
+void pick_riders() {
+    const std::uint32_t own = retail<std::uint32_t>(kSkaterSlot);
+    std::uint32_t next = static_cast<std::uint32_t>(retail<std::int32_t>(kAnimationClock)) / 4 % kSkaterCount;
+    g.riders[0] = own;
+    for (std::size_t k = 1; k < g.riders.size(); ++k) {
+        do {
+            next = (next + 1) % kSkaterCount;
+        } while (next == own || (next >= kCustomSkaters && next < kCustomSkaters + 4) || std::find(g.riders.begin() + 1, g.riders.begin() + static_cast<std::ptrdiff_t>(k), next) != g.riders.begin() + static_cast<std::ptrdiff_t>(k) ||
+                 *arena::host<const char>(kSkaterNames + kSkaterRowStride * next) == '\0');
+        g.riders[k] = next;
+    }
+}
+
+void say_heat() {
+    const t4::Contest& c = g.career.contest();
+    std::string marks;
+    for (int j = 0; j < t4::kJudges; ++j) {
+        marks += " " + tenths(c.marks(j)) + (c.dropped(j) ? "-" : "");
+    }
+    say("heat " + std::to_string(c.heat()) + " judged:" + marks + ", score " + tenths(c.score(0, c.heat() - 1)) + ", total " + tenths(c.total(0)) + ", place " +
+        std::to_string(c.place() + 1) + (c.over() ? ", medal " + std::to_string(c.medal()) : ""));
 }
 
 bool unequipped(const t4::Goal& goal);
@@ -227,18 +266,39 @@ void act(std::uint32_t skater, const std::vector<t4::Event>& events) {
             icon_links(e.row, kExecuteList);
             g.banner_until = 0;
             g.opening_until = 0;
+            if (g.career.goal(e.row).type == t4::kContest && g.career.contest().heat() == 0) {
+                pick_riders();
+            }
             g.unequipped = unequipped(g.career.goal(e.row));
             say("goal " + name_of(e.row) + " started, " + std::to_string(g.career.goal(e.row).seconds) + " s, target " + std::to_string(g.career.target(e.row)));
             break;
         case t4::Event::kGot:
             g.got[g.level] = g.career.got();
             call_native_or_seam(kPlaySound, {kSoundGot, 0x2000, 0});
-            banner("GOAL COMPLETE", e.row, true);
-            say("goal " + name_of(e.row) + " got (goals " + std::to_string(g.career.got()) + ")");
+            banner(g.career.goal(e.row).type == t4::kContest ? "GOLD MEDAL" : "GOAL COMPLETE", g.career.goal(e.row).name, true);
+            say("goal " + name_of(e.row) + " got (goals " + std::to_string(g.career.got()) + ", points " + std::to_string(points()) + ")");
+            break;
+        case t4::Event::kBeaten:
+            call_native_or_seam(kPlaySound, {kSoundGot, 0x2000, 0});
+            say("target " + std::to_string(g.career.beaten()) + " beaten, the next " + std::to_string(g.career.target(e.row)));
+            break;
+        case t4::Event::kLetter:
+            call_native_or_seam(kPlaySound, {kSoundTimeUp, 0x2000, 0});
+            say("a letter: " + std::to_string(g.career.letters()));
+            break;
+        case t4::Event::kHeat:
+            g.got[g.level] = g.career.got();   // (the medal, once the last heat is judged)
+            stop(skater);
+            call_native_or_seam(kPlaySound, {kSoundTimeUp, 0x2000, 0});
+            say_heat();
             break;
         case t4::Event::kFailed:
             call_native_or_seam(kPlaySound, {kSoundTimeUp, 0x2000, 0});
-            banner("GOAL FAILED", e.row, false);
+            if (const t4::Contest& contest = g.career.contest(); g.career.goal(e.row).type == t4::kContest && contest.medal() > 0) {
+                banner(std::string(kMedalNames[contest.medal()]) + " MEDAL", g.career.goal(e.row).name, true);
+            } else {
+                banner("GOAL FAILED", g.career.goal(e.row).name, false);
+            }
             say("goal " + name_of(e.row) + " failed");
             break;
         case t4::Event::kEnded:
@@ -322,14 +382,14 @@ bool unequipped(const t4::Goal& goal) {
             for (const std::string& noun : {upper(whole), upper(without_spin(whole))}) {
                 for (int k = 0; !noun.empty() && k < static_cast<int>(tricks.count()); ++k) {
                     const runtime::TrickRecord& trick = tricks.record(k);
-                    constexpr std::uint16_t kNotAir = 0x800 | 0x2000 | 0x4000;   // a grind, a manual, a lip trick (core/trick_sets.cpp kind_of)
-                    if ((trick.flags & kNotAir) != 0 || upper(trick.name).find(noun) == std::string::npos) {
+                    constexpr std::uint16_t kNotAir = 0x800 | 0x2000 | 0x4000;   // a grind, a manual, a lip trick (core/trick_sets.cpp kind_of): on no button, a special apart
+                    if (((trick.flags & kNotAir) != 0 && (trick.flags & runtime::kTrickFlagSpecial) == 0) || upper(trick.name).find(noun) == std::string::npos) {
                         continue;
                     }
                     if (equipped(trick.source)) {
                         return false;
                     }
-                    air = air || (trick.flags & runtime::kTrickFlagSpecial) == 0;
+                    air = true;
                 }
             }
         }
@@ -352,6 +412,11 @@ bool known_gap(std::uint32_t id) {
 void move_triggers() {
     for (int row = 0; row < static_cast<int>(t4::kRows); ++row) {
         const t4::Goal& goal = g.career.goal(row);
+        for (std::uint32_t at = goal.kind_off != 0 ? retail<std::uint32_t>(kGapList) : 0; at != 0 && retail<std::uint16_t>(at + 4) != 0xffff; at += 0x2c) {
+            if (retail<std::uint16_t>(at + 4) == goal.argument) {
+                retail<std::uint16_t>(at) = static_cast<std::uint16_t>(retail<std::uint16_t>(at) & ~goal.kind_off);
+            }
+        }
         for (const t4::Goal::Move& move : goal.moves) {
             const std::vector<std::uint32_t> triggers = t4::trg_gap_triggers(g.trg, static_cast<std::uint32_t>(goal.argument + move.gap));
             for (int k = 0; k < static_cast<int>(triggers.size()); ++k) {
@@ -448,6 +513,20 @@ void find_lacking() {
     say("goals playable:" + playable + "; without their trick or gap here:" + (hidden.empty() ? " none" : hidden));
 }
 
+// between heats the skater stands: only the briefing is left by moving
+void hold_buttons(std::uint32_t skater) {
+    const std::uint32_t record = retail<std::uint32_t>(skater + kInput);
+    if (record != 0 && g.career.phase() != t4::Phase::kBriefing) {
+        for (std::uint32_t action = 0x10; action <= 0xb0; action += 0x10) {
+            if (action != kGrab) {   // (the pages' own button)
+                retail<std::uint8_t>(record + action) = 0;
+            }
+        }
+        retail<std::uint8_t>(skater + kStick) = 0;
+        retail<std::uint8_t>(skater + kStick + 1) = 0;
+    }
+}
+
 bool frame(std::uint32_t skater) {
     if (!g.career.in_play() || retail<std::uint32_t>(kStatus) != 0) {
         return true;
@@ -487,8 +566,9 @@ bool frame(std::uint32_t skater) {
     act(skater, g.career.tick(t));
     if (g.career.phase() == t4::Phase::kFreeRoam) {
         zero_score(skater);   // the score counts only inside a goal
-    } else if (g.career.phase() == t4::Phase::kBriefing) {
+    } else if (thps4_holds_skater()) {
         stop(skater);
+        hold_buttons(skater);
     }
     retail<std::int32_t>(skater + kDeadline) = now + (g.career.active() >= 0 ? g.career.clock() : 120 * 60);
     if (!g.hidden.empty() && g.career.active() >= 0 && now - g.started >= kShownBy) {
@@ -524,7 +604,12 @@ bool powerup_model(std::uint32_t kind, std::uint32_t node, std::uint32_t& checks
             return g.career.word()[0] != '\0';   // (a goal's links make them; none outside one)
         }
     }
-    return false;   // the items of F5
+    if (kind >= 0x18 && kind <= 0x1a) {
+        checksum = kind == 0x18 ? 0xb053c9c8 : kind == 0x19 ? 0xba297025 : 0xdf4700de;
+        const int index = g.career.item_index(static_cast<std::uint16_t>(node));
+        return index >= 0 && (g.career.items() & (1u << index)) == 0;
+    }
+    return false;
 }
 
 void powerup_made(std::uint32_t object, std::uint32_t kind, std::uint32_t node) {
@@ -555,6 +640,16 @@ bool powerup_taken(std::uint32_t kind, std::uint32_t node, std::uint32_t skater)
         call_native_or_seam(kPlaySound, {kSoundLetter, 0x2000, 0});
         const std::vector<t4::Event> events = g.career.collect();
         say("item of node " + std::to_string(node) + " taken, " + (events.empty() ? g.career.progress() : "the last"));
+        act(skater, events);
+        return true;
+    }
+    if (kind >= 0x18 && kind <= 0x1a) {
+        call_native_or_seam(kPlaySound, {kSoundGot, 0x2000, 0});
+        const std::vector<t4::Event> events = g.career.item(static_cast<std::uint16_t>(node));
+        g.taken[g.level] = g.career.items();
+        const std::string count = std::to_string(std::popcount(g.career.items())) + " OF " + std::to_string(g.career.item_count()) + " ITEMS IN THIS LEVEL";
+        banner(kind == 0x18 ? "DECK FOUND" : kind == 0x19 ? "MUSIC TRACK FOUND" : "STAT POINT FOUND", count, true);
+        say(g.banner + ", " + count);
         act(skater, events);
         return true;
     }
@@ -655,7 +750,9 @@ void go(std::uint32_t skater, const std::int32_t (&to)[3], const std::int32_t (&
     say("teleported to " + std::to_string(to[0] >> 12) + "," + std::to_string(to[1] >> 12) + "," + std::to_string(to[2] >> 12));
 }
 
-bool clock_shown() { return g.career.active() >= 0; }
+bool clock_shown() { return g.career.phase() == t4::Phase::kBriefing || g.career.phase() == t4::Phase::kRunning; }
+
+bool page_shown() { return g.career.phase() == t4::Phase::kJudged || g.career.phase() == t4::Phase::kStandings; }
 
 // The grab button (the console's circle) as this player has it: the keyboard's first key, and the pad's button when one is plugged in. The keyboard's entry for
 // it is named KICK: the game reads GRAB's keys as the flip and KICK's as the grab (PadInput::build_action_mask, slots 2 and 3); the pad's names are right
@@ -725,15 +822,59 @@ void lines(std::vector<Text>& out) {
                 put(out, progress, kMiddle, y, 0xa0, true);
             }
         } else {   // S-K-A-T-E and C-O-M-B-O: the letters, the ones got bright, in place of the text's first line (the word itself)
+            if (c.goal(c.active()).type == t4::kHorse) {
+                hud.push_back(std::to_string(c.beaten()) + " OF 5 BEATEN");
+            }
             for (std::size_t k = 0; k < word.size(); ++k) {
                 put(out, std::string(1, word[k]), kMiddle - 40 + 20 * static_cast<std::int32_t>(k), 0x44, 0x100, (c.letters() & (1u << k)) != 0);
                 if ((c.letters() & (1u << k)) == 0) {
                     out.back().r = out.back().g = out.back().b = 0x30;
+                } else if (c.goal(c.active()).type == t4::kHorse) {   // (those are misses)
+                    out.back().r = 0xb4, out.back().g = out.back().b = 0x0a;
                 }
             }
             hud.erase(hud.begin());
             block(hud, 0x58, 0xa0, false);
         }
+    } else if (c.phase() == t4::Phase::kJudged) {
+        const t4::Contest& contest = c.contest();
+        put(out, "HEAT " + std::to_string(contest.heat()) + " OVER", kMiddle, 0x38, 0x100, true);
+        std::int32_t y = 0x50;
+        for (int j = 0; j < t4::kJudges; ++j, y += 0xe) {
+            const std::uint8_t shade = contest.dropped(j) ? 0x38 : 0x7a;   // the highest and the lowest do not count
+            for (const auto& [text, x] : {std::pair<std::string, std::int32_t>{"JUDGE " + std::to_string(j + 1), 0xb0}, {tenths(contest.marks(j)), 0x130}}) {
+                put(out, text, x, y, 0xc0, false);
+                out.back().justify = 1;
+                out.back().r = out.back().g = out.back().b = shade;
+            }
+        }
+        put(out, "SCORE  " + tenths(contest.score(0, contest.heat() - 1)), kMiddle, y + 6, 0x100, true);
+        put(out, "PRESS " + select_name() + " TO GO ON", kMiddle, y + 0x1c, 0xa0, false, true);
+    } else if (c.phase() == t4::Phase::kStandings) {
+        const t4::Contest& contest = c.contest();
+        std::int32_t y = 0x3c;
+        put(out, "STANDINGS", kMiddle, y - 0x12, 0x100, true);
+        for (int place = 0; place < t4::kRiders; ++place, y += 0xd) {
+            const int rider = contest.at(place);
+            const std::string name = arena::host<const char>(kSkaterNames + kSkaterRowStride * g.riders[static_cast<std::size_t>(rider)]);
+            const auto cell = [&](const std::string& text, std::int32_t x) {
+                put(out, text, x, y, 0xa8, rider == 0);
+                out.back().justify = 1;
+            };
+            cell(std::to_string(place + 1), 0x38);
+            cell(name, 0x4c);
+            for (int heat = 0; heat < t4::kHeats; ++heat) {
+                cell(heat < contest.heat() ? tenths(contest.score(rider, heat)) : "-", 0x102 + 0x30 * heat);
+            }
+            cell(tenths(contest.total(rider)), 0x1a0);
+        }
+        if (contest.medal() > 0) {
+            put(out, std::string(kMedalNames[contest.medal()]) + " MEDAL", kMiddle, 0xb8, 0xe0, true);
+            out.back().medal = static_cast<std::uint8_t>(contest.medal());
+        } else if (contest.over()) {
+            put(out, "NO MEDAL", kMiddle, 0xb8, 0xe0, false);
+        }
+        put(out, "PRESS " + select_name() + (contest.over() ? " TO GO ON" : " FOR HEAT " + std::to_string(contest.heat() + 1)), kMiddle, 0xd6, 0xa0, false, true);
     } else if (now < g.banner_until) {
         put(out, g.banner, kMiddle, 0x50, 0x100, g.banner_good, g.banner_good);
         put(out, g.banner_name, kMiddle, 0x64, 0xb0, false);
@@ -751,6 +892,9 @@ std::uint32_t pause_line(int index) {
         if (g.career.last() >= 0) {
             g.pause.emplace_back(g.text_retry, 0);
         }
+        if (g.career.active() >= 0 && g.career.goal(g.career.active()).type == t4::kContest && clock_shown()) {
+            g.pause.emplace_back(g.text_heat, 2);
+        }
         if (g.career.active() >= 0) {
             g.pause.emplace_back(g.text_end, 1);
         }
@@ -762,7 +906,8 @@ void pause_chosen(int index) {
     if (index < 0 || index >= static_cast<int>(g.pause.size())) {
         return;
     }
-    act(retail<std::uint32_t>(0x0056a858), g.pause[static_cast<std::size_t>(index)].second == 0 ? g.career.retry() : g.career.end());
+    const int line = g.pause[static_cast<std::size_t>(index)].second;
+    act(retail<std::uint32_t>(kPlayer), line == 0 ? g.career.retry() : line == 1 ? g.career.end() : g.career.end_heat());
 }
 
 void retry() {
@@ -786,6 +931,7 @@ void thps4_prepare(int level, bool career) {
     if (g.text_retry == 0) {
         g.text_retry = guest_text("RETRY LAST GOAL");
         g.text_end = guest_text("END CURRENT GOAL");
+        g.text_heat = guest_text("END HEAT");
         g.hooks.items_name = guest_text("sk4items");
     }
     g.hooks.frame = frame;
@@ -801,6 +947,7 @@ void thps4_prepare(int level, bool career) {
     g.hooks.gap_crossed = gap_crossed;
     g.hooks.landed = landed;
     g.hooks.clock_shown = clock_shown;
+    g.hooks.page_shown = page_shown;
     g.hooks.lines = lines;
     g.hooks.pause_line = pause_line;
     g.hooks.pause_chosen = pause_chosen;
@@ -836,12 +983,30 @@ void thps4_run_begins() {
     if (const char* bits = std::getenv("OT_THPS4_GOT")) {
         g.got[g.level] |= static_cast<std::uint32_t>(std::strtoul(bits, nullptr, 16));
     }
+    if (const char* bits = std::getenv("OT_THPS4_ITEMS")) {
+        g.taken[g.level] |= static_cast<std::uint32_t>(std::strtoul(bits, nullptr, 16));
+    }
+    int elsewhere = 0;
+    bool pro = false;
+    if (const char* total = std::getenv("OT_THPS4_TOTAL")) {
+        elsewhere = std::atoi(total);
+        pro = std::strchr(total, ',') != nullptr;
+    }
+    for (const auto& [level, got] : g.got) {
+        if (level != g.level) {
+            elsewhere += t4::goals_got(got);
+            pro = pro || t4::pro_got(level_set_thps4_goals().levels[static_cast<std::size_t>(level)], got);
+        }
+    }
     (void)g.career.begin(level_set_thps4_goals(), g.level, 0, g.got[g.level], powerups);   // (the difficulty: F6, the order of opening)
+    g.career.elsewhere(elsewhere, pro);
+    g.career.taken(g.taken[g.level]);
+    g.career.seed(static_cast<std::uint32_t>(retail<std::int32_t>(kAnimationClock)) ^ 0x5a17u);
     say("free roam on level " + std::to_string(g.level) + ", " + std::to_string(powerups.size()) + " power-up nodes, goals got " + std::to_string(g.career.got()));
 }
 
 bool thps4_active() { return t4::hooks() != nullptr; }
-bool thps4_holds_skater() { return t4::hooks() != nullptr && g.career.phase() == t4::Phase::kBriefing; }
+bool thps4_holds_skater() { return t4::hooks() != nullptr && g.career.phase() != t4::Phase::kFreeRoam && g.career.phase() != t4::Phase::kRunning; }
 void thps4_pad(bool connected) { g.pad = connected; }
 
 }  // namespace opentony::kitdll

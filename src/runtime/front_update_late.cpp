@@ -2,6 +2,7 @@
 #include "front.hpp"
 #include "host_options.hpp"
 #include "score_hooks.hpp"
+#include "thps4_hooks.hpp"
 #include "arcade_lists.hpp"
 #include "font_extension_codes.hpp"
 #include "../launcher/scores.hpp"   // kLevelNames: the launcher's level names, which the quick start's Level Select shows
@@ -1610,6 +1611,11 @@ void FrontScreens::host_texts_display(void (*lines)(std::vector<HostOptions::Arc
         mess_rgb(r, g, bl);
         mess_justify(t.justify);
         mess_line(t.x, t.y, t.text);
+        if (t.medal >= 1 && t.medal <= 3 && thps4::hooks() != nullptr) {   // a THPS4 career contest's medal (plans THPS4career.md F5), before its line
+            arcade_medals_load();
+            constexpr std::int32_t kSize = 0x1a0, kLeft = 122;
+            arcade_medal_at(t.medal, t.x - kLeft, t.y, kSize);
+        }
     }
     mess_justify(0);
     mess_scale(0x100);

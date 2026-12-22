@@ -835,6 +835,9 @@ void Panel::display() {
             }
             return;
         }
+        if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && career->page_shown()) {
+            return;   // Not retail: between a THPS4 contest's heats (plans THPS4career.md F5)
+        }
         const std::uint32_t player = half_at(m_, skater + kSkPlayerNum);
         check((player & 0xfffe) == 0, kMsgBadPlayerNum);
         const std::uint32_t panel = skater + kPanelInSkater;
