@@ -18,7 +18,7 @@ const std::string& cursor_bitmap_path();
 // The bytes of a game file as the backend would find it (a mod's in front, else the data folder's)
 bool read_data_file(const std::string& name, std::vector<std::uint8_t>& bytes);
 
-// A file made in memory, opened by this name (any folder) from now on; a second call replaces it
+// A file made in memory, opened by this name (any folder) from now on; a second call replaces it, no bytes takes it back
 void provide_file(const std::string& name, std::vector<std::uint8_t> bytes);
 
 }  // namespace opentony::kitdll

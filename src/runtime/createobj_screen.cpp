@@ -661,7 +661,20 @@ void CreateObjKit::career_loading_screen(Word mode) {
         }
         return made;
     };
-    set_global_word(m_, kBackgroundSprite, sprite(0x00525304, 1));
+    // Not retail: an imported game's level loads over that game's own picture (plans PSXAssets.md A11), with no checklist where the picture has its own
+    bool own_text = false;
+    char own[16] = {};
+    if (host_options().loading_picture != nullptr && host_options().loading_picture(s(global_word(m_, kCurrentLevel)), false, true, own, own_text)) {
+        constexpr Word kPictureName = 0x7ff0e9f0;   // the scratch window (goals_loading.cpp has the same)
+        for (Word k = 0; k < sizeof own; ++k) {
+            set_byte_at(m_, kPictureName + k, static_cast<std::uint8_t>(own[k]));
+        }
+        const Word memory = engine_value(kCrtNew, {0x1c});
+        const Word handle = memory != 0 ? engine_value(kOpenLoad, {kPictureName, 1}, own) : 0u;
+        set_global_word(m_, kBackgroundSprite, memory != 0 ? method(kSpriteCreate, memory, {handle, kPictureName, 1}) : 0u);
+    } else {
+        set_global_word(m_, kBackgroundSprite, sprite(0x00525304, 1));
+    }
     set_global_word(m_, kScribbleSprite, sprite(0x005252f4, 0));
     auto prompt = [&](Word name, Word x) {
         const Word block = operator_new(0xb0);
@@ -685,9 +698,9 @@ void CreateObjKit::career_loading_screen(Word mode) {
         const Word level = global_word(m_, kCurrentLevel);
         set_string(kTitle, m_.cstring(kLevelNames + kLevelStride * level, 0x40) + " Checklist");
         set_global_word(m_, kFont + 4, 1);                                                // the alignment word: centred, left for a goal, right for its amount
-        method(0x0044a070, kFont, {0x100, 0x2d, kTitle, 0}, text_at(kTitle));
+        if (!own_text) method(0x0044a070, kFont, {0x100, 0x2d, kTitle, 0}, text_at(kTitle));
         Word y = 0x3c;
-        for (Word i = 0; y < 0xdc; ++i, y += 0x10) {
+        for (Word i = 0; y < 0xdc && !own_text; ++i, y += 0x10) {
             // not retail: a row with no goal (type -1, the THPS1 set's rows 6..9, docs/THPS1_LEVELS.md) is left blank, no lone "$0"
             if (s(word_at(m_, kLevelStride * level + 0x18 * i + 0x53c2b0)) == -1) {
                 continue;

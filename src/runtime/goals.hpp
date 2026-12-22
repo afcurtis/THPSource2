@@ -128,6 +128,7 @@ public:
     void loading_tick(std::uint32_t flag);                                                           // 0x0045d760
     void loading_copy_frame();                                                                       // 0x0045d7a0
     void loading_start(std::uint32_t mode_flag);                                                     // 0x0045d830
+    std::uint32_t level_picture(bool& own_text);   // not retail: the level's own game's picture, a guest name; 0 none (HostOptions::loading_picture)
     void goals_run();                                                                                // 0x0045db40
 
     // ---- the tag game's helpers (tag.cpp) ----

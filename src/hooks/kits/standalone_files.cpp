@@ -210,7 +210,13 @@ bool read_data_file(const std::string& name, std::vector<std::uint8_t>& bytes) {
     return read_game_file(name, bytes, full);
 }
 
-void provide_file(const std::string& name, std::vector<std::uint8_t> bytes) { g_provided[lower_leaf(name)] = std::move(bytes); }
+void provide_file(const std::string& name, std::vector<std::uint8_t> bytes) {
+    if (bytes.empty()) {
+        g_provided.erase(lower_leaf(name));
+    } else {
+        g_provided[lower_leaf(name)] = std::move(bytes);
+    }
+}
 
 namespace {
 

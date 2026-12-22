@@ -201,6 +201,18 @@ void FrontScreens::load_game() {
         const std::uint32_t name = level_set::kSetItemsName;
         set_word_at(m_, level_set::kSetItemsRegion, engine_value(0x004b37a0, {name, 0, 0, 1}, m_.cstring(name, 0x10)) & 0xff);
     }
+    if (host_options().level_items != nullptr) {   // Not retail: the level's own game's pick-up models and medals (plans PSXAssets.md A11)
+        char own[16] = {};
+        host_options().items_kinds = host_options().level_items(static_cast<std::int32_t>(level), own);
+        host_options().items_region = 0xff;
+        if (own[0] != '\0') {
+            constexpr std::uint32_t kItemsName = 0x7ff0e9e0;   // the scratch window
+            for (std::uint32_t k = 0; k < sizeof own; ++k) {
+                set_byte_at(m_, kItemsName + k, static_cast<std::uint8_t>(own[k]));
+            }
+            host_options().items_region = engine_value(0x004b37a0, {kItemsName, 0, 0, 1}, own) & 0xff;
+        }
+    }
     set_global_byte(m_, 0x0056dcb4, 0xff);
     engine(0x004b3df0);
     if (byte_at(m_, 0x0053c240 + level * kLevelStride) != 0) {

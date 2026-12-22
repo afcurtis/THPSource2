@@ -242,6 +242,20 @@ void GoalScreens::loading_show(std::uint32_t file, std::uint32_t lines, std::uin
     font_destroy(font_at(kFontA));
 }
 
+std::uint32_t GoalScreens::level_picture(bool& own_text) {
+    own_text = false;
+    char name[16] = {};
+    if (host_options().loading_picture == nullptr ||
+        !host_options().loading_picture(global_int(m_, career::kCurrentLevel), global_byte(m_, 0x005614c4) != 0, false, name, own_text)) {
+        return 0;
+    }
+    constexpr std::uint32_t kPictureName = 0x7ff0e9f0;   // the scratch window
+    for (std::uint32_t k = 0; k < sizeof name; ++k) {
+        set_byte_at(m_, kPictureName + k, static_cast<std::uint8_t>(name[k]));
+    }
+    return kPictureName;
+}
+
 // 0x0045d830: choose the picture and the lines from the game mode, the level and the editor, show them and start the bar
 void GoalScreens::loading_start(std::uint32_t mode_flag) {
     set_global_byte(m_, kModeFlag, mode_flag);
@@ -267,22 +281,33 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
         bar(0xa);
         return;
     }
+    // Not retail: an imported game's level loads over that game's own picture (plans PSXAssets.md A11); THPS1's have their own lines drawn in
+    std::uint32_t own_picture = 0;
+    bool own_text = false;
+    host_options().picture_has_text = false;
+    if (!(host_options().arcade && host_options().arcade_home)) {
+        own_picture = level_picture(own_text);
+        host_options().picture_has_text = own_text;
+    }
+    auto show = [&](std::uint32_t file, std::uint32_t lines, std::uint32_t mode) {
+        loading_show(own_picture != 0 ? own_picture : file, own_text ? 0x0052e08c : lines, mode);
+    };
     if (host_options().arcade && host_options().arcade_home) {
         // Arcade's home (the boot, QUIT, a new skater in Settings): the game's own title picture ("Loading..." over the logo), no caption; was free skate's
         // FREE SKATE (the person, 2026-12-12, ArcadeMode.md A10). A run's load keeps its mode's screen
-        loading_show(0x0052e0a0, 0x0052e08c, prompts(0));                 // "loadingt.bmp"
+        show(0x0052e0a0, 0x0052e08c, prompts(0));                 // "loadingt.bmp"
         bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
         return;
     }
     if (host_options().split_screen) {
         // the launcher's Split Screen: every mode loads over the game's title picture, as Arcade's home does; the mode captions put the first one's
         // (Trick Attack's) picture on all of them (the person, 2026-12-18)
-        loading_show(0x0052e0a0, 0x0052e08c, prompts(0));                 // "loadingt.bmp"
+        show(0x0052e0a0, 0x0052e08c, prompts(0));                 // "loadingt.bmp"
         bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
         return;
     }
     if (global_byte(m_, 0x00561990) != 0 || global_short(m_, 0x0056b8d4) != 0) {
-        loading_show(0x0052e0a0, 0x0052e08c, 0);                          // "loadingt.bmp"
+        show(0x0052e0a0, 0x0052e08c, 0);                          // "loadingt.bmp"
         const std::int32_t value = global_short(m_, 0x0056b8d4);
         bar((value < 0 ? -value : value) == 1 ? 0xc : 0x11);
         return;
@@ -291,12 +316,12 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
     const bool contest = byte_at(m_, career::level(level) + career::kLvContest) != 0;
     if (mode_again == 1 && !contest) {
         if (level == 8) {
-            loading_show(0x0052e0e0, 0x0052e08c, prompts(0));                      // "s2bgd12.bmp"
+            show(0x0052e0e0, 0x0052e08c, prompts(0));                      // "s2bgd12.bmp"
             bar(0xd);
             return;
         }
         if (level == 9) {
-            loading_show(0x0052e0d4, 0x0052e08c, prompts(0));                      // "s2bgd11.bmp"
+            show(0x0052e0d4, 0x0052e08c, prompts(0));                      // "s2bgd11.bmp"
             bar(0xd);
             return;
         }
@@ -309,29 +334,29 @@ void GoalScreens::loading_start(std::uint32_t mode_flag) {
         return;
     }
     if (global_byte(m_, 0x00561ca8) != 0) {
-        loading_show(0x0052e0ec, 0x0052e1ac, mode_flag);
+        show(0x0052e0ec, 0x0052e1ac, mode_flag);
         bar(0x10);
         return;
     }
     if (contest && mode_again == 1) {
         const std::int32_t first = level_set::thps1() ? 3 : 2;   // the THPS1 set's three contests are rows 3, 6, 8 (PARTYMOD's patch of the first test)
         if (level == first) {
-            loading_show(0x0052e0b0, 0x0052e08c, prompts(mode_flag));              // "s2bgd7.bmp"
+            show(0x0052e0b0, 0x0052e08c, prompts(mode_flag));              // "s2bgd7.bmp"
         } else if (level == first + 3) {
-            loading_show(0x0052e0bc, 0x0052e08c, prompts(mode_flag));              // "s2bgd8.bmp"
+            show(0x0052e0bc, 0x0052e08c, prompts(mode_flag));              // "s2bgd8.bmp"
         } else if (level == first + 5) {
-            loading_show(0x0052e0c8, 0x0052e08c, prompts(mode_flag));              // "s2bgd9.bmp"
-        } else if (host_options().judge_level >= 0) {
+            show(0x0052e0c8, 0x0052e08c, prompts(mode_flag));              // "s2bgd9.bmp"
+        } else if (host_options().judge_level >= 0 || own_picture != 0) {
             // the quick start's Competition Session on a level that is not one of the three contests (host_options.hpp judge_level): retail shows nothing here and
             // leaves the lines unset, which the goals screen then reads at 0; the plain loading picture with the empty lines, as the replays have
-            loading_show(0x0052e0ec, 0x0052e08c, prompts(mode_flag));     // "loadingg.bmp"
+            show(0x0052e0ec, 0x0052e08c, prompts(mode_flag));     // "loadingg.bmp"
         }
         bar(0xd);
         return;
     }
     static const std::uint32_t captions[9] = {0x0052e1cc, 0x0052e1e8, 0x0052e1cc, 0x0052e204, 0, 0x0052e224, 0x0052e244, 0x0052e264, 0x0052e288};
     if (mode_again >= 2 && mode_again <= 10 && captions[mode_again - 2] != 0) {
-        loading_show(0x0052e0ec, captions[mode_again - 2], prompts(0));
+        show(0x0052e0ec, captions[mode_again - 2], prompts(0));
     }
     bar(global_byte(m_, 0x005614c4) != 0 ? 0x11 : 0xd);
 }
@@ -475,7 +500,8 @@ void GoalScreens::goals_run() {
         engine(0x004304b0);
         engine(0x00466be0);
         engine(0x0047fc00);
-        if (global_byte(m_, kGoalsMode) != 0) {
+        if (host_options().picture_has_text) {
+        } else if (global_byte(m_, kGoalsMode) != 0) {
             const std::int32_t level = global_int(m_, career::kCurrentLevel);
             set_global_word(m_, kFontC + 4, 1);
             const std::string title = retail_format(m_.cstring(0x005252c8), {m_.cstring(career::level(level), 0x100)}, {});

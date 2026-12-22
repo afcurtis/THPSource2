@@ -4,6 +4,7 @@
 #include "standalone_stats.hpp"
 #include "standalone_deck.hpp"
 #include "standalone_style.hpp"
+#include "standalone_pictures.hpp"
 #include "standalone_split.hpp"
 #include "arcade_settings.hpp"
 
@@ -671,6 +672,10 @@ void read_options() {
     if (runtime::host_options().arcade || (o.quick_level >= 0 && split_options().active)) {
         runtime::host_options().board_picture = deck_board_picture;   // Arcade and the Split Screen only (standalone_deck.cpp)
         runtime::host_options().style_model = style_model;            // the same (standalone_style.cpp)
+    }
+    if (runtime::host_options().arcade || o.quick_level >= 0) {   // not Classic Mode (standalone_pictures.cpp)
+        runtime::host_options().loading_picture = loading_picture;
+        runtime::host_options().level_items = level_items;
     }
 }
 

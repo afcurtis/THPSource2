@@ -581,10 +581,19 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
         set_byte_at(m_, self + 0x6a, byte_at(m_, self + 0x6a) | 0x40);
         return self;
     }
-    // Not retail: a THPS3 row's stat points and decks have THPS3's own models, which its items.psx names as THPS2's names the cash (plans FixBatchDec22.md B3)
-    if (host_options().level_set == level_set::kThps3 && level_set::thps3_row(s(global_word(m_, kCurrentLevel))) && level_set::thps3_item(kind) && word_at(m_, level_set::kSetItemsRegion) != 0xff) {
-        powerup_at(m_, self).set_psx_region_slot(static_cast<std::uint8_t>(word_at(m_, level_set::kSetItemsRegion)));
-        find_model_in(kind == 0x18 ? 0x694ed947 : 0xcc4e141f, powerup_at(m_, self).psx_region_slot());
+    // Not retail: the level's own game's models (plans PSXAssets.md A11: HostOptions::level_items). In the THPS3 set they are in its items.psx, which names them
+    // as THPS2's does, the stat points' and decks' as the cash bags (plans FixBatchDec22.md B3: those two in every mode)
+    std::uint32_t own_region = host_options().items_region;
+    std::uint32_t own_kinds = host_options().items_kinds;
+    if (host_options().level_set == level_set::kThps3 && level_set::thps3_row(s(global_word(m_, kCurrentLevel))) && word_at(m_, level_set::kSetItemsRegion) != 0xff) {
+        own_region = word_at(m_, level_set::kSetItemsRegion);
+        own_kinds |= level_set::thps3_item(kind) ? 1u << kind : 0u;
+    }
+    if (own_region != 0xff && kind < 32 && (own_kinds >> kind & 1u) != 0) {
+        const Word checksum = kind == 4 ? 0x2328a71c : kind == 5 ? 0x311d55d4 : kind == 6 ? 0x2ebf22ca : kind == 10 ? 0x29b68a16 : kind == 0xf ? 0x34524351
+                              : kind == 0x18 ? 0x694ed947 : kind == 0x19 ? 0x260f4f80 : kind == 0x1a ? 0xcc4e141f : 0x7c1b2c4a;
+        powerup_at(m_, self).set_psx_region_slot(static_cast<std::uint8_t>(own_region));
+        find_model_in(checksum, own_region);
     }
     // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there. A THPS3 or THPS4 row hides every power-up, as retail's
     // first-game rows 10..12, but the THPS2 kinds its goal rows play (plans THPS3goals.md G3: goals.bin's): the letters with a S-K-A-T-E goal, the tape with a tape

@@ -117,6 +117,14 @@ struct HostOptions {
     // The style of another game on a player's skater (plans PSXAssets.md A4; standalone_style.cpp): true with the model's name (at most 8 characters, its .psx and
     // .psh served by the file backend) that player `slot`'s `character` takes in place of the row's; asked wherever the row's name was (Skater_SelectModelName)
     bool (*style_model)(std::uint32_t slot, std::uint32_t character, char (&name)[16]) = nullptr;
+    // The imported discs' loading pictures and pick-up models (plans PSXAssets.md A11; standalone_pictures.cpp; null: the game's own). loading_picture: true with
+    // the level's own game's picture, toned for the rules' light text or the `checklist`'s dark (a name the file backend serves) and whether its titles and goals are drawn in (no lines over it). level_items, at a level's
+    // load: the power-up kinds (a bit each) its own game has models for, `name` the items file to load for them ("" : none, or the THPS3 set's own)
+    bool (*loading_picture)(std::int32_t level, bool park, bool checklist, char (&name)[16], bool& own_text) = nullptr;
+    std::uint32_t (*level_items)(std::int32_t level, char (&name)[16]) = nullptr;
+    bool picture_has_text = false;       // the picture now up has its lines drawn in: none over it, on the loading screen or the goals screen after it
+    std::uint32_t items_region = 0xff;   // `name`'s PSX region while the level is loaded
+    std::uint32_t items_kinds = 0;
     std::uint32_t arcade_medal_images[3] = {0, 0, 0};   // the medal pictures (S2MEDAL1..3.BMP: gold, silver, bronze) of PROGRESS and THPS4's contests, made when first drawn, deleted with the level's panels (CoreKit::init_cleanup)
     // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
     // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that
