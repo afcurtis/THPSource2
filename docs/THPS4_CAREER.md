@@ -68,8 +68,8 @@ end: `ARCADE_MODE.md` "CAREER pages"; the launcher's side: `launcher/stats.md`; 
 
 THPS4 PSX, read in code or data by F1 unless marked **guess**. Static only. Exe addresses 0x800xxxxx; "ov" = the overlay below.
 
-**Files and tools.** Exe `build/thps34-gaps/t4.exe` (load 0x80010000, file +0x800, gp 0x800d51b4). Overlay: CD.WAD entry with HED hash 0x9eb19417,
-`build/thps34-gaps/ov_9eb19417.bin` (base 0, pointers are offsets), the same file as the gap table. `build/thps4-career/`: `tables.txt` (every row of all
+**Files and tools.** Exe `thps34-gaps/t4.exe` (load 0x80010000, file +0x800, gp 0x800d51b4). Overlay: CD.WAD entry with HED hash 0x9eb19417,
+`thps34-gaps/ov_9eb19417.bin` (base 0, pointers are offsets), the same file as the gap table. `thps4-career/`: `tables.txt` (every row of all
 tables, texts), `icons.txt` (every icon and what it is linked to), `exe.s`/`ov.s` (annotated listings), `fn.py ADDR` (one function; `-x` callers, `-r LO HI`
 references, `-o` overlay). In the repository: `scripts/play/thps34/goals4.py`.
 
@@ -125,7 +125,7 @@ On all 7 levels: two of each letter (1, 3, 7, 4, 5, 6, 10, 15), four of kind 2, 
 the count its goal needs (College 5, Shipyard 5 and 35, San Francisco 10, 5 and a lone 1). Only 1 and 9 (letters) are sure to have links; score and most gap icons have none.
 `sk4medal.psx`: 3 models, the same checksums as THPS2's medals (54636518, ba6d0434, 2364558e), 9 textures. `sk4items.psx` also has abe06889 (use not known).
 **Import to test with:** `build/thps4-import` (`THPS3` and `THPS4`, from the .chd files by `launcher_core_test`, `OPENTONY_PS1_DISCS` + `OPENTONY_PS1_KEEP`); without goals:
-`build/play/c3/imported`. `build/thps4-career/dump.cpp` prints a goals4.bin like `tables.txt` (`parsed.txt`).
+`build/play/c3/imported`. `thps4-career/dump.cpp` prints a goals4.bin like `tables.txt` (`parsed.txt`).
 
 **Icon node**: TRG type 5: u16 5, u16 kind, u16 link count, links, align 4, i32 pos[3], u16 0, u16 1, **u16 goal row at pos+16** (0xffff none).
 Tints 0xBBGGRR: 0x15 green 108010, 0x16 yellow 108080, 0x17 red 101080, 0x11 blue 801010 (pro); purple 801080 on -2 rows.
@@ -220,7 +220,7 @@ move up or down freely, but across only inside its blockmap cell (London 2294 un
 Rocket Air is on Hawk's and Caballero's buttons only (as in THPS3goals), 360 flip on 16 of 20 skaters', nosegrab 16, melon 18: the briefing's line covers the rest.
 **Vert here**: speed 322000 is the cap of a full speed stat ((stat + 390) x 45 / 280 x 4096), 283000 of a 4. Coping over 940 units of air at 260000 with an ollie.
 **Trick flags** (TrickRecord::flags as the game sets them): flip 0x200, grind 0x800, manual 0x2000, lip 0x4000 (`trick_sets.cpp`), not as `trick_database.hpp` names them.
-**Rides that work** (career4.py; `trace` prints the skater, `hold:` a key under other steps; spin = numpad 7, 0x47): in the message of commit 281b648; helpers `pk.sh`, `v.sh`, `faces.py K X0,Z0,X1,Z1`, `rails.py K` in `build/thps4-career/`.
+**Rides that work** (career4.py; `trace` prints the skater, `hold:` a key under other steps; spin = numpad 7, 0x47): in the message of commit 281b648; helpers `pk.sh`, `v.sh`, `faces.py K X0,Z0,X1,Z1`, `rails.py K` in `thps4-career/`.
 
 **F5's code.** `Career`: phases `kJudged`, `kStandings`; events `kBeaten`, `kLetter`, `kHeat`; `elsewhere(goals, pro)`, `taken(bits)`, `item(node)`, `items()`, `end_heat()`, `seed()`,
 `pros_open()`; `complete()` gives row 27 by itself. **What F6 saves a level**: `got()` (rows bits 0..27, medals gold 28, silver 29, bronze 30) and `items()` (a bit an item, in
@@ -246,7 +246,7 @@ A push from standing tops out at 190000..194000 (about 1400 units a second).
 | Kona 20 (Reynolds) | 900 hardflip late flip | 360, 540 or 720 hardflip, or the special |
 | Kona 21 (Rowley) | 900 air casper flip | 360 or 540 varial heelflip, or half flip casper |
 | London 21 (Muska) | handstand nosegrind, 5 s | nosegrind, 15 s (the wire was ridden; the 11000 units from the icon to it were not) |
-**Rides that work for F5's**: in the message of F5's commit. Helpers in `build/thps4-career/`: `pro.sh K ROW STEPS`, `sg.sh` (San Francisco), `ship.sh`, `sew.sh`, `heat.sh K ROW S1 S2 S3`
+**Rides that work for F5's**: in the message of F5's commit. Helpers in `thps4-career/`: `pro.sh K ROW STEPS`, `sg.sh` (San Francisco), `ship.sh`, `sew.sh`, `heat.sh K ROW S1 S2 S3`
 (a contest by END HEAT), `faces2.py K X0,Z0,X1,Z1`, `objs.py K NODE..`, `rnear.py K X0,Z0,X1,Z1` (rails), `reg.sh` (THPS4 levels outside a career: only the random music line may differ).
 
 **F6's code.** `src/hooks/kits/arcade_career4.hpp` (engine-free: `Progress`, prices, `for_sale`, `buy`, the texts, the file; test beside it: made-up tables, and every order of

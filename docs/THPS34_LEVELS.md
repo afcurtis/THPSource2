@@ -159,7 +159,7 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
   Settings line. 66 THPS3 ids aliased (399 down). Facts copied into `docs/launcher/setup.md` "The levels' own sound". Probe: `build/play/thps34/l6/`
   (`import_probe`, `dis.sh` MIPS disassembly with a scratch capstone), `boot.py --import DIR`.
 
-- **L8: the gap tables** (2026-12-21, probes in `build/thps34-gaps/`: `dump.cpp` copies an ISO file off a CHD with the launcher's core,
+- **L8: the gap tables** (2026-12-21, probes in the untracked probe folder `thps34-gaps/` of the build tree: `dump.cpp` copies an ISO file off a CHD with the launcher's core,
   `table.py`/`t2.py`/`ovall.py` dump). Both use THPS2's PSX record: 12 bytes, u32 kind, u16 id, u16 points, u32 name pointer; a header row is
   kind 0x80, id 0xfffe, points 0 ("AIR GAPS", "GRIND GAPS", "MANUAL GAPS", "LIP GAPS", "OTHER GAPS", "Wall Grind Gaps"); kinds seen 0x13, 0x19, 0x10013,
   0x20019, 0x22, 0x27, 0x33, 0x47 (THPS3), 0x17, 0x31, 0x37, 0x117, 0x1017 (THPS4).
@@ -176,7 +176,7 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
   - Step 3 (2026-12-21): `level_set.hpp` `imported_gap_lists` / `imported_gap_level` / `imported_gap_list`, the window grown to 0x8000 (lists from +0x4000;
     THPS3 11.8 KB, THPS4 14.6 KB of 16). Row ranges: THPS3 by hundreds (LA 10, Canada 20, Suburbia 21, Skater Island 22, Airport 23, Rio 24, Foundry 25,
     Tokyo 26, Downhill 28: `aadnhl` is the 28xx table's "Cruise Ship" ids), THPS4 by the base digit (d00..d99, d000..d999); every disc gap lands in a level.
-    Checked: `build/thps34-gaps/l8s3/` (probe on the step 1 dumps, gaps.bin written from them, boot runs: "THPS4 gaps: 285", SF's pointer 0x7ff147bc).
+    Checked: `thps34-gaps/l8s3/` (probe on the step 1 dumps, gaps.bin written from them, boot runs: "THPS4 gaps: 285", SF's pointer 0x7ff147bc).
     No run saw a gap land (seeded riding): the lookup is THPS1's, unchanged.
   - Step 4: `stats.hpp` `set_imported_gap_names(set, rows)` fills levels 23..39's names (cut to 35, as the game's list) from gaps.bin; main.cpp `load_stats` reads them. No gaps.bin: 0 gaps, the card as before.
 
@@ -198,7 +198,7 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
 
 ## THPS3's goals (THPS3goals)
 
-- **G1: the goal table is THPS3's level table** (2026-12-21, static; `SLUS_014.19`, load 0x80010000, file +0x800; probes `build/thps3-goals/`:
+- **G1: the goal table is THPS3's level table** (2026-12-21, static; `SLUS_014.19`, load 0x80010000, file +0x800; probes `thps3-goals/`:
   `rows.py EXE` dumps the rows, `gaps.py` the flagged gaps, `refs.py`/`xref.py`/`imm.py` find pointers, `lui`+`addiu` pairs and field immediates;
   MIPS disassembly `build/play/thps34/l6/dis.sh EXE VA COUNT`). 0x800b9404 (file +0xa9c04), 11 rows of 0x174 bytes in this order: Foundry, Los Angeles,
   Rio, Suburbia, Airport, Skater Island, Canada, Tokyo, Downhill, the custom park ("Custom park name goes here"), a blank row. The row:
@@ -248,7 +248,7 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
   23..31 need bits of their own; (3) Foundry's "Cannonball" (decide: a THPS2 grab stands in, any grab, or the noun matched by a THPS3 trick set).
 - **G1 step 3, the boot** (2026-12-21, `scripts/play/thps34/goals.py`, 64-bit, Arcade CAREER on row 0 with Foundry's files and goal rows poked over it):
   retail's level-goals checklist shows Foundry's ten THPS3 goals and cash as they would be ("aafoun_T Checklist", "Valves Unjammed $150", ...;
-  `build/thps3-goals/checklist.png`), so the goals screen takes the rows as they are. Not seen: a letter or the tape picked up. The teleports
+  `thps3-goals/checklist.png`), so the goals screen takes the rows as they are. Not seen: a letter or the tape picked up. The teleports
   (thps1/goals.py's pokes of skater 0x0056a960 +8) land and stay (y never falls) while the skater seen stays at the start: under Arcade CAREER that object
   is not the one simulated. `OT_CAREER_TEST=60:0x108` set row 0's word to SKATE + tape (0x108) but before PLAY, so the run ended on Statistics, not the
   strike-out. PLAY on the checklist starts the run 1000 to 2900 polls in. G3's test needs another route to the pickups (a single session on row 23 in the
