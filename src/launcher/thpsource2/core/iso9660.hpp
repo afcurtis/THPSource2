@@ -32,6 +32,8 @@ public:
 
     const Entry& root() const { return root_; }
     std::vector<Entry> list(const Entry& directory);
+    // the image file's bytes up to the end of `file` (not of a CHD): how much of an image must be there to read it
+    std::uint64_t end_of(const Entry& file) const;
     // "SETUP/data/ALL.PKR", any case; nullopt when a part of the path is missing
     std::optional<Entry> find(std::string_view path);
     // false when the image cannot be read or `keep_going` answers false (the partial file is removed)

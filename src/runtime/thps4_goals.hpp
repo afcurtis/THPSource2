@@ -89,7 +89,8 @@ struct Goals {
     [[nodiscard]] bool empty() const noexcept { return levels.empty(); }
 };
 
-// The disc's tables. Every pointer, type, count and threshold is checked; empty with `why` when the bytes are not SLUS_014.85's.
+// The disc's tables. Every pointer, type, count and threshold is checked; empty with `why` when the bytes are no
+// known release's (USA, Europe, France, Germany). French and German texts lose their accents (ps1_text.hpp).
 [[nodiscard]] Goals read_disc(const std::vector<std::uint8_t>& overlay, const std::vector<std::uint8_t>& exe, std::string& why);
 [[nodiscard]] std::vector<std::uint8_t> write_goals(const Goals& goals);
 // empty when the bytes are not a whole goals4.bin of kVersion

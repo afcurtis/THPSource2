@@ -1,6 +1,8 @@
 // THPSource2 launcher: the THPS3 / THPS4 PSX discs' CD.HED + CD.WAD, and the import of their levels into Data\Imported (plans THPS3+4.md L4).
 // CD.HED: 12-byte entries {u32 name hash, u32 byte offset into CD.WAD, u32 size}, little-endian, ended by a zero word; names are only hashed
-// (neversoft_name_hash). The disc is known by SYSTEM.CNF's boot name: SLUS_014.19 THPS3, SLUS_014.85 THPS4 (USA only); any other is refused.
+// (neversoft_name_hash). The disc is known by its first level's file, whatever its region: the USA (SLUS_014.19 / 014.85),
+// European (SLES_036.45 / 039.54), French (036.46 / 039.56) and German (036.47 / 039.55) discs hold the same levels, models and sounds, byte for byte.
+// Their goal texts are the disc's own language, without accents.
 #pragma once
 
 #include <cstdint>
@@ -40,11 +42,12 @@ private:
 };
 
 // The level set a PSX disc holds: runtime/level_set.hpp's kThps3 / kThps4, or 0 with `error` the reason ("this is THPS2's PSX disc", "not a THPS3 or
-// THPS4 USA PSX disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
+// THPS4 PSX disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
 int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error);
 
 // The same for a file (a .cue stands for its data track): -1 when it is no PlayStation disc image at all (no image, no SYSTEM.CNF: the PC game's files
-// go on to the setup's own reading), 0 a PSX disc refused with `error`, else the set
+// go on to the setup's own reading), 0 a PSX disc refused with `error`, else the set; kPs1Zipped for a zip with a PSX image in it (which one, the import says)
+constexpr int kPs1Zipped = 100;
 int ps1_image_level_set(const std::filesystem::path& path, std::string& error);
 struct LevelImport {
     int set = 0;                       // kThps3 / kThps4
@@ -60,10 +63,9 @@ struct LevelImport {
     std::string goals_error;           // why there are none
 };
 
-// The levels' gap rows (runtime/level_set.hpp GapRow): THPS3's table in its exe (SLUS_014.19 at 0x800bd108, loaded at 0x80010000 from file +0x800,
-// name pointers addresses, up to the end row kind 0 id 0xffff); THPS4's per-level blocks in a CD.WAD overlay (HED hash kThps4GapOverlay, name pointers
+// The levels' gap rows (runtime/level_set.hpp GapRow): THPS3's table in its exe (loaded at 0x80010000 from file +0x800; the USA one's at
+// 0x800bd108, found by its shape; name pointers addresses), up to the end row kind 0 id 0xffff); THPS4's per-level blocks in a CD.WAD overlay (HED hash kThps4GapOverlay, name pointers
 // offsets into it; every 12-byte record found, empty slots and the strings between blocks skipped). Empty with `why` when the bytes hold no table.
-constexpr std::uint32_t kThps3GapTable = 0x800bd108;
 constexpr std::uint32_t kThps4GapOverlay = 0x9eb19417;   // (its goal tables too: runtime/thps4_goals.hpp)
 std::vector<opentony::runtime::level_set::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why);
 std::vector<opentony::runtime::level_set::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overlay, std::string& why);
@@ -72,10 +74,11 @@ std::vector<opentony::runtime::level_set::GapRow> ps1_overlay_gaps(const std::ve
 // whose world name pointer (+0x14) names "aafoun_T"; the rows from there while +0x14 names an "aa..._T" world. Empty with `why` when there is none.
 std::vector<opentony::runtime::level_set::GoalLevel> ps1_exe_goals(const std::vector<std::uint8_t>& exe, std::string& why);
 
-// Reads the image (.chd, .bin/.cue, .iso), and writes every level's one-player files (runtime/level_set.hpp imported_files) to
+// Reads the image (.chd, .bin/.cue, .iso, or a .zip of one, unpacked beside the levels only as far as it is read and then removed), and writes every level's one-player files (runtime/level_set.hpp imported_files) to
 // `imported_root`/<THPS3|THPS4>/ under their own lower-case names, through a folder beside it that replaces the old one only when all are written,
 // with manifest.ini ([disc] boot, image, game; [files] name = size sha256; [sound] name = size). The levels' sound banks become WAVs under sound/ and
-// their .sfx tables beside the level files (ps1_sound.hpp). `progress` gets (bytes done, bytes in all) and may stop it.
+// their .sfx tables beside the level files (ps1_sound.hpp). `progress` gets (bytes done, bytes in all; 0, 0 while a zip is
+// unpacked) and may stop it.
 bool import_ps1_levels(const std::filesystem::path& image, const std::filesystem::path& imported_root, LevelImport& result,
                        const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error);
 

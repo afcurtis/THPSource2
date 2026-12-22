@@ -1209,7 +1209,7 @@ private:
                 {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;chd;zip;pkr"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else if (purpose == Pick::Ps1Disc) {
-            static const SDL_DialogFileFilter filters[] = {{"PSX disc images (.chd, .cue, .bin, .iso)", "chd;cue;bin;iso;img"}, {"All files", "*"}};
+            static const SDL_DialogFileFilter filters[] = {{"PSX disc images (.chd, .cue, .bin, .iso, .zip)", "chd;cue;bin;iso;img;zip"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
@@ -1240,7 +1240,7 @@ private:
         case Pick::Ps1Disc:
             last_pick_folder = chosen.parent_path();
             if (!use_level_disc(chosen)) {
-                levels_message = utf8_of(chosen.filename()) + " isn't a PlayStation disc image.";
+                levels_message = utf8_of(chosen.filename()) + " isn't a PlayStation disc image, or a zip of one.";
                 levels_message_bad = true;
             }
             break;
@@ -1303,7 +1303,7 @@ private:
     bool levels_in(int set) const { return ps1_levels_imported(imported_root(), set); }
     SplitLevelList split_levels() const { return split_level_list(levels_in(opentony::runtime::level_set::kThps3), levels_in(opentony::runtime::level_set::kThps4)); }
 
-    // A PlayStation disc image: THPS3's or THPS4's USA disc is read on another thread into Data\Imported (core/neversoft_wad.hpp import_ps1_levels), any other
+    // A PlayStation disc image: THPS3's or THPS4's disc, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp import_ps1_levels), any other
     // is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
     bool use_level_disc(const fs::path& path) {
         if (importing_levels()) {
@@ -1345,7 +1345,7 @@ private:
         levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added" +
                          (done.result.sound_files > 0 ? ", with their own sound" : done.result.sound_error.empty() ? "" : " (their sound could not be read: " + done.result.sound_error + ")") +
                          (done.result.gaps > 0 ? ", " + std::to_string(done.result.gaps) + " gaps" : done.result.gaps_error.empty() ? "" : " (their gaps could not be read: " + done.result.gaps_error + ")") +
-                         (done.result.goals_error.empty() ? "" : " (their goals could not be read: " + done.result.goals_error + ")") +
+                         (done.result.goals_error.empty() ? "" : " (without career goals: " + done.result.goals_error + ")") +
                          (done.result.goal_levels > 0 ? ", with their career goals. Play them in Arcade Mode (Career too) and Split Screen." : ". Play them in Arcade Mode and Split Screen.");
         levels_message_bad = false;
     }
@@ -1353,7 +1353,7 @@ private:
     // The imported sets, with Add and Remove: the setup page (once the game is found) and Settings > System
     void imported_levels_section() {
         section("THPS3 and THPS4 levels");
-        dim_wrapped("Optional: drop your own THPS3 or THPS4 PlayStation disc image (USA, .chd, .cue/.bin or .iso) on this window to add its levels, gaps, sounds and career. "
+        dim_wrapped("Optional: drop your own THPS3 or THPS4 PlayStation disc image (.chd, .cue/.bin, .iso, or a .zip of one) on this window to add its levels, gaps, sounds and career. "
                     "They're copied once, so the image can be moved or deleted afterwards.");
         for (const int set : {opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
             const char* name = opentony::runtime::level_set::imported_folder(set);
@@ -1402,7 +1402,7 @@ private:
         }
         indent_to_control();
         ImGui::BeginDisabled(importing_levels() || task.running);
-        if (button(importing_levels() ? "Adding..." : "Add from a disc image...", "Choose a THPS3 or THPS4 PlayStation disc image (USA).")) {
+        if (button(importing_levels() ? "Adding..." : "Add from a disc image...", "Choose a THPS3 or THPS4 PlayStation disc image, or a zip of one. The launcher tells which game it is.")) {
             open_dialog(Pick::Ps1Disc);
         }
         ImGui::EndDisabled();

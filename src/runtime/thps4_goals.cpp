@@ -1,25 +1,33 @@
 #include "thps4_goals.hpp"
 
+#include "ps1_text.hpp"
+
 #include <algorithm>
 #include <cstring>
 
 namespace opentony::runtime::thps4 {
 namespace {
 
-// Where SLUS_014.85 keeps them (plans THPS4career.md, Standing facts)
 constexpr std::uint32_t kLoad = 0x80010000 - 0x800;   // the address of the exe's file offset 0
-constexpr std::uint32_t kGoalTables[kLevels] = {0x85b0, 0x9080, 0x9904, 0xa258, 0xac18, 0xb490, 0xbd00, 0xc1d0};
 constexpr std::size_t kGoalBytes = 0x2c;
-constexpr std::uint32_t kLevelTable = 0x800bb668;
 constexpr std::size_t kLevelBytes = 0x68;
-constexpr std::uint32_t kScoreTable = 0x800bb468;
-constexpr std::uint32_t kComboTable = 0x800bb568;
-constexpr std::uint32_t kHorseTable = 0x800bb5c8;
-constexpr std::uint32_t kJudgeTable = 0x800c4c28;
 constexpr std::uint32_t kJudgeUnit = 5000;
-constexpr std::uint32_t kBailTable = 0x800d9d10;
-constexpr std::uint32_t kItemTable = 0x800b43f0;
-constexpr std::uint32_t kFreeRoamText = 0x800b66f0;
+// Where each release keeps its tables (plans THPS4career.md, Standing facts). The score, combo and HORSE tables stand before the level table, alike in all.
+struct Layout {
+    std::uint32_t levels, judges, bail, items, free_roam;   // in the exe
+    std::uint32_t goals[kLevels];                           // in the overlay
+    bool translated;
+};
+constexpr Layout kLayouts[] = {
+    // USA SLUS_014.85, Europe SLES_039.54, France SLES_039.56, Germany SLES_039.55
+    {0x800bb668, 0x800c4c28, 0x800d9d10, 0x800b43f0, 0x800b66f0, {0x85b0, 0x9080, 0x9904, 0xa258, 0xac18, 0xb490, 0xbd00, 0xc1d0}, false},
+    {0x800bb920, 0x800c4ee0, 0x800da078, 0x800b44e8, 0x800b66e8, {0x85d4, 0x90a4, 0x9928, 0xa27c, 0xac3c, 0xb4b4, 0xbd24, 0xc1f4}, false},
+    {0x800bc3ac, 0x800c59d0, 0x800daac8, 0x800b4c14, 0x800b70e8, {0x86c4, 0x9038, 0x992c, 0xa264, 0xab58, 0xb444, 0xbd00, 0xc1d0}, true},
+    {0x800bc66c, 0x800c5c68, 0x800dab90, 0x800b4b7c, 0x800b73a8, {0x8704, 0x8f84, 0x981c, 0xa1d4, 0xaa84, 0xb368, 0xbbb4, 0xc084}, true},
+};
+constexpr std::uint32_t kScoresBefore = 0x200;
+constexpr std::uint32_t kCombosBefore = 0x100;
+constexpr std::uint32_t kHorsesBefore = 0xa0;
 constexpr const char* kWorlds[kLevels] = {"a1col_T", "a2sfp_T", "a3alc_T", "a5und_T", "a6shp_T", "a7kon_T", "a8lon_T", "a9xxx_T"};
 constexpr std::size_t kLongestText = 400;
 
@@ -49,6 +57,9 @@ struct Bytes {
             const std::uint32_t c = u8(address);
             if (c == 0) {
                 return ok ? out : std::string();
+            }
+            if (c >= 127 && append_plain_letter(out, static_cast<std::uint8_t>(c), static_cast<std::uint8_t>(u8(address + 1)))) {
+                continue;
             }
             if ((c < 32 && c != '\n') || c >= 127) {
                 break;
@@ -92,9 +103,25 @@ bool sane(const Goals& goals) {
     return true;
 }
 
+// the release whose level table names the worlds; the first when none does (its reading then says what is wrong)
+const Layout& layout_of(const std::vector<std::uint8_t>& exe) {
+    for (const Layout& layout : kLayouts) {
+        Bytes ex{exe, kLoad};
+        bool all = true;
+        for (std::uint32_t k = 0; k < kLevels; ++k) {
+            all = all && ex.text(ex.u32(layout.levels + k * static_cast<std::uint32_t>(kLevelBytes) + 0x10)) == kWorlds[k];
+        }
+        if (all) {
+            return layout;
+        }
+    }
+    return kLayouts[0];
+}
+
 }  // namespace
 
 Goals read_disc(const std::vector<std::uint8_t>& overlay, const std::vector<std::uint8_t>& exe, std::string& why) {
+    const Layout& at_disc = layout_of(exe);
     Bytes ov{overlay, 0};
     Bytes ex{exe, kLoad};
     Goals goals;
@@ -106,31 +133,31 @@ Goals read_disc(const std::vector<std::uint8_t>& overlay, const std::vector<std:
             }
         }
     };
-    table(kScoreTable, goals.score);
-    table(kComboTable, goals.combo);
-    table(kHorseTable, goals.horse);
+    table(at_disc.levels - kScoresBefore, goals.score);
+    table(at_disc.levels - kCombosBefore, goals.combo);
+    table(at_disc.levels - kHorsesBefore, goals.horse);
     for (std::uint32_t d = 0; d < kDifficulties; ++d) {
         for (std::uint32_t k = 0; k < 3; ++k) {
-            goals.judges[d][k] = ex.u8(kJudgeTable + 3 * d + k) * kJudgeUnit;
+            goals.judges[d][k] = ex.u8(at_disc.judges + 3 * d + k) * kJudgeUnit;
         }
         for (std::uint32_t k = 0; k < 2; ++k) {
-            goals.bail[d][k] = ex.u8(kBailTable + 2 * d + k);
+            goals.bail[d][k] = ex.u8(at_disc.bail + 2 * d + k);
         }
     }
-    goals.free_roam = ex.text(kFreeRoamText);
+    goals.free_roam = ex.text(at_disc.free_roam);
     goals.levels.resize(kLevels);
     for (std::uint32_t k = 0; k < kLevels; ++k) {
         Level& level = goals.levels[k];
-        const std::uint32_t row = kLevelTable + k * static_cast<std::uint32_t>(kLevelBytes);
+        const std::uint32_t row = at_disc.levels + k * static_cast<std::uint32_t>(kLevelBytes);
         level.name = ex.text(ex.u32(row));
         level.world = ex.text(ex.u32(row + 0x10));
         level.price = ex.u32(row + 0x28);
         level.group = ex.u32(row + 0x2c);
         level.gap_low = ex.u32(row + 0x5c);
         level.gap_high = ex.u32(row + 0x60);
-        level.items = k + 1 < kLevels ? ex.u32(kItemTable + 4 * k) : 0;   // (seven entries: Little Big World has none)
+        level.items = k + 1 < kLevels ? ex.u32(at_disc.items + 4 * k) : 0;   // (seven entries: Little Big World has none)
         for (std::uint32_t g = 0; g < kRows; ++g) {
-            const std::uint32_t at = kGoalTables[k] + g * static_cast<std::uint32_t>(kGoalBytes);
+            const std::uint32_t at = at_disc.goals[k] + g * static_cast<std::uint32_t>(kGoalBytes);
             Goal& goal = level.goals[g];
             goal.type = static_cast<std::int32_t>(ov.u32(at));
             goal.argument = static_cast<std::int32_t>(ov.u32(at + 4));
@@ -149,8 +176,13 @@ Goals read_disc(const std::vector<std::uint8_t>& overlay, const std::vector<std:
             goal.needs = ov.u32(at + 0x28);
         }
     }
+    if (at_disc.translated) {
+        // the French and German discs set four numbers otherwise: as the USA and European discs have them, so the career is one whatever the disc
+        goals.levels[0].goals[2].seconds = goals.levels[0].goals[13].seconds = goals.levels[4].goals[2].seconds = 120;
+        goals.levels[4].goals[21].needs = 0;
+    }
     if (!ex.ok || !ov.ok || !sane(goals)) {
-        why = !ov.ok ? "the goal overlay is not the USA disc's" : !ex.ok ? "the exe is not the USA disc's" : "the goal tables are not where the USA disc has them";
+        why = !ov.ok ? "its goal overlay is not a known release's" : !ex.ok ? "its exe is not a known release's" : "its goal tables are not where a known release has them";
         return {};
     }
     return goals;

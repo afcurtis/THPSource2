@@ -4004,7 +4004,8 @@ std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, co
     std::vector<std::vector<std::uint8_t>> sectors(count, std::vector<std::uint8_t>(2048, 0));
     auto& pvd = sectors[16];
     pvd[0] = 1;
-    std::memcpy(pvd.data() + 1, "CD001", 5);
+    std::memcpy(pvd.data() + 1, "CD001\1", 6);
+    std::memcpy(pvd.data() + 8, "PLAYSTATION", 11);
     std::size_t at = 156;
     record(pvd, at, std::string(1, '\0'), 18, 2048, true);
     sectors[17][0] = 255;
@@ -4157,10 +4158,38 @@ void test_ps1_levels(const fs::path& scratch) {
     CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && !fs::exists(scratch / "Imported2" / "THPS4" / "stale.bin") &&
           fs::exists(scratch / "Imported2" / "THPS4" / "a9xxx_t.trg") && !fs::exists(scratch / "Imported2" / "THPS4.old") && !fs::exists(scratch / "Imported2" / "THPS4.part"));
 
-    // refusals: another region, THPS2's PSX disc, a level file missing, a stop, a damaged map; nothing written
-    const fs::path none = scratch / "ImportedNone";
+    // a zip of it (a drop is told by the track's head); an unpacked image never stays; a zip of the PC game, or of no disc, is not one
+    {
+        const std::string bin = read_file(scratch / "thps4.bin");
+        write_zip(scratch / "thps4.zip", {{"thps4.cue", "FILE \"thps4.bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n", true}, {"thps4.bin", bin, true}});
+        write_zip(scratch / "thps4chd.zip", {{"a/thps4.chd", read_file(chd), true}});
+        // past the first look at 4 MB the rest of the track is not unpacked: a tail cut short of its CRC is never reached
+        write_zip(scratch / "long.zip", {{"thps4.bin", bin + std::string(12u << 20, '\0'), true}});
+        for (const char* name : {"thps4.zip", "thps4chd.zip", "long.zip"}) {
+            const fs::path to = scratch / "ImportedZip";
+            CHECK(ps1_image_level_set(scratch / name, error) == kPs1Zipped);
+            CHECK(import_ps1_levels(scratch / name, to, result, {}, error) && result.set == ls::kThps4 && result.files.size() == 32);
+            CHECK(read_file(to / "THPS4" / "a9xxx_t.trg") == files[31].second && std::distance(fs::directory_iterator(to), fs::directory_iterator()) == 1);
+            std::string named;
+            CHECK(ps1_levels_imported(to, 3, &named) && named == name);
+        }
+        write_zip(scratch / "plain.zip", {{"plain.iso", read_file(scratch / "plain.iso"), true}});
+        CHECK(ps1_image_level_set(scratch / "plain.zip", error) == -1 && ps1_image_level_set(scratch / "game.zip", error) == -1);
+        CHECK(!import_ps1_levels(scratch / "plain.zip", scratch / "ImportedNoZip", result, {}, error) && error.find("no PlayStation disc image") != std::string::npos);
+        write_zip(scratch / "thps2ps1.zip", {{"d.iso", [&] { write_image(scratch / "d.iso", build_ps1_iso("SLUS_010.66", files), 2048, 0); return read_file(scratch / "d.iso"); }(), true}});
+        CHECK(!import_ps1_levels(scratch / "thps2ps1.zip", scratch / "ImportedNoZip", result, {}, error) && error.find("THPS2's PSX disc") != std::string::npos);
+        CHECK(!import_ps1_levels(scratch / "long.zip", scratch / "ImportedNoZip", result, [](std::uint64_t, std::uint64_t) { return false; }, error) && error == "stopped");
+        CHECK(fs::is_empty(scratch / "ImportedNoZip"));
+    }
+
+    // another region is the same disc by its files
     write_image(scratch / "pal.iso", build_ps1_iso("SLES_039.54", files), 2048, 0);
-    CHECK(!import_ps1_levels(scratch / "pal.iso", none, result, {}, error) && error.find("only the USA discs") != std::string::npos);
+    CHECK(import_ps1_levels(scratch / "pal.iso", scratch / "ImportedPal", result, {}, error) && result.set == ls::kThps4 && result.files.size() == 32);
+
+    // refusals: another game, THPS2's PSX disc, a level file missing, a stop, a damaged map; nothing written
+    const fs::path none = scratch / "ImportedNone";
+    write_image(scratch / "other.iso", build_ps1_iso("SLES_012.34", {{"other.psx", "x"}}), 2048, 0);
+    CHECK(!import_ps1_levels(scratch / "other.iso", none, result, {}, error) && error.find("not a THPS3 or THPS4 PSX disc") != std::string::npos);
     write_image(scratch / "thps2ps1.iso", build_ps1_iso("SLUS_010.66", files), 2048, 0);
     CHECK(!import_ps1_levels(scratch / "thps2ps1.iso", none, result, {}, error) && error.find("THPS2's PSX disc") != std::string::npos);
     auto short_files = files;
@@ -4175,7 +4204,7 @@ void test_ps1_levels(const fs::path& scratch) {
 
     // the launcher's drop (L5): a PSX disc is told from the PC game's files; the imported set is seen and removed
     CHECK(ps1_image_level_set(scratch / "thps4.cue", error) == 3 && ps1_image_level_set(chd, error) == 3);
-    CHECK(ps1_image_level_set(scratch / "pal.iso", error) == 0 && error.find("only the USA discs") != std::string::npos);
+    CHECK(ps1_image_level_set(scratch / "pal.iso", error) == 3 && ps1_image_level_set(scratch / "other.iso", error) == 0);
     CHECK(ps1_image_level_set(scratch / "plain.iso", error) == -1 && ps1_image_level_set(scratch, error) == -1);
     std::string from;
     CHECK(ps1_levels_imported(root, 3, &from) && from == chd.filename().string() && !ps1_levels_imported(root, 2) && !ps1_levels_imported(none, 3));
@@ -4375,6 +4404,78 @@ void test_real_ps1_discs(const fs::path& scratch) {
         const auto rows = opentony::runtime::level_set::parse_imported_gaps(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {}));
         return static_cast<std::size_t>(std::count_if(rows.begin(), rows.end(), [](const auto& r) { return !r.header(); }));
     };
+    // every other THPS3 / THPS4 image there, any region, .chd or .zip: the USA disc's import byte for byte, but for the texts of a translated one's goals
+    const auto tree = [](const fs::path& root) {
+        std::map<std::string, std::string> files;
+        for (const auto& e : fs::recursive_directory_iterator(root)) {
+            if (e.is_regular_file() && e.path().filename() != "manifest.ini") files[fs::relative(e.path(), root).generic_string()] = read_file(e.path());
+        }
+        return files;
+    };
+    std::map<int, std::map<std::string, std::string>> usa;
+    for (const auto& d : discs) {
+        LevelImport result;
+        std::string error;
+        if (import_ps1_levels(fs::path(folder) / d.file, scratch / "RealUsa", result, {}, error)) usa[d.set] = tree(scratch / "RealUsa" / result.folder);
+    }
+    for (const auto& e : fs::directory_iterator(folder)) {
+        const std::string name = e.path().filename().string(), ext = e.path().extension().string();
+        const int set = name.find("Skater 3") != std::string::npos ? 2 : name.find("Skater 4") != std::string::npos ? 3 : 0;
+        if (ext != ".chd" && ext != ".zip") {
+            continue;
+        }
+        LevelImport result;
+        std::string error;
+        const auto start = std::chrono::steady_clock::now();
+        const int seen = ps1_image_level_set(e.path(), error);
+        const auto told = std::chrono::steady_clock::now();
+        const bool ok = import_ps1_levels(e.path(), scratch / "RealAny", result, {}, error);
+        const auto ms = [](auto a, auto b) { return static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(b - a).count()); };
+        std::printf("launcher_core_test: %s: %s, told in %d ms, read in %d ms%s%s\n", name.c_str(), ok ? result.boot.c_str() : "refused", ms(start, told),
+                    ms(told, std::chrono::steady_clock::now()), error.empty() ? "" : ": ", error.c_str());
+        CHECK(seen == (ext == ".zip" ? kPs1Zipped : set) && ok == (set != 0) && (!ok || result.set == set));
+        if (ok && !usa[set].empty()) {
+            auto expected = usa[set];
+            auto got = tree(scratch / "RealAny" / result.folder);
+            CHECK(result.goal_levels == (set == 2 ? 9 : 8) && result.goals_error.empty() && result.gaps_error.empty() && result.sound_error.empty());
+            if (result.boot != "SLUS_014.19" && result.boot != "SLUS_014.85" && result.boot != "SLES_036.45" && result.boot != "SLES_039.54") {
+                // translated: the goals' numbers are the USA disc's all the same
+                namespace rt = opentony::runtime;
+                const auto bytes = [](const std::string& s) { return std::vector<std::uint8_t>(s.begin(), s.end()); };
+                if (set == 2) {
+                    const auto a = rt::level_set::parse_imported_goals(bytes(expected["goals.bin"])), b = rt::level_set::parse_imported_goals(bytes(got["goals.bin"]));
+                    CHECK(a.size() == b.size());
+                    for (std::size_t k = 0; k < std::min(a.size(), b.size()); ++k) {
+                        CHECK(a[k].world == b[k].world && a[k].contest == b[k].contest && a[k].open_goals == b[k].open_goals && a[k].open_medals == b[k].open_medals);
+                        for (int g = 0; g < 10; ++g) {
+                            const auto &x = a[k].goals[g], &y = b[k].goals[g];
+                            CHECK(x.type == y.type && x.count == y.count && x.cash == y.cash && x.text.empty() == y.text.empty() && (x.type != 5 || x.noun == y.noun));
+                        }
+                    }
+                } else {
+                    const auto a = rt::thps4::parse_goals(bytes(expected["goals4.bin"])), b = rt::thps4::parse_goals(bytes(got["goals4.bin"]));
+                    CHECK(a.levels.size() == 8 && b.levels.size() == 8);
+                    for (std::size_t k = 0; k < std::min(a.levels.size(), b.levels.size()); ++k) {
+                        CHECK(a.levels[k].world == b.levels[k].world && a.levels[k].price == b.levels[k].price && a.levels[k].items == b.levels[k].items);
+                        for (std::size_t g = 0; g < rt::thps4::kRows; ++g) {
+                            const auto &x = a.levels[k].goals[g], &y = b.levels[k].goals[g];
+                            CHECK(x.type == y.type && x.argument == y.argument && x.noun_count == y.noun_count && x.always == y.always && x.stat_point == y.stat_point &&
+                                  x.seconds == y.seconds && x.skater == y.skater && x.needs == y.needs && (x.type != rt::thps4::kTrickGap || x.noun == y.noun));
+                        }
+                    }
+                }
+                for (const char* goals : {"goals.bin", "goals4.bin"}) {
+                    expected.erase(goals);
+                    got.erase(goals);
+                }
+            }
+            CHECK(got == expected);
+            for (const auto& [file, bytes] : expected) {
+                if (const auto at = got.find(file); at == got.end() || at->second != bytes) std::printf("  %s differs\n", file.c_str());
+            }
+        }
+        fs::remove_all(scratch / "RealAny");
+    }
     for (const auto& d : discs) {
         const fs::path image = fs::path(folder) / d.file;
         if (!fs::exists(image)) {

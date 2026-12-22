@@ -56,7 +56,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
   a results screen with your rank, splits and initials, and an in-game Progress menu: every level's best runs and medal, and each skater's cash
 - Classic Mode: the original game, career and saves, with every new setting applied
 - THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen
-- THPS3's and THPS4's levels, from your own PlayStation discs (USA)
+- THPS3's and THPS4's levels, from your own PlayStation discs
 - THPS4's career: free roam with no two-minute clock, goal icons to ride up to, contests with medals, and goal points that buy the next level. Goals for tricks
   THPS2 lacks ask for the nearest one it has
 - Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt

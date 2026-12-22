@@ -3,12 +3,15 @@
 #include "game_files.hpp"
 #include "iso9660.hpp"
 #include "ps1_sound.hpp"
+#include "zip_archive.hpp"
 #include "runtime/level_set.hpp"
+#include "runtime/ps1_text.hpp"
 #include "runtime/thps4_goals.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstring>
 #include <fstream>
 #include <system_error>
 #include <thread>
@@ -135,18 +138,22 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
         return 0;
     }
     boot = boot_name(bytes);
-    if (boot == "SLUS_014.19") {
-        return ls::kThps3;
-    }
-    if (boot == "SLUS_014.85") {
-        return ls::kThps4;
-    }
     // THPS2's PSX discs: USA SLUS-01066, Europe SLES-02908 (and its language releases), Japan SLPM-86751
     if (boot == "SLUS_010.66" || boot.rfind("SLES_029", 0) == 0 || boot == "SLPM_867.51") {
         error = "this is THPS2's PSX disc (" + boot + "): its levels are already in the game";
-    } else if (image.find("CD.HED") && image.find("CD.WAD")) {
-        error = "this PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) +
-                ") is not the USA THPS3 (SLUS-01419) or THPS4 (SLUS-01485): only the USA discs are read";
+        return 0;
+    }
+    // THPS1's: USA SLUS-00860, Europe SLES-02055, Japan SLPM-86429
+    if (boot == "SLUS_008.60" || boot == "SLES_020.55" || boot == "SLPM_864.29") {
+        error = "this is THPS1's PSX disc (" + boot + "): its levels are already in the game";
+        return 0;
+    }
+    // any region: the disc is known by its first level's file (the USA, European, French and German discs hold the same level and sound files)
+    std::string ignored;
+    if (const auto wad = NeversoftWad::open(image, ignored); wad && wad->find("aafoun.psx")) {
+        return ls::kThps3;
+    } else if (wad && wad->find("a1col_g.psx")) {
+        return ls::kThps4;
     } else {
         error = "not a THPS3 or THPS4 PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
     }
@@ -170,12 +177,117 @@ bool image_track(const fs::path& image_path, fs::path& track, std::string& error
     }
     return true;
 }
+
+std::string lower_extension(const std::string& name) {
+    std::string ext = fs::path(name).extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext;
+}
+
+// The first volume descriptor (sector 16) in any sector layout names the PlayStation as its system
+bool playstation_head(const std::vector<std::uint8_t>& head) {
+    static constexpr char kDescriptor[] = "\1CD001\1";
+    const auto at = std::search(head.begin(), head.end(), kDescriptor, kDescriptor + 7);
+    return head.end() - at >= 8 + 11 && std::memcmp(&*at + 8, "PLAYSTATION", 11) == 0;
+}
+
+// The PSX disc images in a zip: the tracks whose descriptor says so, then the CHDs (known only once unpacked)
+std::vector<ZipArchive::Entry> zipped_ps1_images(ZipArchive& zip) {
+    constexpr std::size_t kHead = 17 * 2448;
+    std::vector<ZipArchive::Entry> images, chds;
+    for (const ZipArchive::Entry& e : zip.entries()) {
+        const std::string ext = lower_extension(e.name);
+        if (e.directory) {
+            continue;
+        }
+        if (ext == ".chd") {
+            chds.push_back(e);
+        } else if (ext == ".bin" || ext == ".img" || ext == ".iso" || ext == ".mdf") {
+            std::vector<std::uint8_t> head;
+            std::string ignored;
+            zip.stream(e, [&](const std::uint8_t* data, std::size_t n) {
+                head.insert(head.end(), data, data + n);
+                return head.size() < kHead;
+            }, e.size, ignored);
+            if (playstation_head(head)) {
+                images.push_back(e);
+            }
+        }
+    }
+    images.insert(images.end(), chds.begin(), chds.end());
+    return images;
+}
+
+// Unpacks a zipped image as far as the import reads it: the files it needs are in a disc's first 50 MB of 700 (a CHD, whose map is at its end, whole)
+bool unpack_image(ZipArchive& zip, const ZipArchive::Entry& entry, const fs::path& to, const std::function<bool(std::uint64_t, std::uint64_t)>& progress,
+                  std::string& error) {
+    std::ofstream out(to, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        error = "cannot write " + to.string();
+        return false;
+    }
+    constexpr std::uint64_t kStep = 4u << 20;
+    const bool whole = lower_extension(entry.name) == ".chd";
+    std::uint64_t written = 0, next_look = kStep, needed = 0;
+    bool stopped = false, enough = false;
+    const bool all = zip.stream(entry, [&](const std::uint8_t* data, std::size_t n) {
+        out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(n));
+        written += n;
+        if (!out) {
+            return false;
+        }
+        if (written < next_look) {
+            return true;
+        }
+        next_look = written + kStep;
+        if (progress && !progress(0, 0)) {
+            stopped = true;
+            return false;
+        }
+        if (!whole && needed == 0) {
+            out.flush();
+            std::string ignored;
+            if (auto image = DiscImage::open(to, ignored)) {
+                for (const DiscImage::Entry& file : image->list(image->root())) {
+                    const std::string name = upper(file.name);
+                    if (!file.directory && (name == "SYSTEM.CNF" || name == "CD.HED" || name == "CD.WAD" || name.rfind("SL", 0) == 0)) {
+                        needed = std::max(needed, image->end_of(file));
+                    }
+                }
+            }
+        }
+        enough = needed != 0 && written >= needed;
+        return !enough;
+    }, entry.size, error);
+    out.close();
+    if (stopped) {
+        error = "stopped";
+        return false;
+    }
+    if (!out) {
+        error = "cannot write " + to.string();
+        return false;
+    }
+    if (!all && !enough) {
+        error = "cannot unpack " + entry.name + (error.empty() ? "" : ": " + error);
+        return false;
+    }
+    error.clear();
+    return true;
+}
 }  // namespace
 
 int ps1_image_level_set(const fs::path& path, std::string& error) {
     fs::path track;
     std::error_code ec;
-    if (!fs::is_regular_file(path, ec) || !image_track(path, track, error)) {
+    if (!fs::is_regular_file(path, ec)) {
+        return -1;
+    }
+    if (ZipArchive::is_zip(path)) {
+        auto zip = ZipArchive::open(path, error);
+        return zip && !zipped_ps1_images(*zip).empty() ? kPs1Zipped : -1;
+    }
+    if (!image_track(path, track, error)) {
         return -1;
     }
     auto image = DiscImage::open(track, error);
@@ -257,18 +369,25 @@ bool put_in_place(const fs::path& work, const fs::path& final_dir, std::error_co
 std::vector<ls::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why) {
     constexpr std::uint32_t kLoad = 0x80010000 - 0x800;   // the address of file offset 0
     std::vector<ls::GapRow> rows;
-    std::size_t at = kThps3GapTable - kLoad;
     ls::GapRow row;
-    for (; at + 12 <= exe.size() && gap_record(exe, at, kLoad, row); at += 12) {
-        rows.push_back(row);
-    }
-    const bool ended = at + 12 <= exe.size() && exe[at + 4] == 0xff && exe[at + 5] == 0xff &&
+    // the table is the first header row whose rows run to the end row (each region's exe has it elsewhere)
+    for (std::size_t first = 0; first + 12 <= exe.size(); first += 4) {
+        if (exe[first] != 0x80 || !gap_record(exe, first, kLoad, row) || !row.header()) {
+            continue;
+        }
+        rows.clear();
+        std::size_t at = first;
+        for (; at + 12 <= exe.size() && gap_record(exe, at, kLoad, row); at += 12) {
+            rows.push_back(row);
+        }
+        const bool ended = at + 12 <= exe.size() && exe[at + 4] == 0xff && exe[at + 5] == 0xff &&
                        std::all_of(exe.begin() + static_cast<std::ptrdiff_t>(at), exe.begin() + static_cast<std::ptrdiff_t>(at + 4), [](std::uint8_t b) { return b == 0; });
-    if (rows.empty() || !rows.front().header() || !ended || gap_count(rows) == 0) {
-        why = "the exe has no gap table where THPS3's is";
-        return {};
+        if (ended && gap_count(rows) != 0) {
+            return rows;
+        }
     }
-    return rows;
+    why = "the exe has no gap table like THPS3's";
+    return {};
 }
 
 std::vector<ls::GoalLevel> ps1_exe_goals(const std::vector<std::uint8_t>& exe, std::string& why) {
@@ -284,15 +403,19 @@ std::vector<ls::GoalLevel> ps1_exe_goals(const std::vector<std::uint8_t>& exe, s
             return std::string();
         }
         const std::size_t at = a - kLoad;
-        std::size_t end = at;
-        while (a >= kLoad && end < exe.size() && exe[end] >= 32 && exe[end] < 127 && end - at < 80) {
-            ++end;
+        std::string out;
+        for (std::size_t end = at; a >= kLoad && end + 1 < exe.size() && end - at <= 80; ++end) {
+            if (exe[end] == 0) {
+                return out;
+            }
+            if (exe[end] >= 32 && exe[end] < 127) {
+                out.push_back(static_cast<char>(exe[end]));
+            } else if (!opentony::runtime::append_plain_letter(out, exe[end], exe[end + 1])) {   // (the French and German discs' accents)
+                break;
+            }
         }
-        if (a < kLoad || end >= exe.size() || exe[end] != 0) {
-            ok = false;
-            return std::string();
-        }
-        return std::string(exe.begin() + static_cast<std::ptrdiff_t>(at), exe.begin() + static_cast<std::ptrdiff_t>(end));
+        ok = false;
+        return std::string();
     };
     const auto world = [&](std::size_t row) {
         bool ok = false;
@@ -371,13 +494,11 @@ std::vector<ls::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overla
     return rows;
 }
 
-bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
-                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
+namespace {
+// import_ps1_levels of an image on the disk; `named` is the file the player picked (the image, its .cue or the zip it was in), for the manifest
+bool import_image(const fs::path& track, const fs::path& named, const fs::path& imported_root, LevelImport& result,
+                  const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
     result = {};
-    fs::path track;
-    if (!image_track(image_path, track, error)) {
-        return false;
-    }
     auto image = DiscImage::open(track, error);
     if (!image) {
         return false;
@@ -437,7 +558,7 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
         return false;
     }
     std::string manifest = "; THPSource2: the levels imported from the player's PSX disc (plans THPS3+4.md); the launcher writes this file\n[disc]\n";
-    manifest += "game = " + result.folder + "\nboot = " + result.boot + "\nimage = " + image_path.filename().string() + "\n\n[files]\n";
+    manifest += "game = " + result.folder + "\nboot = " + result.boot + "\nimage = " + named.filename().string() + "\n\n[files]\n";
     std::uint64_t done = 0;
     std::vector<std::uint8_t> bytes;
     for (const Item& item : items) {
@@ -614,6 +735,38 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
         return false;
     }
     return true;
+}
+
+}  // namespace
+
+bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
+                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error) {
+    result = {};
+    if (!ZipArchive::is_zip(image_path)) {
+        fs::path track;
+        return image_track(image_path, track, error) && import_image(track, image_path, imported_root, result, progress, error);
+    }
+    auto zip = ZipArchive::open(image_path, error);
+    if (!zip) {
+        return false;
+    }
+    const std::vector<ZipArchive::Entry> images = zipped_ps1_images(*zip);
+    if (images.empty()) {
+        error = "no PlayStation disc image in " + image_path.filename().string();
+        return false;
+    }
+    std::error_code ec;
+    fs::create_directories(imported_root, ec);
+    bool done = false;
+    for (const ZipArchive::Entry& entry : images) {   // (a zip of several discs: the first that is THPS3's or THPS4's)
+        const fs::path unpacked = imported_root / ("disc.part" + lower_extension(entry.name));
+        done = unpack_image(*zip, entry, unpacked, progress, error) && import_image(unpacked, image_path, imported_root, result, progress, error);
+        fs::remove(unpacked, ec);
+        if (done || error == "stopped") {
+            break;
+        }
+    }
+    return done;
 }
 
 bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* image) {

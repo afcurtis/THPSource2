@@ -57,6 +57,10 @@ DiscImage::Entry entry_of(const std::uint8_t* record, bool joliet) {
 DiscImage::DiscImage() = default;
 DiscImage::~DiscImage() = default;
 
+std::uint64_t DiscImage::end_of(const Entry& file) const {
+    return (static_cast<std::uint64_t>(file.extent) + (static_cast<std::uint64_t>(file.size) + kSector - 1) / kSector) * sector_size_ + data_offset_;
+}
+
 std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, std::string& error) {
     auto image = std::unique_ptr<DiscImage>(new DiscImage());
     if (ChdFile::is_chd(path)) {

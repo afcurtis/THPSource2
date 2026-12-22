@@ -53,16 +53,23 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## THPS3 / THPS4 levels from a PSX disc (plans THPS3+4.md)
 
-`core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`) through `DiscImage`, the disc
-known by `SYSTEM.CNF`'s boot name (`SLUS_014.19` THPS3, `SLUS_014.85` THPS4; THPS2's PSX discs, other regions, the PC disc refused with the reason),
+`core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`, or a `.zip` of one) through `DiscImage`, the disc
+known by its first level's file in `CD.HED`, whatever its region (THPS1's and THPS2's PSX discs, the PC disc refused with the reason),
 `CD.HED` (`{u32 name hash, u32 byte offset, u32 size}`; `neversoft_name_hash`: the rotating CRC of the lower-cased name) over `CD.WAD`. The files
 are `runtime/level_set.cpp` `imported_files` of each level (the one-player four; no `_2.psx`): all are found before anything is written, written
 to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` name = size sha256), then renamed over `THPS3\` / `THPS4\`. ~0.3 s a disc.
 ctest `opentony_launcher_core_test` builds a THPS4 disc as a CHD and a `.bin`/`.cue`; `OPENTONY_PS1_DISCS` (a folder with the two USA `.chd`s)
-adds the real discs.
+adds the real discs, and compares every other `.chd` / `.zip` of them there with the USA import. (Two runs at once need a `TMPDIR` each.)
+
+**Regions.** USA (`SLUS_014.19` / `SLUS_014.85`), Europe (`SLES_036.45` / `039.54`), France (`036.46` / `039.56`), Germany (`036.47` / `039.55`): levels, models,
+textures, TRGs and sounds are the same bytes on all four; only menus, fonts, overlays and the exe differ. The gap names are English on all. The goal and gap tables are
+elsewhere in each: THPS3's are found by their shape, THPS4's by `thps4_goals.cpp` `kLayouts` (an unknown release gives its levels without goals). The French and German
+goal texts are kept in the disc's language, without accents (`runtime/ps1_text.hpp`); the four THPS4 goal numbers those discs change are put back to the USA's.
+**Zips** (`zipped_ps1_images`): a track is a PSX disc by "PLAYSTATION" in its volume descriptor; it is unpacked to `Data\Imported\disc.part.*` only as far as `CD.WAD`
+ends (~50 MB of 700; a zipped CHD whole) and removed after.
 
 **In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PSX disc (`ps1_image_level_set`: -1 no PSX
-image, it goes on to the game's setup; 0 a PSX disc refused, its reason shown; else the set). A THPS3/THPS4 disc imports on another thread
+image, it goes on to the game's setup; 0 a PSX disc refused, its reason shown; `kPs1Zipped` one in a zip, told by the import; else the set). A THPS3/THPS4 disc imports on another thread
 (`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The section "THPS3 and THPS4 levels"
 (`imported_levels_section`) is on the setup screen once the game is found and on Settings > System under Game files: each set's state (`ps1_levels_imported`:
 `manifest.ini` present; the image's name from it), **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add from a disc image...**

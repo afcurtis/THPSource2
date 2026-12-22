@@ -46,7 +46,7 @@ A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` scr
 
 ## THPS3 and THPS4 levels
 
-Drop your own THPS3 or THPS4 PlayStation disc image (USA: `.chd`, `.cue`/`.bin` or `.iso`) on the launcher's window, or use Settings > System > **Add from a disc image...**. It takes a second,
+Drop your own THPS3 or THPS4 PlayStation disc image (`.chd`, `.cue`/`.bin`, `.iso`, or a `.zip` of one, from any region) on the launcher's window, or use Settings > System > **Add from a disc image...**. It takes a second,
 and the image isn't needed afterwards. The levels are then in Arcade Mode and Split Screen, and Career gets that game's page. If Settings says **No career goals**, the disc was added
 by an older version: drop it again.
 
