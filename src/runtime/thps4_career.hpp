@@ -5,6 +5,7 @@
 // the clock stands at seconds x 60 + 30 until the skater moves off; a score counts as a combo is banked; time up waits for the ground and the end of the combo;
 // C-O-M-B-O is lost with the combo (its first letter must be taken in one); a bail fails nothing else. A gap counts when its combo is landed (a goal's second gap in
 // the combo counts the first at once); a trick over a gap needs both in one combo; a reset out of bounds fails C-O-M-B-O and a one-combo score.
+// Not the original's (F4b): its lip and grind extensions are here lip tricks landed over the goal's time, and grinds in one combo.
 #pragma once
 
 #include "thps4_goals.hpp"
@@ -38,6 +39,8 @@ struct Tick {
     bool moving_off = false;              // the player steers, pushes or ollies: the briefing ends
     std::int64_t score = 0;               // banked since the goal started
     std::uint32_t bails = 0;              // a count that goes up with each bail
+    bool lip = false;                     // in a lip trick
+    bool grind = false;                   // on a rail
 };
 
 class Career {
@@ -55,7 +58,8 @@ public:
     void collectable(std::uint16_t node);                            // a goal's item was made: its node has the count the goal needs
     [[nodiscard]] std::vector<Event> collect();                      // and one was taken
     [[nodiscard]] std::vector<Event> count();                        // the level's 0x42c0
-    [[nodiscard]] std::vector<Event> gap(std::uint32_t id);          // a gap was closed, its combo still running
+    [[nodiscard]] std::vector<Event> gap(std::uint32_t id, bool in_combo = true);   // a gap was closed; a trick over it needs its combo to be running
+    [[nodiscard]] bool crossing(std::uint32_t id) const;             // the running goal takes this gap as its first trigger is crossed (Goal::crossed)
     [[nodiscard]] std::vector<Event> landed(const std::vector<std::string>& tricks);   // the combo was banked: its tricks, "360 Kickflip"
     [[nodiscard]] std::vector<Event> retry();                        // the pause menu's Retry Last Goal
     [[nodiscard]] std::vector<Event> end();                          // and End Current Goal
@@ -71,6 +75,7 @@ public:
     [[nodiscard]] const char* word() const;                          // "SKATE", "COMBO" or ""
     [[nodiscard]] bool counting() const { return since_start_ >= kCountHold; }   // 0x42c0 counts (not in a goal's first 100 frames)
     [[nodiscard]] std::int32_t counted() const { return count_; }
+    [[nodiscard]] std::int32_t in_hand() const { return count_ + pending_count_; }   // with those of the combo still running
     [[nodiscard]] std::int32_t needed() const;                       // of a goal that counts; 0 for another, or not known yet
     [[nodiscard]] std::string progress() const;                      // "2 OF 5 TAGS", empty for a goal that does not count
     [[nodiscard]] const Goal& goal(int row) const { return level_->goals[row]; }
@@ -85,10 +90,11 @@ public:
     static constexpr std::int32_t kReach = 600;
     static constexpr std::int32_t kStartTicks = 30;
     static constexpr std::int32_t kCountHold = 200;   // 100 frames of 1/30 s (the skater's own frame counts it down, exe 0x8004d608)
-    // the goal types this game can play so far (F4b and F5 add theirs); the others' icons stay hidden
+    static constexpr std::int32_t kGrindTicks = 8;    // a shorter touch of a rail is no grind
+    // the goal types this game can play so far (F5 adds its own); the others' icons stay hidden
     [[nodiscard]] static constexpr bool playable(std::int32_t type) {
         return type == kScore || type == kSkate || type == kTape || type == kCombo || type == kComboScore || type == kCollect || type == kCount || type == kGap ||
-               type == kTrickGap || type == kGapSet;
+               type == kTrickGap || type == kGapSet || type == kLipExtensions || type == kGrindExtensions;
     }
 
 private:
@@ -115,6 +121,9 @@ private:
     std::int32_t items_needed_ = 0;
     std::uint32_t gaps_got_ = 0;     // a bit a gap of the set
     std::int32_t pending_gap_ = -1;  // a gap or a set's gap closed in the running combo
+    std::int32_t pending_count_ = 0; // lip tricks or grinds of the running combo
+    std::int32_t grind_ticks_ = 0;   // on this rail
+    bool lip_was_ = false;
     bool pending_trick_ = false;     // the gap of a trick over a gap was
     bool select_was_ = true;         // (a button held over from before is no press)
 };

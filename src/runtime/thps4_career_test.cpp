@@ -15,7 +15,7 @@ void expect(bool ok, const char* what) {
     }
 }
 
-enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowTape = 26 };
+enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowLips = 12, kRowGrinds = 13, kRowOver = 14, kRowTape = 26 };
 
 Goals goals() {
     Goals g;
@@ -49,12 +49,19 @@ Goals goals() {
     rows[kRowTrick].noun = "KICKFLIP";
     row(kRowHorse, kHorse, 0, 10);
     row(kRowTape, kTape, 0, 1);
+    row(kRowLips, kLipExtensions, 2, 10);
+    rows[kRowLips].noun = "LIPS";
+    row(kRowGrinds, kGrindExtensions, 2, 10);
+    rows[kRowGrinds].noun = "GRINDS";
+    row(kRowOver, kTrickGap, 400, 10);
+    rows[kRowOver].noun = "720|360 MELON";
+    rows[kRowOver].crossed = true;
     return g;
 }
 
 std::vector<Powerup> icons() {
     std::vector<Powerup> out;
-    for (int row = 0; row <= kRowHorse; ++row) {
+    for (int row = 0; row <= kRowOver; ++row) {
         Powerup p;
         p.node = static_cast<std::uint16_t>(100 + row);
         p.kind = 0x15;
@@ -308,6 +315,102 @@ void test_gaps() {
     expect(one(r.c.landed({"Ollie", "360 Varial Kickflip"}), Event::kGot, kRowTrick), "both in one combo, by a part of the name");
 }
 
+void test_lips_and_grinds() {
+    Play p;
+    p.run(kRowLips);
+    const auto lip = [&] {
+        p.t.lip = true;
+        (void)p.step();
+        (void)p.step();   // the same one still
+        p.t.lip = false;
+        (void)p.step();
+    };
+    lip();
+    expect(p.c.progress() == "1 OF 2 LIPS" && p.c.counted() == 0, "a lip trick, not landed");
+    ++p.t.bails;
+    (void)p.step();
+    expect(p.c.progress() == "0 OF 2 LIPS" && p.c.landed({"Eggplant"}).empty(), "lost with a bail");
+    lip();
+    expect(p.c.landed({"Eggplant"}).empty() && p.c.counted() == 1, "landed");
+    ++p.t.bails;
+    (void)p.step();
+    expect(p.c.counted() == 1, "a landed one stays");
+    lip();
+    expect(one(p.c.landed({"Eggplant"}), Event::kGot, kRowLips), "the second, in another combo");
+
+    Play q;
+    q.run(kRowGrinds);
+    const auto grind = [&](std::int32_t ticks) {
+        q.t.grind = true;
+        q.t.ticks = ticks;
+        (void)q.step();
+        q.t.grind = false;
+        (void)q.step();
+        q.t.ticks = 2;
+    };
+    grind(Career::kGrindTicks - 1);
+    expect(q.c.in_hand() == 0, "a rail touched is no grind");
+    grind(Career::kGrindTicks);
+    expect(q.c.progress() == "1 OF 2 GRINDS" && q.c.landed({"50-50"}).empty() && q.c.in_hand() == 0, "one in a combo does not carry over");
+    grind(Career::kGrindTicks);
+    grind(Career::kGrindTicks);
+    expect(one(q.c.landed({"50-50", "50-50"}), Event::kGot, kRowGrinds), "two in one do");
+}
+
+void test_crossed() {
+    Play p;
+    expect(!p.c.crossing(400), "free roam");
+    p.run(kRowOver);
+    expect(p.c.crossing(400) && !p.c.crossing(401), "the goal's own gap");
+    (void)p.c.gap(400, false);
+    expect(p.c.landed({"720 Ollie"}).empty(), "a gap rolled over with no combo is not kept for the next");
+    (void)p.c.gap(400);
+    expect(p.c.landed({"180 Melon"}).empty(), "too little spin");
+    (void)p.c.gap(400);
+    expect(one(p.c.landed({"360 Melon"}), Event::kGot, kRowOver), "one of the tricks that will do");
+    Play q;
+    q.run(kRowOver);
+    (void)q.c.gap(400);
+    expect(one(q.c.landed({"720 Ollie"}), Event::kGot, kRowOver), "or the other");
+}
+
+void test_stand_ins() {
+    Goals none;
+    apply_stand_ins(none);
+    expect(none.empty(), "no goals");
+    Goals g;
+    g.levels.resize(kLevels);
+    Goal& grinds = g.levels[1].goals[8];
+    grinds.type = kGrindExtensions;
+    grinds.argument = 4;
+    Goal& other = g.levels[0].goals[8];   // a row that is not what the table takes it for
+    other.type = kScore;
+    other.name = "PEARS";
+    Goal& set = g.levels[3].goals[15];
+    set.type = kGapSet;
+    set.name = "PEARS";
+    apply_stand_ins(g);
+    expect(grinds.argument == 4 && grinds.noun == "GRINDS" && grinds.hud == "4 GRINDS\nIN ONE COMBO", "the disc's number in this game's words");
+    expect(other.name == "PEARS" && !other.crossed && other.hud.empty(), "another type is left alone");
+    expect(set.name == "PEARS" && set.moves.size() == 3 && set.moves[2].gap == 2, "its triggers moved, its name kept");
+}
+
+void test_triggers() {
+    std::vector<std::uint8_t> trg = {'_', 'T', 'R', 'G', 2, 0, 0, 0, 2, 0, 0, 0, 20, 0, 0, 0, 24, 0, 0, 0};
+    const auto put = [&](std::initializer_list<int> words) {
+        for (const int w : words) {
+            trg.push_back(static_cast<std::uint8_t>(w & 0xff));
+            trg.push_back(static_cast<std::uint8_t>(w >> 8));
+        }
+    };
+    put({5, 0});                                                            // node 0, no trigger
+    put({6, 1, 9, 0, 0x5678, 0x1234, 0xc9, 0, 1, 0, 700, 0xffff});          // node 1: a link, its checksum, "gap 700 closed by 1"
+    expect(trg_gap_triggers(trg, 700) == std::vector<std::uint32_t>{0x12345678}, "the trigger of a gap");
+    expect(trg_gap_triggers(trg, 701).empty() && trg_gap_triggers({}, 700).empty(), "none");
+    trg.resize(trg.size() - 6);
+    expect(trg_gap_triggers(trg, 700).empty(), "cut short");
+}
+
 void test_out_of_bounds() {
     Play p;
     expect(p.c.out_of_bounds().empty(), "free roam");
@@ -336,6 +439,10 @@ int main() {
     test_lacking();
     test_items_and_count();
     test_gaps();
+    test_lips_and_grinds();
+    test_crossed();
+    test_stand_ins();
+    test_triggers();
     test_out_of_bounds();
     test_text();
     std::printf("thps4_career: %s\n", g_failures == 0 ? "ok" : "FAILED");

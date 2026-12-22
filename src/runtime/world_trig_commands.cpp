@@ -1060,6 +1060,9 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
                 ((kind & thps4::kGapFromManual) != 0 && (state != 0 || word_at(m_, global_word(m_, kOwner) + 0x2dd4) == 0))) {
                 break;
             }
+            if (career != nullptr && career->gap_crossed(gap_word, kind)) {
+                break;
+            }
             Word free = 0;
             while (free < kGapSlotCount && word_at(m_, global_word(m_, kOwner) + kGapSlots + 4 * free) != 0) {
                 ++free;

@@ -85,6 +85,7 @@ void Career::start(int row, std::vector<Event>& out) {
     gaps_got_ = 0;
     pending_gap_ = -1;
     pending_trick_ = false;
+    pending_count_ = grind_ticks_ = 0;
     out.push_back({Event::kStart, row, false});
 }
 
@@ -114,7 +115,14 @@ std::vector<Event> Career::tick(const Tick& t) {
     if (bailed) {
         pending_gap_ = -1;
         pending_trick_ = false;
+        pending_count_ = 0;
     }
+    const std::int32_t counts = active_ >= 0 ? goal(active_).type : kEmpty;
+    pending_count_ += counts == kLipExtensions && t.lip && !lip_was_ ? 1 : 0;
+    lip_was_ = t.lip;
+    const std::int32_t on_rail = t.grind ? grind_ticks_ + t.ticks : 0;
+    pending_count_ += counts == kGrindExtensions && on_rail >= kGrindTicks && grind_ticks_ < kGrindTicks ? 1 : 0;
+    grind_ticks_ = on_rail;
     if (active_ < 0) {
         prompt_ = -1;
         if (!t.grounded || t.in_combo) {
@@ -250,7 +258,11 @@ void Career::one_of_set(std::vector<Event>& out) {
     }
 }
 
-std::vector<Event> Career::gap(std::uint32_t id) {
+bool Career::crossing(std::uint32_t id) const {
+    return active_ >= 0 && goal(active_).crossed && goal(active_).argument == static_cast<std::int32_t>(id);
+}
+
+std::vector<Event> Career::gap(std::uint32_t id, bool in_combo) {
     std::vector<Event> out;
     if (active_ < 0) {
         return out;
@@ -258,7 +270,7 @@ std::vector<Event> Career::gap(std::uint32_t id) {
     const Goal& g = goal(active_);
     const std::int32_t of = static_cast<std::int32_t>(id) - g.argument;
     if (g.type == kTrickGap) {
-        pending_trick_ = pending_trick_ || of == 0;
+        pending_trick_ = pending_trick_ || (of == 0 && in_combo);
     } else if (g.type == kGap && of == 0) {
         if (pending_gap_ >= 0) {
             finish(Event::kGot, out);
@@ -281,9 +293,19 @@ std::vector<Event> Career::landed(const std::vector<std::string>& tricks) {
     }
     const std::int32_t type = goal(active_).type;
     if (type == kTrickGap && pending_trick_) {
-        const std::string noun = upper(goal(active_).noun);
-        if (std::any_of(tricks.begin(), tricks.end(), [&](const std::string& t) { return upper(t).find(noun) != std::string::npos; })) {
+        const std::vector<std::string> nouns = goal(active_).nouns();
+        if (std::any_of(tricks.begin(), tricks.end(), [&](const std::string& t) {
+                return std::any_of(nouns.begin(), nouns.end(), [&](const std::string& noun) { return upper(t).find(upper(noun)) != std::string::npos; });
+            })) {
             finish(Event::kGot, out);
+        }
+    } else if (type == kLipExtensions || type == kGrindExtensions) {
+        count_ = type == kLipExtensions ? count_ + pending_count_ : pending_count_;
+        pending_count_ = 0;
+        if (count_ >= needed()) {
+            finish(Event::kGot, out);
+        } else if (type == kGrindExtensions) {
+            count_ = 0;
         }
     } else if (type == kGap && pending_gap_ >= 0) {
         finish(Event::kGot, out);
@@ -300,7 +322,7 @@ std::int32_t Career::needed() const {
         return 0;
     }
     const Goal& g = goal(active_);
-    return g.type == kCollect ? items_needed_ : g.type == kCount ? g.argument : g.type == kGapSet ? static_cast<std::int32_t>(g.noun_count) : 0;
+    return g.type == kCollect ? items_needed_ : g.type == kCount || g.type == kLipExtensions || g.type == kGrindExtensions ? g.argument : g.type == kGapSet ? static_cast<std::int32_t>(g.noun_count) : 0;
 }
 
 std::string Career::progress() const {
@@ -310,7 +332,7 @@ std::string Career::progress() const {
     const Goal& g = goal(active_);
     // a set of gaps has no noun: the last word of its name, as the original
     const std::string noun = g.type == kGapSet ? g.name.substr(g.name.rfind(' ') + 1) : g.noun;
-    return std::to_string(count_) + " OF " + std::to_string(needed()) + " " + noun;
+    return std::to_string(std::min(in_hand(), needed())) + " OF " + std::to_string(needed()) + " " + noun;
 }
 
 std::vector<Event> Career::retry() {

@@ -56,6 +56,15 @@ struct Goal {
     std::uint32_t seconds = 0;
     std::int32_t skater = -1;         // -1 any, -2 any once a pro goal is got, else the skater's number on the disc
     std::uint32_t needs = 0;          // a bit a row: all must be got
+    [[nodiscard]] std::vector<std::string> nouns() const;   // a stand-in's noun may name several tricks, '|' between them
+    // not in the file: apply_stand_ins sets them
+    bool crossed = false;                   // its gap counts as the trigger that opens it is crossed in the air, with no second one to close it
+    struct Move {                           // a gap's trigger put elsewhere in the level: where it is on the disc this game's skaters do not get
+        int gap = 0;                        // argument + gap
+        int trigger = -1;                   // of the gap's triggers, in node order; -1 all
+        std::int32_t by[3] = {0, 0, 0};     // units, y down; across, only inside its cell of the level's blockmap (the collision query looks nowhere else)
+    };
+    std::vector<Move> moves;
 };
 struct Level {
     std::string name;
@@ -85,6 +94,10 @@ struct Goals {
 // empty when the bytes are not a whole goals4.bin of kVersion
 [[nodiscard]] Goals parse_goals(const std::vector<std::uint8_t>& bytes);
 
+// The goals that ask for tricks or heights this game does not have (reverts, pivots, extensions, spine transfers ...) put as the nearest thing it has, with their
+// texts (thps4_standins.cpp; plans THPS4career.md F4b). For the game and whatever lists the goals; goals4.bin itself stays the disc's.
+void apply_stand_ins(Goals& goals);
+
 // A level's power-ups (TRG type-5 nodes: u16 5, u16 kind, u16 link count, the links, to a word boundary, i32 position[3], u16, u16, u16 last), in node order.
 // `last`: a goal icon's (icon_kind) row; 0xffff on an item of no goal.
 struct Powerup {
@@ -97,5 +110,7 @@ struct Powerup {
 [[nodiscard]] constexpr bool icon_kind(std::uint32_t kind) noexcept { return kind == 0x11 || (kind >= 0x15 && kind <= 0x17); }
 // empty for bytes that are no TRG; a node cut off by the file's end is left out
 [[nodiscard]] std::vector<Powerup> trg_powerups(const std::vector<std::uint8_t>& trg);
+// The model checksums of the triggers (type-6 nodes) whose script opens gap `id` (command 0xc9)
+[[nodiscard]] std::vector<std::uint32_t> trg_gap_triggers(const std::vector<std::uint8_t>& trg, std::uint32_t id);
 
 }  // namespace opentony::runtime::thps4

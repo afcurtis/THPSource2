@@ -23,6 +23,7 @@ struct Hooks {
     void (*counted)();                                                            // script command 0x42c0
     bool (*goal_got)(std::uint32_t row);                                          // 0xcd and 0x4123, "if goal N is got"
     void (*gap_done)(std::uint32_t id);                                           // Career::complete_gap
+    bool (*gap_crossed)(std::uint32_t id, std::uint32_t kind);                    // command 0xc9 opens a gap; true: it has counted already, none is opened
     void (*landed)(const std::vector<std::string>& tricks);                       // Panel::commit_landed_stack: the combo's tricks, "360 Kickflip"
     bool (*clock_shown)();                                                        // Panel::display_holding
     void (*lines)(std::vector<HostOptions::ArcadeText>& out);                      // FrontScreens::display in play: the prompt, the briefing, the goal's text
@@ -36,7 +37,8 @@ struct Hooks {
 // THPS4's bits of a gap's kind that THPS2's list does not have (exe 0x80050be0 opens, 0x80020084 closes): the slot is dropped by the plain air (THPS2's 0x20 is
 // both its air states; here only the one over a ramp), it opens only on a rail, only in a manual, and closes on a lip
 constexpr std::uint32_t kGapNotAir = 0x100, kGapFromRail = 0x200, kGapFromManual = 0x400, kGapLip = 0x800;
-// a gap over a spine: only THPS4's spine transfer closes it
+// a gap over a spine: only THPS4's spine transfer closes it. This game has none (its vert air holds the skater to the wall it left, back to the same side: tried on the
+// Sewers' spine), so it counts for a goal as its trigger, which lies over the spine's top, is crossed in the air, and says and scores nothing
 constexpr std::uint32_t kGapSpine = 0x1000;
 // a goal's own gap (an id below 1000) says nothing and scores nothing
 constexpr bool gap_named(std::uint32_t id) noexcept { return id >= 1000; }

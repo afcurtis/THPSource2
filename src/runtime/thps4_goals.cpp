@@ -309,4 +309,45 @@ std::vector<Powerup> trg_powerups(const std::vector<std::uint8_t>& trg) {
     return out;
 }
 
+std::vector<std::string> Goal::nouns() const {
+    std::vector<std::string> out(1);
+    for (const char c : noun) {
+        if (c == '|') {
+            out.emplace_back();
+        } else {
+            out.back() += c;
+        }
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> trg_gap_triggers(const std::vector<std::uint8_t>& trg, std::uint32_t id) {
+    std::vector<std::uint32_t> out;
+    if (trg.size() < 12 || std::memcmp(trg.data(), "_TRG", 4) != 0) {
+        return out;
+    }
+    Bytes in{trg, 0};
+    const std::uint32_t count = in.u32(8);
+    if (count > (trg.size() - 12) / 4) {
+        return out;
+    }
+    for (std::uint32_t k = 0; k < count; ++k) {
+        const std::uint32_t node = in.u32(12 + 4 * k);
+        const std::uint32_t end = k + 1 < count ? in.u32(12 + 4 * (k + 1)) : static_cast<std::uint32_t>(trg.size());
+        in.ok = node < trg.size() && end <= trg.size();
+        if (!in.ok || in.u16(node) != 6 || !in.ok) {
+            continue;
+        }
+        const std::uint32_t script = (node + 4 + 2 * in.u16(node + 2) + 3) & ~3u;   // the checksum, then the commands
+        for (std::uint32_t at = script + 4; at + 10 <= end && in.ok; at += 2) {
+            const std::uint32_t block = (at + 5) & ~3u;   // u32 the trigger that closes it, u16 the gap
+            if (in.u16(at) == 0xc9 && in.u16(block + 4) == id && in.ok) {
+                out.push_back(in.u32(script));
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 }  // namespace opentony::runtime::thps4

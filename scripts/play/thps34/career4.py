@@ -13,10 +13,12 @@ STEPS, in order, from the poll the skater is there (+ the opening's 60):
     still             its velocity to 0
     turn:YAW          its heading word (+0x16)
     key:CODE[+CODE][:HOLD]   DirectInput codes or names, HOLD polls (default 4). GRAB is numpad 6, 0x4d; the arrows 0xc8 0xd0 0xcb 0xcd, Escape 0x01, enter
+    hold:CODE[+CODE]:N   the same without waiting for it: the next steps run while the keys are down
     score:N           the score word (+0x16c)
     bail              the trick panel's fall count one up
     clock:N           a longer wait: N seconds of play (30 polls each)
     shot[:TAG]        a frame
+    trace             from here to the end the skater's place, state (+0x30b8), speed and trick stack, a line a poll they change at (in run.txt and printed)
 
 Writes build/play/thps34/career4/NAME/{run.txt,NN_tag.png}; prints the thps4: lines, the asserts and the stop. Two runs (the same boot, the same heap): the
 skater's address, then the steps. DIR (the folder holding THPS4/): default build/thps4-import.
@@ -44,6 +46,7 @@ sb.set_arch("64")
 SKATER = 0x0056A960
 BASES = ["a1col", "a2sfp", "a3alc", "a5und", "a6shp", "a7kon", "a8lon", "a9xxx"]   # level_set.cpp's rows
 ICONS = (0x11, 0x15, 0x16, 0x17)
+TRACED = (0x8, 0xC, 0x10, 0x4C, 0x50, 0x54, 0x30B8, 0x2858, 0x306C)
 
 
 def run(name: str, deliveries: int, keys: list[dict], env: dict) -> str:
@@ -53,6 +56,25 @@ def run(name: str, deliveries: int, keys: list[dict], env: dict) -> str:
         return sb.run_standalone(name, {"name": name, "deliveries": deliveries, "every": 2, "keys": keys, "masks": []}, extra=env)[1]
     finally:
         sb.subprocess.run = orig
+
+
+def trace(text: str, skater: int, first: int) -> None:
+    now, poll = dict.fromkeys(TRACED, 0), -1
+
+    def line() -> str:
+        x, y, z, vx, vy, vz, state, stack, spins = (v - (1 << 32) if v >> 31 else v for v in now.values())
+        return f"   {poll}: {x >> 12},{y >> 12},{z >> 12} state {state} speed {vx},{vy},{vz} stack {stack} spins {spins}"
+
+    for m in re.finditer(r"watch poll (\d+): (\w+) \w+ -> (\w+)|^(thps4:.*)$", text, re.MULTILINE):
+        if m[4]:
+            if poll >= first:
+                print(line() + "\n   " + m[4])
+            continue
+        if int(m[1]) != poll:
+            if poll >= first:
+                print(line())
+            poll = int(m[1])
+        now[int(m[2], 16) - skater] = int(m[3], 16)
 
 
 def main() -> int:
@@ -89,7 +111,7 @@ def main() -> int:
     start, skater = live[-1]
     level = Level(imported / f"THPS4/{BASES[row]}_t.trg")
     powerups = [(n.index, *level.powerup(n.index)) for n in level.nodes if n.node_type == 5]
-    at, pokes, keys, shots = start + 60, [], [], []
+    at, pokes, keys, shots, traced = start + 60, [], [], [], 0
 
     def poke(offset: int, value: int) -> None:
         pokes.append(f"{at}:{skater + offset:08x}={value & 0xFFFFFFFF:#x}")
@@ -121,6 +143,12 @@ def main() -> int:
             shots.append((at + 4 - start,   # (the pictures begin about where the skater does: the load has polls but no frames)
                           parts[0] if parts else "shot"))
             at += 8
+            continue
+        if what == "hold":
+            keys += [{"poll": at, "key": int(k, 0) if k[0].isdigit() else k, "hold": int(parts[1])} for k in parts[0].split("+")]
+            continue
+        if what == "trace":
+            traced = at
             continue
         if what == "icon":
             node, position = next((n, p) for n, k, p, last in powerups if k in ICONS and last == int(parts[0]))
@@ -164,6 +192,8 @@ def main() -> int:
             print(f"unknown step {step}")
             return 2
         at += 2
+    if traced:
+        env["OT_WATCH_WORDS"] = ",".join(f"{skater + k:08x}" for k in TRACED)
     text = run("thps4-career-b", 2 * (at + 60), keys, {**env, "OT_POKE_AT_POLL": ",".join(pokes), "OT_VIDEO_SHOTS": ",".join(str(f) for f, _ in shots) or "1"})
     (out / "run.txt").write_text(text)
     tags = {f: f"{k:02d}_{tag}" for k, (f, tag) in enumerate(shots)}
@@ -175,8 +205,10 @@ def main() -> int:
     for path in out.glob("frame_*.otvh"):
         path.unlink()
     print(f"skater {skater:08x} from poll {start}; steps end at poll {at}")
+    if traced:
+        trace(text, skater, traced)
     for line in text.splitlines():
-        if line.startswith("thps4:") or re.search(r"FATAL|CRASH|ASSERT|level set:", line):
+        if not traced and line.startswith("thps4:") or re.search(r"FATAL|CRASH|ASSERT|level set:", line):
             print("   " + line[:200])
     return 0
 

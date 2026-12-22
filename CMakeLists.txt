@@ -128,6 +128,7 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/ps1_sound.cpp
         src/runtime/level_set.cpp
         src/runtime/thps4_goals.cpp
+        src/runtime/thps4_standins.cpp
         src/runtime/thps1_data.cpp
         src/runtime/trick_database.cpp
         src/runtime/trick_combo_tables.cpp
@@ -212,7 +213,7 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_features(opentony_thps4_goals_test PRIVATE cxx_std_20)
     target_compile_options(opentony_thps4_goals_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_thps4_goals_test COMMAND opentony_thps4_goals_test)
-    add_executable(opentony_thps4_career_test src/runtime/thps4_career_test.cpp src/runtime/thps4_career.cpp)
+    add_executable(opentony_thps4_career_test src/runtime/thps4_career_test.cpp src/runtime/thps4_career.cpp src/runtime/thps4_goals.cpp src/runtime/thps4_standins.cpp)
     target_compile_features(opentony_thps4_career_test PRIVATE cxx_std_20)
     target_compile_options(opentony_thps4_career_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_thps4_career_test COMMAND opentony_thps4_career_test)

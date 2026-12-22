@@ -137,7 +137,9 @@ const runtime::thps4::Goals& level_set_thps4_goals() {
                 return runtime::thps4::Goals{};
             }
         }
-        return runtime::thps4::parse_goals(read_file(folder + runtime::thps4::kFile));
+        runtime::thps4::Goals read = runtime::thps4::parse_goals(read_file(folder + runtime::thps4::kFile));
+        runtime::thps4::apply_stand_ins(read);
+        return read;
     }();
     return goals;
 }
