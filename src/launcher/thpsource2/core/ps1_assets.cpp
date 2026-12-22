@@ -373,7 +373,7 @@ int read_music(const Ps1Disc& disc, Writer& out, std::string& why) {
     out.put(im::kSongsFile, im::write_songs(songs));
     copy(disc, out, "music.txt");     // the songs' credits
     copy(disc, out, "credits.txt");
-    return static_cast<int>(songs.size());
+    return static_cast<int>(std::count_if(songs.begin(), songs.end(), [&](const im::Song& song) { return im::is_song(disc.set, song.index); }));
 }
 
 int read_tricks(const Ps1Disc& disc, Writer& out, std::string& why) {

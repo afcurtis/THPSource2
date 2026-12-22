@@ -1,7 +1,9 @@
 // The THPSource2 launcher's portable core (src/launcher/thpsource2/core): INI editing, PARTYMOD's settings schema, the game's binding rules, the disc-image
 // reader and the import of a game folder. The retail tables are synthetic here (no game data); OPENTONY_THAWK2_EXE names a real THawk2.exe to check the table reader on it.
 #include "launcher/layout.hpp"
+#include "launcher/disc_music.hpp"
 #include "launcher/music_library.hpp"
+#include "runtime/xa_audio.hpp"
 #include "launcher/scores.hpp"
 #include "launcher/stats.hpp"
 #include "launcher/thps4_progress.hpp"
@@ -1902,6 +1904,89 @@ void test_music(const fs::path& scratch) {
     CHECK(value(launch_environment(default_settings(), "", 0, "C:\\Games\\THPS2\\Mods\\Music"), "OT_MUSIC_NOW_PLAYING") == "1");
     CHECK(value(launch_environment(default_settings(), ""), "OT_MUSIC_NOW_PLAYING") == "1");   // on for a new file (Enhanced)
     CHECK(value(launch_environment(s, ""), "OT_MUSIC_NOW_PLAYING").empty());
+
+    // an imported disc with songs (plans PSXAssets.md A2): on with the game's own songs, shuffled, whatever an old file said while the custom soundtrack was off
+    const auto with_discs = [&](const Settings& of) { return launch_environment(of, "", 0, "C:\\Mods\\Music", "", "", "", "", "", "", true); };
+    Settings disc = default_settings();
+    CHECK(value(launch_environment(disc, "", 0, "C:\\Mods\\Music"), "OT_DISC_MUSIC").empty() && value(launch_environment(disc, ""), "OT_MUSIC_BY_LEVEL").empty());
+    CHECK(value(with_discs(disc), "OT_DISC_MUSIC") == "1" && value(with_discs(disc), "OT_CUSTOM_MUSIC").empty() && value(with_discs(disc), "OT_MUSIC_DIR").empty() &&
+          value(with_discs(disc), "OT_MUSIC_SHUFFLE") == "1" && value(with_discs(disc), "OT_MUSIC_DEFAULT") == "1" && value(with_discs(disc), "OT_MUSIC_BY_LEVEL").empty());
+    disc.music_folders_off = "disc:THPS1|disc:THPS3/song16.xa";
+    disc.disc_music_original = false;
+    disc.disc_music_shuffle = false;
+    disc.music_by_level = true;
+    write_settings(ini, disc);
+    disc = read_settings(IniFile::parse(ini.text()));
+    CHECK(value(with_discs(disc), "OT_MUSIC_SHUFFLE").empty() && value(with_discs(disc), "OT_MUSIC_DEFAULT").empty() && value(with_discs(disc), "OT_MUSIC_BY_LEVEL") == "1" &&
+          value(with_discs(disc), "OT_MUSIC_FOLDERS_OFF") == "disc:THPS1|disc:THPS3/song16.xa");
+    s.music_shuffle = false;   // with the custom soundtrack on its own choices stay
+    s.music_include_default = false;
+    CHECK(value(with_discs(s), "OT_CUSTOM_MUSIC") == "1" && value(with_discs(s), "OT_DISC_MUSIC") == "1" && value(with_discs(s), "OT_MUSIC_SHUFFLE").empty() &&
+          value(with_discs(s), "OT_MUSIC_DEFAULT").empty());
+
+    // a disc's soundtrack: THPS3's ambience is no song, a missing file is left out, an unknown one is called by its number; nothing without the manifest
+    namespace im = opentony::runtime::imported;
+    namespace ls = opentony::runtime::level_set;
+    const fs::path discs = scratch / "Discs";
+    const fs::path songs = discs / "THPS3" / "music";
+    fs::create_directories(songs);
+    std::ofstream(songs / im::kSongsFile, std::ios::binary) << im::write_songs({{2, "song02.xa", 1, 37800, 2}, {16, "song16.xa", 1, 37800, 2}, {17, "song17.xa", 1, 37800, 2}, {40, "song40.xa", 1, 37800, 2}});
+    for (const char* file : {"song02.xa", "song16.xa", "song40.xa"}) {
+        touch(songs / file);
+    }
+    CHECK(music::scan_disc(discs, ls::kThps3).tracks.empty());
+    std::ofstream(discs / "THPS3" / "manifest.ini", std::ios::binary) << "[asset.music]\nversion = " << im::kKinds[im::kMusic].version << "\ncount = 3\n";
+    const music::Folder three = music::scan_disc(discs, ls::kThps3);
+    CHECK(three.name == "disc:THPS3" && three.pack_name == "THPS3" && three.tracks.size() == 2);
+    if (three.tracks.size() == 2) {
+        CHECK(three.tracks[0].band == "Ramones" && three.tracks[0].title == "Blitzkrieg Bop" && three.tracks[1].band.empty() && three.tracks[1].title == "THPS3 song 40");
+        CHECK(!music::disc_song_on(music::split_list("disc:THPS3/song16.xa"), ls::kThps3, three.tracks[0]) && music::disc_song_on(music::split_list("disc:THPS3/song16.xa"), ls::kThps3, three.tracks[1]));
+        CHECK(!music::disc_song_on(music::split_list("disc:THPS3"), ls::kThps3, three.tracks[1]) && music::disc_song_on(music::split_list("disc:THPS4|disc:THPS4/song16.xa"), ls::kThps3, three.tracks[0]));
+    }
+    CHECK(music::scan_disc(discs, ls::kThps4).tracks.empty());
+}
+
+// XA ADPCM (runtime/xa_audio.hpp): the formats, the filters and their memory. The decoder was compared with FFmpeg's on three whole songs (docs/PSX_ASSETS.md): the same samples
+void test_xa() {
+    namespace xa = opentony::runtime::xa;
+    std::vector<std::uint8_t> sector(xa::kSectorBytes, 0);
+    xa::Format format;
+    CHECK(!xa::sector_format(sector.data(), format));   // a picture sector
+    sector[2] = 0x64;
+    sector[3] = 0x01;
+    CHECK(xa::sector_format(sector.data(), format) && (format == xa::Format{37800, 2, 4}) && format.frames_per_sector() == 2016);
+    sector[3] = 0x04;
+    CHECK(xa::sector_format(sector.data(), format) && (format == xa::Format{18900, 1, 4}) && format.frames_per_sector() == 4032);
+    sector[3] = 0x02;
+    CHECK(!xa::sector_format(sector.data(), format));   // reserved
+    // stereo, 4 bits: unit 0 (left) shift 8 and no filter, unit 1 (right) shift 12 with filter 1, unit 3 (right) goes on from it
+    sector[3] = 0x01;
+    std::uint8_t* group = sector.data() + xa::kGroupsAt;
+    group[4] = 0x08;
+    group[5] = 0x1c;
+    group[7] = 0x1c;
+    group[16] = 0x7f;      // sample 0: left -1 (<< 12 >> 8 = -16), right 7 (>> 12: 7)
+    group[16 + 4] = 0x08;  // sample 1: left -8 (-128), right 0
+    xa::Decoder decoder;
+    std::vector<std::int16_t> out;
+    CHECK(decoder.decode(sector.data(), out) && out.size() == 4032);
+    CHECK(out[0] == -16 && out[1] == 7 && out[2] == -128 && out[3] == 7 && out[4] == 0);   // (7 * 60 + 32) >> 6 = 7: held by the filter
+    CHECK(out[56] == 0 && out[57] == 7);   // unit 3's first sample from unit 1's last
+    std::vector<std::int16_t> again;
+    decoder.reset();
+    CHECK(decoder.decode(sector.data(), again) && again == out);
+    // mono, 8 bits: four units one after the other; the loudest sample is clipped, not wrapped
+    sector.assign(xa::kSectorBytes, 0);
+    sector[2] = 0x64;
+    sector[3] = 0x10;
+    group = sector.data() + xa::kGroupsAt;
+    group[4] = 0x10;
+    for (std::size_t k = 0; k < 28; ++k) group[16 + k * 4] = 0x7f;
+    group[5] = 0x00;
+    group[17] = 0x01;
+    out.clear();
+    decoder.reset();
+    CHECK(decoder.decode(sector.data(), out) && out.size() == 18u * 4u * 28u && out[0] == 0x7f00 && out[1] == 32767 && out[27] == 32767 && out[28] == 0x100 && out[29] == 0);
 }
 
 // The stats file (src/launcher/stats.hpp, stats plan S2): format, append, the reader's rules, the totals and OT_STATS_FILE
@@ -4766,7 +4851,7 @@ void test_real_ps1_discs(const fs::path& scratch) {
     // every kind of the three USA discs, whole: the counts, the songs' lengths
     if (std::getenv("OPENTONY_PS1_KEEP") != nullptr) {
         const struct { const char* file; int set, styles, decks, songs, films; } whole[] = {{"Tony Hawk's Pro Skater (USA).chd", 1, 0, 121, 10, 26},
-                                                                                             {"Tony Hawk's Pro Skater 3 (USA).chd", 2, 0, 0, 20, 19},
+                                                                                             {"Tony Hawk's Pro Skater 3 (USA).chd", 2, 0, 0, 12, 19},
                                                                                              {"Tony Hawk's Pro Skater 4 (USA).chd", 3, 0, 0, 16, 21}};
         for (const auto& w : whole) {
             LevelImport result;
@@ -4865,6 +4950,7 @@ int main(int argc, char** argv) {
     test_bindings();
     test_moved_default_key();
     test_music(scratch);
+    test_xa();
     test_scores(scratch);
     test_stats(scratch);
     test_disc_image(scratch);

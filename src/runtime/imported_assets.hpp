@@ -206,6 +206,8 @@ struct Song {
     int channels = 0;     // 1 or 2
     [[nodiscard]] double seconds() const { return rate == 0 || channels == 0 ? 0.0 : sectors * 4032.0 / channels / rate; }
 };
+// A song of the soundtrack. THPS3's entries 0..8 are its nine levels' ambience (waves, traffic, jets), as THPS2's LTIX00..09 are; its songs are 16..27
+[[nodiscard]] inline bool is_song(int set, int index) noexcept { return set != level_set::kThps3 || index >= 16; }
 inline constexpr char kSongsFile[] = "songs.tsv";
 [[nodiscard]] inline std::string write_songs(const std::vector<Song>& songs) {
     std::string out = "index\tfile\tsectors\trate\tchannels\n";

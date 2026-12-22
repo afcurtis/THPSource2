@@ -8,6 +8,7 @@
 // The launcher sits in the install folder with SDL3.dll in Build\ beside the other programs: SDL3.dll is delay-loaded (-Wl,--delayload=SDL3.dll), and main()
 // points the DLL search at Build\ before the first SDL call. That is why SDL_MAIN_HANDLED: SDL_main.h's WinMain would call SDL3.dll before main runs.
 #include "launcher/layout.hpp"
+#include "launcher/disc_music.hpp"
 #include "launcher/music_library.hpp"
 #include "launcher/scores.hpp"
 #include "launcher/stats.hpp"
@@ -1388,6 +1389,7 @@ private:
         }
         const LevelImportDone done = level_import.get();
         disc_states.clear();
+        disc_music.clear();
         if (!done.ok) {
             levels_message = "Couldn't add the disc: " + done.error + ".";
             levels_message_bad = true;
@@ -1449,6 +1451,7 @@ private:
                 levels_message = ok ? std::string(name) + "'s " + what + " removed." : "Couldn't remove them: " + error + ".";
                 levels_message_bad = !ok;
                 disc_states.clear();
+                disc_music.clear();
             };
             if (button((std::string("Remove##") + name).c_str(), levels ? "Deletes these levels and everything else from this disc in Data\\Imported. Add them again from the disc image any time."
                                                                          : "Deletes everything from this disc in Data\\Imported. Add it again from the disc image any time.")) {
@@ -1808,7 +1811,7 @@ private:
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string());
+                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string(), has_disc_music());
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
@@ -3700,16 +3703,25 @@ private:
         check_row("Soundtrack in the main menu", "Off: Arcade's main menu plays the game's original menu music. On: the level's soundtrack keeps playing under it.",
                   settings.arcade_menu_soundtrack);
 
-        section("Custom soundtrack");
-        check_row("Enabled", "Plays your own .bik songs and music packs from the Mods\\Music folder.",
-                  settings.custom_music);
-        ImGui::BeginDisabled(!settings.custom_music);
-        check_row("Shuffle", nullptr, settings.music_shuffle);
-        check_row("Include original soundtrack", nullptr, settings.music_include_default);
         if (!music_scanned) {
             rescan_music();
         }
         std::vector<std::string> off = opentony::music::split_list(settings.music_folders_off);
+        const bool discs = has_disc_music();
+        if (discs) {
+            soundtracks(off);
+        }
+
+        section("Custom soundtrack");
+        if (check_row("Enabled", "Plays your own .bik songs and music packs from the Mods\\Music folder.", settings.custom_music) && settings.custom_music && discs) {
+            settings.music_shuffle = settings.disc_music_shuffle;   // the ticks above stay as they are shown
+            settings.music_include_default = settings.disc_music_original;
+        }
+        ImGui::BeginDisabled(!settings.custom_music);
+        if (!discs) {   // (else they are above)
+            check_row("Shuffle", nullptr, settings.music_shuffle);
+            check_row("Include original soundtrack", nullptr, settings.music_include_default);
+        }
         std::size_t songs = 0;
         row("Folders", "Untick a music pack to leave it out.");
         ImGui::BeginGroup();
@@ -3734,7 +3746,7 @@ private:
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(kDim, "No songs in Mods\\Music");
             tooltip("Add .bik songs or music packs to Mods\\Music, then Rescan.");
-        } else if (songs == 0) {
+        } else if (songs == 0 && !discs) {
             ImGui::TextColored(kNote, "No songs selected. The game's original soundtrack will play instead.");
         }
         if (button("Open folder")) {
@@ -3748,6 +3760,100 @@ private:
         }
         ImGui::EndGroup();
         ImGui::EndDisabled();
+    }
+
+    // Audio > Soundtracks, with an imported PSX disc that has songs: the original game's and each disc's, a tick a soundtrack and a song. The two settings that stand for
+    // Shuffle and the original songs while the custom soundtrack is off are set together with those of when it is on
+    void soundtracks(std::vector<std::string>& off) {
+        namespace mu = opentony::music;
+        section("Soundtracks");
+        bool shuffle = settings.custom_music ? settings.music_shuffle : settings.disc_music_shuffle;
+        if (check_row("Shuffle", "Plays the songs in a random order.", shuffle)) {
+            settings.music_shuffle = settings.disc_music_shuffle = shuffle;
+        }
+        check_row("Match songs to levels", "On: THPS1's songs play on THPS1's levels, THPS2's on THPS2's, and so on. Off: every song plays everywhere.", settings.music_by_level);
+        const auto turn = [&](const std::string& name, bool on) {
+            off.erase(std::remove(off.begin(), off.end(), name), off.end());
+            if (!on) {
+                off.push_back(name);
+            }
+            settings.music_folders_off = mu::join_list(off);
+        };
+        row("Games", "Untick a game to leave its songs out.");
+        ImGui::BeginGroup();
+        std::size_t playing = 0;
+        const auto original = [&] {
+            bool on = settings.custom_music ? settings.music_include_default : settings.disc_music_original;
+            if (ImGui::Checkbox("THPS2##original", &on)) {
+                settings.music_include_default = settings.disc_music_original = on;
+            }
+            tooltip("The game's original soundtrack.");
+            playing += on ? 1 : 0;
+        };
+        bool original_shown = false;
+        for (std::size_t d = 0; d < disc_music.size(); ++d) {
+            const int set = mu::kDiscSets[d];
+            const mu::Folder& disc = disc_music[d];
+            if (set != opentony::runtime::level_set::kThps1 && !original_shown) {
+                original();   // in the games' order
+                original_shown = true;
+            }
+            if (disc.tracks.empty()) {
+                continue;
+            }
+            ImGui::PushID(disc.name.c_str());
+            bool on = !mu::is_off(off, disc.name);
+            if (ImGui::Checkbox(disc.pack_name.c_str(), &on)) {
+                turn(disc.name, on);
+            }
+            const auto chosen = static_cast<std::size_t>(std::count_if(disc.tracks.begin(), disc.tracks.end(), [&](const mu::Track& t) { return mu::disc_song_on(off, set, t); }));
+            playing += chosen;
+            ImGui::SameLine();
+            if (on && chosen != disc.tracks.size()) {
+                ImGui::TextColored(kDim, "%zu of %zu songs", chosen, disc.tracks.size());
+            } else {
+                ImGui::TextColored(kDim, "%zu songs", disc.tracks.size());
+            }
+            ImGui::SameLine();
+            bool& open = disc_songs_open[d];
+            if (button(open ? "Hide songs" : "Choose songs")) {
+                open = !open;
+            }
+            if (open) {
+                ImGui::Indent();
+                ImGui::BeginDisabled(!on);
+                for (const mu::Track& track : disc.tracks) {
+                    const std::string name = mu::disc_song_name(set, track);
+                    bool song = !mu::is_off(off, name);
+                    if (ImGui::Checkbox((track.title + "##" + name).c_str(), &song)) {
+                        turn(name, song);
+                    }
+                    if (!track.band.empty()) {
+                        ImGui::SameLine();
+                        ImGui::TextColored(kDim, "%s", track.band.c_str());
+                    }
+                }
+                ImGui::EndDisabled();
+                ImGui::Unindent();
+            }
+            ImGui::PopID();
+        }
+        if (playing == 0 && !settings.custom_music) {
+            ImGui::TextColored(kNote, "No songs selected. The game's original soundtrack will play instead.");
+        }
+        ImGui::EndGroup();
+    }
+
+    // the imported discs' soundtracks (src/launcher/disc_music.hpp), by kDiscSets; read again after an import and Remove (disc_states)
+    std::vector<opentony::music::Folder> disc_music;
+    std::array<bool, std::size(opentony::music::kDiscSets)> disc_songs_open{};
+    bool has_disc_music() {
+        if (disc_music.empty()) {
+            for (const int set : opentony::music::kDiscSets) {
+                disc_music.push_back(opentony::music::scan_disc(imported_root(), set));
+            }
+        }
+        return std::any_of(disc_music.begin(), disc_music.end(), [](const opentony::music::Folder& disc) { return !disc.tracks.empty(); });
     }
 
     // the custom soundtrack's folders (src/launcher/music_library.hpp), read when the Audio tab is first shown and on Rescan

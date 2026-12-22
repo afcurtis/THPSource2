@@ -532,6 +532,10 @@ OtHalHandle OT_HAL_CALL audio_stream_open(const OtHalPcmFormat *format) {
 
 uint32_t OT_HAL_CALL audio_stream_write(OtHalHandle handle, const void *data, uint32_t size) {
     Stream *stream = stream_of(handle);
+    if (stream != 0 && size == 0) {
+        OT_SDL(SDL_FlushAudioStream)(stream->stream);
+        return 0u;
+    }
     return stream != 0 && OT_SDL(SDL_PutAudioStreamData)(stream->stream, data, static_cast<int>(size)) ? size : 0u;
 }
 

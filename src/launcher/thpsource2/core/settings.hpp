@@ -258,6 +258,12 @@ struct Settings {
     bool music_shuffle = false;           // a random order, a new one each time round; off: the folders and files in name order
     bool music_include_default = false;   // the game's own songs are in the playlist too
     std::string music_folders_off;        // the packs switched off: folder names relative to Mods\Music ("." its own files), '|' between them
+    // the imported PSX discs' soundtracks (launcher/disc_music.hpp): in the playlist from the import on, with the game's own songs, shuffled; what is switched off is in
+    // music_folders_off ("disc:THPS3", "disc:THPS3/song16.xa"). The next two stand for music_shuffle and music_include_default while custom_music is off: those were
+    // no choice then, and an old settings file has them off
+    bool disc_music_shuffle = true;
+    bool disc_music_original = true;
+    bool music_by_level = false;          // each game's songs on its own levels
     bool arcade_menu_soundtrack = false;  // [Sound] ArcadeMenuSoundtrack: the soundtrack plays under Arcade's main menu; off: the game's own menu music (2026-12-12)
     bool music_now_playing = true;        // [Sound] MusicNowPlaying, a HUD setting: a new song's band and title come up at the bottom left, the game's own songs too (Enhanced)
     // [Hotkeys] (THPSource2): indexed by Hotkey. Screenshot F8; Retry F5; Quit to the launcher L3 + R3 held a second; Fullscreen Alt+Enter
@@ -305,7 +311,7 @@ bool same_preset_options(const Settings& a, const Settings& b);
 // the "extras" a built-in leaves alone: the FPS counter and the HUD ticks, the time of day and weather with their Shuffle boxes, the Graphical Enhancements with their
 // strengths, the sound levels and the custom soundtrack (kPresetExtraCount keys). `extras` says which of them the section had: a key it lacks leaves that setting alone when
 // the preset is applied and is not compared when the options are matched. A preset made in the launcher holds all of them.
-constexpr std::size_t kPresetExtraCount = 32;
+constexpr std::size_t kPresetExtraCount = 35;
 struct CustomPreset {
     std::string name;
     Settings values;
@@ -435,6 +441,7 @@ bool frame_rate_judders(int frame_rate, int vsync, float refresh_hz);
 // meaning "unset it", so a value of an earlier run never leaks into the next. `screenshots_dir` (UTF-8) is where F8 writes (always passed on).
 //  (lines, 0 unknown) is the primary display's: the picture's height when the settings do not give a window size, for the HUD's Auto size.
 // music_dir: <install>\Mods\Music, passed on when the custom soundtrack is on
+// disc_music: an imported PSX disc has songs (OT_DISC_MUSIC); without it nothing of theirs is passed on
 // scores_file: <install>\Saves\highscores.tsv (src/launcher/scores.hpp), where the game appends every finished run; empty records nothing
 // texture_pack_dir: <install>\Data\Upscaled when a set exists there (empty otherwise); OT_TEXTURE_PACK is it when "Upscaled textures" is on and usable
 // true_colour_dir: <install>\Data\TrueColour when its set exists (empty otherwise); named after the upscaled folder in OT_TEXTURE_PACK ('|' between) when "True colour" is usable
@@ -445,7 +452,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
                                                                   const std::string& music_dir = "", const std::string& scores_file = "",
                                                                   const std::string& texture_pack_dir = "", const std::string& true_colour_dir = "",
                                                                   const std::string& lit_textures_file = "", const std::string& stats_file = "",
-                                                                  const std::string& vector_fonts_dir = "");
+                                                                  const std::string& vector_fonts_dir = "", bool disc_music = false);
 
 // The old Saves\camera.txt (until 2026-12-13) as the game wrote it (the camera's id 0..4 and a line end): the id, or 0 (Default close) for anything else, an empty or missing file too
 int parse_camera_file(std::string_view text);

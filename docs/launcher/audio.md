@@ -19,6 +19,13 @@ Part of the launcher's doc; the index, the install folder and where each area is
   have no names in their files; `kGameSongs` names `LTIX16`..`LTIX30` from the soundtrack's published track list, by order (the files' lengths agree with that order: nine
   of the fifteen within three seconds of the list's, the rest within twenty-one). With the custom soundtrack off the seam only reads which level song the game asked
   for (the game's own file still plays) and names it once per level when it changes; the pause menu's TRACK line names the song it lands on.
+- **The discs' soundtracks** (`src/launcher/disc_music.hpp`, `standalone_music.cpp`). An imported THPS1, THPS3 or THPS4 disc with songs puts its soundtrack in the same playlist, on from the import and with or
+  without the custom soundtrack: Audio > Soundtracks (shown only then) has Shuffle, Match songs to levels, and a tick a game (THPS2 = the original songs) and a song. The launcher passes
+  `OT_DISC_MUSIC` only when a disc's songs are there, so without one nothing changes. Switched-off names go in `MusicFoldersOff`: `disc:THPS3`, `disc:THPS3/song16.xa` (a colon: never a folder of `Mods\Music`).
+  Two settings stand for Shuffle and the original songs while the custom soundtrack is off (`DiscMusicShuffle`, `DiscMusicOriginal`, both on): the older two were stored off by everyone who never used
+  them. With the custom soundtrack on the older two count, so a player who plays only his packs keeps that, plus the disc's songs. The page sets both together.
+  **By level** (`OT_MUSIC_BY_LEVEL`): a playlist a game, each keeping its place; the game is the level set's, and THPS1 for rows 10 to 12 of THPS2's table; the player's own packs play everywhere, and a game with
+  no song switched on plays them all.
 - **Vehicle sounds.** Retail's emitters of one looping sound share its voice (`Audio_PlaySound` plays a slot on its first buffer). A car out of range asks `Audio_SetVoiceVolume`
   for silence, which stops the voice and clears its "playing" flag; the next car in range sees the flag clear and starts it again from sample 0, so two cars repeat the first
   slice of the sound every frame. PARTYMOD's fix (`sfx.c`) lets only the nearest emitter move the sound. Here the host's voice layer does it without knowing the emitters: per

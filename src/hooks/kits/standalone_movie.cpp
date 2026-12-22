@@ -19,6 +19,7 @@
 #include "kit_bridge.hpp"
 #include "standalone_music.hpp"
 #include "standalone_options.hpp"
+#include "xa_source.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include "ffmpeg/movie_source.h"
@@ -187,6 +188,9 @@ void feed_audio_locked(Player& player) {
         const std::size_t got = player.source->read_audio(block.data(), 1024);
         if (got == 0) {
             player.audio_ended = true;
+            // no more input: the device's resampler keeps the last samples of a rate that is not the device's (an imported song's 37800 Hz) until it is told, and the
+            // queue would never be empty, which is how the music thread knows the song is over
+            g_hal.audio->stream_write(player.stream, nullptr, 0);
             return;
         }
         g_hal.audio->stream_write(player.stream, block.data(), static_cast<std::uint32_t>(got) * bytes_per_frame);
@@ -214,7 +218,8 @@ std::uint32_t start_movie(const Args& args, const std::string& text) {
     std::string error;
     // a music file is read for its sound; a movie for its picture and its sound
     const std::uint64_t open_from = clock_us();
-    std::unique_ptr<hal::MovieSource> source = hal::MovieSource::open(path, !music, true, error);
+    std::unique_ptr<hal::MovieSource> source =
+        custom.replaced && !custom.disc && is_xa_file(path) ? open_xa(path, error) : hal::MovieSource::open(path, !music, true, error);
     const double open_ms = static_cast<double>(clock_us() - open_from) / 1000.0;
     if (source == nullptr) {
         std::fprintf(stderr, "game: StartBinkMovie(%s): %s\n", name.c_str(), error.c_str());

@@ -38,6 +38,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_surfaces.cpp"
     "${_kits}/standalone_platform.cpp"
     "${_kits}/standalone_music.cpp"                 # the custom soundtrack (docs/LAUNCHER.md): the player's Bink files in Mods\Music for the level songs
+    "${_kits}/xa_source.cpp"                        # the imported PSX songs (docs/PSX_ASSETS.md) for the music seam
     "${_kits}/standalone_options.cpp"               # the player's options (docs/LAUNCHER.md): the display, fog, colour, controller options
     "${_kits}/standalone_scores.cpp"                # the score file (docs/LAUNCHER.md, "Scores"): every finished run appended to OT_SCORES_FILE
     "${_kits}/standalone_stats.cpp"                 # the stats file (docs/LAUNCHER.md, "Stats"): every visit to a level appended to OT_STATS_FILE

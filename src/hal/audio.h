@@ -77,7 +77,8 @@ typedef struct OtHalAudioBackend {
 
     /* Streaming PCM: the producer writes, the device drains. */
     OtHalHandle(OT_HAL_CALL *stream_open)(const OtHalPcmFormat *format);
-    /* Queues `size` bytes; returns the bytes accepted. */
+    /* Queues `size` bytes; returns the bytes accepted. Size 0: no more input will
+     * come (the resampler gives out what it holds, so the queue can run empty). */
     uint32_t(OT_HAL_CALL *stream_write)(OtHalHandle stream, const void *data, uint32_t size);
     uint32_t(OT_HAL_CALL *stream_queued)(OtHalHandle stream); /* bytes not yet played */
     void(OT_HAL_CALL *stream_set_volume)(OtHalHandle stream, int32_t volume_mb);

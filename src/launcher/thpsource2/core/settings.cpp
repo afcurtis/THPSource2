@@ -667,6 +667,9 @@ constexpr PresetExtra kPresetExtras[kPresetExtraCount] = {
     extra<&Settings::music_shuffle>(kSound, "MusicShuffle"),
     extra<&Settings::music_include_default>(kSound, "MusicIncludeDefault"),
     extra<&Settings::music_folders_off>(kSound, "MusicFoldersOff"),
+    extra<&Settings::disc_music_shuffle>(kSound, "DiscMusicShuffle"),
+    extra<&Settings::disc_music_original>(kSound, "DiscMusicOriginal"),
+    extra<&Settings::music_by_level>(kSound, "MusicByLevel"),
     extra<&Settings::arcade_menu_soundtrack>(kSound, "ArcadeMenuSoundtrack"),
 };
 }  // namespace
@@ -928,6 +931,9 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_menu_soundtrack = ini.get_bool(kSound, "ArcadeMenuSoundtrack", d.arcade_menu_soundtrack);
     s.music_now_playing = ini.get_bool(kSound, "MusicNowPlaying", d.music_now_playing);
     s.music_folders_off = ini.get(kSound, "MusicFoldersOff").value_or(d.music_folders_off);
+    s.disc_music_shuffle = ini.get_bool(kSound, "DiscMusicShuffle", d.disc_music_shuffle);
+    s.disc_music_original = ini.get_bool(kSound, "DiscMusicOriginal", d.disc_music_original);
+    s.music_by_level = ini.get_bool(kSound, "MusicByLevel", d.music_by_level);
     // quick_start is not stored: only the Quick Start page's buttons set it, for one launch
     s.quick_mode = std::clamp(ini.get_int(kGame, "QuickMode", d.quick_mode), 0, 3);
     s.quick_level = std::clamp(ini.get_int(kGame, "QuickLevel", d.quick_level), 0, static_cast<int>(kLevelNames.size()) - 1);
@@ -1114,6 +1120,9 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kSound, "ArcadeMenuSoundtrack", s.arcade_menu_soundtrack);
     ini.set_bool(kSound, "MusicNowPlaying", s.music_now_playing);
     ini.set(kSound, "MusicFoldersOff", s.music_folders_off);
+    ini.set_bool(kSound, "DiscMusicShuffle", s.disc_music_shuffle);
+    ini.set_bool(kSound, "DiscMusicOriginal", s.disc_music_original);
+    ini.set_bool(kSound, "MusicByLevel", s.music_by_level);
     ini.set_int(kGame, "QuickMode", s.quick_mode);
     ini.set_int(kGame, "QuickLevel", s.quick_level);
     ini.set_int(kGame, "QuickSkater", s.quick_skater);
@@ -1207,7 +1216,7 @@ int start_camera(const Settings& s) {
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
                                                                   const std::string& music_dir, const std::string& scores_file, const std::string& texture_pack_dir,
                                                                   const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file,
-                                                                  const std::string& vector_fonts_dir) {
+                                                                  const std::string& vector_fonts_dir, bool disc_music) {
     Settings s = settings;
     clamp_resolution(s);
     std::vector<std::pair<std::string, std::string>> env;
@@ -1304,9 +1313,12 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     const bool custom = s.custom_music && !music_dir.empty();
     env.emplace_back("OT_CUSTOM_MUSIC", custom ? "1" : "");
     env.emplace_back("OT_MUSIC_DIR", custom ? music_dir : "");
-    env.emplace_back("OT_MUSIC_FOLDERS_OFF", custom ? s.music_folders_off : "");
-    env.emplace_back("OT_MUSIC_SHUFFLE", custom && s.music_shuffle ? "1" : "");
-    env.emplace_back("OT_MUSIC_DEFAULT", custom && s.music_include_default ? "1" : "");
+    // the imported discs' songs join whatever plays: the player's packs, or the game's own songs
+    env.emplace_back("OT_DISC_MUSIC", disc_music ? "1" : "");
+    env.emplace_back("OT_MUSIC_FOLDERS_OFF", custom || disc_music ? s.music_folders_off : "");
+    env.emplace_back("OT_MUSIC_SHUFFLE", (custom ? s.music_shuffle : disc_music && s.disc_music_shuffle) ? "1" : "");
+    env.emplace_back("OT_MUSIC_DEFAULT", (custom ? s.music_include_default : disc_music && s.disc_music_original) ? "1" : "");
+    env.emplace_back("OT_MUSIC_BY_LEVEL", disc_music && s.music_by_level ? "1" : "");
     env.emplace_back("OT_MUSIC_NOW_PLAYING", s.music_now_playing ? "1" : "");   // not tied to the custom soundtrack: the game's own songs are named too
     // a Split Screen is a quick play too (the level, player one's skater, style and tricks through the quick start's variables), never with a Quick Start's mode, stats
     // or speed run (its time of day and weather are the page's own, below); OT_SPLIT_SCREEN names the mode, its rules and player two (standalone_split.hpp)

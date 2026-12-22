@@ -3,9 +3,12 @@
 // The player's switches, from the launcher's Sound tab:
 //   OT_CUSTOM_MUSIC=1          on
 //   OT_MUSIC_DIR=<dir>         the music root, <install>\Mods\Music (src/launcher/music_library.hpp: every folder under it with a .bik is a pack)
-//   OT_MUSIC_FOLDERS_OFF=a|b   packs switched off, by their names relative to the root ("." the root's own files)
+//   OT_DISC_MUSIC=1            the soundtracks of the imported PSX discs are in the playlist (src/launcher/disc_music.hpp), with or without OT_CUSTOM_MUSIC; nothing
+//                              imported: as if unset. The folder is OT_IMPORT_DIR, else Data\Imported
+//   OT_MUSIC_FOLDERS_OFF=a|b   packs switched off, by their names relative to the root ("." the root's own files); "disc:THPS3" a disc's, "disc:THPS3/song16.xa" a song
 //   OT_MUSIC_SHUFFLE=1         the playlist in a random order, a new one each time round
 //   OT_MUSIC_DEFAULT=1         the game's own level songs are in the playlist too
+//   OT_MUSIC_BY_LEVEL=1        on a level of THPS1, THPS2, THPS3 or THPS4 only that game's songs and the player's own packs; all of them where that game has none on
 //   OT_MUSIC_NOW_PLAYING=1     the band and title come up when a song starts, the game's own songs too (off when unset, which is retail and every gate;
 //                              the launcher's Display > HUD sets it whether or not the custom soundtrack is on)
 //
@@ -16,8 +19,10 @@
 #include "kit_bridge.hpp"
 #include "standalone_options.hpp"
 #include "guest_arena.hpp"
+#include "../../launcher/disc_music.hpp"
 #include "../../launcher/music_library.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/level_set.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -30,6 +35,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <random>
 #include <string>
@@ -46,6 +52,7 @@ volatile T& retail(std::uint32_t address) {
 constexpr std::uint32_t kTrackLengths = 0x0053770c;     // 32 dwords, -1: no such track (audio_game.hpp)
 constexpr int kFirstSong = 0x10;                        // the level songs: groups 2 and 3 (redbook_next skips the first two groups)
 constexpr int kTrackSlots = 32;
+constexpr std::uint32_t kCurrentLevel = 0x0056a898;     // the row of the level in play
 constexpr std::uint32_t kPauseFlag = 0x0056a880;        // non-zero while the game is paused
 constexpr std::uint32_t kMessFontLoaded = 0x0056ab0c;   // byte: the message layer's font is loaded (frontend_mess.hpp)
 constexpr std::uint32_t kMessDeleteByText = 0x004736c0; // Mess_DeleteByText(text)
@@ -124,23 +131,35 @@ const GameSong* game_song(int track) {
 
 struct Item {
     int disc = -1;   // a game's level song by index (16..31), or -1 for a file of the player's
+    int set = -1;    // whose soundtrack it is of (runtime/level_set.hpp kThps1 ..), or -1 for the player's own packs
     std::string path;
     std::string band;
     std::string title;
     bool bad = false;   // the player's file could not be played (music_open_failed): passed over
 };
 
+// A playlist over some of the items. With OT_MUSIC_BY_LEVEL each game's levels have one, which keeps its place while another's level is played
+struct List {
+    std::vector<std::size_t> items;
+    std::unique_ptr<music::Playlist> order;
+};
+constexpr int kEverySong = -1;   // the key of the list of all items
+
 struct State {
     bool read = false;
     bool on = false;
     bool shuffle = false;
     bool include_default = false;
+    bool custom = false;     // the player's own packs (OT_CUSTOM_MUSIC)
+    bool by_level = false;
     bool now_playing = true;
     std::string root;
     std::vector<std::string> off;
     bool built = false;
     std::vector<Item> items;
-    std::unique_ptr<music::Playlist> playlist;
+    std::vector<music::Folder> discs;   // the imported soundtracks, by kDiscSets
+    std::map<int, List> lists;
+    int list = kEverySong;   // the one the last song came from
     std::mt19937 random{std::random_device{}()};
     bool in_level = false;
     bool pending = false;     // a song's name waits to be shown
@@ -157,19 +176,36 @@ struct State {
     int last_game_track = -1;                                // the game's own song announced last this level (the custom soundtrack off or fallen back)
 } g;
 
+std::filesystem::path imported_root() {
+    if (const std::string dir = environment_utf8(L"OT_IMPORT_DIR"); !dir.empty()) {
+        return music::path_of(dir);
+    }
+    const std::string data = environment_utf8(L"OPENTONY_DATA_DIR");   // Data\Unpacked\data
+    return data.empty() ? std::filesystem::path("Data") / "Imported" : music::path_of(data) / ".." / ".." / "Imported";
+}
+
 void read_switches() {
     g.read = true;
     g.now_playing = flag("OT_MUSIC_NOW_PLAYING", false);   // (the song's name does not need the custom soundtrack)
-    g.on = flag("OT_CUSTOM_MUSIC", false);
+    g.custom = flag("OT_CUSTOM_MUSIC", false);
+    g.on = g.custom;
+    if (flag("OT_DISC_MUSIC", false)) {
+        for (int set : music::kDiscSets) {
+            g.discs.push_back(music::scan_disc(imported_root(), set));
+            g.on = g.on || !g.discs.back().tracks.empty();
+        }
+    }
     if (!g.on) {
         return;
     }
+    g.by_level = flag("OT_MUSIC_BY_LEVEL", false);
     g.root = environment_utf8(L"OT_MUSIC_DIR");
     g.off = music::split_list(environment_utf8(L"OT_MUSIC_FOLDERS_OFF"));   // (names of the scan's folders: UTF-8 too)
     g.shuffle = flag("OT_MUSIC_SHUFFLE", false);
     g.include_default = flag("OT_MUSIC_DEFAULT", false);
-    if (g.root.empty()) {
-        g.on = false;
+    if (g.custom && g.root.empty()) {
+        g.custom = false;
+        g.on = !g.discs.empty();
         std::printf("music: OT_CUSTOM_MUSIC is set without OT_MUSIC_DIR; the game's own music plays\n");
         std::fflush(stdout);
     }
@@ -194,21 +230,32 @@ void build_playlist() {
     g.built = true;
     std::size_t packs = 0;
     std::size_t own = 0;
-    for (const music::Folder& folder : music::scan(music::path_of(g.root))) {
+    for (const music::Folder& folder : g.custom ? music::scan(music::path_of(g.root)) : std::vector<music::Folder>()) {
         if (music::is_off(g.off, folder.name)) {
             continue;
         }
         ++packs;
         for (const music::Track& track : folder.tracks) {
-            g.items.push_back(Item{-1, music::utf8(track.file), track.band, track.title});
+            g.items.push_back(Item{-1, -1, music::utf8(track.file), track.band, track.title});
             ++own;
         }
+    }
+    for (std::size_t d = 0; d < g.discs.size(); ++d) {
+        const int set = music::kDiscSets[d];
+        const std::size_t before = own;
+        for (const music::Track& track : g.discs[d].tracks) {
+            if (music::disc_song_on(g.off, set, track)) {
+                g.items.push_back(Item{-1, set, music::utf8(track.file), track.band, track.title});
+                ++own;
+            }
+        }
+        packs += own != before ? 1 : 0;
     }
     if (own == 0) {
         g.items.clear();
         g.on = false;
         runtime::host_options().custom_soundtrack = false;   // the game's own music: TRACK shows its number again
-        std::printf("music: no .bik files in the switched-on folders of %s; the game's own music plays\n", g.root.c_str());
+        std::printf("music: no songs switched on (%s); the game's own music plays\n", g.root.c_str());
         std::fflush(stdout);
         return;
     }
@@ -216,14 +263,39 @@ void build_playlist() {
     if (g.include_default) {
         for (int index = kFirstSong; index < kTrackSlots; ++index) {
             if (disc_track(index)) {
-                g.items.push_back(Item{index, {}, {}, {}});
+                g.items.push_back(Item{index, runtime::level_set::kThps2, {}, {}, {}});
                 ++disc;
             }
         }
     }
-    g.playlist = std::make_unique<music::Playlist>(g.items.size(), g.shuffle, g.random);
     std::printf("music: custom soundtrack: %zu songs from %zu folders, %zu of the game's; %s\n", own, packs, disc, g.shuffle ? "shuffled" : "in order");
     std::fflush(stdout);
+}
+
+// The game whose level is played: rows 10..12 of THPS2's own table are THPS1's
+int level_game() {
+    namespace ls = runtime::level_set;
+    const std::int32_t level = retail<std::int32_t>(kCurrentLevel);
+    return ls::set_row(level) ? runtime::host_options().level_set : ls::thps1_row(level) ? ls::kThps1 : ls::kThps2;
+}
+
+// The list of a game's levels: its songs and the player's packs, or every song when none of its own can be played
+List& list_of(int game) {
+    List& list = g.lists[game];
+    if (list.order == nullptr) {
+        for (std::size_t k = 0; k < g.items.size(); ++k) {
+            if (game == kEverySong || g.items[k].set == game || g.items[k].set == -1) {
+                list.items.push_back(k);
+            }
+        }
+        list.order = std::make_unique<music::Playlist>(list.items.size(), g.shuffle, g.random);
+    }
+    return list;
+}
+int list_key() {
+    const int game = g.by_level ? level_game() : kEverySong;
+    const bool any = std::any_of(g.items.begin(), g.items.end(), [&](const Item& item) { return item.set == game && !item.bad; });
+    return any ? game : kEverySong;
 }
 
 // "LTIX17.DAT" (any case, any folder before it) -> 17; -1 for any other name
@@ -437,12 +509,18 @@ MusicChoice music_choice(const std::string& name) {
             return game_plays(index);
         }
     }
-    std::size_t entry = g.playlist->request(index, game_step, g.random);
-    for (std::size_t k = 0; k < g.items.size() && g.items[entry].bad; ++k) {
-        entry = g.playlist->advance(g.random);   // a song that could not be played: the next one
+    const int key = list_key();
+    List& list = list_of(key);
+    if (key != g.list) {
+        list.order->come_back();   // another game's level: this list goes on where it was, one song further
+        g.list = key;
+    }
+    std::size_t entry = list.items[list.order->request(index, game_step, g.random)];
+    for (std::size_t k = 0; k < list.items.size() && g.items[entry].bad; ++k) {
+        entry = list.items[list.order->advance(g.random)];   // a song that could not be played: the next one
     }
     if (g.items[entry].bad) {
-        g.on = false;   // (only the player's files can be bad, so there are no songs of the game's in the list)
+        g.on = false;   // (only files can be bad, so there are no songs of the game's in the list)
         runtime::host_options().custom_soundtrack = false;
         std::printf("music: none of the custom soundtrack's songs can be played; the game's own music plays\n");
         std::fflush(stdout);
@@ -450,10 +528,10 @@ MusicChoice music_choice(const std::string& name) {
     }
     g.last_entry = entry;
     const Item& item = g.items[entry];
-    std::printf("music: song %d of %zu (the game asked for track %d): %s\n", g.playlist->place() + 1, g.playlist->size(), index,
+    std::printf("music: song %d of %zu (the game asked for track %d): %s\n", list.order->place() + 1, list.order->size(), index,
                 item.disc >= 0 ? ("the game's track " + std::to_string(item.disc)).c_str() : item.path.c_str());
     std::fflush(stdout);
-    if (g.playlist->moved() && g.now_playing) {
+    if (list.order->moved() && g.now_playing) {
         // the game's own songs have no names in their files: theirs come from kGameSongs
         const GameSong* own = item.disc >= 0 ? game_song(item.disc) : nullptr;
         if (item.disc < 0) {

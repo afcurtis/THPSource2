@@ -11,7 +11,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 |---|---|---|
 | `kSkaters` (not THPS1) | `skaters\` | each style's `<model>.psx` + `.psh`, its two-player model, the faces `s2face*.bmp`; `roster.tsv`: name, short, face, styles (`model:low` joined by `\|`), eight decks |
 | `kDecks` | `decks\` | 64x256 8-bit BMPs under the disc's names (the same name on two discs is two pictures); `decks.tsv`: file, name, owner, slot (no name or owner: the exe does not list it) |
-| `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry), THPS1 by film (`dk.xa`); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
+| `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry; THPS3's 0 to 8 are ambience, `is_song`), THPS1 by film (`dk.xa`); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
 | `kTricks` | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh` (not THPS1), `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs |
 | `kPictures` | `pictures\` | loading pictures, level pictures, the balance meters |
 | `kItems` | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
@@ -30,10 +30,22 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **THPS1's `CD.HED`** has names (NUL-ended, padded to 4), u32 offset, u32 size, 0xff at the end. The disc is known by that and `hawk.psx` + `b1hawk01.bmp`, any region.
 - **Exe tables are found by shape** (`ps1_exe_roster`, `ps1_exe_decks`, `ps1_exe_songs`), so every region works. Roster: eight deck pictures 0x20 apart, name before them (THPS1 -40, models -84; THPS3/4 -8, model pairs from -40).
 - **Songs.** The length table is rows of eight, entry k in channel k % 8; a row starts where the longest song of the row before ends, and the rows' longest add up to a channel's length (that is how
-  the table is found). THPS3's rows start at 0, 4462, 7286, 11894; THPS4's at 0, 4027. THPS3's entry 5 (1:00) is silence: not written, so 20 songs, not 21.
+  the table is found). THPS3's rows start at 0, 4462, 7286, 11894; THPS4's at 0, 4027. THPS3's entry 5 (1:00) is silence: not written.
+- **THPS3's entries 0 to 8 are its nine levels' ambience** (sirens, waves, birds, jets; 2 and 8 the same bytes), as THPS2's `LTIX00`..`09` are; the soundtrack is 16 to 27, **12 songs**. `imported::is_song` leaves
+  the ambience out of the count and the playlist; the files stay in `music\`. Nothing plays them.
 - **Regions.** All assets are the same bytes but THPS4's nine loading pictures (`a?ls1car.bmp`: French and German words drawn in) and the exe.
 - **An .iso has no songs or films** (2048-byte sectors drop the sound): those kinds say so.
-- Counts (USA): THPS1 121 decks, 10 songs, 26 films, 628 MB; THPS3 30 styles, 164 decks, 20 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
+- Counts (USA): THPS1 121 decks, 10 songs, 26 films, 628 MB; THPS3 30 styles, 164 decks, 12 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
+
+## Songs in play (A2)
+
+- **Decoder:** `runtime/xa_audio.hpp` (header only): `xa::Decoder::decode(sector, out)` takes one 2336-byte sector and appends interleaved 16-bit samples; `sector_format` says whether it is sound and its rate,
+  channels, bits (4 and 8). False for a picture sector, so a `.str` can be fed whole (one decoder a file and channel number). Same samples as FFmpeg's `adpcm_xa` on three whole songs.
+- **Game:** `hooks/kits/xa_source.cpp` is a `MovieSource` over a `.xa`, opened by `StartBinkMovie`'s seam in place of FFmpeg for a disc's song; the playlist is `standalone_music.cpp`'s
+  (`docs/launcher/audio.md` "The discs' soundtracks").
+- **Titles:** `src/launcher/disc_music.hpp` `kDiscSongs`, 10 + 12 + 16. The discs do not say which song is which (THPS1's are named for the band). Settled by sound: each file lined up with other copies of the recordings
+  (32-band onset features, correlated at every offset and at speeds within 4 %): all 38 against the songs of RETHAWED-style music packs, 35 of them against published previews as well: 0.56 to 0.99 for the
+  right file, at most 0.29 for the next. Lengths alone had 9 of 18 wrong. A file not in the table reads "THPS4 song 15".
 
 ## Checks
 
