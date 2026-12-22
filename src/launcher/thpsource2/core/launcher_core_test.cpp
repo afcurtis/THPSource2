@@ -1114,8 +1114,8 @@ RetailTables synthetic_tables() {
     t.key_names[0x19] = "P";
     t.key_names[0x01] = "ESC";
     t.key_names[0xdf] = "K13";   // a second code with the name of code 13: only the first is bindable
-    // kActions order: JUMP GRIND GRAB KICK SPINLEFT NOLLIE SPINRIGHT SWITCH PAUSE CAMERA UP DOWN LEFT RIGHT
-    const std::uint8_t defaults[kActionCount][3] = {{80, 0x39, 0x1c}, {72, 47, 0}, {75, 46, 0}, {77, 48, 0}, {71, 0, 0}, {79, 0, 0}, {73, 0, 0},
+    // kActions order: JUMP GRIND KICK (Grab's keys) GRAB (Flip's keys) SPINLEFT NOLLIE SPINRIGHT SWITCH PAUSE CAMERA UP DOWN LEFT RIGHT
+    const std::uint8_t defaults[kActionCount][3] = {{80, 0x39, 0x1c}, {72, 47, 0}, {77, 48, 0}, {75, 46, 0}, {71, 0, 0}, {79, 0, 0}, {73, 0, 0},
                                                     {81, 0, 0}, {74, 0x19, 0x01}, {78, 24, 0}, {200, 17, 0}, {208, 31, 0}, {203, 30, 0}, {205, 32, 0}};
     for (std::size_t a = 0; a < kActionCount; ++a) {
         for (std::size_t k = 0; k < 3; ++k) {
@@ -1124,7 +1124,7 @@ RetailTables synthetic_tables() {
     }
     t.default_pad = {1, 4, 2, 0, 3, 6, 5, 7, 9, 8};
     // the game reads JUMP GRIND GRAB KICK SPINLEFT NOLLIE SPINRIGHT SWITCH UP DOWN LEFT RIGHT PAUSE CAMERA
-    t.load_order = {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 8, 9};
+    t.load_order = {0, 1, 3, 2, 4, 5, 6, 7, 10, 11, 12, 13, 8, 9};
     return t;
 }
 
@@ -1159,6 +1159,13 @@ void test_bindings() {
     CHECK(ini.get_int("JOYPAD", "PAUSE", -5) == 9);
     std::vector<std::string> problems;
     CHECK(same_keys(read_bindings(ini, t, &problems), defaults) && problems.empty());
+
+    // the game's keyboard entries GRAB and KICK are crossed (GRAB flips, KICK grabs), its pad entries are not: each action shows and writes the key that does it
+    CHECK(std::string(kActions[2].label) == "Grab" && std::string(kActions[3].label) == "Flip");
+    CHECK(ini.get_string("KEYBOARD", "KICK") == "K77,K48" && ini.get_string("KEYBOARD", "GRAB") == "K75,K46");
+    CHECK(ini.get_int("JOYPAD", "GRAB", -5) == 2 && ini.get_int("JOYPAD", "KICK", -5) == 0);
+    const Bindings own = read_bindings(IniFile::parse("[KEYBOARD]\nKICK=K16,K16\n[JOYPAD]\nGRAB=10\n"), t);
+    CHECK(own.keys[2][0] == 16 && own.keys[3][0] == 75 && own.pad[2] == 10 && own.pad[3] == 0);
 
     // a spare slot left out keeps the default key in the game: reading "GRIND=K16" gives K16 plus GRIND's second default key
     IniFile partial = IniFile::parse("[KEYBOARD]\nGRIND=K16\n");
@@ -1216,10 +1223,10 @@ void test_bindings() {
 void test_moved_default_key() {
     RetailTables t = synthetic_tables();
     Bindings b = default_bindings(t);
-    b.keys[2] = {77, 0, 0};   // Grab and Flip swap their first keys
-    b.keys[3] = {75, 0, 0};
+    b.keys[2] = {75, 0, 0};   // Grab and Flip swap their first keys
+    b.keys[3] = {77, 0, 0};
     CHECK(find_conflicts(b, t).empty());
-    // Grab = keypad 6 is KICK's default (slot 0), which the game reads later: Grab's spare slot 1 can neither repeat it nor keep its default C, so it
+    // Flip (entry GRAB) = keypad 6 is KICK's default (slot 0), which the game reads later: GRAB's spare slot 1 can neither repeat it nor keep its default C, so it
     // holds an inert filler; the file reads back to exactly these bindings
     IniFile ini;
     write_bindings(ini, b, t);
