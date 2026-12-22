@@ -76,6 +76,7 @@ std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, st
             std::uint8_t sector[kSector];
             if (image->read_sector(16, sector) && sector[0] >= 1 && std::memcmp(sector + 1, "CD001", 5) == 0) {
                 found = true;
+                image->raw_ = offset == 24;
                 break;
             }
         }
@@ -110,6 +111,7 @@ std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, st
         if (descriptor_at(16ull * layout.size + layout.offset)) {
             image->sector_size_ = layout.size;
             image->data_offset_ = layout.offset;
+            image->raw_ = layout.offset == 24 || layout.size == 2336;
             found = true;
             break;
         }
@@ -130,6 +132,7 @@ std::unique_ptr<DiscImage> DiscImage::open(const std::filesystem::path& path, st
                 if (at >= first && descriptor_at(at + layout.size)) {   // the next sector is a descriptor too (a terminator at least)
                     image->sector_size_ = layout.size;
                     image->data_offset_ = static_cast<std::uint32_t>(at - first) + layout.offset;
+                    image->raw_ = layout.offset == 24 || layout.size == 2336;
                     found = true;
                     break;
                 }
@@ -179,6 +182,25 @@ bool DiscImage::read_sector(std::uint32_t lba, std::uint8_t* out) {
     file_.read(reinterpret_cast<char*>(out), kSector);
     return static_cast<bool>(file_);
 }
+
+bool DiscImage::read_raw(std::uint32_t lba, std::uint8_t* out) {
+    constexpr std::uint32_t kRaw = 2336;
+    if (!raw_) {
+        return false;
+    }
+    const std::uint64_t at = static_cast<std::uint64_t>(lba) * sector_size_ + data_offset_ - 8;
+    if (chd_) {
+        return at + kRaw <= chd_->logical_bytes() && chd_->read(at, out, kRaw);
+    }
+    if (file_.fail() || static_cast<std::uint64_t>(file_.tellg()) != at) {   // (sectors in a row are read without a seek, which would drop the stream's buffer)
+        file_.clear();
+        file_.seekg(static_cast<std::streamoff>(at));
+    }
+    file_.read(reinterpret_cast<char*>(out), kRaw);
+    return static_cast<bool>(file_);
+}
+
+std::string DiscImage::read_error() const { return chd_ && !chd_->error().empty() ? ": " + chd_->error() : std::string(); }
 
 std::vector<DiscImage::Entry> DiscImage::list(const Entry& directory) {
     std::vector<Entry> entries;

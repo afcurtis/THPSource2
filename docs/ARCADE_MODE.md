@@ -291,7 +291,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   `ps1_exe_goals`); "OTGL" (G2) still reads, judges 0. `imported_writes` makes a judged contest row a contest (+0x48 1, +0x50.. judges, +0x5c.. purses, crowd 1).
   `career_import_start` returns 2 (all: `career_thps3_contests`, CAREER's THPS3 page), 1 (an OTGL import: SPEED RUN's page only, `career_thps3`; CAREER's says
   "IMPORT YOUR THPS3 PSX DISC AGAIN") or 0. The launcher's Settings counts an OTGL import as "no goals: drop the disc again" (`ps1_levels_goals`).
-  `launcher_core_test` with `OPENTONY_PS1_KEEP=<dir>` copies its real-disc import there (an `OT_IMPORT_DIR` for headless runs).
+  `launcher_core_test` with `OPENTONY_PS1_KEEP=<dir>` imports the three USA discs there (an `OT_IMPORT_DIR` for headless runs).
 - **The page it opens on:** the last level played in CAREER, else the first of THPS2, THPS1, THPS3 with a level open and not complete, else THPS2.
 - **A page with nothing open** (THPS3's not imported) keeps its first line live: CMenu loops forever with every line disabled; the import hint shows.
 - **The run:** `career_id` is `arcade::level_id(row, level_set)`; the seed at each run's set-up and the merge every poll cover ids 23..31 as THPS1's (record

@@ -1,6 +1,7 @@
-// THPSource2 launcher: the THPS3 / THPS4 PSX discs' CD.HED + CD.WAD, and the import of their levels into Data\Imported (plans THPS3+4.md L4).
+// THPSource2 launcher: the THPS1 / THPS3 / THPS4 PSX discs' CD.HED + CD.WAD, and the import of their levels (THPS3, THPS4: plans THPS3+4.md L4) and other assets
+// (all three: core/ps1_assets.hpp, plans PSXAssets.md A1) into Data\Imported.
 // CD.HED: 12-byte entries {u32 name hash, u32 byte offset into CD.WAD, u32 size}, little-endian, ended by a zero word; names are only hashed
-// (neversoft_name_hash). The disc is known by its first level's file, whatever its region: the USA (SLUS_014.19 / 014.85),
+// (neversoft_name_hash). THPS1's has the names: NUL-ended, padded to 4 bytes, then u32 offset, u32 size, ended by 0xff. The disc is known by its first level's file, whatever its region: the USA (SLUS_014.19 / 014.85),
 // European (SLES_036.45 / 039.54), French (036.46 / 039.56) and German (036.47 / 039.55) discs hold the same levels, models and sounds, byte for byte.
 // Their goal texts are the disc's own language, without accents.
 #pragma once
@@ -14,23 +15,26 @@
 #include <string_view>
 #include <vector>
 
+#include "runtime/imported_assets.hpp"
 #include "runtime/level_set.hpp"
 
 namespace thpsource2 {
 
 class DiscImage;
 
-// The rotating CRC of the lower-cased name (start 0xffffffff, poly 0xedb88320, no final xor)
-std::uint32_t neversoft_name_hash(std::string_view name);
+// The rotating CRC of the lower-cased name (start 0xffffffff, poly 0xedb88320, no final xor); `start` the hash of what comes before `name`
+std::uint32_t neversoft_name_hash(std::string_view name, std::uint32_t start = 0xffffffffu);
 
 class NeversoftWad {
 public:
     struct Entry {
         std::uint32_t hash = 0, offset = 0, size = 0;
+        std::string name = {};   // lower case; "" when the disc only has its hash (THPS3, THPS4)
     };
     // CD.HED and CD.WAD of the image's root
     static std::unique_ptr<NeversoftWad> open(DiscImage& image, std::string& error);
     const std::vector<Entry>& entries() const { return entries_; }
+    bool named() const { return !entries_.empty() && !entries_.front().name.empty(); }   // THPS1's
     std::optional<Entry> find(std::string_view name) const;
     bool read(const Entry& entry, std::vector<std::uint8_t>& out);
 
@@ -41,7 +45,7 @@ private:
     std::vector<Entry> entries_;
 };
 
-// The level set a PSX disc holds: runtime/level_set.hpp's kThps3 / kThps4, or 0 with `error` the reason ("this is THPS2's PSX disc", "not a THPS3 or
+// The level set a PSX disc holds: runtime/level_set.hpp's kThps1 (assets only: its levels are in the PC game's data) / kThps3 / kThps4, or 0 with `error` the reason ("this is THPS2's PSX disc", "not a THPS3 or
 // THPS4 PSX disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
 int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error);
 
@@ -50,17 +54,18 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error);
 constexpr int kPs1Zipped = 100;
 int ps1_image_level_set(const std::filesystem::path& path, std::string& error);
 struct LevelImport {
-    int set = 0;                       // kThps3 / kThps4
-    std::string folder;                // "THPS3" / "THPS4"
+    int set = 0;                       // kThps1 / kThps3 / kThps4
+    std::string folder;                // "THPS1" / "THPS3" / "THPS4"
     std::string boot;                  // "SLUS_014.19"
     std::vector<std::string> files;    // written, lower case
-    std::uint64_t bytes = 0;
+    std::uint64_t bytes = 0;           // the levels' files
     int sound_files = 0;               // the levels' own sound (plans THPS3+4.md L6): the WAVs and .sfx written (0: the levels play with THPS2's banks)
     std::string sound_error;           // why there is no sound when the disc has its banks
     int gaps = 0;                      // the gaps.bin rows that are gaps, not headers (plans THPS3+4.md L8; 0: none read)
     std::string gaps_error;            // why there are none
     int goal_levels = 0;               // the goals.bin levels (plans THPS3goals.md G2), or THPS4's goals4.bin levels (THPS4career.md F2); 0: none read
     std::string goals_error;           // why there are none
+    opentony::runtime::imported::States assets;   // the other kinds, as the import has them now (with those it kept from the one before)
 };
 
 // The levels' gap rows (runtime/level_set.hpp GapRow): THPS3's table in its exe (loaded at 0x80010000 from file +0x800; the USA one's at
@@ -78,11 +83,12 @@ std::vector<opentony::runtime::level_set::GoalLevel> ps1_exe_goals(const std::ve
 // `imported_root`/<THPS3|THPS4>/ under their own lower-case names, through a folder beside it that replaces the old one only when all are written,
 // with manifest.ini ([disc] boot, image, game; [files] name = size sha256; [sound] name = size). The levels' sound banks become WAVs under sound/ and
 // their .sfx tables beside the level files (ps1_sound.hpp). `progress` gets (bytes done, bytes in all; 0, 0 while a zip is
-// unpacked) and may stop it.
+// unpacked) and may stop it. `kinds` (bit(Kind)): the assets to read besides (core/ps1_assets.hpp); those left out stay as the import before had them.
 bool import_ps1_levels(const std::filesystem::path& image, const std::filesystem::path& imported_root, LevelImport& result,
-                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error);
+                       const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error,
+                       unsigned kinds = opentony::runtime::imported::kAllKinds);
 
-// The set's import is whole (`imported_root`/<THPS3|THPS4>/manifest.ini, written last), and the image it came from ("" if none)
+// The set's import is whole (`imported_root`/<THPS1|THPS3|THPS4>/manifest.ini, written last), and the image it came from ("" if none)
 bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, std::string* image = nullptr);
 // The import has the levels' own sound (every bank's .sfx; an import made before L6 has none)
 bool ps1_levels_sound(const std::filesystem::path& imported_root, int set);

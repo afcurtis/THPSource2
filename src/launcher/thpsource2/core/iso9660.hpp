@@ -38,6 +38,11 @@ public:
     std::optional<Entry> find(std::string_view path);
     // false when the image cannot be read or `keep_going` answers false (the partial file is removed)
     bool extract(const Entry& file, const std::filesystem::path& to, const std::function<bool(std::uint64_t)>& progress);
+    // A CD sector's 2336 bytes after its header: the subheader, twice (file, channel, submode, coding), then 2328 of data, sound or both (XA sound and the
+    // PSX's films are read so). has_raw: the image keeps them (not an .iso, nor a Mode 1 disc)
+    bool has_raw() const { return raw_; }
+    bool read_raw(std::uint32_t lba, std::uint8_t* out);
+    std::string read_error() const;   // why the last read failed, as ": reason", when the image says ("" for one cut short)
     // a small file's bytes in memory (THawk2.exe, to tell which release the image is); false when it is over `limit` or cannot be read
     bool read(const Entry& file, std::vector<std::uint8_t>& out, std::uint64_t limit);
 
@@ -49,6 +54,7 @@ private:
     std::uint32_t sector_size_ = 2048;
     std::uint32_t data_offset_ = 0;
     bool joliet_ = false;
+    bool raw_ = false;   // data_offset_ - 8 is a Mode 2 sector's subheader
     Entry root_;
 };
 

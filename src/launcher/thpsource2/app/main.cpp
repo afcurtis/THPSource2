@@ -21,6 +21,7 @@
 #include "neversoft_wad.hpp"
 #include "runtime/level_set.hpp"
 #include "platform.hpp"
+#include "ps1_assets.hpp"
 #include "png.hpp"
 #include "settings.hpp"
 #include "trick_sets.hpp"
@@ -51,6 +52,7 @@
 #include <ctime>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <functional>
 #include <future>
 #include <memory>
@@ -491,7 +493,7 @@ public:
             return;
         }
         if (screen == Screen::Main && use_level_disc(path_from_utf8(path))) {
-            view = View::Settings;   // a THPS3 / THPS4 PSX disc: its levels are added, as Settings > System's button does
+            view = View::Settings;   // a THPS1 / THPS3 / THPS4 PSX disc: it is added, as Settings > System's button does
             settings_tab_request = kSettingsTabs - 1;
             return;
         }
@@ -600,6 +602,10 @@ public:
         }
         task.progress.cancel = true;
         task.upscale.cancel = true;   // the census stops its runs, the pipeline its batch
+        level_import_stop = true;     // a disc being read: the import before it stays
+        if (level_import.valid()) {
+            level_import.wait();
+        }
         stop_checking = true;
         if (checking.valid()) {
             checking.wait();
@@ -1288,7 +1294,7 @@ private:
     }
 
 
-    // ------------------------------------------------------------ THPS3 / THPS4 levels from a PSX disc (plans THPS3+4.md L5)
+    // ------------------------------------------------------------ the PSX discs: THPS3's / THPS4's levels (plans THPS3+4.md L5), all three's other assets (PSXAssets.md A1)
 
     struct LevelImportDone {
         LevelImport result;
@@ -1296,16 +1302,55 @@ private:
         bool ok = false;
     };
     std::future<LevelImportDone> level_import;
+    std::atomic<int> level_import_percent{0};
+    std::atomic<bool> level_import_stop{false};
+    std::string levels_from;   // the image being read
     std::string levels_message;
     bool levels_message_bad = false;
+    bool import_films = true;   // the tick box of the section: the films are most of a disc
+
+    // What Settings > System says of an imported disc: read again after each import and Remove, not every frame
+    struct DiscState {
+        opentony::runtime::imported::States assets;
+        std::uint64_t bytes = 0;   // the whole folder
+    };
+    std::map<int, DiscState> disc_states;
 
     fs::path imported_root() const { return where.data() / "Imported"; }
     bool importing_levels() const { return level_import.valid(); }
     bool levels_in(int set) const { return ps1_levels_imported(imported_root(), set); }
     SplitLevelList split_levels() const { return split_level_list(levels_in(opentony::runtime::level_set::kThps3), levels_in(opentony::runtime::level_set::kThps4)); }
 
-    // A PlayStation disc image: THPS3's or THPS4's disc, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp import_ps1_levels), any other
-    // is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
+    const DiscState& disc_state(int set) {
+        const auto [at, fresh] = disc_states.try_emplace(set);
+        if (fresh) {
+            at->second.assets = ps1_assets(imported_root(), set);
+            std::error_code ec;
+            for (fs::recursive_directory_iterator it(imported_root() / opentony::runtime::imported::set_folder(set), ec), end; !ec && it != end; it.increment(ec)) {
+                std::error_code file;
+                if (it->is_regular_file(file)) {
+                    at->second.bytes += it->file_size(file);
+                }
+            }
+        }
+        return at->second;
+    }
+    // "30 skater styles, 164 decks, 20 songs, tricks ..."
+    static std::string assets_text(const opentony::runtime::imported::States& assets) {
+        namespace im = opentony::runtime::imported;
+        std::string out;
+        for (int k = 0; k < im::kKindCount; ++k) {
+            const im::KindInfo& info = im::kKinds[static_cast<std::size_t>(k)];
+            const int count = assets[static_cast<std::size_t>(k)].count;
+            if (im::has(assets, static_cast<im::Kind>(k)) && count > 0) {
+                out += (out.empty() ? "" : ", ") + (*info.one == '\0' ? std::string(info.many) : std::to_string(count) + " " + (count == 1 ? info.one : info.many));
+            }
+        }
+        return out;
+    }
+
+    // A PlayStation disc image: THPS1's, THPS3's or THPS4's disc, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
+    // import_ps1_levels), any other is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
     bool use_level_disc(const fs::path& path) {
         if (importing_levels()) {
             return true;
@@ -1321,43 +1366,65 @@ private:
             return true;
         }
         const fs::path root = imported_root();
-        levels_message = "Adding the levels from " + utf8_of(path.filename()) + "...";
+        levels_message.clear();
         levels_message_bad = false;
-        level_import = std::async(std::launch::async, [path, root] {
+        levels_from = utf8_of(path.filename());
+        level_import_percent = 0;
+        namespace im = opentony::runtime::imported;
+        const unsigned kinds = import_films ? im::kAllKinds : im::kAllKinds & ~im::bit(im::kFilms);
+        level_import = std::async(std::launch::async, [this, path, root, kinds] {
             LevelImportDone done;
-            done.ok = import_ps1_levels(path, root, done.result, [](std::uint64_t, std::uint64_t) { return true; }, done.error);
+            done.ok = import_ps1_levels(path, root, done.result, [this](std::uint64_t at, std::uint64_t all) {
+                level_import_percent = all == 0 ? 0 : static_cast<int>(at * 100 / all);
+                return !level_import_stop.load();   // (the launcher is closing)
+            }, done.error, kinds);
             return done;
         });
         return true;
     }
-
     void poll_level_import() {
         if (!level_import.valid() || level_import.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
             return;
         }
         const LevelImportDone done = level_import.get();
+        disc_states.clear();
         if (!done.ok) {
-            levels_message = "Couldn't add the levels: " + done.error + ".";
+            levels_message = "Couldn't add the disc: " + done.error + ".";
             levels_message_bad = true;
             return;
         }
         int count = 0;
         (void)opentony::runtime::level_set::imported_levels(done.result.set, &count);
-        levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added" +
-                         (done.result.sound_files > 0 ? ", with their own sound" : done.result.sound_error.empty() ? "" : " (their sound could not be read: " + done.result.sound_error + ")") +
-                         (done.result.gaps > 0 ? ", " + std::to_string(done.result.gaps) + " gaps" : done.result.gaps_error.empty() ? "" : " (their gaps could not be read: " + done.result.gaps_error + ")") +
-                         (done.result.goals_error.empty() ? "" : " (without career goals: " + done.result.goals_error + ")") +
-                         (done.result.goal_levels > 0 ? ", with their career goals. Play them in Arcade Mode (Career too) and Split Screen." : ". Play them in Arcade Mode and Split Screen.");
+        levels_message.clear();
+        if (count > 0) {
+            levels_message = done.result.folder + "'s " + std::to_string(count) + " levels were added" +
+                             (done.result.sound_files > 0 ? ", with their own sound" : done.result.sound_error.empty() ? "" : " (their sound could not be read: " + done.result.sound_error + ")") +
+                             (done.result.gaps > 0 ? ", " + std::to_string(done.result.gaps) + " gaps" : done.result.gaps_error.empty() ? "" : " (their gaps could not be read: " + done.result.gaps_error + ")") +
+                             (done.result.goals_error.empty() ? "" : " (without career goals: " + done.result.goals_error + ")") +
+                             (done.result.goal_levels > 0 ? ", with their career goals. Play them in Arcade Mode (Career too) and Split Screen." : ". Play them in Arcade Mode and Split Screen.");
+        }
+        namespace im = opentony::runtime::imported;
+        if (const std::string assets = assets_text(done.result.assets); !assets.empty()) {
+            levels_message += (count > 0 ? " Also from the disc: " : "Added from " + done.result.folder + "'s disc: ") + assets + ".";
+        }
+        for (int k = 0; k < im::kKindCount; ++k) {
+            if (const std::string& why = done.result.assets[static_cast<std::size_t>(k)].error; !why.empty()) {
+                levels_message += std::string(" No ") + im::kKinds[static_cast<std::size_t>(k)].lacking + ": " + why + ".";
+            }
+        }
         levels_message_bad = false;
     }
 
-    // The imported sets, with Add and Remove: the setup page (once the game is found) and Settings > System
+    // The imported discs, with Add and Remove: the setup page (once the game is found) and Settings > System
     void imported_levels_section() {
-        section("THPS3 and THPS4 levels");
-        dim_wrapped("Optional: drop your own THPS3 or THPS4 PlayStation disc image (.chd, .cue/.bin, .iso, or a .zip of one) on this window to add its levels, gaps, sounds and career. "
-                    "They're copied once, so the image can be moved or deleted afterwards.");
-        for (const int set : {opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
-            const char* name = opentony::runtime::level_set::imported_folder(set);
+        namespace im = opentony::runtime::imported;
+        section("THPS1, THPS3 and THPS4 discs");
+        dim_wrapped("Optional: drop your own THPS1, THPS3 or THPS4 PlayStation disc image (.chd, .cue/.bin, .iso, or a .zip of one) on this window. THPS3 and THPS4 add their levels, gaps, "
+                    "sounds and career; all three add songs, decks, pictures and films. (THPS1's levels are in the game already.) They're copied once, so the image can be moved or "
+                    "deleted afterwards.");
+        for (const int set : {opentony::runtime::level_set::kThps1, opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
+            const char* name = im::set_folder(set);
+            const bool levels = set != opentony::runtime::level_set::kThps1;
             std::string image;
             const bool have = ps1_levels_imported(imported_root(), set, &image);
             row(name, nullptr);
@@ -1366,50 +1433,79 @@ private:
                 ImGui::TextColored(kDim, "Not added");
                 continue;
             }
-            int count = 0;
-            (void)opentony::runtime::level_set::imported_levels(set, &count);
-            ImGui::TextColored(kGood, "%d levels", count);
-            if (!image.empty()) {
-                ImGui::SameLine();
-                ImGui::TextColored(kDim, "  from %s", image.c_str());
+            const DiscState state = disc_state(set);   // (a copy: Remove forgets them)
+            if (levels) {
+                int count = 0;
+                (void)opentony::runtime::level_set::imported_levels(set, &count);
+                ImGui::TextColored(kGood, "%d levels", count);
+            } else {
+                ImGui::TextColored(kGood, "Added");
             }
             ImGui::SameLine();
+            ImGui::TextColored(kDim, "  %.0f MB%s%s", static_cast<double>(state.bytes) / 1048576.0, image.empty() ? "" : " from ", image.c_str());
+            ImGui::SameLine();
             ImGui::BeginDisabled(importing_levels());
-            if (button((std::string("Remove##") + name).c_str(), "Deletes these levels from Data\\Imported. Add them again from the disc image any time.")) {
+            const auto removed = [&](bool ok, const std::string& what, const std::string& error) {
+                levels_message = ok ? std::string(name) + "'s " + what + " removed." : "Couldn't remove them: " + error + ".";
+                levels_message_bad = !ok;
+                disc_states.clear();
+            };
+            if (button((std::string("Remove##") + name).c_str(), levels ? "Deletes these levels and everything else from this disc in Data\\Imported. Add them again from the disc image any time."
+                                                                         : "Deletes everything from this disc in Data\\Imported. Add it again from the disc image any time.")) {
                 std::string error;
-                if (remove_ps1_levels(imported_root(), set, error)) {
-                    levels_message = std::string(name) + "'s levels were removed.";
-                    levels_message_bad = false;
-                } else {
-                    levels_message = "Couldn't remove them: " + error + ".";
-                    levels_message_bad = true;
+                const bool ok = remove_ps1_levels(imported_root(), set, error);
+                removed(ok, levels ? "levels and other files were" : "files were", error);
+            }
+            if (im::has(state.assets, im::kFilms)) {
+                ImGui::SameLine();
+                const std::string help = "Deletes only this disc's films (" + std::to_string(state.assets[im::kFilms].bytes >> 20) + " MB).";
+                if (button((std::string("Remove films##") + name).c_str(), help.c_str())) {
+                    std::string error;
+                    const bool ok = remove_ps1_asset(imported_root(), set, im::kFilms, error);
+                    removed(ok, "films were", error);
                 }
             }
             ImGui::EndDisabled();
-            const bool sound = ps1_levels_sound(imported_root(), set);
-            const bool gaps = ps1_levels_gaps(imported_root(), set);
-            const bool goals = ps1_levels_goals(imported_root(), set);   // THPS3goals G2, THPS4career F2
-            const bool items = ps1_levels_items(imported_root(), set);   // FixBatchDec22 B3
-            if (!sound || !gaps || !goals || !items) {
-                std::string missing;
-                for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no career goals"}, std::pair{!sound, "THPS2's sounds"},
-                                                 std::pair{!items, "THPS2's cash icons for the stat points and decks"}}) {
-                    if (lacks) {
-                        missing += (missing.empty() ? "" : ", ") + std::string(what);
-                    }
+            if (const std::string gave = assets_text(state.assets); !gave.empty()) {
+                indent_to_control();
+                dim_wrapped((gave + ".").c_str());
+            }
+            // what this import lacks: a line of its own (beside the image's name it pushed Remove off a narrow window)
+            std::string missing;
+            const auto lacks = [&](bool yes, const std::string& what) {
+                if (yes) {
+                    missing += (missing.empty() ? "" : ", ") + what;
                 }
+            };
+            if (levels) {
+                lacks(!ps1_levels_gaps(imported_root(), set), "no gaps");
+                lacks(!ps1_levels_goals(imported_root(), set), "no career goals");   // THPS3goals G2, THPS4career F2
+                lacks(!ps1_levels_sound(imported_root(), set), "THPS2's sounds");
+                lacks(!ps1_levels_items(imported_root(), set), "THPS2's cash icons for the stat points and decks");   // FixBatchDec22 B3
+            }
+            for (int k = 0; k < im::kKindCount; ++k) {
+                const auto kind = static_cast<im::Kind>(k);
+                lacks(im::offers(set, kind) && !im::has(state.assets, kind), std::string("no ") + im::kKinds[static_cast<std::size_t>(k)].lacking);
+            }
+            if (!missing.empty()) {
                 missing[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(missing[0])));
-                indent_to_control();   // a line of its own: beside the image's name it pushed Remove off a narrow window
+                indent_to_control();
                 dim_wrapped((missing + ": drop the disc again for them.").c_str());
             }
         }
         indent_to_control();
         ImGui::BeginDisabled(importing_levels() || task.running);
-        if (button(importing_levels() ? "Adding..." : "Add from a disc image...", "Choose a THPS3 or THPS4 PlayStation disc image, or a zip of one. The launcher tells which game it is.")) {
+        const std::string adding = level_import_percent > 0 ? "Adding... " + std::to_string(level_import_percent.load()) + "%###adddisc" : std::string("Adding...###adddisc");
+        if (button(importing_levels() ? adding.c_str() : "Add from a disc image...###adddisc", "Choose a THPS1, THPS3 or THPS4 PlayStation disc image, or a zip of one. The launcher tells which game it is.")) {
             open_dialog(Pick::Ps1Disc);
         }
+        ImGui::SameLine();
+        ImGui::Checkbox("With films", &import_films);
+        tooltip("The films are 300 to 600 MB a disc. Untick to add a disc without them.");
         ImGui::EndDisabled();
-        if (!levels_message.empty()) {
+        if (importing_levels()) {
+            dim_wrapped(("Reading " + levels_from + "...").c_str());
+        } else if (!levels_message.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, levels_message_bad ? kBad : kGood);
             ImGui::TextWrapped("%s", levels_message.c_str());
             ImGui::PopStyleColor();

@@ -53,8 +53,12 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
+**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's disc for them (no levels): `docs/PSX_ASSETS.md`.** Settings > System says per disc what it gave,
+its size and what an older import lacks (`App::disc_state`, read again after an import or a Remove, not each frame); **Remove films** (`remove_ps1_asset`) takes only those; the tick box **With films** (on, not
+remembered) leaves them out of the next import; the button shows the percent read.
+
 `core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`, or a `.zip` of one) through `DiscImage`, the disc
-known by its first level's file in `CD.HED`, whatever its region (THPS1's and THPS2's PSX discs, the PC disc refused with the reason),
+known by its first level's file in `CD.HED`, whatever its region (THPS2's PSX discs, the PC disc refused with the reason),
 `CD.HED` (`{u32 name hash, u32 byte offset, u32 size}`; `neversoft_name_hash`: the rotating CRC of the lower-cased name) over `CD.WAD`. The files
 are `runtime/level_set.cpp` `imported_files` of each level (the one-player four; no `_2.psx`): all are found before anything is written, written
 to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` name = size sha256), then renamed over `THPS3\` / `THPS4\`. ~0.3 s a disc.
@@ -66,11 +70,11 @@ textures, TRGs and sounds are the same bytes on all four; only menus, fonts, ove
 elsewhere in each: THPS3's are found by their shape, THPS4's by `thps4_goals.cpp` `kLayouts` (an unknown release gives its levels without goals). The French and German
 goal texts are kept in the disc's language, without accents (`runtime/ps1_text.hpp`); the four THPS4 goal numbers those discs change are put back to the USA's.
 **Zips** (`zipped_ps1_images`): a track is a PSX disc by "PLAYSTATION" in its volume descriptor; it is unpacked to `Data\Imported\disc.part.*` only as far as `CD.WAD`
-ends (~50 MB of 700; a zipped CHD whole) and removed after.
+ends, or the last song or film asked for (a zipped CHD whole) and removed after.
 
 **In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PSX disc (`ps1_image_level_set`: -1 no PSX
 image, it goes on to the game's setup; 0 a PSX disc refused, its reason shown; `kPs1Zipped` one in a zip, told by the import; else the set). A THPS3/THPS4 disc imports on another thread
-(`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The section "THPS3 and THPS4 levels"
+(`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The section "THPS1, THPS3 and THPS4 discs"
 (`imported_levels_section`) is on the setup screen once the game is found and on Settings > System under Game files: each set's state (`ps1_levels_imported`:
 `manifest.ini` present; the image's name from it), **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add from a disc image...**
 (`Pick::Ps1Disc`). The game finds the folder from `OPENTONY_DATA_DIR` (`Data\Unpacked\data\..\..\Imported`; `OT_IMPORT_DIR` overrides it).
