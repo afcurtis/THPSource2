@@ -550,6 +550,7 @@ void poll_devices() {
     const int p1_pad = split_p1_pad();
     static const OtHalGamepadState kNoPad{};
     const OtHalGamepadState& pad_one = p1_pad >= 0 && static_cast<std::uint32_t>(p1_pad) < OT_HAL_MAX_GAMEPADS ? state.pads[p1_pad] : kNoPad;
+    thps4_pad(pad_one.connected != 0);
     // the free look's sticks (standalone_freelook.cpp); nothing unless OT_FREELOOK. Each camera's player has their own controller's stick (split_rumble_pad: in Horse
     // the one camera is the player's whose turn it is)
     for (std::uint32_t player = 0; player < 2; ++player) {

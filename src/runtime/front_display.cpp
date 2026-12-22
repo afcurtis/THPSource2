@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "front.hpp"
 #include "host_options.hpp"
+#include "thps4_hooks.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -125,6 +126,9 @@ void FrontScreens::display() {
     }
     if (global_word(m_, front::kStatus) != 0) {
         print_demo();
+    }
+    if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && global_word(m_, front::kStatus) == 0) {
+        host_texts_display(career->lines);   // Not retail: THPS4's goal prompt, briefing and text (plans THPS4career.md F3)
     }
     mess_justify(0);
     mess_scale(0x100);

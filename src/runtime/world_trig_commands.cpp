@@ -1,5 +1,6 @@
 #include "world_views.hpp"
 #include "level_set.hpp"
+#include "thps4_hooks.hpp"
 
 #include <cstdio>
 #include <map>
@@ -1117,6 +1118,17 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
         }
         default:
             if (const int operands = level_set::imported_opcode_operands(opcode); operands >= 0) {
+                if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: THPS4's own career plays them (plans THPS4career.md F3)
+                    if (opcode == 0x12d) {
+                        career->left_area(half_at(m_, at));
+                    } else if (opcode == 0x12e) {   // its kill of the linked nodes: THPS2's, and the power-ups, which THPS2's leaves
+                        engine(kSendKill, {index, 0});
+                        const Word links = trg_get_node_links(index);
+                        for (Word k = 1; k <= half_at(m_, links); ++k) {
+                            kill_in_list(half_at(m_, links + 2 * k), global_word(m_, kPowerUpList), 0);
+                        }
+                    }
+                }
                 at += static_cast<Word>(operands);   // THPS4's 0x12c..0x12e in the THPS3/THPS4 sets: stepped over with their operands (level_set.hpp)
                 break;
             }

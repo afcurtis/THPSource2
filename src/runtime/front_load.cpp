@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "front.hpp"
 #include "level_set.hpp"
+#include "thps4_hooks.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -185,6 +186,9 @@ void FrontScreens::load_game() {
     set_global_byte(m_, kLoading, 1);
     set_global_byte(m_, 0x0056dcac, engine_value(0x004b37a0, {0x0052ca44, 0, 0, 1}, m_.cstring(0x0052ca44, 0x10)));
     set_global_byte(m_, 0x0056dd5c, engine_value(0x004b37a0, {0x0052ca3c, 0, 0, 1}, m_.cstring(0x0052ca3c, 0x10)));
+    if (thps4::Hooks* career = thps4::hooks()) {   // Not retail: THPS4's item models, for its own career (plans THPS4career.md F3)
+        career->items_region = engine_value(0x004b37a0, {career->items_name, 0, 0, 1}, m_.cstring(career->items_name, 0x10)) & 0xff;
+    }
     set_global_byte(m_, 0x0056dcb4, 0xff);
     engine(0x004b3df0);
     if (byte_at(m_, 0x0053c240 + level * kLevelStride) != 0) {

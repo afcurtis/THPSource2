@@ -42,6 +42,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_scores.cpp"                # the score file (docs/LAUNCHER.md, "Scores"): every finished run appended to OT_SCORES_FILE
     "${_kits}/standalone_stats.cpp"                 # the stats file (docs/LAUNCHER.md, "Stats"): every visit to a level appended to OT_STATS_FILE
     "${_kits}/standalone_challenge.cpp"             # the quick start's Goals Speed Run and Competition Session (docs/LAUNCHER.md, "Quick start")
+    "${_kits}/standalone_thps4.cpp"                 # THPS4's own career in play (plans THPS4career.md): the goal icons, the prompt, the goals (runtime/thps4_career.hpp)
     "${_kits}/standalone_level_set.cpp"             # the level set (plans thps1.md): OT_LEVEL_SET=thps1 writes THPS1's rows, gaps and banks (runtime/level_set.hpp)
     "${_kits}/standalone_split.cpp"                 # the launcher's Split Screen (docs/LAUNCHER.md, "Split Screen"): two players' launch and devices
     "${_kits}/standalone_freelook.cpp"              # the free look's switches (runtime/free_look.hpp)
@@ -55,6 +56,8 @@ set(OPENTONY_STANDALONE_SOURCES
     "${OPENTONY_ROOT}/src/hooks/mod_overlay.cpp"    # the loose-file overlay of 5.2, in front of the file backend (standalone_files.cpp)
     "${_launcher}/core/ini.cpp"                     # Arcade's Settings (kits/arcade_settings.hpp): THPSource2.ini read and written as the launcher does
     "${_launcher}/core/settings.cpp"
+    "${_launcher}/core/bindings.cpp"                # the names of the keys and pad buttons, as the launcher shows them (standalone_thps4.cpp's prompt)
+    "${_hal}/keymap.cpp"                            # (bindings.cpp needs it)
 )
 
 # Phase 5.4a: the program that holds the guest memory and runs the standalone

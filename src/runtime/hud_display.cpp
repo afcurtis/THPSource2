@@ -3,6 +3,7 @@
 #include "frame_pacing.hpp"
 #include "host_options.hpp"
 #include "hud_element_scope.hpp"
+#include "thps4_hooks.hpp"
 
 #include <cstdio>
 #include <string>
@@ -552,6 +553,9 @@ void Panel::display_holding(std::uint32_t skater, std::uint32_t x, std::uint32_t
     }
     if (mode == 7 && get(skater + 0x2cc8) == 0) {
         return;
+    }
+    if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && !career->clock_shown()) {
+        return;   // Not retail: THPS4's free roam has no clock (plans THPS4career.md F3)
     }
     if (video_playing()) {
         return;

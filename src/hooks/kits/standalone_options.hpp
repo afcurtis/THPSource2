@@ -81,6 +81,14 @@ bool level_set_window_committed();
 std::string level_set_import_dir(int set);
 // THPS4's goals (plans THPS4career.md F2; goals4.bin, read once), empty without them or without the item models: an import from before F2, or a disc that lacks them
 const runtime::thps4::Goals& level_set_thps4_goals();
+// THPS4's own career in play (standalone_thps4.cpp, THPS4career.md F3): the switch (OT_THPS4_CAREER=1 and an import with goals), a run set up before its level loads
+// (any other run clears it), its objects about to be made, whether one is on, whether a briefing holds the skater, and whether player one has a pad (the prompt's name)
+bool thps4_career_switch();
+void thps4_prepare(int level, bool career);
+void thps4_run_begins();
+bool thps4_active();
+bool thps4_holds_skater();
+void thps4_pad(bool connected);
 std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name);   // a file of the set's import folder, empty when missing
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }

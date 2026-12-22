@@ -1,6 +1,7 @@
 #include "world_views.hpp"
 #include "frame_pacing.hpp"
 #include "host_options.hpp"
+#include "thps4_hooks.hpp"
 
 // Phase 4.15c: the small methods of the platform (vtable 0x005194f8), the power-up (vtable 0x00519684) and the traffic object (vtable 0x005184e0): their destructors and the few setters between
 // the big methods. `self` is the object; the object lists, the sound and the power-up's child object are services.
@@ -932,6 +933,12 @@ void WorldKit::powerup_take_effect(Word self, Word skater) {
     }
     bool kill = false;
     const Word type = powerup_at(m_, self).item_subtype();
+    if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: a THPS4 career run's icons, letters and tape (plans THPS4career.md F3)
+        if (career->powerup_taken(type, half_at(m_, self + 0xb0), skater)) {
+            virtual_call(self, 2);
+        }
+        return;
+    }
     const auto letter = [&](Word number, Word table) {
         engine(kPlaySound, {0x14, 0x2000, 0});
         if (engine_value(kLetter, {number}) != 0) {

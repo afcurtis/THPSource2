@@ -907,6 +907,11 @@ void challenge_prepare_level() {
     g.mode = o.quick_mode;
     g.level = o.quick_level;
     g.set_up = true;
+    thps4_prepare(g.level, g.mode == QuickMode::Career);
+    if (thps4_active()) {   // THPS4's own career (standalone_thps4.cpp): none of the sessions below
+        g.set_up = false;
+        return;
+    }
     if (!active() || g.level < 0 || g.level > 12) {
         g.set_up = false;
         return;
@@ -969,9 +974,13 @@ void challenge_prepare_level() {
         (own ? ", judged by its own thresholds" : host.level_set == 1 ? ", judged as Roswell" : ", judged as The Bullring") + (shot ? "" : ", the opening shot held"));
 }
 
-bool challenge_watches(std::uint32_t address) { return address == kPrepareVideoMasks && g.set_up; }
+bool challenge_watches(std::uint32_t address) { return address == kPrepareVideoMasks && (g.set_up || thps4_active()); }
 
 void challenge_before_call(std::uint32_t) {
+    if (thps4_active()) {
+        thps4_run_begins();
+        return;
+    }
     if (!active() || retail<std::uint32_t>(kGameMode) != 1 || static_cast<int>(retail<std::uint32_t>(kCurrentLevel)) != g.level) {
         return;
     }

@@ -1,4 +1,5 @@
 #include "skater_views.hpp"
+#include "thps4_hooks.hpp"
 
 // Phase 4.15a: the small skater functions of physics.cpp: the pose and orientation helpers, the state change, the animation requests and the flip and timer handlers.
 
@@ -201,6 +202,9 @@ void SkaterKit::handle_flips(Word self) {
 // 0x0049e480: the run's clock. In the modes other than 2 and 4 the time left (or, with no time limit, a fixed 100) less the animation clock decides whether the run has ended; when it has, the
 // end is announced (a sound in the career, the versus modes check the leader first) and the netgame layer is asked whether the pause is agreed before the level event is dispatched
 void SkaterKit::handle_timer(Word self) {
+    if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && career->frame(self)) {
+        return;   // Not retail: a THPS4 career run has no clock of its own, only its goals' (plans THPS4career.md F3)
+    }
     const Word mode = global_word(m_, globals::kGameMode);
     if (mode == 2 || mode == 4) {
         return;

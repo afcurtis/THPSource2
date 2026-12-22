@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "front.hpp"
 #include "host_options.hpp"
+#include "thps4_hooks.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -242,11 +243,19 @@ void FrontScreens::update() {
         if (global_int(m_, front::kCurrentLevel) > 9 && global_int(m_, front::kCurrentLevel) != 0xd) {
             cmenu_entry_off(paused, str(kSkipToRestart));
         }
+        if (const thps4::Hooks* career = thps4::hooks()) {
+            // Not retail: THPS4's own career (plans THPS4career.md F3) retries a goal, not the run
+            cmenu_entry_off(paused, competition_name());
+            cmenu_entry_off(paused, str(kSkipToRestart));
+            for (int line = 0; career->pause_line(line) != 0; ++line) {
+                cmenu_add_entry(paused, career->pause_line(line));
+            }
+        }
         if (host_options().arcade) {
             // Arcade's pause list (2026-12-13): CONTINUE, RETRY, SOUND LEVELS, END RUN, as retail's; END RUN in every mode (a free skate's goes to the end menu,
             // RETRY, CHANGE LEVEL, QUIT: update case 1). No QUIT here: the end menu's leaves the level
             arcade_write_lines();
-            if (host_options().arcade_mode == 4 || host_options().arcade_mode == 2) {
+            if ((host_options().arcade_mode == 4 || host_options().arcade_mode == 2) && thps4::hooks() == nullptr) {
                 cmenu_add_entry(paused, front::kArcadeViewGoalsText);   // a career run or speed run: the level's goals (status kStatusArcadeGoals; the person, 2026-12-13)
             }
             cmenu_add_entry(paused, str(kSoundLevels));
@@ -327,7 +336,7 @@ void FrontScreens::update() {
         set_global_word(m_, 0x0056c574, 0);
         set_global_word(m_, 0x0056c578, 0);
         check(global_word(m_, front::kMenuPaused) != 0, 0x0052c934);
-        if (global_word(m_, 0x0056a8ec) != 0 && global_word(m_, front::kPlayerCount) == 1) {
+        if (global_word(m_, 0x0056a8ec) != 0 && global_word(m_, front::kPlayerCount) == 1 && thps4::hooks() == nullptr) {
             cmenu_entry_on(menu(front::kMenuPaused), str(kSkipToRestart));
         } else {
             cmenu_entry_off(menu(front::kMenuPaused), str(kSkipToRestart));
@@ -344,10 +353,26 @@ void FrontScreens::update() {
         }
         if (host_options().request == 3) {   // the host's retry: the pause menu's Retry choice
             host_options().request = 0;
-            restart_comp_frig();
+            if (const thps4::Hooks* career = thps4::hooks()) {
+                career->retry();   // (THPS4's career: the last goal again, nothing when there is none)
+            } else {
+                restart_comp_frig();
+                set_global_word(m_, 0x0056a8d0, 7);
+                engine(0x004195e0);
+            }
             leave = true;
-            set_global_word(m_, 0x0056a8d0, 7);
-            engine(0x004195e0);
+        }
+        if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && b.accept != 0) {
+            int line = 0;
+            while (career->pause_line(line) != 0 && !cmenu_choice_is(menu(front::kMenuPaused), career->pause_line(line))) {
+                ++line;
+            }
+            if (career->pause_line(line) != 0) {
+                career->pause_chosen(line);
+                leave = true;
+                play(5);
+                break;
+            }
         }
         if (b.accept != 0 && host_options().arcade && cmenu_choice_is(menu(front::kMenuPaused), front::kArcadeViewGoalsText)) {
             play(5);

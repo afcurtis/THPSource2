@@ -604,6 +604,8 @@ void read_options() {
         o.quick_mode = std::strcmp(mode, "single") == 0        ? QuickMode::Single
                        : std::strcmp(mode, "speedrun") == 0    ? QuickMode::SpeedRun
                        : std::strcmp(mode, "competition") == 0 ? QuickMode::Competition
+                       : std::strcmp(mode, "career") == 0 && thps4_career_switch() && level_set_from_environment() == 3 /* THPS4 */
+                           ? QuickMode::Career   // THPS4's own career (standalone_thps4.cpp), the quick start's only one
                                                                : QuickMode::FreeSkate;
     }
     // a speed run is a level with goals of its own (standalone_challenge.cpp speed_run_level): another level has none to finish, so it is a single session
@@ -880,6 +882,10 @@ void shuffle_first_song() {
 bool player_starts_run() {
     static const bool test = std::getenv("OT_SPEED_RUN_TEST") != nullptr || std::getenv("OT_CAREER_TEST") != nullptr;
     // (Arcade's CAREER waits on its goals screen too, A11: the goals still to get are read there)
+    // (THPS4's own career has no such screen: its goals are met in the level)
+    if (thps4_active()) {
+        return false;
+    }
     return ((game_options().quick_mode == QuickMode::SpeedRun || game_options().quick_mode == QuickMode::Career) && !test) || game_options().quick_wait;
 }
 
@@ -1259,6 +1265,9 @@ void options_each_poll() {
         if (int& mode = runtime::host_options().quick_next_mode; mode >= 0 && runtime::host_options().arcade) {
             // an Arcade level list: its mode too (a speed run is always every goal and the cash); the shell's frames are held (ot_standalone_hold_present)
             g_options.quick_mode = static_cast<QuickMode>(mode);
+            if (g_options.quick_mode == QuickMode::FreeSkate && runtime::host_options().level_set == 3 /* THPS4 */ && thps4_career_switch()) {
+                g_options.quick_mode = QuickMode::Career;   // OT_THPS4_CAREER (until THPS4career.md F6): THPS4's free skate picks are its career; the menus still say free skate
+            }
             runtime::host_options().arcade_mode = mode;
             runtime::host_options().speed_run = g_options.quick_mode == QuickMode::SpeedRun;
             scores_set_speed_run(runtime::host_options().speed_run);
@@ -1290,7 +1299,20 @@ void options_each_poll() {
     // (Arcade, A3b) no autokick under an Arcade menu: the skater held still stands braked instead of pushing on the spot
     const std::uint32_t front = retail<std::uint32_t>(kFrontStatus);
     const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels || front == kStatusArcadeSettings || front == kStatusArcadeBoards || front == kStatusArcadeBoard);
-    const bool autokick_now = !arcade_up && (o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0);
+    // (THPS4's career) nor while a goal's briefing holds the skater; the game's own setting, when no option sets one, goes back after it
+    const bool held = thps4_holds_skater();
+    static bool was_held = false;
+    static std::uint32_t before_hold[2] = {1, 1};
+    if (o.autokick < 0 && held != was_held) {
+        for (std::uint32_t player = 0; player < 2; ++player) {
+            if (held) {
+                before_hold[player] = retail<std::uint32_t>(kAutoKickSetting + 4 * player);
+            }
+            retail<std::uint32_t>(kAutoKickSetting + 4 * player) = held ? 0u : before_hold[player];
+        }
+    }
+    was_held = held;
+    const bool autokick_now = !arcade_up && !held && (o.autokick == 2 ? autokick_until_stopped() : o.autokick != 0);
     for (std::uint32_t player = 0; player < 2; ++player) {
         if (o.autokick >= 0 || arcade_up) {
             retail<std::uint32_t>(kAutoKickSetting + 4 * player) = autokick_now ? 1u : 0u;

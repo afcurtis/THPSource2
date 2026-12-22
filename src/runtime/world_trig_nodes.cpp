@@ -1,5 +1,6 @@
 #include "world_views.hpp"
 #include "level_set.hpp"
+#include "thps4_hooks.hpp"
 
 // Milestone 10e: the level's node walk of `trig.cpp` on the retail memory (TRG_ParseNodes 0x004c8130), ported from the disassembly (objdump of retail THawk2.exe; the dispatch table at 0x004c848c gives
 // each node type its handler) and replayed against the retail trace of re/evidence/fixtures/trg-parse-nodes-*.txt (src/runtime/world_trig_nodes_trace_test.cpp). Every call out of it is a service
@@ -466,9 +467,10 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
     powerup_at(m_, self).set_field_ac(0x12c);
     thiscall(kSelectPsxRegion, self, {kItemsName});
 
-    const auto find_model = [this, self](Word checksum, Word region) {
-        powerup_at(m_, self).set_psx_model_index(static_cast<std::uint16_t>(static_cast<std::uint16_t>(engine_value(kFindModelIndex, {checksum, byte_at(m_, region)}))));
+    const auto find_model_in = [this, self](Word checksum, Word region) {
+        powerup_at(m_, self).set_psx_model_index(static_cast<std::uint16_t>(static_cast<std::uint16_t>(engine_value(kFindModelIndex, {checksum, region}))));
     };
+    const auto find_model = [this, &find_model_in](Word checksum, Word region) { find_model_in(checksum, byte_at(m_, region)); };
     const auto items_model = [this, self, &find_model](Word checksum) {
         powerup_at(m_, self).set_visual_active(1);
         find_model(checksum, kItemsRegion);
@@ -555,6 +557,24 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
     thiscall(kListPushHead, self, {kPowerUpList});
     if (powerup_at(m_, self).visual_active() == 0) {
         thiscall(kPowerupHide, self);
+    }
+    if (const thps4::Hooks* career = thps4::hooks()) {
+        // Not retail: a THPS4 career run (plans THPS4career.md F3) shows the goal icons, the letters and the tape with THPS4's own models (sk4items.psx, GameLoad)
+        Word checksum = 0;
+        bool hidden = true;
+        if (career->items_region != 0xff && career->powerup_model(kind, node, checksum, hidden)) {
+            powerup_at(m_, self).set_visual_active(1);
+            powerup_at(m_, self).set_psx_region_slot(static_cast<std::uint8_t>(career->items_region));
+            find_model_in(checksum, career->items_region);
+            powerup_at(m_, self).set_field_f0(0xffff);
+            career->powerup_made(self, kind, node);
+            const Word flags = half_at(m_, self + 4);
+            set_half_at(m_, self + 4, hidden ? flags | 0x41u : flags & ~0x41u);
+            return self;
+        }
+        thiscall(kPowerupHide, self);
+        set_byte_at(m_, self + 0x6a, byte_at(m_, self + 0x6a) | 0x40);
+        return self;
     }
     // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there. A THPS3 or THPS4 row hides every power-up, as retail's
     // first-game rows 10..12, but the THPS2 kinds its goal rows play (plans THPS3goals.md G3: goals.bin's): the letters with a S-K-A-T-E goal, the tape with a tape

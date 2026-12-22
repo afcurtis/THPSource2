@@ -1588,8 +1588,9 @@ void FrontScreens::arcade_results_update(const Buttons& buttons) {
     engine(0x004dc020, {1});
 }
 
-void FrontScreens::arcade_results_display() {
-    const auto lines = host_options().arcade_results_lines;
+void FrontScreens::arcade_results_display() { host_texts_display(host_options().arcade_results_lines); }
+
+void FrontScreens::host_texts_display(void (*lines)(std::vector<HostOptions::ArcadeText>& out)) {
     if (lines == nullptr) {
         return;
     }

@@ -2,6 +2,7 @@
 
 #include "screen_kit.hpp"
 #include "guest_view.hpp"
+#include "host_options.hpp"
 
 #include <cstdint>
 #include <string>
@@ -213,6 +214,7 @@ private:
     void arcade_results_enter(std::uint32_t back, std::uint32_t line);
     void arcade_results_update(const Buttons& buttons);
     void arcade_results_display();
+    void host_texts_display(void (*lines)(std::vector<HostOptions::ArcadeText>& out));
     void arcade_write_lines();
     void arcade_boards_open(std::uint32_t line);
     void arcade_boards_update(const Buttons& buttons);

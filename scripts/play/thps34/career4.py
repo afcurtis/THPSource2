@@ -1,0 +1,166 @@
+"""THPS4's own career, played headless (plans THPS4career.md F3): OT_THPS4_CAREER=1 on level K of the THPS4 set, steps by poll, a frame at each `shot`.
+
+    .tools/venv/bin/python scripts/play/thps34/career4.py K [--import DIR] [--name NAME] STEP [STEP ...] [VAR=value ...]
+
+STEPS, in order, from the poll the skater is there (+ the opening's 60):
+    wait:N            N polls
+    icon:ROW[:UP]     the skater put on that goal's icon (UP units above it, default 40)
+    kind:K[:N]        ... on the N-th power-up of kind K (hex) of the TRG (letters 4 5 6 a f, COMBO 1 2 3 7 2, tape 10/12)
+    links:ROW[:N]     ... on the N-th power-up the goal's start makes (its icon's links)
+    to:X,Y,Z          ... there
+    still             its velocity to 0
+    turn:YAW          its heading word (+0x16)
+    key:CODE[+CODE][:HOLD]   DirectInput codes or names, HOLD polls (default 4). GRAB is numpad 6, 0x4d; the arrows 0xc8 0xd0 0xcb 0xcd, Escape 0x01, enter
+    score:N           the score word (+0x16c)
+    bail              the trick panel's fall count one up
+    clock:N           a longer wait: N seconds of play (30 polls each)
+    shot[:TAG]        a frame
+
+Writes build/play/thps34/career4/NAME/{run.txt,NN_tag.png}; prints the thps4: lines, the asserts and the stop. Two runs (the same boot, the same heap): the
+skater's address, then the steps. DIR (the folder holding THPS4/): default build/thps4-import.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from goals4 import Level
+
+from tony import sdl3
+from tony import standalone_boot as sb
+from tony import standalone_warehouse as sw
+from tony.hal import video
+
+sb.set_arch("64")
+SKATER = 0x0056A960
+BASES = ["a1col", "a2sfp", "a3alc", "a5und", "a6shp", "a7kon", "a8lon", "a9xxx"]   # level_set.cpp's rows
+ICONS = (0x11, 0x15, 0x16, 0x17)
+
+
+def run(name: str, deliveries: int, keys: list[dict], env: dict) -> str:
+    orig = sb.subprocess.run
+    sb.subprocess.run = lambda cmd, **kw: orig(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *cmd], **kw)
+    try:
+        return sb.run_standalone(name, {"name": name, "deliveries": deliveries, "every": 2, "keys": keys, "masks": []}, extra=env)[1]
+    finally:
+        sb.subprocess.run = orig
+
+
+def main() -> int:
+    args, steps, extra = sys.argv[1:], [], {}
+    imported, name, row = ROOT / "build/thps4-import", "", None
+    while args:
+        a = args.pop(0)
+        if a == "--import":
+            imported = Path(args.pop(0)).resolve()
+        elif a == "--name":
+            name = args.pop(0)
+        elif "=" in a:
+            extra[a.split("=", 1)[0]] = a.split("=", 1)[1]
+        elif row is None:
+            row = int(a)
+        else:
+            steps.append(a)
+    if row is None:
+        print(__doc__)
+        return 2
+    name = name or f"level{row}"
+    out = ROOT / "build/play/thps34/career4" / name
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*"):
+        old.unlink()
+    env = {"OT_QUICK_START": f"{row},0", "OT_QUICK_MODE": "career", "OT_THPS4_CAREER": "1", "OT_LEVEL_SET": "thps4", "OT_IMPORT_DIR": sw._wine_z_path(imported),
+           "OT_VIDEO_DIR": sw._wine_z_path(out), "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64").parent) + "\\", **extra}
+    first = run("thps4-career-a", 1400, [], {**env, "OT_VIDEO_SHOTS": "1", "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
+    live = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", first) if int(v, 16) != 0]
+    if not live:
+        (out / "run.txt").write_text(first)
+        print("no skater\n" + "\n".join(line for line in first.splitlines() if re.search(r"level set|FATAL|CRASH|thps4|ASSERT|options:", line)))
+        return 1
+    start, skater = live[-1]
+    level = Level(imported / f"THPS4/{BASES[row]}_t.trg")
+    powerups = [(n.index, *level.powerup(n.index)) for n in level.nodes if n.node_type == 5]
+    at, pokes, keys, shots = start + 60, [], [], []
+
+    def poke(offset: int, value: int) -> None:
+        pokes.append(f"{at}:{skater + offset:08x}={value & 0xFFFFFFFF:#x}")
+
+    def put(position: tuple[int, int, int], up: int) -> None:
+        for i, v in enumerate((position[0], position[1] - up, position[2])):
+            poke(8 + 4 * i, v << 12)
+            poke(0x4C + 4 * i, 0)
+
+    def made_by(node: int, depth: int = 0) -> list[tuple[int, int, int]]:
+        found = []
+        for link in level.links(node):
+            if level.nodes[link].node_type == 5:
+                found.append(level.powerup(link)[1])
+            elif depth < 2:
+                found += made_by(link, depth + 1)
+        return found
+
+    for step in steps:
+        what, _, rest = step.partition(":")
+        parts = rest.split(":") if rest else []
+        if what == "wait":
+            at += int(parts[0])
+            continue
+        if what == "clock":
+            at += 30 * int(parts[0])
+            continue
+        if what == "shot":
+            shots.append((at + 4 - start,   # (the pictures begin about where the skater does: the load has polls but no frames)
+                          parts[0] if parts else "shot"))
+            at += 8
+            continue
+        if what == "icon":
+            node, position = next((n, p) for n, k, p, last in powerups if k in ICONS and last == int(parts[0]))
+            put(position, int(parts[1]) if len(parts) > 1 else 40)
+        elif what == "kind":
+            put([p for _, k, p, _ in powerups if k == int(parts[0], 16)][int(parts[1]) if len(parts) > 1 else 0], 40)
+        elif what == "links":
+            node = next(n for n, k, _, last in powerups if k in ICONS and last == int(parts[0]))
+            put(made_by(node)[int(parts[1]) if len(parts) > 1 else 0], 40)
+        elif what == "to":
+            x, y, z = (int(v) for v in parts[0].split(","))
+            put((x, y, z), 0)
+        elif what == "still":
+            for i in range(3):
+                poke(0x4C + 4 * i, 0)
+        elif what == "turn":
+            poke(0x14, int(parts[0], 0) << 16)
+        elif what == "score":
+            poke(0x16C, int(parts[0]))
+        elif what == "bail":
+            poke(0x174, int(parts[0]) if parts else 1)
+        elif what == "key":
+            hold = int(parts[1]) if len(parts) > 1 else 4
+            keys += [{"poll": at, "key": int(k, 0) if k[0].isdigit() else k, "hold": hold} for k in parts[0].split("+")]
+            at += hold
+        else:
+            print(f"unknown step {step}")
+            return 2
+        at += 2
+    text = run("thps4-career-b", 2 * (at + 60), keys, {**env, "OT_POKE_AT_POLL": ",".join(pokes), "OT_VIDEO_SHOTS": ",".join(str(f) for f, _ in shots) or "1"})
+    (out / "run.txt").write_text(text)
+    tags = {f: f"{k:02d}_{tag}" for k, (f, tag) in enumerate(shots)}
+    for path in sorted(out.glob("frame_*.ottx")):
+        image = video.read_image(path)
+        frame = int(re.search(r"\d+", path.stem).group())
+        video.write_png(out / f"{tags.get(frame, path.stem)}.png", image.width, image.height, image.rgba())
+        path.unlink()
+    for path in out.glob("frame_*.otvh"):
+        path.unlink()
+    print(f"skater {skater:08x} from poll {start}; steps end at poll {at}")
+    for line in text.splitlines():
+        if line.startswith("thps4:") or re.search(r"FATAL|CRASH|ASSERT|level set:", line):
+            print("   " + line[:200])
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
