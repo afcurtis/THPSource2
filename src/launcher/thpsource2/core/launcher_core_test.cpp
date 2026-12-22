@@ -3818,14 +3818,14 @@ void test_imported_tricks(const char* tricks_bin, const char* imported) {
     std::string error;
     const auto base = TrickCatalog::load(tricks, error);
     const auto all = TrickCatalog::load(tricks, bank, root, error);
-    CHECK(base && all && all->tricks().size() == 153 && all->import_error().empty());
+    CHECK(base && all && all->tricks().size() == 165 && all->import_error().empty());
     if (!base || !all) {
         return;
     }
     for (std::size_t k = 0; k < base->tricks().size(); ++k) {   // THPS2's keep their places
         CHECK(all->tricks()[k].name == base->tricks()[k].name && all->tricks()[k].game == 2 && all->tricks()[k].points == base->tricks()[k].points);
     }
-    CHECK(all->skater_games(0) == (std::vector<int>{2, 3, 4}) && all->skater_games(1) == (std::vector<int>{2, 4}) && all->skater_games(19) == std::vector<int>{2});
+    CHECK(all->skater_games(0) == (std::vector<int>{1, 2, 3, 4}) && all->skater_games(1) == (std::vector<int>{1, 2, 4}) && all->skater_games(19) == std::vector<int>{2});
     CHECK(base->skater_games(0) == std::vector<int>{2} && all->skater_set(0) == base->skater_set(0) && all->skater_set(19, 4) == base->skater_set(19));
     CHECK(all->list_id(all->block(all->skater_set(0))).empty() && base->list_id(base->block(base->skater_set(0))).empty());
     const auto trick = [&](const TrickCatalog& in, const char* name) { return in.find_trick(name) < 0 ? TrickInfo{} : in.tricks()[static_cast<std::size_t>(in.find_trick(name))]; };
@@ -3837,7 +3837,7 @@ void test_imported_tricks(const char* tricks_bin, const char* imported) {
             const TrickSet set = all->skater_set(skater, game, &notes);
             const auto block = all->block(set, &problems);
             CHECK(problems.empty());
-            CHECK((game == 2) == all->list_id(block).empty());
+            CHECK(game == 1 || (game == 2) == all->list_id(block).empty());   // (Rowley's in THPS1 are all in THPS2)
             CHECK(game != 2 || notes.empty());
             for (std::size_t a = 0; a < kTrickCombos && game != 2; ++a) {
                 CHECK(!set.combos[a].empty() && std::count(set.combos.begin(), set.combos.end(), set.combos[a]) == 1);
@@ -3852,7 +3852,7 @@ void test_imported_tricks(const char* tricks_bin, const char* imported) {
     std::filesystem::create_directories(alone / "THPS3", ec);
     std::filesystem::copy(root / "THPS3" / "tricks", alone / "THPS3" / "tricks", ec);
     const auto three = TrickCatalog::load(tricks, bank, alone, error);
-    CHECK(three && three->tricks().size() == 147 && three->find_trick("little tornado") < 0 && three->skater_games(0) == (std::vector<int>{2, 3}));
+    CHECK(three && three->tricks().size() == 159 && three->find_trick("little tornado") < 0 && three->skater_games(0) == (std::vector<int>{1, 2, 3}));
     if (three) {
         TrickSet set = three->skater_set(0);
         set.specials[4] = {"Up,Right+Grab", "little tornado"};
@@ -3862,10 +3862,27 @@ void test_imported_tricks(const char* tricks_bin, const char* imported) {
         set.specials[4].combo = "Up,Right+Flip";
         CHECK(three->list_id(three->block(set)).size() == 8 && three->list_id(three->block(set)) != all->list_id(all->block(set)));
     }
-    // a damaged disc leaves THPS2's list, and says so
+    // a damaged disc leaves THPS2's list and THPS1's, and says so
     std::filesystem::resize_file(alone / "THPS3" / "tricks" / "sk2anim.psx", 5000, ec);
     const auto damaged = TrickCatalog::load(tricks, bank, alone, error);
-    CHECK(damaged && damaged->tricks().size() == 105 && !damaged->import_error().empty() && damaged->skater_games(0) == std::vector<int>{2});
+    CHECK(damaged && damaged->tricks().size() == 120 && !damaged->import_error().empty() && damaged->skater_games(0) == (std::vector<int>{1, 2}));
+    // no disc: THPS1's tricks and sets all the same
+    const auto none = TrickCatalog::load(tricks, bank, alone / "nothing", error);
+    CHECK(none && none->tricks().size() == 120 && none->import_error().empty());
+    if (none) {
+        CHECK(trick(*none, "burntwist").game == 1 && trick(*none, "burntwist").special && trick(*none, "burntwist").kind == TrickKind::Lip && trick(*none, "burntwist").points == 5000);
+        CHECK(trick(*none, "primo grind").kind == TrickKind::Grind && trick(*none, "primo grind").points == 750 && trick(*none, "finger flip").kind == TrickKind::Flip);
+        CHECK(!trick(*none, "finger flip").special && all->find_trick("finger flip") < 0 && trick(*all, "fingerflip").game == 3 && trick(*all, "judo madonna").game == 3);
+        CHECK(none->skater_games(0) == (std::vector<int>{1, 2}) && none->skater_games(5) == std::vector<int>{2});
+        const TrickSet hawk = none->skater_set(0, 1, &notes);
+        const auto holds = [&](const TrickSet& set, const char* name) {
+            return std::any_of(set.specials.begin(), set.specials.end(), [&](const TrickSet::Special& s) { return s.trick == name; }) || std::find(set.combos.begin(), set.combos.end(), name) != set.combos.end();
+        };
+        CHECK(hawk.specials[0] == (TrickSet::Special{"Right,Down+Grab", "the 900"}) && holds(hawk, "kickflip mctwist") && holds(hawk, "540 board varial") && holds(hawk, "360 flip to mute"));
+        CHECK(holds(hawk, "finger flip") && holds(all->skater_set(0, 1), "fingerflip") && !notes.empty());
+        CHECK(holds(none->skater_set(17, 1), "neckbreak grind") && holds(none->skater_set(18, 1), "ho ho handplant") && none->list_id(none->block(none->skater_set(10, 1))).empty());
+        CHECK(none->list_id(none->block(hawk)).size() == 8 && none->list_id(none->block(hawk)) != all->list_id(all->block(hawk)));
+    }
     std::filesystem::remove_all(alone, ec);
 }
 

@@ -1,6 +1,7 @@
 // The merged trick list (trick_list.hpp; plans PSXAssets.md A6). On hand-made files: a list from one source, the names, the numbers rewritten, a damaged file at any
 // byte. With arguments ("<TRICKS.BIN> <SK2ANIM.PSX> <Data/Imported>", skipped when they are not there): the player's own files and discs, whose counts and layout are pinned.
 #include "trick_list.hpp"
+#include "trick_list_thps1.hpp"
 
 #include "trick_database.hpp"
 
@@ -142,12 +143,21 @@ void synthetic() {
     other.tricks = make_tricks({{"Oddflip", 0x3b, 701}}, 0x1000);
     CHECK(tl::merge(tricks, bank, {other}, {}, error).hash != m.hash);
     // a trick modelled on one of THPS2's (THPS1's)
-    const tl::Merged extra = tl::merge(tricks, bank, {}, {{1, "Old Flip", "kickflip", 250, {{0x1a, still(7, 5)}}}}, error);
+    const tl::Merged extra = tl::merge(tricks, bank, {}, {{1, "Old Flip", "kickflip", 250, {{0x1a, still(7, 5)}}, {}, {}}}, error);
     CHECK(error.empty() && extra.added.size() == 1 && extra.added[0].game == 1);
     tl::Bytes extra_image = extra.tricks;
     const TrickDatabase extra_db = TrickDatabase::build(extra_image);
     CHECK(extra_db.record(2).name == "old flip" && extra.tricks[extra_db.record(2).source + 1u] == 218 && extra.tricks[extra_db.record(2).source + 4u] == 250);
-    const tl::Extra unknown{1, "Old Flip", "no such trick", 0, {}};
+    // an animation of THPS2's own in place of the model's; one the list has, under its name or another, is not added again
+    const tl::Merged own = tl::merge(tricks, bank, {}, {{1, "Old Flip", "kickflip", 0, {}, {{0x01, 0x1a, 3}}, {}}}, error);
+    CHECK(error.empty() && own.added.size() == 1 && own.tricks[TrickDatabase::build(extra_image).record(2).source + 1u] == 3);
+    const tl::Extra again{1, "KickFlip", "kickflip", 0, {}, {}, {}}, renamed{1, "Old Flip", "kickflip", 0, {}, {}, {"kickflip"}};
+    CHECK(tl::merge(tricks, bank, {}, {again}, error).added.empty() && error.empty());
+    CHECK(tl::merge(tricks, bank, {}, {renamed}, error).added.empty() && error.empty());
+    // THPS1's skaters: a file that is not one gives no animation, and its three tricks are left out
+    CHECK(tl::thps1_animation({}, "hawk", 63).frames == 0 && tl::thps1_animation(bank, "hawk", 63).frames == 0 && tl::thps1_animation(bank, "bam", 63).frames == 0);
+    CHECK(tl::thps1_tricks([](const std::string&) { return tl::Bytes{}; }).size() == 12 && tl::thps1_sets().size() == 12);
+    const tl::Extra unknown{1, "Old Flip", "no such trick", 0, {}, {}, {}};
     CHECK(tl::merge(tricks, bank, {}, {unknown}, error).tricks.empty() && !error.empty());
     // the skaters' keys
     const auto keys = tl::key_streams(three.tricks, 2);
@@ -221,6 +231,42 @@ int real(const std::string& tricks_path, const std::string& bank_path, const std
     const tl::Merged both = count(sources, 48, 43);
     (void)count({sources[0]}, 42, 35);
     (void)count({sources[1]}, 45, 40);
+    // THPS1's: 15 with no disc, three of them THPS3's too; the three animations moved from its skaters' files
+    const std::string data = std::string(tricks_path).substr(0, std::string(tricks_path).find_last_of('/') + 1);
+    const auto skater = [&](const std::string& name) {
+        std::string upper = name;
+        std::transform(upper.begin(), upper.end(), upper.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - ' ') : c; });
+        return file(data + upper);
+    };
+    const std::vector<tl::Extra> thps1 = tl::thps1_tricks(skater);
+    CHECK(thps1.size() == 15);
+    const tl::Merged alone = tl::merge(tricks, bank, {}, thps1, error), all = tl::merge(tricks, bank, sources, thps1, error);
+    CHECK(error.empty() && alone.added.size() == 15 && all.added.size() == 60);
+    std::printf("with THPS1's: %d and %d tricks, %d bytes of scripts\n", static_cast<int>(alone.base_count + alone.added.size()), static_cast<int>(all.base_count + all.added.size()), static_cast<int>(all.tricks.size()));
+    std::string pulled;
+    tl::Bank grown, own;
+    CHECK(tl::read_bank(bank, own, pulled) && tl::read_bank(alone.bank, grown, pulled) && grown.animations.size() == 218 + 3);
+    // one both games have (the McTwist, a kickflip), moved the same way, is THPS2's: every joint's turn, and the pelvis and board within three units
+    for (const auto& [who, theirs, ours] : {std::tuple{"hawk", 62, 0x5c}, std::tuple{"muska", 20, 0x14}, std::tuple{"muska", 62, 0xd5}, std::tuple{"steamr", 20, 0x14}}) {
+        const auto moved = tl::decode(tl::thps1_animation(skater(std::string(who) + ".psx"), who, theirs));
+        const auto known = tl::decode(own.animations[static_cast<std::size_t>(ours)]);
+        CHECK(!moved.empty() && moved.size() == known.size());
+        int turned = 0, off = 0, parts = 0;
+        for (std::size_t f = 0; f < std::min(moved.size(), known.size()); ++f) {
+            for (std::size_t p = 0; p < 17; ++p, ++parts) {
+                bool same = true;
+                for (std::size_t c = 0; c < 3; ++c) {
+                    same = same && std::abs(((moved[f][p][c] - known[f][p][c] + 2048) & 4095) - 2048) <= 60;
+                }
+                turned += same ? 0 : 1;
+                for (std::size_t c = 3; c < 6; ++c) {
+                    off = std::max(off, p == 0 || p == 16 ? std::abs(moved[f][p][c] - known[f][p][c]) : 0);
+                }
+            }
+        }
+        std::printf("%s %d as THPS2's %#x: %d of %d parts turned otherwise, pelvis and board at most %d/16 off\n", who, theirs, static_cast<unsigned>(ours), turned, parts, off);
+        CHECK(turned * 2 < parts && off <= 100);   // (Steamer moves her arms in her own way)
+    }
     CHECK(both.animation(4, 0xe3) >= 218 && both.animation(4, 0xe4) >= 218);
     // a bank packed again by encode() plays the same
     tl::Bank whole;
@@ -254,7 +300,11 @@ int real(const std::string& tricks_path, const std::string& bank_path, const std
 int list(const std::string& tricks_path, const std::string& bank_path, const std::string& imported) {
     std::string error;
     const tl::Bytes tricks = file(tricks_path);
-    const tl::Merged m = tl::merge(tricks, file(bank_path), tl::read_sources([&](const std::string& name) { return file(imported + "/" + name); }), {}, error);
+    const tl::Merged m = tl::merge(tricks, file(bank_path), tl::read_sources([&](const std::string& name) { return file(imported + "/" + name); }),
+                                    tl::thps1_tricks([&](std::string name) {
+                                        std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - ' ') : c; });
+                                        return file(tricks_path.substr(0, tricks_path.find_last_of('/') + 1) + name);
+                                    }), error);
     tl::Bytes image = m.tricks.empty() ? tricks : m.tricks;
     const TrickDatabase db = TrickDatabase::build(image);
     std::printf("hash\t%08x\t%s\n", m.hash, error.c_str());

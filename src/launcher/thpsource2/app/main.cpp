@@ -8681,7 +8681,7 @@ private:
         }
         row("Start from", "Loads a skater's default tricks into this set.");
         const float use_width = px(150.0f), game_width = px(90.0f), gap = ImGui::GetStyle().ItemSpacing.x;
-        const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone unless a disc with this skater is added
+        const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone for a skater no other game (THPS1, an added disc) has
         const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : 2;
         ImGui::SetNextItemWidth(control_width() - gap - (games.size() > 1 ? game_width : use_width));   // with a choice of games the button is on the next line
         if (ImGui::BeginCombo("##start", kSkaterNames[static_cast<std::size_t>(trick_start_skater)])) {

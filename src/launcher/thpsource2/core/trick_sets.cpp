@@ -6,6 +6,7 @@
 #include "runtime/level_set.hpp"
 #include "runtime/trick_database.hpp"
 #include "runtime/trick_list.hpp"
+#include "runtime/trick_list_thps1.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -260,14 +261,20 @@ std::optional<TrickCatalog> TrickCatalog::load(const std::filesystem::path& tric
         return in ? tl::Bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()} : tl::Bytes{};
     };
     const std::vector<tl::Source> sources = tl::read_sources([&](const std::string& name) { return read(imported / name); });
-    if (!own || sources.empty()) {
+    if (!own) {
         return own;
     }
+    // THPS1's need no disc: its skaters are in the PC game's data, beside the animation bank
+    const std::vector<tl::Extra> thps1 = tl::thps1_tricks([&](const std::string& name) {
+        std::string file = name;
+        std::transform(file.begin(), file.end(), file.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        return read(sk2anim.parent_path() / file);
+    });
     std::string why, merged_error;
-    const tl::Merged list = tl::merge(read(tricks_bin), read(sk2anim), sources, {}, why);
+    const tl::Merged list = tl::merge(read(tricks_bin), read(sk2anim), sources, thps1, why);
     auto merged = list.tricks.empty() ? std::nullopt : from_image(list.tricks, merged_error);
     if (!merged) {
-        own->import_error_ = why.empty() ? merged_error : why;
+        own->import_error_ = sources.empty() ? "" : why.empty() ? merged_error : why;
         return own;
     }
     merged->import_error_ = why;
@@ -276,6 +283,7 @@ std::optional<TrickCatalog> TrickCatalog::load(const std::filesystem::path& tric
     for (std::size_t k = 0; k < list.added.size(); ++k) {
         merged->tricks_[list.base_count + k].game = list.added[k].game;
     }
+    merged->add_thps1_sets();
     for (const tl::Source& source : sources) {
         if (std::find(list.games.begin(), list.games.end(), source.game) != list.games.end()) {
             merged->add_game_sets(source.game, source.tricks, read(imported / ("THPS" + std::to_string(source.game)) / "tricks" / "exe.bin"));
@@ -288,6 +296,47 @@ void TrickCatalog::add_game_sets(int game, const std::vector<std::uint8_t>& tric
     namespace tl = rt::trick_list;
     const auto roster = ps1_exe_roster(exe, game == 3 ? rt::level_set::kThps3 : rt::level_set::kThps4);
     const auto streams = tl::key_streams(tricks, roster.size());
+    for (std::size_t c = 0; c < streams.size(); ++c) {
+        const auto row = std::find_if(kSkaterNames.begin(), kSkaterNames.end(), [&](const char* name) { return equal_nocase(name, roster[c].name); });
+        if (row != kSkaterNames.end() && !streams[c].empty()) {   // (not a skater of that game alone, nor a created one)
+            add_game_set(static_cast<int>(row - kSkaterNames.begin()), game, streams[c], {});
+        }
+    }
+}
+
+// THPS1's sets, its tricks under the names they have here; a line for each that has another
+void TrickCatalog::add_thps1_sets() {
+    namespace tl = rt::trick_list;
+    for (const tl::Thps1Set& set : tl::thps1_sets()) {
+        const auto row = std::find_if(kSkaterNames.begin(), kSkaterNames.end(), [&](const char* name) { return set.skater == name; });
+        if (row == kSkaterNames.end()) {
+            continue;
+        }
+        std::vector<tl::Binding> stream;
+        std::vector<std::string> notes;
+        for (tl::Binding binding : set.stream) {
+            for (const tl::Thps1Name& name : tl::thps1_names(binding.trick)) {
+                const int trick = find_trick(name.name);
+                if (trick < 0) {
+                    continue;
+                }
+                const std::string label = tricks_[static_cast<std::size_t>(trick)].label;
+                if (name.stand_in) {
+                    notes.push_back(trick_label(binding.trick) + " couldn't be read from the game's files, so it's " + label + ".");
+                } else if (name.told) {
+                    notes.push_back("THPS1's " + trick_label(binding.trick) + " is " + label + " here.");
+                }
+                binding.trick = name.name;
+                stream.push_back(std::move(binding));
+                break;
+            }
+        }
+        add_game_set(static_cast<int>(row - kSkaterNames.begin()), 1, stream, std::move(notes));
+    }
+}
+
+void TrickCatalog::add_game_set(int skater, int game, const std::vector<rt::trick_list::Binding>& stream, std::vector<std::string> notes) {
+    namespace tl = rt::trick_list;
     const auto same = [](const rt::ComboWords& words, const std::vector<std::uint16_t>& buttons) {
         return words[0] == buttons.size() && words[0] < words.size() && std::equal(buttons.begin(), buttons.end(), words.begin() + 1);
     };
@@ -299,120 +348,116 @@ void TrickCatalog::add_game_sets(int game, const std::vector<std::uint8_t>& tric
         }
         return -1;
     };
-    for (std::size_t c = 0; c < streams.size(); ++c) {
-        const auto row = std::find_if(kSkaterNames.begin(), kSkaterNames.end(), [&](const char* name) { return equal_nocase(name, roster[c].name); });
-        if (row == kSkaterNames.end() || streams[c].empty()) {
-            continue;   // (a skater of that game alone, or a created one)
+    GameSet out{skater, game, {}, std::move(notes)};
+    std::vector<bool> used(tricks_.size(), false);
+    for (const std::string_view fixed : {kFixedUpUpGrind, kFixedDownDownGrind}) {
+        if (const int t = find_trick(fixed); t >= 0) {
+            used[static_cast<std::size_t>(t)] = true;
         }
-        GameSet out{static_cast<int>(row - kSkaterNames.begin()), game, {}, {}};
-        std::vector<bool> used(tricks_.size(), false);
-        for (const std::string_view fixed : {kFixedUpUpGrind, kFixedDownDownGrind}) {
-            if (const int t = find_trick(fixed); t >= 0) {
-                used[static_cast<std::size_t>(t)] = true;
-            }
+    }
+    apply_fixed_grinds(out.set);
+    const auto free_special = [&](int combo) {
+        return combo >= 0 && std::none_of(out.set.specials.begin(), out.set.specials.end(), [&](const TrickSet::Special& s) {
+            return find_special_combo(s.combo) == combo;
+        });
+    };
+    // twice through: what has its own buttons first, then what needs others
+    std::vector<const tl::Binding*> homeless;
+    for (const tl::Binding& binding : stream) {
+        const int trick = find_trick(binding.trick);
+        if (trick < 0 || used[static_cast<std::size_t>(trick)]) {
+            continue;
         }
-        apply_fixed_grinds(out.set);
-        const auto free_special = [&](int combo) {
-            return combo >= 0 && std::none_of(out.set.specials.begin(), out.set.specials.end(), [&](const TrickSet::Special& s) {
-                return find_special_combo(s.combo) == combo;
-            });
-        };
-        // twice through: what has its own buttons first, then what needs others
-        std::vector<const tl::Binding*> homeless;
-        for (const tl::Binding& binding : streams[c]) {
-            const int trick = find_trick(binding.trick);
-            if (trick < 0 || used[static_cast<std::size_t>(trick)]) {
-                continue;
-            }
-            if (tricks_[static_cast<std::size_t>(trick)].special) {
-                const int combo = place(rt::special_combos(), kSpecialCombos, binding.buttons);
-                const auto slot = std::find(out.set.specials.begin(), out.set.specials.end(), TrickSet::Special{});
-                if (slot != out.set.specials.end() && fits_special(combo, trick) && free_special(combo)) {
-                    *slot = {special_trick_combos()[static_cast<std::size_t>(combo)].key, tricks_[static_cast<std::size_t>(trick)].name};
-                    used[static_cast<std::size_t>(trick)] = true;
-                    continue;
-                }
-            } else if (const int combo = place(rt::builtin_combos(), kTrickCombos, binding.buttons); fits(combo, trick) && out.set.combos[static_cast<std::size_t>(combo)].empty()) {
-                out.set.combos[static_cast<std::size_t>(combo)] = tricks_[static_cast<std::size_t>(trick)].name;
+        if (tricks_[static_cast<std::size_t>(trick)].special) {
+            const int combo = place(rt::special_combos(), kSpecialCombos, binding.buttons);
+            const auto slot = std::find(out.set.specials.begin(), out.set.specials.end(), TrickSet::Special{});
+            if (slot != out.set.specials.end() && fits_special(combo, trick) && free_special(combo)) {
+                *slot = {special_trick_combos()[static_cast<std::size_t>(combo)].key, tricks_[static_cast<std::size_t>(trick)].name};
                 used[static_cast<std::size_t>(trick)] = true;
                 continue;
             }
-            homeless.push_back(&binding);
+        } else if (const int combo = place(rt::builtin_combos(), kTrickCombos, binding.buttons); fits(combo, trick) && out.set.combos[static_cast<std::size_t>(combo)].empty()) {
+            out.set.combos[static_cast<std::size_t>(combo)] = tricks_[static_cast<std::size_t>(trick)].name;
+            used[static_cast<std::size_t>(trick)] = true;
+            continue;
         }
-        for (const tl::Binding* binding : homeless) {
-            const int trick = find_trick(binding->trick);
-            if (used[static_cast<std::size_t>(trick)]) {
-                continue;
-            }
-            used[static_cast<std::size_t>(trick)] = true;   // (told of once)
-            const TrickInfo& info = tricks_[static_cast<std::size_t>(trick)];
-            if (!info.special && info.kind == TrickKind::Manual) {
-                continue;   // Up, Down and Down, Up: every skater's in every set, on no page (TrickCatalog::block leaves them to the game)
-            }
-            std::string to;
-            // the nearest: the one that shares the most of its buttons, the last first
-            std::vector<std::uint16_t> directions(binding->buttons.begin(), binding->buttons.end() - 1);
-            if (directions.size() == 1 && directions[0] >= 5 && directions[0] <= 8) {   // a diagonal is its two directions
-                const auto both = static_cast<std::uint16_t>(directions[0] - 5);
-                directions = {static_cast<std::uint16_t>(1 + both / 2), static_cast<std::uint16_t>(3 + both % 2)};
-            }
-            const auto shared = [&](const rt::ComboWords& words) {
-                int score = words[words[0]] == binding->buttons.back() ? 100 : 0;
-                for (std::size_t k = 1; k < words[0]; ++k) {
-                    score += std::find(directions.begin(), directions.end(), words[k]) != directions.end() ? 10 : 0;
-                }
-                return score;
-            };
-            int best = -1, score = -1;
-            if (info.special) {
-                const auto slot = std::find(out.set.specials.begin(), out.set.specials.end(), TrickSet::Special{});
-                for (int k = 0; slot != out.set.specials.end() && k < static_cast<int>(kSpecialCombos); ++k) {
-                    if (fits_special(k, trick) && free_special(k) && shared(rt::special_combos()[static_cast<std::size_t>(k)]) > score) {
-                        best = k;
-                        score = shared(rt::special_combos()[static_cast<std::size_t>(k)]);
-                    }
-                }
-                if (best >= 0) {
-                    *slot = {special_trick_combos()[static_cast<std::size_t>(best)].key, info.name};
-                    to = special_trick_combos()[static_cast<std::size_t>(best)].label;
-                }
-            } else {
-                for (int k = 0; k < static_cast<int>(kTrickCombos); ++k) {
-                    if (fits(k, trick) && out.set.combos[static_cast<std::size_t>(k)].empty() && shared(rt::builtin_combos()[static_cast<std::size_t>(k)]) > score) {
-                        best = k;
-                        score = shared(rt::builtin_combos()[static_cast<std::size_t>(k)]);
-                    }
-                }
-                if (best >= 0) {
-                    out.set.combos[static_cast<std::size_t>(best)] = info.name;
-                    to = trick_combos()[static_cast<std::size_t>(best)].label;
-                }
-            }
-            rt::ComboWords words{static_cast<std::uint16_t>(std::min<std::size_t>(binding->buttons.size(), 3))};
-            std::copy_n(binding->buttons.begin(), words[0], words.begin() + 1);
-            const std::string why = info.special && !binding->special ? info.label + " is a special in THPS2" : "THPS2 has no " + make_combo(words, TrickPage::Flip).label + " for " + info.label;
-            out.notes.push_back(why + (best >= 0 ? ", so it's on " + to + "." : ", so it's left out."));
-        }
-        // a row the disc's skater leaves empty keeps THPS2's own trick there
-        const TrickSet own = skater_set(out.skater);
-        for (std::size_t k = 0; k < kTrickCombos; ++k) {
-            if (const int t = find_trick(own.combos[k]); out.set.combos[k].empty() && t >= 0 && !used[static_cast<std::size_t>(t)]) {
-                out.set.combos[k] = own.combos[k];
-                used[static_cast<std::size_t>(t)] = true;
-            }
-        }
-        // and one whose own is on another row gets a trick the set does not have
-        for (std::size_t k = 0; k < kTrickCombos; ++k) {
-            for (std::size_t t = 0; t < base_count_ && out.set.combos[k].empty(); ++t) {
-                const bool grab = trick_combos()[k].page == TrickPage::Grab;
-                if (!used[t] && fits(static_cast<int>(k), static_cast<int>(t)) && (tricks_[t].kind == TrickKind::Grab) == grab) {
-                    out.set.combos[k] = tricks_[t].name;
-                    used[t] = true;
-                }
-            }
-        }
-        game_sets_.push_back(std::move(out));
+        homeless.push_back(&binding);
     }
+    for (const tl::Binding* binding : homeless) {
+        const int trick = find_trick(binding->trick);
+        if (used[static_cast<std::size_t>(trick)]) {
+            continue;
+        }
+        used[static_cast<std::size_t>(trick)] = true;   // (told of once)
+        const TrickInfo& info = tricks_[static_cast<std::size_t>(trick)];
+        if (!info.special && info.kind == TrickKind::Manual) {
+            continue;   // Up, Down and Down, Up: every skater's in every set, on no page (TrickCatalog::block leaves them to the game)
+        }
+        std::string to;
+        // the nearest: the one that shares the most of its buttons, the last first
+        std::vector<std::uint16_t> directions(binding->buttons.begin(), binding->buttons.end() - 1);
+        if (directions.size() == 1 && directions[0] >= 5 && directions[0] <= 8) {   // a diagonal is its two directions
+            const auto both = static_cast<std::uint16_t>(directions[0] - 5);
+            directions = {static_cast<std::uint16_t>(1 + both / 2), static_cast<std::uint16_t>(3 + both % 2)};
+        }
+        const auto shared = [&](const rt::ComboWords& words) {
+            int score = words[words[0]] == binding->buttons.back() ? 100 : 0;
+            for (std::size_t k = 1; k < words[0]; ++k) {
+                score += std::find(directions.begin(), directions.end(), words[k]) != directions.end() ? 10 : 0;
+            }
+            return score;
+        };
+        int best = -1, score = -1;
+        if (info.special) {
+            const auto slot = std::find(out.set.specials.begin(), out.set.specials.end(), TrickSet::Special{});
+            for (int k = 0; slot != out.set.specials.end() && k < static_cast<int>(kSpecialCombos); ++k) {
+                if (fits_special(k, trick) && free_special(k) && shared(rt::special_combos()[static_cast<std::size_t>(k)]) > score) {
+                    best = k;
+                    score = shared(rt::special_combos()[static_cast<std::size_t>(k)]);
+                }
+            }
+            if (best >= 0) {
+                *slot = {special_trick_combos()[static_cast<std::size_t>(best)].key, info.name};
+                to = special_trick_combos()[static_cast<std::size_t>(best)].label;
+            }
+        } else {
+            for (int k = 0; k < static_cast<int>(kTrickCombos); ++k) {
+                if (fits(k, trick) && out.set.combos[static_cast<std::size_t>(k)].empty() && shared(rt::builtin_combos()[static_cast<std::size_t>(k)]) > score) {
+                    best = k;
+                    score = shared(rt::builtin_combos()[static_cast<std::size_t>(k)]);
+                }
+            }
+            if (best >= 0) {
+                out.set.combos[static_cast<std::size_t>(best)] = info.name;
+                to = trick_combos()[static_cast<std::size_t>(best)].label;
+            }
+        }
+        rt::ComboWords words{static_cast<std::uint16_t>(std::min<std::size_t>(binding->buttons.size(), 3))};
+        std::copy_n(binding->buttons.begin(), words[0], words.begin() + 1);
+        const std::string why = info.special && !binding->special ? info.label + " is a special in THPS2"
+                                : !info.special && binding->special ? info.label + " is no special in THPS2"
+                                : "THPS2 has no " + make_combo(words, TrickPage::Flip).label + " for " + info.label;
+        out.notes.push_back(why + (best >= 0 ? ", so it's on " + to + "." : ", so it's left out."));
+    }
+    // a row the disc's skater leaves empty keeps THPS2's own trick there
+    const TrickSet own = skater_set(out.skater);
+    for (std::size_t k = 0; k < kTrickCombos; ++k) {
+        if (const int t = find_trick(own.combos[k]); out.set.combos[k].empty() && t >= 0 && !used[static_cast<std::size_t>(t)]) {
+            out.set.combos[k] = own.combos[k];
+            used[static_cast<std::size_t>(t)] = true;
+        }
+    }
+    // and one whose own is on another row gets a trick the set does not have
+    for (std::size_t k = 0; k < kTrickCombos; ++k) {
+        for (std::size_t t = 0; t < base_count_ && out.set.combos[k].empty(); ++t) {
+            const bool grab = trick_combos()[k].page == TrickPage::Grab;
+            if (!used[t] && fits(static_cast<int>(k), static_cast<int>(t)) && (tricks_[t].kind == TrickKind::Grab) == grab) {
+                out.set.combos[k] = tricks_[t].name;
+                used[t] = true;
+            }
+        }
+    }
+    game_sets_.push_back(std::move(out));
 }
 
 std::vector<int> TrickCatalog::skater_games(int skater) const {
@@ -422,6 +467,7 @@ std::vector<int> TrickCatalog::skater_games(int skater) const {
             out.push_back(each.game);
         }
     }
+    std::sort(out.begin(), out.end());
     return out;
 }
 

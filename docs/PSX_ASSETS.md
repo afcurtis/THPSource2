@@ -69,7 +69,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   hang from the shoulder's height, and Hawk's, Glifberg's and Rowley's `.psh` misname parts. `fit_thps1` names limbs by place and moves each part's vertices to the joint (not the ones with flag 2: a neighbour's
   vertex by number). Steamer's and Private Carrera's bodies are shorter: `kShortJoints`, estimated from their meshes. Muska's boombox goes with the right hand; his wheels are one part, so
   `setup_appearance` uses the back pair for the missing front pair.
-  The other way round (A6b, a THPS1 animation on THPS2's bank): its translations are for THPS1's pivots, so they need the same shift: joint = pivot + rotation * (joint - pivot at rest) (worked out, not tried).
+  The other way round (a THPS1 animation on THPS2's bank): turns copied by part, THPS2's offsets, the pelvis shifted (`launcher/trick-sets.md` "THPS1's tricks").
 - **Tony's third style** has its own trick bindings (`kAlternateBindings`): under an imported style the costume is 0, his usual tricks.
 - **Checked** in Split Screen under Wine: all 39 played and looked at; as player one (half of them) grind, air and bail, as player two (the other half) riding, grab and air. Not every style in every pose.
 

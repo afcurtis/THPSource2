@@ -97,6 +97,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/trick_database.cpp
     src/runtime/trick_combo_tables.cpp
     src/runtime/trick_list.cpp
+    src/runtime/trick_list_thps1.cpp
     src/runtime/trick_tips.cpp
     src/runtime/trick_tip_table.cpp
     src/runtime/trick_menu.cpp

@@ -43,7 +43,7 @@ career's records are never written in a quick start (the save lock above), so no
 
 ## Imported tricks
 
-THPS3's and THPS4's tricks that THPS2 lacks (plans PSXAssets.md A6), behind THPS2's 105: 48 with both discs (153), 42 with THPS3 alone (147), 45 with THPS4 alone (150). No file holds the
+The other games' tricks that THPS2 lacks (plans PSXAssets.md A6, A6b), behind THPS2's 105: THPS1's 15 always (120, no disc needed: below), 60 with both discs (165), 54 with THPS3 alone (159). No file holds the
 list: launcher and game each make it in memory from `Data\Imported\THPS{3,4}\tricks\{tricks.bin,sk2anim.psx}` and THPS2's own two files, with the same code (`src/runtime/trick_list.{hpp,cpp}`), so any
 import works, one from before this too, and removing a disc needs nothing.
 
@@ -60,13 +60,27 @@ import works, one from before this too, and removing a disc needs nothing.
   `install_trick_list` (`standalone_trick_list.cpp`, at boot) makes the list; same hash: it serves both files from memory (`provide_file`). Another (a mod's TRICKS.BIN, a damaged or missing disc): the imported tricks are
   taken out of the set (`usable_tricks`), THPS2's files are read. Without `OT_TRICK_LIST` retail's path runs as it is. Classic Mode never passes it.
 - **Sets** name tricks as ever: one whose disc is gone shows greyed ("Misty Flip (not available)") and is left out of play. A trick from a disc has its game at the right edge of the list. Shuffle draws from the whole list.
-- **Start from** has a second list, the game, when a disc with that skater is there (`skater_games`, by name in the exe's roster): THPS2, THPS3, THPS4. `skater_set(skater, game)` reads the disc's key stream; what THPS2's
+- **Start from** has a second list, the game, when another has that skater (`skater_games`): THPS1, THPS2, and a disc's (by name in its exe's roster) THPS3, THPS4. `skater_set(skater, game)` reads the disc's key stream; what THPS2's
   buttons cannot take goes to the nearest free ones, said under the row: One Foot Japan (a special in THPS2, a plain grab there) and Caballero's 180 Rock n Roll (a diagonal with Grind: left out). A row nobody fills
   gets THPS2's own trick there.
 - **Stats**: an imported trick joins the trick totals once it was landed. It does not tag a score.
-- **Adding THPS1's (A6b)**: `merge`'s `extras` (`trick_list::Extra`: a THPS2 trick's script under another name, points in proportion, animations swapped for `Animation`s; `encode` packs frames of 19 parts, three angles
-  and three offsets each, in THPS2's skeleton, `decode` reads them). Give the same extras to both callers (`TrickCatalog::load`, `install_trick_list`), and THPS1's game set beside `add_game_sets`. Room: about 100 records, 11 KB of
-  scripts, 250 animations.
+- **Extras** (`trick_list::Extra`): a THPS2 trick's script under another name, with its points, animations and single operands (`numbers`) swapped; appended `Animation`s are packed by `encode` (19 parts a frame, three
+  angles and three offsets each, THPS2's skeleton; `decode` reads them). One whose name a disc already brought is skipped. Both callers (`TrickCatalog::load`, `install_trick_list`) must pass the same. Room left with
+  both discs: about 90 records, 9 KB of scripts.
 - **For moves (A8, A9)**: `kMoveAnimations` are brought though no trick plays them (THPS4's pivots 0xe3, 0xe4); `Merged::animation(game, number)` gives the merged number, and one in `HostOptions::extra_animations` is loaded with
   the level (the loader keeps only what a script or the fixed list names). `install_trick_list` serves the bank only with an imported trick in a set: a move that needs it must widen that condition.
 - **Checks**: `opentony_trick_list_test`, `opentony_trick_list_discs_test` (with the player's files), `launcher_core` (`test_imported_tricks`); in play `scripts/play/moves/tricks.py` (each trick done once, a sheet of frames).
+
+### THPS1's tricks
+
+`src/runtime/trick_list_thps1.{hpp,cpp}`. The PC game's own data has them, so every install does, disc or not.
+
+- **15 tricks.** THPS1 has no scripts, only a table in its exe (name, animation, points, buttons, a grind's hold frames): the facts are in our tables, each trick runs the nearest THPS2 trick's script. THPS2's `sk2anim.psx`
+  still holds most of THPS1's special animations, unused by its own tricks. Three it dropped come from the skater files in `ALL.PKR`, all number 63: 540 Board Varial (`hawk.psx`), One Foot 5-0 Thumpin
+  (`muska.psx`), Primo Grind (`steamr.psx`).
+- **Moving an animation** (`thps1_animation`): turns are not relative to the parent, so they are copied by part; limb offsets are THPS2's constants; only the pelvis is shifted, turned by its own rotation, and the board follows.
+  The tracks go by the raw `.psh` names (but for Hawk's chest and stomach), not by `fit_thps1`'s places, which are for the model.
+- **Renamed, so not added twice**: Sex Change (Body Varial), Front Foot Impossible, Backflip and Frontflip (Indy ...), One Footed Smith, 360 Shove It Rewind, Kickflip Underflip (Hardflip Late Flip), Ho-Ho Ho. With a THPS3
+  disc its Fingerflip, Front-Back Kickflip and Judo Madonna are the ones in the list.
+- **Sets** (`thps1_sets`, 12 skaters; `add_thps1_sets`): "Start from" offers THPS1. Its specials on a direction pressed twice go to the nearest free buttons, 360 Flip to Mute is an ordinary trick; both, and the renamed
+  tricks, are said under the row. A trick that is not in the list has a stand-in of THPS2's (`thps1_names`).

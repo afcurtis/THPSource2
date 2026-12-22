@@ -273,6 +273,7 @@ struct Changes {
     std::function<int(int)> animation;
     std::string name;   // "" keeps the script's
     int points = 0;     // 0 keeps them
+    std::vector<Extra::Number> numbers = {};   // (0x01 is `animation`'s)
 };
 
 // Copies the script at `start` of `file`, with everything it reaches, to the end of `out`: its own part first and in its order, as the walks to its first 0x07
@@ -319,6 +320,11 @@ std::size_t copy_script(std::span<const std::uint8_t> file, std::size_t start, c
             if (op == 0x01) {
                 set16(out, to + 1, static_cast<std::uint32_t>(changes.animation(s16_at(file, at + 1))));
             }
+            for (const Extra::Number& number : changes.numbers) {
+                if (op != 0x01 && op == number.command && s16_at(file, at + 1) == number.was) {
+                    set16(out, to + 1, static_cast<std::uint32_t>(number.now));
+                }
+            }
             if (op == 0x0a && changes.points > 0) {
                 const std::int32_t was = s16_at(file, at + 1);
                 first_points = first_points == 0 ? was : first_points;
@@ -346,7 +352,8 @@ std::size_t copy_script(std::span<const std::uint8_t> file, std::size_t start, c
         }
     }
     for (const auto& [at, to] : placed) {
-        if (file[at] == 0x01 && s16_at(out, to + 1) >= static_cast<int>(kBaseAnimations) && !registered.contains(s16_at(out, to + 1))) {
+        const bool swapped = file[at] == 0x01 && (s16_at(out, to + 1) >= static_cast<int>(kBaseAnimations) || (!changes.numbers.empty() && s16_at(out, to + 1) != s16_at(file, at + 1)));
+        if (swapped && !registered.contains(s16_at(out, to + 1))) {
             throw Damaged(std::format("the script at {:#x} keeps an animation out of the game's sight", start));
         }
     }
@@ -671,7 +678,7 @@ Merged merge(const Bytes& base_tricks, const Bytes& base_bank, const std::vector
                 if (!buttons || now.contains(name)) {
                     continue;
                 }
-                const std::size_t at = copy_script(source.tricks, trick.source, {bring, "", 0}, next.image);
+                const std::size_t at = copy_script(source.tricks, trick.source, {bring, "", 0, {}}, next.image);
                 add_rows(their_rows, trick.source, at, next);
                 next.added.push_back({name, source.game});
                 now.insert(name);
@@ -691,12 +698,15 @@ Merged merge(const Bytes& base_tricks, const Bytes& base_bank, const std::vector
         out.games.push_back(source.game);
     }
     for (const Extra& extra : extras) {
+        if (names.contains(lower(extra.name)) || std::any_of(extra.also.begin(), extra.also.end(), [&](const std::string& other) { return names.contains(other); })) {
+            continue;
+        }
         Work next = work;
         try {
             const std::string name = lower(extra.name);
             const auto model = std::find_if(records.begin(), records.end(), [&](const TrickRecord& r) { return r.name == lower(extra.model); });
-            if (model == records.end() || names.contains(name)) {
-                throw Damaged("no trick to model it on, or its name is taken");
+            if (model == records.end()) {
+                throw Damaged("no trick to model it on");
             }
             const auto swap = [&](int number) {
                 for (const auto& [ours, instead] : extra.swap) {
@@ -713,9 +723,14 @@ Merged merge(const Bytes& base_tricks, const Bytes& base_bank, const std::vector
                         return static_cast<int>(kBaseAnimations + next.animations.size() - 1);
                     }
                 }
+                for (const Extra::Number& other : extra.numbers) {
+                    if (other.command == 0x01 && other.was == number) {
+                        return other.now;
+                    }
+                }
                 return number;
             };
-            const std::size_t at = copy_script(base_tricks, model->source, {swap, extra.name, extra.points}, next.image);
+            const std::size_t at = copy_script(base_tricks, model->source, {swap, extra.name, extra.points, extra.numbers}, next.image);
             add_rows(rows, model->source, at, next);
             next.added.push_back({name, extra.game});
             room(next);

@@ -1,5 +1,5 @@
 // One trick list (plans PSXAssets.md A6; docs/launcher/trick-sets.md "Imported tricks"): THPS2's TRICKS.BIN and SK2ANIM.PSX with the tricks and animations it lacks
-// from the THPS3 and THPS4 discs behind its own. Made in memory from what is imported at that moment, by the launcher (its editor) and the game (its files), so that
+// behind its own: THPS1's (trick_list_thps1.hpp), and the THPS3 and THPS4 discs'. Made in memory from what is imported at that moment, by the launcher (its editor) and the game (its files), so that
 // nothing on disk can be stale; both get the same list from the same files, and `hash` says whether they did. Not retail: without an imported trick in the player's
 // set the game reads its own two files.
 //
@@ -42,7 +42,7 @@ struct Bank {
 bool read_bank(std::span<const std::uint8_t> file, Bank& bank, std::string& error);
 // The file with `added` behind its own animations; empty when the file has no animation table
 Bytes append_animations(std::span<const std::uint8_t> file, const std::vector<Animation>& added);
-// Decodes to frames (empty: damaged), and packs frames (for A6b: THPS1's animations, once their parts and joints are THPS2's)
+// Decodes to frames (empty: damaged), and packs frames (THPS1's animations, once their parts and joints are THPS2's)
 std::vector<Frame> decode(const Animation& animation);
 Animation encode(const std::vector<Frame>& frames);
 
@@ -52,13 +52,20 @@ struct Source {
     Bytes tricks;   // tricks\tricks.bin
     Bytes bank;     // tricks\sk2anim.psx
 };
-// A trick on no disc in this form (A6b, THPS1's): THPS2's own trick `model` copied under another name, with its points and with its animations swapped
+// A trick on no disc in this form (THPS1's, trick_list_thps1.hpp): THPS2's own trick `model` copied under another name, with its points, and with its animations and
+// frames swapped. Left out without a word when a trick of that name is in the list already
 struct Extra {
     int game = 1;
     std::string name;    // as the game shows it
     std::string model;   // THPS2's trick, by the database's name
     int points = 0;      // of every score command, in the proportion of the model's (0: the model's own)
     std::vector<std::pair<int, Animation>> swap;   // THPS2's animation number, what plays instead
+    struct Number {
+        std::uint8_t command = 0;   // 0x01: an animation; 0x09, 0x0d, 0x18: a frame
+        int was = 0, now = 0;       // the command's first operand
+    };
+    std::vector<Number> numbers;         // commands of the script with another number of THPS2's own
+    std::vector<std::string> also;       // other names it may be in the list under (the database's)
 };
 struct Added {
     std::string name;   // the database's

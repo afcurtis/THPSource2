@@ -8,6 +8,7 @@
 #include "../../runtime/level_set.hpp"
 #include "../../runtime/trick_database.hpp"
 #include "../../runtime/trick_list.hpp"
+#include "../../runtime/trick_list_thps1.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -50,8 +51,12 @@ void install_trick_list() {
         std::fflush(stdout);
         return;
     }
+    const auto game_file = [](const std::string& name) {
+        tl::Bytes bytes;
+        return read_data_file("data/" + name, bytes) ? bytes : tl::Bytes{};
+    };
     std::string error;
-    tl::Merged list = tl::merge(tricks, bank, tl::read_sources(read_imported), {}, error);
+    tl::Merged list = tl::merge(tricks, bank, tl::read_sources(read_imported), tl::thps1_tricks(game_file), error);
     if (!error.empty()) {
         std::printf("tricks: %s\n", error.c_str());
     }
@@ -65,7 +70,7 @@ void install_trick_list() {
     host.tricks_image = static_cast<std::uint32_t>(list.tricks.size());
     host.wide_animations = true;
     g_records = static_cast<int>(list.base_count + list.added.size());
-    std::printf("tricks: one list of %d (THPS2's %d), %d animations added, %u + %u bytes\n", g_records, static_cast<int>(list.base_count), static_cast<int>(list.animations.size()),
+    std::printf("tricks: one list of %d (THPS2's %d), %d animations from discs, %u + %u bytes\n", g_records, static_cast<int>(list.base_count), static_cast<int>(list.animations.size()),
                 static_cast<unsigned>(list.tricks.size()), static_cast<unsigned>(list.bank.size()));
     std::fflush(stdout);
     provide_file("tricks.bin", std::move(list.tricks));

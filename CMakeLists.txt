@@ -139,6 +139,7 @@ if(OPENTONY_BUILD_TESTS)
         src/runtime/trick_database.cpp
         src/runtime/trick_combo_tables.cpp
         src/runtime/trick_list.cpp
+        src/runtime/trick_list_thps1.cpp
     )
     target_include_directories(opentony_launcher_core_test PRIVATE src src/launcher/thpsource2/core)
     target_link_libraries(opentony_launcher_core_test PRIVATE opentony_hal ZLIB::ZLIB)
