@@ -20,6 +20,8 @@
 #include "lzma_test_vectors.inc"
 #include "neversoft_wad.hpp"
 #include "deck_library.hpp"
+#include "film_library.hpp"
+#include "psx_film.hpp"
 #include "ps1_assets.hpp"
 #include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
@@ -4278,6 +4280,189 @@ std::string ps1_test_vab();
 std::string ps1_test_sfx();
 
 // The assets besides the levels (plans PSXAssets.md A1), on made-up discs
+// ---- the films of the discs (plans PSXAssets.md A13): made-up ones ----
+struct FilmBits {   // the pictures' bitstream: 16-bit little-endian words, the high bit first
+    std::vector<std::uint8_t> bytes;
+    int used = 16;
+    void put(unsigned value, int count) {
+        for (int k = count - 1; k >= 0; --k) {
+            if (used == 16) {
+                bytes.insert(bytes.end(), 2, 0);
+                used = 0;
+            }
+            if ((value >> k & 1u) != 0) {
+                bytes[bytes.size() - (used < 8 ? 1 : 2)] |= static_cast<std::uint8_t>(0x80 >> (used % 8));
+            }
+            ++used;
+        }
+    }
+};
+// 32x32: every luma block at `luma`, chroma cb / cr; the first luma block also has one coefficient, by its code or as an escape
+std::vector<std::uint8_t> film_bitstream(int luma, int cb, int cr, bool escape) {
+    FilmBits bits;
+    for (int mb = 0; mb < 4; ++mb) {
+        for (int block = 0; block < 6; ++block) {
+            const int level = block == 0 ? cr : block == 1 ? cb : luma;
+            bits.put(static_cast<unsigned>((level - 128) * 4) & 0x3ff, 10);   // DC: twice this and 1024, over 8
+            if (mb == 0 && block == 2) {
+                if (escape) {   // run 0, level 2
+                    bits.put(1, 6);
+                    bits.put(0, 6);
+                    bits.put(2, 10);
+                } else {        // run 0, level 2, plus
+                    bits.put(4, 4);
+                    bits.put(0, 1);
+                }
+            }
+            bits.put(2, 2);
+        }
+    }
+    std::vector<std::uint8_t> out = {0, 0, 0x00, 0x38, 8, 0, 2, 0};   // scale 8, version 2
+    out.insert(out.end(), bits.bytes.begin(), bits.bytes.end());
+    return out;
+}
+void film_sector(std::vector<std::uint8_t>& file, const std::vector<std::uint8_t>& data, int chunk, int chunks, int number, int width = 32, int height = 32) {
+    std::vector<std::uint8_t> sector(2336, 0);
+    const std::uint8_t sub[8] = {1, 1, 0x48, 0, 1, 1, 0x48, 0};
+    std::copy(sub, sub + 8, sector.begin());
+    const int words[10] = {0x0160, 0x8001, chunk, chunks, number, 0, static_cast<int>(data.size()), 0, width, height};
+    for (std::size_t k = 0; k < 10; ++k) {
+        sector[8 + k * 2] = static_cast<std::uint8_t>(words[k]);
+        sector[9 + k * 2] = static_cast<std::uint8_t>(words[k] >> 8);
+    }
+    const std::size_t from = static_cast<std::size_t>(chunk) * 2016;
+    if (from < data.size()) {
+        std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(from), std::min<std::size_t>(2016, data.size() - from), sector.begin() + 40);
+    }
+    file.insert(file.end(), sector.begin(), sector.end());
+}
+void film_sound(std::vector<std::uint8_t>& file, std::uint8_t channel = 1) {
+    std::vector<std::uint8_t> sector(2336, 0);
+    const std::uint8_t sub[8] = {1, channel, 0x64, 1, 1, channel, 0x64, 1};   // 37800 Hz, stereo, 4 bits
+    std::copy(sub, sub + 8, sector.begin());
+    file.insert(file.end(), sector.begin(), sector.end());
+}
+void write_film(const fs::path& path, const std::vector<std::uint8_t>& bytes) {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
+void test_films(const fs::path& scratch) {
+    namespace psx = thpsource2::psx;
+    psx::Picture picture;
+    std::vector<std::uint8_t> rgba;
+    for (const bool escape : {false, true}) {
+        const std::vector<std::uint8_t> data = film_bitstream(100, 90, 200, escape);
+        CHECK(psx::decode_picture(data.data(), data.size(), 32, 32, picture));
+        CHECK(picture.stride == 32 && picture.y.size() == 1024 && picture.cb.size() == 256);
+        CHECK(picture.y[31 * 32 + 31] == 100 && picture.y[8] == 100 && picture.cb[17] == 90 && picture.cr[255] == 200);
+        // the coefficient: 2 * 8 * 16 / 8 = 32 (31 as an escape) of the first cosine across: brighter at the left, darker at the right by 5
+        CHECK(picture.y[0] >= 105 && picture.y[0] <= 106 && picture.y[7] >= 94 && picture.y[7] <= 95 && picture.y[0] == picture.y[7 * 32]);
+        psx::to_rgba(picture, rgba);
+        CHECK(rgba.size() == 4096 && rgba[4095] == 255);
+        CHECK(rgba[4092] == 201 && rgba[4093] == 62 && rgba[4094] == 33);   // 100 + 1.402 * 72, 100 + 0.344 * 38 - 0.714 * 72, 100 - 1.772 * 38
+        // cut short, or not such a picture
+        for (std::size_t size = 0; size < data.size(); size += 2) {
+            CHECK(!psx::decode_picture(data.data(), size, 32, 32, picture));
+        }
+        CHECK(!psx::decode_picture(data.data(), data.size(), 0, 32, picture) && !psx::decode_picture(data.data(), data.size(), 32000, 32, picture));
+        std::vector<std::uint8_t> other = data;
+        other[6] = 3;
+        CHECK(!psx::decode_picture(other.data(), other.size(), 32, 32, picture));
+    }
+
+    // three pictures of two sectors, a sound sector every eighth: sectors 0 1 | 2 3 | 4 5 | 7
+    std::vector<std::uint8_t> file;
+    for (int k = 0; k < 3; ++k) {
+        const std::vector<std::uint8_t> data = film_bitstream(50 + k * 50, 128, 128, false);
+        film_sector(file, data, 0, 2, k + 1);
+        film_sector(file, data, 1, 2, k + 1);
+    }
+    film_sector(file, {}, 9, 2, 4);   // no such chunk
+    film_sound(file);
+    const fs::path path = scratch / "Films" / "x.str";
+    write_film(path, file);
+    std::string error;
+    {
+        psx::Film film;
+        CHECK(film.open(path, error) && film.pictures() == 3 && film.width == 32 && film.height == 32 && film.sound_sectors() == 1);
+        CHECK(film.starts(0) == 0.0 && std::abs(film.starts(2) - 4.0 / 150.0) < 1e-9 && std::abs(film.seconds() - 2016.0 / 37800.0) < 1e-9);
+        CHECK(film.picture(2, picture) && picture.y[1023] == 150 && film.picture(0, picture) && picture.y[1023] == 50 && !film.picture(3, picture));
+        std::vector<std::int16_t> sound;
+        CHECK(film.sound_sector(0, sound) && sound.size() == 4032 && !film.sound_sector(1, sound));
+        CHECK(psx::Film::peek(path, 0.3, picture) && picture.y[1023] == 100 && !psx::Film::peek(path, 1.0, picture) && !psx::Film::peek(scratch / "none.str", 0.5, picture));
+    }
+    {   // a picture that lacks its end, one of another size, another sound channel and a cut last sector are left out
+        std::vector<std::uint8_t> damaged;
+        const std::vector<std::uint8_t> data = film_bitstream(70, 128, 128, false);
+        film_sector(damaged, data, 0, 2, 1);
+        film_sector(damaged, data, 0, 1, 2);
+        film_sector(damaged, data, 0, 1, 3, 64, 32);
+        film_sound(damaged);
+        film_sound(damaged, 2);
+        film_sector(damaged, data, 0, 2, 4);
+        film_sector(damaged, data, 1, 2, 5);
+        film_sector(damaged, data, 0, 1, 6);
+        damaged.resize(damaged.size() - 100);
+        write_film(path, damaged);
+        psx::Film film;
+        CHECK(film.open(path, error) && film.pictures() == 1 && film.sound_sectors() == 1 && film.picture(0, picture) && picture.y[1023] == 70);
+    }
+    for (const std::size_t size : {std::size_t{0}, std::size_t{100}, std::size_t{2336}, std::size_t{9000}}) {   // nothing of a film in it
+        write_film(path, std::vector<std::uint8_t>(size, 0xff));
+        psx::Film film;
+        CHECK(!film.open(path, error) && !error.empty());
+    }
+    // damage anywhere: whatever comes out, nothing is read or written out of bounds (run once under -fsanitize=address,undefined)
+    std::mt19937 random(13);
+    for (int round = 0; round < 300; ++round) {
+        std::vector<std::uint8_t> hurt = file;
+        for (int k = 0; k < 40; ++k) {   // half of it in the headers and the pictures' first bytes
+            const std::size_t at = k % 2 == 0 ? random() % hurt.size() : random() % 8 * 2336 + random() % 80;
+            hurt[at] = static_cast<std::uint8_t>(random());
+        }
+        hurt.resize(hurt.size() - random() % 5000);
+        write_film(path, hurt);
+        psx::Film film;
+        if (film.open(path, error)) {
+            std::vector<std::int16_t> sound;
+            for (std::size_t k = 0; k < film.pictures(); ++k) {
+                if (film.picture(k, picture)) {
+                    psx::to_rgba(picture, rgba);
+                }
+            }
+            for (std::size_t k = 0; k < film.sound_sectors(); ++k) {
+                film.sound_sector(k, sound);
+            }
+            CHECK(film.seconds() >= 0.0 && film.seconds() < 1.0);
+        }
+        (void)psx::Film::peek(path, 0.2, picture);
+        std::vector<std::uint8_t> noise(2048);
+        std::generate(noise.begin(), noise.end(), [&random] { return static_cast<std::uint8_t>(random()); });
+        const std::uint8_t head[8] = {0, 0, 0x00, 0x38, static_cast<std::uint8_t>(random() % 64), 0, 2, 0};
+        std::copy(head, head + 8, noise.begin());
+        (void)psx::decode_picture(noise.data(), noise.size(), 320, 240, picture);
+    }
+
+    // the list: what is there, by game, the logos last
+    const fs::path game = scratch / "FilmGame", imported = scratch / "FilmDiscs";
+    CHECK(list_films(game, imported).empty() && list_films({}, {}).empty());
+    for (const char* name : {"MED/Movies/Hawk.dat", "MED/Movies/ms.DAT", "MED/Movies/ATVILOGO.dat", "MED/Movies/Intro.dat", "MED/Movies/ny.dat", "MED/Movies/other.dat", "MED/Movies/Hawk.txt"}) {
+        write_film(game / name, {1});
+    }
+    const std::vector<FilmEntry> own = list_films(game, imported);   // no disc: the PC game's alone
+    CHECK(own.size() == 5 && own[0].name == "Intro" && own[1].name == "Tony Hawk" && own[2].name == "McSqueeb" && own[3].name == "NY City" && own[4].name == "Activision logo");
+    CHECK(own[0].game == 2 && !own[0].psx() && own[3].kind == FilmKind::Levels && own[4].kind == FilmKind::Intros);
+    for (const char* name : {"THPS1/films/goldfing.str", "THPS1/films/hawk.str", "THPS1/films/logo.str", "THPS1/films/bails.str", "THPS4/films/kona.str", "THPS4/films/new.str"}) {
+        write_film(imported / name, {1});
+    }
+    const std::vector<FilmEntry> all = list_films(game, imported);
+    CHECK(all.size() == 11 && all[0].name == "Tony Hawk" && all[0].psx() && all[1].name == "Bails" && all[2].name == "Goldfinger - Superman" && all[3].name == "Neversoft logo");
+    CHECK(all[4].game == 2 && all[9].name == "Kona Skatepark" && all[10].name == "new" && all[10].game == 4);
+    CHECK(filter_films(all, 0, 0).size() == 11 && filter_films(all, 1, 0).size() == 4 && filter_films(all, 3, 0).empty());
+    CHECK((filter_films(all, 0, static_cast<int>(FilmKind::Music) + 1) == std::vector<int>{2}) && filter_films(all, 2, static_cast<int>(FilmKind::Skaters) + 1).size() == 2);
+}
+
 void test_ps1_assets(const fs::path& scratch) {
     namespace ls = opentony::runtime::level_set;
     namespace im = opentony::runtime::imported;
@@ -5141,6 +5326,7 @@ int main(int argc, char** argv) {
     test_ps1_levels(scratch);
     test_ps1_assets(scratch);
     test_deck_library(scratch);
+    test_films(scratch);
     test_styles(scratch);
     test_ps1_sound();
     test_ps1_gaps();

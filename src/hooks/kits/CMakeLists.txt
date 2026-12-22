@@ -156,7 +156,7 @@ target_include_directories(THPSource2 PRIVATE "${OPENTONY_ROOT}/src" "${OPENTONY
 target_compile_features(THPSource2 PRIVATE cxx_std_20)
 target_compile_options(THPSource2 PRIVATE -Wall -Wextra)
 target_compile_definitions(THPSource2 PRIVATE NOMINMAX)
-target_link_libraries(THPSource2 PRIVATE opentony_imgui opentony_zlib "${OPENTONY_SDL3_IMPORT}" shell32 imm32)
+target_link_libraries(THPSource2 PRIVATE opentony_imgui opentony_movie_source opentony_zlib "${OPENTONY_SDL3_IMPORT}" shell32 imm32)
 # the launcher sits in the install folder and SDL3.dll in its Build folder: SDL3.dll is loaded on the first SDL call, after main() has put Build on the DLL
 # search path (app/main.cpp; SDL_MAIN_HANDLED, since SDL_main.h's WinMain would call SDL3.dll before main)
 target_link_options(THPSource2 PRIVATE -Wl,--no-insert-timestamp -Wl,--delayload=SDL3.dll)

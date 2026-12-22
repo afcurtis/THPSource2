@@ -207,6 +207,7 @@ struct Settings {
     // quick_look stays the one worn if the disc is removed
     std::array<std::string, 20> arcade_style_refs{};
     bool arcade_shuffle_deck = false;
+    int film_volume = 80;   // [Launcher] FilmVolume: the Extras page's films, 0..100
     int deck_filter_game = 0;
     std::string deck_filter_skater;
     // OT_DECK, for one launch (never stored): the deck ShuffleDeck drew

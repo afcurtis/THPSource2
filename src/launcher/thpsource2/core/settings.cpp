@@ -1006,6 +1006,7 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_deck_refs = deck_refs_from(ini.get_string("Arcade", "ImportedDecks"));
     s.arcade_style_refs = style_refs_from(ini.get_string("Arcade", "ImportedStyles"));
     s.arcade_shuffle_deck = ini.get_bool("Arcade", "ShuffleDeck", false);
+    s.film_volume = std::clamp(ini.get_int(kLauncher, "FilmVolume", 80), 0, 100);
     s.deck_filter_game = std::clamp(ini.get_int("Arcade", "DeckGame", 0), 0, 4);
     s.deck_filter_skater = ini.get_string("Arcade", "DeckSkater", "");
     s.arcade_trucks = per_skater_values(ini.get_string("Arcade", "Trucks"), 1, truck_limit);
@@ -1199,6 +1200,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set("Arcade", "ImportedDecks", deck_refs_text(s.arcade_deck_refs));
     ini.set("Arcade", "ImportedStyles", style_refs_text(s.arcade_style_refs));
     ini.set_bool("Arcade", "ShuffleDeck", s.arcade_shuffle_deck);
+    ini.set_int(kLauncher, "FilmVolume", s.film_volume);
     ini.set_int("Arcade", "DeckGame", s.deck_filter_game);
     ini.set("Arcade", "DeckSkater", s.deck_filter_skater);
     ini.set("Arcade", "Trucks", per_skater_text(s.arcade_trucks));

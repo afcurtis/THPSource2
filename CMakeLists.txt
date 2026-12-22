@@ -126,6 +126,8 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/update_check.cpp
         src/launcher/thpsource2/core/neversoft_wad.cpp
         src/launcher/thpsource2/core/deck_library.cpp
+        src/launcher/thpsource2/core/film_library.cpp
+        src/launcher/thpsource2/core/psx_film.cpp
         src/launcher/thpsource2/core/ps1_assets.cpp
         src/launcher/thpsource2/core/ps1_sound.cpp
         src/runtime/level_set.cpp

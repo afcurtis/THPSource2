@@ -104,6 +104,8 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/chd.cpp"
     "${_launcher}/core/neversoft_wad.cpp"
     "${_launcher}/core/deck_library.cpp"
+    "${_launcher}/core/film_library.cpp"
+    "${_launcher}/core/psx_film.cpp"
     "${_launcher}/core/ps1_assets.cpp"
     "${_launcher}/core/ps1_sound.cpp"
     "${_launcher}/core/game_files.cpp"
@@ -131,6 +133,8 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/app/upscale_command.cpp"
     "${_launcher}/app/upscale_task.cpp"
     "${_launcher}/app/update_task.cpp"
+    "${_launcher}/app/film_reader.cpp"      # the Extras page's films; links opentony_movie_source (FFmpeg for THPS2's)
+    "${_launcher}/app/film_player.cpp"
     "${_hal}/keymap.cpp"
     "${_launcher}/app/build_stamp.cpp"
 )

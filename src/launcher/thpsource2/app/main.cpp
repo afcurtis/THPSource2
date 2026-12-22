@@ -17,6 +17,8 @@
 
 #include "bindings.hpp"
 #include "deck_library.hpp"
+#include "film_library.hpp"
+#include "film_player.hpp"
 #include "font_redraw.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
@@ -616,6 +618,16 @@ public:
             task.thread.join();   // an import stops at the cancel; the launcher cannot be closed while the game runs (its window is hidden then)
         }
         game_title_font.release();
+        film.close();
+        film_tiles.stop();
+    }
+
+    // A --screenshot waits for the page's pictures, or for the film to have played on to the moment asked for
+    bool film_waiting() {
+        if (view != View::Extras) {
+            return false;
+        }
+        return film_playing >= 0 ? film_shot_at >= 0.0 && film.position() < film_shot_at && !film.ended() : film_tiles.busy();
     }
 
     // A hotkey's key (with the modifiers held) or controller combination. Escape cancels either; a modifier alone is not a key; the buttons are taken when the last one is released
@@ -765,19 +777,28 @@ public:
         if (view != View::Home) {
             initials_edit = -1;
         }
-        pad_actions();
+        if (view != View::Extras) {
+            film_stop();   // left by the header
+        }
+        film_tiles.next_frame();
+        const bool film_over_all = film_full && film_playing >= 0;
+        if (film_playing >= 0) {   // its own keys and buttons
+            film_keys();
+        } else {
+            pad_actions();
+        }
         home_nav_fallback();
         if (play_requested && screen == Screen::Main && !task.running) {
             play_requested = false;
             start_play();
         }
         ImGuiIO& io = ImGui::GetIO();
-        if ((capture.active && capture.pad) || initials_edit >= 0 || stats_grid_pad()) {   // the Progress grid: the launcher's own cursor (stats_place_cards)   // the initials' letters take the D-pad and the stick while one is being changed
+        if ((capture.active && capture.pad) || initials_edit >= 0 || stats_grid_pad() || film_playing >= 0) {   // the Progress grid: the launcher's own cursor (stats_place_cards)   // the initials' letters take the D-pad and the stick while one is being changed
             io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
         } else if (SDL_GetTicks() >= nav_back_at) {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
         }
-        if (initials_edit >= 0) {   // and the arrow keys
+        if (initials_edit >= 0 || film_playing >= 0) {   // and the arrow keys
             io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
         } else {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
@@ -785,6 +806,11 @@ public:
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(viewport->WorkPos);
         ImGui::SetNextWindowSize(viewport->WorkSize);
+        if (film_over_all && film_playing >= 0) {   // (Esc back to the page shows from the next frame, so one press is not both)
+            film_whole_window();
+            autosave();
+            return;
+        }
         ImGui::Begin("##root", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
         // the content is one column, at most kMaxContentWidth wide and centred: on a large window the form is not left behind in a corner (a child, not a wider window
@@ -888,7 +914,7 @@ private:
     // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the ways to start on the left (Play's row, the quick
     // starts under it), the player and the level on the right. The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
     // header's buttons) and the trick sets' editor (the Tricks row's Edit Tricks)
-    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks };
+    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks, Extras };
     View view = View::Home;
     bool styled = false;          // rescale has made the style once
     bool pad_input = false;       // the last input was the controller's (not a key or the mouse): the hint bar shows its buttons, Console mode hides the pointer
@@ -987,6 +1013,20 @@ private:
     int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
     View deck_return = View::Settings;
     bool deck_focus = false;
+    // the Extras page: every film that is here, and the one playing (plans PSXAssets.md A13)
+    std::vector<thpsource2::FilmEntry> film_list;         // read each time the page opens
+    thpsource2::FilmPlayer film;
+    thpsource2::FilmTiles film_tiles;
+    int film_playing = -1;                                // its place in film_list, -1 the tiles
+    std::vector<int> film_order;                          // the tiles' order when it was started: Previous and Next
+    bool film_all = false;                                // Play all: on to the next at its end
+    bool film_full = false;                               // over the whole window (and the window over the whole screen)
+    bool film_seek_held = false;
+    float film_seek_to = 0.0f;
+    int film_game = 0, film_kind = 0;                     // the filters, 0 All (not saved, as the Levels grid's)
+    int film_focus = -1;                                  // the tile to put the focus on, once
+    Uint64 film_controls_until = 0;                       // the full screen's controls hide after a while without input
+    double film_shot_at = -1.0;                           // --page film...: the screenshot waits for this moment of the film
     int trick_page_request = -1;   // the Edit Tricks tab to select (--page specials), once
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
@@ -1375,6 +1415,7 @@ private:
             return true;
         }
         const fs::path root = imported_root();
+        film_release();
         levels_message.clear();
         levels_message_bad = false;
         levels_from = utf8_of(path.filename());
@@ -1399,6 +1440,7 @@ private:
         disc_states.clear();
         disc_music.clear();
         forget_decks();
+        film_list.clear();
         if (!done.ok) {
             levels_message = "Couldn't add the disc: " + done.error + ".";
             levels_message_bad = true;
@@ -1466,6 +1508,7 @@ private:
             if (button((std::string("Remove##") + name).c_str(), levels ? "Deletes these levels and everything else from this disc in Data\\Imported. Add them again from the disc image any time."
                                                                          : "Deletes everything from this disc in Data\\Imported. Add it again from the disc image any time.")) {
                 std::string error;
+                film_release();
                 const bool ok = remove_ps1_levels(imported_root(), set, error);
                 removed(ok, levels ? "levels and other files were" : "files were", error);
             }
@@ -1474,6 +1517,7 @@ private:
                 const std::string help = "Deletes only this disc's films (" + std::to_string(state.assets[im::kFilms].bytes >> 20) + " MB).";
                 if (button((std::string("Remove films##") + name).c_str(), help.c_str())) {
                     std::string error;
+                    film_release();
                     const bool ok = remove_ps1_asset(imported_root(), set, im::kFilms, error);
                     removed(ok, "films were", error);
                 }
@@ -2203,6 +2247,10 @@ private:
             view = deck_return;
             return;
         }
+        if (film_playing >= 0) {   // a film: back to the tiles
+            film_stop();
+            return;
+        }
         if (view == View::Tricks && split_edit_player >= 0) {   // the editor was opened from a Split Screen player's Edit Tricks: back to that page
             finish_split_edit();
             view = View::Split;
@@ -2281,6 +2329,11 @@ private:
             draw->AddRectFilled(ImVec2(x - w * 0.75f, base - h * heights[k]), ImVec2(x + w * 0.75f, base), ink, h * 0.02f);
         }
     }
+    static void draw_film(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {   // Extras: a screen with the play triangle
+        const float w = h * 0.25f, t = h * 0.19f, tri = h * 0.09f;
+        draw->AddRect(ImVec2(c.x - w, c.y - t), ImVec2(c.x + w, c.y + t), ink, h * 0.06f, h * 0.05f);
+        draw->AddTriangleFilled(ImVec2(c.x - tri * 0.8f, c.y - tri), ImVec2(c.x + tri * 1.1f, c.y), ImVec2(c.x - tri * 0.8f, c.y + tri), ink);
+    }
     static void draw_podium(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {
         const float w = h * 0.12f, base = c.y + h * 0.22f;
         const float heights[3] = {0.24f, 0.40f, 0.16f};   // second, first, third
@@ -2302,9 +2355,10 @@ private:
         const float scores_own = height + ImGui::CalcTextSize("Leaderboard").x + icon_pad;
         const float stats_w = std::max(stats_own, scores_own), scores_w = stats_w;
         const float stats_in = (stats_w - stats_own) * 0.5f, scores_in = (scores_w - scores_own) * 0.5f;
+        float extras_w = height + ImGui::CalcTextSize("Extras").x + icon_pad * 1.6f;
         ImGui::PopFont();
         const float cog_w = height, tv_w = height;   // square icon buttons
-        const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings;
+        const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings, on_extras = view == View::Extras;
         ImGui::SameLine();
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         float total = stats_w + gap + scores_w;
@@ -2319,6 +2373,11 @@ private:
             }
             total += ImGui::CalcTextSize(clock).x * 1.15f + gap * 2.0f;
         }
+        const bool extras_word = total + gap + extras_w <= right - ImGui::GetCursorPosX();   // the smallest window has room for its icon alone
+        if (!extras_word) {
+            extras_w = height;
+        }
+        total += gap + extras_w;
         float x = std::max(ImGui::GetCursorPosX(), right - total);   // placed, not SameLine's: that is the version text's line
         const float y = top + (size - height) * 0.5f;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
@@ -2380,6 +2439,24 @@ private:
                 }
             }
             x += scores_w + gap;
+        }
+        {   // the films (plans PSXAssets.md A13)
+            ImGui::SetCursorPos(ImVec2(x, y));
+            lit(on_extras);
+            const bool pressed = ImGui::Button("##extras", ImVec2(extras_w, height));
+            if (on_extras) {
+                ImGui::PopStyleColor();
+            }
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+            draw_film(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+            if (extras_word) {
+                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Extras");
+            }
+            tooltip("Extras: the films of THPS1 to THPS4.");
+            if (pressed && !on_extras) {
+                open_extras();
+            }
+            x += extras_w + gap;
         }
         ImGui::PopFont();
         {   // Console mode's switch both ways: outward arrows on the desktop, inward in Console mode
@@ -3083,6 +3160,29 @@ private:
             deck_target = page == "decks" ? -1 : 1;
             deck_return = page == "decks" ? View::Settings : View::Split;
             view = View::Decks;
+        } else if (page == "extras") {   // --page extras: the films' tiles
+            page.clear();
+            open_extras();
+        } else if (page.rfind("film", 0) == 0 && page.find(':') != std::string::npos) {   // --page film:3:hawk[:12.5]: that film playing (filmfull: over the whole
+            const bool whole = page.rfind("filmfull", 0) == 0;                             // window); a --screenshot waits for that second of it
+            std::vector<std::string> parts(1);
+            for (const char c : page) {
+                if (c == ':') {
+                    parts.emplace_back();
+                } else {
+                    parts.back().push_back(c);
+                }
+            }
+            page.clear();
+            open_extras();
+            for (std::size_t k = 0; k < film_list.size() && parts.size() >= 3; ++k) {
+                if (std::to_string(film_list[k].game) == parts[1] && equal_nocase(utf8_of(film_list[k].path.stem()), parts[2]) && film_playing < 0) {
+                    film_shot_at = parts.size() > 3 ? std::atof(parts[3].c_str()) : 0.5;
+                    film_order = thpsource2::filter_films(film_list, 0, 0);
+                    film_start(static_cast<int>(k));
+                    film_full = whole;
+                }
+            }
         } else if (page == "split") {   // --page split: the Split Screen page (the home page's Play section tile)
             page.clear();
             view = View::Split;
@@ -3186,6 +3286,22 @@ private:
         if (view == View::Decks) {   // the Deck rows' Choose deck: a page of its own, like Edit Tricks
             page_title("Choose Deck", "For Arcade Mode and Split Screen. Classic Mode uses your career's decks.");
             page_area("##deckspage", &App::deck_page);
+            if (back_pressed()) {
+                go_home();
+            }
+            footer_bar();
+            return;
+        }
+        if (view == View::Extras) {   // the header's Extras: the films' tiles, or the film playing
+            if (film_playing >= 0) {
+                page_title(film_list[static_cast<std::size_t>(film_playing)].name.c_str(), "");
+                ImGui::BeginChild("##filmpage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                film_stage(ImGui::GetContentRegionAvail(), false);
+                ImGui::EndChild();
+            } else {
+                page_title("Extras", "");
+                page_area("##extraspage", &App::extras_page);
+            }
             if (back_pressed()) {
                 go_home();
             }
@@ -7916,6 +8032,354 @@ private:
         ImGui::EndChild();
     }
 
+    // ---- Extras: the films (plans PSXAssets.md A13; docs/launcher/home.md "Extras") ----
+    void open_extras() {
+        view = View::Extras;
+        film_list.clear();
+        read_films();
+        film_focus = 0;   // the first tile: a page's frame would take the focus whole, one press short of the tiles
+    }
+    // While a disc is being added its films are left alone: the import could not replace a file that is open
+    void read_films() { film_list = thpsource2::list_films(game_dir, importing_levels() ? fs::path() : imported_root()); }
+
+    // No file of a disc is held open (before an import or Remove)
+    void film_release() {
+        film_stop();
+        film_tiles.stop();
+        film_list.clear();
+    }
+
+    void film_start(int k) {
+        std::string error;
+        set_status("", false);
+        film_playing = -1;
+        if (!film.open(renderer, film_list[static_cast<std::size_t>(k)].path, film_list[static_cast<std::size_t>(k)].psx(), error)) {
+            set_status("Couldn't play " + film_list[static_cast<std::size_t>(k)].name + ": " + error + ".", true);
+            film_set_full(false);
+            film_focus = k;
+            return;
+        }
+        film_playing = k;
+        film_seek_held = false;
+        film.set_volume(settings.film_volume);
+        film_controls_until = SDL_GetTicks() + 2500;
+    }
+    void film_stop() {
+        if (film_playing < 0) {
+            return;
+        }
+        film_focus = film_playing;
+        film_playing = -1;
+        film_all = false;
+        film.close();
+        film_set_full(false);
+    }
+    void film_set_full(bool on) {
+        if (on == film_full) {
+            return;
+        }
+        film_full = on;
+        film_controls_until = SDL_GetTicks() + 2500;
+        if (!console && !console_screenshot) {   // Console mode's window has the whole screen already
+            SDL_SetWindowFullscreen(window, on);
+        }
+        if (!on && !console) {
+            SDL_ShowCursor();
+        }
+    }
+    // The film `step` places on in the tiles' order; none there: false
+    bool film_step(int step) {
+        const auto at = std::find(film_order.begin(), film_order.end(), film_playing);
+        const std::ptrdiff_t to = at == film_order.end() ? -1 : at - film_order.begin() + step;
+        if (to < 0 || to >= static_cast<std::ptrdiff_t>(film_order.size())) {
+            return false;
+        }
+        const bool all = film_all;
+        film_start(film_order[static_cast<std::size_t>(to)]);
+        film_all = all;
+        return true;
+    }
+
+    // Once a frame while a film is open: it plays on, and the keys and buttons work it (the menu's own moves are off then)
+    void film_keys() {
+        film.tick();
+        if (film.ended() && !film_seek_held) {
+            if (!film_all || !film_step(1)) {
+                film_stop();
+            }
+            return;
+        }
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto pressed = [](std::initializer_list<ImGuiKey> keys, bool repeat = false) {
+            return std::any_of(keys.begin(), keys.end(), [repeat](ImGuiKey key) { return ImGui::IsKeyPressed(key, repeat); });
+        };
+        if (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f || ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            film_controls_until = SDL_GetTicks() + 2500;
+        }
+        if (capture.active || io.KeyAlt || io.KeyCtrl || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+            return;
+        }
+        const int skip = (pressed({ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight}, true) ? 1 : 0) -
+                         (pressed({ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft}, true) ? 1 : 0);
+        const int louder = (pressed({ImGuiKey_UpArrow, ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp}, true) ? 1 : 0) -
+                           (pressed({ImGuiKey_DownArrow, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown}, true) ? 1 : 0);
+        if (skip != 0) {
+            film.jump(film.position() + skip * 5.0);
+        }
+        if (louder != 0) {
+            settings.film_volume = std::clamp(settings.film_volume + louder * 5, 0, 100);
+            film.set_volume(settings.film_volume);
+        }
+        const bool other = pressed({ImGuiKey_Space, ImGuiKey_Enter, ImGuiKey_GamepadFaceDown});
+        if (other) {
+            film.pause(!film.paused());
+        }
+        if (skip != 0 || louder != 0 || other) {
+            film_controls_until = SDL_GetTicks() + 2500;
+        }
+        if (pressed({ImGuiKey_F, ImGuiKey_GamepadFaceUp})) {
+            film_set_full(!film_full);
+        }
+        if (film_full && pressed({ImGuiKey_Escape})) {
+            film_set_full(false);
+            return;
+        }
+        if (pressed({ImGuiKey_GamepadFaceRight})) {
+            film_full ? film_set_full(false) : film_stop();
+            return;
+        }
+        if (pressed({ImGuiKey_N, ImGuiKey_GamepadR1})) {
+            film_step(1);
+        } else if (pressed({ImGuiKey_P, ImGuiKey_GamepadL1})) {
+            film_step(-1);
+        }
+    }
+
+    // How wide a film is for its height. Two kinds are stored narrower or flatter than they are shown: THPS1's music videos and THPS2's level films fill a 4:3 picture
+    static float film_shape(int width, int height) {
+        const bool squeezed = (width == 96 && height == 64) || (width == 176 && height == 48);
+        return squeezed || height <= 0 ? 4.0f / 3.0f : static_cast<float>(width) / static_cast<float>(height);
+    }
+    static void film_picture(ImDrawList* draw, SDL_Texture* texture, float shape, ImVec2 low, ImVec2 high) {   // as large as fits, black round it
+        const float w = high.x - low.x, h = high.y - low.y;
+        const float fw = std::min(w, h * shape), fh = fw / shape;
+        const ImVec2 at(low.x + (w - fw) * 0.5f, low.y + (h - fh) * 0.5f);
+        draw->AddRectFilled(low, high, IM_COL32(0, 0, 0, 255));
+        if (texture != nullptr) {
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture)), at, ImVec2(at.x + fw, at.y + fh));
+        }
+    }
+    static std::string film_time(double seconds) {
+        const int whole = static_cast<int>(std::max(0.0, seconds));
+        char text[16];
+        std::snprintf(text, sizeof text, "%d:%02d", whole / 60, whole % 60);
+        return text;
+    }
+
+    // The film and its controls in `room`. `over`: over the whole window, the controls laid on the picture and hidden after a while
+    void film_stage(ImVec2 room, bool over) {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const float bar = ImGui::GetFrameHeight() * 2.0f + style.ItemSpacing.y * 2.0f;
+        const ImVec2 end(origin.x + room.x, origin.y + std::max(px(60.0f), over ? room.y : room.y - bar));
+        film_picture(ImGui::GetWindowDrawList(), film.texture(), film_shape(film.width(), film.height()), origin, end);
+        const bool controls = !over || film.paused() || film_seek_held || SDL_GetTicks() < film_controls_until;
+        if (over && !console) {
+            controls ? SDL_ShowCursor() : SDL_HideCursor();
+        }
+        ImGui::SetNextItemAllowOverlap();
+        ImGui::InvisibleButton("##picture", ImVec2(room.x, end.y - origin.y));
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            film.pause(false);
+            film_set_full(!film_full);
+        } else if (ImGui::IsItemClicked()) {
+            film.pause(!film.paused());
+        }
+        if (!controls) {
+            return;
+        }
+        const float margin = over ? px(24.0f) : 0.0f;
+        const float top = over ? origin.y + room.y - bar - px(16.0f) : end.y + style.ItemSpacing.y;
+        if (over) {
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(origin.x, top - px(12.0f)), ImVec2(origin.x + room.x, origin.y + room.y), ImGui::GetColorU32(ImGuiCol_WindowBg, 0.85f));
+        }
+        const float left = origin.x + margin, right = origin.x + room.x - margin;
+        ImGui::SetCursorScreenPos(ImVec2(left, top));
+        const std::string total = film_time(film.seconds());
+        const float time_width = ImGui::CalcTextSize("00:00 / 00:00").x;
+        if (!film_seek_held) {
+            film_seek_to = static_cast<float>(film.position());
+        }
+        ImGui::SetNextItemWidth(right - left - time_width - style.ItemSpacing.x);
+        const bool moved = ImGui::SliderFloat("##seek", &film_seek_to, 0.0f, static_cast<float>(film.seconds()), "", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
+        film_seek_held = ImGui::IsItemActive();
+        if ((moved && !film.jumping()) || ImGui::IsItemDeactivatedAfterEdit()) {
+            film.jump(film_seek_to);
+        }
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s / %s", film_time(film_seek_to).c_str(), total.c_str());
+        ImGui::SetCursorScreenPos(ImVec2(left, ImGui::GetCursorScreenPos().y));
+        if (button(film.paused() ? "Play##pause" : "Pause##pause", "Space", px(80.0f))) {
+            film.pause(!film.paused());
+        }
+        const auto at = std::find(film_order.begin(), film_order.end(), film_playing);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(at == film_order.end() || at == film_order.begin());
+        const bool previous = button("Previous", "P");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(at == film_order.end() || at + 1 == film_order.end());
+        const bool next = button("Next", "N");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::Checkbox("Play all", &film_all);
+        tooltip("Goes on to the next film at the end.");
+        const float full_width = px(140.0f), volume_width = px(130.0f);
+        const float word = ImGui::CalcTextSize("Volume").x;
+        ImGui::SameLine();
+        ImGui::SetCursorScreenPos(ImVec2(std::max(ImGui::GetCursorScreenPos().x, right - full_width - volume_width - word - style.ItemSpacing.x * 2.0f), ImGui::GetCursorScreenPos().y));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Volume");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(volume_width);
+        if (ImGui::SliderInt("##volume", &settings.film_volume, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
+            film.set_volume(settings.film_volume);
+        }
+        tooltip("Up and Down. For the films only.");
+        ImGui::SameLine();
+        if (button(film_full ? "Exit full screen##full" : "Full screen##full", "F, or a double click on the film.", full_width)) {
+            film_set_full(!film_full);
+        }
+        if (previous || next) {
+            film_step(next ? 1 : -1);
+        }
+    }
+    void film_whole_window() {
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::Begin("##film", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+        ImGui::PopStyleVar(2);
+        film_stage(ImGui::GetContentRegionAvail(), true);
+        ImGui::End();
+    }
+
+    // The tiles: the filters and Play all, then every film under its game
+    void extras_page() {
+        if (film_list.empty()) {
+            read_films();
+        }
+        static constexpr const char* kGames[] = {"All games", "THPS1", "THPS2", "THPS3", "THPS4"};
+        unsigned games = 0, kinds = 0;
+        for (const thpsource2::FilmEntry& entry : film_list) {
+            games |= 1u << entry.game;
+            kinds |= 1u << (static_cast<int>(entry.kind) + 1);
+        }
+        film_game = (games >> film_game & 1u) != 0 ? film_game : 0;
+        film_kind = (kinds >> film_kind & 1u) != 0 ? film_kind : 0;
+        ImGui::SetNextItemWidth(px(150.0f));
+        if (ImGui::BeginCombo("##filmgame", kGames[film_game])) {
+            for (int g = 0; g <= 4; ++g) {
+                if ((g == 0 || (games >> g & 1u) != 0) && ImGui::Selectable(kGames[g], film_game == g)) {
+                    film_game = g;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        tooltip("Show one game's films.");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(px(180.0f));
+        const auto kind_name = [](int k) { return k == 0 ? "All kinds" : thpsource2::kFilmKindNames[k - 1]; };
+        if (ImGui::BeginCombo("##filmkind", kind_name(film_kind))) {
+            for (int k = 0; k <= static_cast<int>(thpsource2::FilmKind::Count); ++k) {
+                if ((k == 0 || (kinds >> k & 1u) != 0) && ImGui::Selectable(kind_name(k), film_kind == k)) {
+                    film_kind = k;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        tooltip("Show one kind of film.");
+        const std::vector<int> shown = thpsource2::filter_films(film_list, film_game, film_kind);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(shown.empty());
+        const bool play_all = button("Play all", "Plays the films shown here one after another.");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kDim, "%zu films", shown.size());
+        if (importing_levels()) {
+            dim_wrapped("A disc is being added. The discs' films are back here when it's done.");
+        } else if ((games & 0b11010u) != 0b11010u) {
+            std::string missing;
+            for (const int g : {1, 3, 4}) {
+                if ((games >> g & 1u) == 0) {
+                    missing += (missing.empty() ? "" : ", ") + std::string(kGames[g]);
+                }
+            }
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "Not here: the films of %s. They come with your own PlayStation disc.", missing.c_str());
+            ImGui::SameLine();
+            if (button("Add a disc...", "Opens Settings > System.")) {
+                view = View::Settings;
+                settings_tab_request = kSettingsTabs - 1;
+            }
+        }
+
+        int start = -1;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImGui::BeginChild("##filmtiles", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
+        const float room = ImGui::GetContentRegionAvail().x;
+        const int columns = std::max(1, static_cast<int>((room + style.ItemSpacing.x) / (px(180.0f) + style.ItemSpacing.x)));
+        const float tile_width = std::floor((room - style.ItemSpacing.x * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+        const float edge = px(5.0f), small = ImGui::GetFontSize() * 0.9f;
+        const float image_height = std::floor((tile_width - edge * 2.0f) * 0.75f), tile_height = image_height + edge * 2.0f + small + px(6.0f);
+        const int focus = std::exchange(film_focus, -1);
+        int game = 0, column = 0;
+        for (const int k : shown) {
+            const thpsource2::FilmEntry& entry = film_list[static_cast<std::size_t>(k)];
+            if (entry.game != game) {
+                game = entry.game;
+                column = 0;
+                section(kGames[game]);
+            }
+            if (column != 0) {
+                ImGui::SameLine();
+            }
+            column = (column + 1) % columns;
+            ImGui::PushID(k);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            if (k == focus) {   // the page was opened (the first), or back from this film: the arrows and the controller go on from here
+                ImGui::SetKeyboardFocusHere();
+                if (k != 0) {
+                    ImGui::SetScrollHereY();
+                }
+            }
+            if (ImGui::Selectable("##tile", false, ImGuiSelectableFlags_None, ImVec2(tile_width, tile_height))) {
+                start = k;
+            }
+            if (ImGui::IsItemVisible()) {
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+                int w = 0, h = 0;
+                SDL_Texture* const picture = film_tiles.texture(renderer, entry.path, entry.psx(), w, h);
+                film_picture(draw, picture, film_shape(w, h), ImVec2(at.x + edge, at.y + edge), ImVec2(at.x + tile_width - edge, at.y + edge + image_height));
+                const ImVec4 clip(at.x + edge, at.y, at.x + tile_width - edge, at.y + tile_height);
+                draw->AddText(ImGui::GetFont(), small, ImVec2(at.x + edge, at.y + edge + image_height + px(4.0f)), ImGui::GetColorU32(ImGuiCol_Text), entry.name.c_str(), nullptr, 0.0f, &clip);
+            }
+            tooltip(entry.name.c_str());
+            ImGui::PopID();
+        }
+        pad_scroll();
+        ImGui::EndChild();
+        if (play_all) {
+            start = shown.front();
+        }
+        if (start >= 0) {
+            film_order = shown;
+            film_start(start);
+            film_all = play_all && film_playing >= 0;
+        }
+    }
+
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
     void open_trick_editor() {
         finish_split_edit();
@@ -8831,6 +9295,15 @@ private:
             draw->AddRect(ImVec2(at + w * 0.5f - b * 0.6f, mid - b * 0.4f), ImVec2(at + w * 0.5f + b * 1.4f, mid + b * 1.2f), ink, 1.0f, line);
             return w;
         }
+        case SDL_GAMEPAD_BUTTON_DPAD_UP:
+        case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: {   // the D-pad's cross, the pair of arms meant (up and down, or left and right) in the text's colour
+            const ImVec2 c(at + d * 0.5f, mid);
+            const float arm = d * 0.46f, half = d * 0.15f;
+            const bool across = button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
+            draw->AddRectFilled(ImVec2(c.x - arm, c.y - half), ImVec2(c.x + arm, c.y + half), across ? ink : plate, d * 0.08f);
+            draw->AddRectFilled(ImVec2(c.x - half, c.y - arm), ImVec2(c.x + half, c.y + arm), across ? plate : ink, d * 0.08f);
+            return d;
+        }
         default:
             break;
         }
@@ -8879,6 +9352,11 @@ private:
         std::vector<Hint> hints;
         if (initials_edit >= 0) {
             hints = {{SDL_GAMEPAD_BUTTON_DPAD_UP, "Up/Down", "Letter"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, "Left/Right", "Move"}, {south, "Enter", "Done"}};
+            return hints;
+        }
+        if (film_playing >= 0) {
+            hints = {{south, "Space", film.paused() ? "Play" : "Pause"}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, "Left/Right", "Skip"}, {SDL_GAMEPAD_BUTTON_DPAD_UP, "Up/Down", "Volume"},
+                     {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, "P", "Previous"}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, "N", "Next"}, {north, "F", "Full screen"}, {east, "Esc", "Back"}};
             return hints;
         }
         hints.push_back({south, "Enter", "Select"});
@@ -9561,7 +10039,7 @@ int main(int argc, char** argv) {
         }
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (!screenshot.empty() && !app.searching() && ++frames == 8) {   // (after a --drop's search)
+        if (!screenshot.empty() && !app.searching() && !app.film_waiting() && ++frames == 8) {   // (after a --drop's search)
             if (SDL_Surface* picture = SDL_RenderReadPixels(renderer, nullptr)) {
                 SDL_SaveBMP(picture, screenshot.c_str());
                 SDL_DestroySurface(picture);

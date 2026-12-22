@@ -98,6 +98,20 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   (32-band onset features, correlated at every offset and at speeds within 4 %): all 38 against the songs of RETHAWED-style music packs, 35 of them against published previews as well: 0.56 to 0.99 for the
   right file, at most 0.29 for the next. Lengths alone had 9 of 18 wrong. A file not in the table reads "THPS4 song 15".
 
+## Films (A13)
+
+- **Pictures.** `core/psx_film.hpp` (`psx::Film`, `decode_picture`): a picture is 4 to 12 sectors, each 32 bytes of header (0x0160, 0x8001, chunk, chunks, picture, bytes, width, height) and 2016 of
+  bitstream version 2 (all 66 films): MPEG-1's AC codes, 10-bit DC, blocks Cr Cb Y1..Y4, macroblocks down the columns, full-range 4:2:0. Every picture is whole, so a jump costs nothing. Version 3 is refused.
+- **Time is the sector's place:** 150 sectors a second for picture and sound (15 pictures a second, THPS1's music films 30, its Neversoft logo 20). Sound is one stream a film. A few empty sectors end most files.
+- **Untrusted:** sizes, counts and codes are checked, a damaged picture or sector is left out; `test_films` damages made-up films at random (also run once under address and undefined sanitizers).
+- **THPS2's** are Bink through `hal/ffmpeg/movie_source` (unchanged; the launcher links it, the DLLs are the game's in `Build\`). It only reads forward: a jump back starts again and reads on, a few ms a frame
+  (`FilmReader::jump_step`). `Rowley.dat` has 2 of 615 pictures FFmpeg cannot decode (as in the game): left out.
+- **Shape.** Shown as stored but for THPS1's music films (96x64) and THPS2's level films (176x48), which are shown 4:3 (by eye).
+- **Names and kinds:** `core/film_library.cpp`, by file name; who is in THPS2's `ms`, `od`, `pc`, `sm` and what `411`, `aaron`, `shaba`, `kona`, `bob` are is by looking. A disc's film it does not know shows
+  under its file's name.
+- **Page:** `docs/launcher/home.md` "Extras". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
+  (all 100 through the launcher's player on SDL's dummy devices).
+
 ## Checks
 
 `opentony_launcher_core_test` `test_ps1_assets` (made-up THPS1 and THPS4 discs). `OPENTONY_PS1_DISCS=<folder of .chd / .zip>` compares every region's small kinds with the USA disc's; with `OPENTONY_PS1_KEEP=<dir>` too it

@@ -122,7 +122,7 @@ add_custom_command(OUTPUT "${LAUNCHER_RESOURCES}"
 add_executable(THPSource2 ${OPENTONY_LAUNCHER_MAIN} "${LAUNCHER}/app/platform_posix.cpp" "${LAUNCHER_RESOURCES}" ${OPENTONY_LAUNCHER_SOURCES})
 target_include_directories(THPSource2 PRIVATE "${OPENTONY_ROOT}/src" "${LAUNCHER}/core" "${LAUNCHER}/app" "${OPENTONY_FONT_HINTS_INCLUDE}")
 target_compile_options(THPSource2 PRIVATE ${OT_WARNINGS})
-target_link_libraries(THPSource2 PRIVATE opentony_imgui "${OPENTONY_SDL3_LIBRARY}" opentony_zlib Threads::Threads)
+target_link_libraries(THPSource2 PRIVATE opentony_imgui opentony_movie_source "${OPENTONY_SDL3_LIBRARY}" opentony_zlib Threads::Threads)
 # the launcher sits in the install folder and libSDL3.so.0 in its Build folder (as SDL3.dll on Windows)
 # (BUILD_WITH_INSTALL_RPATH: no path of the machine that built it is left in the program the release ships)
 set_target_properties(THPSource2 PROPERTIES BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN/Build")
