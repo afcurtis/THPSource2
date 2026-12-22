@@ -13,20 +13,20 @@ namespace thpsource2 {
 
 // The first ten have a pad button ([JOYPAD]); all fourteen have keys ([KEYBOARD]).
 const std::array<ActionInfo, kActionCount> kActions = {{
-    {"JUMP", "Ollie"},
-    {"GRIND", "Grind"},
-    {"GRAB", "Grab"},
-    {"KICK", "Flip"},
-    {"SPINLEFT", "Spin Left"},
-    {"NOLLIE", "Nollie"},
-    {"SPINRIGHT", "Spin Right"},
-    {"SWITCH", "Switch"},
-    {"PAUSE", "Pause"},
-    {"CAMERA", "Camera"},
-    {"UP", "Up"},
-    {"DOWN", "Down"},
-    {"LEFT", "Left"},
-    {"RIGHT", "Right"},
+    {"JUMP", "Ollie", "JUMP"},
+    {"GRIND", "Grind", "GRIND"},
+    {"GRAB", "Grab", "KICK"},
+    {"KICK", "Flip", "GRAB"},
+    {"SPINLEFT", "Spin Left", "SPINLEFT"},
+    {"NOLLIE", "Nollie", "NOLLIE"},
+    {"SPINRIGHT", "Spin Right", "SPINRIGHT"},
+    {"SWITCH", "Switch", "SWITCH"},
+    {"PAUSE", "Pause", "PAUSE"},
+    {"CAMERA", "Camera", "CAMERA"},
+    {"UP", "Up", "UP"},
+    {"DOWN", "Down", "DOWN"},
+    {"LEFT", "Left", "LEFT"},
+    {"RIGHT", "Right", "RIGHT"},
 }};
 
 namespace {
@@ -156,6 +156,15 @@ std::size_t action_index(std::string_view ini_key) {
     return kActionCount;
 }
 
+std::size_t key_action_index(std::string_view key_entry) {
+    for (std::size_t k = 0; k < kActionCount; ++k) {
+        if (equal_nocase(kActions[k].key_entry, key_entry)) {
+            return k;
+        }
+    }
+    return kActionCount;
+}
+
 std::vector<std::string> split_commas(const std::string& text) {
     // strtok(text, ","): empty fields are skipped and the tokens are not trimmed
     std::vector<std::string> tokens;
@@ -227,7 +236,7 @@ std::optional<std::array<std::array<std::uint8_t, 4>, kActionCount>> simulate_ke
                 for (std::size_t k = 0; k < 4; ++k) {
                     if (index != k && equal_nocase(tables.key_names[chords[other][k]], parts[index])) {
                         if (why != nullptr) {
-                            *why = "the key " + parts[index] + " of " + kActions[a].ini_key + " is also a key of " + kActions[other].ini_key;
+                            *why = "the key " + parts[index] + " of " + kActions[a].key_entry + " is also a key of " + kActions[other].key_entry;
                         }
                         return std::nullopt;
                     }
@@ -236,7 +245,7 @@ std::optional<std::array<std::array<std::uint8_t, 4>, kActionCount>> simulate_ke
             const auto code = key_code_of(tables, parts[index]);
             if (!code) {
                 if (why != nullptr) {
-                    *why = "the key name \"" + parts[index] + "\" of " + kActions[a].ini_key + " is not one the game knows";
+                    *why = "the key name \"" + parts[index] + "\" of " + kActions[a].key_entry + " is not one the game knows";
                 }
                 return std::nullopt;
             }
@@ -403,7 +412,7 @@ std::optional<RetailTables> read_retail_tables(const std::vector<std::uint8_t>& 
         }
         const auto name = image.cstring(*name_pointer);
         const auto chord = image.word(kPairs + 8 * pair + 4);
-        const std::size_t a = name ? action_index(*name) : kActionCount;
+        const std::size_t a = name ? key_action_index(*name) : kActionCount;
         if (!chord || a == kActionCount || seen[a] || order == kActionCount) {
             error = "the keyboard bindings table is not the one of the Activision Value re-release";
             return std::nullopt;
@@ -488,7 +497,7 @@ Bindings read_bindings(const IniFile& ini, const RetailTables& tables, std::vect
     Bindings b = default_bindings(tables);
     std::array<std::optional<std::string>, kActionCount> values;
     for (std::size_t a = 0; a < kActionCount; ++a) {
-        values[a] = ini.get("KEYBOARD", kActions[a].ini_key);
+        values[a] = ini.get("KEYBOARD", kActions[a].key_entry);
     }
     std::string why;
     if (const auto chords = simulate_keyboard_load(tables, values, &why)) {
@@ -587,7 +596,7 @@ void write_bindings(IniFile& ini, const Bindings& b, const RetailTables& tables)
         const auto keys = distinct_keys(b.keys[a]);
         const auto plan = plan_slots(tables, a, keys);
         if (!plan) {
-            ini.set("KEYBOARD", kActions[a].ini_key, chord_text(tables, padded(keys)));   // find_conflicts reports it; the caller does not save it
+            ini.set("KEYBOARD", kActions[a].key_entry, chord_text(tables, padded(keys)));   // find_conflicts reports it; the caller does not save it
             continue;
         }
         // trailing slots that keep an empty default are left out, as the game writes its own entries
@@ -606,7 +615,7 @@ void write_bindings(IniFile& ini, const Bindings& b, const RetailTables& tables)
             }
             text += value == kKeepDefault ? tables.key_names[0] : tables.key_names[static_cast<std::uint8_t>(value)];
         }
-        ini.set("KEYBOARD", kActions[a].ini_key, text);
+        ini.set("KEYBOARD", kActions[a].key_entry, text);
     }
     for (std::size_t a = 0; a < kPadActionCount; ++a) {
         ini.set_int("JOYPAD", kActions[a].ini_key, b.pad[a]);

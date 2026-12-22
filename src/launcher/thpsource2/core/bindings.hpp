@@ -22,8 +22,11 @@ constexpr std::size_t kKeysPerAction = 3;
 constexpr int kPadButtonCount = 12;           // the buttons the standalone reports (standalone_platform.cpp write_joystick)
 
 struct ActionInfo {
-    const char* ini_key;       // the settings file's entry ([KEYBOARD] and, for the first ten, [JOYPAD])
+    const char* ini_key;       // the settings file's [JOYPAD] entry (the first ten)
     const char* label;         // the name the launcher shows
+    // The settings file's [KEYBOARD] entry. The game crosses two of them: its keyboard entry GRAB gives the pad's square, a flip, and KICK the circle, a grab
+    // (pad_input.cpp build_action_mask, kOrder); its pad entries and player two's keys are straight. So Grab's keys are KICK's and Flip's are GRAB's.
+    const char* key_entry;
 };
 extern const std::array<ActionInfo, kActionCount> kActions;
 
