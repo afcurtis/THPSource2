@@ -89,7 +89,7 @@ prefix, a list word cut short with a full stop ("impos.") being the start of the
 **The original game's saves** (2026-12-22, FixBatchDec22 B2; `src/launcher/career_saves.hpp`, checked in `launcher_core_test`). The collector counts a goal only when it sees it given, and a goal
 already on a loaded save is never given again, so a career begun in retail, copied in or played before the stats stayed unticked. `load_stats` therefore also reads every `Saves\*.SAV` that is a career
 (`load_career_saves`, never written): all of them together, as a set by skater, level and goal, joined to what the visits and the scores board have, so nothing counts twice. Taken: goals, medals (best
-of save and board), gaps (a tile lit "Found in the original THPS2 game", since a save has no count). A goal only a save has shows its skaters and no fastest time. Rows 0..9 only; the unused skater 16
+of save and board), gaps (a tile lit "Found in Classic Mode", since a save has no count). A goal only a save has shows its skaters and no fastest time. Rows 0..9 only; the unused skater 16
 stays out. Lifetime's "Career goals completed" is never below the THPS2 and THPS1 goals got (`goals_got`). A card with something got but no visit is lit and opens. The gap bits go in the order of the
 game's gap table: `kGapBitNames` in `gap_names.hpp`, written by `gap_totals.py --cpp`. **Header trap:** the game writes "SC" 0x12 0x01 on a career, a replay and a park alike (`MmuKit::save_file`), so
 `save_asset.hpp`'s "action type" does not tell them apart and refuses real files; the image's magic (0x101500 at +0x200) does. The order was checked on a save the game wrote with four known gaps

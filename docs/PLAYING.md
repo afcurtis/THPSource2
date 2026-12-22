@@ -36,12 +36,12 @@ The home page has four doors:
   its levels and contests in the original order, opened as the original opened them, each contest's best medal kept and its prize paid. Each skater
   has a career of their own.
   THPS4's career works its own way: see **THPS4's career**.
-- **The original THPS2 game** has its classic menus, career and saves, using your settings.
+- **Classic Mode** is the original THPS2 game, with its menus, career and saves, using your settings.
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
 - **Network Play** is coming.
 
 **Leaderboard** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
-Progress adds up the original THPS2 game (its own saves too), Arcade Mode and, where it counts, Split Screen; runs with cheats on do not count.
+Progress adds up Classic Mode (its own saves too), Arcade Mode and, where it counts, Split Screen; runs with cheats on do not count.
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
 
