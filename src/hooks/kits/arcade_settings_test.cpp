@@ -235,6 +235,36 @@ int main() {
     }
     CHECK(skaters.size() == 19 && times.size() == 7 && weathers.size() == 4 && !weathers.count(0));
 
+    {   // the styles of other games (plans PSXAssets.md A4): after THPS2's, the skater's own only, remembered by skater
+        Choice d;
+        d.styles_here[0] = {"thps1:hawk", "thps3:hawk2"};
+        d.styles_here[1] = {"thps1:burnq"};
+        CHECK(text(d, kStyle) == "STYLE  THPS2 A" && styles(d) == 5);
+        d.look = 2;
+        step(d, kStyle, 1);
+        CHECK(text(d, kStyle) == "STYLE  THPS1 A" && roll(d, 1).style_ref == "thps1:hawk" && roll(d, 1).look == 2);
+        step(d, kStyle, 1);
+        CHECK(text(d, kStyle) == "STYLE  THPS3 A" && d.style_refs[0] == "thps3:hawk2");
+        step(d, kSkater, 1);
+        CHECK(d.skater == 1 && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && styles(d) == 3);
+        d.style_refs[1] = "thps3:hawk2";   // another skater's model: Bob's own is worn
+        CHECK(roll(d, 1).style_ref.empty() && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0);
+        step(d, kSkater, -1);
+        CHECK(text(d, kStyle) == "STYLE  THPS3 A");
+        d.styles_here[0] = {"thps1:hawk"};   // the disc removed: his own worn, the choice kept
+        CHECK(text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && d.style_refs[0] == "thps3:hawk2");
+        d.random_skater = true;   // RANDOM draws only the drawn skater's
+        int drawn = 0;
+        for (std::uint32_t k = 0; k < 600; ++k) {
+            const Run r = roll(d, k * 7919u);
+            const auto& here = d.styles_here[static_cast<std::size_t>(r.skater)];
+            CHECK(r.style_ref.empty() || std::find(here.begin(), here.end(), r.style_ref) != here.end());
+            CHECK(r.look < thpsource2::skater_style_count(r.skater));
+            drawn += !r.style_ref.empty();
+        }
+        CHECK(drawn > 0);
+    }
+
     if (failures == 0) {
         std::printf("arcade_settings_test: ok\n");
     }

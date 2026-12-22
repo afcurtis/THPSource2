@@ -114,6 +114,9 @@ struct HostOptions {
     // The deck of another game or skater on a player's board (plans PSXAssets.md A3; standalone_deck.cpp): given the board picture the load is about to read
     // ("s2gXXXXX.bmp" of `character`'s deck) for player `slot`, puts in its place a name of 12 characters that the file backend serves, or leaves it
     void (*board_picture)(std::uint32_t slot, std::uint32_t character, char (&name)[16]) = nullptr;
+    // The style of another game on a player's skater (plans PSXAssets.md A4; standalone_style.cpp): true with the model's name (at most 8 characters, its .psx and
+    // .psh served by the file backend) that player `slot`'s `character` takes in place of the row's; asked wherever the row's name was (Skater_SelectModelName)
+    bool (*style_model)(std::uint32_t slot, std::uint32_t character, char (&name)[16]) = nullptr;
     std::uint32_t arcade_medal_images[3] = {0, 0, 0};   // the medal pictures (S2MEDAL1..3.BMP: gold, silver, bronze) of PROGRESS and THPS4's contests, made when first drawn, deleted with the level's panels (CoreKit::init_cleanup)
     // Settings' live home (2026-12-11): the time and weather show at once (the host's arcade_setting); a new skater or style needs the home reloaded:
     // arcade_settings_skater is true while the one chosen is not the one on screen. arcade_reopen_settings: the reload's first frame opens Settings on that

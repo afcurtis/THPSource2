@@ -4939,6 +4939,101 @@ void test_real_ps1_discs(const fs::path& scratch) {
     }
 }
 
+// The styles of the other games (plans PSXAssets.md A4): each skater's own only, the settings, and THPS1's models made to fit (a made-up one)
+void test_styles(const fs::path& scratch) {
+    namespace styles = opentony::runtime::styles;
+    CHECK(styles::parse("thps3:hawk2") == (styles::Ref{3, "hawk2"}) && styles::format({1, "hawk"}) == "thps1:hawk");
+    CHECK(!styles::parse("thps2:hawk2") && !styles::parse("thps3:../x") && !styles::parse("thps3:toolongname") && !styles::parse(""));
+    // no model of a game belongs to two skaters
+    for (const auto& a : styles::kStyles) {
+        for (const auto& b : styles::kStyles) {
+            CHECK(a.row == b.row || styles::ref_of(a) != styles::ref_of(b));
+        }
+        CHECK(a.row >= 0 && a.row < 20 && !skater_is_custom(a.row));
+    }
+
+    const fs::path data = scratch / "style_data", imported = scratch / "style_imported";
+    const auto touch = [](const fs::path& path) {
+        fs::create_directories(path.parent_path());
+        std::ofstream(path) << "x";
+    };
+    touch(data / "HAWK.PSX");
+    touch(data / "HAWK.PSH");
+    touch(imported / "THPS3" / "skaters" / "hawk2.psx");
+    touch(imported / "THPS3" / "skaters" / "hawk2.psh");
+    touch(imported / "THPS4" / "skaters" / "hawk2.psx");   // no .psh: not offered
+    const auto tony = skater_styles(data, imported, 0);
+    CHECK(tony.size() == 2 && styles::label(*tony[0]) == "THPS1 A" && styles::label(*tony[1]) == "THPS3 A" && skater_styles(data, imported, 1).empty());
+
+    Settings a;
+    a.arcade_style_refs[0] = "thps3:hawk2";
+    a.arcade_style_refs[1] = "thps4:burnq2";
+    a.split_players[0].style = "thps1:hawk";
+    a.split_players[1].skater = 1;
+    a.split_players[1].style = "thps3:hawk2";   // Tony's on Bob: left out
+    IniFile ini;
+    write_settings(ini, a);
+    Settings b = read_settings(ini);
+    CHECK(b.arcade_style_refs == a.arcade_style_refs && b.split_players[0].style == "thps1:hawk" && b.split_players[1].style.empty());
+    b.split_start = true;
+    std::string rules;
+    for (const auto& [name, value] : launch_environment(b, "")) {
+        rules = name == "OT_SPLIT_SCREEN" ? value : rules;
+    }
+    CHECK(rules.find(",style1=thps1:hawk") != std::string::npos && rules.find("style2") == std::string::npos);
+    ini.set("Arcade", "ImportedStyles", "thps4:burnq2,thps4:burnq2,junk");   // the first is Bob's, on Tony's row
+    CHECK(read_settings(ini).arcade_style_refs[0].empty() && read_settings(ini).arcade_style_refs[1] == "thps4:burnq2" && read_settings(ini).arcade_style_refs[2].empty());
+
+    // a THPS1 file: every part one vertex at its joint, all of them hung from the shoulder's height; two names the wrong way round
+    std::vector<std::uint8_t> model;
+    const auto u16 = [&](int v) { model.push_back(static_cast<std::uint8_t>(v)); model.push_back(static_cast<std::uint8_t>(v >> 8)); };
+    const auto u32 = [&](int v) { u16(v); u16(v >> 16); };
+    u16(4), u16(2), u32(0), u32(19);
+    std::vector<std::string> names;
+    for (const styles::Joint& j : styles::kJoints) {
+        names.emplace_back(j.part);
+        const bool head = names.back() == "head";
+        u32(0), u32(head ? j.x * 4096 : 0), u32(head ? j.y * 4096 : -143 * 4096), u32(head ? j.z * 4096 : 0);
+        for (int k = 0; k < 5; ++k) {
+            u32(0);
+        }
+    }
+    u32(19);
+    const std::size_t first = model.size() + 4 * 19 + 4;
+    for (int k = 0; k < 19; ++k) {
+        u32(static_cast<int>(first) + k * 44);
+    }
+    u32(0);
+    for (const styles::Joint& j : styles::kJoints) {
+        const bool head = std::string(j.part) == "head";
+        u16(0), u16(2), u16(0), u16(0), u32(0);
+        for (int k = 0; k < 6; ++k) {
+            u16(0);
+        }
+        u32(0);
+        u16(head ? 0 : j.x * 16), u16(head ? 0 : (j.y + 143) * 16), u16(head ? 0 : j.z * 16), u16(0);
+        u16(0), u16(7), u16(0), u16(2);   // a neighbour's vertex, by number: never moved
+    }
+    std::vector<std::string> given = names;
+    std::swap(given[7], given[8]);   // stomach, chest
+    std::vector<std::uint8_t> cut(model.begin(), model.begin() + 700), kept = cut;
+    std::vector<std::string> same = given;
+    CHECK(!styles::fit_thps1(cut, same) && cut == kept);
+    CHECK(styles::fit_thps1(model, given) && given == names);
+    bool at_joint = true;
+    for (std::size_t k = 0; k < 19; ++k) {
+        const std::size_t at = first + k * 44 + 28;
+        for (std::size_t b8 = 0; b8 < 6; ++b8) {
+            at_joint = at_joint && model[at + b8] == 0;
+        }
+        at_joint = at_joint && model[at + 10] == 7;
+    }
+    CHECK(at_joint);
+    const std::string psh = styles::write_parts("ots1", {"right_thigh", "head"});
+    CHECK(psh.find("#define OTS1PART_X_RIGHT_THIGH") == std::string::npos && psh.find("#define OTS1PART_X_right_thigh\t") == 0 && styles::part_names(psh) == (std::vector<std::string>{"right_thigh", "head"}));
+    CHECK(styles::part_names("#define MUSKAPART_BOOMBOX\t\t\t0\n//   parent: x\n#define MUSKAPART_MUSKA_HEAD 1\r\n") == (std::vector<std::string>{"boombox", "head"}));
+}
+
 // The deck page's list (plans PSXAssets.md A3) on made-up pictures, and the board in play made from one
 void test_deck_library(const fs::path& scratch) {
     namespace decks = opentony::runtime::decks;
@@ -5039,6 +5134,7 @@ int main(int argc, char** argv) {
     test_ps1_levels(scratch);
     test_ps1_assets(scratch);
     test_deck_library(scratch);
+    test_styles(scratch);
     test_ps1_sound();
     test_ps1_gaps();
     test_ps1_goals();

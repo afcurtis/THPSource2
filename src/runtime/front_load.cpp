@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "front.hpp"
+#include "host_options.hpp"
 #include "level_set.hpp"
 #include "thps4_hooks.hpp"
 
@@ -10,6 +11,7 @@ using namespace opentony::runtime::autoviews;
 namespace {
 
 std::uint32_t u(std::int32_t v) { return static_cast<std::uint32_t>(v); }
+constexpr std::uint32_t kStyleName = 0x7ff0e9c0;   // the scratch window (core_main.cpp has the same)
 
 constexpr std::uint32_t kManager = 0x0056c580;              // the skater manager (the this of its methods)
 constexpr std::uint32_t kSelectionRecords = 0x0053a514;     // flags of the character table: bit 0 the steamer sounds, bit 1 a custom skater
@@ -55,7 +57,12 @@ void FrontScreens::skater_load_player_resources(std::uint32_t player) {
     std::uint32_t region;
     if ((byte_at(m_, kSelectionRecords + slot * kCharacterStride) & 2) == 0) {
         const std::uint32_t costume = engine_value(0x004b0cd0, {kManager, player});
-        const std::uint32_t name = engine_value(0x004b1700, {slot, costume});
+        std::uint32_t name = engine_value(0x004b1700, {slot, costume});
+        char style[16] = {};
+        if (host_options().style_model != nullptr && host_options().style_model(player, slot, style)) {
+            name = kStyleName;   // not retail: a style of another game (HostOptions::style_model)
+            m_.write(name, std::vector<std::uint8_t>(style, style + sizeof style));
+        }
         region = engine_value(0x004b43e0, {name, player});
     } else {
         const std::uint32_t memory = operator_new(0x2c);

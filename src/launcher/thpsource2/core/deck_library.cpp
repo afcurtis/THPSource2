@@ -1,6 +1,7 @@
 #include "deck_library.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -184,6 +185,25 @@ std::vector<Deck> load_decks(const fs::path& data, const fs::path& imported) {
         }
     }
     return library.all;
+}
+
+std::vector<const opentony::runtime::styles::Entry*> skater_styles(const fs::path& data, const fs::path& imported, int skater) {
+    std::vector<const opentony::runtime::styles::Entry*> out;
+    for (const auto& e : opentony::runtime::styles::kStyles) {
+        if (e.row != skater) {
+            continue;
+        }
+        const std::string model = e.model;
+        std::string upper = model;
+        std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        std::error_code error;
+        const fs::path folder = e.game == 1 ? data : imported / ("THPS" + std::to_string(e.game)) / "skaters";
+        const auto there = [&](const char* small, const char* large) { return fs::exists(folder / (model + small), error) || fs::exists(folder / (upper + large), error); };
+        if (there(".psx", ".PSX") && there(".psh", ".PSH")) {
+            out.push_back(&e);
+        }
+    }
+    return out;
 }
 
 Deck describe_deck(const fs::path& data, const fs::path& imported, const decks::Ref& ref) {

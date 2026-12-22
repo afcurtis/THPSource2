@@ -1,5 +1,6 @@
 // The launcher's Split Screen (standalone_split.hpp; docs/LAUNCHER.md, "Split Screen").
 #include "standalone_split.hpp"
+#include "standalone_style.hpp"
 
 #include "guest_arena.hpp"
 #include "../../launcher/split_rounds.hpp"
@@ -172,6 +173,8 @@ void read() {
             }
         } else if (key == "deck1" || key == "deck2") {
             o.deck[key == "deck1" ? 0 : 1] = value;
+        } else if (key == "style1" || key == "style2") {
+            o.style[key == "style1" ? 0 : 1] = value;
         } else if (key == "tricks") {
             o.has_p2_tricks = parse_tricks(value, o.p2_tricks);
         }
@@ -313,7 +316,7 @@ void split_level_select(void (*select)(std::uint32_t character, std::uint32_t pl
     if (character < 20) {   // the style, as options_choose_skater's write_look does for player one: only one the row has and has open
         const std::uint32_t row = kSkaterRows + character * kSkaterRowStride;
         const std::uint32_t flags = retail<std::uint32_t>(row + 0x15c);
-        const std::uint32_t look = static_cast<std::uint32_t>(o.p2_look);
+        const std::uint32_t look = style_there(1, character) ? 0u : static_cast<std::uint32_t>(o.p2_look);
         if (retail<std::uint32_t>(row + look * 8) != 0 && !(look == 2 && (flags & 0x08u) != 0) && !(look == 3 && (flags & 0x10u) != 0)) {
             retail<std::uint32_t>(slot + 8) = look;
         }

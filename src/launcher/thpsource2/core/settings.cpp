@@ -4,6 +4,7 @@
 #include "deck_names_generated.hpp"
 #include "runtime/deck_pictures.hpp"
 #include "runtime/level_set.hpp"
+#include "runtime/style_models.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -311,6 +312,7 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_shuffle_weather = from.arcade_shuffle_weather;
     to.arcade_decks = from.arcade_decks;
     to.arcade_deck_refs = from.arcade_deck_refs;
+    to.arcade_style_refs = from.arcade_style_refs;
     to.arcade_shuffle_deck = from.arcade_shuffle_deck;
     to.deck_filter_game = from.deck_filter_game;
     to.deck_filter_skater = from.deck_filter_skater;
@@ -403,6 +405,25 @@ bool board_speed_run_level(int level) {
 }
 
 int skater_deck_count(int skater) { return skater_is_custom(skater) ? 20 : 8; }
+
+std::string style_ref_for(int skater, const std::string& text) {
+    namespace styles = opentony::runtime::styles;
+    const styles::Ref ref = styles::parse(text);
+    return styles::find(skater, ref) != nullptr ? styles::format(ref) : std::string();
+}
+
+std::array<std::string, 20> style_refs_from(const std::string& text) {
+    std::array<std::string, 20> out;
+    std::size_t at = 0;
+    for (std::size_t k = 0; k < out.size() && at <= text.size(); ++k) {
+        const std::size_t end = std::min(text.find(',', at), text.size());
+        out[k] = style_ref_for(static_cast<int>(k), text.substr(at, end - at));
+        at = end + 1;
+    }
+    return out;
+}
+
+std::string style_refs_text(const std::array<std::string, 20>& refs) { return deck_refs_text(refs); }   // the same list form
 
 std::array<std::string, 20> deck_refs_from(const std::string& text) {
     std::array<std::string, 20> out;
@@ -983,6 +1004,7 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_shuffle_weather = ini.get_bool("Arcade", "ShuffleWeather", d.arcade_shuffle_weather);
     s.arcade_decks = per_skater_values(ini.get_string("Arcade", "Decks"), 0, skater_deck_count);
     s.arcade_deck_refs = deck_refs_from(ini.get_string("Arcade", "ImportedDecks"));
+    s.arcade_style_refs = style_refs_from(ini.get_string("Arcade", "ImportedStyles"));
     s.arcade_shuffle_deck = ini.get_bool("Arcade", "ShuffleDeck", false);
     s.deck_filter_game = std::clamp(ini.get_int("Arcade", "DeckGame", 0), 0, 4);
     s.deck_filter_skater = ini.get_string("Arcade", "DeckSkater", "");
@@ -1009,6 +1031,7 @@ Settings read_settings(const IniFile& ini) {
         }
         player.look = std::clamp(ini.get_int(kSplitScreen, (prefix + "Look").c_str(), d.split_players[p].look), 0, skater_style_count(player.skater) - 1);
         player.trick_set = ini.get_string(kSplitScreen, (prefix + "TrickSet").c_str(), d.split_players[p].trick_set);
+        player.style = style_ref_for(player.skater, ini.get_string(kSplitScreen, (prefix + "ImportedStyle").c_str(), ""));
         player.deck = opentony::runtime::decks::format(opentony::runtime::decks::parse(ini.get_string(kSplitScreen, (prefix + "Deck").c_str(), "")));
         player.shuffle_deck = ini.get_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), false);
         player.handicap = std::clamp(ini.get_int(kSplitScreen, (prefix + "Handicap").c_str(), d.split_players[p].handicap), kHandicapMin, 0);
@@ -1174,6 +1197,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool("Arcade", "ShuffleWeather", s.arcade_shuffle_weather);
     ini.set("Arcade", "Decks", per_skater_text(s.arcade_decks));
     ini.set("Arcade", "ImportedDecks", deck_refs_text(s.arcade_deck_refs));
+    ini.set("Arcade", "ImportedStyles", style_refs_text(s.arcade_style_refs));
     ini.set_bool("Arcade", "ShuffleDeck", s.arcade_shuffle_deck);
     ini.set_int("Arcade", "DeckGame", s.deck_filter_game);
     ini.set("Arcade", "DeckSkater", s.deck_filter_skater);
@@ -1195,6 +1219,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set_int(kSplitScreen, (prefix + "Skater").c_str(), s.split_players[p].skater);
         ini.set_int(kSplitScreen, (prefix + "Look").c_str(), s.split_players[p].look);
         ini.set(kSplitScreen, (prefix + "TrickSet").c_str(), s.split_players[p].trick_set);
+        ini.set(kSplitScreen, (prefix + "ImportedStyle").c_str(), s.split_players[p].style);
         ini.set(kSplitScreen, (prefix + "Deck").c_str(), s.split_players[p].deck);
         ini.set_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), s.split_players[p].shuffle_deck);
         ini.set_int(kSplitScreen, (prefix + "Handicap").c_str(), s.split_players[p].handicap);
@@ -1394,6 +1419,12 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             }
             if (mode == kSplitHorse) {
                 rules += ",word=" + normalize_horse_word(s.split_word);
+            }
+            if (!one.style.empty()) {
+                rules += ",style1=" + one.style;
+            }
+            if (!two.style.empty()) {
+                rules += ",style2=" + two.style;
             }
             if (!one.deck.empty()) {
                 rules += ",deck1=" + one.deck;

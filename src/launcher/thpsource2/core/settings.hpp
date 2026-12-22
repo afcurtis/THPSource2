@@ -94,6 +94,7 @@ struct SplitPlayer {
     int handicap = 0;         // kHandicapMin..0: the stats start at 10 and it takes from every one
     std::string deck;         // [SplitScreen] P1Deck, P2Deck: a deck by game and file ("thps3:s2dbi01a", runtime/deck_pictures.hpp), empty: the skater's first
     bool shuffle_deck = false;   // P1ShuffleDeck, P2ShuffleDeck: drawn at each start from the deck page's filters
+    std::string style;        // [SplitScreen] P1ImportedStyle, P2ImportedStyle: a style of another game ("thps3:hawk2"), worn in place of look; empty: none
 };
 
 // Arcade's default stats table: every skater's ten stats at 10
@@ -202,6 +203,9 @@ struct Settings {
     // none). arcade_decks' stays the one whose stats count and the one ridden if the named disc is removed. ShuffleDeck: drawn at each start from the deck page's
     // filters. DeckGame (0 All, 1..4) and DeckSkater (a name, empty: All) are those filters
     std::array<std::string, 20> arcade_deck_refs{};
+    // [Arcade] ImportedStyles: by skater row, a style of another game worn in place of quick_look ("thps3:hawk2", runtime/style_models.hpp; empty: none).
+    // quick_look stays the one worn if the disc is removed
+    std::array<std::string, 20> arcade_style_refs{};
     bool arcade_shuffle_deck = false;
     int deck_filter_game = 0;
     std::string deck_filter_skater;
@@ -241,7 +245,7 @@ struct Settings {
     bool split_shuffle_weather = false;
     int split_time = 1;            // kSplitTimeNames: Two Minutes, the game's own first choice
     std::string split_word = "HORSE";
-    std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0, "", false}, SplitPlayer{1, 0, "", 0, "", false}};
+    std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0, "", false, ""}, SplitPlayer{1, 0, "", 0, "", false, ""}};
     bool split_start = false;
     std::string split_tricks;
     // the devices of a Split Screen ([Gamepad] Player1Device; [Player2] Device, Keys)
@@ -425,6 +429,10 @@ extern const std::array<const char*, 3> kTruckNames;   // the Skate Shop's truck
 // [Arcade] ImportedDecks: 20 deck names, comma-separated, by skater row; anything that is no deck's name reads as none
 std::array<std::string, 20> deck_refs_from(const std::string& text);
 std::string deck_refs_text(const std::array<std::string, 20>& refs);
+// [Arcade] ImportedStyles, the same way; a style the row's skater does not have reads as none
+std::array<std::string, 20> style_refs_from(const std::string& text);
+std::string style_refs_text(const std::array<std::string, 20>& refs);
+std::string style_ref_for(int skater, const std::string& text);   // the style's ref, "" when the skater does not have it
 
 // [Arcade] Decks / Trucks: 20 numbers, comma-separated, by skater row. Reading takes each number in 0..limit(row) - 1, else `fallback`
 std::string per_skater_text(const std::array<int, 20>& values);

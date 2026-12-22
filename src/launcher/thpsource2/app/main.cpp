@@ -6660,14 +6660,10 @@ private:
             shuffle_box("skater", settings.shuffle_skater, "A random skater for each Arcade level.");
         }
         // the style list follows the skater: only the styles that skater has, and nothing to choose with fewer than two
-        const int styles = skater_style_count(settings.quick_skater);
-        settings.quick_look = std::min(settings.quick_look, styles - 1);
         const float narrow = control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x;
-        if (!settings.shuffle_skater && styles >= 2) {
-            static constexpr const char* kLooks[] = {"Style A", "Style B", "Style C", "Style D"};
-            row("Style", nullptr);
-            ImGui::SetNextItemWidth(narrow);
-            combo("##style", settings.quick_look, kLooks, static_cast<std::size_t>(styles));
+        settings.quick_look = std::min(settings.quick_look, skater_style_count(settings.quick_skater) - 1);
+        if (!settings.shuffle_skater) {
+            style_row(settings.quick_skater, settings.quick_look, settings.arcade_style_refs[static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19))], narrow);
         }
         // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
         // skater draws its deck too, and its Trucks row sets every skater's trucks
@@ -7264,13 +7260,9 @@ private:
                 }
                 ImGui::EndCombo();
             }
-            const int styles = skater_style_count(player.skater);
-            player.look = std::min(player.look, styles - 1);
-            if (styles >= 2) {
-                static constexpr const char* kLooks[] = {"Style A", "Style B", "Style C", "Style D"};
-                row("Style", nullptr);
-                combo("##style", player.look, kLooks, static_cast<std::size_t>(styles));
-            }
+            player.look = std::min(player.look, skater_style_count(player.skater) - 1);
+            player.style = style_ref_for(player.skater, player.style);   // the skater before's
+            style_row(player.skater, player.look, player.style, 0.0f);
             static constexpr const char* kTricksTip = "A custom trick set or the skater's own tricks. If both players pick the same skater, they share player 1's set.";
             row("Tricks", kTricksTip);
             {
@@ -7716,6 +7708,48 @@ private:
     }
 
     // The Deck row: the chosen deck's picture and name, and the button to the deck page
+    // A skater's styles, his own only: THPS2's, then those of the other games that are here (plans PSXAssets.md A4). `ref` is the imported one's, kept while its
+    // disc is gone (`look` is worn then); nothing to choose with fewer than two
+    void style_row(int skater, int& look, std::string& ref, float width) {
+        const int own = skater_style_count(skater);
+        const std::vector<const opentony::runtime::styles::Entry*> others = skater_styles(deck_data(), imported_root(), skater);
+        if (own + static_cast<int>(others.size()) < 2) {
+            return;
+        }
+        std::string shown = (others.empty() ? "Style " : "THPS2 ") + std::string(1, static_cast<char>('A' + look));
+        const std::string looks = shown;
+        for (const auto* e : others) {
+            if (ref == opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*e))) {
+                shown = opentony::runtime::styles::label(*e);
+            }
+        }
+        const bool gone = !ref.empty() && shown == looks;
+        row("Style", "This skater's looks from each game. THPS3's and THPS4's need their disc imported.");
+        if (width > 0.0f) {
+            ImGui::SetNextItemWidth(width);
+        }
+        if (ImGui::BeginCombo("##style", shown.c_str())) {
+            for (int k = 0; k < own; ++k) {
+                const std::string name = (others.empty() ? "Style " : "THPS2 ") + std::string(1, static_cast<char>('A' + k));
+                if (ImGui::Selectable(name.c_str(), shown == looks && look == k)) {
+                    look = k;
+                    ref.clear();
+                }
+            }
+            for (const auto* e : others) {
+                const std::string name = opentony::runtime::styles::label(*e);
+                if (ImGui::Selectable(name.c_str(), shown == name)) {
+                    ref = opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*e));
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (gone) {
+            indent_to_control();
+            ImGui::TextColored(kDim, "%s", "The chosen style's disc isn't imported.");
+        }
+    }
+
     void deck_row(int target) {
         static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
         row("Deck", kTip);

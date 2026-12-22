@@ -52,6 +52,27 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   chosen board under a name of its own (`otdNNNNN.bmp`). A picture that is not there: the board retail would load. Arcade's DECK row steps the eight and then the named one.
 - **Split Screen with no deck named** loads `s2gbi01a` for both players whoever they are (seen in runs; not changed).
 
+## Styles in play (A4)
+
+- **A style is its own skater's only** (the person, 2026-12-22; decks are the opposite). `runtime/style_models.hpp` `kStyles`: 39 rows (skater row, game, model, letter); every reader asks `find(row, ref)`,
+  so another skater's model reads as none. A style is named `thps<1|3|4>:<model>`. Left out as copies: THPS3's B of nine skaters and THPS4's B of all (THPS2's or THPS3's files), Hawk's THPS3 B (his A but
+  for the board's picture, which the deck replaces). THPS1's are in `ALL.PKR` (no disc); `RASTA` is out.
+- **Settings:** `[Arcade] ImportedStyles` (20 names by skater row, so remembered per skater), `[SplitScreen] P1ImportedStyle`, `P2ImportedStyle`. `QuickLook` / `P1Look` stay the THPS2 style worn when the
+  file is not there; the named one is kept. The game: `Run::style_ref`; `OT_SPLIT_SCREEN` `style1=`, `style2=`.
+- **How a model is chosen and loaded.** Row's name from `Skater_SelectModelName` (0x004b1700, unchanged), then `HostOptions::style_model(player, character, name)` may put another in its place, at the two loads of play:
+  `CoreKit::create_skater_objects` and `FrontScreens::skater_load_player_resources`. Retail's player select and stat screens do not ask (Classic Mode only). `standalone_style.cpp` serves `.psx` and `.psh` under
+  a name of its own (`ots` + 5 hex): the names clash with THPS2's (`hawk2`), are at most 8 characters, and the region is found by the name with the player's digit for its first character.
+  The name lives at `kStyleName` (0x7ff0e9c0) while it loads. The full model serves two players too; the `_L` models are not used (nor does the PC game).
+- **Matched to the animations by part name.** The `.psh`'s k-th name is model k; `merge_model_parts` finds it in `sk2anim.psh`. The token before `PART_` must be the file's own name (`write_parts`). A name the bank
+  lacks leaves the part on what the order held. All play THPS2's `sk2anim`.
+- **Skeleton.** Every THPS2, THPS3 and THPS4 skater has the bank's rest joints exactly (`kJoints`), so those files go in as they are. **THPS1's do not:** same standing pose, but legs (and most trunks and arms)
+  hang from the shoulder's height, and Hawk's, Glifberg's and Rowley's `.psh` misname parts. `fit_thps1` names limbs by place and moves each part's vertices to the joint (not the ones with flag 2: a neighbour's
+  vertex by number). Steamer's and Private Carrera's bodies are shorter: `kShortJoints`, estimated from their meshes. Muska's boombox goes with the right hand; his wheels are one part, so
+  `setup_appearance` uses the back pair for the missing front pair.
+  The other way round (A6b, a THPS1 animation on THPS2's bank): its translations are for THPS1's pivots, so they need the same shift: joint = pivot + rotation * (joint - pivot at rest) (worked out, not tried).
+- **Tony's third style** has its own trick bindings (`kAlternateBindings`): under an imported style the costume is 0, his usual tricks.
+- **Checked** in Split Screen under Wine, every style: riding, grab, grind, bail.
+
 ## Songs in play (A2)
 
 - **Decoder:** `runtime/xa_audio.hpp` (header only): `xa::Decoder::decode(sector, out)` takes one 2336-byte sector and appends interleaved 16-bit samples; `sector_format` says whether it is sound and its rate,

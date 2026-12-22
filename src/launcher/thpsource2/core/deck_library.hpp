@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "runtime/deck_pictures.hpp"
+#include "runtime/style_models.hpp"
 
 namespace thpsource2 {
 
@@ -39,6 +40,9 @@ int find_deck(const std::vector<Deck>& all, const decks::Ref& ref);
 // colours and its dither count as the PC's). Measured on the four games: the same art is at most 0.34 in 100, the nearest two different ones 2.2 (a label), a
 // recolour 3 or more
 [[nodiscard]] bool same_deck(const decks::Picture& a, const decks::Picture& b);
+
+// The styles of the other games `skater` has here (his own only), in the lists' order: THPS1's in the unpacked game data, THPS3's and THPS4's in the imports
+std::vector<const opentony::runtime::styles::Entry*> skater_styles(const std::filesystem::path& data, const std::filesystem::path& imported, int skater);
 
 // THPS2's deck `deck` (0..7, a created skater's 0..19) of `skater`'s set
 decks::Ref own_deck_ref(int skater, int deck);

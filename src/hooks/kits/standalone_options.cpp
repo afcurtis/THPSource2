@@ -3,6 +3,7 @@
 #include "standalone_scores.hpp"
 #include "standalone_stats.hpp"
 #include "standalone_deck.hpp"
+#include "standalone_style.hpp"
 #include "standalone_split.hpp"
 #include "arcade_settings.hpp"
 
@@ -252,7 +253,7 @@ bool arcade_setting_off(int row) {
 // wait for the next level (arcade_pick loads it, even the same level and mode, as they differ from the loaded ones)
 bool arcade_settings_skater() {
     const ArcadeSettingsState& a = g_arcade_settings;
-    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.deck != a.loaded.deck || a.next.deck_ref != a.loaded.deck_ref;
+    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.style_ref != a.loaded.style_ref || a.next.deck != a.loaded.deck || a.next.deck_ref != a.loaded.deck_ref;
 }
 
 // Back with a skater or style not applied: the one on screen chosen again
@@ -261,6 +262,9 @@ void arcade_settings_discard() {
     a.choice.skater = a.loaded.skater;
     a.choice.look = a.loaded.look;
     a.choice.random_skater = false;
+    if (!a.loaded.style_ref.empty() || arcade::style_worn(a.choice, a.loaded.skater) >= 0) {   // (a named style whose disc is gone stays named)
+        a.choice.style_refs[arcade::row_of(a.loaded.skater)] = a.loaded.style_ref;
+    }
     a.choice.decks[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck;
     if (a.choice.drawn.empty()) {
         a.choice.refs[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck_ref;
@@ -299,6 +303,7 @@ bool arcade_pick() {
         arcade::equip(a.next, a.choice);
         a.next.deck = a.loaded.deck;   // drawn with the skater, held with it
         a.next.deck_ref = a.loaded.deck_ref;
+        a.next.style_ref = a.loaded.style_ref;
     }
     std::printf("options: arcade: pick: skater %d, look %d, deck %d, trucks %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.deck, a.next.truck,
                 a.next.time_of_day, a.next.weather, a.next == a.loaded ? "" : " (load)");
@@ -332,6 +337,7 @@ void arcade_settings_boot(GameOptions& o) {
     a.file = a.path.empty() ? thpsource2::Settings{} : thpsource2::read_settings(thpsource2::IniFile::load(a.path));
     for (std::size_t k = 0; k < a.choice.spare.size(); ++k) {
         a.choice.spare_names[k] = deck_ref_name(a.choice.spare[k]);
+        a.choice.styles_here[k] = style_refs(static_cast<int>(k));
     }
     if (const char* drawn = std::getenv("OT_DECK"); drawn != nullptr && *drawn != '\0') {
         a.choice.drawn = drawn;
@@ -664,6 +670,7 @@ void read_options() {
     }
     if (runtime::host_options().arcade || (o.quick_level >= 0 && split_options().active)) {
         runtime::host_options().board_picture = deck_board_picture;   // Arcade and the Split Screen only (standalone_deck.cpp)
+        runtime::host_options().style_model = style_model;            // the same (standalone_style.cpp)
     }
 }
 
@@ -1495,11 +1502,17 @@ std::string options_deck_ref(std::uint32_t character) {
     return runtime::host_options().arcade && static_cast<std::uint32_t>(run.skater) == character ? run.deck_ref : std::string();
 }
 
+std::string options_style_ref(std::uint32_t character) {
+    const arcade::Run& run = g_arcade_settings.loaded;
+    return runtime::host_options().arcade && static_cast<std::uint32_t>(run.skater) == character ? run.style_ref : std::string();
+}
+
 int options_choose_skater(int skater, int look) {
     if (skater >= 0 && skater < 20 && retail<std::uint32_t>(kSkaterRows + static_cast<std::uint32_t>(skater) * kSkaterRowStride + kSkaterRowUnlocked) != 0) {
         call_native_or_seam(kSelectCharacter, {static_cast<std::uint32_t>(skater), 0});
     }
-    write_look(look);   // after the choice: selecting the character a slot holds already leaves its costume alone
+    // (a style of another game over it: the first style, whose tricks are the skater's usual ones; Tony's third has its own, kAlternateBindings)
+    write_look(style_there(0, retail<std::uint32_t>(kSkaterSlot)) ? 0 : look);   // after the choice: selecting the character a slot holds already leaves its costume alone
     return static_cast<int>(retail<std::uint32_t>(kSkaterSlot + kSlotCostume));
 }
 

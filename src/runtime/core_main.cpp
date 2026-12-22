@@ -25,6 +25,7 @@ using Word = std::uint32_t;
 constexpr Word kScratch = pcplatform::kScratchBase;
 constexpr Word kNormalizeVector = kScratch + 0x500;       // the vector handed to Math_NormalizeFixed12 (a stack local in retail)
 constexpr Word kNameBuffer = kScratch + 0x520;            // the skater model name / texture name buffers
+constexpr Word kStyleName = 0x7ff0e9c0;                   // a style of another game's model name (front_load.cpp has the same)
 constexpr Word kStackObject = kScratch + 0x580;           // a stack-built font object
 constexpr Word kStackPointer = kScratch + 0x5c0;          // what every other stack pointer argument is recorded as
 
@@ -1002,6 +1003,12 @@ void CoreKit::setup_appearance(Word slot, Word skater, Word name) {
     skater_at(m_, skater).set_appearance_resource_10(GuestPtr<void>{engine_value(0x0048fbe0, {skater, 0x10})});
     skater_at(m_, skater).set_appearance_resource_11(GuestPtr<void>{engine_value(0x0048fbe0, {skater, 0x11})});
     skater_at(m_, skater).set_appearance_resource_12(GuestPtr<void>{engine_value(0x0048fbe0, {skater, 0x12})});
+    if (name == kStyleName) {   // not retail: THPS1's Muska has both wheel pairs in one part, so the front pair's lookup found nothing (part 0) and the board took his pelvis along
+        const Word front = skater_at(m_, skater).appearance_resource_11().address;
+        if (byte_at(m_, skater + 0x150 + front) != 0x11) {
+            skater_at(m_, skater).set_appearance_resource_11(GuestPtr<void>{skater_at(m_, skater).appearance_resource_12().address});
+        }
+    }
     const Word material = engine_value(0x004b4e70, {skater});
     check(material != 0, kMsgEmpty);
     Word set = static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int8_t>(byte_at(m_, 0x0056a688 + slot))));
@@ -1068,7 +1075,12 @@ void CoreKit::create_skater_objects() {
         skater_at(m_, skater).set_camera(GuestPtr<CCamera>{camera});
         const Word index = global_word(m_, globals::kGameMode) == 7 ? global_word(m_, 0x0056a854) : i;
         const Word costume = engine_value(0x004b0cd0, {kSkaterManager, index});
-        const Word model = engine_value(0x004b1700, {skater_at(m_, skater).skater_resource().address, costume});
+        Word model = engine_value(0x004b1700, {skater_at(m_, skater).skater_resource().address, costume});
+        char style[16] = {};
+        if (host_options().style_model != nullptr && host_options().style_model(index, skater_at(m_, skater).skater_resource().address, style)) {
+            model = kStyleName;   // not retail: a style of another game (HostOptions::style_model)
+            set_string(model, style);
+        }
         setup_appearance(index, skater, model);
         const Word selectable = engine_value(0x004b1630, {kSkaterManager, index}) & 0xff;
         skater_at(m_, skater).set_selectable(static_cast<std::uint8_t>(selectable));

@@ -82,6 +82,8 @@ std::string level_set_import_dir(int set);
 
 // Arcade's deck from elsewhere for this character (standalone_deck.cpp), "" for none or outside Arcade
 std::string options_deck_ref(std::uint32_t character);
+// Arcade's style of another game for this character (standalone_style.cpp), "" for none or outside Arcade
+std::string options_style_ref(std::uint32_t character);
 // THPS4's goals (plans THPS4career.md F2; goals4.bin, read once), empty without them or without the item models: an import from before F2, or a disc that lacks them
 const runtime::thps4::Goals& level_set_thps4_goals();
 // THPS4's own career in play (standalone_thps4.cpp, THPS4career.md F3): the switch (OT_THPS4_CAREER=1 and an import with goals), a run set up before its level loads
