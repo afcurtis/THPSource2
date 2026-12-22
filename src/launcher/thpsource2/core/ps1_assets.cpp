@@ -3,6 +3,7 @@
 #include "game_files.hpp"
 #include "iso9660.hpp"
 #include "neversoft_wad.hpp"
+#include "runtime/deck_pictures.hpp"
 #include "runtime/ps1_text.hpp"
 
 #include <algorithm>
@@ -236,6 +237,12 @@ int read_decks(const Ps1Disc& disc, Writer& out, std::string& why) {
         const auto le = [&](std::size_t at) { return bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | bytes[at + 3] << 24; };
         if (entry && disc.wad.read(*entry, bytes) && bytes.size() > 54 && bytes[0] == 'B' && bytes[1] == 'M' && le(18) == 64 && std::abs(le(22)) == 256 && out.put(d.file, bytes)) {
             kept.push_back(d);
+            // THPS3's and THPS4's board in play, the trucks painted on (runtime/deck_pictures.hpp); THPS1 has none
+            const std::string board = opentony::runtime::decks::board_file(opentony::runtime::decks::Ref{disc.set, d.file.substr(0, 8)});
+            const auto in_play = board.empty() ? std::nullopt : disc.wad.find(board);
+            if (in_play && disc.wad.read(*in_play, bytes)) {
+                out.put(board, bytes);
+            }
         }
     }
     if (kept.empty()) {

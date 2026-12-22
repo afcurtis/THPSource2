@@ -57,6 +57,26 @@ int main() {
     CHECK(c.skater == 1 && c.decks[1] == 0 && c.trucks[1] == 1 && text(c, kTrucks) == "TRUCKS  MEDIUM");
     step(c, kDeck, 1);
     CHECK(c.decks[1] == 1 && c.decks[0] == 0 && text(c, kDeck) == "DECK  STENCIL ENFORCER");
+    {   // a deck from elsewhere (plans PSXAssets.md A3): after the own eight, the stand-in kept; a skater without one has the eight
+        Choice d;
+        d.refs[0] = d.spare[0] = "thps3:s2dbi01a";
+        d.spare_names[0] = "Elsewhere";
+        d.decks[0] = 2;
+        CHECK(text(d, kDeck) == "DECK  ELSEWHERE" && roll(d, 1).deck_ref == "thps3:s2dbi01a" && roll(d, 1).deck == 2);
+        step(d, kDeck, 1);
+        CHECK(d.refs[0].empty() && d.decks[0] == 0 && text(d, kDeck) == "DECK  FULL SKULL 99");
+        step(d, kDeck, -1);
+        CHECK(d.refs[0] == "thps3:s2dbi01a" && d.decks[0] == 0);
+        step(d, kDeck, -1);
+        CHECK(d.refs[0].empty() && d.decks[0] == 7);
+        d.refs[0] = d.spare[0];
+        d.spare_names[0].clear();   // its disc removed: the row shows the own deck, the ref stays in the file
+        CHECK(text(d, kDeck) == "DECK  BIRDMAN" && d.refs[0] == "thps3:s2dbi01a");
+        d.drawn = "thps1:b1hawk01";   // the launcher's Shuffle: over every skater's
+        d.drawn_name = "Drawn";
+        d.random_skater = true;
+        CHECK(text(d, kDeck) == "DECK  DRAWN" && roll(d, 7).deck_ref == "thps1:b1hawk01");
+    }
     c.skater = 13;
     step(c, kDeck, -1);
     CHECK(c.decks[13] == 19 && text(c, kDeck) == "DECK  BLOODY NOSE");

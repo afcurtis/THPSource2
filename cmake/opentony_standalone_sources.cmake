@@ -44,6 +44,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_stats.cpp"                 # the stats file (docs/LAUNCHER.md, "Stats"): every visit to a level appended to OT_STATS_FILE
     "${_kits}/standalone_challenge.cpp"             # the quick start's Goals Speed Run and Competition Session (docs/LAUNCHER.md, "Quick start")
     "${_kits}/standalone_thps4.cpp"                 # THPS4's own career in play (plans THPS4career.md): the goal icons, the prompt, the goals (runtime/thps4_career.hpp)
+    "${_kits}/standalone_deck.cpp"                  # a deck of another skater or game on the board (plans PSXAssets.md A3)
     "${_kits}/standalone_level_set.cpp"             # the level set (plans thps1.md): OT_LEVEL_SET=thps1 writes THPS1's rows, gaps and banks (runtime/level_set.hpp)
     "${_kits}/standalone_split.cpp"                 # the launcher's Split Screen (docs/LAUNCHER.md, "Split Screen"): two players' launch and devices
     "${_kits}/standalone_freelook.cpp"              # the free look's switches (runtime/free_look.hpp)
@@ -100,6 +101,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/iso9660.cpp"
     "${_launcher}/core/chd.cpp"
     "${_launcher}/core/neversoft_wad.cpp"
+    "${_launcher}/core/deck_library.cpp"
     "${_launcher}/core/ps1_assets.cpp"
     "${_launcher}/core/ps1_sound.cpp"
     "${_launcher}/core/game_files.cpp"

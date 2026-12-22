@@ -30,6 +30,14 @@ struct Choice {
     bool random_weather = false;
     std::array<int, 20> decks{};                                    // by skater row: 0 .. skater_deck_count - 1
     std::array<int, 20> trucks = default_trucks();         // by skater row: thpsource2::kTruckNames
+    // a deck of another skater or game by name ("thps3:s2dbi01a", standalone_deck.hpp), ridden in place of decks' (plans PSXAssets.md A3): refs as [Arcade]
+    // ImportedDecks has them; spare the boot's, with their names for the row ("" when the picture is not there), which the DECK row steps to after the own decks;
+    // drawn the launcher's deck Shuffle (OT_DECK), over every skater's
+    std::array<std::string, 20> refs{};
+    std::array<std::string, 20> spare{};
+    std::array<std::string, 20> spare_names{};
+    std::string drawn;
+    std::string drawn_name;
     bool operator==(const Choice&) const = default;
 };
 
@@ -41,6 +49,7 @@ struct Run {
     int weather = 0;
     int deck = 0;    // the skater's deck and trucks (equip): a new deck reloads the home as a new skater does; trucks wait for the next level
     int truck = 1;
+    std::string deck_ref{};   // Choice::refs' or drawn
     bool operator==(const Run&) const = default;
 };
 
@@ -67,6 +76,7 @@ inline void equip(Run& run, const Choice& c) {
     const std::size_t k = static_cast<std::size_t>(std::clamp(run.skater, 0, 19));
     run.deck = std::clamp(c.decks[k], 0, thpsource2::skater_deck_count(run.skater) - 1);
     run.truck = std::clamp(c.trucks[k], 0, static_cast<int>(thpsource2::kTruckNames.size()) - 1);
+    run.deck_ref = c.drawn.empty() ? c.refs[k] : c.drawn;
 }
 
 [[nodiscard]] inline std::string upper(std::string text) {
@@ -83,9 +93,19 @@ inline void equip(Run& run, const Choice& c) {
         return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::kSkaterNames[static_cast<std::size_t>(c.skater)]));
     case kStyle:
         return std::string("STYLE  ") + static_cast<char>('A' + std::clamp(off(c, kStyle) ? c.picked_look : c.look, 0, 3));
-    case kDeck:
-        return "DECK  " + (c.random_skater ? std::string("RANDOM")
-                                           : upper(thpsource2::skater_deck_name(c.skater, c.decks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))])));
+    case kDeck: {
+        const auto k = static_cast<std::size_t>(std::clamp(c.skater, 0, 19));
+        if (!c.drawn.empty() && !c.drawn_name.empty()) {
+            return "DECK  " + upper(c.drawn_name.substr(0, 24));
+        }
+        if (c.random_skater) {
+            return "DECK  RANDOM";
+        }
+        if (!c.refs[k].empty() && c.refs[k] == c.spare[k] && !c.spare_names[k].empty()) {
+            return "DECK  " + upper(c.spare_names[k].substr(0, 24));   // the menu's line holds 31
+        }
+        return "DECK  " + upper(thpsource2::skater_deck_name(c.skater, c.decks[k]));
+    }
     case kTrucks:
         return "TRUCKS  " + (upper(thpsource2::kTruckNames[static_cast<std::size_t>(
                                                    std::clamp(c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))], 0, 2))]));
@@ -142,9 +162,17 @@ inline void step(Choice& c, Row row, int direction) {
         break;
     }
     case kDeck: {
-        const int count = thpsource2::skater_deck_count(c.skater);
+        const auto k = static_cast<std::size_t>(std::clamp(c.skater, 0, 19));
+        const int own = thpsource2::skater_deck_count(c.skater);
+        const int count = own + (c.spare_names[k].empty() ? 0 : 1);   // the deck from elsewhere after the own ones
         int& deck = deck_of(c);
-        deck = ((deck + direction) % count + count) % count;
+        const int at = count > own && !c.refs[k].empty() ? own : deck;
+        const int to = ((at + direction) % count + count) % count;
+        c.drawn.clear();
+        c.refs[k] = to == own ? c.spare[k] : std::string();
+        if (to < own) {
+            deck = to;
+        }
         break;
     }
     case kTrucks: {
@@ -178,11 +206,13 @@ inline void step(Choice& c, Row row, int direction) {
     c.random_time = ini.get_bool("Arcade", "ShuffleTimeOfDay", false);
     c.random_weather = ini.get_bool("Arcade", "ShuffleWeather", false);
     c.decks = s.arcade_decks;
+    c.refs = s.arcade_deck_refs;
+    c.spare = s.arcade_deck_refs;
     c.trucks = s.arcade_trucks;
     return c;
 }
 
-// Only Arcade's nine keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
+// Only Arcade's ten keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
 inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set_int("Game", "QuickSkater", c.skater);
     ini.set_int("Game", "QuickLook", c.look);
@@ -192,6 +222,7 @@ inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set_bool("Arcade", "ShuffleTimeOfDay", c.random_time);
     ini.set_bool("Arcade", "ShuffleWeather", c.random_weather);
     ini.set("Arcade", "Decks", thpsource2::per_skater_text(c.decks));
+    ini.set("Arcade", "ImportedDecks", thpsource2::deck_refs_text(c.refs));
     ini.set("Arcade", "Trucks", thpsource2::per_skater_text(c.trucks));
 }
 
@@ -229,6 +260,7 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
     equip(r, c);
     if (c.random_skater) {   // the deck drawn with the skater (2026-12-20)
         r.deck = draw(thpsource2::skater_deck_count(r.skater));
+        r.deck_ref = c.drawn;
     }
     return r;
 }
@@ -239,6 +271,7 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random) {
         run.skater = drawn.skater;
         run.look = drawn.look;
         run.deck = drawn.deck;
+        run.deck_ref = drawn.deck_ref;
         run.truck = drawn.truck;
     } else if (row == kTime) {
         run.time_of_day = drawn.time_of_day;

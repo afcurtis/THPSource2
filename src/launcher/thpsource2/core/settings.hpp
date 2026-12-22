@@ -92,6 +92,8 @@ struct SplitPlayer {
     int look = 0;
     std::string trick_set;    // a set of Config\TrickSets.ini, empty: the skater's own tricks
     int handicap = 0;         // kHandicapMin..0: the stats start at 10 and it takes from every one
+    std::string deck;         // [SplitScreen] P1Deck, P2Deck: a deck by game and file ("thps3:s2dbi01a", runtime/deck_pictures.hpp), empty: the skater's first
+    bool shuffle_deck = false;   // P1ShuffleDeck, P2ShuffleDeck: drawn at each start from the deck page's filters
 };
 
 // Arcade's default stats table: every skater's ten stats at 10
@@ -196,6 +198,15 @@ struct Settings {
     // 1 Medium, 2 Loose), one comma list of 20 a key, by skater row; written by the game's Settings too. Only the ride: the stats stay the Arcade's maximum
     std::array<int, 20> arcade_decks{};
     std::array<int, 20> arcade_trucks = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    // [Arcade] ImportedDecks: by skater row, a deck from elsewhere ridden in place of arcade_decks' (another skater's or another game's, "thps3:s2dbi01a"; empty:
+    // none). arcade_decks' stays the one whose stats count and the one ridden if the named disc is removed. ShuffleDeck: drawn at each start from the deck page's
+    // filters. DeckGame (0 All, 1..4) and DeckSkater (a name, empty: All) are those filters
+    std::array<std::string, 20> arcade_deck_refs{};
+    bool arcade_shuffle_deck = false;
+    int deck_filter_game = 0;
+    std::string deck_filter_skater;
+    // OT_DECK, for one launch (never stored): the deck ShuffleDeck drew
+    std::string arcade_drawn_deck;
     // [Arcade] Stats, VanillaStats, DeckPremium (2026-12-18, the person's ask): each skater's ten stats (kStatNames order, 0..10; default all 10), whether the
     // skater plays their original starting stats instead (vanilla_stats), and whether the full deck shop's bonus goes on top (on by default). The game writes
     // them into the career records at Arcade's level select (standalone_options.cpp write_arcade_stats); Stats is 20 groups of ten characters 0-9, A for 10
@@ -230,7 +241,7 @@ struct Settings {
     bool split_shuffle_weather = false;
     int split_time = 1;            // kSplitTimeNames: Two Minutes, the game's own first choice
     std::string split_word = "HORSE";
-    std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0}, SplitPlayer{1, 0, "", 0}};
+    std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0, "", false}, SplitPlayer{1, 0, "", 0, "", false}};
     bool split_start = false;
     std::string split_tricks;
     // the devices of a Split Screen ([Gamepad] Player1Device; [Player2] Device, Keys)
@@ -411,6 +422,10 @@ std::string arcade_stats_text(const std::array<std::array<int, 10>, 20>& stats);
 std::array<std::array<int, 10>, 20> arcade_stats_values(const std::string& text);
 const char* skater_deck_name(int skater, int deck);
 extern const std::array<const char*, 3> kTruckNames;   // the Skate Shop's trucks: Tight, Medium, Loose (the ground turn: 0x3c, 0x78, 0xb4 a frame)
+// [Arcade] ImportedDecks: 20 deck names, comma-separated, by skater row; anything that is no deck's name reads as none
+std::array<std::string, 20> deck_refs_from(const std::string& text);
+std::string deck_refs_text(const std::array<std::string, 20>& refs);
+
 // [Arcade] Decks / Trucks: 20 numbers, comma-separated, by skater row. Reading takes each number in 0..limit(row) - 1, else `fallback`
 std::string per_skater_text(const std::array<int, 20>& values);
 std::array<int, 20> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater));

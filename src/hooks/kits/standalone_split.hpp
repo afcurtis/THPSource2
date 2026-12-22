@@ -41,6 +41,7 @@ struct SplitOptions {
     std::string word;                 // empty: the game asks
     bool has_p2_tricks = false;
     std::uint8_t p2_tricks[0x35] = {};
+    std::string deck[2];              // deck1, deck2: a deck of another skater or game (standalone_deck.hpp), empty: the skater's first
 };
 const SplitOptions& split_options();   // read once (with the game's options: standalone_options.cpp read_options), and host_options() set from it
 

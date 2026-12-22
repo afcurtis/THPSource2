@@ -37,6 +37,21 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **An .iso has no songs or films** (2048-byte sectors drop the sound): those kinds say so.
 - Counts (USA): THPS1 121 decks, 10 songs, 26 films, 628 MB; THPS3 30 styles, 164 decks, 12 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
 
+## Decks in play and the deck page (A3)
+
+- **Names.** `thps<1..4>:<art file without .bmp>` (`runtime/deck_pictures.hpp`). THPS2's own file names are in `deck_names_generated.hpp` (`scripts/play/qs/deck_names.py`).
+- **Two pictures a deck:** the 64x256 art (shop, the page) and the 32x64 board in play, trucks painted on (`s2g*`, the art's name with `g` third; the decks kind from version 2
+  takes THPS3's and THPS4's). THPS1 has only `b1*` art (`b2*` is the same at 32x128, unused): its board is made at run time from the art and the trucks of the board it replaces.
+- **List** (`core/deck_library.cpp`, launcher only): THPS2's from `Data\Unpacked\data\data`, then THPS1, THPS3, THPS4; one tile a picture, its games and skaters merged
+  (`same_deck`: of the board's inside at most 1 pixel in 100 differs by more than 4/31 after a 3x3 mean; measured: same art <= 0.34, nearest different 2.2). The USA discs give
+  499 tiles; 0.3 s to read. `s2dze0?a` without a name (red boards with a number) are left out; other unlisted pictures are "THPS3 deck 14", under All skaters only.
+- **Page:** `View::Decks` (`main.cpp` `deck_page`, `deck_row`); `--page decks` (Arcade), `--page decks2` (Split Screen's player two). Filters in `[Arcade] DeckGame`, `DeckSkater`.
+- **Settings:** `[Arcade] ImportedDecks` (20 names by skater row, empty: `Decks`' 0..7, which stays the stat stand-in), `ShuffleDeck`; `[SplitScreen] P1Deck`, `P2Deck`,
+  `P1ShuffleDeck`, `P2ShuffleDeck`. Shuffle is drawn by the launcher at each start (`OT_DECK`; the Split Screen's in `OT_SPLIT_SCREEN` `deck1=`, `deck2=`).
+- **Game:** `CoreKit::setup_appearance` asks `HostOptions::board_picture` (Arcade and Split Screen only) before loading `s2g*`; `standalone_deck.cpp` hands the file backend the
+  chosen board under a name of its own (`otdNNNNN.bmp`). A picture that is not there: the board retail would load. Arcade's DECK row steps the eight and then the named one.
+- **Split Screen with no deck named** loads `s2gbi01a` for both players whoever they are (seen in runs; not changed).
+
 ## Songs in play (A2)
 
 - **Decoder:** `runtime/xa_audio.hpp` (header only): `xa::Decoder::decode(sector, out)` takes one 2336-byte sector and appends interleaved 16-bit samples; `sector_format` says whether it is sound and its rate,

@@ -16,6 +16,7 @@
 #include "launcher/split_rounds.hpp"
 
 #include "bindings.hpp"
+#include "deck_library.hpp"
 #include "font_redraw.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
@@ -739,6 +740,7 @@ public:
     }
 
     void frame() {
+        deck_loads = 0;
         const bool light_now = settings.theme == Theme::Light || (settings.theme == Theme::System && system_theme_light());
         if (light_now != theme_light) {
             theme_light = light_now;
@@ -886,7 +888,7 @@ private:
     // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the ways to start on the left (Play's row, the quick
     // starts under it), the player and the level on the right. The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
     // header's buttons) and the trick sets' editor (the Tricks row's Edit Tricks)
-    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats };
+    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks };
     View view = View::Home;
     bool styled = false;          // rescale has made the style once
     bool pad_input = false;       // the last input was the controller's (not a key or the mouse): the hint bar shows its buttons, Console mode hides the pointer
@@ -979,6 +981,12 @@ private:
     std::optional<TrickCatalog> trick_catalog;
     std::string trick_catalog_error;
     Uint64 trick_catalog_tried = 0;
+    std::vector<thpsource2::Deck> deck_list;              // the deck page's, read when it first opens (forget_decks after an import or Remove)
+    std::map<std::string, SDL_Texture*> deck_textures;    // by picture file
+    int deck_loads = 0;                                   // textures made this frame
+    int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
+    View deck_return = View::Settings;
+    bool deck_focus = false;
     int trick_page_request = -1;   // the Edit Tricks tab to select (--page specials), once
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
@@ -1390,6 +1398,7 @@ private:
         const LevelImportDone done = level_import.get();
         disc_states.clear();
         disc_music.clear();
+        forget_decks();
         if (!done.ok) {
             levels_message = "Couldn't add the disc: " + done.error + ".";
             levels_message_bad = true;
@@ -1452,6 +1461,7 @@ private:
                 levels_message_bad = !ok;
                 disc_states.clear();
                 disc_music.clear();
+                forget_decks();
             };
             if (button((std::string("Remove##") + name).c_str(), levels ? "Deletes these levels and everything else from this disc in Data\\Imported. Add them again from the disc image any time."
                                                                          : "Deletes everything from this disc in Data\\Imported. Add it again from the disc image any time.")) {
@@ -1786,6 +1796,31 @@ private:
             launch.set_window_mode(WindowMode::Fullscreen);
             launch.resolution_x = 0;
             launch.resolution_y = 0;
+        }
+        launch.arcade_drawn_deck.clear();
+        {   // the deck pages' Shuffle: drawn for this launch from the decks the filters show
+            std::vector<thpsource2::Deck> list;
+            const auto draw = [&](int target) -> std::string {
+                if (list.empty()) {
+                    list = load_decks(deck_data(), imported_root());
+                }
+                const std::string mine = kSkaterNames[static_cast<std::size_t>(deck_skater(target))];
+                std::vector<int> shown = filter_decks(list, settings.deck_filter_game, settings.deck_filter_skater, mine);
+                if (shown.empty()) {
+                    shown = filter_decks(list, 0, "", mine);
+                }
+                shown.erase(std::remove_if(shown.begin(), shown.end(), [&](int k) { return list[static_cast<std::size_t>(k)].art.empty(); }), shown.end());
+                return shown.empty() ? std::string()
+                                     : opentony::runtime::decks::format(list[static_cast<std::size_t>(shown[std::random_device{}() % shown.size()])].ref);
+            };
+            if (arcade && !split && settings.arcade_shuffle_deck) {
+                launch.arcade_drawn_deck = draw(-1);
+            }
+            for (int p = 0; split && p < 2; ++p) {
+                if (settings.split_players[static_cast<std::size_t>(p)].shuffle_deck) {
+                    launch.split_players[static_cast<std::size_t>(p)].deck = draw(p);
+                }
+            }
         }
         launch.quick_tricks.clear();   // the trick set's block, for a quick start only (OT_QUICK_TRICKS)
         launch.split_tricks.clear();
@@ -2162,6 +2197,10 @@ private:
     void go_home() {
         if (view == View::ArcadeStats) {   // Edit Stats opens from Settings > Player: back there
             view = View::Settings;
+            return;
+        }
+        if (view == View::Decks) {   // the deck page: back to the Deck row it was opened from
+            view = deck_return;
             return;
         }
         if (view == View::Tricks && split_edit_player >= 0) {   // the editor was opened from a Split Screen player's Edit Tricks: back to that page
@@ -3040,6 +3079,10 @@ private:
             trick_page_request = page == "specials" ? static_cast<int>(TrickPage::Special) : 0;
             page.clear();
             open_trick_editor();
+        } else if (page == "decks" || page == "decks2") {   // --page decks: the deck page (Arcade's skater); decks2: Split Screen's player two
+            deck_target = page == "decks" ? -1 : 1;
+            deck_return = page == "decks" ? View::Settings : View::Split;
+            view = View::Decks;
         } else if (page == "split") {   // --page split: the Split Screen page (the home page's Play section tile)
             page.clear();
             view = View::Split;
@@ -3134,6 +3177,15 @@ private:
         if (view == View::Tricks) {   // the Tricks row's Edit Tricks: the trick sets' editor, a page of its own
             page_title("Edit Tricks", "Custom trick sets for Arcade Mode and Split Screen. The original THPS2 game uses each skater's own tricks.");
             page_area("##trickspage", &App::tricks_page);
+            if (back_pressed()) {
+                go_home();
+            }
+            footer_bar();
+            return;
+        }
+        if (view == View::Decks) {   // the Deck rows' Choose deck: a page of its own, like Edit Tricks
+            page_title("Choose Deck", "For Arcade Mode and Split Screen. The original THPS2 game uses your career's decks.");
+            page_area("##deckspage", &App::deck_page);
             if (back_pressed()) {
                 go_home();
             }
@@ -6620,16 +6672,8 @@ private:
         // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
         // skater draws its deck too, and its Trucks row sets every skater's trucks
         const auto k = static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19));
-        if (!settings.shuffle_skater) {
-            const int decks = skater_deck_count(settings.quick_skater);
-            std::vector<const char*> names;
-            for (int d = 0; d < decks; ++d) {
-                names.push_back(skater_deck_name(settings.quick_skater, d));
-            }
-            settings.arcade_decks[k] = std::clamp(settings.arcade_decks[k], 0, decks - 1);
-            row("Deck", "This skater's deck. Each skater keeps their own. Looks only: the stats are the same on every deck.");
-            ImGui::SetNextItemWidth(narrow);
-            combo("##deck", settings.arcade_decks[k], names.data(), names.size());
+        if (settings.arcade_shuffle_deck || !settings.shuffle_skater) {
+            deck_row(-1);
         }
         row("Trucks", "How quickly you turn on the ground: Tight is slowest, Loose is fastest.");
         ImGui::SetNextItemWidth(narrow);
@@ -7241,6 +7285,7 @@ private:
                 }
                 ImGui::EndDisabled();
             }
+            deck_row(p);
             static constexpr const char* kHandicapTip = "Every stat starts at max. A handicap lowers all of this skater's stats, down to -7.";
             slider_row("Handicap", kHandicapTip, player.handicap, kHandicapMin, 0, player.handicap == 0 ? "Max" : "%d");
             row("Plays with", "Change in Settings > Controls.");
@@ -7570,6 +7615,271 @@ private:
             settings.arcade_vanilla_stats.fill(0);
             settings.arcade_deck_premium.fill(1);
         }
+    }
+
+    // ---- decks (plans PSXAssets.md A3; docs/launcher/home.md "The deck page"). `target`: -1 Arcade's quick_skater, 0 / 1 the Split Screen's player ----
+    fs::path deck_data() const { return where.package_data() / "data"; }   // the game's own pictures: ALL.PKR's data\ folder, unpacked
+    int deck_skater(int target) const {
+        return std::clamp(target < 0 ? settings.quick_skater : settings.split_players[static_cast<std::size_t>(target)].skater, 0, 19);
+    }
+    bool& deck_shuffled(int target) { return target < 0 ? settings.arcade_shuffle_deck : settings.split_players[static_cast<std::size_t>(target)].shuffle_deck; }
+    // the deck the settings name: one from elsewhere, else Arcade's skater's own (of eight). A Split Screen player with none named has the game's own choice
+    // (both ride the first deck of the game's first set), so no ref
+    thpsource2::decks::Ref deck_chosen(int target) const {
+        const int skater = deck_skater(target);
+        const std::string& other = target < 0 ? settings.arcade_deck_refs[static_cast<std::size_t>(skater)] : settings.split_players[static_cast<std::size_t>(target)].deck;
+        const thpsource2::decks::Ref ref = opentony::runtime::decks::parse(other);
+        return ref || target >= 0 ? ref : own_deck_ref(skater, settings.arcade_decks[static_cast<std::size_t>(skater)]);
+    }
+    int deck_stand_in(int target) const {
+        const int skater = deck_skater(target);
+        return target < 0 ? std::clamp(settings.arcade_decks[static_cast<std::size_t>(skater)], 0, skater_deck_count(skater) - 1) : 0;
+    }
+    void deck_choose(int target, const thpsource2::Deck& deck) {
+        const int skater = deck_skater(target);
+        std::string other = opentony::runtime::decks::format(deck.ref);
+        int own = -1;
+        for (int d = skater_deck_count(skater) - 1; d >= 0; --d) {
+            if (deck.is(own_deck_ref(skater, d))) {
+                own = d;
+            }
+        }
+        deck_shuffled(target) = false;
+        if (target < 0) {
+            if (own >= 0) {
+                settings.arcade_decks[static_cast<std::size_t>(skater)] = own;
+                other.clear();
+            }
+            settings.arcade_deck_refs[static_cast<std::size_t>(skater)] = other;
+        } else {
+            settings.split_players[static_cast<std::size_t>(target)].deck = own >= 0 ? opentony::runtime::decks::format(own_deck_ref(skater, own)) : other;
+        }
+    }
+
+    // A deck's picture as a texture (outside the board see-through), made when first asked for; null while the frame's share is used up, or without a picture
+    SDL_Texture* deck_texture(const fs::path& art) {
+        if (art.empty()) {
+            return nullptr;
+        }
+        const std::string key = utf8_of(art);
+        if (const auto found = deck_textures.find(key); found != deck_textures.end()) {
+            return found->second;
+        }
+        if (deck_loads >= 24) {
+            return nullptr;
+        }
+        ++deck_loads;
+        SDL_Texture* texture = nullptr;
+        std::ifstream in(art, std::ios::binary);
+        const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        opentony::runtime::decks::Picture picture;
+        if (opentony::runtime::decks::decode(bytes, picture)) {
+            const int w = picture.width, h = picture.height;
+            std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4, 255);
+            for (std::size_t k = 0; k < picture.pixels.size(); ++k) {
+                for (int c = 0; c < 3; ++c) {
+                    rgba[k * 4 + static_cast<std::size_t>(c)] = static_cast<std::uint8_t>(picture.pixels[k] >> (16 - 8 * c));
+                }
+            }
+            // the board's outline, the same in all four games' 64x256 pictures: the half width by the distance from the nearer end
+            static constexpr std::array<std::array<float, 2>, 8> kOutline = {{{1, 7}, {2, 10}, {4, 14}, {8, 18}, {12, 22}, {16, 25}, {24, 28}, {32, 30}}};
+            for (int y = 0; y < h; ++y) {
+                const auto end = static_cast<float>(std::min(y, h - 1 - y));
+                float half = end < kOutline[0][0] ? 0.0f : kOutline.back()[1];
+                for (std::size_t k = 1; k < kOutline.size(); ++k) {
+                    if (end >= kOutline[k - 1][0] && end < kOutline[k][0]) {
+                        half = kOutline[k - 1][1] + (kOutline[k][1] - kOutline[k - 1][1]) * (end - kOutline[k - 1][0]) / (kOutline[k][0] - kOutline[k - 1][0]);
+                    }
+                }
+                for (int x = 0; x < w; ++x) {
+                    if (std::abs(static_cast<float>(x) - static_cast<float>(w - 1) * 0.5f) > half) {
+                        rgba[static_cast<std::size_t>(y * w + x) * 4 + 3] = 0;
+                    }
+                }
+            }
+            texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+            if (texture != nullptr) {
+                SDL_UpdateTexture(texture, nullptr, rgba.data(), w * 4);
+                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+            }
+        }
+        deck_textures.emplace(key, texture);
+        return texture;
+    }
+    void forget_decks() {
+        for (const auto& [key, texture] : deck_textures) {
+            SDL_DestroyTexture(texture);
+        }
+        deck_textures.clear();
+        deck_list.clear();
+    }
+
+    // The Deck row: the chosen deck's picture and name, and the button to the deck page
+    void deck_row(int target) {
+        static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
+        row("Deck", kTip);
+        const bool shuffled = deck_shuffled(target);
+        const thpsource2::Deck chosen = describe_deck(deck_data(), imported_root(), deck_chosen(target));
+        const thpsource2::decks::Ref own = target < 0 ? own_deck_ref(deck_skater(target), deck_stand_in(target)) : thpsource2::decks::Ref{};
+        const bool gone = !shuffled && chosen.art.empty() && chosen.ref && chosen.ref != own;   // its disc was removed: kept, the default ridden
+        const thpsource2::Deck shown = gone ? describe_deck(deck_data(), imported_root(), own) : chosen;
+        const float height = ImGui::GetFrameHeight() * 2.6f, width = height * 0.25f;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (SDL_Texture* picture = shuffled ? nullptr : deck_texture(shown.art)) {
+            ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(picture)), ImVec2(width, height));
+        } else {
+            ImGui::Dummy(ImVec2(width, height));
+            ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + width, at.y + height), ImGui::GetColorU32(ImGuiCol_FrameBg), width * 0.5f);
+        }
+        tooltip(kTip);
+        ImGui::SameLine();
+        ImGui::BeginGroup();
+        const float room = std::max(px(80.0f), control_width() - width - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
+        ImGui::TextWrapped("%s", shuffled ? "Random each start" : shown.ref ? shown.name.c_str() : "Default deck");
+        if (gone) {
+            ImGui::TextColored(kDim, "%s", "The chosen deck's disc isn't imported.");
+        }
+        ImGui::PopTextWrapPos();
+        ImGui::PushID(target);
+        if (button("Choose deck...", "Every deck of THPS2 and of the imported discs, with pictures.", std::min(room, px(150.0f)))) {
+            deck_target = target;
+            deck_return = view;
+            deck_focus = true;
+            deck_list.clear();   // read again as the page opens: the data may have been unpacked since
+            view = View::Decks;
+        }
+        ImGui::PopID();
+        ImGui::EndGroup();
+    }
+
+    // The deck page: the filters, then every deck they show as a tile
+    void deck_page() {
+        if (deck_list.empty()) {
+            deck_list = load_decks(deck_data(), imported_root());
+        }
+        unsigned games = 0;
+        std::vector<std::string> skaters;
+        for (const thpsource2::Deck& deck : deck_list) {
+            games |= deck.games;
+            for (const std::string& skater : deck.skaters) {
+                if (std::find(skaters.begin(), skaters.end(), skater) == skaters.end()) {
+                    skaters.push_back(skater);
+                }
+            }
+        }
+        if (settings.deck_filter_game != 0 && (games >> settings.deck_filter_game & 1u) == 0) {
+            settings.deck_filter_game = 0;
+        }
+        const std::string& filtered = settings.deck_filter_skater;
+        const std::string skater_filter = std::find(skaters.begin(), skaters.end(), filtered) != skaters.end() ? filtered : std::string();
+        const std::string mine = kSkaterNames[static_cast<std::size_t>(deck_skater(deck_target))];
+
+        static constexpr const char* kGames[] = {"All games", "THPS1", "THPS2", "THPS3", "THPS4"};
+        ImGui::SetNextItemWidth(px(150.0f));
+        if (ImGui::BeginCombo("##deckgame", kGames[settings.deck_filter_game])) {
+            for (int g = 0; g <= 4; ++g) {
+                if ((g == 0 || (games >> g & 1u) != 0) && ImGui::Selectable(kGames[g], settings.deck_filter_game == g)) {
+                    settings.deck_filter_game = g;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        tooltip("Show one game's decks.");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(px(220.0f));
+        if (ImGui::BeginCombo("##deckskater", skater_filter.empty() ? "All skaters" : skater_filter.c_str())) {
+            if (ImGui::Selectable("All skaters", skater_filter.empty())) {
+                settings.deck_filter_skater.clear();
+            }
+            for (const std::string& skater : skaters) {
+                if (ImGui::Selectable(skater.c_str(), skater == skater_filter)) {
+                    settings.deck_filter_skater = skater;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        tooltip("Show one skater's decks.");
+        ImGui::SameLine();
+        ImGui::Checkbox("Shuffle", &deck_shuffled(deck_target));
+        tooltip("A random deck each start, from the decks shown here.");
+        if (deck_target >= 0) {
+            ImGui::SameLine();
+            if (button("Default", "Back to the deck the Split Screen gives this player on its own.")) {
+                settings.split_players[static_cast<std::size_t>(deck_target)].deck.clear();
+                deck_shuffled(deck_target) = false;
+            }
+        }
+        const std::vector<int> shown = filter_decks(deck_list, settings.deck_filter_game, skater_filter, mine);
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        if (deck_target < 0) {
+            ImGui::TextColored(kDim, "%zu decks for %s. Looks only: the stats stay those of %s.", shown.size(), mine.c_str(),
+                               skater_deck_name(deck_skater(deck_target), deck_stand_in(deck_target)));
+        } else {
+            ImGui::TextColored(kDim, "%zu decks for Player %d. Looks only.", shown.size(), deck_target + 1);
+        }
+
+        ImGui::BeginChild("##decktiles", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float image_width = px(56.0f), image_height = image_width * 4.0f;
+        const float small = ImGui::GetFontSize() * 0.85f;
+        const float tile_width = px(112.0f), tile_height = image_height + small * 3.0f + px(14.0f);
+        const int columns = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + style.ItemSpacing.x) / (tile_width + style.ItemSpacing.x)));
+        const int chosen = find_deck(deck_list, deck_chosen(deck_target));
+        const bool focus = deck_focus;
+        deck_focus = false;
+        ImGuiListClipper clipper;
+        clipper.Begin((static_cast<int>(shown.size()) + columns - 1) / columns, tile_height + style.ItemSpacing.y);
+        while (clipper.Step()) {
+            for (int line = clipper.DisplayStart; line < clipper.DisplayEnd; ++line) {
+                for (int column = 0; column < columns; ++column) {
+                    const std::size_t k = static_cast<std::size_t>(line * columns + column);
+                    if (k >= shown.size()) {
+                        break;
+                    }
+                    const thpsource2::Deck& deck = deck_list[static_cast<std::size_t>(shown[k])];
+                    if (column != 0) {
+                        ImGui::SameLine();
+                    }
+                    const bool mine_now = shown[k] == chosen && !deck_shuffled(deck_target);
+                    ImGui::PushID(shown[k]);
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    if (ImGui::Selectable("##tile", mine_now, ImGuiSelectableFlags_None, ImVec2(tile_width, tile_height))) {
+                        deck_choose(deck_target, deck);
+                    }
+                    if (focus && k == 0) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                    ImDrawList* draw = ImGui::GetWindowDrawList();
+                    const ImVec2 corner(at.x + (tile_width - image_width) * 0.5f, at.y + px(4.0f));
+                    const ImVec2 end(corner.x + image_width, corner.y + image_height);
+                    if (SDL_Texture* picture = ImGui::IsItemVisible() ? deck_texture(deck.art) : nullptr) {
+                        draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(picture)), corner, end);
+                    } else {
+                        draw->AddRectFilled(corner, end, ImGui::GetColorU32(ImGuiCol_FrameBg), image_width * 0.5f);
+                    }
+                    if (mine_now) {
+                        draw->AddRect(at, ImVec2(at.x + tile_width, at.y + tile_height), ImGui::GetColorU32(kAccent), px(6.0f), px(3.0f));
+                    }
+                    std::string badge;
+                    for (int g = 1; g <= 4; ++g) {
+                        if ((deck.games >> g & 1u) != 0) {
+                            badge += badge.empty() ? "THPS" + std::to_string(g) : " " + std::to_string(g);
+                        }
+                    }
+                    const ImVec4 clip(at.x, end.y, at.x + tile_width, end.y + small * 2.0f + px(3.0f));
+                    draw->AddText(ImGui::GetFont(), small, ImVec2(at.x + px(3.0f), end.y + px(3.0f)), ImGui::GetColorU32(ImGuiCol_Text), deck.name.c_str(), nullptr,
+                                  tile_width - px(6.0f), &clip);
+                    draw->AddText(ImGui::GetFont(), small, ImVec2(at.x + px(3.0f), end.y + small * 2.0f + px(5.0f)), ImGui::GetColorU32(kDim), badge.c_str());
+                    tooltip(deck.name.c_str());
+                    ImGui::PopID();
+                }
+            }
+        }
+        pad_scroll();
+        ImGui::EndChild();
     }
 
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
@@ -8775,7 +9085,7 @@ private:
         const float width = std::clamp(right - left, px(150.0f), px(220.0f));
         ImGui::SetCursorPos(ImVec2(std::max(left, right - width), top));   // placed, not SameLine's: the status text may have moved the line
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
-        const bool done = view == View::Settings || view == View::Tricks || view == View::Split || view == View::ArcadeStats;   // pages that change something say Done; the boards say Back
+        const bool done = view == View::Settings || view == View::Tricks || view == View::Split || view == View::ArcadeStats || view == View::Decks;   // pages that change something say Done; the boards say Back
         if (ImGui::Button(done ? "Done" : "Back", ImVec2(width, button_height)) && !stats_back()) {
             go_home();
         }

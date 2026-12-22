@@ -19,6 +19,7 @@
 #include "lzma.hpp"
 #include "lzma_test_vectors.inc"
 #include "neversoft_wad.hpp"
+#include "deck_library.hpp"
 #include "ps1_assets.hpp"
 #include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
@@ -4355,6 +4356,7 @@ void test_ps1_assets(const fs::path& scratch) {
         files.emplace_back("s2dbi0" + std::to_string(k + 1) + "a.bmp", deck_picture(static_cast<char>('a' + k)));
     }
     files.emplace_back("s2dzz42q.bmp", deck_picture('q'));   // found by its hash alone
+    files.emplace_back("s2gbi01a.bmp", "board");             // a deck's board in play, taken beside its art
     // two rows of songs, 300 and 301 sectors a channel; channel 2 of the first row is silence, channel 7 of the second has none
     for (int k = 0; k < 16; ++k) four.word(0x1800 + 4 * static_cast<std::size_t>(k), k == 15 ? 0xffffffffu : k < 8 ? 300u : k == 8 ? 301u : 300u);
     std::vector<std::string> music;
@@ -4375,6 +4377,7 @@ void test_ps1_assets(const fs::path& scratch) {
           roster[0].styles[0].low == "hawk2_l" && roster[0].styles[1].model == "hawk2b" && roster[0].styles[1].low.empty() && roster[1].name.empty() && roster[1].styles[0].model == "secret2");
     decks = im::parse_decks(read_file(set / "decks" / im::kDecksFile));
     CHECK(decks.size() == 9 && decks[0].file == "s2dbi01a.bmp" && decks[0].owner == "Some One" && decks[8].file == "s2dzz42q.bmp");
+    CHECK(read_file(set / "decks" / "s2gbi01a.bmp") == "board" && !fs::exists(set / "decks" / "s2gbi02a.bmp"));
     const auto played = im::parse_songs(read_file(set / "music" / im::kSongsFile));
     CHECK(played.size() == 14 && played[2].index == 3 && played[7].index == 8 && played[7].sectors == 301 && played[7].channels == 2 && !fs::exists(set / "music" / "song02.xa"));
     const std::string song = read_file(set / "music" / "song09.xa");
@@ -4936,6 +4939,77 @@ void test_real_ps1_discs(const fs::path& scratch) {
     }
 }
 
+// The deck page's list (plans PSXAssets.md A3) on made-up pictures, and the board in play made from one
+void test_deck_library(const fs::path& scratch) {
+    namespace decks = opentony::runtime::decks;
+    CHECK(decks::parse("thps3:s2dbi01a") == (decks::Ref{3, "s2dbi01a"}) && decks::format({1, "b1hawk01"}) == "thps1:b1hawk01");
+    CHECK(!decks::parse("thps5:s2dbi01a") && !decks::parse("thps3:../../ab") && !decks::parse("") && !decks::parse("3"));
+    CHECK(decks::board_file({3, "s2dbi01a"}) == "s2gbi01a.bmp" && decks::board_file({1, "b1hawk01"}).empty());
+
+    // a picture of one colour with a square of `mark`, its margin another colour
+    const auto picture = [](std::uint32_t colour, std::uint32_t mark, int side, std::uint32_t margin) {
+        decks::Picture p{64, 256, std::vector<std::uint32_t>(64 * 256, margin)};
+        for (int y = 4; y < 252; ++y) {
+            for (int x = 4; x < 60; ++x) {
+                p.at(x, y) = x >= 20 && x < 20 + side && y >= 100 && y < 100 + side ? mark : colour;
+            }
+        }
+        return p;
+    };
+    const decks::Picture red = picture(0xc02020, 0, 0, 0xff00ff);
+    decks::Picture back;
+    CHECK(decks::decode(decks::encode(red), back) && back.width == 64 && back.height == 256 && back.pixels == red.pixels);
+    CHECK(!decks::decode(std::vector<std::uint8_t>(20, 0), back));
+    // a PSX disc's 15-bit colours and another margin: the same deck; a mark of 16 x 16 in another colour: not
+    CHECK(same_deck(red, picture(0xc02020 & 0xf8f8f8, 0, 0, 0x806040)));
+    CHECK(!same_deck(red, picture(0xc02020, 0x2020c0, 16, 0xff00ff)));
+
+    const fs::path data = scratch / "deck_data", imported = scratch / "deck_imported";
+    const auto write = [](const fs::path& path, const std::vector<std::uint8_t>& bytes) {
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto text = [&](const fs::path& path, const std::string& s) { write(path, {s.begin(), s.end()}); };
+    write(data / "S2DBI01A.BMP", decks::encode(red));   // Tony Hawk's first
+    write(imported / "THPS3" / "decks" / "s2dbi01a.bmp", decks::encode(picture(0xc02020, 0x2020c0, 16, 0)));   // other art under the same name
+    write(imported / "THPS3" / "decks" / "s2dcc01a.bmp", decks::encode(red));                                   // THPS2's under another
+    write(imported / "THPS3" / "decks" / "s2dzz09q.bmp", decks::encode(picture(0x20c020, 0, 0, 0)));            // unlisted
+    write(imported / "THPS3" / "decks" / "s2dze01a.bmp", decks::encode(picture(0xe02c3c, 0, 0, 0)));            // a numbered placeholder
+    text(imported / "THPS3" / "decks" / "decks.tsv",
+         "file\tname\towner\tslot\ns2dbi01a.bmp\tNew Art\tBam Margera\t0\ns2dcc01a.bmp\tCopy\tBam Margera\t1\ns2dzz09q.bmp\t\t\t-1\ns2dze01a.bmp\t\t\t-1\nmissing.bmp\tGone\t\t-1\n");
+    const std::vector<Deck> list = load_decks(data, imported);
+    const int first = find_deck(list, {2, "s2dbi01a"}), art = find_deck(list, {3, "s2dbi01a"}), unlisted = find_deck(list, {3, "s2dzz09q"});
+    CHECK(first == 0 && art > 0 && unlisted > 0 && find_deck(list, {3, "s2dcc01a"}) == first && find_deck(list, {3, "s2dze01a"}) < 0);
+    CHECK(list[0].games == (1u << 2 | 1u << 3) && list[0].skaters.size() == 2 && list[0].skaters[1] == "Bam Margera");
+    CHECK(list[static_cast<std::size_t>(unlisted)].name == "THPS3 deck 1" && list[static_cast<std::size_t>(unlisted)].skaters.empty());
+    const auto bam = filter_decks(list, 0, "Bam Margera", "Tony Hawk");
+    CHECK(bam.size() == 2 && bam[0] == 0 && bam[1] == art);
+    const auto three = filter_decks(list, 3, "", "Bam Margera");
+    CHECK(three.size() == 3 && three[0] == 0 && three[1] == art && three[2] == unlisted);
+    CHECK(describe_deck(data, imported, {3, "s2dzz09q"}).name == "THPS3 deck 1" && describe_deck(data, imported, {3, "s2dbi01a"}).name == "New Art" && describe_deck(data, imported, {3, "s2dqq01a"}).art.empty());
+
+    // a THPS1 board: the art small, the stand-in's trucks and margin
+    decks::Picture stand{32, 64, std::vector<std::uint32_t>(32 * 64, 0x808080)}, board;
+    CHECK(decks::board_from_art(red, stand, board) && board.at(0, 0) == 0x808080 && board.at(16, 10) == 0x808080 && board.at(16, 30) == 0xc02020);
+    CHECK(!decks::board_from_art(stand, stand, board));
+
+    // the settings: a deck by skater row and by player, through the file
+    Settings a;
+    a.arcade_deck_refs[1] = "thps3:s2dbi01a";
+    a.arcade_shuffle_deck = true;
+    a.deck_filter_game = 3;
+    a.deck_filter_skater = "Bam Margera";
+    a.split_players[1].deck = "thps1:b1hawk01";
+    a.split_players[0].shuffle_deck = true;
+    IniFile ini;
+    write_settings(ini, a);
+    const Settings b = read_settings(ini);
+    CHECK(b.arcade_deck_refs == a.arcade_deck_refs && b.arcade_shuffle_deck && b.deck_filter_game == 3 && b.deck_filter_skater == "Bam Margera" &&
+          b.split_players[1].deck == "thps1:b1hawk01" && b.split_players[0].shuffle_deck && b.split_players[0].deck.empty());
+    ini.set("Arcade", "ImportedDecks", "junk,thps9:x");
+    CHECK(read_settings(ini).arcade_deck_refs == (std::array<std::string, 20>{}));
+}
+
 int main(int argc, char** argv) {
     const fs::path scratch = fs::temp_directory_path() / ("thpsource2_core_test_" + std::to_string(std::rand()));
     fs::remove_all(scratch);
@@ -4964,6 +5038,7 @@ int main(int argc, char** argv) {
     test_real_disc(scratch);
     test_ps1_levels(scratch);
     test_ps1_assets(scratch);
+    test_deck_library(scratch);
     test_ps1_sound();
     test_ps1_gaps();
     test_ps1_goals();

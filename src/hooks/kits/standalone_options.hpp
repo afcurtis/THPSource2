@@ -79,6 +79,9 @@ bool level_set_window_committed();
 // the folder a THPS3 or THPS4 set's files are read from: OT_IMPORT_DIR (the folder holding THPS3\ and THPS4\), else Data\Imported beside OPENTONY_DATA_DIR's
 // Data\Unpacked, then the set's own folder
 std::string level_set_import_dir(int set);
+
+// Arcade's deck from elsewhere for this character (standalone_deck.cpp), "" for none or outside Arcade
+std::string options_deck_ref(std::uint32_t character);
 // THPS4's goals (plans THPS4career.md F2; goals4.bin, read once), empty without them or without the item models: an import from before F2, or a disc that lacks them
 const runtime::thps4::Goals& level_set_thps4_goals();
 // THPS4's own career in play (standalone_thps4.cpp, THPS4career.md F3): the switch (OT_THPS4_CAREER=1 and an import with goals), a run set up before its level loads

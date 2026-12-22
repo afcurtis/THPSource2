@@ -2,6 +2,7 @@
 
 #include "../../speed_run_levels.hpp"
 #include "deck_names_generated.hpp"
+#include "runtime/deck_pictures.hpp"
 #include "runtime/level_set.hpp"
 
 #include <algorithm>
@@ -309,6 +310,10 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_shuffle_time_of_day = from.arcade_shuffle_time_of_day;
     to.arcade_shuffle_weather = from.arcade_shuffle_weather;
     to.arcade_decks = from.arcade_decks;
+    to.arcade_deck_refs = from.arcade_deck_refs;
+    to.arcade_shuffle_deck = from.arcade_shuffle_deck;
+    to.deck_filter_game = from.deck_filter_game;
+    to.deck_filter_skater = from.deck_filter_skater;
     to.arcade_trucks = from.arcade_trucks;
     to.arcade_stats = from.arcade_stats;
     to.arcade_vanilla_stats = from.arcade_vanilla_stats;
@@ -398,6 +403,29 @@ bool board_speed_run_level(int level) {
 }
 
 int skater_deck_count(int skater) { return skater_is_custom(skater) ? 20 : 8; }
+
+std::array<std::string, 20> deck_refs_from(const std::string& text) {
+    std::array<std::string, 20> out;
+    std::size_t at = 0;
+    for (std::string& ref : out) {
+        const std::size_t comma = at > text.size() ? std::string::npos : text.find(',', at);
+        if (at <= text.size()) {
+            ref = opentony::runtime::decks::format(opentony::runtime::decks::parse(text.substr(at, comma == std::string::npos ? comma : comma - at)));
+        }
+        at = comma == std::string::npos ? text.size() + 1 : comma + 1;
+    }
+    return out;
+}
+
+std::string deck_refs_text(const std::array<std::string, 20>& refs) {
+    std::string out;
+    bool any = false;
+    for (std::size_t k = 0; k < refs.size(); ++k) {
+        out += (k ? "," : "") + refs[k];
+        any = any || !refs[k].empty();
+    }
+    return any ? out : std::string();
+}
 
 const char* skater_deck_name(int skater, int deck) {
     if (skater < 0 || skater >= static_cast<int>(kDeckSetNames.size())) {
@@ -954,6 +982,10 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_shuffle_time_of_day = ini.get_bool("Arcade", "ShuffleTimeOfDay", d.arcade_shuffle_time_of_day);
     s.arcade_shuffle_weather = ini.get_bool("Arcade", "ShuffleWeather", d.arcade_shuffle_weather);
     s.arcade_decks = per_skater_values(ini.get_string("Arcade", "Decks"), 0, skater_deck_count);
+    s.arcade_deck_refs = deck_refs_from(ini.get_string("Arcade", "ImportedDecks"));
+    s.arcade_shuffle_deck = ini.get_bool("Arcade", "ShuffleDeck", false);
+    s.deck_filter_game = std::clamp(ini.get_int("Arcade", "DeckGame", 0), 0, 4);
+    s.deck_filter_skater = ini.get_string("Arcade", "DeckSkater", "");
     s.arcade_trucks = per_skater_values(ini.get_string("Arcade", "Trucks"), 1, truck_limit);
     s.arcade_stats = arcade_stats_values(ini.get_string("Arcade", "Stats"));
     s.arcade_vanilla_stats = per_skater_values(ini.get_string("Arcade", "VanillaStats"), 0, switch_limit);
@@ -977,6 +1009,8 @@ Settings read_settings(const IniFile& ini) {
         }
         player.look = std::clamp(ini.get_int(kSplitScreen, (prefix + "Look").c_str(), d.split_players[p].look), 0, skater_style_count(player.skater) - 1);
         player.trick_set = ini.get_string(kSplitScreen, (prefix + "TrickSet").c_str(), d.split_players[p].trick_set);
+        player.deck = opentony::runtime::decks::format(opentony::runtime::decks::parse(ini.get_string(kSplitScreen, (prefix + "Deck").c_str(), "")));
+        player.shuffle_deck = ini.get_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), false);
         player.handicap = std::clamp(ini.get_int(kSplitScreen, (prefix + "Handicap").c_str(), d.split_players[p].handicap), kHandicapMin, 0);
     }
     s.player_one_device = std::clamp(ini.get_int(kGamepad, "Player1Device", d.player_one_device), 0, static_cast<int>(kPlayerOneDevices.size()) - 1);
@@ -1139,6 +1173,10 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool("Arcade", "ShuffleTimeOfDay", s.arcade_shuffle_time_of_day);
     ini.set_bool("Arcade", "ShuffleWeather", s.arcade_shuffle_weather);
     ini.set("Arcade", "Decks", per_skater_text(s.arcade_decks));
+    ini.set("Arcade", "ImportedDecks", deck_refs_text(s.arcade_deck_refs));
+    ini.set_bool("Arcade", "ShuffleDeck", s.arcade_shuffle_deck);
+    ini.set_int("Arcade", "DeckGame", s.deck_filter_game);
+    ini.set("Arcade", "DeckSkater", s.deck_filter_skater);
     ini.set("Arcade", "Trucks", per_skater_text(s.arcade_trucks));
     ini.set("Arcade", "Stats", arcade_stats_text(s.arcade_stats));
     ini.set("Arcade", "VanillaStats", per_skater_text(s.arcade_vanilla_stats));
@@ -1157,6 +1195,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set_int(kSplitScreen, (prefix + "Skater").c_str(), s.split_players[p].skater);
         ini.set_int(kSplitScreen, (prefix + "Look").c_str(), s.split_players[p].look);
         ini.set(kSplitScreen, (prefix + "TrickSet").c_str(), s.split_players[p].trick_set);
+        ini.set(kSplitScreen, (prefix + "Deck").c_str(), s.split_players[p].deck);
+        ini.set_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), s.split_players[p].shuffle_deck);
         ini.set_int(kSplitScreen, (prefix + "Handicap").c_str(), s.split_players[p].handicap);
     }
     ini.set_int(kGamepad, "Player1Device", s.player_one_device);
@@ -1328,6 +1368,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         s.quick_start = false;
     }
     env.emplace_back("OT_ARCADE", arcade ? "1" : "");
+    env.emplace_back("OT_DECK", arcade ? s.arcade_drawn_deck : "");   // Arcade's deck Shuffle: the launcher's draw (the settings file has the chosen decks)
     env.emplace_back("OT_ARCADE_MENU_SOUNDTRACK", arcade && s.arcade_menu_soundtrack ? "1" : "");   // unset: the game's menu music under Arcade's menu (standalone_options.cpp)
     const SplitPlayer& one = s.split_players[0];
     // a Split Screen on THPS1's levels (plans thps1.md T4): the row in the THPS1 set for the run; every other launch sets the variable empty
@@ -1353,6 +1394,12 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             }
             if (mode == kSplitHorse) {
                 rules += ",word=" + normalize_horse_word(s.split_word);
+            }
+            if (!one.deck.empty()) {
+                rules += ",deck1=" + one.deck;
+            }
+            if (!two.deck.empty()) {
+                rules += ",deck2=" + two.deck;
             }
             if (s.split_tricks.size() == 106) {
                 rules += ",tricks=" + s.split_tricks;

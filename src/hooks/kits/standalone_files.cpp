@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -132,9 +133,24 @@ std::uint32_t open_stream(const std::string& path, const char* mode) {
     return static_cast<std::uint32_t>(index);
 }
 
+std::map<std::string, std::vector<std::uint8_t>> g_provided;   // provide_file: by lower-case leaf
+
+std::string lower_leaf(const std::string& path) {
+    std::string leaf = path.substr(path.find_last_of("/\\") == std::string::npos ? 0 : path.find_last_of("/\\") + 1);
+    for (char& c : leaf) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return leaf;
+}
+
 // The bytes of a game file `path` (normalised: '/', no drive): a mod's file in front, else the data folder's. `full` names where they came from.
 bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, std::string& full) {
     // the mod overlay of 5.2 answers before the data does (docs/HOOKS.md, "Mods"): the same keys, the same folders, the same trace as the hooked build
+    if (const auto made = g_provided.empty() ? g_provided.end() : g_provided.find(lower_leaf(path)); made != g_provided.end()) {
+        bytes = made->second;
+        full = path;
+        return true;
+    }
     configure_overlay();
     char key[OT_OVERLAY_KEY_MAX];
     const OtOverlayEntry* replacement = ot_overlay_lookup(path.c_str(), key, sizeof key);
@@ -186,6 +202,17 @@ bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, s
     std::fclose(file);
     return true;
 }
+
+}  // namespace
+
+bool read_data_file(const std::string& name, std::vector<std::uint8_t>& bytes) {
+    std::string full;
+    return read_game_file(name, bytes, full);
+}
+
+void provide_file(const std::string& name, std::vector<std::uint8_t> bytes) { g_provided[lower_leaf(name)] = std::move(bytes); }
+
+namespace {
 
 // The extended park editor's sizes 5 and 6 (60x60, 100x100) have no surroundings of their own: "SKED<t>_W6.PSX" and "_W7.PSX" are made from "SKED<t>_W3.PSX"
 // (30x30, half width 5100). The source's path for such a request, or "".

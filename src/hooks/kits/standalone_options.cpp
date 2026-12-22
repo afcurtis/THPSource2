@@ -2,6 +2,7 @@
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_stats.hpp"
+#include "standalone_deck.hpp"
 #include "standalone_split.hpp"
 #include "arcade_settings.hpp"
 
@@ -251,7 +252,7 @@ bool arcade_setting_off(int row) {
 // wait for the next level (arcade_pick loads it, even the same level and mode, as they differ from the loaded ones)
 bool arcade_settings_skater() {
     const ArcadeSettingsState& a = g_arcade_settings;
-    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.deck != a.loaded.deck;
+    return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.deck != a.loaded.deck || a.next.deck_ref != a.loaded.deck_ref;
 }
 
 // Back with a skater or style not applied: the one on screen chosen again
@@ -261,6 +262,9 @@ void arcade_settings_discard() {
     a.choice.look = a.loaded.look;
     a.choice.random_skater = false;
     a.choice.decks[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck;
+    if (a.choice.drawn.empty()) {
+        a.choice.refs[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck_ref;
+    }
     a.next.skater = a.loaded.skater;
     a.next.look = a.loaded.look;
     arcade::equip(a.next, a.choice);   // the deck on screen; the trucks as stepped
@@ -294,6 +298,7 @@ bool arcade_pick() {
         a.next.look = a.loaded.look;
         arcade::equip(a.next, a.choice);
         a.next.deck = a.loaded.deck;   // drawn with the skater, held with it
+        a.next.deck_ref = a.loaded.deck_ref;
     }
     std::printf("options: arcade: pick: skater %d, look %d, deck %d, trucks %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.deck, a.next.truck,
                 a.next.time_of_day, a.next.weather, a.next == a.loaded ? "" : " (load)");
@@ -325,6 +330,13 @@ void arcade_settings_boot(GameOptions& o) {
     a.path = path != nullptr ? path : "";
     a.choice = a.path.empty() ? arcade::Choice{} : arcade::from_ini(thpsource2::IniFile::load(a.path));
     a.file = a.path.empty() ? thpsource2::Settings{} : thpsource2::read_settings(thpsource2::IniFile::load(a.path));
+    for (std::size_t k = 0; k < a.choice.spare.size(); ++k) {
+        a.choice.spare_names[k] = deck_ref_name(a.choice.spare[k]);
+    }
+    if (const char* drawn = std::getenv("OT_DECK"); drawn != nullptr && *drawn != '\0') {
+        a.choice.drawn = drawn;
+        a.choice.drawn_name = deck_ref_name(drawn);
+    }
     a.written = a.choice;
     static std::mt19937 random{std::random_device{}()};
     a.loaded = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
@@ -649,6 +661,9 @@ void read_options() {
     }
     if (runtime::host_options().arcade) {
         arcade_settings_boot(o);
+    }
+    if (runtime::host_options().arcade || (o.quick_level >= 0 && split_options().active)) {
+        runtime::host_options().board_picture = deck_board_picture;   // Arcade and the Split Screen only (standalone_deck.cpp)
     }
 }
 
@@ -1473,6 +1488,11 @@ void write_arcade_stats() {
     std::printf("options: arcade: stats %d %d %d %d %d %d %d %d %d %d%s, deck bonus %s\n", mine[0], mine[1], mine[2], mine[3], mine[4], mine[5], mine[6], mine[7], mine[8],
                 mine[9], g_arcade_settings.file.arcade_vanilla_stats[k] != 0 ? " (original)" : "", g_arcade_settings.file.arcade_deck_premium[k] != 0 ? "on" : "off");
     std::fflush(stdout);
+}
+
+std::string options_deck_ref(std::uint32_t character) {
+    const arcade::Run& run = g_arcade_settings.loaded;
+    return runtime::host_options().arcade && static_cast<std::uint32_t>(run.skater) == character ? run.deck_ref : std::string();
 }
 
 int options_choose_skater(int skater, int look) {

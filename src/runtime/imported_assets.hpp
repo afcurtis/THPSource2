@@ -26,7 +26,7 @@ struct KindInfo {
 };
 constexpr std::array<KindInfo, kKindCount> kKinds{{
     {"skaters", 1, "skater style", "skater styles", "skater styles"},
-    {"decks", 1, "deck", "decks", "decks"},
+    {"decks", 2, "deck", "decks", "decks"},
     {"music", 1, "song", "songs", "songs"},
     {"tricks", 1, "", "tricks", "tricks"},
     {"pictures", 1, "picture", "pictures", "loading and level pictures"},
@@ -176,7 +176,7 @@ inline constexpr char kRosterFile[] = "roster.tsv";
     });
 }
 
-// decks\decks.tsv: every deck picture (64x256, 8-bit BMP) on the disc
+// decks\decks.tsv: every deck picture (64x256, 8-bit BMP) on the disc; beside THPS3's and THPS4's their boards in play (s2g*.bmp, 32x64)
 struct Deck {
     std::string file;    // "s2dbi01a.bmp", lower case; the same name on another disc is another picture
     std::string name;    // "" when the exe does not list the picture

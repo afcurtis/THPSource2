@@ -1020,6 +1020,16 @@ void CoreKit::setup_appearance(Word slot, Word skater, Word name) {
     engine(seam::crt::CRT_sprintf, {s_.live() ? kNameBuffer : kStackPointer, 0x005256dc, word_at(m_, entry)});
     take_filled(kNameBuffer, 8, pcplatform::engine_name(seam::crt::CRT_sprintf));
     set_byte_at(m_, kNameBuffer + 2, 0x67);
+    if (host_options().board_picture != nullptr) {   // not retail: a deck from elsewhere (HostOptions::board_picture)
+        char name[16] = {};
+        for (Word k = 0; k < 15 && byte_at(m_, kNameBuffer + k) != 0; ++k) {
+            name[k] = static_cast<char>(byte_at(m_, kNameBuffer + k));
+        }
+        host_options().board_picture(slot, skater_at(m_, skater).skater_resource().address, name);
+        for (Word k = 0; k < 12; ++k) {
+            set_byte_at(m_, kNameBuffer + k, static_cast<std::uint8_t>(name[k]));
+        }
+    }
     load_skater_bitmap(material, kNameBuffer);
     if (engine_value(0x004b1430, {kSkaterManager, slot}) != 0) {
         engine(0x004b14a0, {kSkaterManager, slot});

@@ -34,6 +34,13 @@ def main() -> int:
     sets = [[name(SETS + c * 0x170 + d * 0x20) for d in range(8)] for c in range(20)]
     flags = [read(SETS + c * 0x170 + 0x118, 1)[0] for c in range(20)]
     extra = [name(EXTRA + d * 0x20) for d in range(12)]
+
+    def file(record: int) -> str:
+        at = struct.unpack("<I", read(record, 4))[0]
+        return read(at, 16).split(b"\0")[0].decode("latin-1").lower().removesuffix(".bmp")
+
+    files = [[file(SETS + c * 0x170 + d * 0x20) for d in range(8)] for c in range(20)]
+    extra_files = [file(EXTRA + d * 0x20) for d in range(12)]
     created = [c for c in range(20) if flags[c] & 2]
     assert created == [13, 14, 15, 16], created
 
@@ -58,6 +65,17 @@ def main() -> int:
     w("inline constexpr std::array<const char*, 12> kExtraDeckNames = {")
     for k in range(0, 12, 4):
         w(f"    {', '.join(quoted(n) for n in extra[k:k + 4])},")
+    w("};")
+    w("")
+    w("// the pictures' files (without .bmp; the board in play is the same name with 'g' for its third letter)")
+    w("inline constexpr std::array<std::array<const char*, 8>, 20> kDeckSetFiles = {{")
+    for c in range(20):
+        w(f"    {{{', '.join(quoted(n) for n in files[c])}}},")
+    w("}};")
+    w("")
+    w("inline constexpr std::array<const char*, 12> kExtraDeckFiles = {")
+    for k in range(0, 12, 4):
+        w(f"    {', '.join(quoted(n) for n in extra_files[k:k + 4])},")
     w("};")
     w("")
     w("}  // namespace thpsource2")

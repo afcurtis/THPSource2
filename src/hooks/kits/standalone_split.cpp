@@ -170,6 +170,8 @@ void read() {
             if (letters) {
                 o.word = value;
             }
+        } else if (key == "deck1" || key == "deck2") {
+            o.deck[key == "deck1" ? 0 : 1] = value;
         } else if (key == "tricks") {
             o.has_p2_tricks = parse_tricks(value, o.p2_tricks);
         }
