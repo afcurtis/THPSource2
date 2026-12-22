@@ -71,7 +71,7 @@ The levels are listed in Split Screen's level list (`settings.hpp` `split_level_
 and on Arcade's FREE SKATE and SINGLE SESSION pages (`docs/ARCADE_MODE.md` "Level pages"). Runs on them are recorded under those ids (`highscores.tsv` set
 column `thps3` / `thps4` with the row; the stats file's level 23..39; `scores.hpp` `set_level`); no gaps are counted on them. Split Screen's round lines
 carry the id (`standalone_split.cpp` `write_round`). The launcher's Leaderboard lists THPS3's and THPS4's levels when that disc is imported or a run on
-them is in the file; the Progress level cards do not list them yet.
+them is in the file, and so do the Progress level cards (`docs/launcher/stats.md`).
 
 **The levels' gaps (L8).** The import also reads the gap table (`neversoft_wad.hpp` `ps1_exe_gaps`: THPS3's in `SLUS_014.19` at 0x800bd108;
 `ps1_overlay_gaps`: THPS4's in the CD.WAD overlay of HED hash 0x9eb19417, every record found) into `gaps.bin` (`level_set.hpp` `GapRow`,
@@ -91,7 +91,7 @@ one source for the launcher and the game: `read_disc` takes the gap overlay and 
 `parse_goals`: "OTG4", version 1; `trg_powerups` lists a TRG's goal icons and items), with `sk4items.psx` (icons, letters, tape, items) and `sk4medal.psx` (the
 disc's `skmedals.psx` under a name THPS2 does not use), all three or none (`LevelImport::goals_error`), sizes and hashes under the manifest's `[goals]`. The level
 files are copied byte for byte, TRGs too: nothing of THPS4's scripts is changed at import. `ps1_levels_goals` is false for an import without them, or with another
-version: Settings shows "no goals: drop the disc again", the levels play as before. The game's side: `level_set_thps4_goals()` (read once, empty without
+version: Settings shows "No career goals: drop the disc again for them." (what an import lacks is a line of its own under the image's name), the levels play as before. The game's side: `level_set_thps4_goals()` (read once, empty without
 them), `host_options().career_thps4` under Arcade, the run's line "level set: THPS4 goals: 8 levels" (0 without). `standalone_files.cpp` serves the two models in the
 THPS4 set (`imported_file`).
 

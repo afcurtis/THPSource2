@@ -11,6 +11,7 @@
 #include "launcher/music_library.hpp"
 #include "launcher/scores.hpp"
 #include "launcher/stats.hpp"
+#include "launcher/thps4_progress.hpp"
 #include "launcher/split_rounds.hpp"
 
 #include "bindings.hpp"
@@ -1007,6 +1008,7 @@ private:
     opentony::scores::File board;
     // the Stats page (docs/LAUNCHER.md, "Stats"): Saves\stats.tsv as last read (when the page opens and when the game returns)
     opentony::stats::File stat_file;
+    opentony::thps4_progress::Progress thps4;   // THPS4's own career (Saves\arcade_career4.tsv over the import's goals), read with them
     bool stat_loaded = false;
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
     int stats_level_game = 0;       // the Levels grid's filter: 0 every game, 1..4 THPS1..THPS4 alone (not saved: All at each start, the person 2026-12-21)
@@ -1344,14 +1346,14 @@ private:
                          (done.result.sound_files > 0 ? ", with their own sound" : done.result.sound_error.empty() ? "" : " (their sound could not be read: " + done.result.sound_error + ")") +
                          (done.result.gaps > 0 ? ", " + std::to_string(done.result.gaps) + " gaps" : done.result.gaps_error.empty() ? "" : " (their gaps could not be read: " + done.result.gaps_error + ")") +
                          (done.result.goals_error.empty() ? "" : " (their goals could not be read: " + done.result.goals_error + ")") +
-                         ". Play them in Split Screen.";
+                         (done.result.goal_levels > 0 ? ", with their career goals. Play them in Arcade Mode (Career too) and Split Screen." : ". Play them in Arcade Mode and Split Screen.");
         levels_message_bad = false;
     }
 
     // The imported sets, with Add and Remove: the setup page (once the game is found) and Settings > System
     void imported_levels_section() {
         section("THPS3 and THPS4 levels");
-        dim_wrapped("Optional: drop your own THPS3 or THPS4 PlayStation disc image (USA, .chd, .cue/.bin or .iso) on this window to add its levels. "
+        dim_wrapped("Optional: drop your own THPS3 or THPS4 PlayStation disc image (USA, .chd, .cue/.bin or .iso) on this window to add its levels, gaps, sounds and career. "
                     "They're copied once, so the image can be moved or deleted afterwards.");
         for (const int set : {opentony::runtime::level_set::kThps3, opentony::runtime::level_set::kThps4}) {
             const char* name = opentony::runtime::level_set::imported_folder(set);
@@ -1370,19 +1372,6 @@ private:
                 ImGui::SameLine();
                 ImGui::TextColored(kDim, "  from %s", image.c_str());
             }
-            const bool sound = ps1_levels_sound(imported_root(), set);
-            const bool gaps = ps1_levels_gaps(imported_root(), set);
-            const bool goals = ps1_levels_goals(imported_root(), set);   // THPS3goals G2, THPS4career F2
-            if (!sound || !gaps || !goals) {
-                std::string missing;
-                for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no goals"}, std::pair{!sound, "THPS2's sounds"}}) {
-                    if (lacks) {
-                        missing += (missing.empty() ? "" : ", ") + std::string(what);
-                    }
-                }
-                ImGui::SameLine();
-                ImGui::TextColored(kDim, "  (%s: drop the disc again for them)", missing.c_str());
-            }
             ImGui::SameLine();
             ImGui::BeginDisabled(importing_levels());
             if (button((std::string("Remove##") + name).c_str(), "Deletes these levels from Data\\Imported. Add them again from the disc image any time.")) {
@@ -1396,6 +1385,20 @@ private:
                 }
             }
             ImGui::EndDisabled();
+            const bool sound = ps1_levels_sound(imported_root(), set);
+            const bool gaps = ps1_levels_gaps(imported_root(), set);
+            const bool goals = ps1_levels_goals(imported_root(), set);   // THPS3goals G2, THPS4career F2
+            if (!sound || !gaps || !goals) {
+                std::string missing;
+                for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no career goals"}, std::pair{!sound, "THPS2's sounds"}}) {
+                    if (lacks) {
+                        missing += (missing.empty() ? "" : ", ") + std::string(what);
+                    }
+                }
+                missing[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(missing[0])));
+                indent_to_control();   // a line of its own: beside the image's name it pushed Remove off a narrow window
+                dim_wrapped((missing + ": drop the disc again for them.").c_str());
+            }
         }
         indent_to_control();
         ImGui::BeginDisabled(importing_levels() || task.running);
@@ -4038,7 +4041,23 @@ private:
             }
             opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
         }
+        namespace ls = opentony::runtime::level_set;
+        thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / opentony::runtime::thps4::kFile : fs::path(), where.saves());
         stat_loaded = true;
+    }
+
+    // stats.hpp level_completion, with THPS4's own goals (a goal with each skater is an item, as on THPS1's and THPS2's; its contests' golds are goals)
+    opentony::stats::Completion level_completion(int level) const {
+        opentony::stats::Completion c = opentony::stats::level_completion(stat_file.visits, board.records, level);
+        const auto [got, all] = thps4.level_completion(level);
+        c.goals += got;
+        c.goals_total += all;
+        return c;
+    }
+    // what a THPS4 level has instead of goals when the import has none
+    std::string no_thps4_goals() const {
+        return levels_in(opentony::runtime::level_set::kThps4) ? "Your THPS4 levels were added without their career goals. Drop the disc image on this window again to add them."
+                                                               : "Drop your THPS4 disc image on this window to add its levels and career goals.";
     }
 
     // `keep`: a --page deep link has chosen the sub-page and the open level or skater; otherwise the page opens on the Levels grid, wherever it was left
@@ -4620,13 +4639,14 @@ private:
                 // a skater's career (goals got and contests won with them). The gaps found are on the level's page
                 int got = 0, total = 0;
                 if (levels) {
-                    const st::Completion c = st::level_completion(visits, board.records, p.id);
+                    const st::Completion c = level_completion(p.id);
                     got = c.got();
                     total = c.total();
                 } else {
                     const st::Career career = st::skater_career(visits, p.id, board.records);
-                    got = career.got;
-                    total = career.total;
+                    const auto own = thps4.totals(p.id);
+                    got = career.got + own.goals;
+                    total = career.total + own.goals_of;
                 }
                 stats_badge(got, total);
                 float tag_x = name_max.x + px(8.0f);   // the game tag after the name (and the seal)
@@ -4762,6 +4782,10 @@ private:
             ImGui::PopID();
         }
         ImGui::Spacing();
+        if (stats_level_game == 4 && thps4.empty()) {
+            dim_wrapped(no_thps4_goals().c_str());
+            ImGui::Spacing();
+        }
         stats_place_cards(places, true, units);
     }
 
@@ -4815,6 +4839,10 @@ private:
         ImGui::PopFont();
         if (mine.empty()) {
             ImGui::TextColored(kDim, "%s", level ? "Never skated here yet." : "Never played yet.");
+            if (!thps4.empty() && (!level || sc::is_thps4(id))) {   // THPS4's career is a save of its own: there with no visit too (a stats file deleted, a level just bought)
+                ImGui::Spacing();
+                level ? stats_thps4_goals(id) : stats_thps4_career(id);
+            }
             return;
         }
         ImGui::Spacing();
@@ -4826,7 +4854,7 @@ private:
         int done = 0, of = 0;
         std::string done_tip;
         if (level) {
-            const st::Completion c = st::level_completion(all, board.records, id);
+            const st::Completion c = level_completion(id);
             done = c.got();
             of = c.total();
             if (c.gaps_total > 0) {
@@ -4843,9 +4871,13 @@ private:
             }
         } else {
             const st::Career career = st::skater_career(all, id, board.records);
-            done = career.got;
-            of = career.total;
-            done_tip = "Career goals and contest golds: " + std::to_string(done) + " / " + std::to_string(of);
+            const auto own = thps4.totals(id);
+            done = career.got + own.goals;
+            of = career.total + own.goals_of;
+            done_tip = "Career goals and contest golds: " + std::to_string(career.got) + " / " + std::to_string(career.total);
+            if (own.goals_of > 0) {
+                done_tip += "\nTHPS4 career goals: " + std::to_string(own.goals) + " / " + std::to_string(own.goals_of);
+            }
         }
         if (ImGui::BeginTable("##placenumbers", (of > 0 ? 1 : 0) + (level ? 5 : 4), ImGuiTableFlags_SizingStretchSame)) {
             const auto cell = [this](const char* label, const std::string& value) {
@@ -4964,6 +4996,7 @@ private:
             ImGui::TableNextColumn();
             if (!level) {
                 stats_career(id);
+                stats_thps4_career(id);
             }
             if (level && st::is_medal_level(id) && !st::is_contest_level(id)) {   // the ladder's gold, small, above the goals
                 stats_golds(id, true);
@@ -5006,7 +5039,10 @@ private:
             if (level && st::is_contest_level(id)) {
                 stats_golds(id);
             }
-            if (!level || st::level_goals(id) != nullptr || st::is_medal_level(id)) {   // under the goals, the career or the golds
+            if (level && sc::is_thps4(id)) {
+                stats_thps4_goals(id);
+            }
+            if (!level || st::level_goals(id) != nullptr || st::is_medal_level(id) || sc::is_thps4(id)) {   // under the goals, the career or the golds
                 ImGui::Spacing();
                 ImGui::Spacing();
             }
@@ -5036,6 +5072,135 @@ private:
                 ImGui::EndTable();
             }
             ImGui::EndTable();
+        }
+    }
+
+    static std::string skater_names(const std::vector<int>& skaters) {
+        std::string names;
+        for (const int s : skaters) {
+            names += (names.empty() ? "" : ", ") + std::string(opentony::scores::skater_name(s));
+        }
+        return names;
+    }
+
+    // A THPS4 level's page: every goal of its career with the skaters who have it (the game's own save: the visits do not hold these), and who has opened the level
+    void stats_thps4_goals(int level) {
+        namespace st = opentony::stats;
+        if (thps4.empty()) {
+            stats_heading("Career goals");
+            dim_wrapped(no_thps4_goals().c_str());
+            return;
+        }
+        const std::vector<opentony::thps4_progress::Row> goals = thps4.rows(level);
+        const auto got = std::count_if(goals.begin(), goals.end(), [](const auto& g) { return !g.skaters.empty(); });
+        stats_heading(goals.empty() ? "Career" : ("Career goals: " + std::to_string(got) + " / " + std::to_string(goals.size())).c_str());
+        if (!goals.empty() && ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", "Goals from the THPS4 page of Arcade Mode's Career.\nComplete this with all 19 skaters.");
+        }
+        const std::vector<int> opened = thps4.opened_by(level);
+        if (thps4.price(level) > 0) {
+            ImGui::TextColored(kDim, "Costs %d goal points \xc2\xb7 open for %s", thps4.price(level), st::skater_count_text(st::skater_count(opened)).c_str());
+            if (!opened.empty() && ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Open for %s", skater_names(opened).c_str());
+            }
+        }
+        if (goals.empty()) {
+            ImGui::TextColored(kDim, "%s", "No goals here, just free roam.");
+        }
+        for (const opentony::thps4_progress::Row& g : goals) {
+            const int who = static_cast<int>(g.skaters.size());
+            ImGui::BeginGroup();
+            stats_mark(who == 0 ? 0 : who >= st::kSkaterCount ? 2 : 1);
+            ImGui::SameLine(0.0f, px(6.0f));
+            if (who == 0) {
+                ImGui::TextColored(kDim, "%s", g.name.c_str());
+            } else {
+                ImGui::TextUnformatted(g.name.c_str());
+            }
+            const std::string line = who > 0 ? st::skater_count_text(who) : !g.silver.empty() ? "best: silver" : !g.bronze.empty() ? "best: bronze" : "";
+            if (!line.empty()) {
+                ImGui::SameLine(0.0f, px(8.0f));
+                ImGui::TextColored(kDim, "%s", line.c_str());
+            }
+            ImGui::EndGroup();
+            if (ImGui::IsItemHovered()) {
+                std::string tip = who > 0 ? (g.contest ? "Gold with " : "Got by ") + skater_names(g.skaters) : g.contest ? "Win gold to get this goal." : "Not got yet.";
+                tip += g.silver.empty() ? "" : "\nSilver with " + skater_names(g.silver);
+                tip += g.bronze.empty() ? "" : "\nBronze with " + skater_names(g.bronze);
+                tip += g.pro && who == 0 ? "\nAppears once a skater has 100 goals." : "";
+                ImGui::SetTooltip("%s", tip.c_str());
+            }
+        }
+    }
+
+    // A skater's page, under Career: THPS4's own career, with the figures of the game's PROGRESS and a row a level. A click opens the level's page.
+    void stats_thps4_career(int skater) {
+        namespace sc = opentony::scores;
+        if (thps4.empty()) {
+            return;
+        }
+        const auto t = thps4.totals(skater);
+        ImGui::Spacing();
+        ImGui::Spacing();
+        stats_heading(("THPS4 career: " + std::to_string(t.goals) + " / " + std::to_string(t.goals_of)).c_str());
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", "Goals from the THPS4 page of Arcade Mode's Career. Each skater has their own.\nGoal points buy levels there.");
+        }
+        ImGui::TextColored(kDim, "%d goal %s to spend \xc2\xb7 %d / %d levels open \xc2\xb7 %d %s", t.points, t.points == 1 ? "point" : "points", t.open, sc::kThps4Count,
+                           t.medals(), t.medals() == 1 ? "medal" : "medals");
+        if (t.medals() > 0 && ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%d gold, %d silver, %d bronze", t.gold, t.silver, t.bronze);
+        }
+        if (!ImGui::BeginTable("##career4", 3, ImGuiTableFlags_SizingStretchProp)) {
+            return;
+        }
+        ImGui::TableSetupColumn("##mark", ImGuiTableColumnFlags_WidthFixed, ImGui::GetTextLineHeight());
+        ImGui::TableSetupColumn("##level", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("##done", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
+        int chosen = -1;
+        for (int level = sc::kThps4First; level < sc::kThps4First + sc::kThps4Count; ++level) {
+            const int got = thps4.goals_got(skater, level), all = thps4.goals_of(level), medal = thps4.medal(skater, level);
+            const bool open = thps4.open(skater, level);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            stats_tick(open && got >= all);
+            ImGui::TableNextColumn();
+            ImGui::PushID(level);
+            if (!open) {
+                ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+            }
+            if (ImGui::Selectable(sc::level_name(level), false, ImGuiSelectableFlags_SpanAllColumns)) {
+                chosen = level;
+            }
+            if (!open) {
+                ImGui::PopStyleColor();
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                static constexpr const char* kMedals[] = {"", "\nContest: bronze. Gold gets the goal.", "\nContest: silver. Gold gets the goal.", "\nContest: gold."};
+                std::string tip = open ? "" : "Not open yet: costs " + std::to_string(thps4.price(level)) + " goal points.\n";
+                const std::vector<std::string> missing = thps4.missing(skater, level);
+                tip += all == 0 ? "No goals here, just free roam." : missing.empty() ? "All " + std::to_string(all) + " goals." : "Still to get:";
+                for (std::size_t k = 0; k < missing.size(); ++k) {   // two a line: up to 28
+                    tip += (k % 2 == 0 ? "\n  " : ", ") + missing[k];
+                }
+                ImGui::SetTooltip("%s%s\nClick for the level's page.", tip.c_str(), kMedals[medal]);
+            }
+            ImGui::PopID();
+            ImGui::TableNextColumn();
+            if (!open && got == 0) {
+                ImGui::TextColored(kDim, "%d goal points", thps4.price(level));
+            } else if (all == 0) {
+                ImGui::TextColored(kDim, "%s", "Free roam");
+            } else {
+                stats_goal_bar(got, all, medal == 3, gold);
+            }
+        }
+        ImGui::EndTable();
+        if (chosen >= 0) {
+            stats_sub = 0;
+            stats_level = chosen;
         }
     }
 
@@ -5150,6 +5315,29 @@ private:
         }
     }
 
+    // A career row's right side: a thin bar of the goals, the count and a small medal, lit with a gold
+    void stats_goal_bar(int got, int all, bool medal, ImVec4 gold) {
+        const std::string count = std::to_string(got) + " / " + std::to_string(all);
+        const float count_w = ImGui::CalcTextSize("10 / 10").x;
+        const float medal_w = ImGui::GetTextLineHeight() * 0.62f;
+        const float bar_w = std::max(ImGui::GetContentRegionAvail().x - count_w - medal_w - px(16.0f), px(20.0f));
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float bar_h = px(4.0f), bar_y = at.y + (ImGui::GetTextLineHeight() - bar_h) * 0.5f;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + bar_w, bar_y + bar_h), ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.18f)), bar_h);
+        if (got > 0) {
+            const float share = std::min(1.0f, static_cast<float>(got) / static_cast<float>(all));
+            draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + std::max(bar_w * share, bar_h), bar_y + bar_h), ImGui::GetColorU32(gold), bar_h);
+        }
+        // the count right-aligned in the width of "10 / 10", so "9 / 10" and "6 / 6" line up with it
+        ImGui::Dummy(ImVec2(bar_w + px(10.0f) + count_w - ImGui::CalcTextSize(count.c_str()).x, ImGui::GetTextLineHeight()));
+        ImGui::SameLine(0.0f, 0.0f);
+        ImGui::TextColored(got >= all ? gold : got > 0 ? ImGui::GetStyle().Colors[ImGuiCol_Text] : kDim, "%s", count.c_str());
+        ImGui::SameLine(0.0f, px(6.0f));
+        gold_medal(ImGui::GetCursorScreenPos(), medal_w, medal);
+        ImGui::Dummy(ImVec2(medal_w, ImGui::GetTextLineHeight()));
+    }
+
     // A skater's page: "Career: 41 / 53", a row a goal level (a bar of the goals got, the ones not got in its tooltip) and a contest (the best medal; gold
     // counts). A click on a row opens that level's page.
     void stats_career(int skater) {
@@ -5206,29 +5394,7 @@ private:
                 medal[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(medal[0])));
                 ImGui::TextColored(done ? gold : r.medal.empty() ? kDim : ImGui::GetStyle().Colors[ImGuiCol_Text], "%s", medal.c_str());
             } else {
-                // a thin bar of the ten, the count and a small medal, lit with a gold
-                const int goal_count = st::level_goal_count(r.level);
-                const std::string count = std::to_string(r.goals) + " / " + std::to_string(goal_count);
-                const float count_w = ImGui::CalcTextSize("10 / 10").x;
-                const float medal_w = ImGui::GetTextLineHeight() * 0.62f;
-                const float bar_w = std::max(ImGui::GetContentRegionAvail().x - count_w - medal_w - px(16.0f), px(20.0f));
-                const ImVec2 at = ImGui::GetCursorScreenPos();
-                const float bar_h = px(4.0f), bar_y = at.y + (ImGui::GetTextLineHeight() - bar_h) * 0.5f;
-                ImDrawList* draw = ImGui::GetWindowDrawList();
-                draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + bar_w, bar_y + bar_h), ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.18f)), bar_h);
-                if (r.goals > 0) {
-                    const float share = static_cast<float>(r.goals) / static_cast<float>(goal_count);
-                    draw->AddRectFilled(ImVec2(at.x, bar_y), ImVec2(at.x + std::max(bar_w * share, bar_h), bar_y + bar_h), ImGui::GetColorU32(gold), bar_h);
-                }
-                // the count right-aligned in the width of "10 / 10", so "9 / 10" and "6 / 6" line up with it
-                ImGui::Dummy(ImVec2(bar_w + px(10.0f) + count_w - ImGui::CalcTextSize(count.c_str()).x, ImGui::GetTextLineHeight()));
-                ImGui::SameLine(0.0f, 0.0f);
-                const bool all_goals = r.goals >= goal_count;
-                ImGui::TextColored(all_goals ? gold : r.goals > 0 ? ImGui::GetStyle().Colors[ImGuiCol_Text] : kDim, "%s", count.c_str());
-                ImGui::SameLine(0.0f, px(6.0f));
-                const ImVec2 m_at = ImGui::GetCursorScreenPos();
-                gold_medal(m_at, medal_w, r.medal == "gold");
-                ImGui::Dummy(ImVec2(medal_w, ImGui::GetTextLineHeight()));
+                stats_goal_bar(r.goals, st::level_goal_count(r.level), r.medal == "gold", gold);
             }
         }
         ImGui::EndTable();

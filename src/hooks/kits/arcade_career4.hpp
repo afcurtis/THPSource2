@@ -204,6 +204,34 @@ private:
     std::array<Level, t4::kLevels> levels_{};
 };
 
+// what the game's PROGRESS and the launcher's Progress pages count of a skater (`p` null: one with no progress)
+struct Totals {
+    int goals = 0, goals_of = 0;
+    int levels = 0, levels_of = 0;   // complete, of those with goals
+    int open = 0;                    // the first and those bought, of kLevels
+    int gold = 0, silver = 0, bronze = 0;
+    int points = 0;                  // in hand
+    [[nodiscard]] int medals() const { return gold + silver + bronze; }
+};
+[[nodiscard]] inline Totals totals(const t4::Goals& goals, const Progress* p) {
+    static const Progress kNone;
+    const Progress& at = p != nullptr ? *p : kNone;
+    Totals t;
+    for (int row = 0; row < kLevels; ++row) {
+        const int all = goals_of(goals, row), medal = t4::medal_got(at.level(row).got);
+        t.goals_of += all;
+        t.levels_of += all > 0 ? 1 : 0;
+        t.levels += all > 0 && at.complete(goals, row) ? 1 : 0;
+        t.open += at.open(row) ? 1 : 0;
+        t.gold += medal == 3 ? 1 : 0;
+        t.silver += medal == 2 ? 1 : 0;
+        t.bronze += medal == 1 ? 1 : 0;
+    }
+    t.goals = at.goals();
+    t.points = at.balance();
+    return t;
+}
+
 // A level's goals as VIEW GOALS lists them, in the disc's order: the name and, on the right, DONE, the contest's medal so far, or what a goal still waits for
 struct Row {
     int row = 0;

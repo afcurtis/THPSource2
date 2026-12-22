@@ -1,6 +1,7 @@
 #!/bin/bash
 # launcher_page.sh TSV|none PAGE OUT.png [W,H]: the 64-bit launcher (build/hooks/kits64) draws --page PAGE against that stats file, under Wine and Xvfb, saved as a PNG.
 # A scratch install in build/play/shots/launcher_page/inst: the exe, SDL3.dll, Saves/stats.tsv, and Data/Game a link to the test install's ($OT_TEST_INSTALL) so the setup page is passed.
+# IMPORTED=DIR: that folder as Data/Imported (THPS3 / THPS4 levels; none without it); CAREER4=FILE: that file as Saves/arcade_career4.tsv (none without it).
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd ~/THPSource2
@@ -10,7 +11,9 @@ mkdir -p $d/Build $d/Saves $d/Data
 [ -e $d/Data/Unpacked ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Unpacked" $d/Data/Unpacked   # the trick list (TRICKS.BIN) for the Tricks page
 cp build/hooks/kits64/THPSource2.exe $d/
 cp build/release/thpsource2-win64/Build/SDL3.dll $d/Build/
-rm -f $d/Saves/stats.tsv $d/shot.bmp
+rm -f $d/Saves/stats.tsv $d/Saves/arcade_career4.tsv $d/Data/Imported $d/shot.bmp
+[ -z "$IMPORTED" ] || ln -sfn "$(realpath "$IMPORTED")" $d/Data/Imported
+[ -z "$CAREER4" ] || cp "$CAREER4" $d/Saves/arcade_career4.tsv
 [ "$1" != none ] && cp "$1" $d/Saves/stats.tsv
 WINEDEBUG=-all timeout 60 xvfb-run -a -s "-screen 0 ${XVFB_SCREEN:-1600x1200x24}" wine $d/THPSource2.exe --size "${4:-1280,800}" --page "$2" \
     --screenshot "$(winepath -w $d/shot.bmp 2>/dev/null)" > build/play/shots/launcher_page/shot.log 2>&1 || true

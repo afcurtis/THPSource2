@@ -32,9 +32,10 @@ On Linux the programs have no `.exe`. It needs glibc 2.39 or later (Ubuntu 24.04
 The home page has four doors:
 
 - **Arcade Mode** starts in New York, beside a menu: Career, Single Session, Free Skate, Speed Run, Competition, Settings, High Scores. Everything is unlocked, every stat is 10 and
-  your save is untouched. It includes THPS1's nine levels, played with THPS2's moves. Career has a page for each game (THPS3's once its disc is imported):
+  your save is untouched. It includes THPS1's nine levels, played with THPS2's moves. Career has a page for each game (THPS3's and THPS4's once their discs are added, below):
   its levels and contests in the original order, opened as the original opened them, each contest's best medal kept and its prize paid. Competition is a ladder of every level from easiest to hardest: any medal
   opens the next one and pays cash, and each skater has their own medals.
+  THPS4's career works its own way: see **THPS4's career**.
 - **Classic Mode** is the original game, with its career, saves and menus, using your settings.
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
 - **Network Play** is coming.
@@ -42,6 +43,27 @@ The home page has four doors:
 **Leaderboard** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
+
+## THPS3 and THPS4 levels
+
+Drop your own THPS3 or THPS4 PlayStation disc image (USA: `.chd`, `.cue`/`.bin` or `.iso`) on the launcher's window, or use Settings > System > **Add from a disc image...**. It takes a second,
+and the image isn't needed afterwards. The levels are then in Arcade Mode and Split Screen, and Career gets that game's page. If Settings says **No career goals**, the disc was added
+by an older version: drop it again.
+
+### THPS4's career
+
+In Arcade Mode, choose Career and turn to the THPS4 page. There is no two-minute clock: you skate freely, and goal icons stand in the level. Ride up to one and press the button
+it names to start its goal. Each goal has its own time limit, and the pause menu can retry the last goal, end it, or show the whole list.
+
+- **Goal points open levels.** Every goal pays one point, and a contest up to three (gold). On the THPS4 page, choose a locked level and press Enter (or your controller's button) twice to buy it. You pick the order; levels
+  bought later ask for higher scores.
+- **Little Big World comes last.** It is for sale once the other seven levels are open, and it costs every point left: you need every goal, the pros' goals and gold in every contest too.
+- **The pros' goals** appear once a skater has 100 goals. Any skater can do them.
+- **Progress is per skater**, and saved as you get each goal. A run with a cheat on keeps nothing.
+- **Decks, music tracks and stat points** lying in the levels only count toward a level's 100%.
+- **Some goals are changed.** THPS2 has no reverts, spine transfers or some of THPS4's tricks, so those goals ask for the nearest thing it has, and their text says what to do.
+
+The launcher's **Progress** page shows each skater's THPS4 goals, medals and points, and every level's goals with who has them.
 
 ## Settings
 
@@ -71,7 +93,7 @@ THPSource2.exe   the launcher
 Build\           the game's engine and its libraries
 Config\          THPSource2.ini (all settings and bindings)
 Data\            your game files and what is made from them; Unpacked, TextureDump, Upscaler, TrueColour and Upscaled are safe to delete
-Saves\           career and skater saves, custom parks, highscores.tsv, stats.tsv
+Saves\           career and skater saves, custom parks, Arcade Mode progress, highscores.tsv, stats.tsv
 Mods\            replacement files and your soundtrack (Mods\Music)
 Screenshots\     F8 saves here
 Logs\            run logs and crash reports

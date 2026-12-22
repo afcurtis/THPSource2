@@ -119,6 +119,8 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${OPENTONY_ROOT}/src/runtime/level_set.cpp"      # the THPS3/THPS4 levels' files, for core/neversoft_wad.cpp's import
     "${OPENTONY_ROOT}/src/runtime/thps4_goals.cpp"    # and THPS4's goals
     "${OPENTONY_ROOT}/src/runtime/thps4_standins.cpp"    # with this game's stand-ins
+    "${OPENTONY_ROOT}/src/runtime/thps4_career.cpp"    # and what the saved goals are worth (launcher/thps4_progress.hpp)
+    "${OPENTONY_ROOT}/src/runtime/thps4_contest.cpp"
     "${OPENTONY_ROOT}/src/runtime/thps1_data.cpp"
     "${_launcher}/app/upscale_command.cpp"
     "${_launcher}/app/upscale_task.cpp"

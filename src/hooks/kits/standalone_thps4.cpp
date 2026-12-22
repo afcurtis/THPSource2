@@ -1167,20 +1167,10 @@ Thps4Totals thps4_totals(int skater) {
     if (!runtime::host_options().career_thps4) {
         return t;
     }
-    const t4::Goals& goals = level_set_thps4_goals();
-    const c4::Progress* p = saved().find(skater);
+    const c4::Totals own = c4::totals(level_set_thps4_goals(), saved().find(skater));
     t.in = true;
-    for (int row = 0; row < c4::kLevels; ++row) {
-        const int all = c4::goals_of(goals, row);
-        t.goals_of += all;
-        t.levels_of += all > 0 ? 1 : 0;
-        t.levels += all > 0 && p != nullptr && p->complete(goals, row) ? 1 : 0;
-    }
-    if (p != nullptr) {
-        t.goals = p->goals();
-        t.medals = p->medals();
-        t.balance = p->balance();
-    }
+    t.goals = own.goals, t.goals_of = own.goals_of, t.levels = own.levels, t.levels_of = own.levels_of;
+    t.medals = own.medals(), t.balance = own.points;
     return t;
 }
 

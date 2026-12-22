@@ -129,6 +129,8 @@ if(OPENTONY_BUILD_TESTS)
         src/runtime/level_set.cpp
         src/runtime/thps4_goals.cpp
         src/runtime/thps4_standins.cpp
+        src/runtime/thps4_career.cpp
+        src/runtime/thps4_contest.cpp
         src/runtime/thps1_data.cpp
         src/runtime/trick_database.cpp
         src/runtime/trick_combo_tables.cpp
