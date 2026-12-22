@@ -2617,6 +2617,25 @@ void test_stats(const fs::path& scratch) {
         const st::Completion hangar = st::level_completion({v}, {}, 0, all);
         CHECK(hangar.goals == 4 && hangar.gaps == 2 && st::level_completion({}, {}, 7, all).golds == 1 && st::level_completion({}, {}, 1, all).gaps == 1);
         CHECK(st::goals_got({v}, all) == 4 && st::goals_got({}, {}) == 0);
+        // the bits of a save the game wrote (2026-12-22, headless): a career that completed ROLLIN GAP and WINGTIP HANGTIME in the Hangar, LEAP OF FAITH and DROP OUT ROOF
+        // GAP in School II; the names are the ones the game showed for them
+        const auto partial = st::parse_career_save(save({{0x17d4, 0x14}, {0x17d4 + 12, 0x05}}));
+        CHECK(partial.has_value());
+        const auto named_gaps = [](const std::vector<st::GapFound>& list) {
+            std::set<std::pair<int, std::string>> out;
+            for (const st::GapFound& g : list) {
+                if (g.found()) {
+                    out.emplace(g.level, g.name);
+                }
+            }
+            return out;
+        };
+        const std::set<std::pair<int, std::string>> hangar_two{{0, "Rollin Gap"}, {0, "Wingtip Hangtime"}}, school_two{{1, "Leap of Faith!!!"}, {1, "Drop Out Roof Gap!"}};
+        CHECK(named_gaps(st::level_gaps({}, 0, *partial)) == hangar_two && named_gaps(st::level_gaps({}, 1, *partial)) == school_two);
+        // the game's own checklist and NEW GAP! take them all at once
+        std::set<std::pair<int, std::string>> four = hangar_two;
+        four.insert(school_two.begin(), school_two.end());
+        CHECK(named_gaps(st::saved_gaps(*partial)) == four && st::saved_gaps({}).empty());
         // every bit names one of its level's gaps, and every gap has a bit
         for (int level = 0; level < st::kSavedLevels; ++level) {
             std::set<int> named(st::kGapBitNames[level], st::kGapBitNames[level] + st::kGapBitCounts[level]);

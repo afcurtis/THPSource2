@@ -92,7 +92,9 @@ already on a loaded save is never given again, so a career begun in retail, copi
 of save and board), gaps (a tile lit "Found in the original THPS2 game", since a save has no count). A goal only a save has shows its skaters and no fastest time. Rows 0..9 only; the unused skater 16
 stays out. Lifetime's "Career goals completed" is never below the THPS2 and THPS1 goals got (`goals_got`). A card with something got but no visit is lit and opens. The gap bits go in the order of the
 game's gap table: `kGapBitNames` in `gap_names.hpp`, written by `gap_totals.py --cpp`. **Header trap:** the game writes "SC" 0x12 0x01 on a career, a replay and a park alike (`MmuKit::save_file`), so
-`save_asset.hpp`'s "action type" does not tell them apart and refuses real files; the image's magic (0x101500 at +0x200) does. The game's own gap checklist and NEW GAP! still go by the stats alone.
+`save_asset.hpp`'s "action type" does not tell them apart and refuses real files; the image's magic (0x101500 at +0x200) does. The order was checked on a save the game wrote with four known gaps
+(`scripts/play/qs/gap_save.py`). **The game's own gap checklist and NEW GAP!** count the saves too (`saved_gaps`, `standalone_stats.cpp` `read_saved_gaps`): read at the start and at each level's
+load, never in play; a gap a save has is not new, and N / M is the level page's count (the names of the level's list in the stats file, the saves and this run).
 Picture: `SAVE=FILE scripts/play/shots/launcher_page.sh none stats-level-0 OUT.png`.
 
 **THPS4's own career** (plans THPS4career.md F7; `src/launcher/thps4_progress.hpp`, checked in `launcher_core_test`). Not from the visits: `Saves\arcade_career4.tsv` over the import's

@@ -932,6 +932,19 @@ inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int le
     return out;
 }
 
+// The gaps the original game's saves have (by level and name, as level_gaps marks them): the game's own checklist and its NEW GAP! count them too
+inline std::vector<GapFound> saved_gaps(const SavedCareer& saved) {
+    std::vector<GapFound> out;
+    for (int level = 0; level < kSavedLevels; ++level) {
+        for (GapFound& g : level_gaps({}, level, saved)) {
+            if (g.saved) {
+                out.push_back(std::move(g));
+            }
+        }
+    }
+    return out;
+}
+
 // How many different gaps each level has had landed (gaps_found by level), indexed by level
 inline std::array<int, kLevelCount> gaps_found_by_level(const std::vector<Visit>& visits) {
     std::array<int, kLevelCount> out{};

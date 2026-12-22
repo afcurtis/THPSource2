@@ -105,7 +105,8 @@ std::wstring environment_wide(const wchar_t* name) {
 
 // The game's gap checklist (Options > Gaps, options_gaps.cpp) asks here whether a gap was found: the stats file's gaps (stats::gaps_found, by level and name
 // without case, as the launcher's level page counts them), so the checklist is the same in every save and a new career starts with the gaps already found.
-// The file is read again when its size or time changed (a visit written since); the save's own bits are not read and not changed.
+// The file is read again when its size or time changed (a visit written since). The career saves (Saves\*.SAV, career_saves.hpp) count too, as in the launcher's
+// Progress: read at the start and at each level's load, never in play and never written; the running career's own bits are not read (they are set before a line lands).
 std::filesystem::path g_stats_path;
 std::uintmax_t g_gaps_size = static_cast<std::uintmax_t>(-1);
 std::filesystem::file_time_type g_gaps_time{};
@@ -114,6 +115,23 @@ std::set<std::pair<int, std::string>> g_gaps;
 std::set<std::pair<int, std::string>> g_gaps_now;   // landed in this run, before the file has them (a visit is written at its checkpoints)
 
 std::pair<int, std::string> gap_key(std::int32_t level, const std::string& name) { return {level, stats::detail::lower(stats::gap_case(name))}; }
+
+std::set<std::pair<int, std::string>> g_gaps_saved;   // the career saves' gaps
+
+void read_saved_gaps() {
+    std::filesystem::path folder(environment_wide(L"OPENTONY_SAVES_DIR"));
+    if (folder.empty()) {
+        folder = g_stats_path.parent_path();
+    }
+    std::set<std::pair<int, std::string>> found;
+    for (const stats::GapFound& g : stats::saved_gaps(stats::load_career_saves(folder))) {
+        found.insert(gap_key(g.level, g.name));
+    }
+    if (found != g_gaps_saved) {
+        g_gaps_saved = std::move(found);
+        log_line("options: stats: " + std::to_string(g_gaps_saved.size()) + " gaps found in the career saves");
+    }
+}
 
 void read_gaps() {
     std::error_code ec;
@@ -132,16 +150,16 @@ void read_gaps() {
 bool gap_found(std::int32_t level, const char* name) {
     read_gaps();
     const auto key = gap_key(level, name != nullptr ? name : "");
-    return g_gaps.count(key) != 0 || g_gaps_now.count(key) != 0;
+    return g_gaps.count(key) != 0 || g_gaps_saved.count(key) != 0 || g_gaps_now.count(key) != 0;
 }
 
-// "NEW GAP!" when a landed line (no cheat in the visit) has a gap neither the file nor this run had on that level, with Display > HUD's New gap message on
+// "NEW GAP!" when a landed line (no cheat in the visit) has a gap neither the file, a career save nor this run had on that level, with Display > HUD's New gap message on
 // (OT_NEW_GAP=1; unset, every gate: none, as retail, which has no such message), in the message layer (Mess_AddMessage) with programs of our own:
 //     NEW GAP! 12/38     (gold, the smaller of the game's sizes)
 //     KINK RAIL          (white, smaller; a long name on two lines, at a space)
 // centred in the upper part of the picture, clear of the skater and the trick string. The game's gap and letter pop (0x00534ec8: 1.5x, then 1x at y 90 for
 // a third of a second) was too big and too quick to read a name in: these grow in a little, hold three and a half seconds and shrink away.
-// The count is the level's different gaps in the file and this run, as the launcher's level page counts them, out of the checklist's total
+// The count is the gaps of the level's list in the file, the career saves and this run, as the launcher's level page counts them, out of the checklist's total
 // (stats::level_gap_total; THPS3's and THPS4's names come with the level set, standalone_level_set.cpp). The career has every gap given at its completion, before the line lands, so the save cannot say it is new.
 constexpr std::uint32_t kMessFontLoaded = 0x0056ab0c;   // byte: the message layer's font is loaded
 constexpr std::uint32_t kMessDeleteByText = 0x004736c0; // Mess_DeleteByText(text)
@@ -230,11 +248,9 @@ std::vector<std::string> new_gap_name_lines(const std::string& name) {
 
 int gaps_on_level(std::int32_t level) {
     int count = 0;
-    for (const auto& key : g_gaps) {
-        count += key.first == level && stats::gap_counts(level, key.second) ? 1 : 0;
-    }
-    for (const auto& key : g_gaps_now) {
-        count += key.first == level && g_gaps.count(key) == 0 && stats::gap_counts(level, key.second) ? 1 : 0;
+    for (const stats::GapFound& g : stats::level_gaps({}, level)) {
+        const auto key = gap_key(level, g.name);
+        count += g_gaps.count(key) != 0 || g_gaps_saved.count(key) != 0 || g_gaps_now.count(key) != 0 ? 1 : 0;
     }
     return count;
 }
@@ -248,7 +264,7 @@ void gap_landed(std::int32_t level, const std::string& name) {
     }
     read_gaps();
     const auto key = gap_key(level, name);
-    if (key.second.empty() || g_gaps.count(key) != 0 || !g_gaps_now.insert(key).second) {
+    if (key.second.empty() || g_gaps.count(key) != 0 || g_gaps_saved.count(key) != 0 || !g_gaps_now.insert(key).second) {
         return;
     }
     const int found = std::min(gaps_on_level(level), total);
@@ -307,6 +323,7 @@ void install() {
         scores_combo(level, skater, points, static_cast<int>(tricks));
     });
     g_stats_path = std::filesystem::path(file);
+    read_saved_gaps();
     g_new_gap_message = environment_wide(L"OT_NEW_GAP") == L"1";
     opentony::runtime::gaphooks::hooks().gap_found = gap_found;
     g_collector->set_gap_sink(gap_landed);
@@ -398,6 +415,11 @@ void stats_each_poll() {
     }
     statscol::Sample s;
     s.loop_exit = retail<std::uint32_t>(kLoopExit);
+    static std::uint32_t last_exit = 0;
+    if (s.loop_exit == 7 && last_exit != 7) {
+        read_saved_gaps();   // a level loads: a career saved since the last one counts
+    }
+    last_exit = s.loop_exit;
     s.player = retail<std::uint32_t>(kPlayerOne);
     s.players = retail<std::uint32_t>(kPlayers);
     s.mode = retail<std::uint32_t>(kMode);
