@@ -3030,7 +3030,7 @@ private:
             return;
         }
         if (view == View::Tricks) {   // the Tricks row's Edit Tricks: the trick sets' editor, a page of its own
-            page_title("Edit Tricks", "Custom trick sets for Arcade Mode and Split Screen. Classic Mode uses each skater's own tricks.");
+            page_title("Edit Tricks", "Custom trick sets for Arcade Mode and Split Screen. The original THPS2 game uses each skater's own tricks.");
             page_area("##trickspage", &App::tricks_page);
             if (back_pressed()) {
                 go_home();
@@ -3039,7 +3039,7 @@ private:
             return;
         }
         if (view == View::ArcadeStats) {   // Settings > Player's Stats row: Arcade's stats, a page of its own like Edit Tricks
-            page_title("Edit Stats", "Arcade Mode's stats, the same for every skater. Classic Mode uses your career's stats.");
+            page_title("Edit Stats", "Arcade Mode's stats, the same for every skater. The original THPS2 game uses your career's stats.");
             page_area("##statspage", &App::arcade_stats_page);
             if (back_pressed()) {
                 go_home();
@@ -6035,7 +6035,7 @@ private:
             const char* empty = kind == sc::Board::Scores ? "No scores yet. Finish a Single Session or career level."
                                 : speed                   ? "No speed runs yet. Try a Speed Run in Arcade Mode."
                                 : combos                  ? "No combos yet. Land one in any mode."
-                                                          : "No competitions yet. Enter one in Classic Mode's career or in Arcade Mode's.";
+                                                          : "No competitions yet. Enter one in the original THPS2 game's career or in Arcade Mode's.";
             ImGui::Spacing();
             if (none) {
                 ImGui::TextColored(kDim, "%s", empty);
@@ -6428,7 +6428,7 @@ private:
             shuffle_combo("aweather", settings.arcade_weather, kWeatherNames.data(), kWeatherNames.size(), settings.arcade_shuffle_weather, kWeatherTip);
             shuffle_box("aweather", settings.arcade_shuffle_weather, "A random weather for each Arcade level.");
         }
-        section("Classic Mode");
+        section("Original THPS2 game");
         {
             static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
             row("Time of day", kTip);
@@ -6627,12 +6627,12 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
         focus_mode(-1);
-        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", CardLine{"The original game"}, CardIcon::Play, kCareer,
+        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "The original THPS2 game", CardLine{"Classic menus, career and saves"}, CardIcon::Play, kCareer,
                       ImVec2(half, big_h), true)) {
             start_play();
         }
         nav_spot(1, 0, true);
-        tooltip("The original game, menus and saves: start the full game from the title screen.");
+        tooltip("Start the full game from the title screen.");
         if (wide) {
             ImGui::SameLine();
         }
@@ -7252,7 +7252,7 @@ private:
     }
 
     void trick_set_row() {
-        static constexpr const char* kTip = "Your trick set for Arcade Mode. Classic Mode uses each skater's own tricks.";
+        static constexpr const char* kTip = "Your trick set for Arcade Mode. The original THPS2 game uses each skater's own tricks.";
         static constexpr const char* kOwn = "Each skater's own (Default)";
         const TrickCatalog* catalog = tricks_catalog();
         row("Tricks", kTip);

@@ -36,7 +36,7 @@ The home page has four doors:
   its levels and contests in the original order, opened as the original opened them, each contest's best medal kept and its prize paid. Each skater
   has a career of their own.
   THPS4's career works its own way: see **THPS4's career**.
-- **Classic Mode** is the original game, with its career, saves and menus, using your settings.
+- **The original THPS2 game** has its classic menus, career and saves, using your settings.
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
 - **Network Play** is coming.
 

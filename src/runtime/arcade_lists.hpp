@@ -165,7 +165,7 @@ constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder)
 // its own RANDOM PARK at the top, a blank line under it, then the 50 parks, scrolled. THPS3's and THPS4's pages are greyed until the player imports that disc.
 constexpr int kPages = 5;
 constexpr int kParksPage = 4;
-constexpr const char* kPageTitles[kPages] = {"THPS1 LEVELS", "THPS2 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS", "PARKS"};
+constexpr const char* kPageTitles[kPages] = {"THPS1", "THPS2", "THPS3", "THPS4", "PARKS"};
 constexpr int kPageSets[kPages] = {kThps1Set, kThps2Set, kThps3Set, kThps4Set, kThps2Set};
 constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line of every level page
 // CAREER has the first four (the person, 2026-12-21: THPS3goals.md G4; THPS4's: THPS4career.md F6): each its game's levels in order, no RANDOM. SPEED RUN the

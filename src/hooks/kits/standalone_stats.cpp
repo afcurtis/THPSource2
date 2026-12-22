@@ -142,7 +142,7 @@ bool gap_found(std::int32_t level, const char* name) {
 // centred in the upper part of the picture, clear of the skater and the trick string. The game's gap and letter pop (0x00534ec8: 1.5x, then 1x at y 90 for
 // a third of a second) was too big and too quick to read a name in: these grow in a little, hold three and a half seconds and shrink away.
 // The count is the level's different gaps in the file and this run, as the launcher's level page counts them, out of the checklist's total
-// (stats::level_gap_total). The career has every gap given at its completion, before the line lands, so the save cannot say it is new.
+// (stats::level_gap_total; THPS3's and THPS4's names come with the level set, standalone_level_set.cpp). The career has every gap given at its completion, before the line lands, so the save cannot say it is new.
 constexpr std::uint32_t kMessFontLoaded = 0x0056ab0c;   // byte: the message layer's font is loaded
 constexpr std::uint32_t kMessDeleteByText = 0x004736c0; // Mess_DeleteByText(text)
 constexpr std::uint32_t kMessAddMessage = 0x004736f0;   // Mess_AddMessage(text, program, stacked, x, y)
@@ -231,10 +231,10 @@ std::vector<std::string> new_gap_name_lines(const std::string& name) {
 int gaps_on_level(std::int32_t level) {
     int count = 0;
     for (const auto& key : g_gaps) {
-        count += key.first == level ? 1 : 0;
+        count += key.first == level && stats::gap_counts(level, key.second) ? 1 : 0;
     }
     for (const auto& key : g_gaps_now) {
-        count += key.first == level && g_gaps.count(key) == 0 ? 1 : 0;
+        count += key.first == level && g_gaps.count(key) == 0 && stats::gap_counts(level, key.second) ? 1 : 0;
     }
     return count;
 }
@@ -243,8 +243,8 @@ void show_new_gap(int found, int total, const std::string& name);
 
 void gap_landed(std::int32_t level, const std::string& name) {
     const int total = stats::level_gap_total(level);
-    if (total == 0) {
-        return;   // the park and the levels with no checklist
+    if (total == 0 || !stats::gap_counts(level, name)) {
+        return;   // the park and the levels with no checklist; on an imported level, a gap that is not on its list
     }
     read_gaps();
     const auto key = gap_key(level, name);

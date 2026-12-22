@@ -231,8 +231,8 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 ## Level pages (THPS3+4.md L5b)
 
 - **Level pages (2026-12-21, the person's ask; order and RANDOM from L9).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show five pages, left
-  and right (the pads' latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows) round them: THPS1 LEVELS
-  (14..22), THPS2 LEVELS (0..9), THPS3 LEVELS (23..31), THPS4 LEVELS (32..39), PARKS ("Parks page" below). `arcade_lists.hpp` `paged`, `page_levels`,
+  and right (the pads' latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows) round them: THPS1
+  (14..22), THPS2 (0..9), THPS3 (23..31), THPS4 (32..39), PARKS ("Parks page" below). `arcade_lists.hpp` `paged`, `page_levels`,
   `page_list`, `page_of`, `page_step`, `kPageTitles`, `kPageSets`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a,
   arrows at the menu's x -/+ 0x60), the page's lines from y 0x2e at 16 apart, `kArcadePageVisible` = 11 on screen (to y 0xce). The list opens on the page of
   the level last played in the mode (else the level in play: New York's THPS2 at the boot); a page turn puts the cursor on its first level. Speed run,

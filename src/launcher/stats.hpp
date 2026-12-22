@@ -893,6 +893,17 @@ inline int level_gap_total(int level) {
     }
     return 0;
 }
+// Whether a landed gap's name is one the level counts. On THPS3's and THPS4's imported levels only the names on the level's own list: not THPS4's goals' own gaps
+// nor its spine transfers, which set_imported_gap_names leaves out. Every other level: any name, as before
+inline bool gap_counts(int level, std::string_view name) {
+    if (level < opentony::scores::kThps3First || level >= opentony::scores::kBoardLevelCount) {
+        return true;
+    }
+    const std::string wanted = detail::lower(gap_case(name));
+    const auto& names = imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)];
+    return std::any_of(names.begin(), names.end(), [&wanted](const std::string& n) { return detail::lower(gap_case(n)) == wanted; });
+}
+
 // A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given (0: not found), in name order; empty for a level without a list
 inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level) {
     std::vector<GapFound> out;

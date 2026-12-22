@@ -3,6 +3,7 @@
 // The data (PARTYMOD's rows, gap list and sound banks) goes into guest memory here; the ported functions read host_options().level_set for the behaviours.
 // level_set_apply can also go back to THPS2 (the game's own bytes, kept the first time the THPS1 data is written) for a later swap between levels.
 #include "standalone_options.hpp"
+#include "../../launcher/stats.hpp"   // set_imported_gap_names
 
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/level_set.hpp"
@@ -182,7 +183,9 @@ bool level_set_apply(int set) {
             writes.insert(writes.end(), banks.writes.begin(), banks.writes.end());
             ls::set_sound_aliases(banks.aliases);
             // the levels' gaps (L8): gaps.bin's rows as one list a level (an import made before L8 has none: every row keeps the empty list)
-            const ls::ImportedGapLists gaps = ls::imported_gap_lists(set, ls::parse_imported_gaps(read_file(level_set_import_dir(set) + "/" + ls::kGapsFile)));
+            const std::vector<ls::GapRow> rows = ls::parse_imported_gaps(read_file(level_set_import_dir(set) + "/" + ls::kGapsFile));
+            opentony::stats::set_imported_gap_names(set, rows);   // the levels' gap totals and names, for the NEW GAP! message (standalone_stats.cpp)
+            const ls::ImportedGapLists gaps = ls::imported_gap_lists(set, rows);
             writes.insert(writes.end(), gaps.writes.begin(), gaps.writes.end());
             ls::set_imported_gap_lists(gaps.lists);
             std::printf("level set: %s gaps: %zu\n", set_name(set), gaps.gaps);

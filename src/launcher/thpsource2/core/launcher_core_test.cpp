@@ -2585,6 +2585,9 @@ void test_stats(const fs::path& scratch) {
         v.records = {{"gap", 2, "[FOUNDRY ONE]"}, {"gap", 1, "[" + long_name.substr(0, 35) + "]"}, {"gap", 1, "[LA ONE]"}};
         const st::Completion done = st::level_completion({v}, {}, foundry);
         CHECK(done.gaps == 2 && done.gaps_total == 2 && st::level_gaps({v}, foundry).front().name == "Foundry One");
+        // the NEW GAP! message's rule: an imported level counts its own list's names only (marks and case aside); THPS2's and THPS1's count any
+        CHECK(st::gap_counts(foundry, "[FOUNDRY ONE]") && st::gap_counts(foundry, "foundry one") && st::gap_counts(foundry, "[" + long_name.substr(0, 35) + "]"));
+        CHECK(!st::gap_counts(foundry, "[LA ONE]") && !st::gap_counts(foundry, "[NOT LISTED]") && st::gap_counts(0, "[NOT LISTED]") && st::gap_counts(14, "[NOT LISTED]"));
         st::set_imported_gap_names(ar::kThps3Set, {});
         CHECK(st::level_gap_total(foundry) == 0 && st::level_gaps({v}, foundry).empty());
         // THPS4's: not its goals' own gaps (ids below 1000), nor its spine transfers

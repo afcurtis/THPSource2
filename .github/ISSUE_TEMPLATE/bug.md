@@ -4,11 +4,9 @@ about: Something in the launcher or the game does not work
 labels: bug
 ---
 
-**Launcher version** (System tab > About):
+**Launcher version** (top left of launcher):
 
-**Operating system** (for example Windows 11):
-
-**Game release** (the Activision Value re-release or the original 2000 release, if you know):
+**Operating system** (e.g. Windows 11):
 
 **What happened:**
 
