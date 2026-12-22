@@ -31,7 +31,7 @@ GAMES = {
               "expect": ["mode 4, level 17: NO MEDAL  MEDAL OPENS DOWNTOWN", "career: a CAREER contest on level 17 (best medal 0)",
                          "career: contest 17, medal 3, best 3, cash +0", "opens 18", "NEW BEST MEDAL  GOLD | NEXT LEVEL OPEN  DOWNTOWN"]},
     "thps3": {"seed": "0\t23\t1023\t0\t0\n0\t24\t7\t0\t0\n", "page": "right", "downs": 1, "id": 25,
-              "expect": ["career: THPS3's levels are in, $103,250 in all", "mode 4, level 25: NO MEDAL  MEDAL OPENS SUBURBIA",
+              "expect": ["career: THPS3's levels are in, $99,500 in all", "mode 4, level 25: NO MEDAL  MEDAL OPENS SUBURBIA",
                          "career: a CAREER contest on level 25 (best medal 0)", "career: contest 25, medal 3, best 3, cash +30000", "opens 26",
                          "NEW BEST MEDAL  GOLD  +$30,000 | NEXT LEVEL OPEN  SUBURBIA"]},
 }

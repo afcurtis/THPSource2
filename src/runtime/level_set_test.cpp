@@ -1,6 +1,7 @@
 // level_set.hpp: the THPS1 set's bytes (rows, gaps, banks) and the helpers, which answer retail's rule while the set is THPS2.
 #include "level_set.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -135,7 +136,8 @@ int main() {
             const std::uint32_t end = w.address + static_cast<std::uint32_t>(w.bytes.size());
             const bool row = w.address >= kLevelTable && end <= kLevelTable + static_cast<std::uint32_t>(count) * kRowBytes;
             const bool window = w.address >= kWindow && end <= kWindow + kWindowSize;
-            expect(row || window, "an imported set writes only its rows and the window");
+            const bool cleared = set == kThps3 && w.address == kIconsClearedText && w.bytes.size() == 4;   // "Stats and Deck Cleared"
+            expect(row || window || cleared, "an imported set writes only its rows, the window and THPS3's one message");
         }
         for (int k = 0; k < count; ++k) {
             const std::uint32_t row = kLevelTable + static_cast<std::uint32_t>(k) * kRowBytes;
@@ -174,6 +176,7 @@ int main() {
     }
     expect(imported_file(kThps4, "sk4items.psx") && imported_file(kThps4, "sk4medal.psx") && !imported_file(kThps4, "skmedals.psx") && !imported_file(kThps3, "sk4items.psx"),
            "THPS4's item models are its set's, under names THPS2 does not use");
+    expect(imported_file(kThps3, "sk3items.psx") && !imported_file(kThps3, "items.psx") && !imported_file(kThps4, "sk3items.psx"), "THPS3's items under a name of their own");
     expect(imported_file(kThps3, "aafoun_l.psx") && !imported_file(kThps4, "aafoun_l.psx") && imported_file(kThps4, "a9xxx_g.psx"), "each set's own files");
 
     // L8: the levels' gap lists, by id range, headers kept only before a level's gaps (a synthetic table in THPS4's category order)
@@ -219,10 +222,6 @@ int main() {
         goals[2].goals[0] = {8, 1000, 1000, "", ""};
         expect(imported_goal_level(kThps3, 0, goals) == &goals[0] && imported_goal_level(kThps3, 1, goals) == nullptr && imported_goal_level(kThps3, 9, goals) == nullptr,
                "a row's goals.bin level");
-        // a TRG of four nodes: a $250, a letter, a node of another type, a $100; one whose offset is outside
-        const std::vector<std::uint8_t> trg = {'_', 'T', 'R', 'G', 2, 0, 0, 0, 5, 0, 0, 0, 32, 0, 0, 0, 36, 0, 0, 0, 40, 0, 0, 0, 44, 0, 0, 0, 200, 0, 0, 0,
-                                               5, 0, 24, 0, 5, 0, 4, 0, 1, 0, 25, 0, 5, 0, 26, 0};
-        expect(trg_cash_pickups(trg) == std::vector<int>{250, 100} && trg_cash_pickups({1, 2, 3}).empty(), "a TRG's cash pickups");
         const std::vector<Write> w = imported_writes(kThps3, false, goals);
         const Image image(w);
         const auto goal = [&](int row, int g, int field) { return image.word_at(kLevelTable + static_cast<std::uint32_t>(row) * kRowBytes + 0xb8 + 0x18 * g + 4 * field); };
@@ -231,6 +230,14 @@ int main() {
         expect(goal(0, 6, 0) == 5 && image.text(goal(0, 6, 2)) == "Rocket Air" && image.text(goal(0, 6, 4)) == "Rocket Air over the Halfpipe", "Cannonball's stand-in");
         expect(goal(0, 9, 0) == 7 && goal(0, 1, 0) == 0xffffffffu, "Foundry's 100%, an empty row none");
         expect(goal(2, 0, 0) == 0xffffffffu && goal(8, 0, 0) == 0xffffffffu && goal(1, 0, 0) == 0xffffffffu, "Rio (a contest), Downhill (type 8) and LA (no level) have none");
+        // the stat points and the deck (FixBatchDec22 B3): the models' name only when the import has them, no region yet, the words for the last one
+        const Image items(imported_writes(kThps3, false, goals, true));
+        expect(image.word_at(kSetItemsRegion) == 0xff && image.text(kSetItemsName).empty() && items.word_at(kSetItemsRegion) == 0xff && items.text(kSetItemsName) == "sk3items" &&
+                   image.text(image.word_at(kIconsClearedText)) == "Stats and Deck Cleared",
+               "THPS3's items");
+        expect(kSetGapBits + kSetGapBitsBytes <= kSetItemsRegion && kSetItemTexts + kSetItemTextCount * kSetItemTextBytes <= kBankNames, "the items' part of the window");
+        const std::vector<Write> thps4 = imported_writes(kThps4, true, goals, true);
+        expect(std::none_of(thps4.begin(), thps4.end(), [](const Write& x) { return x.address == kSetItemsRegion || x.address == kIconsClearedText; }), "THPS4 writes none of it");
         const std::uint32_t foundry = kLevelTable, la = kLevelTable + kRowBytes;
         expect(image.word_at(foundry + 0xb0) == 2500 && image.word_at(foundry + 0xb4) == 2599 && image.word_at(la + 0xb0) == 1000 && image.word_at(la + 0xb4) == 1099,
                "THPS3 gap ranges");
@@ -241,7 +248,10 @@ int main() {
         expect(Image(imported_writes(kThps4, true, goals)).word_at(kLevelTable + 0xb8) == 0xffffffffu, "THPS4 rows take no THPS3 goals");
         const std::int32_t types[10] = {0, 0, 0, 1, 4, 4, 5, 4, 6, 7};
         expect(nth_count_goal(types, 0) == 4 && nth_count_goal(types, 1) == 5 && nth_count_goal(types, 2) == 7 && nth_count_goal(types, 3) == -1, "the Nth count goal");
+        host_options().level_set = kThps4;
+        expect(!thps3_row(0), "a THPS4 row is no THPS3 row");
         host_options().level_set = kThps3;
+        expect(thps3_row(0) && !thps3_row(9) && thps3_item(0x18) && thps3_item(0x1a) && !thps3_item(0x19) && !thps3_item(0x10), "THPS3's items on its rows only");
         expect(gap_bits(0x0056a23c, 2, 1) == kSetGapBits + 7 * 4 && gap_bits(0x0056a23c, 9, 0) == 0x0056a23c + 27 * 4, "the set's gap bits for its rows only");
         host_options().level_set = kThps2;
         expect(gap_bits(0x0056a23c, 2, 1) == 0x0056a23c + 7 * 4, "THPS2's gap bits");

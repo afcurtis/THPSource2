@@ -178,6 +178,7 @@ public:
     void powerup_do_physics(std::uint32_t self);                                                // 0x004a8300 CPowerUp__DoPhysics (thiscall)
     void baddy_die(std::uint32_t self);                                                         // 0x004013b0 CBaddy__Die (thiscall; world_extra.cpp)
     void baddy_send_death_pulse(std::uint32_t self);                                            // 0x004013d0 CBaddy__SendDeathPulse (thiscall)
+    std::uint32_t thps3_item_text(std::uint32_t kind, std::uint32_t node);   // not retail: a THPS3 row's deck or stat point's message (plans FixBatchDec22.md B3)
     void powerup_take_effect(std::uint32_t self, std::uint32_t skater);                         // 0x004a86f0 CPowerUp__TakeEffect (thiscall, one argument; world_extra.cpp)
     void powerup_check_age(std::uint32_t self);                                                 // 0x004a8620 CPowerUp__CheckAge (thiscall)
     void platform_do_physics(std::uint32_t self);                                               // 0x004a03e0 CPlatform__DoPhysics (thiscall)

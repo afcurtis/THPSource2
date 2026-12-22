@@ -267,7 +267,13 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   0x400 gold, 0x800 silver, 0x1000 bronze, ORed; the best is the lowest bit (`medal_of_word`). `countable()` is 0 for a contest: no goals, `total` 0;
   `complete` = gold. Its purse (`purse_paid`) is retail's steps summed by the best medal: THPS2 Marseille 2,750/2,250/2,000 (gold $7,000), Skatestreet
   $19,000, The Bullring $62,500 (`thps2_purse`); THPS1 none; THPS3 from goals.bin (20,000/7,000/3,000 each: gold $30,000). `cash()` adds it, so the totals,
-  PROGRESS's cash and `max_cash` carry it (THPS2 $146,000, THPS1 $42,500, THPS3 $103,250 with the USA disc).
+  PROGRESS's cash and `max_cash` carry it (THPS2 $146,000, THPS1 $42,500, THPS3 $99,500 with the USA disc).
+- **THPS3's stat points and decks** (FixBatchDec22 B3): power-up kinds 0x1a (five a level) and 0x18 (one) in its TRGs, which THPS2 reads as cash. On a THPS3 row
+  (`level_set::thps3_row`) they keep the cash icons' bits (`cash0`/`cash1`, the 100% goal needs all six) but pay nothing: `WorldKit::powerup_take_effect` says "STAT POINT 3 OF 5" /
+  "NEW DECK" (`thps3_item_text`) and gives `Career::give_money` 0; `imported_writes` points "Cash Icons Cleared" (0x0052e2e8) at "Stats and Deck Cleared";
+  `career_import_start` gives them no pay, so totals worked out from old bits drop by them. Models: `sk3items.psx` (same checksums as THPS2's cash, 0xcc4e141f stat, 0x694ed947 deck),
+  loaded by GameLoad into its own region (`kSetItemsRegion`; 0xff: THPS2's cash model). Kind 0x19 is in no THPS3 level. Shown only where cash was: a career or speed run on a goal level.
+  Headless: `thps34/career4.py K OT_LEVEL_SET=thps3 OT_THPS4_CAREER=0 OT_QUICK_MODE=speedrun OT_SPEED_RUN_TEST=999999 kind:1a:N ...`.
 - **Lines under the list** (`Progress::text`, `cash_text(game)`): a goal level "GOALS 3 OF 10  NEED $3,000 FOR MARSEILLE" / "... COMPLETE"; a contest "NO MEDAL
   MEDAL OPENS NY CITY", "SILVER", "BRONZE  NEED $15,000 FOR VENICE BEACH"; THPS1 "NEED 8 GOALS FOR SKATEPARK CHICAGO". The grey line is the page's game: THPS2
   "CASH $X OF $146,000", THPS1 / THPS3 "GOALS N OF 30 (50)   CASH $X" (N the counter). A locked line (seen only when nothing is open) "LOCKED  NEED $1,000".

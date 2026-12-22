@@ -913,6 +913,24 @@ void WorldKit::baddy_send_death_pulse(Word self) {
     engine(0x004c5b00, {word_at(m_, global_word(m_, 0x0056e210) + 4 * node) + 6});          // TRG_ExecuteCommandList(the record + 6)
 }
 
+// Not retail: the message of a THPS3 row's deck or stat point at TRG node `node` as it is taken: "NEW DECK", "STAT POINT 3 OF 5" (the level's stat points got, this
+// one too). Each count has a buffer of its own: an earlier message may still be up
+Word WorldKit::thps3_item_text(Word kind, Word node) {
+    Word got = 0, all = 0;
+    if (kind == 0x1a) {
+        for (Word k = 0; k < global_word(m_, 0x0056e214); ++k) {
+            const Word at = word_at(m_, global_word(m_, 0x0056e210) + 4 * k);
+            if (half_at(m_, at) == 5 && byte_at(m_, at + 2) == 0x1a) {
+                ++all;
+                got += k == node || (engine_value(0x00415060, {k}) & 0xffu) != 0 ? 1 : 0;   // Career_GotMoney
+            }
+        }
+    }
+    const Word text = level_set::kSetItemTexts + got % level_set::kSetItemTextCount * level_set::kSetItemTextBytes;
+    set_string(text, kind == 0x1a ? "STAT POINT " + std::to_string(got) + " OF " + std::to_string(all) : "NEW DECK");
+    return text;
+}
+
 // 0x004a86f0 (CPowerUp__TakeEffect, thiscall, one argument: the skater that touched the power-up): refused while the power-up is hidden or dying for that skater (bit 0 of +0x04, or bit 6 for the
 // player the camera follows); the skate letters (types 4, 5, 6, 10, 15: the pickup sound, then the panel's letter and, when it is not a repeat, the message of the letter), the level's goal pickup (16)
 // and the money / stat pickups (24, 25, 26 and the level pickup 33: the skater's take-off pose, the sound with its pitch and the award) kill the power-up afterwards (slot 2); the node links run on
@@ -981,9 +999,11 @@ void WorldKit::powerup_take_effect(Word self, Word skater) {
                 const Word texts[3] = {0x0052e424, 0x0052e428, 0x0052e42c};
                 const Word pitches[3] = {0x384, 0x45a, 0x5dc};
                 const Word amounts[3] = {0xfa, 0x32, 0x64};
-                engine(kMessage, {word_at(m_, texts[row]), 0x00534f68, 1, 0, 0});
+                // Not retail: a THPS3 row's deck and stat points say what they are and pay nothing; their bits are kept as the cash's (plans FixBatchDec22.md B3)
+                const bool item = host_options().level_set == level_set::kThps3 && level_set::thps3_row(s(global_word(m_, 0x0056a898))) && level_set::thps3_item(type);
+                engine(kMessage, {item ? thps3_item_text(type, powerup_at(m_, self).source_trg_node_index()) : word_at(m_, texts[row]), 0x00534f68, 1, 0, 0});
                 engine(kVoice, {sound, pitches[row]});
-                engine(kMoney, {powerup_at(m_, self).source_trg_node_index(), amounts[row]});
+                engine(kMoney, {powerup_at(m_, self).source_trg_node_index(), item ? 0u : amounts[row]});
             }
         }
         if (skater_view(m_, skater).physics_state() == 0) {

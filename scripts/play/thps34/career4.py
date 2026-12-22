@@ -15,6 +15,7 @@ STEPS, in order, from the poll the skater is there (+ the opening's 60):
     key:CODE[+CODE][:HOLD]   DirectInput codes or names, HOLD polls (default 4). GRAB is numpad 6, 0x4d; the arrows 0xc8 0xd0 0xcb 0xcd, Escape 0x01, enter
     hold:CODE[+CODE]:N   the same without waiting for it: the next steps run while the keys are down
     score:N           the score word (+0x16c)
+    poke:ADDR=VALUE   a word of the game's memory (hex both)
     bail              the trick panel's fall count one up
     clock:N           a longer wait: N seconds of play (30 polls each)
     shot[:TAG]        a frame
@@ -24,6 +25,7 @@ Writes build/play/thps34/career4/NAME/{run.txt,NN_tag.png}; prints the thps4: li
 skater's address, then the steps. DIR (the folder holding THPS4/): default build/thps4-import.
 OT_THPS4_GOT=8020 (hex bits) has rows 5 and 15 got from the start, for goals behind others.
 OT_THPS4_TOTAL=100[,1]: so many goals got on the other levels [and a pro's among them], for the pros' rows; OT_THPS4_ITEMS=1f (hex bits): the level's items taken.
+OT_LEVEL_SET=thps3 OT_THPS4_CAREER=0: THPS3's level K (kind:1a:N its stat points, kind:18 its deck).
 A big `to:` right after a goal's start may be undone by the level (a wall between, the goal's area): wait, or go in two steps.
 """
 from __future__ import annotations
@@ -46,6 +48,7 @@ from tony.hal import video
 
 sb.set_arch("64")
 SKATER = 0x0056A960
+BASES3 = ["aafoun", "aala", "aario", "aaburb", "aaair", "aaskil", "aacana", "aajap", "aadnhl"]
 BASES = ["a1col", "a2sfp", "a3alc", "a5und", "a6shp", "a7kon", "a8lon", "a9xxx"]   # level_set.cpp's rows
 ICONS = (0x11, 0x15, 0x16, 0x17)
 TRACED = (0x8, 0xC, 0x10, 0x4C, 0x50, 0x54, 0x30B8, 0x2858, 0x306C)
@@ -88,7 +91,7 @@ def main() -> int:
             imported = Path(args.pop(0)).resolve()
         elif a == "--name":
             name = args.pop(0)
-        elif "=" in a:
+        elif "=" in a and not a.startswith("poke:"):
             extra[a.split("=", 1)[0]] = a.split("=", 1)[1]
         elif row is None:
             row = int(a)
@@ -111,7 +114,7 @@ def main() -> int:
         print("no skater\n" + "\n".join(line for line in first.splitlines() if re.search(r"level set|FATAL|CRASH|thps4|ASSERT|options:", line)))
         return 1
     start, skater = live[-1]
-    level = Level(imported / f"THPS4/{BASES[row]}_t.trg")
+    level = Level(imported / (f"THPS3/{BASES3[row]}_t.trg" if env["OT_LEVEL_SET"] == "thps3" else f"THPS4/{BASES[row]}_t.trg"))
     powerups = [(n.index, *level.powerup(n.index)) for n in level.nodes if n.node_type == 5]
     at, pokes, keys, shots, traced = start + 60, [], [], [], 0
 
@@ -184,6 +187,8 @@ def main() -> int:
             poke(0x14, int(parts[0], 0) << 16)
         elif what == "score":
             poke(0x16C, int(parts[0]))
+        elif what == "poke":
+            pokes.append(f"{at}:{rest}")
         elif what == "bail":
             poke(0x174, int(parts[0]) if parts else 1)
         elif what == "key":

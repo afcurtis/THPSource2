@@ -189,6 +189,11 @@ void FrontScreens::load_game() {
     if (thps4::Hooks* career = thps4::hooks()) {   // Not retail: THPS4's item models, for its own career (plans THPS4career.md F3)
         career->items_region = engine_value(0x004b37a0, {career->items_name, 0, 0, 1}, m_.cstring(career->items_name, 0x10)) & 0xff;
     }
+    if (level_set::thps3_row(static_cast<std::int32_t>(level)) && byte_at(m_, level_set::kSetItemsName) != 0) {
+        // Not retail: THPS3's own stat point and deck models (plans FixBatchDec22.md B3)
+        const std::uint32_t name = level_set::kSetItemsName;
+        set_word_at(m_, level_set::kSetItemsRegion, engine_value(0x004b37a0, {name, 0, 0, 1}, m_.cstring(name, 0x10)) & 0xff);
+    }
     set_global_byte(m_, 0x0056dcb4, 0xff);
     engine(0x004b3df0);
     if (byte_at(m_, 0x0053c240 + level * kLevelStride) != 0) {

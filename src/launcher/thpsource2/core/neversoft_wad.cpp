@@ -678,6 +678,19 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
             result.goal_levels = static_cast<int>(levels.size());
             manifest += std::string("\n[goals]\n") + ls::kGoalsFile + " = " + std::to_string(file.size()) + " " + std::to_string(result.goal_levels) + "\n";
         }
+        // its stat points' and decks' models (plans FixBatchDec22.md B3); a disc without them still gives its levels
+        std::vector<std::uint8_t> model;
+        if (const auto entry = wad->find(ls::kThps3Items.disc); entry && wad->read(*entry, model) && !model.empty()) {
+            std::ofstream out(work / ls::kThps3Items.file, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(model.data()), static_cast<std::streamsize>(model.size()));
+            out.close();
+            if (!out) {
+                error = "cannot write " + (work / ls::kThps3Items.file).string();
+                fs::remove_all(work, ec);
+                return false;
+            }
+            manifest += std::string("\n[items]\n") + ls::kThps3Items.file + " = " + std::to_string(model.size()) + " " + sha256_bytes(model.data(), model.size()) + "\n";
+        }
     }
     // THPS4's goals (THPS4career F2): the overlay's and the exe's tables, with the item models that show them. All of them or none: a disc whose tables or
     // models cannot be read still gives its levels
@@ -821,6 +834,11 @@ bool ps1_levels_goals(const fs::path& imported_root, int set) {
     std::ifstream in(imported_root / ls::imported_folder(set) / ls::kGoalsFile, std::ios::binary);
     char magic[4] = {};
     return in.read(magic, 4) && std::string(magic, 4) == "OTG2";
+}
+
+bool ps1_levels_items(const fs::path& imported_root, int set) {
+    std::error_code ec;
+    return set != ls::kThps3 || fs::is_regular_file(imported_root / ls::imported_folder(set) / ls::kThps3Items.file, ec);
 }
 
 bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {

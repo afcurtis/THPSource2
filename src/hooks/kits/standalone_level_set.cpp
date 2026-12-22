@@ -178,7 +178,7 @@ bool level_set_apply(int set) {
             ls::SoundBanks banks = sfx.empty() ? ls::SoundBanks{} : ls::imported_sound_banks(set, sfx, arena::host(ls::kVabLookup));
             // the career goals (plans THPS3goals.md G3): goals.bin's rows (an import made before G2 has none: every row keeps no goals)
             const std::vector<ls::GoalLevel> goals = ls::parse_imported_goals(read_file(level_set_import_dir(set) + "/" + ls::kGoalsFile));
-            writes = ls::imported_writes(set, !banks.writes.empty(), goals);
+            writes = ls::imported_writes(set, !banks.writes.empty(), goals, set == ls::kThps3 && file_present(level_set_import_dir(set) + "/" + ls::kThps3Items.file));
             std::printf("level set: %s goals: %zu levels\n", set_name(set), set == ls::kThps4 ? level_set_thps4_goals().levels.size() : goals.size());
             writes.insert(writes.end(), banks.writes.begin(), banks.writes.end());
             ls::set_sound_aliases(banks.aliases);

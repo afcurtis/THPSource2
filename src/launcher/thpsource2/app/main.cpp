@@ -1389,9 +1389,11 @@ private:
             const bool sound = ps1_levels_sound(imported_root(), set);
             const bool gaps = ps1_levels_gaps(imported_root(), set);
             const bool goals = ps1_levels_goals(imported_root(), set);   // THPS3goals G2, THPS4career F2
-            if (!sound || !gaps || !goals) {
+            const bool items = ps1_levels_items(imported_root(), set);   // FixBatchDec22 B3
+            if (!sound || !gaps || !goals || !items) {
                 std::string missing;
-                for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no career goals"}, std::pair{!sound, "THPS2's sounds"}}) {
+                for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no career goals"}, std::pair{!sound, "THPS2's sounds"},
+                                                 std::pair{!items, "THPS2's cash icons for the stat points and decks"}}) {
                     if (lacks) {
                         missing += (missing.empty() ? "" : ", ") + std::string(what);
                     }

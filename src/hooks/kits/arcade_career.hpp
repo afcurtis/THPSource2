@@ -11,8 +11,8 @@
 // A contest's medal is kept in its line's goal word as retail's record keeps it (0x400 gold, 0x800 silver, 0x1000 bronze); the best is the lowest bit set. Its
 // purse is paid by steps (retail comp_win_lose_display): a medal pays its own step and every lower one, so a skater's purse is a sum by the best medal.
 //
-// THPS3 (plans THPS3goals.md G4) is in the career only with the player's import: set_thps3 gives what its goal levels' goals (goals.bin) and cash pickups (the
-// TRGs) pay, its rows' needs and its contests' purse steps, read by the host; without it its levels are no career levels, but their progress stays in the file.
+// THPS3 (plans THPS3goals.md G4) is in the career only with the player's import: set_thps3 gives what its goal levels' goals pay (goals.bin; its stat points
+// and decks pay nothing), its rows' needs and its contests' purse steps, read by the host; without it its levels are no career levels, but their progress stays in the file.
 //
 // The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level: skater (the Select Player row), id, the goal
 // word, the two cash words (decimal). Read whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.

@@ -208,6 +208,9 @@ bool imported_file(int set, const std::string& name) {
             return true;
         }
     }
+    if (set == kThps3 && name == kThps3Items.file) {
+        return true;
+    }
     return set == kThps4 && std::any_of(std::begin(kThps4ItemFiles), std::end(kThps4ItemFiles), [&](const ImportedItemFile& f) { return name == f.file; });
 }
 
@@ -224,29 +227,7 @@ const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLev
     return nullptr;
 }
 
-std::vector<int> trg_cash_pickups(const std::vector<std::uint8_t>& bytes) {
-    std::vector<int> out;
-    const auto word = [&](std::size_t at) {
-        return static_cast<std::uint32_t>(bytes[at]) | static_cast<std::uint32_t>(bytes[at + 1]) << 8 | static_cast<std::uint32_t>(bytes[at + 2]) << 16 |
-               static_cast<std::uint32_t>(bytes[at + 3]) << 24;
-    };
-    if (bytes.size() < 12 || std::memcmp(bytes.data(), "_TRG", 4) != 0 || word(8) > (bytes.size() - 12) / 4) {
-        return out;
-    }
-    for (std::uint32_t k = 0; k < word(8); ++k) {
-        const std::size_t node = word(12 + 4 * static_cast<std::size_t>(k));   // u16 type (5: a power-up), then its kind
-        if (node > bytes.size() - 3 || bytes[node] != 5 || bytes[node + 1] != 0) {
-            continue;
-        }
-        const int kind = bytes[node + 2];
-        if (kind >= 24 && kind <= 26) {
-            out.push_back(kind == 24 ? 250 : kind == 25 ? 50 : 100);
-        }
-    }
-    return out;
-}
-
-std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<GoalLevel>& goals) {
+std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<GoalLevel>& goals, bool own_items) {
     std::vector<Write> writes;
     Pool pool;
     int count = 0;
@@ -292,6 +273,19 @@ std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<Go
     put32(gaps, 0, 0);
     put16(gaps, 4, 0xffff);
     writes.push_back({kGapList, std::move(gaps)});
+    if (set == kThps3) {
+        // the stat points' and the deck's models and words (plans FixBatchDec22.md B3)
+        std::vector<std::uint8_t> items(kSetItemTexts - kSetItemsRegion + kSetItemTextCount * kSetItemTextBytes, 0);
+        put32(items, 0, 0xff);
+        if (own_items) {
+            constexpr char kName[] = "sk3items";
+            std::copy(std::begin(kName), std::end(kName), items.begin() + (kSetItemsName - kSetItemsRegion));
+        }
+        writes.push_back({kSetItemsRegion, std::move(items)});
+        std::vector<std::uint8_t> cleared(4);
+        put32(cleared, 0, pool.put("Stats and Deck Cleared"));
+        writes.push_back({kIconsClearedText, std::move(cleared)});
+    }
     writes.push_back({kStrings, pool.bytes()});
     return writes;
 }

@@ -563,13 +563,13 @@ void career_award(int row, const char* medal_name, bool cheat) {
 
 }  // namespace
 
-// THPS3's career levels (THPS3goals.md G4, ClassicCareer.md C3): what their goals and cash pickups pay, each row's need and the contests' purse steps, from the
+// THPS3's career levels (THPS3goals.md G4, ClassicCareer.md C3): what their goals pay, each row's need and the contests' purse steps, from the
 // player's import (never shipped). 2: all in; 1: the goal levels only (an import from before C3: no judges, SPEED RUN's page); 0: none
 int career_import_start() {
     namespace ls = runtime::level_set;
     const std::vector<ls::GoalLevel> goals = ls::parse_imported_goals(level_set_import_file(ls::kThps3, ls::kGoalsFile));
     int count = 0;
-    const ls::ImportedLevel* levels = ls::imported_levels(ls::kThps3, &count);
+    (void)ls::imported_levels(ls::kThps3, &count);
     ac::Thps3 data;
     bool judged = true;
     for (const int id : ac::kThps3Order) {
@@ -589,12 +589,7 @@ int career_import_start() {
         for (std::size_t goal = 0; goal < at.goals.size(); ++goal) {
             at.goals[goal] = static_cast<int>(own->goals[goal].cash);
         }
-        for (const int pays : ls::trg_cash_pickups(level_set_import_file(ls::kThps3, std::string(levels[row].base) + "_t.trg"))) {
-            if (at.pickup_count < static_cast<int>(at.pickups.size())) {
-                at.pickups[static_cast<std::size_t>(at.pickup_count++)] = pays;
-            }
-        }
-        data.cash.push_back(at);
+        data.cash.push_back(at);   // (its stat points and deck pay nothing: FixBatchDec22.md B3)
     }
     if (!ac::set_thps3(std::move(data))) {
         say("career: the THPS3 import has no goals");

@@ -32,6 +32,8 @@ constexpr int kThps1Levels = 9;   // Warehouse, School, Mall, Skate Park, Downto
 //   +0x1d80 the rows' strings (city, vab, TRG, pictures, goal names and units), NUL-terminated
 //   +0x1000 the THPS3 or THPS4 set's count goals' counters, one word a goal row (plans THPS3goals.md G3b; zeroed by Career_CountThings at each level's load)
 //   +0x1040 the THPS3 or THPS4 set's gap bits, three words a row as kGapBits (G3c: the game's own bits are THPS2's rows'; zeroed with each set)
+//   +0x10b0 the THPS3 set's own item models and words (plans FixBatchDec22.md B3): the PSX region of "sk3items" while a level is loaded (GameLoad; 0xff none), +0x10c0 that
+//           name (empty: an import without the file), +0x10d0 the stat points' messages, 32 bytes each
 //   +0x4000 the THPS3 or THPS4 set's gap lists, one a level (imported_gap_lists)
 constexpr std::uint32_t kWindow = 0x7ff10000;
 constexpr std::uint32_t kWindowSize = 0x8000;
@@ -42,6 +44,11 @@ constexpr std::uint32_t kStrings = kWindow + 0x1d80;
 constexpr std::uint32_t kSetCounts = kWindow + 0x1000;
 constexpr std::uint32_t kSetGapBits = kWindow + 0x1040;
 constexpr std::uint32_t kSetGapBitsBytes = 9 * 3 * 4;
+constexpr std::uint32_t kSetItemsRegion = kWindow + 0x10b0;
+constexpr std::uint32_t kSetItemsName = kWindow + 0x10c0;
+constexpr std::uint32_t kSetItemTexts = kWindow + 0x10d0;
+constexpr std::uint32_t kSetItemTextBytes = 32;
+constexpr std::uint32_t kSetItemTextCount = 16;
 constexpr std::uint32_t kSetGapLists = kWindow + 0x4000;
 constexpr std::uint32_t kSetGapListsBytes = 0x4000;
 
@@ -49,6 +56,7 @@ constexpr std::uint32_t kSetGapListsBytes = 0x4000;
 constexpr std::uint32_t kLevelTable = 0x0053c1f8;   // 0x1ac bytes a row
 constexpr std::uint32_t kRowBytes = 0x1ac;
 constexpr std::uint32_t kOobMessages = 0x0052ef20;  // every retail row's +0x1a8
+constexpr std::uint32_t kIconsClearedText = 0x0052e2e8;   // pointer to "Cash Icons Cleared" (Career::give_money)
 constexpr std::uint32_t kVabLookup = 0x0054ca50;    // 18 banks of 66 records of 52 bytes
 constexpr std::uint32_t kBankBytes = 66 * 52;
 constexpr int kThps1FirstBank = 4;                  // banks 4..11 (THPS2's hangar .. bullring) hold THPS1's eight in the set
@@ -70,6 +78,10 @@ constexpr std::uint32_t kBusModel = 0x00524e60;     // "c_bus", the traffic bus'
 }
 // `level` is a THPS3 or THPS4 level of the set in play
 [[nodiscard]] inline bool imported_row(std::int32_t level) noexcept { return imported() && set_row(level); }
+
+// `level` is a THPS3 level of the set in play: its power-ups 0x18 (a deck) and 0x1a (a stat point) are no cash (plans FixBatchDec22.md B3)
+[[nodiscard]] inline bool thps3_row(std::int32_t level) noexcept { return host_options().level_set == kThps3 && set_row(level); }
+[[nodiscard]] constexpr bool thps3_item(std::uint32_t kind) noexcept { return kind == 0x18 || kind == 0x1a; }
 
 // THPS4's script opcodes THPS2 does not know (L1: 0x12c and 0x12e with no operand, 0x12d with one u16, in type-6 nodes): the operand bytes to step over in the THPS3
 // and THPS4 sets, -1 for any other opcode or set (the dispatcher's and the skip walker's "Unknown command" assert)
@@ -214,7 +226,9 @@ struct ImportedItemFile {
     const char* file;
 };
 constexpr ImportedItemFile kThps4ItemFiles[] = {{"sk4items.psx", "sk4items.psx"}, {"skmedals.psx", "sk4medal.psx"}};
-// a file (a lower-case name, no folder) belongs to the set: a level's <base>.<ext> or <base>_<rest>, or one of THPS4's item models
+// THPS3's items.psx, for its stat points and decks: its model names are THPS2's cash bags' (0xcc4e141f, 0x694ed947). An import made before it has none
+constexpr ImportedItemFile kThps3Items = {"items.psx", "sk3items.psx"};
+// a file (a lower-case name, no folder) belongs to the set: a level's <base>.<ext> or <base>_<rest>, or one of its item models
 [[nodiscard]] bool imported_file(int set, const std::string& name);
 // (imported_writes, what the set writes, is declared after GoalLevel below)
 
@@ -339,14 +353,11 @@ constexpr const char* kGoalsFile = "goals.bin";
 [[nodiscard]] std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes);
 // the goals.bin level of a set's row (by the row's TRG name, case-insensitively), nullptr when none names it
 [[nodiscard]] const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLevel>& goals);
-// a TRG's cash pickups in node order, what each pays (power-up kinds 24 $250, 25 $50, 26 $100): the bits of the career record's two cash words, as the level's
-// load numbers them (retail 0x00415510). Empty for bytes that are no TRG. (scripts/play/qs/career_cash.py does the same for THPS2's levels.)
-[[nodiscard]] std::vector<int> trg_cash_pickups(const std::vector<std::uint8_t>& bytes);
 
 // What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings, the set's counters and gap bits
 // zeroed. With `own_sound` the rows name banks 4.. (imported_sound_banks), else each level's THPS2 bank. `goals` (goals.bin's levels, plans THPS3goals.md
 // G3) gives a row its goal rows when one names the row's TRG (case-insensitively; a contest and a type outside THPS2's 0..7: none); a row with none, or
 // no goals.bin, keeps no goals (type -1).
-[[nodiscard]] std::vector<Write> imported_writes(int set, bool own_sound = false, const std::vector<GoalLevel>& goals = {});
+[[nodiscard]] std::vector<Write> imported_writes(int set, bool own_sound = false, const std::vector<GoalLevel>& goals = {}, bool own_items = false);
 
 }  // namespace opentony::runtime::level_set

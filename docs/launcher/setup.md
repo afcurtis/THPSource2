@@ -93,7 +93,8 @@ Downhill 28xx; THPS4 by the base's digit, d00..d99 and d000..d999), because THPS
 The PSX kinds are THPS2's cancel masks (the dispatcher reads the low 16 bits: 0x1 air, 0x2 rail, 0x4 manual, 0x10 lip, 0x20); `complete_gap` stays
 skipped on the rows (no gap counted, no every-gap award). The run prints "level set: THPS3 gaps: 237".
 
-**The goals.** THPS3: `goals.bin` (`level_set.hpp` `GoalLevel`; `docs/ARCADE_MODE.md`). THPS4 (plans THPS4career.md F2): `goals4.bin` (`runtime/thps4_goals.hpp`,
+**The goals.** THPS3: `goals.bin` (`level_set.hpp` `GoalLevel`; `docs/ARCADE_MODE.md`), and `sk3items.psx` (the disc's `items.psx`, any region's, for the stat points' and
+decks' models; `ps1_levels_items`: an import without it plays them with THPS2's cash models and Settings asks for the disc again). THPS4 (plans THPS4career.md F2): `goals4.bin` (`runtime/thps4_goals.hpp`,
 one source for the launcher and the game: `read_disc` takes the gap overlay and `SLUS_014.85`, checks every pointer, type and threshold; `write_goals` /
 `parse_goals`: "OTG4", version 1; `trg_powerups` lists a TRG's goal icons and items), with `sk4items.psx` (icons, letters, tape, items) and `sk4medal.psx` (the
 disc's `skmedals.psx` under a name THPS2 does not use), all three or none (`LevelImport::goals_error`), sizes and hashes under the manifest's `[goals]`. The level

@@ -4559,6 +4559,7 @@ void test_real_ps1_discs(const fs::path& scratch) {
             const auto goals = opentony::runtime::level_set::parse_imported_goals(std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {}));
             CHECK(result.goal_levels == 9 && goals.size() == 9 && goals[0].world == "aafoun_T" && goals[0].goals[6].noun == "Cannonball" &&
                   goals[2].contest == 1 && goals[8].world == "aadnhl_T" && ps1_levels_goals(scratch / "RealImported", d.set));
+            CHECK(ps1_levels_items(scratch / "RealImported", d.set) && fs::file_size(scratch / "RealImported" / "THPS3" / "sk3items.psx") == 33616);   // (FixBatchDec22 B3)
             CHECK(goals.size() == 9 && goals[2].judges[0] == 50000 && goals[2].judges[1] == 35000 && goals[2].judges[2] == 20000 && goals[2].purses[0] == 20000 &&
                   goals[7].judges[0] == 100000 && goals[3].open_medals == 1 && goals[7].open_goals == 35);
         }

@@ -51,7 +51,7 @@ def main() -> int:
     empty.mkdir(parents=True, exist_ok=True)
     pages = ["750:enter:2", "950:right:3"]
     text = run(1, 12000, ",".join(map(str, [*range(800, 1100, 20), *range(5000, 5800, 100)])), [*pages, "1100:enter:2", "5500:enter:2"], imported, data)
-    expect(text, "challenge: career: THPS3's levels are in, $103,250 in all")
+    expect(text, "challenge: career: THPS3's levels are in, $99,500 in all")
     expect(text, "mode 4, level 23: GOALS 0 OF 10  NEED 4 GOALS FOR LOS ANGELES, GOALS 0 OF 50   CASH $0")
     expect(text, "career: a CAREER run on level 23 (0 of 10 goals got)")
     expect(text, "career: level 23 has 5 of 10 goals")

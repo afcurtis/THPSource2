@@ -581,6 +581,11 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
         set_byte_at(m_, self + 0x6a, byte_at(m_, self + 0x6a) | 0x40);
         return self;
     }
+    // Not retail: a THPS3 row's stat points and decks have THPS3's own models, which its items.psx names as THPS2's names the cash (plans FixBatchDec22.md B3)
+    if (host_options().level_set == level_set::kThps3 && level_set::thps3_row(s(global_word(m_, kCurrentLevel))) && level_set::thps3_item(kind) && word_at(m_, level_set::kSetItemsRegion) != 0xff) {
+        powerup_at(m_, self).set_psx_region_slot(static_cast<std::uint8_t>(word_at(m_, level_set::kSetItemsRegion)));
+        find_model_in(kind == 0x18 ? 0x694ed947 : 0xcc4e141f, powerup_at(m_, self).psx_region_slot());
+    }
     // (the THPS1 set's rows 0..8 keep their letters and tape: only the score-bonus pickups are hidden there. A THPS3 or THPS4 row hides every power-up, as retail's
     // first-game rows 10..12, but the THPS2 kinds its goal rows play (plans THPS3goals.md G3: goals.bin's): the letters with a S-K-A-T-E goal, the tape with a tape
     // goal, cash on a level with goals. Kind 0x21 above read goal index -1, the row's +0xa4, 0 with the set's intro position 0: kind 4's model, never shown)

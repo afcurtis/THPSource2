@@ -118,8 +118,6 @@ int main() {
             ac::LevelCash at{};
             at.id = id;
             at.goals = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-            at.pickup_count = 2;
-            at.pickups[0] = 100, at.pickups[1] = 250;
             data.cash.push_back(at);
         }
         data.needs = {{{0, 0}, {4, 0}, {10, 0}, {0, 1}, {18, 0}, {26, 0}, {0, 2}, {35, 0}}};
@@ -132,7 +130,7 @@ int main() {
         CHECK(!ac::set_thps3(part) && !ac::thps3_in());
         CHECK(ac::set_thps3(data) && ac::thps3_in());
         CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21, 23, 24, 26, 27, 29}));
-        CHECK(ac::game_max_cash(3) == 5 * (55 + 350) + 3 * 30000 && p.cash_total(true) == 3 + 250);
+        CHECK(ac::game_max_cash(3) == 5 * 55 + 3 * 30000 && p.cash_total(true) == 3);   // the stat points and decks pay nothing (FixBatchDec22 B3)
         CHECK(p.open(23) && !p.open(24) && ac::career_level(25) && !ac::career_level(31) && p.open(14));
         CHECK(ac::total(23) == 10 && ac::previous(23) == -1 && ac::previous(26) == 25 && ac::next(24) == 25 && ac::next(30) == -1);
         CHECK(p.text(23) == "GOALS 2 OF 10  NEED 4 GOALS FOR LOS ANGELES" && p.text(24) == "LOCKED  NEED 4 GOALS");

@@ -91,6 +91,8 @@ bool ps1_levels_gaps(const std::filesystem::path& imported_root, int set);
 // The import has the goals and the contests' judges: THPS3's goals.bin "OTG2" (an import made before THPS3goals G2 has none, one before ClassicCareer C3 is
 // "OTGL"), THPS4's goals4.bin of today's version and its item models (an import made before THPS4career F2 has neither)
 bool ps1_levels_goals(const std::filesystem::path& imported_root, int set);
+// The import has the models of the levels' stat points and decks (THPS3's sk3items.psx; an import made before FixBatchDec22 B3 has none). THPS4's come with its goals
+bool ps1_levels_items(const std::filesystem::path& imported_root, int set);
 // Deletes the set's folder (the launcher's Settings > Remove)
 bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);
 }  // namespace thpsource2
