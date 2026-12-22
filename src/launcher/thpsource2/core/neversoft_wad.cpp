@@ -4,6 +4,7 @@
 #include "iso9660.hpp"
 #include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
+#include "runtime/thps4_goals.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,6 +15,7 @@ namespace thpsource2 {
 
 namespace fs = std::filesystem;
 namespace ls = opentony::runtime::level_set;
+namespace thps4 = opentony::runtime::thps4;
 
 namespace {
 
@@ -521,6 +523,46 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
             manifest += std::string("\n[goals]\n") + ls::kGoalsFile + " = " + std::to_string(file.size()) + " " + std::to_string(result.goal_levels) + "\n";
         }
     }
+    // THPS4's goals (THPS4career F2): the overlay's and the exe's tables, with the item models that show them. All of them or none: a disc whose tables or
+    // models cannot be read still gives its levels
+    if (result.set == ls::kThps4) {
+        std::vector<std::uint8_t> overlay, exe;
+        std::vector<std::pair<std::string, std::vector<std::uint8_t>>> goal_files;   // (name in the set's folder, bytes)
+        const auto it = std::find_if(wad->entries().begin(), wad->entries().end(), [](const NeversoftWad::Entry& e) { return e.hash == kThps4GapOverlay; });
+        const auto boot = image->find(result.boot);
+        if (it == wad->entries().end() || !wad->read(*it, overlay)) {
+            result.goals_error = "the disc lacks its goal overlay";
+        } else if (!boot || !image->read(*boot, exe, 8u << 20)) {
+            result.goals_error = "cannot read " + result.boot + " from the image";
+        } else if (const thps4::Goals goals = thps4::read_disc(overlay, exe, result.goals_error); !goals.empty()) {
+            goal_files.emplace_back(thps4::kFile, thps4::write_goals(goals));
+            for (const ls::ImportedItemFile& item : ls::kThps4ItemFiles) {
+                const auto entry = wad->find(item.disc);
+                std::vector<std::uint8_t> model;
+                if (!entry || !wad->read(*entry, model) || model.empty()) {
+                    result.goals_error = std::string("the disc lacks ") + item.disc;
+                    goal_files.clear();
+                    break;
+                }
+                goal_files.emplace_back(item.file, std::move(model));
+            }
+        }
+        if (!goal_files.empty()) {
+            manifest += "\n[goals]\n";
+            result.goal_levels = static_cast<int>(thps4::kLevels);
+        }
+        for (const auto& [name, data] : goal_files) {
+            std::ofstream out(work / name, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+            out.close();
+            if (!out) {
+                error = "cannot write " + (work / name).string();
+                fs::remove_all(work, ec);
+                return false;
+            }
+            manifest += name + " = " + std::to_string(data.size()) + " " + sha256_bytes(data.data(), data.size()) + "\n";
+        }
+    }
     result.bytes = done;
     {
         std::ofstream out(work / "manifest.ini", std::ios::binary | std::ios::trunc);
@@ -576,6 +618,15 @@ bool ps1_levels_gaps(const fs::path& imported_root, int set) {
 }
 
 bool ps1_levels_goals(const fs::path& imported_root, int set) {
+    if (set == ls::kThps4) {
+        const fs::path folder = imported_root / ls::imported_folder(set);
+        std::ifstream in(folder / thps4::kFile, std::ios::binary);
+        const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), {}};
+        std::error_code ec;
+        return !thps4::parse_goals(bytes).empty() && std::all_of(std::begin(ls::kThps4ItemFiles), std::end(ls::kThps4ItemFiles), [&](const ls::ImportedItemFile& f) {
+            return fs::is_regular_file(folder / f.file, ec);
+        });
+    }
     if (set != ls::kThps3) {
         return false;
     }

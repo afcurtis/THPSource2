@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/thps4_goals.hpp"
 
 #include <cstdint>
 #include <string>
@@ -78,6 +79,8 @@ bool level_set_window_committed();
 // the folder a THPS3 or THPS4 set's files are read from: OT_IMPORT_DIR (the folder holding THPS3\ and THPS4\), else Data\Imported beside OPENTONY_DATA_DIR's
 // Data\Unpacked, then the set's own folder
 std::string level_set_import_dir(int set);
+// THPS4's goals (plans THPS4career.md F2; goals4.bin, read once), empty without them or without the item models: an import from before F2, or a disc that lacks them
+const runtime::thps4::Goals& level_set_thps4_goals();
 std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name);   // a file of the set's import folder, empty when missing
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }

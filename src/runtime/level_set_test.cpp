@@ -172,6 +172,8 @@ int main() {
         expect(!subway_open_outside_career(0, 3, 5), "no subway rule on an imported row 3");
         host_options().level_set = kThps2;
     }
+    expect(imported_file(kThps4, "sk4items.psx") && imported_file(kThps4, "sk4medal.psx") && !imported_file(kThps4, "skmedals.psx") && !imported_file(kThps3, "sk4items.psx"),
+           "THPS4's item models are its set's, under names THPS2 does not use");
     expect(imported_file(kThps3, "aafoun_l.psx") && !imported_file(kThps4, "aafoun_l.psx") && imported_file(kThps4, "a9xxx_g.psx"), "each set's own files");
 
     // L8: the levels' gap lists, by id range, headers kept only before a level's gaps (a synthetic table in THPS4's category order)

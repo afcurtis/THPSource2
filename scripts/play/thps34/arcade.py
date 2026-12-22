@@ -2,7 +2,7 @@
 page) -> enter on the page's first level -> its free skate. With --none the import folder is empty: THPS3's and THPS4's pages are greyed (NOT IMPORTED).
 Needs the probe's import folder (build/play/thps34/disc/imported: boot.py --set makes it). Frames and run.txt in build/play/qs/thps34-arcade-PAGES[-none]/.
 
-    .tools/venv/bin/python scripts/play/thps34/arcade.py PAGES [--none] [DELIVERIES]
+    .tools/venv/bin/python scripts/play/thps34/arcade.py PAGES [--none] [DELIVERIES] [--import DIR]   (DIR: a launcher import instead)
 """
 from __future__ import annotations
 
@@ -17,6 +17,11 @@ from tony.hooks import _wine_z_path
 
 
 def main() -> int:
+    given = None
+    if "--import" in sys.argv:
+        at = sys.argv.index("--import")
+        given = Path(sys.argv[at + 1]).resolve()
+        del sys.argv[at : at + 2]
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     none = "--none" in sys.argv
     pages = int(args[0])
@@ -27,6 +32,7 @@ def main() -> int:
     scores = out / "highscores.tsv"
     scores.unlink(missing_ok=True)
     imported = ROOT / "build/play/thps34/disc" / ("empty" if none else "imported")
+    imported = given or imported
     imported.mkdir(parents=True, exist_ok=True)
     keys = [f"{760 + 20 * k}:down:3" for k in range(4)] + ["840:enter:3"]   # FREE SKATE: the menu's fifth line
     at = 920

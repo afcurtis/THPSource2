@@ -6,6 +6,7 @@
 
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/level_set.hpp"
+#include "../../runtime/thps4_goals.hpp"
 #include "guest_arena.hpp"
 #include "kit_bridge.hpp"
 #include "standalone_userdata.hpp"
@@ -128,6 +129,19 @@ std::string level_set_import_dir(int set) {
 
 std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name) { return read_file(level_set_import_dir(set) + "/" + name); }
 
+const runtime::thps4::Goals& level_set_thps4_goals() {
+    static const runtime::thps4::Goals goals = [] {
+        const std::string folder = level_set_import_dir(ls::kThps4) + "/";
+        for (const ls::ImportedItemFile& item : ls::kThps4ItemFiles) {
+            if (!file_present(folder + item.file)) {
+                return runtime::thps4::Goals{};
+            }
+        }
+        return runtime::thps4::parse_goals(read_file(folder + runtime::thps4::kFile));
+    }();
+    return goals;
+}
+
 bool level_set_apply(int set) {
     if (set == runtime::host_options().level_set) {
         return true;
@@ -163,7 +177,7 @@ bool level_set_apply(int set) {
             // the career goals (plans THPS3goals.md G3): goals.bin's rows (an import made before G2 has none: every row keeps no goals)
             const std::vector<ls::GoalLevel> goals = ls::parse_imported_goals(read_file(level_set_import_dir(set) + "/" + ls::kGoalsFile));
             writes = ls::imported_writes(set, !banks.writes.empty(), goals);
-            std::printf("level set: %s goals: %zu levels\n", set_name(set), goals.size());
+            std::printf("level set: %s goals: %zu levels\n", set_name(set), set == ls::kThps4 ? level_set_thps4_goals().levels.size() : goals.size());
             writes.insert(writes.end(), banks.writes.begin(), banks.writes.end());
             ls::set_sound_aliases(banks.aliases);
             // the levels' gaps (L8): gaps.bin's rows as one list a level (an import made before L8 has none: every row keeps the empty list)

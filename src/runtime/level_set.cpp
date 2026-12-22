@@ -1,6 +1,7 @@
 // The THPS1 level set's writes (level_set.hpp): PARTYMOD's rows, gaps and sound banks laid out as the game reads them.
 #include "level_set.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <map>
@@ -207,7 +208,7 @@ bool imported_file(int set, const std::string& name) {
             return true;
         }
     }
-    return false;
+    return set == kThps4 && std::any_of(std::begin(kThps4ItemFiles), std::end(kThps4ItemFiles), [&](const ImportedItemFile& f) { return name == f.file; });
 }
 
 const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLevel>& goals) {

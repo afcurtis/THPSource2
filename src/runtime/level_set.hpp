@@ -207,7 +207,14 @@ struct ImportedLevel {
 [[nodiscard]] const char* imported_folder(int set) noexcept;
 // the files a level opens in one-player (lower case; the TRG names them): what the set needs of each level before it is taken
 [[nodiscard]] std::vector<std::string> imported_files(int set, const ImportedLevel& level);
-// a file (a lower-case name, no folder) belongs to one of the set's levels: <base>.<ext> or <base>_<rest>
+// THPS4's item models (plans THPS4career.md F2: the goal icons, the C-O-M-B-O letters, the tape; the medals), imported with its goals: the disc's name, and the
+// name in Data\Imported\THPS4 the game opens it by (the medals' own: THPS2 has a skmedals.psx, which the game must go on finding)
+struct ImportedItemFile {
+    const char* disc;
+    const char* file;
+};
+constexpr ImportedItemFile kThps4ItemFiles[] = {{"sk4items.psx", "sk4items.psx"}, {"skmedals.psx", "sk4medal.psx"}};
+// a file (a lower-case name, no folder) belongs to the set: a level's <base>.<ext> or <base>_<rest>, or one of THPS4's item models
 [[nodiscard]] bool imported_file(int set, const std::string& name);
 // (imported_writes, what the set writes, is declared after GoalLevel below)
 

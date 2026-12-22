@@ -1372,7 +1372,7 @@ private:
             }
             const bool sound = ps1_levels_sound(imported_root(), set);
             const bool gaps = ps1_levels_gaps(imported_root(), set);
-            const bool goals = set != opentony::runtime::level_set::kThps3 || ps1_levels_goals(imported_root(), set);   // THPS3goals G2
+            const bool goals = ps1_levels_goals(imported_root(), set);   // THPS3goals G2, THPS4career F2
             if (!sound || !gaps || !goals) {
                 std::string missing;
                 for (const auto& [lacks, what] : {std::pair{!gaps, "no gaps"}, std::pair{!goals, "no goals"}, std::pair{!sound, "THPS2's sounds"}}) {

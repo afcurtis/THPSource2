@@ -56,7 +56,7 @@ struct LevelImport {
     std::string sound_error;           // why there is no sound when the disc has its banks
     int gaps = 0;                      // the gaps.bin rows that are gaps, not headers (plans THPS3+4.md L8; 0: none read)
     std::string gaps_error;            // why there are none
-    int goal_levels = 0;               // the goals.bin levels (plans THPS3goals.md G2; THPS3 only, 0: none read)
+    int goal_levels = 0;               // the goals.bin levels (plans THPS3goals.md G2), or THPS4's goals4.bin levels (THPS4career.md F2); 0: none read
     std::string goals_error;           // why there are none
 };
 
@@ -64,7 +64,7 @@ struct LevelImport {
 // name pointers addresses, up to the end row kind 0 id 0xffff); THPS4's per-level blocks in a CD.WAD overlay (HED hash kThps4GapOverlay, name pointers
 // offsets into it; every 12-byte record found, empty slots and the strings between blocks skipped). Empty with `why` when the bytes hold no table.
 constexpr std::uint32_t kThps3GapTable = 0x800bd108;
-constexpr std::uint32_t kThps4GapOverlay = 0x9eb19417;
+constexpr std::uint32_t kThps4GapOverlay = 0x9eb19417;   // (its goal tables too: runtime/thps4_goals.hpp)
 std::vector<opentony::runtime::level_set::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why);
 std::vector<opentony::runtime::level_set::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overlay, std::string& why);
 
@@ -85,7 +85,8 @@ bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, st
 bool ps1_levels_sound(const std::filesystem::path& imported_root, int set);
 // The import has the gaps (gaps.bin; an import made before L8 has none)
 bool ps1_levels_gaps(const std::filesystem::path& imported_root, int set);
-// The import has the goals and the contests' judges (goals.bin "OTG2"; THPS3 only: an import made before THPS3goals G2 has none, one before ClassicCareer C3 is "OTGL")
+// The import has the goals and the contests' judges: THPS3's goals.bin "OTG2" (an import made before THPS3goals G2 has none, one before ClassicCareer C3 is
+// "OTGL"), THPS4's goals4.bin of today's version and its item models (an import made before THPS4career F2 has neither)
 bool ps1_levels_goals(const std::filesystem::path& imported_root, int set);
 // Deletes the set's folder (the launcher's Settings > Remove)
 bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);

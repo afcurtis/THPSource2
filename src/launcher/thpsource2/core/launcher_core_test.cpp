@@ -18,18 +18,21 @@
 #include "neversoft_wad.hpp"
 #include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
+#include "runtime/thps4_goals_fixture.hpp"
 #include "zip_archive.hpp"
 #include "settings.hpp"
 #include "trick_sets.hpp"
 #include "update_check.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <random>
 #include <tuple>
 #include <string>
@@ -3969,15 +3972,16 @@ void write_chd(const fs::path& path, const std::vector<std::vector<std::uint8_t>
     std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
 }
 
-// A PSX disc's root: SYSTEM.CNF booting `boot`, CD.HED and CD.WAD with `files` (name, bytes) at unaligned offsets
-std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, const std::vector<std::pair<std::string, std::string>>& files) {
+// A PSX disc's root: SYSTEM.CNF booting `boot`, CD.HED and CD.WAD with `files` (name, or "#" and its HED hash in hex; bytes) at unaligned offsets, and the
+// exe under its boot name when there is one
+std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, const std::vector<std::pair<std::string, std::string>>& files, const std::string& exe = {}) {
     std::string wad, hed;
     auto le = [](std::string& s, std::uint32_t v) {
         for (int k = 0; k < 4; ++k) s.push_back(static_cast<char>(v >> (8 * k)));
     };
     for (const auto& [name, bytes] : files) {
         wad += std::string(37, '\xee');   // something between the files, so no offset is a sector's start
-        le(hed, neversoft_name_hash(name));
+        le(hed, name[0] == '#' ? static_cast<std::uint32_t>(std::stoul(name.substr(1), nullptr, 16)) : neversoft_name_hash(name));
         le(hed, static_cast<std::uint32_t>(wad.size()));
         le(hed, static_cast<std::uint32_t>(bytes.size()));
         wad += bytes;
@@ -3985,7 +3989,8 @@ std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, co
     le(hed, 0);
     const std::string cnf = "BOOT = cdrom:\\" + boot + ";1\r\nTCB = 4\r\nEVENT = 10\r\nSTACK = 801FFFF0\r\n";
     const std::uint32_t hed_at = 20, wad_at = hed_at + static_cast<std::uint32_t>((hed.size() + 2047) / 2048);
-    const std::size_t count = wad_at + (wad.size() + 2047) / 2048;
+    const std::uint32_t exe_at = wad_at + static_cast<std::uint32_t>((wad.size() + 2047) / 2048);
+    const std::size_t count = exe_at + (exe.size() + 2047) / 2048;
     std::vector<std::vector<std::uint8_t>> sectors(count, std::vector<std::uint8_t>(2048, 0));
     auto& pvd = sectors[16];
     pvd[0] = 1;
@@ -3999,6 +4004,9 @@ std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, co
     record(sectors[18], at, std::string(1, '\1'), 18, 2048, true);
     record(sectors[18], at, "CD.HED;1", hed_at, static_cast<std::uint32_t>(hed.size()), false);
     record(sectors[18], at, "CD.WAD;1", wad_at, static_cast<std::uint32_t>(wad.size()), false);
+    if (!exe.empty()) {
+        record(sectors[18], at, boot + ";1", exe_at, static_cast<std::uint32_t>(exe.size()), false);
+    }
     record(sectors[18], at, "SYSTEM.CNF;1", 19, static_cast<std::uint32_t>(cnf.size()), false);
     std::memcpy(sectors[19].data(), cnf.data(), cnf.size());
     auto put = [&](std::uint32_t first, const std::string& bytes) {
@@ -4006,6 +4014,7 @@ std::vector<std::vector<std::uint8_t>> build_ps1_iso(const std::string& boot, co
     };
     put(hed_at, hed);
     put(wad_at, wad);
+    put(exe_at, exe);
     return sectors;
 }
 
@@ -4076,6 +4085,34 @@ void test_ps1_levels(const fs::path& scratch) {
         const fs::path set = scratch / "ImportedSound" / "THPS4";
         CHECK(fs::file_size(set / "sound" / "ps1_sub_0_0.wav") == 44 + 56 * 4 * 2 && read_file(set / "sub.sfx") == ps1_test_sfx() &&
               ps1_levels_sound(scratch / "ImportedSound", ls::kThps4) && read_file(set / "manifest.ini").find("[sound]\nsound/ps1_sub_0_0.wav = 492\n") != std::string::npos);
+    }
+
+    // with the goals (THPS4career F2): goals4.bin and the two item models, in the manifest and seen; without a model, or with another exe, the levels alone
+    {
+        namespace t4 = opentony::runtime::thps4;
+        CHECK(result.goal_levels == 0 && !result.goals_error.empty() && !ps1_levels_goals(root, ls::kThps4) && ps1_levels_imported(root, ls::kThps4));   // an import without them
+        const t4::fixture::Disc made = t4::fixture::disc();
+        const std::string exe(made.exe.begin(), made.exe.end());
+        auto with_goals = files;
+        with_goals.emplace_back("#9eb19417", std::string(made.overlay.begin(), made.overlay.end()));
+        with_goals.emplace_back("sk4items.psx", "items");
+        const fs::path set = scratch / "ImportedGoals" / "THPS4";
+        write_image(scratch / "goals_short.iso", build_ps1_iso("SLUS_014.85", with_goals, exe), 2048, 0);
+        CHECK(import_ps1_levels(scratch / "goals_short.iso", scratch / "ImportedGoals", result, {}, error) && result.goal_levels == 0 &&
+              result.goals_error == "the disc lacks skmedals.psx" && !fs::exists(set / t4::kFile) && !fs::exists(set / "sk4items.psx"));
+        with_goals.emplace_back("skmedals.psx", "medals");
+        write_image(scratch / "goals.iso", build_ps1_iso("SLUS_014.85", with_goals, exe), 2048, 0);
+        CHECK(import_ps1_levels(scratch / "goals.iso", scratch / "ImportedGoals", result, {}, error) && result.goal_levels == 8 && result.goals_error.empty() &&
+              ps1_levels_goals(scratch / "ImportedGoals", ls::kThps4) && result.files.size() == 32);
+        const std::string goals = read_file(set / t4::kFile);
+        CHECK(t4::parse_goals({goals.begin(), goals.end()}).levels.size() == 8 && read_file(set / "sk4items.psx") == "items" && read_file(set / "sk4medal.psx") == "medals");
+        CHECK(read_file(set / "manifest.ini").find("[goals]\ngoals4.bin = " + std::to_string(goals.size()) + " " + sha256_bytes(goals.data(), goals.size()) +
+                                                   "\nsk4items.psx = 5 ") != std::string::npos);
+        std::ofstream(set / t4::kFile, std::ios::binary | std::ios::trunc) << goals.substr(0, goals.size() - 1);   // damaged: asked for again
+        CHECK(!ps1_levels_goals(scratch / "ImportedGoals", ls::kThps4));
+        write_image(scratch / "goals_exe.iso", build_ps1_iso("SLUS_014.85", with_goals, std::string(4096, '\1')), 2048, 0);
+        CHECK(import_ps1_levels(scratch / "goals_exe.iso", scratch / "ImportedGoals", result, {}, error) && result.goal_levels == 0 && !result.goals_error.empty() &&
+              !fs::exists(set / t4::kFile) && result.files.size() == 32);
     }
 
     // the same disc as a raw .bin and its .cue
@@ -4322,6 +4359,45 @@ void test_real_ps1_discs(const fs::path& scratch) {
             CHECK(goals.size() == 9 && goals[2].judges[0] == 50000 && goals[2].judges[1] == 35000 && goals[2].judges[2] == 20000 && goals[2].purses[0] == 20000 &&
                   goals[7].judges[0] == 100000 && goals[3].open_medals == 1 && goals[7].open_goals == 35);
         }
+        if (d.set == opentony::runtime::level_set::kThps4) {   // the goals (THPS4career F2), and that the TRGs' own icons fit them
+            namespace t4 = opentony::runtime::thps4;
+            const fs::path set = scratch / "RealImported" / "THPS4";
+            const auto bytes = [&](const std::string& name) {
+                std::ifstream in(set / name, std::ios::binary);
+                return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {});
+            };
+            const t4::Goals goals = t4::parse_goals(bytes(t4::kFile));
+            CHECK(result.goal_levels == 8 && result.goals_error.empty() && ps1_levels_goals(scratch / "RealImported", d.set) && goals.levels.size() == 8 && !goals.free_roam.empty());
+            int count = 0;
+            const auto* levels = opentony::runtime::level_set::imported_levels(d.set, &count);
+            for (std::size_t k = 0; k < goals.levels.size() && static_cast<int>(k) < count; ++k) {
+                const t4::Level& level = goals.levels[k];
+                CHECK(level.world == levels[k].trg);
+                std::array<int, t4::kRows> icons{};
+                std::map<int, int> kinds;
+                for (const t4::Powerup& p : t4::trg_powerups(bytes(std::string(levels[k].base) + "_t.trg"))) {
+                    ++kinds[p.kind];
+                    if (t4::icon_kind(p.kind)) {
+                        CHECK(p.last < t4::kRows);
+                        if (p.last < t4::kRows) {
+                            ++icons[p.last];
+                            const std::int32_t type = level.goals[p.last].type;
+                            CHECK((type != t4::kSkate && type != t4::kCombo) || !p.links.empty());   // (the letters are made by the icon's links)
+                        }
+                    }
+                }
+                const bool played = k + 1 < goals.levels.size();   // Little Big World has neither goals nor power-ups
+                CHECK(kinds.empty() != played);
+                for (std::size_t g = 0; g < t4::kRows; ++g) {
+                    CHECK(icons[g] == (played && g < 26 ? 1 : 0) && (level.goals[g].type == t4::kEmpty) == !played);   // an icon each, but the tape and 100%
+                }
+                for (const int kind : {1, 3, 7, 4, 5, 6, 10, 15}) {   // the letters: an easy and a hard set
+                    CHECK(kinds[kind] == (played ? 2 : 0));
+                }
+                CHECK(kinds[2] == (played ? 4 : 0) && kinds[16] == (played ? 1 : 0));
+                CHECK(kinds[0x18] + kinds[0x19] + kinds[0x1a] == static_cast<int>(level.items));
+            }
+        }
         if (const char* keep = std::getenv("OPENTONY_PS1_KEEP"); keep != nullptr && *keep != '\0' && ok) {
             // OPENTONY_PS1_KEEP=<folder>: the import copied there, an OT_IMPORT_DIR for headless runs (scripts/play/thps34/*.py)
             std::error_code ec;
@@ -4331,6 +4407,7 @@ void test_real_ps1_discs(const fs::path& scratch) {
             std::printf("launcher_core_test: %s kept in %s%s\n", d.file, keep, ec ? (": " + ec.message()).c_str() : "");
         }
         std::printf("launcher_core_test: %s: %d gaps%s%s\n", d.file, result.gaps, result.gaps_error.empty() ? "" : ": ", result.gaps_error.c_str());
+        std::printf("launcher_core_test: %s: %d levels' goals%s%s\n", d.file, result.goal_levels, result.goals_error.empty() ? "" : ": ", result.goals_error.c_str());
         std::printf("launcher_core_test: %s: %d sound files%s%s\n", d.file, result.sound_files, result.sound_error.empty() ? "" : ": ", result.sound_error.c_str());
         if (!ok) {
             std::fprintf(stderr, "  %s: %s\n", d.file, error.c_str());

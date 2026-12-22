@@ -2,7 +2,7 @@
 launcher starts it (OT_LEVEL_SET=thps3|thps4, OT_QUICK_START=row, files from build/play/thps34/disc/imported as boot.py --set serves them). Prints the
 level set and split: lines, the round line, the files the game opened by name and the asserts; run.txt and frames in build/play/thps34/split/<set>-ROW/.
 
-    .tools/venv/bin/python scripts/play/thps34/split.py thps3|thps4 ROW [ROW ...]
+    .tools/venv/bin/python scripts/play/thps34/split.py thps3|thps4 ROW [ROW ...] [--import DIR]   (DIR: a launcher import instead)
 """
 from __future__ import annotations
 
@@ -20,11 +20,15 @@ from tony.hooks import _wine_z_path
 
 
 def main() -> int:
+    imported = ROOT / "build/play/thps34/disc/imported"
+    if "--import" in sys.argv:
+        at = sys.argv.index("--import")
+        imported = Path(sys.argv[at + 1]).resolve()
+        del sys.argv[at : at + 2]
     if len(sys.argv) < 3 or sys.argv[1] not in ("thps3", "thps4"):
         print(__doc__)
         return 2
     use_set = sys.argv[1]
-    imported = ROOT / "build/play/thps34/disc/imported"
     for row in sys.argv[2:]:
         name = f"thps34-split-{use_set}-{row}"
         dst = ROOT / "build/play/thps34/split" / f"{use_set}-{row}"

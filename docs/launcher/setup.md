@@ -86,6 +86,15 @@ Downhill 28xx; THPS4 by the base's digit, d00..d99 and d000..d999), because THPS
 The PSX kinds are THPS2's cancel masks (the dispatcher reads the low 16 bits: 0x1 air, 0x2 rail, 0x4 manual, 0x10 lip, 0x20); `complete_gap` stays
 skipped on the rows (no gap counted, no every-gap award). The run prints "level set: THPS3 gaps: 237".
 
+**The goals.** THPS3: `goals.bin` (`level_set.hpp` `GoalLevel`; `docs/ARCADE_MODE.md`). THPS4 (plans THPS4career.md F2): `goals4.bin` (`runtime/thps4_goals.hpp`,
+one source for the launcher and the game: `read_disc` takes the gap overlay and `SLUS_014.85`, checks every pointer, type and threshold; `write_goals` /
+`parse_goals`: "OTG4", version 1; `trg_powerups` lists a TRG's goal icons and items), with `sk4items.psx` (icons, letters, tape, items) and `sk4medal.psx` (the
+disc's `skmedals.psx` under a name THPS2 does not use), all three or none (`LevelImport::goals_error`), sizes and hashes under the manifest's `[goals]`. The level
+files are copied byte for byte, TRGs too: nothing of THPS4's scripts is changed at import. `ps1_levels_goals` is false for an import without them, or with another
+version: Settings shows "no goals: drop the disc again", the levels play as before. The game's side: `level_set_thps4_goals()` (read once, empty without
+them), `host_options().career_thps4` under Arcade, the run's line "level set: THPS4 goals: 8 levels" (0 without). `standalone_files.cpp` serves the two models in the
+THPS4 set (`imported_file`).
+
 **The levels' own sound (L6).** The import also reads each bank of the set (`level_set.hpp` `imported_banks`: THPS3 one a level, `foun` ... `down`;
 THPS4 one for all, its own `sub`) as `<bank>.vab` + `<bank>.sfx` and writes `sound\ps1_<bank>_<program>_<tone>.wav` (16-bit mono, 44100 Hz, `core/ps1_sound.cpp`:
 SPU ADPCM decoded, resampled from the tone's rate at note 60, the tone's and program's volumes folded in) and `<bank>.sfx` (only the entries with a
