@@ -22,7 +22,7 @@ constexpr std::uint32_t kSkaterLoopStart = skater::kRows + skater::kRowFlags;
 constexpr const char* kSfx = "sfx";                    // SFX_PlayX(id, volume, pan)
 constexpr const char* kMessage = "message";            // FUN_004736f0(text, style, 1, 0, 0)
 constexpr const char* kMessagePrepare = "message_prepare";  // FUN_004736c0(text)
-constexpr const char* kPlayerEffect = "cheat_effect";  // FUN_0048fd60(0xffffff88, a, b), stdcall
+constexpr const char* kPlayerEffect = "cheat_effect";  // Skater_Fatten 0x0048fd60(0xffffff88, undo, kind), thiscall: the skater in ECX
 constexpr const char* kDiscoStart = "disco_start";     // FUN_004be350()
 
 }  // namespace
@@ -804,6 +804,14 @@ void Career::set_cheat(int cheat, int value, std::uint32_t apply) {
             }
         }
     };
+    // the skater is the call's ECX; the probe's stub (and so the fixtures) reports the stack arguments alone
+    auto player_effect = [&](std::uint32_t object, std::uint32_t undo, std::uint32_t kind) {
+        if (s_.live()) {
+            s_.note(kPlayerEffect, {object, 0xffffff88, undo, kind});
+        } else {
+            s_.note(kPlayerEffect, {0xffffff88, undo, kind});
+        }
+    };
     if (static_cast<std::int8_t>(value) == 0) {
         switch (cheat) {
         case 3:
@@ -816,7 +824,7 @@ void Career::set_cheat(int cheat, int value, std::uint32_t apply) {
                     set_half_at(m_, object + 0x28, 0x1000);
                     set_half_at(m_, object + 0x2a, 0x1000);
                     set_half_at(m_, object + 0x2c, 0x1000);
-                    s_.note(kPlayerEffect, {0xffffff88, 1, 1});
+                    player_effect(object, 1, 1);
                 });
                 return;
             }
@@ -829,7 +837,7 @@ void Career::set_cheat(int cheat, int value, std::uint32_t apply) {
             return;
         case 0xb:
             if (apply_now) {
-                each_player([&](std::uint32_t) { s_.note(kPlayerEffect, {0xffffff88, 1, 2}); });
+                each_player([&](std::uint32_t object) { player_effect(object, 1, 2); });
             }
             break;
         case 0xf:
@@ -854,7 +862,7 @@ void Career::set_cheat(int cheat, int value, std::uint32_t apply) {
                         set_half_at(m_, object + 0x28, 0xb54);
                         set_half_at(m_, object + 0x2a, 0xb54);
                         set_half_at(m_, object + 0x2c, 0xb54);
-                        s_.note(kPlayerEffect, {0xffffff88, 0, 1});
+                        player_effect(object, 0, 1);
                     }
                 });
                 return;
@@ -868,7 +876,7 @@ void Career::set_cheat(int cheat, int value, std::uint32_t apply) {
                 set_cheat(4, 0, apply);
             }
             if (apply_now) {
-                each_player([&](std::uint32_t) { s_.note(kPlayerEffect, {0xffffff88, 0, 2}); });
+                each_player([&](std::uint32_t object) { player_effect(object, 0, 2); });
                 return;
             }
             break;
