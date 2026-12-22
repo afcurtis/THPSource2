@@ -174,7 +174,7 @@ const char *kAtmosphereFragmentShader =
     "uniform sampler2D u_lamp_data;\n"
     "uniform sampler2D u_lamp_grid;\n"
     "uniform vec4 u_lamp_at;\n"
-    "uniform int u_sky_on;\n"    // a sky model of a level whose sky class is only sky models (W3 follow-up): recolour it and fade its band's edges into the sky behind
+    "uniform int u_sky_on;\n"    // a sky model of a level whose sky class is only sky models (W3 follow-up): recolour it and (1; not 2) fade its band's edges into the sky behind
     "uniform vec4 u_sky_h;\n"    // the sky behind: rgb at the horizon
     "uniform vec4 u_sky_z;\n"    // rgb overhead, w how far the texels are turned grey
     "uniform vec4 u_sky_band[64];\n" // the band's lowest and highest elevation (as its sine) in 128 bins of azimuth, two to a vec4 (lowest > highest: not seen)
@@ -341,7 +341,7 @@ const char *kAtmosphereFragmentShader =
     "    }\n"
     // the sky model's band: the pixel's view ray (W1's formula without the depth), its elevation and azimuth; near the band's lowest and highest elevation at that azimuth
     // (interpolated between the bins) the model fades into the sky behind it, which the host drew with the same gradient
-    "    if (u_sky_on != 0) {\n"
+    "    if (u_sky_on == 1) {\n"
     "        vec2 px = vec2(gl_FragCoord.x / u_screen.z * u_screen.x, (1.0 - gl_FragCoord.y / u_screen.w) * u_screen.y) - vec2(0.5);\n"
     "        vec3 v = vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x);\n"
     "        vec3 d = normalize(vec3(dot(u_view_inv[0].xyz, v), dot(u_view_inv[1].xyz, v), dot(u_view_inv[2].xyz, v)));\n"
@@ -4524,7 +4524,7 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
         gl.glUniform4f(g_atmo_lit, lit[0], lit[1], lit[2], lit[3]);
     }
     const int lamps = (cls != OT_HAL_ATMOSPHERE_SKY && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && g_atmo_look.projection[0] > 0.0f) ? g_lamps_shown : 0;
-    const int sky = (cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f) ? 1 : 0;
+    const int sky = (cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f) ? (g_atmo_look.sky_horizon[3] > 1.5f ? 2 : 1) : 0;
     // W6: the ground answers the weather on a projected world draw that is not additive or subtractive (retail blends everything: opaque is ONE, ZERO, and a cut-out or the
     // paint's alpha bit is SRC_ALPHA, INV_SRC_ALPHA), with this level's cover map
     const bool glow = (state->flags & OT_HAL_DRAW_BLEND) && (state->dst_factor == OT_HAL_FACTOR_ONE || state->src_factor == OT_HAL_FACTOR_ZERO ||
@@ -5179,7 +5179,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     }
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
     // a sky draw widens the band its own uniform shows (each one sees the draws before it and itself): it is a run of its own, drawn at once
-    const bool sky = run.atmosphere && cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f;
+    const bool sky = run.atmosphere && cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.sky_horizon[3] < 1.5f && g_atmo_look.projection[0] > 0.0f;
     // with OT_GL_BATCH=0 every draw is drawn as it came, in its own call, at once
     const bool listed = g_batching == 1 && (topology == OT_HAL_TRIANGLES || topology == OT_HAL_TRIANGLE_FAN);
     run.topology = listed ? static_cast<uint32_t>(OT_HAL_TRIANGLES) : topology;

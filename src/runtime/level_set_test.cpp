@@ -167,7 +167,10 @@ int main() {
                "THPS2's and other files are not the set's");
         host_options().level_set = set;
         expect(imported() && imported_row(0) && imported_row(count - 1) && !imported_row(count) && !thps1_row(0) && thps1_row(10), "imported rows keep THPS2's rail layout");
-        expect(render_row(0) == 14 && render_row(count - 1) == 14 && render_row(9) == 9 && atmosphere_row(3) == 0 && atmosphere_row(9) == 9, "imported: render and atmosphere rows");
+        expect(render_row(0) == 14 && render_row(count - 1) == 14 && render_row(9) == 9 && atmosphere_row(9) == 9, "imported: render and atmosphere rows");
+        for (int row = 0; row < count; ++row) {
+            expect(atmosphere_row(row) == (set == kThps3 ? 23 : 32) + row, "imported: an atmosphere id of its own");
+        }
         expect(imported_opcode_operands(0x12c) == 0 && imported_opcode_operands(0x12d) == 2 && imported_opcode_operands(0x12e) == 0 && imported_opcode_operands(0x12f) == -1 &&
                    imported_opcode_operands(0x95) == -1,
                "THPS4's opcodes");

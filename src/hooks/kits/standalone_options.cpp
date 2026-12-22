@@ -529,6 +529,7 @@ void read_options() {
     runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher
     runtime::host_options().hide_hud = flag("OT_HIDE_HUD");
     runtime::host_options().grind_meter = flag("OT_GRIND_METER");
+    runtime::host_options().sky_class_check = flag("OT_SKY_CLASS");
     // E2, distance haze (enhancedgraphics.md): OT_HAZE = 1..100 percent of its tuned strength; unset, empty or 0: off
     if (const char* haze = std::getenv("OT_HAZE"); haze != nullptr && *haze != '\0') {
         const int strength = std::atoi(haze);

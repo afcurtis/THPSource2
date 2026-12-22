@@ -10,6 +10,37 @@
  * Plain C: this file is also compiled into the Visual C++ 6 build. */
 
 static const unsigned long long kLitDefaultKeys[] = {
+    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each outdoor level) */
+    0x1e9c03f2d81e94c4ull, /* Rio: HOT EL neon */
+    0x049ce7b5aaa4f568ull, /* Tokyo: a neon sign */
+    0x128140e165d94479ull, /* Tokyo: a caged lamp */
+    0x204c4f26b054b90dull, /* Tokyo: a paper lantern */
+    0x388d16e876ae1cd8ull, /* Tokyo: neon */
+    0x42b3531ec2634a69ull, /* Tokyo: neon */
+    0x44eb2242d6dd20e8ull, /* Tokyo: neon */
+    0x45d003913dd128b2ull, /* Tokyo: neon */
+    0x4b0589c827609979ull, /* Tokyo: neon */
+    0x85ab2900f89c8baeull, /* Tokyo: neon */
+    0xd74ae39ab9ad0f71ull, /* Tokyo: neon */
+    0xdbe1444a92c87af6ull, /* Tokyo: neon */
+    0xe061081efcfd78e9ull, /* Tokyo: a lit panel */
+    0xea96ce22ea76b67aull, /* Tokyo: a panel of bulbs */
+    0xed63db2230c30eacull, /* Tokyo: neon */
+    0x34869a1e8ce52b8aull, /* Downhill: far windows */
+    0x4d9efd3cea36dc38ull, /* Downhill: a window grid */
+    0x672eeffd4ee360a6ull, /* Downhill: a street lantern */
+    0x6e31272bd7224474ull, /* Downhill: far windows */
+    0x8904299994469278ull, /* Downhill: a lamp's glow */
+    0xa4b7d9cf715c3791ull, /* Downhill: far windows */
+    0xab08dd8fe6483462ull, /* Downhill: a window grid */
+    0xaf239656b9f6570cull, /* Downhill: an arched window */
+    0xd87a2cb411d1a4b3ull, /* Downhill: windows */
+    0xf783491803f72f06ull, /* Downhill: a window */
+    0xcbbfd7f27e791c1full, /* Shipyard: a furnace-red lamp */
+    0xe0ecc4673fef520full, /* Kona: a floodlight */
+    0x6794f6bc3f291249ull, /* London: a telephone box's window */
+    0x9f12f7daabb2ea97ull, /* London: a street lamp */
+    0xac61a19c188c96e9ull, /* London: a telephone box's window */
     /* the PC port's textures */
     0x31ab1788a5158e7dull, /* New York: a hotel's neon sign (the second half) */
     0x3c53d4f0416a19c2ull, /* New York: Coffee Culture's sign */
@@ -52,6 +83,22 @@ static const unsigned long long kLitDefaultKeys[] = {
  * a taxi's sign, a car's lights) keeps the art's colour. In an indoor level every lit texture stays on by day (a covered room's lamps). The player's lit_textures.txt
  * adds one with `+<key> lamp` (warm) or `+<key> steady`. */
 static const unsigned long long kLitWarmKeys[] = {
+    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each outdoor level) */
+    0x128140e165d94479ull, /* Tokyo: a caged lamp */
+    0x204c4f26b054b90dull, /* Tokyo: a paper lantern */
+    0xe061081efcfd78e9ull, /* Tokyo: a lit panel */
+    0xea96ce22ea76b67aull, /* Tokyo: a panel of bulbs */
+    0x34869a1e8ce52b8aull, /* Downhill: far windows */
+    0x4d9efd3cea36dc38ull, /* Downhill: a window grid */
+    0x672eeffd4ee360a6ull, /* Downhill: a street lantern */
+    0x6e31272bd7224474ull, /* Downhill: far windows */
+    0xa4b7d9cf715c3791ull, /* Downhill: far windows */
+    0xab08dd8fe6483462ull, /* Downhill: a window grid */
+    0xaf239656b9f6570cull, /* Downhill: an arched window */
+    0xd87a2cb411d1a4b3ull, /* Downhill: windows */
+    0xf783491803f72f06ull, /* Downhill: a window */
+    0x6794f6bc3f291249ull, /* London: a telephone box's window */
+    0xac61a19c188c96e9ull, /* London: a telephone box's window */
     0x14c8d4f6c83040dfull, /* School II: a wall light */
     0x956e69acb7d4aed3ull, /* School II: a wall light, from below */
     0x36162237db561364ull, /* Marseille: a globe lamp */
@@ -76,6 +123,10 @@ static const unsigned long long kLitWarmKeys[] = {
 /* Street lamps' bulbs (2026-12-07): warm at night with a pool wide enough to reach the ground from the top of a pole, their own paint by day (not darkened as a lamp's
  * glass is). The player's lit_textures.txt adds one with `+<key> bulb`. */
 static const unsigned long long kLitBulbKeys[] = {
+    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each outdoor level) */
+    0x8904299994469278ull, /* Downhill: a lamp's glow */
+    0xe0ecc4673fef520full, /* Kona: a floodlight */
+    0x9f12f7daabb2ea97ull, /* London: a street lamp */
     // Marseille's T-lamps (2026-12-07, checked in play: white by day, warm at night with a wide pool)
     0x0a2aaa78c0af7363ull, 0x653e630fc6f35fc2ull, 0x6666526435e17a81ull,
     0x7a1c02fe11dfd1bdull, 0x92c24e8d222d2b65ull, 0x9a25e834e01fc5cbull,
@@ -85,6 +136,7 @@ static const unsigned long long kLitBulbKeys[] = {
 /* Floodlights (2026-12-09): bulbs (above) hung high over an open floor, their pool far wider and brighter and their light a bright warm white whatever the art's paint (the
  * Bullring's lamp housings are dark green metal). Each is also on kLitBulbKeys. */
 static const unsigned long long kLitFloodKeys[] = {
+    0xe0ecc4673fef520full, /* Kona: a floodlight */
     0x77624add91a7b641ull, /* The Bullring: the lamps on the cables across the arena */
 };
 static const unsigned long long kLitSteadyKeys[] = {

@@ -251,7 +251,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         }
         const bool paused = global_word(m_, kPausedWord) != 0;
         const float step = paused ? 0.0f : static_cast<float>(framepacing::pacing().period_ticks / 60.0);
-        const bool fresh = surface_level_ != static_cast<int>(level_number) || global_word(m_, kRunClock) < surface_clock_;
+        const bool fresh = surface_level_ != atmo_level || global_word(m_, kRunClock) < surface_clock_;
         if (fresh) {
             atmosphere::state().hour_offset = 0.0f;   // a restart is a new morning
         }
@@ -260,6 +260,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     atmosphere::follow_clock();   // Real Time
     atmosphere::Scene scene = atmosphere::evaluate(state, atmo_level, clear & 0x00ffffffu, fog, scale);
     atmosphere_active_ = true;
+    imported_level_ = atmo_level >= level_set::kAtmosphereThps3;
     atmo_fog_[0] = scene.look.fog[0];
     atmo_fog_[1] = scene.look.fog[1];
     atmo_fog_[2] = scene.look.fog[2];
@@ -302,10 +303,10 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     // W5: the level's cover map (stops the drops; W6: keeps the ground under a roof dry; E9: lays the mist on the ground), read from the game's memory once a level
     if ((in_view && precipitation_wanted) || mist_wanted) {
         const std::uint32_t head = weather::environment_head(m_);
-        if (!cover_.built() || head != cover_head_ || cover_level_ != static_cast<int>(level_number)) {
+        if (!cover_.built() || head != cover_head_ || cover_level_ != atmo_level) {
             if (weather::collect_cover(m_, cover_)) {   // an empty list (a load not done) is tried again next scene
                 cover_head_ = head;
-                cover_level_ = static_cast<int>(level_number);
+                cover_level_ = atmo_level;   // the video compares it with the look's level
                 cover_sent_level_ = -1;
                 // OT_COVER_DUMP=<prefix>: a picture of the cover map (red: ground under a roof) at <prefix>_L<level>.ppm, for a check by eye
                 if (const char* dump = std::getenv("OT_COVER_DUMP"); dump != nullptr && *dump != '\0') {
@@ -322,10 +323,10 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
     if (g_output.texture_lit != nullptr && (g_output.lamps != nullptr || std::getenv("OT_LAMP_DUMP") != nullptr)) {
         const std::uint32_t head = weather::environment_head(m_);
         const char* delay = std::getenv("OT_LAMP_DUMP_DELAY");
-        if (head != 0 && (head != lamps_head_ || lamps_level_ != static_cast<int>(level_number)) && ++lamps_wait_ > (delay != nullptr ? std::atoi(delay) : 0)) {
+        if (head != 0 && (head != lamps_head_ || lamps_level_ != atmo_level) && ++lamps_wait_ > (delay != nullptr ? std::atoi(delay) : 0)) {
             lamps_wait_ = 0;
             lamps_head_ = head;
-            lamps_level_ = static_cast<int>(level_number);
+            lamps_level_ = atmo_level;
             const auto faces = weather::collect_textured_faces(m_);
             const char* dump = std::getenv("OT_LAMP_DUMP");
             const std::string path = dump != nullptr ? std::string(dump) + "_L" + std::to_string(level_number) + ".tsv" : std::string();
@@ -375,7 +376,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
             std::fprintf(stderr, "lamps: level %u: %zu textured faces, %zu surfaces (%zu lit), %zu lit faces, %zu lamps%s%s\n", level_number, faces.size(), surfaces.size(), lit_surfaces, lit.size(),
                          lamps.size(), out != nullptr ? " -> " : "", out != nullptr ? path.c_str() : "");
             if (g_output.lamps != nullptr) {
-                const OtHalLamps table{static_cast<std::int32_t>(level_number), static_cast<std::uint32_t>(lamps.size()), lamps.empty() ? nullptr : lamps.data()};
+                const OtHalLamps table{atmo_level, static_cast<std::uint32_t>(lamps.size()), lamps.empty() ? nullptr : lamps.data()};
                 g_output.lamps(&table);
             }
         }
@@ -385,11 +386,11 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         const bool paused = global_word(m_, kPausedWord) != 0;
         const float step = paused ? 0.0f : static_cast<float>(framepacing::pacing().period_ticks / 60.0);
         const std::uint32_t clock = global_word(m_, kRunClock);
-        const bool fresh = surface_level_ != static_cast<int>(level_number) || clock < surface_clock_;   // a new level, or a new run of this one
+        const bool fresh = surface_level_ != atmo_level || clock < surface_clock_;   // a new level, or a new run of this one
         surface_ = atmosphere::surface_step(state, atmo_level, surface_, step, fresh);
-        surface_level_ = static_cast<int>(level_number);
+        surface_level_ = atmo_level;
         surface_clock_ = clock;
-        const bool have_cover = cover_.built() && cover_level_ == static_cast<int>(level_number) && g_output.cover != nullptr;
+        const bool have_cover = cover_.built() && cover_level_ == atmo_level && g_output.cover != nullptr;
         if (have_cover && cover_sent_level_ != cover_level_) {
             cover_.top_layer(cover_top_);
             OtHalCover given{};
@@ -458,7 +459,7 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
         }
         mist_.rgb[0] += warm;
         mist_.rgb[2] -= warm;
-        if (cover_.built() && cover_level_ == static_cast<int>(level_number)) {
+        if (cover_.built() && cover_level_ == atmo_level) {
             particle_camera(view, edges);
             mist_pending_ = precipitation_camera_.focal > 0.0f && precipitation_camera_.near_depth > 0.0f;
         }
@@ -1044,7 +1045,7 @@ void DrawKit::emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t c
         scene_projected_ = true;
     }
     flat_next_ = false;
-    const bool texture_is_hal = texture_is_hal_;
+    bool texture_is_hal = texture_is_hal_;
     texture_is_hal_ = false;
     const int atmosphere_class = atmosphere_class_;
     atmosphere_class_ = -1;
@@ -1065,6 +1066,14 @@ void DrawKit::emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t c
         if (atmosphere_class == OT_HAL_ATMOSPHERE_SKY && own_sky_hidden_) {
             ++g_counters.draws;   // W10: the level's sky model is left out; the program's sky stands in (the recorded stream keeps it)
             return;
+        }
+        if (host_options().sky_class_check && atmosphere_class == OT_HAL_ATMOSPHERE_SKY) {   // OT_SKY_CLASS=1: which draws the sky class holds, in magenta
+            for (std::uint32_t k = 0; k < count; ++k) {
+                fan_[k].color = light_[k] = light_plain_[k] = 0xffff00ffu;
+            }
+            state.texture = OT_HAL_INVALID_HANDLE;
+            state.flags &= ~static_cast<std::uint32_t>(OT_HAL_DRAW_MODULATE | OT_HAL_DRAW_FILTER | OT_HAL_DRAW_ATMOSPHERE);
+            texture_is_hal = true;
         }
         if (!texture_is_hal) {
             state.texture = hal_texture(state.texture);   // the game's surface word to the HAL's handle (the movie's texture already is one)
@@ -1477,7 +1486,8 @@ void DrawKit::general_polygon(std::uint32_t packet) {
         if (atmosphere_active_) {
             // told apart by the packet's selector word (weather.md W1): bit 31 the sky models and the distant scenery (no fog, the background's depth), bit 2 the objects the game's
             // light matrix lights (textured: the skater; untextured: its shadow, left alone), the rest the painted world
-            if ((flags & 0x80000000u) != 0) {
+            // On an imported THPS3 or THPS4 level only the sky models themselves are the sky; its scenery with no fog is the world (level_set.hpp kPacketSkyModel)
+            if ((flags & 0x80000000u) != 0 && ((flags & level_set::kPacketSkyModel) != 0 || !imported_level_)) {
                 atmosphere_class_ = OT_HAL_ATMOSPHERE_SKY;
             } else if ((flags & 4u) != 0) {
                 atmosphere_class_ = texture_record != 0 ? OT_HAL_ATMOSPHERE_SKATER : -1;

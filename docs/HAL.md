@@ -532,6 +532,14 @@ preferred backend, OpenGL 3.3 the fallback.
   baked in `lamp_grid_upload`: floodlight 1.5 (2.2 washed the Bullring ramp out once all 21
   pools lit it), bulb 2.4, others 1.0. Nothing of this runs without the option, and with
   the level's own hour (`lit` zero) a lit texture is drawn as any other.
+- **THPS3's and THPS4's levels** (FixBatchDec22 B4, 2026-12-22). `level_set::atmosphere_row` gives an imported row an id of its own, 23 + row and 32 + row (the
+  score file's), which `level_info` and `haze_shape` have tables for; the look, the lamp table and the cover map all carry that id to the video (it compares them; with
+  the bare row the ground stayed dry on THPS1's Downhill Jam too). Selector bit 31 is set by two things: the sky models (`M3d_RenderBackground`) and world objects with
+  flag 0x2000, drawn with no fog (Rio's palm trunks, Tokyo's towers, Downhill's walls; in THPS2 Downhill Jam's slopes). On an imported row the sky models' polygons also
+  get `level_set::kPacketSkyModel` and only they are the sky class; the flagged objects are the world, so `sky_band` can be true. It is false where the sky models show
+  scenery (Suburbia's mountains, Downhill's hill and town, Alcatraz's bay): kept, graded, their texels turned grey for a sunset or rain (`sky_horizon[3]` 2). `LevelInfo::night_sky` (Downhill) lets a night painting be brightened to a
+  day's. Lamps: their keys are in `lit_textures.h`. `OT_SKY_CLASS=1` with `OT_ATMOSPHERE=hour=own` draws the sky class in magenta; `scripts/play/thps34/skies.py` makes
+  the sheets, `thps34/paint.py` the paint.
 - **Daylight indoors** (play fix 2026-12-05, same list). Two more lists in `lit_textures.h`,
   found by replaying the person's Night runs with a pixel probe: **panes** (a window or a
   skylight: the Warehouse's high windows, Skate Street's skylight, the Skate Park's view

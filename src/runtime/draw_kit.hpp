@@ -196,6 +196,7 @@ private:
     // The atmosphere (atmosphere.hpp): a level's world draws carry the light before the fog, the fog amount and their class to the video, which grades them per pixel. Only the
     // copy sent to the video differs (the packet, the recorded stream and the caches are retail's); with the option off none of this is touched.
     bool atmosphere_active_ = false;       // this scene is a level's and the atmosphere is on
+    bool imported_level_ = false;            // the scene is a THPS3 or THPS4 level (atmosphere_scene)
     int atmosphere_class_ = -1;            // the draw about to be emitted: an OtHalAtmosphereClass, or -1 (not graded: 2D, effects, the shadow)
     std::uint32_t light_[64]{};            // its vertex colours as the light: the levels applied, the fog not mixed in (alpha as retail's chain leaves it)
     std::uint32_t light_plain_[64]{};      // ... with Presentation::psx_colour, the light before the levels as well

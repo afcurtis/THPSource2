@@ -79,6 +79,10 @@ constexpr std::uint32_t kBusModel = 0x00524e60;     // "c_bus", the traffic bus'
 // `level` is a THPS3 or THPS4 level of the set in play
 [[nodiscard]] inline bool imported_row(std::int32_t level) noexcept { return imported() && set_row(level); }
 
+// A 0xb0 packet's selector word, on an imported row only: the polygon is of the sky models themselves (M3d_RenderBackground). Bit 31 alone also marks the scenery drawn
+// with no fog (an object's flag 0x2000: Rio's palm trunks and balconies' haze, Tokyo's towers, Downhill's walls), which the atmosphere takes as the world, not the sky
+constexpr std::uint32_t kPacketSkyModel = 0x08000000u;
+
 // `level` is a THPS3 level of the set in play: its power-ups 0x18 (a deck) and 0x1a (a stat point) are no cash (plans FixBatchDec22.md B3)
 [[nodiscard]] inline bool thps3_row(std::int32_t level) noexcept { return host_options().level_set == kThps3 && set_row(level); }
 [[nodiscard]] constexpr bool thps3_item(std::uint32_t kind) noexcept { return kind == 0x18 || kind == 0x1a; }
@@ -127,10 +131,12 @@ constexpr std::uint32_t kBusModel = 0x00524e60;     // "c_bus", the traffic bus'
 // The row the atmosphere (draw_kit.cpp: the hour's grade, its level table, the sky, the dust and beams) reads a level as: the level itself, or in the THPS1 set the
 // THPS2 row that plays the same files (Warehouse 12: its sunbeams fade at night, Skate Park 11, Downhill Jam 10). The others keep their own row (the person's play
 // 2026-12-20: THPS1 Warehouse at Night read as the Hangar, row 0, and kept its window beams)
-// A THPS3 or THPS4 row reads as row 0 (the Hangar: L1's boots drew right over it)
+// A THPS3 or THPS4 row has an id of its own (plans FixBatchDec22.md B4): 23 + row and 32 + row, the score file's numbers (src/launcher/scores.hpp)
+constexpr int kAtmosphereThps3 = 23;
+constexpr int kAtmosphereThps4 = 32;
 [[nodiscard]] inline int atmosphere_row(int level) noexcept {
     if (imported_row(level)) {
-        return 0;
+        return (host_options().level_set == kThps3 ? kAtmosphereThps3 : kAtmosphereThps4) + level;
     }
     const std::int32_t row = render_row(level);
     return row == 14 && thps1() && level >= 0 && level < kThps1Levels ? level : row;

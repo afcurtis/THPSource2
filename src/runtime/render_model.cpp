@@ -756,6 +756,9 @@ Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, 
     if ((flags & 0x10) != 0) {
         mode = 4;
         set_word_at(m_, polygon + 8, word_at(m_, polygon + 8) | 0x80000000u);
+        if (level_set::imported() && level_set::imported_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)))) {
+            set_word_at(m_, polygon + 8, word_at(m_, polygon + 8) | level_set::kPacketSkyModel);
+        }
     }
     const Word stride = textured ? 0x1c : 0x14;
     const float offset = float_from(offset_bits);

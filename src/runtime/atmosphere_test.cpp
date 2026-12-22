@@ -121,6 +121,47 @@ int main() {
         CHECK(std::fabs(noon_scene.look.tone[OT_HAL_ATMOSPHERE_WORLD][0] - 1.0f) < 1e-5f && noon_scene.look.tone[OT_HAL_ATMOSPHERE_WORLD][1] == 0.0f);
     }
 
+    // THPS3's and THPS4's levels (ids 23..31 and 32..39, FixBatchDec22 B4): Default is the identity, noon the paint; the indoor five as the Hangar; an id between or past the
+    // tables is indoor. Outdoor: rain wets, snow lies, the sky is drawn, and the sky models that show scenery (Suburbia, Downhill, Alcatraz) are kept
+    for (int level = 14; level <= 40; ++level) {
+        const bool known = level >= 23 && level <= 39;
+        const bool indoor = !known || level == 23 || level == 27 || level == 28 || level == 35 || level == 39;
+        const bool scenic = level == 26 || level == 31 || level == 34;
+        const atmo::LevelInfo info = atmo::level_info(level);
+        CHECK(info.indoor == indoor && info.sky_band == (!indoor && !scenic) && info.sky_replace == (indoor ? 0.0f : 1.0f));
+        CHECK((atmo::haze_shape(level).reach > 0.0f) == known);
+        atmo::State s;
+        s.on = true;
+        s.hour = -1.0f;
+        const auto own = atmo::evaluate(s, level, 0x00564152, 0x0063435b, 0.5f);
+        CHECK(own.clear == 0x00564152u && !own.own_sky_hidden && own.look.fog[3] == 0.0f);
+        for (int c = 0; c < 3; ++c) {
+            CHECK(own.look.grade[c][0] == 1.0f && own.look.grade[c][1] == 1.0f && own.look.grade[c][2] == 1.0f && own.look.grade[c][3] == 1.0f && own.look.tone[c][0] == 1.0f);
+        }
+        s.hour = 12.5f;
+        const auto noon_scene = atmo::evaluate(s, level, 0x00564152, 0x0063435b, 0.5f);
+        CHECK(noon_scene.own_sky_hidden == (!indoor && !scenic));
+        CHECK(std::fabs(noon_scene.look.grade[OT_HAL_ATMOSPHERE_WORLD][1] - (indoor ? 0.5f * (info.paint[1] - 1.0f) + 1.0f : info.paint[1])) < 1e-5f);
+        s.weather = atmo::kRain;
+        CHECK((atmo::surface_target(s, level).wet > 0.0f) == !indoor);
+        s.weather = atmo::kSnow;
+        CHECK((atmo::surface_target(s, level).snow > 0.0f) == !indoor);
+    }
+    // Downhill's night sky is brightened to a day's and keeps its own colour at night
+    {
+        atmo::State s;
+        s.on = true;
+        s.hour = 12.5f;
+        const auto day = atmo::evaluate(s, 31, 0x00101828, 0x00101828, 0.5f);
+        s.hour = 23.0f;
+        const auto dark = atmo::evaluate(s, 31, 0x00101828, 0x00101828, 0.5f);
+        CHECK(day.look.grade[OT_HAL_ATMOSPHERE_SKY][1] > 1.6f && day.look.sky_horizon[3] == 2.0f && dark.look.sky_zenith[3] < 0.01f);
+        s.hour = 12.5f;
+        s.weather = atmo::kRain;
+        CHECK(atmo::evaluate(s, 31, 0x00101828, 0x00101828, 0.5f).look.sky_zenith[3] > 0.5f);
+        CHECK(std::fabs(dark.look.grade[OT_HAL_ATMOSPHERE_SKY][0] - 1.0f) < 0.02f && std::fabs(dark.look.grade[OT_HAL_ATMOSPHERE_SKY][2] - 1.0f) < 0.02f);
+    }
+
     // night in the open is darker, bluer, thicker in the air than noon; the skater is lit less harshly than the world and keeps a floor
     atmo::State noon, night;
     noon.on = night.on = true;

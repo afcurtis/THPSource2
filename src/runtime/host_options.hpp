@@ -175,6 +175,8 @@ struct HostOptions {
     // E2, distance haze (enhancedgraphics.md; OT_HAZE, the launcher's Graphical Enhancements): 1..100 percent of the tuned strength, 0 off. On, DrawKit hands the video an
     // OtHalLook once a view (look_scene); off, nothing is worked out or called.
     int haze = 0;
+    // OT_SKY_CLASS=1, a test switch: the draws the atmosphere takes as the sky (the sky models and what else is drawn with no fog) in magenta, with OT_ATMOSPHERE=hour=own
+    bool sky_class_check = false;
     // E3, film grain and vignette (OT_FILM_GRAIN, OT_VIGNETTE; drawn by the video): either on, DrawKit sends the look as for the haze, so the video knows a level is in view
     bool lens = false;
     // Enhanced night lighting (OT_NIGHT_LIGHTS=0 turns them off; the launcher's Graphical Enhancements): with a chosen hour the lit textures (W4) come on at night and throw

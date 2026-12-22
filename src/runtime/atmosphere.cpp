@@ -294,7 +294,33 @@ void set_weather(int weather) {
     ++s.revision;
 }
 
+// THPS3's and THPS4's levels (plans FixBatchDec22.md B4): ids 23.. and 32.. (level_set::atmosphere_row, not included here). The sky class of these levels holds the sky
+// models alone (level_set.hpp kPacketSkyModel). `sky band` is false where they show more than sky.
+constexpr int kImportedFirst = 23;
+
 LevelInfo level_info(int level) {
+    static const LevelInfo imported[] = {
+        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 23 Foundry: indoor (the indoor ones have the Hangar's values: B5 sets theirs)
+        {18.0f, false, 1.0f, true, {1.14f, 1.15f, 1.17f}, false, false},    // 24 Los Angeles: a smoggy late afternoon
+        {19.5f, false, 1.0f, true, {1.12f, 1.17f, 1.20f}, false, false},    // 25 Rio: dusk
+        {12.5f, false, 1.0f, false, {1.20f, 1.18f, 1.19f}, false, false},   // 26 Suburbia: day, mountains in its sky models
+        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 27 Airport: indoor
+        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 28 Skater Island: indoor
+        {13.5f, false, 1.0f, true, {0.97f, 0.98f, 0.99f}, false, false},    // 29 Canada: an overcast winter's day
+        {23.0f, false, 1.0f, true, {0.97f, 0.97f, 0.98f}, false, false},    // 30 Tokyo: night
+        {23.0f, false, 1.0f, false, {1.05f, 1.09f, 1.13f}, false, false, true},   // 31 Downhill: night, hills in its sky models
+        {12.5f, false, 1.0f, true, {1.00f, 0.99f, 0.98f}, false, false},    // 32 College: day
+        {19.5f, false, 1.0f, true, {1.03f, 1.05f, 0.98f}, false, false},    // 33 San Francisco: dusk
+        {12.5f, false, 1.0f, false, {0.91f, 0.89f, 0.90f}, false, false},   // 34 Alcatraz: day, the bay, its bridge and the city in its sky models
+        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 35 The Sewers: indoor
+        {19.0f, false, 1.0f, true, {1.15f, 1.23f, 1.39f}, false, false},    // 36 Shipyard: sunset
+        {20.0f, false, 1.0f, true, {0.96f, 0.91f, 0.96f}, false, false},    // 37 Kona: the last of the dusk, floodlit
+        {23.0f, false, 1.0f, true, {1.06f, 1.04f, 1.10f}, false, false},    // 38 London: night
+        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 39 Little Big World: a kitchen, its walls in the sky models: indoor
+    };
+    if (level >= kImportedFirst && level < kImportedFirst + static_cast<int>(sizeof(imported) / sizeof(imported[0]))) {
+        return imported[level - kImportedFirst];
+    }
     //                          own    indoor  replace  sky band (the no-fog draws are only sky models: W1's table, distant scenery in Philadelphia and Chopper Drop)  paint (W10: scripts/play/shots/paint.py)
     //                          sky outside (an indoor level's sky class is the world outside; not Skatepark Heaven's space), sun shafts (2026-12-05)
     static const LevelInfo table[] = {
@@ -320,6 +346,28 @@ LevelInfo level_info(int level) {
 }
 
 HazeShape haze_shape(int level) {
+    static const HazeShape imported[] = {
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 23 Foundry: indoor
+        {2000.0f, 14000.0f, 5000.0f, 0.8f},    // 24 Los Angeles: smog
+        {2000.0f, 16000.0f, 5000.0f, 0.6f},    // 25 Rio
+        {2000.0f, 18000.0f, 5000.0f, 0.6f},    // 26 Suburbia
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 27 Airport: indoor
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 28 Skater Island: indoor
+        {2000.0f, 14000.0f, 5000.0f, 0.3f},    // 29 Canada: overcast
+        {2000.0f, 16000.0f, 5000.0f, 0.0f},    // 30 Tokyo: night, no sun
+        {3000.0f, 20000.0f, 6000.0f, 0.0f},    // 31 Downhill: night, long views
+        {2000.0f, 18000.0f, 5000.0f, 0.6f},    // 32 College
+        {2000.0f, 16000.0f, 5000.0f, 0.6f},    // 33 San Francisco
+        {2000.0f, 18000.0f, 5000.0f, 0.6f},    // 34 Alcatraz
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 35 The Sewers: indoor
+        {2000.0f, 14000.0f, 5000.0f, 0.8f},    // 36 Shipyard
+        {2000.0f, 18000.0f, 5000.0f, 0.4f},    // 37 Kona
+        {2000.0f, 16000.0f, 5000.0f, 0.0f},    // 38 London: night, no sun
+        {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 39 Little Big World: indoor
+    };
+    if (level >= kImportedFirst && level < kImportedFirst + static_cast<int>(sizeof(imported) / sizeof(imported[0]))) {
+        return imported[level - kImportedFirst];
+    }
     // tuned by eye at fog Off (enhancedgraphics.md, E2): the open levels a long hazy reach, the indoor ones a faint one over their far walls
     static const HazeShape table[] = {
         {3000.0f, 30000.0f, 6000.0f, 0.0f},    // 0 Hangar: indoor
@@ -428,11 +476,12 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     // the fog and the curve is the hour's own (a ratio to the level's hour would tint a night level's paint yellow at noon). The sky models are textures with the hour in them:
     // their brightness is the ratio to the level's own, their tint the hour's.
     const auto luma = [](const float c[3]) { return 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]; };
-    const float sky_level = clampf(luma(target.sky) / luma(own.sky), 0.05f, 1.6f);
+    const float sky_level = clampf(luma(target.sky) / luma(own.sky), 0.05f, info.night_sky ? 2.6f : 1.6f);
     float sky_gain[3];
     for (int c = 0; c < 3; ++c) {
         look.grade[OT_HAL_ATMOSPHERE_WORLD][c] = absolute(target.world[c] * info.paint[c]);
-        sky_gain[c] = sky_absolute(sky_level * target.sky[c] / luma(target.sky));
+        const float tint = target.sky[c] / luma(target.sky);
+        sky_gain[c] = sky_absolute(sky_level * (info.night_sky ? lerp(tint, 1.0f, lights) : tint));
         look.grade[OT_HAL_ATMOSPHERE_SKY][c] = sky_gain[c];
     }
     look.grade[OT_HAL_ATMOSPHERE_WORLD][3] = absolute(target.gamma);
@@ -473,6 +522,12 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
             look.sky_horizon[c] = clampf(static_cast<float>((scene.clear >> (16 - 8 * c)) & 0xffu) / 255.0f, 0.0f, 1.0f);
             const float ratio = clampf(target.zenith[c] / std::max(target.sky_colour[c], 0.02f), 0.2f, 1.3f);
             look.sky_zenith[c] = clampf(look.sky_horizon[c] * ratio, 0.0f, 1.0f);
+        }
+        if (level >= kImportedFirst && !info.sky_band) {
+            // Suburbia, Downhill, Alcatraz: the class is the sky models alone, so the video may turn their texels grey for the hour's tint (a blue sky takes the sunset). 2:
+            // no fading of the band's edges into the sky behind (W3's follow-up): they are whole domes. Downhill's night keeps its own blue at night
+            look.sky_horizon[3] = 2.0f;
+            look.sky_zenith[3] = 0.8f * target.sky_desat * (info.night_sky ? 1.0f - lights : 1.0f);
         }
         if (info.sky_band) {
             scene.own_sky_hidden = true;
@@ -1175,7 +1230,7 @@ WeatherLook weather_look(const State& st) {
 
 Surface surface_target(const State& st, int level) {
     Surface target{};
-    if (!st.on || level < 0 || level > 13 || level_info(level).indoor) {
+    if (!st.on || level < 0 || level_info(level).indoor) {   // an id no table has reads as indoor
         return target;
     }
     const float i = clampf(st.intensity, 0.0f, 1.0f);
@@ -1292,6 +1347,9 @@ Scene evaluate(const State& st, int level, std::uint32_t clear_colour, std::uint
     look.tone[OT_HAL_ATMOSPHERE_WORLD][0] *= 1.0f - w.desat;
     look.tone[OT_HAL_ATMOSPHERE_SKATER][0] *= 1.0f - 0.5f * w.desat;
     look.tone[OT_HAL_ATMOSPHERE_SKY][0] *= 1.0f - 0.95f * cloud;
+    if (look.sky_horizon[3] > 0.0f) {
+        look.sky_zenith[3] = std::max(look.sky_zenith[3], std::min(0.95f, 1.5f * cloud));   // the tone is the light's; a kept sky's blue is in its texels
+    }
     // a colour toward the weather's grey (its own brightness, dimmed and lifted): the clear colour, the fog, the sky gradient
     const auto greyer = [&](float c[3], float amount) {
         const float grey = luma(c) * dim * lift;
@@ -1334,6 +1392,13 @@ Scene evaluate(const State& st, int level, std::uint32_t clear_colour, std::uint
             clouds.shade[k] *= 1.0f - 0.6f * cloud;
         }
         clouds.glow *= 1.0f - 0.8f * cloud;
+        if (level >= kImportedFirst) {
+            // Shipyard's sea ends below the cloud layer's lowest row: the sky under a closed layer takes the layer's own colour, or a band of the open sky shows there
+            const float closed = smooth((clouds.cover - 0.6f) / 0.4f);
+            for (int k = 0; k < 3; ++k) {
+                look.sky_horizon[k] = lerp(look.sky_horizon[k], lerp(clouds.lit[k], clouds.shade[k], 0.75f), closed);
+            }
+        }
     }
     return scene;
 }
