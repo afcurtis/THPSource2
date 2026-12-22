@@ -121,7 +121,7 @@ int main() {
         CHECK(std::fabs(noon_scene.look.tone[OT_HAL_ATMOSPHERE_WORLD][0] - 1.0f) < 1e-5f && noon_scene.look.tone[OT_HAL_ATMOSPHERE_WORLD][1] == 0.0f);
     }
 
-    // THPS3's and THPS4's levels (ids 23..31 and 32..39, FixBatchDec22 B4): Default is the identity, noon the paint; the indoor five as the Hangar; an id between or past the
+    // THPS3's and THPS4's levels (ids 23..31 and 32..39, FixBatchDec22 B4): Default is the identity, noon the paint; the indoor five dry and with no sky of ours; an id between or past the
     // tables is indoor. Outdoor: rain wets, snow lies, the sky is drawn, and the sky models that show scenery (Suburbia, Downhill, Alcatraz) are kept
     for (int level = 14; level <= 40; ++level) {
         const bool known = level >= 23 && level <= 39;
@@ -146,6 +146,23 @@ int main() {
         CHECK((atmo::surface_target(s, level).wet > 0.0f) == !indoor);
         s.weather = atmo::kSnow;
         CHECK((atmo::surface_target(s, level).snow > 0.0f) == !indoor);
+    }
+    // the indoor five (B5): Foundry, The Sewers and Little Big World have no view out, so their sky models (the kitchen's walls) are lit as the room at every hour; the Airport's
+    // and Skater Island's sky takes the hour's whole curve
+    for (const int level : {23, 27, 28, 35, 39}) {
+        const bool enclosed = level != 27 && level != 28;
+        CHECK(atmo::level_info(level).sky_outside == !enclosed);
+        for (const float hour : {6.0f, 12.5f, 19.0f, 23.0f}) {
+            atmo::State s;
+            s.on = true;
+            s.hour = hour;
+            const auto scene = atmo::evaluate(s, level, 0x00564152, 0x0063435b, 0.5f);
+            bool same = scene.look.tone[OT_HAL_ATMOSPHERE_SKY][0] == scene.look.tone[OT_HAL_ATMOSPHERE_WORLD][0];
+            for (int c = 0; c < 4; ++c) {
+                same = same && scene.look.grade[OT_HAL_ATMOSPHERE_SKY][c] == scene.look.grade[OT_HAL_ATMOSPHERE_WORLD][c];
+            }
+            CHECK(same == enclosed && !scene.own_sky_hidden);
+        }
     }
     // Downhill's night sky is brightened to a day's and keeps its own colour at night
     {

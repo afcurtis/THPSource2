@@ -300,23 +300,23 @@ constexpr int kImportedFirst = 23;
 
 LevelInfo level_info(int level) {
     static const LevelInfo imported[] = {
-        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 23 Foundry: indoor (the indoor ones have the Hangar's values: B5 sets theirs)
+        {12.5f, true, 0.0f, false, {1.20f, 1.20f, 1.22f}, false, false},    // 23 Foundry: indoor, no view out (its rust haze is the hall's own air)
         {18.0f, false, 1.0f, true, {1.14f, 1.15f, 1.17f}, false, false},    // 24 Los Angeles: a smoggy late afternoon
         {19.5f, false, 1.0f, true, {1.12f, 1.17f, 1.20f}, false, false},    // 25 Rio: dusk
         {12.5f, false, 1.0f, false, {1.20f, 1.18f, 1.19f}, false, false},   // 26 Suburbia: day, mountains in its sky models
-        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 27 Airport: indoor
-        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 28 Skater Island: indoor
+        {23.0f, true, 0.0f, false, {1.03f, 0.99f, 0.95f}, true, false, true},    // 27 Airport: indoor, a night sky and a skyline through its glass
+        {12.5f, true, 0.0f, false, {1.07f, 1.10f, 1.25f}, true, false},     // 28 Skater Island: indoor, a day's sky outside
         {13.5f, false, 1.0f, true, {0.97f, 0.98f, 0.99f}, false, false},    // 29 Canada: an overcast winter's day
         {23.0f, false, 1.0f, true, {0.97f, 0.97f, 0.98f}, false, false},    // 30 Tokyo: night
         {23.0f, false, 1.0f, false, {1.05f, 1.09f, 1.13f}, false, false, true},   // 31 Downhill: night, hills in its sky models
         {12.5f, false, 1.0f, true, {1.00f, 0.99f, 0.98f}, false, false},    // 32 College: day
         {19.5f, false, 1.0f, true, {1.03f, 1.05f, 0.98f}, false, false},    // 33 San Francisco: dusk
         {12.5f, false, 1.0f, false, {0.91f, 0.89f, 0.90f}, false, false},   // 34 Alcatraz: day, the bay, its bridge and the city in its sky models
-        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 35 The Sewers: indoor
+        {12.5f, true, 0.0f, false, {1.04f, 1.03f, 1.15f}, false, false},    // 35 The Sewers: indoor, underground
         {19.0f, false, 1.0f, true, {1.15f, 1.23f, 1.39f}, false, false},    // 36 Shipyard: sunset
         {20.0f, false, 1.0f, true, {0.96f, 0.91f, 0.96f}, false, false},    // 37 Kona: the last of the dusk, floodlit
         {23.0f, false, 1.0f, true, {1.06f, 1.04f, 1.10f}, false, false},    // 38 London: night
-        {12.5f, true, 0.0f, false, {1.23f, 1.25f, 1.20f}, true, false},     // 39 Little Big World: a kitchen, its walls in the sky models: indoor
+        {12.5f, true, 0.0f, false, {1.01f, 1.00f, 1.09f}, false, false},    // 39 Little Big World: indoor, a kitchen whose walls are its sky models
     };
     if (level >= kImportedFirst && level < kImportedFirst + static_cast<int>(sizeof(imported) / sizeof(imported[0]))) {
         return imported[level - kImportedFirst];
@@ -477,17 +477,26 @@ static Scene evaluate_clock(const State& st, int level, std::uint32_t clear_colo
     // their brightness is the ratio to the level's own, their tint the hour's.
     const auto luma = [](const float c[3]) { return 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2]; };
     const float sky_level = clampf(luma(target.sky) / luma(own.sky), 0.05f, info.night_sky ? 2.6f : 1.6f);
+    // an imported indoor level with no view out: what its sky models show (Little Big World's kitchen walls) and its far haze are the room, lit as the room
+    const bool enclosed = level >= kImportedFirst && info.indoor && !info.sky_outside;
     float sky_gain[3];
     for (int c = 0; c < 3; ++c) {
         look.grade[OT_HAL_ATMOSPHERE_WORLD][c] = absolute(target.world[c] * info.paint[c]);
         const float tint = target.sky[c] / luma(target.sky);
         sky_gain[c] = sky_absolute(sky_level * (info.night_sky ? lerp(tint, 1.0f, lights) : tint));
+        if (enclosed) {
+            sky_gain[c] = look.grade[OT_HAL_ATMOSPHERE_WORLD][c];
+        }
         look.grade[OT_HAL_ATMOSPHERE_SKY][c] = sky_gain[c];
     }
     look.grade[OT_HAL_ATMOSPHERE_WORLD][3] = absolute(target.gamma);
     look.tone[OT_HAL_ATMOSPHERE_WORLD][0] = absolute(target.saturation);
     look.grade[OT_HAL_ATMOSPHERE_SKY][3] = sky_relative(target.sky_gamma, own.sky_gamma, 0.6f, 2.2f);
     look.tone[OT_HAL_ATMOSPHERE_SKY][0] = sky_relative(target.sky_saturation, own.sky_saturation, 0.3f, 1.6f);
+    if (enclosed) {
+        look.grade[OT_HAL_ATMOSPHERE_SKY][3] = look.grade[OT_HAL_ATMOSPHERE_WORLD][3];
+        look.tone[OT_HAL_ATMOSPHERE_SKY][0] = look.tone[OT_HAL_ATMOSPHERE_WORLD][0];
+    }
     // the skater: the world's curve, softened (a character is lit by the game's own light and has to stay readable), with a floor on how dark it goes
     float lum = 0.0f;
     for (int c = 0; c < 3; ++c) {

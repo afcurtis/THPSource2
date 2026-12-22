@@ -10,7 +10,20 @@
  * Plain C: this file is also compiled into the Visual C++ 6 build. */
 
 static const unsigned long long kLitDefaultKeys[] = {
-    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each outdoor level) */
+    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each level) */
+    0x7ca414621cb4c639ull, /* Foundry: a red warning lamp */
+    0x28d104a3cc6afaabull, /* Airport: a fluorescent tube */
+    0x40b72c423bb8fb78ull, /* Airport: a pair of downlights */
+    0x46c2cab20f5418efull, /* Airport: a panel of four spots */
+    0xa187fb0d075fe146ull, /* Airport: a departures board */
+    0xb394d0b236e65a84ull, /* Airport: a departures board */
+    0xe943a89c6ca0bfb4ull, /* Airport: a departures board */
+    0xe81bf7ee46a37195ull, /* Skater Island: a lamp panel */
+    0x2315be30dd83410full, /* The Sewers: a yellow caged lamp */
+    0x6151b098d040ab7bull, /* The Sewers: a fire behind a grate */
+    0x83a7d8c551713f53ull, /* The Sewers: a white caged lamp */
+    0xb78d5f615226332cull, /* The Sewers: a fluorescent lamp */
+    0x7103b800af01c524ull, /* Little Big World: a toaster oven's elements */
     0x1e9c03f2d81e94c4ull, /* Rio: HOT EL neon */
     0x049ce7b5aaa4f568ull, /* Tokyo: a neon sign */
     0x128140e165d94479ull, /* Tokyo: a caged lamp */
@@ -83,7 +96,9 @@ static const unsigned long long kLitDefaultKeys[] = {
  * a taxi's sign, a car's lights) keeps the art's colour. In an indoor level every lit texture stays on by day (a covered room's lamps). The player's lit_textures.txt
  * adds one with `+<key> lamp` (warm) or `+<key> steady`. */
 static const unsigned long long kLitWarmKeys[] = {
-    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each outdoor level) */
+    /* THPS3's and THPS4's levels, as imported from a PlayStation disc (plans FixBatchDec22.md B4: OT_TEXTURE_DUMP of each level) */
+    0x40b72c423bb8fb78ull, /* Airport: a pair of downlights */
+    0x2315be30dd83410full, /* The Sewers: a yellow caged lamp */
     0x128140e165d94479ull, /* Tokyo: a caged lamp */
     0x204c4f26b054b90dull, /* Tokyo: a paper lantern */
     0xe061081efcfd78e9ull, /* Tokyo: a lit panel */

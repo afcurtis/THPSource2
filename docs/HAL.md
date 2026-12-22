@@ -538,7 +538,10 @@ preferred backend, OpenGL 3.3 the fallback.
   flag 0x2000, drawn with no fog (Rio's palm trunks, Tokyo's towers, Downhill's walls; in THPS2 Downhill Jam's slopes). On an imported row the sky models' polygons also
   get `level_set::kPacketSkyModel` and only they are the sky class; the flagged objects are the world, so `sky_band` can be true. It is false where the sky models show
   scenery (Suburbia's mountains, Downhill's hill and town, Alcatraz's bay): kept, graded, their texels turned grey for a sunset or rain (`sky_horizon[3]` 2). `LevelInfo::night_sky` (Downhill) lets a night painting be brightened to a
-  day's. Lamps: their keys are in `lit_textures.h`. `OT_SKY_CLASS=1` with `OT_ATMOSPHERE=hour=own` draws the sky class in magenta; `scripts/play/thps34/skies.py` makes
+  day's. The indoor five (B5): the Airport (own hour 23, `night_sky`) and Skater Island show the outside (`sky_outside`); Foundry, The Sewers and Little Big World do not, and
+  on an imported level that means the sky class, the clear colour and the fog take the world's own grade (Little Big World's sky models are its kitchen's walls). `hour=own` is not
+  pixel for pixel the picture with no atmosphere on any level, THPS2's too: the fog is mixed per pixel, so fogged distance differs (up to 35 of 255 on Tokyo, 30 on New York).
+  Lamps: their keys are in `lit_textures.h`. `OT_SKY_CLASS=1` with `OT_ATMOSPHERE=hour=own` draws the sky class in magenta; `scripts/play/thps34/skies.py` makes
   the sheets, `thps34/paint.py` the paint.
 - **Daylight indoors** (play fix 2026-12-05, same list). Two more lists in `lit_textures.h`,
   found by replaying the person's Night runs with a pixel probe: **panes** (a window or a
