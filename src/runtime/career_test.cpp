@@ -155,6 +155,30 @@ void test_cheats() {
     CHECK(w.career.cheat_state(4) == 1);
 }
 
+// Live, kid mode and big head scale the skater's model with a thiscall (Skater_Fatten): the skater goes first, then the three stack arguments.
+void test_cheats_hand_over_the_skater() {
+    struct Host final : ServiceHost {
+        std::vector<std::vector<std::uint32_t>> effects;
+        std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>& args, const std::string&) override {
+            if (name == "cheat_effect") {
+                effects.push_back(args);
+            }
+            return 0;
+        }
+    } host;
+    Setup w;
+    w.services.attach(&host);
+    w.career.set_cheat(4, 1, 1);
+    w.career.set_cheat(4, 0, 1);
+    w.career.set_cheat(0xb, 1, 1);
+    w.career.set_cheat(0xb, 0, 1);
+    const std::vector<std::vector<std::uint32_t>> expected = {{0x00600000, 0xffffff88, 0, 1},
+                                                              {0x00600000, 0xffffff88, 1, 1},
+                                                              {0x00600000, 0xffffff88, 0, 2},
+                                                              {0x00600000, 0xffffff88, 1, 2}};
+    CHECK(host.effects == expected);
+}
+
 void test_skater_manager_selects_characters_and_costumes() {
     Setup w;
     w.skaters.set_active_slot(0);
@@ -296,6 +320,7 @@ int main() {
     test_levels_open_with_cash();
     test_clear_game_makes_a_cleared_character();
     test_cheats();
+    test_cheats_hand_over_the_skater();
     test_skater_manager_selects_characters_and_costumes();
     test_save_image_round_trip();
     test_trick_unlock_state_on_retail_memory();
