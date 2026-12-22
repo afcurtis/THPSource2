@@ -31,6 +31,8 @@ struct Hooks {
     std::uint32_t (*pause_line)(int index);                                       // the pause menu's lines after CONTINUE (guest strings), 0 past the last
     void (*pause_chosen)(int index);
     void (*retry)();                                                              // the launcher's retry key: the last goal again
+    // Arcade's VIEW GOALS, and `after` a run what it got: the page's texts from line `top` on; the last top there is (0: it fits)
+    int (*goal_page)(int top, bool after, std::vector<HostOptions::ArcadeText>& out);
     std::uint32_t items_name;                                                     // the guest string "sk4items"
     std::uint32_t items_region;                                                   // its PSX region while a level is loaded (GameLoad)
     std::uint32_t lip_gap, lip_node, lip_slot;                                    // a gap with kGapLip opened: its definition, node and slot, till the skater is on a lip

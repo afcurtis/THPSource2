@@ -224,6 +224,7 @@ private:
     void arcade_board_display();
     void arcade_goals_update(const Buttons& buttons);
     void arcade_goals_display();
+    void arcade_goals_after_run();
     // The mouse on a CMenu (host_options.hpp menu_mouse): a moved pointer over a line makes it current, a left click on a line chooses it (accept), a right click is Back,
     // the wheel moves the cursor. Shared by Arcade's menus; nothing without the host's pointer
     void menu_mouse(std::uint32_t menu, Buttons& buttons);

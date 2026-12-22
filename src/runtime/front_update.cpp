@@ -255,7 +255,7 @@ void FrontScreens::update() {
             // Arcade's pause list (2026-12-13): CONTINUE, RETRY, SOUND LEVELS, END RUN, as retail's; END RUN in every mode (a free skate's goes to the end menu,
             // RETRY, CHANGE LEVEL, QUIT: update case 1). No QUIT here: the end menu's leaves the level
             arcade_write_lines();
-            if ((host_options().arcade_mode == 4 || host_options().arcade_mode == 2) && thps4::hooks() == nullptr) {
+            if (host_options().arcade_mode == 4 || host_options().arcade_mode == 2) {
                 cmenu_add_entry(paused, front::kArcadeViewGoalsText);   // a career run or speed run: the level's goals (status kStatusArcadeGoals; the person, 2026-12-13)
             }
             cmenu_add_entry(paused, str(kSoundLevels));

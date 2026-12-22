@@ -107,6 +107,10 @@ struct HostOptions {
     // CAREER (A11; standalone_challenge.cpp, kits/arcade_career.hpp): a level's state in its chain, 0 locked, 1 open, 2 complete (every goal got). Null (the 32-bit
     // build): no CAREER line
     int (*arcade_career_state)(int level) = nullptr;
+    // CAREER's THPS4 page (plans THPS4career.md F6): its locked levels are bought with goal points. 0: not for sale now, 1: it is, ask, 2 (`confirmed`): bought.
+    // arcade_career_asking: the level pressed once (the lines under the list ask for the second press), -1 none
+    int (*arcade_career_buy)(int level, bool confirmed) = nullptr;
+    int arcade_career_asking = -1;
     // COMPETITION (2026-12-18; standalone_challenge.cpp, kits/arcade_competition.hpp): the skater's medal on a level of the ladder, -1 locked, 0 none, 1 bronze,
     // 2 silver, 3 gold. Null (the 32-bit build): every level open, no medals shown
     int (*arcade_competition_medal)(int level) = nullptr;

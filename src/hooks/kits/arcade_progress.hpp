@@ -24,6 +24,8 @@ struct Totals {
     int career_cash = 0, career_max = 0;
     int gold = 0, silver = 0, bronze = 0;
     int ladder_cash = 0, ladder_max = 0;
+    bool thps4 = false;              // THPS4's career is in (its goals and levels are in the figures above; THPS4career.md F6): its own line of the skater's page
+    int thps4_goals = 0, thps4_goals_of = 0, thps4_medals = 0, thps4_points = 0;
     [[nodiscard]] int cash() const { return career_cash + ladder_cash; }
     [[nodiscard]] bool any() const { return goals > 0 || career_cash > 0 || gold + silver + bronze > 0; }
     Totals& operator+=(const Totals& o) {
@@ -113,6 +115,10 @@ struct Totals {
     heading(0x68, "CAREER", t.career_cash, t.career_max);
     detail(0x78, "GOALS " + of(std::to_string(t.goals), std::to_string(t.goals_of), extended_font_characters) + "   LEVELS COMPLETE " +
                      of(std::to_string(t.levels), std::to_string(t.levels_of), extended_font_characters));
+    if (t.thps4) {
+        detail(0x85, "THPS4 GOALS " + of(std::to_string(t.thps4_goals), std::to_string(t.thps4_goals_of), extended_font_characters) + "   MEDALS " +
+                         std::to_string(t.thps4_medals) + "   POINTS " + std::to_string(t.thps4_points));
+    }
     heading(0x94, "COMPETITION", t.ladder_cash, t.ladder_max);
     detail(0xa4, "GOLD " + std::to_string(t.gold) + "   SILVER " + std::to_string(t.silver) + "   BRONZE " + std::to_string(t.bronze));
     out.push_back(ar::text("TOTAL CASH", 0x48, 0xc4, 0xa8, 0xe0, 0xe0, 0xe0, 1));

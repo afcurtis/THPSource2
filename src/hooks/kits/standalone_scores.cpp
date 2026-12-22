@@ -149,7 +149,7 @@ std::string letters_at(std::uint32_t address) {
 }
 
 void on_run_end(const runtime::scorehooks::RunEnd& run) {
-    if (!g_recorder) {
+    if (!g_recorder || thps4_active()) {   // (a THPS4 career run has no two minutes and its score is a goal's: on no board)
         return;
     }
     scores::RunEnd e;

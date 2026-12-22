@@ -58,6 +58,9 @@ int main() {
         CHECK(t.cash() == t.career_cash + t.ladder_cash);
         const auto lines = ap::skater_lines("Bob Burnquist", t, 4, 20, true);
         CHECK(has(lines, "GOALS 13/86   LEVELS COMPLETE 1/11") && has(lines, "GOLD 1   SILVER 0   BRONZE 1") && has(lines, ac::dollars(t.cash())));
+        ap::Totals four = t;   // with THPS4's career (THPS4career.md F6): its own line, none without it
+        four.thps4 = true, four.thps4_goals = 5, four.thps4_goals_of = 196, four.thps4_medals = 2, four.thps4_points = 7;
+        CHECK(has(ap::skater_lines("Bob Burnquist", four, 4, 20, false), "THPS4 GOALS 5 OF 196   MEDALS 2   POINTS 7") && ap::skater_lines("Bob Burnquist", four, 4, 20, true).size() == lines.size() + 1);
         const ap::Totals none = ap::totals(nullptr, nullptr, list, true);
         CHECK(ap::levels_preview("Tony Hawk", t, {t, none}, static_cast<int>(list.size()), false) ==
               "TONY HAWK  GOLD 1 OF 19   GOALS 13 OF 86\nALL  GOLD 1 OF 38   GOALS 13 OF 172");

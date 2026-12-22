@@ -119,13 +119,15 @@ int main() {
         CHECK((ar::level_list(ar::kCareer) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK((ar::level_list(ar::kCareer, true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
         CHECK(ar::kCareer == 4 && ar::kBoardModes == 4);
-        // its pages (THPS3goals.md G4): THPS1 | THPS2 | THPS3, no THPS4 or PARKS, no RANDOM
-        CHECK(ar::paged(ar::kCareer, true) && !ar::paged(ar::kCareer, false) && ar::page_count(ar::kCareer) == 3 && ar::page_count(ar::kSingle) == ar::kPages);
+        // its pages (THPS3goals.md G4): THPS1 | THPS2 | THPS3 | THPS4 (THPS4career.md F6), no PARKS, no RANDOM
+        CHECK(ar::paged(ar::kCareer, true) && !ar::paged(ar::kCareer, false) && ar::page_count(ar::kCareer) == 4 && ar::page_count(ar::kSingle) == ar::kPages);
         CHECK((ar::career_page(0) == std::vector<int>{14, 15, 16, 18, 19, 21}) && (ar::career_page(1) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK((ar::career_page(2) == std::vector<int>{23, 24, 26, 27, 29}));
         CHECK((ar::career_page(1, true) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}) && ar::career_page(0, true).size() == 9 && ar::career_page(2, true).size() == 8);
         CHECK((ar::chain_page(ar::kCareer, 2) == std::vector<int>{23, 24, 25, 26, 27, 28, 29, 30}) && (ar::chain_page(ar::kSpeedRun, 1) == std::vector<int>{0, 1, 3, 4, 6}));
-        CHECK(ar::page_step(0, -1, 3) == 2 && ar::page_step(2, 1, 3) == 0);
+        CHECK((ar::chain_page(ar::kCareer, 3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38, 39}));
+        CHECK(ar::page_step(0, -1, 4) == 3 && ar::page_step(3, 1, 4) == 0 && ar::page_step(0, -1, 3) == 2);
+        CHECK(ar::career_start_page(33, [](int level) { return level == 33 ? 1 : 0; }) == 3 && ar::career_start_page(-1, [](int level) { return level < 32 ? 2 : level == 32 ? 1 : 0; }) == 3);
         CHECK(ar::board_levels(ar::kCareer, true, 0xc) == ar::level_list(ar::kCareer, true));
         // the page it opens on
         const auto fresh = [](int level) { return level == 0 || level == 23 ? 1 : 0; };

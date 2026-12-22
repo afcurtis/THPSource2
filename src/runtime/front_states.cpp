@@ -126,8 +126,10 @@ void FrontScreens::switch_on_end_level() {
     // not a goal was got, then the end-of-run menu: not the cash unlock messages, the "Save Career?" prompt or the statistics. Its score is recorded silently
     const bool arcade_career = mode == 1 && host_options().arcade && host_options().arcade_results_open != nullptr && !host_options().speed_run &&
                                byte_at(m_, kLevelTable + u(global_int(m_, front::kCurrentLevel)) * 0x1ac) == 0;
-    if (thps4::hooks() != nullptr) {
-        set_status(0xa0f, 0xe);   // a THPS4 career run (plans THPS4career.md F3): straight to the end-of-run menu; its goals are not THPS2's rows
+    if (thps4::hooks() != nullptr && host_options().arcade) {
+        arcade_goals_after_run();   // an Arcade CAREER run on THPS4 (plans THPS4career.md F6): its own page of the goals got, then the end-of-run menu
+    } else if (thps4::hooks() != nullptr) {
+        set_status(0xa0f, 0xe);     // (without Arcade: straight to the end-of-run menu; its goals are not THPS2's rows)
     } else if (arcade_career) {
         set_status(0x9dd, 0xb);   // the goals screen as retail's career has it (the strike-out and the cash sound), always; its accept goes to the end menu (update_late)
     } else if (word_at(m_, player + 0x31e4) != 0 && global_word(m_, front::kPlayerCount) == 1 && !(mode == 1 && host_options().speed_run)) {

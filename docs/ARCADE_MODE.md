@@ -247,7 +247,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 
 ## CAREER pages (THPS3goals.md G4, ClassicCareer.md C3)
 
-- **Three pages (2026-12-21, the person's choice).** CAREER (64-bit) shows THPS1 | THPS2 | THPS3 with FREE SKATE's title and arrows, no RANDOM. Since C3 each page
+- **Three pages (2026-12-21, the person's choice; THPS4's, the fourth, below).** CAREER (64-bit) shows THPS1 | THPS2 | THPS3 with FREE SKATE's title and arrows, no RANDOM. Since C3 each page
   is its game's whole career order, contests in place (`arcade_lists.hpp` `career_page(page, true)` / `chain_page(mode, page)`; SPEED RUN keeps the goal levels):
   THPS2 Hangar .. The Bullring (0..7), THPS1 Warehouse .. Roswell (14..22), THPS3 Foundry, Los Angeles, Rio, Suburbia, Airport, Skater Island, Canada, Tokyo
   (23..30; Downhill never). The nine contests: 2 5 7, 17 20 22, 25 28 30 (`arcade_career.hpp contest`).
@@ -286,6 +286,18 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   rows 0..8 are overwritten). The goals screens show THPS3's rows and texts as they are.
 - Checked: `opentony_arcade_career_test`, `opentony_arcade_lists_test`, `opentony_arcade_results_test`, `opentony_level_set_test`, `launcher_core_test` (with
   the USA discs); `scripts/play/qs/career_contests.py` (a gold on Marseille, Skatepark Chicago and Rio from a seeded file); `scripts/play/thps34/arcade_career.py`.
+
+- **The fourth page, THPS4's own career (THPS4career.md F6, 2026-12-22).** `kCareerPages` 4 (SPEED RUN `kSpeedRunPages` 3), `career_page(3, true)` = 32..39 in the disc's
+  order; closed without `host_options().career_thps4` (goals4.bin). `kits/arcade_career4.hpp` (ctest `opentony_arcade_career4_test`) has the rule, the lines and the
+  file; `standalone_thps4.cpp` owns the progress; `career_state` / `career_text` / `career_cash_text` / `progress_goals` / `progress_totals` send ids 32..39 there.
+  - **Buying.** Locked lines are dimmed but not disabled (the cursor stands on them). Enter: `arcade_career_buy(level, false)` 1 = ask (`arcade_career_asking`, the two
+    lines say so; Back, another line or another page drops it), the second Enter at least 10 frames later buys (2); 0 = not for sale (the lines say why). Price and points
+    from the import; London needs two of San Francisco, Alcatraz, Kona; Little Big World needs all the others open. Difficulty = the order among the bought goal levels.
+  - **File.** `Saves\arcade_career4.tsv`: skater, level 0..7, bought (order), paid, goals (bits 0..27, medals 28..30), items. Its own file because an older build rewrites
+    `arcade_career.tsv` without what it cannot read. Written at each goal, medal, item and purchase; nothing from a run in which a cheat was on.
+  - **A run** ends (`switch_on_end_level`, `arcade_goals_after_run`) in the VIEW GOALS status 0x47 as a page of the new goals and points (`Hooks::goal_page`, `after`), then the end menu.
+    VIEW GOALS shows ten of up to 28 rows, up / down / the wheel scroll. The run is on no score board (`on_run_end`). FREE SKATE and SINGLE SESSION on THPS4 are plain runs.
+  - Checked: `scripts/play/thps34/arcade_career4.py`.
 
 ## SPEED RUN pages (THPS3goals.md G5)
 

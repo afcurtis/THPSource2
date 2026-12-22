@@ -350,6 +350,7 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_skater = arcade_settings_skater;
     runtime::host_options().arcade_settings_discard = arcade_settings_discard;
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
+    runtime::host_options().arcade_career_buy = thps4_career_buy;   // its THPS4 page (THPS4career.md F6; standalone_thps4.cpp)
     runtime::host_options().arcade_competition_medal = competition_medal;   // COMPETITION's ladder (2026-12-18; standalone_challenge.cpp)
     runtime::host_options().arcade_progress_preview = progress_preview;     // PROGRESS (2026-12-20; standalone_challenge.cpp)
     runtime::host_options().arcade_progress_skaters = progress_skaters;
@@ -1265,9 +1266,6 @@ void options_each_poll() {
         if (int& mode = runtime::host_options().quick_next_mode; mode >= 0 && runtime::host_options().arcade) {
             // an Arcade level list: its mode too (a speed run is always every goal and the cash); the shell's frames are held (ot_standalone_hold_present)
             g_options.quick_mode = static_cast<QuickMode>(mode);
-            if (g_options.quick_mode == QuickMode::FreeSkate && runtime::host_options().level_set == 3 /* THPS4 */ && thps4_career_switch()) {
-                g_options.quick_mode = QuickMode::Career;   // OT_THPS4_CAREER (until THPS4career.md F6): THPS4's free skate picks are its career; the menus still say free skate
-            }
             runtime::host_options().arcade_mode = mode;
             runtime::host_options().speed_run = g_options.quick_mode == QuickMode::SpeedRun;
             scores_set_speed_run(runtime::host_options().speed_run);

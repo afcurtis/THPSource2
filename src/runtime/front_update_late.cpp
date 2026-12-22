@@ -114,6 +114,12 @@ struct ArcadeLists {
     int board_mode = 0;
     std::vector<int> board_levels;
     int board_index = 0;
+    std::uint32_t asked_at = 0;         // CAREER's THPS4 page: the frame a level's first press asked for the second at (host_options().arcade_career_asking)
+    // a THPS4 career's VIEW GOALS (thps4_hooks.hpp goal_page): its first line, the last there is, the frame it opened at, whether it is the page after a run
+    int goals_top = 0;
+    int goals_last = 0;
+    bool goals_after = false;
+    std::uint32_t goals_since = 0;
 } g_arcade;
 
 static_assert(arcade::kThps1First == opentony::scores::kThps1First && arcade::kThps1Levels == opentony::scores::kThps1Count);
@@ -1103,12 +1109,16 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     const int set = arcade::kPageSets[g_arcade.page];
     // (CAREER's THPS3 page needs the contests' judges too, C3: an import from before them is closed, "AGAIN"; SPEED RUN's the goals alone)
     g_arcade.page_closed = paged && set >= arcade::kThps3Set &&
-                           (arcade::chain_pages(mode) ? !(mode == arcade::kCareer ? host_options().career_thps3_contests : host_options().career_thps3)
+                           (arcade::chain_pages(mode) ? !(set == arcade::kThps4Set  ? host_options().career_thps4
+                                                              : mode == arcade::kCareer ? host_options().career_thps3_contests
+                                                                                        : host_options().career_thps3)
                                                       : (host_options().imported_sets & (1u << set)) == 0);
     g_arcade.lines = paged ? (arcade::chain_pages(mode) ? arcade::chain_page(mode, g_arcade.page) : arcade::page_list(g_arcade.page)) : arcade::level_list(mode, host_options().thps1_levels);
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
     const auto medal = mode == arcade::kCompetition ? host_options().arcade_competition_medal : nullptr;   // COMPETITION's ladder (2026-12-18)
+    host_options().arcade_career_asking = -1;
+    const bool shop = paged && mode == arcade::kCareer && set == arcade::kThps4Set && !g_arcade.page_closed;   // (locked levels are bought there: the cursor stands on them)
     auto locked = [&](int level) {
         return level >= 0 && (g_arcade.page_closed || (mode == arcade::kCareer && career != nullptr && career(level) == 0) || (medal != nullptr && medal(level) < 0));
     };
@@ -1180,8 +1190,19 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
         m_.write(text, {reinterpret_cast<const std::uint8_t*>(name.c_str()), name.size() + 1});
         cmenu_add_entry(list, text);
-        if (level == arcade::kDivider || (locked(level) && !(first_live && k == 0 && g_arcade.top == 0))) {
+        if (shop && locked(level)) {
+            for (std::uint32_t colour = 0x27; colour <= 0x2c; ++colour) {   // greyed as a disabled line is, under the cursor too
+                const std::uint32_t at = list + 0x18 * k + colour;
+                set_byte_at(m_, at, static_cast<std::uint8_t>(byte_at(m_, at) / 2));
+            }
+        } else if (level == arcade::kDivider || (locked(level) && !(first_live && k == 0 && g_arcade.top == 0))) {
             cmenu_disable(list, text);   // (CAREER's and COMPETITION's locked levels: greyed, the cursor passes over them)
+        }
+        if (shop && name.size() > 14) {   // LITTLE BIG WORLD ran off the left edge under the cursor
+            for (const std::uint32_t scale : {0x20u, 0x22u}) {
+                const std::uint32_t at = list + 0x18 * k + scale;
+                set_half_at(m_, at, static_cast<std::uint16_t>(half_at(m_, at) * 7 / 8));
+            }
         }
         if (medal != nullptr || (paged && g_arcade.page == arcade::kParksPage)) {
             // (PARKS, L9: its long names, "THE MILVE RACEWAY", fit the left third so, highlighted too)
@@ -1225,6 +1246,15 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
     const HostOptions::MenuMouse seen = host_options().menu_mouse;   // (menu_mouse takes the click: a click on a page arrow is read from this)
     cmenu_update(list);
     menu_mouse(list, b);
+    int& asking = host_options().arcade_career_asking;
+    if (asking >= 0 && b.back != 0) {
+        asking = -1;   // the purchase is not made; the list stays
+        play(2);
+        return;
+    }
+    if (const std::size_t on = static_cast<std::size_t>(g_arcade.top) + byte_at(m_, list + 6); asking >= 0 && (on >= g_arcade.lines.size() || g_arcade.lines[on] != asking)) {
+        asking = -1;   // the cursor moved on
+    }
     if (b.back != 0) {
         play(2);
         arcade_menu_open(mode_line(g_arcade.mode), g_arcade.via_modes);   // the modes list it came from, else the main menu
@@ -1285,6 +1315,23 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
     const auto career = host_options().arcade_career_state;
     const bool career_list = g_arcade.mode == arcade::kCareer && career != nullptr;
     if (career_list && level >= 0 && career(level) == 0) {
+        const auto buy = host_options().arcade_career_buy;
+        if (arcade::set_of(level) == arcade::kThps4Set && buy != nullptr) {
+            // THPS4's (THPS4career.md F6): the first press asks, the second buys (a double press by accident is one); a later one plays it
+            const std::uint32_t now = global_word(m_, 0x0056a8d4);
+            const bool confirmed = asking == level;
+            if (confirmed && now - g_arcade.asked_at < 10) {
+                return;
+            }
+            const int answer = buy(level, confirmed);
+            play(answer == 0 ? 2 : 5);
+            if (answer == 2) {
+                arcade_levels_open(g_arcade.mode, static_cast<int>(line));
+            } else if (answer == 1) {
+                asking = level;
+                g_arcade.asked_at = now;
+            }
+        }
         return;   // a locked CAREER level (a click on its greyed line)
     }
     if (g_arcade.mode == arcade::kCompetition && host_options().arcade_competition_medal != nullptr && level >= 0 && host_options().arcade_competition_medal(level) < 0) {
@@ -1452,7 +1499,7 @@ void FrontScreens::arcade_to_beat_display() {
             mess_justify(1);
             mess_rgb(0xb6, 0x84, 0x24);
             // (under the levels' RANDOM on line 10, L9: the two lines closer and lower than CAREER's pair)
-            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (arcade::chain_pages(g_arcade.mode) && (host_options().imported_sets & (1u << arcade::kThps3Set)) != 0 ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
+            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (arcade::chain_pages(g_arcade.mode) && (host_options().imported_sets & (1u << arcade::kPageSets[g_arcade.page])) != 0 ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
             mess_rgb(0x80, 0x80, 0x80);
             arcade_low_line(0xec, "LAUNCHER: SETTINGS, SYSTEM");
             mess_justify(0);
@@ -1894,21 +1941,66 @@ void FrontScreens::arcade_board_display() {
 // Arcade's VIEW GOALS (kStatusArcadeGoals, from the pause menu): any button, a click, a right click or Esc goes back to the pause menu, as SOUND LEVELS' Back
 void FrontScreens::arcade_goals_update(const Buttons& buttons) {
     HostOptions::MenuMouse& mouse = host_options().menu_mouse;
-    const bool leave = buttons.back != 0 || buttons.accept != 0 || mouse.back || mouse.click;
+    const std::uint32_t now = global_word(m_, 0x0056a8d4);
+    if (g_arcade.goals_since == 0) {   // just opened
+        g_arcade.goals_since = std::max(now, 1u);
+        g_arcade.goals_top = 0;
+    }
+    const bool thps4 = thps4::hooks() != nullptr;
+    if (thps4) {   // THPS4's (THPS4career.md F6): up to 28 lines, scrolled by up and down (one a press, then a run of them while held) or the wheel
+        static std::uint32_t held = 0, next = 0;
+        const int way = (global_byte(m_, 0x0056b0a8) != 0 || global_byte(m_, 0x0056b214) != 0 ? 1 : 0) - (global_byte(m_, 0x0056b098) != 0 || global_byte(m_, 0x0056b204) != 0 ? 1 : 0);
+        int step = mouse.wheel > 0 ? -1 : mouse.wheel < 0 ? 1 : 0;
+        if (way == 0) {
+            held = 0;
+        } else if (held == 0 || now - next < 0x80000000u) {
+            step = way;
+            next = now + (held == 0 ? 16 : 4);
+            held = 1;
+        }
+        const int top = std::clamp(g_arcade.goals_top + step, 0, std::max(g_arcade.goals_last, 0));
+        if (top != g_arcade.goals_top) {
+            g_arcade.goals_top = top;
+            play(6);
+        }
+    }
+    const bool leave = (buttons.back != 0 || buttons.accept != 0 || mouse.back || mouse.click) && (!g_arcade.goals_after || now - g_arcade.goals_since > 20);
     mouse.click = false;
     mouse.back = false;
     mouse.wheel = 0;
     mouse.moved = false;
     if (leave) {
+        g_arcade.goals_since = 0;
+        if (std::exchange(g_arcade.goals_after, false)) {   // the page after a THPS4 career run: on to the end-of-run menu, as the goals screen's accept
+            play(5);
+            set_global_word(m_, 0x0052bf34, 0xffffffffu);
+            set_global_word(m_, kWaitTicks, 0);
+            set_status(0x102e, 0xe);
+            engine(0x004dc020, {1});
+            return;
+        }
         play(2);
         set_status(0x11f4, 1);
     }
+}
+
+// a THPS4 career run ended (switch_on_end_level): what it got, then the end-of-run menu
+void FrontScreens::arcade_goals_after_run() {
+    g_arcade.goals_after = true;
+    g_arcade.goals_since = 0;
+    set_status(0xa0f, front::kStatusArcadeGoals);
 }
 
 // The level's goals as the career loading screen's checklist names them (createobj_screen.cpp career_loading_screen: the short text at +4, else the goal's own),
 // every goal the level has (THPS1's five; an empty name ends the list), the ones got (Career_Got, the record's goal word: the career's progress and this run's)
 // grey with DONE, the rest white
 void FrontScreens::arcade_goals_display() {
+    if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && career->goal_page != nullptr) {   // THPS4's own (THPS4career.md F6)
+        static std::vector<HostOptions::ArcadeText> texts;
+        g_arcade.goals_last = career->goal_page(g_arcade.goals_top, g_arcade.goals_after, texts);
+        host_texts_display([](std::vector<HostOptions::ArcadeText>& out) { out = texts; });
+        return;
+    }
     const std::int32_t level = global_int(m_, front::kCurrentLevel);
     mess_justify(0);
     mess_scale(0xff);

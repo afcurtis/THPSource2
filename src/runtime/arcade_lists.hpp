@@ -196,12 +196,13 @@ constexpr int kParksPage = 4;
 constexpr const char* kPageTitles[kPages] = {"THPS1 LEVELS", "THPS2 LEVELS", "THPS3 LEVELS", "THPS4 LEVELS", "PARKS"};
 constexpr int kPageSets[kPages] = {kThps1Set, kThps2Set, kThps3Set, kThps4Set, kThps2Set};
 constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line of every level page
-// CAREER has the first three (the person, 2026-12-21: THPS3goals.md G4): each its game's chain in order, no RANDOM. SPEED RUN the same three (G5): its goal
-// levels are the chains' levels
-constexpr int kCareerPages = 3;
+// CAREER has the first four (the person, 2026-12-21: THPS3goals.md G4; THPS4's: THPS4career.md F6): each its game's levels in order, no RANDOM. SPEED RUN the
+// first three (G5): its goal levels are the chains' levels
+constexpr int kCareerPages = 4;
+constexpr int kSpeedRunPages = 3;
 [[nodiscard]] constexpr bool chain_pages(int mode) { return mode == kCareer || mode == kSpeedRun; }
 [[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle || chain_pages(mode)); }
-[[nodiscard]] constexpr int page_count(int mode) { return chain_pages(mode) ? kCareerPages : kPages; }
+[[nodiscard]] constexpr int page_count(int mode) { return mode == kCareer ? kCareerPages : mode == kSpeedRun ? kSpeedRunPages : kPages; }
 // the page a level is on (THPS2's 10..12 are THPS1's levels; a park PARKS); THPS2's for anything else
 [[nodiscard]] constexpr int page_of(int id) {
     if (park_level(id)) {
@@ -235,6 +236,13 @@ constexpr int kCareerPages = 3;
 }
 // SPEED RUN's page: its game's goal levels; CAREER's (`contests`, C3): its game's whole career order
 [[nodiscard]] inline std::vector<int> career_page(int page, bool contests = false) {
+    if (page == 3) {   // THPS4's, in the disc's order (its contests are goals inside its levels)
+        std::vector<int> out;
+        for (int row = 0; contests && row < kThps4Levels; ++row) {
+            out.push_back(kThps4First + row);
+        }
+        return out;
+    }
     if (page == 0) {
         return contests ? std::vector<int>(std::begin(kCareerOrderThps1), std::end(kCareerOrderThps1)) : std::vector<int>(std::begin(kCareerThps1), std::end(kCareerThps1));
     }
@@ -245,14 +253,14 @@ constexpr int kCareerPages = 3;
 }
 // a chain mode's page: CAREER's with its contests, SPEED RUN's without
 [[nodiscard]] inline std::vector<int> chain_page(int mode, int page) { return career_page(page, mode == kCareer); }
-// The page CAREER opens on: the level last played in it (`last`, -1 none) while open, else the first of THPS2's, THPS1's and THPS3's with a level open and not
+// The page CAREER opens on: the level last played in it (`last`, -1 none) while open, else the first of THPS2's, THPS1's, THPS3's and THPS4's with a level open and not
 // complete, else THPS2's. `state` as host_options().arcade_career_state: 0 locked, 1 open, 2 complete
 template <typename State>
 [[nodiscard]] int career_start_page(int last, State state) {
     if (last >= 0 && state(last) != 0) {
         return page_of(last);
     }
-    for (const int page : {1, 0, 2}) {
+    for (const int page : {1, 0, 2, 3}) {
         for (const int level : career_page(page, true)) {
             if (state(level) == 1) {
                 return page;

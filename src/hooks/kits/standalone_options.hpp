@@ -89,6 +89,17 @@ void thps4_run_begins();
 bool thps4_active();
 bool thps4_holds_skater();
 void thps4_pad(bool connected);
+// CAREER's THPS4 page and PROGRESS (F6; kits/arcade_career4.hpp), for the loaded skater, `row` 0..7: 0 locked, 1 open, 2 complete; the two lines under the list; a
+// purchase (host_options.hpp arcade_career_buy, an Arcade level id); a skater's totals, and a level's "6 OF 28" (empty: no goals there or no import)
+int thps4_career_state(int row);
+std::string thps4_career_text(int row, bool second);
+int thps4_career_buy(int id, bool confirmed);
+struct Thps4Totals {
+    bool in = false;   // the import has the goals
+    int goals = 0, goals_of = 0, levels = 0, levels_of = 0, medals = 0, balance = 0;
+};
+Thps4Totals thps4_totals(int skater);
+std::string thps4_level_goals(int skater, int row);
 std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name);   // a file of the set's import folder, empty when missing
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }

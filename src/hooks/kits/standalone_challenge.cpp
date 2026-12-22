@@ -687,18 +687,30 @@ int career_import_start() {
     return 2;
 }
 
+// (THPS4's levels, ids 32..39, have a career of their own: standalone_thps4.cpp)
+bool thps4_level(int level) { return runtime::arcade::set_of(level) == runtime::arcade::kThps4Set; }
+
 int career_state(int level) {
+    if (thps4_level(level)) {
+        return thps4_career_state(level - runtime::arcade::kThps4First);
+    }
     career_load();
     const ac::Progress& p = g_career_run.progress();
     return !p.open(level) ? 0 : p.complete(level) ? 2 : 1;
 }
 
 std::string career_text(int level) {
+    if (thps4_level(level)) {
+        return thps4_career_text(level - runtime::arcade::kThps4First, false);
+    }
     career_load();
     return g_career_run.progress().text(level, runtime::host_options().extended_font_characters);
 }
 
 std::string career_cash_text(int level) {
+    if (thps4_level(level)) {
+        return thps4_career_text(level - runtime::arcade::kThps4First, true);
+    }
     career_load();
     return g_career_run.progress().cash_text(level >= 0 ? ac::game_of(level) : 2, runtime::host_options().extended_font_characters);
 }
@@ -767,7 +779,12 @@ int loaded_skater() {
 ap::Totals progress_totals(int skater) {
     career_load();
     competition_load();
-    return ap::totals(g_career_run.career.find(skater), g_ladder.ladder.find(skater), ladder_list(), runtime::host_options().thps1_levels);
+    ap::Totals t = ap::totals(g_career_run.career.find(skater), g_ladder.ladder.find(skater), ladder_list(), runtime::host_options().thps1_levels);
+    if (const Thps4Totals own = thps4_totals(skater); own.in) {
+        t.goals += own.goals, t.goals_of += own.goals_of, t.levels += own.levels, t.levels_of += own.levels_of;
+        t.thps4 = true, t.thps4_goals = own.goals, t.thps4_goals_of = own.goals_of, t.thps4_medals = own.medals, t.thps4_points = own.balance;
+    }
+    return t;
 }
 
 // the skaters SKATERS pages through: the Settings' (quick_skater_offered), the loaded one also when it is not offered
@@ -788,6 +805,9 @@ int progress_medal(int level) {
 }
 
 std::string progress_goals(int level) {
+    if (thps4_level(level)) {
+        return thps4_level_goals(loaded_skater(), level - runtime::arcade::kThps4First);
+    }
     if (!ac::career_level(level) || ac::contest(level)) {
         return {};
     }
