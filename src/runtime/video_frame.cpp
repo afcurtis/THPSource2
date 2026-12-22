@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "frame_pacing.hpp"
 #include "host_options.hpp"
+#include "moves.hpp"
 #include "video_kit.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -287,6 +288,9 @@ void VideoKit::write_frame(Word skater) {
         write_bits(block, word_at(m_, skater + kSkaterState) * 2u | 1u, 5);
     }
     set_word_at(m_, block + kLastState, word_at(m_, skater + kSkaterState));
+    if (moves::on(moves::kMultiFlip)) {   // Not retail: how a double flip's board turns is kept beside the recording, by its place in it (moves.hpp)
+        moves::record_spin(word_at(m_, block + state::kCursor) * 8u + 32u - word_at(m_, block + state::kBitsLeft), moves::of(skater).spin);
+    }
     const std::int32_t animation_bits = host_options().wide_animations ? 9 : 8;   // Not retail (trick_list.hpp): 9 with the imported tricks' animations behind THPS2's
     check(half_at(m_, skater + kSkaterAnimation) < 1u << animation_bits, kMsgAnimLarge);
     if (static_cast<Word>(half_at(m_, skater + kSkaterAnimation)) == word_at(m_, block + kLastAnimation)) {
@@ -484,6 +488,9 @@ void VideoKit::apply_frame(Word skater, std::int32_t mode) {
     // state, animation, frame, facing
     if (read_flag(block) == 1) {
         set_word_at(m_, skater + kSkaterState, read_bits(block, 4));
+    }
+    if (!moves::recorded_spins().empty()) {   // Not retail (record_spin); the word being read is the one before the cursor
+        moves::of(skater).spin = moves::played_spin(word_at(m_, block + state::kCursor) * 8u - word_at(m_, block + state::kBitsLeft));
     }
     if (read_flag(block) == 1) {
         set_half_at(m_, skater + kSkaterAnimation, read_bits(block, host_options().wide_animations ? 9 : 8));

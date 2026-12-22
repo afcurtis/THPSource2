@@ -59,6 +59,9 @@ void SkaterKit::clear_trick_flags(Word self) {
     if (moves::combo_open(self)) {   // Not retail: the combo a revert holds is down (moves.hpp)
         moves_land(self);
     }
+    if (moves::scripts()) {
+        moves_script_started(self, 0);
+    }
     skater_at(m_, self).set_field_29c8(0);
     skater_at(m_, self).set_field_29dc(0);
     skater_at(m_, self).set_field_2bd8(0);

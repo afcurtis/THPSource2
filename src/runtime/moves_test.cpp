@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace opentony::runtime;
@@ -83,12 +84,14 @@ constexpr std::uint32_t kLand = 0x0048f8f0, kGap = 0x0048f690, kAnimation = 0x00
 
 void test_presets() {
     using namespace moves;
-    CHECK(preset(1) == 0 && preset(2) == kManual && preset(3) == (kManual | kRevert) && preset(4) == (kManual | kRevert | kLevelOut | kSpine | kPivot));
+    CHECK(preset(1) == 0 && preset(2) == kManual && preset(3) == (kManual | kRevert | kMeter) &&
+          preset(4) == (kManual | kRevert | kLevelOut | kSpine | kPivot | kGrindExtend | kLipExtend | kMultiFlip | kMeter));
     CHECK(HostOptions{}.move_bits == preset(2));
     CHECK(resolve(Choice::thps2, 0, 4) == Rules{} && resolve(Choice::match, 0, 2) == Rules{});
     CHECK(resolve(Choice::match, 0, 3).tag == "thps3" && resolve(Choice::match, 0, 3).bits == preset(3));
     CHECK(resolve(Choice::thps1, 0, 4).tag == "thps1" && resolve(Choice::thps1, 0, 4).bits == 0);
     CHECK(resolve(Choice::custom, kThps2, 4) == Rules{});   // a mix that is THPS2's is not another
+    CHECK(resolve(Choice::custom, kThps2 | kMeter, 4) == (Rules{kThps2 | kMeter, 2, {}}));   // the meter is no other rule
     CHECK(resolve(Choice::custom, kRevert, 1).tag == "custom" && resolve(Choice::custom, kRevert, 1).game == 4);
     CHECK(resolve(Choice::custom, kRevert, 1, 4).tag == "thps4" && resolve(Choice::thps2, 0, 1, 4).bits == preset(4));   // forced
     CHECK(parse_switches("manual,junk,level_out") == (kManual | kLevelOut) && format_switches(kManual | kLevelOut) == "manual,level_out");
@@ -367,6 +370,147 @@ void test_pivot() {
     std::fill(std::begin(host_options().extra_animations), std::end(host_options().extra_animations), std::uint16_t{0});
 }
 
+// A kickflip's script as tricks.bin has it: the name, the points, the animation, up to 6 frames before its end
+constexpr std::uint32_t kScript = 0x10018000, kOther = 0x10018100;
+
+void flip_script(World& w, std::uint32_t at, const char* name) {
+    std::vector<std::uint8_t> bytes{0x1d, 30, 0, 0x0b};
+    for (const char* c = name; *c != 0; ++c) {
+        bytes.push_back(static_cast<std::uint8_t>(*c));
+    }
+    for (const int b : {0x00, 0x0a, 100, 0, 0x01, 20, 0, 0x02, 0x0d, 0xfa, 0xff, 0x20, 0x07}) {
+        bytes.push_back(static_cast<std::uint8_t>(b));
+    }
+    for (std::size_t k = 0; k < bytes.size(); ++k) {
+        w.mem.set8(at + static_cast<std::uint32_t>(k), bytes[k]);
+    }
+}
+
+void queue_flip(World& w, std::uint32_t script) {
+    const std::uint32_t count = w.mem.u32(kSkater + 0x2bd8), at = kSkater + 0x2b38 + 16 * ((w.mem.u32(kSkater + 0x2bdc) + count) % 10);
+    w.mem.set32(at, script);
+    w.mem.set32(at + 4, w.mem.u32(kClock));
+    w.mem.set32(at + 8, 0xa);
+    w.mem.set32(kSkater + 0x2bd8, count + 1);
+}
+
+void test_flips() {
+    rules(moves::preset(4), 4);
+    const auto world = [](World& w, const char* name = "Kickflip") {
+        flip_script(w, kScript, name);
+        flip_script(w, kOther, "Heelflip");
+        w.mem.set32(kSkater + 0x30b8, 2);
+        queue_flip(w, kScript);
+    };
+    {   // THPS4's four in either stance, and none of THPS2's specials of a like name
+        World w;
+        for (const auto& [name, flip] : {std::pair{"KICKFLIP", 0}, std::pair{"HeelFlip", 1}, std::pair{"Impossible", 2}, std::pair{"Pop Shove It", 3}, std::pair{"Triple Kickflip", -1}, std::pair{"Kickflip to Indy", -1}}) {
+            flip_script(w, kScript, name);
+            CHECK(w.kit.moves_flip_of(kScript) == flip);
+        }
+    }
+    {   // one tap: 10 ticks, then a kickflip
+        World w;
+        world(w);
+        CHECK(w.kit.moves_wait_flip(kSkater));
+        w.tick(8);
+        CHECK(w.kit.moves_wait_flip(kSkater));
+        w.tick(2);
+        CHECK(!w.kit.moves_wait_flip(kSkater) && moves::of(kSkater).flips == 0);
+    }
+    {   // two: a double 8 ticks after the second; three: a triple
+        for (const int taps : {2, 3}) {
+            World w;
+            world(w);
+            w.tick(6);
+            queue_flip(w, kScript);
+            w.tick(4);
+            CHECK(w.kit.moves_wait_flip(kSkater) && moves::of(kSkater).flips == 2 && w.mem.u32(kSkater + 0x2bd8) == 1);
+            w.tick(taps == 3 ? 1 : 0);
+            if (taps == 3) {
+                queue_flip(w, kScript);
+            }
+            w.tick(4);
+            CHECK(!w.kit.moves_wait_flip(kSkater) && moves::of(kSkater).flips == taps);
+        }
+    }
+    {   // another flip after it, a flip that has no double, one off flat ground: at once or on its own
+        World w;
+        world(w);
+        queue_flip(w, kOther);
+        w.tick(10);
+        CHECK(!w.kit.moves_wait_flip(kSkater) && moves::of(kSkater).flips == 0);
+        World special;
+        world(special, "Triple Kickflip");
+        CHECK(!special.kit.moves_wait_flip(kSkater));
+        World flat;
+        world(flat);
+        flat.mem.set32(kSkater + 0x30b8, 1);
+        CHECK(!flat.kit.moves_wait_flip(kSkater));
+    }
+    {   // the script's name: the double's, and the board turns until the end of the trick
+        World w;
+        world(w);
+        moves::of(kSkater).flips = 2;
+        w.mem.set32(kSkater + 0x29c4, kScript + 4);
+        w.kit.moves_flip_named(kSkater);
+        const moves::Spin& spin = moves::of(kSkater).spin;
+        CHECK(w.mem.u32(kSkater + 0x29c4) == text_at("") && spin.count == 2 && spin.animation == 20 && spin.end == -6);
+        moves::clear(kSkater, 0);
+        CHECK(moves::of(kSkater).flips == 0 && moves::of(kSkater).spin.count < 2);
+    }
+}
+
+void test_extensions() {
+    rules(moves::preset(4), 4);
+    {   // a grind: not within 36 ticks, never the same one, a quarter faster up to a speed
+        World w;
+        w.mem.set32(kSkater + 0x30b8, 4);
+        w.kit.moves_script_started(kSkater, kScript);
+        w.tick(35);
+        CHECK(!w.kit.moves_extends(kSkater, false));
+        w.tick(1);
+        CHECK(w.kit.moves_extends(kSkater, false) && !w.kit.moves_extends(kSkater, true));
+        w.mem.set32(kSkater + 0x4c, static_cast<std::uint32_t>(-80000));
+        w.kit.moves_extend_grind(kSkater, kScript);
+        CHECK(moves::of(kSkater).grind_extensions == 0 && sword(w, 0x4c) == -80000);
+        w.kit.moves_extend_grind(kSkater, kOther);
+        CHECK(moves::of(kSkater).grind_extensions == 1 && sword(w, 0x4c) == -100000 && w.mem.u32(kSkater + 0x2c70) == 1);
+        w.mem.set32(kSkater + 0x4c, 400000);
+        w.kit.moves_extend_grind(kSkater, kScript);
+        CHECK(moves::of(kSkater).grind_extensions == 2 && sword(w, 0x4c) == 400000);
+        rules(moves::preset(4) & ~moves::kGrindExtend, 4);
+        CHECK(!w.kit.moves_extends(kSkater, false));
+        rules(moves::preset(4), 4);
+    }
+    {   // a lip trick: held until a jump, changed after 81 ticks once held
+        World w;
+        w.mem.set32(kSkater + 0x30b8, 8);
+        w.kit.moves_script_started(kSkater, kScript);
+        w.mem.set32(kSkater + 0x2a10, w.mem.u32(kClock));
+        w.tick(81);
+        CHECK(!w.kit.moves_extends(kSkater, true));
+        CHECK(!w.kit.moves_lip_leaves(kSkater) && moves::of(kSkater).lip_held && w.kit.moves_extends(kSkater, true) && !w.kit.moves_extends(kSkater, false));
+        w.kit.moves_extend_grind(kSkater, kOther);
+        CHECK(moves::of(kSkater).lip_next == kOther && moves::of(kSkater).lip_extensions == 0);
+        CHECK(w.kit.moves_lip_leaves(kSkater) && !moves::of(kSkater).lip_held);
+        moves::of(kSkater).lip_next = 0;
+        w.mem.set8(kSkater + 0x2a14, 0xb);
+        w.mem.set8(kSkater + 0x2a15, 1);
+        w.mem.set32(kSkater + 0x2a18, w.mem.u32(kClock));
+        CHECK(w.kit.moves_lip_leaves(kSkater));
+    }
+}
+
+void test_replay() {
+    moves::record_spin(64, {});
+    CHECK(moves::recorded_spins().empty() && moves::played_spin(64).count == 0);
+    moves::record_spin(64, {.count = 3, .animation = 20, .end = -6});
+    CHECK(moves::played_spin(64).count == 3 && moves::played_spin(65).count == 0);
+    moves::record_spin(64, {});   // recorded over
+    CHECK(moves::recorded_spins().empty());
+}
+
 }  // namespace
 
 int main() {
@@ -376,6 +520,9 @@ int main() {
     test_level_out();
     test_spine();
     test_pivot();
+    test_flips();
+    test_extensions();
+    test_replay();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

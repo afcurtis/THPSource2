@@ -204,6 +204,9 @@ void SkaterKit::physics_dispatcher(Word self) {
     case 8:
         skater_at(m_, self).set_field_30c4(0);
         thiscall(kSpecialBasis, self);
+        if (moves::on(moves::kLipExtend)) {   // Not retail (moves.hpp)
+            moves_lip_balance(self);
+        }
         return;
     default:
         return;

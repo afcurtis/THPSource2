@@ -1,4 +1,5 @@
 #include "host_options.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 #include "frame_pacing.hpp"
@@ -72,6 +73,9 @@ constexpr std::size_t kCommandBudget = 1000000;   // retail loops for ever on a 
 // 0x004924f0 (thiscall): 0 when the history ring (32 entries of 8 bytes from +0x2a14, the next one at +0x2b14) holds a release of the selected button (+0x2a0c) newer than the selection's time
 // (+0x2a10), searched from the newest entry back; else 1
 Word SkaterKit::trick_history_clear(Word self) {
+    if (moves::on(moves::kLipExtend) && skater_at(m_, self).physics_state() == 8) {   // Not retail (moves.hpp)
+        return moves_lip_leaves(self) ? 0 : 1;
+    }
     const Word write = skater_at(m_, self).field_2b14();
     std::int32_t index = static_cast<std::int32_t>(write) - 1;
     if (index < 0) {
@@ -202,9 +206,15 @@ void SkaterKit::trick_script_execute(Word self) {
         }
         case 0x0a:
             skater_at(m_, self).set_field_29c0(static_cast<std::uint16_t>(u(word())));
+            if (moves::on(moves::kMultiFlip) && moves::of(self).flips != 0) {   // Not retail (moves.hpp), and at the next two
+                skater_at(m_, self).set_field_29c0(static_cast<std::uint16_t>(skater_at(m_, self).field_29c0() * (moves::of(self).flips == 2 ? 5 : 10)));
+            }
             break;
         case 0x0b:
             set(0x29c4, at());
+            if (moves::on(moves::kMultiFlip) && moves::of(self).flips != 0) {
+                moves_flip_named(self);
+            }
             skip_string();
             break;
         case 0x0c: {
@@ -306,6 +316,9 @@ void SkaterKit::trick_script_execute(Word self) {
             break;
         case 0x1d:
             set(0x108, u(s(u(word()) << 17) / 60));
+            if (moves::on(moves::kMultiFlip) && moves::of(self).flips != 0) {   // Not retail: three quarters, a half
+                set(0x108, moves::of(self).flips == 2 ? field(0x108) - field(0x108) / 4 : field(0x108) / 2);
+            }
             break;
         case 0x1e:
             thiscall(kBail, self, {0, 0});
@@ -315,6 +328,12 @@ void SkaterKit::trick_script_execute(Word self) {
             break;
         case 0x20:
             set(0x2c68, 0);
+            if (moves::on(moves::kMultiFlip) && moves::of(self).flips != 0) {   // Not retail: it was done
+                moves::State& state = moves::of(self);
+                ++(state.flips == 2 ? state.doubles : state.triples);
+                state.flips = 0;
+                set(0x108, 0x10000);
+            }
             break;
         case 0x21: {
             // the orientation turned about its up axis: the matrix of (0, angle, 0) on its right, column by column through the GTE, and the basis from it
@@ -526,6 +545,10 @@ void SkaterKit::trick_script_execute(Word self) {
             set(0x2c68, 0);
             break;
         case 0x4a:
+            if (moves::on(moves::kLipExtend)) {   // Not retail (moves.hpp)
+                moves_lip_next(self);
+                break;
+            }
             if (field(0x2bfc) != 0) {
                 set(0x2ddc, 0);
                 thiscall(kStateTransition, self, {0, 0x26c});

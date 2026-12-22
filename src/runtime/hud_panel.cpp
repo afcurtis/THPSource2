@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "hud_panel.hpp"
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "thps4_hooks.hpp"
 
 #include <string>
@@ -309,9 +310,20 @@ void Panel::rollback_stack(std::uint32_t panel) {
 
 void Panel::advance_point_timer(std::uint32_t skater, std::int32_t share) {
     const std::int32_t step = get(kPointDelta);
-    put(skater + kSkPointTimer, wrap(uns(get(skater + kSkPointTimer)) + uns(step)));
     const std::int32_t limit = get(skater + kSkPointLimit);
-    if (limit != 0) {
+    const bool balanced = limit != 0 && moves::on(moves::kLipExtend);   // Not retail: THPS4's lip tricks end by balance, not by time (moves.hpp)
+    if (balanced) {
+        const std::int32_t bar = moves::of(skater).lip_bar;
+        if (bar > 4000 || bar < -4000) {
+            moves::of(skater).lip_held = false;
+            put(skater + 0x50, 0);
+            s_.note(kSvcBail, {skater, uns(static_cast<std::int32_t>(short_at(m_, skater + 0x29f0))), 0});
+            return;
+        }
+    } else {
+        put(skater + kSkPointTimer, wrap(uns(get(skater + kSkPointTimer)) + uns(step)));
+    }
+    if (limit != 0 && !balanced) {
         s_.note(kSvcProfileValue, {skater, 8});
         const std::int32_t profile = s_.value(kSvcProfileValue);
         const std::int32_t allowed = div_trunc(mul32(wrap(uns(profile) * 0x71 + 0x7d0), limit), 10000);

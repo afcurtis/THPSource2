@@ -34,6 +34,9 @@ void SkaterKit::trick_script_start(Word self, Word script) {
     skater_at(m_, self).set_field_29c4(0x00536bc0);
     skater_at(m_, self).set_field_29e0(0);
     skater_at(m_, self).set_field_3210(0);
+    if (moves::scripts()) {   // Not retail (moves.hpp)
+        moves_script_started(self, script);
+    }
 }
 
 // 0x0048fb20: the end of a trick run: the counters and the flip state cleared, the crowd reacts to the landed value (or to the speed of a bail with nothing landed), the panel is told, and the pad rumbles
@@ -52,7 +55,7 @@ void SkaterKit::trick_bail(Word self) {
         engine(kCrowdReactToBail, {u(speed >> 12)});
     }
     engine(kPanelBail, {self});
-    if (moves::air_triggers()) {   // Not retail (moves.hpp)
+    if (moves::air_triggers() || moves::scripts()) {   // Not retail (moves.hpp)
         moves::clear(self, global_word(m_, globals::kAnimationClock));
     }
     skater_at(m_, self).set_field_2c70(0);

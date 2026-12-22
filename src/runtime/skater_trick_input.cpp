@@ -179,6 +179,10 @@ void SkaterKit::queue_trick_start(Word self, Word script, Word action, Word time
     if (static_cast<std::int32_t>(skater_at(m_, self).field_2bd8()) == kQueueSize) {
         return;
     }
+    if (const Word on = skater_at(m_, self).physics_state(); action == 0xc && (on == 4 || on == 8)) {   // Not retail: only select_trick_sequence's `extend` comes here (moves.hpp)
+        moves_extend_grind(self, script);
+        return;
+    }
     if (action == 0xc) {
         skater_at(m_, self).set_field_29dc(static_cast<Word>(script));
         skater_at(m_, self).set_field_2be0(static_cast<Word>(timestamp));
@@ -237,6 +241,12 @@ void SkaterKit::start_pending_trick(Word self) {
     const Word state = skater_at(m_, self).physics_state();
     if (state != 1 && state != 2 && state != 3) {
         skater_at(m_, self).set_field_2bd8(0);
+        if (moves::on(moves::kMultiFlip)) {   // Not retail (moves.hpp)
+            moves::of(self).flips = 0;
+        }
+        return;
+    }
+    if (moves::on(moves::kMultiFlip) && moves_wait_flip(self)) {   // Not retail: another tap may make it a double (moves.hpp)
         return;
     }
     const Word entry = self + (skater_at(m_, self).field_2bdc() << 4);
@@ -288,13 +298,15 @@ void SkaterKit::select_trick_sequence(Word self) {
         const Word flag_4000 = flags_wide & 0x4000;
         const Word flag_8000 = flags & 0x8000;
         const Word state = skater_at(m_, self).physics_state();
-        if (flag_2000 == 0 && state != 1 && state != 2 && state != 3) {
+        const std::int32_t last = signed16(entry_word(rel - 1));
+        // extend: not retail, THPS4's grind and lip extensions (moves.hpp)
+        const bool extend = flag_2000 == 0 && last == 0xc && (state == 4 || state == 8) && moves::scripts() && moves_extends(self, flag_4000 != 0);
+        if (flag_2000 == 0 && state != 1 && state != 2 && state != 3 && !extend) {
             continue;
         }
         if (flag_8000 != 0 && (skater_at(m_, self).field_2f70() & 0xfffff000u) == 0) {
             continue;
         }
-        const std::int32_t last = signed16(entry_word(rel - 1));
         const std::int32_t prev = signed16(entry_word(rel - 2));
         std::int32_t older = rel - 3;
         const std::int32_t newest = step_back(static_cast<std::int32_t>(skater_at(m_, self).field_2b14()));
@@ -423,6 +435,10 @@ void SkaterKit::trick_script_update(Word self) {
     thiscall(kRefreshHistory, self);
     if (moves::air_triggers()) {   // Not retail: the revert, the level out and the spine transfer (moves.hpp)
         moves_input(self);
+    }
+    if (moves::on(moves::kLipExtend) && skater_at(m_, self).physics_state() == 0 && skater_at(m_, self).field_2dd4() == 0) {   // Not retail: a rail's own balance is let go there too
+        moves::State& s = moves::of(self);
+        s.lip_bar = s.lip_swing = s.lip_time = 0;
     }
     thiscall(kSelectSequence, self);
     thiscall(kStartPending, self);

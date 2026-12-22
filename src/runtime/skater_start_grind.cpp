@@ -1,3 +1,4 @@
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 #include <stdexcept>
@@ -91,6 +92,9 @@ void SkaterKit::start_grind(Word self, Word geometry_hint) {
 
     // ---- the rail speed and the random-speed formula ----
     const Word node = word_at(m_, self + 0x2e9c);
+    if (moves::on(moves::kLipExtend)) {   // Not retail (moves.hpp)
+        moves_lip_grind(self, node == skater_at(m_, self).field_2e98());
+    }
     if (node == skater_at(m_, self).field_2e98()) {
         skater_at(m_, self).set_field_2efc(static_cast<Word>(skater_at(m_, self).field_2efc() + 0x28000));
     } else {

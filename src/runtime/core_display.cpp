@@ -1,6 +1,8 @@
 #include "camera_choice.hpp"
 #include "core_views.hpp"
 #include "host_options.hpp"
+#include "hud_element_scope.hpp"
+#include "moves.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include <bit>
@@ -213,11 +215,15 @@ void CoreKit::display() {
     }
     // The host's grind meter (HostOptions::grind_meter): the PC game ported the PlayStation game's horizontal meter (0x0048abf0) but never calls it, so a rail's balance bar (+0x2ef0, a bail
     // at 4000) is invisible. Drawn above each grinding skater's trick names, at the spot of the HUD that names the viewport's layout (Panel::display's own coordinates); not with the HUD off or paused.
-    if (host_options().grind_meter && !host_options().hide_hud && global_word(m_, 0x00533f9c) != 0 && global_word(m_, 0x00561c04) == 0) {
+    // Not retail either: with the balance meter among the moves, and on a lip, where THPS4's lip tricks have a balance (moves.hpp).
+    const bool lips = moves::on(moves::kLipExtend);
+    if ((host_options().grind_meter || lips || moves::on(moves::kMeter)) && !host_options().hide_hud && global_word(m_, 0x00533f9c) != 0 && global_word(m_, 0x00561c04) == 0) {
         const std::int32_t view = static_cast<std::int32_t>(global_word(m_, kViewportMode));
         const std::int32_t h2 = static_cast<std::int32_t>(global_word(m_, 0x00527d54)) / 2;
         for (const Word skater : {first, second}) {
-            if (skater == 0 || word_at(m_, skater + 0x30b8) != 4) {
+            const Word state = skater == 0 ? 0 : word_at(m_, skater + 0x30b8);
+            const bool lip = lips && state == 8 && moves::of(skater).lip_held;
+            if (!lip && (state != 4 || !(host_options().grind_meter || moves::on(moves::kMeter)))) {
                 continue;
             }
             const std::int32_t slot = static_cast<std::int32_t>(word_at(m_, skater + 0x170) & 1u) + view * 2;
@@ -226,7 +232,14 @@ void CoreKit::display() {
             if (slot > 7) {
                 continue;
             }
-            engine(0x0048abf0, {word_at(m_, skater + 0x2ef0), 4000, 0x30, static_cast<Word>(kNameX[slot]), static_cast<Word>(name_y[slot] - 0x14), 0xff, 0xff00});
+            struct Cursor {
+                RetailMemory* memory;
+                std::uint32_t operator()() const { return global_word(*memory, kArenaCursor); }
+            };
+            // placed as the trick names it stands over are (Panel::display)
+            const bool lay = host_options().hud_layout() && (view == 0 || view == 2 || (view == 1 && host_options().split_screen));
+            const HudElementScope<Cursor> scope(Cursor{&m_}, lay, kNameX[slot], name_y[slot], view != 1 ? 0 : slot == 2 ? 2 : 1);
+            engine(0x0048abf0, {lip ? static_cast<Word>(moves::of(skater).lip_bar) : word_at(m_, skater + 0x2ef0), 4000, 0x30, static_cast<Word>(kNameX[slot]), static_cast<Word>(name_y[slot] - 0x14), 0xff, 0xff00});
         }
     }
     if (global_word(m_, 0x00561c04) == 0 || global_word(m_, 0x00561bfc) == 0x2a) {

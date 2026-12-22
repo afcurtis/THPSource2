@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 #include <array>
@@ -391,6 +392,10 @@ void SkaterKit::update_rail_physics(Word self) {
     rotate_orientation(self, kMatrix);
     keep_orientation_unit(self);   // F2J (above 30 fps)
     fru_from_rotation_matrix(self);
+
+    if (moves::on(moves::kGrindExtend)) {   // Not retail (moves.hpp)
+        moves_rail_frame(self);
+    }
 
     // ---- a wall in the way: off the rail ----
     if (read(0x2e90) != 0 && s(read(0x2efc) & 0xfffff000u) > 0x2000 && !moved) {

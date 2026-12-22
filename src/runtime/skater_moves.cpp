@@ -1,10 +1,12 @@
+#include "frame_pacing.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 
-// The moves of other games on THPS2's skater (plans PSXAssets.md A7, A8; moves.hpp says what each is). Not retail: written from what THPS3's and THPS4's programs do, on THPS2's fields.
+// The moves of other games on THPS2's skater (plans PSXAssets.md A7 to A9; moves.hpp says what each is). Not retail: written from what THPS3's and THPS4's programs do, on THPS2's fields.
 // Every member here is reached only with its switch on.
 
 namespace opentony::runtime::skaterkit {
@@ -43,6 +45,9 @@ constexpr Word kSpineDrop = 6000u << 12;          // below the far side
 constexpr std::int32_t kKickWait = 0x8000;        // he still rises this fast (8 units a frame)
 constexpr Word kKick = 0xc000;                    // upwards, at the start of either
 constexpr std::int32_t kSpineSpeed = 64, kFall = 13000;   // over the spine, units a frame; what falling adds a frame
+constexpr Word kGrindWait = 0x24, kLipWait = 0x51;  // ticks from a script to the next on the same rail, on the same lip
+constexpr std::int64_t kFastest = 0x50000;   // ours: THPS2's fastest rides down a ramp
+constexpr Word kRandom = 0x004c9340;              // Rnd(n) -> a number below n
 constexpr Word kManualAnimation = 0x28, kNoseManualAnimation = 0x29;   // held at their ends, frames 12 and 14
 
 inline Word age(Word now, Word then) { return now - then; }
@@ -446,6 +451,229 @@ void SkaterKit::moves_pivot(Word self) {
     set_half_at(m_, self + 0xfc, 5);
     set_half_at(m_, self + 0xfe, static_cast<std::uint16_t>(global_word(m_, globals::kAnimationClock)));
     set_byte_at(m_, self + 0xf8, 3);
+}
+
+// ---- the moves that go on from a trick script (THPS4's program; docs/MOVES.md) ----
+
+// 0x00491b80's end: a script starts (0: none runs any more, another run)
+void SkaterKit::moves_script_started(Word self, Word script) {
+    moves::State& s = moves::of(self);
+    s.script = script;
+    s.script_clock = global_word(m_, globals::kAnimationClock);
+    s.lip_held = false;
+    s.lip_next = 0;
+    s.spin = {};
+    if (script != s.flip_script) {   // a grind, a bail: the flip that was to be doubled is over
+        s.flips = 0;
+    }
+}
+
+// Which of THPS4's four flips a script is by its name, in either stance (its table 0x800d536c), -1 none of them
+int SkaterKit::moves_flip_of(Word script) {
+    constexpr std::array<const char*, 4> kFlips{"kickflip", "heelflip", "impossible", "pop shove it"};
+    for (int command = 0; command < 16; ++command, script = trick_script_command_size(script)) {
+        const Word opcode = byte_at(m_, script);
+        if (opcode == 0x07) {
+            break;
+        }
+        if (opcode != 0x0b) {
+            continue;
+        }
+        for (std::size_t k = 0; k < kFlips.size(); ++k) {
+            const char* wanted = kFlips[k];
+            Word at = script + 1;
+            while (*wanted != 0 && (byte_at(m_, at) | (byte_at(m_, at) >= 'A' && byte_at(m_, at) <= 'Z' ? 0x20u : 0u)) == static_cast<Word>(static_cast<unsigned char>(*wanted))) {
+                ++wanted;
+                ++at;
+            }
+            if (*wanted == 0 && byte_at(m_, at) == 0) {
+                return static_cast<int>(k);
+            }
+        }
+        break;
+    }
+    return -1;
+}
+
+// THPS4 0x80013ac0, in front of the first queued script: off vert a flip waits 10 ticks for a second tap, and that 8 for a third. True: not yet
+bool SkaterKit::moves_wait_flip(Word self) {
+    constexpr Word kEntries = 0x2b38, kCount = 0x2bd8, kHead = 0x2bdc, kFlipButton = 0xa;
+    moves::State& s = moves::of(self);
+    const Word head = word_at(m_, self + kHead), entry = self + kEntries + 16 * head, script = word_at(m_, entry);
+    if (s.flips != 0 && script != s.flip_script) {   // Not THPS4's: a wait another trick or a landing cut short
+        s.flips = 0;
+    }
+    if (word_at(m_, entry + 8) != kFlipButton || word_at(m_, self + skater::kState) != 2 || moves_flip_of(script) < 0) {   // Not THPS4's: a flip that has no double starts at once
+        return false;
+    }
+    if (age(global_word(m_, globals::kAnimationClock), word_at(m_, entry + 4)) < (s.flips == 0 ? 10u : 8u)) {
+        return true;
+    }
+    const Word next = (head + 1) % 10, second = self + kEntries + 16 * next;
+    if (int_at(m_, self + kCount) < 2 || word_at(m_, second + 8) != kFlipButton || word_at(m_, second) != script) {
+        return false;
+    }
+    set_word_at(m_, self + kHead, next);
+    set_word_at(m_, self + kCount, word_at(m_, self + kCount) - 1);
+    s.flip_script = script;
+    s.flips = s.flips == 0 ? 2 : 3;
+    return s.flips == 2;
+}
+
+// The script's name command (its text at +0x29c4) in a double or triple: the name it goes by, and how the board turns until the script's end of the trick
+void SkaterKit::moves_flip_named(Word self) {
+    static constexpr std::array<std::array<const char*, 4>, 2> kNames{{{"Double Kickflip", "Double Heelflip", "Double Impossible", "Double Pop Shove It"},
+                                                                       {"Triple Kickflip", "Triple Heelflip", "Triple Impossible", "Triple Pop Shove It"}}};
+    moves::State& s = moves::of(self);
+    const Word command = word_at(m_, self + 0x29c4) - 1;
+    const int flip = moves_flip_of(command);
+    const Word name = flip >= 0 && host_options().moves_text != nullptr ? host_options().moves_text(kNames[s.flips - 2][static_cast<std::size_t>(flip)]) : 0;
+    if (name == 0) {
+        s.flips = 0;
+        set_word_at(m_, self + 0x108, 0x10000);
+        return;
+    }
+    set_word_at(m_, self + 0x29c4, name);
+    moves::Spin spin{.count = s.flips};
+    Word at = command;
+    for (int k = 0; k < 40 && byte_at(m_, at) != 0x07; ++k, at = trick_script_command_size(at)) {
+        const auto operand = [&] { return static_cast<std::int16_t>(half_at(m_, at + 1)); };
+        if (byte_at(m_, at) == 0x01) {
+            spin.animation = static_cast<std::uint16_t>(operand());
+        } else if (byte_at(m_, at) == 0x0d) {
+            spin.end = operand();
+        } else if (byte_at(m_, at) == 0x20) {
+            s.spin = spin;
+            break;
+        }
+    }
+}
+
+// May a grind or (`lip`) a lip trick be selected now, on a rail or on a lip
+bool SkaterKit::moves_extends(Word self, bool lip) {
+    const moves::State& s = moves::of(self);
+    const Word since = age(global_word(m_, globals::kAnimationClock), s.script_clock);
+    return word_at(m_, self + skater::kState) == 4 ? moves::on(moves::kGrindExtend) && !lip && since >= kGrindWait : moves::on(moves::kLipExtend) && lip && s.lip_held && since >= kLipWait;
+}
+
+// THPS4 0x800137f0, states 4 and 8: another special grind on the rail, or another lip trick once this one has come down
+void SkaterKit::moves_extend_grind(Word self, Word script) {
+    moves::State& s = moves::of(self);
+    if (script == s.script) {
+        return;
+    }
+    if (word_at(m_, self + skater::kState) == 8) {
+        s.lip_next = script;
+        return;
+    }
+    trick_script_start(self, script);
+    set_word_at(m_, self + 0x2c70, 1);
+    ++s.grind_extensions;
+    std::int64_t speed = 0;
+    for (Word k = 0; k < 12; k += 4) {
+        const std::int64_t v = int_at(m_, self + trick::kMovement + k);
+        speed += v * v;
+    }
+    for (Word k = 0; k < 12 && speed < kFastest * kFastest; k += 4) {   // and a quarter faster; not THPS4's: up to a speed, or a rail without an end has none either
+        const std::int32_t v = int_at(m_, self + trick::kMovement + k);
+        set_word_at(m_, self + trick::kMovement + k, u(v + (v >> 2)));
+    }
+}
+
+// THPS4 0x80017330, on the rail: Grind pressed again, the ordinary grind of the direction held
+void SkaterKit::moves_rail_frame(Word self) {
+    if (word_at(m_, self + skater::kState) != 4 || word_at(m_, self + 0x2e90) == 0 || !moves_extends(self, false) || byte_at(m_, skater_at(m_, self).action_record_bank().address + 1) == 0) {
+        return;
+    }
+    const Word pattern = derive_trick_pattern(self);
+    if (word_at(m_, self + 0x2c08) != 0) {
+        set_word_at(m_, self + 0x2bec, word_at(m_, self + 0x2bec) ^ 1);
+        set_word_at(m_, self + 0x2bf8, word_at(m_, self + 0x2bf8) ^ 1);
+    }
+    const Word index = word_at(m_, self + 0x2bf0) + 2 * word_at(m_, self + 0x2be8) + 4 * word_at(m_, self + 0x2bec) + 8 * word_at(m_, self + 0x2bf8) + 16 * pattern;
+    const auto offset = static_cast<std::int16_t>(half_at(m_, global_word(m_, globals::kGrindScriptOffsets) + 2 * index));
+    moves_extend_grind(self, u(offset) + global_word(m_, globals::kTricksBinary));
+}
+
+// THPS4 0x80013d68, state 8: a lip trick is held until another is to come or the skater jumps
+bool SkaterKit::moves_lip_leaves(Word self) {
+    constexpr Word kJump = 0xb;
+    moves::State& s = moves::of(self);
+    bool leaves = s.lip_next != 0;
+    for (Word k = 0; k < 0x20 && !leaves; ++k) {
+        const Word at = self + trick::kPadHistory + 8 * k;
+        leaves = byte_at(m_, at) == kJump && byte_at(m_, at + 1) != 0 && word_at(m_, at + 4) > word_at(m_, self + 0x2a10);
+    }
+    s.lip_held = !leaves;
+    return leaves;
+}
+
+// THPS4's changes to a lip trick's end (0x800235a0): turned round into the next one, or down the ramp as off vert
+void SkaterKit::moves_lip_next(Word self) {
+    moves::State& s = moves::of(self);
+    set_word_at(m_, self + 0x2c70, 1);
+    if (const Word script = s.lip_next; script != 0) {
+        for (Word row = 0; row < 3; ++row) {   // right and forward turned
+            for (const Word at : {self + skater::kOrientation + 6 * row, self + skater::kOrientation + 6 * row + 4}) {
+                set_half_at(m_, at, static_cast<std::uint16_t>(0u - half_at(m_, at)));
+            }
+        }
+        fru_from_rotation_matrix(self);
+        set_word_at(m_, self + skater::kFlags, word_at(m_, self + skater::kFlags) ^ 2);
+        trick_script_start(self, script);
+        ++s.lip_extensions;
+        thiscall(kStateTransition, self, {4, 0});
+        return;
+    }
+    thiscall(kStateTransition, self, {2, 0});
+    set_word_at(m_, self + kFromVert, 1);
+    set_word_at(m_, self + trick::kMovement + 4, u((int_at(m_, self + 0x2f54) >> 12) * 3 / 2 + 0x28) << 12);
+}
+
+// THPS4 0x800125d8: a grind or lip trick starts, and the lip's balance is carried from the one before as the rail's is
+void SkaterKit::moves_lip_grind(Word self, bool same_rail) {
+    moves::State& s = moves::of(self);
+    if (same_rail) {
+        s.lip_time += 0x28000;
+    } else {
+        s.lip_swing = 0;
+    }
+    s.lip_ready = 0;
+    const std::int32_t stat = profile_value(self, 8);
+    s.lip_swing = s.lip_swing * ((5000 - 30 * stat) * 60 / 10000) / 100 * ((s.lip_time >> 12) + 0x3c) / ((stat + 350) / 5);
+}
+
+// THPS4 0x8001bae4: a lip trick's balance, the numbers of the rail's (update_rail_physics) with the lip stat
+void SkaterKit::moves_lip_balance(Word self) {
+    moves::State& s = moves::of(self);
+    if (!s.lip_held) {
+        return;
+    }
+    const std::int32_t scale = global_int(m_, globals::kAnimationTimeScale), stat = profile_value(self, 8);
+    const auto frames = [&] { return global_word(m_, 0x0056a940); };
+    s.lip_time += global_int(m_, 0x0056a93c);
+    const std::int32_t longer = (s.lip_time >> 12) + 0x3c, heavy = (stat + 350) / 5;
+    s.lip_bar += framepacing::scaled_carry(framepacing::CarrySite::rail_swing, self, s.lip_bar / ((21 * stat + 4000) / 100) * longer / heavy * scale);
+    s.lip_bar += framepacing::scaled_carry(framepacing::CarrySite::rail_push, self, s.lip_swing * longer / heavy * scale);
+    if (framepacing::frame_count_step(frames) != 0) {
+        const std::int32_t size = std::abs(s.lip_swing);
+        s.lip_swing += (static_cast<std::int32_t>(engine_value(kRandom, {u(size)})) - size / 2) / 10;
+    }
+    if ((engine_value(kGetCheat, {5}) & 0xff) != 0) {
+        s.lip_bar = 0;
+    }
+    const Word pad = skater_at(m_, self).action_record_bank().address;
+    const std::int32_t stick = static_cast<std::int8_t>(skater_at(m_, self).field_31a1());
+    const bool left = byte_at(m_, pad + 0x80) != 0 || stick < -0x28, right = byte_at(m_, pad + 0x90) != 0 || stick > 0x28;
+    if (!left && !right) {
+        s.lip_ready = 1;
+    }
+    if (s.lip_ready != 0 && (left || right)) {
+        s.lip_swing += (left ? -1 : 1) * (scale * 20 >> 8);
+    } else if (std::abs(s.lip_swing) < (2000 - 10 * stat) / 100 && framepacing::runs_30hz_frame(frames)) {
+        const std::int32_t low = (8000 - 33 * stat) / 100;
+        s.lip_swing = static_cast<std::int32_t>(engine_value(kRandom, {u(low)})) - low / 2;
+    }
 }
 
 }  // namespace opentony::runtime::skaterkit

@@ -1,7 +1,11 @@
 #include "anim_subframe.hpp"
 #include "auto_views.hpp"
 #include "host_options.hpp"
+#include "moves.hpp"
 #include "render_kit.hpp"
+
+#include <algorithm>
+#include <iterator>
 
 // Phase 4.15e: the animation pose decompressor (`decomp.cpp`, 0x004305f0..0x00431190) and the model-list object that follows it (0x00431190..0x0043125f). An animation is a stream of channel
 // codes (a literal, 2..14-bit deltas, a repeat, zeros); the pose of a model is a matrix and a translation for each bone, built from the decoded angles and positions of the frame and the bone
@@ -304,7 +308,25 @@ Word RenderKit::anim_pose(Word model) {
                                                                static_cast<std::int8_t>(byte_at(m_, model + obj::kEndpoint)), static_cast<std::uint16_t>(half_at(m_, model + obj::kFraction)),
                                                                static_cast<std::int32_t>(word_at(m_, anims + anim * 8 + 8)));
     const bool blended = sub.weight != 0;
-    if (blended || static_cast<std::int16_t>(static_cast<std::int8_t>(byte_at(m_, model + obj::kCachedFrame))) != static_cast<std::int16_t>(half_at(m_, model + obj::kFrame)) || decoded) {
+    // Not retail: a double or triple flip (moves.hpp): the board, the part its wheels hang from, turns ahead of the body, through the animation's one turn again and again,
+    // to be where the body's frame has it when the trick is over. THPS4 draws the whole board from a frame of its own (0x8003d07c); here its place stays the body's
+    Word spinning = 0xffff, spin_frame = 0;
+    std::uint32_t spin_weight = 0;
+    if (moves::on(moves::kMultiFlip)) {
+        const moves::Spin& spin = moves::of(model).spin;
+        const std::int32_t last = static_cast<std::int32_t>(word_at(m_, anims + anim * 8 + 8)) - 1, end = spin.end < 0 ? last + spin.end : spin.end;
+        if (spin.count > 1 && spin.animation == anim && end > 0 && current >= 0 && current < end) {
+            const std::int64_t at = (std::int64_t{current} << 16 | half_at(m_, model + obj::kFraction)) * (end + (spin.count - 1) * last) / end % (std::int64_t{last} << 16);
+            spin_frame = static_cast<Word>(at >> 16);
+            spin_weight = static_cast<std::uint32_t>(at & 0xffff);
+            const Word parts[3] = {word_at(m_, model + 0x2cd0), word_at(m_, model + 0x2cd4), word_at(m_, model + 0x2cd8)};
+            const Word parents = word_at(m_, record + 0x20);
+            for (const Word part : parts) {
+                spinning = part < count && std::count_if(std::begin(parts), std::end(parts), [&](Word other) { return other < count && other != part && half_at(m_, parents + 2 * other) == part; }) == 2 ? part : spinning;
+            }
+        }
+    }
+    if (blended || spinning != 0xffff || static_cast<std::int16_t>(static_cast<std::int8_t>(byte_at(m_, model + obj::kCachedFrame))) != static_cast<std::int16_t>(half_at(m_, model + obj::kFrame)) || decoded) {
         const Word data = word_at(m_, model + obj::kPoseData);
         const Word frame_base = data + (static_cast<Word>(static_cast<std::int16_t>(half_at(m_, model + obj::kFrame))) + 2) * count * 12;
         const Word next_base = blended ? data + (static_cast<Word>(sub.next) + 2) * count * 12 : frame_base;
@@ -328,6 +350,25 @@ Word RenderKit::anim_pose(Word model) {
                 math().rotation_from_angles(angles, matrix);
             };
             cut = false;
+            if (bone == spinning) {
+                const Word base = data + (spin_frame + 2) * count * 12;
+                std::int16_t from[9];
+                std::int16_t to[9];
+                std::int16_t mixed[9];
+                build(base);
+                for (Word k = 0; k < 9; ++k) {
+                    from[k] = static_cast<std::int16_t>(half_at(m_, matrix + k * 2));
+                }
+                build(base + count * 12);
+                for (Word k = 0; k < 9; ++k) {
+                    to[k] = static_cast<std::int16_t>(half_at(m_, matrix + k * 2));
+                }
+                const bool ok = animsubframe::blend_rotation(from, to, spin_weight, mixed);
+                for (Word k = 0; k < 9; ++k) {
+                    set_half_at(m_, matrix + k * 2, static_cast<std::uint16_t>(ok ? mixed[k] : from[k]));
+                }
+                return;
+            }
             build(frame_base);
             if (!blended) {
                 return;
@@ -387,7 +428,7 @@ Word RenderKit::anim_pose(Word model) {
             set_half_at(m_, matrix + 0x16, half_at(m_, matrix + 0x16) + half_at(m_, parent_matrix + 0x16));
         }
         // a blended pose is not the frame's own: the cache gets a byte that can never equal the frame (its top bit flipped), so the next call builds again
-        set_byte_at(m_, model + obj::kCachedFrame, blended ? (byte_at(m_, model + obj::kFrame) ^ 0x80u) : byte_at(m_, model + obj::kFrame));
+        set_byte_at(m_, model + obj::kCachedFrame, blended || spinning != 0xffff ? (byte_at(m_, model + obj::kFrame) ^ 0x80u) : byte_at(m_, model + obj::kFrame));
     }
     return word_at(m_, model + obj::kPoseData);
 }

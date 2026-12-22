@@ -164,6 +164,17 @@ public:
     void moves_air_turn(std::uint32_t self);
     int moves_find_spine(std::uint32_t self);
     void moves_pivot(std::uint32_t self);
+    void moves_script_started(std::uint32_t self, std::uint32_t script);
+    bool moves_wait_flip(std::uint32_t self);
+    int moves_flip_of(std::uint32_t script);
+    void moves_flip_named(std::uint32_t self);
+    void moves_extend_grind(std::uint32_t self, std::uint32_t script);
+    void moves_rail_frame(std::uint32_t self);
+    bool moves_extends(std::uint32_t self, bool lip);
+    bool moves_lip_leaves(std::uint32_t self);
+    void moves_lip_grind(std::uint32_t self, bool same_rail);
+    void moves_lip_balance(std::uint32_t self);
+    void moves_lip_next(std::uint32_t self);
     void fru_from_rotation_matrix(std::uint32_t self);                                 // 0x0049c7d0 (fastcall): the orientation shorts as the integer basis
     void publish_orientation_basis(std::uint32_t self);                                // 0x0049c850 (fastcall): the integer basis as the orientation shorts
     void handle_flips(std::uint32_t self);                                             // 0x0049e430 (fastcall)

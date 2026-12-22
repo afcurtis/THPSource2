@@ -18,6 +18,10 @@ enum Bit : std::uint32_t {
     kLevelOut = 1u << 2,   // THPS4
     kSpine = 1u << 3,      // THPS4
     kPivot = 1u << 4,      // THPS4
+    kGrindExtend = 1u << 5,   // THPS4
+    kLipExtend = 1u << 6,     // THPS4, with its balance on a lip
+    kMultiFlip = 1u << 7,     // THPS4
+    kMeter = 1u << 8,         // THPS3 and THPS4: a rail's balance shown. A thing to look at: it makes no other rules
 };
 
 struct Move {
@@ -34,6 +38,10 @@ inline constexpr std::array kMoves{
     Move{kLevelOut, "level_out", "Level out", "From THPS4: Nollie or Switch (L2 or R2) in the air rights the skater, off a quarter pipe onto the deck too.", 0b1000},
     Move{kSpine, "spine_transfer", "Spine transfer", "From THPS4: Nollie or Switch (L2 or R2) in the air over a spine lands you on its other side. 1,000 points.", 0b1000},
     Move{kPivot, "pivot", "Pivot", "From THPS4: tap Switch (R2) in a manual to turn round into a nose manual, and back. 150 and 100 points.", 0b1000},
+    Move{kGrindExtend, "grind_extension", "Grind extensions", "From THPS4: in a grind, a direction and Grind again changes to another grind on the same rail, and goes faster.", 0b1000},
+    Move{kLipExtend, "lip_extension", "Lip extensions", "From THPS4: a lip trick is held by balance (Left and Right) until you jump, and a direction and Grind changes it to another one.", 0b1000},
+    Move{kMultiFlip, "multi_flip", "Double and triple flips", "From THPS4: off a ramp, tap Flip two or three times for a double (5 times the points) or triple (10 times): Kickflip, Heelflip, Impossible, Pop Shove It.", 0b1000},
+    Move{kMeter, "balance_meter", "Balance meter", "From THPS3: shows your balance in a grind. It changes no scores.", 0b1100},
 };
 
 // The moves of THPS<game>
@@ -94,7 +102,7 @@ struct Rules {
 // `level_game` 1..4 is the game the level is from (match). `forced` 1..4: that game's moves whatever the setting says (THPS4's CAREER), 0 none
 inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int forced = 0) {
     if (forced == 0 && choice == Choice::custom) {
-        return custom == kThps2 ? Rules{} : Rules{custom, 4, "custom"};
+        return (custom & ~kMeter) == kThps2 ? Rules{custom, 2, {}} : Rules{custom, 4, "custom"};
     }
     int game = forced != 0 ? forced : choice == Choice::match ? level_game : static_cast<int>(choice) + 1;
     if (game < 1 || game > 4) {
