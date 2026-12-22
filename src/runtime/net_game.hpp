@@ -97,6 +97,7 @@ public:
     std::uint32_t pointer_frame();                                                   // 0x004dd390 (the park editor's pointer: a drag outside the box presses the pad, the two bars' halves too)
     std::uint32_t slider_pick(std::uint32_t self);                                   // 0x004dc7b0
     // the "pick by mouse" method (vtable slot 7) of the window-graph classes: only a vtable reaches them, which is why scope.yml filed them with the netgame (milestone 7c)
+    void layout_pointer(std::int32_t& x, std::int32_t& y);   // the pointer in the game's own layout (HostOptions::hud_pick_object)
     std::uint32_t hit_rect(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height);   // 0x004dbf90
     std::uint32_t menu_list_pick(std::uint32_t self);                                // 0x004dc480 (MenuList)
     std::uint32_t element_pick(std::uint32_t self);                                  // 0x004dc9f0 (ScreenElement, Window, OptionsMenu ...)
