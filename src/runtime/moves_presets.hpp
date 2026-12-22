@@ -16,6 +16,8 @@ enum Bit : std::uint32_t {
     kManual = 1u << 0,     // THPS2's own; THPS1 has none
     kRevert = 1u << 1,     // THPS3
     kLevelOut = 1u << 2,   // THPS4
+    kSpine = 1u << 3,      // THPS4
+    kPivot = 1u << 4,      // THPS4
 };
 
 struct Move {
@@ -30,6 +32,8 @@ inline constexpr std::array kMoves{
     Move{kManual, "manual", "Manuals", "Manuals and nose manuals, the special ones too: Up, Down or Down, Up.", 0b1110},
     Move{kRevert, "revert", "Revert", "From THPS3: Switch (R2) as you land from vert. 100 points, and the combo goes on into a manual.", 0b1100},
     Move{kLevelOut, "level_out", "Level out", "From THPS4: Nollie or Switch (L2 or R2) in the air rights the skater, off a quarter pipe onto the deck too.", 0b1000},
+    Move{kSpine, "spine_transfer", "Spine transfer", "From THPS4: Nollie or Switch (L2 or R2) in the air over a spine lands you on its other side. 1,000 points.", 0b1000},
+    Move{kPivot, "pivot", "Pivot", "From THPS4: tap Switch (R2) in a manual to turn round into a nose manual, and back. 150 and 100 points.", 0b1000},
 };
 
 // The moves of THPS<game>

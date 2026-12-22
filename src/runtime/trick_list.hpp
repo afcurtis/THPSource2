@@ -82,7 +82,8 @@ struct Merged {
     // The number a disc's animation has in the merged bank: THPS2's own where it is the same one, -1 when it was not brought (kMoveAnimations)
     [[nodiscard]] int animation(int game, int number) const;
 };
-// Animations brought though no trick plays them: the moves' (THPS4's pivots). A8 and A9 add theirs here and register them (HostOptions::extra_animations)
+// Animations brought though no trick plays them: the moves' (THPS4's nose pivot and pivot, in the order of moves.hpp's Animation; registered through
+// HostOptions::extra_animations). Without THPS4's disc the two are made of THPS2's own manual poses, turned round, under the same numbers
 constexpr std::array<std::array<int, 2>, 2> kMoveAnimations = {{{4, 0xe3}, {4, 0xe4}}};
 
 // Empty `tricks` with a reason in `error` when the base files are not the PC game's or no source gives anything; a source with something wrong is left out, also said

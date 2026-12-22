@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <string>
+#include <vector>
 
 using namespace opentony::runtime;
 
@@ -23,7 +25,22 @@ int failures = 0;
 
 constexpr std::uint32_t kSkater = 0x10000000, kPad = 0x10010000, kClock = 0x005685f4, kScale = 0x0056865c;
 
+// The game's side with one call that does something
+struct Game final : ServiceHost {
+    std::string acts;
+    std::function<void()> act;
+    std::vector<std::string> made;
+    std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>&, const std::string&) override {
+        made.push_back(name);
+        if (name == acts) {
+            act();
+        }
+        return 0;
+    }
+};
+
 struct World {
+    Game game;
     RetailMemory mem;
     RetailServices svc;
     skaterkit::SkaterKit kit{mem, svc};
@@ -48,11 +65,13 @@ struct World {
     }
     int calls(std::uint32_t address) const {
         const std::string name = pcplatform::engine_name(address);
-        return static_cast<int>(std::count_if(svc.calls().begin(), svc.calls().end(), [&](const auto& c) { return c.name == name; }));
+        return static_cast<int>(std::count_if(svc.calls().begin(), svc.calls().end(), [&](const auto& c) { return c.name == name; }) + std::count(game.made.begin(), game.made.end(), name));
     }
 };
 
 std::uint32_t text_at(const char*) { return 0x00500000; }
+
+std::int32_t sword(const World& w, std::uint32_t offset) { return static_cast<std::int32_t>(w.mem.u32(kSkater + offset)); }
 
 void rules(std::uint32_t bits, int game) {
     host_options().move_bits = bits;
@@ -60,11 +79,11 @@ void rules(std::uint32_t bits, int game) {
     host_options().moves_text = text_at;
 }
 
-constexpr std::uint32_t kLand = 0x0048f8f0, kGap = 0x0048f690, kAnimation = 0x004903f0;
+constexpr std::uint32_t kLand = 0x0048f8f0, kGap = 0x0048f690, kAnimation = 0x004903f0, kRange = 0x00490450, kQueryZone = 0x00466090, kLeaveTo = 0x004900b0;
 
 void test_presets() {
     using namespace moves;
-    CHECK(preset(1) == 0 && preset(2) == kManual && preset(3) == (kManual | kRevert) && preset(4) == (kManual | kRevert | kLevelOut));
+    CHECK(preset(1) == 0 && preset(2) == kManual && preset(3) == (kManual | kRevert) && preset(4) == (kManual | kRevert | kLevelOut | kSpine | kPivot));
     CHECK(HostOptions{}.move_bits == preset(2));
     CHECK(resolve(Choice::thps2, 0, 4) == Rules{} && resolve(Choice::match, 0, 2) == Rules{});
     CHECK(resolve(Choice::match, 0, 3).tag == "thps3" && resolve(Choice::match, 0, 3).bits == preset(3));
@@ -234,6 +253,120 @@ void test_level_out() {
     }
 }
 
+// The far wall 40 units behind the skater's own, both upright and face to face away
+void test_spine() {
+    constexpr std::uint32_t kQuery = pcplatform::kScratchBase + 0xf50, kFace = 0x10018000, kBody = 0x10019000;
+    const auto over_spine = [&](World& w, std::uint32_t scale, bool seen, std::int32_t normal_x, std::int32_t floor_y = -0x400) {
+        w.mem.set32(kScale, scale);
+        w.mem.set32(kSkater + 0x30b8, 2);
+        w.mem.set32(kSkater + 0x30c4, 1);
+        w.mem.set32(kSkater + 0x08, 70u << 12);
+        w.mem.set32(kSkater + 0x50, static_cast<std::uint32_t>(-0x10000));
+        w.mem.set32(kSkater + 0x30f8, static_cast<std::uint32_t>(-0x1000));
+        w.mem.set32(kSkater + 0x310c, 0x1000);
+        w.mem.set8(kPad + 0x70, 1);
+        w.mem.set32(kFace, seen ? 0x80 : 0);
+        w.mem.set32(kFace + 0xc, 0x01500000);
+        w.game.acts = pcplatform::engine_name(kQueryZone);
+        w.game.act = [&w, normal_x, floor_y] {
+            const bool back = static_cast<std::int32_t>(w.mem.u32(kQuery)) < 0;   // the line from behind; the way over is free
+            w.mem.set32(kQuery + 0x68, back ? kBody : 0);
+            w.mem.set32(kQuery + 0x6c, 0);
+            const bool down = w.mem.u32(kQuery) == w.mem.u32(kQuery + 0xc);   // what is under the far side
+            w.mem.set32(kQuery + 0x78, down ? static_cast<std::uint32_t>(floor_y) << 16 : static_cast<std::uint16_t>(normal_x));
+            w.mem.set32(kQuery + 0x7c, 0);
+            w.mem.set32(kQuery + 0x80, kFace);
+        };
+        w.svc.attach(&w.game);
+    };
+    rules(moves::preset(4), 4);
+    for (const std::uint32_t scale : {0x100u, 0x40u}) {
+        World w;
+        const std::uint32_t before = moves::of(kSkater).spines;
+        over_spine(w, scale, false, -0x1000);
+        w.kit.moves_input(kSkater);
+        CHECK(moves::leveling(kSkater) && moves::of(kSkater).spine && moves::of(kSkater).spines == before + 1 && w.calls(kGap) == 1);
+        CHECK(sword(w, 0x4c) == -0x40000 && sword(w, 0x50) == -0x10000 - 0xc000);
+        w.mem.set32(kSkater + 0x30b8, 1);
+        int frames = 0;
+        std::int32_t last = 0x1000, widest = 0;
+        while (moves::leveling(kSkater) && frames < 100) {
+            w.mem.set32(kSkater + 0x08, w.mem.u32(kSkater + 0x08) + static_cast<std::uint32_t>(sword(w, 0x4c) * static_cast<std::int32_t>(scale) / 256));
+            w.kit.moves_input(kSkater);
+            widest = std::max(widest, last - sword(w, 0x310c));
+            CHECK(sword(w, 0x310c) <= last && sword(w, 0x3110) <= 0x10);
+            last = sword(w, 0x310c);
+            ++frames;
+        }
+        CHECK(frames == 16 * 0x100 / static_cast<int>(scale) && widest < 0x500);   // no jump on the way over
+        CHECK(sword(w, 0x310c) <= -0xff0 && sword(w, 0x4c) == 0 && sword(w, 0x3134) == -0x1000 && w.calls(kLeaveTo) == 2);
+        CHECK(sword(w, 0x08) < 0 && moves::of(kSkater).spine);   // on the other side, until the landing
+        w.mem.set32(kSkater + 0x30b8, 0);
+        w.kit.moves_input(kSkater);
+        CHECK(!moves::of(kSkater).spine);
+    }
+    {   // the lip itself: not yet; a wall across his own: the level out
+        World w;
+        over_spine(w, 0x100, true, -0x1000);
+        w.kit.moves_input(kSkater);
+        CHECK(!moves::leveling(kSkater));
+        w.mem.set32(kFace, 0);
+        over_spine(w, 0x100, false, 0x100);
+        w.kit.moves_input(kSkater);
+        CHECK(moves::leveling(kSkater) && !moves::of(kSkater).spine);
+    }
+    {   // a flat roof on the other side: the level out
+        World w;
+        over_spine(w, 0x100, false, -0x1000, -0x1000);
+        w.kit.moves_input(kSkater);
+        CHECK(moves::leveling(kSkater) && !moves::of(kSkater).spine);
+    }
+    {   // its switch alone: no level out without a spine
+        rules(moves::kManual | moves::kSpine, 4);
+        World w;
+        over_spine(w, 0x100, false, 0x100);
+        w.kit.moves_input(kSkater);
+        CHECK(!moves::leveling(kSkater) && sword(w, 0x4c) == 0);
+    }
+}
+
+void test_pivot() {
+    rules(moves::preset(4), 4);
+    World w;
+    const auto held = [&w](std::uint32_t mode, std::uint16_t animation) {
+        w.mem.set32(kSkater + 0x2dd4, mode);
+        w.mem.set16(kSkater + 0xf6, animation);
+        w.mem.set8(kSkater + 0xf8, 3);
+        w.mem.set8(kSkater + 0x107, 0);
+    };
+    held(1, 0x28);
+    w.kit.moves_pivot(kSkater);
+    CHECK(w.calls(kGap) == 0 && w.calls(kAnimation) == 0);
+    // a bank without the turns: at once
+    w.mem.set8(kPad + 0x70, 1);
+    w.mem.set8(kPad + 0x71, 1);
+    w.kit.moves_pivot(kSkater);
+    CHECK(w.mem.u32(kSkater + 0x2dd4) == 2 && (w.mem.u32(kSkater + 0xd8) & 2) != 0 && w.calls(kGap) == 1 && w.calls(kRange) == 1 && w.mem.u16(kSkater + 0xfa) == 14);
+    // with them: the turn, then the other manual at its end
+    constexpr std::uint32_t kTable = 0x10018000;
+    host_options().extra_animations[moves::kNosePivotAnimation] = 230;
+    host_options().extra_animations[moves::kPivotAnimation] = 231;
+    w.mem.set32(0x0056d444, kTable);
+    w.mem.set32(kTable, 240);
+    w.mem.set32(kTable + 8 + 8 * 230, 13);
+    held(2, 0x29);
+    w.kit.moves_pivot(kSkater);
+    CHECK(w.calls(kAnimation) == 1 && w.mem.u32(kSkater + 0x2dd4) == 2);
+    held(2, 230);
+    w.kit.moves_pivot(kSkater);
+    CHECK(w.calls(kGap) == 1);
+    w.mem.set8(kSkater + 0x107, 1);
+    w.kit.moves_pivot(kSkater);
+    CHECK(w.calls(kGap) == 2 && w.mem.u32(kSkater + 0x2dd4) == 1 && (w.mem.u32(kSkater + 0xd8) & 2) == 0 && w.mem.u16(kSkater + 0xfa) == 12);
+    CHECK(moves::of(kSkater).pivots == 1 && moves::of(kSkater).nose_pivots == 1);
+    std::fill(std::begin(host_options().extra_animations), std::end(host_options().extra_animations), std::uint16_t{0});
+}
+
 }  // namespace
 
 int main() {
@@ -241,6 +374,8 @@ int main() {
     test_off();
     test_revert();
     test_level_out();
+    test_spine();
+    test_pivot();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

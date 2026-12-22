@@ -161,7 +161,9 @@ public:
     void moves_revert_drag(std::uint32_t self);
     void moves_input(std::uint32_t self);
     void moves_manual(std::uint32_t self);
-    void moves_level_out(std::uint32_t self);
+    void moves_air_turn(std::uint32_t self);
+    int moves_find_spine(std::uint32_t self);
+    void moves_pivot(std::uint32_t self);
     void fru_from_rotation_matrix(std::uint32_t self);                                 // 0x0049c7d0 (fastcall): the orientation shorts as the integer basis
     void publish_orientation_basis(std::uint32_t self);                                // 0x0049c850 (fastcall): the integer basis as the orientation shorts
     void handle_flips(std::uint32_t self);                                             // 0x0049e430 (fastcall)

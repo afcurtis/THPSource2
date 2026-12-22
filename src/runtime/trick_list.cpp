@@ -3,8 +3,10 @@
 #include "trick_database.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -589,6 +591,33 @@ std::vector<Source> read_sources(const std::function<Bytes(const std::string&)>&
     return out;
 }
 
+namespace {
+
+// A pivot without THPS4's: the pose THPS2 holds the manual (the nose manual) in, all of it turned round the way and in the frames THPS4's own is, a little slower at both ends
+Animation made_pivot(const Bank& bank, bool nose) {
+    const std::vector<Frame> held = decode(bank.animations[nose ? 0x29 : 0x28]);
+    if (held.empty()) {
+        return {};
+    }
+    const int frames = nose ? 13 : 15, turn = nose ? 1866 : -2555;
+    std::vector<Frame> out(static_cast<std::size_t>(frames), held.back());
+    for (int f = 0; f < frames; ++f) {
+        const double t = static_cast<double>(f) / (frames - 1);
+        const int by = static_cast<int>(std::lround(turn * t * t * (3 - 2 * t)));
+        for (auto& part : out[static_cast<std::size_t>(f)]) {
+            const int yaw = (part[1] + by) & 0xfff;
+            part[1] = static_cast<std::int16_t>(yaw >= 0x800 ? yaw - 0x1000 : yaw);
+        }
+        auto& pelvis = out[static_cast<std::size_t>(f)][0];   // its place goes round too; the others' are counted from it
+        const double sine = std::sin(by * std::numbers::pi / 2048), cosine = std::cos(by * std::numbers::pi / 2048), x = pelvis[3], z = pelvis[5];
+        pelvis[3] = static_cast<std::int16_t>(std::lround(cosine * x + sine * z));
+        pelvis[5] = static_cast<std::int16_t>(std::lround(cosine * z - sine * x));
+    }
+    return encode(out);
+}
+
+}  // namespace
+
 Merged merge(const Bytes& base_tricks, const Bytes& base_bank, const std::vector<Source>& sources, const std::vector<Extra>& extras, std::string& error) {
     error.clear();
     const auto say = [&](const std::string& line) { error += (error.empty() ? "" : "; ") + line; };
@@ -743,6 +772,14 @@ Merged merge(const Bytes& base_tricks, const Bytes& base_bank, const std::vector
     }
     if (work.added.empty()) {
         return out;
+    }
+    for (const auto& [game, number] : kMoveAnimations) {   // the disc is not there
+        if (std::none_of(work.numbers.begin(), work.numbers.end(), [&](const auto& n) { return n[0] == game && n[1] == number; })) {
+            if (Animation made = made_pivot(bank, number == kMoveAnimations[0][1]); made.frames != 0) {
+                work.numbers.push_back({game, number, static_cast<int>(kBaseAnimations + work.animations.size())});
+                work.animations.push_back(std::move(made));
+            }
+        }
     }
     try {
         const std::size_t table = work.image.size();

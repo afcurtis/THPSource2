@@ -132,10 +132,12 @@ struct HostOptions {
     // The merged trick list (plans PSXAssets.md A6; trick_list.hpp, standalone_trick_list.cpp): the size of the TRICKS.BIN served when a set holds an imported trick,
     // 0 the game's own file, whose offsets are signed words; the merged one's are unsigned (trick_offset). wide_animations: the SK2ANIM.PSX served has more than
     // 256 animations, which the replay's 8 bits and the pose cache's byte do not hold. extra_animations: numbers to keep at a level's load though no trick of the
-    // players names them (a move's: trick_list.hpp kMoveAnimations), 0 none
+    // players names them (a move's: trick_list.hpp kMoveAnimations, by moves.hpp's Animation), 0 none. before_animations: asked just before a level loads SK2ANIM.PSX, for
+    // the moves on it (standalone_moves.cpp)
     std::uint32_t tricks_image = 0;
     bool wide_animations = false;
     std::uint16_t extra_animations[8] = {};
+    void (*before_animations)() = nullptr;
     bool picture_has_text = false;       // the picture now up has its lines drawn in: none over it, on the loading screen or the goals screen after it
     std::uint32_t items_region = 0xff;   // `name`'s PSX region while the level is loaded
     std::uint32_t items_kinds = 0;

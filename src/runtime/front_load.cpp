@@ -244,6 +244,9 @@ void FrontScreens::load_game() {
     if (global_half(m_, 0x0056b8d4) != 0) {
         engine(0x004cddc0);
     }
+    if (host_options().before_animations != nullptr) {   // Not retail: a move's own animations (standalone_moves.cpp); null in Classic Mode
+        host_options().before_animations();
+    }
     const std::uint32_t animation = engine_value(0x004b46a0, {0x0052c9f8, 1}, m_.cstring(0x0052c9f8, 0x10));
     for (std::uint32_t i = 0; i < count; ++i) {
         const std::uint32_t slot = engine_value(0x004b18a0, {i});

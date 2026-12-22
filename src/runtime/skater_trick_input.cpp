@@ -421,7 +421,7 @@ void SkaterKit::select_trick_sequence(Word self) {
 // 0x00492ea0 (thiscall)
 void SkaterKit::trick_script_update(Word self) {
     thiscall(kRefreshHistory, self);
-    if (moves::air_triggers()) {   // Not retail: the revert and the level out (moves.hpp)
+    if (moves::air_triggers()) {   // Not retail: the revert, the level out and the spine transfer (moves.hpp)
         moves_input(self);
     }
     thiscall(kSelectSequence, self);

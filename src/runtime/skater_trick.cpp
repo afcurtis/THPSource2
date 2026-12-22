@@ -53,7 +53,7 @@ void SkaterKit::trick_bail(Word self) {
     }
     engine(kPanelBail, {self});
     if (moves::air_triggers()) {   // Not retail (moves.hpp)
-        moves::of(self) = {.skater = self, .clock = global_word(m_, globals::kAnimationClock)};
+        moves::clear(self, global_word(m_, globals::kAnimationClock));
     }
     skater_at(m_, self).set_field_2c70(0);
     skater_at(m_, self).set_field_2c74(0);

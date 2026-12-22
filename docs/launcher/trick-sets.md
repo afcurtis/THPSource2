@@ -68,7 +68,8 @@ import works, one from before this too, and removing a disc needs nothing.
   angles and three offsets each, THPS2's skeleton; `decode` reads them). One whose name a disc already brought is skipped. Both callers (`TrickCatalog::load`, `install_trick_list`) must pass the same. Room left with
   both discs: about 90 records, 9 KB of scripts.
 - **For moves (A8, A9)**: `kMoveAnimations` are brought though no trick plays them (THPS4's pivots 0xe3, 0xe4); `Merged::animation(game, number)` gives the merged number, and one in `HostOptions::extra_animations` is loaded with
-  the level (the loader keeps only what a script or the fixed list names). `install_trick_list` serves the bank only with an imported trick in a set: a move that needs it must widen that condition.
+  the level (the loader keeps only what a script or the fixed list names). `install_trick_list` serves the files only with an imported trick in a set; for THPS4's moves `pivot_animations` serves the bank alone (docs/MOVES.md). Without THPS4's disc the merge makes both pivots itself (two animations
+  after all others, under the same numbers), so the list's hash without it is not the one before A8.
 - **Checks**: `opentony_trick_list_test`, `opentony_trick_list_discs_test` (with the player's files), `launcher_core` (`test_imported_tricks`); in play `scripts/play/moves/tricks.py` (each trick done once, a sheet of frames).
 
 ### THPS1's tricks

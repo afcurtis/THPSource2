@@ -11,6 +11,8 @@ namespace opentony::kitdll {
 bool trick_list_named();
 // Makes the list and serves its two files. The cold boot calls it before anything reads them; nothing without OT_TRICK_LIST and a trick set
 void install_trick_list();
+// The pivots' animations of the merged bank for the level about to load, or not (then the game's own bank is served, unless the set has the merged one)
+void pivot_animations(bool on);
 // A binding block with the records the list in play does not have taken out (every one past THPS2's when the merged list could not be made)
 void usable_tricks(std::uint8_t (&block)[0x35]);
 // TRICKS.BIN's size as the game has it loaded

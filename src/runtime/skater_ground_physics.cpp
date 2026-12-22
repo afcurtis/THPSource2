@@ -1335,6 +1335,9 @@ void SkaterKit::ground_post_collision(Word self) {
     if (sk.field_2dd4() == 0) {
         return;
     }
+    if (moves::on(moves::kPivot)) {   // Not retail (moves.hpp)
+        moves_pivot(self);
+    }
     Word timer = sk.field_2f24();
     if (timer != 0) {
         timer -= 200;

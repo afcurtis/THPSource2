@@ -3,6 +3,7 @@
 
 #include "guest_arena.hpp"
 #include "standalone_pictures.hpp"
+#include "standalone_trick_list.hpp"
 #include "../../launcher/scores.hpp"
 #include "../../runtime/host_options.hpp"
 
@@ -48,6 +49,12 @@ moves::Rules rules_on(int level_game) {
     return s.installed ? moves::resolve(s.choice, s.custom, level_game, s.forced) : moves::Rules{};
 }
 
+// HostOptions::before_animations
+void before_animations() {
+    const int game = own_game(static_cast<std::int32_t>(*arena::host<const std::uint32_t>(kCurrentLevel)));
+    pivot_animations((rules_on(game).bits & moves::kPivot) != 0);
+}
+
 }  // namespace
 
 void moves_install() {
@@ -58,6 +65,7 @@ void moves_install() {
     s.choice = moves::parse_choice(choice != nullptr ? choice : "");
     s.custom = custom != nullptr ? moves::parse_switches(custom) : moves::kThps2;
     runtime::host_options().moves_text = moves_text;
+    runtime::host_options().before_animations = before_animations;
     scores::rules_in_play = moves_tag;
 }
 

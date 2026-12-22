@@ -130,13 +130,13 @@ void synthetic() {
         return;
     }
     CHECK(m.added[0].name == "oddflip" && m.added[0].game == 3 && m.added[1].name == "plain spin");
-    CHECK(m.animations.size() == 1 && m.animation(3, 0x3b) == 218 && m.animation(3, 0x1c) == 0x1c && m.animation(3, 0x57) == -1);
+    CHECK(m.animations.size() == 3 && m.animation(3, 0x3b) == 218 && m.animation(4, 0xe3) == 219 && m.animation(4, 0xe4) == 220 && m.animation(3, 0x1c) == 0x1c && m.animation(3, 0x57) == -1);
     CHECK(std::equal(tricks.begin() + 12, tricks.end(), m.tricks.begin() + 12));   // (the header's section 5 is what moved)
     tl::Bytes image = m.tricks;
     const TrickDatabase db = TrickDatabase::build(image);
     CHECK(db.count() == 4 && db.record(2).name == "oddflip" && m.tricks[db.record(2).source + 1u] == 218 && m.tricks[db.record(3).source + 1u] == 0x1c);
     tl::Bank read;
-    CHECK(tl::read_bank(m.bank, read, error) && read.animations.size() == 219 && read.animations[218] == still(1000 + 0x3b) && read.animations[217] == still(100 + 217));
+    CHECK(tl::read_bank(m.bank, read, error) && read.animations.size() == 221 && read.animations[218] == still(1000 + 0x3b) && read.animations[217] == still(100 + 217));
     // the same files the same list; another file another hash
     CHECK(tl::merge(tricks, bank, {three}, {}, error).hash == m.hash);
     tl::Source other = three;
@@ -229,7 +229,7 @@ int real(const std::string& tricks_path, const std::string& bank_path, const std
         return m;
     };
     const tl::Merged both = count(sources, 48, 43);
-    (void)count({sources[0]}, 42, 35);
+    (void)count({sources[0]}, 42, 37);
     (void)count({sources[1]}, 45, 40);
     // THPS1's: 15 with no disc, three of them THPS3's too; the three animations moved from its skaters' files
     const std::string data = std::string(tricks_path).substr(0, std::string(tricks_path).find_last_of('/') + 1);
@@ -245,7 +245,17 @@ int real(const std::string& tricks_path, const std::string& bank_path, const std
     std::printf("with THPS1's: %d and %d tricks, %d bytes of scripts\n", static_cast<int>(alone.base_count + alone.added.size()), static_cast<int>(all.base_count + all.added.size()), static_cast<int>(all.tricks.size()));
     std::string pulled;
     tl::Bank grown, own;
-    CHECK(tl::read_bank(bank, own, pulled) && tl::read_bank(alone.bank, grown, pulled) && grown.animations.size() == 218 + 3);
+    CHECK(tl::read_bank(bank, own, pulled) && tl::read_bank(alone.bank, grown, pulled) && grown.animations.size() == 218 + 3 + 2);
+    // the pivots without THPS4's disc: as long as its own, from the held manual to a pose turned round as far
+    tl::Bank theirs4;
+    CHECK(tl::read_bank(sources[1].bank, theirs4, pulled));
+    for (const auto& [game, number] : tl::kMoveAnimations) {
+        const auto made = tl::decode(grown.animations[static_cast<std::size_t>(alone.animation(game, number))]), known = tl::decode(theirs4.animations[static_cast<std::size_t>(number)]);
+        CHECK(!made.empty() && made.size() == known.size());
+        for (const std::size_t f : {std::size_t{0}, made.size() - 1}) {
+            CHECK(f < known.size() && std::abs(((made[f][0][1] - known[f][0][1] + 2048) & 4095) - 2048) <= 16);
+        }
+    }
     // one both games have (the McTwist, a kickflip), moved the same way, is THPS2's: every joint's turn, and the pelvis and board within three units
     for (const auto& [who, theirs, ours] : {std::tuple{"hawk", 62, 0x5c}, std::tuple{"muska", 20, 0x14}, std::tuple{"muska", 62, 0xd5}, std::tuple{"steamr", 20, 0x14}}) {
         const auto moved = tl::decode(tl::thps1_animation(skater(std::string(who) + ".psx"), who, theirs));

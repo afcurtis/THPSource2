@@ -20,6 +20,8 @@ namespace {
 namespace tl = runtime::trick_list;
 
 int g_records = 105;   // THPS2's own; the list in play has this many
+std::uint16_t g_pivots[tl::kMoveAnimations.size()] = {};   // their numbers in the merged bank, once it was made
+bool g_pivot_bank = false;                                 // it is served for them alone
 
 tl::Bytes read_imported(const std::string& name) {
     const std::string any = level_set_import_dir(runtime::level_set::kThps3);   // ".../Imported/THPS3"
@@ -34,6 +36,30 @@ tl::Bytes read_imported(const std::string& name) {
     return bytes;
 }
 
+// THPS2's tricks and animations with the discs' behind them; empty when the game's own two files are not there
+tl::Merged merged_list() {
+    tl::Bytes tricks, bank;
+    if (!read_data_file("data/tricks.bin", tricks) || !read_data_file("data/sk2anim.psx", bank)) {
+        std::printf("tricks: the game's own trick files are not there; no imported tricks\n");
+        std::fflush(stdout);
+        return {};
+    }
+    const auto game_file = [](const std::string& name) {
+        tl::Bytes bytes;
+        return read_data_file("data/" + name, bytes) ? bytes : tl::Bytes{};
+    };
+    std::string error;
+    tl::Merged list = tl::merge(tricks, bank, tl::read_sources(read_imported), tl::thps1_tricks(game_file), error);
+    if (!error.empty()) {
+        std::printf("tricks: %s\n", error.c_str());
+    }
+    for (std::size_t k = 0; k < std::size(g_pivots); ++k) {
+        const int number = list.tricks.empty() ? -1 : list.animation(tl::kMoveAnimations[k][0], tl::kMoveAnimations[k][1]);
+        g_pivots[k] = static_cast<std::uint16_t>(number < 0 ? 0 : number);
+    }
+    return list;
+}
+
 }  // namespace
 
 bool trick_list_named() {
@@ -45,21 +71,7 @@ void install_trick_list() {
     if (!trick_list_named() || !(game_options().has_quick_tricks || split_options().has_p2_tricks)) {
         return;
     }
-    tl::Bytes tricks, bank;
-    if (!read_data_file("data/tricks.bin", tricks) || !read_data_file("data/sk2anim.psx", bank)) {
-        std::printf("tricks: the game's own trick files are not there; no imported tricks\n");
-        std::fflush(stdout);
-        return;
-    }
-    const auto game_file = [](const std::string& name) {
-        tl::Bytes bytes;
-        return read_data_file("data/" + name, bytes) ? bytes : tl::Bytes{};
-    };
-    std::string error;
-    tl::Merged list = tl::merge(tricks, bank, tl::read_sources(read_imported), tl::thps1_tricks(game_file), error);
-    if (!error.empty()) {
-        std::printf("tricks: %s\n", error.c_str());
-    }
+    tl::Merged list = merged_list();
     const auto wanted = static_cast<std::uint32_t>(std::strtoul(std::getenv("OT_TRICK_LIST"), nullptr, 16));
     if (list.tricks.empty() || list.hash != wanted) {   // (a mod's own TRICKS.BIN or SK2ANIM.PSX, a disc taken away since: another list than the set's numbers are of)
         std::printf("tricks: %s; the imported tricks are left out\n", list.tricks.empty() ? "no merged list" : "the merged list is not the launcher's");
@@ -75,6 +87,24 @@ void install_trick_list() {
     std::fflush(stdout);
     provide_file("tricks.bin", std::move(list.tricks));
     provide_file("sk2anim.psx", std::move(list.bank));
+}
+
+void pivot_animations(bool on) {
+    runtime::HostOptions& host = runtime::host_options();
+    if (host.tricks_image == 0 && on != g_pivot_bank) {   // no imported trick in the set: the bank is served for the pivots alone, the tricks stay THPS2's file
+        tl::Bytes bank;
+        if (on) {
+            bank = merged_list().bank;
+            std::printf("moves: the pivots' animations %d and %d, a bank of %u bytes\n", g_pivots[0], g_pivots[1], static_cast<unsigned>(bank.size()));
+            std::fflush(stdout);
+        }
+        g_pivot_bank = on;
+        host.wide_animations = !bank.empty();
+        provide_file("sk2anim.psx", std::move(bank));   // (empty: the game's own again)
+    }
+    for (std::size_t k = 0; k < std::size(g_pivots); ++k) {
+        host.extra_animations[k] = on ? g_pivots[k] : std::uint16_t{0};
+    }
 }
 
 void usable_tricks(std::uint8_t (&block)[0x35]) {
