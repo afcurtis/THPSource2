@@ -31,6 +31,7 @@ from .common import load_yaml, resolve
 ENV = "OPENTONY_WORKER"
 WORKER_ROOT = "build/gw"
 LAST_DISPLAY = 99  # X display numbers 99 - id: two digits like the `:99` that `xvfb-run -a` picks
+LAST_DISPLAY_ENV = "OPENTONY_LAST_DISPLAY"
 _ID = re.compile(r"\d\d")
 
 # Names in the game directory a worker keeps for itself: the game writes them, or the harness stages them
@@ -78,7 +79,15 @@ def runtime_dir(worker: str) -> Path:
 
 
 def display_number(worker: str) -> int:
-    return LAST_DISPLAY - int(worker)
+    """99 - id, or counted down from `OPENTONY_LAST_DISPLAY` when another program holds one of the usual displays."""
+
+    value = os.environ.get(LAST_DISPLAY_ENV)
+    if not value:
+        return LAST_DISPLAY - int(worker)
+    # two digits for every worker (40 at most), as the environment block needs
+    if not (value.isascii() and value.isdigit() and 50 <= int(value) <= LAST_DISPLAY):
+        raise WorkerError(f"{LAST_DISPLAY_ENV}={value!r}: expected 50 to {LAST_DISPLAY}")
+    return int(value) - int(worker)
 
 
 # a run outside the workers (a CPU-lane step, a run by hand) searches for a free display from here up, above the workers' :99 and down: `xvfb-run -a`

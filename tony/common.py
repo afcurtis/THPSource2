@@ -66,7 +66,7 @@ def capture(command: list[str], *, env: dict[str, str] | None = None, cwd: Path 
     return result.returncode, result.stdout.strip()
 
 
-GATE_VARIABLES = ("OPENTONY_WORKER", "OPENTONY_TIMEOUT_SCALE", "OPENTONY_GATES_NATIVE_ALL")
+GATE_VARIABLES = ("OPENTONY_WORKER", "OPENTONY_TIMEOUT_SCALE", "OPENTONY_GATES_NATIVE_ALL", "OPENTONY_LAST_DISPLAY")
 
 
 def wine_env(prefix: str | Path | None = None) -> dict[str, str]:

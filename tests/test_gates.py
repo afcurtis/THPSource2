@@ -26,6 +26,13 @@ def no_real_worker_cleanup(monkeypatch):
     return released
 
 
+@pytest.fixture(autouse=True)
+def the_usual_displays(monkeypatch):
+    """The gate that runs these tests may have moved its own workers' displays."""
+
+    monkeypatch.delenv(workers.LAST_DISPLAY_ENV, raising=False)
+
+
 def make_gate(tmp_path: Path, steps, **kwargs) -> gates.Gate:
     kwargs.setdefault("jobs", 2)
     return gates.Gate(steps, directory=tmp_path / "gates", poll=0.02, echo=None, **kwargs)
@@ -98,6 +105,22 @@ def test_runtime_dir_and_display_follow_the_worker(monkeypatch):
     command = display.xvfb_command({}, {})
     assert command[1:3] == ["-n", str(workers.display_number("02"))]
     assert "-a" not in command
+
+
+def test_the_worker_displays_move_past_a_display_another_program_holds(monkeypatch):
+    from tony.common import wine_env
+
+    monkeypatch.delenv(workers.LAST_DISPLAY_ENV, raising=False)
+    assert workers.display_number("02") == 97
+    monkeypatch.setenv(workers.LAST_DISPLAY_ENV, "90")
+    assert workers.display_number("02") == 88
+    assert workers.LAST_DISPLAY_ENV not in wine_env()
+    monkeypatch.setenv(workers.LAST_DISPLAY_ENV, "50")
+    assert all(len(f":{workers.display_number(w)}") == len(":99") for w in workers.worker_ids(40))
+    for bad in ("49", "100", "x"):
+        monkeypatch.setenv(workers.LAST_DISPLAY_ENV, bad)
+        with pytest.raises(workers.WorkerError):
+            workers.display_number("02")
 
 
 def fake_disc(tmp_path: Path) -> Path:
