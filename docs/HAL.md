@@ -577,7 +577,8 @@ preferred backend, OpenGL 3.3 the fallback.
   the texel darkened and saturated (walls half), puddles from value noise on flat ground,
   a Schlick sheen of `reflect` plus the lamps' light, rain's rings within 4,200 units. Snow:
   up-facing faces (`-n.y` 0.74 to 0.90), a noise edge that moves with the cover, capped at
-  0.78, lit by the graded light and fogged as a texel. `surface` zero (the launcher's 0, any
+  0.78, lit by the graded light and fogged as a texel. None on water: the textures of `kWaterKeys` (`lit_textures.h`; the
+  sea at THPS4's Shipyard and Alcatraz) skip the branch in snow. `surface` zero (the launcher's 0, any
   other weather, no map yet): the branch is not taken and the picture is W5's.
 
 ### The frame after a load (NVIDIA's threaded driver)

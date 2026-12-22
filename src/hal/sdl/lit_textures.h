@@ -177,4 +177,12 @@ static const unsigned long long kBeamDefaultKeys[] = {
     0x2cf9330ea228f1a8ull  /* Skate Park: daylight on the high windows */
 };
 
+/* Water (2026-12-22, FixBatchDec22's follow-up): no snow settles on it. The levels whose sea lies in the open and is drawn as the world; found by OT_TEXTURE_DUMP and the
+ * faces at the sea's height, the only ones that use them. */
+static const unsigned long long kWaterKeys[] = {
+    0x0170fdbb40c157c3ull, /* Alcatraz: the bay */
+    0xc279541ca3d4b8a1ull, /* Shipyard: the sea */
+    0xf4a0eed08a28f7e7ull  /* Shipyard: the sea */
+};
+
 #endif /* OPENTONY_HAL_SDL_LIT_TEXTURES_H */

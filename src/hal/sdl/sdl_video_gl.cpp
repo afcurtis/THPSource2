@@ -929,6 +929,7 @@ struct Texture {
     uint8_t lit_kind;         // E4b: 0 the art's colour (a sign), 1 warm (a lamp, a window: warm light, off by day outdoors), 2 steady (on at every hour), 3 a bulb (warm at night, its own paint by day, a wider pool: 2026-12-07)
     uint64_t lit_key;         // enhancedlights.md L1 (temporary): the key the lit list matched
     uint8_t flood;            // 2026-12-09: a floodlight (kLitFloodKeys): a bulb whose pool is kFloodReach, brighter
+    uint8_t water;            // 2026-12-22 (with the lit list on): on kWaterKeys: no snow settles on it
     uint8_t daylight;         // 2026-12-05 (with the lit list on): 1 a pane (a window, a painted view of the outside: the sky's grade), 2 a beam (daylight drawn additive: faded at night)
     GLint set_filter;         // the filter and wrap last set on the GL texture by a draw (0: not set); only flush_draws sets them
     GLint set_wrap;
@@ -3927,6 +3928,7 @@ OtHalHandle OT_HAL_CALL video_texture_create(const OtHalTextureDesc *desc) {
         texture.cutout = 0;
         texture.lit = 0;
         texture.lit_offset = 0;
+        texture.water = 0;
         texture.daylight = 0;
         texture.set_filter = 0;
         texture.set_wrap = 0;
@@ -3966,6 +3968,7 @@ void upload_indexed(Texture &texture) {
 void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
     texture.lit = 0;
     texture.daylight = 0;
+    texture.water = 0;
     if (texture.indices != 0 || texture.width <= 0 || texture.height <= 0) {
         return;
     }
@@ -3978,6 +3981,11 @@ void lit_classify(Texture &texture, const void *pixels, int32_t pitch) {
     const uint64_t key = ot_hal_texture_key(texture.width, texture.height, texture.format, pixels, static_cast<size_t>(texture.width) * texture.height * bytes);
     int lit = 0;
     int daylight = 0;
+    for (unsigned int entry = 0; entry < sizeof(kWaterKeys) / sizeof(kWaterKeys[0]); ++entry) {
+        if (kWaterKeys[entry] == key) {
+            texture.water = 1;
+        }
+    }
     for (unsigned int entry = 0; entry < sizeof(kLitDefaultKeys) / sizeof(kLitDefaultKeys[0]); ++entry) {
         if (kLitDefaultKeys[entry] == key) {
             lit = 1;
@@ -4529,7 +4537,10 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
     // paint's alpha bit is SRC_ALPHA, INV_SRC_ALPHA), with this level's cover map
     const bool glow = (state->flags & OT_HAL_DRAW_BLEND) && (state->dst_factor == OT_HAL_FACTOR_ONE || state->src_factor == OT_HAL_FACTOR_ZERO ||
                                                             state->dst_factor == OT_HAL_FACTOR_INV_SRC_COLOR || state->blend_op != OT_HAL_BLEND_OP_ADD);
-    const int surf = (cls == OT_HAL_ATMOSPHERE_WORLD && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && !glow && g_atmo_look.projection[0] > 0.0f &&
+    // snow does not settle on the sea (kWaterKeys); rain's look on it is the ground's
+    const bool snowed_water = g_atmo_look.surface[1] > 0.0f && g_atmo_look.surface[0] <= 0.0f && state->texture != OT_HAL_INVALID_HANDLE &&
+                              state->texture < kMaxTextures && g_textures[state->texture].water != 0;
+    const int surf = (cls == OT_HAL_ATMOSPHERE_WORLD && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && !glow && !snowed_water && g_atmo_look.projection[0] > 0.0f &&
                       g_cover_texture != 0 && g_cover_level == g_atmo_look.level && (g_atmo_look.surface[0] > 0.0f || g_atmo_look.surface[1] > 0.0f)) ? 1 : 0;
     uniform_int(g_atmo_lamps, lamps, c.atmo_lamps);
     uniform_int(g_atmo_sky_on, sky, c.atmo_sky);
