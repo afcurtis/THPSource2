@@ -639,7 +639,7 @@ def register(subparsers) -> None:
         p.add_argument("--fail-fast", action="store_false", dest="keep_going", default=None,
                        help="stop at the first failure (default for quick)")
         p.add_argument("--tests", nargs="*", help="quick, feature: test files to run (default: the changed ones)")
-        p.add_argument("--env", nargs="*", metavar="KEY=VALUE", help="feature: a second win64 smoke with these options on (e.g. OT_FOG_DISTANCE=40)")
+        p.add_argument("--env", nargs="*", action="extend", metavar="KEY=VALUE", help="feature: a second win64 smoke with these options on (e.g. OT_FOG_DISTANCE=40)")
         p.add_argument("--native-hooks", help="test the gate: the OPENTONY_HOOKS selection of the native-all variant "
                        "(e.g. fault:NAME must be caught)")
         p.add_argument("--only", nargs="+", metavar="PREFIX",

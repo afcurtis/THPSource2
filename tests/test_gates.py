@@ -452,3 +452,13 @@ def test_hooks_build_defaults_to_both_architectures(monkeypatch):
     monkeypatch.setattr(hooks, "hooks_build", fake)
     assert real(argparse.Namespace(arch="both", capture=False, clean=False)) == 0
     assert order == ["32", "64"]
+
+
+def test_env_given_twice_keeps_both():
+    """A second --env replaced the first, and the gate was green without the option it was given for."""
+
+    from tony import cli
+
+    argv = ["--env", "OT_A=1", "OT_B=2", "--env", "OT_C=3"]
+    assert cli.build_parser().parse_args(["gates", "feature", *argv]).env == ["OT_A=1", "OT_B=2", "OT_C=3"]
+    assert cli.build_parser().parse_args(["release", "smoke", *argv]).env == ["OT_A=1", "OT_B=2", "OT_C=3"]

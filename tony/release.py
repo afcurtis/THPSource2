@@ -390,7 +390,7 @@ def register(subparsers) -> None:
     p.set_defaults(func=release_install)
     p = sub.add_parser("smoke", help="install the 64-bit release in build/win64-smoke and play a headless Hangar Quick Start in it under Wine")
     p.add_argument("--frames", type=int, default=300)
-    p.add_argument("--env", nargs="*", metavar="KEY=VALUE", help="options for the run, e.g. OT_FOG_DISTANCE=50")
+    p.add_argument("--env", nargs="*", action="extend", metavar="KEY=VALUE", help="options for the run, e.g. OT_FOG_DISTANCE=50")
     p.add_argument("--no-build", action="store_true", help="use the programs already built")
     p.add_argument("--name", default="default", help="the install folder under build/win64-smoke (two smokes at once need two names)")
     p.set_defaults(func=release_smoke)
