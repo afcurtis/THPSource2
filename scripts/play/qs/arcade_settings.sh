@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Arcade Mode's Settings headless (plans ArcadeMode.md, A4; deck and trucks 2026-12-18): bash scripts/play/qs/arcade_settings.sh [NAME]
 # OT_ARCADE=1 with a scratch THPSource2.ini (OPENTONY_SETTINGS): SETTINGS -> skater right (Bob Burnquist), style right (B), deck right (his second, Stencil
-# Enforcer), trucks left (Tight), time left (Sunset -> Midday: live), weather left (Clear -> Snowy: live), APPLY (the file written, the home reloads with Bob
+# Enforcer), trucks left (Tight), time left (Real Time -> Fast Cycle: live), weather left (Clear -> Snowy: live), APPLY (the file written, the home reloads with Bob
 # on that deck), Esc -> FREE SKATE -> NY City: a load, as the trucks differ from the home's. Checks the log and the file's keys (the launcher's [Atmosphere] and
 # the other lines kept). Output: build/play/qs/NAME/run.txt, build/play/qs/NAME/THPSource2.ini
 set -u
@@ -23,17 +23,17 @@ expect() {
     if grep -q -- "$1" "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi
 }
 expect "options: arcade: status 0x43" "$run"
-expect "options: arcade: settings written (skater 1, look 1, deck 1, trucks 0, time 2, weather 3)" "$run"
+expect "options: arcade: settings written (skater 1, look 1, deck 1, trucks 0, time 5, weather 3)" "$run"
 expect "options: arcade: skater 0 rides deck 0 (Full Skull 99), Medium trucks" "$run"
 expect "options: arcade: skater 1 rides deck 1 (Stencil Enforcer), Tight trucks" "$run"
 expect "options: quick start: free skate, level 3, skater 1, look 1" "$run"
 expect "options: arcade: skater bonus 20 20 20 20 20, trucks 1" "$run"   # every deck owned: the last deck's 5/5/5 (init_stats)
 expect "options: arcade: skater bonus 20 20 20 20 20, trucks 0" "$run"   # Tight, after APPLY
-expect "options: arcade: pick: skater 1, look 1, deck 1, trucks 0, time 2, weather 3$" "$run"
+expect "options: arcade: pick: skater 1, look 1, deck 1, trucks 0, time 5, weather 3$" "$run"
 expect "QuickSkater=1" "$ini"
 expect "QuickLook=1" "$ini"
 expect "\[Arcade\]" "$ini"
-expect "^TimeOfDay=2" "$ini"
+expect "^TimeOfDay=5" "$ini"
 expect "^Weather=3" "$ini"
 expect "^Decks=0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" "$ini"
 expect "^Trucks=1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1" "$ini"
