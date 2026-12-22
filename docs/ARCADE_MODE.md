@@ -191,7 +191,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   `QuickMode`'s number (the launcher's Quick Start competition is unchanged).
 - **Files.** Nothing reads, writes or deletes `Saves\arcade_competition.tsv`. The archive step (`archive_competition_rows`: old `competition` rows to
   `highscores_competition_before_ladder.tsv` when the ladder file was missing) no longer runs; a file it made stays, and the ladder's own rows stay in `highscores.tsv` and on the boards.
-- **Left for C5:** `arcade_lists.hpp kCompetitionLadder` / `competition_step`, read only by the launcher's Progress (`launcher/stats.hpp`). `ladder_id` is also `page_of`'s.
+- **C5 (2026-12-22):** `kCompetitionLadder` / `competition_step` are gone; the launcher's medals are the nine contest levels' (`launcher/stats.hpp kContestLevels`). `ladder_id` stays for `page_of`.
 - **Crowd.** Arcade sets `quiet_crowd` for every run but a CAREER contest, and `crowd_everywhere` for a CAREER contest only: `AudioGame::has_crowd` takes it as the record's +0x3c crowd word.
   Only THPS2's contest banks hold the crowd's WAVs (bank 12 The Bullring: 44 loop `crowdwalaX`, 47, 48, 49, 50, 222; bank 9 Skatestreet: 44 loop `sscrowdwala1`, 47, 48, 49, 50, 222; bank 11
   its own; 46 and 0xed+0x30 exist in no bank, silent in retail too). `standalone_audio.cpp audio_keep_crowd` copies bank 9's six crowd entries into bank 16's unused tail (entries 59..65) before

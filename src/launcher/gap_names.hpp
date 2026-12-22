@@ -26,5 +26,18 @@ inline constexpr const char* kGapNames21[] = {"[ACID DROP-IN]", "[BACKWOODS LEDG
 inline constexpr const char* kGapNames22[] = {"[BHOUSE RAIL]", "[CHANNEL GAP]", "[DECK GAP]", "[DECK GRIND]", "[ET GRIND]", "[HIGH DECK GAP]", "[LOW DECK GAP]", "[MB EMERSON GRIND]", "[POOL GRIND]", "[ROLL IN CHANNEL GAP]"};
 inline constexpr int kLevelGapTotals[23] = {21, 43, 33, 41, 41, 36, 41, 31, 9, 70, 0, 0, 0, 0, 16, 21, 12, 15, 25, 12, 7, 23, 10};
 inline constexpr const char* const* kGapNames[23] = {kGapNames0, kGapNames1, kGapNames2, kGapNames3, kGapNames4, kGapNames5, kGapNames6, kGapNames7, kGapNames8, kGapNames9, nullptr, nullptr, nullptr, nullptr, kGapNames14, kGapNames15, kGapNames16, kGapNames17, kGapNames18, kGapNames19, kGapNames20, kGapNames21, kGapNames22};
+// A career save's gap bits (career_saves.hpp): the place in kGapNames of the gap each bit of a level is, in the order of the game's gap table
+inline constexpr unsigned char kGapBits0[] = {6, 5, 15, 2, 20, 16, 4, 0, 9, 11, 1, 13, 14, 10, 8, 7, 12, 17, 19, 18, 3};
+inline constexpr unsigned char kGapBits1[] = {22, 14, 16, 15, 42, 40, 6, 41, 0, 20, 25, 28, 8, 5, 27, 3, 13, 2, 35, 12, 18, 29, 33, 32, 31, 9, 17, 36, 10, 38, 37, 21, 7, 1, 23, 11, 30, 4, 24, 26, 19, 39, 34};
+inline constexpr unsigned char kGapBits2[] = {17, 16, 9, 7, 25, 0, 19, 5, 10, 22, 23, 18, 28, 3, 32, 2, 29, 30, 1, 20, 15, 14, 21, 13, 8, 11, 12, 26, 6, 4, 24, 27, 31};
+inline constexpr unsigned char kGapBits3[] = {23, 26, 27, 25, 1, 15, 35, 18, 7, 17, 24, 32, 6, 16, 5, 20, 40, 37, 38, 14, 31, 13, 3, 4, 29, 30, 0, 10, 21, 19, 33, 9, 12, 8, 28, 34, 36, 11, 22, 39, 2};
+inline constexpr unsigned char kGapBits4[] = {18, 26, 29, 35, 7, 40, 5, 37, 17, 39, 19, 25, 24, 20, 22, 21, 13, 12, 34, 10, 31, 32, 3, 36, 9, 33, 16, 6, 38, 15, 4, 14, 28, 23, 0, 1, 27, 11, 2, 30, 8};
+inline constexpr unsigned char kGapBits5[] = {17, 3, 4, 23, 7, 10, 31, 6, 15, 27, 22, 24, 29, 21, 32, 13, 14, 34, 25, 20, 18, 35, 33, 30, 5, 12, 8, 0, 26, 9, 2, 16, 28, 11, 1, 19};
+inline constexpr unsigned char kGapBits6[] = {35, 2, 32, 38, 1, 21, 39, 19, 28, 4, 33, 24, 34, 40, 10, 11, 0, 14, 6, 3, 36, 12, 27, 29, 37, 25, 8, 26, 13, 7, 31, 17, 15, 9, 5, 30, 16, 23, 20, 18, 22};
+inline constexpr unsigned char kGapBits7[] = {14, 15, 26, 19, 30, 23, 1, 10, 0, 8, 5, 6, 9, 2, 11, 20, 16, 21, 12, 13, 3, 18, 17, 24, 28, 22, 4, 7, 25, 27, 29};
+inline constexpr unsigned char kGapBits8[] = {3, 4, 5, 7, 6, 0, 1, 2, 8};
+inline constexpr unsigned char kGapBits9[] = {11, 61, 10, 15, 69, 68, 67, 41, 40, 39, 18, 44, 16, 47, 50, 57, 49, 5, 14, 12, 28, 24, 53, 65, 64, 63, 32, 2, 45, 30, 9, 19, 60, 6, 31, 43, 56, 34, 33, 15, 62, 22, 36, 37, 1, 38, 0, 13, 29, 58, 17, 46, 48, 3, 42, 55, 4, 54, 27, 23, 52, 26, 25, 51, 59, 20, 21, 35, 7, 66, 8};
+inline constexpr int kGapBitCounts[10] = {21, 43, 33, 41, 41, 36, 41, 31, 9, 71};
+inline constexpr const unsigned char* kGapBitNames[10] = {kGapBits0, kGapBits1, kGapBits2, kGapBits3, kGapBits4, kGapBits5, kGapBits6, kGapBits7, kGapBits8, kGapBits9};
 
 }  // namespace opentony::stats

@@ -29,9 +29,10 @@
 #pragma once
 
 #include "launcher/scores.hpp"   // the level and skater names, and the small text helpers
+#include "launcher/career_saves.hpp"   // the original game's saves: goals, medals and gaps got
 #include "launcher/gap_names.hpp"   // each THPS2 level's gap names
 #include "runtime/level_set.hpp"   // THPS3/THPS4 gaps.bin rows (imported_gap_level)
-#include "runtime/arcade_lists.hpp"   // Arcade's competition ladder: the levels with a medal
+#include "runtime/arcade_lists.hpp"   // the levels' ids by game
 
 #include <algorithm>
 #include <cctype>
@@ -817,6 +818,8 @@ struct GapFound {
     int level = 0;
     std::string name;
     std::int64_t times = 0;
+    bool saved = false;   // found in a save of the original game (level_gaps)
+    bool found() const { return times > 0 || saved; }
 };
 
 // A gap is a `gap` record (S5: a kind 2 entry) or a trick line whose name is in square brackets (the game pushes some gaps as ordinary entries); the name is
@@ -830,7 +833,7 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
         }
         GapFound& g = found[{level, detail::lower(shown)}];
         if (g.name.empty()) {
-            g = GapFound{level, shown, 0};
+            g = GapFound{level, shown, 0, false};
         }
         g.times += std::max<std::int64_t>(times, 0);
     };
@@ -904,13 +907,14 @@ inline bool gap_counts(int level, std::string_view name) {
     return std::any_of(names.begin(), names.end(), [&wanted](const std::string& n) { return detail::lower(gap_case(n)) == wanted; });
 }
 
-// A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given (0: not found), in name order; empty for a level without a list
-inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level) {
+// A level's gaps by name (gap_case's casing), each with how often it was landed in the visits given and whether a save of the original game has it, in name order; empty for a level
+// without a list
+inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int level, const SavedCareer& saved = {}) {
     std::vector<GapFound> out;
     for (int n = 0; n < level_gap_total(level); ++n) {
         const std::string name = level < opentony::scores::kThps3First ? std::string(kGapNames[level][n])
                                                                        : imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)][static_cast<std::size_t>(n)];
-        out.push_back(GapFound{level, gap_case(name), 0});
+        out.push_back(GapFound{level, gap_case(name), 0, false});
     }
     for (const GapFound& g : gaps_found(visits)) {
         for (GapFound& o : out) {
@@ -918,6 +922,11 @@ inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int le
                 o.times += g.times;
                 break;
             }
+        }
+    }
+    if (level >= 0 && level < kSavedLevels) {
+        for (int bit = 0; bit < kGapBitCounts[level]; ++bit) {
+            out[kGapBitNames[level][bit]].saved |= saved.gap(level, bit);
         }
     }
     return out;
@@ -1178,8 +1187,12 @@ inline std::int64_t average_speed(const std::vector<Visit>& visits) {
     return millis > 0 ? (dist * 1000 + millis / 2) / millis : -1;
 }
 
-inline std::vector<Row> lifetime_rows(const std::vector<Visit>& visits, Units u = Units::metric) {
-    const Totals t = lifetime(visits);
+// `goals_at_least`: goals_got with the original game's saves, which the counter may not have seen given
+inline std::vector<Row> lifetime_rows(const std::vector<Visit>& visits, Units u = Units::metric, std::int64_t goals_at_least = 0) {
+    Totals t = lifetime(visits);
+    if (goals_at_least > t.counter("goals")) {
+        t.counters["goals"] = goals_at_least;
+    }
     std::vector<Row> rows;
     rows.push_back({"Time skating", duration_text(t.millis)});
     rows.push_back({"Level visits", opentony::scores::thousands(t.visits)});
@@ -2015,6 +2028,7 @@ inline constexpr const char* kGrindNames[] = {"BS 50-50",      "FS 50-50",      
 struct ChecklistTrick {
     std::string label;
     std::int64_t landed = 0;   // times
+    bool saved = false;        // a gap a save of the original game has, however often
 };
 struct ChecklistGroup {
     std::string title;   // "Flip", "Grab", "Lip", "Manual", "Grind" (or "Air" for a catalog without pages)
@@ -2244,6 +2258,12 @@ inline std::vector<TrickCount> most_bailed(const std::vector<Visit>& visits, std
     return out;
 }
 
+// The roster the launcher counts: the game's 20 character rows but the fourth created skater (character 16), which the game never offers (its create screens keep
+// three): the 13 pros, the three created skaters and the three secret ones (Officer Dick, Private Carrera, Spider-Man). Each one counts toward completion.
+inline constexpr int kUnusedSkater = 16;
+inline constexpr int kSkaterCount = static_cast<int>(opentony::scores::kSkaterNames.size()) - 1;   // 19
+inline bool is_listed_skater(int skater) { return skater >= 0 && skater < static_cast<int>(opentony::scores::kSkaterNames.size()) && skater != kUnusedSkater; }
+
 // ---- career goals (S12) ----
 
 // Each goal got (the `goal` records: the ms of skating into the visit), one a level and goal, by level and goal number: the fastest, the times got (a career save
@@ -2360,13 +2380,14 @@ inline const char* const* level_goals(int level) {
 // How many goals a goal level has: THPS2's ten, THPS1's six (0: no goals)
 inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 ? 6 : kGoalsALevel; }
 
-// A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got)
+// A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got, nor in a save of the original game). A goal only a save
+// has: no time (best -1), its skaters named; one both have is that skater's once. `only`: the saves' goals of that skater alone (the visits are given filtered)
 struct GoalRow {
     std::string words;
     bool got = false;
     GoalTime time;   // when got
 };
-inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int level) {
+inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int level, const SavedCareer& saved = {}, int only = -1) {
     std::vector<GoalRow> out;
     const char* const* goals = level_goals(level);
     if (goals == nullptr) {
@@ -2382,32 +2403,45 @@ inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int
                 break;
             }
         }
+        for (int s = 0; s < kSavedSkaters; ++s) {
+            if (!is_listed_skater(s) || (only >= 0 && s != only) || !saved.goal(s, level, n)) {
+                continue;
+            }
+            if (!row.got) {
+                row.got = true;
+                row.time.level = level;
+                row.time.number = n;
+                row.time.words = row.words;
+            }
+            std::vector<int>& ids = row.time.skater_ids;
+            const auto at = std::lower_bound(ids.begin(), ids.end(), s);   // (goal_times lists them by number)
+            if (at == ids.end() || *at != s) {
+                row.time.skaters.insert(row.time.skaters.begin() + (at - ids.begin()), opentony::scores::skater_name(s));
+                ids.insert(at, s);
+            }
+        }
         out.push_back(std::move(row));
     }
     return out;
 }
 
-// A skater's career as the stats saw it: the ten goals of each goal level (got in a visit with this skater, goal_checklist's rule) and a gold on each level of Arcade's
-// competition ladder (runtime/arcade_lists.hpp kCompetitionLadder: all 19, the three contests Marseille, Skate Street and the Bullring among them; a competition run
-// on the scores board with this skater and a gold medal). 5 x 10 goals and 19 golds make 69 (the person, 2026-12-20: the ladder's golds count).
-inline constexpr int kContestLevels[3] = {2, 5, 7};
+// A skater's career: the goals of each goal level got with this skater (goal_checklist's rule) and a gold on each of the nine contest levels, the levels that were
+// contests in their own game (ClassicCareer.md C5; the retired ladder's golds on other levels stay in the scores file and count nowhere here): THPS2's Marseille,
+// Skatestreet and The Bullring, THPS1's Skatepark Chicago, Burnside and Roswell, THPS3's Rio, Skater Island and Tokyo.
+inline constexpr int kContestLevels[] = {2, 5, 7, 17, 20, 22, 25, 28, 30};
 inline bool is_contest_level(int level) {
     return std::find(std::begin(kContestLevels), std::end(kContestLevels), level) != std::end(kContestLevels);
 }
-// a level with a medal to win: on the ladder (THPS2's Downhill Jam, Skatepark Chicago and Warehouse files, 10..12, stand for THPS1's)
-inline bool is_medal_level(int level) { return opentony::runtime::arcade::competition_step(level) >= 0; }
-// the same ladder level (10..12 and THPS1's 19, 17, 14)
-inline bool same_medal_level(int a, int b) {
-    namespace ar = opentony::runtime::arcade;
-    return ar::ladder_id(a) == ar::ladder_id(b);
-}
 inline int medal_rank(const std::string& m) { return m == "gold" ? 3 : m == "silver" ? 2 : m == "bronze" ? 1 : 0; }
-// a skater's best medal on a ladder level: "gold", "silver", "bronze" or empty
-inline std::string best_medal(const std::vector<opentony::scores::Record>& runs, int skater, int level) {
+// a skater's best medal on a contest level, from the scores file and the original game's saves: "gold", "silver", "bronze" or empty
+inline std::string best_medal(const std::vector<opentony::scores::Record>& runs, int skater, int level, const SavedCareer& saved = {}) {
     namespace sc = opentony::scores;
-    std::string best;
+    if (!is_contest_level(level)) {
+        return {};
+    }
+    std::string best = is_listed_skater(skater) ? saved.medal(skater, level) : "";
     for (const sc::Record& r : runs) {
-        if (r.mode == sc::Mode::Competition && r.skater == skater && same_medal_level(r.level, level) && medal_rank(r.medal) > medal_rank(best)) {
+        if (r.mode == sc::Mode::Competition && r.skater == skater && progress_level(r.level) == level && medal_rank(r.medal) > medal_rank(best)) {
             best = r.medal;
         }
     }
@@ -2416,19 +2450,20 @@ inline std::string best_medal(const std::vector<opentony::scores::Record>& runs,
 struct CareerRow {
     int level = 0;
     bool contest = false;   // no goals: the medal alone
-    int got = 0;            // goals got, and 1 more with a gold
-    int total = 0;          // 10 goals and the gold; a level with no goals: 1
+    int got = 0;            // goals got; a contest: 1 with a gold
+    int total = 0;          // the level's goals; a contest: 1
     int goals = 0;          // goals got (a goal level)
     std::string medal;      // the best medal: "gold", "silver", "bronze", empty for none
     std::vector<std::string> missing;   // a goal level's goals not got, in the level table's words
 };
 struct Career {
-    std::vector<CareerRow> rows;   // THPS2's levels, then THPS1's, in level order
+    std::vector<CareerRow> rows;   // THPS2's levels, then THPS1's, then THPS3's contests, in level order
     int got = 0;
     int total = 0;
 };
-inline Career skater_career(const std::vector<Visit>& visits, int skater, const std::vector<opentony::scores::Record>& runs) {
-    namespace ar = opentony::runtime::arcade;
+// `thps3`: with THPS3's contests (its disc is imported; without it they cannot be played, and 100% must be in reach)
+inline Career skater_career(const std::vector<Visit>& visits, int skater, const std::vector<opentony::scores::Record>& runs, const SavedCareer& saved = {},
+                            bool thps3 = true) {
     Career out;
     std::vector<Visit> mine;
     for (const Visit& v : visits) {
@@ -2436,15 +2471,12 @@ inline Career skater_career(const std::vector<Visit>& visits, int skater, const 
             mine.push_back(v);
         }
     }
-    for (int level = 0; level < ar::kThps1First + ar::kThps1Levels; ++level) {
-        const bool medal = is_medal_level(level) && ar::ladder_id(level) == level;   // the stand-ins once, as THPS1's
-        if (level_goals(level) == nullptr && !medal) {
-            continue;
-        }
+    const int levels = thps3 ? opentony::scores::kThps4First : opentony::scores::kThps3First;
+    for (int level = 0; level < levels; ++level) {
         CareerRow row;
         row.level = level;
         if (level_goals(level) != nullptr) {
-            for (const GoalRow& g : goal_checklist(mine, level)) {
+            for (const GoalRow& g : goal_checklist(mine, level, saved, skater)) {
                 if (g.got) {
                     ++row.goals;
                 } else {
@@ -2452,14 +2484,15 @@ inline Career skater_career(const std::vector<Visit>& visits, int skater, const 
                 }
             }
             row.total = level_goal_count(level);
-        } else {
+            row.got = row.goals;
+        } else if (is_contest_level(level)) {
             row.contest = true;
+            row.medal = best_medal(runs, skater, level, saved);
+            row.total = 1;
+            row.got = row.medal == "gold" ? 1 : 0;
+        } else {
+            continue;
         }
-        if (medal) {
-            row.medal = best_medal(runs, skater, level);
-            row.total += 1;
-        }
-        row.got = row.goals + (row.medal == "gold" ? 1 : 0);
         out.got += row.got;
         out.total += row.total;
         out.rows.push_back(std::move(row));
@@ -2467,40 +2500,46 @@ inline Career skater_career(const std::vector<Visit>& visits, int skater, const 
     return out;
 }
 
-// A skater's ladder medals: the best on each level, counted by colour, and the levels with a gold
+// A skater's contest medals: the best on each level, counted by colour, and the levels with a gold
 struct SkaterMedals {
     int golds = 0, silvers = 0, bronzes = 0;
-    int levels = 0;   // the ladder's levels (19)
+    int levels = 0;   // the contest levels: 9, 6 without THPS3's
     std::vector<int> gold_levels;
 };
-inline SkaterMedals skater_medals(const std::vector<opentony::scores::Record>& runs, int skater) {
-    namespace ar = opentony::runtime::arcade;
+inline SkaterMedals skater_medals(const std::vector<opentony::scores::Record>& runs, int skater, const SavedCareer& saved = {}, bool thps3 = true) {
     SkaterMedals out;
-    for (const ar::CompetitionStep& step : ar::kCompetitionLadder) {
+    for (const int level : kContestLevels) {
+        if (!thps3 && opentony::scores::is_thps3(level)) {
+            continue;
+        }
         ++out.levels;
-        const int m = medal_rank(best_medal(runs, skater, step.id));
+        const int m = medal_rank(best_medal(runs, skater, level, saved));
         out.golds += m == 3 ? 1 : 0;
         out.silvers += m == 2 ? 1 : 0;
         out.bronzes += m == 1 ? 1 : 0;
         if (m == 3) {
-            out.gold_levels.push_back(step.id);
+            out.gold_levels.push_back(level);
         }
     }
     return out;
 }
 
 // A level's golds on the scores board (a level's Stats page): every competition run there with a gold medal, and the different skaters who won one,
-// in the roster's order. The board only grows, so every gold since it began is counted.
+// in the roster's order. The board only grows, so every gold since it began is counted. A skater whose gold only a save of the original game has adds one.
+// None on a level that is no contest.
 struct ContestGolds {
     int golds = 0;
     std::vector<int> skaters;   // the skaters with a gold here, by id
 };
-inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& runs, int level) {
+inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& runs, int level, const SavedCareer& saved = {}) {
     namespace sc = opentony::scores;
     ContestGolds out;
+    if (!is_contest_level(level)) {
+        return out;
+    }
     std::vector<bool> won(sc::kSkaterNames.size(), false);
     for (const sc::Record& r : runs) {
-        if (r.mode == sc::Mode::Competition && same_medal_level(r.level, level) && r.medal == "gold") {
+        if (r.mode == sc::Mode::Competition && progress_level(r.level) == level && r.medal == "gold") {
             ++out.golds;
             if (r.skater >= 0 && r.skater < static_cast<int>(won.size())) {
                 won[static_cast<std::size_t>(r.skater)] = true;
@@ -2508,6 +2547,10 @@ inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& r
         }
     }
     for (std::size_t k = 0; k < won.size(); ++k) {
+        if (!won[k] && is_listed_skater(static_cast<int>(k)) && medal_rank(saved.medal(static_cast<int>(k), level)) == 3) {
+            won[k] = true;
+            ++out.golds;
+        }
         if (won[k]) {
             out.skaters.push_back(static_cast<int>(k));
         }
@@ -2516,12 +2559,6 @@ inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& r
 }
 
 // ---- the skaters, completion and points ----
-
-// The roster the launcher counts: the game's 20 character rows but the fourth created skater (character 16), which the game never offers (its create screens keep
-// three): the 13 pros, the three created skaters and the three secret ones (Officer Dick, Private Carrera, Spider-Man). Each one counts toward completion.
-inline constexpr int kUnusedSkater = 16;
-inline constexpr int kSkaterCount = static_cast<int>(opentony::scores::kSkaterNames.size()) - 1;   // 19
-inline bool is_listed_skater(int skater) { return skater >= 0 && skater < static_cast<int>(opentony::scores::kSkaterNames.size()) && skater != kUnusedSkater; }
 
 // How many of the roster's skaters a set holds (each once)
 inline int skater_count(const std::vector<int>& skaters) {
@@ -2545,7 +2582,7 @@ struct Completion {
     int got() const { return gaps + goals + golds; }
     int total() const { return gaps_total + goals_total + golds_total; }
 };
-inline Completion level_completion(const std::vector<Visit>& visits, const std::vector<opentony::scores::Record>& runs, int level) {
+inline Completion level_completion(const std::vector<Visit>& visits, const std::vector<opentony::scores::Record>& runs, int level, const SavedCareer& saved = {}) {
     Completion out;
     std::vector<Visit> here;
     for (const Visit& v : visits) {
@@ -2554,20 +2591,31 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
         }
     }
     out.gaps_total = level_gap_total(level);
-    for (const GapFound& g : level_gaps(here, level)) {   // only the level's own gaps: a name not on its list counts nothing
-        out.gaps += g.times > 0 ? 1 : 0;
+    for (const GapFound& g : level_gaps(here, level, saved)) {   // only the level's own gaps: a name not on its list counts nothing
+        out.gaps += g.found() ? 1 : 0;
     }
     if (level_goals(level) != nullptr) {
         out.goals_total = level_goal_count(level) * kSkaterCount;
-        for (const GoalRow& g : goal_checklist(here, level)) {
+        for (const GoalRow& g : goal_checklist(here, level, saved)) {
             out.goals += g.got ? skater_count(g.time.skater_ids) : 0;
         }
     }
-    if (is_medal_level(level)) {
+    if (is_contest_level(level)) {
         out.golds_total = kSkaterCount;
-        out.golds = skater_count(contest_golds(runs, level).skaters);
+        out.golds = skater_count(contest_golds(runs, level, saved).skaters);
     }
     return out;
+}
+
+// How many of THPS2's and THPS1's goals are got, a goal once a skater, by the visits or a save (Lifetime's "Career goals completed" is never below it)
+inline std::int64_t goals_got(const std::vector<Visit>& visits, const SavedCareer& saved) {
+    std::int64_t n = 0;
+    for (int level = 0; level < opentony::scores::kThps3First; ++level) {
+        for (const GoalRow& g : goal_checklist(visits, level, saved)) {
+            n += g.got ? skater_count(g.time.skater_ids) : 0;
+        }
+    }
+    return n;
 }
 
 // A share as a whole percent, rounded down so 100% means all of it

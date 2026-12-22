@@ -41,6 +41,7 @@ The home page has four doors:
 - **Network Play** is coming.
 
 **Leaderboard** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
+Progress adds up the original THPS2 game (its own saves too), Arcade Mode and, where it counts, Split Screen; runs with cheats on do not count.
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
 

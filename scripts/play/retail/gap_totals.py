@@ -1,7 +1,7 @@
 """The gaps each level has, from the retail gap checklist in a static image and THPS1's level files (gap_names.hpp kLevelGapTotals).
 
 Usage: .tools/venv/bin/python scripts/play/retail/gap_totals.py [build/static/thawk2_static.img] [--cpp]
---cpp prints src/launcher/gap_names.hpp (each level's gap names, the launcher's level page lists them all).
+--cpp prints src/launcher/gap_names.hpp (each level's gap names, the launcher's level page lists them all; and the name of each gap bit of a career save).
 
 THPS1 (launcher ids 14 + row): PARTYMOD's gap list (src/runtime/thps1_data.cpp kThps1Gaps) is grouped by kind, not level, and every THPS1 row's gap range
 is the same, so a level's gaps are the ids its own TRG opens: a TRG command 0xc9 (complete_gap) with a non-zero checksum opens the gap of its id, and a
@@ -92,24 +92,27 @@ def main():
         if ident != 0xFFFE:
             gaps.append((ident % 10000, entry[8:].split(b"\0")[0].decode("latin1")))
         address += GAP_STRIDE
-    names = []
+    names, bits = [], []
     for level in range(13):
         low, high = struct.unpack_from("<ii", read(LEVEL_TABLE + level * LEVEL_STRIDE + 0xB0, 8))
         level_names = by_name(name for ident, name in gaps if low <= ident <= high)
         names.append(level_names if level < 10 else [])   # 10..12 share the Hangar's range: none
+        if level < 10:   # a save's gap bit n: the nth entry of the table in the level's range (Career::gap_ordinal)
+            place = {n.strip("[]").lower(): k for k, n in enumerate(level_names)}
+            bits.append([place[name.strip("[]").lower()] for ident, name in gaps if low <= ident <= high])
         if "--cpp" not in sys.argv:
             print(level, low, high, len(level_names))
     names.append([])   # 13, a park
     names += thps1_levels()
     if "--cpp" in sys.argv:
-        print_cpp(names)
+        print_cpp(names, bits)
         return
     for level in range(THPS1_FIRST, BOARD_LEVELS):
         print(level, THPS1_TRG[level - THPS1_FIRST], len(names[level]))
     print("kLevelGapTotals:", [len(n) for n in names])
 
 
-def print_cpp(names):
+def print_cpp(names, bits):
     print("// Each level's gaps by name, one a name, case ignored, in name order: THPS2's 0..9 as the retail gap checklist has them, THPS1's 14..22 (14 + row) the")
     print("// gaps each level's TRG opens and closes. 10..12 (the Hangar's range; their visits count as THPS1's) and 13 (a park): none.")
     print("// Written by scripts/play/retail/gap_totals.py --cpp from a static image and the THPS1 TRGs: rerun it rather than edit by hand.")
@@ -120,6 +123,11 @@ def print_cpp(names):
             print(f"inline constexpr const char* kGapNames{level}[] = {{{body}}};")
     print(f"inline constexpr int kLevelGapTotals[{len(names)}] = {{" + ", ".join(str(len(n)) for n in names) + "};")
     print(f"inline constexpr const char* const* kGapNames[{len(names)}] = {{" + ", ".join(f"kGapNames{i}" if n else "nullptr" for i, n in enumerate(names)) + "};")
+    print("// A career save's gap bits (career_saves.hpp): the place in kGapNames of the gap each bit of a level is, in the order of the game's gap table")
+    for level, order in enumerate(bits):
+        print(f"inline constexpr unsigned char kGapBits{level}[] = {{" + ", ".join(map(str, order)) + "};")
+    print(f"inline constexpr int kGapBitCounts[{len(bits)}] = {{" + ", ".join(str(len(b)) for b in bits) + "};")
+    print(f"inline constexpr const unsigned char* kGapBitNames[{len(bits)}] = {{" + ", ".join(f"kGapBits{i}" for i in range(len(bits))) + "};")
     print("\n}  // namespace opentony::stats")
 
 

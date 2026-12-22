@@ -59,48 +59,8 @@ constexpr int kCareerOrderThps1[] = {kThps1First + 0, kThps1First + 1, kThps1Fir
 constexpr int kCareerOrderThps3[] = {kThps3First + 0, kThps3First + 1, kThps3First + 2, kThps3First + 3,
                                      kThps3First + 4, kThps3First + 5, kThps3First + 6, kThps3First + 7};
 
-// The COMPETITION ladder's levels (the person, 2026-12-18; retired 2026-12-22, ClassicCareer.md C4: the contests are CAREER's). The game reads none of it; the
-// launcher's Progress still takes its medal levels from it (launcher/stats.hpp is_medal_level, stats_golds) until C5 puts the nine contests there. Ids are the
-// score file's (THPS1 14..22).
-struct CompetitionStep {
-    int id;
-    int top;
-    bool stock;
-};
-constexpr CompetitionStep kCompetitionLadder[] = {
-    {2, 50000, true},                   // Marseille (50000/35000/20000)
-    {5, 75000, true},                   // Skatestreet (75000/50000/25000)
-    {7, 100000, true},                  // The Bullring (100000/70000/40000)
-    {kThps1First + 0, 110000, false},   // Warehouse
-    {0, 125000, false},                 // The Hangar
-    {kThps1First + 3, 140000, false},   // Skatepark Chicago
-    {kThps1First + 1, 160000, false},   // School
-    {1, 185000, false},                 // School II
-    {kThps1First + 6, 210000, false},   // Burnside
-    {kThps1First + 8, 235000, false},   // Roswell
-    {kThps1First + 2, 270000, false},   // Mall
-    {4, 305000, false},                 // Venice Beach
-    {kThps1First + 4, 350000, false},   // Downtown
-    {kThps1First + 5, 395000, false},   // Downhill Jam
-    {3, 450000, false},                 // NY City
-    {kThps1First + 7, 510000, false},   // Streets
-    {6, 580000, false},                 // Philadelphia
-    {8, 660000, false},                 // Chopper Drop
-    {9, 750000, false},                 // Skatepark Heaven
-};
-constexpr int kCompetitionSteps = static_cast<int>(std::size(kCompetitionLadder));
-// a list id as the ladder (and the progress file) knows it: THPS2's 10..12 are THPS1's levels
+// a list id as the progress file knows it: THPS2's 10..12 are THPS1's levels
 [[nodiscard]] constexpr int ladder_id(int id) { return id == 12 ? kThps1First + 0 : id == 11 ? kThps1First + 3 : id == 10 ? kThps1First + 5 : id; }
-// the step of a level on the ladder (any list id), -1: not on it
-[[nodiscard]] constexpr int competition_step(int id) {
-    const int want = ladder_id(id);
-    for (int k = 0; k < kCompetitionSteps; ++k) {
-        if (kCompetitionLadder[k].id == want) {
-            return k;
-        }
-    }
-    return -1;
-}
 // RANDOM first (not CAREER's), then the mode's levels
 [[nodiscard]] inline std::vector<int> level_list(int mode) {
     if (mode == kCareer) {   // no RANDOM: the career is played in order (the person, 2026-12-12)

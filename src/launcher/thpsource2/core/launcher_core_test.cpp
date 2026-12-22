@@ -2510,31 +2510,32 @@ void test_stats(const fs::path& scratch) {
         CHECK(school.size() == 10 && std::none_of(school.begin(), school.end(), [](const st::GoalRow& r) { return r.got; }));   // "Barrel Hunt" is the Hangar's
         g4.records = {{"goal", 60000, "wallride 5 bells"}};
         CHECK(st::goal_checklist({g4}, 1)[4].got && st::goal_checklist({g1}, 2).empty() && st::goal_checklist({g1}, 10).empty() && st::level_goals(6) != nullptr);
-        // a skater's career: the goals got with that skater on the five goal levels and a gold on each of the ladder's 19 levels, THPS1 six goal levels too, 105 in all
+        // a skater's career: the goals got with that skater on THPS2's five goal levels and THPS1's six, and a gold on each of the nine contest levels: 95 in all
         opentony::scores::Record silver, gold, other;
         silver.mode = gold.mode = other.mode = opentony::scores::Mode::Competition;
         silver.level = 2, silver.skater = 0, silver.medal = "silver";
         gold.level = 5, gold.skater = 0, gold.medal = "gold";
         other.level = 7, other.skater = 1, other.medal = "gold";   // another skater's
         const st::Career tony = st::skater_career({g1, g2, g3, g4}, 0, {silver, gold, other});
-        CHECK(tony.total == 105 && tony.rows.size() == 19 && tony.rows[0].level == 0 && tony.rows[0].got == 2 && tony.rows[0].total == 11 && tony.rows[0].missing.size() == 8 &&
+        CHECK(tony.total == 95 && tony.rows.size() == 20 && tony.rows[0].level == 0 && tony.rows[0].got == 2 && tony.rows[0].total == 10 && tony.rows[0].missing.size() == 8 &&
               tony.rows[1].level == 1 && tony.rows[1].got == 1 && tony.rows[2].contest && tony.rows[2].medal == "silver" && tony.rows[2].got == 0 &&
               tony.rows[5].level == 5 && tony.rows[5].got == 1 && tony.rows[7].level == 7 && tony.rows[7].medal.empty() && tony.got == 4);
+        CHECK(st::skater_career({}, 0, {}, {}, false).total == 92 && st::skater_career({}, 0, {}, {}, false).rows.size() == 17);   // without THPS3's disc
         CHECK(st::skater_career({g1, g2}, 1, {other}).got == 2 && st::skater_career({}, 3, {}).got == 0);
-        // the ladder's other levels: a gold on The Hangar adds to its row; THPS1's Warehouse (14) and THPS2's file of it (12) are one level, its row 14's
-        opentony::scores::Record hangar_gold = gold, ware1 = gold, ware2 = silver;
+        // the retired ladder's golds on levels that were no contest (The Hangar, THPS1's Warehouse) count nowhere; THPS2's file of Chicago (11) is THPS1's (17)
+        opentony::scores::Record hangar_gold = gold, ware_gold = gold, chicago = silver, tokyo = gold;
         hangar_gold.level = 0;
-        ware1.level = 14, ware1.medal = "bronze";
-        ware2.level = 12;
-        const st::Career more = st::skater_career({g1, g2, g3, g4}, 0, {silver, gold, hangar_gold, ware1, ware2});
-        CHECK(more.rows[0].got == 3 && more.rows[0].goals == 2 && more.rows[0].medal == "gold" && more.got == 5 && more.rows[10].level == 14 &&
-              !more.rows[10].contest && more.rows[10].medal == "silver" && more.rows[10].total == 7);
+        ware_gold.level = 14;
+        chicago.level = 11;
+        tokyo.level = 30;
+        const st::Career more = st::skater_career({g1, g2, g3, g4}, 0, {silver, gold, hangar_gold, ware_gold, chicago, tokyo});
+        CHECK(more.rows[0].got == 2 && more.rows[0].medal.empty() && more.got == 5 && more.rows[8].level == 14 && more.rows[8].got == 0 && more.rows[11].level == 17 &&
+              more.rows[11].contest && more.rows[11].medal == "silver" && more.rows[19].level == 30 && more.rows[19].got == 1);
         CHECK(st::level_gaps({}, 0).size() == 21 && st::level_gaps({}, 9).size() == 70 && st::level_gaps({}, 12).empty() && st::level_gaps({}, 13).empty() && st::level_goal_count(14) == 6 && st::level_goal_count(17) == 0);
-        const st::SkaterMedals medals = st::skater_medals({silver, gold, hangar_gold, ware1, ware2, other}, 0);
-        CHECK((medals.golds == 2 && medals.silvers == 2 && medals.bronzes == 0 && medals.levels == 19 && medals.gold_levels == std::vector<int>{5, 0}));
-        CHECK(st::is_medal_level(0) && st::is_medal_level(12) && st::is_medal_level(22) && !st::is_medal_level(13));
-        CHECK(st::level_completion({}, {hangar_gold}, 0).golds == 1 && st::contest_golds({ware1, gold}, 12).skaters.empty() &&
-              st::contest_golds({hangar_gold}, 0).golds == 1);
+        const st::SkaterMedals medals = st::skater_medals({silver, gold, hangar_gold, ware_gold, chicago, tokyo, other}, 0);
+        CHECK((medals.golds == 2 && medals.silvers == 2 && medals.bronzes == 0 && medals.levels == 9 && medals.gold_levels == std::vector<int>{5, 30}));
+        CHECK(st::skater_medals({}, 0, {}, false).levels == 6);
+        CHECK(st::level_completion({}, {hangar_gold}, 0).golds_total == 0 && st::contest_golds({hangar_gold}, 0).golds == 0 && st::level_completion({}, {tokyo}, 30).golds == 1);
         // a contest level's golds: every gold run there, and the different skaters with one; silver, another level and another mode count for nothing
         opentony::scores::Record again = gold, third = gold, single = gold;
         third.skater = 4;
@@ -2542,7 +2543,8 @@ void test_stats(const fs::path& scratch) {
         const st::ContestGolds skate_street = st::contest_golds({silver, gold, other, again, third, single}, 5);
         CHECK((skate_street.golds == 3 && skate_street.skaters == std::vector<int>{0, 4}));
         CHECK(st::contest_golds({silver}, 2).golds == 0 && st::contest_golds({silver}, 2).skaters.empty() && st::contest_golds({other}, 7).golds == 1);
-        CHECK(st::is_contest_level(2) && st::is_contest_level(5) && st::is_contest_level(7) && !st::is_contest_level(0) && !st::is_contest_level(8));
+        CHECK(st::is_contest_level(2) && st::is_contest_level(5) && st::is_contest_level(7) && st::is_contest_level(17) && st::is_contest_level(28) && !st::is_contest_level(0) && !st::is_contest_level(8) &&
+              !st::is_contest_level(14));
         // the roster: every character but the fourth created skater (16), which the game never offers: "5 / 19 skaters"
         CHECK(st::is_listed_skater(0) && st::is_listed_skater(13) && st::is_listed_skater(15) && !st::is_listed_skater(16) && st::is_listed_skater(19) &&
               !st::is_listed_skater(20) && !st::is_listed_skater(-1) && st::kSkaterCount == 19);
@@ -2554,11 +2556,72 @@ void test_stats(const fs::path& scratch) {
         spidey.records = {{"goal", 1000, "4. Barrel Hunt"}, {"gap", 2, "[BIG LIGHT HOPPER]"}, {"gap", 1, "[SOME GAP]"}};   // a name not on the list counts nothing
         const st::Completion hangar_done = st::level_completion({g1, g2, g3, g4, spidey}, {}, 0);
         CHECK(hangar_done.goals_total == 190 && hangar_done.goals == 4 && hangar_done.gaps == 1 && hangar_done.gaps_total == st::level_gap_total(0) &&
-              hangar_done.golds_total == 19 && hangar_done.total() == 190 + 19 + st::level_gap_total(0) && hangar_done.got() == 5);
+              hangar_done.golds_total == 0 && hangar_done.total() == 190 + st::level_gap_total(0) && hangar_done.got() == 5);
         const st::Completion street = st::level_completion({}, {silver, gold, other, again, third, single}, 5);
         CHECK(street.golds == 2 && street.golds_total == 19 && street.goals_total == 0 && street.total() == 19 + st::level_gap_total(5));
         CHECK(st::level_completion({}, {}, 13).total() == 0);   // a park: no goals, no gaps, no medal
         CHECK(st::percent_of(0, 10) == "0%" && st::percent_of(199, 200) == "99%" && st::percent_of(3, 3) == "100%" && st::percent_of(1, 0) == "-");
+    }
+    // the original game's saves: goals, medals and gaps, joined to the visits' by skater, level and goal
+    {
+        const auto save = [](std::vector<std::pair<std::size_t, std::uint16_t>> words) {
+            std::vector<std::uint8_t> b(0x2000);
+            b[0] = 'S', b[1] = 'C', b[2] = 0x12, b[3] = 1;   // as the game writes it, a career, a replay and a park alike
+            b[0x201] = 0x15, b[0x202] = 0x10;   // 0x101500
+            for (const auto& [at, value] : words) {
+                b[0x200 + at] = static_cast<std::uint8_t>(value & 0xff);
+                b[0x201 + at] = static_cast<std::uint8_t>(value >> 8);
+            }
+            return b;
+        };
+        const auto mask = [](std::size_t skater, std::size_t level) { return 4 + skater * 0x104 + 0x0c + level * 2; };
+        // Tony: the Hangar's goals 3 and 4, silver at Marseille, gold at The Bullring; Bob: goal 3; the unused skater 16: goal 3; the Hangar's first gap and School II's 33rd
+        const std::vector<std::uint8_t> good = save({{mask(0, 0), 0x18}, {mask(0, 2), 0x1800}, {mask(0, 7), 0x9c00}, {mask(1, 0), 0x08}, {mask(16, 0), 0x08}, {0x17d4, 1}, {0x17d4 + 12 + 4, 1}});
+        const auto parsed = st::parse_career_save(good);
+        CHECK(parsed && parsed->goal(0, 0, 3) && parsed->goal(0, 0, 4) && !parsed->goal(0, 0, 5) && !parsed->goal(0, 0, 10) && !parsed->goal(20, 0, 3) && !parsed->goal(0, 10, 3) &&
+              std::string(parsed->medal(0, 2)) == "silver" && std::string(parsed->medal(0, 7)) == "gold" && parsed->gap(0, 0) && !parsed->gap(0, 1) && parsed->gap(1, 32));
+        // another program's file, no career image (a replay, a park), a bad created skater, a short file: passed over
+        for (const auto& [at, value] : std::vector<std::pair<std::size_t, std::uint8_t>>{{0, 'X'}, {0x201, 0x16}, {0x200 + 0x1a46, 7}}) {
+            std::vector<std::uint8_t> bad = good;
+            bad[at] = value;
+            CHECK(!st::parse_career_save(bad));
+        }
+        CHECK(!st::parse_career_save({}) && !st::parse_career_save({good.begin(), good.begin() + 0x1000}));
+        const fs::path saves = dir / "saves";
+        fs::create_directories(saves);
+        const auto put = [&saves](const char* name, const std::vector<std::uint8_t>& b) {
+            std::ofstream(saves / name, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size()));
+        };
+        put("A.SAV", good);
+        put("B.sav", save({{mask(2, 0), 0x08}}));
+        put("BROKEN.SAV", {'S', 'C', 0x12, 1});
+        put("C.PRK", save({{mask(3, 0), 0x08}}));
+        const st::SavedCareer all = st::load_career_saves(saves);
+        CHECK(all.goal(0, 0, 3) && all.goal(2, 0, 3) && !all.goal(3, 0, 3) && !st::load_career_saves(saves / "none").goal(0, 0, 3));
+        // the union: goal 3 seen in a visit with Tony counts once; the time is the visits', a goal only the save has is got with none
+        st::Visit v = make(78, "2026-12-22 10:00:00", "career", 0, 0, 60000);
+        v.records = {{"goal", 41000, "3. Collect S-K-A-T-E"}, {"gap", 2, "[BIG LIGHT HOPPER]"}};
+        const auto rows = st::goal_checklist({v}, 0, all);
+        CHECK(rows[3].got && rows[3].time.best == 41000 && rows[3].time.skater_ids == (std::vector<int>{0, 1, 2}) && rows[3].time.skaters[1] == "Bob Burnquist" &&
+              rows[4].got && rows[4].time.best == -1 && rows[4].time.skater_ids == std::vector<int>{0} && !rows[5].got);
+        opentony::scores::Record gold;
+        gold.mode = opentony::scores::Mode::Competition;
+        gold.level = 7, gold.skater = 0, gold.medal = "gold";
+        const st::Career tony = st::skater_career({v}, 0, {gold}, all);
+        CHECK(tony.rows[0].got == 2 && tony.rows[2].medal == "silver" && tony.rows[7].medal == "gold" && tony.got == 3 && st::skater_career({}, 1, {}, all).got == 1);
+        CHECK(st::contest_golds({gold}, 7, all).golds == 1 && st::contest_golds({}, 7, all).golds == 1 && st::contest_golds({}, 2, all).golds == 0);
+        CHECK(st::skater_medals({}, 0, all).golds == 1 && st::skater_medals({}, 0, all).silvers == 1);
+        // the Hangar's bit 0 is the first of its gaps in the game's table; the visits' gap is another
+        const auto gaps = st::level_gaps({v}, 0, all);
+        CHECK(std::count_if(gaps.begin(), gaps.end(), [](const st::GapFound& g) { return g.found(); }) == 2 && gaps[6].saved && gaps[6].times == 0 && gaps[6].name == "Halfpipe Hangtime");
+        const st::Completion hangar = st::level_completion({v}, {}, 0, all);
+        CHECK(hangar.goals == 4 && hangar.gaps == 2 && st::level_completion({}, {}, 7, all).golds == 1 && st::level_completion({}, {}, 1, all).gaps == 1);
+        CHECK(st::goals_got({v}, all) == 4 && st::goals_got({}, {}) == 0);
+        // every bit names one of its level's gaps, and every gap has a bit
+        for (int level = 0; level < st::kSavedLevels; ++level) {
+            std::set<int> named(st::kGapBitNames[level], st::kGapBitNames[level] + st::kGapBitCounts[level]);
+            CHECK(static_cast<int>(named.size()) == st::level_gap_total(level) && *named.rbegin() == st::level_gap_total(level) - 1 && st::kGapBitCounts[level] <= 96);
+        }
     }
     // THPS1's levels (14 + row): each level's gaps from its TRG, Streets' two Ramp 2 Ramps one name; a gap found on Warehouse lights its tile there only
     {
