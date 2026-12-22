@@ -1,4 +1,4 @@
-// THPS4's own career in play (plans THPS4career.md F3): the host's side of runtime/thps4_career.hpp. A run on rows 0..7 of the THPS4 set in game mode 1 with the
+// THPS4's own career in play (plans THPS4career.md F3, F4): the host's side of runtime/thps4_career.hpp. A run on rows 0..7 of the THPS4 set in game mode 1 with the
 // import's goals (goals4.bin, sk4items.psx) sets thps4::hooks(); every other run leaves it null and plays as it did.
 //
 // Once a frame of the skater's physics (SkaterKit::handle_timer) the state machine gets the skater's state and its events are done here: a start zeroes the score,
@@ -6,7 +6,11 @@
 // letters); an end signals them (TRG_SendSignalToNodes: the level takes them away with command 0x12e). The run's deadline word (+0x2cc8) is written each frame
 // from the goal's clock, so the HUD's clock, its flash and its beeps are the game's own.
 //
+// What a trigger, a script or the score panel reports (a gap closed, a combo landed, 0x42c0, the goal's area left) reaches the state machine at once, and what it
+// answers is done at the next frame of physics (`later`): an end runs the level's own commands, and the interpreter it came from is not finished with its own.
+//
 // OT_THPS4_CAREER=1 (until F6's page): OT_QUICK_MODE=career on a THPS4 level, and Arcade's FREE SKATE picks of THPS4's levels, are career runs.
+// OT_THPS4_GOT=BITS (hex): these rows count as got when a level is entered, for the probes to reach goals behind others.
 #include "standalone_options.hpp"
 
 #include "guest_arena.hpp"
@@ -19,6 +23,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -54,6 +59,10 @@ constexpr std::uint32_t kJoyGrab = 0x0054ae0c;             // the pad button of 
 constexpr std::uint32_t kGetNodeLinks = 0x004c8550, kExecuteList = 0x004c5b00, kSignalNodes = 0x004c5b60;
 constexpr std::uint32_t kPlaySound = 0x004ad620, kItemFlash = 0x0047fe90;
 constexpr std::uint32_t kSoundLetter = 0x14, kSoundGot = 0x17c, kSoundTimeUp = 0xa0;   // retail's: a letter, a career goal, the end of a run
+constexpr std::uint32_t kGroundHeight = 0x004ca140, kLeaveRail = 0x00494180, kOrientationAngles = 0x0049c8d0, kOrientationBasis = 0x0049c7d0;
+constexpr std::uint32_t kLockedOut = 0x2f64;               // the skater is down
+constexpr std::uint32_t kGapList = 0x0056dd58;             // the level's gaps, 0x2c bytes each: +0 kind, +4 id, 0xffff ends them
+constexpr std::uint32_t kTricksBin = 0x0056a894, kTricksBytes = 33168;   // the game's TRICKS.BIN, as retail loads it
 constexpr std::int32_t kBannerTicks = 180;
 constexpr std::int32_t kFreeRoamTicks = 300;
 
@@ -63,6 +72,9 @@ struct Play {
     t4::Hooks hooks{};
     std::map<std::uint32_t, int> icons;     // object -> goal row, this run's
     std::map<int, std::uint32_t> got;       // level -> goals got since the program started (F6 keeps them)
+    std::vector<t4::Event> later;           // to be done at the next frame
+    bool teleporting = false;               // and the place a 0x12c asked for
+    std::int32_t to[3]{}, look[3]{}, speed[3]{};
     bool has_icons = false;
     bool fresh = true;                      // the run's first frame is still to come
     std::int32_t clock = 0;
@@ -218,6 +230,8 @@ void act(std::uint32_t skater, const std::vector<t4::Event>& events) {
     }
 }
 
+void later(const std::vector<t4::Event>& events) { g.later.insert(g.later.end(), events.begin(), events.end()); }
+
 // the icons' cards: shown by the rules (the state machine's), each run's objects as powerup_made named them, as long as the list still has them
 void show_icons() {
     for (std::uint32_t object = retail<std::uint32_t>(kPowerUpList); object != 0; object = retail<std::uint32_t>(object + kNext)) {
@@ -230,6 +244,65 @@ void show_icons() {
     }
 }
 
+void go(std::uint32_t skater, const std::int32_t (&to)[3], const std::int32_t (&look)[3]);
+
+// (the ground physics the trigger came from writes the old orientation back after it: done at the next frame, with the speed from before any wall behind the trigger)
+void teleport(std::uint32_t skater, const std::int32_t to[3], const std::int32_t look[3]) {
+    if (skater == retail<std::uint32_t>(0x0056a858)) {
+        std::copy_n(to, 3, g.to);
+        std::copy_n(look, 3, g.look);
+        for (std::uint32_t k = 0; k < 3; ++k) {
+            g.speed[k] = retail<std::int32_t>(skater + kVelocity + 4 * k);
+        }
+        g.teleporting = true;
+    }
+}
+
+// The rows this game cannot play yet (F4b): a gap that is not in the level's list or that only a spine transfer closes, and a trick no name of the game's own
+// TRICKS.BIN has in it (the score panel's match: without case, anywhere in the name)
+bool known_trick(const std::string& noun) {
+    const std::uint32_t bin = retail<std::uint32_t>(kTricksBin);
+    // ("Nosegrind to Pivot" is a grind: THPS4's PIVOT is a turn in a manual)
+    if (bin == 0 || noun.empty() || noun == "PIVOT") {
+        return false;
+    }
+    const char* first = arena::host<const char>(bin);
+    const auto same = [](char a, char b) { return std::toupper(static_cast<unsigned char>(a)) == std::toupper(static_cast<unsigned char>(b)); };
+    return std::search(first, first + kTricksBytes, noun.begin(), noun.end(), same) != first + kTricksBytes;
+}
+
+bool known_gap(std::uint32_t id) {
+    for (std::uint32_t at = retail<std::uint32_t>(kGapList); at != 0 && retail<std::uint16_t>(at + 4) != 0xffff; at += 0x2c) {
+        if (retail<std::uint16_t>(at + 4) == id) {
+            return (retail<std::uint16_t>(at) & t4::kGapSpine) == 0;
+        }
+    }
+    return false;
+}
+
+// (at the run's first frame: TRICKS.BIN is loaded after the level's objects)
+void find_lacking() {
+    const t4::Career& c = g.career;
+    std::uint32_t lacking = 0;
+    std::string playable, hidden;
+    for (int row = 0; row < static_cast<int>(t4::kRows); ++row) {
+        const t4::Goal& goal = c.goal(row);
+        if (goal.type == t4::kEmpty || !t4::Career::playable(goal.type)) {
+            continue;
+        }
+        bool able = goal.type != t4::kTrickGap || known_trick(goal.noun);
+        if (goal.type == t4::kGap || goal.type == t4::kTrickGap || goal.type == t4::kGapSet) {
+            for (std::uint32_t k = 0; k < (goal.type == t4::kGapSet ? goal.noun_count : 1); ++k) {
+                able = able && known_gap(static_cast<std::uint32_t>(goal.argument) + k);
+            }
+        }
+        lacking |= able ? 0 : 1u << row;
+        (able ? playable : hidden) += " " + std::to_string(row);
+    }
+    g.career.lack(lacking);
+    say("goals playable:" + playable + "; without their trick or gap here:" + (hidden.empty() ? " none" : hidden));
+}
+
 bool frame(std::uint32_t skater) {
     if (!g.career.in_play() || retail<std::uint32_t>(kStatus) != 0) {
         return true;
@@ -237,8 +310,16 @@ bool frame(std::uint32_t skater) {
     const std::int32_t now = retail<std::int32_t>(kAnimationClock);
     if (g.fresh) {
         g.fresh = false;
+        find_lacking();
         g.clock = now;
         g.opening_until = g.has_icons ? now + kFreeRoamTicks : now;   // (Little Big World has no goals to speak of)
+    }
+    if (g.teleporting) {
+        g.teleporting = false;
+        for (std::uint32_t k = 0; k < 3; ++k) {
+            retail<std::int32_t>(skater + kVelocity + 4 * k) = g.speed[k];
+        }
+        go(skater, g.to, g.look);
     }
     t4::Tick t;
     t.ticks = std::clamp(now - g.clock, 0, 60);
@@ -252,6 +333,9 @@ bool frame(std::uint32_t skater) {
     t.moving_off = moving_off(skater);
     t.score = std::int64_t{retail<std::int32_t>(skater + kScore)} + retail<std::int32_t>(skater + kPendingScore);
     t.bails = retail<std::uint16_t>(skater + kBails);
+    std::vector<t4::Event> events;
+    events.swap(g.later);
+    act(skater, events);
     act(skater, g.career.tick(t));
     if (g.career.phase() == t4::Phase::kFreeRoam) {
         zero_score(skater);   // the score counts only inside a goal
@@ -263,8 +347,14 @@ bool frame(std::uint32_t skater) {
     return true;
 }
 
-bool powerup_model(std::uint32_t kind, std::uint32_t node, std::uint32_t& checksum, bool& hidden) {
+bool powerup_model(std::uint32_t kind, std::uint32_t node, std::uint32_t& checksum, bool& hidden, bool& own) {
     hidden = false;
+    if (kind == 0x21) {   // (a goal's links make them: the model is the goal's)
+        const int row = g.career.active();
+        own = true;
+        checksum = row >= 0 ? static_cast<std::uint32_t>(g.career.goal(row).argument) : 0;
+        return row >= 0 && g.career.goal(row).type == t4::kCollect;
+    }
     if (t4::icon_kind(kind)) {
         const int row = g.career.icon_row(static_cast<std::uint16_t>(node));
         checksum = 0xbff3c824;
@@ -283,10 +373,13 @@ bool powerup_model(std::uint32_t kind, std::uint32_t node, std::uint32_t& checks
             return g.career.word()[0] != '\0';   // (a goal's links make them; none outside one)
         }
     }
-    return false;   // the items of F4 and F5
+    return false;   // the items of F5
 }
 
 void powerup_made(std::uint32_t object, std::uint32_t kind, std::uint32_t node) {
+    if (kind == 0x21) {
+        g.career.collectable(static_cast<std::uint16_t>(node));
+    }
     if (!t4::icon_kind(kind)) {
         return;
     }
@@ -304,12 +397,101 @@ bool powerup_taken(std::uint32_t kind, std::uint32_t node, std::uint32_t skater)
         act(skater, g.career.tape());
         return true;
     }
+    if (kind == 0x21) {
+        if (retail<std::uint32_t>(skater + kLockedOut) != 0) {
+            return false;
+        }
+        call_native_or_seam(kPlaySound, {kSoundLetter, 0x2000, 0});
+        const std::vector<t4::Event> events = g.career.collect();
+        say("item of node " + std::to_string(node) + " taken, " + (events.empty() ? g.career.progress() : "the last"));
+        act(skater, events);
+        return true;
+    }
     call_native_or_seam(kPlaySound, {kSoundLetter, 0x2000, 0});
     act(skater, g.career.letter(kind, static_cast<std::uint16_t>(node), in_combo(skater)));
     return true;
 }
 
-void left_area(std::uint32_t row) { act(retail<std::uint32_t>(0x0056a858), g.career.left_area(row)); }
+void left_area(std::uint32_t row) {
+    const std::vector<t4::Event> events = g.career.left_area(row);
+    if (!events.empty()) {
+        say("the goal's area left (" + std::to_string(row) + ")");
+    }
+    later(events);
+}
+
+void out_of_bounds() {
+    say("out of bounds");
+    later(g.career.out_of_bounds());
+}
+
+void counted() {
+    if (g.career.active() < 0 || g.career.goal(g.career.active()).type != t4::kCount) {
+        return;
+    }
+    const std::vector<t4::Event> events = g.career.count();
+    say(events.empty() ? "counted: " + g.career.progress() : "counted: the last");
+    later(events);
+}
+
+bool goal_got(std::uint32_t row) { return row < t4::kRows && (g.career.got() & (1u << row)) != 0; }
+
+void gap_done(std::uint32_t id) {
+    say("gap " + std::to_string(id) + " closed");
+    later(g.career.gap(id));
+}
+
+void landed(const std::vector<std::string>& tricks) {
+    std::string line;
+    for (const std::string& trick : tricks) {
+        line += (line.empty() ? "" : " + ") + trick;
+    }
+    const std::int32_t before = g.career.counted();
+    later(g.career.landed(tricks));
+    if (g.career.active() >= 0) {
+        say("landed: " + line + (g.career.counted() != before ? " (" + g.career.progress() + ")" : ""));
+    }
+}
+
+// 0x12c (exe 0x8005175c): the skater at `to`, as high above it as above the ground before, turned to `look` with its speed; off the rail when on one
+void go(std::uint32_t skater, const std::int32_t (&to)[3], const std::int32_t (&look)[3]) {
+    std::int32_t above = 0;
+    if (retail<std::uint32_t>(skater + kState) == 4) {
+        call_native_or_seam(kLeaveRail, {skater});
+    } else {
+        const std::int32_t ground = static_cast<std::int32_t>(call_native_or_seam(kGroundHeight, {skater + kPosition, 0, 8000}));
+        above = ground == -1 ? 0 : ground - retail<std::int32_t>(skater + kPosition + 4);
+    }
+    for (std::uint32_t k = 0; k < 3; ++k) {
+        for (const std::uint32_t field : {kPosition, 0xbcu, 0x2e0cu}) {
+            retail<std::int32_t>(skater + field + 4 * k) = to[k] - (k == 1 ? above : 0);
+        }
+    }
+    // the orientation's columns are left, up and backward (Q12 shorts): turned about the vertical, and the velocity with them, till the skater faces from `to` to `look`
+    const auto cell = [&](std::uint32_t row, std::uint32_t column) -> volatile std::int16_t& { return retail<std::int16_t>(skater + kOrientation + 6 * row + 2 * column); };
+    const double angle = std::atan2(static_cast<double>(look[0]) - to[0], static_cast<double>(look[2]) - to[2]) - std::atan2(-static_cast<double>(cell(0, 2)), -static_cast<double>(cell(2, 2)));
+    const double sine = std::sin(angle), cosine = std::cos(angle);
+    const auto turn = [&](double& x, double& z) {
+        const double was = x;
+        x = x * cosine + z * sine;
+        z = z * cosine - was * sine;
+    };
+    for (std::uint32_t column = 0; column < 3; ++column) {
+        double x = cell(0, column), z = cell(2, column);
+        turn(x, z);
+        cell(0, column) = static_cast<std::int16_t>(std::clamp(std::lround(x), -4096L, 4096L));
+        cell(2, column) = static_cast<std::int16_t>(std::clamp(std::lround(z), -4096L, 4096L));
+    }
+    double x = retail<std::int32_t>(skater + kVelocity), z = retail<std::int32_t>(skater + kVelocity + 8);
+    turn(x, z);
+    call_native_or_seam(kOrientationBasis, {skater});
+    call_native_or_seam(kOrientationAngles, {skater});
+    call_native_or_seam(0x00410c40, {retail<std::uint32_t>(skater + 0x29b0)});   // its camera settles behind it
+    // (one of the calls stops the skater)
+    retail<std::int32_t>(skater + kVelocity) = static_cast<std::int32_t>(std::lround(x));
+    retail<std::int32_t>(skater + kVelocity + 8) = static_cast<std::int32_t>(std::lround(z));
+    say("teleported to " + std::to_string(to[0] >> 12) + "," + std::to_string(to[1] >> 12) + "," + std::to_string(to[2] >> 12));
+}
 
 bool clock_shown() { return g.career.active() >= 0; }
 
@@ -372,7 +554,10 @@ void lines(std::vector<Text>& out) {
         std::vector<std::string> hud = c.lines(c.active(), c.goal(c.active()).hud);
         const std::string word = c.word();
         if (word.empty() || hud.empty()) {
-            block(hud, 0x40, 0xa0, true);
+            const std::int32_t y = block(hud, 0x40, 0xa0, true);
+            if (const std::string progress = c.progress(); !progress.empty()) {
+                put(out, progress, kMiddle, y, 0xa0, true);
+            }
         } else {   // S-K-A-T-E and C-O-M-B-O: the letters, the ones got bright, in place of the text's first line (the word itself)
             for (std::size_t k = 0; k < word.size(); ++k) {
                 put(out, std::string(1, word[k]), kMiddle - 40 + 20 * static_cast<std::int32_t>(k), 0x44, 0x100, (c.letters() & (1u << k)) != 0);
@@ -442,6 +627,12 @@ void thps4_prepare(int level, bool career) {
     g.hooks.powerup_made = powerup_made;
     g.hooks.powerup_taken = powerup_taken;
     g.hooks.left_area = left_area;
+    g.hooks.out_of_bounds = out_of_bounds;
+    g.hooks.teleport = teleport;
+    g.hooks.counted = counted;
+    g.hooks.goal_got = goal_got;
+    g.hooks.gap_done = gap_done;
+    g.hooks.landed = landed;
     g.hooks.clock_shown = clock_shown;
     g.hooks.lines = lines;
     g.hooks.pause_line = pause_line;
@@ -466,9 +657,15 @@ void thps4_run_begins() {
     }
     const std::vector<t4::Powerup> powerups = t4::trg_powerups(trg);
     g.icons.clear();
+    g.later.clear();
+    g.teleporting = false;
+    g.hooks.lip_gap = 0;
     g.has_icons = std::any_of(powerups.begin(), powerups.end(), [](const t4::Powerup& p) { return t4::icon_kind(p.kind); });
     g.fresh = true;
     g.banner_until = g.opening_until = 0;
+    if (const char* bits = std::getenv("OT_THPS4_GOT")) {
+        g.got[g.level] |= static_cast<std::uint32_t>(std::strtoul(bits, nullptr, 16));
+    }
     (void)g.career.begin(level_set_thps4_goals(), g.level, 0, g.got[g.level], powerups);   // (the difficulty: F6, the order of opening)
     say("free roam on level " + std::to_string(g.level) + ", " + std::to_string(powerups.size()) + " power-up nodes, goals got " + std::to_string(g.career.got()));
 }

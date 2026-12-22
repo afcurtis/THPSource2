@@ -1,5 +1,6 @@
 #include "world_views.hpp"
 #include "level_set.hpp"
+#include "thps4_hooks.hpp"
 
 // 10g s14: the platform's script methods (vtable 0x005194f8 slots 7 and 8, 0x004a07e0 and 0x004a1060) and the base class's script commands they fall back on (0x004015e0). `self` is the object; the script stream
 // is read through the cursor at +0x17c.
@@ -371,6 +372,12 @@ Word WorldKit::base_script_command(Word self, Word command) {
     }
     case 0x4123: {
         const Word goal = next();
+        if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: one of THPS4's 28 goals (plans THPS4career.md F4)
+            if (!career->goal_got(goal)) {
+                skip();
+            }
+            return 1;
+        }
         baddy_stamp(0x410);
         check(goal <= 10, 0x00524338);
         const Word goals = u(sx16(half_at(m_, career() + 2 * global_word(m_, kLevel) + 0xc)));
@@ -640,6 +647,10 @@ Word WorldKit::base_script_command(Word self, Word command) {
     }
     case 0x42c0: {
         const Word argument = next();
+        if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: it counts for THPS4's running goal, whatever its number (plans THPS4career.md F4)
+            career->counted();
+            return 1;
+        }
         if (level_set::imported_row(static_cast<std::int32_t>(global_word(m_, kLevel)))) {
             // Not retail: THPS3's count goals are one a script argument (plans THPS3goals.md G3b; THPS3's handler 0x8004785c, CollectibleCounted 0x80066cc8):
             // N counts the level's Nth type-4 row on a counter of its own, and that row's goal is given at its count. THPS2's ignores N (its scripts pass 0)

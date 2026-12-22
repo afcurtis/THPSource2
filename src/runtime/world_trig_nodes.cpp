@@ -562,10 +562,15 @@ Word WorldKit::powerup_construct(Word self, Word type, Word position, Word veloc
         // Not retail: a THPS4 career run (plans THPS4career.md F3) shows the goal icons, the letters and the tape with THPS4's own models (sk4items.psx, GameLoad)
         Word checksum = 0;
         bool hidden = true;
-        if (career->items_region != 0xff && career->powerup_model(kind, node, checksum, hidden)) {
+        bool own = false;
+        if (career->items_region != 0xff && career->powerup_model(kind, node, checksum, hidden, own)) {
             powerup_at(m_, self).set_visual_active(1);
-            powerup_at(m_, self).set_psx_region_slot(static_cast<std::uint8_t>(career->items_region));
-            find_model_in(checksum, career->items_region);
+            if (own) {   // a goal's items: among the level's objects
+                thiscall(kSelectPsxRegion, self, {global_word(m_, kRegionName)});
+            } else {
+                powerup_at(m_, self).set_psx_region_slot(static_cast<std::uint8_t>(career->items_region));
+            }
+            find_model_in(checksum, powerup_at(m_, self).psx_region_slot());
             powerup_at(m_, self).set_field_f0(0xffff);
             career->powerup_made(self, kind, node);
             const Word flags = half_at(m_, self + 4);

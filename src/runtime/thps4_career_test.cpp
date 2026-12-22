@@ -15,7 +15,7 @@ void expect(bool ok, const char* what) {
     }
 }
 
-enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowTape = 26 };
+enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowTape = 26 };
 
 Goals goals() {
     Goals g;
@@ -38,13 +38,23 @@ Goals goals() {
     row(kRowBig, kComboScore, 1, 10);
     row(kRowPro, kScore, 1, 10, 0, 5);
     row(kRowGap, kGap, 100, 10);
+    row(kRowItems, kCollect, 0x1234, 10);
+    rows[kRowItems].noun = "PEARS";
+    row(kRowCount, kCount, 2, 10);
+    rows[kRowCount].noun = "BINS";
+    row(kRowSet, kGapSet, 200, 10);
+    rows[kRowSet].noun_count = 3;
+    rows[kRowSet].name = "ROOF GAPS";
+    row(kRowTrick, kTrickGap, 300, 10);
+    rows[kRowTrick].noun = "KICKFLIP";
+    row(kRowHorse, kHorse, 0, 10);
     row(kRowTape, kTape, 0, 1);
     return g;
 }
 
 std::vector<Powerup> icons() {
     std::vector<Powerup> out;
-    for (int row = 0; row <= kRowGap; ++row) {
+    for (int row = 0; row <= kRowHorse; ++row) {
         Powerup p;
         p.node = static_cast<std::uint16_t>(100 + row);
         p.kind = 0x15;
@@ -56,6 +66,11 @@ std::vector<Powerup> icons() {
     letter.node = 200;
     letter.kind = 4;
     out.push_back(letter);
+    Powerup item;
+    item.node = 300;
+    item.kind = 0x21;
+    item.last = 3;
+    out.push_back(item);
     return out;
 }
 
@@ -97,7 +112,7 @@ bool one(const std::vector<Event>& events, Event::Kind kind, int row) { return e
 void test_icons() {
     Play p;
     expect(p.c.phase() == Phase::kFreeRoam && p.c.active() == -1 && p.c.last() == -1 && p.c.prompt() == kRowScore, "free roam, at the first icon");
-    expect(p.c.available(kRowScore) && !p.c.available(kRowHigher) && !p.c.available(kRowPro) && !p.c.available(kRowGap) && !p.c.available(kRowTape) && !p.c.available(28),
+    expect(p.c.available(kRowScore) && !p.c.available(kRowHigher) && !p.c.available(kRowPro) && p.c.available(kRowGap) && !p.c.available(kRowHorse) && !p.c.available(kRowTape) && !p.c.available(28),
            "icons: what needs another goal, a pro's and a type not played yet are hidden");
     expect(p.c.icon_row(103) == 3 && p.c.icon_row(200) == -1 && p.c.icon_node(4) == 104 && p.c.icon_node(26) == -1, "icons by node");
     p.t.position[0] = Career::kReach;
@@ -220,6 +235,89 @@ void test_tape_and_area() {
     expect(!p.c.counting(), "a goal's first 100 frames count nothing");
 }
 
+void test_lacking() {
+    Career c;
+    (void)c.begin(g_goals, 0, 0, 0, icons());
+    c.lack(1u << kRowGap);
+    expect(!c.available(kRowGap) && c.available(kRowSet), "a goal this game cannot play has no icon");
+}
+
+void test_items_and_count() {
+    Play p;
+    p.c.collectable(300);
+    expect(p.c.collect().empty() && p.c.needed() == 0 && p.c.progress().empty(), "no items in free roam");
+    p.run(kRowItems);
+    expect(p.c.needed() == 0 && p.c.progress().empty(), "how many is not known before they are made");
+    p.c.collectable(300);
+    expect(p.c.needed() == 3 && p.c.progress() == "0 OF 3 PEARS", "the node's count");
+    p.t.bails = 1;
+    expect(p.c.collect().empty() && p.step().empty() && p.c.collect().empty() && p.c.progress() == "2 OF 3 PEARS", "two, a bail between them");
+    expect(one(p.c.collect(), Event::kGot, kRowItems) && p.c.counted() == 2 + 1, "the third");
+    p.run(kRowCount);
+    expect(p.c.count().empty() && p.c.counted() == 0, "nothing counts in the first 100 frames");
+    p.t.ticks = Career::kCountHold;
+    (void)p.step();
+    p.t.ticks = 2;
+    expect(p.c.collect().empty() && p.c.count().empty() && p.c.progress() == "1 OF 2 BINS", "one of two");
+    const auto again = p.c.retry();
+    expect(again.size() == 3 && p.c.counted() == 0 && !p.c.counting(), "a retry starts from none");
+    p.t.moving_off = true;
+    p.t.ticks = Career::kCountHold;
+    (void)p.step();
+    expect(p.c.count().empty() && one(p.c.count(), Event::kGot, kRowCount), "got");
+    p.t.ticks = 2;
+    p.t.moving_off = false;
+    p.run(kRowSkate);
+    expect(p.c.count().empty() && p.c.counted() == 0, "another goal counts nothing");
+}
+
+void test_gaps() {
+    Play p;
+    expect(p.c.gap(100).empty() && p.c.landed({"Ollie"}).empty(), "a gap in free roam");
+    p.run(kRowGap);
+    expect(p.c.gap(101).empty() && p.c.landed({"Ollie"}).empty() && p.c.active() == kRowGap, "another gap");
+    expect(p.c.gap(100).empty(), "closed, not landed");
+    p.t.bails = 1;
+    (void)p.step();
+    expect(p.c.landed({"Ollie"}).empty(), "lost with a bail");
+    (void)p.c.gap(100);
+    expect(one(p.c.landed({"Ollie"}), Event::kGot, kRowGap), "landed");
+
+    Play twice;
+    twice.run(kRowGap);
+    (void)twice.c.gap(100);
+    expect(one(twice.c.gap(100), Event::kGot, kRowGap), "twice in a combo: at once");
+
+    Play q;
+    q.run(kRowSet);
+    expect(q.c.progress() == "0 OF 3 GAPS", "a set's noun is its name's last word");
+    (void)q.c.gap(202);
+    expect(q.c.gap(200).empty() && q.c.counted() == 1, "the second gap of a combo counts the first");
+    expect(q.c.landed({}).empty() && q.c.counted() == 2, "and the landing the second");
+    (void)q.c.gap(202);
+    expect(q.c.landed({}).empty() && q.c.counted() == 2 && q.c.gap(203).empty() && q.c.landed({}).empty() && q.c.counted() == 2, "not one twice, nor one past the set");
+    (void)q.c.gap(201);
+    expect(one(q.c.landed({}), Event::kGot, kRowSet), "all three, over combos");
+
+    Play r;
+    r.run(kRowTrick);
+    expect(r.c.landed({"Kickflip"}).empty(), "the trick without the gap");
+    (void)r.c.gap(300);
+    expect(r.c.landed({"Ollie", "Melon"}).empty() && r.c.landed({"Kickflip"}).empty(), "the gap without the trick, and not carried into the next combo");
+    (void)r.c.gap(300);
+    expect(one(r.c.landed({"Ollie", "360 Varial Kickflip"}), Event::kGot, kRowTrick), "both in one combo, by a part of the name");
+}
+
+void test_out_of_bounds() {
+    Play p;
+    expect(p.c.out_of_bounds().empty(), "free roam");
+    p.run(kRowScore);
+    expect(p.c.out_of_bounds().empty() && p.c.active() == kRowScore, "a score goal goes on");
+    (void)p.c.end();
+    p.run(kRowBig);
+    expect(one(p.c.out_of_bounds(), Event::kFailed, kRowBig), "a one-combo score does not");
+}
+
 void test_text() {
     const auto lines = plain_lines("[SCORE]\n{%d,000 PTS!]\nWITH ^^|A^^|\n~HI] ^^|F D^^| THERE\n", 12);
     expect(lines.size() == 4 && lines[0] == "SCORE" && lines[1] == "12,000 PTS!" && lines[2] == "WITH" && lines[3] == "HI THERE", "plain lines");
@@ -235,6 +333,10 @@ int main() {
     test_combo_score();
     test_letters();
     test_tape_and_area();
+    test_lacking();
+    test_items_and_count();
+    test_gaps();
+    test_out_of_bounds();
     test_text();
     std::printf("thps4_career: %s\n", g_failures == 0 ? "ok" : "FAILED");
     return g_failures == 0 ? 0 : 1;

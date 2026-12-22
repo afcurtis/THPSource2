@@ -1,5 +1,6 @@
 #include "frame_pacing.hpp"
 #include "skater_views.hpp"
+#include "thps4_hooks.hpp"
 
 // Milestone 10g: the physics dispatcher (physics.cpp, 0x0049db80 Skater_PhysicsDispatcher), written from the machine code. It builds a mask of what the skater is doing (state 0 on the ground 1 or in a
 // lip trick 0x10, state 4 on a rail 2, state 5 4, states 1 and 2 0x20, everything with the physics lock), clears every one of the 20 pending flags (+0x2f74..) whose record in the table at 0x0056dd58
@@ -61,11 +62,23 @@ void SkaterKit::physics_dispatcher(Word self) {
     default:
         break;
     }
+    thps4::Hooks* const career = thps4::hooks();   // Not retail: a THPS4 career run closes its gaps by THPS4's bits (thps4_hooks.hpp)
+    if (career != nullptr && skater_at(m_, self).field_2f64() == 0 && skater_at(m_, self).physics_state() == 1) {
+        mask = thps4::kGapNotAir;
+    }
     for (Word k = 0; k < 20; ++k) {
         const Word flag = self + 0x2f74 + 4 * k;
         if (word_at(m_, flag) != 0) {
             const Word record = global_word(m_, kFlagTable) + word_at(m_, flag + 0x50) * 44;
+            // (the plane that opens a lip gap lies on the wall, some 300 under the coping: its record lives while the skater climbs. The original drops it on any ground
+            // but in its window for a revert, +0x1ce0 / +0x1db4; what it is that keeps it there on the way up was not found)
+            if (career != nullptr && mask == 0x1 && (half_at(m_, record) & thps4::kGapLip) != 0 && int_at(m_, self + 0x50) < 0) {
+                continue;
+            }
             if ((mask & half_at(m_, record)) != 0) {
+                if (career != nullptr && (half_at(m_, record) & thps4::kGapLip) != 0) {
+                    career->lip_gap = 0;
+                }
                 set_word_at(m_, flag, 0);
             }
         }
@@ -75,7 +88,9 @@ void SkaterKit::physics_dispatcher(Word self) {
     const auto leave_gap = [&](Word field, bool sound_after) {
         const Word gap = word_at(m_, field);
         const Word score = static_cast<Word>(0) - static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, gap + 6))));
-        thiscall(kApplyGap, self, {gap + 8, score, 2, 0xffffffff});
+        if (career == nullptr || thps4::gap_named(half_at(m_, gap + 4))) {
+            thiscall(kApplyGap, self, {gap + 8, score, 2, 0xffffffff});
+        }
         engine(kCompleteGap, {word_at(m_, field)});
         if (sound_after) {
             engine(kPlaySound, {0xa1, 0x2000, 0});
@@ -100,6 +115,17 @@ void SkaterKit::physics_dispatcher(Word self) {
         skater_at(m_, self).set_deferred_gap_definition_state4(GuestPtr<guest::RuntimeGapDefinition>{0});
         const Word value = engine_value(kGapSound, {effect});
         engine(kGapEffect, {value});
+    }
+    if (career != nullptr && career->lip_gap != 0 && skater_at(m_, self).physics_state() == 8) {
+        const Word gap = career->lip_gap;
+        career->lip_gap = 0;
+        if (thps4::gap_named(half_at(m_, gap + 4))) {
+            thiscall(kApplyGap, self, {gap + 8, static_cast<Word>(0) - static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, gap + 6)))), 2, 0xffffffff});
+        }
+        engine(kCompleteGap, {gap});
+        engine(kPlaySound, {0xa1, 0x2000, 0});
+        engine(kGapEffect, {engine_value(kGapSound, {career->lip_node})});
+        set_word_at(m_, self + 0x2f74 + 4 * career->lip_slot, 0);
     }
     if (skater_at(m_, self).field_f6() != 0x82) {
         skater_at(m_, self).set_field_2dd0(0);

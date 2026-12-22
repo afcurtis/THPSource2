@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "hud_panel.hpp"
 #include "frame_pacing.hpp"
+#include "thps4_hooks.hpp"
 
 #include <string>
 #include <vector>
@@ -229,6 +230,14 @@ void Panel::commit_landed_stack(std::uint32_t panel) {
                 bytes.push_back(0);
                 m_.write(panel + kBestNames + i * kBestNameStride, bytes);
             }
+        }
+        if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: a THPS4 career run looks for its goal's trick itself (plans THPS4career.md F4)
+            std::vector<std::string> tricks;
+            for (std::int32_t i = 0; i < get(panel + kStackCount); ++i) {
+                const std::int32_t halves = chain_value_if_first(panel, i);
+                tricks.push_back((halves != 0 ? std::to_string(halves * 180) + " " : std::string()) + m_.cstring(word_at(m_, entry(panel, i) + kEntName)));
+            }
+            career->landed(tricks);
         }
         const std::uint32_t gap = word_at(m_, skater + kSkGapRecord);
         if (gap != 0) {

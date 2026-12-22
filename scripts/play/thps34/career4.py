@@ -1,4 +1,4 @@
-"""THPS4's own career, played headless (plans THPS4career.md F3): OT_THPS4_CAREER=1 on level K of the THPS4 set, steps by poll, a frame at each `shot`.
+"""THPS4's own career, played headless (plans THPS4career.md F3, F4): OT_THPS4_CAREER=1 on level K of the THPS4 set, steps by poll, a frame at each `shot`.
 
     .tools/venv/bin/python scripts/play/thps34/career4.py K [--import DIR] [--name NAME] STEP [STEP ...] [VAR=value ...]
 
@@ -7,7 +7,9 @@ STEPS, in order, from the poll the skater is there (+ the opening's 60):
     icon:ROW[:UP]     the skater put on that goal's icon (UP units above it, default 40)
     kind:K[:N]        ... on the N-th power-up of kind K (hex) of the TRG (letters 4 5 6 a f, COMBO 1 2 3 7 2, tape 10/12)
     links:ROW[:N]     ... on the N-th power-up the goal's start makes (its icon's links)
-    to:X,Y,Z          ... there
+    to:X,Y,Z          ... there (gaps4.py K prints where a level's gaps, teleports and resets are)
+    push:X,Y,Z        its velocity, the raw words (a push along the ground is about 60000)
+    ride:DX,DZ[:V[:UP]]   turned that way (its orientation too) and moving at V (default 60000), UP of it upwards
     still             its velocity to 0
     turn:YAW          its heading word (+0x16)
     key:CODE[+CODE][:HOLD]   DirectInput codes or names, HOLD polls (default 4). GRAB is numpad 6, 0x4d; the arrows 0xc8 0xd0 0xcb 0xcd, Escape 0x01, enter
@@ -18,10 +20,13 @@ STEPS, in order, from the poll the skater is there (+ the opening's 60):
 
 Writes build/play/thps34/career4/NAME/{run.txt,NN_tag.png}; prints the thps4: lines, the asserts and the stop. Two runs (the same boot, the same heap): the
 skater's address, then the steps. DIR (the folder holding THPS4/): default build/thps4-import.
+OT_THPS4_GOT=8020 (hex bits) has rows 5 and 15 got from the start, for goals behind others.
 """
 from __future__ import annotations
 
+import math
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -128,6 +133,20 @@ def main() -> int:
         elif what == "to":
             x, y, z = (int(v) for v in parts[0].split(","))
             put((x, y, z), 0)
+        elif what == "push":
+            for i, v in enumerate(parts[0].split(",")):
+                poke(0x4C + 4 * i, int(v))
+        elif what == "ride":
+            dx, dz = (float(v) for v in parts[0].split(","))
+            length = math.hypot(dx, dz)
+            dx, dz = dx / length, dz / length
+            speed = int(parts[1]) if len(parts) > 1 else 60000
+            cells = [-dz, 0, -dx, 0, -1, 0, dx, 0, -dz, 0]   # rows of (left, up, backward), then the padding
+            packed = struct.unpack("<5I", struct.pack("<10h", *(round(4096 * c) for c in cells)))
+            for i, value in enumerate(packed):
+                poke(0x2E58 + 4 * i, value)
+            for i, v in enumerate((dx * speed, -int(parts[2]) if len(parts) > 2 else 0, dz * speed)):
+                poke(0x4C + 4 * i, round(v))
         elif what == "still":
             for i in range(3):
                 poke(0x4C + 4 * i, 0)

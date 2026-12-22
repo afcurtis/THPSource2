@@ -1,6 +1,7 @@
 #include "thps4_career.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 namespace opentony::runtime::thps4 {
 
@@ -10,6 +11,11 @@ namespace {
 constexpr std::uint32_t kSkateKinds[5] = {4, 5, 6, 10, 15};
 constexpr std::uint32_t kComboKinds[5] = {1, 2, 3, 7, 2};
 constexpr std::uint32_t kAllLetters = 0x1f;
+
+std::string upper(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return text;
+}
 
 }  // namespace
 
@@ -23,7 +29,9 @@ bool Career::begin(const Goals& goals, int level, int difficulty, std::uint32_t 
     difficulty_ = std::clamp(difficulty, 0, static_cast<int>(kDifficulties) - 1);
     got_ = got;
     for (const Powerup& p : powerups) {
-        if (icon_kind(p.kind) && p.last < kRows) {
+        if (!icon_kind(p.kind)) {
+            items_.push_back(p);
+        } else if (p.last < kRows) {
             icons_.push_back(p);
         }
     }
@@ -47,7 +55,7 @@ bool Career::available(int row) const {
     }
     const Goal& g = goal(row);
     // (a pro goal, `skater` a number or -2, waits for F5's rule)
-    return playable(g.type) && g.type != kTape && g.skater == -1 && (got_ & (1u << row)) == 0 && (g.needs & ~got_) == 0;
+    return playable(g.type) && g.type != kTape && g.skater == -1 && ((got_ | lacking_) & (1u << row)) == 0 && (g.needs & ~got_) == 0;
 }
 
 int Career::icon_row(std::uint16_t node) const {
@@ -73,6 +81,10 @@ void Career::start(int row, std::vector<Event>& out) {
     since_start_ = 0;
     letters_ = 0;
     score_ = 0;
+    count_ = items_needed_ = 0;
+    gaps_got_ = 0;
+    pending_gap_ = -1;
+    pending_trick_ = false;
     out.push_back({Event::kStart, row, false});
 }
 
@@ -99,6 +111,10 @@ std::vector<Event> Career::tick(const Tick& t) {
     select_was_ = t.select;
     const bool bailed = t.bails != bails_;
     bails_ = t.bails;
+    if (bailed) {
+        pending_gap_ = -1;
+        pending_trick_ = false;
+    }
     if (active_ < 0) {
         prompt_ = -1;
         if (!t.grounded || t.in_combo) {
@@ -189,6 +205,112 @@ std::vector<Event> Career::left_area(std::uint32_t row) {
         finish(Event::kFailed, out);
     }
     return out;
+}
+
+std::vector<Event> Career::out_of_bounds() {
+    std::vector<Event> out;
+    if (active_ >= 0 && (goal(active_).type == kCombo || goal(active_).type == kComboScore)) {
+        finish(Event::kFailed, out);
+    }
+    return out;
+}
+
+void Career::collectable(std::uint16_t node) {
+    const auto found = std::find_if(items_.begin(), items_.end(), [&](const Powerup& p) { return p.node == node; });
+    if (found != items_.end() && found->last != 0xffff) {
+        items_needed_ = found->last;
+    }
+}
+
+std::vector<Event> Career::collect() {
+    std::vector<Event> out;
+    if (active_ >= 0 && goal(active_).type == kCollect && ++count_ >= needed()) {
+        finish(Event::kGot, out);
+    }
+    return out;
+}
+
+std::vector<Event> Career::count() {
+    std::vector<Event> out;
+    if (active_ >= 0 && goal(active_).type == kCount && counting() && ++count_ >= needed()) {
+        finish(Event::kGot, out);
+    }
+    return out;
+}
+
+void Career::one_of_set(std::vector<Event>& out) {
+    const std::uint32_t bit = 1u << ((pending_gap_ - goal(active_).argument) & 31);
+    pending_gap_ = -1;
+    if ((gaps_got_ & bit) != 0) {
+        return;
+    }
+    gaps_got_ |= bit;
+    if (++count_ >= needed()) {
+        finish(Event::kGot, out);
+    }
+}
+
+std::vector<Event> Career::gap(std::uint32_t id) {
+    std::vector<Event> out;
+    if (active_ < 0) {
+        return out;
+    }
+    const Goal& g = goal(active_);
+    const std::int32_t of = static_cast<std::int32_t>(id) - g.argument;
+    if (g.type == kTrickGap) {
+        pending_trick_ = pending_trick_ || of == 0;
+    } else if (g.type == kGap && of == 0) {
+        if (pending_gap_ >= 0) {
+            finish(Event::kGot, out);
+        } else {
+            pending_gap_ = static_cast<std::int32_t>(id);
+        }
+    } else if (g.type == kGapSet && of >= 0 && of < needed()) {
+        if (pending_gap_ >= 0) {
+            one_of_set(out);
+        }
+        pending_gap_ = static_cast<std::int32_t>(id);
+    }
+    return out;
+}
+
+std::vector<Event> Career::landed(const std::vector<std::string>& tricks) {
+    std::vector<Event> out;
+    if (active_ < 0) {
+        return out;
+    }
+    const std::int32_t type = goal(active_).type;
+    if (type == kTrickGap && pending_trick_) {
+        const std::string noun = upper(goal(active_).noun);
+        if (std::any_of(tricks.begin(), tricks.end(), [&](const std::string& t) { return upper(t).find(noun) != std::string::npos; })) {
+            finish(Event::kGot, out);
+        }
+    } else if (type == kGap && pending_gap_ >= 0) {
+        finish(Event::kGot, out);
+    } else if (type == kGapSet && pending_gap_ >= 0) {
+        one_of_set(out);
+    }
+    pending_gap_ = -1;
+    pending_trick_ = false;
+    return out;
+}
+
+std::int32_t Career::needed() const {
+    if (active_ < 0) {
+        return 0;
+    }
+    const Goal& g = goal(active_);
+    return g.type == kCollect ? items_needed_ : g.type == kCount ? g.argument : g.type == kGapSet ? static_cast<std::int32_t>(g.noun_count) : 0;
+}
+
+std::string Career::progress() const {
+    if (needed() <= 0) {
+        return {};
+    }
+    const Goal& g = goal(active_);
+    // a set of gaps has no noun: the last word of its name, as the original
+    const std::string noun = g.type == kGapSet ? g.name.substr(g.name.rfind(' ') + 1) : g.noun;
+    return std::to_string(count_) + " OF " + std::to_string(needed()) + " " + noun;
 }
 
 std::vector<Event> Career::retry() {

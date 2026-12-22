@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "level_set.hpp"
 #include "career.hpp"
+#include "thps4_hooks.hpp"
 
 #include <cstdio>
 #include <vector>
@@ -322,6 +323,10 @@ void Career::award_trick_gap(std::uint32_t gap) {
 // the player at +0x3028, after the gap parked there before is awarded, and a trick gap not yet got (the trick-gap goal not yet got) is parked at +0x3024.
 // (Like the rest of the career, it leaves the assertion macro's line and file name words, 0x00568638 and 0x0056881c, alone: the gates mask them.)
 void Career::complete_gap(std::uint32_t gap) {
+    if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: a THPS4 career run's goals (plans THPS4career.md F4); its row has no gap range
+        career->gap_done(half_at(m_, gap + 4));
+        return;
+    }
     const std::int32_t level_now = current_level();
     // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8. A THPS3 or
     // THPS4 row counts its gaps (plans THPS3goals.md G3c): its own list, range and bits, level_set::gap_bits)

@@ -864,6 +864,9 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             trig_stamp(0x808);
             check(half_at(m_, word_at(m_, global_word(m_, kRecords) + 4 * target)) == 8, 0x00547d80);
             put_skater_at_restart(target, true);
+            if (const thps4::Hooks* career = thps4::hooks()) {
+                career->out_of_bounds();
+            }
             break;
         }
         case 0x99:
@@ -1018,6 +1021,11 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
                     set_word_at(m_, global_word(m_, kOwner) + 0x3020, index);
                     continue;
                 }
+                if (thps4::hooks() != nullptr && !thps4::gap_named(half_at(m_, definition + 4))) {   // Not retail: a THPS4 goal's own gap counts without a word
+                    engine(kGapComplete, {definition});
+                    engine(kExecuteCommandList, {engine_value(kGetNodeLinks, {index})});
+                    continue;
+                }
                 Word skater = global_word(m_, kOwner);
                 if (word_at(m_, skater + 0x30b8) == 0 && word_at(m_, skater + 0x2dd4) == 0) {
                     thiscall(kTrickTakeOff, skater);
@@ -1045,6 +1053,13 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             if (half_at(m_, definition + 4) == 0xffff) {
                 break;
             }
+            thps4::Hooks* const career = thps4::hooks();   // Not retail: a THPS4 career run keeps THPS4's own conditions (thps4_hooks.hpp)
+            const Word kind = career != nullptr ? half_at(m_, definition) : 0;
+            const Word state = word_at(m_, global_word(m_, kOwner) + 0x30b8);
+            if (((kind & thps4::kGapFromRail) != 0 && state != 4) ||
+                ((kind & thps4::kGapFromManual) != 0 && (state != 0 || word_at(m_, global_word(m_, kOwner) + 0x2dd4) == 0))) {
+                break;
+            }
             Word free = 0;
             while (free < kGapSlotCount && word_at(m_, global_word(m_, kOwner) + kGapSlots + 4 * free) != 0) {
                 ++free;
@@ -1057,6 +1072,11 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             }
             set_word_at(m_, global_word(m_, kOwner) + kGapSlots + 4 * free, gap);
             set_word_at(m_, global_word(m_, kOwner) + kGapSlotsEnd + 4 * free, number);
+            if ((kind & thps4::kGapLip) != 0) {
+                career->lip_gap = definition;
+                career->lip_node = index;
+                career->lip_slot = free;
+            }
             trig_stamp(0x7a1);
             check(free < kGapSlotCount, 0x00547df0);
             break;
@@ -1105,6 +1125,14 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             check(point != 0, 0x00547b34);
             const Word goal = half_at(m_, at);
             at += 2;
+            if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: one of THPS4's 28 goals (Alcatraz's cells, Shipyard's and London's doors)
+                if (career->goal_got(goal)) {
+                    ++depth;
+                } else {
+                    skip_block(false);
+                }
+                break;
+            }
             trig_stamp(0x9a4);
             check(goal <= 10, 0x00524338);
             const Word config = engine_value(kTrickConfigFind, {word_at(m_, global_word(m_, kPlayer) + 0x2cc0)});
@@ -1119,10 +1147,25 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
         default:
             if (const int operands = level_set::imported_opcode_operands(opcode); operands >= 0) {
                 if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: THPS4's own career plays them (plans THPS4career.md F3)
-                    if (opcode == 0x12d) {
+                    if (opcode == 0x12c) {   // to the first link, facing the second
+                        const Word links = trg_get_node_links(index);
+                        std::int32_t places[2][3] = {};
+                        for (Word n = 0; n < 2 && half_at(m_, links) >= 2; ++n) {
+                            engine(kDecodeNodePosition, {kLocalPosition, half_at(m_, links + 2 + 2 * n)});
+                            for (Word k = 0; k < 3; ++k) {
+                                places[n][k] = s(global_word(m_, kLocalPosition + 4 * k));
+                            }
+                        }
+                        if (half_at(m_, links) >= 2 && global_word(m_, kOwner) != 0) {
+                            career->teleport(global_word(m_, kOwner), places[0], places[1]);
+                        }
+                    } else if (opcode == 0x12d) {
                         career->left_area(half_at(m_, at));
                     } else if (opcode == 0x12e) {   // its kill of the linked nodes: THPS2's, and the power-ups, which THPS2's leaves
+                        const Word owner = global_word(m_, kOwner);
+                        set_global_word(m_, kOwner, global_word(m_, kPlayer));   // (a prop dies by being hit by the owner, and a goal's end comes from no trigger: exe 0x800518fc)
                         engine(kSendKill, {index, 0});
+                        set_global_word(m_, kOwner, owner);
                         const Word links = trg_get_node_links(index);
                         for (Word k = 1; k <= half_at(m_, links); ++k) {
                             kill_in_list(half_at(m_, links + 2 * k), global_word(m_, kPowerUpList), 0);

@@ -1,9 +1,10 @@
-// How the ported functions reach a THPS4 career run (plans THPS4career.md F3; thps4_career.hpp has the rules, hooks/kits/standalone_thps4.cpp the host's side).
+// How the ported functions reach a THPS4 career run (plans THPS4career.md F3, F4; thps4_career.hpp has the rules, hooks/kits/standalone_thps4.cpp the host's side).
 #pragma once
 
 #include "host_options.hpp"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace opentony::runtime::thps4 {
@@ -11,11 +12,18 @@ namespace opentony::runtime::thps4 {
 // What the ported functions ask of a THPS4 career run. Null in every other run, so nothing of it is reached there (THPS4's own free skate included).
 struct Hooks {
     bool (*frame)(std::uint32_t skater);                                          // SkaterKit::handle_timer: the run's clock is the goals'; true: retail's is not run
-    // WorldKit::powerup_construct: the sk4items.psx model `kind` shows on this level and whether it is hidden now; false: hidden for good
-    bool (*powerup_model)(std::uint32_t kind, std::uint32_t node, std::uint32_t& checksum, bool& hidden);
+    // WorldKit::powerup_construct: the model `kind` shows on this level (sk4items.psx's, or with `own` the level's objects') and whether it is hidden now; false:
+    // hidden for good
+    bool (*powerup_model)(std::uint32_t kind, std::uint32_t node, std::uint32_t& checksum, bool& hidden, bool& own);
     void (*powerup_made)(std::uint32_t object, std::uint32_t kind, std::uint32_t node);
     bool (*powerup_taken)(std::uint32_t kind, std::uint32_t node, std::uint32_t skater);   // WorldKit::powerup_take_effect; true: the power-up goes
     void (*left_area)(std::uint32_t row);                                         // trigger command 0x12d
+    void (*out_of_bounds)();                                                      // trigger command 0x98, KILLBRUCE
+    void (*teleport)(std::uint32_t skater, const std::int32_t to[3], const std::int32_t look[3]);   // 0x12c: to its first link, facing the second (Q12)
+    void (*counted)();                                                            // script command 0x42c0
+    bool (*goal_got)(std::uint32_t row);                                          // 0xcd and 0x4123, "if goal N is got"
+    void (*gap_done)(std::uint32_t id);                                           // Career::complete_gap
+    void (*landed)(const std::vector<std::string>& tricks);                       // Panel::commit_landed_stack: the combo's tricks, "360 Kickflip"
     bool (*clock_shown)();                                                        // Panel::display_holding
     void (*lines)(std::vector<HostOptions::ArcadeText>& out);                      // FrontScreens::display in play: the prompt, the briefing, the goal's text
     std::uint32_t (*pause_line)(int index);                                       // the pause menu's lines after CONTINUE (guest strings), 0 past the last
@@ -23,7 +31,15 @@ struct Hooks {
     void (*retry)();                                                              // the launcher's retry key: the last goal again
     std::uint32_t items_name;                                                     // the guest string "sk4items"
     std::uint32_t items_region;                                                   // its PSX region while a level is loaded (GameLoad)
+    std::uint32_t lip_gap, lip_node, lip_slot;                                    // a gap with kGapLip opened: its definition, node and slot, till the skater is on a lip
 };
+// THPS4's bits of a gap's kind that THPS2's list does not have (exe 0x80050be0 opens, 0x80020084 closes): the slot is dropped by the plain air (THPS2's 0x20 is
+// both its air states; here only the one over a ramp), it opens only on a rail, only in a manual, and closes on a lip
+constexpr std::uint32_t kGapNotAir = 0x100, kGapFromRail = 0x200, kGapFromManual = 0x400, kGapLip = 0x800;
+// a gap over a spine: only THPS4's spine transfer closes it
+constexpr std::uint32_t kGapSpine = 0x1000;
+// a goal's own gap (an id below 1000) says nothing and scores nothing
+constexpr bool gap_named(std::uint32_t id) noexcept { return id >= 1000; }
 inline Hooks*& hooks() noexcept {
     static Hooks* current = nullptr;
     return current;
