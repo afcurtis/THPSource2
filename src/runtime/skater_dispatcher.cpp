@@ -38,6 +38,7 @@ constexpr Word kFrameClock = 0x005685f4;
 constexpr Word kTimeScale = 0x0056865c;
 constexpr Word kFrameStep = 0x0056a93c;
 constexpr Word kFlagTable = 0x0056dd58;
+constexpr Word kLevel = 0x0056a898, kPlayer = 0x0056a858;
 
 }  // namespace
 
@@ -62,8 +63,8 @@ void SkaterKit::physics_dispatcher(Word self) {
     default:
         break;
     }
-    thps4::Hooks* const career = thps4::hooks();   // Not retail: a THPS4 career run closes its gaps by THPS4's bits (thps4_hooks.hpp)
-    if (career != nullptr && skater_at(m_, self).field_2f64() == 0 && skater_at(m_, self).physics_state() == 1) {
+    const bool thps4_gaps = thps4::gap_rules([this] { return global_int(m_, kLevel); });   // Not retail: a THPS4 level closes its gaps by THPS4's bits (thps4_hooks.hpp)
+    if (thps4_gaps && skater_at(m_, self).field_2f64() == 0 && skater_at(m_, self).physics_state() == 1) {
         mask = thps4::kGapNotAir;
     }
     for (Word k = 0; k < 20; ++k) {
@@ -72,13 +73,10 @@ void SkaterKit::physics_dispatcher(Word self) {
             const Word record = global_word(m_, kFlagTable) + word_at(m_, flag + 0x50) * 44;
             // (the plane that opens a lip gap lies on the wall, some 300 under the coping: its record lives while the skater climbs. The original drops it on any ground
             // but in its window for a revert, +0x1ce0 / +0x1db4; what it is that keeps it there on the way up was not found)
-            if (career != nullptr && mask == 0x1 && (half_at(m_, record) & thps4::kGapLip) != 0 && int_at(m_, self + 0x50) < 0) {
+            if (thps4_gaps && mask == 0x1 && (half_at(m_, record) & thps4::kGapLip) != 0 && int_at(m_, self + 0x50) < 0) {
                 continue;
             }
             if ((mask & half_at(m_, record)) != 0) {
-                if (career != nullptr && (half_at(m_, record) & thps4::kGapLip) != 0) {
-                    career->lip_gap = 0;
-                }
                 set_word_at(m_, flag, 0);
             }
         }
@@ -88,7 +86,7 @@ void SkaterKit::physics_dispatcher(Word self) {
     const auto leave_gap = [&](Word field, bool sound_after) {
         const Word gap = word_at(m_, field);
         const Word score = static_cast<Word>(0) - static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, gap + 6))));
-        if (career == nullptr || thps4::gap_named(half_at(m_, gap + 4))) {
+        if (!thps4_gaps || thps4::gap_named(half_at(m_, gap + 4))) {
             thiscall(kApplyGap, self, {gap + 8, score, 2, 0xffffffff});
         }
         engine(kCompleteGap, {word_at(m_, field)});
@@ -116,16 +114,19 @@ void SkaterKit::physics_dispatcher(Word self) {
         const Word value = engine_value(kGapSound, {effect});
         engine(kGapEffect, {value});
     }
-    if (career != nullptr && career->lip_gap != 0 && skater_at(m_, self).physics_state() == 8) {
-        const Word gap = career->lip_gap;
-        career->lip_gap = 0;
+    for (Word k = 0; thps4_gaps && k < 20 && skater_at(m_, self).physics_state() == 8; ++k) {   // THPS4's lip gaps: opened on the wall, closed by the lip trick
+        const Word flag = self + 0x2f74 + 4 * k;
+        const Word gap = word_at(m_, flag) != 0 ? global_word(m_, kFlagTable) + word_at(m_, flag + 0x50) * 44 : 0;
+        if (gap == 0 || (half_at(m_, gap) & thps4::kGapLip) == 0) {
+            continue;
+        }
         if (thps4::gap_named(half_at(m_, gap + 4))) {
             thiscall(kApplyGap, self, {gap + 8, static_cast<Word>(0) - static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, gap + 6)))), 2, 0xffffffff});
         }
         engine(kCompleteGap, {gap});
         engine(kPlaySound, {0xa1, 0x2000, 0});
-        engine(kGapEffect, {engine_value(kGapSound, {career->lip_node})});
-        set_word_at(m_, self + 0x2f74 + 4 * career->lip_slot, 0);
+        engine(kGapEffect, {engine_value(kGapSound, {thps4::lip_node(self != global_word(m_, kPlayer), k)})});
+        set_word_at(m_, flag, 0);
     }
     if (skater_at(m_, self).field_f6() != 0x82) {
         skater_at(m_, self).set_field_2dd0(0);

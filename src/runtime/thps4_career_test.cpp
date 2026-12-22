@@ -413,10 +413,14 @@ void test_stand_ins() {
     fries.type = kCollect;
     fries.seconds = 5;
     fries.hud = "PEARS";
+    Goal& passage = g.levels[3].goals[9];
+    passage.type = kTrickGap;
+    passage.noun = "PEARS";
     apply_stand_ins(g);
     expect(cones.kind_off != 0 && cones.seconds == 30 && fries.seconds == 12 && fries.kind_off == 0 && fries.hud == "PEARS", "its gap's conditions, its time");
     expect(grinds.argument == 4 && grinds.noun == "GRINDS" && grinds.hud == "4 GRINDS\nIN ONE COMBO", "the disc's number in this game's words");
     expect(other.name == "PEARS" && !other.crossed && other.hud.empty(), "another type is left alone");
+    expect(passage.noun == "PEARS" && passage.kind_off == 0x8 && passage.moves.size() == 1 && passage.moves[0].trigger == 1, "one line moved, and it may be crossed off the rail");
     expect(set.name == "PEARS" && set.moves.size() == 3 && set.moves[2].gap == 2, "its triggers moved, its name kept");
 }
 

@@ -34,6 +34,8 @@ constexpr StandIn kStandIns[] = {
      {{0, 0, {-1100, 0, 0}}}},
     // San Francisco, Alcatraz: grind extensions (Koston's among them)
     {1, 8, kGrindExtensions, 0, "GRINDS", "GRIND COMBO", "%n GRINDS\nIN ONE COMBO", "LAND %n GRINDS IN ONE COMBO\nHOP OFF THE RAIL AND BACK ON IT\nOR MANUAL TO ANOTHER"},
+    // (17400 units at their shortest: 12 seconds at a push's top speed here)
+    {1, 16, kCollect, 0, nullptr, nullptr, "", "TEN SARDINES LIE ALONG THE PIERS\nGET THEM ALL IN 25 SECONDS\nA COMBO THAT GOES ON KEEPS YOU IN THE GAME", false, {}, 25},
     // (7000 units with a ramp down: a manual here stops short of it, or flies off the ramp)
     {1, 19, kTrickGap, 0, "NOSE MAN", nullptr, "NOSE MANUAL\nFIRST AND LAST CONES", "NOSE MANUAL THROUGH THE FIRST CONES\nFOLLOW THE CONES DOWN THE STREET\nAND NOSE MANUAL THROUGH THE LAST", false, {}, 0, kLoose},
     // (the line over the other pier is past the longest jump at a push's speed: brought to its near edge)
@@ -43,10 +45,14 @@ constexpr StandIn kStandIns[] = {
     {1, 22, kCollect, 0, nullptr, nullptr, "", "SKATE TO THE HUGE BASKET OF FRIES\nYOU HAVE 12 SECONDS: DO NOT STOP", false, {}, 12},
     {2, 10, kGrindExtensions, 0, "GRINDS", "GRIND COMBO", "%n GRINDS\nIN ONE COMBO", "LAND %n GRINDS IN ONE COMBO\nHOP OFF THE RAIL AND BACK ON IT\nOR MANUAL TO ANOTHER"},
     {2, 20, kGrindExtensions, 6, "GRINDS", nullptr, "%n GRINDS\nIN ONE COMBO", "LAND %n GRINDS IN ONE COMBO\nHOP OFF THE RAIL AND BACK ON IT\nOR MANUAL TO ANOTHER"},
-// (the path's crest throws a manual into the air)
+    // (the path's crest throws a manual into the air)
     {2, 21, kTrickGap, 0, "CASPER|NOSE MAN", nullptr, "CASPER OR NOSE MANUAL\nFIRST AND LAST LINE", "CASPER OR NOSE MANUAL\nOVER THE PATH'S FIRST LINE\nFOLLOW IT DOWN, AND AGAIN OVER THE LAST", false, {}, 0, kLoose},
     // The Sewers: a spine transfer; the light over the spine hangs higher than this game's skaters jump, so the spine itself takes its three triggers
     {3, 4, kTrickGap, 0, nullptr, "KICKFLIP THE SPINE", "KICKFLIP\nOVER THE WALL SPINE", "KICKFLIP IN THE AIR ABOVE THE SPINE\nON THE RAISED AREA"},
+    // (26800 units with the ways between the halls: 19 seconds at a push's top speed)
+    {3, 8, kGapSet, 0, nullptr, nullptr, "", "GRIND EACH OF THE THREE HALLS\nFROM ONE END TO THE OTHER\nYOU HAVE 40 SECONDS", false, {}, 40},
+    // (the rail ends over a drop of 2000 units that throws this game's skaters: its second line stands earlier and may be crossed in the hop off the rail)
+    {3, 9, kTrickGap, 0, nullptr, nullptr, "", "BLUNTSLIDE DOWN THE RAIL\nIN THE HIDDEN PASSAGE UNDER THE CEILING\nHOP OFF BEFORE THE PASSAGE ENDS", false, {{0, 1, {-150, 0, 600}}}, 0, 0x8},
     {3, 15, kGapSet, 0, nullptr, nullptr, "LIP TRICK, GRIND, AIR\nTHE SPINE", "ON THE SPINE IN THIS ROOM, IN ANY ORDER\nLAND A LIP TRICK, A GRIND OFF ITS END\nAND A TRICK IN THE AIR ABOVE IT", false,
      {{0, -1, {0, 1250, 0}}, {1, -1, {0, 1040, 0}}, {2, -1, {0, 1177, 0}}}},
     // (the line at the pool is past the longest transfer here: the first one, a little past the wall's end)
@@ -60,7 +66,7 @@ constexpr StandIn kStandIns[] = {
     // Kona: spines, the triple (a special here), and a bar higher than this game's skaters jump
     {5, 4, kTrickGap, 0, nullptr, nullptr, "NOSEGRAB\nOVER THE SPINE", "DO A NOSEGRAB\nIN THE AIR ABOVE THE SPINE"},
     {5, 7, kTrickGap, 0, "ROCKET AIR", "ROCKET SNAKE", "ROCKET AIR\nOVER THE SNAKE'S HEAD", "DO A ROCKET AIR IN THE AIR ABOVE THE SPINE\nBETWEEN THE SNAKE'S HEAD AND THE POOL"},
-    {5, 15, kTrickGap, 0, "360 FLIP|TRIPLE", "360 FLIP HALF GAP", "360 FLIP\nTHE HALFPIPE GAP", "DO A 360 FLIP\nOVER THE GAP IN THE HALFPIPE"},
+    {5, 15, kTrickGap, 0, "360 FLIP|TRIPLE", "360 FLIP HALF GAP", "360 FLIP\nTHE HALFPIPE GAP", "JUMP THE HALFPIPE GAP\nWITH A 360 FLIP"},
     {5, 16, kGap, 0, nullptr, nullptr, "VERT TRICK\n40FT", "THE BAR IS HIGHER NOW\nDO A VERT TRICK 40FT UP", false, {{0, -1, {0, 672, 0}}}},
     {5, 20, kTrickGap, 0, "360 HARDFLIP|540 HARDFLIP|720 HARDFLIP|HARDFLIP LATE", nullptr, "360 HARDFLIP\nIN THE HALFPIPE", "DO A 360 HARDFLIP\nOR A HARDFLIP LATE FLIP\nIN THE HALFPIPE"},
     {5, 21, kTrickGap, 0, "360 VARIAL HEELFLIP|540 VARIAL HEELFLIP|FLIP CASPER", nullptr, "360 VARIAL HEELFLIP\nIN THE HALFPIPE",
@@ -68,7 +74,7 @@ constexpr StandIn kStandIns[] = {
     // London: a 720 takes the whole of the longest air here, so a 540 will do; the fountain is wider than a slow skater's jump, so its far edge is brought in
     {6, 4, kTrickGap, 0, "ROCKET AIR", nullptr, "ROCKET AIR\nOVER THE FOUNTAIN", "DO A ROCKET AIR\nOVER THE FOUNTAIN", false, {{0, 1, {-400, 0, 0}}}},
     {6, 6, kTrickGap, 0, "540|720|900", "540 SPINE", "540 OR MORE\nOVER THE SPINE", "SPIN 540 OR MORE\nIN THE AIR ABOVE THE SPINE AND LAND IT"},
-    {6, 21, kTrickGap, 0, "NOSEGRIND", nullptr, "NOSEGRIND\nTHE RED WIRE", "GRIND YOUR WAY TO THE RED LINE\nAND NOSEGRIND THE RED WIRE\nA COMBO THAT GOES ON KEEPS YOU IN THE GAME", false, {}, 15},
+    {6, 21, kTrickGap, 0, "NOSEGRIND", nullptr, "NOSEGRIND\nTHE RED WIRE", "GET UP TO THE RED WIRE ON THE RAILS\nNOSEGRIND IT FROM ITS START\nA COMBO THAT GOES ON KEEPS YOU IN THE GAME", false, {}, 15},
 };
 
 std::string with_number(std::string text, std::int32_t number) {

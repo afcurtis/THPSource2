@@ -361,6 +361,10 @@ public:
     }
     void goal_text(std::int32_t level, int goal, char* out, std::size_t size) const override {
         out[0] = 0;
+        if (thps4_active()) {   // THPS4's own career: its goals are not the level table's
+            std::snprintf(out, size, "%s", thps4_goal_name(goal).c_str());
+            return;
+        }
         if (opentony::scores::is_thps1(level)) {
             level -= opentony::scores::kThps1First;   // THPS1's row in the THPS1 set
         }
@@ -433,7 +437,7 @@ void stats_each_poll() {
             s.cash = retail<std::uint32_t>(kCareerRecords + static_cast<std::uint32_t>(s.skater) * kCareerRecordSize + 4) + speed_run_cash_taken(s.skater);
         }
         if (s.mode == 1) {
-            s.goals = retail<std::uint32_t>(kGoalsGot) & 0x3ffu;
+            s.goals = thps4_active() ? thps4_goals_of_run() : retail<std::uint32_t>(kGoalsGot) & 0x3ffu;
         }
         s.special = (retail<std::uint32_t>(s.player + kSkaterSpecial) & 0xfffff000u) != 0;
     }

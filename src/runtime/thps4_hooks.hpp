@@ -2,6 +2,7 @@
 #pragma once
 
 #include "host_options.hpp"
+#include "level_set.hpp"
 
 #include <cstdint>
 #include <string>
@@ -35,7 +36,6 @@ struct Hooks {
     int (*goal_page)(int top, bool after, std::vector<HostOptions::ArcadeText>& out);
     std::uint32_t items_name;                                                     // the guest string "sk4items"
     std::uint32_t items_region;                                                   // its PSX region while a level is loaded (GameLoad)
-    std::uint32_t lip_gap, lip_node, lip_slot;                                    // a gap with kGapLip opened: its definition, node and slot, till the skater is on a lip
 };
 // THPS4's bits of a gap's kind that THPS2's list does not have (exe 0x80050be0 opens, 0x80020084 closes): the slot is dropped by the plain air (THPS2's 0x20 is
 // both its air states; here only the one over a ramp), it opens only on a rail, only in a manual, and closes on a lip
@@ -48,6 +48,18 @@ constexpr bool gap_named(std::uint32_t id) noexcept { return id >= 1000; }
 inline Hooks*& hooks() noexcept {
     static Hooks* current = nullptr;
     return current;
+}
+
+// The level in play (`level()`, the game's row) goes by THPS4's gap bits: a row of the THPS4 set in every mode. THPS2's dispatcher dropped the gaps between kickers
+// (0x37, 0x3d) in the plain air, and never closed one on a lip, so FREE SKATE and SINGLE SESSION could not land them (THPS4career.md F8)
+template <typename Level>
+bool gap_rules(Level level) {   // (asked for only in the THPS4 set)
+    return hooks() != nullptr || (host_options().level_set == level_set::kThps4 && level_set::imported_row(level()));
+}
+// the node that opened the lip gap in a player's slot: its links run as the gap closes. Set as the slot is, so never read for another level's
+inline std::uint32_t& lip_node(bool second_player, std::uint32_t slot) noexcept {
+    static std::uint32_t nodes[2][20] = {};
+    return nodes[second_player ? 1 : 0][slot % 20];
 }
 
 }  // namespace opentony::runtime::thps4

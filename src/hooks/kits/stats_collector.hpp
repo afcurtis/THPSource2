@@ -100,7 +100,7 @@ constexpr std::int32_t kCellUnits = 582;               // a ride cell: about 2 m
 constexpr std::size_t kCellCapacity = 4096;            // cells a visit keeps (the Hangar is about 43 x 28 of them)
 constexpr std::size_t kBailSpotsMax = 500;             // bail spots a visit keeps
 constexpr std::int64_t kPlacesEvery = 5;               // the places are written at every 5th checkpoint (5 minutes of skating) and at the close
-constexpr int kGoalCount = 10;                         // goals a level has (career.hpp: ten rows)
+constexpr int kGoalCount = 28;                         // goals a level has at most (career.hpp: ten rows; THPS4's own career: 28)
 
 // One entry of the trick stack as read from the game
 struct StackEntry {

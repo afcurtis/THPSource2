@@ -434,8 +434,10 @@ bool unequipped(const t4::Goal& goal) {
             for (const std::string& noun : {upper(whole), upper(without_spin(whole))}) {
                 for (int k = 0; !noun.empty() && k < static_cast<int>(tricks.count()); ++k) {
                     const runtime::TrickRecord& trick = tricks.record(k);
-                    constexpr std::uint16_t kNotAir = 0x800 | 0x2000 | 0x4000;   // a grind, a manual, a lip trick (core/trick_sets.cpp kind_of): on no button, a special apart
-                    if (((trick.flags & kNotAir) != 0 && (trick.flags & runtime::kTrickFlagSpecial) == 0) || upper(trick.name).find(noun) == std::string::npos) {
+                    // a grind, a manual, a lip trick (core/trick_sets.cpp kind_of), the specials among them: the plain grinds are not in this table, so "nosegrind" finds only
+                    // the special with it in its name, and every goal that takes such a trick takes one that everybody has
+                    constexpr std::uint16_t kNotAir = 0x800 | 0x2000 | 0x4000;
+                    if ((trick.flags & kNotAir) != 0 || upper(trick.name).find(noun) == std::string::npos) {
                         continue;
                     }
                     if (equipped(trick.source)) {
@@ -670,6 +672,7 @@ void powerup_made(std::uint32_t object, std::uint32_t kind, std::uint32_t node) 
         g.career.collectable(static_cast<std::uint16_t>(node));
     }
     if (!t4::icon_kind(kind)) {
+        g.icons.erase(object);   // (made where an icon was)
         return;
     }
     g.icons[object] = g.career.icon_row(static_cast<std::uint16_t>(node));
@@ -939,8 +942,19 @@ void lines(std::vector<Text>& out) {
     }
 }
 
+// What the last frame before a pause or a retry left to be done: done before the player's own choice, not after it (a goal's end would take away what its retry has
+// just made)
+void do_later() {
+    std::vector<t4::Event> events;
+    events.swap(g.later);
+    act(retail<std::uint32_t>(kPlayer), events);
+}
+
 std::uint32_t pause_line(int index) {
     if (index == 0) {
+        if (!g.later.empty()) {
+            keep();   // (a goal got at the very frame of the pause, should the run end here)
+        }
         g.pause.clear();
         if (g.career.last() >= 0) {
             g.pause.emplace_back(g.text_retry, 0);
@@ -960,6 +974,7 @@ void pause_chosen(int index) {
         return;
     }
     const int line = g.pause[static_cast<std::size_t>(index)].second;
+    do_later();
     act(retail<std::uint32_t>(kPlayer), line == 0 ? g.career.retry() : line == 1 ? g.career.end() : g.career.end_heat());
 }
 
@@ -1024,6 +1039,7 @@ int goal_page(int top, bool after, std::vector<Text>& out) {
 }
 
 void retry() {
+    do_later();
     if (g.career.last() >= 0) {
         act(retail<std::uint32_t>(0x0056a858), g.career.retry());
     }
@@ -1090,7 +1106,6 @@ void thps4_run_begins() {
     g.teleporting = false;
     g.hidden.clear();
     g.shown.clear();
-    g.hooks.lip_gap = 0;
     g.has_icons = std::any_of(powerups.begin(), powerups.end(), [](const t4::Powerup& p) { return t4::icon_kind(p.kind); });
     g.fresh = true;
     g.banner_until = g.opening_until = 0;
@@ -1180,6 +1195,8 @@ std::string thps4_level_goals(int skater, int row) {
     return all == 0 ? std::string() : std::to_string(p != nullptr ? t4::goals_got(p->level(row).got) : 0) + " OF " + std::to_string(all);
 }
 
+std::uint32_t thps4_goals_of_run() { return t4::hooks() != nullptr && g.career.in_play() ? g.career.got() & ~g.before & t4::kGoalBits : 0; }
+std::string thps4_goal_name(int row) { return g.career.in_play() && row >= 0 && row < static_cast<int>(t4::kRows) ? g.career.goal(row).name : std::string(); }
 bool thps4_active() { return t4::hooks() != nullptr; }
 bool thps4_holds_skater() { return t4::hooks() != nullptr && g.career.phase() != t4::Phase::kFreeRoam && g.career.phase() != t4::Phase::kRunning; }
 void thps4_pad(bool connected) { g.pad = connected; }

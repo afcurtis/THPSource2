@@ -20,6 +20,7 @@ namespace {
 using Word = std::uint32_t;
 
 // the interpreter's callees
+constexpr Word kLevel = 0x0056a898;
 constexpr Word kScriptObjectClearFlag = 0x00401000;   // ScriptObject_ClearFlag(id)
 constexpr Word kScriptObjectSetFlag = 0x00401030;     // ScriptObject_SetFlag(id)
 constexpr Word kCreateScriptObject = 0x00401060;      // TRG_CreateScriptObject (thiscall on the storage: checksum, the parameter block)
@@ -1021,7 +1022,7 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
                     set_word_at(m_, global_word(m_, kOwner) + 0x3020, index);
                     continue;
                 }
-                if (thps4::hooks() != nullptr && !thps4::gap_named(half_at(m_, definition + 4))) {   // Not retail: a THPS4 goal's own gap counts without a word
+                if (thps4::gap_rules([this] { return s(global_word(m_, kLevel)); }) && !thps4::gap_named(half_at(m_, definition + 4))) {   // Not retail: a THPS4 goal's own gap counts without a word
                     engine(kGapComplete, {definition});
                     engine(kExecuteCommandList, {engine_value(kGetNodeLinks, {index})});
                     continue;
@@ -1053,8 +1054,8 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             if (half_at(m_, definition + 4) == 0xffff) {
                 break;
             }
-            thps4::Hooks* const career = thps4::hooks();   // Not retail: a THPS4 career run keeps THPS4's own conditions (thps4_hooks.hpp)
-            const Word kind = career != nullptr ? half_at(m_, definition) : 0;
+            const thps4::Hooks* const career = thps4::hooks();
+            const Word kind = thps4::gap_rules([this] { return s(global_word(m_, kLevel)); }) ? half_at(m_, definition) : 0;   // Not retail: THPS4's own conditions (thps4_hooks.hpp)
             const Word state = word_at(m_, global_word(m_, kOwner) + 0x30b8);
             if (((kind & thps4::kGapFromRail) != 0 && state != 4) ||
                 ((kind & thps4::kGapFromManual) != 0 && (state != 0 || word_at(m_, global_word(m_, kOwner) + 0x2dd4) == 0))) {
@@ -1076,9 +1077,7 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             set_word_at(m_, global_word(m_, kOwner) + kGapSlots + 4 * free, gap);
             set_word_at(m_, global_word(m_, kOwner) + kGapSlotsEnd + 4 * free, number);
             if ((kind & thps4::kGapLip) != 0) {
-                career->lip_gap = definition;
-                career->lip_node = index;
-                career->lip_slot = free;
+                thps4::lip_node(global_word(m_, kOwner) != global_word(m_, kPlayer), free) = index;
             }
             trig_stamp(0x7a1);
             check(free < kGapSlotCount, 0x00547df0);

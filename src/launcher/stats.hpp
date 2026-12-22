@@ -785,12 +785,12 @@ inline std::map<std::string, BestRecord> best_records(const std::vector<Visit>& 
     return best;
 }
 
-// The most gaps landed in one timed run (a `single` or `career` visit, not Free Skate; no cheat): the You page's "Most gaps in a run" record, nullopt
+// The most gaps landed in one timed run (a `single` or `career` visit, not Free Skate nor THPS4's own career, which has no clock; no cheat): the You page's "Most gaps in a run" record, nullopt
 // until a timed run lands one
 inline std::optional<BestRecord> most_gaps_in_run(const std::vector<Visit>& visits) {
     std::optional<BestRecord> best;
     for (const Visit& v : visits) {
-        if (v.cheat || v.mode == "free" || park_visit(v)) {
+        if (v.cheat || v.mode == "free" || park_visit(v) || (v.mode == "career" && opentony::scores::is_thps4(v.level))) {
             continue;
         }
         const std::int64_t gaps = v.counter("gaps");
@@ -876,7 +876,9 @@ inline void set_imported_gap_names(int set, const std::vector<opentony::runtime:
         imported_gap_names()[static_cast<std::size_t>(first + k - opentony::scores::kThps3First)].clear();
     }
     for (const auto& row : rows) {
-        const int k = row.header() ? -1 : opentony::runtime::level_set::imported_gap_level(set, row.id);
+        // (not THPS4's goals' own gaps, ids below 1000, which its game never names; nor its spine transfers, 0x1000, which nobody can land here: thps4_hooks.hpp)
+        const bool counted = set != opentony::runtime::arcade::kThps4Set || (row.id >= 1000 && (row.kind & 0x1000) == 0);
+        const int k = row.header() || !counted ? -1 : opentony::runtime::level_set::imported_gap_level(set, row.id);
         if (k >= 0 && k < count) {
             imported_gap_names()[static_cast<std::size_t>(first + k - opentony::scores::kThps3First)].push_back(row.name.substr(0, 35));   // as the game's list carries it (imported_gap_lists), so a landed name matches
         }

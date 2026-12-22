@@ -87,6 +87,9 @@ bool thps4_career_switch();
 void thps4_prepare(int level, bool career);
 void thps4_run_begins();
 bool thps4_active();
+// the stats' (standalone_stats.cpp): a bit a goal got since the run began, and a goal's name
+std::uint32_t thps4_goals_of_run();
+std::string thps4_goal_name(int row);
 bool thps4_holds_skater();
 void thps4_pad(bool connected);
 // CAREER's THPS4 page and PROGRESS (F6; kits/arcade_career4.hpp), for the loaded skater, `row` 0..7: 0 locked, 1 open, 2 complete; the two lines under the list; a

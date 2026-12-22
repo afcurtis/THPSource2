@@ -92,5 +92,7 @@ the game shows. Never written. **Levels:** each goal with each of the 19 skaters
 its page lists the goals (dot, tick, "N / 19 skaters", names in the tooltip; a contest's silver or bronze as "best: silver"), the price and who has the level open; there without a visit
 too. **Skaters:** the goals join the card's and page's Completion (as the game's PROGRESS adds them), and under Career "THPS4 career: N / 196" has the points in hand, levels open, medals and a row a
 level (a locked one its price). **No goals in the import** (`ps1_levels_goals` false: none, an old one, a damaged file): nothing is counted, and the THPS4 filter and level pages say to drop the
-disc (again). A line of the save that does not read is passed over. The visits' "Career goals completed" (Lifetime) does not count THPS4's goals.
+disc (again). A line of the save that does not read is passed over. The visits' "Career goals completed" (Lifetime) counts them too since F8, from the
+visits (`kGoalCount` 28: a visit's goals are the bits got in its run). "Most gaps in a run" leaves a THPS4 career's visits out: they have no clock. A THPS4 level's gap list leaves out
+its goals' own gaps (id below 1000) and the spine gaps (kind 0x1000), which nothing here can land.
 Pictures: `IMPORTED=build/thps4-import CAREER4=FILE scripts/play/shots/launcher_page.sh STATS stats-skater-0 OUT.png`.

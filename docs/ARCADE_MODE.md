@@ -296,7 +296,8 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   - **File.** `Saves\arcade_career4.tsv`: skater, level 0..7, bought (order), paid, goals (bits 0..27, medals 28..30), items. Its own file because an older build rewrites
     `arcade_career.tsv` without what it cannot read. Written at each goal, medal, item and purchase; nothing from a run in which a cheat was on.
   - **A run** ends (`switch_on_end_level`, `arcade_goals_after_run`) in the VIEW GOALS status 0x47 as a page of the new goals and points (`Hooks::goal_page`, `after`), then the end menu.
-    VIEW GOALS shows ten of up to 28 rows, up / down / the wheel scroll. The run is on no score board (`on_run_end`). FREE SKATE and SINGLE SESSION on THPS4 are plain runs.
+    VIEW GOALS shows ten of up to 28 rows, up / down / the wheel scroll. The run is on no score board (`on_run_end`). FREE SKATE and SINGLE SESSION on THPS4 are plain runs. Since F8 THPS4's gap
+    kinds count in every mode on its levels (`thps4::gap_rules`): kicker gaps and lip gaps are landed in FREE SKATE and SINGLE SESSION too.
   - PROGRESS counts it (`thps4_totals`: `arcade_career4.hpp totals`, also the launcher's Progress pages': `docs/launcher/stats.md` "THPS4's own career").
   - An import from before the goals (no `goals4.bin`, its manifest without `[goals]`): the page is greyed with "IMPORT YOUR THPS4 PSX DISC AGAIN".
   - Checked: `scripts/play/thps34/arcade_career4.py`.

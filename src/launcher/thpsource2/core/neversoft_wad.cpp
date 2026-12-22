@@ -8,8 +8,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <fstream>
 #include <system_error>
+#include <thread>
 
 namespace thpsource2 {
 
@@ -217,6 +219,39 @@ bool gap_record(const std::vector<std::uint8_t>& d, std::size_t at, std::uint32_
 std::size_t gap_count(const std::vector<ls::GapRow>& rows) {
     return static_cast<std::size_t>(std::count_if(rows.begin(), rows.end(), [](const ls::GapRow& r) { return !r.header(); }));
 }
+
+// A folder moved. Windows refuses while a file in it is open, and the System page reads the import that is there each frame: tried for about three seconds
+bool move_folder(const fs::path& from, const fs::path& to, std::error_code& ec) {
+    for (int k = 0; k < 150; ++k) {
+        fs::rename(from, to, ec);
+        if (!ec) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return false;
+}
+
+// The new import in the old one's place. The old one steps aside first and comes back if the new one cannot be put there: it is never half deleted
+bool put_in_place(const fs::path& work, const fs::path& final_dir, std::error_code& ec) {
+    fs::path aside = final_dir;
+    aside += ".old";
+    std::error_code ignored;
+    fs::remove_all(aside, ignored);
+    const bool there = fs::exists(final_dir, ignored);
+    if (there && !move_folder(final_dir, aside, ec)) {
+        return false;
+    }
+    if (!move_folder(work, final_dir, ec)) {
+        if (there) {
+            fs::rename(aside, final_dir, ignored);
+        }
+        return false;
+    }
+    fs::remove_all(aside, ignored);
+    return true;
+}
+
 }  // namespace
 
 std::vector<ls::GapRow> ps1_exe_gaps(const std::vector<std::uint8_t>& exe, std::string& why) {
@@ -573,10 +608,9 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
             return false;
         }
     }
-    fs::remove_all(final_dir, ec);
-    fs::rename(work, final_dir, ec);
-    if (ec) {
+    if (!put_in_place(work, final_dir, ec)) {
         error = "cannot put the levels in " + final_dir.string() + ": " + ec.message();
+        fs::remove_all(work, ec);
         return false;
     }
     return true;

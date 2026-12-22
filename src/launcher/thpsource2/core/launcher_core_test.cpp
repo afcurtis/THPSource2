@@ -2146,6 +2146,11 @@ void test_stats(const fs::path& scratch) {
         CHECK(std::any_of(rows4.begin(), rows4.end(), [](const st::Row& r) { return r.label == "Gaps landed" && r.value == "7"; }));   // 3 + 1 + the 3 of the trick line
         // the most gaps in one timed run: Free Skate and cheats left out
         CHECK(!st::most_gaps_in_run(std::vector<st::Visit>{}) && !st::most_gaps_in_run(std::vector<st::Visit>{g4, marked}));
+        // nor THPS4's own career, which has no clock; THPS1..3's careers count
+        st::Visit roam = make(205, "2026-12-22 10:00:00", "career", opentony::scores::kThps4First, 0, 600000), timed = make(206, "2026-12-22 10:20:00", "career", 1, 0, 120000);
+        roam.counters = {{"gaps", 40}};
+        timed.counters = {{"gaps", 5}};
+        CHECK(!st::most_gaps_in_run(std::vector<st::Visit>{roam}) && st::most_gaps_in_run(std::vector<st::Visit>{roam, timed})->value == 5);
     }
     {
         const std::vector<st::Row> rows = st::lifetime_rows(all);
@@ -2582,6 +2587,10 @@ void test_stats(const fs::path& scratch) {
         CHECK(done.gaps == 2 && done.gaps_total == 2 && st::level_gaps({v}, foundry).front().name == "Foundry One");
         st::set_imported_gap_names(ar::kThps3Set, {});
         CHECK(st::level_gap_total(foundry) == 0 && st::level_gaps({v}, foundry).empty());
+        // THPS4's: not its goals' own gaps (ids below 1000), nor its spine transfers
+        st::set_imported_gap_names(ar::kThps4Set, {{0x80, 0xfffe, 0, "AIR GAPS"}, {0x37, 1001, 100, "KICKERS"}, {0x33, 101, 1, "A GOAL'S"}, {0x1017, 1002, 200, "SPINE"}});
+        CHECK(st::level_gap_total(ar::kThps4First) == 1);
+        st::set_imported_gap_names(ar::kThps4Set, {});
     }
     // a skater's points: the `points` counter of the visits with no cheat mark, in short past a million
     {
@@ -4143,6 +4152,10 @@ void test_ps1_levels(const fs::path& scratch) {
     std::ofstream(scratch / "thps4.cue") << "FILE \"thps4.bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n";
     CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && result.files.size() == 32);
     CHECK(read_file(scratch / "Imported2" / "THPS4" / "a9xxx_t.trg") == files[31].second);
+    // again over it: the old folder steps aside whole and is gone afterwards
+    std::ofstream(scratch / "Imported2" / "THPS4" / "stale.bin") << "x";
+    CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && !fs::exists(scratch / "Imported2" / "THPS4" / "stale.bin") &&
+          fs::exists(scratch / "Imported2" / "THPS4" / "a9xxx_t.trg") && !fs::exists(scratch / "Imported2" / "THPS4.old") && !fs::exists(scratch / "Imported2" / "THPS4.part"));
 
     // refusals: another region, THPS2's PSX disc, a level file missing, a stop, a damaged map; nothing written
     const fs::path none = scratch / "ImportedNone";

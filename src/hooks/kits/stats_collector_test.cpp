@@ -1083,6 +1083,17 @@ void test_career_goals_and_the_special_meter() {
     CHECK(skate != nullptr && near(skate->value, 10033, 50) && score != nullptr && near(score->value, 19033, 50) && record_line(v, "goal", "5. Goal 6") != nullptr);   // play(1) is two ticks
     CHECK(record_line(v, "goal", "7. Goal 8") == nullptr && v.counter("goals") == 3);
     CHECK(near(v.counter("special_ms"), 4000, 34) && st::best_records({v}).count("goal") == 0);
+    // THPS4's own career has 28 goals (THPS4career.md F8)
+    Rig four("goalsfour");
+    four.s.mode = 1;
+    four.stack.goals = {{26, "Hidden Tape"}};
+    four.level_start();
+    four.play(60 * 6);
+    four.s.goals = 1u << 26 | 1u << 27;
+    four.play(60);
+    four.to_shell();
+    const st::Visit w = four.read().visits.at(0);
+    CHECK(w.counter("goals") == 2 && record_line(w, "goal", "26. Hidden Tape") != nullptr && record_line(w, "goal", "27. Goal 28") != nullptr);
     const auto goals = st::goal_times({v});
     CHECK(goals.size() == 3 && goals[0].number == 0 && goals[1].number == 3 && goals[1].words == "Collect S-K-A-T-E" && near(goals[1].best, 10033, 50));
     // free skate: no goals counted (the word is career's)

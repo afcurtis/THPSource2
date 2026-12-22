@@ -7,6 +7,8 @@ The game's home is up at about poll 750. STEPS, each at the poll the ones before
     wait:N         N polls
     level          the level just picked loads: up to its skater's first poll + 90 (found by a run of its own; one a call)
     kind:K[:N] icon:ROW to:X,Y,Z    the skater put there, as career4.py's (THPS4 row --row R, default 0)
+    pad:B[:HOLD]   as KEY with a pad: a b x y start lb rb up down left right, or an axis pushed over: ls-up ls-down ls-left ls-right
+    mouse:X,Y[:B]  the pointer to X,Y of the menus' 512 x 240 layer, then 12 polls' wait; B: left or right pressed there for 4 polls, then 27 polls' wait
     score:N bail   the skater's words, as career4.py's; word:ADDRESS=VALUE any other (a cheat on: word:0056a3a8=0x10000)
     shots:N[:STEP] a frame every STEP (default 10) for N polls from here, on a sheet of its own (a frame's number is about its poll's, less 60 and the loads')
 --keep: the progress file of the last run of NAME; --file: its lines first ("0,0,0,0,65535,0 0,1,1,10,0,0": skater, level, bought, paid, goals, items).
@@ -30,6 +32,9 @@ from tony import sdl3
 from tony import standalone_warehouse as sw
 from tony.hal import video
 
+PAD = {"a": 0, "b": 1, "x": 2, "y": 3, "start": 6, "lb": 9, "rb": 10, "up": 11, "down": 12, "left": 13, "right": 14}
+STICK = {"ls-left": (0, -32000), "ls-right": (0, 32000), "ls-up": (1, -32000), "ls-down": (1, 32000)}
+SCREEN = (640, 480)   # the frames' size, for the pointer
 HEADER = "# THPSource2 arcade career THPS4 v1\nskater\tlevel\tbought\tpaid\tgoals\titems\n"
 
 
@@ -90,6 +95,12 @@ def main() -> int:
     level = Level(imported / f"THPS4/{BASES[row]}_t.trg") if (imported / f"THPS4/{BASES[row]}_t.trg").exists() else None
     powerups = [(n.index, *level.powerup(n.index)) for n in level.nodes if n.node_type == 5] if level else []
     at, keys, pokes, shots, skater, behind = 750, [], [], set(), 0, 60
+    events: list[str] = []
+
+    def script() -> None:   # the pad's and the pointer's events so far (OT_INPUT_LOG, standalone_platform.cpp)
+        if events:
+            (out / "input.txt").write_text("\n".join(events) + "\n")
+            env["OT_INPUT_LOG"] = sw._wine_z_path(out / "input.txt")
 
     def poke(offset: int, value: int) -> None:
         pokes.append(f"{at}:{skater + offset:08x}={value & 0xFFFFFFFF:#x}")
@@ -104,7 +115,23 @@ def main() -> int:
         parts = rest.split(":") if rest else []
         if what == "wait":
             at += int(parts[0])
+        elif what == "pad":
+            hold = int(parts[1]) if len(parts) > 1 else 3
+            if parts[0] in STICK:
+                axis, value = STICK[parts[0]]
+                events += [f"{at} pad axis {axis} {value}", f"{at + hold} pad axis {axis} 0"]
+            else:
+                events += [f"{at} pad down {PAD[parts[0]]}", f"{at + hold} pad up {PAD[parts[0]]}"]
+            at += hold + 27
+        elif what == "mouse":
+            x, y = (int(v) * size // full for v, size, full in zip(parts[0].split(","), SCREEN, (512, 240)))
+            events.append(f"{at} mouse {x} {y} 0")
+            at += 12
+            if len(parts) > 1:
+                events += [f"{at} mouse {x} {y} {1 if parts[1] == 'left' else 2}", f"{at + 4} mouse {x} {y} 0"]
+                at += 31
         elif what == "level":
+            script()
             text = play("thps4-arcade-a", 2 * (at + 900), keys, {**env, "OT_VIDEO_SHOTS": "1", "OT_WATCH_WORDS": f"{SKATER:08x}"})
             live = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", text) if int(v, 16) != 0 and int(p) > at - 40]
             for path, data in kept.items():
@@ -134,6 +161,7 @@ def main() -> int:
             hold = int(parts[0]) if parts else 3
             keys.append({"poll": at, "key": int(what, 0) if what[0].isdigit() else what, "hold": hold})
             at += hold + 27
+    script()
     if pokes:
         env["OT_POKE_AT_POLL"] = ",".join(pokes)
     text = play("thps4-arcade-b", 2 * (at + 40), keys, {**env, "OT_VIDEO_SHOTS": ",".join(map(str, sorted(shots))) or "1"})

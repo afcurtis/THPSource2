@@ -328,9 +328,13 @@ void Career::complete_gap(std::uint32_t gap) {
         return;
     }
     const std::int32_t level_now = current_level();
-    // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8. A THPS3 or
-    // THPS4 row counts its gaps (plans THPS3goals.md G3c): its own list, range and bits, level_set::gap_bits)
+    // (the THPS1 set's rows 0..8 count no gap either: PARTYMOD's list has no per-level ranges, and the bits would land on the THPS2 career's rows 0..8. A THPS3
+    // row counts its gaps (plans THPS3goals.md G3c): its own list, range and bits, level_set::gap_bits)
     if (level_set::thps1_row(level_now) || global_byte(m_, kCustomParkFlag) != 0) {
+        return;
+    }
+    // (a THPS4 row outside its career: no gap range either, so any gap would set the bit of the list's first; the checklist goes by the stats file)
+    if (thps4::gap_rules([&] { return level_now; })) {
         return;
     }
     s_.check(gap_active(gap), kMsgGapNotInLevel);
