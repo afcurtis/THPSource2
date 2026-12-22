@@ -3792,6 +3792,83 @@ void test_trick_sets(const char* tricks_bin) {
     }
 }
 
+// The tricks of the imported THPS3 and THPS4 discs in the list (TrickCatalog::load with an import folder); the merge itself: src/runtime/trick_list_test.cpp
+void test_imported_tricks(const char* tricks_bin, const char* imported) {
+    Settings quick = default_settings();
+    const auto id_env = [](const Settings& s) {
+        for (const auto& [key, text] : launch_environment(s, "")) {
+            if (key == "OT_TRICK_LIST") {
+                return text;
+            }
+        }
+        return std::string("missing");
+    };
+    quick.trick_list = "0123abcd";
+    CHECK(id_env(quick).empty());   // PLAY: never
+    quick.quick_start = true;
+    CHECK(id_env(quick) == "0123abcd");
+    CHECK(trick_label("dbl kf madonna flip") == "Dbl KF Madonna Flip");
+    const std::filesystem::path tricks = tricks_bin != nullptr ? tricks_bin : "", root = imported != nullptr ? imported : "";
+    const std::filesystem::path bank = tricks.parent_path() / "SK2ANIM.PSX";
+    std::error_code ec;
+    if (!std::filesystem::exists(bank, ec) || !std::filesystem::exists(root / "THPS3" / "tricks" / "tricks.bin", ec) || !std::filesystem::exists(root / "THPS4" / "tricks" / "tricks.bin", ec)) {
+        std::printf("launcher_core_test: no imported THPS3 and THPS4, the merged trick list is not checked\n");
+        return;
+    }
+    std::string error;
+    const auto base = TrickCatalog::load(tricks, error);
+    const auto all = TrickCatalog::load(tricks, bank, root, error);
+    CHECK(base && all && all->tricks().size() == 153 && all->import_error().empty());
+    if (!base || !all) {
+        return;
+    }
+    for (std::size_t k = 0; k < base->tricks().size(); ++k) {   // THPS2's keep their places
+        CHECK(all->tricks()[k].name == base->tricks()[k].name && all->tricks()[k].game == 2 && all->tricks()[k].points == base->tricks()[k].points);
+    }
+    CHECK(all->skater_games(0) == (std::vector<int>{2, 3, 4}) && all->skater_games(1) == (std::vector<int>{2, 4}) && all->skater_games(19) == std::vector<int>{2});
+    CHECK(base->skater_games(0) == std::vector<int>{2} && all->skater_set(0) == base->skater_set(0) && all->skater_set(19, 4) == base->skater_set(19));
+    CHECK(all->list_id(all->block(all->skater_set(0))).empty() && base->list_id(base->block(base->skater_set(0))).empty());
+    const auto trick = [&](const TrickCatalog& in, const char* name) { return in.find_trick(name) < 0 ? TrickInfo{} : in.tricks()[static_cast<std::size_t>(in.find_trick(name))]; };
+    CHECK(trick(*all, "misty flip").game == 3 && trick(*all, "misty flip").special && trick(*all, "misty flip").points == 3500);
+    CHECK(trick(*all, "little tornado").game == 4 && trick(*all, "little tornado").points == 8000 && all->find_trick("revert") < 0 && all->find_trick("the big hitter ii") < 0);
+    for (int skater = 0; skater < 20; ++skater) {   // every skater's tricks of every game go in whole, with something of that game
+        for (const int game : all->skater_games(skater)) {
+            std::vector<std::string> problems, notes;
+            const TrickSet set = all->skater_set(skater, game, &notes);
+            const auto block = all->block(set, &problems);
+            CHECK(problems.empty());
+            CHECK((game == 2) == all->list_id(block).empty());
+            CHECK(game != 2 || notes.empty());
+            for (std::size_t a = 0; a < kTrickCombos && game != 2; ++a) {
+                CHECK(!set.combos[a].empty() && std::count(set.combos.begin(), set.combos.end(), set.combos[a]) == 1);
+            }
+        }
+    }
+    std::vector<std::string> notes;
+    CHECK(all->skater_set(6, 3, &notes).specials[0] == (TrickSet::Special{"Right,Down+Flip", "misty flip"}) && notes.size() == 1);
+    // one disc alone: another list, and a set that names a trick of the other plays without it
+    const std::filesystem::path alone = std::filesystem::temp_directory_path(ec) / "thpsource2-one-disc";
+    std::filesystem::remove_all(alone, ec);
+    std::filesystem::create_directories(alone / "THPS3", ec);
+    std::filesystem::copy(root / "THPS3" / "tricks", alone / "THPS3" / "tricks", ec);
+    const auto three = TrickCatalog::load(tricks, bank, alone, error);
+    CHECK(three && three->tricks().size() == 147 && three->find_trick("little tornado") < 0 && three->skater_games(0) == (std::vector<int>{2, 3}));
+    if (three) {
+        TrickSet set = three->skater_set(0);
+        set.specials[4] = {"Up,Right+Grab", "little tornado"};
+        std::vector<std::string> problems;
+        CHECK(three->list_id(three->block(set, &problems)).empty() && problems.size() == 1);
+        set.specials[4].trick = "misty flip";
+        set.specials[4].combo = "Up,Right+Flip";
+        CHECK(three->list_id(three->block(set)).size() == 8 && three->list_id(three->block(set)) != all->list_id(all->block(set)));
+    }
+    // a damaged disc leaves THPS2's list, and says so
+    std::filesystem::resize_file(alone / "THPS3" / "tricks" / "sk2anim.psx", 5000, ec);
+    const auto damaged = TrickCatalog::load(tricks, bank, alone, error);
+    CHECK(damaged && damaged->tricks().size() == 105 && !damaged->import_error().empty() && damaged->skater_games(0) == std::vector<int>{2});
+    std::filesystem::remove_all(alone, ec);
+}
+
 // The update notice's rules (core/update_check.hpp): what is a version, which is newer, and which redirect is believed
 void test_update_check() {
     namespace up = thpsource2::update;
@@ -5387,6 +5464,7 @@ int main(int argc, char** argv) {
     test_ps1_goals();
     test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
+    test_imported_tricks(argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
     fs::remove_all(scratch);
     if (g_failures != 0) {
         std::fprintf(stderr, "launcher_core_test: %d check(s) failed\n", g_failures);

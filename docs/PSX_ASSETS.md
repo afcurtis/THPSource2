@@ -12,7 +12,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 | `kSkaters` (not THPS1) | `skaters\` | each style's `<model>.psx` + `.psh`, its two-player model, the faces `s2face*.bmp`; `roster.tsv`: name, short, face, styles (`model:low` joined by `\|`), eight decks |
 | `kDecks` | `decks\` | 64x256 8-bit BMPs under the disc's names (the same name on two discs is two pictures); `decks.tsv`: file, name, owner, slot (no name or owner: the exe does not list it) |
 | `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry; THPS3's 0 to 8 are ambience, `is_song`), THPS1 by film (`dk.xa`); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
-| `kTricks` | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh` (not THPS1), `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs |
+| `kTricks` | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh` (not THPS1), `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs. Used by the merged trick list (`launcher/trick-sets.md`, "Imported tricks") |
 | `kPictures` | `pictures\` | loading pictures, level pictures, the balance meters |
 | `kItems` | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
 | `kFilms` | `films\` | every `.STR`, lower case, THPS1's ten music films included |

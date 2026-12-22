@@ -47,6 +47,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_deck.cpp"                  # a deck of another skater or game on the board (plans PSXAssets.md A3)
     "${_kits}/standalone_style.cpp"                 # a skater's style of another game (plans PSXAssets.md A4)
     "${_kits}/standalone_moves.cpp"                 # the moves of the four games: the choice and the score tag (plans PSXAssets.md A7)
+    "${_kits}/standalone_trick_list.cpp"            # the tricks of THPS3 and THPS4 behind THPS2's own (plans PSXAssets.md A6)
     "${_kits}/standalone_pictures.cpp"             # the imported discs' loading pictures and pick-up models (plans PSXAssets.md A11)
     "${_kits}/standalone_level_set.cpp"             # the level set (plans thps1.md): OT_LEVEL_SET=thps1 writes THPS1's rows, gaps and banks (runtime/level_set.hpp)
     "${_kits}/standalone_split.cpp"                 # the launcher's Split Screen (docs/LAUNCHER.md, "Split Screen"): two players' launch and devices
@@ -125,6 +126,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/update_check.cpp"
     "${OPENTONY_ROOT}/src/runtime/trick_database.cpp"
     "${OPENTONY_ROOT}/src/runtime/trick_combo_tables.cpp"
+    "${OPENTONY_ROOT}/src/runtime/trick_list.cpp"
     "${OPENTONY_ROOT}/src/runtime/level_set.cpp"      # the THPS3/THPS4 levels' files, for core/neversoft_wad.cpp's import
     "${OPENTONY_ROOT}/src/runtime/thps4_goals.cpp"    # and THPS4's goals
     "${OPENTONY_ROOT}/src/runtime/thps4_standins.cpp"    # with this game's stand-ins

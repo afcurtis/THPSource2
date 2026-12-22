@@ -13,7 +13,7 @@ STEPS, in order, from the poll the skater is there (+ 30):
     when:STATE          (a third run) the steps after it start at the poll the state (+0x30b8) first is STATE after this step
 
 Prints a line a poll the traced words change at. Writes build/play/moves/NAME/run.txt. The boot is the same every run (the same heap), so the runs line up.
-Default keys: numpad 1 (0x4f) Nollie and 3 (0x51) Switch (L2 and R2), 7 and 9 the spins, 4 (0x4b) grab, 6 (0x4d) flip, 2 (0x50) jump, 8 (0x48) grind; the arrows
+Default keys: numpad 1 (0x4f) Nollie and 3 (0x51) Switch (L2 and R2), 7 and 9 the spins, 4 (0x4b) flip, 6 (0x4d) grab, 2 (0x50) jump, 8 (0x48) grind; the arrows
 """
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import math
 import re
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -42,6 +43,31 @@ def run(name: str, polls: int, keys: list[dict], env: dict) -> str:
 
 def signed(value: int) -> int:
     return value - (1 << 32) if value >> 31 else value
+
+
+def placed(step: str, at: int, skater: int) -> list[str]:
+    """The pokes of a `to:` or `ride:` step at a poll"""
+    what, _, rest = step.partition(":")
+    parts, words = rest.split(":"), {}
+    if what == "to":
+        for i, v in enumerate(int(v) for v in parts[0].split(",")):
+            words[8 + 4 * i], words[0x4C + 4 * i] = v << 12, 0
+    else:
+        dx, dz = (float(v) for v in parts[0].split(","))
+        length = math.hypot(dx, dz)
+        dx, dz = dx / length, dz / length
+        speed = int(parts[1]) if len(parts) > 1 else 60000
+        packed = struct.unpack("<5I", struct.pack("<10h", *(round(4096 * c) for c in (-dz, 0, -dx, 0, -1, 0, dx, 0, -dz, 0))))
+        words |= {0x2E58 + 4 * i: value for i, value in enumerate(packed)}
+        words |= {0x4C + 4 * i: round(v) for i, v in enumerate((dx * speed, -int(parts[2]) if len(parts) > 2 else 0, dz * speed))}
+    return [f"{at}:{skater + offset:08x}={value & 0xFFFFFFFF:#x}" for offset, value in words.items()]
+
+
+def write_png(path: Path, width: int, height: int, rgb: bytes) -> None:
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows = b"".join(b"\0" + rgb[y * width * 3:(y + 1) * width * 3] for y in range(height))
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
 def polls_of(text: str, skater: int) -> dict[int, dict[str, int]]:
@@ -99,9 +125,6 @@ def main() -> int:
     def play(done: list[str], at: int, tail: int) -> tuple[str, int, int]:
         pokes, keys, traced = [], [], at
 
-        def poke(offset: int, value: int) -> None:
-            pokes.append(f"{at}:{skater + offset:08x}={value & 0xFFFFFFFF:#x}")
-
         for step in done:
             what, _, rest = step.partition(":")
             parts = rest.split(":") if rest else []
@@ -116,20 +139,8 @@ def main() -> int:
                 keys.extend({"poll": at, "key": int(k, 0) if k[0].isdigit() else k, "hold": hold} for k in parts[0].split("+"))
                 at += hold + 2 if what == "key" else 0
                 continue
-            if what == "to":
-                for i, v in enumerate(int(v) for v in parts[0].split(",")):
-                    poke(8 + 4 * i, v << 12)
-                    poke(0x4C + 4 * i, 0)
-            elif what == "ride":
-                dx, dz = (float(v) for v in parts[0].split(","))
-                length = math.hypot(dx, dz)
-                dx, dz = dx / length, dz / length
-                speed = int(parts[1]) if len(parts) > 1 else 60000
-                packed = struct.unpack("<5I", struct.pack("<10h", *(round(4096 * c) for c in (-dz, 0, -dx, 0, -1, 0, dx, 0, -dz, 0))))
-                for i, value in enumerate(packed):
-                    poke(0x2E58 + 4 * i, value)
-                for i, v in enumerate((dx * speed, -int(parts[2]) if len(parts) > 2 else 0, dz * speed)):
-                    poke(0x4C + 4 * i, round(v))
+            if what in ("to", "ride"):
+                pokes += placed(step, at, skater)
             elif what == "poke":
                 where, value = parts[0].split("=")
                 pokes.append(f"{at}:{(skater + int(where[1:], 16) if where[0] == '+' else int(where, 16)):08x}={value}")

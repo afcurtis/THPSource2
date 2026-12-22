@@ -1,6 +1,7 @@
 // The player's options of the standalone (standalone_options.hpp; docs/LAUNCHER.md, "What the game reads").
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
+#include "standalone_trick_list.hpp"
 #include "standalone_stats.hpp"
 #include "standalone_deck.hpp"
 #include "standalone_style.hpp"
@@ -142,7 +143,6 @@ constexpr std::uint32_t kRecordStatsOffset = 0x38;           // ten signed stat 
 constexpr std::uint32_t kRecordBindings = 0xcc;              // the record's 0x35-byte trick binding block (trick_database.hpp kConfigBindings)
 constexpr std::uint32_t kAlternateBindings = 0x0056a690;     // the alternate block: Tony Hawk in his third style (createobj_misc.cpp kAlternateBlock)
 constexpr std::uint32_t kTricksImage = 0x0056a894;           // the loaded TRICKS.BIN (createobj_misc.cpp)
-constexpr std::size_t kTricksImageSize = 33168;
 constexpr std::uint32_t kTrickTableOne = 0x00568a50;         // PlayerOneTrickScriptTable: player one's table, built at the level's set-up (TrickTable_BuildForPlayer)
 constexpr std::uint32_t kSkaterManager = 0x0056c580;
 constexpr std::uint32_t kSkaterSlot = kSkaterManager + 4;    // the first player's slot entry: character, custom slot, costume
@@ -161,7 +161,8 @@ bool flag(const char* name) {
     return value != nullptr && *value != '\0' && std::strcmp(value, "0") != 0;
 }
 
-// OT_QUICK_TRICKS: the binding block as 106 hex digits (trick_block_hex). Each ordinary slot and special trick a record index below 0x80 or 0xff (none), each special
+// OT_QUICK_TRICKS: the binding block as 106 hex digits (trick_block_hex). Each ordinary slot and special trick a record index below 0x80 or 0xff (none; with OT_TRICK_LIST
+// any, usable_tricks takes out what the list in play lacks), each special
 // combination one of the 36 or 0xff, a special's trick and combination both set or both empty; anything else is refused whole (the game would index past its tables)
 bool parse_trick_block(const char* text, std::uint8_t (&block)[0x35]) {
     if (std::strlen(text) != 2 * sizeof block) {
@@ -177,7 +178,7 @@ bool parse_trick_block(const char* text, std::uint8_t (&block)[0x35]) {
         block[k] = static_cast<std::uint8_t>(high * 16 + low);
     }
     for (std::size_t k = 0; k < 0x30; ++k) {
-        if (block[k] >= 0x80 && block[k] != 0xff) {
+        if (block[k] >= 0x80 && block[k] != 0xff && !trick_list_named()) {
             return false;
         }
     }
@@ -815,7 +816,8 @@ void write_max_stats() {
 // The launcher's trick set (OT_QUICK_TRICKS): the binding block of every skater's career record (+0xcc: 30 ordinary combinations used of 43, then five special tricks
 // and their five special combinations; re/evidence/functions/trick-database-runtime.md), and the alternate block Tony Hawk's third style reads. The level's object set-up
 // builds the player's trick table from it (CreateObjKit::trick_table_build), after the level select; nothing is saved in a quick start.
-void write_quick_tricks(const std::uint8_t (&block)[0x35]) {
+void write_quick_tricks(std::uint8_t (&block)[0x35]) {
+    usable_tricks(block);
     for (std::uint32_t character = 0; character < kCareerRecordCount; ++character) {
         for (std::uint32_t k = 0; k < sizeof block; ++k) {
             retail<std::uint8_t>(kCareerRecords + character * kCareerRecordStride + kRecordBindings + k) = block[k];
@@ -837,7 +839,7 @@ void report_quick_tricks(const std::uint8_t (&block)[0x35]) {
         return;
     }
     try {
-        std::vector<std::uint8_t> image(kTricksImageSize);
+        std::vector<std::uint8_t> image(tricks_image_size());
         std::memcpy(image.data(), arena::host<const std::uint8_t>(image_at), image.size());
         const runtime::TrickDatabase db = runtime::TrickDatabase::build(image);
         std::vector<std::uint16_t> table(0x200);
@@ -1577,7 +1579,7 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
             write_arcade_stats();
         }
         if (o.has_quick_tricks && !split_options().active) {
-            write_quick_tricks(o.quick_tricks);   // after the choice, so nothing the select does can set the record's tricks again
+            write_quick_tricks(g_options.quick_tricks);   // after the choice, so nothing the select does can set the record's tricks again
         }
         if (split_options().active) {   // the Split Screen: player two's slot, the mode, the handicaps, each player's tricks to their own skater (standalone_split.cpp)
             split_level_select([](std::uint32_t character, std::uint32_t player) { call_native_or_seam(kSelectCharacter, {character, player}); },

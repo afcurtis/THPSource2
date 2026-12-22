@@ -88,6 +88,11 @@ KeyEntry read_key_entry(std::span<const std::uint8_t> image, std::size_t& pos) {
 
 } // namespace
 
+bool trick_image_merged(std::span<const std::uint8_t> image) noexcept {
+    return image.size() > kTricksImageSize + 8 && image[kTricksImageSize] == 'O' && image[kTricksImageSize + 1] == 'T' && image[kTricksImageSize + 2] == 'T' &&
+           image[kTricksImageSize + 3] == 'L';
+}
+
 std::size_t trick_command_size(std::span<const std::uint8_t> image, std::size_t offset,
                                std::vector<std::string>* diagnostics) {
     const std::uint8_t op = image_u8(image, offset);
@@ -194,7 +199,7 @@ TrickRecord& TrickDatabase::add_or_merge(const std::string& name, std::uint16_t 
                                          std::uint16_t source, std::uint16_t descriptor) {
     auto* existing = const_cast<TrickRecord*>(find_by_source(source));
     if (existing == nullptr) {
-        if (records_.size() >= kTrickDatabaseCapacity) {
+        if (records_.size() >= capacity_) {
             note("Too many tricks in database");
             throw TrickDatabaseFault("trick database is full");
         }
@@ -233,6 +238,9 @@ TrickRecord& TrickDatabase::add_or_merge(const std::string& name, std::uint16_t 
 std::size_t trick_section_offset(std::span<const std::uint8_t> image, int section) {
     if (section < 0 || section > 6) {
         throw TrickDatabaseFault("TRICKS.BIN has seven sections");
+    }
+    if (section == kSectionAllTricks && trick_image_merged(image)) {
+        return image_u16(image, 2 * static_cast<std::size_t>(section));
     }
     return static_cast<std::size_t>(static_cast<std::ptrdiff_t>(image_s16(image, 2 * static_cast<std::size_t>(section))));
 }
@@ -305,6 +313,10 @@ void parse_record(TrickDatabase& db, std::vector<std::uint8_t>& image, std::size
 
 TrickDatabase TrickDatabase::build(std::vector<std::uint8_t>& image) {
     TrickDatabase db;
+    const bool merged = trick_image_merged(image);
+    if (merged) {
+        db.capacity_ = kMergedTrickCapacity;
+    }
     const std::size_t all_tricks = trick_section_offset(image, kSectionAllTricks);
     if (all_tricks == 0) {
         db.note("GAllTricks doesn't exist");
@@ -328,7 +340,7 @@ TrickDatabase TrickDatabase::build(std::vector<std::uint8_t>& image) {
         case 12: table_class = kTrickClassLip; break;
         default: db.note("Unrecognized trick type"); break;
         }
-        const std::int16_t data_offset = image_s16(image, fields);
+        const std::int32_t data_offset = merged ? static_cast<std::int32_t>(image_u16(image, fields)) : image_s16(image, fields);
         if (data_offset < 0) {
             throw TrickDatabaseFault("trick script offset is negative");
         }
@@ -360,7 +372,7 @@ void trick_binding_assign_button(std::span<std::uint8_t> block, const TrickDatab
     if (combo < 0 || combo > 0x2a) {
         db.note("Assignable trick out of range");
     }
-    if (((record < 0) || (record > 0x7f)) && record != 0xff) {
+    if (((record < 0) || (record > db.last_index())) && record != 0xff) {
         db.note(std::format("Bad trick index {}", record));
     }
     if (combo < 0 || static_cast<std::size_t>(combo) >= block.size()) {
@@ -385,7 +397,7 @@ bool trick_binding_assign_special(std::span<std::uint8_t> block, const TrickData
         }
         return true;
     }
-    if (record < 0 || record > 0x7f) {
+    if (record < 0 || record > db.last_index()) {
         db.note(std::format("Bad trick index {}", record));
     }
     for (std::size_t slot = 0; slot < 5; ++slot) {
@@ -412,7 +424,8 @@ std::optional<std::uint8_t> trick_binding_special_assigned(std::span<const std::
         throw TrickDatabaseFault("binding block is too small");
     }
     for (std::size_t slot = 0; slot < 5; ++slot) {
-        if (static_cast<std::int8_t>(block[kBindingSpecialRecords + slot]) == record) {
+        const std::uint8_t held = block[kBindingSpecialRecords + slot];
+        if (static_cast<std::int8_t>(held) == record || (record > 0x7f && held == record && held != kBindingEmpty)) {
             return block[kBindingSpecialCombos + slot];
         }
     }
@@ -563,7 +576,7 @@ void append_builtin(std::vector<std::uint16_t>& out, const TrickDatabase& db, st
     const auto table = builtin_combos();
     for (std::size_t i = 0; i < table.size(); ++i) {
         if ((table[i][4] & mask) != 0 && table[i][5] == kind && block[i] != kBindingEmpty) {
-            const TrickRecord& record = db.record(static_cast<std::int8_t>(block[i]));
+            const TrickRecord& record = db.record(db.binding_index(block[i]));
             out.push_back(table[i][0]);
             for (std::size_t k = 0; k < table[i][0]; ++k) {
                 out.push_back(combo_word(table, i * 6 + 1 + k));
@@ -593,7 +606,7 @@ void append_special(std::vector<std::uint16_t>& out, const TrickDatabase& db, st
         for (std::size_t k = 0; k < words[0]; ++k) {
             out.push_back(combo_word(table, static_cast<std::size_t>(combo) * 6 + 1 + k));
         }
-        const TrickRecord& record = db.record(static_cast<std::int8_t>(block[kBindingSpecialRecords + slot]));
+        const TrickRecord& record = db.record(db.binding_index(block[kBindingSpecialRecords + slot]));
         out.push_back(record.source);
         out.push_back(record.descriptor);
     }

@@ -1486,6 +1486,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     }
     // the quick start's trick set (trick_sets.hpp): the binding block every skater's career record gets before the level builds its trick table
     env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split || arcade) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
+    env.emplace_back("OT_TRICK_LIST", (s.quick_start || split || arcade) && s.trick_list.size() == 8 ? s.trick_list : "");   // a set with a trick of THPS3's or THPS4's
     // the moves (standalone_moves.cpp): Arcade and the Split Screen only; unset, THPS2's
     env.emplace_back("OT_MOVES", (split || arcade) && s.moves != "thps2" ? s.moves : "");
     env.emplace_back("OT_MOVES_CUSTOM", (split || arcade) && s.moves == "custom" ? s.moves_custom : "");

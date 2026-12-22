@@ -33,7 +33,6 @@ constexpr Word kBuildTable = 0x004bcf00;         // TrickTable_BuildForPlayer(pl
 constexpr Word kUnloadTricks = 0x00492b20;       // UnloadGTricks()
 constexpr Word kLoadTricks = 0x00492a90;         // Tricks_LoadBinary(): 1 when it loaded TRICKS.BIN just now
 constexpr Word kTricksImage = 0x0056a894;        // the loaded TRICKS.BIN
-constexpr std::size_t kTricksImageSize = 33168;
 constexpr Word kSkaterManager = 0x0056c580;      // the skater manager object every slot query is a method of
 constexpr Word kSection0 = 0x00568688;           // TRICKS.BIN section 0: one s16 key stream offset a character
 constexpr Word kSection6 = 0x0056a850;           // section 6: the alternate key stream
@@ -150,11 +149,16 @@ Word CreateObjKit::trick_manager_construct(Word self) {
     createobj_misc_trick_at(m_, self).set_field_1404(0);
     createobj_misc_trick_at(m_, self).set_field_1408(static_cast<Word>(engine_value(kLoadTricks)));
     const Word binary = global_word(m_, kTricksImage);
-    std::vector<std::uint8_t> image = m_.bytes(binary, kTricksImageSize);
+    std::vector<std::uint8_t> image = m_.bytes(binary, tricks_image_bytes());
     const TrickDatabase db = TrickDatabase::build(image);
     m_.write(binary, image);
     Word record = self + 4;
+    Word count = 0;
     for (const TrickRecord& trick : db.records()) {
+        if (count == kTrickDatabaseCapacity) {   // Not retail (trick_list.hpp): a merged list has more records than the manager; only the career's menus read them here
+            break;
+        }
+        ++count;
         m_.write(record, {reinterpret_cast<const std::uint8_t*>(trick.name.c_str()), trick.name.size() + 1});
         set_half_at(m_, record + 0x20, trick.source);
         set_half_at(m_, record + 0x22, trick.cost);
@@ -162,7 +166,7 @@ Word CreateObjKit::trick_manager_construct(Word self) {
         set_half_at(m_, record + 0x26, trick.descriptor);
         record += kTrickRecordSize;
     }
-    createobj_misc_trick_at(m_, self).set_field_1404(static_cast<Word>(static_cast<Word>(db.count())));
+    createobj_misc_trick_at(m_, self).set_field_1404(count);
     return self;
 }
 
@@ -221,7 +225,7 @@ void CreateObjKit::trick_table_build(Word self, Word player, Word table) {
             block = kAlternateBlock;
         }
     }
-    std::vector<std::uint8_t> file = m_.bytes(image, kTricksImageSize);
+    std::vector<std::uint8_t> file = m_.bytes(image, tricks_image_bytes());
     const TrickDatabase db = TrickDatabase::build(file);
     const std::size_t notes = db.diagnostics().size();
     const std::vector<std::uint16_t> words = trick_table_build_for_player(db, file, stream - image, m_.bytes(block, kBindingBlockSize));

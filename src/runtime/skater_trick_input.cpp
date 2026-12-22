@@ -279,7 +279,7 @@ void SkaterKit::select_trick_sequence(Word self) {
         }
         const std::int32_t rel = at + count + 1;
         const Word flags = entry_word(rel + 1);
-        const Word script = word_of(signed16(entry_word(rel))) + base;
+        const Word script = trick_offset(entry_word(rel)) + base;
         at = rel + 2;
         const Word flags_wide = word_of(signed16(flags));
         const Word max_age = flags & 0x3ff;

@@ -235,7 +235,7 @@ void Career::initialize_trick_config(int character, const TrickDatabase& db, std
 // loaded, so the database is built again from that file (TrickDatabase::build lowercases the names of its copy, which the manager's construction already did)
 void Career::initialize_trick_config(int character, std::uint32_t manager) {
     s_.check(manager != 0, kMsgNoTrickManager);
-    std::vector<std::uint8_t> image = m_.bytes(global_word(m_, 0x0056a894), 33168);
+    std::vector<std::uint8_t> image = m_.bytes(global_word(m_, 0x0056a894), tricks_image_bytes());
     const TrickDatabase db = TrickDatabase::build(image);
     initialize_trick_config(character, db, image);
 }
@@ -246,7 +246,7 @@ void Career::initialize_trick_config(int character, std::uint32_t manager) {
 // the one TrickDatabase::build makes from the loaded TRICKS.BIN, as initialize_trick_config above has it.
 void Career::apply_trick_unlock_state(std::uint32_t manager, int character, bool alternate) {
     (void)manager;
-    std::vector<std::uint8_t> image = m_.bytes(global_word(m_, 0x0056a894), 33168);
+    std::vector<std::uint8_t> image = m_.bytes(global_word(m_, 0x0056a894), tricks_image_bytes());
     const TrickDatabase db = TrickDatabase::build(image);
     const std::size_t stream = alternate ? trick_section_offset(image, kSectionAlternateKeys) : trick_character_key_stream(image, character);
     RetailImage config(kRecordStride);
@@ -333,7 +333,6 @@ void Career::reset_save_image(const ResetSource& reset_source) {
     // boot, where the file is not loaded yet), the manager is made as retail makes it, the computation below reads the file it loaded, and the manager goes after
     // the bindings.
     constexpr std::uint32_t kOpNew = 0x00466b70, kInitializeManager = 0x004bb4f0, kDeleteManager = 0x004bb770, kTricksImage = 0x0056a894;
-    constexpr std::uint32_t kTricksImageSize = 33168;
     auto engine = [&](std::uint32_t address, std::vector<std::uint32_t> args) {
         char name[24];
         std::snprintf(name, sizeof name, "engine_%08x", address);
@@ -347,7 +346,7 @@ void Career::reset_save_image(const ResetSource& reset_source) {
         if (manager != 0) {
             manager = engine(kInitializeManager, {manager});
         }
-        tricks_image = m_.bytes(global_word(m_, kTricksImage), kTricksImageSize);
+        tricks_image = m_.bytes(global_word(m_, kTricksImage), tricks_image_bytes());
     }
     const TrickDatabase db = TrickDatabase::build(tricks_image);
     std::uint32_t flags_at = kSkaterLoopStart;

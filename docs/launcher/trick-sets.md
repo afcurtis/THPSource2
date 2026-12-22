@@ -40,3 +40,33 @@ career's records are never written in a quick start (the save lock above), so no
   special combinations below 36, each special's two bytes both set or both empty) is written at the quick start's level select, after the skater is chosen, to the binding block
   (`+0xcc`, `0x35` bytes) of all 20 career records and to the alternate block Tony Hawk's third style reads (`0x0056a690`). The level's object set-up builds the player's
   trick table from that block (`CreateObjKit::trick_table_build`, `0x004bcf00`): the skater's other moves (manuals, grinds by direction, the rest of the key stream) stay theirs.
+
+## Imported tricks
+
+THPS3's and THPS4's tricks that THPS2 lacks (plans PSXAssets.md A6), behind THPS2's 105: 48 with both discs (153), 42 with THPS3 alone (147), 45 with THPS4 alone (150). No file holds the
+list: launcher and game each make it in memory from `Data\Imported\THPS{3,4}\tricks\{tricks.bin,sk2anim.psx}` and THPS2's own two files, with the same code (`src/runtime/trick_list.{hpp,cpp}`), so any
+import works, one from before this too, and removing a disc needs nothing.
+
+- **Merge** (`trick_list::merge`): THPS2's records, scripts and animations keep their numbers byte for byte. A disc's trick is taken when no THPS2 trick has its name (`merged_name`: lower case, the padding
+  off, three renamed ones: The Big Hitter II, The Fandangle II, 1 Foot 1 Whl. Nose Man.); its script is copied with all it branches to, its animations mapped to THPS2's number (`kToBase`, 179 of the first
+  226) or appended to the bank (218 to 260). Crail Grab and Seatbelt Air stay tricks of their own though they play Indy Nosebone's and Mute's animations. Sound numbers are the same in the three games.
+  Left out: the revert (a move: `docs/MOVES.md`; its keys end in 16).
+- **Untrusted**: every script is walked within the file (commands, operand ranges, branches, loops that never wait), every animation decoded, the mapped ones' lengths compared; a file with anything wrong gives
+  nothing, its reason goes to `TrickCatalog::import_error` (under the editor) and the game's log, and the other disc still counts.
+- **Limits, for the merged file only** (`trick_image_merged`: "OTTL" at THPS2's end 33168): records 0 to 0xfe (`kMergedTrickCapacity`), offsets unsigned (the added scripts lie above 0x7fff), animations of nine bits in
+  the replay and the pose cache (`HostOptions::wide_animations`). The guest's own trick manager still gets the first 0x80 records only: retail's career Edit Tricks alone reads it, which an Arcade or quick start
+  does not reach. The bought-tricks map stays 128 bits: key streams name THPS2's only.
+- **To the game**: `OT_QUICK_TRICKS` and `OT_SPLIT_SCREEN`'s `tricks=` may hold records above 104, then `OT_TRICK_LIST=<hash>` (`TrickCatalog::list_id`, "" for a set of THPS2's tricks) goes with them.
+  `install_trick_list` (`standalone_trick_list.cpp`, at boot) makes the list; same hash: it serves both files from memory (`provide_file`). Another (a mod's TRICKS.BIN, a damaged or missing disc): the imported tricks are
+  taken out of the set (`usable_tricks`), THPS2's files are read. Without `OT_TRICK_LIST` retail's path runs as it is. Classic Mode never passes it.
+- **Sets** name tricks as ever: one whose disc is gone shows greyed ("Misty Flip (not available)") and is left out of play. A trick from a disc has its game at the right edge of the list. Shuffle draws from the whole list.
+- **Start from** has a second list, the game, when a disc with that skater is there (`skater_games`, by name in the exe's roster): THPS2, THPS3, THPS4. `skater_set(skater, game)` reads the disc's key stream; what THPS2's
+  buttons cannot take goes to the nearest free ones, said under the row: One Foot Japan (a special in THPS2, a plain grab there) and Caballero's 180 Rock n Roll (a diagonal with Grind: left out). A row nobody fills
+  gets THPS2's own trick there.
+- **Stats**: an imported trick joins the trick totals once it was landed. It does not tag a score.
+- **Adding THPS1's (A6b)**: `merge`'s `extras` (`trick_list::Extra`: a THPS2 trick's script under another name, points in proportion, animations swapped for `Animation`s; `encode` packs frames of 19 parts, three angles
+  and three offsets each, in THPS2's skeleton, `decode` reads them). Give the same extras to both callers (`TrickCatalog::load`, `install_trick_list`), and THPS1's game set beside `add_game_sets`. Room: about 100 records, 11 KB of
+  scripts, 250 animations.
+- **For moves (A8, A9)**: `kMoveAnimations` are brought though no trick plays them (THPS4's pivots 0xe3, 0xe4); `Merged::animation(game, number)` gives the merged number, and one in `HostOptions::extra_animations` is loaded with
+  the level (the loader keeps only what a script or the fixed list names). `install_trick_list` serves the bank only with an imported trick in a set: a move that needs it must widen that condition.
+- **Checks**: `opentony_trick_list_test`, `opentony_trick_list_discs_test` (with the player's files), `launcher_core` (`test_imported_tricks`); in play `scripts/play/moves/tricks.py` (each trick done once, a sheet of frames).

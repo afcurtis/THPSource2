@@ -41,6 +41,7 @@ struct TrickInfo {
     std::uint16_t flags = 0;
     TrickKind kind = TrickKind::Flip;
     bool special = false;
+    int game = 2;          // the game it is from: 3 or 4 for one THPS2 lacks, from an imported disc (runtime/trick_list.hpp)
     int points = 0;        // the trick's base score: its script's first score command (0x0a, the word the trick goes on the stack with); 0 when it has none
 };
 
@@ -78,6 +79,11 @@ public:
     // TRICKS.BIN as the game reads it (Data\Unpacked\data\data\TRICKS.BIN once the game files are unpacked)
     static std::optional<TrickCatalog> load(const std::filesystem::path& tricks_bin, std::string& error);
     static std::optional<TrickCatalog> from_image(std::vector<std::uint8_t> image, std::string& error);
+    // The same with the tricks of the discs in `imported` ("Data\Imported") behind THPS2's own: the list the game makes from the same files. A disc or an animation
+    // bank with something wrong in it leaves THPS2's list, with the reason in import_error()
+    static std::optional<TrickCatalog> load(const std::filesystem::path& tricks_bin, const std::filesystem::path& sk2anim, const std::filesystem::path& imported,
+                                            std::string& error);
+    const std::string& import_error() const { return import_error_; }
 
     const std::vector<TrickInfo>& tricks() const { return tricks_; }   // in the database's order: the index is the record's
     int find_trick(std::string_view name) const;          // -1 if none (the name without regard to case)
@@ -90,9 +96,15 @@ public:
 
     // The skater's own set, as a new career starts it (TrickConfig_InitializeCharacter: the skater's key stream in TRICKS.BIN); named after the skater
     TrickSet skater_set(int skater) const;
+    // The games whose own tricks for this skater can be had: 2, and 3 and 4 when their disc is imported and has the skater
+    std::vector<int> skater_games(int skater) const;
+    // The skater's tricks in that game, from the disc's key stream. What THPS2's buttons cannot hold goes to the nearest free ones, a line in `notes` for each
+    TrickSet skater_set(int skater, int game, std::vector<std::string>* notes = nullptr) const;
     // The binding block the game takes (OT_QUICK_TRICKS, as 106 hex digits): what does not fit, an unknown name, a special used twice and a special combination
     // used twice are left out, each with a line in `problems`
     std::array<std::uint8_t, kTrickBlockSize> block(const TrickSet& set, std::vector<std::string>* problems = nullptr) const;
+    // What the game needs to know of a block to play it (OT_TRICK_LIST): "" with THPS2's own tricks alone, else the merged list's hash
+    std::string list_id(const std::array<std::uint8_t, kTrickBlockSize>& block) const;
     // The editor's Shuffle, one page at a time. An ordinary page: each row that has a trick gets another of the page's own kind (a flip trick on the Flip page, a grab
     // on the Grab page, a lip trick, a grind), none twice on the page and, where the list allows, not the one it had. The Specials: each slot keeps its buttons and
     // gets another special of its kind (an air special, flip or grab, stays air; a grind, a lip trick and a manual stay one), none on two slots. An empty row gets a
@@ -103,6 +115,16 @@ public:
 private:
     std::vector<TrickInfo> tricks_;
     std::vector<TrickSet> skater_sets_;   // 20, from the key streams
+    struct GameSet {
+        int skater = 0, game = 0;
+        TrickSet set;
+        std::vector<std::string> notes;
+    };
+    std::vector<GameSet> game_sets_;   // the discs'
+    std::size_t base_count_ = 0;       // THPS2's own tricks
+    std::uint32_t list_hash_ = 0;
+    std::string import_error_;
+    void add_game_sets(int game, const std::vector<std::uint8_t>& tricks, const std::vector<std::uint8_t>& exe);
 };
 
 // The Grinds page is not offered: every set has Up, Up + Grind Nosebluntslide and Down, Down + Grind Bluntslide (the read, a skater's set and the block all apply it)

@@ -18,6 +18,7 @@
 #include "arcade_career4.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
+#include "standalone_trick_list.hpp"
 
 #include "guest_arena.hpp"
 #include "kit_bridge.hpp"
@@ -73,7 +74,7 @@ constexpr std::uint32_t kGroundHeight = 0x004ca140, kLeaveRail = 0x00494180, kOr
 constexpr std::uint32_t kLockedOut = 0x2f64;               // the skater is down
 constexpr std::uint32_t kInManual = 0x2dd4;                // of the skater; its trick comes on the stack a few frames later
 constexpr std::uint32_t kGapList = 0x0056dd58;             // the level's gaps, 0x2c bytes each: +0 kind, +4 id, 0xffff ends them
-constexpr std::uint32_t kTricksBin = 0x0056a894, kTricksBytes = 33168;   // the game's TRICKS.BIN, as retail loads it
+constexpr std::uint32_t kTricksBin = 0x0056a894;   // the game's TRICKS.BIN, as retail loads it
 constexpr std::uint32_t kTrickTable = 0x00568a50;          // player one's trick table (halfwords: count, buttons, script, flags; a count of 0 ends it)
 constexpr std::uint32_t kPlayer = 0x0056a858, kFindEnviroItem = 0x004b1ef0;
 constexpr std::uint32_t kSkaterSlot = 0x0056c584, kSkaterNames = 0x0053a3b8 + 0x20, kSkaterRowStride = 0x170;   // player one's character; the roster's names
@@ -403,7 +404,7 @@ bool known_trick(const std::string& noun) {
     }
     const char* first = arena::host<const char>(bin);
     const auto same = [](char a, char b) { return std::toupper(static_cast<unsigned char>(a)) == std::toupper(static_cast<unsigned char>(b)); };
-    const auto has = [&](const std::string& text) { return std::search(first, first + kTricksBytes, text.begin(), text.end(), same) != first + kTricksBytes; };
+    const auto has = [&](const std::string& text) { return std::search(first, first + tricks_image_size(), text.begin(), text.end(), same) != first + tricks_image_size(); };
     return has(noun) || has(without_spin(noun));   // (no noun: any trick)
 }
 
@@ -413,7 +414,7 @@ bool unequipped(const t4::Goal& goal) {
     if (goal.type != t4::kTrickGap || bin == 0 || table == 0) {
         return false;
     }
-    std::vector<std::uint8_t> image(kTricksBytes);
+    std::vector<std::uint8_t> image(tricks_image_size());
     std::memcpy(image.data(), arena::host<const std::uint8_t>(bin), image.size());
     try {
         const runtime::TrickDatabase tricks = runtime::TrickDatabase::build(image);

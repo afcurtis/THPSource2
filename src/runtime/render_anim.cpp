@@ -1,5 +1,6 @@
 #include "anim_subframe.hpp"
 #include "auto_views.hpp"
+#include "host_options.hpp"
 #include "render_kit.hpp"
 
 // Phase 4.15e: the animation pose decompressor (`decomp.cpp`, 0x004305f0..0x00431190) and the model-list object that follows it (0x00431190..0x0043125f). An animation is a stream of channel
@@ -272,7 +273,17 @@ Word RenderKit::anim_pose(Word model) {
         fresh = true;
     }
     bool decoded = false;
-    if (byte_at(m_, model + obj::kCachedAnim) != anim || fresh) {
+    // Not retail (trick_list.hpp): with the imported tricks' animations there are more than 256, which the cache's byte cannot tell apart; the whole number is kept
+    // here, for the model's pose buffer
+    static std::unordered_map<Word, std::pair<Word, Word>> wide;
+    bool stale = byte_at(m_, model + obj::kCachedAnim) != anim;
+    if (host_options().wide_animations) {
+        const std::pair<Word, Word> now{word_at(m_, model + obj::kPoseData), anim};
+        auto& held = wide[model];
+        stale = held != now;
+        held = now;
+    }
+    if (stale || fresh) {
         Word stream = anims + word_at(m_, anims + anim * 8 + 4);
         const Word frames = word_at(m_, anims + anim * 8 + 8);
         const Word stride = count * 6;

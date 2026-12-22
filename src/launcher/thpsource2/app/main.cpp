@@ -1033,6 +1033,8 @@ private:
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
     int trick_start_skater = 0;    // Edit Tricks' "Start from" skater
+    int trick_start_game = 2;      // and the game whose tricks of theirs, when there is a choice
+    std::vector<std::string> trick_notes;   // what of the tricks copied last is on other buttons than in their game
     char trick_filter[64] = {};    // the open trick list's search
     char trick_name_edit[48] = {}; // the Rename box
     std::string trick_name_error;
@@ -1152,9 +1154,15 @@ private:
         const Uint64 now = SDL_GetTicks();
         if (!trick_catalog && (trick_catalog_tried == 0 || now - trick_catalog_tried > 3000)) {
             trick_catalog_tried = std::max<Uint64>(now, 1);
-            trick_catalog = TrickCatalog::load(where.package_data() / "data" / "TRICKS.BIN", trick_catalog_error);
+            trick_catalog = TrickCatalog::load(where.package_data() / "data" / "TRICKS.BIN", where.package_data() / "data" / "SK2ANIM.PSX", imported_root(), trick_catalog_error);
         }
         return trick_catalog ? &*trick_catalog : nullptr;
+    }
+    // A disc came or went: its tricks with it (core/trick_sets.hpp)
+    void forget_tricks() {
+        trick_catalog.reset();
+        trick_catalog_tried = 0;
+        trick_notes.clear();
     }
 
     TrickSet* trick_set_named(const std::string& name) {
@@ -1445,6 +1453,7 @@ private:
         disc_states.clear();
         disc_music.clear();
         forget_decks();
+        forget_tricks();
         film_list.clear();
         if (!done.ok) {
             levels_message = "Couldn't add the disc: " + done.error + ".";
@@ -1509,6 +1518,7 @@ private:
                 disc_states.clear();
                 disc_music.clear();
                 forget_decks();
+                forget_tricks();
             };
             if (button((std::string("Remove##") + name).c_str(), levels ? "Deletes these levels and everything else from this disc in Data\\Imported. Add them again from the disc image any time."
                                                                          : "Deletes everything from this disc in Data\\Imported. Add it again from the disc image any time.")) {
@@ -1873,15 +1883,21 @@ private:
         }
         launch.quick_tricks.clear();   // the trick set's block, for a quick start only (OT_QUICK_TRICKS)
         launch.split_tricks.clear();
+        launch.trick_list.clear();   // the merged list's id when a set holds a trick of another disc (OT_TRICK_LIST)
+        const auto block_of = [&](const TrickSet& set) {
+            const auto block = trick_catalog->block(set);
+            launch.trick_list = launch.trick_list.empty() ? trick_catalog->list_id(block) : launch.trick_list;
+            return trick_block_hex(block);
+        };
         if (const TrickSet* set = trick_set_named(settings.quick_trick_set); (quick >= 0 || arcade) && set != nullptr && tricks_catalog() != nullptr) {
-            launch.quick_tricks = trick_block_hex(trick_catalog->block(*set));
+            launch.quick_tricks = block_of(*set);
         }
         if (split && tricks_catalog() != nullptr) {   // a Split Screen: player one's set through the quick start's variable, player two's in OT_SPLIT_SCREEN
             if (const TrickSet* one = trick_set_named(settings.split_players[0].trick_set); one != nullptr) {
-                launch.quick_tricks = trick_block_hex(trick_catalog->block(*one));
+                launch.quick_tricks = block_of(*one);
             }
             if (const TrickSet* two = trick_set_named(settings.split_players[1].trick_set); two != nullptr) {
-                launch.split_tricks = trick_block_hex(trick_catalog->block(*two));
+                launch.split_tricks = block_of(*two);
             }
         }
         const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
@@ -2287,6 +2303,8 @@ private:
         split_edit_saved_set = settings.quick_trick_set;
         split_edit_player = p;
         trick_start_skater = player.skater;
+        trick_start_game = 2;
+        trick_notes.clear();
         if (trick_set_named(player.trick_set) != nullptr) {
             settings.quick_trick_set = player.trick_set;
         } else {
@@ -5826,6 +5844,15 @@ private:
             static constexpr const char* kGroups[] = {"Flip", "Grab", "Lip", "Grind", "Manual"};   // thpsource2::TrickKind's order
             out.push_back(st::CatalogTrick{t.name, t.label, kind, t.special, kGroups[static_cast<std::size_t>(t.kind)]});
         }
+        // a trick of another disc counts once it was landed: an import does not move THPS2's totals
+        if (catalog->tricks().back().game != 2) {
+            const std::vector<std::int64_t> landed = st::catalog_landed(stat_file.visits, out);
+            for (std::size_t k = out.size(); k-- > 0;) {
+                if (catalog->tricks()[k].game != 2 && landed[k] == 0) {
+                    out.erase(out.begin() + static_cast<std::ptrdiff_t>(k));
+                }
+            }
+        }
         return out;
     }
 
@@ -8444,6 +8471,8 @@ private:
     void open_trick_editor() {
         finish_split_edit();
         trick_start_skater = settings.quick_skater;
+        trick_start_game = 2;
+        trick_notes.clear();
         if (trick_set_named(settings.quick_trick_set) == nullptr && tricks_catalog() != nullptr) {
             new_trick_set(trick_start_skater, "My tricks");
         }
@@ -8452,7 +8481,7 @@ private:
     }
 
     void new_trick_set(int skater, const std::string& base) {
-        TrickSet set = trick_catalog->skater_set(skater);
+        TrickSet set = trick_catalog->skater_set(skater, trick_start_game, &trick_notes);
         set.name = unused_trick_set_name(base);
         trick_sets.push_back(set);
         settings.quick_trick_set = set.name;
@@ -8472,9 +8501,26 @@ private:
         const auto with_points = [](const TrickInfo& info) {
             return info.points > 0 ? info.label + " (" + opentony::scores::thousands(info.points) + ")" : info.label;
         };
-        const std::string preview = value.empty() ? "None" : current >= 0 ? with_points(catalog.tricks()[static_cast<std::size_t>(current)]) : value + " (unknown)";
+        const auto game_of = [](const TrickInfo& info) { return info.game == 2 ? std::string() : "THPS" + std::to_string(info.game); };
+        // a set names its tricks, so one from a disc that is not there now stays in it, greyed, and the game plays without it
+        const bool missing = !value.empty() && current < 0;
+        std::string preview = missing ? trick_label(value) + " (not available)" : "None";
+        if (current >= 0) {
+            const TrickInfo& info = catalog.tricks()[static_cast<std::size_t>(current)];
+            preview = with_points(info) + (info.game == 2 ? "" : "   " + game_of(info));
+        }
         bool changed = false;
-        if (ImGui::BeginCombo(id, preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+        if (missing) {
+            ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+        }
+        const bool list_open = ImGui::BeginCombo(id, preview.c_str(), ImGuiComboFlags_HeightLarge);
+        if (missing) {
+            ImGui::PopStyleColor();
+            if (!list_open) {
+                tooltip("This trick comes from a disc that isn't added. Add the disc again in Settings to use it. Until then you play without it.");
+            }
+        }
+        if (list_open) {
             const bool appearing = ImGui::IsWindowAppearing();
             if (appearing) {
                 trick_filter[0] = '\0';
@@ -8517,6 +8563,12 @@ private:
                     if (ImGui::Selectable(label.c_str(), t == current, busy ? ImGuiSelectableFlags_Disabled : 0)) {
                         value = info.name;
                         changed = true;
+                    }
+                    if (info.game != 2) {   // which game a trick of a disc is from, at the right edge
+                        const std::string game = game_of(info);
+                        const ImVec2 at = ImGui::GetItemRectMax();
+                        ImGui::GetWindowDrawList()->AddText(ImVec2(at.x - ImGui::CalcTextSize(game.c_str()).x - px(8.0f), ImGui::GetItemRectMin().y + ImGui::GetStyle().ItemSpacing.y * 0.5f),
+                                                            ImGui::GetColorU32(kDim), game.c_str());
                     }
                     if (t == current && appearing) {
                         ImGui::SetScrollHereY();
@@ -8587,6 +8639,7 @@ private:
             for (const TrickSet& each : trick_sets) {
                 if (ImGui::Selectable(each.name.c_str(), set == &each)) {
                     settings.quick_trick_set = each.name;
+                    trick_notes.clear();
                 }
             }
             ImGui::EndCombo();
@@ -8627,8 +8680,10 @@ private:
             return;
         }
         row("Start from", "Loads a skater's default tricks into this set.");
-        const float use_width = px(150.0f);
-        ImGui::SetNextItemWidth(control_width() - use_width - ImGui::GetStyle().ItemSpacing.x);
+        const float use_width = px(150.0f), game_width = px(90.0f), gap = ImGui::GetStyle().ItemSpacing.x;
+        const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone unless a disc with this skater is added
+        const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : 2;
+        ImGui::SetNextItemWidth(control_width() - gap - (games.size() > 1 ? game_width : use_width));   // with a choice of games the button is on the next line
         if (ImGui::BeginCombo("##start", kSkaterNames[static_cast<std::size_t>(trick_start_skater)])) {
             for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
                 if (!skater_is_custom(static_cast<int>(k)) && ImGui::Selectable(kSkaterNames[k], trick_start_skater == static_cast<int>(k))) {
@@ -8637,16 +8692,38 @@ private:
             }
             ImGui::EndCombo();
         }
-        ImGui::SameLine();
-        if (button("Copy skater's tricks...", "Replaces this set with the skater's defaults.", use_width)) {
+        if (games.size() > 1) {
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(game_width);
+            const auto game_name = [](int game) { return "THPS" + std::to_string(game); };
+            const bool games_open = ImGui::BeginCombo("##startgame", game_name(start_game).c_str());
+            if (!games_open) {
+                tooltip("The game whose tricks to copy.");
+            } else {
+                for (const int game : games) {
+                    if (ImGui::Selectable(game_name(game).c_str(), game == start_game)) {
+                        trick_start_game = game;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+        }
+        if (games.size() > 1) {
+            indent_to_control();
+        } else {
+            ImGui::SameLine();
+        }
+        if (button("Copy skater's tricks...", "Replaces this set with the skater's defaults.", games.size() > 1 ? control_width() : use_width)) {
             ImGui::OpenPopup("Copy this skater's tricks?");
         }
         if (ImGui::BeginPopupModal("Copy this skater's tricks?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::Text("Replace every trick in \"%s\" with %s's tricks?", set->name.c_str(), kSkaterNames[static_cast<std::size_t>(trick_start_skater)]);
+            ImGui::Text("Replace every trick in \"%s\" with %s's tricks%s?", set->name.c_str(), kSkaterNames[static_cast<std::size_t>(trick_start_skater)],
+                        games.size() > 1 ? (" from THPS" + std::to_string(start_game)).c_str() : "");
             ImGui::TextColored(kDim, "This cannot be undone.");
             const float width = px(140.0f);
             if (ImGui::Button("Replace", ImVec2(width, 0))) {
-                TrickSet own = catalog->skater_set(trick_start_skater);
+                trick_notes.clear();
+                TrickSet own = catalog->skater_set(trick_start_skater, start_game, &trick_notes);
                 own.name = set->name;
                 for (std::size_t k = 0; k < kTrickCombos; ++k) {   // a locked row keeps its trick
                     if (set->combo_locked[k]) {
@@ -8668,6 +8745,15 @@ private:
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndPopup();
+        }
+        for (const std::string& note : trick_notes) {
+            indent_to_control();
+            dim_wrapped(note.c_str());
+        }
+        if (!catalog->import_error().empty()) {
+            indent_to_control();
+            dim_wrapped("The tricks of an added disc couldn't be read. Add the disc again in Settings.");
+            tooltip(catalog->import_error().c_str());
         }
         ImGui::Spacing();
         ImGui::Spacing();

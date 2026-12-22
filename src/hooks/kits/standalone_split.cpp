@@ -1,6 +1,7 @@
 // The launcher's Split Screen (standalone_split.hpp; docs/LAUNCHER.md, "Split Screen").
 #include "standalone_split.hpp"
 #include "standalone_style.hpp"
+#include "standalone_trick_list.hpp"
 
 #include "guest_arena.hpp"
 #include "../../launcher/split_rounds.hpp"
@@ -102,7 +103,7 @@ bool parse_tricks(const std::string& text, std::uint8_t (&block)[0x35]) {
         block[k] = static_cast<std::uint8_t>(value);
     }
     for (std::size_t k = 0; k < 0x30; ++k) {   // a record index below 0x80 or none; a special's combination one of the 36 or none, set with its trick (parse_trick_block)
-        if (block[k] >= 0x80 && block[k] != 0xff) {
+        if (block[k] >= 0x80 && block[k] != 0xff && !trick_list_named()) {
             return false;
         }
     }
@@ -332,7 +333,10 @@ void split_level_select(void (*select)(std::uint32_t character, std::uint32_t pl
     retail<std::int32_t>(kHandicaps + 4) = o.handicap[1];
     // the trick sets: each to its own player's skater (a career record is a character's, so with the same skater for both, player one's set is the one both get)
     const std::uint32_t p1_character = retail<std::uint32_t>(kSlotEntries);
-    const auto write_block = [](std::uint32_t who, const std::uint8_t* block) {
+    const auto write_block = [](std::uint32_t who, const std::uint8_t* set) {
+        std::uint8_t block[0x35];
+        std::memcpy(block, set, sizeof block);
+        usable_tricks(block);
         if (who < 20) {
             for (std::uint32_t k = 0; k < 0x35; ++k) {
                 retail<std::uint8_t>(kCareerRecords + who * kCareerRecordStride + kRecordBindings + k) = block[k];

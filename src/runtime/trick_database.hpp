@@ -1,5 +1,6 @@
 #pragma once
 
+#include "host_options.hpp"
 #include "retail_image.hpp"
 
 #include <array>
@@ -42,6 +43,15 @@ using ComboWords = std::array<std::uint16_t, 6>;
 constexpr std::size_t kTrickRecordSize = 0x28;
 constexpr std::size_t kTrickDatabaseCapacity = 0x80;
 constexpr std::size_t kTrickNameCapacity = 0x20;  // 31 characters and the NUL
+constexpr std::size_t kTricksImageSize = 33168;   // the PC game's TRICKS.BIN
+
+// Not retail: the merged list (trick_list.hpp), THPS2's file with more behind it: "OTTL" and its size at kTricksImageSize, the list of all tricks (section 5) and
+// the added scripts after them, their offsets read unsigned (retail's are signed words, and none in its file is above 0x7fff); up to 255 records, 0xff is none.
+constexpr std::uint32_t kMergedMagic = 0x4c54544f;
+constexpr std::size_t kMergedTrickCapacity = 0xff;
+[[nodiscard]] bool trick_image_merged(std::span<const std::uint8_t> image) noexcept;
+// The size of the file the game has loaded
+[[nodiscard]] inline std::size_t tricks_image_bytes() { return host_options().tricks_image != 0 ? host_options().tricks_image : kTricksImageSize; }
 constexpr std::uint16_t kTrickDefaultCost = 0x7b;  // +0x22 when a script has no 'Q' token
 
 // Runtime trick-class flags kept in TrickRecord::flags (+0x24). The low bits are the descriptor
@@ -96,7 +106,12 @@ public:
     void note(std::string message) const { diagnostics_.push_back(std::move(message)); }
     [[nodiscard]] std::vector<std::string>* diagnostics_sink() const noexcept { return &diagnostics_; }
 
+    // The record a binding block's byte names: retail reads it signed (0x80 records at most); a merged list goes on to 0xfe
+    [[nodiscard]] int binding_index(std::uint8_t value) const noexcept { return capacity_ > kTrickDatabaseCapacity ? value : static_cast<std::int8_t>(value); }
+    [[nodiscard]] int last_index() const noexcept { return static_cast<int>(capacity_) - 1; }
+
 private:
+    std::size_t capacity_ = kTrickDatabaseCapacity;
     std::vector<TrickRecord> records_;
     mutable std::vector<std::string> diagnostics_;
 };

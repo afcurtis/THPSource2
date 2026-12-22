@@ -1,3 +1,4 @@
+#include "host_options.hpp"
 #include "skater_views.hpp"
 #include "trick_database.hpp"
 
@@ -53,7 +54,7 @@ Word SkaterKit::tricks_load_binary() {
     static constexpr Word kTables[7] = {globals::kBinaryHeader0, globals::kGrindScriptOffsets, globals::kStateScriptOffsets, globals::kPlayerOneTable, globals::kPlayerTwoTable, globals::kBinaryTable5,
                                         globals::kBinaryTable6};
     for (Word k = 0; k < 7; ++k) {
-        set_word_at(m_, kTables[k], u(sext16(half_at(m_, base + 2 * k))) + base);
+        set_word_at(m_, kTables[k], trick_offset(half_at(m_, base + 2 * k)) + base);
     }
     return 1;
 }
@@ -142,7 +143,7 @@ void SkaterKit::parse_table(Word table) {
         const std::int16_t buttons = static_cast<std::int16_t>(count);
         check(buttons > 0 && buttons < 5, kMsgButtons);
         at += 2;
-        const Word offset = u(sext16(half_at(m_, at + 2 * static_cast<Word>(buttons))));
+        const Word offset = trick_offset(half_at(m_, at + 2 * static_cast<Word>(buttons)));
         at += 2 * static_cast<Word>(buttons);
         parse_stream(offset + global_word(m_, globals::kTricksBinary));
         count = half_at(m_, at + 4);
@@ -166,6 +167,11 @@ void SkaterKit::trick_script_initialize() {
     parse_table(global_word(m_, globals::kPlayerOneTable));
     if (global_word(m_, globals::kNumberOfPlayers) == 2) {
         parse_table(global_word(m_, globals::kPlayerTwoTable));
+    }
+    for (const std::uint16_t animation : host_options().extra_animations) {   // Not retail (trick_list.hpp): the moves' of other games
+        if (animation != 0 && host_options().wide_animations) {
+            register_animation(animation);
+        }
     }
     if (loaded != 0) {
         unload_gtricks();

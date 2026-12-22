@@ -138,12 +138,14 @@ if(OPENTONY_BUILD_TESTS)
         src/runtime/thps1_data.cpp
         src/runtime/trick_database.cpp
         src/runtime/trick_combo_tables.cpp
+        src/runtime/trick_list.cpp
     )
     target_include_directories(opentony_launcher_core_test PRIVATE src src/launcher/thpsource2/core)
     target_link_libraries(opentony_launcher_core_test PRIVATE opentony_hal ZLIB::ZLIB)
     target_compile_features(opentony_launcher_core_test PRIVATE cxx_std_20)
     target_compile_options(opentony_launcher_core_test PRIVATE -Wall -Wextra -Wpedantic)
-    ot_add_test(NAME opentony_launcher_core_test COMMAND opentony_launcher_core_test ${CMAKE_SOURCE_DIR}/build/assets/all-pkr/files/data/TRICKS.BIN)
+    ot_add_test(NAME opentony_launcher_core_test COMMAND opentony_launcher_core_test ${CMAKE_SOURCE_DIR}/build/assets/all-pkr/files/data/TRICKS.BIN
+        ${CMAKE_SOURCE_DIR}/build/psx-assets/imported)
 
     # The launcher's texture upscaler pipeline and PNG codec (texture-upscaling plan T4), with a stub model: no GPU, no tool
     add_executable(opentony_upscale_test
@@ -1606,6 +1608,18 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_features(opentony_moves_test PRIVATE cxx_std_20)
     target_compile_options(opentony_moves_test PRIVATE -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
     ot_add_test(NAME opentony_moves_test COMMAND opentony_moves_test)
+
+    add_executable(opentony_trick_list_test
+        src/runtime/trick_list_test.cpp
+    )
+    target_link_libraries(opentony_trick_list_test PRIVATE opentony_runtime)
+    target_compile_features(opentony_trick_list_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_trick_list_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_trick_list_test COMMAND opentony_trick_list_test)
+    ot_add_test(NAME opentony_trick_list_discs_test COMMAND opentony_trick_list_test
+        ${CMAKE_SOURCE_DIR}/build/assets/all-pkr/files/data/TRICKS.BIN ${CMAKE_SOURCE_DIR}/build/assets/all-pkr/files/data/SK2ANIM.PSX
+        ${CMAKE_SOURCE_DIR}/build/psx-assets/imported)
+    set_tests_properties(opentony_trick_list_discs_test PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(opentony_skater_windows_test
         src/runtime/skater_windows_test.cpp

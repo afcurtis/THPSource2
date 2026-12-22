@@ -1,3 +1,4 @@
+#include "host_options.hpp"
 #include "skater_views.hpp"
 
 #include "frame_pacing.hpp"
@@ -122,7 +123,7 @@ void SkaterKit::trick_script_execute(Word self) {
         set_word_at(m_, cursor, p + 2);
         return sx16(half_at(m_, p));
     };
-    const auto target = [&](std::int32_t relative) { return global_word(m_, kTricksBase) + u(relative); };
+    const auto target = [&](std::int32_t relative) { return global_word(m_, kTricksBase) + trick_offset(u(relative)); };
     const auto jump = [&](std::int32_t relative) { set_word_at(m_, cursor, target(relative)); };
     const auto branch_if = [&](bool condition) {
         const std::int32_t relative = word();

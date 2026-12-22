@@ -129,6 +129,13 @@ struct HostOptions {
     std::uint32_t move_bits = moves::kThps2;
     int moves_game = 2;
     std::uint32_t (*moves_text)(const char* text) = nullptr;
+    // The merged trick list (plans PSXAssets.md A6; trick_list.hpp, standalone_trick_list.cpp): the size of the TRICKS.BIN served when a set holds an imported trick,
+    // 0 the game's own file, whose offsets are signed words; the merged one's are unsigned (trick_offset). wide_animations: the SK2ANIM.PSX served has more than
+    // 256 animations, which the replay's 8 bits and the pose cache's byte do not hold. extra_animations: numbers to keep at a level's load though no trick of the
+    // players names them (a move's: trick_list.hpp kMoveAnimations), 0 none
+    std::uint32_t tricks_image = 0;
+    bool wide_animations = false;
+    std::uint16_t extra_animations[8] = {};
     bool picture_has_text = false;       // the picture now up has its lines drawn in: none over it, on the loading screen or the goals screen after it
     std::uint32_t items_region = 0xff;   // `name`'s PSX region while the level is loaded
     std::uint32_t items_kinds = 0;
@@ -387,6 +394,11 @@ struct HostOptions {
     bool poly_overflow_logged = false;
 };
 
+inline HostOptions& host_options();
+// An offset of TRICKS.BIN as the game reads it: a signed word in retail's file, unsigned in a merged one
+inline std::uint32_t trick_offset(std::uint32_t half) {
+    return host_options().tricks_image != 0 ? half & 0xffffu : static_cast<std::uint32_t>(static_cast<std::int32_t>(static_cast<std::int16_t>(half)));
+}
 inline HostOptions& host_options() {
     static HostOptions options;
     return options;

@@ -287,11 +287,12 @@ void VideoKit::write_frame(Word skater) {
         write_bits(block, word_at(m_, skater + kSkaterState) * 2u | 1u, 5);
     }
     set_word_at(m_, block + kLastState, word_at(m_, skater + kSkaterState));
-    check(half_at(m_, skater + kSkaterAnimation) < 0x100, kMsgAnimLarge);
+    const std::int32_t animation_bits = host_options().wide_animations ? 9 : 8;   // Not retail (trick_list.hpp): 9 with the imported tricks' animations behind THPS2's
+    check(half_at(m_, skater + kSkaterAnimation) < 1u << animation_bits, kMsgAnimLarge);
     if (static_cast<Word>(half_at(m_, skater + kSkaterAnimation)) == word_at(m_, block + kLastAnimation)) {
         write_bits(block, 0, 1);
     } else {
-        write_bits(block, static_cast<Word>(half_at(m_, skater + kSkaterAnimation)) * 2u | 1u, 9);
+        write_bits(block, static_cast<Word>(half_at(m_, skater + kSkaterAnimation)) * 2u | 1u, animation_bits + 1);
     }
     set_word_at(m_, block + kLastAnimation, half_at(m_, skater + kSkaterAnimation));
     check(short_at(m_, skater + kSkaterFrame) < 0x100, kMsgFrameLarge);
@@ -485,7 +486,7 @@ void VideoKit::apply_frame(Word skater, std::int32_t mode) {
         set_word_at(m_, skater + kSkaterState, read_bits(block, 4));
     }
     if (read_flag(block) == 1) {
-        set_half_at(m_, skater + kSkaterAnimation, read_bits(block, 8));
+        set_half_at(m_, skater + kSkaterAnimation, read_bits(block, host_options().wide_animations ? 9 : 8));
     }
     set_word_at(m_, block + kLastAnimation, half_at(m_, skater + kSkaterAnimation));
     std::int16_t frame;
