@@ -1,3 +1,4 @@
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Phase 4.15a: the bail, the vibration and the pad history of physics.cpp.
@@ -51,6 +52,9 @@ void SkaterKit::trick_bail(Word self) {
         engine(kCrowdReactToBail, {u(speed >> 12)});
     }
     engine(kPanelBail, {self});
+    if (moves::air_triggers()) {   // Not retail (moves.hpp)
+        moves::of(self) = {.skater = self, .clock = global_word(m_, globals::kAnimationClock)};
+    }
     skater_at(m_, self).set_field_2c70(0);
     skater_at(m_, self).set_field_2c74(0);
     vibrate(self, 8, 1, 0x96);

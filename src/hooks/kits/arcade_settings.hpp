@@ -7,6 +7,7 @@
 
 #include "../../launcher/thpsource2/core/ini.hpp"
 #include "../../launcher/thpsource2/core/settings.hpp"
+#include "../../runtime/moves_presets.hpp"
 #include "../../runtime/style_models.hpp"
 
 #include <algorithm>
@@ -43,6 +44,9 @@ struct Choice {
     std::array<std::vector<std::string>, 20> styles_here{};
     std::string drawn;
     std::string drawn_name;
+    // the moves ([Game] Moves, MovesCustom; plans PSXAssets.md A7): the launcher's setting, the Split Screen's too. The custom mix is made in the launcher
+    runtime::moves::Choice moves = runtime::moves::Choice::thps2;
+    std::uint32_t moves_custom = runtime::moves::kThps2;
     bool operator==(const Choice&) const = default;
 };
 
@@ -59,7 +63,7 @@ struct Run {
     bool operator==(const Run&) const = default;
 };
 
-enum Row : int { kSkater, kStyle, kDeck, kTrucks, kTime, kWeather };
+enum Row : int { kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather };
 
 constexpr int kFastCycle = thpsource2::kDayToNight;   // the day passes, morning to night, in kFastCycleSeconds
 constexpr int kRealTime = 6;                          // the hour is the PC's local clock
@@ -80,7 +84,7 @@ constexpr float kFastCycleSeconds = 120.0f;
 
 // every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too); DECK and TRUCKS
 // is greyed for a RANDOM skater (drawn with the skater, 2026-12-20); TRUCKS stays: a RANDOM skater's step sets every skater's trucks
-[[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kDeck, kTrucks, kTime, kWeather}; }
+[[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather}; }
 
 [[nodiscard]] inline bool off(const Choice& c, Row row) { return (row == kStyle && styles(c) < 2) || (row == kDeck && c.random_skater); }
 
@@ -130,6 +134,8 @@ inline void equip(Run& run, const Choice& c) {
     case kTrucks:
         return "TRUCKS  " + (upper(thpsource2::kTruckNames[static_cast<std::size_t>(
                                                    std::clamp(c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))], 0, 2))]));
+    case kMoves:
+        return std::string("MOVES  ") + (c.moves == runtime::moves::Choice::match ? "THE LEVEL'S GAME" : upper(runtime::moves::kChoiceNames[static_cast<std::size_t>(c.moves)]));
     case kTime:
         return "TIME  " + (c.random_time ? std::string("RANDOM")
                                          : c.time_of_day == kFastCycle              ? std::string("FAST CYCLE")
@@ -214,6 +220,11 @@ inline void step(Choice& c, Row row, int direction) {
         }
         break;
     }
+    case kMoves: {
+        const int count = static_cast<int>(runtime::moves::kChoiceKeys.size());
+        c.moves = static_cast<runtime::moves::Choice>(((static_cast<int>(c.moves) + direction) % count + count) % count);
+        break;
+    }
     case kTime:
         c.time_of_day = cycle(c.time_of_day, c.random_time, kTimes);
         break;
@@ -240,10 +251,12 @@ inline void step(Choice& c, Row row, int direction) {
     c.spare = s.arcade_deck_refs;
     c.style_refs = s.arcade_style_refs;
     c.trucks = s.arcade_trucks;
+    c.moves = runtime::moves::parse_choice(s.moves);
+    c.moves_custom = runtime::moves::parse_switches(s.moves_custom);
     return c;
 }
 
-// Only Arcade's eleven keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
+// Only Arcade's twelve keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
 inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set_int("Game", "QuickSkater", c.skater);
     ini.set_int("Game", "QuickLook", c.look);
@@ -256,6 +269,7 @@ inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set("Arcade", "ImportedDecks", thpsource2::deck_refs_text(c.refs));
     ini.set("Arcade", "ImportedStyles", thpsource2::style_refs_text(c.style_refs));
     ini.set("Arcade", "Trucks", thpsource2::per_skater_text(c.trucks));
+    ini.set("Game", "Moves", runtime::moves::kChoiceKeys[static_cast<std::size_t>(c.moves)]);
 }
 
 // One row of a Run drawn again (a Settings step: the home shows it at once)
@@ -309,6 +323,8 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random) {
         run.deck = drawn.deck;
         run.deck_ref = drawn.deck_ref;
         run.truck = drawn.truck;
+    } else if (row == kMoves) {
+        return;
     } else if (row == kTime) {
         run.time_of_day = drawn.time_of_day;
     } else {

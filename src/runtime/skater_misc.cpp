@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Phase 4.15a: small handlers of physics.cpp: the movement score timer, the animation completion sound, the trick flags, the take-off and landing sounds, the orientation angles, the blocked-skater
@@ -55,6 +56,9 @@ void SkaterKit::animation_completion_check(Word self) {
 
 // 0x00496300: the running trick script's flags are cleared; a script that was not carried on ends and the score stack is rolled back once
 void SkaterKit::clear_trick_flags(Word self) {
+    if (moves::combo_open(self)) {   // Not retail: the combo a revert holds is down (moves.hpp)
+        moves_land(self);
+    }
     skater_at(m_, self).set_field_29c8(0);
     skater_at(m_, self).set_field_29dc(0);
     skater_at(m_, self).set_field_2bd8(0);

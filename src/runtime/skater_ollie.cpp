@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Phase 4.15a: the ollie before the physics step (physics.cpp, 0x0049a280): a button held charges the jump (+0x2de8 counts the frames up to a limit set by the stats), the release makes it: the take-off, the
@@ -147,12 +148,17 @@ void SkaterKit::pre_physics_ollie(Word self) {
                 }
                 write(0x2dcc, read(0x2dcc) + u(value));
                 if (read(0x2dd4) == 0) {
-                    engine(kTrickLand, {self});
+                    if (!moves_hold_landing(self)) {   // Not retail: off vert the combo waits for a revert (moves.hpp); false with THPS2's moves
+                        engine(kTrickLand, {self});
+                    }
                     engine(kLandingEffects, {self + 0x2c14, read(0x30b0), 0});
                 }
             }
         }
         write(0x2c68, 0);
+    }
+    if (moves::on(moves::kRevert)) {   // Not retail (moves.hpp)
+        moves_frame(self);
     }
 
     const Word pad = read(0x2ccc);
@@ -169,7 +175,7 @@ void SkaterKit::pre_physics_ollie(Word self) {
                 const std::int32_t drift = s(read(0x3144));
                 if ((drift < 0 ? -drift : drift) < 0xa000) {
                     write(0x3144, 0);
-                    if (read(0x2dd4) == 0) {
+                    if (read(0x2dd4) == 0 && !moves::reverting(self)) {
                         animation_request_full(self, 8, 0, 0x1a, 0x13);
                     }
                 }
@@ -244,6 +250,9 @@ void SkaterKit::pre_physics_ollie(Word self) {
                 set_word_at(m_, self + 0x58 + 4 * k, word_at(m_, self + 0x58 + 4 * k) + u(scaled[k]));
             }
             write(0x50, read(0x50) + 0xffff1000u);
+        }
+        if (read(skater::kState) == 0 && moves::combo_open(self)) {   // Not retail: a jump ends the combo a revert holds
+            moves_land(self);
         }
         bool script_ran = false;
         if (read(skater::kState) == 4) {

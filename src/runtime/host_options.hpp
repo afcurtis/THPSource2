@@ -2,6 +2,8 @@
 // standalone does from the player's options, standalone_options.cpp). Gates and scenarios never set one.
 #pragma once
 
+#include "moves_presets.hpp"
+
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -122,6 +124,11 @@ struct HostOptions {
     // load: the power-up kinds (a bit each) its own game has models for, `name` the items file to load for them ("" : none, or the THPS3 set's own)
     bool (*loading_picture)(std::int32_t level, bool park, bool checklist, char (&name)[16], bool& own_text) = nullptr;
     std::uint32_t (*level_items)(std::int32_t level, char (&name)[16]) = nullptr;
+    // The moves of other games (plans PSXAssets.md A7; moves.hpp, standalone_moves.cpp): the switches in play, whose numbers they go by, and a text in the game's
+    // memory for a trick's name. THPS2's own in every gate, Classic Mode and Quick Start
+    std::uint32_t move_bits = moves::kThps2;
+    int moves_game = 2;
+    std::uint32_t (*moves_text)(const char* text) = nullptr;
     bool picture_has_text = false;       // the picture now up has its lines drawn in: none over it, on the loading screen or the goals screen after it
     std::uint32_t items_region = 0xff;   // `name`'s PSX region while the level is loaded
     std::uint32_t items_kinds = 0;

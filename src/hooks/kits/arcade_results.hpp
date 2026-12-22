@@ -17,6 +17,7 @@
 
 #include "../../launcher/scores.hpp"
 #include "../../runtime/font_extension_codes.hpp"
+#include "../../runtime/moves_presets.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -176,10 +177,11 @@ inline std::vector<sc::Record> house_rows(int level, sc::Board board) {
 
 // A level's board as the game shows it: the file's runs on it and the house rows, best first. The file's orders move past the house rows' (house_order)
 inline std::size_t house_order(std::size_t order) { return order + kHouseRows; }
-inline std::vector<sc::Record> board_runs(const std::vector<sc::Record>& file, int level, sc::Board board) {
+// The runs with one game's moves (`rules`, plans PSXAssets.md A7) and, on any of them, the house rows
+inline std::vector<sc::Record> board_runs(const std::vector<sc::Record>& file, int level, sc::Board board, const std::string& rules = {}) {
     std::vector<sc::Record> out = house_rows(level, board);
     for (const sc::Record& r : file) {
-        if (r.level == level && sc::on_board(r, board)) {
+        if (r.level == level && r.rules == rules && sc::on_board(r, board)) {
             out.push_back(r);
             out.back().order = house_order(r.order);
         }
@@ -345,7 +347,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         out.result = value_text(run);
     }
 
-    std::vector<sc::Record> board_runs = arcade_results::board_runs(file, run.level, board);
+    std::vector<sc::Record> board_runs = arcade_results::board_runs(file, run.level, board, run.rules);
     std::optional<sc::Record> first = board_runs.empty() ? std::nullopt : std::optional<sc::Record>(board_runs.front());
     std::optional<sc::Record> my_best;
     for (const sc::Record& r : board_runs) {
@@ -652,14 +654,14 @@ struct BoardView {
     std::string footer;       // the player's own best when it is below the ten, else empty
 };
 
-inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int level, int index, int count, const std::string& mine) {
+inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int level, int index, int count, const std::string& mine, const std::string& rules = {}) {
     BoardView out;
     out.title = std::string("HIGH SCORES  ") + mode_name(mode);
     out.level = upper(sc::level_name(level));
     out.place = std::to_string(index + 1) + " OF " + std::to_string(count);
-    out.label = board_label(mode);
+    out.label = board_label(mode) + (rules.empty() ? std::string() : "  " + upper(runtime::moves::tag_name(rules)));
     const sc::Board board = mode_board(mode);
-    const std::vector<sc::Record> all = board_runs(file, level, board);
+    const std::vector<sc::Record> all = board_runs(file, level, board, rules);
     for (std::size_t k = 0; k < all.size(); ++k) {
         const sc::Record& r = all[k];
         const bool own = is_mine(r, mine);
@@ -690,19 +692,19 @@ inline BoardView board_view(const std::vector<sc::Record>& file, int mode, int l
 constexpr int kSummaryMode = 4;
 
 inline BoardView summary_view(const std::vector<sc::Record>& file, int level, int index, int count, const std::string& mine, int medal = 0,
-                              const std::string& goals = {}) {
+                              const std::string& goals = {}, const std::string& rules = {}) {
     static constexpr struct {
         const char* label;
         int mode;
     } kRows[] = {{"HIGHEST SCORE", 1}, {"HIGHEST COMBO", 0}, {"SPEED RUN", 2}, {"HIGHEST JUDGE SCORE", 3}};
     BoardView out;
-    out.title = "LEVELS";
+    out.title = rules.empty() ? std::string("LEVELS") : "LEVELS  " + upper(runtime::moves::tag_name(rules));   // whose moves the bests are with
     out.level = upper(sc::level_name(level));
     out.place = std::to_string(index + 1) + " OF " + std::to_string(count);
     for (const auto& k : kRows) {
         BoardRow row;
         row.label = k.label;
-        const std::vector<sc::Record> best = board_runs(file, level, mode_board(k.mode));
+        const std::vector<sc::Record> best = board_runs(file, level, mode_board(k.mode), rules);
         if (best.empty()) {
             row.value = "---";
         } else {

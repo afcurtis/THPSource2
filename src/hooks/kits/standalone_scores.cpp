@@ -5,6 +5,7 @@
 
 #include "arcade_results.hpp"
 #include "score_recorder.hpp"
+#include "standalone_moves.hpp"
 #include "standalone_stats.hpp"
 
 #include "../../runtime/host_options.hpp"
@@ -64,7 +65,7 @@ bool g_in_game = false;                                // OT_SCORES_IN_GAME: the
 std::vector<scores::Entry> g_file_runs[opentony::scores::kLevelCount];   // each table's best file runs (score_recorder.hpp keep_run)
 
 void keep_record(const opentony::scores::Record& record) {
-    if (!opentony::scores::on_score_board(record)) {
+    if (!opentony::scores::on_score_board(record) || !record.rules.empty()) {   // the game's own tables hold runs with THPS2's moves only
         return;   // a speed run's or a competition's trick score is not a score run
     }
     if (const auto entry = scores::entry_of(record); entry && record.level >= 0 && record.level < opentony::scores::kLevelCount) {
@@ -224,7 +225,7 @@ std::string arcade_to_beat(int mode, int level) {
     const sc::File& file = *loaded;
     static constexpr sc::Board kBoards[] = {sc::Board::Combos, sc::Board::Scores, sc::Board::SpeedRunsCash, sc::Board::Competitions};
     const sc::Board board = kBoards[mode >= 0 && mode < 4 ? mode : 1];
-    const std::vector<sc::Record> all = arcade_results::board_runs(file.records, level, board);   // with the house rows (Score, Combo)
+    const std::vector<sc::Record> all = arcade_results::board_runs(file.records, level, board, moves_tag(level));   // with the house rows (Score, Combo)
     if (all.empty()) {
         return "NO SCORE YET";
     }
@@ -377,8 +378,8 @@ void arcade_board_lines(int mode, int level, int index, int count, std::vector<r
     const std::vector<opentony::scores::Record>& records = file != nullptr ? file->records : none;
     const arcade_results::BoardView view = mode == arcade_results::kSummaryMode
                                                ? arcade_results::summary_view(records, level, index, count, trimmed(letters_at(kInitials)), progress_medal(level),
-                                                                              progress_goals(level))
-                                               : arcade_results::board_view(records, mode, level, index, count, trimmed(letters_at(kInitials)));
+                                                                              progress_goals(level), moves_tag(level))
+                                               : arcade_results::board_view(records, mode, level, index, count, trimmed(letters_at(kInitials)), moves_tag(level));
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;

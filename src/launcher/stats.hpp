@@ -14,7 +14,8 @@
 //   single), the level number (0..13, 13 a park editor level) and name, the skater number and name, the cheat mark (1 when a cheat was on: the visit adds to the
 //   totals but sets no record), the seconds skated (to the millisecond; level time only, never a pause or a menu), then any number of `key=value` counters. A
 //   value is a whole number (distances are in the game's units); the keys are S3 to S5's, and a reader keeps one it does not know. The key `session` is the number
-//   the visits of one game start share (the game's start in unix time): sessions are the visits with the same one.
+//   the visits of one game start share (the game's start in unix time): sessions are the visits with the same one. The key `rules` names the moves of the visit
+//   where they are not THPS2's (kRulesKey).
 // trick: the visit id, the trick's name, the times it was landed, the times done switch (S5), the times it was in a line that ended in a bail and the times it
 //   was that line's last trick (S11; a file of S5 has the first four columns only).
 // record: the visit id, the record's key, its value (a whole number, the larger the better) and an optional text. (S4, S5) Two keys are lists, not records:
@@ -54,6 +55,7 @@ namespace opentony::stats {
 inline constexpr const char* kMagic = "# THPSource2 stats v1";
 inline constexpr const char* kFileName = "stats.tsv";   // not a *.SAV: the memory card's scan of "<Saves>\*.SAV" passes it by
 inline constexpr const char* kSessionKey = "session";
+inline constexpr const char* kRulesKey = "rules";   // the moves of the visit where not THPS2's (plans PSXAssets.md A7): 1, 3, 4 that game's, 9 a custom mix
 inline constexpr const char* kGapKey = "gap";   // a record line per gap landed in the visit: value the times, text the gap's name (S5); not a record
 inline constexpr const char* kGoalKey = "goal"; // a record line per career goal got in the visit: value the ms into it, text "N. the goal's words" (S12); not a record
 inline constexpr int kLevelCount = opentony::scores::kLevelCount;
@@ -476,7 +478,7 @@ inline void add(Totals& t, const Visit& v) {
     t.millis += v.millis;
     t.marked_visits += v.cheat ? 1 : 0;
     for (const auto& [key, value] : v.counters) {
-        if (key != kSessionKey) {   // a session's number is an id, not an amount
+        if (key != kSessionKey && key != kRulesKey) {   // a session's number is an id, not an amount; nor are the moves
             t.counters[key] += value;
         }
     }

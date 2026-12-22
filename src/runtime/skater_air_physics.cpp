@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g, session 18: the skater's air physics (physics.cpp, 0x00497f40 Skater_DoPhysicsInAir, thiscall on the skater, a service of the dispatcher), written from the machine code.
@@ -349,7 +350,7 @@ void SkaterKit::do_air_physics(Word self) {
         const std::int32_t stat4 = s(thiscall_value(kProfileValue, self, {4}));
         std::int32_t amount = mul(mul(plus(stat4, 300), turn), 25) / 10000;
         amount = mul(amount, s(100u - u(mul(chain, 9)))) / 100;
-        if (amount != 0) {
+        if (amount != 0 && !moves::leveling(self)) {   // (leveling: not retail, moves.hpp)
             set_global_half(m_, kAngles + 4, 0);
             set_global_half(m_, kAngles, 0);
             const std::int32_t stepped = framepacing::scaled_carry(framepacing::CarrySite::air_spin, self, mul(amount, global_int(m_, kTimeScale)));   // retail: >> 8, at both uses (frame_pacing.hpp)

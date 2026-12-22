@@ -1,3 +1,4 @@
+#include "moves.hpp"
 #include "skater_views.hpp"
 #include "thps4_hooks.hpp"
 
@@ -242,7 +243,7 @@ void SkaterKit::handle_timer(Word self) {
     }
     if (announce && current == 9) {
         const Word first = global_word(m_, globals::kPlayerOne);
-        if (word_at(m_, first + skater::kState) != 0 || word_at(m_, first + 0x2dd4) != 0) {
+        if (word_at(m_, first + skater::kState) != 0 || word_at(m_, first + 0x2dd4) != 0 || moves::combo_open(first)) {
             return;
         }
     }

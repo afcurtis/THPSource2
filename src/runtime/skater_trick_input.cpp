@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g: the trick recognition of physics.cpp on retail memory, written from the machine code and the Phase 4 model (trick_recognition.cpp, which replays 3,363 retail updates word for word over
@@ -204,6 +205,9 @@ void SkaterKit::queue_trick_start(Word self, Word script, Word action, Word time
         skater_at(m_, self).set_field_2bd8(static_cast<Word>(skater_at(m_, self).field_2bd8() + 1));
         return;
     }
+    if (!moves::on(moves::kManual)) {   // Not retail: THPS1 has no manuals, and the scripts that start at once are those (moves.hpp)
+        return;
+    }
     if (static_cast<Word>(skater_at(m_, self).field_2dd4()) != 0 && flag_8000 != 0) {
         skater_at(m_, self).set_field_2f24(0);
         skater_at(m_, self).set_field_2dd4(0);
@@ -217,7 +221,7 @@ void SkaterKit::queue_trick_start(Word self, Word script, Word action, Word time
     }
     skater_at(m_, self).set_field_29e0(static_cast<Word>(script));
     skater_at(m_, self).set_field_2be4(static_cast<Word>(timestamp));
-    if ((state == 0 || state == 7) && global_int(m_, kEventLatch) != 1) {
+    if ((state == 0 || state == 7) && (global_int(m_, kEventLatch) != 1 || moves::combo_open(self))) {
         thiscall(kMaybeManual, self, {0, 1});
     }
     if (flag_8000 != 0) {
@@ -417,6 +421,9 @@ void SkaterKit::select_trick_sequence(Word self) {
 // 0x00492ea0 (thiscall)
 void SkaterKit::trick_script_update(Word self) {
     thiscall(kRefreshHistory, self);
+    if (moves::air_triggers()) {   // Not retail: the revert and the level out (moves.hpp)
+        moves_input(self);
+    }
     thiscall(kSelectSequence, self);
     thiscall(kStartPending, self);
     if (skater_at(m_, self).field_29c8() != 0) {

@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 #include "thps4_hooks.hpp"
 
@@ -47,7 +48,7 @@ void SkaterKit::physics_dispatcher(Word self) {
     Word mask = skater_at(m_, self).field_2f64() != 0 ? 0xffffffffu : 0;
     switch (skater_at(m_, self).physics_state()) {
     case 0:
-        mask |= static_cast<Word>(skater_at(m_, self).field_2dd4()) == 0 ? 0x1 : 0x10;
+        mask |= static_cast<Word>(skater_at(m_, self).field_2dd4()) != 0 ? 0x10 : moves::combo_open(self) ? 0 : 0x1;   // (combo_open: not retail, a revert may still come; moves.hpp)
         break;
     case 1:
     case 2:

@@ -24,6 +24,7 @@
 #include "ini.hpp"
 #include "neversoft_wad.hpp"
 #include "runtime/level_set.hpp"
+#include "runtime/moves_presets.hpp"
 #include "platform.hpp"
 #include "ps1_assets.hpp"
 #include "png.hpp"
@@ -961,6 +962,7 @@ private:
     bool score_dot = false;
     int banner_kind = 0;        // the board the button opens while the dot is there: board_kind
     int banner_level = -1;      // and board_level (the run's level, whose table holds its place)
+    std::string banner_rules;   // and board_rules
     // the header's icon and title return to the settings: where they were last drawn (the hover is read a frame late), and whether the pointer is on them
     ImVec2 header_home_min = ImVec2(0, 0);
     ImVec2 header_home_max = ImVec2(0, 0);
@@ -1076,6 +1078,9 @@ private:
     static constexpr std::size_t kBoardRows = 20;   // a table's rows: a level's top 20, or the overall top 20 on All (the file keeps every run)
     int board_kind = 0;   // 0 Scores, 1 Speed Runs, 2 Competitions, 3 Combos (board_index)
     int board_level = kAllLevels;
+    std::string board_rules;                                    // whose moves the page shows (board_moves)
+    std::vector<opentony::scores::Record> board_shown;          // board's runs with them
+    std::vector<opentony::scores::Record> board_thps2;          // and with THPS2's: the level cards' and the personal bests
     static constexpr int kNoLevel = -2;
     int board_nav_level = kNoLevel;   // the Leaderboard's level list: the row the keyboard or controller is on (moving onto a row shows its level)
     bool board_scroll_level = false;  // the level was chosen outside the list (a row of All, the banner): the list scrolls to it once
@@ -2436,6 +2441,7 @@ private:
                 open_scores();
                 if (score_dot) {
                     board_level = banner_level;
+                    board_moves(banner_rules);
                 }
             }
             x += scores_w + gap;
@@ -4388,6 +4394,14 @@ private:
 
     // ------------------------------------------------------------ the High Scores page (docs/LAUNCHER.md, "Scores"): Saves\highscores.tsv, which the game appends to
 
+    // The page shows the runs with one game's moves (the file's rules column, plans PSXAssets.md A7): THPS2's as the launcher starts
+    void board_moves(const std::string& rules) {
+        namespace sc = opentony::scores;
+        const std::vector<std::string> there = sc::rules_of(board.records);
+        board_rules = std::find(there.begin(), there.end(), rules) != there.end() ? rules : std::string();
+        board_shown = sc::with_rules(board.records, board_rules);
+    }
+
     void load_scores() {
         namespace sc = opentony::scores;
         board = sc::load(where.scores());
@@ -4395,6 +4409,8 @@ private:
         // numbering, so board_before_play (the file's count) still marks the session's runs
         std::erase_if(board.records, [](const sc::Record& r) { return r.level == sc::kCustomParkLevel || sc::is_park(r.level); });   // (and the pre-made parks: L9)
         board_loaded = true;
+        board_thps2 = sc::with_rules(board.records, {});
+        board_moves(board_rules);
     }
 
     // ------------------------------------------------------------ the Stats page (docs/LAUNCHER.md, "Stats"): Saves\stats.tsv, which the game appends to
@@ -5072,8 +5088,8 @@ private:
                     place_tag("Bonus", line_min.y, line_max.y);
                 }
                 if (levels) {
-                    const std::vector<sc::Record> score = sc::best(board.records, p.id, sc::Board::Scores, 1);
-                    const std::vector<sc::Record> speed = sc::best(board.records, p.id, sc::Board::SpeedRunsCash, 1);
+                    const std::vector<sc::Record> score = sc::best(board_thps2, p.id, sc::Board::Scores, 1);
+                    const std::vector<sc::Record> speed = sc::best(board_thps2, p.id, sc::Board::SpeedRunsCash, 1);
                     const std::int64_t combo = st::level_best_combo(visits, p.id);
                     stats_mini_tiles({{"SCORE", score.empty() ? std::string("-") : sc::thousands(score.front().score)},
                                       {"COMBO", combo < 0 ? std::string("-") : sc::thousands(combo)},
@@ -5300,8 +5316,8 @@ private:
             if (!board_loaded) {
                 load_scores();
             }
-            const std::vector<sc::Record> score = sc::best(board.records, id, sc::Board::Scores, 1);
-            const std::vector<sc::Record> speed = sc::best(board.records, id, sc::Board::SpeedRunsCash, 1);
+            const std::vector<sc::Record> score = sc::best(board_thps2, id, sc::Board::Scores, 1);
+            const std::vector<sc::Record> speed = sc::best(board_thps2, id, sc::Board::SpeedRunsCash, 1);
             const std::int64_t combo = st::level_best_combo(all, id);
             ImGui::Spacing();
             // a tile opens the level's leaderboard on its board: Scores, Combos, Speed Runs (every goal)
@@ -5985,7 +6001,7 @@ private:
             load_scores();
         }
         std::vector<std::pair<std::string, std::optional<st::BestRecord>>> records;
-        const std::vector<sc::Record> top = sc::best_overall(board.records, sc::Board::Scores, 1);
+        const std::vector<sc::Record> top = sc::best_overall(board_thps2, sc::Board::Scores, 1);
         records.emplace_back("top_score", top.empty() ? std::nullopt
                                                       : std::optional<st::BestRecord>(st::BestRecord{top.front().score, std::string(), 0, top.front().date,
                                                                                                      top.front().level, top.front().level_name,
@@ -6031,6 +6047,7 @@ private:
         if (!board_loaded) {   // read when the page first opens; the game's return reads it again (poll_task)
             load_scores();
         }
+        board_moves({});
         board_level = kAllLevels;
         view = View::Scores;
     }
@@ -6055,6 +6072,7 @@ private:
         if (score_dot) {   // the score board's first, then the speed runs', the competitions', the combos'
             banner_kind = board_index(fresh.front().mode);
             banner_level = fresh.front().level;
+            banner_rules = fresh.front().rules;
         }
     }
 
@@ -6166,6 +6184,7 @@ private:
         if (open) {
             board_kind = board_index(r.mode);
             board_level = r.level;
+            board_moves(r.rules);
             board_scroll_level = true;
         }
         const ImVec2 max = ImGui::GetItemRectMax();
@@ -6218,12 +6237,12 @@ private:
         };
         const auto row_of = [&](int id) {
             Row row{id, id == kAllLevels ? std::string("All levels") : std::string(sc::level_name(id)), std::string(), false};
-            const std::vector<sc::Record> top = id == kAllLevels ? (kind == sc::Board::Scores || kind == sc::Board::Combos ? sc::best_overall(board.records, kind, 1)
+            const std::vector<sc::Record> top = id == kAllLevels ? (kind == sc::Board::Scores || kind == sc::Board::Combos ? sc::best_overall(board_shown, kind, 1)
                                                                                                                              : std::vector<sc::Record>())
-                                                                 : sc::best(board.records, id, kind, 1);
+                                                                 : sc::best(board_shown, id, kind, 1);
             row.best = top.empty() ? std::string() : run_value(top.front());
             if (id != kAllLevels) {
-                for (const sc::Record& r : board.records) {
+                for (const sc::Record& r : board_shown) {
                     if (r.level == id && sc::on_board(r, kind) && placed_this_session(r)) {
                         row.fresh = true;
                         break;
@@ -6239,7 +6258,7 @@ private:
         for (int id = 0; id < sc::kBoardLevelCount; ++id) {
             // THPS3's and THPS4's levels (23..39) when that disc is imported, or a run on them is in the file (plans THPS3+4.md L5b)
             const int set = sc::level_set_of(id);
-            const bool offered = set < opentony::runtime::level_set::kThps3 || levels_in(set) || !sc::best(board.records, id, kind, 1).empty();
+            const bool offered = set < opentony::runtime::level_set::kThps3 || levels_in(set) || !sc::best(board_shown, id, kind, 1).empty();
             if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id)) && offered) {
                 rows.push_back(row_of(id));
             }
@@ -6329,10 +6348,10 @@ private:
         }
         float value_w = 0.0f;
         if (values) {
-            for (const sc::Record& r : sc::best_per_level(board.records, kind)) {
+            for (const sc::Record& r : sc::best_per_level(board_shown, kind)) {
                 value_w = std::max(value_w, ImGui::CalcTextSize(run_value(r).c_str()).x);
             }
-            for (const sc::Record& r : sc::best_overall(board.records, kind, 1)) {
+            for (const sc::Record& r : sc::best_overall(board_shown, kind, 1)) {
                 value_w = std::max(value_w, ImGui::CalcTextSize(run_value(r).c_str()).x);
             }
         }
@@ -6347,6 +6366,19 @@ private:
         // combos (each visit's biggest, any mode)
         static const char* const kBoards[] = {"Scores", "Speed Runs", "Competitions", "Combos"};
         segmented("##boards", board_kind, kBoards, 4);
+        if (const std::vector<std::string> there = sc::rules_of(board.records); there.size() > 1) {   // whose moves: only with a run of other moves in the file
+            ImGui::SameLine(0.0f, px(14.0f));
+            ImGui::SetNextItemWidth(px(170.0f));
+            if (ImGui::BeginCombo("##moves", opentony::runtime::moves::tag_name(board_rules).c_str())) {
+                for (const std::string& rules : there) {
+                    if (ImGui::Selectable(opentony::runtime::moves::tag_name(rules).c_str(), rules == board_rules)) {
+                        board_moves(rules);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            tooltip("Runs with another game's moves (Settings > Player, Moves) are ranked on their own.");
+        }
         const sc::Board kind = board_of_kind(board_kind);
         ImGui::Spacing();
         scores_banner();
@@ -6373,7 +6405,7 @@ private:
         namespace sc = opentony::scores;
         bool none = true;   // nothing on this board yet (no file, or none of its runs)
         int level_runs = 0;
-        for (const sc::Record& r : board.records) {
+        for (const sc::Record& r : board_shown) {
             none = none && !sc::on_board(r, kind);
             level_runs += sc::on_board(r, kind) && r.level == board_level ? 1 : 0;
         }
@@ -6383,12 +6415,12 @@ private:
         const bool combos = kind == sc::Board::Combos;
         std::vector<sc::Record> rows;
         if (!none && all && (kind == sc::Board::Scores || combos)) {   // the top 20 whatever the level (a level can fill several rows)
-            rows = sc::best_overall(board.records, kind, kBoardRows);
+            rows = sc::best_overall(board_shown, kind, kBoardRows);
         } else if (!none && all) {   // times and placings don't compare across levels: the best run of each level, best first
-            rows = sc::best_per_level(board.records, kind);
+            rows = sc::best_per_level(board_shown, kind);
             std::stable_sort(rows.begin(), rows.end(), [kind](const sc::Record& a, const sc::Record& b) { return sc::better_on(kind, a, b); });
         } else if (!none) {
-            rows = sc::best(board.records, board_level, kind, kBoardRows);
+            rows = sc::best(board_shown, board_level, kind, kBoardRows);
         }
 
         // the heading line: the level (with its game), what the table is, and at the right what was skipped in Saves/highscores.tsv
@@ -6793,6 +6825,7 @@ private:
             settings.arcade_trucks.fill(settings.arcade_trucks[k]);
         }
         trick_set_row();
+        moves_rows();
         stats_row();
         {
             static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
@@ -7263,6 +7296,7 @@ private:
             const sc::Record& last = last_card_runs.back();
             board_kind = board_index(last.mode);
             open_scores();
+            board_moves(last.rules);
             board_level = last.level;   // the level's own table, where the card's place is
         }
     }
@@ -7354,6 +7388,7 @@ private:
             shuffle_combo("splitweather", settings.split_weather, kWeatherNames.data(), kWeatherNames.size(), settings.split_shuffle_weather, kWeatherTip);
             shuffle_box("splitweather", settings.split_shuffle_weather, "A random weather each start.");
         }
+        moves_rows();
         // The two players side by side in equal columns (Player 1 left, Player 2 right), each column a form of its own: the labels and controls narrow to the column
         const float saved_label = form_label;
         const float saved_control = form_control;
@@ -7666,6 +7701,31 @@ private:
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + control_width());
             ImGui::TextColored(kDim, "%s", "Launch the game once to load the trick list.");
             ImGui::PopTextWrapPos();
+        }
+    }
+
+    // The Moves row (plans PSXAssets.md A7; runtime/moves_presets.hpp): Settings > Player and the Split Screen page, one setting for both. Custom: a box a move
+    void moves_rows() {
+        namespace moves = opentony::runtime::moves;
+        static constexpr const char* kTip = "Whose moves Arcade Mode and Split Screen are played with. THPS1: no manuals. THPS3: revert. THPS4: revert and level out. "
+                                            "Runs with other moves than THPS2's have leaderboards of their own. Classic Mode always has THPS2's moves.";
+        row("Moves", kTip);
+        ImGui::SetNextItemWidth(control_width());
+        int choice = static_cast<int>(moves::parse_choice(settings.moves));
+        if (combo("##moves", choice, moves::kChoiceNames.data(), moves::kChoiceNames.size())) {
+            settings.moves = moves::kChoiceKeys[static_cast<std::size_t>(choice)];
+        }
+        tooltip(kTip);
+        if (settings.moves != "custom") {
+            return;
+        }
+        std::uint32_t bits = moves::parse_switches(settings.moves_custom);
+        for (const moves::Move& m : moves::kMoves) {
+            bool on = (bits & m.bit) != 0;
+            if (check_row(m.label, m.tip, on)) {
+                bits = on ? bits | m.bit : bits & ~m.bit;
+                settings.moves_custom = moves::format_switches(bits);
+            }
         }
     }
 

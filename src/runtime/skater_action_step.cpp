@@ -1,5 +1,6 @@
 #include "frame_pacing.hpp"
 #include "free_look.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g: the skater's action step (physics.cpp, 0x00493370 Skater_ActionPhysicsStep), written from the machine code. Three parts: the queued turn (+0x2ca0..0x2ca8: what is left of three queued
@@ -120,6 +121,11 @@ void SkaterKit::action_physics_step(Word self) {
                 set_byte_at(m_, profile + 0x51, second);
                 set_byte_at(m_, profile + 0x71, first);
             };
+            if (moves::air_triggers()) {   // Not retail: the triggers are the moves', the quick spins the spin buttons' as in THPS3 and THPS4 (moves.hpp)
+                const Word pressed = skater_at(m_, self).action_record_bank().address;
+                set_byte_at(m_, pressed + 0x51, byte_at(m_, pressed + 0x41));
+                set_byte_at(m_, pressed + 0x71, byte_at(m_, pressed + 0x61));
+            }
             if (swap != 0) {
                 exchange();
             }

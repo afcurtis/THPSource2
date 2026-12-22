@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g: the skater's ground physics (physics.cpp, 0x00496550 Skater_DoGroundPhysics, thiscall on the skater, a service of the dispatcher), written from the machine code. The skater
@@ -166,7 +167,8 @@ void SkaterKit::do_ground_physics(Word self) {
     if (sk.field_2c60() != 0) {
         sk.set_field_2c60(sk.field_2c60() - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }));
     }
-    if (s(global_word(m_, kFrameClock) - sk.field_2d98()) > framepacing::clock_threshold(global_int(m_, kTimeScale), 20) && global_word(m_, kManualLock) != 1) {
+    if ((s(global_word(m_, kFrameClock) - sk.field_2d98()) > framepacing::clock_threshold(global_int(m_, kTimeScale), 20) && global_word(m_, kManualLock) != 1) ||
+        moves::combo_open(self)) {   // Not retail: a manual out of a revert, after the time is up too (moves.hpp)
         thiscall(kMaybeManual, self, {0xf, 1});
     }
     for (Word k = 0; k < 12; k += 4) {
@@ -460,7 +462,7 @@ void SkaterKit::do_ground_physics(Word self) {
                 }
             }
             if (!skating) {
-                if (sk.field_2dd4() == 0) {
+                if (sk.field_2dd4() == 0 && !moves::combo_open(self)) {
                     sk.set_field_2d88(0);
                 }
                 thiscall(kRegisterObject, self, {floor.body});

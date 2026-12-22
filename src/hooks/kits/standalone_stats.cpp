@@ -4,6 +4,7 @@
 #include "standalone_stats.hpp"
 
 #include "standalone_options.hpp"  // speed_run_cash_taken: a speed run's cash, given back to the record, still counts here
+#include "standalone_moves.hpp"
 #include "standalone_scores.hpp"   // scores_combo: a visit's biggest combo goes on the score file's combo board
 #include "stats_collector.hpp"
 
@@ -436,6 +437,8 @@ void stats_each_poll() {
         s.level = opentony::scores::set_level(runtime::host_options().level_set, s.level);
     }
     s.cheat = cheat_on_now();
+    const std::string rules = moves_tag(s.level);
+    s.rules = rules.empty() ? 0 : rules == "custom" ? 9 : rules.back() - '0';
     if (statscol::in_level_loop(s) && plausible_object(s.player)) {   // the player is followed only while the loop runs
         s.have_player = true;
         s.skater = static_cast<std::int32_t>(retail<std::uint32_t>(s.player + kSkaterCharacter));

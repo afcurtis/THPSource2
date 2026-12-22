@@ -68,6 +68,12 @@ void tone(std::vector<std::uint8_t>& bmp, bool paper) {
 
 }  // namespace
 
+int own_game(std::int32_t level) {
+    int row = 0;
+    const int game = level_game(level, row);
+    return game == 0 ? 2 : game;
+}
+
 bool loading_picture(std::int32_t level, bool park, bool checklist, char (&name)[16], bool& own_text) {
     int row = 0;
     int game = level_game(level, row);

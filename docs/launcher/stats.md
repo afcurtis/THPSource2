@@ -24,6 +24,8 @@ starts is one session. A game start that begins before the one before it begins 
 launcher and the game's DLL: `parse_text`/`load`, `append` (one checkpoint in one write), and the pure totals (`lifetime`, `by_level`, `by_skater`, `by_mode`, `trick_counts`, `best_records`
 with marked visits left out, `visits_per_day`, `sessions`), tested in `core/launcher_core_test.cpp` (`test_stats`). The name `stats.tsv` is not a `*.SAV`, so the memory card's scan passes it by.
 
+**Moves (plans PSXAssets.md A7):** a visit played with other moves than THPS2's has the counter `rules` = 1, 3 or 4 (the preset) or 9 (custom); it is never added up, and an older build lists it as an unknown key.
+
 **The collector** (S3; `src/hooks/kits/standalone_stats.cpp`, rules in `stats_collector.hpp`, test `opentony_stats_collector_test`). With `OT_STATS_FILE` set, `options_each_poll` hands the game's words to a
 `Collector` at every input poll; unset, nothing is installed and nothing is read. It only reads guest memory and never calls a game function. A **visit** is one run of a level loop with one player in career, free
 skate or single session (no replay playing, no demo, no net game); a Retry closes one visit and opens another, so each career attempt is a visit. Its seconds are the game's own clock (`0x0056e320`) summed over the polls

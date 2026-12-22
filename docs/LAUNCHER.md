@@ -76,6 +76,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 | Debug mode and diagnostics | `docs/launcher/diagnostics.md` | Debug mode, Diagnostics (the FPS log, scenes, slow frames, the driver's messages, the light profile, which build) |
 | Console mode ("Fullscreen launcher" to the player) | `docs/launcher/console.md` | Console mode |
 | Split Screen | `docs/launcher/split-screen.md` | Split Screen |
+| Moves (Settings > Player, the Split Screen page) | `docs/MOVES.md` | The setting, presets, the score tag |
 | Trick sets | `docs/launcher/trick-sets.md` | Trick sets |
 | Upscaler and texture modes | `docs/launcher/upscaler.md` | Upscaled textures, The button, The checkbox, True-colour textures |
 | Vector fonts and launcher titles | `docs/launcher/fonts.md` | The redrawn set, styles, hints, faithful measure and the optional game lettering in launcher titles |

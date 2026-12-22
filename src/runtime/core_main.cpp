@@ -1,4 +1,5 @@
 #include "core_views.hpp"
+#include "moves.hpp"
 #include "seam_addresses_generated.hpp"
 #include "frame_pacing.hpp"
 
@@ -62,7 +63,7 @@ constexpr Word kMsgEmpty = 0x0055fe10;
 inline bool waits_for_start(RetailMemory& memory, Word player) {
     const RuntimeGameplaySkaterView view = skater_at(memory, player);
     const Word state = view.physics_state();
-    return state == 7 || (state == 0 && view.field_2dd4() == 0);
+    return state == 7 || (state == 0 && view.field_2dd4() == 0 && !moves::combo_open(player));   // (combo_open: not retail, moves.hpp)
 }
 
 // ScreenWidth scaling: (x * width) >> 9 (logical); ScreenHeight scaling: the unsigned magic-number division of (y * height) by 240
@@ -494,7 +495,7 @@ void CoreKit::check_skaters_stop() {
     }
     auto standing = [&](Word player) {
         const Word state = skater_at(m_, player).physics_state();
-        return (state == 0 || state == 7) && skater_at(m_, player).field_2dd4() == 0;
+        return (state == 0 || state == 7) && skater_at(m_, player).field_2dd4() == 0 && !moves::combo_open(player);
     };
     if (standing(global_word(m_, kPlayer0))) {
         const std::uint8_t keep = global_byte(m_, 0x0056b018);

@@ -1,5 +1,6 @@
 #include "world_views.hpp"
 #include "level_set.hpp"
+#include "moves.hpp"
 #include "thps4_hooks.hpp"
 
 #include <cstdio>
@@ -1028,14 +1029,14 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
                     continue;
                 }
                 Word skater = global_word(m_, kOwner);
-                if (word_at(m_, skater + 0x30b8) == 0 && word_at(m_, skater + 0x2dd4) == 0) {
+                if (word_at(m_, skater + 0x30b8) == 0 && word_at(m_, skater + 0x2dd4) == 0 && !moves::combo_open(skater)) {   // (combo_open: not retail, moves.hpp)
                     thiscall(kTrickTakeOff, skater);
                     skater = global_word(m_, kOwner);
                 }
                 thiscall(kGapApply, skater, {definition + 8, static_cast<Word>(-static_cast<std::int32_t>(short_at(m_, definition + 6))), 0, word_at(m_, slot + skater + 0x50)});   // (thiscall on the owner skater: ecx at 0x004c66c0)
                 set_word_at(m_, global_word(m_, kOwner) + 0x2c70, 1);
                 skater = global_word(m_, kOwner);
-                if (word_at(m_, skater + 0x30b8) == 0 && word_at(m_, skater + 0x2dd4) == 0) {
+                if (word_at(m_, skater + 0x30b8) == 0 && word_at(m_, skater + 0x2dd4) == 0 && !moves::combo_open(skater)) {
                     thiscall(kTrickLand, skater);
                 }
                 engine(kGapComplete, {definition});

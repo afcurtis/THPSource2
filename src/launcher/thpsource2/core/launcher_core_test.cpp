@@ -2905,7 +2905,7 @@ void test_scores(const fs::path& scratch) {
         std::ifstream in(file, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         CHECK(text.rfind(sc::header_text(), 0) == 0);
-        CHECK(text.find("# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\n") == 0);
+        CHECK(text.find("# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\trules\n") == 0);
         CHECK(std::count(text.begin(), text.end(), '\n') == 4);
     }
     // a bad line in the middle (the player's edit, with no line end) is skipped and counted, the next append starts a line of its own
@@ -3102,6 +3102,60 @@ void test_scores(const fs::path& scratch) {
         CHECK(scored.size() == 2 && scored[0].score == 48210);
         CHECK(sc::best(both.records, 3, sc::Board::Scores, 10).empty());
         CHECK(sc::recent(both.records, std::nullopt, 20).size() == 2 && sc::recent(both.records, sc::Board::SpeedRuns, 20).size() == 2);
+    }
+
+    // the moves (plans PSXAssets.md A7): a run with other moves than THPS2's has the rules column and boards of its own; every line before the column is THPS2's
+    {
+        sc::Record r = sc::make_record(sc::Mode::Single, 0, 0, "AFC", 500, 0);
+        CHECK(r.rules.empty() && sc::format_line(r).find("\t\t") == std::string::npos);
+        r.date = "2026-12-22 10:00:00";
+        r.rules = "thps4";
+        CHECK(sc::format_line(r) == "2026-12-22 10:00:00\tsingle\t0\tThe Hangar\t0\tTony Hawk\tAFC\t500\t\t\t\t\t\t\tthps4");
+        CHECK(sc::parse_line(sc::format_line(r))->rules == "thps4");
+        r.level = sc::thps1_level(0);
+        CHECK(sc::format_line(r).ends_with("\t\t\t\t\t\tthps1\tthps4") && sc::parse_line(sc::format_line(r))->level == sc::thps1_level(0));
+        // an older build's columns: it reads the line, without the column it does not know
+        sc::Columns before;
+        before.at[sc::kRulesColumn] = -1;
+        CHECK(sc::parse_line(sc::format_line(r), before) && sc::parse_line(sc::format_line(r), before)->rules.empty());
+        // onto an older file: its lines kept, the column line given once
+        const fs::path old = scratch / "Saves" / "moves.tsv";
+        {
+            std::ofstream out(old, std::ios::binary);
+            out << "# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\n"
+                << "2026-12-01 10:00:00\tsingle\t0\tThe Hangar\t0\tTony Hawk\tAFC\t400\n";
+        }
+        r.level = 0;
+        CHECK(sc::append(old, r) && sc::append(old, r));
+        const sc::File both = sc::load(old);
+        CHECK(both.bad_lines == 0 && both.records.size() == 3 && both.records[0].rules.empty() && both.records[2].rules == "thps4");
+        std::ifstream in(old, std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        CHECK(text.find("\tset\trules\n") != std::string::npos && text.find("\tset\trules\n") == text.rfind("\tset\trules\n"));
+        CHECK((sc::rules_of(both.records) == std::vector<std::string>{"", "thps4"}) && sc::with_rules(both.records, "").size() == 1);
+        // both games' bests are new bests, and a placing counts only its own moves
+        CHECK(sc::new_bests(both.records, 0).size() == 2 && sc::placing(both.records, both.records[0]).rank == 1 && sc::placing(both.records, both.records[2]).rank == 2 &&
+              sc::placing(both.records, both.records[2]).of == 2);
+        // the setting: one for Arcade and the Split Screen, never Classic Mode
+        const auto moves_env = [](Settings s) {
+            std::string found = "unset";
+            for (const auto& [name, value] : launch_environment(s, "")) {
+                found = name == "OT_MOVES" ? value : found;
+            }
+            return found;
+        };
+        Settings s;
+        s.moves = "thps3";
+        CHECK(moves_env(s).empty());
+        s.arcade_start = true;
+        CHECK(moves_env(s) == "thps3");
+        s.arcade_start = false;
+        s.split_start = true;
+        CHECK(moves_env(s) == "thps3");
+        s.moves = "thps2";
+        CHECK(moves_env(s).empty());
+        CHECK(read_settings(IniFile::parse("[Game]\nMoves=junk\nMovesCustom=revert,junk\n")).moves == "thps2" &&
+              read_settings(IniFile::parse("[Game]\nMoves=junk\nMovesCustom=revert,junk\n")).moves_custom == "revert");
     }
 
     // the combos: a visit's biggest (any mode), by points, the trick count shown; an old file's column line given the tricks column once

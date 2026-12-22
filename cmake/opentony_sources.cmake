@@ -240,6 +240,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/skater_rail_physics.cpp
     src/runtime/skater_swept.cpp
     src/runtime/skater_ollie.cpp
+    src/runtime/skater_moves.cpp
     src/runtime/skater_sounds.cpp
     src/runtime/skater_transform.cpp
     src/runtime/m3d_collision.cpp

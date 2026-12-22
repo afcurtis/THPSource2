@@ -142,6 +142,7 @@ struct Sample {
     std::uint32_t game_time = 0;      // 0x0056e320
     std::int32_t level = 0;           // 0x0056a898, or 13 in the custom park (0x005614c4 not 0)
     bool cheat = false;               // the cheat list (0x0056a374) has one on
+    int rules = 0;                    // the moves in play where not THPS2's (moves_presets.hpp): 1, 3, 4, 9 custom
     bool have_player = false;
     std::int32_t skater = -1;         // player +0x2cc0
     std::uint32_t landed = 0;         // player +0x172 (u16): tricks landed this level loop
@@ -307,6 +308,9 @@ private:
         visit_.level_name = opentony::scores::level_name(s.level);
         visit_.skater = s.skater;
         visit_.skater_name = opentony::scores::skater_name(s.skater);
+        if (s.rules != 0) {   // whose moves (plans PSXAssets.md A7): 1, 3, 4 that game's, 9 a custom mix; none, THPS2's
+            visit_.counters[stats::kRulesKey] = s.rules;
+        }
         mode_ = s.mode;
         level_ = s.level;
         skater_ = s.skater;

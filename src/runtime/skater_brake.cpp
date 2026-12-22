@@ -1,3 +1,4 @@
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Milestone 10g: the skater's brake mode (physics.cpp, 0x0049df00 Skater_UpdateBrakeMode), written from the machine code. While the skater is on the ground (state 0 or 7) with no trick script, rail
@@ -41,6 +42,10 @@ void SkaterKit::update_brake_mode(Word self) {
         }
         skater_at(m_, self).set_field_2df8(0);
     };
+    if (moves::reverting(self)) {   // Not retail (moves.hpp)
+        reset();
+        return;
+    }
     if (skater_at(m_, self).field_29c8() != 0 || skater_at(m_, self).field_2dd0() != 0 || static_cast<Word>(skater_at(m_, self).field_2dd4()) != 0 || skater_at(m_, self).field_2f64() != 0) {
         reset();
         return;

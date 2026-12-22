@@ -27,6 +27,8 @@
 // missing is THPS2. Only THPS1 lines write it (padded with empty columns). In memory a THPS1 run's level is 14 + its row (kThps1First), so every board, list and
 // lookup by level number keeps one number a level. THPS2 lines on Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12), career runs too, read as the THPS1
 // levels (the same files and scoring; THPS2 only carried them in its tables, the person 2026-12-13: always THPS1's, as_thps1).
+// rules (plans PSXAssets.md A7): the moves the run was played with where they are not THPS2's: "thps1", "thps3", "thps4" or "custom" (runtime/moves_presets.hpp);
+// empty or missing is THPS2's, which every run before the column was. Only such a run's line writes it (padded with empty columns). Each is a board of its own.
 // "thps3" and "thps4" (plans THPS3+4.md L5b): the same for the imported THPS3 and THPS4 levels, rows 0..8 and 0..7, in memory 23 + row and 32 + row.
 #pragma once
 
@@ -48,9 +50,10 @@ namespace opentony::scores {
 
 inline constexpr const char* kMagic = "# THPSource2 scores v2";
 inline constexpr const char* kFileName = "highscores.tsv";
-inline constexpr std::array<const char*, 14> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name", "initials",
-                                                         "score", "time_ms", "judged", "medal",      "tricks", "splits",      "set"};
+inline constexpr std::array<const char*, 15> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name", "initials",
+                                                         "score", "time_ms", "judged", "medal",      "tricks", "splits",      "set",        "rules"};
 inline constexpr std::size_t kSetColumn = 13;
+inline constexpr std::size_t kRulesColumn = 14;
 inline constexpr std::size_t kFirstSessionColumn = 8;   // time_ms: the columns from here on came with the speed run and the competition (tricks with the combo)
 inline constexpr int kLevelCount = 14;      // the game's 14 score tables: levels 0..12 and 13 for every park editor level
 inline constexpr int kCustomParkLevel = 13;
@@ -186,12 +189,16 @@ struct Record {
     int tricks = -1;           // a combo's tricks; -1 none
     std::vector<Split> splits; // a speed run's goals in the order got; empty none
     std::size_t order = 0;     // the line's place among the file's runs (0 first): the reader's, not written. Ties go to the earlier run
+    std::string rules;         // whose moves (the rules column): empty THPS2's
     bool house = false;        // a placeholder row the game's Arcade boards add (arcade_results.hpp house_rows): never in the file, never the player's
 };
 
 // A run that ranks on the score board: career runs and single sessions. A speed run's score is the trick score of an open-ended run and a competition's that of a
 // one-minute heat: each has its own board (by time, by the judges' total)
 inline bool on_score_board(const Record& r) { return r.mode == Mode::Career || r.mode == Mode::Single; }
+
+// The moves a run on `level` is played with (the rules column), told by the game's host (standalone_moves.cpp); none: THPS2's
+inline std::string (*rules_in_play)(int level) = nullptr;
 
 // A record for a run that ended now, its names filled in from the lists above
 inline Record make_record(Mode mode, int level, int skater, std::string_view initials, std::int64_t score, std::time_t when) {
@@ -208,6 +215,7 @@ inline Record make_record(Mode mode, int level, int skater, std::string_view ini
     r.skater_name = skater_name(skater);
     r.initials = std::string(initials);
     r.score = score;
+    r.rules = rules_in_play != nullptr ? rules_in_play(r.level) : std::string();
     return r;
 }
 
@@ -325,22 +333,25 @@ inline std::string format_line(const Record& r) {
             line += "\t\t" + splits_text(r.splits);
         }
     }
-    if (thps1) {   // empty columns up to set
-        std::size_t columns = 1;
-        for (const char c : line) {
-            columns += c == '\t' ? 1 : 0;
-        }
-        for (; columns < kSetColumn; ++columns) {
+    const auto pad_to = [&line](std::size_t column) {   // empty columns up to it
+        for (auto columns = static_cast<std::size_t>(std::count(line.begin(), line.end(), '\t')) + 1; columns <= column; ++columns) {
             line += "\t";
         }
-        line += std::string("\t") + (park ? "park" : set_word(r.level));
+    };
+    if (thps1) {
+        pad_to(kSetColumn);
+        line += park ? "park" : set_word(r.level);
+    }
+    if (!r.rules.empty()) {
+        pad_to(kRulesColumn);
+        line += detail::clean(r.rules);
     }
     return line;
 }
 
 // Where each known column is in a line: -1 when the file does not have it. The file's column line sets it; before one, the order of kColumns.
 struct Columns {
-    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
 
     bool has_session_columns() const {
         for (std::size_t k = kFirstSessionColumn; k < kSetColumn; ++k) {
@@ -448,6 +459,7 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.skater = skater && *skater >= 0 && *skater < 1000 ? static_cast<int>(*skater) : -1;
     r.skater_name = field(5) && !field(5)->empty() ? current_skater_name(*field(5)) : skater_name(r.skater);
     r.initials = std::string(field(6).value_or(""));
+    r.rules = std::string(field(kRulesColumn).value_or(""));   // a word it does not know too: not THPS2's moves, so not on THPS2's boards
     return r;
 }
 
@@ -518,7 +530,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
         if (!old.empty() && old.back() != '\n') {
             text = "\n";
         }
-        if (has_session_columns(record.mode) || level_set_of(record.level) != 0) {
+        if (has_session_columns(record.mode) || level_set_of(record.level) != 0 || !record.rules.empty()) {
             // the file's columns as a reader will take them at its end: a column line from before the session columns would hide this run's time, total or tricks
             Columns columns;
             bool named = false;
@@ -540,7 +552,8 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
                     }
                 }
             }
-            if (named && (!columns.has_session_columns() || (level_set_of(record.level) != 0 && columns.at[kSetColumn] < 0))) {
+            if (named && (!columns.has_session_columns() || (level_set_of(record.level) != 0 && columns.at[kSetColumn] < 0) ||
+                          (!record.rules.empty() && columns.at[kRulesColumn] < 0))) {
                 const std::string header = header_text();
                 text += header.substr(header.find('\n') + 1);   // the column line again (not the magic line)
             }
@@ -591,6 +604,24 @@ inline bool better_on(Board board, const Record& a, const Record& b) {
     return better(a, b);
 }
 
+// The runs played with one game's moves (the rules column): what a board is made of. The functions below take the runs they are given whole
+inline std::vector<Record> with_rules(const std::vector<Record>& records, std::string_view rules) {
+    std::vector<Record> out;
+    std::copy_if(records.begin(), records.end(), std::back_inserter(out), [rules](const Record& r) { return r.rules == rules; });
+    return out;
+}
+// The rules the runs have, THPS2's first and always
+inline std::vector<std::string> rules_of(const std::vector<Record>& records) {
+    std::vector<std::string> out{std::string()};
+    for (const Record& r : records) {
+        if (std::find(out.begin(), out.end(), r.rules) == out.end()) {
+            out.push_back(r.rules);
+        }
+    }
+    std::sort(out.begin() + 1, out.end(), [](const std::string& a, const std::string& b) { return (a == "custom") != (b == "custom") ? b == "custom" : a < b; });
+    return out;
+}
+
 // The best `count` runs of one level on a board, best first
 inline std::vector<Record> best(const std::vector<Record>& records, int level, Board board, std::size_t count) {
     std::vector<Record> out;
@@ -638,9 +669,11 @@ inline std::vector<Record> best_per_level(const std::vector<Record>& records, Bo
 inline std::vector<Record> new_bests(const std::vector<Record>& records, std::size_t first_order) {
     std::vector<Record> out;
     for (const Board board : {Board::Scores, Board::SpeedRuns, Board::SpeedRunsCash, Board::Competitions, Board::Combos}) {
-        for (const Record& top : best_per_level(records, board)) {
-            if (top.order >= first_order) {
-                out.push_back(top);
+        for (const std::string& rules : rules_of(records)) {   // each game's moves have boards of their own
+            for (const Record& top : best_per_level(with_rules(records, rules), board)) {
+                if (top.order >= first_order) {
+                    out.push_back(top);
+                }
             }
         }
     }
@@ -679,7 +712,7 @@ inline Placing placing(const std::vector<Record>& records, const Record& run) {
     Placing out;
     out.rank = 1;
     for (const Record& r : records) {
-        if (r.level != run.level || !on_board(r, board)) {
+        if (r.level != run.level || r.rules != run.rules || !on_board(r, board)) {
             continue;
         }
         ++out.of;

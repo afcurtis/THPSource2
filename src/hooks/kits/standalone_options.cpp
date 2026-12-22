@@ -4,6 +4,7 @@
 #include "standalone_stats.hpp"
 #include "standalone_deck.hpp"
 #include "standalone_style.hpp"
+#include "standalone_moves.hpp"
 #include "standalone_pictures.hpp"
 #include "standalone_split.hpp"
 #include "arcade_settings.hpp"
@@ -228,7 +229,9 @@ std::string arcade_setting(int row, int direction) {
     if (direction != 0 && !arcade::off(c, which)) {
         arcade::step(c, which, direction);
         static std::mt19937 random{std::random_device{}()};
-        if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kDeck || which == arcade::kTrucks) {
+        if (which == arcade::kMoves) {
+            moves_choose(c.moves, c.moves_custom);   // the home has no run: in play at once
+        } else if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kDeck || which == arcade::kTrucks) {
             arcade::reroll(a.next, c, which, static_cast<std::uint32_t>(random()));
         } else {
             arcade::reroll(a.loaded, c, which, static_cast<std::uint32_t>(random()));
@@ -345,6 +348,9 @@ void arcade_settings_boot(GameOptions& o) {
         a.choice.drawn_name = deck_ref_name(drawn);
     }
     a.written = a.choice;
+    if (!a.path.empty()) {
+        moves_choose(a.choice.moves, a.choice.moves_custom);
+    }
     static std::mt19937 random{std::random_device{}()};
     a.loaded = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
     if (o.quick_skater >= 0) {
@@ -665,6 +671,9 @@ void read_options() {
                     !o.unlock_levels && !o.unlock_skaters && !o.unlock_cheats && !o.unlock_decks ? " nothing" : "", o.quick_level, o.quick_skater,
                     o.has_initials ? o.initials : "the game's");
         std::fflush(stdout);
+    }
+    if (runtime::host_options().arcade || o.quick_level >= 0) {   // not Classic Mode; the launcher sends OT_MOVES with Arcade and the Split Screen only
+        moves_install();   // before Arcade's settings, whose file has the choice too
     }
     if (runtime::host_options().arcade) {
         arcade_settings_boot(o);
@@ -1351,6 +1360,7 @@ void options_each_poll() {
         // the tips read the save image's copy, the menu the live word: a save read into the image without being applied must not bring them back behind an "Off" menu
         retail<std::uint32_t>(kTrickTipsImage) = retail<std::uint32_t>(kTrickTipsOption);
     }
+    moves_each_poll();    // the moves in play (standalone_moves.cpp): nothing in Classic Mode
     scores_each_poll();   // the score file (standalone_scores.cpp): nothing without OT_SCORES_FILE
     split_each_poll();    // the Split Screen's new modes and its rounds (standalone_split.cpp): nothing without OT_SPLIT_SCREEN
     stats_each_poll();    // the stats file (standalone_stats.cpp): reads only; nothing without OT_STATS_FILE

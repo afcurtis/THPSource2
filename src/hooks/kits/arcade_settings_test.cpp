@@ -32,12 +32,12 @@ int main() {
     // the rows: STYLE only for a skater with two styles or more; a created skater has one; a RANDOM skater draws its style
     Choice c;
     c.skater = 0;   // Tony Hawk: three
-    CHECK(rows(c).size() == 6 && rows(c)[1] == kStyle && !off(c, kStyle));
+    CHECK(rows(c).size() == 7 && rows(c)[1] == kStyle && !off(c, kStyle));
     c.skater = 13;   // Custom Skater A: one, STYLE stays in place greyed
-    CHECK(rows(c).size() == 6 && rows(c)[1] == kStyle && off(c, kStyle));
+    CHECK(rows(c).size() == 7 && rows(c)[1] == kStyle && off(c, kStyle));
     c.skater = 1;
     c.random_skater = true;
-    CHECK(rows(c).size() == 6 && off(c, kStyle));
+    CHECK(rows(c).size() == 7 && off(c, kStyle));
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
     // a RANDOM skater rides each its own deck and trucks: both rows greyed
     CHECK(off(c, kDeck) && !off(c, kTrucks) && text(c, kDeck) == "DECK  RANDOM");
@@ -234,6 +234,24 @@ int main() {
         weathers.insert(r.weather);
     }
     CHECK(skaters.size() == 19 && times.size() == 7 && weathers.size() == 4 && !weathers.count(0));
+
+    {   // the moves (plans PSXAssets.md A7): the launcher's setting, round through the presets, "match" and the launcher's custom mix, which the game leaves alone
+        Choice d;
+        CHECK(text(d, kMoves) == "MOVES  THPS2");
+        step(d, kMoves, 1);
+        CHECK(text(d, kMoves) == "MOVES  THPS3");
+        step(d, kMoves, 1);
+        step(d, kMoves, 1);
+        CHECK(text(d, kMoves) == "MOVES  THE LEVEL'S GAME");
+        IniFile ini = IniFile::parse("[Game]\nMoves=thps2\nMovesCustom=revert\n");
+        to_ini(ini, d);
+        CHECK(ini.get_string("Game", "Moves") == "match" && ini.get_string("Game", "MovesCustom") == "revert");
+        CHECK(from_ini(ini).moves == opentony::runtime::moves::Choice::match && from_ini(ini).moves_custom == opentony::runtime::moves::kRevert);
+        CHECK(from_ini(IniFile::parse("")).moves == opentony::runtime::moves::Choice::thps2);
+        step(d, kMoves, 1);
+        step(d, kMoves, 1);
+        CHECK(text(d, kMoves) == "MOVES  THPS1");
+    }
 
     {   // the styles of other games (plans PSXAssets.md A4): after THPS2's, the skater's own only, remembered by skater
         Choice d;

@@ -1599,6 +1599,14 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_create_screens_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_create_screens_test COMMAND opentony_create_screens_test)
 
+    add_executable(opentony_moves_test
+        src/runtime/moves_test.cpp
+    )
+    target_link_libraries(opentony_moves_test PRIVATE opentony_runtime)
+    target_compile_features(opentony_moves_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_moves_test PRIVATE -Wall -Wextra -Wpedantic -Wno-missing-field-initializers)
+    ot_add_test(NAME opentony_moves_test COMMAND opentony_moves_test)
+
     add_executable(opentony_skater_windows_test
         src/runtime/skater_windows_test.cpp
     )

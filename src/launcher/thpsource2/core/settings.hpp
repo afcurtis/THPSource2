@@ -207,6 +207,10 @@ struct Settings {
     // quick_look stays the one worn if the disc is removed
     std::array<std::string, 20> arcade_style_refs{};
     bool arcade_shuffle_deck = false;
+    // [Game] Moves, MovesCustom (plans PSXAssets.md A7, runtime/moves_presets.hpp): whose moves Arcade and the Split Screen are played with (kChoiceKeys: thps1, thps2,
+    // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
+    std::string moves = "thps2";
+    std::string moves_custom = "manual,revert,level_out";
     int film_volume = 80;   // [Launcher] FilmVolume: the Extras page's films, 0..100
     int deck_filter_game = 0;
     std::string deck_filter_skater;

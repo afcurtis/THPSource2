@@ -1,3 +1,4 @@
+#include "moves.hpp"
 #include "skater_views.hpp"
 
 // Phase 4.15a: the footplant entry, the special basis update and the manual of physics.cpp (0x004993f0, 0x004995d0, 0x00497bb0). Their stat arithmetic is 32-bit integer math with truncating
@@ -87,6 +88,9 @@ void SkaterKit::maybe_manual(Word self, Word, Word reset) {
     }
     const Word queued = skater_at(m_, self).field_29e0();
     if (queued != 0) {
+        if (moves::on(moves::kRevert)) {   // Not retail (moves.hpp)
+            moves_manual(self);
+        }
         if (reset != 0) {
             skater_at(m_, self).set_field_306c(0);
             skater_at(m_, self).set_field_3068(0);

@@ -154,6 +154,14 @@ public:
     void reset_trick_buffers(std::uint32_t self);                                      // 0x004904c0 (fastcall)
     void remove_normal_component(std::uint32_t vector, std::uint32_t xy, std::uint32_t z);   // 0x00490610 (cdecl; a normal given as two packed shorts and a short)
     void damp_to_ground_plane(std::uint32_t vector, std::uint32_t normal, std::uint32_t out);   // 0x00490680 (cdecl): the vector without its component along the normal, with its length restored
+    // The moves of other games (skater_moves.cpp; plans PSXAssets.md A7), called with their switch on only
+    bool moves_hold_landing(std::uint32_t self);
+    void moves_land(std::uint32_t self);
+    void moves_frame(std::uint32_t self);
+    void moves_revert_drag(std::uint32_t self);
+    void moves_input(std::uint32_t self);
+    void moves_manual(std::uint32_t self);
+    void moves_level_out(std::uint32_t self);
     void fru_from_rotation_matrix(std::uint32_t self);                                 // 0x0049c7d0 (fastcall): the orientation shorts as the integer basis
     void publish_orientation_basis(std::uint32_t self);                                // 0x0049c850 (fastcall): the integer basis as the orientation shorts
     void handle_flips(std::uint32_t self);                                             // 0x0049e430 (fastcall)
