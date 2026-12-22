@@ -51,7 +51,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
    or folder replaces it. The import checks the exe again as soon as it is copied.
    The launcher then runs `opentony.exe --prepare` once.
 
-## THPS3 / THPS4 levels from a PSX disc (plans THPS3+4.md)
+## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
 `core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`, or a `.zip` of one) through `DiscImage`, the disc
 known by its first level's file in `CD.HED`, whatever its region (THPS1's and THPS2's PSX discs, the PC disc refused with the reason),

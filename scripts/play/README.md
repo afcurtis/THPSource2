@@ -179,7 +179,7 @@ All run retail THawk2 headless under GDB in Wine (`tony debug`); one at a time (
 ## thps34/: the THPS3 and THPS4 PSX discs' levels (plans THPS3+4.md)
 
 The discs are the person's (`/mnt/c/VSCode/THPS2/Reference/THPS3+4/*.chd`): what is read out of them stays in `build/play/thps34/disc/`, never in Git or `tests/`.
-A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb (plans THPS3+4.md Standing facts; `build/play/thps34/disc/chdman/`).
+A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb (`docs/THPS34_LEVELS.md`; `build/play/thps34/disc/chdman/`).
 
 | Script | Does |
 |---|---|

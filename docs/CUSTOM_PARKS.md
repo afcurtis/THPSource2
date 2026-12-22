@@ -2,7 +2,7 @@
 
 ## The park file (built, 2026-12-15)
 
-With the extended park editor (`OT_PARK_UNLIMITED`, the launcher always sets it; plans `leveleditor.md` L2) the game saves every park in
+With the extended park editor (`OT_PARK_UNLIMITED`, the launcher always sets it; "The extended editor" below) the game saves every park in
 THPSource2's format and still loads retail parks (magic 0x4e25, 0x4e24) and the 50 disc parks. The file keeps the `.PRK` name, so the
 game's park list, its file calls and the launcher see one kind of file; the first eight bytes tell the formats apart. Retail and other mods
 cannot read it. Code: `src/runtime/park_format.{hpp,cpp}` (bytes, `park_format_test`), `LevelGen::parse_park_file` and
@@ -33,6 +33,61 @@ game is disabled in THPSource2).
 Size indices: 0-4 retail's (`kVersionTable`), 5 = 60x60, 6 = 100x100 (`park_extended::grid_size`). Retail's per-size tables have no rows
 for 5 and 6; `park_extended::table_size` reads them at the 30x30 row (fog, bar limits, piece counts, lights). Their walls
 (`SkEd<t>_W6.PSX`, `_W7.PSX`) are not on the disc: the standalone file backend makes them from the 30x30 set (`park_walls.cpp`).
+
+## The extended editor: code facts
+
+From the closed plan leveleditor (L1 no piece limit, L2 the format above, L3 bigger parks; its unbuilt L4 to L6 are in the plans folder's
+`plans\OPEN_ITEMS.md`), moved here 2026-12-22. All behind `host_options().park_unlimited` (`OT_PARK_UNLIMITED`).
+
+**The limits it lifts**
+
+The bar (`LevelEditor` UI draw, `src/runtime/level_editor_ui.cpp` ~L110-140) shows the fullest of three budgets; a placement is refused when any is
+at or below zero (`refresh_budget` 0x00435f20 in `level_editor_object.cpp`: blink flag + warning state; the cursor checks in `level_editor_cursor.cpp`
+~L479 and ~L605).
+
+| Budget | Function | What it counts | The limit |
+|---|---|---|---|
+| Memory | `LevelEditor::pieces_left` 0x00435f60 | `Mem_GetFree(1)` less a per theme/version need (`kBudgetTable` 0x005188b8) less 0x6338 | the heap: one 6 MB block (`CoreKit::init_at_start` 0x00458760 allocates 0x5dc000; `init_reset_memory` 0x00458690 lays zone 0 and zone 1 in it, once at start) |
+| Nodes | `GenObjs::node_spare` 0x00440170 | generator ring nodes in use (`kRingUsed`) | 0x898 of a `kRingNodes` = 0x8c0 table (`gen_objs.hpp`; table allocated from the heap in `gen_objs_pool.cpp`, `node_alloc` 0x00440060 wraps at `kRingNodes`) |
+| Polygons | `LevelGen::zone_room` 0x0043f710 | `kLiveCount` 0x00561198: the sum of each park model's face count (`level_gen_region.cpp`) | 4000 (`0xfa0`); the bar's scale is 4000 less a theme table (`set_limits` 0x00437220). Nothing else in `src/` reads `kLiveCount` |
+
+`Mem_GetFree(1)` is also read by dust and effects (`skater_events.cpp`, `world_skater_effects.cpp`, `world_script.cpp`) only as "more than ~10000
+bytes free": a bigger heap only makes those pass. The draw buffer already has a grow-it mechanism (`host_options` poly-buffer scale,
+`render_display.cpp`, `kPolyBufferScaleAuto`); a full park needs it on.
+
+The park's size (the grid the person picks) still bounds the piece count; the `.prk` layout does not change.
+
+**Where retail fixes the sizes** (THPSource2 `d075f86`)
+
+Where retail fixes the sizes (THPSource2 `d075f86`):
+
+| What | Retail | Where |
+|---|---|---|
+| Park sizes | 5: 16x16, 24x24, 30x30, 30x18, 60x6 (`kVersionTable` 0x005283a4, width, depth) | `LevelGen::resize`, `level_gen_load.cpp` ~L92, `parse_buffer` |
+| Fog per size | 6 words per size (`kFogSize` 0x0052a428) | `level_gen_load.cpp` ~L195 |
+| Size menu | state 7, five texts 0x0052e858.. | `level_editor_states.cpp` |
+| Editor cells | 60 row pointers (0xf0), 0x3840 bytes (900 cells of 0x10) | `LevelEditor::alloc_maps` 0x004326a0 |
+| Park image | 0x1e00 bytes everywhere: editor load/save buffers (states 3, 4), test play copy (`load_buffer`), park menu copy (0x780*4), `load_custom_level` reads 0x2000, net play (`net_state.cpp`, `net_play.cpp`) | as listed |
+| Cell | 0x10: 5 u16 refs +0, 5 turns +0xa, layers used +0xf; out and floor maps 5 pointers (0x14) a cell | every `level_gen_*`, `level_editor_*`, `gen_*` reader |
+| Disk cell | 8 bytes: 5 ref bytes (list position, 0xff none), u16 at +6 = layers (3 bits) and 5 turns (2 bits) | `parse_buffer`, `serialize_buffer` |
+
+**Bigger parks.** Built (2026-12-15): `park_extended.hpp` (`grid_size`, `table_size` = the 30x30 row for every retail per-size table: fog, bar limits, piece
+counts, lights; `fog_percent` 150/200). Walls: no `SkEd<t>_W6/W7.PSX` exist; `standalone_files.cpp` answers them from W3 through
+`park_walls.cpp` (copies of the 30x30 wall set along each edge, corner objects only at the corners). Zone packet: per-zone-cell lists on the host
+(`LevelGen::zone_lists_`), the byte-count table (max 0xe6) is not used with the option. Lights: `GenObjs::out_init` read
+`kLightRows + (theme*5 + size)*32`, past the table at size 6 (garbage count overran the light arrays onto `kFalloffTable`: Mem_Delete crash on a
+theme change at 100x100); now the 30x30 row, positions scaled, reach scaled (capped 0x1fffff), at most 8 lights.
+
+**Driving and testing it**
+
+- Headless editor driving (`scripts/play/qs/shots.py NAME 0 free DELIVERIES SHOTS keys OT_QUICK_START= OT_QUICK_MODE=`): Right x5 from poll 530, Enter 710 and 900 reach the editor (~poll 1300). In the editor Enter = Place, F1 (0x3b) = next set, arrows step the cursor (edge each press), Esc = the menu (Continue, Test Play, New Park, Set Theme, Save, Load, Delete, Pre-made parks, Exit). New Park opens the size menu (state 7, 5 sizes), then "Erase current park?". Frames trail polls by 50-100.
+- With the option the size menu has 7 entries (down x5 = 60x60, x6 = 100x100); the "Erase current park?" confirm defaults to NO (Up, then Enter).
+  Editor input only lands from about poll 1700. Test Play's loading screen needs Enter at widely spaced polls (q+1300, q+2300, ...); a 17000-delivery
+  run is ~9800 polls. Scripts: the session scratchpad's `bigtheme.sh` pattern (New Park, Set Theme, Test Play).
+- Default park, retail: a full fill with quarter pipes (set 5) reads ~60% on the bar, kickers (set 13, one cell) ~80%; neither reaches the limit. Hitting the limit needs a larger size. With the option the same fills draw the same, with no bar and no FATAL.
+- With the option, the 32 MB heap block is not 6 MB, so the cold boot does not put it at retail's recorded 0x04f00020 (`standalone_seams.cpp` `crt_new` matches the size); it comes from the guest heap. Only session hashing cares, and gates run without the option.
+
+## The draft that follows
 
 The rest of this file is the earlier draft for custom pieces carried inside a park. When it is built, its `PIEC`, `TEXR` and `meta`
 chunks join the file above; `GRID`'s 16-bit piece positions replace the draft's `PARK` and `CREF`.

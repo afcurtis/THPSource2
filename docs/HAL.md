@@ -532,6 +532,9 @@ preferred backend, OpenGL 3.3 the fallback.
   baked in `lamp_grid_upload`: floodlight 1.5 (2.2 washed the Bullring ramp out once all 21
   pools lit it), bulb 2.4, others 1.0. Nothing of this runs without the option, and with
   the level's own hour (`lit` zero) a lit texture is drawn as any other.
+  Do not filter the lit faces by surface flags (windows and signs are zone faces: New York lost 41 of 83 lamps).
+  Dev switches: `OT_LAMP_DUMP=<prefix>` (Windows path) writes `<prefix>_L<level>.tsv` (faces, then merged lamps), `OT_LAMP_DUMP_ALL=1` adds unlit
+  faces, `OT_LAMP_DUMP_DELAY=<scenes>`, `OT_LAMP_TRACE=1` prints each discovered lamp; check with `scripts/play/replay/lamp_check.py DUMP.tsv OUTPUT.txt`.
 - **THPS3's and THPS4's levels** (FixBatchDec22 B4, 2026-12-22). `level_set::atmosphere_row` gives an imported row an id of its own, 23 + row and 32 + row (the
   score file's), which `level_info` and `haze_shape` have tables for; the look, the lamp table and the cover map all carry that id to the video (it compares them; with
   the bare row the ground stayed dry on THPS1's Downhill Jam too). Selector bit 31 is set by two things: the sky models (`M3d_RenderBackground`) and world objects with

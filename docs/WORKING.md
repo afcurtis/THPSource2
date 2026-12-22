@@ -19,9 +19,11 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | `match/`, `re/` | `docs/SLICE_WORKFLOW.md`, `match/POLICY.md` |
 | Arcade Mode: the game's Arcade menus, results, boards and CAREER, the launcher's Arcade tile | `docs/working/FEATURES.md`, then `docs/ARCADE_MODE.md` (code facts), `docs/launcher/home.md` |
 | THPS1 levels in Arcade, Split Screen and the Competition lists (`OT_LEVEL_SET=thps1`) | `docs/working/FEATURES.md`, then `docs/THPS1_LEVELS.md` (code facts) |
+| THPS3's and THPS4's levels from the PSX discs: import, goals, gaps, sound; THPS4's career | `docs/working/FEATURES.md`, then by section `docs/THPS34_LEVELS.md`, `docs/THPS4_CAREER.md` (code and disc facts), `docs/ARCADE_MODE.md` |
+| The park editor and the park file | `docs/CUSTOM_PARKS.md` |
 | A gate or test fails for a reason the change does not explain, gate timing, freeing disk | `docs/working/HARNESS.md` |
 
-   **Read big docs by section.** `HOOKS.md`, `HAL.md`, `ARCADE_MODE.md`, `THPS1_LEVELS.md`, `launcher/home.md`, `launcher/stats.md` and
+   **Read big docs by section.** `HOOKS.md`, `HAL.md`, `ARCADE_MODE.md`, `THPS1_LEVELS.md`, `THPS34_LEVELS.md`, `THPS4_CAREER.md`, `launcher/home.md`, `launcher/stats.md` and
    `launcher/settings.md` are 20 to 65 KB: their outline first (`grep -nE '^(#|- \*\*|\*\*)' FILE | cut -c1-100`: headings and bold
    leads; `ARCADE_MODE.md` also has a topic index at its top), then `sed -n` only the sections the task needs.
    `launcher/settings.md` is one table: grep the `OT_*` variable or the INI key. A whole read stays in every later call of the session.
@@ -97,11 +99,11 @@ i5-12600 (12 threads), 15 GB in WSL. pytest runs `-n auto`; builds and ctest tak
    `Config`, `Data`, `Saves`, `Mods`, `Screenshots`, `Logs`; an emptied folder is made whole with `--game-files <folder with THawk2.exe, ALL.PKR, Music, med/Movies>`.
 5. **Write it down:** the plan's status (replace, do not append) and new Standing facts. For a feature plan, one short line in its own Milestone log.
    Play-mode fixes get no log line: the commit message carries what changed, the checks with their counts and what the person should look at in play
-   (`Complete\Original Decomp Plans [complete].md\PHASE_6_LOG[complete].md` is a frozen archive). `plans\OPEN_ITEMS.md` holds open items only: add a line for an unfinished bug or ask, delete it when fixed.
+   (`Complete\Original Decomp Plans [complete].md\PHASE_6_LOG[complete].md` is a frozen archive). `plans\OPEN_ITEMS.md` holds open items only (bugs, unbuilt milestones of closed plans, what waits for the person's play): add a line for an unfinished bug or ask, delete it when fixed.
    A trap that generalises goes in the `docs/working/` section it belongs to. Say "waiting for the person's play" when only they can confirm it.
    Facts about code that was reverted: the commit that holds it and only what the code does not say (addresses found, what was never checked).
    **Closing a plan** (the person's close-out play passed): move the Standing facts a later session needs into the area's doc in `docs/` (the
-   plans folder is not versioned, so anything only there is lost when the plan is archived), then rename the plan `NAME[complete].md` and move it to
+   plans folder is not versioned, so anything only there is lost when the plan is archived), move what it leaves open to `plans\OPEN_ITEMS.md`, then rename the plan `NAME[complete].md` and move it to
    `plans\Complete\`.
 6. **Commit unasked** at the end of every session and at any stopping point; push only when the person says so. This repository only: the plans
    folder is not a Git repository (never `git init` it or commit there). Stage files by name; `.claude/`, `AGENTS.local.md` and new fixtures stay out.

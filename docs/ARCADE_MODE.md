@@ -344,4 +344,4 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   (`arcade_results::Input::level_title`); house rows as on any level. The launcher drops those rows (`load_scores`: `is_park`), as it drops custom park runs.
 - **Stats.** A park visit is level 13, as a custom park's (`standalone_stats.cpp`). The launcher keeps level-13 visits (before L9 it dropped them): they
   count in the lifetime totals (time, distance, tricks) and set no record, name no home turf or nemesis, have no card (`stats.hpp` `park_visit`).
-- Checked by `scripts/play/thps34/parks.py [DOWNS]` (FREE SKATE, left twice, DOWNS, Enter: park DOWNS). Facts and frames: plan THPS3+4.md, L9 step 2 facts.
+- Checked by `scripts/play/thps34/parks.py [DOWNS]` (FREE SKATE, left twice, DOWNS, Enter: park DOWNS). Facts: `docs/THPS34_LEVELS.md` "L9 step 2 facts".
