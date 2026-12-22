@@ -58,15 +58,15 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     using Scope = HudElementScope<decltype(cursor)>;
     const std::int32_t panel_y = static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self));
     {
-        // the set's up/down arrows are clicked through the window at +0x154, which draws nothing of its own: the panel's placement stands for it (NetGame::hit_rect)
-        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_138()), panel_y, 0, -1, word_at(m_, self + 0x154));
+        // the set's up/down arrows are clicked through the left bar of NetGame::pointer_frame, which follows this placement
+        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_138()), panel_y, 0, -1, HostOptions::kParkSetPanel);
         (void)virtual_call(level_editor_ui_ui_at(m_, self).field_134(), 3, {level_editor_ui_ui_at(m_, self).field_138(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_64(), level_editor_ui_ui_at(m_, self).field_6c() + word_at(m_, self), self + 0x14, 0}, m_.cstring(self + 0x14, 0x100));
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_68(), level_editor_ui_ui_at(m_, self).field_70() + word_at(m_, self), self + 0x3c, 0}, m_.cstring(self + 0x3c, 0x100));
     }
     {
-        // the piece's, through the window at +0x158
-        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_140()), panel_y, 0, -1, word_at(m_, self + 0x158));
+        // the piece's, through the right bar
+        Scope scope(cursor, lay, static_cast<std::int32_t>(level_editor_ui_ui_at(m_, self).field_140()), panel_y, 0, -1, HostOptions::kParkPiecePanel);
         (void)virtual_call(level_editor_ui_ui_at(m_, self).field_13c(), 3, {level_editor_ui_ui_at(m_, self).field_140(), level_editor_ui_ui_at(m_, self).field_c() + word_at(m_, self), 0});
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_114(), level_editor_ui_ui_at(m_, self).field_124() + word_at(m_, self), self + 0x74, 0}, m_.cstring(self + 0x74, 0x100));
         (void)virtual_call(font, 1, {level_editor_ui_ui_at(m_, self).field_118(), level_editor_ui_ui_at(m_, self).field_128() + word_at(m_, self), self + 0x9c, 0}, m_.cstring(self + 0x9c, 0x100));
@@ -101,13 +101,13 @@ void LevelEditor::ui_draw(std::uint32_t self) {
     set_word_at(m_, word_at(m_, global_word(m_, kRenderer) + 0x84), at);
     // the panel's windows (View, Piece, Place, Erase, Select and a blank) and the help line. Retail places Piece 70 units after View, and each button's picture is 102
     // wide, so the two overlap (Piece's left arrow over View's right); laid out, Piece is drawn 52 further along (HudGroup::lay_fx), clear of View with a gap
-    auto element = [&](std::uint32_t object, std::int32_t shift, bool picks = true) {
+    auto element = [&](std::uint32_t object, std::int32_t shift) {
         const std::int32_t x = int_at(m_, object + 0x20);
-        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1, picks ? object : 0);
+        Scope scope(cursor, lay && object != 0, x, int_at(m_, object + 0x24), 0, shift != 0 ? x + shift : -1, object);
         (void)virtual_call(object, 2, {0, 0});
     };
     for (std::uint32_t k = 0; k < 6; ++k) {
-        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 52 : 0, k != 4 && k != 5);   // the set's and piece's windows take their panel's placement (above)
+        element(word_at(m_, self + 0x144 + 4 * k), k == 1 ? 52 : 0);
     }
     element(level_editor_ui_ui_at(m_, self).field_160(), 0);
     // the budget bar and its two labels; with park_unlimited there is no budget, and neither is drawn

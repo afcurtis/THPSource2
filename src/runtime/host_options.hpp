@@ -319,6 +319,10 @@ struct HostOptions {
     std::unordered_map<std::uint32_t, HudPlace> hud_places_next;
     std::unordered_map<std::uint32_t, HudPlace> hud_pick_places;
     std::uint32_t hud_pick_object = 0;
+    // HudGroup::object of the park editor's two corner panels (the set's and the piece's up/down arrows), which are clicked through no object of the game's but through the
+    // fixed bars of NetGame::pointer_frame. Not guest addresses.
+    static constexpr std::uint32_t kParkSetPanel = 1;
+    static constexpr std::uint32_t kParkPiecePanel = 2;
     // The pointer across the whole picture (0 its left edge, 1 its right; may lie outside), set by the host's poll with the mouse in a window; -1 when not known (a script).
     // The game's own pointer is held to the 4:3 middle the 2D layer is drawn in, so a laid-out element out at the edges is reached only through this.
     float pointer_fx = -1.0f;

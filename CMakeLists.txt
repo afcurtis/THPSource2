@@ -1285,6 +1285,12 @@ if(OPENTONY_BUILD_TESTS)
             COMMAND opentony_audio_retail_calls_test ${AUDIO_CALL_FIXTURES})
     endif()
 
+    add_executable(opentony_park_arrows_test src/runtime/park_arrows_test.cpp)
+    target_link_libraries(opentony_park_arrows_test PRIVATE opentony_runtime)
+    target_compile_features(opentony_park_arrows_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_park_arrows_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_park_arrows_test COMMAND opentony_park_arrows_test)
+
     add_executable(opentony_net_retail_calls_test
         src/runtime/net_retail_calls_test.cpp
     )

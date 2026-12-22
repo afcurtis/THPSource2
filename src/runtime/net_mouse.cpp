@@ -291,10 +291,20 @@ std::uint32_t NetGame::slider_pick(std::uint32_t self) {
 
 // ---- the pick-by-mouse methods (vtable slot 7), from the disassembly. Each answers whether the pointer is over the object (a byte); a release over one with a key sends the key.
 
-// 0x004dbf90: the pointer inside the rectangle, edges included (signed compares)
-std::uint32_t NetGame::hit_rect(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) {
-    std::int32_t mx = global_int(m_, kMouseX);
-    std::int32_t my = global_int(m_, kMouseY);
+namespace {
+// while it is alive, the pointer's tests follow where this object was drawn, if it was laid out (layout_pointer)
+struct PickObject {
+    explicit PickObject(std::uint32_t object) : before(host_options().hud_pick_object) { host_options().hud_pick_object = object; }
+    ~PickObject() { host_options().hud_pick_object = before; }
+    PickObject(const PickObject&) = delete;
+    PickObject& operator=(const PickObject&) = delete;
+    std::uint32_t before;
+};
+}  // namespace
+
+void NetGame::layout_pointer(std::int32_t& mx, std::int32_t& my) {
+    mx = global_int(m_, kMouseX);
+    my = global_int(m_, kMouseY);
     // a laid-out element (the park editor's buttons on a wide picture) is drawn away from where the game tests it: the pointer is taken back into the game's layout
     const HostOptions& options = host_options();
     if (options.hud_pick_object != 0) {
@@ -307,6 +317,13 @@ std::uint32_t NetGame::hit_rect(std::uint32_t x, std::uint32_t y, std::uint32_t 
             my = static_cast<std::int32_t>((place.from_y + (py - place.to_y) / place.ky) * 240.0f / place.height);
         }
     }
+}
+
+// 0x004dbf90: the pointer inside the rectangle, edges included (signed compares)
+std::uint32_t NetGame::hit_rect(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) {
+    std::int32_t mx = 0;
+    std::int32_t my = 0;
+    layout_pointer(mx, my);
     const auto sx = static_cast<std::int32_t>(x);
     const auto sy = static_cast<std::int32_t>(y);
     if (mx - sx > static_cast<std::int32_t>(width) || mx < sx || my < sy || my - sy > static_cast<std::int32_t>(height)) {
@@ -437,11 +454,16 @@ std::uint32_t NetGame::pointer_frame() {
         return 0;
     }
     for (const std::uint32_t bar : {0xfu, 0x110u}) {
+        // the bars are the park editor's set and piece arrows: on a laid-out interface they are where the panels were drawn
+        const PickObject pick_object(bar == 0xf ? HostOptions::kParkSetPanel : HostOptions::kParkPiecePanel);
         if ((engine_value(kHitRect, {bar, 0x10, 0xe1, 0x1e}) & 0xff) != 0) {
             const bool pad = global_byte(m_, kMouseReleased) != 0;
             set_global_byte(m_, kMouseOverItem, 1);
             if (pad) {
-                const bool upper = global_int(m_, kMouseY) < 0x1f;
+                std::int32_t pointer_x = 0;
+                std::int32_t pointer_y = 0;
+                layout_pointer(pointer_x, pointer_y);
+                const bool upper = pointer_y < 0x1f;
                 engine(kPendingButtons, {bar == 0xf ? (upper ? 4u : 1u) : (upper ? 8u : 2u)});
             }
             break;
@@ -553,11 +575,7 @@ std::uint32_t NetGame::prompt_window_pick(std::uint32_t self) {
     constexpr std::uint32_t kSetColour = 0x004dcb00;
     auto colour = [&](std::uint32_t level) { engine(kSetColour, {word_at(m_, self + 0x28), level, level, level}); };
     // its hit tests (its own, its children's) follow where it was drawn, if it was laid out (hit_rect)
-    struct PickObject {
-        explicit PickObject(std::uint32_t object) : before(host_options().hud_pick_object) { host_options().hud_pick_object = object; }
-        ~PickObject() { host_options().hud_pick_object = before; }
-        std::uint32_t before;
-    } pick_object(self);
+    const PickObject pick_object(self);
     (void)element_pick(self);
     if ((virtual_call(word_at(m_, self + 0xac), 7) & 0xff) == 0 && (virtual_call(word_at(m_, self + 0x28), 7) & 0xff) == 0) {
         colour(0x9a);
