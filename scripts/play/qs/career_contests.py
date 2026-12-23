@@ -24,14 +24,14 @@ HEADER = "# THPSource2 arcade career v2\nskater\tlevel\tgoals\tcash0\tcash1\n"
 GAMES = {
     # seed lines, the page key, Downs to the contest, the contest's id, what the checks expect
     "thps2": {"seed": "0\t0\t1023\t255\t0\n0\t1\t3\t0\t0\n", "page": None, "downs": 1, "id": 2,
-              "expect": ["mode 4, level 1: GOALS 2 OF 10, CASH $3,050 OF $146,000", "mode 4, level 2: NO MEDAL  MEDAL OPENS NY CITY",
+              "expect": ["mode 4, level 1: GOALS 2 OF 10   NEXT: NY CITY, A MEDAL, TOTAL  GOALS 12 OF 50  GOLD 0 OF 3   $3,050", "mode 4, level 2: NO MEDAL   NEXT: NY CITY, A MEDAL",
                          "career: a CAREER contest on level 2 (best medal 0)", "career: contest 2, medal 3, best 3, cash +7000 (10050 the game's), opens 3",
                          "CAREER  MARSEILLE", "NEW BEST MEDAL  GOLD  +$7,000 | NEXT LEVEL OPEN  NY CITY"]},
     "thps1": {"seed": "0\t14\t31\t0\t0\n0\t15\t7\t0\t0\n", "page": "left", "downs": 3, "id": 17,
-              "expect": ["mode 4, level 17: NO MEDAL  MEDAL OPENS DOWNTOWN", "career: a CAREER contest on level 17 (best medal 0)",
+              "expect": ["mode 4, level 17: NO MEDAL   NEXT: DOWNTOWN, A MEDAL", "career: a CAREER contest on level 17 (best medal 0)",
                          "career: contest 17, medal 3, best 3, cash +0", "opens 18", "NEW BEST MEDAL  GOLD | NEXT LEVEL OPEN  DOWNTOWN"]},
     "thps3": {"seed": "0\t23\t1023\t0\t0\n0\t24\t7\t0\t0\n", "page": "right", "downs": 1, "id": 25,
-              "expect": ["career: THPS3's levels are in, $99,500 in all", "mode 4, level 25: NO MEDAL  MEDAL OPENS SUBURBIA",
+              "expect": ["career: THPS3's levels are in, $99,500 in all", "mode 4, level 25: NO MEDAL   NEXT: SUBURBIA, A MEDAL",
                          "career: a CAREER contest on level 25 (best medal 0)", "career: contest 25, medal 3, best 3, cash +30000", "opens 26",
                          "NEW BEST MEDAL  GOLD  +$30,000 | NEXT LEVEL OPEN  SUBURBIA"]},
 }

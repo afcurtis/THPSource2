@@ -276,37 +276,4 @@ struct HomeLanding {
     return levels.empty() ? kNewYork : levels[roll % levels.size()];
 }
 
-// High Scores (A8): a mode's boards are its levels in its list's order, without RANDOM (THPS2's, then THPS1's), then for FREE SKATE and SINGLE SESSION THPS3's and
-// THPS4's when imported (`imported`: bit 1 << set)
-[[nodiscard]] inline std::vector<int> board_levels(int mode, bool thps1 = false, unsigned imported = 0) {
-    std::vector<int> out;
-    for (int level : level_list(mode, thps1)) {
-        if (level >= 0) {
-            out.push_back(level);
-        }
-    }
-    if (mode == kSpeedRun && paged(mode, thps1) && (imported & (1u << kThps3Set)) != 0) {
-        out.insert(out.end(), std::begin(kCareerThps3), std::end(kCareerThps3));   // THPS3's goal levels (G5)
-    } else if (!chain_pages(mode) && paged(mode, thps1)) {
-        for (const int set : {kThps3Set, kThps4Set}) {
-            for (int row = 0; (imported & (1u << set)) != 0 && row < set_levels(set); ++row) {
-                out.push_back(set_first(set) + row);
-            }
-        }
-    }
-    return out;
-}
-
-// The board shown first: the level last played in the mode, else the level on screen, else the list's first
-[[nodiscard]] inline int board_start(const std::vector<int>& boards, int last, int current) {
-    for (int want : {last, current}) {
-        for (int k = 0; k < static_cast<int>(boards.size()); ++k) {
-            if (want >= 0 && boards[static_cast<std::size_t>(k)] == want) {
-                return k;
-            }
-        }
-    }
-    return 0;
-}
-
 }  // namespace opentony::runtime::arcade

@@ -65,23 +65,31 @@ int main() {
     }
     {   // the lines under the list
         ac::Progress p;
-        CHECK(p.text(0) == "GOALS 0 OF 10  NEED $1,000 FOR SCHOOL II");
-        CHECK(p.text(0, true) == "GOALS 0/10  NEED $1,000 FOR SCHOOL II");
-        CHECK(p.text(14) == "GOALS 0 OF 6  NEED 2 GOALS FOR SCHOOL");
-        CHECK(p.text(1) == "LOCKED  NEED $1,000" && p.text(3) == "LOCKED  NEED $1,000 FOR SCHOOL II");
+        CHECK(p.text(0) == "GOALS 0 OF 10   NEXT: SCHOOL II, $1,000");
+        CHECK(p.text(0, true) == "GOALS 0/10   NEXT: SCHOOL II, $1,000");
+        CHECK(p.text(14) == "GOALS 0 OF 6   NEXT: SCHOOL, 2 GOALS");
+        CHECK(p.text(1) == "LOCKED   NEEDS $1,000" && p.text(3) == "LOCKED   NEEDS A MEDAL" && p.text(13) == "LOCKED");
         p.merge(0, 0x3ff, 0xff, 0);
         p.merge(1, 0x3, 0, 0);
-        CHECK(p.text(1) == "GOALS 2 OF 10" && p.text(2) == "NO MEDAL  MEDAL OPENS NY CITY");
+        CHECK(p.text(1) == "GOALS 2 OF 10   NEXT: NY CITY, A MEDAL" && p.text(2) == "NO MEDAL   NEXT: NY CITY, A MEDAL");
         p.award(2, ac::kSilver);
-        CHECK(p.text(2) == "SILVER" && p.text(3) == "GOALS 0 OF 10  NEED $15,000 FOR VENICE BEACH");
-        CHECK(p.text(0) == "GOALS 10 OF 10  COMPLETE" && p.complete(0) && !p.complete(2));
+        CHECK(p.text(2) == "SILVER   NEXT: VENICE BEACH, $15,000" && p.text(3) == "GOALS 0 OF 10   NEXT: VENICE BEACH, $15,000");
+        CHECK(p.text(0) == "COMPLETE   NEXT: VENICE BEACH, $15,000" && p.complete(0) && !p.complete(2));
         CHECK(p.first_to_play(ac::order(2)) == 1);   // Hangar complete: School II
         p.award(2, ac::kGold);
-        CHECK(p.text(2) == "GOLD");
+        CHECK(p.text(2) == "GOLD   NEXT: VENICE BEACH, $15,000");
+        p.merge(1, 0x3ff, 0xffffffffu, 0xffffffffu);
+        p.merge(3, 0x3ff, 0xffffffffu, 0xffffffffu);
+        p.merge(4, 0x3ff, 0xffffffffu, 0xffffffffu);
+        CHECK(p.text(3) == "COMPLETE   NEXT: PHILADELPHIA, 1 MORE MEDAL");
+        p.award(5, ac::kGold);
+        p.merge(6, 0x3ff, 0xffffffffu, 0xffffffffu);
+        CHECK(p.next_locked(2) == -1 && p.text(6) == "COMPLETE" && p.text(7) == "NO MEDAL" && p.text(5, true) == "GOLD");
+        CHECK(p.total_text(2, true) == "TOTAL  GOALS 50/50  GOLD 2/3   " + ac::dollars(p.game_cash(2)));
         ac::Progress t;
         t.merge(14, 0x1f, 0, 0);
         t.merge(15, 0x7, 0, 0);
-        CHECK(t.text(17) == "NO MEDAL  MEDAL OPENS DOWNTOWN" && t.text(16) == "GOALS 0 OF 6");
+        CHECK(t.text(17) == "NO MEDAL   NEXT: DOWNTOWN, A MEDAL" && t.text(16) == "GOALS 0 OF 6   NEXT: DOWNTOWN, A MEDAL");
         CHECK(ac::Progress::need_text(21) == "2 MEDALS" && ac::Progress::need_text(18) == "A MEDAL" && ac::Progress::need_text(19) == "13 GOALS");
     }
     {   // the cash: got goals by their table cash, got pickups by theirs, contests' purses by the best medal, out of every level's all
@@ -95,20 +103,19 @@ int main() {
             all += ac::cash(at.id, full);
         }
         CHECK(all == 100000 && ac::kLevelCash.size() == 11);
-        CHECK(ac::game_max_cash(2) == 57500 + 88500 && ac::game_max_cash(1) == 42500 && ac::max_cash(true) == 188500 && ac::max_cash(false) == 146000);
+        CHECK(ac::game_max_cash(2) == 57500 + 88500 && ac::game_max_cash(1) == 42500);
         ac::Progress p;
-        CHECK(p.cash_total(true) == 0 && p.cash_text(2) == "CASH $0 OF $146,000" && p.cash_text(2, true) == "CASH $0/$146,000");
-        CHECK(p.cash_text(1) == "GOALS 0 OF 30   CASH $0");
+        CHECK(p.game_cash(2) == 0 && p.total_text(2) == "TOTAL  GOALS 0 OF 50  GOLD 0 OF 3   $0" && p.total_text(2, true) == "TOTAL  GOALS 0/50  GOLD 0/3   $0");
+        CHECK(p.total_text(1) == "TOTAL  GOALS 0 OF 30  GOLD 0 OF 3");
         const ac::LevelCash& hangar = *ac::level_cash(0);
         p.merge(0, 0x3, 0x1, 0);   // High, Pro and the first pickup
-        CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0]);
+        CHECK(p.game_cash(2) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && p.total_text(2) == "TOTAL  GOALS 2 OF 50  GOLD 0 OF 3   " + ac::dollars(p.game_cash(2)));
         const ac::LevelCash& warehouse = *ac::level_cash(14);
         p.merge(14, 0x3c0, 0, 0);  // bits 6..9: no THPS1 goal, nothing paid
-        CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && warehouse.goals[6] == 0);
+        CHECK(p.game_cash(1) == 0 && warehouse.goals[6] == 0);
         p.merge(14, 0x20, 0, 0);   // the 100% row pays
-        CHECK(p.cash_total(true) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] + warehouse.goals[5] && warehouse.goals[5] > 0);
-        CHECK(p.cash_total(false) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && p.game_cash(2) == p.cash_total(false));
-        CHECK(p.cash_text(1) == "GOALS 0 OF 30   CASH " + ac::dollars(warehouse.goals[5]));
+        CHECK(p.game_cash(1) == warehouse.goals[5] && warehouse.goals[5] > 0);
+        CHECK(p.total_text(1) == "TOTAL  GOALS 0 OF 30  GOLD 0 OF 3");
         CHECK(ac::level_cash(2) == nullptr && ac::cash(2, ac::Level{0x3ff, {1, 1}}) == 0 && ac::cash(2, ac::Level{0x1000, {0, 0}}) == 2000);
     }
     {   // THPS3 (THPS3goals.md G4, ClassicCareer.md C3): in only with the import, open from Foundry on its own, by goals; made-up cash, C1's needs
@@ -124,24 +131,24 @@ int main() {
         data.purses = {{{20000, 7000, 3000}, {20000, 7000, 3000}, {20000, 7000, 3000}}};
         ac::Progress p;
         p.merge(23, 0x3, 0x2, 0);
-        CHECK(p.cash_total(true) == 0);   // kept in the file, not counted without the import
+        CHECK(p.game_cash(3) == 0);   // kept in the file, not counted without the import
         ac::Thps3 part = data;
         part.cash.resize(1);
         CHECK(!ac::set_thps3(part) && !ac::thps3_in());
         CHECK(ac::set_thps3(data) && ac::thps3_in());
         CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21, 23, 24, 26, 27, 29}));
-        CHECK(ac::game_max_cash(3) == 5 * 55 + 3 * 30000 && p.cash_total(true) == 3);   // the stat points and decks pay nothing (FixBatchDec22 B3)
+        CHECK(ac::game_max_cash(3) == 5 * 55 + 3 * 30000 && p.game_cash(3) == 3);   // the stat points and decks pay nothing (FixBatchDec22 B3)
         CHECK(p.open(23) && !p.open(24) && ac::career_level(25) && !ac::career_level(31) && p.open(14));
         CHECK(ac::total(23) == 10 && ac::previous(23) == -1 && ac::previous(26) == 25 && ac::next(24) == 25 && ac::next(30) == -1);
-        CHECK(p.text(23) == "GOALS 2 OF 10  NEED 4 GOALS FOR LOS ANGELES" && p.text(24) == "LOCKED  NEED 4 GOALS");
+        CHECK(p.text(23) == "GOALS 2 OF 10   NEXT: LOS ANGELES, 4 GOALS" && p.text(24) == "LOCKED   NEEDS 4 GOALS");
         p.merge(23, 0x31f, 0, 0);
         CHECK(p.got(23) == 7 && p.counter(3) == 7 && p.open(24) && !p.open(25));
         p.merge(24, 0x7, 0, 0);
-        CHECK(p.open(25) && !p.open(26) && p.text(25) == "NO MEDAL  MEDAL OPENS SUBURBIA");
+        CHECK(p.open(25) && !p.open(26) && p.text(25) == "NO MEDAL   NEXT: SUBURBIA, A MEDAL");
         CHECK(p.award(25, ac::kGold) == 30000 && p.open(26) && p.game_cash(3) == ac::cash(23, p.level(23)) + ac::cash(24, p.level(24)) + 30000);
-        CHECK(p.cash_text(3) == "GOALS 10 OF 50   CASH " + ac::dollars(p.game_cash(3)));
+        CHECK(p.total_text(3) == "TOTAL  GOALS 10 OF 50  GOLD 1 OF 3");
         ac::set_thps3({});
-        CHECK(!ac::thps3_in() && ac::max_cash(true) == 188500);
+        CHECK(!ac::thps3_in());
     }
     {   // the file: a round trip; bad lines skipped, the rest kept
         ac::Career c;

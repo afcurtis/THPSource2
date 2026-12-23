@@ -219,13 +219,13 @@ std::string arcade_to_beat(int mode, int level) {
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;
-        std::string what = mode == 4 && level >= 0 ? ": " + career_text(level) + ", " + career_cash_text(level) : "";
+        std::string what = mode == 4 && level >= 0 ? ": " + career_text(level) + ", " + career_total_text(level) : "";
         std::printf("scores: arcade TO BEAT for mode %d, level %d%s\n", mode, level, what.c_str());
         std::fflush(stdout);
     }
     if (mode == 4) {
-        // CAREER (A11): the level's goals and what opens the next; after a newline the skater's career cash (front_update_late.cpp draws it as a second line)
-        return (level >= 0 ? career_text(level) : std::string()) + "\n" + career_cash_text(level);
+        // CAREER (A11): the level and what opens next; after a newline the game's totals (front_update_late.cpp draws it as a second line)
+        return (level >= 0 ? career_text(level) : std::string()) + "\n" + career_total_text(level);
     }
     const sc::File* loaded = score_file();
     if (loaded == nullptr) {
@@ -379,38 +379,6 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
     }
 }
 
-// In-game High Scores (A8): a level's best on each board (the summary), or a mode's Top 10 on a level, read from the score file (again when it changed)
-void arcade_board_lines(int mode, int level, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out) {
-    out.clear();
-    const opentony::scores::File* file = score_file();
-    const std::vector<opentony::scores::Record> none;
-    const std::vector<opentony::scores::Record>& records = file != nullptr ? file->records : none;
-    const arcade_results::BoardView view = mode == arcade_results::kSummaryMode
-                                               ? arcade_results::summary_view(records, level, index, count, trimmed(letters_at(kInitials)), progress_medal(level),
-                                                                              progress_goals(level), moves_tag(level))
-                                               : arcade_results::board_view(records, mode, level, index, count, trimmed(letters_at(kInitials)), moves_tag(level));
-    static int said = -1;
-    if (said != mode * 100 + level) {
-        said = mode * 100 + level;
-        log_line("scores: arcade board " + view.title + " | " + view.level + " | " + view.place + " | " + std::to_string(view.rows.size()) + " rows" +
-                 (view.rows.empty() ? "" : " | #1 " + view.rows.front().initials + " " + view.rows.front().value));
-    }
-    for (const arcade_results::Text& t : arcade_results::board_lines(view, runtime::host_options().extended_font_characters)) {
-        runtime::HostOptions::ArcadeText a;
-        a.text = t.text;
-        a.x = t.x;
-        a.y = t.y;
-        a.scale = t.scale;
-        a.r = t.r;
-        a.g = t.g;
-        a.b = t.b;
-        a.justify = t.justify;
-        a.pulse = t.pulse;
-        a.medal = t.medal;
-        out.push_back(std::move(a));
-    }
-}
-
 // the initials entry is open: the front end's letter and cursor sounds play only then (2026-12-20: they played with no entry to change)
 bool arcade_results_entry() { return g_screen && g_screen->entry; }
 
@@ -477,7 +445,6 @@ void install() {
         runtime::host_options().arcade_results_lines = arcade_results_lines;
         runtime::host_options().arcade_results_input = arcade_results_input;
         runtime::host_options().arcade_results_entry = arcade_results_entry;
-        runtime::host_options().arcade_board_lines = arcade_board_lines;
     }
     std::atexit([] { scores_shutdown(); });   // ExitProcess runs the DLL's exit list: a run still held for its initials is written
     log_line("scores: recording finished runs (OT_SCORES_FILE)");

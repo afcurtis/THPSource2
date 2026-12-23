@@ -119,15 +119,10 @@ A1, 2026-12-09, read at THPSource2 `9835b34`. The timings are the person's own r
 
 ## A8: High Scores boards
 
-Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is its submenu and 0x46 its pages.
+The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 
 
-- **A8 (2026-12-11).** Statuses `kStatusArcadeBoards = 0x45` (the four modes, a CMenu in `kMenuRestart`, names in the quick level names' slots) and
-  `kStatusArcadeBoard = 0x46` (host lines: `HostOptions::arcade_board_lines`, `arcade_results.hpp` `board_view`/`board_lines`, Top 10 with skater, your best below
-  the ten as a footer). Levels: `arcade::board_levels` (the list without RANDOM), first `board_start` (last played in the mode, else the level on screen). The chrome
-  Without Extended font characters, the arrows are PREV / NEXT at x 0x50 / 0x1b0, y 0x36 (hit box ±0x18, ±10). With it enabled in the 64-bit standalone, the board uses the added arrow glyphs and displays the level index/total with `/`. 0x45/0x46 joined every menu-up check (`core_main.cpp` pad and
-  hold, `standalone_options.cpp` camera and autokick, `standalone_platform.cpp` mouse presses). HIGH SCORES is greyed without a score file. Checked by
-  `scripts/play/qs/arcade_boards.sh`.
+- The boards of A8 (statuses 0x45 / 0x46, a mode's Top 10 a level) and the summaries after them are gone since 2026-12-23: the launcher's Leaderboard has them.
 
 ## A9: player docs
 
@@ -224,14 +219,17 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 
 ## Progress
 
-- **PROGRESS (2026-12-20, the person's design).** The main menu's HIGH SCORES became PROGRESS (`kArcadeProgress`). It opens a submenu (status 0x45, `arcade_boards_open`, `ProgressLine`) of LEVELS and SKATERS, with a line under it at the TO BEAT row (`arcade_progress_display`, `arcade_low_line`; host `arcade_progress_preview`): two lines, as CAREER's (the person, 2026-12-20): the loaded skater's in the yellow, then ALL (every paged skater added up) in grey. LEVELS "TONY HAWK  GOLD 1 OF 6   GOALS 6 OF 86" / "ALL  GOLD 1 OF 114   GOALS 6 OF 1634" (golds of CAREER's contests, `arcade_career.hpp contests`: 9 with THPS3 in; ALL's times the skaters); SKATERS "TONY HAWK  CASH $15,300" / "ALL  CASH $X   N SKATERS WITH PROGRESS". Both pages are status 0x46: no new status joined the menu-up checks. Back from a page goes to the submenu on its line, Back from the submenu to the main menu on PROGRESS.
-  - **LEVELS** is A8's summary (`kBoardSummary`), titled LEVELS. For the loaded skater (`kSkaterSlot`), the HIGHEST JUDGE SCORE row of a contest level carries its CAREER medal (none on other levels, C4): `BoardRow::medal` → `Text::medal` → `HostOptions::ArcadeText::medal`. `arcade_board_display` draws it with `arcade_medal_at` after the text's width (0x004739d0, at the text's scale). `arcade_board_open` calls `arcade_medals_load` (it keeps images already made). A career level gets a fifth row, CAREER GOALS "6 OF 10"; five rows are 0x1c apart, four 0x20. Host: `progress_medal`, `progress_goals` in `standalone_challenge.cpp`, passed to `summary_view`.
-  - **SKATERS** is `kBoardSkaters` (5). `board_levels` holds skater rows (host `arcade_progress_skaters`: the Settings' `quick_skater_offered` skaters plus the loaded one, starting on the loaded one). Each page comes from `kits/arcade_progress.hpp skater_lines` (ctest `opentony_arcade_progress_test`):
-    - CAREER: the goals' and pickups' cash, then goals and levels complete.
-    - CONTESTS (C4; COMPETITION, the ladder's, before): the contests' purses, then the medal counts. The two add up to `cash_total` / `max_cash`: the purses count once.
-    - TOTAL CASH.
-    - The figures are read with `Career::find`, never `of()`, so paging does not give a skater the v1 file's shared career. The log line is `challenge: progress: skater N NAME | goals .. | levels .. | medals g/s/b | cash goals + purses`.
-  - Checked by `scripts/play/qs/arcade_boards.sh`, which uses its own folder (`build/play/qs/NAME-data`) with a seeded career and a medal.
+- **PROGRESS (2026-12-23, the person's pick: "how far is this skater in each game?").** The main menu's PROGRESS (`kArcadeProgress`) opens straight on one page for the
+  loaded skater, status 0x46 `kStatusArcadeProgress` (`arcade_progress_open` / `_update` / `_display`, drawn by `host_texts_display`). Left / right, the wheel or a click on
+  PREV / NEXT changes skater (host `arcade_progress_skaters`: the Settings' `quick_skater_offered` skaters, the discs' and the loaded one); Back is the main menu on PROGRESS.
+  - `kits/arcade_progress.hpp` (ctest `opentony_arcade_progress_test`): `games` (THPS1 36 goals, THPS2 50, THPS3 50 when `thps3_in`; the host adds THPS4 from `thps4_totals` when
+    its goals are in), `page_lines` (a row a game: GOALS got/of, GOLD got/of its contests; COMPLETE n%), `percent`: goals + golds got of all, rounded down; a THPS4 gold is
+    already one of its goals and counts once.
+  - **Against the launcher's Completion of a skater** (`stats.hpp skater_career` + THPS4's): the same rule, but the launcher does not count THPS3's 50 goals and also has the visits' and
+    `Saves\*.SAV`'s goals and medals; the game's page is `arcade_career.tsv` / `arcade_career4.tsv` alone. The two can differ.
+  - Read with `Career::find`, never `of()`, so paging gives no skater the v1 file's shared career. Log: `challenge: progress: skater N NAME | THPS1 6/36 0/3 | ... | 5%`.
+  - Gone with it: the submenu (0x45, unused now), LEVELS' best scores (`board_view`, `summary_view`, `arcade::board_levels`), SKATERS' cash, the two preview lines.
+  - Checked by `scripts/play/qs/arcade_boards.sh` (its own folder, a seeded career, THPS3 + THPS4 imported; pictures of the page).
 
 ## Level pages (THPS3+4.md L5b)
 
@@ -252,7 +250,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 - **The set swap** (`options_each_poll`): `arcade::set_of(next)` picks the set, `level_set_apply` swaps, `next -= set_first`; a refused set (files gone)
   goes back to THPS2 and New York. The level in play's id is `arcade::level_id(row, level_set)`.
 - **Recording:** scores and stats of THPS3/THPS4 runs are kept (the L5 skips are gone): `scores::set_level(level_set, row)` in `standalone_scores.cpp`
-  (run end, combo card, sessions) and `standalone_stats.cpp`. PROGRESS's boards (`board_levels(mode, thps1, imported_sets)`) add the imported sets'
+  (run end, combo card, sessions) and `standalone_stats.cpp`. (Until 2026-12-23) PROGRESS's boards (`board_levels(mode, thps1, imported_sets)`) added the imported sets'
   levels to FREE SKATE's and SINGLE SESSION's (and the summary's).
 - Checked by `scripts/play/thps34/arcade.py PAGES [--none]` (FREE SKATE, right PAGES times, Enter: Foundry with 1, College with 2).
 
@@ -272,16 +270,19 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   0x400 gold, 0x800 silver, 0x1000 bronze, ORed; the best is the lowest bit (`medal_of_word`). `countable()` is 0 for a contest: no goals, `total` 0;
   `complete` = gold. Its purse (`purse_paid`) is retail's steps summed by the best medal: THPS2 Marseille 2,750/2,250/2,000 (gold $7,000), Skatestreet
   $19,000, The Bullring $62,500 (`thps2_purse`); THPS1 none; THPS3 from goals.bin (20,000/7,000/3,000 each: gold $30,000). `cash()` adds it, so the totals,
-  PROGRESS's cash and `max_cash` carry it (THPS2 $146,000, THPS1 $42,500, THPS3 $99,500 with the USA disc).
+  `game_max_cash` carry it (THPS2 $146,000, THPS1 $42,500, THPS3 $99,500 with the USA disc).
 - **THPS3's stat points and decks** (FixBatchDec22 B3): power-up kinds 0x1a (five a level) and 0x18 (one) in its TRGs, which THPS2 reads as cash. On a THPS3 row
   (`level_set::thps3_row`) they keep the cash icons' bits (`cash0`/`cash1`, the 100% goal needs all six) but pay nothing: `WorldKit::powerup_take_effect` says "STAT POINT 3 OF 5" /
   "NEW DECK" (`thps3_item_text`) and gives `Career::give_money` 0; `imported_writes` points "Cash Icons Cleared" (0x0052e2e8) at "Stats and Deck Cleared";
   `career_import_start` gives them no pay, so totals worked out from old bits drop by them. Models: `sk3items.psx` (same checksums as THPS2's cash, 0xcc4e141f stat, 0x694ed947 deck),
   loaded by GameLoad into its own region (`kSetItemsRegion`; 0xff: THPS2's cash model). Kind 0x19 is in no THPS3 level. Shown only where cash was: a career or speed run on a goal level.
   Headless: `thps34/career4.py K OT_LEVEL_SET=thps3 OT_THPS4_CAREER=0 OT_QUICK_MODE=speedrun OT_SPEED_RUN_TEST=999999 kind:1a:N ...`.
-- **Lines under the list** (`Progress::text`, `cash_text(game)`): a goal level "GOALS 3 OF 10  NEED $3,000 FOR MARSEILLE" / "... COMPLETE"; a contest "NO MEDAL
-  MEDAL OPENS NY CITY", "SILVER", "BRONZE  NEED $15,000 FOR VENICE BEACH"; THPS1 "NEED 8 GOALS FOR SKATEPARK CHICAGO". The grey line is the page's game: THPS2
-  "CASH $X OF $146,000", THPS1 / THPS3 "GOALS N OF 30 (50)   CASH $X" (N the counter). A locked line (seen only when nothing is open) "LOCKED  NEED $1,000".
+- **Lines under the list** (2026-12-23: one layout in all four games). Yellow, `Progress::text`: this level, then the game's next locked level (`next_locked`, the first row not
+  met) with its own rule: "GOALS 3/10   NEXT: MARSEILLE, $3,000", "SILVER   NEXT: VENICE BEACH, $15,000", "NO MEDAL   NEXT: NY CITY, A MEDAL" ("1 MORE MEDAL" when one is got),
+  "COMPLETE", "LOCKED   NEEDS $1,000" (seen only when nothing is open). Grey, `total_text(game)`: "TOTAL  GOALS 12/50  GOLD 1/3   $12,450" (cash THPS2 only). THPS1's total is of
+  30, its tapes: the count its levels open by, not the 36 PROGRESS has. THPS4's (`arcade_career4.hpp text`, `second_text`): NEXT is the cheapest level points alone open;
+  "LOCKED   PRESS TO BUY, 10 POINTS", then "PRESS AGAIN TO BUY, 10 POINTS" over "YOU HAVE 13 POINTS   THIS CANNOT BE UNDONE"; "LOCKED   NEEDS 30 POINTS", "NEEDS 2 OF SAN FRANCISCO,
+  ALCATRAZ, KONA" (the longest: ends at 600 of 640), "NEEDS EVERY OTHER LEVEL, 100 POINTS". " OF " for "/" without the extended font. The results screen keeps `opens_text`.
   Each goal run's CAREER TOTAL (+0x04) is the level's game's cash (`game_cash`), no longer the whole career's.
 - **A contest pick** (`standalone_challenge.cpp`): front mode 1 on the contest row, as the quick start's competition. `challenge_prepare_level` sets `g.contest` (Arcade, a contest
   id, the row's contest byte set) and takes the competition set-up: `judge_level` -1 (the row's own +0x50..,
@@ -306,7 +307,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 
 - **The fourth page, THPS4's own career (THPS4career.md F6, 2026-12-22).** `kCareerPages` 4 (SPEED RUN `kSpeedRunPages` 3), `career_page(3, true)` = 32..39 in the disc's
   order; closed without `host_options().career_thps4` (goals4.bin). `kits/arcade_career4.hpp` (ctest `opentony_arcade_career4_test`) has the rule, the lines and the
-  file; `standalone_thps4.cpp` owns the progress; `career_state` / `career_text` / `career_cash_text` / `progress_goals` / `progress_totals` send ids 32..39 there.
+  file; `standalone_thps4.cpp` owns the progress; `career_state` / `career_text` / `career_total_text` / `progress_games` send ids 32..39 there.
   - **Buying.** Locked lines are dimmed but not disabled (the cursor stands on them). Enter: `arcade_career_buy(level, false)` 1 = ask (`arcade_career_asking`, the two
     lines say so; Back, another line or another page drops it), the second Enter at least 10 frames later buys (2); 0 = not for sale (the lines say why). Price and points
     from the import; London needs two of San Francisco, Alcatraz, Kona; Little Big World needs all the others open. Difficulty = the order among the bought goal levels.
@@ -326,7 +327,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
   THPS3's page is greyed without goals.bin (`career_thps3`, as CAREER: the import hint, "AGAIN" for an import with no goals).
 - **The run:** a THPS3 row takes THPS2's set-up (`g.thps1` is THPS1's set only): goals.bin gives each goal level ten typed rows, so the target is every goal and
   the cash (mask 1023, the speedrun_cash board; THPS3's 100% is THPS2's rule, G3a). Splits, the unfinished screen and the board use `scores::set_level`: ids 23..31.
-- **Boards:** `board_levels(kSpeedRun, ...)` adds 23, 24, 26, 27, 29 when THPS3 is imported (PROGRESS); the launcher's `board_speed_run_level` takes the same five.
+- **Boards:** the launcher's `board_speed_run_level` takes the same five.
 - Checked: `opentony_arcade_lists_test`, `launcher_core_test`; `scripts/play/thps34/arcade_speed.py` (a finished run on Foundry, an unfinished one on LA).
 
 ## Parks page (THPS3+4.md L9)

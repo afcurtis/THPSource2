@@ -60,14 +60,13 @@ constexpr std::uint32_t kStatusArcadeLevels = 0x42;
 constexpr std::uint32_t kStatusArcadeSettings = 0x43;
 // Arcade Mode's results screen and free skate card (A6): the host's lines (host_options.hpp arcade_results_lines) over the frozen level, the initials entry
 constexpr std::uint32_t kStatusArcadeResults = 0x44;
-// Arcade's High Scores (A8): the four modes (a CMenu in kMenuRestart), then a mode's board for a level (the host's lines; left and right through the levels)
-constexpr std::uint32_t kStatusArcadeBoards = 0x45;
-constexpr std::uint32_t kStatusArcadeBoard = 0x46;
+// Arcade's PROGRESS: a page a skater (the host's lines; left and right through the skaters). 0x45 was its submenu until 2026-12-23
+constexpr std::uint32_t kStatusArcadeProgress = 0x46;
 // Arcade's VIEW GOALS (2026-12-13): the pause menu's line in a career run or speed run; the level's goals over the frozen level, the ones got greyed, Back to the pause
 constexpr std::uint32_t kStatusArcadeGoals = 0x47;
 constexpr std::uint32_t kArcadeViewGoalsText = 0x7ff0ff00;   // "VIEW GOALS" (scratch, front_update_late.cpp arcade_write_lines; ARCADE MENU's old slot)
 constexpr std::uint32_t kArcadeSettingsLine = 4;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
-[[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard; }
+[[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings || status == kStatusArcadeProgress; }
 
 }  // namespace front
 
@@ -203,7 +202,7 @@ private:
     void arcade_levels_update(const Buttons& buttons, bool& leave);
     void arcade_page_title_display();
     void arcade_to_beat_display();
-    void arcade_medals_load();                        // the medal pictures, PROGRESS's and THPS4's (front_update_late.cpp)
+    void arcade_medals_load();                        // the medal pictures, THPS4's contests' (front_update_late.cpp)
     void arcade_medal_at(int medal, std::int32_t x, std::int32_t y, std::int32_t scale);
     void arcade_low_line(std::int32_t y, const std::string& words);   // the TO BEAT row's x and height
     void arcade_settings_open(std::uint32_t line);
@@ -215,12 +214,9 @@ private:
     void arcade_results_display();
     void host_texts_display(void (*lines)(std::vector<HostOptions::ArcadeText>& out));
     void arcade_write_lines();
-    void arcade_boards_open(std::uint32_t line);
-    void arcade_boards_update(const Buttons& buttons);
-    void arcade_progress_display();                   // the line under PROGRESS's submenu
-    void arcade_board_open(int mode);
-    void arcade_board_update(const Buttons& buttons);
-    void arcade_board_display();
+    void arcade_progress_open();
+    void arcade_progress_update(const Buttons& buttons);
+    void arcade_progress_display();
     void arcade_goals_update(const Buttons& buttons);
     void arcade_goals_display();
     void arcade_goals_after_run();

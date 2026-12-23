@@ -49,13 +49,6 @@ int main() {
             CHECK(ar::speed_run_level(ar::random_level(ar::level_list(ar::kSpeedRun), roll)));
         }
     }
-    {   // High Scores (A8): the boards are the list without RANDOM; the first shown is the mode's last level, else the level on screen, else the first
-        CHECK((ar::board_levels(ar::kSpeedRun) == std::vector<int>{0, 1, 3, 4, 6}));
-        CHECK(ar::board_levels(ar::kFreeSkate).size() == 13);
-        CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), 4, 3) == 3);
-        CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 3) == 2);
-        CHECK(ar::board_start(ar::board_levels(ar::kSpeedRun), -1, 2) == 0);   // Marseille: no speed run board, the first
-    }
     {   // THPS1's levels (plans thps1.md T3): one continuous list, THPS1's straight after THPS2's with no heading (ArcadeMode.md A10); Downhill Jam, Skatepark Chicago
         // and Warehouse only there
         const std::vector<int> free = ar::level_list(ar::kFreeSkate, true);
@@ -90,16 +83,11 @@ int main() {
             CHECK(level >= 0 && !ar::park_level(level));
         }
         CHECK(ar::set_of(31) == ar::kThps3Set && ar::set_of(32) == ar::kThps4Set && ar::set_of(40) == ar::kThps2Set && ar::set_first(ar::kThps4Set) == 32);
-        CHECK(ar::board_levels(ar::kSingle, true, 1u << ar::kThps4Set).back() == 39 && ar::board_levels(ar::kSingle, true).back() == 22);
-        // SPEED RUN's pages (THPS3goals.md G5): CAREER's three; its boards add THPS3's five goal levels when imported, never THPS4's
+        // SPEED RUN's pages (THPS3goals.md G5): CAREER's three
         CHECK(ar::paged(ar::kSpeedRun, true) && ar::page_count(ar::kSpeedRun) == 3 && ar::chain_pages(ar::kSpeedRun) && !ar::chain_pages(ar::kSingle));
-        CHECK(ar::board_levels(ar::kSpeedRun, true, 1u << ar::kThps4Set) == ar::board_levels(ar::kSpeedRun, true));
-        CHECK((ar::board_levels(ar::kSpeedRun, true, 0xc) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21, 23, 24, 26, 27, 29}));
         // the window: 13 of 22 lines, the cursor kept off its edges
         CHECK(ar::window_top(0, 0, 22, 13) == 0 && ar::window_top(5, 0, 22, 13) == 0 && ar::window_top(12, 0, 22, 13) == 1);
         CHECK(ar::window_top(21, 0, 22, 13) == 9 && ar::window_top(9, 9, 22, 13) == 8 && ar::window_top(16, 0, 22, 13) == 5 && ar::window_top(3, 0, 10, 13) == 0);
-        const std::vector<int> boards = ar::board_levels(ar::kSpeedRun, true);
-        CHECK((boards == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
     }
     {   // CAREER (A11): RANDOM, THPS2's goal levels in career order, then THPS1's
         CHECK((ar::level_list(ar::kCareer) == std::vector<int>{0, 1, 3, 4, 6}));
@@ -114,7 +102,6 @@ int main() {
         CHECK((ar::chain_page(ar::kCareer, 3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38, 39}));
         CHECK(ar::page_step(0, -1, 4) == 3 && ar::page_step(3, 1, 4) == 0 && ar::page_step(0, -1, 3) == 2);
         CHECK(ar::career_start_page(33, [](int level) { return level == 33 ? 1 : 0; }) == 3 && ar::career_start_page(-1, [](int level) { return level < 32 ? 2 : level == 32 ? 1 : 0; }) == 3);
-        CHECK(ar::board_levels(ar::kCareer, true, 0xc) == ar::level_list(ar::kCareer, true));
         // the page it opens on
         const auto fresh = [](int level) { return level == 0 || level == 23 ? 1 : 0; };
         CHECK(ar::career_start_page(-1, fresh) == 1 && ar::career_start_page(23, fresh) == 2 && ar::career_start_page(24, fresh) == 1);

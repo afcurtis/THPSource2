@@ -152,8 +152,6 @@ int main() {
         in.run.score = 300;
         s = build(file, in);
         CHECK(!s.entry && s.rank > 20 && s.vs_best.text == "-611,691 TO YOUR BEST");
-        const BoardView v = board_view(file, 1, 4, 4, 13, "AFC");
-        CHECK(v.rows[0].mine && v.rows[0].value == "611,991" && v.rows[4].mine && v.rows[5].value == "20,000" && !v.rows[5].mine);
         int above = 0;   // 3,566's place: 6 runs of theirs above and the house rows 20,000..4,000
         for (const sc::Record& r : board_runs(file, 4, sc::Board::Scores)) {
             if (r.score > 3566) {
@@ -336,63 +334,8 @@ int main() {
         in.run.splits = {{2, 1000}, {0, 2000}};
         CHECK(build({best}, in).vs_best.text == "2 GOALS FASTER THAN YOUR BEST");
     }
-    // In-game High Scores (A8): an empty board, a level never played on that board, the top 10, your rows, your best below the ten
-    {
-        BoardView v = board_view({}, 2, 3, 2, 5, "AFC");
-        CHECK(v.rows.empty() && v.title == "HIGH SCORES  SPEED RUN" && v.level == "NY CITY" && v.place == "3 OF 5" && v.label == "FASTEST TIMES");
-        bool none = false;
-        for (const Text& t : board_lines(v)) {
-            none = none || t.text == "NO SCORE YET";
-        }
-        CHECK(none);
-        std::vector<sc::Record> file;
-        for (int k = 0; k < 12; ++k) {
-            file.push_back(run(sc::Mode::Single, 3, k == 11 ? "AFC" : "ZZZ", 1000 * (20 - k), static_cast<std::size_t>(k)));
-        }
-        file.push_back(run(sc::Mode::Single, 4, "AFC", 999999, 12));   // another level
-        file.push_back(speed(3, "AFC", 5000, 13));                     // another board
-        v = board_view(file, 1, 3, 3, 13, "afc");
-        CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[0].rank == 1 && !v.rows[0].mine);
-        CHECK(v.footer == "YOUR BEST  9,000");            // #24: below the 20th, no place
-        v = board_view(file, 1, 0, 0, 13, "AFC");                      // a level never played: the house's ten
-        CHECK(v.rows.size() == 10 && v.rows[0].value == "20,000" && v.rows[9].value == "11,000" && !v.rows[0].mine && v.footer.empty());
-        v = board_view(file, 2, 3, 2, 5, "AFC");
-        CHECK(v.rows.size() == 1 && v.rows[0].mine && v.rows[0].value == "0:05.00" && v.footer.empty());
-        const std::vector<Text> extended = board_lines(v, true);
-        CHECK(static_cast<std::uint8_t>(extended[1].text[0]) == opentony::runtime::font_extensions::kLeftArrowCode);
-        CHECK(static_cast<std::uint8_t>(extended[3].text[0]) == opentony::runtime::font_extensions::kRightArrowCode);
-        CHECK(extended[4].text == "FASTEST TIMES   3/5");
-        const std::vector<Text> retail = board_lines(v);
-        CHECK(retail[1].text == "PREV" && retail[3].text == "NEXT");
-        CHECK(extended_count_text("#2 OF 6  4 OF 10", true) == "#2/6  4/10");
-        CHECK(extended_count_text("#2 OF 6", false) == "#2 OF 6");
-    }
-    {   // PROGRESS > LEVELS (2026-12-20): the loaded skater's medal after HIGHEST JUDGE SCORE, a CAREER GOALS row on a career level
-        const std::vector<sc::Record> file;
-        const BoardView v = summary_view(file, 3, 0, 13, "AFC", 3, "6 OF 10");
-        CHECK(v.rows.size() == 5 && v.rows[3].medal == 3 && v.rows[0].medal == 0 && v.rows[4].label == "CAREER GOALS" && v.rows[4].value == "6 OF 10" && v.rows[4].mine);
-        bool medal = false, slash = false;
-        for (const Text& t : board_lines(v, true)) {
-            medal = medal || (t.text == "HIGHEST JUDGE SCORE" && t.medal == 3);
-            slash = slash || t.text == "6/10";
-            CHECK(t.y < 0xe0);
-        }
-        CHECK(medal && slash);
-        CHECK(summary_view(file, 3, 0, 13, "AFC").rows.size() == 4);
-    }
-    {   // the summary (2026-12-12): a level's best on each board, "---" where none
-        std::vector<sc::Record> file{run(sc::Mode::Single, 3, "ZZZ", 20000, 0), run(sc::Mode::Single, 3, "AFC", 30000, 1), speed(3, "AFC", 5000, 2)};
-        const BoardView v = summary_view(file, 3, 0, 13, "AFC");
-        CHECK(v.title == "LEVELS" && v.rows.size() == 4 && v.rows[0].label == "HIGHEST SCORE" && v.rows[0].value == "30,000" && v.rows[0].mine);
-        CHECK(v.rows[1].label == "HIGHEST COMBO" && v.rows[1].value == "10,000" && !v.rows[1].initials.empty() && !v.rows[1].mine);   // the house's
-        CHECK(v.rows[2].label == "SPEED RUN" && v.rows[2].value == "0:05.00" && v.rows[3].label == "HIGHEST JUDGE SCORE" && v.rows[3].value == "---");
-        bool label = false;
-        for (const Text& t : board_lines(v)) {
-            label = label || t.text == "HIGHEST JUDGE SCORE";
-            CHECK(t.text != "NO SCORE YET");
-        }
-        CHECK(label);
-    }
+    CHECK(extended_count_text("#2 OF 6  4 OF 10", true) == "#2/6  4/10");
+    CHECK(extended_count_text("#2 OF 6", false) == "#2 OF 6");
     {   // a CAREER run (A11): titled CAREER, its goals line and the level it opened, on the Single Session board
         Input in;
         in.run = run(sc::Mode::Career, 0, "TST", 25000, 0);

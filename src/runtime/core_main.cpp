@@ -413,7 +413,7 @@ Word CoreKit::game_input_update() {
     host.arcade_pad_kept = false;
     if (host.arcade) {
         const Word status = global_word(m_, 0x00561bfc);
-        if (status == 0x41 || status == 0x42 || status == 0x43 || status == 0x45 || status == 0x46 || host.arcade_release) {
+        if (status == 0x41 || status == 0x42 || status == 0x43 || status == 0x46 || host.arcade_release) {
             for (Word k = 0; k < HostOptions::kArcadePadBytes; ++k) {
                 host.arcade_pad[k] = static_cast<std::uint8_t>(global_byte(m_, 0x0056aff8 + k));
             }
@@ -447,7 +447,7 @@ Word CoreKit::game_input_update() {
                 }
             }
         };
-        if ((status == 0x41 || status == 0x42 || status == 0x43 || status == 0x45 || status == 0x46) && skater != 0 && !ride::drives()) {   // (a ride stands by itself)
+        if ((status == 0x41 || status == 0x42 || status == 0x43 || status == 0x46) && skater != 0 && !ride::drives()) {   // (a ride stands by itself)
             if (held_skater != skater) {
                 held_skater = skater;
                 for (Word k = 0; k < 3; ++k) {

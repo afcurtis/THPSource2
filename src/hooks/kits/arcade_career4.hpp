@@ -15,6 +15,7 @@
 
 #include "../../launcher/scores.hpp"
 #include "../../runtime/thps4_career.hpp"
+#include "arcade_career.hpp"
 
 #include <algorithm>
 #include <array>
@@ -66,6 +67,15 @@ enum class Sale { kOpen, kPoints, kLevels, kReady };   // open already; too few 
     return name;
 }
 [[nodiscard]] inline std::string points_text(int n) { return std::to_string(n) + (n == 1 ? " GOAL POINT" : " GOAL POINTS"); }
+[[nodiscard]] inline std::string points_short(int n) { return std::to_string(n) + (n == 1 ? " POINT" : " POINTS"); }
+// a level's contests (their golds are goals too)
+[[nodiscard]] inline int contests_of(const t4::Goals& goals, int row) {
+    int n = 0;
+    for (int k = 0; row >= 0 && row < static_cast<int>(goals.levels.size()) && k < static_cast<int>(t4::kRows); ++k) {
+        n += goals.levels[static_cast<std::size_t>(row)].goals[k].type == t4::kContest ? 1 : 0;
+    }
+    return n;
+}
 
 class Progress {
 public:
@@ -161,39 +171,39 @@ public:
         return -1;
     }
 
-    // the two lines under the list; `asking`: the level was pressed once, a second press buys it
-    [[nodiscard]] std::string text(const t4::Goals& goals, int row, bool asking = false) const {
-        const std::string cost = points_text(price(goals, row));
+    // the two lines under the list, laid out as the other games' (arcade_career.hpp text, total_text); `asking`: the level was pressed once, a second press buys it
+    [[nodiscard]] std::string text(const t4::Goals& goals, int row, bool asking = false, bool extended_font_characters = false) const {
+        const std::string cost = points_short(price(goals, row));
         switch (sale(goals, row)) {
-        case Sale::kReady: return asking ? "PRESS AGAIN TO BUY FOR " + cost : "LOCKED  PRESS TO BUY FOR " + cost;
-        case Sale::kPoints: return "LOCKED  COSTS " + cost;
-        case Sale::kLevels: return row == kLondon ? "LOCKED  OPEN 2 OF SAN FRANCISCO, ALCATRAZ, KONA" : "LOCKED  OPEN EVERY OTHER LEVEL FIRST";
+        case Sale::kReady: return (asking ? "PRESS AGAIN TO BUY, " : "LOCKED   PRESS TO BUY, ") + cost;
+        case Sale::kPoints: return "LOCKED   NEEDS " + cost;
+        case Sale::kLevels: return row == kLondon ? "LOCKED   NEEDS 2 OF SAN FRANCISCO, ALCATRAZ, KONA" : "LOCKED   NEEDS EVERY OTHER LEVEL, " + cost;
         case Sale::kOpen: break;
         }
         const int all = goals_of(goals, row);
-        if (all == 0) {
-            return "FREE ROAM  NO GOALS HERE";
+        const std::string at = all == 0               ? "NO GOALS HERE"
+                               : complete(goals, row) ? "COMPLETE"
+                                                      : "GOALS " + arcade_career::count_text(t4::goals_got(level(row).got), all, extended_font_characters);
+        int next = -1;   // the cheapest level that points alone would open, the first of the list at one price
+        for (int k = 1; k < kLevels; ++k) {
+            const Sale s = sale(goals, k);
+            if ((s == Sale::kReady || s == Sale::kPoints) && (next < 0 || price(goals, k) < price(goals, next))) {
+                next = k;
+            }
         }
-        static constexpr const char* kMedals[] = {"", "  BRONZE MEDAL", "  SILVER MEDAL", "  GOLD MEDAL"};
-        return "GOALS " + std::to_string(t4::goals_got(level(row).got)) + " OF " + std::to_string(all) +
-               (complete(goals, row) ? "  COMPLETE" : kMedals[t4::medal_got(level(row).got)]);
+        return next < 0 ? at : at + "   NEXT: " + name_of(next) + ", " + points_short(price(goals, next));
     }
-    [[nodiscard]] std::string second_text(const t4::Goals& goals, int row, bool asking = false) const {
-        const Sale s = row >= 0 ? sale(goals, row) : Sale::kOpen;
-        if (asking && s == Sale::kReady) {
-            return "YOU HAVE " + std::to_string(balance()) + "  THIS CANNOT BE UNDONE";
+    [[nodiscard]] std::string second_text(const t4::Goals& goals, int row, bool asking = false, bool extended_font_characters = false) const {
+        if (asking && row >= 0 && sale(goals, row) == Sale::kReady) {
+            return "YOU HAVE " + points_short(balance()) + "   THIS CANNOT BE UNDONE";
         }
-        if (s == Sale::kLevels) {
-            return "COSTS " + points_text(price(goals, row)) + "  YOU HAVE " + std::to_string(balance());
-        }
-        if (s != Sale::kOpen) {
-            return "YOU HAVE " + std::to_string(balance());
-        }
-        int all = 0;
+        int all = 0, gold = 0, gold_of = 0;
         for (int k = 0; k < kLevels; ++k) {
             all += goals_of(goals, k);
+            gold += t4::medal_got(level(k).got) == 3 ? 1 : 0;
+            gold_of += contests_of(goals, k);
         }
-        return points_text(balance()) + " TO SPEND   GOALS " + std::to_string(this->goals()) + " OF " + std::to_string(all);
+        return arcade_career::totals_line(this->goals(), all, gold, gold_of, extended_font_characters) + "   " + points_short(balance());
     }
 
     [[nodiscard]] bool empty() const {
@@ -209,7 +219,7 @@ struct Totals {
     int goals = 0, goals_of = 0;
     int levels = 0, levels_of = 0;   // complete, of those with goals
     int open = 0;                    // the first and those bought, of kLevels
-    int gold = 0, silver = 0, bronze = 0;
+    int gold = 0, silver = 0, bronze = 0, contests = 0;
     int points = 0;                  // in hand
     [[nodiscard]] int medals() const { return gold + silver + bronze; }
 };
@@ -223,6 +233,7 @@ struct Totals {
         t.levels_of += all > 0 ? 1 : 0;
         t.levels += all > 0 && at.complete(goals, row) ? 1 : 0;
         t.open += at.open(row) ? 1 : 0;
+        t.contests += contests_of(goals, row);
         t.gold += medal == 3 ? 1 : 0;
         t.silver += medal == 2 ? 1 : 0;
         t.bronze += medal == 1 ? 1 : 0;

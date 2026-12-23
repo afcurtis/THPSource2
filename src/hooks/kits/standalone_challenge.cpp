@@ -624,12 +624,12 @@ std::string career_text(int level) {
     return g_career_run.progress().text(level, runtime::host_options().extended_font_characters);
 }
 
-std::string career_cash_text(int level) {
+std::string career_total_text(int level) {
     if (thps4_level(level)) {
         return thps4_career_text(level - runtime::arcade::kThps4First, true);
     }
     career_load();
-    return g_career_run.progress().cash_text(level >= 0 ? ac::game_of(level) : 2, runtime::host_options().extended_font_characters);
+    return g_career_run.progress().total_text(level >= 0 ? ac::game_of(level) : 2, runtime::host_options().extended_font_characters);
 }
 
 bool career_result(int& got, int& total, int& fresh, int& opened) {
@@ -660,7 +660,7 @@ bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool&
     return true;
 }
 
-// ---- Arcade's PROGRESS (2026-12-20; arcade_progress.hpp): LEVELS' medal and goals rows for the loaded skater, SKATERS' pages, the submenu's lines ----
+// ---- Arcade's PROGRESS (arcade_progress.hpp): a page a skater ----
 namespace ap = arcade_progress;
 
 int loaded_skater() {
@@ -668,17 +668,17 @@ int loaded_skater() {
     return skater < 20 ? skater_of_row(static_cast<int>(skater)) : 0;
 }
 
-ap::Totals progress_totals(int skater) {
+// (Career::find, never of(): paging gives no skater the v1 file's shared career)
+std::vector<ap::Game> progress_games(int skater) {
     career_load();
-    ap::Totals t = ap::totals(g_career_run.career.find(skater), runtime::host_options().thps1_levels);
+    std::vector<ap::Game> games = ap::games(g_career_run.career.find(skater), runtime::host_options().thps1_levels);
     if (const Thps4Totals own = thps4_totals(skater); own.in) {
-        t.goals += own.goals, t.goals_of += own.goals_of, t.levels += own.levels, t.levels_of += own.levels_of;
-        t.thps4 = true, t.thps4_goals = own.goals, t.thps4_goals_of = own.goals_of, t.thps4_medals = own.medals, t.thps4_points = own.balance;
+        games.push_back({"THPS4", own.goals, own.goals_of, own.gold, own.contests, true});
     }
-    return t;
+    return games;
 }
 
-// the skaters SKATERS pages through: the Settings' (quick_skater_offered), the loaded one also when it is not offered
+// the skaters PROGRESS pages through: the Settings' (quick_skater_offered), the loaded one also when it is not offered
 std::vector<int> progress_skater_list() {
     std::vector<int> out;
     for (int k = 0; k < static_cast<int>(thpsource2::kSkaterSlots); ++k) {
@@ -689,40 +689,6 @@ std::vector<int> progress_skater_list() {
     return out;
 }
 
-int progress_medal(int level) {
-    career_load();
-    const ac::Progress* p = g_career_run.career.find(loaded_skater());
-    return p != nullptr ? p->medal(level) : 0;   // (a contest's; none on any other level)
-}
-
-std::string progress_goals(int level) {
-    if (thps4_level(level)) {
-        return thps4_level_goals(loaded_skater(), level - runtime::arcade::kThps4First);
-    }
-    if (!ac::career_level(level) || ac::contest(level)) {
-        return {};
-    }
-    career_load();
-    const ac::Progress* p = g_career_run.career.find(loaded_skater());
-    return std::to_string(p != nullptr ? p->got(level) : 0) + " OF " + std::to_string(ac::total(level));
-}
-
-std::string progress_preview(int line) {
-    const bool extended = runtime::host_options().extended_font_characters;
-    std::vector<ap::Totals> all;
-    for (int k : progress_skater_list()) {
-        if (!runtime::new_skaters::is_new(k)) {   // ALL is THPS2's skaters: a disc more or less moves no total
-            all.push_back(progress_totals(k));
-        }
-    }
-    const int skater = loaded_skater();
-    const std::string name = thpsource2::skater_label(skater);
-    if (line == 0) {
-        return ap::levels_preview(name, progress_totals(skater), all, extended);
-    }
-    return ap::skaters_preview(name, progress_totals(skater), all);
-}
-
 void progress_skaters(std::vector<int>& skaters, int& start) {
     skaters = progress_skater_list();
     const auto at = std::find(skaters.begin(), skaters.end(), loaded_skater());
@@ -731,16 +697,17 @@ void progress_skaters(std::vector<int>& skaters, int& start) {
 
 void progress_skater_lines(int skater, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out) {
     out.clear();
-    const ap::Totals t = progress_totals(skater);
+    const std::vector<ap::Game> games = progress_games(skater);
     static int said = -1;
     if (said != skater) {
         said = skater;
-        say("progress: skater " + std::to_string(skater) + " " + thpsource2::skater_label(skater) + " | goals " + std::to_string(t.goals) +
-            " | levels " + std::to_string(t.levels) + " | medals " + std::to_string(t.gold) + "/" + std::to_string(t.silver) + "/" + std::to_string(t.bronze) +
-            " | cash " + std::to_string(t.career_cash) + " + " + std::to_string(t.contest_cash));
+        std::string line = "progress: skater " + std::to_string(skater) + " " + thpsource2::skater_label(skater);
+        for (const ap::Game& at : games) {
+            line += std::string(" | ") + at.name + " " + std::to_string(at.goals) + "/" + std::to_string(at.goals_of) + " " + std::to_string(at.gold) + "/" + std::to_string(at.gold_of);
+        }
+        say(line + " | " + std::to_string(ap::percent(games)) + "%");
     }
-    for (const arcade_results::Text& x : ap::skater_lines(thpsource2::skater_label(skater), t, index, count,
-                                                         runtime::host_options().extended_font_characters)) {
+    for (const arcade_results::Text& x : ap::page_lines(thpsource2::skater_label(skater), games, index, count, runtime::host_options().extended_font_characters)) {
         runtime::HostOptions::ArcadeText a;
         a.text = x.text;
         a.x = x.x;

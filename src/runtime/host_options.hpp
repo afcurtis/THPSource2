@@ -173,19 +173,15 @@ struct HostOptions {
         std::uint8_t justify = 0;
         bool pulse = false;
         bool grow = false;   // its size pulses (the results screen's initials entry: the letter under the cursor)
-        std::uint8_t medal = 0;   // 1 bronze .. 3 gold: the game's medal picture after the text (PROGRESS > LEVELS)
+        std::uint8_t medal = 0;   // 1 bronze .. 3 gold: the game's medal picture before the text (a THPS4 career contest's)
     };
     bool (*arcade_results_open)() = nullptr;
     bool (*arcade_card_open)() = nullptr;
     void (*arcade_results_lines)(std::vector<ArcadeText>& out) = nullptr;
     bool (*arcade_results_input)(int letter, int cursor, bool done) = nullptr;
     bool (*arcade_results_entry)() = nullptr;   // the initials entry is open (the letter and cursor sounds play only then); null: never
-    // In-game High Scores (A8; standalone_scores.cpp, kits/arcade_results.hpp board_view): the lines of `mode`'s Top 10 on `level`, the level `index` of `count` in the
-    // mode's list. Null (no score file, the 32-bit build): HIGH SCORES stays greyed
-    void (*arcade_board_lines)(int mode, int level, int index, int count, std::vector<ArcadeText>& out) = nullptr;
-    // Arcade's PROGRESS (2026-12-20; standalone_challenge.cpp, kits/arcade_progress.hpp): the line under the submenu's LEVELS (0) or SKATERS (1); the skaters SKATERS
-    // pages through (the Settings' skaters) and the loaded one's place among them; a skater's page, the skater `index` of `count`. Null (the 32-bit build): SKATERS greyed
-    std::string (*arcade_progress_preview)(int line) = nullptr;
+    // Arcade's PROGRESS (standalone_challenge.cpp, kits/arcade_progress.hpp): the skaters its page goes through (the Settings' skaters) and the loaded one's place
+    // among them; a skater's page, the skater `index` of `count`. Null (the 32-bit build): PROGRESS greyed
     void (*arcade_progress_skaters)(std::vector<int>& skaters, int& start) = nullptr;
     void (*arcade_skater_lines)(int skater, int index, int count, std::vector<ArcadeText>& out) = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and

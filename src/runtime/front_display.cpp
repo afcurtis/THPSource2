@@ -194,19 +194,16 @@ void FrontScreens::display() {
     case front::kStatusArcade:   // Arcade Mode's main menu and level lists (FrontScreens::arcade_menu_update, arcade_levels_update), over the level
     case front::kStatusArcadeLevels:
     case front::kStatusArcadeSettings:
-    case front::kStatusArcadeBoards:
         if (global_word(m_, front::kMenuRestart) != 0) {
             cmenu_display(global_word(m_, front::kMenuRestart));
             hint_text(str(kTxtSelect), 0);
             if (global_word(m_, front::kStatus) == front::kStatusArcadeLevels) {
                 arcade_to_beat_display();
-            } else if (global_word(m_, front::kStatus) == front::kStatusArcadeBoards) {
-                arcade_progress_display();
             }
         }
         return;
-    case front::kStatusArcadeBoard:   // Arcade's PROGRESS pages, LEVELS and SKATERS (FrontScreens::arcade_board_update)
-        arcade_board_display();
+    case front::kStatusArcadeProgress:   // Arcade's PROGRESS (FrontScreens::arcade_progress_update)
+        arcade_progress_display();
         hint_text(str(kTxtSelect), 0);
         return;
     case front::kStatusArcadeGoals:   // Arcade's VIEW GOALS, from the pause (FrontScreens::arcade_goals_update); no PAUSED banner: the title is there

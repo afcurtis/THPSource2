@@ -1229,7 +1229,8 @@ std::string thps4_career_text(int row, bool second) {
     }
     const c4::Progress& p = saved().of(loaded_skater());
     const bool asking = runtime::host_options().arcade_career_asking == c4::kFirstId + row;
-    return second ? p.second_text(level_set_thps4_goals(), row, asking) : p.text(level_set_thps4_goals(), row, asking);
+    const bool extended = runtime::host_options().extended_font_characters;
+    return second ? p.second_text(level_set_thps4_goals(), row, asking, extended) : p.text(level_set_thps4_goals(), row, asking, extended);
 }
 
 int thps4_career_buy(int id, bool confirmed) {
@@ -1259,15 +1260,8 @@ Thps4Totals thps4_totals(int skater) {
     }
     const c4::Totals own = c4::totals(level_set_thps4_goals(), saved().find(skater));
     t.in = true;
-    t.goals = own.goals, t.goals_of = own.goals_of, t.levels = own.levels, t.levels_of = own.levels_of;
-    t.medals = own.medals(), t.balance = own.points;
+    t.goals = own.goals, t.goals_of = own.goals_of, t.gold = own.gold, t.contests = own.contests;
     return t;
-}
-
-std::string thps4_level_goals(int skater, int row) {
-    const int all = runtime::host_options().career_thps4 ? c4::goals_of(level_set_thps4_goals(), row) : 0;
-    const c4::Progress* p = saved().find(skater);
-    return all == 0 ? std::string() : std::to_string(p != nullptr ? t4::goals_got(p->level(row).got) : 0) + " OF " + std::to_string(all);
 }
 
 std::uint32_t thps4_goals_of_run() { return t4::hooks() != nullptr && g.career.in_play() ? g.career.got() & ~g.before & t4::kGoalBits : 0; }

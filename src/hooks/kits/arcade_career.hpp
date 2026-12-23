@@ -273,9 +273,6 @@ struct Level {
     return sum;
 }
 
-// the whole career's cash: every game's (THPS1's only with_thps1, THPS3's when it is in)
-[[nodiscard]] inline int max_cash(bool with_thps1) { return game_max_cash(2) + (with_thps1 ? game_max_cash(1) : 0) + game_max_cash(3); }
-
 // $12,450
 [[nodiscard]] inline std::string dollars(int amount) {
     std::string digits = std::to_string(amount < 0 ? 0 : amount);
@@ -291,6 +288,15 @@ struct Level {
         ++n;
     }
     return n;
+}
+
+// "3/10", or "3 OF 10" without the extended font's slash
+[[nodiscard]] inline std::string count_text(int got, int of, bool extended_font_characters) {
+    return std::to_string(got) + (extended_font_characters ? "/" : " OF ") + std::to_string(of);
+}
+// a game's totals under CAREER's list, the same in every game: "TOTAL  GOALS 12/50  GOLD 1/3"
+[[nodiscard]] inline std::string totals_line(int goals, int goals_of, int gold, int gold_of, bool extended_font_characters) {
+    return "TOTAL  GOALS " + count_text(goals, goals_of, extended_font_characters) + "  GOLD " + count_text(gold, gold_of, extended_font_characters);
 }
 
 [[nodiscard]] inline std::string upper(std::string text) {
@@ -380,41 +386,35 @@ public:
         }
         return "NEED " + need_text(after) + " FOR " + name;
     }
-    // the line under CAREER's list for the highlighted level
+    // the game's next locked level, its first row not met; -1 when all are open
+    [[nodiscard]] int next_locked(int game) const {
+        for (const int row : order(game)) {
+            if (!meets(row)) {
+                return row;
+            }
+        }
+        return -1;
+    }
+    // "NEXT: MARSEILLE, $3,000", "NEXT: NY CITY, A MEDAL"; medals are what is still to get, cash and goals the total the game asks for (its counter is in total_text)
+    [[nodiscard]] std::string next_text(int row) const {
+        const Need n = need(row);
+        const int had = medals(game_of(row)), more = n.medals - had;
+        return "NEXT: " + upper(opentony::scores::level_name(row)) + ", " +
+               (n.medals == 0 || had == 0 ? need_text(row) : std::to_string(more) + (more == 1 ? " MORE MEDAL" : " MORE MEDALS"));
+    }
+    // CAREER's line for the highlighted level, the same in every game (THPS4's: arcade_career4.hpp): this level, then what opens the game's next one:
+    // "GOALS 3/10   NEXT: MARSEILLE, $3,000", "SILVER   NEXT: ...", "COMPLETE", "LOCKED   NEEDS $1,000"
     [[nodiscard]] std::string text(int id, bool extended_font_characters = false) const {
-        if (!open(id)) {
-            for (const int row : order(game_of(id))) {
-                if (!meets(row)) {
-                    return "LOCKED  NEED " + need_text(row) + (row == id ? "" : " FOR " + upper(opentony::scores::level_name(row)));
-                }
-            }
-            return "LOCKED";
+        const int locked = next_locked(game_of(id));
+        if (!open(id)) {   // (the cursor never rests on one: the open rows say what opens it)
+            return !career_level(id) ? std::string("LOCKED") : "LOCKED   " + (meets(id) ? next_text(locked) : "NEEDS " + need_text(id));
         }
-        const int after = next(id);
-        const bool next_locked = after >= 0 && !open(after);   // (the cursor never rests on a locked line: the open one says what opens it)
-        if (contest(id)) {
-            const int m = medal(id);
-            const std::string first = m >= kBronze ? medal_word(m) : "NO MEDAL";
-            return first + (next_locked ? "  " + opens_text(after) : "");
-        }
-        std::string out = "GOALS " + std::to_string(got(id)) + (extended_font_characters ? "/" : " OF ") + std::to_string(total(id));
-        if (next_locked) {
-            out += "  " + opens_text(after);
-        } else if (complete(id)) {
-            out += "  COMPLETE";
-        }
-        return out;
+        const std::string at = contest(id)    ? (medal(id) >= kBronze ? medal_word(medal(id)) : "NO MEDAL")
+                               : complete(id) ? "COMPLETE"
+                                              : "GOALS " + count_text(got(id), total(id), extended_font_characters);
+        return at + (locked >= 0 ? "   " + next_text(locked) : "");
     }
-    // the cash this skater's goals, pickups and purses paid, over the career's levels (THPS1's only with_thps1)
-    [[nodiscard]] int cash_total(bool with_thps1) const {
-        int sum = 0;
-        for (const auto& [id, at] : levels_) {
-            if (career_level(id) && (with_thps1 || !thps1(id))) {
-                sum += cash(id, at);
-            }
-        }
-        return sum;
-    }
+    // the cash this skater's goals, pickups and purses paid in one game
     [[nodiscard]] int game_cash(int game) const {
         int sum = 0;
         for (const int id : order(game)) {
@@ -422,17 +422,17 @@ public:
         }
         return sum;
     }
-    // the second line under CAREER's list, the page's game: THPS2 "CASH $12,450 OF $146,000" (its counter); THPS1 and THPS3 "GOALS 12 OF 30   CASH $4,000"
-    [[nodiscard]] std::string cash_text(int game, bool extended_font_characters = false) const {
-        const std::string of = extended_font_characters ? "/" : " OF ";
-        if (game == 2) {
-            return "CASH " + dollars(game_cash(2)) + of + dollars(game_max_cash(2));
-        }
-        int goals_of = 0;
+    // CAREER's second line, the page's game: "TOTAL  GOALS 12/50  GOLD 1/3", THPS2 its cash after it (THPS1's goals without its 100% rows: what its levels open by)
+    [[nodiscard]] std::string total_text(int game, bool extended_font_characters = false) const {
+        int goals = 0, goals_of = 0, gold = 0, gold_of = 0;
         for (const int id : order(game)) {
-            goals_of += contest(id) ? 0 : game == 1 ? 5 : 10;
+            const std::uint16_t counted = static_cast<std::uint16_t>(countable(id) & (game == 1 ? 0x1f : 0x3ff));
+            goals += popcount16(static_cast<std::uint16_t>(level(id).goals & counted));
+            goals_of += popcount16(counted);
+            gold += medal(id) == kGold ? 1 : 0;
+            gold_of += contest(id) ? 1 : 0;
         }
-        return "GOALS " + std::to_string(counter(game)) + of + std::to_string(goals_of) + "   CASH " + dollars(game_cash(game));
+        return totals_line(goals, goals_of, gold, gold_of, extended_font_characters) + (game == 2 ? "   " + dollars(game_cash(2)) : "");
     }
     // the first open level of the list not yet complete (the cursor's start), else the list's first
     [[nodiscard]] int first_to_play(const std::vector<int>& list) const {

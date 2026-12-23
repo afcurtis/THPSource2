@@ -110,8 +110,7 @@ constexpr std::uint32_t kFrontStatus = 0x00561bfc;           // GStatus: the in-
 constexpr std::uint32_t kStatusArcade = 0x41;                 // runtime front.hpp kStatusArcade, kStatusArcadeLevels: Arcade Mode's menus
 constexpr std::uint32_t kStatusArcadeLevels = 0x42;
 constexpr std::uint32_t kStatusArcadeSettings = 0x43;         // front.hpp kStatusArcadeSettings (A4)
-constexpr std::uint32_t kStatusArcadeBoards = 0x45;           // front.hpp kStatusArcadeBoards, kStatusArcadeBoard: High Scores (A8), from the home only
-constexpr std::uint32_t kStatusArcadeBoard = 0x46;
+constexpr std::uint32_t kStatusArcadeProgress = 0x46;         // front.hpp kStatusArcadeProgress, from the home only
 constexpr std::uint32_t kLoopExit = 0x0056a8d0;              // 0 while a level runs, 7 while one loads, else the shell (diag_frames.hpp SceneWords)
 bool g_arcade_trip = false;                                   // an Arcade level list chose another level or mode: the shell's frames are not shown (ot_standalone_hold_present)
 constexpr std::uint32_t kFrontMode = 0x00561c74;             // the game mode the shell's screens pass on: 2 is the free skate, 3 the single session (the HUD hides the session clock in 2 and 4, and 4 is the two-player free skate)
@@ -400,8 +399,7 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_discard = arcade_settings_discard;
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
     runtime::host_options().arcade_career_buy = thps4_career_buy;   // its THPS4 page (THPS4career.md F6; standalone_thps4.cpp)
-    runtime::host_options().arcade_progress_preview = progress_preview;     // PROGRESS (2026-12-20; standalone_challenge.cpp)
-    runtime::host_options().arcade_progress_skaters = progress_skaters;
+    runtime::host_options().arcade_progress_skaters = progress_skaters;     // PROGRESS (standalone_challenge.cpp)
     runtime::host_options().arcade_skater_lines = progress_skater_lines;
 }
 
@@ -1180,7 +1178,7 @@ static void arcade_each_poll() {
     // (Settings opens only on the home: always the menu's view, also when the home's reload opens it at the first frame)
     // (CHANGE LEVEL's modes list is the main menu's status, A10: the run's view too). The home's level list is the menu's view also when the home opens in it
     // (the end menu's CHANGE LEVEL, 2026-12-13: FrontScreens::arcade_line_go)
-    const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard ||
+    const bool up = (status == kStatusArcade && !runtime::host_options().arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeProgress ||
                     (status == kStatusArcadeLevels && (held || runtime::host_options().arcade_home));
     runtime::host_options().arcade_menu_view = up;
     arcade_menu_music(up);
@@ -1375,7 +1373,7 @@ void options_each_poll() {
     // in-game controller page is disabled, so the launcher's choice is written to both at every poll
     // (Arcade, A3b) no autokick under an Arcade menu: the skater held still stands braked instead of pushing on the spot
     const std::uint32_t front = retail<std::uint32_t>(kFrontStatus);
-    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels || front == kStatusArcadeSettings || front == kStatusArcadeBoards || front == kStatusArcadeBoard);
+    const bool arcade_up = runtime::host_options().arcade && (front == kStatusArcade || front == kStatusArcadeLevels || front == kStatusArcadeSettings || front == kStatusArcadeProgress);
     // (THPS4's career) nor while a goal's briefing holds the skater; the game's own setting, when no option sets one, goes back after it
     const bool held = thps4_holds_skater();
     static bool was_held = false;
@@ -1833,7 +1831,7 @@ extern "C" __declspec(dllexport) int __cdecl ot_standalone_hold_present() {
         // the home's first frames (2026-12-12): the menu asked for but not open, or open before arcade_each_poll put its view on (the game's own camera and
         // HUD for a frame, then a jump): the loading picture stays until the menu's view is drawn
         const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
-        const bool home_menu = (status == kStatusArcade && !host.arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeBoards || status == kStatusArcadeBoard ||
+        const bool home_menu = (status == kStatusArcade && !host.arcade_modes_list) || status == kStatusArcadeSettings || status == kStatusArcadeProgress ||
                                (status == kStatusArcadeLevels && host.arcade_home);   // (the home opened in a level list: CHANGE LEVEL after a run)
         // a goals screen's Back (goals_loading.cpp) plays no frame of the level it leaves: held from the Back until the home's menu view, through the trip (2026-12-12:
         // the level flashed and its song started before the home)

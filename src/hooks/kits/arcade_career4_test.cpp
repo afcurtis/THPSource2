@@ -97,32 +97,33 @@ bool walk(const t4::Goals& goals, bool pros, bool gold, bool but_last, int& ends
 int main() {
     const t4::Goals goals = made_up();
     {   // the first level is open, the rest bought: the price taken from the points, the order the difficulty
+        const std::string contests = std::to_string(c4::totals(goals, nullptr).contests);
         c4::Progress p;
         CHECK(p.empty() && p.open(0) && !p.open(1) && p.balance() == 0 && p.for_sale(goals) == -1);
         CHECK(p.sale(goals, 1) == c4::Sale::kPoints && p.sale(goals, c4::kLondon) == c4::Sale::kLevels && p.sale(goals, c4::kLittleBigWorld) == c4::Sale::kLevels);
-        CHECK(p.text(goals, 0) == "GOALS 0 OF 16" && p.second_text(goals, 0) == "0 GOAL POINTS TO SPEND   GOALS 0 OF 112");
-        CHECK(p.text(goals, 1) == "LOCKED  COSTS 6 GOAL POINTS" && p.second_text(goals, 1) == "YOU HAVE 0");
+        CHECK(p.text(goals, 0) == "GOALS 0 OF 16   NEXT: " + c4::name_of(1) + ", 6 POINTS" && p.second_text(goals, 0) == "TOTAL  GOALS 0 OF 112  GOLD 0 OF " + contests + "   0 POINTS");
+        CHECK(p.text(goals, 1) == "LOCKED   NEEDS 6 POINTS" && p.second_text(goals, 1) == p.second_text(goals, 0));
         CHECK(!p.buy(goals, 1) && !p.buy(goals, 0));
         CHECK(p.merge(0, 0x1f, 0) && !p.merge(0, 0x1f, 0) && p.balance() == 5 && !p.buy(goals, 5));
         CHECK(p.merge(0, t4::kSilverBit, 1) && p.balance() == 7 && p.goals() == 5 && p.medals() == 1);
-        CHECK(p.text(goals, 0) == "GOALS 5 OF 16  SILVER MEDAL");
-        CHECK(p.for_sale(goals) == 1 && p.text(goals, 5) == "LOCKED  PRESS TO BUY FOR 6 GOAL POINTS" && p.text(goals, 5, true) == "PRESS AGAIN TO BUY FOR 6 GOAL POINTS");
-        CHECK(p.second_text(goals, 5, true) == "YOU HAVE 7  THIS CANNOT BE UNDONE");
+        CHECK(p.text(goals, 0, false, true) == "GOALS 5/16   NEXT: " + c4::name_of(1) + ", 6 POINTS");
+        CHECK(p.for_sale(goals) == 1 && p.text(goals, 5) == "LOCKED   PRESS TO BUY, 6 POINTS" && p.text(goals, 5, true) == "PRESS AGAIN TO BUY, 6 POINTS");
+        CHECK(p.second_text(goals, 5, true) == "YOU HAVE 7 POINTS   THIS CANNOT BE UNDONE");
         CHECK(p.buy(goals, 5) && p.open(5) && p.balance() == 1 && p.difficulty(5) == 1 && !p.buy(goals, 5) && p.level(5).paid == 6);
-        CHECK(p.second_text(goals, 5) == "1 GOAL POINT TO SPEND   GOALS 5 OF 112");
+        CHECK(p.second_text(goals, 5, false, true) == "TOTAL  GOALS 5/112  GOLD 0/" + contests + "   1 POINT");
         CHECK(p.sale(goals, c4::kLondon) == c4::Sale::kLevels);
         p.merge(5, 0xffff, 0);
         CHECK(p.elsewhere(5) == 5 && p.elsewhere(0) == 16 && p.pro_elsewhere(goals, 0) && !p.pro_elsewhere(goals, 5));
-        CHECK(p.complete(goals, 5) && p.text(goals, 5) == "GOALS 16 OF 16  COMPLETE");
+        CHECK(p.complete(goals, 5) && p.text(goals, 5) == "COMPLETE   NEXT: " + c4::name_of(1) + ", 6 POINTS");
         CHECK(p.buy(goals, 1) && p.difficulty(1) == 2 && p.sale(goals, c4::kLondon) == c4::Sale::kPoints);
-        CHECK(p.text(goals, c4::kLondon) == "LOCKED  COSTS 12 GOAL POINTS");
+        CHECK(p.text(goals, c4::kLondon) == "LOCKED   NEEDS 12 POINTS");
         for (int row = 0; row < c4::kLittleBigWorld; ++row) {
             p.merge(row, every_goal(goals, row, true, true), 0);
         }
-        CHECK(p.sale(goals, c4::kLittleBigWorld) == c4::Sale::kLevels && p.text(goals, c4::kLittleBigWorld) == "LOCKED  OPEN EVERY OTHER LEVEL FIRST");
+        CHECK(p.sale(goals, c4::kLittleBigWorld) == c4::Sale::kLevels && p.text(goals, c4::kLittleBigWorld) == "LOCKED   NEEDS EVERY OTHER LEVEL, 56 POINTS");
         CHECK(p.buy(goals, 6) && p.buy(goals, 4) && p.buy(goals, 3) && p.buy(goals, 2) && p.difficulty(2) == 6 && p.difficulty(5) == 1 && p.difficulty(0) == 0);
         CHECK(p.balance() == 56 && p.buy(goals, c4::kLittleBigWorld) && p.balance() == 0 && p.difficulty(c4::kLittleBigWorld) == 0);
-        CHECK(p.text(goals, c4::kLittleBigWorld) == "FREE ROAM  NO GOALS HERE" && !c4::Progress{}.complete(goals, c4::kLittleBigWorld));
+        CHECK(p.text(goals, c4::kLittleBigWorld) == "NO GOALS HERE" && !c4::Progress{}.complete(goals, c4::kLittleBigWorld));
     }
     {   // VIEW GOALS: what each goal waits for, a medal below gold
         const auto rows = c4::goal_rows(goals, 2, 0x3 | t4::kBronzeBit, 10, false);

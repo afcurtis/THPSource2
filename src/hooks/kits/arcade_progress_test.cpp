@@ -1,4 +1,4 @@
-// Arcade Mode's PROGRESS (arcade_progress.hpp): a skater's totals, the SKATERS page, the submenu's two lines.
+// Arcade Mode's PROGRESS (arcade_progress.hpp): a skater's goals and golds a game, the share of it all, the page.
 
 #include "arcade_progress.hpp"
 
@@ -30,42 +30,39 @@ bool has(const std::vector<opentony::kitdll::arcade_results::Text>& lines, const
 }  // namespace
 
 int main() {
-    {   // a skater with nothing: zeros of the whole career's, the contests' purses apart (THPS2's three pay $7,000, $19,000, $62,500; THPS1's none)
-        const ap::Totals t = ap::totals(nullptr, true);
-        CHECK(t.goals == 0 && t.goals_of == 5 * 10 + 6 * 6 && t.levels == 0 && t.levels_of == 11);
-        CHECK(t.career_cash == 0 && t.career_max == ac::max_cash(true) - 88500 && t.contest_cash == 0 && t.contest_max == 88500 && t.contests == 6 && !t.any());
-        const ap::Totals two = ap::totals(nullptr, false);
-        CHECK(two.goals_of == 50 && two.levels_of == 5 && two.career_max + two.contest_max == ac::max_cash(false) && two.contests == 3);
-        const auto lines = ap::skater_lines("Tony Hawk", t, 0, 20, false);
-        CHECK(lines[0].text == "SKATERS" && lines[2].text == "TONY HAWK" && has(lines, "1 OF 20"));
-        CHECK(has(lines, "$0 OF $88,500") && has(lines, "CONTESTS") && !has(lines, "COMPETITION") && has(lines, "GOLD 0   SILVER 0   BRONZE 0") && has(lines, "TOTAL CASH") && has(lines, "$0"));
-        CHECK(has(ap::skater_lines("Tony Hawk", t, 2, 20, true), "3/20"));
+    {   // a skater with nothing: no row for a game that is not in
+        const std::vector<ap::Game> all = ap::games(nullptr, true);
+        CHECK(all.size() == 2 && std::string(all[0].name) == "THPS1" && all[0].goals_of == 36 && all[0].gold_of == 3 && all[1].goals_of == 50 && all[1].gold_of == 3);
+        CHECK(all[0].goals == 0 && all[0].gold == 0 && ap::percent(all) == 0 && ap::percent({}) == 0);
+        CHECK(ap::games(nullptr, false).size() == 1);
+        const auto lines = ap::page_lines("Tony Hawk", all, 0, 20, false);
+        CHECK(lines[0].text == "PROGRESS" && lines[2].text == "TONY HAWK" && has(lines, "1 OF 20") && has(lines, "0 OF 36") && has(lines, "0 OF 50") && has(lines, "COMPLETE 0%"));
+        CHECK(!has(lines, "THPS3") && !has(lines, "THPS4") && has(ap::page_lines("Tony Hawk", all, 2, 20, true), "3/20"));
     }
-    {   // goals, a complete level, medals, cash
+    {   // goals and golds, a silver no gold; THPS4's golds counted once
         ac::Progress career;
-        career.merge(0, 0x3ff, 0, 0);   // the Hangar complete
-        career.merge(1, 0x007, 0, 0);   // School II, three
-        career.award(17, ac::kGold);    // Skatepark Chicago gold: no purse
-        career.award(2, ac::kBronze);   // Marseille bronze, $2,000
-        const ap::Totals t = ap::totals(&career, true);
-        CHECK(t.goals == 13 && t.levels == 1 && t.career_cash == career.cash_total(true) - 2000 && t.career_cash > 0);
-        CHECK(t.gold == 1 && t.silver == 0 && t.bronze == 1 && t.contest_cash == 2000 && t.any());
-        CHECK(t.cash() == career.cash_total(true));   // the purses counted once
-        const auto lines = ap::skater_lines("Bob Burnquist", t, 4, 20, true);
-        CHECK(has(lines, "GOALS 13/86   LEVELS COMPLETE 1/11") && has(lines, "GOLD 1   SILVER 0   BRONZE 1") && has(lines, ac::dollars(t.cash())));
-        ap::Totals four = t;   // with THPS4's career (THPS4career.md F6): its own line, none without it
-        four.thps4 = true, four.thps4_goals = 5, four.thps4_goals_of = 196, four.thps4_medals = 2, four.thps4_points = 7;
-        CHECK(has(ap::skater_lines("Bob Burnquist", four, 4, 20, false), "THPS4 GOALS 5 OF 196   MEDALS 2   POINTS 7") && ap::skater_lines("Bob Burnquist", four, 4, 20, true).size() == lines.size() + 1);
-        const ap::Totals none = ap::totals(nullptr, true);
-        CHECK(ap::levels_preview("Tony Hawk", t, {t, none}, false) ==
-              "TONY HAWK  GOLD 1 OF 6   GOALS 13 OF 86\nALL  GOLD 1 OF 12   GOALS 13 OF 172");
-        CHECK(ap::levels_preview("Tony Hawk", t, {t, t}, true) == "TONY HAWK  GOLD 1/6   GOALS 13/86\nALL  GOLD 2/12   GOALS 26/172");
-        const std::string m = ac::dollars(none.career_max + none.contest_max);
-        CHECK(ap::skaters_preview("Tony Hawk", none, {none, none}) == "TONY HAWK CASH $0 / " + m + "\nALL CASH $0 / " + ac::dollars(2 * (none.career_max + none.contest_max)));
-        ap::Totals full = none;
-        full.career_cash = full.career_max, full.contest_cash = full.contest_max;
-        CHECK(ap::skaters_preview("Tony Hawk", t, {t, full, none}).find("   1 COMPLETE") != std::string::npos);
-        CHECK(ap::skaters_preview("Tony Hawk", t, {t, none}).find("COMPLETE") == std::string::npos);
+        career.merge(0, 0x3ff, 0, 0);
+        career.merge(1, 0x007, 0, 0);
+        career.merge(14, 0x3f, 0, 0);
+        career.award(17, ac::kGold);
+        career.award(2, ac::kSilver);
+        std::vector<ap::Game> all = ap::games(&career, true);
+        CHECK(all[0].goals == 6 && all[0].gold == 1 && all[1].goals == 13 && all[1].gold == 0);
+        CHECK(ap::percent(all) == 20 * 100 / 92);   // the launcher's 92 items without THPS3 and THPS4 (stats.md)
+        all.push_back({"THPS4", 5, 196, 2, 6, true});
+        CHECK(ap::percent(all) == 25 * 100 / (92 + 196));
+        const auto lines = ap::page_lines("Bob Burnquist", all, 4, 20, true);
+        CHECK(has(lines, "THPS4") && has(lines, "5/196") && has(lines, "2/6") && has(lines, "13/50") && has(lines, "COMPLETE 8%"));
+    }
+    {   // all four games: the rows clear of COMPLETE; 100% only with everything
+        std::vector<ap::Game> all{{"THPS1", 36, 36, 3, 3}, {"THPS2", 50, 50, 3, 3}, {"THPS3", 50, 50, 3, 3}, {"THPS4", 196, 196, 6, 6, true}};
+        CHECK(ap::percent(all) == 100);
+        all[2].gold = 2;
+        CHECK(ap::percent(all) == 99);
+        const auto lines = ap::page_lines("Tony Hawk", all, 0, 1, true);
+        for (std::size_t k = 0; k + 1 < lines.size(); ++k) {
+            CHECK(lines[k].y + 0x10 <= lines.back().y);
+        }
     }
     if (g_failures != 0) {
         std::printf("%d failures\n", g_failures);

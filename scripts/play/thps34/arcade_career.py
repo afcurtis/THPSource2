@@ -52,7 +52,7 @@ def main() -> int:
     pages = ["750:enter:2", "950:right:3"]
     text = run(1, 12000, ",".join(map(str, [*range(800, 1100, 20), *range(5000, 5800, 100)])), [*pages, "1100:enter:2", "5500:enter:2"], imported, data)
     expect(text, "challenge: career: THPS3's levels are in, $99,500 in all")
-    expect(text, "mode 4, level 23: GOALS 0 OF 10  NEED 4 GOALS FOR LOS ANGELES, GOALS 0 OF 50   CASH $0")
+    expect(text, "mode 4, level 23: GOALS 0 OF 10   NEXT: LOS ANGELES, 4 GOALS, TOTAL  GOALS 0 OF 50  GOLD 0 OF 3")
     expect(text, "career: a CAREER run on level 23 (0 of 10 goals got)")
     expect(text, "career: level 23 has 5 of 10 goals")
     expect(text, "options: arcade: status 0xb")   # the goals screen, then Enter: the end menu (the run's score is 0: not recorded)
@@ -60,7 +60,7 @@ def main() -> int:
     progress = (data / "arcade_career.tsv").read_text() if (data / "arcade_career.tsv").exists() else ""
     expect("\n" + progress, "\n0\t23\t31\t")
     text = run(2, 4400, "800:1000:20", ["750:enter:2", "850:right:3", "900:down:2", "950:enter:2"], imported, data)
-    expect(text, "mode 4, level 24: GOALS 0 OF 10  NEED 10 GOALS FOR RIO, GOALS 5 OF 50   CASH $1,100")
+    expect(text, "mode 4, level 24: GOALS 0 OF 10   NEXT: RIO, 10 GOALS, TOTAL  GOALS 5 OF 50  GOLD 0 OF 3")
     expect(text, "career: a CAREER run on level 24 (0 of 10 goals got)")
     expect(text, "career: a run starts with 0 goals got (goal mask 0)")
     text = run(3, 2400, "800:1100:20", ["750:enter:2", "850:right:3", "950:enter:2", "1000:down:2"], empty, data)

@@ -105,10 +105,9 @@ std::string thps4_career_text(int row, bool second);
 int thps4_career_buy(int id, bool confirmed);
 struct Thps4Totals {
     bool in = false;   // the import has the goals
-    int goals = 0, goals_of = 0, levels = 0, levels_of = 0, medals = 0, balance = 0;
+    int goals = 0, goals_of = 0, gold = 0, contests = 0;
 };
 Thps4Totals thps4_totals(int skater);
-std::string thps4_level_goals(int skater, int row);
 std::vector<std::uint8_t> level_set_import_file(int set, const std::string& name);   // a file of the set's import folder, empty when missing
 // The calls that put the options to retail's defaults (Options_Init: the music at half, trick tips on) or to a save's (Career_ApplyLoadedSave): the launcher's go back after them
 constexpr bool is_options_reset(std::uint32_t address) { return address == 0x00413f70 || address == 0x004165d0; }
@@ -147,16 +146,12 @@ void challenge_shutdown();
 int career_state(int level);
 int career_import_start();   // Arcade starts with THPS3 imported: its goals' and pickups' cash, needs and purses read (goals.bin, the TRGs); 2 all, 1 no judges, 0 no goals
 std::string career_text(int level);
-std::string career_cash_text(int level);   // CAREER's second line: this skater's cash (THPS2) or goals and cash (THPS1, THPS3) in the level's game (arcade_career.hpp)
+std::string career_total_text(int level);   // CAREER's second line: this skater's totals in the level's game (arcade_career.hpp total_text)
 bool career_result(int& got, int& total, int& fresh, int& opened);
 // The CAREER contest just ended (ClassicCareer.md C3; standalone_challenge.cpp): its medal, the best kept, the purse it added, the level it opened or -1, `improved` a
 // better medal kept, `hint` what opens the next level (empty when it is open). False when there is none to show, once per contest
 bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool& improved, std::string& hint);
-// Arcade's PROGRESS (2026-12-20; kits/arcade_progress.hpp): the loaded skater's medal (0 none .. 3 gold) and career goals ("6 OF 10"; empty off the career) on a
-// level for LEVELS' page, the submenu's lines, SKATERS' skaters and pages (host_options.hpp arcade_progress_*)
-int progress_medal(int level);
-std::string progress_goals(int level);
-std::string progress_preview(int line);
+// Arcade's PROGRESS (kits/arcade_progress.hpp): the skaters its page goes through and a skater's page (host_options.hpp arcade_progress_skaters, arcade_skater_lines)
 void progress_skaters(std::vector<int>& skaters, int& start);
 void progress_skater_lines(int skater, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session

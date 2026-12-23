@@ -75,16 +75,12 @@ constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-w
 constexpr std::uint32_t kArcadeSettingsX = 0x14;
 constexpr std::uint32_t kArcadeToBeatX = 0x20;      // the TO BEAT line's left edge, every mode   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
 constexpr std::int32_t kArcadeCareerCashGap = 0xe;   // CAREER: its GOALS line this far above the CASH line, which takes the TO BEAT row
-constexpr int kBoardSummary = 4;                   // the board mode of a level's summary: its best on each of the four boards (kits/arcade_results.hpp kSummaryMode)
-constexpr int kBoardSkaters = 5;                   // PROGRESS > SKATERS: a page a skater (board_levels holds the skaters; kits/arcade_progress.hpp)
-enum ProgressLine : std::uint32_t { kProgressLevels, kProgressSkaters, kProgressLines };
-constexpr std::int32_t kBoardArrowY = 0x36;        // High Scores' level arrows (kits/arcade_results.hpp kBoardArrow*: the host draws them there)
+constexpr std::int32_t kBoardArrowY = 0x36;        // PROGRESS's arrows (kits/arcade_results.hpp kBoardArrow*: the host draws them there)
 constexpr std::int32_t kBoardArrowLeftX = 0x50;
 constexpr std::int32_t kBoardArrowRightX = 0x1b0;
 constexpr std::int32_t kBoardArrowHalf = 0x18;
 constexpr std::uint32_t kArcadeLevelSlots = 15;
 constexpr std::uint32_t kArcadeMedalNames = 0x7ff0ff60;   // "s2medal1.bmp".."s2medal3.bmp", 0x10 bytes each, to 0x7ff0ff90 (the medal pictures)
-constexpr std::int32_t kArcadeMedalGap = 6;               // between a level's name and its medal
 constexpr std::int32_t kArcadeMedalScale = 0xa00;         // Q12 at the list's 3/4 line scale: the 21-unit picture about a line high
 constexpr std::int32_t kArcadePageTitleY = 0x1a;                // a level list's page title (FREE SKATE, SINGLE SESSION) and its arrows
 constexpr std::int32_t kArcadePageTop = 0x2e;                   // its first line's y (measured: CMenu draws the first line about here)
@@ -112,10 +108,9 @@ struct ArcadeLists {
     std::uint32_t results_back = 0xe;   // the results screen's way on: this status, or (results_line not 0) that pause line's action after the free skate card
     std::uint32_t results_line = 0;
     unsigned roll = 0;
-    // PROGRESS's pages (A8's High Scores): the mode shown (kBoardSummary LEVELS, kBoardSkaters SKATERS), its levels (or skaters) and the one on screen
-    int board_mode = 0;
-    std::vector<int> board_levels;
-    int board_index = 0;
+    // PROGRESS: its skaters and the one on screen
+    std::vector<int> progress_skaters;
+    int progress_index = 0;
     std::uint32_t asked_at = 0;         // CAREER's THPS4 page: the time (menu_time) a level's first press asked for the second at (host_options().arcade_career_asking)
     // a THPS4 career's VIEW GOALS (thps4_hooks.hpp goal_page): its first line, the last there is, the time (menu_time) it opened at, whether it is the page after a run
     int goals_top = 0;
@@ -155,7 +150,7 @@ int arcade_visible(int all, bool paged) {
 bool arcade_wired(std::uint32_t line) {
     return line < kArcadeLines && kArcadeWired[line] && (line >= kArcadeSettings || ride::has_mode(ride::state().chosen, kLineMode[line])) && (line != kArcadeSettings || host_options().arcade_setting != nullptr) &&
            (line != kArcadeCareer || host_options().arcade_career_state != nullptr) &&
-           (line != kArcadeProgress || host_options().arcade_board_lines != nullptr || host_options().arcade_skater_lines != nullptr);
+           (line != kArcadeProgress || (host_options().arcade_progress_skaters != nullptr && host_options().arcade_skater_lines != nullptr));
 }
 
 }  // namespace
@@ -582,11 +577,8 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
     case front::kStatusArcadeResults:
         arcade_results_update(b);
         break;
-    case front::kStatusArcadeBoards:
-        arcade_boards_update(b);
-        break;
-    case front::kStatusArcadeBoard:
-        arcade_board_update(b);
+    case front::kStatusArcadeProgress:
+        arcade_progress_update(b);
         break;
     case front::kStatusArcadeGoals:
         arcade_goals_update(b);
@@ -1084,7 +1076,7 @@ void FrontScreens::arcade_menu_update(const Buttons& buttons) {
         return;
     }
     if (line == kArcadeProgress) {
-        arcade_boards_open(kProgressLevels);   // LEVELS and SKATERS (2026-12-20; the levels' summaries straight away before)
+        arcade_progress_open();
         return;
     }
     if (line == kArcadeQuit) {
@@ -1737,92 +1729,13 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     arcade_settings_open(line);   // the lines again: a value's text, and STYLE greyed or not with the skater
 }
 
-// Arcade's PROGRESS (2026-12-20; A8's High Scores before): LEVELS and SKATERS in the menu's style (the level names' slots), a line under them for the highlighted
-// one (arcade_progress_display), then its pages: the host's lines for one level or one skater, left and right (the sound page's latches, the wheel, a click on an
-// arrow) through them, the level last played in Single Session (else the one on screen) or the loaded skater first. Back: the submenu, then the main menu.
-void FrontScreens::arcade_boards_open(std::uint32_t line) {
-    static constexpr const char* kLines[kProgressLines] = {"LEVELS", "SKATERS"};
+// Arcade's PROGRESS: a page a skater (the host's lines), the loaded one first; left and right (the sound page's latches, the wheel, a click on an arrow) through
+// them, Back to the main menu
+void FrontScreens::arcade_progress_open() {
     delete_menu(front::kMenuRestart);
-    const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
-    for (std::uint32_t k = 0; k < kProgressLines; ++k) {
-        const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
-        m_.write(text, {reinterpret_cast<const std::uint8_t*>(kLines[k]), std::strlen(kLines[k]) + 1});
-        cmenu_add_entry(list, text);
-        const bool wired = k == kProgressLevels ? host_options().arcade_board_lines != nullptr : host_options().arcade_skater_lines != nullptr;
-        if (!wired) {
-            cmenu_disable(list, text);   // LEVELS without a score file, SKATERS without the host's side
-        }
-    }
-    cmenu_centre_y(list);
-    set_word_at(m_, list + 0xc, kArcadeMenuX);
-    cmenu_set_line(list, line < kProgressLines ? line : 0);
-    host_options().menu_mouse.click = false;
-    host_options().menu_mouse.back = false;
-    host_options().menu_mouse.wheel = 0;
-    engine(0x004dc020, {1});
-    set_status(0xe0f, front::kStatusArcadeBoards);
-}
-
-void FrontScreens::arcade_boards_update(const Buttons& buttons) {
-    const std::uint32_t list = word_at(m_, front::kMenuRestart);
-    if (list == 0) {
-        set_status(0xe0f, 0);
-        return;
-    }
-    Buttons b = buttons;
-    cmenu_update(list);
-    menu_mouse(list, b);
-    if (b.back != 0) {
-        play(2);
-        arcade_menu_open(kArcadeProgress);
-        return;
-    }
-    if (b.accept == 0) {
-        return;
-    }
-    play(5);
-    arcade_board_open(byte_at(m_, list + 6) == kProgressSkaters ? kBoardSkaters : kBoardSummary);
-}
-
-// the line under PROGRESS's submenu, at the TO BEAT row in its yellow
-void FrontScreens::arcade_progress_display() {
-    const std::uint32_t list = word_at(m_, front::kMenuRestart);
-    const auto preview = host_options().arcade_progress_preview;
-    if (list == 0 || preview == nullptr) {
-        return;
-    }
-    const std::string text = preview(static_cast<int>(byte_at(m_, list + 6)));
-    if (text.empty()) {
-        return;
-    }
-    const std::size_t split = text.find('\n');   // the skater's line in the yellow, ALL under it in grey at the TO BEAT row (CAREER's two lines)
-    mess_scale(0xa0);
-    mess_justify(1);
-    mess_rgb(0xb6, 0x84, 0x24);
-    arcade_low_line(split == std::string::npos ? 0xe2 : 0xe2 - kArcadeCareerCashGap, text.substr(0, split));
-    if (split != std::string::npos) {
-        mess_rgb(0x80, 0x80, 0x80);
-        arcade_low_line(0xe2, text.substr(split + 1));
-    }
-    mess_justify(0);
-    mess_scale(0x100);
-}
-
-void FrontScreens::arcade_board_open(int mode) {
-    delete_menu(front::kMenuRestart);
-    g_arcade.board_mode = mode;
-    if (mode == kBoardSkaters) {
-        g_arcade.board_levels.clear();
-        g_arcade.board_index = 0;
-        if (const auto skaters = host_options().arcade_progress_skaters; skaters != nullptr) {
-            skaters(g_arcade.board_levels, g_arcade.board_index);
-        }
-    } else {
-        const int list = mode == kBoardSummary ? 1 : mode;   // the summary goes through Single Session's levels: every level
-        g_arcade.board_levels = arcade::board_levels(list, host_options().thps1_levels, host_options().imported_sets);
-        g_arcade.board_index = arcade::board_start(g_arcade.board_levels, g_arcade.last[list], current_level_id(global_int(m_, front::kCurrentLevel)));
-        arcade_medals_load();   // the loaded skater's medal after HIGHEST JUDGE SCORE (made once a level; a second call keeps them)
-    }
+    g_arcade.progress_skaters.clear();
+    g_arcade.progress_index = 0;
+    host_options().arcade_progress_skaters(g_arcade.progress_skaters, g_arcade.progress_index);
     HostOptions::MenuMouse& mouse = host_options().menu_mouse;
     mouse.click = false;
     mouse.back = false;
@@ -1830,10 +1743,11 @@ void FrontScreens::arcade_board_open(int mode) {
     for (std::uint32_t latch : {0x0056b079u, 0x0056b1e5u, 0x0056b089u, 0x0056b1f5u}) {
         set_byte_at(m_, latch, 0);
     }
-    set_status(0xe0f, front::kStatusArcadeBoard);
+    engine(0x004dc020, {1});
+    set_status(0xe0f, front::kStatusArcadeProgress);
 }
 
-void FrontScreens::arcade_board_update(const Buttons& buttons) {
+void FrontScreens::arcade_progress_update(const Buttons& buttons) {
     HostOptions::MenuMouse& mouse = host_options().menu_mouse;
     const bool click = mouse.click;
     const bool back = mouse.back;
@@ -1844,10 +1758,10 @@ void FrontScreens::arcade_board_update(const Buttons& buttons) {
     mouse.moved = false;
     if (buttons.back != 0 || back) {
         play(2);
-        arcade_boards_open(g_arcade.board_mode == kBoardSkaters ? kProgressSkaters : kProgressLevels);
+        arcade_menu_open(kArcadeProgress);
         return;
     }
-    int step = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;   // the wheel toward the player: the next level, as it moves down a list
+    int step = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;   // the wheel toward the player: the next skater, as it moves down a list
     for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
         if (byte_at(m_, latch) != 0) {
             set_byte_at(m_, latch, 0);
@@ -1861,50 +1775,22 @@ void FrontScreens::arcade_board_update(const Buttons& buttons) {
             step = 1;
         }
     }
-    const int count = static_cast<int>(g_arcade.board_levels.size());
+    const int count = static_cast<int>(g_arcade.progress_skaters.size());
     if (step == 0 || count == 0) {
         return;
     }
     play(6);
-    g_arcade.board_index = (g_arcade.board_index + step + count) % count;
+    g_arcade.progress_index = (g_arcade.progress_index + step + count) % count;
 }
 
-void FrontScreens::arcade_board_display() {
-    const bool skaters = g_arcade.board_mode == kBoardSkaters;
-    const auto lines = host_options().arcade_board_lines;
-    const auto skater_lines = host_options().arcade_skater_lines;
-    if ((skaters ? skater_lines == nullptr : lines == nullptr) || g_arcade.board_levels.empty()) {
+void FrontScreens::arcade_progress_display() {
+    if (host_options().arcade_skater_lines == nullptr || g_arcade.progress_skaters.empty()) {
         return;
     }
-    static std::vector<HostOptions::ArcadeText> texts;
-    const int index = g_arcade.board_index;
-    const int count = static_cast<int>(g_arcade.board_levels.size());
-    if (skaters) {
-        skater_lines(g_arcade.board_levels[static_cast<std::size_t>(index)], index, count, texts);
-    } else {
-        lines(g_arcade.board_mode, g_arcade.board_levels[static_cast<std::size_t>(index)], index, count, texts);
-    }
-    const std::int32_t frame = global_int(m_, 0x0056a8d4);
-    const std::int32_t phase = frame % 32 < 16 ? frame % 16 : 16 - frame % 16;
-    for (const HostOptions::ArcadeText& t : texts) {
-        std::uint32_t r = t.r, g = t.g, bl = t.b;
-        if (t.pulse) {
-            r = 0xb6 + (0xff - 0xb6) * u(phase) / 16;
-            g = 0x84 + (0xd8 - 0x84) * u(phase) / 16;
-            bl = 0x24 + (0x60 - 0x24) * u(phase) / 16;
-        }
-        mess_scale(t.scale);
-        mess_rgb(r, g, bl);
-        mess_justify(t.justify);
-        mess_line(t.x, t.y, t.text);
-        if (t.medal >= 1 && t.medal <= 3) {   // after the text: its width at its scale (0x004739d0) past a left edge, past the right edge, past half for a centred one
-            const std::int32_t width = static_cast<std::int32_t>(engine_value(0x004739d0, {scratch_line(t.text)}, t.text));
-            const std::int32_t end = t.justify == 1 ? t.x + width : t.justify == 2 ? t.x : t.x + width / 2;
-            arcade_medal_at(t.medal, end + kArcadeMedalGap, t.y, static_cast<std::int32_t>(t.scale) * 3 / 2);   // half again a row's text: at its size it read as a dot
-        }
-    }
-    mess_justify(0);
-    mess_scale(0x100);
+    host_texts_display([](std::vector<HostOptions::ArcadeText>& out) {
+        const int index = g_arcade.progress_index;
+        host_options().arcade_skater_lines(g_arcade.progress_skaters[static_cast<std::size_t>(index)], index, static_cast<int>(g_arcade.progress_skaters.size()), out);
+    });
 }
 
 // Arcade's VIEW GOALS (kStatusArcadeGoals, from the pause menu): any button, a click, a right click or Esc goes back to the pause menu, as SOUND LEVELS' Back
