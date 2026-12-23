@@ -69,6 +69,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 ### Launcher
 
 - Progress tracking: completion per level and skater, records, top tricks, gaps found and career goals
+- Trophies: 187 to earn across five sets, with a card and a chime in the game, and what you have already done counted
 - Leaderboard: scores, combos, speed-run times and competition medals for each level
 - Native controller support (Xbox and others) with full button and key rebinding
 - Configurable hotkeys
@@ -120,7 +121,6 @@ installed game, a disc, a disc image or a download of either. The German and Kor
 ## Coming soon
 
 - **Network Play**: two players on two PCs, over LAN and then the internet
-- **Trophies**
 - **More levels**, and **custom levels**
 - **Later-series mechanics**, such as keeping a combo going through a revert
 - **Android build**

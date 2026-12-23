@@ -14,7 +14,7 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | Work | Read |
 |---|---|
 | A feature or a fix a player sees: launcher, graphics, sound, HUD, options, mods, packaging | `docs/working/FEATURES.md`, then the area's doc (`docs/HAL.md`, `docs/HOOKS.md`) |
-| The launcher: a setting, a page, setup and import, updates, Console mode, Split Screen, trick sets, the upscaler, scores, stats, diagnostics | `docs/working/FEATURES.md`, the index `docs/LAUNCHER.md` (layout, how settings become `OT_*` variables, which file has which area), then only that area's file in `docs/launcher/` (the settings table: `settings.md`) |
+| The launcher: a setting, a page, setup and import, updates, Console mode, Split Screen, trick sets, the upscaler, scores, stats, trophies, diagnostics | `docs/working/FEATURES.md`, the index `docs/LAUNCHER.md` (layout, how settings become `OT_*` variables, which file has which area), then only that area's file in `docs/launcher/` (the settings table: `settings.md`) |
 | Porting or changing a retail function's port (`src/runtime/`), a scenario that diverges | `docs/working/RECONSTRUCTION.md`, `docs/SLICE_WORKFLOW.md` |
 | `match/`, `re/` | `docs/SLICE_WORKFLOW.md`, `match/POLICY.md` |
 | Arcade Mode: the game's Arcade menus, results, boards and CAREER, the launcher's Arcade tile | `docs/working/FEATURES.md`, then `docs/ARCADE_MODE.md` (code facts), `docs/launcher/home.md` |

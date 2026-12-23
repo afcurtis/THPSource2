@@ -82,6 +82,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 | Vector fonts and launcher titles | `docs/launcher/fonts.md` | The redrawn set, styles, hints, faithful measure and the optional game lettering in launcher titles |
 | Scores and the Leaderboard | `docs/launcher/scores.md` | Scores, What is recorded, Combos, Initials, The game's own tables, The Leaderboard page |
 | Stats | `docs/launcher/stats.md` | Stats |
+| Trophies | `docs/launcher/trophies.md` | The table and how to add one, The rules, The log, In the game (the card, the chime), The page, Checking |
 
 "How each one works" is split across the area files: each has its own section of that name. "Atmosphere" and "Gaps in the game" are rows of the settings table.
 

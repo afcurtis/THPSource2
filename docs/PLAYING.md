@@ -94,6 +94,14 @@ it names to start its goal. Each goal has its own time limit, and the pause menu
 
 The launcher's **Progress** page shows each skater's THPS4 goals, medals and points, and every level's goals with who has them.
 
+## Trophies
+
+**Trophies**, at the top of the launcher, has a set for your skating, one for THPS1 and one for THPS2, and one each for THPS3 and THPS4 once their disc is in. Every set has bronze, silver and
+gold trophies, and a platinum for earning all the others. Press a trophy to see what is still to go.
+
+In the game a card slides in at the top right when you earn one, with a chime. Settings > Display > **HUD** turns off the sound, or both; you still earn the trophy. What you did before
+trophies came counts too. Runs with a cheat on, custom parks and Split Screen don't.
+
 ## Settings
 
 Every change is saved as you make it. Hover over an option to see what it does.
@@ -122,7 +130,7 @@ THPSource2.exe   the launcher
 Build\           the game's engine and its libraries
 Config\          THPSource2.ini (all settings and bindings)
 Data\            your game files and what is made from them; Unpacked, TextureDump, Upscaler, TrueColour and Upscaled are safe to delete
-Saves\           career and skater saves, custom parks, Arcade Mode progress, highscores.tsv, stats.tsv
+Saves\           career and skater saves, custom parks, Arcade Mode progress, highscores.tsv, stats.tsv, trophies.tsv
 Mods\            replacement files and your soundtrack (Mods\Music)
 Screenshots\     F8 saves here
 Logs\            run logs and crash reports
