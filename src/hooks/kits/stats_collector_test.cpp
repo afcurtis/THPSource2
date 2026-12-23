@@ -1184,9 +1184,89 @@ void test_where_you_ride_and_bail() {
     }
 }
 
+void test_the_facts_of_a_line() {   // for the trophies: each the most in one line
+    Rig r("linefacts");
+    r.level_start();
+    r.play(60);
+    // a line of every kind: two air tricks that are one by stance words, a grind, a manual, a wall ride, a lip and a bonus (no kinds of the four), a special
+    // twice, three gaps (one an ordinary entry in brackets)
+    r.push("FS 540");
+    r.push("bs 540");
+    r.push("{BS OVERTURN}", 1);
+    r.push("manual", 1);
+    r.push("wall ride", 1);
+    r.push("disaster");
+    r.push("BIG DROP");
+    r.push("{bs overturn}", 1);
+    r.push("TC'S ROOF GAP", 2);
+    r.push("TC'S ROOF GAP", 2);
+    r.push("[TABLE TRANSFER]", 0);
+    r.play(10);
+    r.land();
+    r.play(10);
+    // a shorter line after it lowers nothing
+    r.push("kickflip");
+    r.play(10);
+    r.land();
+    r.play(10);
+    // two bailed lines: the longer one counts, its gap does not
+    for (const char* name : {"kickflip", "heelflip", "ollie"}) {
+        r.push(name);
+    }
+    r.push("TC'S ROOF GAP", 2);
+    r.play(10);
+    r.bail();
+    r.play(10);
+    r.push("kickflip");
+    r.play(10);
+    r.bail();
+    r.play(10);
+    r.to_shell();
+    const st::File f = r.read();
+    CHECK(f.visits.size() == 1);
+    const st::Visit& v = f.visits.at(0);
+    const auto value = [&v](const char* key) { return record_line(v, key) != nullptr ? record_line(v, key)->value : 0; };
+    CHECK(value("line_specials") == 2);
+    CHECK(value("line_gaps") == 3);
+    CHECK(value("line_distinct") == 5);   // 540, overturn, manual, wall ride, disaster
+    CHECK(value("line_kinds") == 4);
+    CHECK(value("bailed_line") == 3);
+    CHECK(value("longest_line") == 8);
+    for (const auto& [key, best] : st::record_list(f.visits)) {
+        CHECK(st::shown_record(key));
+    }
+    for (const char* key : st::kLineKeys) {
+        CHECK(st::best_records(f.visits).count(key) == 1 && !st::shown_record(key));
+    }
+}
+
+void test_no_facts_of_a_line_with_a_cheat() {
+    Rig r("linecheat");
+    r.level_start();
+    r.play(60);
+    r.push("kickflip");
+    r.push("manual", 1);
+    r.play(10);
+    r.land();
+    r.play(10);
+    r.push("heelflip");
+    r.play(10);
+    r.bail();
+    r.s.cheat = true;
+    r.play(10);
+    r.to_shell();
+    const st::File f = r.read();
+    CHECK(f.visits.size() == 1 && f.visits.at(0).cheat);
+    for (const char* key : st::kLineKeys) {
+        CHECK(record_line(f.visits.at(0), key) == nullptr);
+    }
+}
+
 }  // namespace
 
 int main() {
+    test_the_facts_of_a_line();
+    test_no_facts_of_a_line_with_a_cheat();
     test_a_plain_visit();
     test_modes_and_levels();
     test_retry_is_two_visits();

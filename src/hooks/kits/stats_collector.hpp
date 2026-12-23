@@ -42,6 +42,9 @@
 //    case, the first spelling kept), and to `switch` for each done switch. Kind 2 is a gap: `gaps`, and a `record` line `gap` per gap name (value the times,
 //    text the name; stats::gaps_found). A spin is not an entry (the HUD puts "180" before the name): not counted;
 //  - `longest_line`: the most tricks (gaps left out) in one landed line, its text the first three names;
+//  - for the trophies (plans trophies.md T2; stats::kLineKeys, never shown as records, none in a visit marked for a cheat), each the most in one line: of a landed
+//    one `line_specials` (specials), `line_gaps` (gap entries), `line_distinct` (different tricks by stats::match_key, bonuses left out) and `line_kinds` (how
+//    many of air, grind, manual and wall ride, by stats::trick_kind); of a bailed one `bailed_line` (tricks, as longest_line counts them);
 //  - `perfect`, `sloppy`: the landing flags (+0x3078, +0x307c), 1 for exactly one poll of a landing: counted when they come on;
 //  - `best_combo`: the skater's best line of the level loop (+0x178 points, +0x176 tricks, +0x17c three 0x64-byte lines of the HUD's text, filled from the last),
 //    taken when the points change (the skater is rebuilt at a Retry: the visit has it by then); the text with the Perfect / Sloppy markup ("~Perfect!]") cut out;
@@ -71,12 +74,14 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <ctime>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <string>
 #include <utility>
@@ -363,6 +368,11 @@ private:
         prev_sloppy_ = s.sloppy != 0;
         longest_line_ = 0;
         longest_line_text_.clear();
+        line_specials_ = 0;
+        line_gaps_ = 0;
+        line_distinct_ = 0;
+        line_kinds_ = 0;
+        bailed_line_ = 0;
         combo_seen_ = s.best_combo;   // the skater is new at a level start (0); what is there now is not this visit's to claim
         score_seen_ = s.score;        // likewise the score
         points_ = 0;
@@ -658,12 +668,17 @@ private:
         }
         ++lines_landed_;
         std::int64_t tricks = 0;
+        std::int64_t specials = 0;
+        std::int64_t gaps = 0;
+        unsigned kinds = 0;                  // a bit per stats::TrickKind of the four
+        std::vector<std::string> different;  // their match keys
         std::string first_names;
         for (std::uint32_t k = 0; k < n; ++k) {
             const Held& h = held_[k];
             const std::string name = stats::detail::clean(h.name.data());
             if (is_gap(h.kind, name)) {
                 ++gaps_;
+                ++gaps;
                 if (!name.empty()) {
                     count_name(gaps_seen_, gap_at_, name, false);
                     if (gap_sink_ && !visit_.cheat) {
@@ -675,8 +690,19 @@ private:
             ++tricks;
             switched_ += h.switched ? 1 : 0;
             specials_ += stats::is_special_name(name) ? 1 : 0;
+            specials += stats::is_special_name(name) ? 1 : 0;
             if (!name.empty()) {
                 count_name(tricks_seen_, trick_at_, name, h.switched);
+                const stats::TrickKind kind = stats::trick_kind(name);
+                if (kind == stats::TrickKind::air || kind == stats::TrickKind::grind || kind == stats::TrickKind::manual || kind == stats::TrickKind::wall) {
+                    kinds |= 1u << static_cast<int>(kind);
+                }
+                if (kind != stats::TrickKind::bonus) {
+                    std::string key = stats::match_key(name);
+                    if (std::find(different.begin(), different.end(), key) == different.end()) {
+                        different.push_back(std::move(key));
+                    }
+                }
             }
             if (tricks <= 3) {
                 first_names += (tricks == 1 ? "" : " + ") + (name.empty() ? std::string("?") : name);
@@ -688,6 +714,10 @@ private:
             longest_line_ = tricks;
             longest_line_text_ = first_names;
         }
+        line_specials_ = (std::max)(line_specials_, specials);
+        line_gaps_ = (std::max)(line_gaps_, gaps);
+        line_distinct_ = (std::max)(line_distinct_, static_cast<std::int64_t>(different.size()));
+        line_kinds_ = (std::max)(line_kinds_, static_cast<std::int64_t>(std::popcount(kinds)));
     }
 
     // a gap: kind 2, or a name in square brackets (some gaps come as an ordinary entry)
@@ -722,6 +752,7 @@ private:
             return;
         }
         ++bailed_lines_;
+        std::int64_t tricks = 0;
         for (std::uint32_t k = 0; k <= static_cast<std::uint32_t>(last); ++k) {
             const std::string name = stats::detail::clean(held_[k].name.data());
             if (name.empty() || is_gap(held_[k].kind, name)) {
@@ -729,8 +760,10 @@ private:
             }
             stats::Trick& t = named(tricks_seen_, trick_at_, name);
             ++t.bailed;
+            ++tricks;
             t.bailed_on += static_cast<int>(k) == last ? 1 : 0;
         }
+        bailed_line_ = (std::max)(bailed_line_, tricks);
     }
 
     void close() {
@@ -815,6 +848,15 @@ private:
         }
         if (longest_line_ > 0) {
             visit_.records.push_back(stats::Record{"longest_line", longest_line_, longest_line_text_});
+        }
+        if (!visit_.cheat) {   // the trophies' facts of a line (stats::kLineKeys)
+            const std::int64_t facts[] = {line_specials_, line_gaps_, line_distinct_, line_kinds_, bailed_line_};
+            static_assert(std::size(facts) == std::size(stats::kLineKeys));
+            for (std::size_t k = 0; k < std::size(facts); ++k) {
+                if (facts[k] > 0) {
+                    visit_.records.push_back(stats::Record{stats::kLineKeys[k], facts[k], std::string()});
+                }
+            }
         }
         if (best_combo_ > 0) {
             visit_.records.push_back(stats::Record{"best_combo", best_combo_, best_combo_text_});
@@ -924,6 +966,11 @@ private:
     bool prev_sloppy_ = false;
     std::int64_t longest_line_ = 0;
     std::string longest_line_text_;
+    std::int64_t line_specials_ = 0;   // the most of each in one line (stats::kLineKeys)
+    std::int64_t line_gaps_ = 0;
+    std::int64_t line_distinct_ = 0;
+    std::int64_t line_kinds_ = 0;
+    std::int64_t bailed_line_ = 0;
     std::int32_t combo_seen_ = 0;
     std::int32_t best_combo_ = 0;
     std::uint32_t best_combo_tricks_ = 0;

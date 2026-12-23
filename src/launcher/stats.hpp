@@ -1723,7 +1723,12 @@ inline std::pair<int, int> visited_count(const std::vector<Place>& places, bool 
 inline constexpr const char* kRecordKeys[] = {"longest_grind_ms",    "longest_grind_dist", "longest_manual_ms", "longest_manual_dist", "longest_air_ms",
                                               "highest_air",         "biggest_drop",       "longest_clean_ms",  "longest_line"};
 // `top_speed` is still written but not shown (2026-12-03): the game caps the speed (about 2,450 units a second at any stat), so it was nearly the same everywhere
-inline bool shown_record(const std::string& key) { return key != "best_combo" && key != "top_speed" && key != kGapKey && key != kGoalKey; }
+// The facts of a line the trophies ask about (stats_collector.hpp writes them, trophy_table.hpp's rules read them): never shown as records
+inline constexpr const char* kLineKeys[] = {"line_specials", "line_gaps", "line_distinct", "line_kinds", "bailed_line"};
+inline bool shown_record(const std::string& key) {
+    return key != "best_combo" && key != "top_speed" && key != kGapKey && key != kGoalKey &&
+           std::none_of(std::begin(kLineKeys), std::end(kLineKeys), [&key](const char* line) { return key == line; });
+}
 
 // Every record the pages show, in kRecordKeys' order, each with its best when one is set (nullopt: not yet), then any other set record by its key: the
 // tiles show from the start, a dash until the record is set
