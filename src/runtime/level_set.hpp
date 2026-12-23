@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -103,6 +104,23 @@ constexpr std::uint32_t kPacketSkyModel = 0x08000000u;
 [[nodiscard]] inline bool subway_open_outside_career(std::uint32_t game_mode, std::uint32_t level, std::uint32_t /*flag*/) noexcept {
     constexpr std::uint32_t kNewYork = 3;
     return host_options().arcade && game_mode != 1 && level == kNewYork && host_options().level_set == kThps2;
+}
+
+// A polygon's reciprocal depth (near / z, larger is nearer) with the level's own drawing order in it, on an imported row. THPS3's and THPS4's levels lay road lines,
+// kerb paint and posters in the very plane of the ground or wall under them (College's double lines: both at height -348, with corners of their own), and mark each face
+// (0x6000 of its flags) with one of the offsets the level's script sets for the PlayStation's sort (trigger commands 0xa6 and 0xa9: THPS4 +300 for the ground, -30 for
+// what lies on it; THPS3 +128 and +384). The PC game sorts by the depth buffer and drops the offsets (its developers wrote a table of its own levels' models instead,
+// 0x005808ac), so two such faces took turns pixel by pixel. Only the order is kept, not the distance: a step of a few parts in ten thousand of the depth and of the
+// buffer's own steps (kFaceOrderFloor: the corners' rounding to a part of a pixel, which does not shrink with the distance), too small to show through anything.
+constexpr float kFaceOrderSlope = 1.0f / 4096.0f;
+constexpr float kFaceOrderFloor = 1.0f / 2097152.0f;   // eight steps of a 24-bit depth
+[[nodiscard]] inline float ordered_reciprocal(float reciprocal, float offset) noexcept {
+    if (offset == 0.0f) {
+        return reciprocal;
+    }
+    const float steps = std::copysign(std::log2(1.0f + std::fabs(offset) / 64.0f), offset);   // 30: 0.6, 128: 1.6, 300: 2.5, 384: 2.8, 1024: 4.1
+    const float moved = reciprocal - steps * (reciprocal * kFaceOrderSlope + kFaceOrderFloor);
+    return moved > 0.0f ? moved : reciprocal;
 }
 
 // The engine's "first-game level" test: retail's `level >= 10 && level != 13`, and rows 0..8 in the THPS1 set

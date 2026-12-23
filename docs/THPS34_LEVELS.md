@@ -20,6 +20,13 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
 
 ## Levels, import, sound, gaps, parks (THPS3+4)
 
+- **Faces in one plane (PolishList2 M3).** The levels lay road lines, shadows and posters in the exact plane of the ground or wall under them (College's double lines,
+  models 239 and 249..252, over the road 6 and 433: all at y -348, no shared corners). Bits 0x6000 of a face's flags pick a sort offset for the PSX's ordering table:
+  0x2000 `M3d_OTPushback` (trigger command 0xa6), 0x4000 `M3d_OTPushback2` (0xa9), 0x6000 a third; a level object's bytes +0x1c..+0x1e x 32 replace them. THPS4's restarts
+  set 300 / -30 (some of College's 1024 / 128), THPS3's 128 / 384 or 1024 / 128. The PC game drops them on a depth buffer (THPS2's own levels have the per-model table
+  0x005808ac instead), so the faces z-fought. `level_set::ordered_reciprocal` puts only their order into the depth (`RenderKit::model_classify_depth`), on imported rows'
+  level objects only. Faces in one plane with the *same* offset stay unordered (none seen flickering; candidates: San Francisco 418/530, Downhill's backdrops 283/439,
+  Rio 471/630). Measured with `scripts/play/thps34/coplanar.py` on a real GPU: llvmpipe hides most of it.
 - **Progress card order (L7).** THPS3 in its career order by row id (Foundry 23, Canada 29, Rio 25, Suburbia 26, Airport 27, Skater Island 28, LA 24, Tokyo 30, Downhill 31). THPS4's PSX menu order was not checked: rows 32..39 as named.
 
 - **CD.HED** (both games): 12-byte entries `{u32 name hash, u32 offset, u32 size}`, little-endian, then a u32 0. Offsets in `CD.WAD` ascending,

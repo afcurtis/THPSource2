@@ -48,6 +48,22 @@ struct Image {
 }  // namespace
 
 int main() {
+    // the level's order for faces in one plane: an offset further back is a smaller reciprocal, and the step stays far under one unit's worth of height
+    // (at z the gap of 1 unit seen from 250 above is 1 / 250 of the reciprocal)
+    for (float z : {200.0f, 2000.0f, 9000.0f}) {
+        const float r = 10.0f / z;
+        expect(ordered_reciprocal(r, 0.0f) == r, "no offset, no change");
+        const float line = ordered_reciprocal(r, -30.0f);
+        const float road = ordered_reciprocal(r, 300.0f);
+        expect(line > r && r > road, "THPS4: a road line (-30) before a plain face before the road (+300)");
+        expect(line - road > 16.0f / 16777216.0f, "at least 16 steps of a 24-bit depth between a line and its road");
+        expect(line - road < r / 250.0f, "less than a unit of height between them");
+        const float near_face = ordered_reciprocal(r, 128.0f);
+        const float far_face = ordered_reciprocal(r, 384.0f);
+        expect(near_face > far_face && near_face - far_face > 8.0f / 16777216.0f, "THPS3: 128 before 384");
+    }
+    expect(ordered_reciprocal(1.0e-7f, 1024.0f) > 0.0f, "never behind everything");
+
     // THPS2 (the default): retail's rule and the level itself everywhere
     expect(!thps1(), "the default set is THPS2");
     for (std::int32_t level = -1; level <= 14; ++level) {
