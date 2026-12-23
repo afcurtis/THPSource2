@@ -8,6 +8,7 @@
 #include "launcher/stats.hpp"
 #include "launcher/thps4_progress.hpp"
 #include "launcher/trophies.hpp"
+#include "trophy_board.hpp"
 #include "launcher/split_rounds.hpp"
 #include "bindings.hpp"
 #include "digest.hpp"
@@ -4431,6 +4432,76 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
 
 // The Split Screen (docs/LAUNCHER.md "Split Screen"): its settings round-trip, the defaults (Free Skate, top / bottom, Two Minutes, HORSE, player two on Controller 2
 // with the right-hand keys), the environment of a Split Screen launch and of every other launch (all three variables empty), the device clash and the key set's text
+// The Trophies page's contents (core/trophy_board.hpp; plans trophies.md T5): the counts, the rows by filter and order, the ones nearly there, what is new, an opened row's words
+void test_trophy_board() {
+    namespace tr = opentony::trophies;
+    namespace st = opentony::stats;
+    const auto at = [](const char* id) { return static_cast<std::size_t>(std::max(tr::find(id), 0)); };
+    const auto place = [](const std::vector<std::size_t>& rows, std::size_t k) { return std::find(rows.begin(), rows.end(), k) - rows.begin(); };
+    st::Visit v;
+    v.id = 1;
+    v.date = "2026-12-01 12:00:00";
+    v.level = 14;
+    v.skater = 0;
+    v.millis = 60000;
+    v.counters = {{"bails", 60}, {"switch", 5000}, {"perfect", 499}};
+    v.records = {{"longest_line", 19, ""}};
+    tr::World world;
+    world.add(*world.facts(v));
+    tr::Log log;
+    log.entries = {{static_cast<int>(at("sk.linked_up")), "2026-12-01 10:00:00", tr::How::Past, 4, 0},
+                   {static_cast<int>(at("sk.dropping_in")), "", tr::How::Past, -1, -1},
+                   {static_cast<int>(at("sk.one_breath")), "2026-12-02 10:00:00", tr::How::Play, 0, 0},
+                   {static_cast<int>(at("t3.timber")), "2026-12-03 10:00:00", tr::How::Past, 29, 0}};   // its disc is not there
+    const tr::Board board(world, log, 1);
+
+    CHECK(board.there(tr::Set::Thps2) && !board.there(tr::Set::Thps3));
+    CHECK(board.count(tr::Set::Skater).got == 3 && board.count(tr::Set::Skater).of == 66 && board.count().got == 3 && board.count().of == 127);
+    CHECK(board.count(tr::Grade::Bronze).got == 2 && board.count(tr::Grade::Gold).got == 1 && board.count(tr::Grade::Platinum).of == 3);
+    CHECK(!board[at("sk.linked_up")].fresh && board[at("sk.dropping_in")].fresh && board.fresh([](const auto&, const auto&) { return true; }) == 2);
+    CHECK(board.fresh_past(tr::Grade::Bronze) == 1 && board.fresh_past(tr::Grade::Gold) == 0);
+    CHECK(tr::Board::platinum(tr::Set::Thps2) == at("t2.thps2_platinum") && board[at("sk.skater_platinum")].progress.value == 3);
+
+    // the platinum is not a row; earned by the records alone is not earned until it is logged
+    const auto all = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::List);
+    CHECK(all.size() == 65 && all.front() == at("sk.dropping_in"));
+    CHECK(board.rows(tr::Set::Skater, tr::Show::Earned, tr::Order::List).size() == 3 && board.rows(tr::Set::Skater, tr::Show::ToEarn, tr::Order::List).size() == 62);
+    CHECK(board.rows(tr::Set::Thps1, tr::Show::Earned, tr::Order::List).empty());
+    const auto newest = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Newest);
+    CHECK(newest[0] == at("sk.one_breath") && newest[1] == at("sk.linked_up") && newest[2] == at("sk.dropping_in") && newest[3] == at("sk.combination_lock"));
+    const auto grades = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Grade);
+    CHECK(tr::kRows[grades[0]].grade == tr::Grade::Gold && grades[0] == at("sk.one_breath") && tr::kRows[grades.back()].grade == tr::Grade::Bronze);
+    const auto closest = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Closest);
+    CHECK(place(closest, at("sk.filibuster")) < place(closest, at("sk.road_rash")) && place(closest, at("sk.road_rash")) < place(closest, at("sk.textbook")) &&
+          place(closest, at("sk.linked_up")) >= 62);
+    const auto near = board.nearly(tr::Set::Skater);   // 19 / 20 and what the visit met, but 499 / 1,000 is under half
+    CHECK(near.size() == 3 && place(near, at("sk.textbook")) == 3 && board.nearly(tr::Set::Thps2).empty());
+
+    CHECK(tr::how_far(at("sk.filibuster"), board[at("sk.filibuster")].progress, st::Units::metric) == "19 / 20");
+    tr::Progress p;
+    p.value = 2;
+    p.target = 3;
+    CHECK(tr::how_far(at("t2.vive_la_planche"), p, st::Units::metric) == "Best: silver" && tr::how_far(at("t2.barrel_of_laughs"), {}, st::Units::metric).empty());
+    p.value = 245460;
+    CHECK(tr::how_far(at("t2.hangar_time"), p, st::Units::metric) == "Best: 4:05.46");
+    CHECK(tr::level_of(at("t2.vive_la_planche"), world.import()) == 2 && tr::level_of(at("t2.road_trip"), world.import()) == -1 && tr::level_of(at("sk.linked_up"), world.import()) == -1);
+    CHECK(tr::skater_of(at("sk.the_leap")) == 12 && tr::skater_of(at("sk.roll_call")) == -1 && tr::skater_of(at("sk.linked_up")) == -1);
+    CHECK(tr::score_board(at("sk.linked_up")) == tr::ScoreBoard::Combos && tr::score_board(at("t2.road_trip")) == tr::ScoreBoard::None);
+
+    Settings seen;   // [Launcher] TrophiesSeen
+    seen.trophies_seen = 38;
+    IniFile ini;
+    write_settings(ini, seen);
+    CHECK(read_settings(ini).trophies_seen == 38 && read_settings(IniFile::parse("[Launcher]\nTrophiesSeen=-4\n")).trophies_seen == 0);
+
+    const auto levels = tr::to_go(at("t1.grand_tour"), world);
+    CHECK(levels.size() == 8 && levels[0].level == 15 && levels[0].text == "School");
+    const auto pros = tr::to_go(at("sk.roll_call"), world);
+    CHECK(pros.size() == 12 && pros[0].skater == 1 && pros[0].text == "Bob Burnquist");
+    const auto career = tr::to_go(at("t2.turning_pro"), world);   // a line a level, its goals in the tip
+    CHECK(career.size() == 5 && career[0].text == "The Hangar: 10 goals" && career[0].level == 0 && career[0].tip.find("Barrel Hunt") != std::string::npos);
+}
+
 void test_split_screen() {
     const auto env_of = [](const Settings& s, const char* name) {
         for (const auto& [key, text] : launch_environment(s, "")) {
@@ -6048,6 +6119,7 @@ int main(int argc, char** argv) {
     test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
     test_imported_tricks(argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
+    test_trophy_board();
     test_trophies(scratch, argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
     fs::remove_all(scratch);
     if (g_failures != 0) {

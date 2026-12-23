@@ -29,6 +29,7 @@
 #include "ps1_assets.hpp"
 #include "png.hpp"
 #include "settings.hpp"
+#include "trophies_page.hpp"
 #include "trick_sets.hpp"
 #include "true_colour.hpp"
 #include "vector_font.hpp"
@@ -629,6 +630,7 @@ public:
         game_title_font.release();
         film.close();
         film_tiles.stop();
+        trophies.cups.release();
     }
 
     // A --screenshot waits for the page's pictures, or for the film to have played on to the moment asked for
@@ -790,6 +792,7 @@ public:
             film_stop();   // left by the header
         }
         film_tiles.next_frame();
+        trophies.cups.next_frame(scale, theme_light);
         const bool film_over_all = film_full && film_playing >= 0;
         if (film_playing >= 0) {   // its own keys and buttons
             film_keys();
@@ -852,7 +855,7 @@ public:
 
     // The controller's shortcuts on the main screen (also in the desktop window: the launcher has controller support either way): B back to the home page (in
     // Console mode, on the home page, the quit question), X Progress, Y the High Scores, Start the settings (again: back), LB and RB the settings' tab or the High Scores'
-    // board, LB/RB or LT/RT the Progress page. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
+    // board or the Trophies' set, LB/RB or LT/RT the Progress page. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
     void pad_actions() {
         if (screen != Screen::Main || capture.active || initials_edit >= 0 || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             return;
@@ -886,6 +889,8 @@ public:
         } else if (step != 0 && view == View::Scores) {
             board_kind = (board_kind + step + 4) % 4;
             board_level = kAllLevels;
+        } else if (step != 0 && view == View::Trophies) {
+            trophies.step_set(step);
         }
         const int stats_step = step + (pressed(ImGuiKey_GamepadR2) ? 1 : 0) - (pressed(ImGuiKey_GamepadL2) ? 1 : 0);
         if (stats_step != 0 && view == View::Stats) {   // Progress: LB/RB or LT/RT cycle Levels, Skaters, Tricks, You, each opening on its grid
@@ -924,7 +929,7 @@ private:
     // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the ways to start on the left (Play's row, the quick
     // starts under it), the player and the level on the right. The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
     // header's buttons) and the trick sets' editor (the Tricks row's Edit Tricks)
-    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks, Extras };
+    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks, Extras, Trophies };
     View view = View::Home;
     bool styled = false;          // rescale has made the style once
     bool pad_input = false;       // the last input was the controller's (not a key or the mouse): the hint bar shows its buttons, Console mode hides the pointer
@@ -1079,6 +1084,7 @@ private:
     opentony::stats::SavedCareer saved_career;   // the goals, medals and gaps of the original game's saves (Saves\*.SAV), read with it
     opentony::thps4_progress::Progress thps4;   // THPS4's own career (Saves\arcade_career4.tsv over the import's goals), read with them
     bool stat_loaded = false;
+    TrophiesPage trophies;   // the Trophies page (app/trophies_page.hpp): read when it opens
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
     int stats_level_game = 0;       // the Levels grid's filter: 0 every game, 1..4 THPS1..THPS4 alone (not saved: All at each start, the person 2026-12-21)
     int stats_card_cursor = -1;     // the Levels or Skaters grid: the card the controller is on (its index in the grid; -1 the first card skated)
@@ -3494,6 +3500,10 @@ private:
             }
             page.clear();
             open_stats(true);
+        } else if (page == "trophies" || page.rfind("trophies-", 0) == 0) {   // --page trophies, trophies-thps3 (a set), trophies-earned, trophies-open-ID (a row opened)
+            const std::string as = page.size() > 9 ? page.substr(9) : std::string();
+            page.clear();
+            open_trophies(as);
         } else if (page == "quickstart" || page == "home") {   // --page quickstart: the home page (the launcher opens on it anyway)
             page.clear();
             go_home();
@@ -3645,6 +3655,20 @@ private:
             pad_scroll();
             ImGui::EndChild();
             if (back_pressed() && !stats_back()) {
+                go_home();
+            }
+            footer_bar();
+            return;
+        }
+        if (view == View::Trophies) {   // a page of its own, like the High Scores; the counts are on its title's line
+            const TrophiesLook look = trophies_look();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            trophies.summary(renderer, look, at.x + ImGui::GetContentRegionAvail().x, at.y, ImGui::GetFrameHeight());
+            page_title("Trophies", "");
+            ImGui::BeginChild("##trophiespage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+            trophies.draw(renderer, look);
+            ImGui::EndChild();
+            if (back_pressed()) {
                 go_home();
             }
             footer_bar();
@@ -4803,10 +4827,58 @@ private:
         }
         namespace ls = opentony::runtime::level_set;
         namespace t4 = opentony::runtime::thps4;
-        const TrickCatalog* tricks = tricks_catalog();
-        thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / t4::kFile : fs::path(), where.saves(),
-                   tricks != nullptr && std::all_of(t4::kDiscTricks.begin(), t4::kDiscTricks.end(), [&](const char* name) { return tricks->find_trick(name) >= 0; }));
+        thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / t4::kFile : fs::path(), where.saves(), thps4_tricks());
         stat_loaded = true;
+    }
+    // whether the merged trick list has the tricks THPS4's goals ask for (else their stand-ins)
+    bool thps4_tricks() {
+        namespace t4 = opentony::runtime::thps4;
+        const TrickCatalog* tricks = tricks_catalog();
+        return tricks != nullptr && std::all_of(t4::kDiscTricks.begin(), t4::kDiscTricks.end(), [&](const char* name) { return tricks->find_trick(name) >= 0; });
+    }
+
+    // ------------------------------------------------------------ the Trophies page (app/trophies_page.cpp; plans trophies.md): Saves\trophies.tsv over the same records
+
+    // Reads the records and the log again, and logs what they prove
+    void load_trophies() {
+        namespace ls = opentony::runtime::level_set;
+        trophies.load(opentony::trophies::load_import(imported_root(), levels_in(ls::kThps3), levels_in(ls::kThps4), thps4_tricks()), where.saves(), where.trophies(),
+                      settings.trophies_seen, settings.stats_imperial ? opentony::stats::Units::imperial : opentony::stats::Units::metric);
+    }
+    // `as`: what --page trophies-... asks for
+    void open_trophies(const std::string& as = {}) {
+        load_trophies();
+        settings.trophies_seen = trophies.logged();   // looked at now: what is new keeps its mark until the page is opened again
+        trophies.open(as);
+        view = View::Trophies;
+    }
+    TrophiesLook trophies_look() {
+        TrophiesLook look;
+        look.scale = scale;
+        look.light = light();
+        look.pad = pad_input;
+        look.heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        look.accent = kAccent;
+        look.gold = place_colour(1);
+        look.dim = kDim;
+        look.segmented = [this](const char* id, int& value, const char* const* names, std::size_t count) { return segmented(id, value, names, count); };
+        look.pad_scroll = [this]() { pad_scroll(); };
+        look.open_level = [this](int level) {
+            open_stats();
+            stats_level = level;
+        };
+        look.open_skater = [this](int skater) {
+            open_stats();
+            stats_sub = 1;
+            stats_skater = skater;
+        };
+        look.open_board = [this](int kind, int level) {
+            open_scores();
+            board_kind = kind;
+            board_level = level >= 0 ? level : kAllLevels;
+            board_scroll_level = true;
+        };
+        return look;
     }
 
     // stats.hpp level_completion, with THPS4's own goals (a goal with each skater is an item, as on THPS1's and THPS2's; its contests' golds are goals)
@@ -9437,6 +9509,7 @@ private:
         fresh.check_updates = settings.check_updates;     // a choice about the network is not something a reset should undo
         fresh.skipped_update = settings.skipped_update;
         fresh.last_version = settings.last_version;
+        fresh.trophies_seen = settings.trophies_seen;
         fresh.stats_imperial = settings.stats_imperial;   // how the Stats page reads, not how the game plays
         fresh.console_mode = settings.console_mode;       // the mode the launcher is in now
         // as a new file: the defaults are Enhanced (smooth textures, 16x anisotropy), which uses the upscaled textures once they have been made
@@ -9857,6 +9930,9 @@ private:
         } else if (view == View::Stats) {
             hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
             hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Page"});
+        } else if (view == View::Trophies) {
+            hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
+            hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Set"});
         }
         if (view != View::Stats) {
             hints.push_back({west, nullptr, "Progress"});
