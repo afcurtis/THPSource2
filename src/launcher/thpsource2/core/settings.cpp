@@ -1369,7 +1369,7 @@ int start_camera(const Settings& s) {
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
                                                                   const std::string& music_dir, const std::string& scores_file, const std::string& texture_pack_dir,
                                                                   const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file,
-                                                                  const std::string& vector_fonts_dir, bool disc_music) {
+                                                                  const std::string& vector_fonts_dir, bool disc_music, const std::string& trophies_file) {
     Settings s = settings;
     clamp_resolution(s);
     std::vector<std::pair<std::string, std::string>> env;
@@ -1586,6 +1586,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_SCORES_FILE", scores_file);   // every finished career level and single session appended (standalone_scores.cpp); not a setting: always kept
     env.emplace_back("OT_SCORES_IN_GAME", !scores_file.empty() ? "1" : "");   // the game's own tables merged with the file's runs; not a setting: always, with the file
     env.emplace_back("OT_STATS_FILE", stats_file);   // the collector (the Stats plan); not a setting: always on. Unset, nothing is read and nothing written
+    env.emplace_back("OT_TROPHIES", trophies_file);   // the trophies earned in play (standalone_trophies.cpp); not a setting: always on. Unset, nothing is read and nothing written
     env.emplace_back("OT_SCREENSHOTS", screenshots_dir);   // always on: F8 always saves one
     // the hotkeys the game watches (standalone_platform.cpp), every one set so that an unbound one stays unbound; the pause on a lost focus (FrontScreens::update)
     for (std::size_t k = 0; k < kHotkeyCount; ++k) {

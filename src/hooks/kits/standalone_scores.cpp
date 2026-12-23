@@ -7,6 +7,7 @@
 #include "score_recorder.hpp"
 #include "standalone_moves.hpp"
 #include "standalone_stats.hpp"
+#include "standalone_trophies.hpp"   // trophies_run: a written run can earn one
 
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/ride.hpp"
@@ -66,7 +67,7 @@ std::unique_ptr<scores::Recorder> g_recorder;
 bool g_in_game = false;                                // OT_SCORES_IN_GAME: the game's own tables show the file's runs
 std::vector<scores::Entry> g_file_runs[opentony::scores::kLevelCount];   // each table's best file runs (score_recorder.hpp keep_run)
 
-void keep_record(const opentony::scores::Record& record) {
+void keep_record(const opentony::scores::Record& record) {   // a line written, or (install) one the file has
     if (!opentony::scores::on_score_board(record) || !record.rules.empty()) {   // the game's own tables hold runs with THPS2's moves only
         return;   // a speed run's or a competition's trick score is not a score run
     }
@@ -461,7 +462,10 @@ void install() {
     if (file.empty()) {
         return;
     }
-    g_recorder = std::make_unique<scores::Recorder>(std::filesystem::path(file), log_line, keep_record);
+    g_recorder = std::make_unique<scores::Recorder>(std::filesystem::path(file), log_line, [](const opentony::scores::Record& record) {
+        keep_record(record);
+        trophies_run(record);
+    });
     g_recorder->set_speed_run(runtime::host_options().speed_run || game_options().quick_mode == QuickMode::SpeedRun);
     runtime::scorehooks::hooks().run_end = on_run_end;
     runtime::scorehooks::hooks().entry_accepted = on_entry_accepted;
@@ -505,7 +509,9 @@ void scores_each_poll() {
 
 void scores_shutdown() {
     if (g_recorder) {
+        trophies_closing();
         g_recorder->shutdown();
+        trophies_flush(false);
     }
 }
 

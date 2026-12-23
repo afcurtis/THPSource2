@@ -2860,6 +2860,9 @@ void test_stats(const fs::path& scratch) {
     write_settings(ini, default_settings());
     CHECK(ini.get_string("Game", "Stats", "absent") == "absent");   // no key: recording is not a setting
     CHECK(opentony::layout::Layout{"C:/THPS2"}.stats() == fs::path("C:/THPS2") / "Saves" / "stats.tsv");
+    CHECK(value(launch_environment(default_settings(), "", 0, "", "", "", "", "", "", "", false, "C:\\Games\\THPS2\\Saves\\trophies.tsv"), "OT_TROPHIES") == "C:\\Games\\THPS2\\Saves\\trophies.tsv");
+    CHECK(value(launch_environment(default_settings(), ""), "OT_TROPHIES").empty());
+    CHECK(opentony::layout::Layout{"C:/THPS2"}.trophies() == fs::path("C:/THPS2") / "Saves" / opentony::trophies::kLogName);
 }
 
 // The score file (src/launcher/scores.hpp, high scores plan H3): format, append, read, the board's views and OT_SCORES_FILE

@@ -42,6 +42,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_options.cpp"               # the player's options (docs/LAUNCHER.md): the display, fog, colour, controller options
     "${_kits}/standalone_scores.cpp"                # the score file (docs/LAUNCHER.md, "Scores"): every finished run appended to OT_SCORES_FILE
     "${_kits}/standalone_stats.cpp"                 # the stats file (docs/LAUNCHER.md, "Stats"): every visit to a level appended to OT_STATS_FILE
+    "${_kits}/standalone_trophies.cpp"              # the trophies earned in play (plans trophies.md): logged to OT_TROPHIES, queued for the card
     "${_kits}/standalone_challenge.cpp"             # the quick start's Goals Speed Run and Competition Session (docs/LAUNCHER.md, "Quick start")
     "${_kits}/standalone_thps4.cpp"                 # THPS4's own career in play (plans THPS4career.md): the goal icons, the prompt, the goals (runtime/thps4_career.hpp)
     "${_kits}/standalone_deck.cpp"                  # a deck of another skater or game on the board (plans PSXAssets.md A3)

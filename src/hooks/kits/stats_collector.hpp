@@ -67,6 +67,9 @@
 //
 // The combo board (docs/LAUNCHER.md, "Scores"): when a visit closes with a best combo and no cheat on at any of its polls, the combo sink (set_combo_sink) gets it
 // once: the score file's `combo` line. A checkpoint never calls it, so a visit gives one line however long it is.
+//
+// The trophies (plans trophies.md T3; trophy_watch.hpp) read the visit in play: `current` fills a stats::Visit as the file would have it now (the ride cells and the
+// bail spots left out), `happened` says when that is worth doing, and the visit sink gets each visit the moment it is over and written.
 #pragma once
 
 #include "../../launcher/stats.hpp"
@@ -253,6 +256,8 @@ public:
     using ComboSink = std::function<void(std::int32_t level, std::int32_t skater, std::int64_t points, std::uint32_t tricks)>;
     // each gap of a landed line with no cheat on in the visit so far (the "NEW GAP!" message, standalone_stats.cpp): the level and the name as the stack has it
     using GapSink = std::function<void(std::int32_t level, const std::string& name)>;
+    // each visit that is written, once, when it is over (a cheat's too: it says so itself)
+    using VisitSink = std::function<void(const stats::Visit& visit)>;
 
     // `session` is the game start in unix time (the visits of one start share it)
     Collector(std::filesystem::path file, Log log, std::time_t session) : file_(std::move(file)), log_(std::move(log)), session_(session) {}
@@ -280,10 +285,34 @@ public:
 
     void set_combo_sink(ComboSink sink) { combo_sink_ = std::move(sink); }
     void set_gap_sink(GapSink sink) { gap_sink_ = std::move(sink); }
+    void set_visit_sink(VisitSink sink) { visit_sink_ = std::move(sink); }
 
     bool open() const { return open_; }
     std::int64_t visits_written() const { return written_; }
     std::int64_t ticks() const { return ticks_; }
+    std::time_t session() const { return session_; }
+
+    // a number that changes when a visit opens, a line is landed or lost, a best combo is set or a goal is got; what only adds up with time (distance, a grind's
+    // length) does not change it
+    std::uint32_t happened() const { return happened_; }
+    // The open visit as its line would be now, without the places. False, `out` left alone: no visit is open, or it is one that would not be written yet.
+    // `out` is for keeping between calls: what it holds is written over, its memory used again
+    bool current(stats::Visit& out) const {
+        if (!open_ || !kept()) {
+            return false;
+        }
+        out.id = visit_.id;
+        out.date = visit_.date;
+        out.mode = visit_.mode;
+        out.level = visit_.level;
+        out.level_name = visit_.level_name;
+        out.skater = visit_.skater;
+        out.skater_name = visit_.skater_name;
+        out.cheat = visit_.cheat;
+        out.counters = visit_.counters;
+        fill(out);
+        return true;
+    }
 
     // What an Arcade results screen or free skate card shows of the visit (plans ArcadeMode.md A6): the open visit's, else the last one closed
     struct Highlights {
@@ -302,8 +331,12 @@ public:
     Highlights highlights() const { return open_ ? live_highlights() : last_highlights_; }
 
 private:
+    // whether the visit is one for the file: a short one with nothing done is not
+    bool kept() const { return wrote_ || ticks_ >= kShortVisitTicks || tricks_ != 0 || bails_ != 0; }
+
     void begin(const Sample& s, std::time_t now) {
         open_ = true;
+        ++happened_;
         visit_ = stats::Visit{};
         visit_.id = static_cast<std::int64_t>(session_) * kIdSpan + (counter_ % kIdSpan);
         ++counter_;
@@ -410,6 +443,7 @@ private:
         const std::uint32_t bailed_growth = s.bailed >= bailed_ ? s.bailed - bailed_ : s.bailed;
         tricks_ += landed_growth;
         bails_ += bailed_growth;
+        happened_ += landed_growth != 0 || bailed_growth != 0 ? 1 : 0;
         trick_lines(s, landed_growth, bailed_growth);
         landed_ = s.landed;
         bailed_ = s.bailed;
@@ -438,6 +472,7 @@ private:
                 words[sizeof words - 1] = 0;
             }
             const std::string text = stats::detail::clean(words);
+            ++happened_;
             goals_.push_back(stats::Record{stats::kGoalKey, ticks_to_millis(ticks_), std::to_string(goal) + ". " + (text.empty() ? "Goal " + std::to_string(goal + 1) : text)});
         }
     }
@@ -628,6 +663,7 @@ private:
         if (s.best_combo != combo_seen_) {
             combo_seen_ = s.best_combo;
             if (s.best_combo > best_combo_ && s.stack != nullptr) {
+                ++happened_;
                 best_combo_ = s.best_combo;
                 best_combo_tricks_ = s.best_combo_tricks;
                 char text[kComboTextMax] = {};
@@ -773,10 +809,13 @@ private:
         last_highlights_ = live_highlights();
         open_ = false;
         prev_skating_ = false;
-        if (!wrote_ && ticks_ < kShortVisitTicks && tricks_ == 0 && bails_ == 0) {
+        if (!kept()) {
             return;   // opened and left again: nothing to keep
         }
         write(true);
+        if (visit_sink_) {
+            visit_sink_(visit_);
+        }
         if (best_combo_ > 0 && !visit_.cheat && combo_sink_) {
             combo_sink_(level_, skater_, best_combo_, best_combo_tricks_);
         }
@@ -803,33 +842,33 @@ private:
     std::int64_t doing_millis(Doing d) const { return ticks_to_millis(doing_ticks_[static_cast<int>(d)]); }
     std::int64_t best_millis(Doing d) const { return ticks_to_millis(best_streak_[static_cast<int>(d)]); }
 
-    // `places`: the ride cells and the bail spots too (the close, and every kPlacesEvery-th checkpoint)
-    void write(bool places) {
-        visit_.millis = ticks_to_millis(ticks_);
-        visit_.counters["tricks"] = tricks_;
-        visit_.counters["bails"] = bails_;
-        visit_.counters[stats::kSessionKey] = static_cast<std::int64_t>(session_);
-        visit_.counters["air_ms"] = doing_millis(Doing::air);
-        visit_.counters["grind_ms"] = doing_millis(Doing::grind);
-        visit_.counters["manual_ms"] = doing_millis(Doing::manual);
-        visit_.counters["wall_ms"] = doing_millis(Doing::wall);
-        visit_.counters["lip_ms"] = doing_millis(Doing::lip);
-        visit_.counters["dist"] = static_cast<std::int64_t>(dist_);
-        visit_.counters["grind_dist"] = static_cast<std::int64_t>(grind_dist_);
-        visit_.counters["lines_landed"] = lines_landed_;
-        visit_.counters["points"] = points_;
-        visit_.counters["gaps"] = gaps_;
-        visit_.counters["switch"] = switched_;
-        visit_.counters["perfect"] = perfect_;
-        visit_.counters["sloppy"] = sloppy_;
-        visit_.counters["specials"] = specials_;
-        visit_.counters["special_ms"] = ticks_to_millis(special_ticks_);
+    // the visit's numbers, tricks and records as they stand
+    void fill(stats::Visit& visit) const {
+        visit.millis = ticks_to_millis(ticks_);
+        visit.counters["tricks"] = tricks_;
+        visit.counters["bails"] = bails_;
+        visit.counters[stats::kSessionKey] = static_cast<std::int64_t>(session_);
+        visit.counters["air_ms"] = doing_millis(Doing::air);
+        visit.counters["grind_ms"] = doing_millis(Doing::grind);
+        visit.counters["manual_ms"] = doing_millis(Doing::manual);
+        visit.counters["wall_ms"] = doing_millis(Doing::wall);
+        visit.counters["lip_ms"] = doing_millis(Doing::lip);
+        visit.counters["dist"] = static_cast<std::int64_t>(dist_);
+        visit.counters["grind_dist"] = static_cast<std::int64_t>(grind_dist_);
+        visit.counters["lines_landed"] = lines_landed_;
+        visit.counters["points"] = points_;
+        visit.counters["gaps"] = gaps_;
+        visit.counters["switch"] = switched_;
+        visit.counters["perfect"] = perfect_;
+        visit.counters["sloppy"] = sloppy_;
+        visit.counters["specials"] = specials_;
+        visit.counters["special_ms"] = ticks_to_millis(special_ticks_);
         if (mode_ == 1) {
-            visit_.counters["cash"] = cash_;
-            visit_.counters["goals"] = static_cast<std::int64_t>(goals_.size());
+            visit.counters["cash"] = cash_;
+            visit.counters["goals"] = static_cast<std::int64_t>(goals_.size());
         }
-        visit_.tricks = tricks_seen_;
-        visit_.records.clear();
+        visit.tricks = tricks_seen_;
+        visit.records.clear();
         const std::pair<const char*, std::int64_t> records[] = {
             {"longest_grind_ms", best_millis(Doing::grind)},
             {"longest_grind_dist", static_cast<std::int64_t>(best_grind_dist_)},
@@ -843,30 +882,35 @@ private:
         };
         for (const auto& [key, value] : records) {
             if (value > 0) {
-                visit_.records.push_back(stats::Record{key, value, std::string()});
+                visit.records.push_back(stats::Record{key, value, std::string()});
             }
         }
         if (longest_line_ > 0) {
-            visit_.records.push_back(stats::Record{"longest_line", longest_line_, longest_line_text_});
+            visit.records.push_back(stats::Record{"longest_line", longest_line_, longest_line_text_});
         }
-        if (!visit_.cheat) {   // the trophies' facts of a line (stats::kLineKeys)
+        if (!visit.cheat) {   // the trophies' facts of a line (stats::kLineKeys)
             const std::int64_t facts[] = {line_specials_, line_gaps_, line_distinct_, line_kinds_, bailed_line_};
             static_assert(std::size(facts) == std::size(stats::kLineKeys));
             for (std::size_t k = 0; k < std::size(facts); ++k) {
                 if (facts[k] > 0) {
-                    visit_.records.push_back(stats::Record{stats::kLineKeys[k], facts[k], std::string()});
+                    visit.records.push_back(stats::Record{stats::kLineKeys[k], facts[k], std::string()});
                 }
             }
         }
         if (best_combo_ > 0) {
-            visit_.records.push_back(stats::Record{"best_combo", best_combo_, best_combo_text_});
+            visit.records.push_back(stats::Record{"best_combo", best_combo_, best_combo_text_});
         }
         for (const stats::Trick& g : gaps_seen_) {
-            visit_.records.push_back(stats::Record{stats::kGapKey, g.landed, g.name});
+            visit.records.push_back(stats::Record{stats::kGapKey, g.landed, g.name});
         }
         for (const stats::Record& g : goals_) {
-            visit_.records.push_back(g);
+            visit.records.push_back(g);
         }
+    }
+
+    // `places`: the ride cells and the bail spots too (the close, and every kPlacesEvery-th checkpoint)
+    void write(bool places) {
+        fill(visit_);
         visit_.cell_size = 0;
         visit_.cells.clear();
         visit_.bail_spots.clear();
@@ -977,6 +1021,8 @@ private:
     std::string best_combo_text_;
     ComboSink combo_sink_;
     GapSink gap_sink_;
+    VisitSink visit_sink_;
+    std::uint32_t happened_ = 0;
     Highlights last_highlights_;
     std::uint32_t cash_seen_ = 0;
     std::int64_t cash_ = 0;

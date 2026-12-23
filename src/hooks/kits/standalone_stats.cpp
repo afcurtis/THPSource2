@@ -7,6 +7,7 @@
 #include "standalone_options.hpp"  // speed_run_cash_taken: a speed run's cash, given back to the record, still counts here
 #include "standalone_moves.hpp"
 #include "standalone_scores.hpp"   // scores_combo: a visit's biggest combo goes on the score file's combo board
+#include "standalone_trophies.hpp"  // the trophies earned in play: fed by the collector
 #include "stats_collector.hpp"
 
 #include "guest_arena.hpp"
@@ -319,6 +320,9 @@ void install() {
     g_checked = true;
     const std::wstring file = environment_wide(L"OT_STATS_FILE");
     if (file.empty()) {
+        if (!environment_wide(L"OT_TROPHIES").empty()) {
+            log_line("trophies: none can be earned without the stats file (OT_STATS_FILE)");
+        }
         return;
     }
     g_collector = std::make_unique<statscol::Collector>(std::filesystem::path(file), log_line, std::time(nullptr));
@@ -330,6 +334,7 @@ void install() {
     g_new_gap_message = environment_wide(L"OT_NEW_GAP") == L"1";
     opentony::runtime::gaphooks::hooks().gap_found = gap_found;
     g_collector->set_gap_sink(gap_landed);
+    trophies_install(*g_collector);   // nothing without OT_TROPHIES
     std::atexit([] { stats_shutdown(); });   // ExitProcess runs the DLL's exit list: a visit still open is written
     log_line("options: stats: " + std::string(reinterpret_cast<const char*>(std::filesystem::path(file).u8string().c_str())) + " (visits to a level are appended)");
 }
@@ -474,6 +479,7 @@ void stats_each_poll() {
         s.stack = &stack;
     }
     g_collector->poll(s, std::time(nullptr));
+    trophies_each_poll(*g_collector);
 }
 
 bool stats_highlights(arcade_results::Highlights& out) {
@@ -501,7 +507,9 @@ bool stats_highlights(arcade_results::Highlights& out) {
 
 void stats_shutdown() {
     if (g_collector) {
+        trophies_closing();
         g_collector->shutdown();
+        trophies_flush(true);
     }
 }
 

@@ -21,7 +21,7 @@ the system's code page (`C:\Users\Дмитрий\...` on a Western Windows): `op
 | `Data\VectorFonts\` | the game's 754 font glyphs drawn from vectors at the screen's scale (`<key>.png` + `stamp.txt`: version, scale, the fonts' hash): safe to delete | the launcher makes it with Graphics > "Upscale fonts..." (disabled while the stamp is current; `core/vector_font.cpp`, plans fonts.md); the game reads it first in `OT_TEXTURE_PACK` (`docs/launcher/fonts.md`) |
 | `Data\Upscaled\` | the upscaled set, `<key>.png` + `stamp.txt`: safe to delete | the upscaler writes it; the game reads it (`OT_TEXTURE_PACK`) |
 | `Data\Upscaler\` | `upscayl-bin.exe`, `models\`, `texture_classes.tsv` (downloaded, not shipped: `re/config/upscaler.yml`) | the upscaler |
-| `Saves\` | `*.SAV`, `*.PRK`; `highscores.tsv` (every finished run, "Scores" below); `stats.tsv` (what the game collects as you skate, "Stats" below) | the game (`OPENTONY_SAVES_DIR`; `OT_SCORES_FILE`; `OT_STATS_FILE`); the launcher reads all three |
+| `Saves\` | `*.SAV`, `*.PRK`; `highscores.tsv` (every finished run, "Scores" below); `stats.tsv` (what the game collects as you skate, "Stats" below); `trophies.tsv` (the trophies earned) | the game (`OPENTONY_SAVES_DIR`; `OT_SCORES_FILE`; `OT_STATS_FILE`; `OT_TROPHIES`); the launcher reads them |
 | `Mods\` | loose files that replace the game's (docs/HOOKS.md) | the game (`OPENTONY_MODS`) |
 | `Screenshots\` | screenshot hotkey (F8) pictures | the game (`OT_SCREENSHOTS`) |
 | `Logs\` | `runs\`, `sessions.txt`, `reports\`; with Debug mode also `notes.txt`, `crashes.txt` | `opentony.exe`; the launcher (`reports\`) |

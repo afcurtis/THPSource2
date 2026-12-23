@@ -198,6 +198,14 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_stats_collector_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_stats_collector_test COMMAND opentony_stats_collector_test)
 
+    # Earning the trophies in play (plans trophies.md T3): the collector and the score recorder driven with made-up play, what is logged and when
+    add_executable(opentony_trophy_watch_test src/hooks/kits/trophy_watch_test.cpp src/runtime/level_set.cpp src/runtime/thps4_career.cpp src/runtime/thps4_contest.cpp
+        src/runtime/thps4_goals.cpp src/runtime/thps1_data.cpp)
+    target_include_directories(opentony_trophy_watch_test PRIVATE src)
+    target_compile_features(opentony_trophy_watch_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_trophy_watch_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_trophy_watch_test COMMAND opentony_trophy_watch_test)
+
     # The diagnostics' rules (OT_DIAG, docs/LAUNCHER.md "Diagnostics"): scenes, the slow-frame rule, a scene's percentiles
     add_executable(opentony_diag_frames_test src/hooks/kits/diag_frames_test.cpp)
     target_include_directories(opentony_diag_frames_test PRIVATE src)

@@ -2118,7 +2118,7 @@ private:
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string(), has_disc_music());
+                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string(), has_disc_music(), utf8_of(where.trophies()));
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
