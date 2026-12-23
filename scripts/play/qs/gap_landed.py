@@ -2,7 +2,8 @@
 
 THPS2's School II, the skater put through a gap's two trigger boxes in the air by pokes of his place (as trophy_kinds.py's `gaps`): the game opens and closes the gap
 itself. `land`: he is let down, the count goes up and the gate fades; `bail`: he is thrown at the ground, the count stays and the gate is open again. `hunt`: the same
-landing by player one in a Split Screen's Gap Hunt on THPS1's School, whose gap names lie in the level set window (G3).
+landing by player one in a Split Screen's Gap Hunt on THPS1's School, whose gap names lie in the level set window (G3), and on THPS3's
+Skater Island (`hunt3`, files from build/play/c3/imported).
 Output: build/play/qs/gap-landed/CASE.txt. How a landed gate looks: OT_GAP_TEST=99 (qs/arcade_gaps.sh)."""
 from __future__ import annotations
 
@@ -14,7 +15,10 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts/play/qs")]
 from trophy_kinds import DATA, gap_places, quick, run, skater_at, sweeps
 
+from tony.hooks import _wine_z_path
+
 OUT = ROOT / "build/play/qs/gap-landed"
+IMPORTED = ROOT / "build/play/c3/imported"
 GAP = 3302   # (DROP OUT ROOF GAP)
 
 
@@ -36,18 +40,17 @@ def case(name: str, start: int, skater: int, pair: tuple) -> bool:
     return right
 
 
-def hunt() -> bool:
-    env = {**quick(1, 0), "OT_LEVEL_SET": "thps1", "OT_SPLIT_SCREEN": "mode=gaps,layout=side,p2=1:0,time=2,gates=1"}
+def hunt(name: str, level: int, pair: tuple, up: float, **extra: str) -> bool:
+    env = {**quick(level, 0), **extra, "OT_SPLIT_SCREEN": "mode=gaps,layout=side,p2=1:0,time=2,gates=1"}
     one = 0x0056A858   # player one's skater in a two-player game
-    text = run("gap-hunt-a", 900, [], {**env, "OT_WATCH_WORDS": f"{one:08x}"})
+    text = run(f"gap-{name}-a", 900, [], {**env, "OT_WATCH_WORDS": f"{one:08x}"})
     skater = [int(v, 16) for v in re.findall(rf"watch poll \d+: {one:08x} \w+ -> (\w+)", text) if int(v, 16)][-1]
-    pair = gap_places(DATA / "SKSCHL_T.TRG", DATA / "SKSCHL.PSX")[2010]
-    pokes, at = sweeps(skater, 400, [pair], 0.1, 0, 0x10000)
-    text = run("gap-hunt", at + 500, [], {**env, "OT_POKE_AT_POLL": ",".join(pokes)})
+    pokes, at = sweeps(skater, 400, [pair], up, 0, 0x10000)
+    text = run(f"gap-{name}", at + 500, [], {**env, "OT_POKE_AT_POLL": ",".join(pokes)})
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "hunt.txt").write_text(text)
+    (OUT / f"{name}.txt").write_text(text)
     right = "split: player 1 has 1 gaps" in text and "split: player 2 has" not in text and not re.search(r"CRASH|FATAL", text)
-    print(f"{'ok  ' if right else 'FAIL'} hunt: the gap counts for player one in Gap Hunt on a THPS1 level")
+    print(f"{'ok  ' if right else 'FAIL'} {name}: the gap counts for player one in Gap Hunt on a level of {extra['OT_LEVEL_SET']}")
     return right
 
 
@@ -55,7 +58,10 @@ def main() -> int:
     start, skater = skater_at("gap-attack", {**quick(1, 12), "OT_QUICK_MODE": "gaps"})
     pair = gap_places(DATA / "SKSL2_T.TRG", DATA / "SKSL2.PSX")[GAP]
     print(f"skater {skater:08x} at poll {start}, boxes {pair}")
-    results = [case(name, start, skater, pair) for name in ("land", "bail")] + [hunt()]   # (all run, also after a failure)
+    results = [case(name, start, skater, pair) for name in ("land", "bail")]   # (all run, also after a failure)
+    results.append(hunt("hunt", 1, gap_places(DATA / "SKSCHL_T.TRG", DATA / "SKSCHL.PSX")[2010], 0.1, OT_LEVEL_SET="thps1"))
+    island = gap_places(IMPORTED / "THPS3/aaskil_t.trg", IMPORTED / "THPS3/aaskil.psx")[2204]
+    results.append(hunt("hunt3", 5, island, 0.9, OT_LEVEL_SET="thps3", OT_IMPORT_DIR=_wine_z_path(IMPORTED)))
     return 0 if all(results) else 1
 
 

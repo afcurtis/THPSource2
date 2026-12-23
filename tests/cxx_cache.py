@@ -29,6 +29,7 @@ CACHE = Path(os.environ.get("OPENTONY_PYTEST_CXX_CACHE", ROOT / "build/pytest-cx
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c")
 LINK_ONLY_PREFIXES = ("-l", "-L", "-Wl,")
 KART_ABSENT = str(ROOT / "tests/kart_absent.cpp")   # for the tools whose runtime sources name the golf cart, which no replayed call has
+GAP_GATES_ABSENT = str(ROOT / "tests/gap_gates_absent.cpp")   # likewise Gap Attack's gates, for the tools with front_display.cpp
 
 _file_hashes: dict[tuple[str, int, int], str] = {}
 
