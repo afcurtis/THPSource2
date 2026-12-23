@@ -2654,6 +2654,53 @@ inline std::string percent_of(int got, int total) {
     return std::to_string(static_cast<std::int64_t>(got) * 100 / total) + "%";
 }
 
+// The same with one decimal ("6.0%"), rounded down too; all of it is "100%"
+inline std::string percent_tenth(int got, int total) {
+    if (total <= 0 || got >= total) {
+        return total <= 0 ? "-" : "100%";
+    }
+    const std::int64_t tenths = static_cast<std::int64_t>(got) * 1000 / total;
+    return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + "%";
+}
+
+// The Contests board's tiles, on one contest level or all of them (-1), with one game's moves (the score file's `rules`): the run with the highest judged total, the
+// run with the highest heat (`score`: the better of the two heats that count, all the file has) and the biggest combo. A combo line does not say its mode, so the
+// combo is the visits': `career` on a contest level is a contest, `single` there can be a plain session
+struct ContestBests {
+    std::optional<opentony::scores::Record> total, heat;
+    std::optional<BestRecord> combo;
+};
+inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& runs, const std::vector<Visit>& visits, int level, const std::string& rules) {
+    namespace sc = opentony::scores;
+    const auto here = [level](int l) { return is_contest_level(l) && (level < 0 || l == level); };
+    ContestBests out;
+    for (const sc::Record& r : runs) {
+        if (r.mode != sc::Mode::Competition || r.rules != rules || !here(progress_level(r.level))) {
+            continue;
+        }
+        if (!out.total || sc::better_on(sc::Board::Competitions, r, *out.total)) {
+            out.total = r;
+        }
+        if (!out.heat || sc::better(r, *out.heat)) {
+            out.heat = r;
+        }
+    }
+    std::vector<Visit> contests;
+    for (const Visit& v : visits) {
+        const std::int64_t moves = std::max<std::int64_t>(v.counter(kRulesKey), 0);
+        const std::string tag = moves == 0 ? std::string() : moves == 9 ? std::string("custom") : "thps" + std::to_string(moves);
+        if (v.mode == "career" && tag == rules && here(progress_level(v.level))) {
+            contests.push_back(v);
+        }
+    }
+    const std::map<std::string, BestRecord> best = best_records(contests);
+    if (const auto combo = best.find("best_combo"); combo != best.end() && combo->second.value > 0) {
+        out.combo = combo->second;
+        out.combo->level = progress_level(out.combo->level);
+    }
+    return out;
+}
+
 // Every point scored (the `points` counter: what each run's score gained) in the visits with no cheat mark
 inline std::int64_t total_points(const std::vector<Visit>& visits) {
     std::int64_t sum = 0;

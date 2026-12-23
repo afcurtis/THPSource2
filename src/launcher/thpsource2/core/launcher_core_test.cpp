@@ -548,9 +548,9 @@ void test_settings() {
             reset_player_choices(s);
             CHECK(settings_text(s) == settings_text(kept));
             // the Stats row's text
-            CHECK(arcade_stats_summary(s) == "All 10");
+            CHECK(arcade_stats_summary(s) == "Maxed Stats");
             s.arcade_deck_premium.fill(0);
-            CHECK(arcade_stats_summary(s) == "All 10, no deck bonus");
+            CHECK(arcade_stats_summary(s) == "Maxed Stats, no deck bonus");
             s.arcade_stats[4][2] = 7;
             s.arcade_deck_premium.fill(1);
             CHECK(arcade_stats_summary(s) == "Custom");
@@ -2718,6 +2718,34 @@ void test_stats(const fs::path& scratch) {
         const st::ContestGolds skate_street = st::contest_golds({silver, gold, other, again, third, single}, 5);
         CHECK((skate_street.golds == 3 && skate_street.skaters == std::vector<int>{0, 4}));
         CHECK(st::contest_golds({silver}, 2).golds == 0 && st::contest_golds({silver}, 2).skaters.empty() && st::contest_golds({other}, 7).golds == 1);
+        {   // the Contests board's tiles: the best total, heat and combo, each a run of its own; other levels, moves, modes and cheats left out
+            opentony::scores::Record big_heat = silver, revert = gold;
+            silver.judged = 1700, gold.judged = 1800, big_heat.judged = 1500, hangar_gold.judged = 2900, revert.judged = 2990;
+            silver.score = 40000, gold.score = 50000, big_heat.score = 90000, hangar_gold.score = 990000, revert.score = 990000;
+            revert.rules = "thps3";
+            const auto visit = [](int level, const char* mode, std::int64_t combo, bool cheat, int rules) {
+                st::Visit v;
+                v.level = level;
+                v.mode = mode;
+                v.cheat = cheat;
+                if (rules != 0) {
+                    v.counters[st::kRulesKey] = rules;
+                }
+                v.records.push_back({"best_combo", combo, {}});
+                return v;
+            };
+            const std::vector<st::Visit> visits{visit(5, "career", 7000, false, 0), visit(7, "career", 9000, false, 0),  visit(5, "single", 80000, false, 0),
+                                                visit(0, "career", 80000, false, 0), visit(5, "career", 80000, true, 0), visit(5, "career", 60000, false, 3)};
+            const std::vector<opentony::scores::Record> runs{silver, gold, big_heat, hangar_gold, revert};
+            const st::ContestBests all_bests = st::contest_bests(runs, visits, -1, "");
+            CHECK(all_bests.total && all_bests.total->judged == 1800 && all_bests.heat && all_bests.heat->score == 90000 && all_bests.combo && all_bests.combo->value == 9000 &&
+                  all_bests.combo->level == 7);
+            const st::ContestBests here = st::contest_bests(runs, visits, 5, "");
+            CHECK(here.combo && here.combo->value == 7000 && st::contest_bests(runs, visits, 5, "thps3").combo->value == 60000 && st::contest_bests(runs, visits, 5, "thps3").total->judged == 2990);
+            const st::ContestBests none = st::contest_bests(runs, visits, 22, "");
+            CHECK(!none.total && !none.heat && !none.combo);
+        }
+        CHECK(st::percent_tenth(0, 0) == "-" && st::percent_tenth(168, 2791) == "6.0%" && st::percent_tenth(2790, 2791) == "99.9%" && st::percent_tenth(5, 5) == "100%" && st::percent_tenth(1, 2791) == "0.0%");
         CHECK(st::is_contest_level(2) && st::is_contest_level(5) && st::is_contest_level(7) && st::is_contest_level(17) && st::is_contest_level(28) && !st::is_contest_level(0) && !st::is_contest_level(8) &&
               !st::is_contest_level(14));
         // the roster: every character but the fourth created skater (16), which the game never offers: "5 / 19 skaters"

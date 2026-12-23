@@ -429,7 +429,7 @@ float time_of_day_hour(int time_of_day);
 extern const std::array<const char*, 7> kArcadeTimeNames;   // Arcade's time of day list ([Arcade] TimeOfDay), as the game's Settings name them
 // The keys the game's Arcade Settings writes ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]): copied from `from` (a fresh read of the file after a run)
 void reset_player_choices(Settings& s);   // Settings > Player's Reset: every row of that tab at its default. Kept: what Arcade's free skate is ridden on, the deck page's filters
-std::string arcade_stats_summary(const Settings& s);   // the Stats row: "All 10", "Custom", "Original" (an older file's), with ", no deck bonus" when that is off
+std::string arcade_stats_summary(const Settings& s);   // the Stats row: "Maxed Stats" (every one 10), "All 7", "Custom", "Original" (an older file's), with ", no deck bonus" when that is off
 void copy_arcade_keys(Settings& to, const Settings& from);   // the clock hour of a stop (0..24), or -1 for "the level's own"
 // A Quick Start launch's picks for the Shuffle boxes that are on, from `random` (any 32-bit number: the launcher gives a fresh one each launch); the level's pick follows
 // settings.quick_mode (set it first)

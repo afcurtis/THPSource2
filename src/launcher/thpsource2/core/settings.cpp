@@ -353,7 +353,7 @@ std::string arcade_stats_summary(const Settings& s) {
     for (const auto& skater : s.arcade_stats) {
         same = same && std::all_of(skater.begin(), skater.end(), [first](int value) { return value == first; });
     }
-    return (same ? "All " + std::to_string(first) : std::string("Custom")) + (s.arcade_deck_premium[0] != 0 ? "" : ", no deck bonus");
+    return (!same ? std::string("Custom") : first == 10 ? std::string("Maxed Stats") : "All " + std::to_string(first)) + (s.arcade_deck_premium[0] != 0 ? "" : ", no deck bonus");
 }
 const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {

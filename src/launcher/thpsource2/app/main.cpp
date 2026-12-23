@@ -1151,6 +1151,7 @@ private:
     opentony::stats::SavedCareer saved_career;   // the goals, medals and gaps of the original game's saves (Saves\*.SAV), read with it
     opentony::thps4_progress::Progress thps4;   // THPS4's own career (Saves\arcade_career4.tsv over the import's goals), read with them
     bool stat_loaded = false;
+    std::optional<opentony::stats::Completion> overall;   // every level's completion together (overall_completion), worked out again when either file is read
     TrophiesPage trophies;   // the Trophies page (app/trophies_page.hpp): read when it opens
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
     int stats_level_game = 0;       // the Levels grid's filter: 0 every game, 1..4 THPS1..THPS4 alone (not saved: All at each start, the person 2026-12-21)
@@ -2857,8 +2858,8 @@ private:
                 ImGui::PopStyleColor();
             }
             face(draw_podium, scores_in, "Leaderboard");
-            tooltip(score_dot ? "Leaderboard: new personal best. Top scores, speed runs, competitions and combos."
-                              : "Leaderboard: top scores, speed runs, competitions and combos.");
+            tooltip(score_dot ? "Leaderboard: new personal best. Top scores, speed runs, contests and combos."
+                              : "Leaderboard: top scores, speed runs, contests and combos.");
             if (score_dot) {
                 dot();
             }
@@ -3669,6 +3670,13 @@ private:
             page.clear();
             board_kind = 3;
             open_scores();
+        } else if (page == "contests" || page.rfind("contests-level-", 0) == 0) {   // --page contests, contests-level-N: the Leaderboard on its Contests board
+            const int level = page == "contests" ? kAllLevels : std::atoi(page.c_str() + std::strlen("contests-level-"));
+            page.clear();
+            board_kind = 2;
+            open_scores();
+            board_level = level;
+            board_scroll_level = true;
         } else if (page.rfind("scores-level-", 0) == 0 || page.rfind("combos-level-", 0) == 0) {   // --page scores-level-N: the Leaderboard on board level N's table
             board_kind = page[0] == 'c' ? 3 : 0;
             const int level = std::atoi(page.c_str() + std::strlen("scores-level-"));
@@ -3848,6 +3856,8 @@ private:
             return;
         }
         if (view == View::Stats) {   // the header's Stats button: a page of its own, like the High Scores
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            progress_summary(at.x + ImGui::GetContentRegionAvail().x, at.y, ImGui::GetFrameHeight());
             page_title("Progress", "");
             ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
             stats_page();
@@ -4095,7 +4105,6 @@ private:
             {"Timer", "Shows the session clock.", &settings.hud_clock},
             {"Trick string", "Shows the names and points of the tricks in your current combo.", &settings.hud_trick_string},
             {"Switch / fakie icon", "Shows when you're riding switch or fakie.", &settings.hud_switch_icon},
-            {"FPS counter", "Shows frames per second, top right.", &settings.show_fps},
         };
         const Tick pop_ups[] = {
             {"Manual balance meter", "Shows the balance bar while you hold a manual.", &settings.hud_manual_meter},
@@ -4107,6 +4116,7 @@ private:
             {"New gaps", "The first time you land a gap, shows its name and how many gaps you've found in the level.",
              &settings.new_gap_message},
             {"Trophies", "Shows a card when you earn a trophy.", &settings.trophy_popups},
+            {"FPS counter", "Shows frames per second, top right.", &settings.show_fps},
         };
         tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups), "Enhancements",
                      enhancements, std::size(enhancements));
@@ -5024,7 +5034,10 @@ private:
         // a custom park's runs stay in the file but are never shown: any park can be built for a record (the person, 2026-12-20). `order` keeps the file's
         // numbering, so board_before_play (the file's count) still marks the session's runs
         std::erase_if(board.records, [](const sc::Record& r) { return r.level == sc::kCustomParkLevel || sc::is_park(r.level); });   // (and the pre-made parks: L9)
+        // the Contests board is the nine real contests: the runs of the older Competition mode on any level stay in the file, unshown (the person, 2026-12-23)
+        std::erase_if(board.records, [](const sc::Record& r) { return r.mode == sc::Mode::Competition && !opentony::stats::is_contest_level(r.level); });
         board_loaded = true;
+        overall.reset();
         board_thps2 = sc::with_rules(board.records, {});
         board_moves(board_rules);
     }
@@ -5051,6 +5064,7 @@ private:
         namespace t4 = opentony::runtime::thps4;
         thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / t4::kFile : fs::path(), where.saves(), thps4_tricks());
         stat_loaded = true;
+        overall.reset();
     }
     // whether the merged trick list has the tricks THPS4's goals ask for (else their stand-ins)
     bool thps4_tricks() {
@@ -5134,6 +5148,55 @@ private:
         const opentony::stats::Career career = skater_career(id);
         const auto own = thps4.totals(id);
         return {career.got + own.goals, career.total + own.goals_of};
+    }
+    // Everything on the Levels grid together, each goal and gold with each of the 19 skaters as on the cards; THPS3 and THPS4 when their cards are there
+    const opentony::stats::Completion& overall_completion() {
+        namespace ls = opentony::runtime::level_set;
+        if (!board_loaded) {
+            load_scores();
+        }
+        if (!overall) {
+            opentony::stats::Completion sum;
+            for (const opentony::stats::Place& p : opentony::stats::level_places(stat_file.visits)) {
+                const int set = opentony::scores::level_set_of(p.id);
+                if (set >= ls::kThps3 && !levels_in(set) && !p.any()) {
+                    continue;
+                }
+                const opentony::stats::Completion c = level_completion(p.id);
+                sum.gaps += c.gaps, sum.gaps_total += c.gaps_total;
+                sum.goals += c.goals, sum.goals_total += c.goals_total;
+                sum.golds += c.golds, sum.golds_total += c.golds_total;
+            }
+            overall = sum;
+        }
+        return *overall;
+    }
+    // It at the right of the Progress title's line, as the Trophies page has its counts: a thin bar and the share, what it is made of in the tooltip
+    void progress_summary(float right, float top, float height) {
+        const opentony::stats::Completion c = overall_completion();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
+        const float size = ImGui::GetStyle().FontSizeBase, bar_w = px(160.0f), bar_h = px(6.0f);
+        const bool all = c.total() > 0 && c.got() >= c.total();
+        const std::string value = opentony::stats::percent_tenth(c.got(), c.total());
+        const std::string label = "Overall";
+        const float middle = top + height * 0.5f;
+        float x = right - heading->CalcTextSizeA(size, FLT_MAX, 0.0f, value.c_str()).x;
+        draw->AddText(heading, size, ImVec2(x, middle - size * 0.5f), ImGui::GetColorU32(all ? gold : ImGui::GetStyleColorVec4(ImGuiCol_Text)), value.c_str());
+        x -= px(12.0f) + bar_w;
+        draw->AddRectFilled(ImVec2(x, middle - bar_h * 0.5f), ImVec2(x + bar_w, middle + bar_h * 0.5f), ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.18f)), bar_h);
+        if (c.got() > 0) {
+            const float share = std::min(1.0f, static_cast<float>(c.got()) / static_cast<float>(c.total()));
+            draw->AddRectFilled(ImVec2(x, middle - bar_h * 0.5f), ImVec2(x + std::max(bar_w * share, bar_h), middle + bar_h * 0.5f), ImGui::GetColorU32(all ? gold : kAccent), bar_h);
+        }
+        x -= px(12.0f) + ImGui::CalcTextSize(label.c_str()).x;
+        draw->AddText(ImVec2(x, middle - ImGui::GetFontSize() * 0.5f), ImGui::GetColorU32(kDim), label.c_str());
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && ImGui::IsMouseHoveringRect(ImVec2(x, top), ImVec2(right, top + height))) {
+            namespace sc = opentony::scores;
+            ImGui::SetTooltip("Gaps: %s of %s\nGoals: %s of %s\nContest golds: %s of %s\nGoals and golds count once for each skater.", sc::thousands(c.gaps).c_str(), sc::thousands(c.gaps_total).c_str(),
+                              sc::thousands(c.goals).c_str(), sc::thousands(c.goals_total).c_str(), sc::thousands(c.golds).c_str(), sc::thousands(c.golds_total).c_str());
+        }
     }
     // what a THPS4 level has instead of goals when the import has none
     std::string no_thps4_goals() const {
@@ -6361,7 +6424,7 @@ private:
             for (const int s : g.skaters) {
                 names += (names.empty() ? "" : ", ") + std::string(sc::skater_name(s));
             }
-            ImGui::SetTooltip("%s", g.skaters.empty() ? "Win the competition here to earn a gold." : ("Gold with " + names).c_str());
+            ImGui::SetTooltip("%s", g.skaters.empty() ? "Win the contest here to earn a gold." : ("Gold with " + names).c_str());
         }
     }
 
@@ -6394,7 +6457,7 @@ private:
             for (const int l : m.gold_levels) {
                 names += "\n  " + std::string(sc::level_name(l));
             }
-            ImGui::SetTooltip("%s", m.gold_levels.empty() ? "Win a competition with this skater to earn a gold." : ("Gold at:" + names).c_str());
+            ImGui::SetTooltip("%s", m.gold_levels.empty() ? "Win a contest with this skater to earn a gold." : ("Gold at:" + names).c_str());
         }
     }
 
@@ -6738,6 +6801,9 @@ private:
         if (!board_loaded) {   // read when the page first opens; the game's return reads it again (poll_task)
             load_scores();
         }
+        if (!stat_loaded) {   // the Contests board's combo tile
+            load_stats();
+        }
         board_moves({});
         board_level = kAllLevels;
         view = View::Scores;
@@ -6950,7 +7016,8 @@ private:
             // THPS3's and THPS4's levels (23..39) when that disc is imported, or a run on them is in the file (plans THPS3+4.md L5b)
             const int set = sc::level_set_of(id);
             const bool offered = set < opentony::runtime::level_set::kThps3 || levels_in(set) || !sc::best(board_shown, id, kind, 1).empty();
-            if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id)) && offered) {
+            if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id)) &&
+                (kind != sc::Board::Competitions || opentony::stats::is_contest_level(id)) && offered) {
                 rows.push_back(row_of(id));
             }
         }
@@ -7055,7 +7122,7 @@ private:
         ImGui::Spacing();
         // the board: the score runs (career levels, single sessions), the speed runs (by time; every goal, or 100%), the competitions (by the judges' total), the
         // combos (each visit's biggest, any mode)
-        static const char* const kBoards[] = {"Scores", "Speed Runs", "Competitions", "Combos"};
+        static const char* const kBoards[] = {"Scores", "Speed Runs", "Contests", "Combos"};
         segmented("##boards", board_kind, kBoards, 4);
         if (const std::vector<std::string> there = sc::rules_of(board.records); there.size() > 1) {   // whose moves: only with a run of other moves in the file
             ImGui::SameLine(0.0f, px(14.0f));
@@ -7071,6 +7138,9 @@ private:
             tooltip("Runs with another Moveset (Settings > Player) are ranked on their own.");
         }
         const sc::Board kind = board_of_kind(board_kind);
+        if (kind == sc::Board::Competitions && board_level != kAllLevels && !opentony::stats::is_contest_level(board_level)) {   // a level of another board
+            board_level = kAllLevels;
+        }
         ImGui::Spacing();
         scores_banner();
         ImGui::Spacing();
@@ -7088,6 +7158,72 @@ private:
         ImGui::BeginChild("##board_area", ImVec2(0, 0));
         scores_table(kind);
         ImGui::EndChild();
+    }
+
+    // The Contests board's three tiles over its table: the highest total, heat and combo on the chosen contest or all of them, each with who, where and when
+    void contest_tiles() {
+        namespace sc = opentony::scores;
+        const bool all = board_level == kAllLevels;
+        const opentony::stats::ContestBests best = opentony::stats::contest_bests(board_shown, stat_file.visits, board_level, board_rules);
+        struct Tile {
+            const char* label;
+            std::string value, who, where, date;
+        };
+        Tile tiles[] = {{"HIGHEST TOTAL", "-", "", "", ""}, {"HIGHEST HEAT", "-", "", "", ""}, {"HIGHEST COMBO", "-", "", "", ""}};
+        const auto fill = [all](Tile& tile, std::string value, const auto& of) {
+            tile.value = std::move(value);
+            tile.who = of.skater_name;
+            tile.where = all ? sc::level_name(of.level) : "";
+            tile.date = of.date;
+        };
+        if (best.total) {
+            fill(tiles[0], sc::judged_text(best.total->judged), *best.total);
+        }
+        if (best.heat) {
+            fill(tiles[1], sc::thousands(best.heat->score), *best.heat);
+        }
+        if (best.combo) {
+            fill(tiles[2], sc::thousands(best.combo->value), *best.combo);
+        }
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float font = ImGui::GetFontSize(), small = font * 0.8f, note = font * 0.9f, big = font * 1.5f, pad = px(9.0f), gap = px(8.0f), step = px(3.0f);
+        const float room = ImGui::GetContentRegionAvail().x, w = std::floor((room - gap * 2.0f) / 3.0f);
+        const float h = pad * 2.0f + small + step + big + step + note + (all ? step + note : 0.0f);
+        float x = at.x;
+        for (const Tile& tile : tiles) {
+            const ImVec2 lo(x, at.y), hi(x + w, at.y + h);
+            draw->AddRectFilled(lo, hi, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.08f)), px(6.0f));
+            draw->AddRect(lo, hi, ImGui::GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.22f)), px(6.0f));
+            const ImVec4 clip(lo.x + pad, lo.y, hi.x - pad, hi.y);
+            float y = lo.y + pad;
+            const auto line = [&](ImFont* face, float size, const ImVec4& ink, const std::string& text) {
+                draw->AddText(face, size, ImVec2(lo.x + pad, y), ImGui::GetColorU32(ink), text.c_str(), nullptr, 0.0f, &clip);
+                y += size + step;
+            };
+            const bool none = tile.value == "-";
+            line(ImGui::GetFont(), small, kDim, tile.label);
+            line(heading, big, none ? kDim : gold, tile.value);
+            if (!none) {
+                const std::string when = date_short(tile.date);
+                line(ImGui::GetFont(), note, ImGui::GetStyleColorVec4(ImGuiCol_Text), tile.who);
+                if (all) {
+                    line(ImGui::GetFont(), note, kDim, tile.where);
+                }
+                const float date_w = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, when.c_str()).x;   // the date at the label's right, when both fit
+                if (date_w + ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, tile.label).x + pad * 3.0f < w) {
+                    draw->AddText(ImGui::GetFont(), small, ImVec2(hi.x - pad - date_w, lo.y + pad), ImGui::GetColorU32(kDim), when.c_str());
+                }
+                if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(lo, hi)) {
+                    ImGui::SetTooltip("%s%s%s\n%s", tile.who.c_str(), all ? ", " : "", tile.where.c_str(), when.c_str());
+                }
+            }
+            x += w + gap;
+        }
+        ImGui::Dummy(ImVec2(room, h));
+        ImGui::Spacing();
     }
 
     // The right side: the level's name and how many runs it has, then its table (All: the top 20 whatever the level on Scores and Combos, each level's best on
@@ -7141,11 +7277,15 @@ private:
             }
         }
 
+        if (competition) {
+            contest_tiles();
+        }
+
         if (rows.empty()) {
             const char* empty = kind == sc::Board::Scores ? "No scores yet. Finish a Single Session or career level."
                                 : speed                   ? "No speed runs yet. Try a Speed Run in Arcade Mode."
                                 : combos                  ? "No combos yet. Land one in any mode."
-                                                          : "No competitions yet. Enter one in Classic Mode's career or in Arcade Mode's.";
+                                                          : "No contests yet. Enter one in Classic Mode's career or in Arcade Mode's.";
             ImGui::Spacing();
             if (none) {
                 ImGui::TextColored(kDim, "%s", empty);
@@ -7493,6 +7633,7 @@ private:
     }
 
     void player_tab() {
+        initials_row();   // for every mode, so above the sections that are Arcade Mode's
         // the skater stands at the right of the first two sections, their lines and rows ending before him; drawn whole or, in a narrow window, smaller
         const ImVec2 top = ImGui::GetCursorScreenPos();
         ImGuiWindow* const window = ImGui::GetCurrentWindow();
@@ -7510,7 +7651,7 @@ private:
         const float saved_label = form_label;
         const float saved_control = form_control;
         const float line = ImGui::GetFrameHeightWithSpacing();
-        const float picture_room = std::floor(line * 4.0f * 0.25f) + px(16.0f);
+        const float picture_room = std::floor(line * 3.0f * 0.25f) + px(16.0f);
         const ImVec2 picture_at = ImGui::GetCursorScreenPos();
         form_label = label_width() - picture_room;
         ImGui::Indent(picture_room);
@@ -7561,9 +7702,8 @@ private:
             shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater. Off: the style you chose for them, or their first.");
         }
         player_deck_row();
-        initials_row();
         ImGui::EndGroup();
-        const float picture_height = std::min(ImGui::GetItemRectSize().y, line * 4.0f - ImGui::GetStyle().ItemSpacing.y);
+        const float picture_height = std::min(ImGui::GetItemRectSize().y, line * 3.0f - ImGui::GetStyle().ItemSpacing.y);
         ImGui::Unindent(picture_room);
         form_label = saved_label;
         deck_picture(picture_at, picture_height);
@@ -7916,7 +8056,7 @@ private:
         case sc::Mode::Career: return "Career run";
         case sc::Mode::SpeedRun: return "Speed run";
         case sc::Mode::SpeedRunCash: return "Speed run (100%)";
-        case sc::Mode::Competition: return "Competition";
+        case sc::Mode::Competition: return "Contest";
         case sc::Mode::Combo: return "Best combo";
         default: return "Single session";
         }

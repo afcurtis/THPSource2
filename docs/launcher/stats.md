@@ -50,6 +50,10 @@ The page shows distances at 291 units a metre (an estimate from the game's gravi
 as a checkpoint after each 60 seconds of skating, so a crash loses at most a minute. A visit under 5 seconds with no trick landed and no bail is not written. A cheat on at any poll of a visit marks it. A write that
 fails logs one `stats:` line in `run.txt` and the game carries on. `run.txt` shows `options: stats: <file>` when the collector is installed.
 
+**Overall completion** (2026-12-23; `overall_completion`, `progress_summary`): at the right of the Progress title, a bar and a share with one decimal (`percent_tenth`, rounded down): every level card's
+completion summed, so goals and golds with each of the 19 skaters (the person's pick over each thing once); THPS3's and THPS4's levels when their cards are there (THPS4's goals are over half of it all). Gaps, goals and golds in its tooltip.
+Worked out again when either file is read.
+
 **The Stats page** (S6; `stats_page` in `main.cpp`). A "Stats" button in the header, left of Leaderboard (at the right edge on the Leaderboard page, where that button is hidden; hidden on its own page; the back arrow, the header's icon and Esc leave it), opens a page of its own,
 like Leaderboard. The file is read each time the page opens and when the game returns. From the top: the sub-pages (the units, m, km and km/h or ft, mi and mph, are Settings > System's Units row, `[Launcher] StatsUnits`; recording is always on, no checkbox), with "N unreadable lines skipped" at its right when the
 file has any; a missing or empty file says "No stats yet. Go skate."; **four big numbers** (time skating, distance, tricks landed, bails; distance is a dash until a file has a `dist` counter, as files written before S4 do not); **Lifetime**, a two-column table of

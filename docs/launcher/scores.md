@@ -58,9 +58,14 @@ touched. A run whose skater number is not 0..19 or whose score is above `0x70000
 saved now keeps the merged tables in its `.SAV` (loading it later matches them, nothing doubles); a run must beat the merged table to reach the entry screen, so
 fewer runs do than against the game's random default names; those names stay below the player's runs until pushed out.
 
+**The Contests board** ("Competitions" until 2026-12-23): only the nine contest levels (`stats.hpp kContestLevels`); `load_scores` drops the `competition` runs on any other level (the file keeps them).
+Over its table three tiles (`contest_tiles`, `stats.hpp contest_bests`), for all contests or the chosen one, with the moves shown: Highest total, Highest heat (the runs' `score`: the better of the two
+heats that count; the dropped heat is not in the file, so a higher one the judges placed last is missed) and Highest combo, from `stats.tsv` (`best_combo` of `career` visits on a contest level: a `combo`
+line has no mode, and a `single` visit there can be a plain session). `--page contests`, `contests-level-N`.
+
 **The Leaderboard page** (`app/main.cpp` `scores_page`, `View::Scores`; the header's gold "Leaderboard" button or `--page scores`) reads the file when it first opens and again when
 the game returns, and always opens on All. Four boards (tabs; LB/RB): Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
-(by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown), Competitions (by the judges' total, then the trick score; the
+(by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown), Contests (by the judges' total, then the trick score; the
 medal and the best heat shown; career contests and quick starts together) and Combos (each visit's biggest combo, by points, with its trick count). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores.
 Redesigned 2026-12-20 (the person: the old "This session" text lines read as a jumble): under the tabs, `scores_banner` is one gold card in the Last run card's look, shown only while the
 session that just ended holds a new best (`new_bests`): "NEW BEST 32,072 Best combo · Burnside (THPS1)", the board in view's first new best else the button's, and "+N more placed this session"
@@ -70,6 +75,6 @@ rows have none), an orange dot on a level whose table got a placing run this ses
 (`board_nav_level`, `io.NavVisible`). A window too narrow for a 620 px table drops the list's values. At the right, `scores_table`: the level's name (with its game) and its run count, then the
 table: #, Level (All only, the name without its game), Player (initials, then the skater dim), the board's columns, When (`sc::short_date`: "Today 13:10", "Yesterday 21:04", "Dec 15", older
 "2025-11-03"; the whole date in the tooltip). Places 1 to 3 are gold, silver and bronze; a run from the session that just ended gets a faint orange row and a NEW pill. All shows, on Scores and
-Combos, the top 20 runs whatever the level; on Speed Runs and Competitions each level's best, best first (times and placings don't compare across levels); a click on a row opens that level.
+Combos, the top 20 runs whatever the level; on Speed Runs and Contests each level's best, best first (times and placings don't compare across levels); a click on a row opens that level.
 A level shows its top 20 (`kBoardRows`; the file keeps every run, so a run's place, "#12 of 40", is still counted on all of them). Esc or B on a level goes back to All, on All home.
 `--page scores-level-N` (`combos-level-N`) opens board level N's table, for screenshots. There is no delete: the file (`Saves\highscores.tsv`) is plain text. The initials are on the home page's Player rows.

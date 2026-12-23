@@ -573,7 +573,7 @@ inline constexpr Trophy kRows[] = {
      pro_goals(5)},
     {"t4.nothing_left", Set::Thps4, Grade::Gold, "Nothing Left to Do", "Complete three THPS4 career levels 100%.", Emblem::Crown,
      goals(span(32, 38), 27, 3)},
-    {"t4.seven_wonders", Set::Thps4, Grade::Gold, "Seven Golds", "Win gold in all seven THPS4 competitions.", Emblem::Medal,
+    {"t4.seven_wonders", Set::Thps4, Grade::Gold, "Seven Golds", "Win gold in all seven THPS4 contests.", Emblem::Medal,
      golds(span(32, 38))},
     {"t4.gap_surveyor", Set::Thps4, Grade::Silver, "Gap Surveyor", "Find 75 THPS4 gaps.", Emblem::Gap,
      gaps(75, span(32, 39))},
