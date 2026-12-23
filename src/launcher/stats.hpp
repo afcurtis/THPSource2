@@ -1208,11 +1208,13 @@ inline std::int64_t average_speed(const std::vector<Visit>& visits) {
     return millis > 0 ? (dist * 1000 + millis / 2) / millis : -1;
 }
 
-// `goals_at_least`: goals_got with the original game's saves, which the counter may not have seen given
-inline std::vector<Row> lifetime_rows(const std::vector<Visit>& visits, Units u = Units::metric, std::int64_t goals_at_least = 0) {
+// `career_goals`: the career goals got (goals_got and THPS4's), in place of the visits' counter, which has the speed runs' too; -1: the counter
+inline std::vector<Row> lifetime_rows(const std::vector<Visit>& visits, Units u = Units::metric, std::int64_t career_goals = -1) {
     Totals t = lifetime(visits);
-    if (goals_at_least > t.counter("goals")) {
-        t.counters["goals"] = goals_at_least;
+    if (career_goals == 0) {
+        t.counters.erase("goals");
+    } else if (career_goals > 0) {
+        t.counters["goals"] = career_goals;
     }
     std::vector<Row> rows;
     rows.push_back({"Time skating", duration_text(t.millis)});
@@ -2478,12 +2480,12 @@ inline std::uint32_t honest_goals(const CheatGoals& cheated, int skater, int lev
 }
 
 // `saved` here and below: what the career files hold (the original game's saves and Arcade's CAREER file, joined by the caller).
-// A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got, nor in a career file). A goal only a file
-// has: no time (best -1), its skaters named; one both have is that skater's once. `only`: the saves' goals of that skater alone (the visits are given filtered)
+// A level's goals: got when a career file has it, with its skaters; the visits' goals (a speed run's among them, which has no clock and which nothing marks) count
+// for nobody and only give a got goal its fastest time (goal_times; best -1 with none). `only`: that skater's alone (the visits are given filtered)
 struct GoalRow {
     std::string words;
     bool got = false;
-    GoalTime time;   // when got
+    GoalTime time;   // when got: the visits' fastest and who set it, the career files' skaters
 };
 inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int level, const SavedCareer& saved = {}, int only = -1) {
     std::vector<GoalRow> out;
@@ -2494,29 +2496,28 @@ inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int
     const std::vector<GoalTime> times = goal_times(visits);
     for (int n = 0; n < level_goal_count(level); ++n) {
         GoalRow row{goals[n], false, {}};
-        for (const GoalTime& g : times) {
-            if (g.level == level && (g.number == n || (g.number < 0 && detail::lower(g.words) == detail::lower(row.words)))) {
-                row.got = true;
-                row.time = g;
-                break;
+        std::vector<int> ids;
+        for (int s = 0; s < kCareerSkaters; ++s) {
+            if (s != kUnusedSkater && (only < 0 || s == only) && saved.goal(s, level, n)) {
+                ids.push_back(s);
             }
         }
-        for (int s = 0; s < kCareerSkaters; ++s) {
-            if (s == kUnusedSkater || (only >= 0 && s != only) || !saved.goal(s, level, n)) {
-                continue;
+        if (!ids.empty()) {
+            row.got = true;
+            row.time.level = level;
+            row.time.number = n;
+            row.time.words = row.words;
+            for (const GoalTime& g : times) {
+                if (g.level == level && (g.number == n || (g.number < 0 && detail::lower(g.words) == detail::lower(row.words)))) {
+                    row.time = g;
+                    break;
+                }
             }
-            if (!row.got) {
-                row.got = true;
-                row.time.level = level;
-                row.time.number = n;
-                row.time.words = row.words;
+            row.time.skaters.clear();
+            for (const int s : ids) {
+                row.time.skaters.push_back(opentony::scores::skater_name(s));
             }
-            std::vector<int>& ids = row.time.skater_ids;
-            const auto at = std::lower_bound(ids.begin(), ids.end(), s);   // (goal_times lists them by number)
-            if (at == ids.end() || *at != s) {
-                row.time.skaters.insert(row.time.skaters.begin() + (at - ids.begin()), opentony::scores::skater_name(s));
-                ids.insert(at, s);
-            }
+            row.time.skater_ids = std::move(ids);
         }
         out.push_back(std::move(row));
     }
@@ -2559,7 +2560,7 @@ struct Career {
     int got = 0;
     int total = 0;
 };
-// `thps3`: with THPS3's levels (its disc is imported; without it they cannot be played, and 100% must be in reach); their goals only once set_imported_goals has them
+// `thps3`: with THPS3's levels (its disc is imported with its goals, as the game's CAREER asks: arcade_career.hpp thps3_in), so the share is the game's COMPLETE %
 inline Career skater_career(const std::vector<Visit>& visits, int skater, const std::vector<opentony::scores::Record>& runs, const SavedCareer& saved = {},
                             bool thps3 = true) {
     Career out;
@@ -2705,7 +2706,7 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
     return out;
 }
 
-// How many of THPS2's, THPS1's and THPS3's goals are got, a goal once a skater, by the visits or a career file (Lifetime's "Career goals completed" is never below it)
+// How many of THPS2's, THPS1's and THPS3's goals are got, a goal once a skater, by the career files (Lifetime's "Career goals completed", with THPS4's)
 inline std::int64_t goals_got(const std::vector<Visit>& visits, const SavedCareer& saved) {
     std::int64_t n = 0;
     for (int level = 0; level < opentony::scores::kThps4First; ++level) {

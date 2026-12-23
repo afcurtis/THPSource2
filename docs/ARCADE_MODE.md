@@ -225,8 +225,11 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
   - `kits/arcade_progress.hpp` (ctest `opentony_arcade_progress_test`): `games` (THPS1 36 goals, THPS2 50, THPS3 50 when `thps3_in`; the host adds THPS4 from `thps4_totals` when
     its goals are in), `page_lines` (a row a game: GOALS got/of, GOLD got/of its contests; COMPLETE n%), `percent`: goals + golds got of all, rounded down; a THPS4 gold is
     already one of its goals and counts once.
-  - **Against the launcher's Completion of a skater** (`stats.hpp skater_career` + THPS4's): the same rule, but the launcher does not count THPS3's 50 goals and also has the visits' and
-    `Saves\*.SAV`'s goals and medals; the game's page is `arcade_career.tsv` / `arcade_career4.tsv` alone. The two can differ.
+  - **Equal to the launcher's Completion of a skater** (`stats.hpp skater_career` + THPS4's; checked in `launcher_core_test`) since "One career" below.
+  - **One career (2026-12-23, ArcadePolishDec23 M3d).** `career_load` (once a start, Arcade only) joins to every skater's `arcade_career.tsv` lines what Classic Mode's `Saves\*.SAV` hold (goals, best
+    medals, cash pickups) and the best medal of each contest in `highscores.tsv` (`launcher/arcade_saves.hpp` `join_careers`), then writes the file if anything was new. A set, so levels open by it and
+    cash is paid once; the `.SAV` is only read and nothing goes back into Classic. Goals got only with a cheat on (`stats.tsv`) are not joined, and one the file has is left out of PROGRESS and TOTAL
+    (`honest_progress`); what it opened stays open. Log: `career: Classic Mode's saves and the older contests add to it`. Headless: `qs/arcade_one_career.sh`.
   - Read with `Career::find`, never `of()`, so paging gives no skater the v1 file's shared career. Log: `challenge: progress: skater N NAME | THPS1 6/36 0/3 | ... | 5%`.
   - Gone with it: the submenu (0x45, unused now), LEVELS' best scores (`board_view`, `summary_view`, `arcade::board_levels`), SKATERS' cash, the two preview lines.
   - Checked by `scripts/play/qs/arcade_boards.sh` (its own folder, a seeded career, THPS3 + THPS4 imported; pictures of the page).

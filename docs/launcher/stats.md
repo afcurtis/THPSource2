@@ -92,11 +92,15 @@ prefix, a list word cut short with a full stop ("impos.") being the start of the
 `never_landed`, `catalog_reach`, `trick_checklist`, `special_checklist`, `own_specials`, `goal_checklist`, `specials_landed`, `kryptonite`, `most_attempted`, `landing_rate`, `goal_times`, `heat_map`, `bail_hotspot`, `days_from_civil`, `streaks`, `when_profile`, `when_title`, `weekly_bails`,
 `bail_trend`, `record_timeline`, `session_rows`), tested in `test_stats`.
 
+**What counts as a career goal** (2026-12-23, ArcadePolishDec23 M3d): only what a career file has: `arcade_career.tsv`, `arcade_career4.tsv` and the `*.SAV`. The visits' goals count nowhere (a speed
+run's are among them, unmarked, and it has no clock); they give a got goal its fastest time. So a skater's Completion is the game's COMPLETE % (THPS3 counts only with its goals imported, `thps3_career`).
+Medals: the career files and the scores file. Lifetime's "Career goals completed" is the career files' count, THPS4's with it. Where a paragraph below says a goal is joined with the visits', this holds.
+
 **The original game's saves** (2026-12-22, FixBatchDec22 B2; `src/launcher/career_saves.hpp`, checked in `launcher_core_test`). The collector counts a goal only when it sees it given, and a goal
 already on a loaded save is never given again, so a career begun in retail, copied in or played before the stats stayed unticked. `load_stats` therefore also reads every `Saves\*.SAV` that is a career
 (`load_career_saves`, never written): all of them together, as a set by skater, level and goal, joined to what the visits and the scores board have, so nothing counts twice. Taken: goals, medals (best
 of save and board), gaps (a tile lit "Found in Classic Mode", since a save has no count). A goal only a save has shows its skaters and no fastest time. Rows 0..9 only; the unused skater 16
-stays out. Lifetime's "Career goals completed" is never below the THPS2, THPS1 and THPS3 goals got (`goals_got`). A card with something got but no visit is lit and opens. The gap bits go in the order of the
+stays out. A card with something got but no visit is lit and opens. The gap bits go in the order of the
 game's gap table: `kGapBitNames` in `gap_names.hpp`, written by `gap_totals.py --cpp`. **Header trap:** the game writes "SC" 0x12 0x01 on a career, a replay and a park alike (`MmuKit::save_file`), so
 `save_asset.hpp`'s "action type" does not tell them apart and refuses real files; the image's magic (0x101500 at +0x200) does. The order was checked on a save the game wrote with four known gaps
 (`scripts/play/qs/gap_save.py`). **The game's own gap checklist and NEW GAP!** count the saves too (`saved_gaps`, `standalone_stats.cpp` `read_saved_gaps`): read at the start and at each level's
@@ -106,13 +110,13 @@ Picture: `SAVE=FILE scripts/play/shots/launcher_page.sh none stats-level-0 OUT.p
 **Arcade's CAREER file** (2026-12-23, ArcadePolishDec23 M3c; `src/launcher/arcade_saves.hpp`, checked in `launcher_core_test`). `Saves\arcade_career.tsv` (THPS2, THPS1, THPS3) is read by `load_stats` into a
 `SavedCareer` of its own and joined to the `*.SAV`'s there (the only place the two meet), so it counts under the same rules: a set by skater, level and goal with the visits and the scores, the best medal, its
 skaters named and no time for a goal it alone has. Never written. A v1 file's shared lines count for nobody. A goal got only in a cheat visit is left out (`cheat_only_goals`, shared with the trophies; the
-`*.SAV`'s goals are not checked so here). The new skaters' (20 on) count on their own page. **"Golds: N / 16"** on a skater's page has THPS4's seven contests when its goals are in
+`*.SAV`'s goals too since M3d, `honest_saves`). The new skaters' (20 on) count on their own page. **"Golds: N / 16"** on a skater's page has THPS4's seven contests when its goals are in
 (`thps4_progress.hpp` `with_medals`), as the game's PROGRESS; in every completion a THPS4 gold stays one item, its goal.
 Picture: `CAREER=FILE scripts/play/shots/launcher_page.sh none stats-skater-0 OUT.png`.
 
 **THPS3's goals** (2026-12-23, ArcadePolishDec23 M3b): its five goal levels (23, 24, 26, 27, 29) count ten goals each, as THPS2's do, everywhere `level_goals` is asked: the level's list and
 completion, a skater's Career, Overall, Lifetime. The words come from the import's `goals.bin` (`load_goal_words` -> `set_imported_goals`; Cannonball with its stand-in, as the game shows it), the goals
-got from the visits by number. No `goals.bin`: no goals, nothing counted.
+got from the career files by number. No `goals.bin`: no goals, nothing counted.
 
 **THPS4's own career** (plans THPS4career.md F7; `src/launcher/thps4_progress.hpp`, checked in `launcher_core_test`). Not from the visits: `Saves\arcade_career4.tsv` over the import's
 `goals4.bin`, read in `load_stats` (page opened, game back) through the game's own `hooks/kits/arcade_career4.hpp` (file, prices, `totals`), with `settle` (the disc's own goals with its tricks, else the stand-ins), so goals have the names
@@ -120,7 +124,7 @@ the game shows. Never written. **Levels:** each goal with each of the 19 skaters
 its page lists the goals (dot, tick, "N / 19 skaters", names in the tooltip; a contest's silver or bronze as "best: silver"), the price and who has the level open; there without a visit
 too. **Skaters:** the goals join the card's and page's Completion (as the game's PROGRESS adds them), and under Career "THPS4 career: N / 196" has the points in hand, levels open, medals and a row a
 level (a locked one its price). **No goals in the import** (`ps1_levels_goals` false: none, an old one, a damaged file): nothing is counted, and the THPS4 filter and level pages say to drop the
-disc (again). A line of the save that does not read is passed over. The visits' "Career goals completed" (Lifetime) counts them too since F8, from the
-visits (`kGoalCount` 28: a visit's goals are the bits got in its run). "Most gaps in a run" leaves a THPS4 career's visits out: they have no clock. A THPS4 level's gap list leaves out
+disc (again). A line of the save that does not read is passed over. Lifetime's "Career goals completed" counts them too, from the career file; a visit's own goal count has them
+(`kGoalCount` 28: a visit's goals are the bits got in its run). "Most gaps in a run" leaves a THPS4 career's visits out: they have no clock. A THPS4 level's gap list leaves out
 its goals' own gaps (id below 1000) and the spine gaps (kind 0x1000), which nothing here can land.
 Pictures: `IMPORTED=build/thps4-import CAREER4=FILE scripts/play/shots/launcher_page.sh STATS stats-skater-0 OUT.png`.

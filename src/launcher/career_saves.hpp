@@ -1,9 +1,9 @@
-// What the original THPS2 game's career saves hold, for the launcher's Progress (docs/launcher/stats.md, "The original game's saves"): the goals and medals of each
-// skater on each level, and the gaps found. Read only: nothing here writes a save. The standard library only.
+// What the original THPS2 game's career saves hold, for the launcher's Progress (docs/launcher/stats.md, "The original game's saves") and Arcade's CAREER
+// (docs/ARCADE_MODE.md, "One career"): the goals, medals and cash pickups of each skater on each level, and the gaps found. Read only: nothing here writes a save. The standard library only.
 //
 // A Saves\*.SAV: a 0x200-byte header, "SC" 0x12 1 for a career, a replay and a park alike (MmuKit::save_file; src/assets/save_asset.hpp's "action type" in it is not what
 // the game writes), so the kind shows in what follows. A career has its image there, 0x1dc4 bytes of the game's memory from 0x00568a68: the magic 0x101500, twenty skater records of 0x104 bytes from +4 (in one, +0x0c: a u16 a level, bits 0..9 the goals, 0x400
-// gold, 0x800 silver, 0x1000 bronze), and from +0x17d4 (0x0056a23c) the gaps, three words a level, shared by the skaters (runtime/career.hpp).
+// gold, 0x800 silver, 0x1000 bronze; +0x44: two u32 a level, the cash pickups taken), and from +0x17d4 (0x0056a23c) the gaps, three words a level, shared by the skaters (runtime/career.hpp).
 #pragma once
 
 #include <array>
@@ -27,6 +27,7 @@ inline constexpr int kCareerLevels = 32;
 
 struct SavedCareer {
     std::array<std::array<std::uint16_t, kCareerLevels>, kCareerSkaters> masks{};   // by skater, then level: the game's goal word
+    std::array<std::array<std::array<std::uint32_t, 2>, kSavedLevels>, kSavedSkaters> cash{};   // a *.SAV's cash pickups, a bit each (arcade_career.tsv's cash0 / cash1)
     std::array<std::array<std::uint32_t, 3>, kSavedLevels> gaps{};
 
     bool goal(int skater, int level, int goal) const { return goal >= 0 && goal < 10 && (mask(skater, level) >> goal & 1) != 0; }
@@ -46,6 +47,12 @@ struct SavedCareer {
                 masks[s][l] = static_cast<std::uint16_t>(masks[s][l] | other.masks[s][l]);
             }
         }
+        for (std::size_t s = 0; s < cash.size(); ++s) {
+            for (std::size_t l = 0; l < cash[s].size(); ++l) {
+                cash[s][l][0] |= other.cash[s][l][0];
+                cash[s][l][1] |= other.cash[s][l][1];
+            }
+        }
         for (std::size_t l = 0; l < gaps.size(); ++l) {
             for (std::size_t w = 0; w < gaps[l].size(); ++w) {
                 gaps[l][w] |= other.gaps[l][w];
@@ -62,7 +69,7 @@ private:
 
 // A save file's bytes; nothing for a replay, a park, a damaged file or one of another program
 inline std::optional<SavedCareer> parse_career_save(const std::vector<std::uint8_t>& bytes) {
-    constexpr std::size_t kImage = 0x200, kImageSize = 0x1dc4, kRecords = 4, kStride = 0x104, kMasks = 0x0c, kGaps = 0x17d4;
+    constexpr std::size_t kImage = 0x200, kImageSize = 0x1dc4, kRecords = 4, kStride = 0x104, kMasks = 0x0c, kCash = 0x44, kGaps = 0x17d4;
     constexpr std::size_t kCustomValid = 0x1a46;   // the first created skater's valid byte: 0 or 1 in a save the game loads (Career_ApplyLoadedSave)
     if (bytes.size() < kImage + kImageSize || bytes[0] != 'S' || bytes[1] != 'C') {
         return std::nullopt;
@@ -76,6 +83,7 @@ inline std::optional<SavedCareer> parse_career_save(const std::vector<std::uint8
     for (std::size_t s = 0; s < std::size_t{kSavedSkaters}; ++s) {
         for (std::size_t l = 0; l < std::size_t{kSavedLevels}; ++l) {
             out.masks[s][l] = u16(kRecords + s * kStride + kMasks + l * 2);
+            out.cash[s][l] = {u32(kRecords + s * kStride + kCash + l * 8), u32(kRecords + s * kStride + kCash + l * 8 + 4)};
         }
     }
     for (std::size_t l = 0; l < out.gaps.size(); ++l) {

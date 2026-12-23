@@ -459,6 +459,8 @@ public:
         const auto it = skaters_.find(skater);
         return it == skaters_.end() ? nullptr : &it->second;
     }
+    // this skater's own, made when there is none; never the v1 file's (stats::join_careers)
+    Progress& own(int skater) { return skaters_[skater]; }
     // this skater's progress; a skater with none takes the v1 file's shared progress
     Progress& of(int skater) {
         auto it = skaters_.find(skater);

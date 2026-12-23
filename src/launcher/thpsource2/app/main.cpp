@@ -5148,8 +5148,8 @@ private:
             opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
         }
         load_goal_words();
-        // two sources of their own, joined here alone; what the visits and the scores have joins them in stats.hpp
-        saved_career = opentony::stats::load_career_saves(where.saves());
+        // the two career files, joined here alone, without what only a cheat got; the scores' medals join them in stats.hpp (the game's CAREER: arcade_saves.hpp join_careers)
+        saved_career = opentony::stats::honest_saves(opentony::stats::load_career_saves(where.saves()), opentony::stats::cheat_only_goals(stat_file.visits));
         saved_career.add(opentony::stats::load_arcade_career(where.saves(), stat_file.visits));
         namespace ls = opentony::runtime::level_set;
         namespace t4 = opentony::runtime::thps4;
@@ -5237,9 +5237,19 @@ private:
         c.goals_total += all;
         return c;
     }
-    // a skater's career, with the original game's saves; THPS3's levels only when its disc is imported
+    // THPS3 counts in a skater's career: its levels and their goals are imported, as the game's CAREER asks (an import from before the goals has neither there)
+    bool thps3_career() const { return levels_in(opentony::runtime::level_set::kThps3) && opentony::stats::level_goals(opentony::scores::kThps3First) != nullptr; }
+    // a skater's career, from the career files and the scores' medals
     opentony::stats::Career skater_career(int skater) const {
-        return opentony::stats::skater_career(stat_file.visits, skater, board.records, saved_career, levels_in(opentony::runtime::level_set::kThps3));
+        return opentony::stats::skater_career(stat_file.visits, skater, board.records, saved_career, thps3_career());
+    }
+    // every career goal got, a goal once a skater, THPS4's too (Lifetime)
+    std::int64_t career_goals() const {
+        std::int64_t n = opentony::stats::goals_got(stat_file.visits, saved_career);
+        for (int level = opentony::scores::kThps4First; level < opentony::scores::kThps4First + opentony::scores::kThps4Count; ++level) {
+            n += thps4.level_completion(level).first;
+        }
+        return n;
     }
     // a card's completion: got and total, a level's gaps, goals and golds or a skater's career
     std::pair<int, int> place_completion(bool level, int id) const {
@@ -5548,7 +5558,7 @@ private:
         // lifetime: every total the file has, as tiles like the records'
         stats_heading("Lifetime");
         ImGui::Spacing();
-        const std::vector<st::Row> rows = st::lifetime_rows(visits, units, st::goals_got(visits, saved_career));
+        const std::vector<st::Row> rows = st::lifetime_rows(visits, units, career_goals());
         const int columns = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / px(250.0f)));
         const float tile_h = ImGui::GetTextLineHeightWithSpacing() + ImGui::GetFontSize() * 1.5f + px(24.0f);
         if (!rows.empty() && ImGui::BeginTable("##lifetime", columns, ImGuiTableFlags_SizingStretchSame)) {
@@ -5748,6 +5758,12 @@ private:
     // A card's top right: COMPLETION over the share as a whole percent (rounded down, so 100% is all of it) and a thin bar of it; at 100% the number and the
     // bar turn gold (the card puts completion_seal after its name). A level's is level_completion (no badge on a level with nothing to complete), a skater's their Career
     // (skater_career). Drawn over the card's corner, the cursor left where it was.
+    static constexpr const char* kBadgeLabel = "COMPLETION";
+    float stats_badge_width(int found, int total) const {
+        ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+        return std::max(ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize() * 0.8f, FLT_MAX, 0.0f, kBadgeLabel).x,
+                        heading->CalcTextSizeA(ImGui::GetFontSize() * 1.15f, FLT_MAX, 0.0f, opentony::stats::percent_of(found, total).c_str()).x);
+    }
     void stats_badge(int found, int total) {
         if (total <= 0) {
             return;
@@ -5759,7 +5775,7 @@ private:
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - pad.x;
         const float top = ImGui::GetWindowPos().y + pad.y;
         const float small = ImGui::GetFontSize() * 0.8f, big = ImGui::GetFontSize() * 1.15f;
-        const char* label = "COMPLETION";
+        const char* label = kBadgeLabel;
         const bool all = found >= total;
         const std::string value = opentony::stats::percent_of(found, total);
         const float label_w = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, label).x;
@@ -5799,6 +5815,7 @@ private:
     // A card's small badge ("THPS2", "THPS1"), a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
     // (left >= 0: starting there instead)
     // (thps1: in blue, to tell the THPS1 levels from THPS2's gold at a glance)
+    float place_tag_width(const char* text) const { return ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize() * 0.78f, FLT_MAX, 0.0f, text).x + px(12.0f); }
     void place_tag(const char* text, float top, float bottom, bool at_bottom = false, float left = -1.0f, bool thps1 = false) {
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float size = ImGui::GetFontSize() * 0.78f;
@@ -5824,7 +5841,8 @@ private:
         if (!board_loaded) {   // a level card's best score and speed run, a skater card's contest medals
             load_scores();
         }
-        const int columns = std::max(2, static_cast<int>(ImGui::GetContentRegionAvail().x / px(250.0f)));
+        // (a level's card is a little wider: its name, its game's tag and COMPLETION share a line)
+        const int columns = std::max(2, static_cast<int>(ImGui::GetContentRegionAvail().x / px(levels ? 270.0f : 250.0f)));
         // a level's card has the tiles of its bests (no title line: the name is the heading)
         const float tiles_h = px(12.0f) + ImGui::GetFontSize() * 1.9f + px(2.0f) + ImGui::GetStyle().ItemSpacing.y;
         // a level's card has one text line (its points), a skater's two (points, then the time and distance)
@@ -5885,13 +5903,29 @@ private:
             // on the second line, the same colours (THPS3's and THPS4's in blue too)
             const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::game_name(p.id);
             stats_card("##card", nullptr, card_h, [&]() {
-                ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
-                ImGui::TextUnformatted(levels ? p.name.c_str() : skater_label(p.id));
+                const auto [got, total] = done[static_cast<std::size_t>(index)];
+                const char* name = levels ? p.name.c_str() : skater_label(p.id);
+                // a long name is drawn smaller, so that it, the seal and the game's tag end before the badge
+                ImFont* heading = g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
+                const float full = ImGui::GetFontSize() * 1.15f;
+                const auto name_width = [&](float share) { return heading->CalcTextSizeA(full * share, FLT_MAX, 0.0f, name).x; };
+                const float room = ImGui::GetContentRegionAvail().x - (total > 0 ? stats_badge_width(got, total) + px(8.0f) : 0.0f) -
+                                   (total > 0 && got >= total ? full * 1.24f + px(14.0f) : 0.0f) - (game_tag != nullptr ? place_tag_width(game_tag) + px(8.0f) : 0.0f);
+                float share = 1.0f;
+                while (share > 0.6f && name_width(share) > room) {
+                    share -= 0.02f;
+                }
+                const float name_y = ImGui::GetCursorPosY();
+                ImGui::SetCursorPosY(name_y + std::floor(full * (1.0f - share) * 0.5f));
+                ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f * share);
+                ImGui::TextUnformatted(name);
                 ImGui::PopFont();
                 const ImVec2 name_max = ImGui::GetItemRectMax(), name_min = ImGui::GetItemRectMin();
+                if (share < 1.0f) {   // the lines under it where every card has them
+                    ImGui::SetCursorPosY(name_y + full + ImGui::GetStyle().ItemSpacing.y);
+                }
                 // the completion, as on the page: a level's gaps, goals and golds (Downhill Jam, the Skate Park, the Warehouse and a park have none: no badge);
                 // a skater's career (goals got and contests won with them). The gaps found are on the level's page
-                const auto [got, total] = done[static_cast<std::size_t>(index)];
                 stats_badge(got, total);
                 float tag_x = name_max.x + px(8.0f);   // the game tag after the name (and the seal)
                 if (total > 0 && got >= total) {   // complete: the seal after the name
@@ -6256,7 +6290,7 @@ private:
                 const auto got = std::count_if(goals.begin(), goals.end(), [](const st::GoalRow& g) { return g.got; });
                 stats_heading(("Career goals: " + std::to_string(got) + " / " + std::to_string(goals.size())).c_str());
                 if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", "Goals count from Classic Mode (its saves too), Arcade Mode's Career and speed runs.\nComplete this with all 19 skaters.");
+                    ImGui::SetTooltip("%s", "Goals count from Arcade Mode's Career and your Classic Mode saves. Speed runs don't count.\nComplete this with all 19 skaters.");
                 }
                 for (const st::GoalRow& g : goals) {
                     const int who = st::skater_count(g.time.skater_ids);
@@ -6537,7 +6571,7 @@ private:
         if (!board_loaded) {
             load_scores();
         }
-        const st::SkaterMedals m = thps4.with_medals(st::skater_medals(board.records, skater, saved_career, levels_in(opentony::runtime::level_set::kThps3)), skater);
+        const st::SkaterMedals m = thps4.with_medals(st::skater_medals(board.records, skater, saved_career, thps3_career()), skater);
         const float size = ImGui::GetTextLineHeight() * 1.9f;
         const float height = size * 0.62f + size * 0.5f * 1.78f;
         ImGui::BeginGroup();
@@ -6600,7 +6634,7 @@ private:
         const st::Career career = skater_career(skater);
         stats_heading(("Career: " + std::to_string(career.got) + " / " + std::to_string(career.total)).c_str());
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", "Goals count from Classic Mode (its saves too), Arcade Mode's Career and speed runs.\nGolds from the contest levels.");
+            ImGui::SetTooltip("%s", "Goals count from Arcade Mode's Career and your Classic Mode saves. Speed runs don't count.\nGolds from the contest levels.");
         }
         if (!ImGui::BeginTable("##career", 3, ImGuiTableFlags_SizingStretchProp)) {
             return;
@@ -11185,19 +11219,34 @@ private:
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const float d = ImGui::GetFontSize() * 1.25f;
         const float gap = px(8.0f), spread = px(22.0f);
-        float total = 0.0f;
-        for (const Hint& h : hints) {
-            const ImVec2 text = ImGui::CalcTextSize(h.what);
-            total += glyph_width(h, d) + (h.what[0] != '\0' ? gap + text.x + spread : px(4.0f));
-        }
-        const float left = ImGui::GetCursorPosX();
-        const float right = left + ImGui::GetContentRegionAvail().x;
-        const float hints_x = std::max(left, right - total);
+        const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+        float left = ImGui::GetCursorPosX();
         if (view == View::Settings) {
             ImGui::BeginDisabled(task.running);
             presets_bar();
             ImGui::EndDisabled();
-        } else {
+            ImGui::SameLine(0.0f, spread);   // where the presets end
+            left = ImGui::GetCursorPosX();
+            ImGui::NewLine();
+        }
+        // too narrow for them all: the hints a player needs least go first, so they never cover what is at the left
+        const auto width = [&]() {
+            float total = 0.0f;
+            for (const Hint& h : hints) {
+                total += glyph_width(h, d) + (h.what[0] != '\0' ? gap + ImGui::CalcTextSize(h.what).x + spread : px(4.0f));
+            }
+            return total;
+        };
+        const int least_needed[] = {SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST, 100, 101, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
+                                    SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST};
+        for (const int pad : least_needed) {
+            if (width() <= right - left) {
+                break;
+            }
+            hints.erase(std::remove_if(hints.begin(), hints.end(), [pad](const Hint& h) { return h.pad == pad; }), hints.end());
+        }
+        const float hints_x = std::max(left, right - width());
+        if (view != View::Settings) {
             const std::string& text = !status.empty() ? status : g_focused_tip;
             const ImVec4 colour = !status.empty() ? (status_bad ? kBad : kGood) : kDim;
             ImGui::AlignTextToFramePadding();
