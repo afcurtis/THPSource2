@@ -1,0 +1,130 @@
+// See standalone_ride.hpp.
+#include "standalone_ride.hpp"
+
+#include "standalone_files.hpp"
+#include "standalone_split.hpp"
+#include "../../runtime/host_options.hpp"
+#include "../../runtime/ride.hpp"
+#include "guest_arena.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+namespace opentony::kitdll {
+namespace {
+
+namespace ride = runtime::ride;
+
+constexpr std::uint32_t kPaused = 0x00561c04;       // the world is frozen (the pause and end menus)
+constexpr const char* kKartFile = "ot_kart";        // a name of its own: School II's traffic cart is "c_kart" and has its own region
+
+// The ride's model under its own name; null (the skater stays) when the game's data has none
+const char* model_file(ride::Ride chosen) {
+    if (chosen != ride::Ride::kKart) {
+        return nullptr;
+    }
+    static bool made = false;
+    if (!made) {
+        std::vector<std::uint8_t> bytes;
+        if (!read_data_file("data/c_kart.psx", bytes) && !read_data_file("c_kart.psx", bytes)) {
+            std::printf("ride: the game's data has no c_kart.psx; the skater stays\n");
+            std::fflush(stdout);
+            return nullptr;
+        }
+        provide_file(std::string(kKartFile) + ".psx", std::move(bytes));
+        made = true;
+    }
+    return kKartFile;
+}
+
+// A stick's axis as -1..1: a small dead zone, then finer near the middle
+float stick(std::int16_t axis) {
+    constexpr float kDead = 0.14f;
+    const float v = std::clamp(static_cast<float>(axis) / 32767.0f, -1.0f, 1.0f);
+    const float m = std::fabs(v);
+    if (m <= kDead) {
+        return 0.0f;
+    }
+    const float past = std::min((m - kDead) / (0.96f - kDead), 1.0f);
+    const float curved = 0.55f * past + 0.45f * past * past;
+    return v < 0.0f ? -curved : curved;
+}
+float trigger(std::int16_t axis) {
+    constexpr float kDead = 0.06f;
+    const float v = std::clamp(static_cast<float>(axis) / 32767.0f, 0.0f, 1.0f);
+    return v <= kDead ? 0.0f : std::min((v - kDead) / (0.96f - kDead), 1.0f);
+}
+
+}  // namespace
+
+void read_ride_options() {
+    const char* chosen = std::getenv("OT_RIDE");
+    if (chosen == nullptr || *chosen == '\0' || std::strcmp(chosen, "skater") == 0) {
+        return;
+    }
+    if (std::strcmp(chosen, "kart") != 0) {
+        std::printf("options: OT_RIDE '%s' is not skater or kart; the skater\n", chosen);
+        std::fflush(stdout);
+        return;
+    }
+    if (split_options().active) {
+        return;   // one player's ride only
+    }
+    ride::State& state = ride::state();
+    state.chosen = ride::Ride::kKart;
+    state.model_file = model_file;
+    const char* trace = std::getenv("OT_RIDE_TRACE");
+    state.trace = trace != nullptr ? std::atoi(trace) : 0;
+    std::printf("options: ride kart\n");
+    std::fflush(stdout);
+}
+
+void ride_each_poll(std::uint32_t mask, const OtHalGamepadState& pad) {
+    ride::State& state = ride::state();
+    if (state.chosen == ride::Ride::kSkater) {
+        return;
+    }
+    // Under a menu, and until what was pressed there is let go, the ride sees nothing: the press that chose Continue is no hop
+    static bool wait_release = true;
+    const runtime::HostOptions& host = runtime::host_options();
+    constexpr std::uint32_t kActs = OT_PAD_TRIANGLE | OT_PAD_CIRCLE | OT_PAD_CROSS | OT_PAD_SQUARE | OT_PAD_R1;
+    if (*arena::host<const volatile std::uint32_t>(kPaused) != 0 || host.arcade_pad_kept) {
+        wait_release = true;
+        state.controls = {};
+        return;
+    }
+    wait_release = wait_release && (mask & kActs) != 0;
+    const std::uint32_t acts = wait_release ? 0 : mask;
+
+    ride::Controls c;
+    const bool connected = pad.connected != 0;
+    const float x = connected ? stick(pad.axes[OT_GAMEPAD_LEFT_X]) : 0.0f;
+    const float y = connected ? stick(pad.axes[OT_GAMEPAD_LEFT_Y]) : 0.0f;
+    const auto held = [&](std::uint32_t bit) { return (mask & bit) != 0 ? 1.0f : 0.0f; };
+    // the stick as far as it is pushed; the d-pad and the keys all the way (a stick past the game's own dead zone sets the same bits: it goes first)
+    c.steer = x != 0.0f ? x : held(OT_PAD_RIGHT) - held(OT_PAD_LEFT);
+    c.pitch = y != 0.0f ? y : held(OT_PAD_DOWN) - held(OT_PAD_UP);
+    c.throttle = connected ? trigger(pad.axes[OT_GAMEPAD_RIGHT_TRIGGER]) : 0.0f;
+    c.brake = connected ? trigger(pad.axes[OT_GAMEPAD_LEFT_TRIGGER]) : 0.0f;
+    // up and down drive on the keyboard; on a pad they only tip the ride in the air
+    const bool pad_up = connected && ((pad.buttons & OT_GAMEPAD_DPAD_UP) != 0 || pad.axes[OT_GAMEPAD_LEFT_Y] < -4000);
+    const bool pad_down = connected && ((pad.buttons & OT_GAMEPAD_DPAD_DOWN) != 0 || pad.axes[OT_GAMEPAD_LEFT_Y] > 4000);
+    if (((mask & OT_PAD_UP) != 0 && !pad_up) || (c.throttle == 0.0f && (mask & OT_PAD_R2) != 0)) {
+        c.throttle = 1.0f;
+    }
+    if (((mask & OT_PAD_DOWN) != 0 && !pad_down) || (c.brake == 0.0f && (mask & OT_PAD_L2) != 0)) {
+        c.brake = 1.0f;
+    }
+    c.cross = (acts & OT_PAD_CROSS) != 0;
+    c.square = (acts & OT_PAD_SQUARE) != 0;
+    c.circle = (acts & OT_PAD_CIRCLE) != 0;
+    c.triangle = (acts & OT_PAD_TRIANGLE) != 0;
+    c.r1 = (acts & OT_PAD_R1) != 0;
+    state.controls = c;
+}
+
+}  // namespace opentony::kitdll

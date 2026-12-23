@@ -41,6 +41,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `qs/deck_names.py [OUT.hpp]` | the deck names Arcade's DECK row shows (`src/launcher/thpsource2/core/deck_names_generated.hpp`) from the exe's deck records |
 | `qs/career_cash.py [OUT.hpp]` | Arcade CAREER's cash table (`src/hooks/kits/arcade_career_cash_generated.hpp`): each career level's goal cash and cash pickups; rerun when goal cash or a level's TRG changes |
 | `qs/levels_spin.py [LEVEL ...]` | the standalone alone on levels, 64 idle frames each: frames recorded and the stop, one line a level |
+| `qs/kart.py NAME LEVEL POLLS [poll:control:value ...] [--shots F,F] [--every N] [VAR=value ...]` | the golf cart (`OT_RIDE=kart`) driven headless by a scripted pad (gas, brake, steer, pitch, hand, boost, hop, reset; a key by its DirectInput code): its `ride:` lines (place, speed, axes, wheels down, line queries, microseconds) and frames as PNG; `OT_RIDE_TRACE=2` adds where each frame draws it |
 
 ## shots/: pictures
 

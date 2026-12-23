@@ -1,7 +1,9 @@
 #include "auto_views.hpp"
 #include "front.hpp"
 #include "host_options.hpp"
+#include "kart_play.hpp"
 #include "level_set.hpp"
+#include "ride.hpp"
 #include "thps4_hooks.hpp"
 
 namespace opentony::runtime::frontend {
@@ -211,6 +213,20 @@ void FrontScreens::load_game() {
                 set_byte_at(m_, kItemsName + k, static_cast<std::uint8_t>(own[k]));
             }
             host_options().items_region = engine_value(0x004b37a0, {kItemsName, 0, 0, 1}, own) & 0xff;
+        }
+    }
+    if (ride::state().model_file != nullptr) {   // Not retail: the player's ride (plans golfcart.md)
+        ride::state().region = 0xff;
+        kart::forget();
+        const char* file = count == 1 ? ride::state().model_file(ride::state().chosen) : nullptr;
+        if (file != nullptr) {
+            constexpr std::uint32_t kRideName = 0x7ff0e9d0;   // the scratch window
+            std::uint32_t k = 0;
+            for (; file[k] != '\0' && k < 15; ++k) {
+                set_byte_at(m_, kRideName + k, static_cast<std::uint8_t>(file[k]));
+            }
+            set_byte_at(m_, kRideName + k, 0);
+            ride::state().region = engine_value(0x004b37a0, {kRideName, 0, 0, 1}, file) & 0xff;
         }
     }
     set_global_byte(m_, 0x0056dcb4, 0xff);

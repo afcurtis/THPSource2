@@ -2,7 +2,9 @@
 #include "core_views.hpp"
 #include "host_options.hpp"
 #include "hud_element_scope.hpp"
+#include "kart_play.hpp"
 #include "moves.hpp"
+#include "ride.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include <bit>
@@ -310,14 +312,17 @@ void CoreKit::render_stage(Word viewport, Word index) {
     const Word next_of_owner = next_object(m_, owner);
     object_at(m_, owner).set_next(GuestPtr<guest::RuntimeListObject>{0});
     engine(0x0048fc90, {global_word(m_, kPlayer0), skater_at(m_, global_word(m_, kPlayer0)).field_31f0()});
-    engine(0x0045f530, {global_word(m_, kPlayer0)});
+    const bool ridden = ride::drives();   // not retail: a ride is drawn in the skater's place (plans golfcart.md)
+    if (!ridden) {
+        engine(0x0045f530, {global_word(m_, kPlayer0)});
+    }
     if (global_word(m_, kPlayer1) != 0) {
         engine(0x0048fc90, {global_word(m_, kPlayer1), skater_at(m_, global_word(m_, kPlayer1)).field_31f0()});
         engine(0x0045f530, {global_word(m_, kPlayer1)});
     }
     object_at(m_, global_word(m_, globals::kPlayerRecord)).set_next(GuestPtr<guest::RuntimeListObject>{next_of_owner});
     skater_at(m_, global_word(m_, kPlayer0)).set_draw_in_front(static_cast<std::uint8_t>(flag));
-    if (global_word(m_, globals::kNumberOfPlayers) == 1 && flag != 0) {
+    if (global_word(m_, globals::kNumberOfPlayers) == 1 && flag != 0 && !ridden) {
         draw_player_in_front();
     }
     set_global_word(m_, 0x005685e4, 0);
@@ -328,6 +333,9 @@ void CoreKit::render_stage(Word viewport, Word index) {
     set_global_half(m_, 0x00564368, static_cast<Word>(static_cast<std::uint16_t>(saved_a)));
     set_global_half(m_, 0x0056436a, static_cast<Word>(static_cast<std::uint16_t>(saved_b)));
     set_global_half(m_, 0x0056436c, static_cast<Word>(static_cast<std::uint16_t>(saved_c)));
+    if (ridden) {
+        kart::KartPlay(m_, s_).draw();
+    }
     engine(0x00407310);
     engine(0x0045f530, {global_word(m_, globals::kBaddyList)});
     engine(0x0045f530, {global_word(m_, globals::kPowerUpList)});

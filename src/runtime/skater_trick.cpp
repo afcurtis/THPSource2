@@ -1,4 +1,6 @@
+#include "kart_play.hpp"
 #include "moves.hpp"
+#include "ride.hpp"
 #include "skater_views.hpp"
 
 // Phase 4.15a: the bail, the vibration and the pad history of physics.cpp.
@@ -77,6 +79,10 @@ void SkaterKit::vibrate(Word self, Word a, Word b, Word c) {
 // 0x004904d0: the skater falls. Its trick state is cleared, `Trick_Bail` runs, the state goes to 1 (cause 0x715), and the bail script of the given number (or number 1 when the speed is under 0x2d000 and
 // none was given) is started and run once
 void SkaterKit::bail(Word self, Word script, Word cause) {
+    if (ride::drives()) {   // not retail: a ride is pushed, its driver does not fall (plans golfcart.md)
+        kart::bailed();
+        return;
+    }
     skater_at(m_, self).set_field_2c64(0);
     if ((engine_value(kIsRemotePlayer, {self}) & 0xff) != 0 && global_word(m_, globals::kGameMode) != 9) {
         engine(kSetLocalFlag, {0x100000, 1});

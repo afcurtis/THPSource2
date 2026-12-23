@@ -25,6 +25,7 @@
 #include "kit_bridge.hpp"
 #include "standalone_files.hpp"
 #include "standalone_options.hpp"
+#include "standalone_ride.hpp"
 #include "standalone_split.hpp"
 #include "standalone_music.hpp"
 #include "standalone_scores.hpp"
@@ -651,6 +652,11 @@ std::uint32_t platform_poll_controllers() {
     const std::uint32_t result = call_native_or_seam(kBuildActionMask, {});
     split_after_bindings(g_state);   // and port 1's mask is player two's
     scenario_after_bindings();   // 10f: a Warehouse scenario's recorded input, where the retail capture injects it (after the bindings)
+    {
+        const int pad = split_p1_pad();
+        static const OtHalGamepadState kNoPad{};
+        ride_each_poll(retail<std::uint32_t>(0x006a3f1c) & 0xffffu, pad >= 0 && static_cast<std::uint32_t>(pad) < OT_HAL_MAX_GAMEPADS ? g_state.pads[pad] : kNoPad);   // the ride's controls; nothing without OT_RIDE
+    }
     static const bool trace = std::getenv("OT_INPUT_TRACE") != nullptr;
     static std::uint32_t last = 0;
     if (trace) {

@@ -240,6 +240,8 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/core_init.cpp
     src/runtime/core_main.cpp
     src/runtime/core_display.cpp
+    src/runtime/kart_physics.cpp
+    src/runtime/kart_play.cpp
     src/runtime/skater_rail_physics.cpp
     src/runtime/skater_swept.cpp
     src/runtime/skater_ollie.cpp

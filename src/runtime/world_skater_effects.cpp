@@ -1,5 +1,7 @@
 #include "frame_pacing.hpp"
 #include "host_options.hpp"
+#include "kart_play.hpp"
+#include "ride.hpp"
 #include "world_views.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -420,6 +422,8 @@ void WorldKit::skater_update(Word self) {
     thiscall(kInputProfilePrep, self);
     if ((engine_value(kIsRemotePlayer, {self}) & 0xff) != 0) {
         engine(kRemotePhysics);
+    } else if (ride::drives()) {   // not retail: a ride carries the skater (plans golfcart.md)
+        kart::KartPlay(m_, s_).frame(self);
     } else {
         thiscall(kPhysicsFrame, self);
     }
@@ -436,12 +440,12 @@ void WorldKit::skater_update(Word self) {
     for (Word k = 0; k < 3; ++k) {
         set_word_at(m_, kLocalSphere + 4 * k, 0);
     }
-    const Word baddy = engine_value(kLineToSphere, {self + 0xbc, self + object::kPosition, kLocalSphere, global_word(m_, kBaddyList), 0, 0x1000}, bytes_of(m_, kLocalSphere, 12));
+    const Word baddy = ride::drives() ? 0 : engine_value(kLineToSphere, {self + 0xbc, self + object::kPosition, kLocalSphere, global_word(m_, kBaddyList), 0, 0x1000}, bytes_of(m_, kLocalSphere, 12));
     if (baddy != 0) {
         thiscall(kHitBaddy, self, {baddy});
         engine(kNetSendHit, {self});
     }
-    const Word powerup = engine_value(kLineToSphere, {self + 0xbc, self + object::kPosition, kLocalSphere, global_word(m_, kPowerUpList), 0, 0x1000}, bytes_of(m_, kLocalSphere, 12));
+    const Word powerup = ride::drives() ? 0 : engine_value(kLineToSphere, {self + 0xbc, self + object::kPosition, kLocalSphere, global_word(m_, kPowerUpList), 0, 0x1000}, bytes_of(m_, kLocalSphere, 12));
     if (powerup != 0 && half_at(m_, powerup + 0xf0) == 0xffff) {
         thiscall(kCollectPowerUp, powerup, {self});
         engine(kNetSendHit, {self});

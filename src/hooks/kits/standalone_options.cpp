@@ -8,6 +8,7 @@
 #include "standalone_style.hpp"
 #include "standalone_moves.hpp"
 #include "standalone_pictures.hpp"
+#include "standalone_ride.hpp"
 #include "standalone_split.hpp"
 #include "arcade_settings.hpp"
 
@@ -628,6 +629,7 @@ void read_options() {
         runtime::framepacing::set_pacing(pacing);
     }
     read_freelook_options();
+    read_ride_options();
     if (const char* mode = std::getenv("OT_QUICK_MODE")) {
         o.quick_mode = std::strcmp(mode, "single") == 0        ? QuickMode::Single
                        : std::strcmp(mode, "speedrun") == 0    ? QuickMode::SpeedRun
