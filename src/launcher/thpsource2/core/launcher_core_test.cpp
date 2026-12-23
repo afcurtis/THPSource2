@@ -518,6 +518,45 @@ void test_settings() {
             CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && !Settings{}.upscale_prompt_dismissed);   // a new file: Real Time, Clear, as the game's default
         }
         {
+            // Settings > Player's Reset: every row of the tab, and nothing else
+            const auto settings_text = [](const Settings& of) {
+                IniFile ini;
+                write_settings(ini, of);
+                return ini.text();
+            };
+            Settings first = read_settings(IniFile{});   // a new install: nothing to reset
+            const std::string before = settings_text(first);
+            reset_player_choices(first);
+            CHECK(settings_text(first) == before);
+            Settings s = default_settings();
+            s.quick_skater = 5;
+            s.shuffle_skater = s.arcade_shuffle_deck = s.shuffle_weather = true;
+            s.arcade_trucks[5] = 2;
+            s.moves = "thps4";
+            s.initials = "ABC";
+            s.quick_trick_set = "Mine";
+            s.arcade_stats[0][0] = 3;
+            s.time_of_day = 4;
+            s.arcade_weather = 2;
+            Settings kept = read_settings(IniFile{});
+            s.arcade_ride = kept.arcade_ride = "kart";
+            s.deck_filter_game = kept.deck_filter_game = 3;
+            s.music_level = kept.music_level = 2;
+            s.split_weather = kept.split_weather = 1;
+            CHECK(settings_text(s) != settings_text(kept));
+            reset_player_choices(s);
+            CHECK(settings_text(s) == settings_text(kept));
+            // the Stats row's text
+            CHECK(arcade_stats_summary(s) == "All 10");
+            s.arcade_deck_premium.fill(0);
+            CHECK(arcade_stats_summary(s) == "All 10, no deck bonus");
+            s.arcade_stats[4][2] = 7;
+            s.arcade_deck_premium.fill(1);
+            CHECK(arcade_stats_summary(s) == "Custom");
+            s.arcade_vanilla_stats[0] = 1;
+            CHECK(arcade_stats_summary(s) == "Original");
+        }
+        {
             // Arcade's stats: all 10 and the deck bonus on by default; per skater, kept through the file; vanilla plays the skater row's base stats
             const Settings d;
             CHECK(arcade_skater_stats(d, 7)[0] == 10 && d.arcade_deck_premium[7] == 1 && d.arcade_vanilla_stats[7] == 0);

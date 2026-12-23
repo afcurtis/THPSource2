@@ -4970,7 +4970,7 @@ private:
     // the launcher's score initials (OT_INITIALS): on the Gameplay tab, its one place
     void initials_row() {
         {
-            const char* tip = "Default initials for new high scores. Leave empty to use the game's own.";
+            const char* tip = "Default initials for new high scores, in every mode. Leave empty to use the game's own.";
             if (console) {
                 arcade_initials(tip);
                 return;
@@ -7459,11 +7459,16 @@ private:
     // Settings > Player (plans ArcadeMode.md A5): the player's choices, once on the home page. The skater, style and Arcade's time and weather are the keys Arcade's
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
     void player_tab() {
-        dim_wrapped("Choose your skater, time of day and weather. Arcade Mode's in-game Settings change the same skater, style, time and weather.");
-        section("You");
-        initials_row();
-        static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
-        section("Arcade Mode");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
+        section("Skater (Arcade Mode)");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
+        // the deck's picture stands left of these rows, as tall as they are; the labels give up its width, so the controls stay in line with the other sections'
+        const float saved_label = form_label;
+        const float saved_control = form_control;
+        const float line = ImGui::GetFrameHeightWithSpacing();
+        const float picture_room = std::floor(line * 4.0f * 0.25f) + px(16.0f);
+        const ImVec2 picture_at = ImGui::GetCursorScreenPos();
+        form_label = label_width() - picture_room;
+        ImGui::Indent(picture_room);
+        ImGui::BeginGroup();
         row("Skater", nullptr);
         {
             // the custom skaters are not offered (placeholder models until the player makes one)
@@ -7509,38 +7514,96 @@ private:
             ImGui::EndDisabled();
             shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater. Off: the style you chose for them, or their first.");
         }
-        // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
-        // skater draws its deck too, and its Trucks row sets every skater's trucks
-        if (settings.arcade_shuffle_deck || !settings.shuffle_skater) {
-            deck_row(-1);
-        }
+        player_deck_row();
+        initials_row();
+        ImGui::EndGroup();
+        const float picture_height = std::min(ImGui::GetItemRectSize().y, line * 4.0f - ImGui::GetStyle().ItemSpacing.y);
+        ImGui::Unindent(picture_room);
+        form_label = saved_label;
+        deck_picture(picture_at, picture_height);
+
+        section("How you skate (Arcade Mode)");
+        moves_rows();
+        trick_set_row();
+        stats_row();
+        // each skater's own; with the skater shuffled the row sets every skater's
         row("Trucks", "How quickly you turn on the ground: Tight is slowest, Loose is fastest.");
-        ImGui::SetNextItemWidth(narrow);
         if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
             settings.arcade_trucks.fill(settings.arcade_trucks[k]);
         }
-        trick_set_row();
-        moves_rows();
-        stats_row();
+
+        section("Time and weather");
         {
-            static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
-            row("Time of day", kTip);
-            shuffle_combo("atime", settings.arcade_time_of_day, kArcadeTimeNames.data(), kArcadeTimeNames.size(), settings.arcade_shuffle_time_of_day, kTip);
+            static constexpr const char* kTimeTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
+            static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
+            // a column a mode; on a narrow window the labels give up room first
+            const float gap = px(24.0f);
+            const float room = ImGui::GetContentRegionAvail().x;
+            float label = label_width();
+            if (room - label < px(300.0f) * 2.0f + gap) {
+                label = std::max(ImGui::CalcTextSize("Time of day").x + px(16.0f), room - px(300.0f) * 2.0f - gap);
+            }
+            const float column = std::min(control_width(), (room - label - gap) * 0.5f);
+            const float left = ImGui::GetCursorPosX();
+            const float classic = left + label + column + gap;
+            ImGui::SetCursorPosX(left + label);
+            ImGui::TextColored(kDim, "Arcade Mode");
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(classic);
+            ImGui::TextColored(kDim, "Classic Mode");
+            form_label = label;
+            form_control = column;
+            row("Time of day", kTimeTip);
+            shuffle_combo("atime", settings.arcade_time_of_day, kArcadeTimeNames.data(), kArcadeTimeNames.size(), settings.arcade_shuffle_time_of_day, kTimeTip);
             shuffle_box("atime", settings.arcade_shuffle_time_of_day, "A random time of day for each Arcade level.");
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(classic);
+            shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTimeTip);
+            shuffle_box("time", settings.shuffle_time_of_day, "A random time of day each start.");
             row("Weather", kWeatherTip);
             shuffle_combo("aweather", settings.arcade_weather, kWeatherNames.data(), kWeatherNames.size(), settings.arcade_shuffle_weather, kWeatherTip);
             shuffle_box("aweather", settings.arcade_shuffle_weather, "A random weather for each Arcade level.");
-        }
-        section("Classic Mode");
-        {
-            static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
-            row("Time of day", kTip);
-            shuffle_combo("time", settings.time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.shuffle_time_of_day, kTip);
-            shuffle_box("time", settings.shuffle_time_of_day, "A random time of day each start.");
-            row("Weather", kWeatherTip);
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(classic);
             shuffle_combo("weather", settings.weather, kWeatherNames.data(), kWeatherNames.size(), settings.shuffle_weather, kWeatherTip);
             shuffle_box("weather", settings.shuffle_weather, "A random weather each start.");
+            form_label = saved_label;
+            form_control = saved_control;
         }
+
+        ImGui::Spacing();
+        Settings fresh = settings;
+        reset_player_choices(fresh);
+        const bool defaults = settings_text(fresh) == settings_text(settings);
+        ImGui::BeginDisabled(defaults);
+        if (button("Reset Player settings...", defaults ? "Everything on this tab is already at its default." : "Restores everything on this tab to its default.")) {
+            ImGui::OpenPopup("Reset Player settings?");
+        }
+        ImGui::EndDisabled();
+        reset_player_popup();
+    }
+
+    void reset_player_popup() {
+        if (!ImGui::BeginPopupModal("Reset Player settings?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            return;
+        }
+        ImGui::PushTextWrapPos(px(460.0f));
+        ImGui::TextWrapped("Restores everything on the Player tab to its default: every skater's style, deck and trucks, your initials, moveset, tricks, stats, time and weather.");
+        ImGui::Spacing();
+        ImGui::TextColored(kDim, "Split Screen uses the same moveset. Your trick sets, saves and high scores are kept.");
+        ImGui::TextColored(kDim, "This can't be undone.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        const float width = px(140.0f);
+        if (ImGui::Button("Reset", ImVec2(width, 0))) {
+            reset_player_choices(settings);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(width, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
 
     // The home page's ways to start
@@ -8427,13 +8490,13 @@ private:
         const TrickCatalog* catalog = tricks_catalog();
         row("Tricks", kTip);
         const TrickSet* chosen = trick_set_named(settings.quick_trick_set);
-        const float edit_width = px(120.0f);
+        const float edit_width = edit_button_width();
         ImGui::BeginDisabled(catalog == nullptr);
         ImGui::SetNextItemWidth(control_width() - edit_width - ImGui::GetStyle().ItemSpacing.x);
         if (nav_row >= 0) {
             nav_target(0, nav_row);
         }
-        const bool tricks_open = ImGui::BeginCombo("##tricks", chosen != nullptr ? chosen->name.c_str() : kOwn);
+        const bool tricks_open = ImGui::BeginCombo("##tricks", chosen != nullptr ? chosen->name.c_str() : "Each skater's own");
         if (nav_row >= 0) {
             nav_spot(0, nav_row, false);
         }
@@ -8515,9 +8578,7 @@ private:
     void stats_row() {
         static constexpr const char* kTip = "Arcade Mode's stats, the same for every skater. All at 10 by default.";
         row("Stats", kTip);
-        if (button("Edit stats...", "Sets the ten stats every skater plays in Arcade Mode.", px(120.0f))) {
-            view = View::ArcadeStats;
-        }
+        text_and_button(arcade_stats_summary(settings), "Edit stats...", "Sets the ten stats every skater plays in Arcade Mode.", false, [this] { view = View::ArcadeStats; });
     }
 
     // The Edit Stats page (2026-12-19, simplified): one table of ten stats (0..10) for every skater, the deck bonus, and Default. The file keeps its 20 rows
@@ -8723,14 +8784,81 @@ private:
         }
     }
 
-    void deck_row(int target) {
-        static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
-        row("Deck", kTip);
+    struct DeckShown {
+        thpsource2::Deck deck;
+        bool shuffled = false;
+        bool gone = false;   // the chosen one's disc was removed: kept, the default ridden
+    };
+    DeckShown deck_shown(int target) {
         const bool shuffled = deck_shuffled(target);
         const thpsource2::Deck chosen = describe_deck(deck_data(), imported_root(), deck_chosen(target));
         const thpsource2::decks::Ref own = target < 0 ? own_deck_ref(deck_skater(target), deck_stand_in(target)) : thpsource2::decks::Ref{};
-        const bool gone = !shuffled && chosen.art.empty() && chosen.ref && chosen.ref != own;   // its disc was removed: kept, the default ridden
-        const thpsource2::Deck shown = gone ? describe_deck(deck_data(), imported_root(), own) : chosen;
+        const bool gone = !shuffled && chosen.art.empty() && chosen.ref && chosen.ref != own;
+        return {gone ? describe_deck(deck_data(), imported_root(), own) : chosen, shuffled, gone};
+    }
+    void open_deck_page(int target) {
+        deck_target = target;
+        deck_return = view;
+        deck_focus = true;
+        deck_list.clear();   // read again as the page opens: the data may have been unpacked since
+        view = View::Decks;
+    }
+    // Settings > Player's Deck row: the name and the button on one line; the picture is deck_picture, beside the section's rows
+    void player_deck_row() {
+        static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
+        const bool each_own = settings.shuffle_skater && !settings.arcade_shuffle_deck;   // a shuffled skater rides his own deck: none to choose here
+        const DeckShown shown = deck_shown(-1);
+        row("Deck", kTip);
+        const std::string name = each_own ? "Each skater's own" : shown.shuffled ? "Random each start" : shown.deck.ref ? shown.deck.name : "Default deck";
+        text_and_button(name, "Choose deck...", each_own ? "Turn off the skater's Shuffle to choose a deck." : "Every deck of THPS2 and of the imported discs, with pictures.", each_own,
+                        [this] { open_deck_page(-1); });
+        if (shown.gone && !each_own) {
+            indent_to_control();
+            ImGui::TextColored(kDim, "%s", "The chosen deck's disc isn't imported.");
+        }
+    }
+    void deck_picture(ImVec2 at, float height) {
+        const float width = height * 0.25f;
+        const DeckShown shown = deck_shown(-1);
+        SDL_Texture* picture = shown.shuffled || settings.shuffle_skater ? nullptr : deck_texture(shown.deck.art);
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const ImVec2 end(at.x + width, at.y + height);
+        if (picture != nullptr) {
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(picture)), at, end);
+        } else {
+            draw->AddRectFilled(at, end, ImGui::GetColorU32(ImGuiCol_FrameBg), width * 0.5f);
+        }
+    }
+    // A row's value as text and the button that changes it, at the controls' right edge; a value too long for the room ends in "..."
+    float edit_button_width() const {
+        const float text = std::max({ImGui::CalcTextSize("Choose deck...").x, ImGui::CalcTextSize("Edit tricks...").x, ImGui::CalcTextSize("Edit stats...").x});
+        return std::max(px(120.0f), text + ImGui::GetStyle().FramePadding.x * 2.0f);
+    }
+    void text_and_button(const std::string& value, const char* label, const char* tip, bool disabled, const std::function<void()>& pressed) {
+        const float x = ImGui::GetCursorPosX(), edit = edit_button_width();
+        const float room = control_width() - edit - ImGui::GetStyle().ItemSpacing.x;
+        std::string shown = value;
+        while (!shown.empty() && ImGui::CalcTextSize((shown == value ? shown : shown + "...").c_str()).x > room) {
+            shown.pop_back();
+        }
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted((shown == value ? shown : shown + "...").c_str());
+        if (shown != value) {
+            tooltip(value.c_str());
+        }
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(x + control_width() - edit);
+        ImGui::BeginDisabled(disabled);
+        if (button(label, tip, edit)) {
+            pressed();
+        }
+        ImGui::EndDisabled();
+    }
+
+    void deck_row(int target) {
+        static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
+        row("Deck", kTip);
+        const auto [shown, shuffled, gone] = deck_shown(target);
         const float height = ImGui::GetFrameHeight() * 2.6f, width = height * 0.25f;
         const ImVec2 at = ImGui::GetCursorScreenPos();
         if (SDL_Texture* picture = shuffled ? nullptr : deck_texture(shown.art)) {
@@ -8751,11 +8879,7 @@ private:
         ImGui::PopTextWrapPos();
         ImGui::PushID(target);
         if (button("Choose deck...", "Every deck of THPS2 and of the imported discs, with pictures.", std::min(room, px(150.0f)))) {
-            deck_target = target;
-            deck_return = view;
-            deck_focus = true;
-            deck_list.clear();   // read again as the page opens: the data may have been unpacked since
-            view = View::Decks;
+            open_deck_page(target);
         }
         ImGui::PopID();
         ImGui::EndGroup();

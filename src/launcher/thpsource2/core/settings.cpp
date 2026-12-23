@@ -329,6 +329,32 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_vanilla_stats = from.arcade_vanilla_stats;
     to.arcade_deck_premium = from.arcade_deck_premium;
 }
+void reset_player_choices(Settings& s) {
+    Settings fresh = default_settings();
+    fresh.arcade_ride = s.arcade_ride;
+    fresh.arcade_kart_paint = s.arcade_kart_paint;
+    fresh.deck_filter_game = s.deck_filter_game;
+    fresh.deck_filter_skater = s.deck_filter_skater;
+    copy_arcade_keys(s, fresh);
+    s.moves_custom = read_settings(IniFile{}).moves_custom;   // as a file reads back: the plain default still names a switch that is gone (balance_meter)
+    s.initials = fresh.initials;
+    s.quick_trick_set = fresh.quick_trick_set;
+    s.time_of_day = fresh.time_of_day;
+    s.weather = fresh.weather;
+    s.shuffle_time_of_day = fresh.shuffle_time_of_day;
+    s.shuffle_weather = fresh.shuffle_weather;
+}
+std::string arcade_stats_summary(const Settings& s) {
+    if (s.arcade_vanilla_stats != PerSkater<int>{}) {
+        return "Original";
+    }
+    const int first = s.arcade_stats[0][0];
+    bool same = true;
+    for (const auto& skater : s.arcade_stats) {
+        same = same && std::all_of(skater.begin(), skater.end(), [first](int value) { return value == first; });
+    }
+    return (same ? "All " + std::to_string(first) : std::string("Custom")) + (s.arcade_deck_premium[0] != 0 ? "" : ", no deck bonus");
+}
 const std::array<const char*, 5> kWeatherNames = {"Level default", "Overcast", "Rainy", "Snowy", "Clear"};
 void shuffle_quick_start(Settings& s, std::uint32_t random) {
     // a small mixer of its own (splitmix32): every pick its own draw from the one number
