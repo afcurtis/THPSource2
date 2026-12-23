@@ -208,6 +208,7 @@ struct ArcadeSettingsState {
     arcade::Choice written;   // as the file has it
     arcade::Run loaded;
     arcade::Run next;
+    std::string ride_word;    // the choice's word for the loaded ride
     std::string path;
     thpsource2::Settings file;   // the boot's read of the file: Arcade's stats ([Arcade] Stats, VanillaStats, DeckPremium; the launcher's Edit Stats)
 } g_arcade_settings;
@@ -217,6 +218,7 @@ void arcade_apply_sky(const arcade::Run& run);
 // A step shows on the home at once (2026-12-11): the time and weather on the sky now; a new skater or style waits in `next` for the home's reload
 // (arcade_settings_skater)
 bool arcade_settings_skater();
+bool skater_waits(const ArcadeSettingsState& a);
 
 std::string arcade_setting(int row, int direction) {
     ArcadeSettingsState& a = g_arcade_settings;
@@ -234,8 +236,9 @@ std::string arcade_setting(int row, int direction) {
         static std::mt19937 random{std::random_device{}()};
         if (which == arcade::kMoves) {
             moves_choose(c.moves, c.moves_custom);   // the home has no run: in play at once
-        } else if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kDeck || which == arcade::kTrucks) {
-            arcade::reroll(a.next, c, which, static_cast<std::uint32_t>(random()));
+        } else if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kDeck || which == arcade::kTrucks || which == arcade::kRide ||
+                   which == arcade::kPaint) {
+            arcade::reroll(a.next, c, which, static_cast<std::uint32_t>(random()));   // (RIDE and PAINT wait for APPLY too: the home reloads)
         } else {
             arcade::reroll(a.loaded, c, which, static_cast<std::uint32_t>(random()));
             a.next.time_of_day = a.loaded.time_of_day;
@@ -260,12 +263,28 @@ bool arcade_setting_off(int row) {
 // wait for the next level (arcade_pick loads it, even the same level and mode, as they differ from the loaded ones)
 bool arcade_settings_skater() {
     const ArcadeSettingsState& a = g_arcade_settings;
+    return a.next.ride != a.loaded.ride || a.next.paint != a.loaded.paint || skater_waits(a);
+}
+
+bool skater_waits(const ArcadeSettingsState& a) {
     return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.style_ref != a.loaded.style_ref || a.next.deck != a.loaded.deck || a.next.deck_ref != a.loaded.deck_ref;
 }
 
 // Back with a skater or style not applied: the one on screen chosen again
 void arcade_settings_discard() {
     ArcadeSettingsState& a = g_arcade_settings;
+    if (a.next.ride != a.loaded.ride || a.next.paint != a.loaded.paint) {
+        if (a.next.ride != a.loaded.ride) {
+            a.choice.ride = a.ride_word;
+        }
+        if (a.loaded.ride == runtime::ride::Ride::kKart) {
+            a.choice.paint = a.loaded.paint;
+        }
+        arcade::mount(a.next, a.choice);
+    }
+    if (!skater_waits(a)) {
+        return;   // (a Shuffle skater stays one)
+    }
     a.choice.skater = a.loaded.skater;
     a.choice.look = a.loaded.look;
     a.choice.random_skater = false;
@@ -350,12 +369,18 @@ void arcade_settings_boot(GameOptions& o) {
         a.choice.drawn = drawn;
         a.choice.drawn_name = deck_ref_name(drawn);
     }
+    if (runtime::ride::state().chosen != runtime::ride::Ride::kSkater) {   // OT_RIDE, for tests
+        a.choice.ride = runtime::ride::kRideNames[static_cast<std::size_t>(runtime::ride::state().chosen)];
+        a.choice.paint = runtime::ride::state().paint;
+    }
     a.written = a.choice;
     if (!a.path.empty()) {
         moves_choose(a.choice.moves, a.choice.moves_custom);
     }
     static std::mt19937 random{std::random_device{}()};
     a.loaded = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
+    a.ride_word = a.choice.ride;
+    choose_ride(a.loaded.ride, a.loaded.paint);
     if (o.quick_skater >= 0) {
         a.loaded.skater = o.quick_skater;
         if (o.quick_look < 0) {
@@ -1148,6 +1173,7 @@ static void arcade_menu_music(bool up) {
 static void arcade_each_poll() {
     // the skater's turn under the menu is drawn only (core_main.cpp game_display): the camera stays behind the skater as the game puts it
     static constexpr runtime::freelook::Look kMenuLook = {0, 0, 0x90, 0};   // the distance in the camera's units (free_look.hpp): about a third farther
+    static constexpr runtime::freelook::Look kMenuRideLook = {0, 0, 0xf0, 0};   // a ride is larger: whole beside the menu's lines
     static bool held = false;
     const std::uint32_t status = retail<std::uint32_t>(kFrontStatus);
     // the menu's view: the Arcade menu, and a level list opened from it; a level list opened from a run (CHANGE LEVEL) keeps the run's camera and skater as paused
@@ -1162,12 +1188,12 @@ static void arcade_each_poll() {
         runtime::host_options().arcade_loops_after = standalone_clock_micros() + 1000000u;   // the home's start loops stay off (standalone_audio.cpp play_sound)
     }
     if (up && !held) {
-        runtime::freelook::hold(kMenuLook);
+        runtime::freelook::hold(runtime::ride::drives() ? kMenuRideLook : kMenuLook);
     } else if (!up && held) {
         runtime::freelook::release();
     }
     held = up;
-    runtime::host_options().view_shift_percent = up ? 30 : 0;
+    runtime::host_options().view_shift_percent = !up ? 0 : runtime::ride::drives() ? 38 : 30;
     static const bool hud_hidden = runtime::host_options().hide_hud;
     runtime::host_options().hide_hud = hud_hidden || up;
     static std::uint32_t last_status = 0xffffffffu;
@@ -1318,6 +1344,8 @@ void options_each_poll() {
             // the sky the level loads with
             ArcadeSettingsState& a = g_arcade_settings;
             a.loaded = a.next;
+            a.ride_word = a.choice.ride;
+            choose_ride(a.loaded.ride, a.loaded.paint);
             g_options.quick_skater = a.loaded.skater;
             g_options.quick_look = a.loaded.look;
             arcade_apply_sky(a.loaded);

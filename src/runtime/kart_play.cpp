@@ -67,7 +67,7 @@ struct Playing {
     std::vector<Vec> driver;                      // the driver's vertices as the file has them
     double light = 1.0;
     bool shaded = false;
-    bool home = false;
+    bool home = false;                            // placed on Arcade's home: turned to the camera, the front wheels turned a little, no driving
     // OT_RIDE_TRACE
     unsigned frames = 0;
     long lines = 0;
@@ -87,6 +87,12 @@ View& chosen_view() {   // (outside Playing: a level's load keeps it)
 
 std::int32_t q12(double v) { return static_cast<std::int32_t>(std::lround(std::clamp(v, -500000.0, 500000.0) * kQ12)); }
 
+// On Arcade's home the cart stands turned to the camera, as the skater is drawn there; the skater's own facing, which the camera follows, stays the level's
+Vec home_turned(const Vec& v, double sign) {
+    const double a = sign * HostOptions::kArcadeTurn * (2.0 * 3.14159265358979323846 / 4096.0);
+    return {v.x * std::cos(a) + v.z * std::sin(a), v.y, -v.x * std::sin(a) + v.z * std::cos(a)};
+}
+
 Vec vec_at(const RetailMemory& m, Word at) { return {int_at(m, at) / kQ12, int_at(m, at + 4) / kQ12, int_at(m, at + 8) / kQ12}; }
 
 }  // namespace
@@ -94,13 +100,8 @@ Vec vec_at(const RetailMemory& m, Word at) { return {int_at(m, at) / kQ12, int_a
 const Kart& cart() { return playing().cart; }
 const Marks& marks() { return playing().marks; }
 double place_light() { return playing().light; }
-void pose_home(bool on) { playing().home = on; }
 
-void forget() {
-    const bool home = playing().home;
-    playing() = Playing{};
-    playing().home = home;
-}
+void forget() { playing() = Playing{}; }
 
 void bailed() { playing().bailed = true; }
 
@@ -148,7 +149,11 @@ bool KartPlay::query(const Vec& from, const Vec& to, Hit& hit) {
 void KartPlay::place_at_skater(Word self) {
     Playing& p = playing();
     const Vec at = vec_at(m_, self + kPosition);
-    const Vec front{-static_cast<double>(short_at(m_, self + kFacing + 4)), 0.0, -static_cast<double>(short_at(m_, self + kFacing + 16))};
+    Vec front{-static_cast<double>(short_at(m_, self + kFacing + 4)), 0.0, -static_cast<double>(short_at(m_, self + kFacing + 16))};
+    p.home = host_options().arcade && host_options().arcade_home;
+    if (p.home) {
+        front = home_turned(front, 1.0);
+    }
     Hit hit;
     const Vec above = at - Vec{0, 20, 0};
     const double ground = query(above, above + Vec{0, 4000, 0}, hit) ? hit.point.y : at.y + kSkaterHeight;
@@ -194,7 +199,7 @@ void KartPlay::carry(Word self) {
         set_word_at(m_, self + kLastFacing + k, word_at(m_, self + kFacing + k));
     }
     // upright, his front where the cart's is: the matrix (its third column is his back) and the physics' copies of its columns
-    const Vec back = -p.cart.heading();
+    const Vec back = p.home ? home_turned(-p.cart.heading(), -1.0) : -p.cart.heading();
     const Vec up{0, -1, 0};
     const Vec columns[3] = {cross(back, up), up, back};
     constexpr Word kBasis[3] = {0x3100, 0x310c, 0x30f4};

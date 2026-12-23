@@ -12,6 +12,7 @@
 #include "guest_arena.hpp"
 #include "kit_bridge.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/ride.hpp"
 #include "../../runtime/gap_hooks.hpp"
 #include "../../runtime/level_set.hpp"   // kWindow: the THPS1 set's gap names
 
@@ -425,7 +426,7 @@ void stats_each_poll() {
     s.player = retail<std::uint32_t>(kPlayerOne);
     s.players = retail<std::uint32_t>(kPlayers);
     s.mode = retail<std::uint32_t>(kMode);
-    s.demo = retail<std::uint8_t>(kDemo);
+    s.demo = runtime::ride::records() ? retail<std::uint8_t>(kDemo) : 1;   // (a kart's drive is no visit: not retail, plans golfcart.md)
     s.replay = retail<std::uint32_t>(kReplay);
     s.net = retail<std::uint8_t>(kNet);
     s.status = retail<std::uint32_t>(kStatus);

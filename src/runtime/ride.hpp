@@ -8,6 +8,12 @@
 namespace opentony::runtime::ride {
 
 enum class Ride : std::uint8_t { kSkater = 0, kKart = 1 };   // (BMX to come)
+inline constexpr int kRides = 2;
+inline constexpr const char* kRideNames[kRides] = {"skater", "kart"};   // OT_RIDE, [Arcade] Ride; any other word there is the skater
+
+// Which of Arcade's modes (arcade_lists.hpp: 0 the free skate) a ride is for; the menu greys the others
+[[nodiscard]] constexpr bool has_mode(Ride ride, int mode) { return ride != Ride::kKart || mode == 0; }
+
 
 // One poll of the controls as a ride reads them (standalone_ride.cpp): analog from the HAL's pad, the rest from the game's own bindings
 struct Controls {
@@ -32,7 +38,7 @@ struct Sounds {
 };
 
 struct State {
-    Ride chosen = Ride::kSkater;                 // OT_RIDE
+    Ride chosen = Ride::kSkater;                 // Arcade's Settings ([Arcade] Ride), or OT_RIDE: for the levels loaded from now on
     const char* (*model_file)(Ride) = nullptr;   // the ride's model, made ready under a name of its own (no extension), or null: the skater stays
     std::uint32_t region = 0xff;                 // the model's region in this level, 0xff for none (front_load.cpp)
     Controls controls;
@@ -40,7 +46,7 @@ struct State {
     // the texture pack's questions about the ride's recoloured textures (OtHalSdlVideoOptions pack_original, pack_recolour)
     int (*pack_original)(std::int32_t width, std::int32_t height, const void* pixels, void* original) = nullptr;
     void (*pack_recolour)(int which, std::uint32_t* pixels, std::size_t count) = nullptr;
-    std::uint8_t paint = 0;                      // OT_KART_PAINT: kart_model.hpp's Paint
+    std::uint8_t paint = 0;                      // [Arcade] KartPaint, or OT_KART_PAINT: kart_model.hpp's Paint
     bool start_given = false;                    // OT_RIDE_AT=x,y,z,degrees, for tests: a level's start is there (0 degrees: towards -z)
     float start[4] = {};
     int trace = 0;                               // OT_RIDE_TRACE: -1 what it costs, a line each 10 s of play; 1 the ride's place and speed, a line each 30 Hz frame; 2 also where each frame draws it
@@ -55,5 +61,8 @@ inline State& state() {
 
 // The parts of a skater's HUD (HostOptions::HudPart) a ride has no use for: the score, the clock, the switch icon, the tricks, the balance. Its speedometer is drawn where the score is
 [[nodiscard]] inline bool own_hud() { return drives(); }
+
+// What is done on the ride counts: scores, the free skate's card, stats, gaps. Not with the kart
+[[nodiscard]] inline bool records() { return !drives(); }
 
 }  // namespace opentony::runtime::ride

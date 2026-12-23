@@ -32,12 +32,12 @@ int main() {
     // the rows: STYLE only for a skater with two styles or more; a created skater has one; a RANDOM skater draws its style
     Choice c;
     c.skater = 0;   // Tony Hawk: three
-    CHECK(rows(c).size() == 7 && rows(c)[1] == kStyle && !off(c, kStyle));
+    CHECK(rows(c).size() == 8 && rows(c)[2] == kStyle && !off(c, kStyle));
     c.skater = 13;   // Custom Skater A: one, STYLE stays in place greyed
-    CHECK(rows(c).size() == 7 && rows(c)[1] == kStyle && off(c, kStyle));
+    CHECK(rows(c).size() == 8 && rows(c)[2] == kStyle && off(c, kStyle));
     c.skater = 1;
     c.random_skater = true;
-    CHECK(rows(c).size() == 7 && off(c, kStyle));
+    CHECK(rows(c).size() == 8 && off(c, kStyle));
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
     // a RANDOM skater rides each its own deck and trucks: both rows greyed
     CHECK(off(c, kDeck) && !off(c, kTrucks) && text(c, kDeck) == "DECK  RANDOM");
@@ -319,6 +319,53 @@ int main() {
         CHECK(off(c, kStyle) && text(c, kStyle) == "STYLE  THPS3 A");
         bam = {};
         CHECK(thpsource2::offered_skaters().back() == 19);
+    }
+
+    {   // RIDE and PAINT (plans golfcart.md C4)
+        using opentony::runtime::ride::Ride;
+        thpsource2::IniFile ini;   // an old file: the skater, a cream kart when it is chosen
+        ini.set("Game", "QuickSkater", "3");
+        ini.set("Arcade", "Trucks", "0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
+        Choice c = from_ini(ini);
+        const Choice before = c;
+        CHECK(ride_of(c) == Ride::kSkater && c.paint == 0 && text(c, kRide) == "RIDE  SKATER");
+        CHECK((rows(c) == std::vector<Row>{kRide, kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather}));
+        step(c, kRide, 1);
+        CHECK(ride_of(c) == Ride::kKart && text(c, kRide) == "RIDE  KART" && text(c, kPaint) == "PAINT  CREAM");
+        CHECK((rows(c) == std::vector<Row>{kRide, kPaint, kTime, kWeather}));
+        step(c, kPaint, 1);
+        CHECK(text(c, kPaint) == "PAINT  RED");
+        step(c, kPaint, -1);
+        step(c, kPaint, -1);
+        CHECK(text(c, kPaint) == "PAINT  BLACK");
+        to_ini(ini, c);
+        CHECK(ini.get_string("Arcade", "Ride") == "kart" && ini.get_string("Arcade", "KartPaint") == "black" && from_ini(ini) == c);
+        CHECK(roll(c, 5).ride == Ride::kKart && roll(c, 5).paint == 7);
+        Run run = roll(before, 5);   // a step waits in the run, the rest of it left alone
+        run.time_of_day = 1;
+        reroll(run, c, kRide, 9);
+        CHECK(run.ride == Ride::kKart && run.paint == 7 && run.time_of_day == 1);
+        step(c, kRide, -1);   // round either way; the skater and his things as they were
+        CHECK(ride_of(c) == Ride::kSkater && c.skater == 3 && c.trucks == before.trucks && c.decks == before.decks && roll(c, 5) == roll(before, 5));
+        for (const bool kart : {false, true}) {   // RANDOM leaves it alone
+            Choice r;
+            r.ride = kart ? "kart" : "skater";
+            r.paint = 3;
+            r.random_skater = r.random_time = r.random_weather = true;
+            for (std::uint32_t k = 0; k < 500; ++k) {
+                CHECK(roll(r, k * 7919u).ride == (kart ? Ride::kKart : Ride::kSkater) && roll(r, k * 7919u).paint == (kart ? 3 : 0));
+            }
+        }
+        for (const char* word : {"bmx", "hovercraft"}) {   // a newer version's: the skater, the word kept
+            ini.set("Arcade", "Ride", word);
+            Choice n = from_ini(ini);
+            CHECK(ride_of(n) == Ride::kSkater && rows(n).size() == 8 && text(n, kRide) == "RIDE  SKATER");
+            step(n, kTime, 1);
+            to_ini(ini, n);
+            CHECK(ini.get_string("Arcade", "Ride") == word);
+        }
+        namespace rd = opentony::runtime::ride;
+        CHECK(rd::has_mode(Ride::kKart, 0) && !rd::has_mode(Ride::kKart, 1) && !rd::has_mode(Ride::kKart, 5) && rd::has_mode(Ride::kSkater, 1));
     }
 
     if (failures == 0) {

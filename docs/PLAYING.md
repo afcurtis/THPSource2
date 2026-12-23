@@ -43,6 +43,10 @@ The home page has four doors:
 **Leaderboard** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
 Progress adds up Classic Mode (its own saves too), Arcade Mode and, where it counts, Split Screen; runs with cheats on do not count.
 
+**Golf cart:** in Arcade Mode's Settings, set **Ride** to Kart, choose a paint and Apply. Free Skate on any level is then a drive: `R2` accelerates, `L2` brakes and reverses, `X` is the handbrake,
+`R1` boosts, Circle hops, Square is the horn, Triangle puts it back on its wheels, Select changes the view. On the keyboard the direction keys drive. In the air the left stick flips and spins it. A drive has no score and
+is not recorded, and the other modes need Ride on Skater.
+
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
 
 ## Your THPS1, THPS3 and THPS4 discs

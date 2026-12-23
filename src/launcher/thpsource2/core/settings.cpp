@@ -319,6 +319,8 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.deck_filter_game = from.deck_filter_game;
     to.deck_filter_skater = from.deck_filter_skater;
     to.arcade_trucks = from.arcade_trucks;
+    to.arcade_ride = from.arcade_ride;
+    to.arcade_kart_paint = from.arcade_kart_paint;
     to.moves = from.moves;
     to.moves_custom = from.moves_custom;
     to.arcade_stats = from.arcade_stats;
@@ -1080,6 +1082,8 @@ Settings read_settings(const IniFile& ini) {
     s.deck_filter_game = std::clamp(ini.get_int("Arcade", "DeckGame", 0), 0, 4);
     s.deck_filter_skater = ini.get_string("Arcade", "DeckSkater", "");
     s.arcade_trucks = per_skater_values(ini.get_string("Arcade", "Trucks"), 1, truck_limit);
+    s.arcade_ride = ini.get_string("Arcade", "Ride", d.arcade_ride);
+    s.arcade_kart_paint = ini.get_string("Arcade", "KartPaint", d.arcade_kart_paint);
     s.arcade_stats = arcade_stats_values(ini.get_string("Arcade", "Stats"));
     s.arcade_vanilla_stats = per_skater_values(ini.get_string("Arcade", "VanillaStats"), 0, switch_limit);
     s.arcade_deck_premium = per_skater_values(ini.get_string("Arcade", "DeckPremium"), 1, switch_limit);
@@ -1280,6 +1284,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int("Arcade", "DeckGame", s.deck_filter_game);
     ini.set("Arcade", "DeckSkater", s.deck_filter_skater);
     ini.set("Arcade", "Trucks", per_skater_text(s.arcade_trucks));
+    ini.set("Arcade", "Ride", s.arcade_ride);
+    ini.set("Arcade", "KartPaint", s.arcade_kart_paint);
     ini.set("Arcade", "Stats", arcade_stats_text(s.arcade_stats));
     ini.set("Arcade", "VanillaStats", per_skater_text(s.arcade_vanilla_stats));
     ini.set("Arcade", "DeckPremium", per_skater_text(s.arcade_deck_premium));

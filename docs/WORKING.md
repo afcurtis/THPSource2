@@ -22,6 +22,7 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | THPS3's and THPS4's levels from the PSX discs: import, goals, gaps, sound; THPS4's career | `docs/working/FEATURES.md`, then by section `docs/THPS34_LEVELS.md`, `docs/THPS4_CAREER.md` (code and disc facts), `docs/ARCADE_MODE.md` |
 | Songs, skaters, decks, tricks, pictures, pick-ups and films of the THPS1, THPS3 and THPS4 PSX discs | `docs/working/FEATURES.md`, `docs/PSX_ASSETS.md`, `docs/launcher/setup.md` |
 | Moves of THPS1, THPS3 and THPS4 on the THPS2 skater (`[Game] Moves`): revert, level out, the next ones | `docs/SLICE_WORKFLOW.md`, `docs/MOVES.md` |
+| The golf cart and what Arcade's Free Skate is ridden on (`[Arcade] Ride`, `runtime/ride.hpp`, `kart_*`) | `docs/working/FEATURES.md`, `docs/ARCADE_MODE.md` "Kart" |
 | The park editor and the park file | `docs/CUSTOM_PARKS.md` |
 | A gate or test fails for a reason the change does not explain, gate timing, freeing disk | `docs/working/HARNESS.md` |
 

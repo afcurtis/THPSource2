@@ -218,6 +218,10 @@ struct Settings {
     // quick_look stays the one worn if the disc is removed
     PerSkater<std::string> arcade_style_refs{};
     bool arcade_shuffle_deck = false;
+    // [Arcade] Ride, KartPaint (plans golfcart.md C4): what Arcade's Free Skate is played on (runtime/ride.hpp kRideNames) and the kart's paint
+    // (runtime/kart_model.hpp kPaintNames), chosen in the game's Settings. Words, kept as they are: one from a newer version survives this launcher
+    std::string arcade_ride = "skater";
+    std::string arcade_kart_paint = "cream";
     // [Game] Moves, MovesCustom (plans PSXAssets.md A7, runtime/moves_presets.hpp): whose moves Arcade and the Split Screen are played with (kChoiceKeys: thps1, thps2,
     // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
     std::string moves = "thps2";

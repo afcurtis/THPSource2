@@ -9,6 +9,7 @@
 #include "standalone_stats.hpp"
 
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/ride.hpp"
 #include "../../runtime/level_set.hpp"
 #include "../../runtime/score_hooks.hpp"
 #include "guest_arena.hpp"
@@ -151,7 +152,10 @@ std::string letters_at(std::uint32_t address) {
 }
 
 void on_run_end(const runtime::scorehooks::RunEnd& run) {
-    if (!g_recorder || thps4_active()) {   // (a THPS4 career run has no two minutes and its score is a goal's: on no board)
+    if (!g_recorder || !runtime::ride::records()) {
+        return;
+    }
+    if (thps4_active()) {   // (a THPS4 career run has no two minutes and its score is a goal's: on no board)
         return;
     }
     scores::RunEnd e;
@@ -208,6 +212,9 @@ const opentony::scores::File* score_file() {
 
 std::string arcade_to_beat(int mode, int level) {
     namespace sc = opentony::scores;
+    if (!runtime::ride::records()) {
+        return {};   // a kart has no score to beat
+    }
     static int said = -1;
     if (said != mode * 100 + level) {
         said = mode * 100 + level;
@@ -328,7 +335,7 @@ bool arcade_results_open() {
 
 bool arcade_card_open() {
     arcade_results::Highlights h;
-    if (!g_recorder || !stats_highlights(h) || h.skated_ms < arcade_results::kCardMinMs) {
+    if (!g_recorder || !runtime::ride::records() || !stats_highlights(h) || h.skated_ms < arcade_results::kCardMinMs) {
         return false;
     }
     const std::uint32_t player = retail<std::uint32_t>(kFirstPlayer);

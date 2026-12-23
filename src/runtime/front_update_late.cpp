@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "front.hpp"
 #include "host_options.hpp"
+#include "ride.hpp"
 #include "score_hooks.hpp"
 #include "thps4_hooks.hpp"
 #include "arcade_lists.hpp"
@@ -144,7 +145,7 @@ int arcade_visible(int all, bool paged) {
 }
 
 bool arcade_wired(std::uint32_t line) {
-    return line < kArcadeLines && kArcadeWired[line] && (line != kArcadeSettings || host_options().arcade_setting != nullptr) &&
+    return line < kArcadeLines && kArcadeWired[line] && (line >= kArcadeSettings || ride::has_mode(ride::state().chosen, kLineMode[line])) && (line != kArcadeSettings || host_options().arcade_setting != nullptr) &&
            (line != kArcadeCareer || host_options().arcade_career_state != nullptr) &&
            (line != kArcadeProgress || host_options().arcade_board_lines != nullptr || host_options().arcade_skater_lines != nullptr);
 }
@@ -1637,7 +1638,7 @@ void FrontScreens::arcade_settings_open(std::uint32_t line) {
     delete_menu(front::kMenuRestart);
     const std::uint32_t list = make_menu(front::kMenuRestart, 0x14f);
     std::uint32_t count = 0;
-    for (; count < 8; ++count) {
+    for (; count < 13; ++count) {   // (the slots; nine lines at most with a skater)
         const std::string text = setting(static_cast<int>(count), 0);
         if (text.empty()) {
             break;

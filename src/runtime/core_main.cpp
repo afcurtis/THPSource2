@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include "host_options.hpp"
+#include "ride.hpp"
 
 #include <bit>
 #include <cstring>
@@ -446,7 +447,7 @@ Word CoreKit::game_input_update() {
                 }
             }
         };
-        if ((status == 0x41 || status == 0x42 || status == 0x43 || status == 0x45 || status == 0x46) && skater != 0) {
+        if ((status == 0x41 || status == 0x42 || status == 0x43 || status == 0x45 || status == 0x46) && skater != 0 && !ride::drives()) {   // (a ride stands by itself)
             if (held_skater != skater) {
                 held_skater = skater;
                 for (Word k = 0; k < 3; ++k) {

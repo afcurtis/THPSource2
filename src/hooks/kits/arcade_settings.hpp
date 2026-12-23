@@ -7,7 +7,9 @@
 
 #include "../../launcher/thpsource2/core/ini.hpp"
 #include "../../launcher/thpsource2/core/settings.hpp"
+#include "../../runtime/kart_model.hpp"
 #include "../../runtime/moves_presets.hpp"
+#include "../../runtime/ride.hpp"
 #include "../../runtime/style_models.hpp"
 
 #include <algorithm>
@@ -48,6 +50,10 @@ struct Choice {
     // the moves ([Game] Moves, MovesCustom; plans PSXAssets.md A7): the launcher's setting, the Split Screen's too. The custom mix is made in the launcher
     runtime::moves::Choice moves = runtime::moves::Choice::thps2;
     std::uint32_t moves_custom = runtime::moves::kThps2;
+    // what is ridden (plans golfcart.md C4), as the file's word: one this build does not know ("bmx") is the skater and stays in the file until RIDE is stepped.
+    // Never drawn by RANDOM. The skater's rows keep their values under another ride
+    std::string ride = runtime::ride::kRideNames[0];
+    int paint = 0;   // the kart's: runtime::kart::model::kPaintNames
     bool operator==(const Choice&) const = default;
 };
 
@@ -61,10 +67,24 @@ struct Run {
     int truck = 1;
     std::string deck_ref{};   // Choice::refs' or drawn
     std::string style_ref{};  // Choice::style_refs' when it is there; `look` stays the THPS2 style chosen
+    runtime::ride::Ride ride = runtime::ride::Ride::kSkater;
+    int paint = 0;   // the kart's; 0 for another ride
     bool operator==(const Run&) const = default;
 };
 
-enum Row : int { kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather };
+enum Row : int { kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather, kRide, kPaint };
+
+// A name's place in a list of them, or `other`
+template <std::size_t N>
+[[nodiscard]] int name_at(const char* const (&names)[N], const std::string& name, int other = 0) {
+    for (std::size_t k = 0; k < N; ++k) {
+        if (name == names[k]) {
+            return static_cast<int>(k);
+        }
+    }
+    return other;
+}
+[[nodiscard]] inline runtime::ride::Ride ride_of(const Choice& c) { return static_cast<runtime::ride::Ride>(name_at(runtime::ride::kRideNames, c.ride)); }
 
 constexpr int kFastCycle = thpsource2::kDayToNight;   // the day passes, morning to night, in kFastCycleSeconds
 constexpr int kRealTime = 6;                          // the hour is the PC's local clock
@@ -85,14 +105,25 @@ constexpr float kFastCycleSeconds = 120.0f;
     return at != here.end() ? static_cast<int>(at - here.begin()) : runtime::new_skaters::is_new(skater) && !here.empty() ? 0 : -1;
 }
 
-// every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too); DECK and TRUCKS
+// RIDE, then the ride's own rows, then the sky's. A skater: every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too); DECK and TRUCKS
 // is greyed for a RANDOM skater (drawn with the skater, 2026-12-20); TRUCKS stays: a RANDOM skater's step sets every skater's trucks
-[[nodiscard]] inline std::vector<Row> rows(const Choice&) { return {kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather}; }
+[[nodiscard]] inline std::vector<Row> rows(const Choice& c) {
+    if (ride_of(c) == runtime::ride::Ride::kKart) {
+        return {kRide, kPaint, kTime, kWeather};
+    }
+    return {kRide, kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather};
+}
 
 [[nodiscard]] inline bool off(const Choice& c, Row row) { return (row == kStyle && styles(c) < 2) || (row == kDeck && c.random_skater); }
 
 [[nodiscard]] inline int& deck_of(Choice& c) { return c.decks[row_of(c.skater)]; }
 [[nodiscard]] inline int& truck_of(Choice& c) { return c.trucks[row_of(c.skater)]; }
+
+// A Run's ride and its paint
+inline void mount(Run& run, const Choice& c) {
+    run.ride = ride_of(c);
+    run.paint = run.ride == runtime::ride::Ride::kKart ? c.paint : 0;
+}
 
 // A Run's deck and trucks: its skater's own
 inline void equip(Run& run, const Choice& c) {
@@ -113,6 +144,10 @@ inline void equip(Run& run, const Choice& c) {
 // The row's line in the menu: "LABEL  VALUE" (the time of day's last name shortened to fit the 0x20-byte slot)
 [[nodiscard]] inline std::string text(const Choice& c, Row row) {
     switch (row) {
+    case kRide:
+        return "RIDE  " + upper(runtime::ride::kRideNames[static_cast<std::size_t>(ride_of(c))]);
+    case kPaint:
+        return "PAINT  " + upper(runtime::kart::model::kPaintNames[static_cast<std::size_t>(std::clamp(c.paint, 0, runtime::kart::model::kPaints - 1))]);
     case kSkater:
         return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::skater_label(c.skater)));
     case kStyle:
@@ -163,7 +198,14 @@ inline void step(Choice& c, Row row, int direction) {
         random = at == count;
         return random ? value : at;
     };
+    const auto round = [direction](int value, int count) { return ((value + direction) % count + count) % count; };
     switch (row) {
+    case kRide:
+        c.ride = runtime::ride::kRideNames[static_cast<std::size_t>(round(static_cast<int>(ride_of(c)), runtime::ride::kRides))];
+        break;
+    case kPaint:
+        c.paint = round(c.paint, runtime::kart::model::kPaints);
+        break;
     case kSkater: {
         const std::vector<int> offered = thpsource2::offered_skaters();
         // no RANDOM in the game's menu (the person, 2026-12-12): the offered skaters, round; a RANDOM the launcher's Shuffle box set is left by any step
@@ -256,6 +298,8 @@ inline void step(Choice& c, Row row, int direction) {
     c.trucks = s.arcade_trucks;
     c.moves = runtime::moves::parse_choice(s.moves);
     c.moves_custom = runtime::moves::parse_switches(s.moves_custom);
+    c.ride = s.arcade_ride;
+    c.paint = name_at(runtime::kart::model::kPaintNames, s.arcade_kart_paint);
     return c;
 }
 
@@ -279,6 +323,8 @@ inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
     ini.set("Arcade", "ImportedStyles", thpsource2::style_refs_text(c.style_refs));
     ini.set("Arcade", "Trucks", thpsource2::per_skater_text(c.trucks));
     ini.set("Game", "Moves", runtime::moves::kChoiceKeys[static_cast<std::size_t>(c.moves)]);
+    ini.set("Arcade", "Ride", c.ride);
+    ini.set("Arcade", "KartPaint", runtime::kart::model::kPaintNames[static_cast<std::size_t>(c.paint)]);
 }
 
 // One row of a Run drawn again (a Settings step: the home shows it at once)
@@ -296,6 +342,7 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
         return static_cast<int>(z % static_cast<std::uint32_t>(count));
     };
     Run r{c.skater, c.look, c.time_of_day, c.weather};
+    mount(r, c);
     if (c.random_skater) {
         const std::vector<int> offered = thpsource2::offered_skaters();
         r.skater = offered[static_cast<std::size_t>(draw(static_cast<int>(offered.size())))];
@@ -319,6 +366,10 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
 }
 
 inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random) {
+    if (row == kRide || row == kPaint) {
+        mount(run, c);
+        return;
+    }
     const Run drawn = roll(c, random);
     if (row == kSkater || row == kStyle || row == kDeck || row == kTrucks) {
         run.skater = drawn.skater;

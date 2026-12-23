@@ -6,7 +6,7 @@ names (A1..A11) are the plan's own. Player-facing behaviour is in `docs/launcher
 Sections are milestones and later asks: `grep -n '^## ' docs/ARCADE_MODE.md`, then read only the sections the task needs. By topic:
 menus, pause and end: A2, A3, A10, "Pause and end menus"; results, entry, recording: A6; boards and PROGRESS: A8, "Progress"; splits and speed runs: A7, "Speed run",
 "Unfinished speed run"; career: A11, "CAREER pages", "New York subway"; level pages and parks: "Level pages", "Parks page"; competition: A10, "Competition ladder (retired)"; Arcade Settings: A4, A4b, "Deck and trucks";
-the launcher: A5, "Stats editor"; sky, camera, sounds: A3, A3b, "After the plan", "Menu camera".
+the launcher: A5, "Stats editor"; sky, camera, sounds: A3, A3b, "After the plan", "Menu camera"; what is ridden, the golf cart: "Kart".
 
 
 ## A1: what the plan rested on (level change, idle skater, capacity, scores, launcher)
@@ -345,3 +345,27 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 - **Stats.** A park visit is level 13, as a custom park's (`standalone_stats.cpp`). The launcher keeps level-13 visits (before L9 it dropped them): they
   count in the lifetime totals (time, distance, tricks) and set no record, name no home turf or nemesis, have no card (`stats.hpp` `park_visit`).
 - Checked by `scripts/play/thps34/parks.py [DOWNS]` (FREE SKATE, left twice, DOWNS, Enter: park DOWNS). Facts: `docs/THPS34_LEVELS.md` "L9 step 2 facts".
+
+## Kart
+
+- **What it is (plan golfcart.md, 2026-12-23).** Settings' top row RIDE: SKATER / KART. KART is School II's golf cart, driven in FREE SKATE on every level the list offers, 64-bit only. Nothing differs without it.
+- **The choice.** `runtime/ride.hpp`: `Ride` (one value, BMX to come), `kRideNames`, `has_mode` (the kart: the free skate alone), `drives()` (chosen and its model loaded in this level: the seams' one question), `own_hud`, `records`.
+  A new ride adds a word there and its lines in `arcade::rows`. `standalone_ride.cpp`: `choose_ride` (from `g_arcade_settings.loaded`, at the boot and as `options_each_poll` answers the next level), `model_file` (null: the skater;
+  asked at each level's load by `front_load.cpp`), the controls (`ride_each_poll`: analog from the HAL's pad, the rest from the game's action mask 0x006a3f1c, which `qs/run.py`'s scripted keys do not reach: `OT_INPUT_LOG` does).
+  `OT_RIDE=kart`, `OT_KART_PAINT`, `OT_RIDE_AT`, `OT_RIDE_TRACE` are for tests (a quick start's free skate, or where Arcade's RIDE starts; not written to the file); the launcher sends none, so its other ways to start never have a kart.
+- **Settings.** On SKATER: RIDE, the seven rows of before, APPLY (nine lines; the menu has 13 slots). On KART: RIDE, PAINT, TIME, WEATHER, APPLY. RIDE and PAINT wait for APPLY as a skater does (`Run::ride`, `Run::paint`,
+  `arcade::mount`, `arcade_settings_skater`); Back drops them. `[Arcade] Ride` keeps a word it does not know (`bmx`) until RIDE is stepped. RANDOM and Shuffle never touch either.
+- **Menu.** `arcade_wired` greys each mode line whose `kLineMode` the ride does not have (a later mode too); the cursor passes over them, so the menu opens on FREE SKATE. The level list has no BEST COMBO line.
+- **Home.** `kart_play.cpp place_at_skater`: placed while `arcade_home`, the cart itself stands turned by `kArcadeTurn` (`home_turned`) and the hidden skater keeps the level's facing, which the camera follows; so
+  `game_input_update`'s hold of the skater is off with a ride. `arcade_each_poll` frames it from farther back (`kMenuRideLook`, shift 38 %).
+- **Nothing recorded.** `ride::records()` is false: `on_run_end` and the free skate's card return (`standalone_scores.cpp`), and `stats_each_poll` samples a demo, so no visit, combo or gap.
+- **Files.** `kart_physics.*` (engine-free; every number in `Tuning`; fixed steps of 120 Hz, drawn between two), `kart_camera.*` (three views), `kart_model.*` (the parts and paints made from the player's own `C_KART.PSX`, served as
+  `ot_kart.psx`), `kart_marks.*` (tyre marks, smoke, shadow, glow; `DrawKit::ride_pass`), `kart_play.*` (the glue). Sounds: `standalone_audio.cpp ride_sounds`, outside the game's banks. ctests `opentony_kart_physics_test`, `opentony_kart_model_test`.
+- **Seams** (one `if` each): `skater_update` (world_skater_effects), `bail` (skater_trick), `render_stage` and the view button (core_display), `display_speed` (hud_display), the model's region (front_load), `game_input_update` (core_main).
+- **The skater is kept, hidden and carried:** position +0x08, last position +0xbc, speed +0x4c, facing +0x2e58 and its copies +0x3100 left, +0x310c up, +0x30f4 back, state 0, then 0x0049d740 fires the level's triggers. A position the cart did not
+  write means the level moved him: the cart is placed there. His origin is 30 above the ground, the cart's 110.
+- **Collision** is line queries only (0x004624d0, 0x004660b0). Line ends are cut to whole units (the exact line is cut again with the returned plane), faces are one-sided, some starts are in the air or on a steep drop-in.
+- **The disc's cart:** 1 mesh, 185 vertices, 140 faces, front at -z, units 1/16; texture coordinates of a version 4 face are four u,v pairs (`tony/assets.py` reads them wrongly for its OBJ export). Materials are shared by texture checksum over
+  models, so a repainted texture has a checksum of its own, or School II's own cart (traffic 0xd9) changes too.
+- **Units.** 1 m is 120 units, mph = units a second x 0.0186. Top 40 mph, boost 54.
+- **Scripts.** `qs/arcade_kart.py` (the menus, home, a drive, the record files), `qs/kart.py` (a scripted drive), `qs/kart_sweep.py` (every level), `qs/kart_view.py` (the model).

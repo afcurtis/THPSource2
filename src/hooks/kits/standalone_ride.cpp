@@ -3,6 +3,7 @@
 
 #include "kit_bridge.hpp"
 #include "standalone_files.hpp"
+#include "standalone_options.hpp"
 #include "standalone_split.hpp"
 #include "../../runtime/free_look.hpp"
 #include "../../runtime/host_options.hpp"
@@ -31,8 +32,9 @@ runtime::kart::model::Paint g_paint = runtime::kart::model::Paint::kCream;
 
 // The ride's model under its own name; null (the skater stays) when the game's data has none
 const char* model_file(ride::Ride chosen) {
-    if (chosen != ride::Ride::kKart) {
-        return nullptr;
+    const GameOptions& o = game_options();
+    if (chosen != ride::Ride::kKart || o.quick_level < 0 || !ride::has_mode(chosen, static_cast<int>(o.quick_mode))) {
+        return nullptr;   // (the original game's menus, or a mode the kart is not for: the skater)
     }
     static bool made = false;
     const auto paint = static_cast<runtime::kart::model::Paint>(ride::state().paint);
@@ -93,7 +95,26 @@ float trigger(std::int16_t axis) {
 
 }  // namespace
 
+void choose_ride(ride::Ride ride, int paint) {
+    ride::State& state = ride::state();
+    if (state.chosen == ride && state.paint == paint) {
+        return;
+    }
+    state.chosen = ride;
+    state.paint = static_cast<std::uint8_t>(paint);
+    if (ride != ride::Ride::kSkater) {
+        state.model_file = model_file;   // (stays: with the skater chosen again the next level has no model)
+        state.pack_original = pack_original;
+        state.pack_recolour = pack_recolour;
+    }
+    std::printf("options: ride %s%s%s\n", ride::kRideNames[static_cast<std::size_t>(ride)], ride == ride::Ride::kKart ? ", " : "",
+                ride == ride::Ride::kKart ? runtime::kart::model::kPaintNames[paint] : "");
+    std::fflush(stdout);
+}
+
 void read_ride_options() {
+    const char* trace = std::getenv("OT_RIDE_TRACE");
+    ride::state().trace = trace != nullptr ? std::atoi(trace) : 0;
     const char* chosen = std::getenv("OT_RIDE");
     if (chosen == nullptr || *chosen == '\0' || std::strcmp(chosen, "skater") == 0) {
         return;
@@ -107,17 +128,9 @@ void read_ride_options() {
         return;   // one player's ride only
     }
     ride::State& state = ride::state();
-    state.chosen = ride::Ride::kKart;
-    state.model_file = model_file;
-    state.pack_original = pack_original;
-    state.pack_recolour = pack_recolour;
-    const char* trace = std::getenv("OT_RIDE_TRACE");
     const char* at = std::getenv("OT_RIDE_AT");
     state.start_given = at != nullptr && std::sscanf(at, "%f,%f,%f,%f", &state.start[0], &state.start[1], &state.start[2], &state.start[3]) == 4;
-    state.trace = trace != nullptr ? std::atoi(trace) : 0;
-    state.paint = static_cast<std::uint8_t>(runtime::kart::model::paint_named(std::getenv("OT_KART_PAINT")));
-    std::printf("options: ride kart\n");
-    std::fflush(stdout);
+    choose_ride(ride::Ride::kKart, static_cast<int>(runtime::kart::model::paint_named(std::getenv("OT_KART_PAINT"))));
 }
 
 void ride_each_poll(std::uint32_t mask, const OtHalGamepadState& pad) {

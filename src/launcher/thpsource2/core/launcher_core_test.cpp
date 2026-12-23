@@ -477,7 +477,10 @@ void test_settings() {
             a.arcade_decks[5] = 6;
             a.arcade_decks[14] = 12;
             a.arcade_trucks[5] = 2;
+            a.arcade_ride = "bmx";   // a word of a newer version: kept
+            a.arcade_kart_paint = "pink";
             write_settings(ini, a);
+            CHECK(ini.get_string("Arcade", "Ride") == "bmx" && ini.get_string("Arcade", "KartPaint") == "pink");
             CHECK(ini.get_string("Arcade", "Decks") == "0,0,0,0,0,6,0,0,0,0,0,0,0,0,12,0,0,0,0,0" && ini.get_string("Arcade", "Trucks") == "1,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1");
             CHECK(std::string(skater_deck_name(5, 6)) == "Boombox" && std::string(skater_deck_name(14, 12)) == "Team Silhouette" && skater_deck_count(14) == 20 && skater_deck_count(5) == 8);
             CHECK(ini.get_int("Arcade", "TimeOfDay", -1) == 2 && ini.get_int("Arcade", "Weather", -1) == 3 && ini.get_bool("Arcade", "ShuffleWeather", false));
@@ -487,6 +490,7 @@ void test_settings() {
             stale.time_of_day = 4;
             copy_arcade_keys(stale, back);
             CHECK(stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
+            CHECK(stale.arcade_ride == "bmx" && stale.arcade_kart_paint == "pink" && read_settings(IniFile{}).arcade_ride == "skater" && read_settings(IniFile{}).arcade_kart_paint == "cream");
             CHECK(back.arcade_decks == a.arcade_decks && back.arcade_trucks == a.arcade_trucks && stale.arcade_decks[14] == 12 && stale.arcade_trucks[5] == 2);
             CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && !Settings{}.upscale_prompt_dismissed);   // a new file: Real Time, Clear, as the game's default
         }

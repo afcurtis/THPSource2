@@ -63,7 +63,5 @@ void next_view();
 [[nodiscard]] const Marks& marks();
 // The light where the cart stands, 0..1 (1: the level's full daylight), and the ground's shade under the smoke
 [[nodiscard]] double place_light();
-// Standing on Arcade's home (C4): still on its springs, the front wheels turned a little to its right, no driving
-void pose_home(bool on);
 
 }  // namespace opentony::runtime::kart
