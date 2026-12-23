@@ -1,6 +1,6 @@
 // THPS4's own career on the launcher's Progress pages (plans THPS4career.md F7): each skater's goals, medals, points and open levels from the game's
-// Saves\arcade_career4.tsv, over the import's goals4.bin. The file, the prices and the sums are the game's (hooks/kits/arcade_career4.hpp), the goals' texts with this
-// game's stand-ins, as the game shows them. Only read: nothing here writes the save. No goals (no import, or one from before them): empty() and every sum 0.
+// Saves\arcade_career4.tsv, over the import's goals4.bin. The file, the prices and the sums are the game's (hooks/kits/arcade_career4.hpp), the goals' texts as
+// the game shows them (thps4_goals.hpp settle: the disc's own when its tricks are imported, else the stand-ins). Only read: nothing here writes the save. No goals (no import, or one from before them): empty() and every sum 0.
 #pragma once
 
 #include "hooks/kits/arcade_career4.hpp"
@@ -31,8 +31,8 @@ struct Row {
 
 class Progress {
 public:
-    // `goals_file` empty: the import has none
-    void load(const std::filesystem::path& goals_file, const std::filesystem::path& saves) {
+    // `goals_file` empty: the import has none; `disc_tricks`: the merged trick list has all of t4::kDiscTricks
+    void load(const std::filesystem::path& goals_file, const std::filesystem::path& saves, bool disc_tricks) {
         goals_ = {};
         career_ = {};
         if (goals_file.empty()) {
@@ -40,7 +40,7 @@ public:
         }
         std::ifstream in(goals_file, std::ios::binary);
         goals_ = t4::parse_goals({std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
-        t4::apply_stand_ins(goals_);
+        t4::settle(goals_, disc_tricks);
         (void)career_.load(saves / c4::kFileName);   // no file, or one that does not read: nobody has any yet
     }
     [[nodiscard]] bool empty() const { return goals_.empty(); }

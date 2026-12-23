@@ -92,6 +92,7 @@ bool thps4_career_switch();
 void thps4_prepare(int level, bool career);
 void thps4_run_begins();
 bool thps4_active();
+bool thps4_in_run();   // and none of Arcade's menus outside a run is up
 // the stats' (standalone_stats.cpp): a bit a goal got since the run began, and a goal's name
 std::uint32_t thps4_goals_of_run();
 std::string thps4_goal_name(int row);

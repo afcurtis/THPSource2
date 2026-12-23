@@ -16,6 +16,8 @@ STEPS, in order, from the poll the skater is there (+ the opening's 60):
     hold:CODE[+CODE]:N   the same without waiting for it: the next steps run while the keys are down
     score:N           the score word (+0x16c)
     poke:ADDR=VALUE   a word of the game's memory (hex both)
+    special           the special meter full
+    bar:N             the balance of a grind or a manual held in the middle for N polls, without waiting
     bail              the trick panel's fall count one up
     clock:N           a longer wait: N seconds of play (30 polls each)
     shot[:TAG]        a frame
@@ -107,7 +109,7 @@ def main() -> int:
         old.unlink()
     env = {"OT_QUICK_START": f"{row},0", "OT_QUICK_MODE": "career", "OT_THPS4_CAREER": "1", "OT_LEVEL_SET": "thps4", "OT_IMPORT_DIR": sw._wine_z_path(imported),
            "OT_VIDEO_DIR": sw._wine_z_path(out), "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64").parent) + "\\", **extra}
-    first = run("thps4-career-a", 1400, [], {**env, "OT_VIDEO_SHOTS": "1", "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
+    first = run(f"thps4-career-{name}-a", 1400, [], {**env, "OT_VIDEO_SHOTS": "1", "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
     live = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", first) if int(v, 16) != 0]
     if not live:
         (out / "run.txt").write_text(first)
@@ -187,6 +189,11 @@ def main() -> int:
             poke(0x14, int(parts[0], 0) << 16)
         elif what == "score":
             poke(0x16C, int(parts[0]))
+        elif what == "special":
+            poke(0x2F70, 0x2EE000)
+        elif what == "bar":
+            pokes += [f"{p}:{skater + word:08x}=0x0" for p in range(at, at + int(parts[0])) for word in (0x2EF0, 0x2F14, 0x2F18)]
+            continue
         elif what == "poke":
             pokes.append(f"{at}:{rest}")
         elif what == "bail":
@@ -201,7 +208,7 @@ def main() -> int:
         at += 2
     if traced:
         env["OT_WATCH_WORDS"] = ",".join(f"{skater + k:08x}" for k in TRACED)
-    text = run("thps4-career-b", 2 * (at + 60), keys, {**env, "OT_POKE_AT_POLL": ",".join(pokes), "OT_VIDEO_SHOTS": ",".join(str(f) for f, _ in shots) or "1"})
+    text = run(f"thps4-career-{name}-b", 2 * (at + 60), keys, {**env, "OT_POKE_AT_POLL": ",".join(pokes), "OT_VIDEO_SHOTS": ",".join(str(f) for f, _ in shots) or "1"})
     (out / "run.txt").write_text(text)
     tags = {f: f"{k:02d}_{tag}" for k, (f, tag) in enumerate(shots)}
     for path in sorted(out.glob("frame_*.ottx")):

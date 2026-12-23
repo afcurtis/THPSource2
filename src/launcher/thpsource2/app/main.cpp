@@ -4450,7 +4450,10 @@ private:
             opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
         }
         namespace ls = opentony::runtime::level_set;
-        thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / opentony::runtime::thps4::kFile : fs::path(), where.saves());
+        namespace t4 = opentony::runtime::thps4;
+        const TrickCatalog* tricks = tricks_catalog();
+        thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / t4::kFile : fs::path(), where.saves(),
+                   tricks != nullptr && std::all_of(t4::kDiscTricks.begin(), t4::kDiscTricks.end(), [&](const char* name) { return tricks->find_trick(name) >= 0; }));
         stat_loaded = true;
     }
 

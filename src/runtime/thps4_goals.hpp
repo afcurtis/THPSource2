@@ -11,6 +11,7 @@
 #pragma once
 
 #include <cstddef>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -43,6 +44,9 @@ enum GoalType : std::int32_t {
     kGoalTypes = 16,
 };
 
+// A name without the marks the game and the disc put about specials and gaps: { } [ ] ~
+std::string unmarked(std::string text);
+
 struct Goal {
     std::int32_t type = kEmpty;
     std::int32_t argument = 0;
@@ -56,8 +60,9 @@ struct Goal {
     std::uint32_t seconds = 0;
     std::int32_t skater = -1;         // -1 any, -2 any once a pro goal is got, else the skater's number on the disc
     std::uint32_t needs = 0;          // a bit a row: all must be got
-    [[nodiscard]] std::vector<std::string> nouns() const;   // a stand-in's noun may name several tricks, '|' between them
-    // not in the file: apply_stand_ins sets them
+    [[nodiscard]] std::vector<std::string> nouns() const;   // '|' between several that will do; the disc's braces out ("900 {HARDFLIP LATE")
+    // not in the file: apply_stand_ins and apply_reach set them
+    bool touches = false;                   // types 13 and 14 count lip tricks and grinds, not extensions
     bool crossed = false;                   // its gap counts as the trigger that opens it is crossed in the air, with no second one to close it
     struct Move {                           // a gap's trigger put elsewhere in the level: where it is on the disc this game's skaters do not get
         int gap = 0;                        // argument + gap
@@ -85,6 +90,7 @@ struct Goals {
     std::uint32_t bail[kDifficulties][2] = {};     // a judge takes bails x (first + a random number below the second), at most 300 (exe 0x800818c0)
     std::string free_roam;                         // the text a level opens with
     std::vector<Level> levels;                     // kLevels, or empty: no goals
+    bool disc_tricks = false;                      // (not in the file) the goals ask for the disc's own tricks; else the stand-ins are in
 
     [[nodiscard]] bool empty() const noexcept { return levels.empty(); }
 };
@@ -99,6 +105,21 @@ struct Goals {
 // The goals that ask for tricks or heights this game does not have (reverts, pivots, extensions, spine transfers ...) put as the nearest thing it has, with their
 // texts (thps4_standins.cpp; plans THPS4career.md F4b). For the game and whatever lists the goals; goals4.bin itself stays the disc's.
 void apply_stand_ins(Goals& goals);
+// The disc's own goals (plans PSXAssets.md A10), for a game that has its tricks: only what lies out of reach here made easier (a line nearer, more time), the trick
+// and the count the disc's
+void apply_reach(Goals& goals);
+// The tricks the disc's goals need that THPS2 has not, by the merged list's names (trick_list.hpp): with one of them missing (an import from before the tricks, a
+// damaged file) the stand-ins are played
+inline constexpr std::array<const char*, 7> kDiscTricks{"fingerflip", "cannonball", "kickflip backflip", "anti casper", "coffin grind", "air casper", "handstand nosegrind"};
+// The one or the other
+inline void settle(Goals& goals, bool disc_tricks) {
+    goals.disc_tricks = disc_tricks && !goals.empty();
+    if (disc_tricks) {
+        apply_reach(goals);
+    } else {
+        apply_stand_ins(goals);
+    }
+}
 
 // A level's power-ups (TRG type-5 nodes: u16 5, u16 kind, u16 link count, the links, to a word boundary, i32 position[3], u16, u16, u16 last), in node order.
 // `last`: a goal icon's (icon_kind) row; 0xffff on an item of no goal.

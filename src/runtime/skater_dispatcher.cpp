@@ -68,6 +68,17 @@ void SkaterKit::physics_dispatcher(Word self) {
     if (thps4_gaps && skater_at(m_, self).field_2f64() == 0 && skater_at(m_, self).physics_state() == 1) {
         mask = thps4::kGapNotAir;
     }
+    // one of THPS4's own gaps that a move closes: a lip trick, a spine transfer
+    const auto close_gap = [&](Word k, Word gap) {
+        if (thps4::gap_named(half_at(m_, gap + 4))) {
+            thiscall(kApplyGap, self, {gap + 8, static_cast<Word>(0) - static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, gap + 6)))), 2, 0xffffffff});
+        }
+        engine(kCompleteGap, {gap});
+        engine(kPlaySound, {0xa1, 0x2000, 0});
+        engine(kGapEffect, {engine_value(kGapSound, {thps4::lip_node(self != global_word(m_, kPlayer), k)})});
+        set_word_at(m_, self + 0x2f74 + 4 * k, 0);
+    };
+    const bool transfer = thps4_gaps && moves::on(moves::kSpine) && skater_at(m_, self).field_2f64() == 0 && moves::of(self).spine;
     for (Word k = 0; k < 20; ++k) {
         const Word flag = self + 0x2f74 + 4 * k;
         if (word_at(m_, flag) != 0) {
@@ -75,6 +86,10 @@ void SkaterKit::physics_dispatcher(Word self) {
             // (the plane that opens a lip gap lies on the wall, some 300 under the coping: its record lives while the skater climbs. The original drops it on any ground
             // but in its window for a revert, +0x1ce0 / +0x1db4; what it is that keeps it there on the way up was not found)
             if (thps4_gaps && mask == 0x1 && (half_at(m_, record) & thps4::kGapLip) != 0 && int_at(m_, self + 0x50) < 0) {
+                continue;
+            }
+            if (transfer && (half_at(m_, record) & thps4::kGapSpine) != 0) {   // (THPS4 0x800203b0, by its flag +0x1c4c)
+                close_gap(k, record);
                 continue;
             }
             if ((mask & half_at(m_, record)) != 0) {
@@ -121,13 +136,7 @@ void SkaterKit::physics_dispatcher(Word self) {
         if (gap == 0 || (half_at(m_, gap) & thps4::kGapLip) == 0) {
             continue;
         }
-        if (thps4::gap_named(half_at(m_, gap + 4))) {
-            thiscall(kApplyGap, self, {gap + 8, static_cast<Word>(0) - static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, gap + 6)))), 2, 0xffffffff});
-        }
-        engine(kCompleteGap, {gap});
-        engine(kPlaySound, {0xa1, 0x2000, 0});
-        engine(kGapEffect, {engine_value(kGapSound, {thps4::lip_node(self != global_word(m_, kPlayer), k)})});
-        set_word_at(m_, flag, 0);
+        close_gap(k, gap);
     }
     if (skater_at(m_, self).field_f6() != 0x82) {
         skater_at(m_, self).set_field_2dd0(0);

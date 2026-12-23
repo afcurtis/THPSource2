@@ -1,5 +1,6 @@
 #include "host_options.hpp"
 #include "skater_views.hpp"
+#include "thps4_hooks.hpp"
 #include "trick_database.hpp"
 
 // Phase 4.15a: the tricks.bin loader and the trick script table parser of physics.cpp (0x00492a90..0x00492e90).
@@ -167,6 +168,13 @@ void SkaterKit::trick_script_initialize() {
     parse_table(global_word(m_, globals::kPlayerOneTable));
     if (global_word(m_, globals::kNumberOfPlayers) == 2) {
         parse_table(global_word(m_, globals::kPlayerTwoTable));
+    }
+    if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && career->lent_scripts != nullptr) {   // Not retail: tricks a THPS4 goal may lend (thps4_lend.hpp)
+        std::vector<Word> scripts;
+        career->lent_scripts(scripts);
+        for (const Word script : scripts) {
+            parse_stream(script + global_word(m_, globals::kTricksBinary));
+        }
     }
     for (const std::uint16_t animation : host_options().extra_animations) {   // Not retail (trick_list.hpp): the moves' of other games
         if (animation != 0 && host_options().wide_animations) {

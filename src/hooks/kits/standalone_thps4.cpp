@@ -16,6 +16,7 @@
 // OT_THPS4_GOT=BITS (hex): these rows count as got when a level is entered, for the probes to reach goals behind others.
 // OT_THPS4_TOTAL=N[,1] adds N goals (and a pro's goal) got on other levels, for the pros' rows; OT_THPS4_ITEMS=BITS (hex) has the level's items taken.
 #include "arcade_career4.hpp"
+#include "standalone_moves.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_trick_list.hpp"
@@ -24,9 +25,12 @@
 #include "kit_bridge.hpp"
 
 #include "../../launcher/thpsource2/core/bindings.hpp"
+#include "../../runtime/front.hpp"
 #include "../../runtime/level_set.hpp"
 #include "../../runtime/thps4_career.hpp"
+#include "../../runtime/moves.hpp"
 #include "../../runtime/thps4_hooks.hpp"
+#include "../../runtime/thps4_lend.hpp"
 #include "../../runtime/trick_database.hpp"
 
 #include <algorithm>
@@ -40,6 +44,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,11 +113,15 @@ struct Play {
     bool banner_good = false;
     std::int32_t banner_until = 0;
     std::int32_t opening_until = 0;
+    bool old_import = false;            // this run's opening says that importing the disc again brings its own goals: the session's first
     std::vector<std::pair<std::uint32_t, int>> pause;   // the pause menu's lines: a guest string, 0 retry, 1 end, 2 end the heat
     std::uint32_t text_retry = 0, text_end = 0, text_heat = 0;
     std::array<std::uint32_t, t4::kRiders> riders{};   // the running contest's characters, the player's first
     bool pad = false;
-    bool unequipped = false;                // the running goal's trick is on none of the skater's buttons
+    std::string lent_trick;                 // the running goal's trick and its buttons: lent for it, or a special the skater has
+    bool lent_special = false, lent_own = false;
+    std::vector<std::uint16_t> table;       // the player's own trick table while one is lent
+    std::vector<std::uint16_t> lent_table;  // and the one written over it
     std::vector<std::uint8_t> trg;          // the level's, as imported
     std::vector<std::uint32_t> hidden;      // objects hidden at a goal's start, at a height its moved triggers were at: one it shows (Kona's bar) goes with them
     std::vector<std::pair<std::uint32_t, std::int32_t>> shown;   // and those that went, with how far down
@@ -288,12 +297,16 @@ void say_heat() {
         std::to_string(c.place() + 1) + (c.over() ? ", medal " + std::to_string(c.medal()) : ""));
 }
 
-bool unequipped(const t4::Goal& goal);
+void lend(const t4::Goal& goal);
+void give_back();
 void look_for_hidden(int row);
 void raise_shown();
 
 void act(std::uint32_t skater, const std::vector<t4::Event>& events) {
     for (const t4::Event& e : events) {
+        if (e.kind == t4::Event::kGot || e.kind == t4::Event::kFailed || e.kind == t4::Event::kEnded) {
+            give_back();
+        }
         if (e.started) {
             raise_shown();
             icon_links(e.row, kSignalNodes);
@@ -322,7 +335,7 @@ void act(std::uint32_t skater, const std::vector<t4::Event>& events) {
             if (g.career.goal(e.row).type == t4::kContest && g.career.contest().heat() == 0) {
                 pick_riders();
             }
-            g.unequipped = unequipped(g.career.goal(e.row));
+            lend(g.career.goal(e.row));
             say("goal " + name_of(e.row) + " started, " + std::to_string(g.career.goal(e.row).seconds) + " s, target " + std::to_string(g.career.target(e.row)));
             break;
         case t4::Event::kGot:
@@ -396,7 +409,7 @@ std::string without_spin(const std::string& noun) {
 }
 
 // The rows this game cannot play: a gap that is not in the level's list, and a trick no name of the game's own TRICKS.BIN has in it (the score panel's match:
-// without case, anywhere in the name). The stand-ins of thps4_standins.cpp leave only pro rows
+// without case, anywhere in the name) and that is no move. The stand-ins of thps4_standins.cpp and the disc's own tricks leave none
 bool known_trick(const std::string& noun) {
     const std::uint32_t bin = retail<std::uint32_t>(kTricksBin);
     if (bin == 0) {
@@ -405,53 +418,95 @@ bool known_trick(const std::string& noun) {
     const char* first = arena::host<const char>(bin);
     const auto same = [](char a, char b) { return std::toupper(static_cast<unsigned char>(a)) == std::toupper(static_cast<unsigned char>(b)); };
     const auto has = [&](const std::string& text) { return std::search(first, first + tricks_image_size(), text.begin(), text.end(), same) != first + tricks_image_size(); };
-    return has(noun) || has(without_spin(noun));   // (no noun: any trick)
+    return noun == "REVERT" || noun == "PIVOT" || has(noun) || has(without_spin(noun));   // (no noun: any trick)
 }
 
-// A flip or grab the goal asks for that no button of this skater does (Edit Tricks has it): the names of the trick table the level built for the player
-bool unequipped(const t4::Goal& goal) {
-    const std::uint32_t bin = retail<std::uint32_t>(kTricksBin), table = retail<std::uint32_t>(kTrickTable);
-    if (goal.type != t4::kTrickGap || bin == 0 || table == 0) {
+std::string upper(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return text;
+}
+
+// The player's trick table in play and the tricks of the game's TRICKS.BIN; false before they are there
+constexpr std::size_t kTableWords = 0x200;
+template <typename Use>
+bool with_tricks(Use&& use) {
+    const std::uint32_t bin = retail<std::uint32_t>(kTricksBin), at = retail<std::uint32_t>(kTrickTable);
+    if (bin == 0 || at == 0) {
         return false;
     }
     std::vector<std::uint8_t> image(tricks_image_size());
     std::memcpy(image.data(), arena::host<const std::uint8_t>(bin), image.size());
+    std::vector<std::uint16_t> table(kTableWords);
+    std::memcpy(table.data(), arena::host<const std::uint16_t>(at), 2 * kTableWords);
+    table.resize(t4::table_size(table));
     try {
-        const runtime::TrickDatabase tricks = runtime::TrickDatabase::build(image);
-        const auto equipped = [&](std::uint16_t source) {
-            for (std::uint32_t at = 0, count = 0; at < 0x200 && (count = retail<std::uint16_t>(table + 2 * at)) != 0; at += count + 3) {
-                if (retail<std::uint16_t>(table + 2 * (at + count + 1)) == source) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        const auto upper = [](std::string text) {
-            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-            return text;
-        };
-        bool air = false;
-        for (const std::string& whole : goal.nouns()) {
-            for (const std::string& noun : {upper(whole), upper(without_spin(whole))}) {
-                for (int k = 0; !noun.empty() && k < static_cast<int>(tricks.count()); ++k) {
-                    const runtime::TrickRecord& trick = tricks.record(k);
-                    // a grind, a manual, a lip trick (core/trick_sets.cpp kind_of), the specials among them: the plain grinds are not in this table, so "nosegrind" finds only
-                    // the special with it in its name, and every goal that takes such a trick takes one that everybody has
-                    constexpr std::uint16_t kNotAir = 0x800 | 0x2000 | 0x4000;
-                    if ((trick.flags & kNotAir) != 0 || upper(trick.name).find(noun) == std::string::npos) {
-                        continue;
-                    }
-                    if (equipped(trick.source)) {
-                        return false;
-                    }
-                    air = true;
-                }
-            }
-        }
-        return air;
+        use(runtime::TrickDatabase::build(image), table);
     } catch (const runtime::TrickDatabaseFault&) {
         return false;
     }
+    return true;
+}
+
+void write_table(const std::vector<std::uint16_t>& table) {
+    if (const std::uint32_t at = retail<std::uint32_t>(kTrickTable); at != 0) {
+        std::memcpy(arena::host<std::uint16_t>(at), table.data(), 2 * table.size());
+    }
+}
+
+// What was lent goes: the player's own table back (the game makes it anew at each run's start as well)
+void give_back() {
+    g.lent_trick.clear();
+    if (!g.table.empty()) {
+        write_table(g.table);
+        g.table.clear();
+        say("the lent trick given back");
+    }
+}
+
+// A run left in the middle of a goal: the game makes the table anew for the next run; should what was lent be there still, it goes
+void drop_lent() {
+    const std::uint32_t at = retail<std::uint32_t>(kTrickTable);
+    if (!g.table.empty() && at != 0 && std::memcmp(arena::host<std::uint16_t>(at), g.lent_table.data(), 2 * g.lent_table.size()) == 0) {
+        give_back();
+    }
+    g.table.clear();
+    g.lent_trick.clear();
+}
+
+// A goal's trick that is on none of the skater's buttons is lent for the goal (thps4_lend.hpp)
+void lend(const t4::Goal& goal) {
+    give_back();
+    (void)with_tricks([&](const runtime::TrickDatabase& tricks, const std::vector<std::uint16_t>& own) {
+        const std::optional<t4::Lent> trick = t4::lend(tricks, own, goal);
+        if (!trick) {
+            return;
+        }
+        if (!trick->own) {
+            const std::vector<std::uint16_t> table = t4::with_lent(own, *trick);
+            if (table.empty()) {
+                say("no room to lend " + trick->name);
+                return;
+            }
+            g.table = own;
+            g.lent_table = table;
+            write_table(table);
+        }
+        g.lent_trick = upper(trick->name) + ": " + t4::buttons_text(*trick);
+        g.lent_special = trick->special;
+        g.lent_own = trick->own;
+        say((trick->own ? "the skater's own " : "lent: ") + g.lent_trick + (trick->special ? " (special)" : ""));
+    });
+}
+
+// Hooks::lent_scripts: a level loads the animations of the player's tricks only, so those its goals may lend are named with them
+void lent_scripts(std::vector<std::uint32_t>& out) {
+    (void)with_tricks([&](const runtime::TrickDatabase& tricks, const std::vector<std::uint16_t>& own) {
+        for (const t4::Goal& goal : level_set_thps4_goals().levels[static_cast<std::size_t>(g.level)].goals) {
+            if (const std::optional<t4::Lent> trick = t4::lend(tricks, own, goal); trick && !trick->own) {
+                out.push_back(trick->source);
+            }
+        }
+    });
 }
 
 bool known_gap(std::uint32_t id) {
@@ -616,6 +671,8 @@ bool frame(std::uint32_t skater) {
     t.bails = retail<std::uint16_t>(skater + kBails);
     t.lip = retail<std::uint32_t>(skater + kState) == 8;
     t.grind = retail<std::uint32_t>(skater + kState) == 4;
+    t.lip_extensions = runtime::moves::of(skater).lip_extensions;
+    t.grind_extensions = runtime::moves::of(skater).grind_extensions;
     std::vector<t4::Event> events;
     events.swap(g.later);
     act(skater, events);
@@ -745,8 +802,8 @@ void gap_done(std::uint32_t id) {
 }
 
 bool gap_crossed(std::uint32_t id, std::uint32_t kind) {
-    if ((kind & t4::kGapSpine) == 0 && !g.career.crossing(id)) {
-        return false;
+    if (((kind & t4::kGapSpine) == 0 || level_set_thps4_goals().disc_tricks) && !g.career.crossing(id)) {
+        return false;   // (a spine gap waits for a spine transfer: SkaterKit::physics_dispatcher)
     }
     const std::uint32_t skater = retail<std::uint32_t>(kPlayer), state = retail<std::uint32_t>(skater + kState);
     if (state >= 1 && state <= 3 && retail<std::uint32_t>(skater + kLockedOut) == 0) {
@@ -865,9 +922,10 @@ void lines(std::vector<Text>& out) {
         const int row = c.active();
         put(out, c.goal(row).name, kMiddle, 0x54, 0xe0, true);
         std::int32_t y = block(c.lines(row, c.goal(row).briefing), 0x68, 0xb0, false);
-        if (g.unequipped) {
-            put(out, "NOT AMONG YOUR TRICKS: SEE EDIT TRICKS", kMiddle, y + 4, 0xa0, true);
-            y += 16;
+        if (!g.lent_trick.empty()) {
+            put(out, g.lent_trick, kMiddle, y + 4, 0xa0, true);
+            put(out, std::string(g.lent_own ? "" : "LENT FOR THIS GOAL") + (!g.lent_own && g.lent_special ? "  " : "") + (g.lent_special ? "NEEDS A FULL SPECIAL METER" : ""), kMiddle, y + 16, 0x90, false);
+            y += 30;
         }
         put(out, "MOVE TO START", kMiddle, y + 8, 0xa0, false, true);
     } else if (c.phase() == t4::Phase::kRunning) {
@@ -877,6 +935,9 @@ void lines(std::vector<Text>& out) {
             const std::int32_t y = block(hud, 0x40, 0xa0, true);
             if (const std::string progress = c.progress(); !progress.empty()) {
                 put(out, progress, kMiddle, y, 0xa0, true);
+            }
+            if (!g.lent_trick.empty()) {
+                put(out, g.lent_trick, kMiddle, y, 0x90, false);
             }
         } else {   // S-K-A-T-E and C-O-M-B-O: the letters, the ones got bright, in place of the text's first line (the word itself)
             if (c.goal(c.active()).type == t4::kHorse) {
@@ -939,7 +1000,10 @@ void lines(std::vector<Text>& out) {
         put(out, c.goal(c.prompt()).name, kMiddle, 0x54, 0xe0, true);
         put(out, "PRESS " + select_name() + " TO START", kMiddle, 0x68, 0xb0, false);
     } else if (now < g.opening_until) {
-        block(t4::plain_lines(level_set_thps4_goals().free_roam, 0), 0x54, 0xb0, false);
+        const std::int32_t under = block(t4::plain_lines(level_set_thps4_goals().free_roam, 0), 0x54, 0xb0, false);
+        if (g.old_import) {
+            block({"IMPORT YOUR THPS4 DISC AGAIN", "FOR ITS OWN GOALS AND TRICKS"}, under + 8, 0xa0, true);
+        }
     }
 }
 
@@ -1054,9 +1118,17 @@ void thps4_prepare(int level, bool career) {
     t4::hooks() = nullptr;
     g.career.clear();
     g.level = -1;
+    drop_lent();
+    moves_force(0);
     if (!career || runtime::host_options().level_set != runtime::level_set::kThps4 || !runtime::level_set::imported_row(level) || level_set_thps4_goals().empty()) {
+        career_trick_list(false);
         return;
     }
+    if (retail<std::uint32_t>(kTricksBin) != 0) {   // (never seen: the level select has unloaded it)
+        say("TRICKS.BIN is loaded still");
+    }
+    career_trick_list(level_set_thps4_goals().disc_tricks);
+    moves_force(4);   // always with THPS4's own moves (standalone_moves.hpp), as long as the run lasts
     g.level = level;
     if (g.text_retry == 0) {
         g.text_retry = guest_text("RETRY LAST GOAL");
@@ -1083,9 +1155,10 @@ void thps4_prepare(int level, bool career) {
     g.hooks.pause_chosen = pause_chosen;
     g.hooks.retry = retry;
     g.hooks.goal_page = goal_page;
+    g.hooks.lent_scripts = lent_scripts;
     g.hooks.items_region = 0xff;
     t4::hooks() = &g.hooks;
-    say("a career run on level " + std::to_string(level));
+    say("a career run on level " + std::to_string(level) + (level_set_thps4_goals().disc_tricks ? ", the disc's own goals" : ", the goals with stand-ins"));
 }
 
 void thps4_run_begins() {
@@ -1109,7 +1182,10 @@ void thps4_run_begins() {
     g.shown.clear();
     g.has_icons = std::any_of(powerups.begin(), powerups.end(), [](const t4::Powerup& p) { return t4::icon_kind(p.kind); });
     g.fresh = true;
+    drop_lent();
     g.banner_until = g.opening_until = 0;
+    static bool told = false;
+    g.old_import = g.has_icons && !level_set_thps4_goals().disc_tricks && !std::exchange(told, true);
     g.skater = loaded_skater();
     g.cheat = scores_cheat_on();
     const c4::Progress& progress = saved().of(g.skater);
@@ -1198,6 +1274,10 @@ std::string thps4_level_goals(int skater, int row) {
 
 std::uint32_t thps4_goals_of_run() { return t4::hooks() != nullptr && g.career.in_play() ? g.career.got() & ~g.before & t4::kGoalBits : 0; }
 std::string thps4_goal_name(int row) { return g.career.in_play() && row >= 0 && row < static_cast<int>(t4::kRows) ? g.career.goal(row).name : std::string(); }
+bool thps4_in_run() {
+    const std::uint32_t status = retail<std::uint32_t>(kStatus);
+    return t4::hooks() != nullptr && !(runtime::host_options().arcade && runtime::frontend::front::arcade_status(status));
+}
 bool thps4_active() { return t4::hooks() != nullptr; }
 bool thps4_holds_skater() { return t4::hooks() != nullptr && g.career.phase() != t4::Phase::kFreeRoam && g.career.phase() != t4::Phase::kRunning; }
 void thps4_pad(bool connected) { g.pad = connected; }

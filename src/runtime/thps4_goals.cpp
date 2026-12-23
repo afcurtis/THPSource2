@@ -341,9 +341,14 @@ std::vector<Powerup> trg_powerups(const std::vector<std::uint8_t>& trg) {
     return out;
 }
 
+std::string unmarked(std::string text) {
+    std::erase_if(text, [](char c) { return c == '{' || c == '}' || c == '[' || c == ']' || c == '~'; });
+    return text;
+}
+
 std::vector<std::string> Goal::nouns() const {
     std::vector<std::string> out(1);
-    for (const char c : noun) {
+    for (const char c : unmarked(noun)) {
         if (c == '|') {
             out.emplace_back();
         } else {

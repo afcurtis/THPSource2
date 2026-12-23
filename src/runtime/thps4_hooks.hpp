@@ -34,14 +34,15 @@ struct Hooks {
     void (*retry)();                                                              // the launcher's retry key: the last goal again
     // Arcade's VIEW GOALS, and `after` a run what it got: the page's texts from line `top` on; the last top there is (0: it fits)
     int (*goal_page)(int top, bool after, std::vector<HostOptions::ArcadeText>& out);
+    void (*lent_scripts)(std::vector<std::uint32_t>& out);                        // SkaterKit::trick_script_initialize: scripts of tricks the goals may lend (their offsets)
     std::uint32_t items_name;                                                     // the guest string "sk4items"
     std::uint32_t items_region;                                                   // its PSX region while a level is loaded (GameLoad)
 };
 // THPS4's bits of a gap's kind that THPS2's list does not have (exe 0x80050be0 opens, 0x80020084 closes): the slot is dropped by the plain air (THPS2's 0x20 is
 // both its air states; here only the one over a ramp), it opens only on a rail, only in a manual, and closes on a lip
 constexpr std::uint32_t kGapNotAir = 0x100, kGapFromRail = 0x200, kGapFromManual = 0x400, kGapLip = 0x800;
-// a gap over a spine: only THPS4's spine transfer closes it. This game has none (its vert air holds the skater to the wall it left, back to the same side: tried on the
-// Sewers' spine), so it counts for a goal as its trigger, which lies over the spine's top, is crossed in the air, and says and scores nothing
+// a gap over a spine: its trigger lies over the spine's top, and only a spine transfer closes it (moves.hpp). With the stand-ins (thps4_standins.cpp) it counts for a goal
+// as the trigger is crossed in the air, and says and scores nothing
 constexpr std::uint32_t kGapSpine = 0x1000;
 // a goal's own gap (an id below 1000) says nothing and scores nothing
 constexpr bool gap_named(std::uint32_t id) noexcept { return id >= 1000; }

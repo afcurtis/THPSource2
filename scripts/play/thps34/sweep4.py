@@ -6,7 +6,7 @@ By type: a score, a combo score and HORSE by the skater's score word (the panel'
 and stat points by standing the skater on each, a contest by three END HEATs. The goals of a place (gaps, tricks over them, counts, lips, grinds) need a ride:
 FILE (default build/play/thps34/rides4.txt) has a line each, "LEVEL ROW STEPS..." in career4.py's steps; `hit:X,Y,Z` there runs at a place from four sides.
 A goal with no ride is started and ended from the pause menu; so is one its ride did not get, in a run of its own (up to --runs, 6: the goals after it wait for that). The pros' rows are opened with OT_THPS4_TOTAL=100,1. Rows behind others open as those are got; what a
-row still needs and did not get is lent (OT_THPS4_GOT) when --only leaves it out.
+row still needs and did not get is lent (OT_THPS4_GOT) when --only leaves it out. A whole level can take longer than a run may (15 minutes) with others beside it: --only runs of one level may go side by side.
 Prints a line a goal: started, got, or not.
 """
 from __future__ import annotations
@@ -127,7 +127,7 @@ def main() -> int:
     lost: set[int] = set()
     for _ in range(runs):
         todo = "wait:30 " + " ".join(steps(g, known.get(g["row"]), made(g["row"]), g["row"] in lost) for g in order) + tail
-        command = [sys.executable, str(Path(__file__).with_name("career4.py")), str(level), "--import", str(imported), "--name", f"goals{level}", *extra, *todo.split(), "wait:300"]
+        command = [sys.executable, str(Path(__file__).with_name("career4.py")), str(level), "--import", str(imported), "--name", f"goals{level}" + ("" if only is None else f"_{only[0]}"), *extra, *todo.split(), "wait:300"]
         text = subprocess.run(command, capture_output=True, text=True, check=False).stdout
         started = {int(r) for r in re.findall(r"goal (\d+) [^\n]* started", text)}
         got = {int(r) for r in re.findall(r"goal (\d+) [^\n]* got \(", text)}

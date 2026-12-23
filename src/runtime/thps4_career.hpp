@@ -8,7 +8,7 @@
 // HORSE is five combos to beat in turn, the clock set anew for each; a combo too low, a fall, the time or a reset out of bounds is a letter, and the fifth letter
 // fails. A contest is three heats (thps4_contest.hpp): judged, the standings shown, the skater put back for the next; gold gets the goal, and the medal is a bit of
 // got() beside the rows'. A pro's goals open with 100 goals got on all levels, the ones after them with a pro's goal as well: here to every skater.
-// Not the original's (F4b): its lip and grind extensions are here lip tricks landed over the goal's time, and grinds in one combo.
+// With the stand-ins (Goal::touches, F4b) lip tricks landed over the goal's time and grinds in one combo count in place of its lip and grind extensions, which must be in one combo.
 #pragma once
 
 #include "thps4_contest.hpp"
@@ -56,6 +56,8 @@ struct Tick {
     std::uint32_t bails = 0;              // a count that goes up with each bail
     bool lip = false;                     // in a lip trick
     bool grind = false;                   // on a rail
+    std::uint32_t lip_extensions = 0;     // counts that go up with each extension (moves.hpp)
+    std::uint32_t grind_extensions = 0;
 };
 
 class Career {
@@ -159,7 +161,8 @@ private:
     std::int32_t items_needed_ = 0;
     std::uint32_t gaps_got_ = 0;     // a bit a gap of the set
     std::int32_t pending_gap_ = -1;  // a gap or a set's gap closed in the running combo
-    std::int32_t pending_count_ = 0; // lip tricks or grinds of the running combo
+    std::int32_t pending_count_ = 0; // extensions (Goal::touches: lip tricks or grinds) of the running combo
+    std::uint32_t lip_extensions_ = 0, grind_extensions_ = 0;   // the tick's counts, as of the last
     std::int32_t grind_ticks_ = 0;   // on this rail
     bool lip_was_ = false;
     bool pending_trick_ = false;     // the gap of a trick over a gap was

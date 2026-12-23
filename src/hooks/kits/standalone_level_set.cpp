@@ -3,6 +3,7 @@
 // The data (PARTYMOD's rows, gap list and sound banks) goes into guest memory here; the ported functions read host_options().level_set for the behaviours.
 // level_set_apply can also go back to THPS2 (the game's own bytes, kept the first time the THPS1 data is written) for a later swap between levels.
 #include "standalone_options.hpp"
+#include "standalone_trick_list.hpp"
 #include "../../launcher/stats.hpp"   // set_imported_gap_names
 
 #include "../../runtime/host_options.hpp"
@@ -139,7 +140,7 @@ const runtime::thps4::Goals& level_set_thps4_goals() {
             }
         }
         runtime::thps4::Goals read = runtime::thps4::parse_goals(read_file(folder + runtime::thps4::kFile));
-        runtime::thps4::apply_stand_ins(read);
+        runtime::thps4::settle(read, !read.empty() && trick_list_has(runtime::thps4::kDiscTricks));   // the disc's own, or with an import from before its tricks the stand-ins
         return read;
     }();
     return goals;

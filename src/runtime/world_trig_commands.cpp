@@ -1077,7 +1077,7 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             }
             set_word_at(m_, global_word(m_, kOwner) + kGapSlots + 4 * free, gap);
             set_word_at(m_, global_word(m_, kOwner) + kGapSlotsEnd + 4 * free, number);
-            if ((kind & thps4::kGapLip) != 0) {
+            if ((kind & (thps4::kGapLip | thps4::kGapSpine)) != 0) {
                 thps4::lip_node(global_word(m_, kOwner) != global_word(m_, kPlayer), free) = index;
             }
             trig_stamp(0x7a1);

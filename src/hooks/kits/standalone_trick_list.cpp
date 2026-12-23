@@ -10,6 +10,7 @@
 #include "../../runtime/trick_list.hpp"
 #include "../../runtime/trick_list_thps1.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -19,6 +20,7 @@ namespace {
 
 namespace tl = runtime::trick_list;
 
+bool g_career = false;   // the merged list is served for a THPS4 CAREER run alone
 int g_records = 105;   // THPS2's own; the list in play has this many
 std::uint16_t g_pivots[tl::kMoveAnimations.size()] = {};   // their numbers in the merged bank, once it was made
 bool g_pivot_bank = false;                                 // it is served for them alone
@@ -36,8 +38,7 @@ tl::Bytes read_imported(const std::string& name) {
     return bytes;
 }
 
-// THPS2's tricks and animations with the discs' behind them; empty when the game's own two files are not there
-tl::Merged merged_list() {
+tl::Merged make_list() {
     tl::Bytes tricks, bank;
     if (!read_data_file("data/tricks.bin", tricks) || !read_data_file("data/sk2anim.psx", bank)) {
         std::printf("tricks: the game's own trick files are not there; no imported tricks\n");
@@ -60,6 +61,20 @@ tl::Merged merged_list() {
     return list;
 }
 
+// THPS2's tricks and animations with the discs' behind them; empty when the game's own two files are not there. Made once: later the files served are its own
+const tl::Merged& merged_list() {
+    static const tl::Merged list = make_list();
+    return list;
+}
+
+void serve(const tl::Merged& list) {
+    runtime::HostOptions& host = runtime::host_options();
+    host.tricks_image = static_cast<std::uint32_t>(list.tricks.size());
+    host.wide_animations = !list.tricks.empty();
+    provide_file("tricks.bin", list.tricks);   // (empty: the game's own again)
+    provide_file("sk2anim.psx", list.bank);
+}
+
 }  // namespace
 
 bool trick_list_named() {
@@ -71,22 +86,36 @@ void install_trick_list() {
     if (!trick_list_named() || !(game_options().has_quick_tricks || split_options().has_p2_tricks)) {
         return;
     }
-    tl::Merged list = merged_list();
+    const tl::Merged& list = merged_list();
     const auto wanted = static_cast<std::uint32_t>(std::strtoul(std::getenv("OT_TRICK_LIST"), nullptr, 16));
     if (list.tricks.empty() || list.hash != wanted) {   // (a mod's own TRICKS.BIN or SK2ANIM.PSX, a disc taken away since: another list than the set's numbers are of)
         std::printf("tricks: %s; the imported tricks are left out\n", list.tricks.empty() ? "no merged list" : "the merged list is not the launcher's");
         std::fflush(stdout);
         return;
     }
-    runtime::HostOptions& host = runtime::host_options();
-    host.tricks_image = static_cast<std::uint32_t>(list.tricks.size());
-    host.wide_animations = true;
     g_records = static_cast<int>(list.base_count + list.added.size());
     std::printf("tricks: one list of %d (THPS2's %d), %d animations from discs, %u + %u bytes\n", g_records, static_cast<int>(list.base_count), static_cast<int>(list.animations.size()),
                 static_cast<unsigned>(list.tricks.size()), static_cast<unsigned>(list.bank.size()));
     std::fflush(stdout);
-    provide_file("tricks.bin", std::move(list.tricks));
-    provide_file("sk2anim.psx", std::move(list.bank));
+    serve(list);
+}
+
+bool trick_list_has(std::span<const char* const> names) {
+    const tl::Merged& list = merged_list();
+    return !list.tricks.empty() && std::all_of(names.begin(), names.end(), [&](const char* name) {
+        return std::any_of(list.added.begin(), list.added.end(), [&](const tl::Added& trick) { return trick.name == name; });
+    });
+}
+
+void career_trick_list(bool on) {
+    if (on == g_career || (on && runtime::host_options().tricks_image != 0)) {   // (a set with an imported trick has the list anyway)
+        return;
+    }
+    g_career = on;
+    g_pivot_bank = false;
+    serve(on ? merged_list() : tl::Merged{});
+    std::printf("tricks: the merged list %s\n", on ? "for THPS4's career" : "put away");
+    std::fflush(stdout);
 }
 
 void pivot_animations(bool on) {

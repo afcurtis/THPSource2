@@ -17,7 +17,8 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
   `game` is whose numbers a move of two games goes by (custom: THPS4's). A custom mix equal to THPS2's, with the balance meter or not, is THPS2's, untagged.
 - **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`, `OT_MOVES_CUSTOM`; Arcade and quick starts), `moves_choose` (Arcade's row), `moves_each_poll` (writes `host_options().move_bits` and
   `moves_game`, `physics_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump,balance_meter), numbers of THPS4, speed and jump of THPS4`.
-- **A mode with fixed moves** calls `moves_force(4)` as it starts and `moves_force(0)` as it ends: that preset and its tag, whatever the setting says. Nothing calls it yet.
+- **A mode with fixed moves** calls `moves_force(4)` as it starts and `moves_force(0)` as it ends: that preset and its tag, whatever the setting says. THPS4's career does, on every poll
+  (`thps4_in_run()`), so leaving the run by any way ends it (`THPS4_CAREER.md` "Its own goals").
 - **A new move**: a bit, a `kMoves` row, code that asks `moves::on(bit)`. The launcher's switches, `MovesCustom`, the presets and the log follow the table. No row before the move works. An older file's
   `MovesCustom` leaves the new move off.
 

@@ -4822,22 +4822,22 @@ void test_ps1_levels(const fs::path& scratch) {
             opentony::thps4_progress::Progress p;
             const fs::path saves = scratch / "saves4";
             fs::create_directories(saves);
-            p.load(set / t4::kFile, saves);
+            p.load(set / t4::kFile, saves, false);
             CHECK(!p.empty() && p.goals_of(32) == 28 && p.goals_of(39) == 0 && p.goals_of(31) == 0 && p.goals_of(40) == 0 && p.goals_of(3) == 0);
             CHECK(p.totals(0).goals == 0 && p.totals(0).goals_of == 7 * 28 && p.totals(0).open == 1 && p.level_completion(32) == std::pair(0, 28 * 19) && p.opened_by(32).size() == 19);
             CHECK(p.rows(32).size() == 28 && p.rows(32)[0].name == "A Goal" && p.rows(39).empty() && p.missing(0, 32).size() == 28 && !fs::exists(saves / "arcade_career4.tsv"));
             const std::string text = "# THPSource2 arcade career THPS4 v1\nskater\tlevel\tbought\tpaid\tgoals\titems\n0\t0\t0\t0\t536870919\t0\n0\t1\t1\t2\t1\t0\n16\t0\t0\t0\t7\t0\n"
                                      "3\t0\t0\t0\t1\t0\nrubbish\n5\t0\t0\t0\n5\t9\t0\t0\t1\t0\n40\t0\t0\t0\t1\t0\n";
             std::ofstream(saves / "arcade_career4.tsv", std::ios::binary) << text;
-            p.load(set / t4::kFile, saves);
+            p.load(set / t4::kFile, saves, true);
             const auto t = p.totals(0);
             CHECK(t.goals == 4 && t.silver == 1 && t.medals() == 1 && t.points == 4 + 2 - 2 && t.open == 2 && t.levels == 0 && p.totals(5).goals == 0 && p.totals(-1).goals == 0);
             CHECK(p.goals_got(0, 32) == 3 && p.medal(0, 32) == 2 && p.open(0, 33) && !p.open(3, 33) && p.opened_by(33) == std::vector<int>{0} && p.missing(0, 32).size() == 25);
             CHECK(p.level_completion(32) == std::pair(4, 28 * 19) && p.rows(32)[0].skaters == (std::vector<int>{0, 3}));   // (16, the skater the game never offers, is not counted)
             CHECK(read_file(saves / "arcade_career4.tsv") == text);
-            p.load({}, saves);
+            p.load({}, saves, true);
             CHECK(p.empty() && p.totals(0).goals == 0 && p.totals(0).goals_of == 0 && p.level_completion(32) == std::pair(0, 0) && p.rows(32).empty() && !p.open(0, 32));
-            p.load(set / "manifest.ini", saves);   // not a goals4.bin
+            p.load(set / "manifest.ini", saves, true);   // not a goals4.bin
             CHECK(p.empty());
         }
         std::ofstream(set / t4::kFile, std::ios::binary | std::ios::trunc) << goals.substr(0, goals.size() - 1);   // damaged: asked for again

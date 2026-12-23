@@ -3,6 +3,9 @@
 From the closed plan THPS4career (F1 to F8), moved here 2026-12-22. "F3", "F4b" in the source's comments are its milestones. The page, buying, the file and a run's
 end: `ARCADE_MODE.md` "CAREER pages"; the launcher's side: `launcher/stats.md`; levels and discs: `THPS34_LEVELS.md`.
 
+**Since PSXAssets A10** an import that has THPS4's tricks plays the disc's own goals; what F4b, F5 and F8 say of stand-ins below holds for an older import only.
+See "Its own goals (A10)".
+
 ## Decisions made while building it
 
 - F1: F4 split into F4 and F4b (missing tricks are a job of their own); prerequisites moved from F5 to F4.
@@ -18,7 +21,7 @@ end: `ARCADE_MODE.md` "CAREER pages"; the launcher's side: `launcher/stats.md`; 
 - F3: the texts are drawn in the game's own font without the disc's colours and button glyphs (`plain_lines`); the prompt names the player's own key and pad button.
 
 - F4: a goal whose trick or gap this game lacks is found at the run's first frame (`find_lacking`: the noun against TRICKS.BIN's names, the gap against the level's
-  list, spine transfer gaps) and stays hidden, with whatever needs it. Goals' own gaps (id < 1000) count without a name, points or sound, as in THPS4.
+  list) and stays hidden, with whatever needs it. Goals' own gaps (id < 1000) count without a name, points or sound, as in THPS4.
 - F4: a lip gap's record lives while the skater climbs the wall (`skater_dispatcher.cpp`). In the original the ground drops it, and what keeps it there was not
   found; without this Kona 3 could not be got (tried), and San Francisco 7's planes lie the same way.
 - F4: `OT_THPS4_GOT=BITS` (hex) has rows got from the start, for the probes only.
@@ -63,6 +66,58 @@ end: `ARCADE_MODE.md` "CAREER pages"; the launcher's side: `launcher/stats.md`; 
 - F8: outside its career a THPS4 level's gaps no longer go to the career's gap record (its rows have no gap range: every gap failed an assert there and set the list's first bit; nothing
   read it). "NOT AMONG YOUR TRICKS" no longer shows for grinds, which everyone has (Shipyard 19, London 21: only the specials are in the trick table).
 - F8: an import over an old one sets the old folder aside and puts it back if the new one cannot take its place (it could be left half deleted: "Access denied").
+
+## Its own goals (A10)
+
+- **Moves**: a career run forces the THPS4 preset (`moves_force(thps4_in_run() ? 4 : 0)` in the moves' own poll, so no way out can leave it on). The Arcade page says so.
+  FREE SKATE and the others on THPS4's levels follow Settings > Player > Moves.
+- **Tricks**: the run always gets the merged list (`standalone_trick_list.cpp`), whatever the sets' switch says. An import counts as "with tricks" when its list has every name of
+  `thps4::kDiscTricks`; game and launcher ask the same (`thps4::settle(goals, disc_tricks)`: true = `apply_reach`, false = `apply_stand_ins`). Goals got are bits by row, so both keep them.
+- **Older import**: stand-ins as before, and the session's first career run says to import the disc again, under the free roam's text.
+- **Lending** (`src/runtime/thps4_lend.*`, `standalone_thps4.cpp`): a goal whose special is on none of the skater's buttons puts it into the trick table in play (0x00568a50) at its start; the player's own table
+  comes back at its end, or (`drop_lent`) before the next run or level: END RUN and RETRY keep the old table. The set's own bytes are never touched. The briefing shows trick and buttons; `Hooks::lent_scripts` has the level load its animation.
+- **Extensions** are counted from the moves layer (`Tick::lip_extensions`, `grind_extensions`), all in one landed combo. The landed text's button braces are taken off before a noun is looked for
+  (`unmarked`). A spine gap closes on a real transfer (`moves::of(self).spine`) in any mode with the preset's transfers.
+- `career4.py`: `special` fills the meter (it starts empty in THPS4's career), `bar:N` holds rail and manual balance. Shipyard: wait 90 polls after a goal's start before a `ride`.
+
+**Changed rows, goal by goal** (skater placed at the run-up with a speed, meter and balance poked, then keys only, through the goal's own triggers)
+| Row | Disc | F4b/F5/F8 | Now | Got by |
+|---|---|---|---|---|
+| College 8 | revert at the quarterpipe | any trick landed | disc | revert |
+| College 9 | fingerflip over the grass | varial heelflip | disc | special in air |
+| College 10 | pivot across the bridge | manual across | disc | manual and pivot |
+| College 17 | 2 lip extensions | 2 lip tricks | disc | one lip trick, extended twice |
+| College 21 | The 900 across the roof gap | 540 along the pipe | **The 900, line 1100 nearer** (the gap is 3466 along the wall) | special from 340000 |
+| San Francisco 8 | 2 grind extensions | 2 grinds in a combo | disc | extended twice |
+| San Francisco 16 | 10 s for the sardines | 25 s | **25 s** (17412 units: 12.4 s at a push's top speed) | time by arithmetic |
+| San Francisco 19 | one-foot nose manual, cone to cone | nose manual, both ends | **nose manual at the first cones, one-foot at the last** | two manuals |
+| San Francisco 20 | kickflip backflip to the other pier | 360 kickflip, nearer line | disc | special |
+| San Francisco 22 | 5 s to the fries | 12 s | **12 s** (8847 units: 6.3 s) | time by arithmetic |
+| Alcatraz 10 | 5 grind extensions | 5 grinds | disc | one combo |
+| Alcatraz 20 | 12 grind extensions | 6 grinds | disc | one combo, put back on the rail twice |
+| Alcatraz 21 | anti casper down the path | casper, both ends | disc | one manual |
+| Sewers 4 | kickflip spine transfer | kickflip over the spine | disc | transfer |
+| Sewers 8 | 30 s for the three halls | 40 s | disc | one go |
+| Sewers 9 | blunt, both lines | second line nearer | disc | on the rail |
+| Sewers 15 | lip, transfer, grind at the light | at the spine | **at the spine** (the light is 1240 over the lip, a jump 760 to 900) | all three |
+| Sewers 20 | Christ Air to the pool | Christ Air or melon, first line | **Christ Air, first line** | special |
+| Sewers 22 | 10 s for three wrenches | 40 s | **40 s** (27534 units: 19.7 s) | time by arithmetic |
+| Shipyard 5 | 540 spine transfer | 540 over the spine | disc | transfer |
+| Shipyard 8 | 360 cannonball | 360 Rocket Air | disc | grab |
+| Shipyard 9 | 5 lip extensions | 3 lip tricks | disc | in 30 s |
+| Shipyard 19 | coffin grind | feeble, smith | disc | special |
+| Kona 4 | nosegrab spine transfer | nosegrab over the spine | disc | transfer |
+| Kona 7 | cannonball transfer | Rocket Air over it | disc | transfer |
+| Kona 15 | triple kickflip | 360 flip | disc | three taps |
+| Kona 16 | 60FT | 40FT | **40FT** (1206 seen of 1499) | air |
+| Kona 20 | 900 hardflip late flip | 360 or more hardflip | **540 or more, the special** (a 900 needs 65 polls of air, 44 to 52 here) | special |
+| Kona 21 | 900 air casper flip | 360 varial heelflip | **540 or more, the special** | special |
+| London 4 | cannonball transfer | Rocket Air, line 400 nearer | **cannonball transfer, line 400 nearer** | transfer |
+| London 6 | 720 spine transfer | 540 over the spine | disc | from 340000 |
+| London 21 | handstand nosegrind, 5 s | nosegrind, 15 s | **the special, 15 s** (11000 units from the icon: 8 s) | wire ridden |
+All 189 goals were got again with the disc's own goals (sweep in parts of four rows, `--only`, side by side: a whole level is too long), the tape and 100% on each level too; College's also with an
+older import's stand-ins. Rides: `build/play/thps34/rides10.txt` (own goals) and `rides10_standins.txt`, for `sweep4.py --rides`; both also in A10's commit message. With THPS4's numbers a lip trick is
+held till a jump or its balance ends it, so F8's lip rides (`rides4.txt`) need `key:0x50:3` after the plant. Shipyard's row 15 stands behind the door that row 4 opens: `OT_THPS4_GOT` needs both.
 
 ## Facts
 
@@ -197,7 +252,7 @@ orientation (3x3 shorts, columns **left, up, backward**). State 8 = a lip trick 
 (0x2c each), TRICKS.BIN 0x0056a894.
 
 **F4b's code.** `apply_stand_ins(Goals&)` (`src/runtime/thps4_standins.cpp`), called by `level_set_thps4_goals()`: the game sees the changed rows; `goals4.bin` stays the
-disc's, so **the launcher (F7) must call it too** before it shows names. New in `Goal`: `nouns()` ("A|B": either will do), `crossed` (its gap counts at the first trigger, in
+disc's, so the launcher does the same before it shows names (both through `settle` since A10). New in `Goal`: `nouns()` ("A|B": either will do), `crossed` (its gap counts at the first trigger, in
 the air), `moves` (triggers put elsewhere at the run's first frame, `move_triggers`; what the goal's links show at that height goes with them while it runs). A trigger may
 move up or down freely, but across only inside its blockmap cell (London 2294 units wide): outside it the collision query misses it (tried). `Hooks::gap_crossed`. `trg_gap_triggers(trg, id)`.
 `Tick::lip` (state 8), `Tick::grind` (state 4, 8 ticks at least), `Career::in_hand()`. A trick over a gap closed with no combo running is no longer kept for the next combo.

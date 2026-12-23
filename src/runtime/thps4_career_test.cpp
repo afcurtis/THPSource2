@@ -15,7 +15,7 @@ void expect(bool ok, const char* what) {
     }
 }
 
-enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowLips = 12, kRowGrinds = 13, kRowOver = 14, kRowContest = 15, kRowLate = 16, kRowTape = 26, kRowAll = 27 };
+enum Row { kRowScore = 0, kRowSkate = 1, kRowCombo = 2, kRowHigher = 3, kRowBig = 4, kRowPro = 5, kRowGap = 6, kRowItems = 7, kRowCount = 8, kRowSet = 9, kRowTrick = 10, kRowHorse = 11, kRowLips = 12, kRowGrinds = 13, kRowOver = 14, kRowContest = 15, kRowLate = 16, kRowLipsOwn = 17, kRowGrindsOwn = 18, kRowTape = 26, kRowAll = 27 };
 
 Goals goals() {
     Goals g;
@@ -62,8 +62,12 @@ Goals goals() {
     row(kRowTape, kTape, 0, 1);
     row(kRowLips, kLipExtensions, 2, 10);
     rows[kRowLips].noun = "LIPS";
+    rows[kRowLips].touches = true;
     row(kRowGrinds, kGrindExtensions, 2, 10);
     rows[kRowGrinds].noun = "GRINDS";
+    rows[kRowGrinds].touches = true;
+    row(kRowLipsOwn, kLipExtensions, 2, 10);
+    row(kRowGrindsOwn, kGrindExtensions, 2, 10);
     row(kRowOver, kTrickGap, 400, 10);
     rows[kRowOver].noun = "720|360 MELON";
     rows[kRowOver].crossed = true;
@@ -72,7 +76,7 @@ Goals goals() {
 
 std::vector<Powerup> icons() {
     std::vector<Powerup> out;
-    for (int row = 0; row <= kRowLate; ++row) {
+    for (int row = 0; row <= kRowGrindsOwn; ++row) {
         Powerup p;
         p.node = static_cast<std::uint16_t>(100 + row);
         p.kind = 0x15;
@@ -374,6 +378,39 @@ void test_lips_and_grinds() {
     expect(one(q.c.landed({"50-50", "50-50"}), Event::kGot, kRowGrinds), "two in one do");
 }
 
+// the disc's own rows: extensions, all of them in one landed combo
+void test_extensions() {
+    Play p;
+    p.t.grind_extensions = 7;   // (from before the goal)
+    p.run(kRowGrindsOwn);
+    p.t.grind = true;
+    p.t.ticks = Career::kGrindTicks;
+    (void)p.step();
+    expect(p.c.in_hand() == 0, "a grind is no extension");
+    ++p.t.grind_extensions;
+    (void)p.step();
+    expect(p.c.progress() == "1 OF 2 EXTENSIONS", "one, with a word of our own");
+    expect(p.c.landed({"50-50"}).empty() && p.c.in_hand() == 0, "too few in the combo do not carry over");
+    p.t.grind_extensions += 2;
+    ++p.t.lip_extensions;
+    (void)p.step();
+    ++p.t.bails;
+    (void)p.step();
+    expect(p.c.landed({"50-50"}).empty(), "lost with a bail");
+    p.t.grind_extensions += 2;
+    (void)p.step();
+    expect(one(p.c.landed({"50-50"}), Event::kGot, kRowGrindsOwn), "two in one combo");
+
+    Play q;
+    q.run(kRowLipsOwn);
+    ++q.t.lip_extensions;
+    (void)q.step();
+    expect(q.c.landed({"Eggplant"}).empty() && q.c.counted() == 0, "lip tricks the same");
+    q.t.lip_extensions += 2;
+    (void)q.step();
+    expect(one(q.c.landed({"Eggplant"}), Event::kGot, kRowLipsOwn), "in one");
+}
+
 void test_crossed() {
     Play p;
     expect(!p.c.crossing(400), "free roam");
@@ -388,7 +425,7 @@ void test_crossed() {
     Play q;
     q.run(kRowOver);
     (void)q.c.gap(400);
-    expect(one(q.c.landed({"720 Ollie"}), Event::kGot, kRowOver), "or the other");
+    expect(one(q.c.landed({"720 {Ollie}"}), Event::kGot, kRowOver), "or the other, a special's braces and all");
 }
 
 void test_stand_ins() {
@@ -422,6 +459,36 @@ void test_stand_ins() {
     expect(other.name == "PEARS" && !other.crossed && other.hud.empty(), "another type is left alone");
     expect(passage.noun == "PEARS" && passage.kind_off == 0x8 && passage.moves.size() == 1 && passage.moves[0].trigger == 1, "one line moved, and it may be crossed off the rail");
     expect(set.name == "PEARS" && set.moves.size() == 3 && set.moves[2].gap == 2, "its triggers moved, its name kept");
+
+    // the disc's own goals: the trick and the count as they are, some lines and times easier; the one or the other by whether its tricks are there
+    const auto disc = [] {
+        Goals d;
+        d.levels.resize(kLevels);
+        Goal& ledge = d.levels[1].goals[8];
+        ledge.type = kGrindExtensions;
+        ledge.argument = 2;
+        ledge.hud = "PEARS";
+        Goal& basket = d.levels[1].goals[22];
+        basket.type = kCollect;
+        basket.seconds = 5;
+        Goal& roof = d.levels[0].goals[21];
+        roof.type = kTrickGap;
+        roof.noun = "PEAR";
+        Goal& tail = d.levels[1].goals[19];
+        tail.type = kTrickGap;
+        tail.noun = "{PEAR} FLIP";
+        return d;
+    };
+    Goals own = disc(), old = disc();
+    settle(own, true);
+    settle(old, false);
+    expect(own.disc_tricks && !old.disc_tricks, "which it is");
+    expect(own.levels[1].goals[8].hud == "PEARS" && !own.levels[1].goals[8].touches && old.levels[1].goals[8].touches, "extensions, or grinds");
+    expect(own.levels[1].goals[22].seconds == 12 && own.levels[0].goals[21].noun == "PEAR" && own.levels[0].goals[21].crossed, "out of reach: easier");
+    expect(own.levels[1].goals[19].nouns()[0] == "PEAR FLIP" && own.levels[1].goals[19].nouns().size() == 3, "the marks out, the list's names for it");
+    Goals nothing;
+    settle(nothing, true);
+    expect(nothing.empty() && !nothing.disc_tricks, "no goals");
 }
 
 void test_triggers() {
@@ -664,6 +731,7 @@ int main() {
     test_items_and_count();
     test_gaps();
     test_lips_and_grinds();
+    test_extensions();
     test_crossed();
     test_stand_ins();
     test_triggers();

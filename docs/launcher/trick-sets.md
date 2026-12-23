@@ -59,6 +59,7 @@ import works, one from before this too, and removing a disc needs nothing.
 - **To the game**: `OT_QUICK_TRICKS` and `OT_SPLIT_SCREEN`'s `tricks=` may hold records above 104, then `OT_TRICK_LIST=<hash>` (`TrickCatalog::list_id`, "" for a set of THPS2's tricks) goes with them.
   `install_trick_list` (`standalone_trick_list.cpp`, at boot) makes the list; same hash: it serves both files from memory (`provide_file`). Another (a mod's TRICKS.BIN, a damaged or missing disc): the imported tricks are
   taken out of the set (`usable_tricks`), THPS2's files are read. Without `OT_TRICK_LIST` retail's path runs as it is. Classic Mode never passes it.
+  THPS4's CAREER is served the list with no such option (`career_trick_list(true)`), and the game's own files again after it; it lends its goals' specials in play only (`THPS4_CAREER.md`).
 - **Sets** name tricks as ever: one whose disc is gone shows greyed ("Misty Flip (not available)") and is left out of play. A trick from a disc has its game at the right edge of the list. Shuffle draws from the whole list.
 - **Start from** has a second list, the game, when another has that skater (`skater_games`): THPS1, THPS2, and a disc's (by name in its exe's roster) THPS3, THPS4. `skater_set(skater, game)` reads the disc's key stream; what THPS2's
   buttons cannot take goes to the nearest free ones, said under the row: One Foot Japan (a special in THPS2, a plain grab there) and Caballero's 180 Rock n Roll (a diagonal with Grind: left out). A row nobody fills

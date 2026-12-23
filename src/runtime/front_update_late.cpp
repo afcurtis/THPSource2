@@ -1458,6 +1458,15 @@ void FrontScreens::arcade_to_beat_display() {
             mess_scale(0x100);
             return;
         }
+        // THPS4's career always has THPS4's moves and numbers, whatever Settings > Player > Moves says (PSXAssets A10): said over the pair of lines
+        if (career && arcade::kPageSets[g_arcade.page] == arcade::kThps4Set) {
+            mess_scale(0xa0);
+            mess_justify(1);
+            mess_rgb(0x80, 0x80, 0x80);
+            arcade_low_line(0xe2 - 2 * kArcadeCareerCashGap, "ALWAYS WITH THE MOVES OF THPS4");
+            mess_justify(0);
+            mess_scale(0x100);
+        }
     }
     if (line >= g_arcade.lines.size() || (g_arcade.lines[line] < 0 && !career)) {
         return;

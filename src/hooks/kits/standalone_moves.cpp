@@ -2,6 +2,7 @@
 #include "standalone_moves.hpp"
 
 #include "guest_arena.hpp"
+#include "standalone_options.hpp"
 #include "standalone_pictures.hpp"
 #include "standalone_trick_list.hpp"
 #include "../../launcher/scores.hpp"
@@ -51,6 +52,9 @@ moves::Rules rules_on(int level_game) {
 
 // HostOptions::before_animations
 void before_animations() {
+    if (thps4_active()) {
+        moves_force(4);
+    }
     const int game = own_game(static_cast<std::int32_t>(*arena::host<const std::uint32_t>(kCurrentLevel)));
     pivot_animations((rules_on(game).bits & moves::kPivot) != 0);
 }
@@ -80,6 +84,7 @@ void moves_each_poll() {
     if (!setting().installed) {
         return;
     }
+    moves_force(thps4_in_run() ? 4 : 0);   // THPS4's CAREER, till its run is left for the menus
     static int said = -1;
     static std::uint32_t said_bits = 0;
     static int said_physics = 0;

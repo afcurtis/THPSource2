@@ -100,7 +100,7 @@ load, never in play; a gap a save has is not new, and N / M is the level page's 
 Picture: `SAVE=FILE scripts/play/shots/launcher_page.sh none stats-level-0 OUT.png`.
 
 **THPS4's own career** (plans THPS4career.md F7; `src/launcher/thps4_progress.hpp`, checked in `launcher_core_test`). Not from the visits: `Saves\arcade_career4.tsv` over the import's
-`goals4.bin`, read in `load_stats` (page opened, game back) through the game's own `hooks/kits/arcade_career4.hpp` (file, prices, `totals`), with `apply_stand_ins`, so goals have the names
+`goals4.bin`, read in `load_stats` (page opened, game back) through the game's own `hooks/kits/arcade_career4.hpp` (file, prices, `totals`), with `settle` (the disc's own goals with its tricks, else the stand-ins), so goals have the names
 the game shows. Never written. **Levels:** each goal with each of the 19 skaters is an item of a THPS4 level's completion (`App::level_completion`; a contest's gold is a goal);
 its page lists the goals (dot, tick, "N / 19 skaters", names in the tooltip; a contest's silver or bronze as "best: silver"), the price and who has the level open; there without a visit
 too. **Skaters:** the goals join the card's and page's Completion (as the game's PROGRESS adds them), and under Career "THPS4 career: N / 196" has the points in hand, levels open, medals and a row a
