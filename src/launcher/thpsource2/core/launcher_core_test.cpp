@@ -4668,6 +4668,23 @@ void test_ps1_assets(const fs::path& scratch) {
     // a zip, unpacked as far as the last film
     write_zip(scratch / "thps1.zip", {{"thps1.bin", read_file(scratch / "thps1.bin"), true}});
     CHECK(import_ps1_levels(scratch / "thps1.zip", root, result, {}, error) && result.assets[im::kFilms].count == 2);
+    // and as far as the films of folder X, whose own list is further on than the first looks (4 MB a look): the European THPS4's
+    disc.resize(disc.size() + 2500, std::vector<std::uint8_t>(2048, 0));
+    {
+        const auto folder = static_cast<std::uint32_t>(disc.size());
+        std::size_t end = 0;
+        while (disc[18][end] != 0) end += disc[18][end];
+        record(disc[18], end, "X", folder, 2048, true);
+        disc.emplace_back(2048, std::uint8_t{0});
+        disc.resize(disc.size() + 2500, std::vector<std::uint8_t>(2048, 0));
+        end = 0;
+        record(disc[folder], end, "BAM.STR;1", static_cast<std::uint32_t>(disc.size()), 2048, false);
+        raw[static_cast<std::uint32_t>(disc.size())] = video;
+        disc.emplace_back(video.begin() + 8, video.begin() + 8 + 2048);
+    }
+    write_raw_image(scratch / "far.bin", disc, raw);
+    write_zip(scratch / "far.zip", {{"far.bin", read_file(scratch / "far.bin"), true}});
+    CHECK(import_ps1_levels(scratch / "far.zip", root, result, {}, error) && result.assets[im::kFilms].count == 3 && read_file(one / "films" / "bam.str") == video);
 
     // THPS4: hashed names, the roster in the program, songs interleaved by eight channels; the levels as ever
     files.clear();

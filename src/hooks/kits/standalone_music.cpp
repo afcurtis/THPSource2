@@ -18,6 +18,7 @@
 
 #include "kit_bridge.hpp"
 #include "standalone_options.hpp"
+#include "standalone_pictures.hpp"
 #include "guest_arena.hpp"
 #include "../../launcher/disc_music.hpp"
 #include "../../launcher/music_library.hpp"
@@ -52,7 +53,6 @@ volatile T& retail(std::uint32_t address) {
 constexpr std::uint32_t kTrackLengths = 0x0053770c;     // 32 dwords, -1: no such track (audio_game.hpp)
 constexpr int kFirstSong = 0x10;                        // the level songs: groups 2 and 3 (redbook_next skips the first two groups)
 constexpr int kTrackSlots = 32;
-constexpr std::uint32_t kCurrentLevel = 0x0056a898;     // the row of the level in play
 constexpr std::uint32_t kPauseFlag = 0x0056a880;        // non-zero while the game is paused
 constexpr std::uint32_t kMessFontLoaded = 0x0056ab0c;   // byte: the message layer's font is loaded (frontend_mess.hpp)
 constexpr std::uint32_t kMessDeleteByText = 0x004736c0; // Mess_DeleteByText(text)
@@ -272,11 +272,11 @@ void build_playlist() {
     std::fflush(stdout);
 }
 
-// The game whose level is played: rows 10..12 of THPS2's own table are THPS1's
-int level_game() {
+// The game whose level is played, as level_set.hpp numbers it (a song's Item::set)
+int game_set() {
     namespace ls = runtime::level_set;
-    const std::int32_t level = retail<std::int32_t>(kCurrentLevel);
-    return ls::set_row(level) ? runtime::host_options().level_set : ls::thps1_row(level) ? ls::kThps1 : ls::kThps2;
+    constexpr int kSets[] = {ls::kThps1, ls::kThps2, ls::kThps3, ls::kThps4};
+    return kSets[game_in_play() - 1];
 }
 
 // The list of a game's levels: its songs and the player's packs, or every song when none of its own can be played
@@ -293,7 +293,7 @@ List& list_of(int game) {
     return list;
 }
 int list_key() {
-    const int game = g.by_level ? level_game() : kEverySong;
+    const int game = g.by_level ? game_set() : kEverySong;
     const bool any = std::any_of(g.items.begin(), g.items.end(), [&](const Item& item) { return item.set == game && !item.bad; });
     return any ? game : kEverySong;
 }

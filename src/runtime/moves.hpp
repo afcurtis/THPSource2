@@ -64,16 +64,35 @@ struct State {
     std::uint32_t spines = 0, pivots = 0, nose_pivots = 0, grind_extensions = 0, lip_extensions = 0, doubles = 0, triples = 0;
 };
 
-inline State& of(std::uint32_t skater) noexcept {
-    static State states[2];
-    for (State& s : states) {
-        if (s.skater == skater) {
-            return s;
+struct States {
+    State slot[2];
+    int last = 0;                  // the one asked for last
+};
+inline States& states() noexcept {
+    static States all;
+    return all;
+}
+// A skater's state, null for one that has none (any model that is drawn asks)
+inline const State* find(std::uint32_t skater) noexcept {
+    for (const State& s : states().slot) {
+        if (s.skater == skater && skater != 0) {
+            return &s;
         }
     }
-    State& s = states[states[0].skater != 0 && states[1].skater == 0 ? 1 : 0];
-    s = State{};
-    s.skater = skater;
+    return nullptr;
+}
+// The same, made when there is none. A level's skaters are at new addresses: they take the place of the one asked for longest ago
+inline State& of(std::uint32_t skater) noexcept {
+    States& all = states();
+    if (all.slot[all.last].skater == skater) {
+        return all.slot[all.last];
+    }
+    all.last ^= 1;
+    State& s = all.slot[all.last];
+    if (s.skater != skater) {
+        s = State{};
+        s.skater = skater;
+    }
     return s;
 }
 // All but the counts forgotten: a bail, another run

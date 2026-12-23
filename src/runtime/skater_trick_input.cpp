@@ -179,7 +179,7 @@ void SkaterKit::queue_trick_start(Word self, Word script, Word action, Word time
     if (static_cast<std::int32_t>(skater_at(m_, self).field_2bd8()) == kQueueSize) {
         return;
     }
-    if (const Word on = skater_at(m_, self).physics_state(); action == 0xc && (on == 4 || on == 8)) {   // Not retail: only select_trick_sequence's `extend` comes here (moves.hpp)
+    if (const Word on = skater_at(m_, self).physics_state(); moves::scripts() && action == 0xc && (on == 4 || on == 8)) {   // Not retail: only select_trick_sequence's `extend` comes here (moves.hpp)
         moves_extend_grind(self, script);
         return;
     }

@@ -5,6 +5,7 @@
 #include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_userdata.hpp"
+#include "guest_arena.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/level_set.hpp"
 
@@ -68,9 +69,10 @@ void tone(std::vector<std::uint8_t>& bmp, bool paper) {
 
 }  // namespace
 
-int own_game(std::int32_t level) {
+int game_in_play() {
+    constexpr std::uint32_t kCurrentLevel = 0x0056a898, kCustomPark = 0x005614c4;   // (a park leaves the level's row as it was)
     int row = 0;
-    const int game = level_game(level, row);
+    const int game = *arena::host<const std::uint8_t>(kCustomPark) != 0 ? 0 : level_game(static_cast<std::int32_t>(*arena::host<const std::uint32_t>(kCurrentLevel)), row);
     return game == 0 ? 2 : game;
 }
 

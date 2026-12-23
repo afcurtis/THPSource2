@@ -535,6 +535,17 @@ void test_replay() {
     CHECK(moves::recorded_spins().empty());
 }
 
+void test_states() {
+    const std::uint32_t a = 0x700000, b = 0x710000, c = 0x720000, d = 0x730000;
+    moves::of(a).doubles = 1;
+    moves::of(b).doubles = 2;
+    CHECK(moves::find(c) == nullptr && moves::of(a).doubles == 1 && moves::of(b).doubles == 2);   // a model that is drawn takes no skater's place
+    moves::of(c).doubles = 3;   // another level's two skaters, each kept
+    moves::of(d).doubles = 4;
+    CHECK(moves::of(c).doubles == 3 && moves::of(d).doubles == 4 && moves::of(c).doubles == 3);
+    CHECK(moves::find(a) == nullptr && moves::find(b) == nullptr && moves::find(d) != nullptr && moves::find(d)->doubles == 4);
+}
+
 }  // namespace
 
 int main() {
@@ -548,6 +559,7 @@ int main() {
     test_flips();
     test_extensions();
     test_replay();
+    test_states();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

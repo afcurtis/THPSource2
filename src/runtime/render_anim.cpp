@@ -313,9 +313,10 @@ Word RenderKit::anim_pose(Word model) {
     Word spinning = 0xffff, spin_frame = 0;
     std::uint32_t spin_weight = 0;
     if (moves::on(moves::kMultiFlip)) {
-        const moves::Spin& spin = moves::of(model).spin;
+        const moves::State* state = moves::find(model);
+        const moves::Spin spin = state != nullptr ? state->spin : moves::Spin{};
         const std::int32_t last = static_cast<std::int32_t>(word_at(m_, anims + anim * 8 + 8)) - 1, end = spin.end < 0 ? last + spin.end : spin.end;
-        if (spin.count > 1 && spin.animation == anim && end > 0 && current >= 0 && current < end) {
+        if (spin.count > 1 && spin.animation == anim && last > 0 && end > 0 && current >= 0 && current < end) {
             const std::int64_t at = (std::int64_t{current} << 16 | half_at(m_, model + obj::kFraction)) * (end + (spin.count - 1) * last) / end % (std::int64_t{last} << 16);
             spin_frame = static_cast<Word>(at >> 16);
             spin_weight = static_cast<std::uint32_t>(at & 0xffff);

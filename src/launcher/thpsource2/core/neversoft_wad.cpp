@@ -270,7 +270,8 @@ bool unpack_image(ZipArchive& zip, const ZipArchive::Entry& entry, const fs::pat
             stopped = true;
             return false;
         }
-        if (!whole && needed == 0) {
+        if (!whole && written >= needed) {   // (looked at again once what the look before asked for is there: it could not see into a folder further on)
+            needed = 0;
             out.flush();
             std::string ignored;
             if (auto image = DiscImage::open(to, ignored)) {
@@ -286,6 +287,9 @@ bool unpack_image(ZipArchive& zip, const ZipArchive::Entry& entry, const fs::pat
                     needed = 0;
                     next_look = std::max(written, first);
                 } else if (const int set = needed != 0 ? ps1_disc_level_set(*image, boot, ignored) : 0; set != 0) {
+                    if (const auto films = image->find("X"); films && films->directory) {   // the films' folder, before the films it lists
+                        needed = std::max(needed, image->end_of(*films));
+                    }
                     for (const std::string& name : ps1_asset_disc_files(*image, set, kinds)) {
                         if (const auto file = image->find(name); file && !file->directory) {
                             needed = std::max(needed, image->end_of(*file));
