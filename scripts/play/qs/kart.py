@@ -1,7 +1,7 @@
 """The golf cart driven headless by a script (plans golfcart.md): python scripts/play/qs/kart.py NAME LEVEL POLLS [poll:control:value ...] [--shots F,F,...|FIRST:LAST:STEP] [--every N] [VAR=value ...]
 
 A Free Skate quick start on LEVEL with OT_RIDE=kart. Controls (held until changed): gas, brake 0..1; steer -1 (left) .. 1; pitch -1 (the stick up) .. 1; hand, boost, hop,
-reset, horn, select, start 0 or 1; or a key by its DirectInput code (0x01 Esc, 0x1c Enter, 0xc8 0xd0 0xcb 0xcd the arrows). A play frame is one poll once the level runs (its start is near poll 60); a frame number trails its poll by 50 to 100. Prints the `ride:` lines
+reset, horn, select, start 0 or 1; lookx, looky -1..1 the right stick; or a key by its DirectInput code (0x01 Esc, 0x1c Enter, 0xc8 0xd0 0xcb 0xcd the arrows). A play frame is one poll once the level runs (its start is near poll 60); a frame number trails its poll by 50 to 100. Prints the `ride:` lines
 (every Nth, default 30), the stop, and with --shots writes the frames and one sheet of them: build/play/qs/kart-NAME/ (run.txt, frame_NNNNN.png, sheet.png)."""
 
 import os
@@ -15,8 +15,9 @@ from tony import standalone_boot as sb
 from tony import standalone_warehouse as sw
 from tony.hal import video
 
-AXES = {"steer": (0, 32767), "pitch": (1, 32767), "brake": (4, 32767), "gas": (5, 32767)}
-BUTTONS = {"hand": 0, "hop": 1, "horn": 2, "reset": 3, "select": 4, "start": 6, "boost": 10}
+AXES = {"steer": (0, 32767), "pitch": (1, 32767), "brake": (4, 32767), "gas": (5, 32767), "lookx": (2, 32767), "looky": (3, 32767)}
+BUTTONS = {"hand": 0, "hop": 1, "horn": 2, "reset": 3, "boost": 10}
+KEYS = {"select": "18", "start": "01"}   # (a pad's Back and Start are bound by opentony.exe, bind_pad_pause, which this harness does not start: the camera and pause keys)
 
 sb.set_arch(os.environ.get("OT_ARCH", "64"))
 name, level, polls = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
@@ -40,6 +41,8 @@ for arg in rest:
         if control in AXES:
             axis, most = AXES[control]
             lines.append(f"{poll} pad axis {axis} {int(float(value) * most)}")
+        elif control in KEYS:
+            lines.append(f"{poll} key {'down' if float(value) else 'up'} {KEYS[control]}")
         elif control.startswith("0x"):
             lines.append(f"{poll} key {'down' if float(value) else 'up'} {int(control, 0):02x}")
         else:

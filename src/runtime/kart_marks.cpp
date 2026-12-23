@@ -146,7 +146,7 @@ void Marks::advance(double seconds, const Kart& cart) {
             p.speed = cart.body().speed * 0.12 + w.normal * (40.0 + 45.0 * draw()) + Vec{draw() * 50.0 - 25.0, 0.0, draw() * 50.0 - 25.0};
             p.life = 0.7 + 0.7 * draw();
             p.size = 12.0 + 7.0 * draw();
-            p.thick = (loose ? 0.46 : 0.42) * (0.5 + 0.5 * strength);
+            p.thick = (loose ? 0.62 : 0.42) * (0.5 + 0.5 * strength);
             p.loose = loose;
             puffs_.push_back(p);
         }
@@ -221,7 +221,7 @@ void Marks::build(const Look& look, Triangles& out) const {
         const double size = p.size * (1.0 + 2.6 * std::sqrt(t));
         const double l = look.light;
         if (p.loose) {
-            round(p.at, size, alpha, 0.62 * l, 0.52 * l, 0.38 * l, out.soft);
+            round(p.at, size, alpha, 0.80 * l, 0.70 * l, 0.54 * l, out.soft);
         } else {
             round(p.at, size, alpha, 0.86 * l, 0.86 * l, 0.88 * l, out.soft);
         }

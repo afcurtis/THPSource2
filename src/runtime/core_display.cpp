@@ -83,7 +83,9 @@ void CoreKit::display() {
             if (global_word(m_, 0x00534084) != 0) {
                 set_global_word(m_, 0x00534084, 0);
                 const Word mode = global_word(m_, globals::kGameMode);
-                if (global_word(m_, globals::kNumberOfPlayers) != 2 || mode == 7 || mode == 10) {
+                if (ride::drives()) {   // not retail: a ride has cameras of its own (plans golfcart.md)
+                    kart::next_view();
+                } else if (global_word(m_, globals::kNumberOfPlayers) != 2 || mode == 7 || mode == 10) {
                     if (host_options().camera_views > 2) {   // the launcher's five cameras: round them all; the game's word stays 1 on the far one alone
                         camera_view_ = kCameraCycle[(camera_cycle_position(camera_view_) + 1) % 5];
                         set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
@@ -264,7 +266,14 @@ void CoreKit::render_stage(Word viewport, Word index) {
     set_global_word(m_, globals::kViewIndex, index);
     const Word shifted = index << 15;
     render_state(m_).set_viewport_table_alias(render_state(m_).viewport_table() + shifted);
+    const bool ridden = ride::drives();   // not retail: a ride is drawn in the skater's place, from its own camera (plans golfcart.md)
+    if (ridden) {
+        kart::KartPlay(m_, s_).begin_view(globals::kViews + index * globals::kViewStride, viewport);
+    }
     engine(0x0045e8e0, {globals::kViews + index * globals::kViewStride, viewport, render_state(m_).viewport_table() + shifted});
+    if (ridden) {
+        kart::KartPlay(m_, s_).end_view(viewport);
+    }
     const Word actor = word_at(m_, kPlayer0 + 4 * index);
     if (skater_at(m_, actor).position().y() < global_int(m_, 0x0052870c)) {
         engine(0x004328c0, {0, global_word(m_, 0x005613bc)});
@@ -312,7 +321,6 @@ void CoreKit::render_stage(Word viewport, Word index) {
     const Word next_of_owner = next_object(m_, owner);
     object_at(m_, owner).set_next(GuestPtr<guest::RuntimeListObject>{0});
     engine(0x0048fc90, {global_word(m_, kPlayer0), skater_at(m_, global_word(m_, kPlayer0)).field_31f0()});
-    const bool ridden = ride::drives();   // not retail: a ride is drawn in the skater's place (plans golfcart.md)
     if (!ridden) {
         engine(0x0045f530, {global_word(m_, kPlayer0)});
     }

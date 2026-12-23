@@ -240,6 +240,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/core_init.cpp
     src/runtime/core_main.cpp
     src/runtime/core_display.cpp
+    src/runtime/kart_camera.cpp
     src/runtime/kart_marks.cpp
     src/runtime/kart_model.cpp
     src/runtime/kart_physics.cpp

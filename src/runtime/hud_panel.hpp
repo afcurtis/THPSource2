@@ -280,6 +280,7 @@ public:
     void graffiti_color(std::uint32_t skater);
     // 0x0048bae0 (skater, x, y): the special meter and the score. 0x0048bef0: the switch icon. 0x0048c0b0: the balance icon.
     void display_score(std::uint32_t skater, std::uint32_t x, std::uint32_t y);
+    void display_speed(std::uint32_t skater, std::uint32_t x, std::uint32_t y);   // not retail: a ride's (ride.hpp)
     void draw_switch_icon(std::uint32_t skater, std::uint32_t x, std::uint32_t y);
     void draw_balance_icon(std::uint32_t skater, std::uint32_t x, std::uint32_t y);
     // 0x0048c1a0 (skater, x, y): the trick points and multiplier.

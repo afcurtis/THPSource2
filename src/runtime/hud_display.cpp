@@ -3,8 +3,11 @@
 #include "frame_pacing.hpp"
 #include "host_options.hpp"
 #include "hud_element_scope.hpp"
+#include "kart_play.hpp"
+#include "ride.hpp"
 #include "thps4_hooks.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -47,6 +50,9 @@ constexpr std::uint32_t kGapsLabelRise = 0x11;
 constexpr std::int32_t kSplitClockFromBottom = 0x1c;
 constexpr std::uint32_t kMessageFont = 0x005619e0;   // the messages' copy of the tricks font (Panel::load_runtime_sprites)
 constexpr std::uint32_t kMessageFontBytes = 0x34;
+constexpr std::uint32_t kSpeedRight = 26;            // the speedometer: where its last digit ends, and a digit's cell
+constexpr std::uint32_t kSpeedCell = 13;
+constexpr std::int32_t kBoostWidth = 54;
 
 // One element of the HUD (the score block, the clock, the switch icon, ...) for the host's layout of it: hud_element_scope.hpp.
 class ElementScope : public HudElementScope<ArenaCursor> {
@@ -60,7 +66,7 @@ public:
 class PartMute {
 public:
     PartMute(RetailMemory& memory, std::uint32_t part)
-        : m_(memory), on_(!host_options().hide_hud && (host_options().hud_hidden & part) != 0), begin_(on_ ? global_word(memory, kArenaCursor) : 0) {}
+        : m_(memory), on_(!host_options().hide_hud && ((host_options().hud_hidden & part) != 0 || (part != 0 && ride::own_hud()))), begin_(on_ ? global_word(memory, kArenaCursor) : 0) {}
     PartMute(const PartMute&) = delete;
     PartMute& operator=(const PartMute&) = delete;
     ~PartMute() {
@@ -412,6 +418,40 @@ void Panel::display_score(std::uint32_t skater, std::uint32_t x, std::uint32_t y
             graffiti_color(skater);
         }
         draw_text(font, x16 + 0x7d, y16 - 4, std::to_string(value));
+    }
+}
+
+// Not retail: a ride's speed and what is left of its boost, where the score is (plans golfcart.md). The digits stand in cells, so the number does not shift as it changes
+void Panel::display_speed(std::uint32_t skater, std::uint32_t x, std::uint32_t y) {
+    if (video_playing()) {
+        return;
+    }
+    set_global_word(m_, 0x00537b3c, 1);
+    const std::uint32_t font = skater + 0x564;
+    vcall(kSvcFontRgb, font, {0x80, 0x80, 0x80});
+    const std::string digits = std::to_string(kart::shown_mph());
+    for (std::size_t k = 0; k < digits.size(); ++k) {
+        draw_text(font, x + kSpeedRight - kSpeedCell * static_cast<std::uint32_t>(digits.size() - 1 - k), y - 4, digits.substr(k, 1));
+    }
+    std::uint8_t kept[kMessageFontBytes];
+    for (std::uint32_t k = 0; k < kMessageFontBytes; ++k) {
+        kept[k] = byte_at(m_, kMessageFont + k);
+    }
+    set_global_word(m_, kMessageFont + 0x24, 1);
+    set_global_word(m_, kMessageFont + 0x28, 1);
+    set_global_word(m_, kMessageFont + 0x30, 0x800);
+    vcall(kSvcFontRgb, kMessageFont, {0x58, 0x60, 0x80});
+    draw_text(kMessageFont, x + kSpeedRight + 12, y - 9, "MPH");
+    for (std::uint32_t k = 0; k < kMessageFontBytes; ++k) {
+        set_byte_at(m_, kMessageFont + k, kept[k]);
+    }
+    const std::int32_t left = static_cast<std::int32_t>(std::lround(kart::shown_boost() * kBoostWidth));
+    const std::uint32_t full[6] = {0xc0, 0x60, 0x10, 0xd0, 0x90, 0x20}, empty[6] = {0x18, 0x18, 0x20, 0x18, 0x18, 0x20};
+    if (left > 0) {
+        (void)draw_gouraud_poly(wrap(x), wrap(y) + 13, left, 3, full, 0);
+    }
+    if (left < kBoostWidth) {
+        (void)draw_gouraud_poly(wrap(x) + left, wrap(y) + 13, kBoostWidth - left, 3, empty, 0);
     }
 }
 
@@ -865,6 +905,9 @@ void Panel::display() {
                     host_options().hud_horse_words = lay && mode == 7;
                     element(HostOptions::kHudScore, 0x19, 0x2d, [&] { display_score(skater, 0x19, 0x2d); });
                     host_options().hud_horse_words = false;
+                    if (ride::own_hud()) {
+                        element(0, 0x19, 0x2d, [&] { display_speed(skater, 0x19, 0x2d); });
+                    }
                 }
                 break;
             case 2:   // (side by side: this player's view is the right half)

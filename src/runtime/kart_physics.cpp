@@ -300,7 +300,7 @@ void Kart::tyres(const Axes& a, const Input& input) {
     }
 }
 
-void Kart::air_control(const Axes& a, const Input& input) {
+void Kart::air_control(const Axes& a, const Input& input, const Line& line) {
     if (air_ < t_.air_delay) {
         return;
     }
@@ -317,9 +317,51 @@ void Kart::air_control(const Axes& a, const Input& input) {
     input.pitch != 0.0 ? turn(nose_up, input.pitch * t_.air_pitch) : die(nose_up);
     input.steer != 0.0 && !rolls ? turn(turn_right, input.steer * t_.air_spin) : die(turn_right);
     input.steer != 0.0 && rolls ? turn(roll_right, input.steer * t_.air_roll) : die(roll_right);
-    if (input.pitch == 0.0 && input.steer == 0.0 && dot(a.up(), kUp) > 0.0) {
-        b_.spin += cross(a.up(), kUp) * (t_.air_level * kDt);
+    if (input.pitch == 0.0 && input.steer == 0.0) {
+        // towards the ground it falls to, so a landing on a slope is on four wheels
+        Vec wanted = kUp;
+        const double t = t_.air_ahead;
+        Hit hit;
+        if (line(b_.centre, b_.centre + b_.speed * t + Vec{0.0, 0.5 * t_.gravity * t * t, 0.0}, hit) && dot(hit.normal, kUp) > 0.2) {
+            wanted = hit.normal;
+        }
+        const Vec over = cross(a.up(), wanted);
+        // (from its side or its back with all of it: a flip let go of too early still comes round if there is height)
+        b_.spin += (dot(a.up(), wanted) > 0.0 ? over : unit(over)) * (t_.air_level * kDt);
     }
+}
+
+// On a steep slope with one axle in the air the cart is turned back onto the slope, about its axles only: it can still roll over sideways
+void Kart::steady(const Axes& a) {
+    const bool front = wheels_[0].grounded || wheels_[1].grounded, rear = wheels_[2].grounded || wheels_[3].grounded;
+    if (front == rear) {
+        return;
+    }
+    Vec ground{};
+    for (const Wheel& w : wheels_) {
+        if (w.grounded) {
+            ground += w.normal;
+        }
+    }
+    ground = unit(ground);
+    const double steep = clamp((t_.pipe_steep - dot(ground, kUp)) / 0.2, 0.0, 1.0);
+    const double error = dot(cross(a.up(), ground), a.left);
+    b_.spin += a.left * (steep * (error * t_.pipe_hold - dot(b_.spin, a.left) * t_.pipe_calm) * kDt);
+}
+
+// The wall a low point of the bodywork met is the side of a kerb or a low ledge: its top is within `climb` of the wheels' feet and nothing stands on it. The wheels take it.
+bool Kart::low_step(const Axes& a, const Vec& origin, const Vec& point, const Hit& hit, const Line& line) const {
+    if (point.y < 40.0 || std::fabs(hit.normal.y) > 0.4 || dot(a.up(), kUp) < 0.7) {
+        return false;
+    }
+    const Vec in = unit({-hit.normal.x, 0.0, -hit.normal.z});
+    if (std::fabs(dot(in, a.back)) < 0.45) {
+        return false;   // met sideways it trips the cart, or guides it along
+    }
+    const double feet = (origin + a.to_world({point.x, kRestHeight, point.z})).y;
+    const Vec over{hit.point.x + in.x * 16.0, feet - t_.climb, hit.point.z + in.z * 16.0};
+    Hit top;
+    return !line(over - in * 40.0, over, top) && line(over, over + Vec{0.0, t_.climb - 3.0, 0.0}, top) && dot(top.normal, kUp) > 0.75;
 }
 
 // The bodywork and the wheels' stops: contacts that let nothing in, solved together as impulses
@@ -331,15 +373,28 @@ void Kart::bodywork(const Axes& a, const Line& line) {
     const double friction = dot(a.up(), kUp) > 0.5 ? t_.body_friction : t_.body_friction_over;
     deepest_ = 0.0;
     touching_ = 0;
-    for (const Vec& point : kHull) {
+    ++turn_;
+    for (int i = 0; i < kHullPoints; ++i) {
+        const Vec& point = kHull[i];
         const Vec at = origin + a.to_world(point);
         const Vec arm = at - b_.centre;
+        const Vec out = unit(at - middle);
+        // a point that met nothing and hardly moves outwards (in four steps less than the 2 units it looks ahead) is looked at every fourth step: half of the lines a drive costs
+        const std::uint32_t bit = 1u << i;
+        if ((met_ & bit) == 0 && ((turn_ + static_cast<unsigned>(i)) & 3u) != 0 && dot(speed_at(arm), out) < 45.0) {
+            continue;
+        }
+        met_ &= ~bit;
         // as far as the point will be after the step, and a little on
-        const Vec ahead = at + speed_at(arm) * kDt + unit(at - middle) * 2.0;
+        const Vec ahead = at + speed_at(arm) * kDt + out * 2.0;
         Hit hit;
         if (!line(middle, ahead, hit)) {
             continue;
         }
+        if (low_step(a, origin, point, hit, line)) {
+            continue;
+        }
+        met_ |= bit;
         Contact& c = contacts[static_cast<std::size_t>(count++)];
         c = {};
         c.arm = arm;
@@ -470,6 +525,44 @@ void Kart::rescue() {
     since_rescue_ = 0.0;
 }
 
+void Kart::leave_trail(const Input& input) {
+    const Vec at = pose_of(b_).place;
+    if (length(at - spot_) > t_.nook_size) {
+        spot_ = at;
+        trying_ = 0.0;
+    } else if (input.throttle > 0.0 || input.brake > 0.0) {
+        trying_ += kDt;
+    }
+    if (down_ == kWheels && touching_ == 0 && dot(a_.up(), kUp) > 0.9 && length(b_.speed) > 450.0 && (trail_count_ == 0 || length(at - trail_[static_cast<std::size_t>(trail_count_ - 1)].place) > 400.0)) {
+        if (trail_count_ == kGood) {
+            std::move(trail_.begin() + 1, trail_.end(), trail_.begin());
+            --trail_count_;
+        }
+        trail_[static_cast<std::size_t>(trail_count_++)] = pose_of(b_);
+    }
+}
+
+// To the newest place on the way it came that is out of where it is caught. False: it has none
+bool Kart::back_out() {
+    const Vec at = pose_of(b_).place;
+    for (int k = trail_count_ - 1; k >= 0; --k) {
+        const Pose to = trail_[static_cast<std::size_t>(k)];
+        if (length(to.place - at) < 1.5 * t_.nook_size) {
+            continue;
+        }
+        const Pose home = home_;
+        const std::array<Pose, kGood> trail = trail_;
+        const int rightings = rightings_ + 1;
+        place(to.place + Vec{0, -t_.right_lift, 0}, axes_of(to.turn).front());
+        home_ = home;
+        trail_ = trail;
+        trail_count_ = k;                         // (pressed again, further back)
+        rightings_ = rightings;
+        return true;
+    }
+    return false;
+}
+
 void Kart::rest_and_right(const Input& input, const Line& line) {
     const Vec up = a_.up();
     const double pace = length(b_.speed);
@@ -487,7 +580,9 @@ void Kart::rest_and_right(const Input& input, const Line& line) {
     const bool pressed = input.reset && !reset_held_;
     reset_held_ = input.reset;
     if (off_wheels_ >= t_.right_after || (pressed && (!on_wheels || pace < 150.0))) {
-        upright(line);
+        if (!(pressed && trying_ > t_.nook_seconds && back_out())) {
+            upright(line);
+        }
         return;
     }
     const bool idle = input.throttle == 0.0 && input.brake == 0.0 && !input.hop && !boosting_;
@@ -598,8 +693,9 @@ void Kart::step(const Input& raw, const Line& line) {
             b_.speed += a_.up() * t_.hop_speed;
             hop_wait_ = t_.hop_recharge;
         }
+        steady(a_);
     } else {
-        air_control(a_, input);
+        air_control(a_, input, line);
     }
     bodywork(a_, line);
     move(line);
@@ -610,6 +706,7 @@ void Kart::step(const Input& raw, const Line& line) {
         }
         w.turned = std::remainder(w.turned + w.turn_speed * kDt, 2.0 * 3.14159265358979323846);
     }
+    leave_trail(input);
     rest_and_right(input, line);
     safety(line);
     a_ = axes_of(b_.turn);

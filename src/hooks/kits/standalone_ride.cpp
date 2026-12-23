@@ -1,8 +1,10 @@
 // See standalone_ride.hpp.
 #include "standalone_ride.hpp"
 
+#include "kit_bridge.hpp"
 #include "standalone_files.hpp"
 #include "standalone_split.hpp"
+#include "../../runtime/free_look.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/kart_model.hpp"
 #include "../../runtime/ride.hpp"
@@ -130,6 +132,7 @@ void ride_each_poll(std::uint32_t mask, const OtHalGamepadState& pad) {
     if (*arena::host<const volatile std::uint32_t>(kPaused) != 0 || host.arcade_pad_kept) {
         wait_release = true;
         state.controls = {};
+        ride_sounds(true);
         return;
     }
     wait_release = wait_release && (mask & kActs) != 0;
@@ -159,7 +162,13 @@ void ride_each_poll(std::uint32_t mask, const OtHalGamepadState& pad) {
     c.circle = (acts & OT_PAD_CIRCLE) != 0;
     c.triangle = (acts & OT_PAD_TRIANGLE) != 0;
     c.r1 = (acts & OT_PAD_R1) != 0;
+    if (connected) {
+        const runtime::freelook::Config& look = runtime::freelook::state().config;   // (the launcher's Camera stick: its inverted axes count, its switch does not)
+        c.look_x = stick(pad.axes[OT_GAMEPAD_RIGHT_X]) * (look.invert_x ? -1.0f : 1.0f);
+        c.look_y = stick(pad.axes[OT_GAMEPAD_RIGHT_Y]) * (look.invert_y ? -1.0f : 1.0f);
+    }
     state.controls = c;
+    ride_sounds(false);
 }
 
 }  // namespace opentony::kitdll

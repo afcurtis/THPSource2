@@ -3,6 +3,7 @@
 #pragma once
 
 #include "collision_kit.hpp"
+#include "kart_camera.hpp"
 #include "kart_marks.hpp"
 #include "kart_model.hpp"
 #include "kart_physics.hpp"
@@ -19,19 +20,31 @@ public:
     void frame(std::uint32_t self);
     // The model, in the view being drawn (CoreKit::render_stage)
     void draw();
+    // The camera, into the view's record before the view begins, and how wide it sees into the viewport's (CoreKit::render_stage). end_view puts the width back
+    void begin_view(std::uint32_t view, std::uint32_t edges);
+    void end_view(std::uint32_t edges);
 
 private:
+    [[nodiscard]] bool viewing() const;
     [[nodiscard]] bool query(const Vec& from, const Vec& to, Hit& hit);
     // the vertical query's hit, still in the record: the ground's brightness onto the skater, whose light the cart is drawn in
     void shade(std::uint32_t self);
     void feel_shadow();
     void lean(double seconds);
     // The light on each of a model's faces, for a model turned by `turn` (the world's axes): `all` 0: as the skater is lit, else that brightness everywhere
-    [[nodiscard]] Vec skater_light(const Vec& normal) const;
+    struct Lights {
+        Vec from[3];
+        double colour[3][3];
+        double around[3];
+        [[nodiscard]] Vec on(const Vec& normal) const;
+    };
+    [[nodiscard]] Lights skater_lights() const;
     void light(std::uint32_t model, const Axes& turn, double all);
+    Lights lights_{};   // as this draw found them
     void draw_model(std::uint32_t model, const Vec& place, const Axes& turn, double all = 0.0);
     void place_at_skater(std::uint32_t self);
     void carry(std::uint32_t self);
+    void sounds_and_rumble(std::uint32_t self, double seconds);
     void trace(std::uint32_t self);
 };
 
@@ -41,6 +54,11 @@ void forget();
 void bailed();
 
 [[nodiscard]] const Kart& cart();
+// Select: close, far, the driver's seat. The one chosen stays for the session
+void next_view();
+// The speedometer's number, taken ten times a second, and the boost left, 0..1
+[[nodiscard]] int shown_mph();
+[[nodiscard]] double shown_boost();
 // The tyre marks, the smoke, the shadow and the brake lights' glow, for DrawKit::ride_pass
 [[nodiscard]] const Marks& marks();
 // The light where the cart stands, 0..1 (1: the level's full daylight), and the ground's shade under the smoke

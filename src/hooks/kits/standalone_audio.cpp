@@ -39,6 +39,7 @@
 #include <vector>
 #include "guest_arena.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/ride.hpp"
 
 namespace opentony::kitdll {
 namespace {
@@ -87,6 +88,7 @@ constexpr std::uint32_t kConstSixty = 0x0051998c;           // 60.0
 constexpr std::uint32_t kBackendOpen = 0x004e75b0, kBackendSeek = 0x004e79f0, kBackendRead = 0x004e7ad0, kBackendClose = 0x004e7bc0;
 constexpr std::uint32_t kFrameCounter = 0x0056a8d4;   // once a frame (core_main.cpp)
 constexpr std::uint32_t kAnimationClock = 0x005685f4; // the game's tick, set from the accumulator
+constexpr std::uint32_t kSfxVolume = 0x0052be44;   // the effects setting, 0x4000 at most
 constexpr std::uint32_t kMaxFrequency = 0x15888;
 constexpr std::int32_t kVolumeFloor = 0xb29;       // 2857: the volume is the scaled level minus this, in millibels
 
@@ -743,6 +745,124 @@ void resume_looping() {
     }
 }
 
+// ---- the ride's sounds (runtime/ride.hpp Sounds; plans golfcart.md C3) ----------------------------------------------------------------
+// The golf cart's WAVs are in one level's bank only. They are loaded here from the player's game data, beside the banks: no slot, no record and no id of the game's is used, so every level has
+// them and nothing of the level's own is touched. The level is the game's arithmetic: a volume of 0x2000 times the effects setting.
+std::vector<std::uint8_t> read_file(const std::string& path);
+
+struct RideSound {
+    const char* name;
+    bool loop;
+    OtHalHandle sound = 0;
+    std::uint32_t rate = 0;
+    OtHalHandle voice = 0;
+};
+enum { kRideEngine, kRideSkid, kRideDirt, kRideBeep1, kRideBeep2, kRideCrash, kRideSounds };
+RideSound g_ride[kRideSounds] = {{"golfcartloop", true}, {"slideconcretex", true}, {"rolldirt1", true}, {"golfcartbeep1", false}, {"golfcartbeep2", false}, {"hitgolfcart1x", false}};
+
+// A slide's clip was not made to go round: its last tenth of a second is faded into what comes before its start again
+void join_ends(std::vector<std::byte>& samples, std::uint32_t rate) {
+    const std::size_t count = samples.size() / 2, fade = rate / 10;
+    if (count < 4 * fade) {
+        return;
+    }
+    std::vector<std::int16_t> pcm(count);
+    std::memcpy(pcm.data(), samples.data(), count * 2);
+    // (the loop is the clip without its first `fade` samples, which are mixed into its end)
+    for (std::size_t k = 0; k < fade; ++k) {
+        const double share = static_cast<double>(k) / static_cast<double>(fade);
+        std::int16_t& at = pcm[count - fade + k];
+        at = static_cast<std::int16_t>(std::lround(at * std::sqrt(1.0 - share) + pcm[k] * std::sqrt(share) * 0.999));
+    }
+    samples.resize((count - fade) * 2);
+    std::memcpy(samples.data(), pcm.data() + fade, samples.size());
+}
+
+void ride_load() {
+    static bool done = false;
+    if (done) {
+        return;
+    }
+    done = true;
+    for (RideSound& ride : g_ride) {
+        const std::string path = std::string(arena::host<const char>(kPathPrefix)) + ride.name + arena::host<const char>(kPathSuffix);
+        const std::vector<std::uint8_t> bytes = read_file(path);
+        try {
+            if (bytes.empty()) {
+                throw assets::WavFormatError("no such file");
+            }
+            std::vector<std::byte> raw(bytes.size());
+            std::memcpy(raw.data(), bytes.data(), bytes.size());
+            const assets::WavPcmAsset wav = assets::WavPcmAsset::parse(std::move(raw), path);
+            std::vector<std::byte> samples(wav.samples().begin(), wav.samples().begin() + static_cast<std::ptrdiff_t>(wav.sample_size()));
+            if (&ride == &g_ride[kRideSkid] && wav.format().channels == 1 && wav.format().bits_per_sample == 16) {
+                join_ends(samples, wav.format().samples_per_second);
+            }
+            OtHalSoundDesc desc{};
+            desc.format.sample_rate = wav.format().samples_per_second;
+            desc.format.channels = wav.format().channels;
+            desc.format.bits_per_sample = wav.format().bits_per_sample;
+            desc.data = samples.data();
+            desc.size = static_cast<std::uint32_t>(samples.size());
+            ride.sound = g_audio->sound_create(&desc);
+            ride.rate = desc.format.sample_rate;
+        } catch (const std::exception& problem) {
+            std::fprintf(stderr, "ride: no sound %s (%s)\n", path.c_str(), problem.what());
+        }
+    }
+}
+
+OtHalVoiceParams ride_params(const RideSound& ride, float volume, float rate) {
+    OtHalVoiceParams params{};
+    // 0x2000 of the game's 0x4000 at the effects setting, by the retail formula (volume_mb), then ours in decibels
+    const double level = 0x2000 * static_cast<double>(retail<std::int32_t>(kSfxVolume)) / 0x4000 * 0.4;
+    const double mb = (std::min)(level, 2857.0) - 2857.0 + 2000.0 * std::log10((std::max)(static_cast<double>(volume), 1e-5));
+    params.volume_mb = level < 1.0 || volume <= 0.001f ? OT_HAL_VOLUME_SILENT : (std::clamp)(static_cast<std::int32_t>(mb), static_cast<std::int32_t>(OT_HAL_VOLUME_SILENT), 0);
+    params.frequency = (std::min)(static_cast<std::uint32_t>(static_cast<float>(ride.rate) * rate), kMaxFrequency);
+    params.flags = ride.loop ? OT_HAL_VOICE_LOOP : 0u;
+    return params;
+}
+
+void ride_stop(RideSound& ride) {
+    if (ride.voice != 0) {
+        g_audio->voice_stop(ride.voice);
+        ride.voice = 0;
+        report("ride stop", static_cast<std::uint32_t>(&ride - g_ride));
+    }
+}
+void ride_hush() {
+    for (RideSound& ride : g_ride) {
+        ride_stop(ride);
+    }
+}
+
+void ride_loop(RideSound& ride, float volume, float rate) {
+    if (ride.sound == 0) {
+        return;
+    }
+    if (volume <= 0.001f) {
+        ride_stop(ride);
+        return;
+    }
+    const OtHalVoiceParams params = ride_params(ride, volume, rate);
+    if (ride.voice == 0) {
+        ride.voice = g_audio->voice_play(ride.sound, &params, 0);
+        hal_log((std::string("ride ") + ride.name).c_str(), ride.voice, &params);
+    } else {
+        g_audio->voice_update(ride.voice, &params);
+    }
+}
+
+void ride_once(RideSound& ride, float volume, float rate) {
+    if (ride.sound == 0) {
+        return;
+    }
+    ride_stop(ride);
+    const OtHalVoiceParams params = ride_params(ride, volume, rate);
+    ride.voice = g_audio->voice_play(ride.sound, &params, 0);
+    hal_log((std::string("ride ") + ride.name).c_str(), ride.voice, &params);
+}
+
 // (host) Arcade's menu swaps the front end bank in a level (standalone_options.cpp arcade_menu_music, host_options.hpp arcade_bank_swap): a one-shot of the bank closed
 // still playing (the level's start sound as the home opens) plays to its end on its own samples instead of being cut mid-sound (a click, the person 2026-12-13);
 // its sound is destroyed once it has ended. Loops stop as retail's free does
@@ -846,7 +966,10 @@ void free_entry(std::uint32_t entry) {
     }
 }
 
+void ride_hush();
+
 void free_sound_bank(const Args& args) {
+    ride_hush();   // (a level's end)
     if (args.empty() || static_cast<std::int32_t>(args[0]) > 0x12) {
         return;
     }
@@ -1065,6 +1188,31 @@ void audio_keep_crowd() {
     }
     if (loop) {
         g_crowd_kept = kept;   // (no loop 44: bank 9 is already THPS1's, nothing kept)
+    }
+}
+
+void ride_sounds(bool hush) {
+    const runtime::ride::Sounds& now = runtime::ride::state().sounds;
+    static std::uint32_t frame = 0, beeps = 0, crashes = 0, idle = 0;
+    idle = now.frame == frame ? idle + 1 : 0;
+    frame = now.frame;
+    if (!device_up() || hush || idle > 6 || frame == 0) {   // (a poll or two may come between two frames)
+        beeps = now.beeps;
+        crashes = now.crashes;
+        ride_hush();
+        return;
+    }
+    ride_load();
+    ride_loop(g_ride[kRideEngine], now.engine * 0.62f, now.engine_rate);
+    ride_loop(g_ride[kRideSkid], now.skid * 0.55f, now.skid_rate);
+    ride_loop(g_ride[kRideDirt], now.dirt * 0.8f, 1.0f);
+    if (now.beeps != beeps) {
+        beeps = now.beeps;
+        ride_once(g_ride[(beeps & 1) != 0 ? kRideBeep1 : kRideBeep2], 0.8f, 1.0f);
+    }
+    if (now.crashes != crashes) {
+        crashes = now.crashes;
+        ride_once(g_ride[kRideCrash], now.crash, 1.08f - 0.16f * now.crash);
     }
 }
 

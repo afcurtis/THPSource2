@@ -127,12 +127,20 @@ struct Tuning {
     double air_roll = 7.0;
     double air_quick = 24.0;            // how fast the spin gets there, radians/s²
     double air_stop = 5.0;              // 1/s: how fast it dies with the stick let go
-    double air_level = 9.0;             // the help towards level with no stick, 1/s²
+    double air_level = 14.0;            // the help towards the way the ground it will land on lies (level over nothing) with no stick, 1/s²
+    double air_ahead = 0.5;             // seconds along its way it looks for that ground
+    // the helps on the ground (C3)
+    double climb = 46.0;                // a ledge no higher than this is driven over, not hit: the levels' kerbs and low ledges are 16 to 44
+    double pipe_steep = 0.88;           // on ground steeper than this cosine, with an axle in the air, the cart is turned...
+    double pipe_hold = 70.0;            // ... towards lying on it (1/s²): met slowly, a quarter pipe rolled it over backwards, and a steep drop-in over its nose
+    double pipe_calm = 7.0;             // 1/s
     // the hop, and putting it back on its wheels
     double hop_speed = 480.0;
     double hop_recharge = 0.7;
     double right_after = 2.0;           // seconds at rest off its wheels
     double right_lift = 25.0;           // how far above its standing height it is put
+    double nook_seconds = 4.0;          // driven this long and no further than nook_size from one spot: the button takes it back to the way it came, out of a niche it cannot turn in
+    double nook_size = 320.0;
     // the bodywork
     double body_friction = 0.30;
     double body_friction_over = 0.65;   // on its side or roof
@@ -224,13 +232,17 @@ private:
     void step(const Input& input, const Line& line);
     void find_wheels(const Axes& a, const Line& line);
     void tyres(const Axes& a, const Input& input);
-    void air_control(const Axes& a, const Input& input);
+    void air_control(const Axes& a, const Input& input, const Line& line);
+    void steady(const Axes& a);
+    [[nodiscard]] bool low_step(const Axes& a, const Vec& origin, const Vec& point, const Hit& hit, const Line& line) const;
     void bodywork(const Axes& a, const Line& line);
     void move(const Line& line);
     void rest_and_right(const Input& input, const Line& line);
     void safety(const Line& line);
     void upright(const Line& line);
     void rescue();
+    [[nodiscard]] bool back_out();
+    void leave_trail(const Input& input);
     void impulse(Vec j, Vec arm);
     [[nodiscard]] Vec turn_by_inertia(Vec torque) const;
     [[nodiscard]] double mass_at(Vec arm, Vec along) const;
@@ -258,6 +270,13 @@ private:
     int good_count_ = 0;
     double good_wait_ = 0.0, no_floor_ = 0.0, floor_wait_ = 0.0, inside_ = 0.0, since_rescue_ = 100.0;
     double deepest_ = 0.0;
+    std::uint32_t met_ = 0;    // the hull's points that touched something, by bit
+    unsigned turn_ = 0;
+    // the way it came: places it drove through freely, the newest last; and how long it has been trying where it is
+    std::array<Pose, kGood> trail_{};
+    int trail_count_ = 0;
+    Vec spot_;
+    double trying_ = 0.0;
     Pose home_;
     int rightings_ = 0, rescues_ = 0;
 };

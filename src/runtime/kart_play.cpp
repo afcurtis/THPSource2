@@ -4,6 +4,7 @@
 #include "core_views.hpp"
 #include "level_set.hpp"
 #include "model_subunit.hpp"
+#include "host_options.hpp"
 #include "ride.hpp"
 
 #include <algorithm>
@@ -26,6 +27,8 @@ constexpr Word kSetGeometryState = 0x00461b10;    // M3D_SetGeometryState(model,
 constexpr Word kSkaterShade = 0x0046d2e0;         // Skater_Shade(face, object, x, z) (thiscall)
 constexpr Word kLights = 0x0057e888;              // a colour for each of the model's normals (M3D_SubmitGeometryPackets)
 constexpr Word kPlayerOne = 0x0056a858;
+constexpr Word kVibrate = 0x0048ffc0;             // CBruce__Vibrate (thiscall)
+constexpr Word kFreeCamera = 0x0056a8e0;
 constexpr Word kCurrentLevel = 0x0056a898;
 constexpr Word kBaddies = 0x0055f6bc;               // the list the traffic is in
 constexpr double kQ12 = 4096.0;
@@ -48,6 +51,14 @@ struct Playing {
     std::int32_t wrote_speed[3] = {};
     bool bailed = false;
     double car_wait = 0.0;                        // seconds until a car may hit again
+    // how it feels (C3)
+    Camera camera;
+    bool looked = false;                          // the camera has a place
+    double hush = 0.0;                            // seconds until the next crash is heard
+    double engine = 0.0, engine_rate = 1.0, skid = 0.0, dirt = 0.0;
+    bool horn_held = false, boosted = false;
+    double mph_wait = 0.0;
+    int mph = 0;
     // how it looks (C2)
     Marks marks;
     model::Lean lean;
@@ -61,9 +72,16 @@ struct Playing {
     unsigned frames = 0;
     long lines = 0;
     double micros = 0.0;
+    double cost = 0.0, worst = 0.0, played = 0.0;
+    long cost_frames = 0;
 };
 Playing& playing() {
     static Playing value;
+    return value;
+}
+
+View& chosen_view() {   // (outside Playing: a level's load keeps it)
+    static View value = View::kClose;
     return value;
 }
 
@@ -85,6 +103,13 @@ void forget() {
 }
 
 void bailed() { playing().bailed = true; }
+
+void next_view() {
+    chosen_view() = static_cast<View>((static_cast<int>(chosen_view()) + 1) % kViews);
+    playing().camera.set_view(chosen_view());
+}
+int shown_mph() { return playing().mph; }
+double shown_boost() { return playing().cart.boost_left(); }
 
 // The game tests a line whose ends are cut to whole units, so the line asked is on whole units already and the surface it finds is then cut with the exact line: a cart at rest does not
 // feel the rounding
@@ -133,6 +158,7 @@ void KartPlay::place_at_skater(Word self) {
     }
     p.cart.place(there, dot(front, front) > 1.0 ? front : Vec{0, 0, -1});
     p.placed = true;
+    p.camera.set_view(chosen_view());
     p.bailed = false;
 }
 
@@ -151,8 +177,12 @@ void KartPlay::carry(Word self) {
     const double place[3] = {at.x, at.y, at.z};
     const Vec v = p.cart.body().speed * (1.0 / 30.0);
     const double speed[3] = {v.x, v.y, v.z};
+    const bool put = length(at - vec_at(m_, self + kPosition)) > 330.0;   // the cart took itself somewhere (its button, the safety net): the triggers between are not passed
+    if (put) {
+        p.camera.cut();
+    }
     for (Word k = 0; k < 3; ++k) {
-        set_word_at(m_, self + kLastPosition + 4 * k, word_at(m_, self + kPosition + 4 * k));
+        set_word_at(m_, self + kLastPosition + 4 * k, put ? static_cast<Word>(q12(place[k])) : word_at(m_, self + kPosition + 4 * k));
         p.wrote[k] = q12(place[k]);
         p.wrote_speed[k] = q12(speed[k]);
         set_word_at(m_, self + kPosition + 4 * k, static_cast<Word>(p.wrote[k]));
@@ -199,10 +229,13 @@ void KartPlay::feel_shadow() {
     const Vec front = p.cart.heading();
     const Vec side = unit(cross(front, Vec{0, 1, 0}));
     static constexpr double kAcross[kShadowAcross] = {-98, -62, 0, 62, 98};
-    static constexpr double kAlong[kShadowAlong] = {-146, -106, -40, 40, 106, 146};
+    static constexpr double kAlong[kShadowAlong] = {-146, -100, 0, 100, 146};
     Shadow net;
     for (int r = 0; r < kShadowAlong; ++r) {
         for (int c = 0; c < kShadowAcross; ++c) {
+            if ((r == 0 || r == kShadowAlong - 1) && (c == 0 || c == kShadowAcross - 1)) {
+                continue;   // a corner, below
+            }
             const Vec above = pose.place + side * kAcross[c] + front * kAlong[r];
             Hit hit;
             ShadowPoint& point = net[static_cast<std::size_t>(r * kShadowAcross + c)];
@@ -213,6 +246,17 @@ void KartPlay::feel_shadow() {
             const bool rim = r == 0 || r == kShadowAlong - 1 || c == 0 || c == kShadowAcross - 1;
             point.at = hit.point + hit.normal;
             point.dark = rim ? 0.0 : 0.62 * std::clamp(1.0 - height / 420.0, 0.0, 1.0);
+        }
+    }
+    // the corners, which show nothing themselves, from the points beside them: four lines less
+    for (const int r : {0, kShadowAlong - 1}) {
+        for (const int c : {0, kShadowAcross - 1}) {
+            const auto node = [&](int row, int column) -> ShadowPoint& { return net[static_cast<std::size_t>(row * kShadowAcross + column)]; };
+            const int in_r = r == 0 ? 1 : r - 1, in_c = c == 0 ? 1 : c - 1;
+            const ShadowPoint &a = node(r, in_c), &b = node(in_r, c), &in = node(in_r, in_c);
+            if (a.dark >= 0.0 && b.dark >= 0.0 && in.dark >= 0.0) {
+                node(r, c) = {a.at + b.at - in.at, 0.0};
+            }
         }
     }
     p.marks.set_shadow(net);
@@ -304,10 +348,100 @@ void KartPlay::frame(Word self) {
     p.marks.set_glow(at + a.to_world(model::kTailLight[0]), at + a.to_world(model::kTailLight[1]), a.back, p.braking);
     p.marks.advance(seconds, p.cart);
     p.light = 0.45 + 0.55 * std::clamp((static_cast<double>(int_at(m_, self + 0x3184)) + int_at(m_, self + 0x3188) + int_at(m_, self + 0x318c)) / (3.0 * 256.0), 0.0, 1.0);
+    // the camera's lines are not the player's own: what only stops a skater does not stop it
+    set_global_word(m_, kPhysicsActive, 0);
+    CameraInput look;
+    look.pose = p.cart.pose();
+    look.speed = p.cart.body().speed;
+    look.heading = p.cart.heading();
+    look.wheels_down = p.cart.wheels_down();
+    look.boosting = p.cart.boosting();
+    look.look_x = c.look_x;
+    look.look_y = c.look_y;
+    p.camera.advance(seconds, look, [this](const Vec& from, const Vec& to, Hit& hit) { return query(from, to, hit); });
+    p.looked = true;
+    set_global_word(m_, kPhysicsActive, 1);
+    sounds_and_rumble(self, seconds);
+    p.mph_wait -= seconds;
+    if (p.mph_wait <= 0.0) {
+        p.mph_wait += 0.1;
+        p.mph_wait = std::max(p.mph_wait, 0.0);
+        p.mph = static_cast<int>(std::lround(length(p.cart.body().speed) * kMphPerUnit));
+    }
     if (ride::state().trace != 0) {
-        p.micros += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
+        const double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
+        if (ride::state().trace < 0) {
+            p.cost += took;
+            p.worst = std::max(p.worst, took);
+            p.played += seconds;
+            ++p.cost_frames;
+            if (p.played >= 10.0) {
+                std::fprintf(stderr, "ride cost: %ld frames, %.0f us a frame, the worst %.0f, %.0f lines a frame\n", p.cost_frames, p.cost / static_cast<double>(p.cost_frames), p.worst,
+                             static_cast<double>(p.lines) / static_cast<double>(p.cost_frames));
+                p.cost = p.worst = p.played = 0.0;
+                p.cost_frames = p.lines = 0;
+            }
+            return;
+        }
+        p.micros += took;
         trace(self);
     }
+}
+
+// What is heard (ride.hpp Sounds) and felt: the engine by speed and pedal, the tyres by how they slide and on what, crashes by their force
+void KartPlay::sounds_and_rumble(Word self, double seconds) {
+    Playing& p = playing();
+    const ride::Controls& c = ride::state().controls;
+    ride::Sounds& s = ride::state().sounds;
+    const double pace = std::fabs(p.cart.forward_speed());
+    const double share = std::clamp(pace / p.cart.tuning().top_speed, 0.0, 1.4);
+    const bool boosting = p.cart.boosting();
+    const double pedal = std::max(static_cast<double>(c.throttle), pace < 700.0 ? static_cast<double>(c.brake) * 0.6 : 0.0);
+    // off the ground it runs free
+    const double free = p.cart.wheels_down() == 0 ? 0.18 * pedal : 0.0;
+    p.engine += (0.34 + 0.30 * share + 0.36 * pedal + (boosting ? 0.15 : 0.0) - p.engine) * (1.0 - std::exp(-7.0 * seconds));
+    p.engine_rate += (0.70 + 0.62 * share + 0.13 * pedal + free + (boosting ? 0.22 : 0.0) - p.engine_rate) * (1.0 - std::exp(-6.0 * seconds));
+    double slide = 0.0, loose = 0.0;
+    for (const Wheel& w : p.cart.wheels()) {
+        if (w.load > 0.0 && w.slide > 160.0) {
+            const double part = std::clamp((w.slide - 160.0) / 900.0, 0.0, 1.0);
+            double& at = w.surface == 3 || w.surface == 6 || w.surface == 14 ? loose : slide;
+            at = std::max(at, part);
+        }
+    }
+    const double quick = 1.0 - std::exp(-(slide > p.skid ? 22.0 : 9.0) * seconds);
+    p.skid += (slide - p.skid) * quick;
+    p.dirt += (loose - p.dirt) * quick;
+    s.engine = static_cast<float>(std::min(p.engine, 1.0));
+    s.engine_rate = static_cast<float>(p.engine_rate);
+    s.skid = p.skid > 0.01 ? static_cast<float>(0.25 + 0.65 * p.skid) : 0.0f;
+    s.skid_rate = static_cast<float>(0.85 + 0.35 * p.skid);
+    s.dirt = p.dirt > 0.01 ? static_cast<float>(0.3 + 0.6 * p.dirt) : 0.0f;
+    s.beeps += c.square && !p.horn_held ? 1 : 0;
+    p.horn_held = c.square;
+    // CBruce__Vibrate(length, motor, strength): the game's own way to the pad, with its setting; a length is 66 ms
+    const auto rumble = [&](Word length, double strength) { engine(kVibrate, {self, length, 1, static_cast<Word>(std::lround(std::clamp(strength, 0.0, 1.0) * 255.0))}); };
+    p.hush = std::max(0.0, p.hush - seconds);
+    const Knocks knocks = p.cart.take_knocks();
+    const double crash = std::clamp((knocks.crash - 280.0) / 1500.0, 0.0, 1.0);
+    const double landing = std::clamp((knocks.landing - 650.0) / 1300.0, 0.0, 1.0);
+    const bool heard = p.hush == 0.0 && (crash > 0.0 || landing > 0.45);
+    if (heard) {
+        s.crash = static_cast<float>(std::max(0.3 + 0.7 * crash, 0.5 * landing));
+        ++s.crashes;
+        p.hush = 0.22;
+    }
+    if (heard && crash > 0.0) {
+        rumble(2 + static_cast<Word>(4.0 * crash), 0.35 + 0.65 * crash);
+    } else if (landing > 0.0) {
+        rumble(2 + static_cast<Word>(2.0 * landing), 0.25 + 0.55 * landing);
+    } else if (boosting && !p.boosted) {
+        rumble(3, 0.5);
+    } else if (std::max(p.skid, p.dirt) > 0.2 && global_word(m_, kFrames30) != 0 && p.hush == 0.0) {
+        rumble(1, 0.0);
+    }
+    p.boosted = boosting;
+    ++s.frame;
 }
 
 void KartPlay::trace(Word self) {
@@ -316,7 +450,7 @@ void KartPlay::trace(Word self) {
         const Pose drawn = p.cart.pose();
         if (global_word(m_, kFrames30) != 0) {
             for (const Vec& n : {Vec{0, -1, 0}, Vec{0, 1, 0}, Vec{1, 0, 0}, Vec{-1, 0, 0}, Vec{0, 0, 1}, Vec{0, 0, -1}}) {
-                const Vec l = skater_light(n);
+                const Vec l = skater_lights().on(n);
                 std::fprintf(stderr, "%s%.2f %.2f %.2f", n.y < 0 ? "ride light: " : " | ", l.x, l.y, l.z);
             }
             std::fprintf(stderr, " shade %d\n", int_at(m_, self + 0x317c));
@@ -334,29 +468,34 @@ void KartPlay::trace(Word self) {
     }
     const Pose pose = p.cart.now();
     const Axes a = p.cart.axes();
-    std::fprintf(stderr, "ride: %u at %.1f %.1f %.1f mph %.1f forward %.1f front %.2f %.2f %.2f up %.2f wheels %d steer %.2f boost %.2f air %.2f right %d rescue %d skater %.0f %.0f %.0f lines %ld us %.0f\n",
+    std::fprintf(stderr, "ride: %u at %.1f %.1f %.1f mph %.1f forward %.1f front %.2f %.2f %.2f up %.2f wheels %d steer %.2f boost %.2f air %.2f right %d rescue %d skater %.0f %.0f %.0f lines %ld us %.0f ground %u slide %.0f camera %.1f %.1f %.1f\n",
                  p.frames, pose.place.x, pose.place.y, pose.place.z, length(p.cart.body().speed) * kMphPerUnit, p.cart.forward_speed() * kMphPerUnit, a.front().x, a.front().y, a.front().z,
                  -a.up().y, p.cart.wheels_down(), p.cart.steer_angle(), p.cart.boost_left(), p.cart.air_seconds(), p.cart.rightings(), p.cart.rescues(), int_at(m_, self + 8) / kQ12,
-                 int_at(m_, self + 12) / kQ12, int_at(m_, self + 16) / kQ12, p.lines, p.micros);
+                 int_at(m_, self + 12) / kQ12, int_at(m_, self + 16) / kQ12, p.lines, p.micros, p.cart.wheels()[2].surface, std::max(p.cart.wheels()[2].slide, p.cart.wheels()[3].slide),
+                 p.camera.place().x, p.camera.place().y, p.camera.place().z);
     ++p.frames;
     p.lines = 0;
     p.micros = 0.0;
 }
 
 // The skater's own light on a face turned to `n` (M3D_SubmitGeometryPackets 0x004d11d0): his three lights, their colours scaled by the ground's shade, and the light from all around
-Vec KartPlay::skater_light(const Vec& n) const {
+KartPlay::Lights KartPlay::skater_lights() const {
     const Word at = global_word(m_, kPlayerOne) + 0x31ac;
-    double from[3];
+    Lights l;
     for (Word k = 0; k < 3; ++k) {
-        const Word row = at + 6 * k;
-        from[k] = std::max(0.0, dot(n, {short_at(m_, row) / kQ12, short_at(m_, row + 2) / kQ12, short_at(m_, row + 4) / kQ12}));
+        const Word row = at + 6 * k, colours = at + 0x14 + 6 * k;
+        l.from[k] = {short_at(m_, row) / kQ12, short_at(m_, row + 2) / kQ12, short_at(m_, row + 4) / kQ12};
+        for (Word c = 0; c < 3; ++c) {
+            l.colour[k][c] = short_at(m_, colours + 2 * c) / kQ12;
+        }
+        l.around[k] = int_at(m_, at + 0x28 + 4 * k) / kQ12;
     }
-    double sum[3];
-    for (Word c = 0; c < 3; ++c) {
-        const Word row = at + 0x14 + 6 * c;
-        sum[c] = (from[0] * short_at(m_, row) + from[1] * short_at(m_, row + 2) + from[2] * short_at(m_, row + 4) + int_at(m_, at + 0x28 + 4 * c)) / kQ12;
-    }
-    return {sum[0], sum[1], sum[2]};
+    return l;
+}
+Vec KartPlay::Lights::on(const Vec& n) const {
+    const double share[3] = {std::max(0.0, dot(n, from[0])), std::max(0.0, dot(n, from[1])), std::max(0.0, dot(n, from[2]))};
+    const auto sum = [&](int c) { return share[0] * colour[c][0] + share[1] * colour[c][1] + share[2] * colour[c][2] + around[c]; };
+    return {sum(0), sum(1), sum(2)};
 }
 
 // The faces are drawn with the light of their normals (the selector's bit 2, as the skater's are), worked out here
@@ -372,7 +511,7 @@ void KartPlay::light(Word model, const Axes& turn, double all) {
         Vec bright{all, all, all};
         if (all <= 0.0) {
             // his light is hard (a side can be a third of the top): the cart takes half of it, and the place's brightness evenly
-            const Vec hard = skater_light(turn.to_world({short_at(m_, at) / kQ12, short_at(m_, at + 2) / kQ12, short_at(m_, at + 4) / kQ12}));
+            const Vec hard = lights_.on(turn.to_world({short_at(m_, at) / kQ12, short_at(m_, at + 2) / kQ12, short_at(m_, at + 4) / kQ12}));
             const auto soft = [place](double v) { return place * (0.55 + 0.45 * std::min(v, 1.1)); };
             bright = {soft(hard.x), soft(hard.y), soft(hard.z)};
         }
@@ -385,12 +524,49 @@ void KartPlay::light(Word model, const Axes& turn, double all) {
     }
 }
 
+// The game's free camera, a replay and Arcade's home keep the game's view
+bool KartPlay::viewing() const {
+    return playing().placed && playing().looked && !playing().home && global_word(m_, kFreeCamera) == 0 && !host_options().arcade_menu_view;
+}
+
+namespace {
+int g_kept_width = -1;
+}
+void KartPlay::begin_view(Word view, Word edges) {
+    if (!viewing()) {
+        return;
+    }
+    const Camera& camera = playing().camera;
+    const Vec at = camera.place(), towards = at + camera.forward() * 400.0;
+    const double place[3] = {at.x, at.y, at.z}, target[3] = {towards.x, towards.y, towards.z};
+    const Vec columns[3] = {camera.right(), camera.down(), camera.forward()};
+    for (Word k = 0; k < 3; ++k) {
+        const Word whole = static_cast<Word>(static_cast<std::int32_t>(std::lround(place[k])));
+        set_word_at(m_, view + 4 + 4 * k, whole);
+        set_word_at(m_, view + 0x14 + 4 * k, static_cast<Word>(static_cast<std::int32_t>(std::lround(target[k]))));
+        set_word_at(m_, view + 0x34 + 0x14 + 4 * k, whole);
+        const double rows[3] = {columns[k].x, columns[k].y, columns[k].z};
+        for (Word r = 0; r < 3; ++r) {
+            set_half_at(m_, view + 0x34 + 2 * (3 * r + k), static_cast<Word>(static_cast<std::int32_t>(std::lround(rows[r] * kQ12))));
+        }
+    }
+    g_kept_width = half_at(m_, edges + 0xc);
+    set_half_at(m_, edges + 0xc, static_cast<Word>(std::lround(g_kept_width * camera.wide())));
+}
+void KartPlay::end_view(Word edges) {
+    if (g_kept_width >= 0) {
+        set_half_at(m_, edges + 0xc, static_cast<Word>(g_kept_width));
+        g_kept_width = -1;
+    }
+}
+
 // As render_objects draws a car, but at its exact place and turn: the two-level transform of the models with bones (render_model.cpp), its matrix the model's times the view's and its bone the
 // 1/16 such a model's units are of the world's. The turn is kept four times larger in the first matrix and four times smaller in the second, for two more bits of it.
 void KartPlay::draw_model(Word model, const Vec& place, const Axes& turn, double all) {
     const Word view = global_word(m_, 0x005620e0);
     const Vec columns[3] = {turn.left, turn.down, turn.back};
-    const Vec from = place - Vec{static_cast<double>(int_at(m_, view + 4)), static_cast<double>(int_at(m_, view + 8)), static_cast<double>(int_at(m_, view + 12))};
+    // (from the camera's exact place, not the whole units the view's record has: seen from the driver's seat a unit is a jump)
+    const Vec from = place - (viewing() ? playing().camera.place() : Vec{static_cast<double>(int_at(m_, view + 4)), static_cast<double>(int_at(m_, view + 8)), static_cast<double>(int_at(m_, view + 12))});
     light(model, turn, all);
     renderkit::subunit::Offset& exact = renderkit::subunit::offset();
     for (Word r = 0; r < 3; ++r) {
@@ -429,6 +605,10 @@ void KartPlay::draw() {
     if (!p.placed || byte_at(m_, record + 0xa) == 0) {
         return;
     }
+    struct Clock {   // (OT_RIDE_TRACE=-1: the drawing is part of what a frame costs)
+        std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
+        ~Clock() { playing().cost += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count(); }
+    } clock;
     set_global_half(m_, 0x00563a54, global_half(m_, 0x00563a44));
     set_global_half(m_, 0x00563a10, global_half(m_, 0x0056209c));
     set_global_half(m_, 0x00563a64, global_half(m_, 0x00564368));
@@ -449,6 +629,7 @@ void KartPlay::draw() {
     set_global_word(m_, 0x00563a58, colours);
     set_global_word(m_, 0x00563a84, colours);
 
+    lights_ = skater_lights();
     const Pose pose = p.cart.pose();
     const Axes a = axes_of(pose.turn);
     const Word models = word_at(m_, record + 0x14);
@@ -491,9 +672,13 @@ void KartPlay::draw() {
         }
     }
     model::Lean lean = p.lean;
+    const bool seated = viewing() && p.camera.view() == View::kSeat;
     lean.wheel = wheel;
     for (Word k = 0; k < vertices; ++k) {
-        const Vec v = model::driver_vertex(p.driver[k], lean);
+        Vec v = model::driver_vertex(p.driver[k], lean);
+        if (seated && p.driver[k].y < -9.0) {
+            v = {33.0, 10.0, 44.0};   // from his own eyes: his arms, not his head
+        }
         const Word at = driver + 0x1c + 8 * k;
         set_half_at(m_, at, static_cast<Word>(static_cast<std::int32_t>(std::lround(v.x * 16.0))));
         set_half_at(m_, at + 2, static_cast<Word>(static_cast<std::int32_t>(std::lround(v.y * 16.0))));

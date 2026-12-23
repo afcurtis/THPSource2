@@ -25,7 +25,7 @@ struct ShadowPoint {
     Vec at;
     double dark = -1.0;       // below 0: no ground there
 };
-inline constexpr int kShadowAcross = 5, kShadowAlong = 6;
+inline constexpr int kShadowAcross = 5, kShadowAlong = 5;
 using Shadow = std::array<ShadowPoint, kShadowAcross * kShadowAlong>;
 
 struct Look {

@@ -1,4 +1,5 @@
 // The golf cart's physics on made-up worlds (kart_physics.hpp; plans golfcart.md C1): the drive's numbers, that it cannot pass a wall, and that it is the same at any frame rate.
+#include "kart_camera.hpp"
 #include "kart_physics.hpp"
 
 #include <algorithm>
@@ -418,6 +419,162 @@ void walls() {
 }
 
 // put on its roof by a wide roll, then left
+// What stopped or tipped it in the levels (C3): low ledges, quarter pipes met slowly, drop-ins
+void ledges_and_pipes() {
+    for (const double height : {24.0, 40.0, 44.0}) {
+        for (const double pace : {0.0, 700.0, 1400.0, 2150.0}) {
+            World w;
+            w.floor(-5000, -1000, 5000, 20000);
+            w.wall(5000, -1000, 0.0, -height);
+            w.floor(-5000, -60000, 5000, -1000, -height);
+            Kart k = standing();
+            run(k, w, {}, 0.2);
+            k.shove({0, 0, -pace}, k.body().centre);
+            double least = 1.0, slowest = 1e9;
+            run(k, w, gas(), 3.5, [&](double) {
+                least = std::min(least, upness(k));
+                if (k.now().place.z < -880.0 && k.now().place.z > -1300.0) {
+                    slowest = std::min(slowest, k.forward_speed());
+                }
+            });
+            if (g_print) {
+                std::printf("ledge %.0f at %.0f: z %.0f least up %.2f slowest %.0f crash %.0f\n", height, pace, k.now().place.z, least, slowest, k.take_knocks().crash);
+            }
+            expect(k.now().place.z < -1400.0 && least > 0.75 && slowest > 0.55 * pace, "a low ledge is driven over", slowest);
+        }
+    }
+    World high;
+    high.floor(-5000, -1000, 5000, 20000);
+    high.wall(5000, -1000, 0.0, -75.0);
+    high.floor(-5000, -60000, 5000, -1000, -75.0);
+    Kart h = standing();
+    run(h, high, gas(), 3.0);
+    expect(h.now().place.z > -1000.0, "a high one is a wall", h.now().place.z);
+    // a quarter pipe of 12 faces, radius 600, straight on, at walking to full speed; then 8 s with the pedal down and nothing done about it
+    World pipe;
+    pipe.floor(-5000, -1000, 5000, 20000);
+    for (int k = 0; k < 12; ++k) {
+        const double a = k * 1.5 / 12.0, b = (k + 1) * 1.5 / 12.0;
+        pipe.slope(5000, -1000 - 600 * std::sin(a), -600 * (1 - std::cos(a)), -1000 - 600 * std::sin(b), -600 * (1 - std::cos(b)));
+    }
+    pipe.floor(-5000, -20000, 5000, -1000 - 600 * std::sin(1.5), -600 * (1 - std::cos(1.5)));
+    int over = 0;
+    for (const double pace : {200.0, 500.0, 800.0, 1100.0, 1500.0, 2100.0}) {
+        for (const bool pedal : {false, true}) {
+            Kart k = standing();
+            k.place({0, -kRestHeight, -700}, {0, 0, -1});
+            run(k, pipe, {}, 0.2);
+            k.shove({0, 0, -pace}, k.body().centre);
+            double least = 1.0;
+            run(k, pipe, gas(pedal ? 1.0 : 0.0), 6.0, [&](double) { least = std::min(least, upness(k)); });
+            over += k.rightings() + (upness(k) < 0.0 ? 1 : 0);
+            if (g_print) {
+                std::printf("pipe at %.0f gas %d: least up %.2f end up %.2f z %.0f rightings %d\n", pace, pedal, least, upness(k), k.now().place.z, k.rightings());
+            }
+        }
+    }
+    expect(over <= 1, "a quarter pipe does not roll it over", over);
+    // a drop-in: from a platform down 60 degrees and out, rolling slowly and fast
+    World drop;
+    drop.floor(-5000, 0, 5000, 5000, -1000.0);
+    drop.slope(5000, 0, -1000, -400, -300);
+    drop.slope(5000, -400, -300, -800, -60);
+    drop.slope(5000, -800, -60, -1100, 0);
+    drop.floor(-5000, -60000, 5000, -1100);
+    over = 0;
+    for (const double pace : {150.0, 400.0, 900.0, 1800.0}) {
+        Kart k;
+        k.place({0, -1000 - kRestHeight, 300}, {0, 0, -1});
+        run(k, drop, {}, 0.2);
+        k.shove({0, 0, -pace}, k.body().centre);
+        double least = 1.0;
+        run(k, drop, gas(0.3), 5.0, [&](double) { least = std::min(least, upness(k)); });
+        over += least < 0.1 || k.rightings() != 0 ? 1 : 0;
+        if (g_print) {
+            std::printf("drop-in at %.0f: least up %.2f end up %.2f z %.0f rightings %d\n", pace, least, upness(k), k.now().place.z, k.rightings());
+        }
+    }
+    expect(over == 0, "nor a drop-in", over);
+    // a niche it cannot turn in: the button takes it out once it has tried
+    World niche;
+    niche.floor(-9000, -9000, 9000, 9000);
+    niche.wall(9000, -3000);
+    Kart n = standing();
+    run(n, niche, gas(), 8.0);
+    Input button = gas();
+    run(n, niche, {}, 0.1);
+    button.reset = true;
+    run(n, niche, button, 0.02);
+    expect(n.now().place.z > -2400.0 && upness(n) > 0.98, "the button takes it out of where it is caught", n.now().place.z);
+}
+
+// The cameras (kart_camera.hpp): level behind it through a flip, calm in a short reverse, never behind a wall, the same at any frame rate
+CameraInput seen(const Kart& k) {
+    CameraInput in;
+    in.pose = k.pose();
+    in.speed = k.body().speed;
+    in.heading = k.heading();
+    in.wheels_down = k.wheels_down();
+    in.boosting = k.boosting();
+    return in;
+}
+void cameras() {
+    const World w = flat();
+    const auto facing = [](const Camera& c, Vec way) { return dot(unit({c.forward().x, 0.0, c.forward().z}), way); };
+    Vec ends[2];
+    for (const int rate : {30, 120}) {
+        Kart k = standing();
+        Camera c;
+        const auto follow = [&](const Input& in, double seconds, auto each) {
+            for (int f = 0; f < static_cast<int>(seconds * rate + 0.5); ++f) {
+                k.advance(kStepsPerSecond / rate, in, w.line());
+                c.advance(1.0 / rate, seen(k), w.line());
+                each();
+            }
+        };
+        follow(gas(), 4.0, [] {});
+        expect(c.place().z > k.pose().place.z + 250.0 && facing(c, {0, 0, -1}) > 0.999, "behind it at speed", c.place().z - k.pose().place.z);
+        Input turn = gas(0.7);
+        turn.steer = 0.5;
+        follow(turn, 1.0, [] {});
+        ends[rate == 30 ? 0 : 1] = c.place() - k.pose().place;
+        Input stop;
+        stop.brake = 1.0;
+        double least = 1.0;
+        while (k.forward_speed() > 0.0) {
+            follow(stop, 0.1, [] {});
+        }
+        const Vec before = c.forward();
+        follow(stop, 1.2, [&] { least = std::min(least, dot(before, c.forward())); });
+        expect(least > 0.97 && k.forward_speed() < -200.0, "a short reverse does not swing it round", least);
+        // a flip with the stick
+        k.shove({0, -1400, 0}, k.body().centre);
+        Input flip;
+        flip.pitch = 1.0;
+        double roll = 0.0, jolt = 0.0;
+        Vec last = c.forward();
+        follow(flip, 1.2, [&] {
+            roll = std::max(roll, std::fabs(c.right().y));
+            jolt = std::max(jolt, std::acos(std::min(1.0, dot(last, c.forward()))) * rate);
+            last = c.forward();
+        });
+        expect(roll < 1e-6, "the horizon is level through a flip", roll);
+        expect(jolt < 4.0, "and the view does not jerk", jolt);
+        c.set_view(View::kSeat);
+        follow({}, 2.0, [] {});
+        expect(facing(c, k.heading()) > 0.999 && length(c.place() - k.pose().place) < 70.0, "the seat looks ahead", facing(c, k.heading()));
+    }
+    expect(length(ends[0] - ends[1]) < 12.0, "at 30 and 120 frames a second the same", length(ends[0] - ends[1]));
+    // backed up to a wall, and in a narrow alley
+    World room = flat();
+    room.add({{-900, 0, 200}, {900, 0, 200}, {900, -900, 200}, {-900, -900, 200}}, {0, 0, -1});
+    Kart k = standing();
+    Camera c;
+    run(k, room, {}, 1.0, [&](double) { c.advance(1.0 / kStepsPerSecond, seen(k), room.line()); });
+    expect(c.place().z < 199.0, "not through the wall behind it", c.place().z);
+    expect(c.place().y < -200.0, "but up over it", c.place().y);
+}
+
 void rightings() {
     const World w = flat();
     for (int n = 0; n < 2; ++n) {
@@ -552,6 +709,8 @@ int main(int argc, char** argv) {
     corners();
     jumps();
     walls();
+    ledges_and_pipes();
+    cameras();
     rightings();
     frame_rates();
     anything();
