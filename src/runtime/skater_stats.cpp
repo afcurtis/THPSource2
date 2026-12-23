@@ -1,4 +1,5 @@
 #include "skater_views.hpp"
+#include "moves_numbers.hpp"
 
 // Phase 4.15a: the stats of a skater (physics.cpp, 0x0048f090..0x0048f590): the deck records, the stat levels a character starts with and the stat value the physics reads.
 
@@ -101,6 +102,7 @@ void SkaterKit::init_stats(Word self) {
 // share of it through stat 6 (balance), the bail lock adds a fixed amount up to its limit, stat 6 itself is capped at 100, and the tag mode lets the tag layer change the value. Cheat 12 makes stat 4 250.
 std::int32_t SkaterKit::profile_value(Word self, Word selector) {
     constexpr Word kMsgStat = 0x00536a90;
+    const moves::Numbers& numbers = moves::numbers();
     check(s(selector) >= 0 && s(selector) <= 10, kMsgStat);
     const Word record = engine_value(kFindTrickConfig, {skater_at(m_, self).skater_resource().address});
     std::int32_t value;
@@ -117,17 +119,19 @@ std::int32_t SkaterKit::profile_value(Word self, Word selector) {
         value = global_int(m_, globals::kStatOverride) * 10;
     }
     if ((skater_at(m_, self).field_2f70() & 0xfffff000u) != 0 || (engine_value(kGetCheat, {6}) & 0xff) != 0) {
-        value += s(word_at(m_, globals::kStatBonusScale + 4 * selector) * 30u) / 100;      // (32-bit products wrap)
+        const Word share = numbers.special != nullptr && selector < 10 ? u(numbers.special[selector]) : word_at(m_, globals::kStatBonusScale + 4 * selector);
+        value += s(share * 30u) / 100;      // (32-bit products wrap)
     }
-    if (value > int_at(m_, globals::kStatLimit + 4 * selector)) {
-        value = int_at(m_, globals::kStatLimit + 4 * selector);
+    const std::int32_t limit = numbers.limit != nullptr && selector < 10 ? numbers.limit[selector] : int_at(m_, globals::kStatLimit + 4 * selector);
+    if (value > limit) {
+        value = limit;
     }
     if (selector == 6) {
         if (value > 100 || global_word(m_, globals::kBailLocked) != 0) {
             value = 100;
         }
     } else {
-        if (((word_at(m_, self + skater::kFlags) >> 1) & 1) != skater_at(m_, self).selectable()) {
+        if (numbers.facing && ((word_at(m_, self + skater::kFlags) >> 1) & 1) != skater_at(m_, self).selectable()) {
             const std::int32_t balance = profile_value(self, 6);
             const std::int32_t reduced = s(u(balance + 100) * u(value) * 50u) / 10000;
             value += s(word_at(m_, globals::kStatFacingScale + 4 * selector) * u(reduced - value)) / 100;

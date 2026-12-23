@@ -1,4 +1,5 @@
 #include "skater_views.hpp"
+#include "moves_numbers.hpp"
 
 // Phase 4.15a: the speed damping, the collision of two skaters and the trigger check of physics.cpp (0x0049d2f0, 0x0049d480, 0x0049d740).
 
@@ -60,9 +61,9 @@ void SkaterKit::damp_response_vector(Word self) {
         }
         speed = integer_sqrt(math_.dot_q12(self + kVelocity, self + kVelocity)) << 6;
     }
-    if (speed > limit(0x186)) {
+    if (speed > limit(moves::numbers().soft_limit)) {
         for (Word k = 0; k < 3; ++k) {
-            const std::int32_t drag = math_.mul_q12(100, int_at(m_, self + kVelocity + 4 * k));
+            const std::int32_t drag = math_.mul_q12(moves::numbers().soft_drag, int_at(m_, self + kVelocity + 4 * k));
             set_word_at(m_, self + kVelocity + 4 * k, u(int_at(m_, self + kVelocity + 4 * k) - (mul(drag, global_int(m_, globals::kAnimationTimeScale)) >> 8)));
         }
     }

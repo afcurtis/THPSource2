@@ -1,5 +1,6 @@
 // The moves of other games (moves.hpp, moves_presets.hpp, skater_moves.cpp; plans PSXAssets.md A7) on hand-built memory: the presets, the revert's window, its trigger
 // and its end, the level out, and that nothing of it runs with THPS2's moves.
+#include "moves_numbers.hpp"
 #include "moves.hpp"
 #include "skater_kit.hpp"
 
@@ -84,18 +85,41 @@ constexpr std::uint32_t kLand = 0x0048f8f0, kGap = 0x0048f690, kAnimation = 0x00
 
 void test_presets() {
     using namespace moves;
-    CHECK(preset(1) == 0 && preset(2) == kManual && preset(3) == (kManual | kRevert | kMeter) &&
-          preset(4) == (kManual | kRevert | kLevelOut | kSpine | kPivot | kGrindExtend | kLipExtend | kMultiFlip | kMeter));
+    CHECK(preset(1) == kPhysics && preset(2) == kManual && preset(3) == (kManual | kRevert | kPhysics | kMeter) &&
+          preset(4) == (kManual | kRevert | kLevelOut | kSpine | kPivot | kGrindExtend | kLipExtend | kMultiFlip | kPhysics | kMeter));
     CHECK(HostOptions{}.move_bits == preset(2));
     CHECK(resolve(Choice::thps2, 0, 4) == Rules{} && resolve(Choice::match, 0, 2) == Rules{});
     CHECK(resolve(Choice::match, 0, 3).tag == "thps3" && resolve(Choice::match, 0, 3).bits == preset(3));
-    CHECK(resolve(Choice::thps1, 0, 4).tag == "thps1" && resolve(Choice::thps1, 0, 4).bits == 0);
+    CHECK(resolve(Choice::thps1, 0, 4).tag == "thps1" && resolve(Choice::thps1, 0, 4).bits == kPhysics);
     CHECK(resolve(Choice::custom, kThps2, 4) == Rules{});   // a mix that is THPS2's is not another
     CHECK(resolve(Choice::custom, kThps2 | kMeter, 4) == (Rules{kThps2 | kMeter, 2, {}}));   // the meter is no other rule
     CHECK(resolve(Choice::custom, kRevert, 1).tag == "custom" && resolve(Choice::custom, kRevert, 1).game == 4);
     CHECK(resolve(Choice::custom, kRevert, 1, 4).tag == "thps4" && resolve(Choice::thps2, 0, 1, 4).bits == preset(4));   // forced
     CHECK(parse_switches("manual,junk,level_out") == (kManual | kLevelOut) && format_switches(kManual | kLevelOut) == "manual,level_out");
     CHECK(parse_choice("match") == Choice::match && parse_choice("junk") == Choice::thps2 && tag_name("") == "THPS2 moves" && tag_name("thps3") == "THPS3 moves");
+}
+
+// Speed and jump (X1): whose numbers a run has, its tag, and the rows against the other games' own formulas (whole levels, THPS1's integers)
+void test_numbers() {
+    using namespace moves;
+    CHECK(HostOptions{}.physics_game == 2 && &numbers() == &kNumbers[1]);
+    CHECK(resolve(Choice::thps2, kPhysics, 1).physics == 2 && resolve(Choice::thps1, 0, 4).physics == 1 && resolve(Choice::thps3, 0, 2).physics == 3 && resolve(Choice::thps4, 0, 1).physics == 4);
+    CHECK(resolve(Choice::match, 0, 1).physics == 1 && resolve(Choice::match, 0, 2) == Rules{} && resolve(Choice::thps2, 0, 1, 4).physics == 4);
+    const Rules only = resolve(Choice::custom, kThps2 | kPhysics, 1);   // THPS2's moves and only this switch: never THPS2's boards
+    CHECK(only.tag == "custom" && only.physics == 1 && resolve(Choice::custom, kThps2 | kPhysics, 2).tag == "custom" && resolve(Choice::custom, kThps2 | kPhysics | kMeter, 4).tag == "custom");
+    CHECK(resolve(Choice::custom, kThps2 | kPhysics, 0).physics == 2 && resolve(Choice::custom, kRevert, 1).physics == 2);
+    CHECK((parse_switches("manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,balance_meter") & kPhysics) == 0);   // an older file's
+    CHECK(kNumbers[2].drop_step == 200 && kNumbers[2].soft_limit == 390 && kNumbers[3].drop_step == 0 && kNumbers[3].soft_limit == 370);
+    const Numbers& one = kNumbers[0];
+    for (int level = 0; level <= 10; ++level) {
+        const int stat = 10 * level;
+        CHECK(((stat + one.vert_jump_base) * one.vert_jump_scale / 10000) / 10 == 32 - (10 - level + 1) / 2);
+        CHECK((stat + one.rail_kick_base) * one.rail_kick_scale / 10000 / 10 == level + 5);
+        CHECK((one.rail_start_base - stat * one.rail_start_per_stat) / 10000 == 100 - 15 * level);
+        CHECK((stat * one.rail_swing_per_stat + one.rail_swing_base) / 10000 == 3 * level + 28);
+        CHECK((stat * one.rail_time_per_stat + one.rail_time_base) * 2000 / 10000 == 80 && (800000 - stat * one.rail_reseed_per_stat) / 10000 == 80 - 3 * level);
+        CHECK((stat * one.spin_per_stat + one.spin_base) * 25 / 10000 == 1);
+    }
 }
 
 void test_off() {
@@ -303,7 +327,7 @@ void test_spine() {
         }
         CHECK(frames == 16 * 0x100 / static_cast<int>(scale) && widest < 0x500);   // no jump on the way over
         CHECK(sword(w, 0x310c) <= -0xff0 && sword(w, 0x4c) == 0 && sword(w, 0x3134) == -0x1000 && w.calls(kLeaveTo) == 2);
-        CHECK(sword(w, 0x08) < 0 && moves::of(kSkater).spine);   // on the other side, until the landing
+        CHECK(sword(w, 0x08) == 0 && moves::of(kSkater).spine);   // at the other side's wall, not a frame's way past it, until the landing
         w.mem.set32(kSkater + 0x30b8, 0);
         w.kit.moves_input(kSkater);
         CHECK(!moves::of(kSkater).spine);
@@ -515,6 +539,7 @@ void test_replay() {
 
 int main() {
     test_presets();
+    test_numbers();
     test_off();
     test_revert();
     test_level_out();

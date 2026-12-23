@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves_numbers.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
 
@@ -330,7 +331,7 @@ void SkaterKit::do_ground_physics(Word self) {
     // the speed flag against stat 3, then the basis from the orientation shorts
     const std::int32_t speed = s(u(integer_sqrt(math_.dot_q12(self + 0x4c, self + 0x4c))) << 6);
     const std::int32_t stat = s(thiscall_value(kProfileValue, self, {3}));
-    sk.set_field_2d94(speed > s(u(mul(s(u(stat) + 0x186), 45)) << 12) / 280 ? 1 : 0);
+    sk.set_field_2d94(speed > s(u(mul(s(u(stat) + u(moves::numbers().soft_limit)), 45)) << 12) / 280 ? 1 : 0);
     fru_from_rotation_matrix(self);
 
     // the floor: a line from 70 units up the up vector to 256 below that
@@ -526,7 +527,7 @@ void SkaterKit::do_ground_physics(Word self) {
         }
     };
     if (sk.field_2d94() != 0) {
-        brake(0);
+        brake(moves::numbers().soft_brake);
     } else if (autokick != 0) {
         brake(8);
     }
@@ -611,11 +612,11 @@ void SkaterKit::ground_surface_response(Word self) {
     if (bouncing) {
         const Word counter = static_cast<Word>(sk.active_trick_stack_count());
         const Word level = counter != 0 ? thiscall_value(kLevelValue, self + 0x168, {counter - 1}) : sk.field_306c();
-        const Word stat = thiscall_value(kProfileValue, self, {4}) + 0x12c;
+        const Word stat = u(mul(s(thiscall_value(kProfileValue, self, {4})), moves::numbers().spin_per_stat) + moves::numbers().spin_base);
         const std::int32_t product = mul(mul(mul(s(stat), amount), 5), 5);
         std::int32_t scaled = static_cast<std::int32_t>((static_cast<std::int64_t>(0x68db8bad) * product) >> 32) >> 12;     // (a division by 10000 as the compiler built it)
         scaled += static_cast<std::int32_t>(static_cast<Word>(scaled) >> 31);
-        const std::int32_t reduced = mul(scaled, s(100u - level * 9));
+        const std::int32_t reduced = mul(scaled, s(100u - level * u(moves::numbers().spin_loss)));
         std::int32_t result = static_cast<std::int32_t>((static_cast<std::int64_t>(0x51eb851f) * reduced) >> 32) >> 5;       // (a division by 100)
         result += static_cast<std::int32_t>(static_cast<Word>(result) >> 31);
         amount = result;
@@ -779,7 +780,7 @@ void SkaterKit::surface_response_correction(Word self, Word argument) {
     const std::int32_t fraction = magic_divide(mul(first, length), static_cast<std::int32_t>(0xa151c331u), 13);
     const auto limit = [&]() {
         const std::int32_t stat = s(thiscall_value(kProfileValue, self, {3}));
-        return magic_divide(s(u(mul(s(u(stat) + 0x186), 45)) << 12), static_cast<std::int32_t>(0xea0ea0ebu), 8);
+        return magic_divide(s(u(mul(s(u(stat) + u(moves::numbers().soft_limit)), 45)) << 12), static_cast<std::int32_t>(0xea0ea0ebu), 8);
     };
     if (speed > limit()) {
         speed = limit();
@@ -1187,11 +1188,14 @@ void SkaterKit::air_collision_recovery(Word self, Word normal_xy, Word normal_z)
     if (global_word(m_, kSlowMotion) != 0 || global_word(m_, kSecondFlag) != 0) {
         return;
     }
+    if (moves::numbers().drop_step == 0) {   // Not retail: a game without a bail from a height
+        return;
+    }
     const std::int32_t level = sk.field_2de8();
     const Word base = sk.field_2f3c();
     Word limit = base;
     if (level != 0) {
-        limit = base + u(mul(11 - level, 60));
+        limit = base + u(mul(11 - level, moves::numbers().drop_step));
     }
     const std::int32_t height = s(sk.field_2f40() + sk.field_2f38()) >> 12;
     if (height > s(limit)) {

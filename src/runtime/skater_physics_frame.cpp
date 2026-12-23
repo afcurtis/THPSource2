@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves_numbers.hpp"
 #include "level_set.hpp"
 #include "skater_views.hpp"
 
@@ -113,7 +114,7 @@ void SkaterKit::physics_frame(Word self) {
     set_word_at(m_, self + 0x2db0, 0);
     if (skater_at(m_, self).physics_state() == 2) {
         const std::int32_t value = s(thiscall_value(kProfileValue, self, {1}));
-        set_word_at(m_, self + 0x2dac, u(mul(mul(500 - value, int_at(m_, self + 0x2dac)), 20) / 10000));
+        set_word_at(m_, self + 0x2dac, u(mul(mul(500 - mul(value, moves::numbers().hangtime), int_at(m_, self + 0x2dac)), 20) / 10000));
     }
     if ((engine_value(kCheatOn, {0xc}) & 0xff) != 0) {
         set_word_at(m_, self + 0x2dac, u(mul(int_at(m_, self + 0x2dac), 150) / 100));

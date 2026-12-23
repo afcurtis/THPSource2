@@ -82,14 +82,17 @@ void moves_each_poll() {
     }
     static int said = -1;
     static std::uint32_t said_bits = 0;
+    static int said_physics = 0;
     const int game = own_game(static_cast<std::int32_t>(*arena::host<const std::uint32_t>(kCurrentLevel)));
     const moves::Rules rules = rules_on(game);
     runtime::host_options().move_bits = rules.bits;
     runtime::host_options().moves_game = rules.game;
-    if (said != rules.game || said_bits != rules.bits) {
+    runtime::host_options().physics_game = rules.physics;
+    if (said != rules.game || said_bits != rules.bits || said_physics != rules.physics) {
         said = rules.game;
         said_bits = rules.bits;
-        std::printf("moves: %s (%s), numbers of THPS%d\n", rules.tag.empty() ? "thps2" : rules.tag.c_str(), moves::format_switches(rules.bits).c_str(), rules.game);
+        said_physics = rules.physics;
+        std::printf("moves: %s (%s), numbers of THPS%d, speed and jump of THPS%d\n", rules.tag.empty() ? "thps2" : rules.tag.c_str(), moves::format_switches(rules.bits).c_str(), rules.game, rules.physics);
         std::fflush(stdout);
     }
 }

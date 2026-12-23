@@ -1,4 +1,5 @@
 #include "moves.hpp"
+#include "moves_numbers.hpp"
 #include "skater_views.hpp"
 
 #include <stdexcept>
@@ -98,7 +99,7 @@ void SkaterKit::start_grind(Word self, Word geometry_hint) {
     if (node == skater_at(m_, self).field_2e98()) {
         skater_at(m_, self).set_field_2efc(static_cast<Word>(skater_at(m_, self).field_2efc() + 0x28000));
     } else {
-        const Word lowered = skater_at(m_, self).field_2efc() - 0x28000;
+        const Word lowered = skater_at(m_, self).field_2efc() - u(moves::numbers().rail_less);
         skater_at(m_, self).set_field_2efc(static_cast<Word>(lowered));
         if (s(lowered) < 0) {
             skater_at(m_, self).set_field_2efc(0);
@@ -107,11 +108,11 @@ void SkaterKit::start_grind(Word self, Word geometry_hint) {
         skater_at(m_, self).set_field_2ef4(0);
     }
     const std::int32_t first_stat = s(thiscall_value(kProfileValue, self, {7}));
-    const std::int32_t first = s(0x493e0u - u(mul(first_stat, 1800))) / 10000;
+    const std::int32_t first = s(u(moves::numbers().rail_start_base) - u(mul(first_stat, moves::numbers().rail_start_per_stat))) / 10000;
     const std::int32_t scaled = mul(first, static_cast<std::int32_t>(skater_at(m_, self).field_2ef4())) / 100;
     const std::int32_t product = mul(scaled, plus(static_cast<std::int32_t>(skater_at(m_, self).field_2efc()) >> 12, 0x3c));
     const std::int32_t second_stat = s(thiscall_value(kProfileValue, self, {7}));
-    const std::int32_t divisor = mul(plus(second_stat, 0x15e), 2000) / 10000;
+    const std::int32_t divisor = mul(plus(mul(second_stat, moves::numbers().rail_time_per_stat), moves::numbers().rail_time_base), 2000) / 10000;
     skater_at(m_, self).set_field_2c68(1);
     skater_at(m_, self).set_field_2e88(static_cast<Word>(skater_at(m_, self).field_2e88() + 1));
     skater_at(m_, self).set_field_3070(static_cast<Word>(skater_at(m_, self).field_3070() + 1));
@@ -236,7 +237,7 @@ void SkaterKit::start_grind(Word self, Word geometry_hint) {
             set_word_at(m_, self + 0x4c + k, u(math_.mul_q12(int_at(m_, direction + k), along)));
         }
         const std::int32_t stat = s(thiscall_value(kProfileValue, self, {3}));
-        set_global_word(m_, kScalar, u(mul(plus(stat, 0x64), 5000) / 10000));
+        set_global_word(m_, kScalar, u(mul(plus(stat, moves::numbers().rail_kick_base), moves::numbers().rail_kick_scale) / 10000));
         set_global_word(m_, kDivisor, 10);
         for (Word k = 0; k < 12; k += 4) {
             set_word_at(m_, kKick + k, u(mul(int_at(m_, kKick + k), global_int(m_, kScalar))));

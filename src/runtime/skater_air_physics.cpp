@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves_numbers.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
 
@@ -348,8 +349,8 @@ void SkaterKit::do_air_physics(Word self) {
         const Word chain_index = static_cast<Word>(skater_at(m_, self).active_trick_stack_count());
         const std::int32_t chain = chain_index == 0 ? static_cast<std::int32_t>(skater_at(m_, self).field_306c()) : s(thiscall_value(kChainValue, self + 0x168, {chain_index - 1}));
         const std::int32_t stat4 = s(thiscall_value(kProfileValue, self, {4}));
-        std::int32_t amount = mul(mul(plus(stat4, 300), turn), 25) / 10000;
-        amount = mul(amount, s(100u - u(mul(chain, 9)))) / 100;
+        std::int32_t amount = mul(mul(plus(mul(stat4, moves::numbers().spin_per_stat), moves::numbers().spin_base), turn), 25) / 10000;
+        amount = mul(amount, s(100u - u(mul(chain, moves::numbers().spin_loss)))) / 100;
         if (amount != 0 && !moves::leveling(self)) {   // (leveling: not retail, moves.hpp)
             set_global_half(m_, kAngles + 4, 0);
             set_global_half(m_, kAngles, 0);

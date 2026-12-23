@@ -128,6 +128,7 @@ struct HostOptions {
     // memory for a trick's name. THPS2's own in every gate, Classic Mode and Quick Start
     std::uint32_t move_bits = moves::kThps2;
     int moves_game = 2;
+    int physics_game = 2;     // whose speed and jump (moves_numbers.hpp, X1)
     std::uint32_t (*moves_text)(const char* text) = nullptr;
     // The merged trick list (plans PSXAssets.md A6; trick_list.hpp, standalone_trick_list.cpp): the size of the TRICKS.BIN served when a set holds an imported trick,
     // 0 the game's own file, whose offsets are signed words; the merged one's are unsigned (trick_offset). wide_animations: the SK2ANIM.PSX served has more than

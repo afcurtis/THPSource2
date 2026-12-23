@@ -320,6 +320,12 @@ void SkaterKit::moves_air_turn(Word self) {
                 over += static_cast<std::int32_t>(std::int64_t{static_cast<std::int32_t>(word_at(m_, self + skater::kPosition + 4 * k) - u(s.wall[k]))} * s.target[k] >> 12);
             }
             if (over >= 0) {   // past the wall: down along it
+                if (int_at(m_, self + trick::kMovement) != 0 || int_at(m_, self + trick::kMovement + 8) != 0) {   // just now, by up to a frame's way: back to it, or state 2 may not find it
+                    for (const Word k : {0u, 2u}) {
+                        const Word at = self + skater::kPosition + 4 * k;
+                        set_word_at(m_, at, word_at(m_, at) - u(static_cast<std::int32_t>(std::int64_t{over} * s.target[k] >> 12)));
+                    }
+                }
                 set_word_at(m_, self + trick::kMovement, 0);
                 set_word_at(m_, self + trick::kMovement + 8, 0);
             }

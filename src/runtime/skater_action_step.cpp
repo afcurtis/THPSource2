@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves_numbers.hpp"
 #include "free_look.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
@@ -197,7 +198,7 @@ void SkaterKit::action_physics_step(Word self) {
     if (state == 0 || state == 7) {
         // on the ground: the turn base by the profile byte, doubled with the wide limit at speed or with the profile's switch
         const Word kind = skater_at(m_, self).field_29b7();
-        const std::int32_t base = kind == 0 ? 0x3c : (kind == 1 ? 0x78 : 0xb4);
+        const std::int32_t base = moves::numbers().turn[kind < 2 ? kind : 2];
         step = sar(mul(base << 8, global_int(m_, kTimeScale)), 8);
         const Word profile = skater_at(m_, self).action_record_bank().address;
         left = byte_at(m_, profile + 0x80);

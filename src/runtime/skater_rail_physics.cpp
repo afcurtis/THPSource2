@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves_numbers.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
 
@@ -264,15 +265,16 @@ void SkaterKit::update_rail_physics(Word self) {
     rebuild_sideways_basis(self);
 
     // ---- the balance bar ----
+    const moves::Numbers& n = moves::numbers();
     {
-        const std::int32_t divisor_a = s(u(stat(7)) * 2100u + 400000u) / 10000;
+        const std::int32_t divisor_a = s(u(stat(7)) * u(n.rail_swing_per_stat) + u(n.rail_swing_base)) / 10000;
         const std::int32_t swung = s(mulw(s(read(0x2ef0)) / divisor_a, (s(read(0x2efc)) >> 12) + 0x3c));
-        const std::int32_t divisor_b = s(mulw(stat(7) + 350, 2000)) / 10000;
+        const std::int32_t divisor_b = s(mulw(s(mulw(stat(7), n.rail_time_per_stat)) + n.rail_time_base, 2000)) / 10000;
         write(0x2ef0, read(0x2ef0) + u(framepacing::scaled_carry(framepacing::CarrySite::rail_swing, self, s(mulw(swung / divisor_b, time_scale)))));   // retail: >> 8 (frame_pacing.hpp)
-        const std::int32_t divisor_c = s(mulw(stat(7) + 350, 2000)) / 10000;
+        const std::int32_t divisor_c = s(mulw(s(mulw(stat(7), n.rail_time_per_stat)) + n.rail_time_base, 2000)) / 10000;
         const std::int32_t pushed = s(mulw((s(read(0x2efc)) >> 12) + 0x3c, s(read(0x2ef4)))) / divisor_c;
         write(0x2ef0, read(0x2ef0) + u(framepacing::scaled_carry(framepacing::CarrySite::rail_push, self, s(mulw(pushed, time_scale)))));
-        if (framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }) != 0) {      // one random kick of the bar per 30 Hz frame (frame_pacing.hpp)
+        if (n.rail_shake && framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }) != 0) {      // one random kick of the bar per 30 Hz frame (frame_pacing.hpp)
             const std::int32_t size = absolute(s(read(0x2ef4)));
             const std::int32_t random = s(engine_value(kRandom, {u(size)}));
             write(0x2ef4, read(0x2ef4) + u((random - (size >> 1)) / 10));
@@ -298,9 +300,9 @@ void SkaterKit::update_rail_physics(Word self) {
             if ((!right && stick < 0x29) || read(0x2eec) == 0) {
                 const std::int32_t size = absolute(s(read(0x2ef4)));
                 if (size < s(mulw(200 - stat(7), 1000)) / 10000 && framepacing::runs_30hz_frame([&] { return global_word(m_, 0x0056a940); })) {   // F2C: the bar's re-seed (a fresh random each frame) once per 30 Hz frame, as the kick above
-                    const std::int32_t low = s(800000u - u(stat(7)) * 3300u) / 10000;
+                    const std::int32_t low = s(800000u - u(stat(7)) * u(n.rail_reseed_per_stat)) / 10000;
                     const std::int32_t random = s(engine_value(kRandom, {u(low)}));
-                    const std::int32_t spread = s(u(stat(7)) * 3300u - 800000u) / 10000;
+                    const std::int32_t spread = s(u(stat(7)) * u(n.rail_reseed_per_stat) - 800000u) / 10000;
                     write(0x2ef4, u(random + spread / 2));
                 }
             } else {

@@ -1,6 +1,6 @@
 # Moves of the four games
 
-Agent notes (plan PSXAssets.md A7, A8, A9; next X1 speed and jump, A10 THPS4's CAREER).
+Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 
 ## The setting
 
@@ -8,15 +8,15 @@ Agent notes (plan PSXAssets.md A7, A8, A9; next X1 speed and jump, A10 THPS4's C
 
 | Preset | Moves |
 |---|---|
-| THPS1 | no manuals. Nothing else goes: its exe has the nollie, fastplant, handplant and wallride; it does not name Boneless, No Comply, Wallie or Fakie Ollie, which stay on |
+| THPS1 | no manuals, its speed and jump. Nothing else goes: its exe has the nollie, fastplant, handplant and wallride; it does not name Boneless, No Comply, Wallie or Fakie Ollie, which stay on |
 | THPS2 | manuals: the retail code, word for word |
-| THPS3 | manuals, revert, balance meter |
-| THPS4 | manuals, revert, level out, spine transfer, pivot, grind extensions, lip extensions, double and triple flips, balance meter |
+| THPS3 | manuals, revert, its speed and jump, balance meter |
+| THPS4 | manuals, revert, level out, spine transfer, pivot, grind extensions, lip extensions, double and triple flips, its speed and jump, balance meter |
 
-- **`runtime/moves_presets.hpp`** (launcher, host and runtime): the bits, the table `kMoves` (bit, key, label, tip, the games that have it), `resolve(choice, custom, level's game, forced)` -> `Rules{bits, game, tag}`.
+- **`runtime/moves_presets.hpp`** (launcher, host and runtime): the bits, the table `kMoves` (bit, key, label, tip, the games that have it), `resolve(choice, custom, level's game, forced)` -> `Rules{bits, game, tag, physics}`.
   `game` is whose numbers a move of two games goes by (custom: THPS4's). A custom mix equal to THPS2's, with the balance meter or not, is THPS2's, untagged.
 - **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`, `OT_MOVES_CUSTOM`; Arcade and quick starts), `moves_choose` (Arcade's row), `moves_each_poll` (writes `host_options().move_bits` and
-  `moves_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,balance_meter), numbers of THPS4`.
+  `moves_game`, `physics_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump,balance_meter), numbers of THPS4, speed and jump of THPS4`.
 - **A mode with fixed moves** calls `moves_force(4)` as it starts and `moves_force(0)` as it ends: that preset and its tag, whatever the setting says. Nothing calls it yet.
 - **A new move**: a bit, a `kMoves` row, code that asks `moves::on(bit)`. The launcher's switches, `MovesCustom`, the presets and the log follow the table. No row before the move works. An older file's
   `MovesCustom` leaves the new move off.
@@ -35,6 +35,7 @@ State is host-side (`moves.hpp`, `State` a skater), never in guest memory. Bodie
   gets higher too, as in THPS4's exe), the velocity leaves the wall by 4 x its normal. Clears +0x30c4: no revert after it.
 - **Spine transfer** (THPS4 0x80014678, first branch; `moves_find_spine`, `moves_air_turn`). A trigger held in vert air (state 2) before the top, over a spine: "Spine Transfer", 1000 points, 16 frames of 1/30 s to the other
   ramp's wall, then held to it as to his own (+0x30c4 back: a revert may follow). Else the level out (with its bit off: nothing). `State::spine` is true from the start until he lands or bails.
+  Past the other wall he is put back onto it in the same frame: up to 64 units further, the hold to a wall (state 2) missed it (seen with THPS1's numbers, X1).
   Not THPS4's: up goes over the top evenly (theirs is two thirds of the way in its first frame); a wall that does not face away from his is no spine; the way over (two lines along the arc) must be free and end over a
   ramp (a floor within 6000 units, normal y > -0xe00), else a level out; at the lip's visible part, or when the other lip is higher but he will rise over it, he waits; at the end THPS2's own straightening (+0x2d90, down
   +0x3118) is set for the new wall, or a transfer at an angle lands sideways and bails.
@@ -58,6 +59,57 @@ State is host-side (`moves.hpp`, `State` a skater), never in guest memory. Bodie
 - **Quick spins.** With revert or level out on, THPS2's quick 180s on Nollie / Switch in the air are on Spin Left / Right instead, as THPS3 and THPS4 read them. On the ground both keys are as in THPS2.
 - **Left out:** THPS4's dismount off a wallride (0x8001c418), THPS3's full stop at low speed.
 - **Keys:** nothing new is bound. Nollie = L2 = numpad 1, Switch = R2 = numpad 3; no other action has them.
+
+## Speed and jump of the game (X1)
+
+The switch `speed_and_jump` (bit `kPhysics`): `runtime/moves_numbers.hpp`, one row of `Numbers` a game; `moves::numbers()` is the row in play (`host_options().physics_game`, from `Rules::physics`). The ported functions read the
+numbers there and THPS2's row is what its machine code has, so with it nothing changes. A preset goes by its own game; **Custom by the game the level is from** (`Rules::physics`; THPS2's on its own and custom parks), always tagged `custom`.
+Everything else of THPS1, THPS3 and THPS4 that was compared is THPS2's to the number (below).
+
+All four run the same clock (`TimeScale` 256 a 1/30 s: THPS1 0x80025440, THPS3 0x8003b824, THPS4 0x8003e26c, THPS2 `core_main.cpp`) in the same units (speed 1/4096 of a unit a 1/30 s frame), so no number is converted but THPS1's stats: its level
+is 10 of THPS2's. s = the stat in THPS2's tenths. THPS1's four stats are ollie, speed, air, balance (rows 0x800a44fc + 0x154, +0x18); its trucks are the deck's fifth byte.
+
+| Number | THPS2 (where) | THPS1 (SLUS_008.60) | THPS3 (SLUS_013.74) | THPS4 (SLUS_014.85) |
+|---|---|---|---|---|
+| Gravity in vert air | 13000 x (500 - hangtime) / 500, so 80 % at 10 (0x0049e680) | 13000 always (0x8003b4b0, 0x8003b4c8) | THPS2's (0x800201a8) | THPS2's (0x800213c0) |
+| Jump off a wall, full charge | (air + 900) x 0.3 (0x0049a280) | (air + 540) x 0.5, the flat ollie's (0x80038d6c, 0x80038e18..0x80038e88) | THPS2's (0x8001beec) | THPS2's (0x8001cb54) |
+| More for a fast jump over 500 up a tall ramp | x (height - 300) / 200 x 1.2 (0x0049a280) | none | THPS2's | THPS2's |
+| Bail from a height | over 963 x (1 + 0.7 x landing / 100), + 60 a step the charge lacks (0x00491780) | none | + 200 a step (0x80013364..0x8001337c, 0x800133dc..0x800133f4) | none, and no Big Drop points (0x8001308c) |
+| Soft speed limit | s + 390, x 658.3 (0x0049d480, 0x0049c060, ground 0x00496550) | 39 levels, the same (0x8003c33c, 0x8003c388) | 390 (0x8001ec60, 0x80018844, 0x8001dc00..0x8001dcac) | **370** (0x8001f8c8, 0x80019494, 0x8001e868..0x8001e914) |
+| Above it | 100 / 4096 of all speed a frame, in the air too (0x0049d480) | on the ground only, 82 / 4096 of the speed ahead (0x80035c48, 0x80035c64) | THPS2's | THPS2's |
+| Spin in the air | (spin + 300) / 400 of 160 / 4096 of a turn a frame, 9 % less for each half turn (0x00497f40, off a wall 0x00496360) | always 160, no loss (0x800362cc) | THPS2's (0x80019b30, 0x80017904) | THPS2's (0x8001a750, 0x80018588) |
+| How fast a turn on the ground builds up (Tight, Medium, Loose) | 60, 120, 180 (0x00493370) | 40, 62, 120 (0x80032610..0x80032674; trucks 0x800be42c, 0x800be438) | THPS2's (0x80014c70) | THPS2's (0x800155d8) |
+| Speed a grind starts with | + (s + 100) / 20 a frame (0x00490ef0) | + (s + 50) / 10 (0x80030cb0) | THPS2's (0x800125ac) | THPS2's (0x800125d8) |
+| Balanced time, on another rail | - 40 (0x00490ef0) | - 30 (0x80030b58) | THPS2's | THPS2's |
+| Swing kept as a grind starts | (30 - 0.18 s) / 100 x (time + 60) / (s / 5 + 70) | (100 - 1.5 s) / 100 x (time + 60) / 80 (0x80030b9c..0x80030c78) | THPS2's | THPS2's |
+| The bar's fall a frame | bar / (40 + 0.21 s) and swing, x (time + 60) / (s / 5 + 70) (0x00494210) | bar / (28 + 0.3 s) and swing, x (time + 60) / 80 (0x80033e60..0x80033f2c) | THPS2's (0x80015a78) | THPS2's (0x8001645c) |
+| A random tenth of the swing each frame | yes | no | yes | yes |
+| A steady bar's new swing | random of 80 - 0.33 s | random of 80 - 0.3 s (0x800331e4) | THPS2's | THPS2's |
+| A full special meter | + 30 x a share by stat (air 9, speed 15, spin 6...), with a highest value each (0x005368ac, 0x005368d4) | + 3 levels (30) on every stat, no highest value (GetStats' readers, 0x8003c330) | THPS2's tables (0x800b6db0) | THPS2's tables (0x800b8d70) |
+| Riding switch | costs stats, by the switch stat (0x0048f3a0) | costs nothing | THPS2's (0x800105ac) | THPS2's (0x800105c0) |
+
+- **The same in all four, read in each:** gravity 13000 (6500 on the ground), the flat ollie (ollie + 540) x 0.5, the charge 15 - (ollie + air) / 20, the push (8 or 4) and its limits s + 170 and s + 220, the hard speed limit s + 500, auto-kick's drag 8, the
+  brakes on grass and water 120 / 120 / 180, wallride gravity 9000, footplant, fastplant 0x5000, rail steering 20 and fall at 4000, + 40 on the same rail, the special meter (full at 3000, + a fifth of a landing, - 2 a frame, 750). Manual drag 20 and balance: THPS2, THPS3, THPS4.
+- **Not carried (method, not number):** THPS1 has no steady push while coasting, lowers its push limits by a timer of 30 frames, and does not scale the spin by the frame's length; THPS4 steers a grind's balance by the screen's sides, not the skater's.
+  THPS1's bail from a big height on its own levels here (0x786, THPS2's rule) goes with its numbers.
+- **THPS2's stay for want of one:** THPS1 has no manual, lip balance, landing, spin or hangtime stat. The skaters' own stats are not changed. Our highest value of a stat with THPS1's numbers is 130: its best skaters with their best decks have 10 levels, + 3.
+
+In play (`build/psx-assets/x1/measure.py`, Hangar, every stat 5 or 10, 1/30 s frames; the same steps for each game). Predicted from the table, then measured:
+
+| | THPS2 | THPS1 | THPS3 | THPS4 |
+|---|---|---|---|---|
+| Flat ollie, stat 5 / 10: units up (predicted 178 / 205) | 178 / 205 | 178 / 205 | 178 / 205 | 178 / 205 |
+| Flat top speed crouched, stat 1 / 10 (limit 151400 / 210700, + a push) | 155000 / 214000 | the same | the same | the same |
+| Speed the jump off a wall adds, stat 10 (129024; THPS1 141312) | 129020 | 141308 | 129020 | 129020 |
+| Vert air, ride-up 300000, stat 5: up / 1/30 s | 1193 / 57 | 1136 / 53 | 1193 / 57 | 1152 / 57 |
+| Vert air, ride-up 300000, stat 10 | 1525 / 69 | 1298 / 57 | 1525 / 69 | 1467 / 68 |
+| Vert air, ride-up 200000, stat 10 | 1046 / 58 | 882 / 48 | 1046 / 58 | 1046 / 58 |
+| Spin, degrees a 1/30 s, stat 10: first half turn, second (14.06, 12.8; THPS1 14.06 always) | 14.0, 12.75 | 14.0, 14.0 | 14.0, 12.75 | 14.0, 12.75 |
+| Speed 380000 on the flat falls to, in 0.4 s, stat 10 (soft limit 322600; THPS4 309400) | 318000 | 316000 | 318000 | 304000 |
+| Fall of 1950 units, stat 5 / 10 | bails | rides on | bails (holding Jump, 2150 units, stat 10: THPS2 bails, THPS3 rides on) | rides on |
+| Grind, nothing pressed, stat 5 / 10: falls after 1/30 s | 69 / 84 | 60 / 75 | 69 / 84 | 69 / 84 |
+
+At 120 fps the same differences (stat 10): vert air 1092 / 916 / 1092 / 1092, a grind's fall 88 / 85 / 88 / 88, spin and speeds as above.
 
 ## THPS4's exe (SLUS_014.85, load 0x80010000)
 
@@ -87,4 +139,4 @@ State is host-side (`moves.hpp`, `State` a skater), never in guest memory. Bodie
 
 ## Checks
 
-`opentony_moves_test` (presets, revert, level out, spine transfer, pivot, extensions, flips on made-up memory). In play, headless: `scripts/play/moves/moves.py` (`scripts/play/README.md`). `gates full` plus `gates feature --env OT_MOVES=thps4` when a hook changes.
+`opentony_moves_test` (presets, the numbers' rows, revert, level out, spine transfer, pivot, extensions, flips on made-up memory). In play, headless: `scripts/play/moves/moves.py` (`scripts/play/README.md`). `gates full` plus `gates feature --env OT_MOVES=thps4` when a hook changes.

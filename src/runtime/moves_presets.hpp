@@ -21,6 +21,7 @@ enum Bit : std::uint32_t {
     kGrindExtend = 1u << 5,   // THPS4
     kLipExtend = 1u << 6,     // THPS4, with its balance on a lip
     kMultiFlip = 1u << 7,     // THPS4
+    kPhysics = 1u << 9,       // THPS1, THPS3 and THPS4: the numbers of moves_numbers.hpp
     kMeter = 1u << 8,         // THPS3 and THPS4: a rail's balance shown. A thing to look at: it makes no other rules
 };
 
@@ -41,6 +42,7 @@ inline constexpr std::array kMoves{
     Move{kGrindExtend, "grind_extension", "Grind extensions", "From THPS4: in a grind, a direction and Grind again changes to another grind on the same rail, and goes faster.", 0b1000},
     Move{kLipExtend, "lip_extension", "Lip extensions", "From THPS4: a lip trick is held by balance (Left and Right) until you jump, and a direction and Grind changes it to another one.", 0b1000},
     Move{kMultiFlip, "multi_flip", "Double and triple flips", "From THPS4: off a ramp, tap Flip two or three times for a double (5 times the points) or triple (10 times): Kickflip, Heelflip, Impossible, Pop Shove It.", 0b1000},
+    Move{kPhysics, "speed_and_jump", "Speed and jump of the game", "The jumps, turns, speed limits and grind balance of the game the level is from. THPS1's are the ones that feel different.", 0b1101},
     Move{kMeter, "balance_meter", "Balance meter", "From THPS3: shows your balance in a grind. It changes no scores.", 0b1100},
 };
 
@@ -96,19 +98,21 @@ struct Rules {
     std::uint32_t bits = kThps2;
     int game = 2;          // whose numbers a move that is in more than one game goes by (the revert's window and its drag); a custom mix: THPS4's
     std::string tag;       // the score file's `rules`: "" THPS2's moves, else thps1, thps3, thps4, custom
+    int physics = 2;       // whose speed and jump (moves_numbers.hpp): with kPhysics the preset's game, in a custom mix the level's game; else THPS2's
     bool operator==(const Rules&) const = default;
 };
 
 // `level_game` 1..4 is the game the level is from (match). `forced` 1..4: that game's moves whatever the setting says (THPS4's CAREER), 0 none
 inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int forced = 0) {
     if (forced == 0 && choice == Choice::custom) {
-        return (custom & ~kMeter) == kThps2 ? Rules{custom, 2, {}} : Rules{custom, 4, "custom"};
+        const int physics = (custom & kPhysics) != 0 && level_game >= 1 && level_game <= 4 ? level_game : 2;
+        return (custom & ~kMeter) == kThps2 ? Rules{custom, 2, {}} : Rules{custom, 4, "custom", physics};
     }
     int game = forced != 0 ? forced : choice == Choice::match ? level_game : static_cast<int>(choice) + 1;
     if (game < 1 || game > 4) {
         game = 2;
     }
-    return Rules{preset(game), game, game == 2 ? std::string() : "thps" + std::to_string(game)};
+    return Rules{preset(game), game, game == 2 ? std::string() : "thps" + std::to_string(game), (preset(game) & kPhysics) != 0 ? game : 2};
 }
 
 // The score file's tag as the pages say it

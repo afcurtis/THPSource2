@@ -7734,7 +7734,7 @@ private:
     // The Moves row (plans PSXAssets.md A7; runtime/moves_presets.hpp): Settings > Player and the Split Screen page, one setting for both. Custom: a box a move
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
-        static constexpr const char* kTip = "Whose moves Arcade Mode and Split Screen are played with. THPS1: no manuals. THPS3: revert and a balance meter. THPS4: also level out, spine transfer, pivot, "
+        static constexpr const char* kTip = "Whose moves Arcade Mode and Split Screen are played with, with that game's speed and jump. THPS1: no manuals, less air off vert, spins that never slow down, slower turns on the ground. THPS3: revert and a balance meter. THPS4: also level out, spine transfer, pivot, "
                                             "grind and lip extensions, double and triple flips. "
                                             "Runs with other moves than THPS2's have leaderboards of their own. Classic Mode always has THPS2's moves.";
         row("Moves", kTip);

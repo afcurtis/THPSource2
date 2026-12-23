@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "moves_numbers.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
 
@@ -273,15 +274,15 @@ void SkaterKit::pre_physics_ollie(Word self) {
         const std::int32_t side = s(read(0x3110));
         if ((side < 0 ? -side : side) < 0x9c4) {
             const std::int32_t limit = charge_limit();
-            const std::int32_t first = s(mulw(stat(0) + 900, 3000)) / 10000;
+            const std::int32_t first = s(mulw(stat(0) + moves::numbers().vert_jump_base, moves::numbers().vert_jump_scale)) / 10000;
             const std::int32_t second = s(mulw(stat(0), 3300) + 0x166e30u) / 10000;
             std::int32_t part = s(mulw(first - second, s(read(0x2de8))));
             part = s(u(part) << 10) / 10 / limit;
-            std::int32_t base = s(mulw(-900 - stat(0), 3000)) / 10000;
+            std::int32_t base = s(mulw(-moves::numbers().vert_jump_base - stat(0), moves::numbers().vert_jump_scale)) / 10000;
             base = s(u(base) << 10) / 10;
             impulse = s(mulw(base - part, 3));
             const std::int32_t air = s(read(0x2f48) - read(0x2f4c)) >> 12;
-            if (s(read(0x2f30)) >= 0x28000 && air > 500) {
+            if (moves::numbers().vert_jump_boost && s(read(0x2f30)) >= 0x28000 && air > 500) {
                 const std::int32_t capped = air > 700 ? 700 : air;
                 impulse = s(mulw((capped - 300), impulse)) / 200;
                 impulse = s(mulw(impulse, 0x78)) / 100;
