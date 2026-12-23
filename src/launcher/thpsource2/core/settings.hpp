@@ -71,6 +71,7 @@ extern const std::array<int, kSplitModeCount> kSplitModeValues;          // the 
 extern const std::array<const char*, kSplitModeCount> kSplitModeWords;   // OT_SPLIT_SCREEN's mode=: the game's number, or combo / gaps for the new modes
 constexpr int kSplitHorse = 4;                                           // Horse: turns on one full screen, its own word
 constexpr int kSplitFirstNew = 5;                                        // the new modes (not the game's own) from here
+constexpr int kSplitGapHunt = kSplitFirstNew + 1;
 bool split_mode_timed(int mode);                                         // a time limit: Trick Attack, Graffiti, Tag and the new modes
 extern const std::array<const char*, 4> kSplitTimeNames;                 // the game's time select: One Minute, Two Minutes, Five Minutes, Ten Minutes
 extern const std::array<int, 4> kSplitTimeMinutes;
@@ -276,6 +277,7 @@ struct Settings {
     bool split_shuffle_weather = false;
     int split_time = 1;            // kSplitTimeNames: Two Minutes, the game's own first choice
     std::string split_word = "HORSE";
+    bool split_show_gaps = true;   // Gap Hunt's "Show the gaps": the glowing gap gates (OT_SPLIT_SCREEN gates=1)
     std::array<SplitPlayer, 2> split_players = {SplitPlayer{0, 0, "", 0, "", false, ""}, SplitPlayer{1, 0, "", 0, "", false, ""}};
     bool split_start = false;
     std::string split_tricks;

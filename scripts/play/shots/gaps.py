@@ -37,7 +37,7 @@ def run(job):
         old.unlink()
     log = folder / "run.txt"
     text = log.read_text(errors="replace") if log.exists() else ""
-    lines = [line for line in text.splitlines() if line.startswith("gap gates:")]
+    lines = [line for line in text.splitlines() if line.startswith(("gap gates:", "gap attack:"))]
     stop = next((line for line in text.splitlines() if "FATAL" in line or line.startswith("CRASH")), "")
     return name, row, lines, stop[:200], sorted(folder.glob("*.png"))
 

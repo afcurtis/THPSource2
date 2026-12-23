@@ -55,6 +55,8 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
   the tricks font where the SCORE sprite goes; the score font has no letters, it draws bars). **Combo Duel:** the score is the skater's best combo (`+0x178`, the game's own BEST COMBO), so the biggest single
   combo wins. **Gap Hunt:** the score is the number of different gaps the player has landed (`splitrounds::GapCounter`, `src/launcher/split_rounds.hpp`: a gap counts when
   its line lands, as the stats collector reads the trick stack; the same gap twice counts once; a bailed line's gap is lost). A Retry starts both over.
+  **Show the gaps** (`[SplitScreen] ShowGaps`, on to begin with, seen with Gap Hunt only; `gates=1`; 64-bit): the gap gates (`runtime/gap_gates.hpp`), each view with
+  its own player's gaps in the combo and landed (`tell_split_gates`), off over the results. `OT_GAP_TEST=N` gives player one N gaps (pictures).
 - **The rounds** (`src/launcher/split_rounds.hpp`): each round that reaches the game's results (Trick Attack, Graffiti, Tag and the new modes; not Free Skate, and
   not Horse, whose results come between turns) is a line `round <mode> <level> <p1> <p2> <winner>` in the file `OT_SPLIT_RESULT` names, `Logs\splitscreen.txt` (Saves\ until 2026-12-20; the launcher deletes the old one),
   which the launcher empties at each Split Screen start (every other launch sets the variable empty). The home page's **Last run** card then lists the rounds

@@ -966,7 +966,7 @@ public:
         if (step != 0 && view == View::Settings) {
             settings_tab_request = (settings_tab + step + kSettingsTabs) % kSettingsTabs;
         } else if (step != 0 && view == View::Scores) {
-            board_kind = (board_kind + step + 4) % 4;
+            board_kind = (board_kind + step + 5) % 5;
             board_level = kAllLevels;
         } else if (step != 0 && view == View::Trophies) {
             trophies.step_set(step);
@@ -1199,7 +1199,7 @@ private:
     bool board_loaded = false;
     static constexpr int kAllLevels = -1;   // board_level: every level (Scores and Combos: the top 20 overall; Speed Runs and Competitions: each level's best)
     static constexpr std::size_t kBoardRows = 20;   // a table's rows: a level's top 20, or the overall top 20 on All (the file keeps every run)
-    int board_kind = 0;   // 0 Scores, 1 Speed Runs, 2 Competitions, 3 Combos (board_index)
+    int board_kind = 0;   // 0 Scores, 1 Speed Runs, 2 Competitions, 3 Combos, 4 Gap Attack (board_index)
     int board_level = kAllLevels;
     std::string board_rules;                                    // whose moves the page shows (board_moves)
     std::vector<opentony::scores::Record> board_shown;          // board's runs with them
@@ -3734,6 +3734,10 @@ private:
             open_upscale();
         } else if (page == "scores") {   // --page scores, --page quickstart: the header buttons' pages
             page.clear();
+            open_scores();
+        } else if (page == "gaps") {   // --page gaps: the Leaderboard on its Gap Attack board
+            page.clear();
+            board_kind = 4;
             open_scores();
         } else if (page == "combos") {   // --page combos: the High Scores page on its Combos board
             page.clear();
@@ -6948,7 +6952,7 @@ private:
     // The page's board a run is on: board_kind's number
     static int board_index(opentony::scores::Mode mode) {
         namespace sc = opentony::scores;
-        return mode == sc::Mode::Combo ? 3 : mode == sc::Mode::Competition ? 2 : sc::is_speed_run(mode) ? 1 : 0;
+        return mode == sc::Mode::GapAttack ? 4 : mode == sc::Mode::Combo ? 3 : mode == sc::Mode::Competition ? 2 : sc::is_speed_run(mode) ? 1 : 0;
     }
 
     // a run's number as its board shows it: the time, the judges' total, the points
@@ -7003,6 +7007,7 @@ private:
         return kind == 1   ? sc::Board::SpeedRunsCash   // one Goals Speed Run (ArcadeMode.md A5): old all-goals rows stay in the file, unshown
                : kind == 2 ? sc::Board::Competitions
                : kind == 3 ? sc::Board::Combos
+               : kind == 4 ? sc::Board::Gaps
                            : sc::Board::Scores;
     }
 
@@ -7258,9 +7263,9 @@ private:
         score_dot = false;   // the player is here: the dot has done its work
         ImGui::Spacing();
         // the board: the score runs (career levels, single sessions), the speed runs (by time; every goal, or 100%), the competitions (by the judges' total), the
-        // combos (each visit's biggest, any mode)
-        static const char* const kBoards[] = {"Scores", "Speed Runs", "Contests", "Combos"};
-        segmented("##boards", board_kind, kBoards, 4);
+        // combos (each visit's biggest, any mode), Arcade's Gap Attack (different gaps, then the time of the last)
+        static const char* const kBoards[] = {"Scores", "Speed Runs", "Contests", "Combos", "Gap Attack"};
+        segmented("##boards", board_kind, kBoards, 5);
         if (const std::vector<std::string> there = sc::rules_of(board.records); there.size() > 1) {   // whose moves: only with a run of other moves in the file
             ImGui::SameLine(0.0f, px(14.0f));
             ImGui::SetNextItemWidth(px(170.0f));
@@ -7377,6 +7382,7 @@ private:
         const bool competition = kind == sc::Board::Competitions;
         const bool speed = kind == sc::Board::SpeedRuns || kind == sc::Board::SpeedRunsCash;
         const bool combos = kind == sc::Board::Combos;
+        const bool gaps = kind == sc::Board::Gaps;
         std::vector<sc::Record> rows;
         if (!none && all && (kind == sc::Board::Scores || combos)) {   // the top 20 whatever the level (a level can fill several rows)
             rows = sc::best_overall(board_shown, kind, kBoardRows);
@@ -7422,6 +7428,7 @@ private:
             const char* empty = kind == sc::Board::Scores ? "No scores yet. Finish a Single Session or career level."
                                 : speed                   ? "No speed runs yet. Try a Speed Run in Arcade Mode."
                                 : combos                  ? "No combos yet. Land one in any mode."
+                                : gaps                    ? "No Gap Attack runs yet. It is on Arcade Mode's main menu."
                                                           : "No contests yet. Enter one in Classic Mode's career or in Arcade Mode's.";
             ImGui::Spacing();
             if (none) {
@@ -7433,7 +7440,7 @@ private:
         }
 
         const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
-        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos ? 1 : 0);
+        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos || gaps ? 1 : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(8.0f), px(5.0f)));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);   // a row of All under the pointer: faint, as the level list's
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.24f));
@@ -7448,7 +7455,10 @@ private:
                 ImGui::TableSetupColumn("Total", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
                 ImGui::TableSetupColumn("Medal", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
             }
-            ImGui::TableSetupColumn(speed ? "Time" : competition ? "Best heat" : combos ? "Combo" : "Score", ImGuiTableColumnFlags_WidthFixed, px(96.0f));
+            ImGui::TableSetupColumn(speed ? "Time" : competition ? "Best heat" : combos ? "Combo" : gaps ? "Gaps" : "Score", ImGuiTableColumnFlags_WidthFixed, px(96.0f));
+            if (gaps) {
+                ImGui::TableSetupColumn("Last gap", ImGuiTableColumnFlags_WidthFixed, px(72.0f));   // what ranks runs of the same count
+            }
             if (combos) {
                 ImGui::TableSetupColumn("Tricks", ImGuiTableColumnFlags_WidthFixed, px(56.0f));
             }
@@ -7525,6 +7535,10 @@ private:
                 if (combos) {
                     ImGui::TableNextColumn();
                     right_aligned(r.tricks >= 0 ? std::to_string(r.tricks) : std::string("-"));
+                }
+                if (gaps) {
+                    ImGui::TableNextColumn();
+                    right_aligned(r.time_ms >= 0 ? sc::run_time(r.time_ms) : std::string("-"));
                 }
                 ImGui::TableNextColumn();   // when: NEW for a run of the session that just ended, the short date (the whole one in the tooltip)
                 if (fresh) {
@@ -8534,6 +8548,9 @@ private:
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + control_width());
         ImGui::TextColored(kDim, "%s", kModeTips[mode]);
         ImGui::PopTextWrapPos();
+        if (mode == kSplitGapHunt) {
+            check_row("Show the gaps", "Every gap glows where it starts and ends. Each player sees which ones they still need.", settings.split_show_gaps);
+        }
         if (split_mode_timed(mode)) {
             combo_row("Time limit", "Length of each round. Replays are only available for rounds of two minutes or less.",
                       settings.split_time, kSplitTimeNames.data(), kSplitTimeNames.size());
@@ -10757,6 +10774,7 @@ private:
         fresh.split_shuffle_weather = settings.split_shuffle_weather;
         fresh.split_time = settings.split_time;
         fresh.split_word = settings.split_word;
+        fresh.split_show_gaps = settings.split_show_gaps;
         fresh.split_players = settings.split_players;
         fresh.check_updates = settings.check_updates;     // a choice about the network is not something a reset should undo
         fresh.skipped_update = settings.skipped_update;

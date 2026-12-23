@@ -2962,7 +2962,7 @@ void test_stats(const fs::path& scratch) {
     }
     // THPS1's levels (14 + row): each level's gaps from its TRG, Streets' two Ramp 2 Ramps one name; a gap found on Warehouse lights its tile there only
     {
-        CHECK(st::level_gap_total(14) == 16 && st::level_gap_total(18) == 25 && st::level_gap_total(21) == 23 && st::level_gap_total(22) == 10 &&
+        CHECK(st::level_gap_total(14) == 16 && st::level_gap_total(18) == 25 && st::level_gap_total(21) == 22 && st::level_gap_total(22) == 10 &&
               st::level_gap_total(13) == 0 && st::level_gap_total(23) == 0 && st::level_gaps({}, 19).front().name == "25 Feet");
         st::Visit ware = make(76, "2026-12-02 10:30:00", "career", 14, 0, 60000);
         ware.records = {{"gap", 3, "[KICKER GAP]"}, {"gap", 1, "[LOMBARD GAP]"}};   // Streets' gap on Warehouse: not on its list
@@ -3472,6 +3472,25 @@ void test_scores(const fs::path& scratch) {
         CHECK(fresh.size() == 2 && fresh[0].mode == sc::Mode::Combo && fresh[0].level == 0 && fresh[1].score == 31000);
         const sc::Placing second = sc::placing(file.records, file.records[1]);
         CHECK(second.rank == 2 && second.of == 2);
+    }
+    {   // Gap Attack's board (plans gapattack.md G3): the count, then the sooner last gap; its new bests; on no other board
+        sc::Record a;
+        a.mode = sc::Mode::GapAttack;
+        a.level = 3;
+        a.score = 14;
+        a.time_ms = 90000;
+        sc::Record b = a;
+        b.time_ms = 61000;
+        b.order = 1;
+        sc::Record c = a;
+        c.score = 13;
+        c.time_ms = 1000;
+        c.order = 2;
+        const std::vector<sc::Record> runs = {a, b, c};
+        const auto top = sc::best(runs, 3, sc::Board::Gaps, 10);
+        CHECK(top.size() == 3 && top[0].time_ms == 61000 && top[1].time_ms == 90000 && top[2].score == 13);
+        const auto fresh = sc::new_bests(runs, 1);
+        CHECK(fresh.size() == 1 && fresh[0].order == 1 && sc::new_bests(runs, 2).empty() && sc::best(runs, 3, sc::Board::Scores, 10).empty());
     }
 
     // the launcher passes the file's place on, and an empty one records nothing
@@ -4875,7 +4894,10 @@ void test_split_screen() {
     CHECK(kSplitModeNames[kSplitFirstNew] == std::string("Combo Duel") && split_mode_timed(kSplitFirstNew) && split_mode_timed(kSplitFirstNew + 1));
     CHECK(env_of(s, "OT_SPLIT_SCREEN") == "mode=combo,layout=side,p2=5:0,hcap=-2:-5,time=1");
     s.split_mode = kSplitFirstNew + 1;
+    CHECK(env_of(s, "OT_SPLIT_SCREEN") == "mode=gaps,layout=side,p2=5:0,hcap=-2:-5,time=1,gates=1");   // Show the gaps: on to begin with
+    s.split_show_gaps = false;
     CHECK(env_of(s, "OT_SPLIT_SCREEN") == "mode=gaps,layout=side,p2=5:0,hcap=-2:-5,time=1");
+    s.split_show_gaps = true;
     // the devices: player one on the keyboard only, player two on the second key set
     s.player_one_device = 1;
     s.player_two_device = kPlayerTwoKeyboard;
@@ -4903,6 +4925,7 @@ void test_split_screen() {
     r.split_shuffle_level = true;
     r.split_time = 2;
     r.split_word = "PIG";
+    r.split_show_gaps = false;
     r.split_time_of_day = 4;
     r.split_weather = 2;
     r.split_shuffle_weather = true;
@@ -4915,7 +4938,7 @@ void test_split_screen() {
     IniFile ini;
     write_settings(ini, r);
     const Settings back = read_settings(ini);
-    CHECK(back.split_mode == 3 && back.split_level == 9 && back.split_shuffle_level && back.split_time == 2 && back.split_word == "PIG");
+    CHECK(back.split_mode == 3 && back.split_level == 9 && back.split_shuffle_level && back.split_time == 2 && back.split_word == "PIG" && !back.split_show_gaps);
     CHECK(back.split_time_of_day == 4 && back.split_weather == 2 && back.split_shuffle_weather && !back.split_shuffle_time_of_day && back.time_of_day == 0);
     CHECK(back.split_players[0].skater == 2 && back.split_players[0].look == 1 && back.split_players[0].trick_set == "Mine" && back.split_players[0].handicap == -3);
     CHECK(back.split_players[1].skater == 19 && back.split_players[1].look == 3 && back.split_players[1].handicap == -7);

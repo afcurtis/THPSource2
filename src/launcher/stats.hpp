@@ -891,7 +891,12 @@ inline void set_imported_gap_names(int set, const std::vector<opentony::runtime:
     }
     for (const auto& row : rows) {
         if (const int level = counted_gap_level(set, row); level >= first && level < first + count) {
-            imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)].push_back(landed_gap_name(row));
+            // one a name, case ignored, as gaps_found counts them (THPS3's Skater Island gives some names to two gaps)
+            auto& names = imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)];
+            std::string name = landed_gap_name(row);
+            if (std::none_of(names.begin(), names.end(), [&name](const std::string& n) { return detail::lower(n) == detail::lower(name); })) {
+                names.push_back(std::move(name));
+            }
         }
     }
 }

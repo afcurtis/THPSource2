@@ -57,6 +57,11 @@ def by_name(pairs):
     return [first[k] for k in sorted(first, key=lambda k: [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", k)])]
 
 
+# Opened and closed by the TRG, yet never landable: Streets' KICKER GAP stands on a surface only the cut-down two-player level (SKSF_2.PSX) has, which THPSource2
+# never loads (its Split Screen plays the full level)
+NOT_LOADED = {("SKSF", 3320)}
+
+
 def thps1_levels():
     """Each THPS1 row's gap names: the ids its TRG opens and closes (the module docstring)."""
     text = (ROOT / "src/runtime/thps1_data.cpp").read_text()
@@ -76,7 +81,7 @@ def thps1_levels():
             for c in gaps:
                 if c["checksum"]:
                     opened.setdefault(c["argument"], set()).add(c["checksum"])
-        levels.append(by_name(names[i] for i, sums in opened.items() if sums & closers and names.get(i, "").strip("[]")))
+        levels.append(by_name(names[i] for i, sums in opened.items() if sums & closers and names.get(i, "").strip("[]") and (trg_name, i) not in NOT_LOADED))
     return levels
 
 

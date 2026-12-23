@@ -64,9 +64,11 @@ heats that count; the dropped heat is not in the file, so a higher one the judge
 line has no mode, and a `single` visit there can be a plain session). `--page contests`, `contests-level-N`.
 
 **The Leaderboard page** (`app/main.cpp` `scores_page`, `View::Scores`; the header's gold "Leaderboard" button or `--page scores`) reads the file when it first opens and again when
-the game returns, and always opens on All. Four boards (tabs; LB/RB): Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
+the game returns, and always opens on All. Five boards (tabs; LB/RB): Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
 (by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown), Contests (by the judges' total, then the trick score; the
 medal and the best heat shown; career contests and quick starts together) and Combos (each visit's biggest combo, by points, with its trick count). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores.
+The fifth, Gap Attack (`gaps` lines: Arcade's mode, ARCADE_MODE.md "GAP ATTACK"), ranks the count of different gaps, then the sooner last gap (columns Gaps and Last gap);
+All shows each level's best. `--page gaps`.
 Redesigned 2026-12-20 (the person: the old "This session" text lines read as a jumble): under the tabs, `scores_banner` is one gold card in the Last run card's look, shown only while the
 session that just ended holds a new best (`new_bests`): "NEW BEST 32,072 Best combo · Burnside (THPS1)", the board in view's first new best else the button's, and "+N more placed this session"
 at the right when it fits; a click opens that run's board and level. There is no per-run session list (the home page's Last run card is that). Below, `scores_levels` is the level list at the left:

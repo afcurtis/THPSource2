@@ -162,7 +162,9 @@ void FrontScreens::gap_labels_display() {
             }
             const float x = right - left > 2.0f * half ? std::clamp(label.x, left + half, right - half) : (left + right) * 0.5f;
             // clear of the score and special (the view's upper left), the clock and the trick names
-            const float least = top * 240.0f / height + (x - half < left + 0.32f * width * squeeze ? 70.0f : split && layout == 2 && x + half > right - 0.3f * width * squeeze ? 48.0f : 34.0f);
+            const bool under_clock = !split && std::fabs(x - width * 0.5f) < half + 0.08f * width * squeeze;   // (a split screen's clock is low down)
+            const float least = top * 240.0f / height + (x - half < left + 0.32f * width * squeeze ? 70.0f : split && layout == 2 && x + half > right - 0.3f * width * squeeze ? 48.0f
+                                                         : under_clock ? 56.0f : 34.0f);
             const float y = std::clamp(label.y * 240.0f / height - 2.0f * line, least, std::max(least, bottom * 240.0f / height - 60.0f));
             if (std::fabs(x - last_x) < 2.0f * half && std::fabs(y - last_y) < 2.4f * line) {
                 continue;   // on the nearer gap's: that one alone is named

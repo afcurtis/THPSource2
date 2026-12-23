@@ -1,4 +1,4 @@
-"""Split screen SS2: a launcher-style Split Screen launch headless (OT_SPLIT_SCREEN, OT_P1_INPUT, OT_P2_INPUT), pictures at chosen frames (32-bit, SDL GL under Wine + Xvfb).
+"""Split screen SS2: a launcher-style Split Screen launch headless (OT_SPLIT_SCREEN, OT_P1_INPUT, OT_P2_INPUT), pictures at chosen frames (SDL GL under Wine + Xvfb; 64-bit, OT_ARCH=32 for 32-bit).
 
 python scripts/play/shots/split_screen.py TAG LEVEL POLLS FRAMES [poll:key:hold ...] [VAR=value ...]    FRAMES: comma list, e.g. 300,600
   e.g.  python scripts/play/shots/split_screen.py side 0 1400 400,600 OT_SPLIT_SCREEN=mode=4,layout=side,p2=1:0 OT_P2_INPUT=pad2 OT_INPUT_LOG=x.txt
@@ -16,6 +16,8 @@ from tony import sdl3
 from tony import standalone_boot as sb
 from tony import standalone_warehouse as sw
 from tony.hal import video
+
+sb.set_arch(_os.environ.get("OT_ARCH", "64"))   # the x86-64 build players run; OT_ARCH=32 for the 32-bit one
 
 
 def write_png(path, width, height, rgb):
@@ -35,7 +37,7 @@ d.mkdir(parents=True, exist_ok=True)
 for old in d.glob("frame_*"):
     old.unlink()
 extra = {"OT_QUICK_START": f"{level},0", "OT_QUICK_MODE": "", "OT_INITIALS": "TST",
-         "OT_VIDEO_DIR": sw._wine_z_path(d), "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path().parent) + "\\", "OT_VIDEO_SHOTS": frames}
+         "OT_VIDEO_DIR": sw._wine_z_path(d), "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64" if sb.ARCH == 64 else "x86").parent) + "\\", "OT_VIDEO_SHOTS": frames}
 keys = []
 for arg in sys.argv[5:]:
     if "=" in arg:

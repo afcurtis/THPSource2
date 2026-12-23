@@ -12,6 +12,7 @@
 //   hcap=A:B            the two handicaps, -7..5 (0x0056a2f0 / 0x0056a2f4, added to every stat level; the launch sets every level to 8, so the launcher sends -7..0)
 //   time=1|2|5|10       Trick Attack, Graffiti and Tag's time limit in minutes (the in-level time select is not shown)
 //   word=HORSE          Horse's word, 1 to 10 letters A to Z (the in-level word entry is not shown)
+//   gates=1             Gap Hunt only: the gap gates (runtime/gap_gates.hpp), each view with its own player's gaps in the combo and landed (the page's "Show the gaps")
 //   tricks=<106 hex>    player two's trick set (OT_QUICK_TRICKS's form); player one's is OT_QUICK_TRICKS
 // OT_SPLIT_RESULT = a file each round that ends on the game's results screen is appended to (split_rounds.hpp), for the launcher's Last run card
 // OT_P1_INPUT = keyboard+pad1 (unset: retail's, the keyboard and the first controller) | keyboard | pad1 | pad2
@@ -38,6 +39,7 @@ struct SplitOptions {
     int p2_look = 0;
     int handicap[2] = {0, 0};
     std::uint32_t time_ticks = 0;     // 0: the game asks
+    bool gates = false;               // Gap Hunt shows the gap gates
     std::string word;                 // empty: the game asks
     bool has_p2_tricks = false;
     std::uint8_t p2_tricks[0x35] = {};

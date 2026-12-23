@@ -1145,6 +1145,7 @@ Settings read_settings(const IniFile& ini) {
     s.split_shuffle_weather = ini.get_bool(kSplitScreen, "ShuffleWeather", d.split_shuffle_weather);
     s.split_time = std::clamp(ini.get_int(kSplitScreen, "Time", d.split_time), 0, static_cast<int>(kSplitTimeNames.size()) - 1);
     s.split_word = normalize_horse_word(ini.get_string(kSplitScreen, "Word", d.split_word));
+    s.split_show_gaps = ini.get_bool(kSplitScreen, "ShowGaps", d.split_show_gaps);
     for (std::size_t p = 0; p < 2; ++p) {
         const std::string prefix = p == 0 ? "P1" : "P2";
         SplitPlayer& player = s.split_players[p];
@@ -1355,6 +1356,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kSplitScreen, "ShuffleWeather", s.split_shuffle_weather);
     ini.set_int(kSplitScreen, "Time", s.split_time);
     ini.set(kSplitScreen, "Word", normalize_horse_word(s.split_word));
+    ini.set_bool(kSplitScreen, "ShowGaps", s.split_show_gaps);
     for (std::size_t p = 0; p < 2; ++p) {
         const std::string prefix = p == 0 ? "P1" : "P2";
         ini.set_int(kSplitScreen, (prefix + "Skater").c_str(), s.split_players[p].skater);
@@ -1566,6 +1568,9 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             }
             if (mode == kSplitHorse) {
                 rules += ",word=" + normalize_horse_word(s.split_word);
+            }
+            if (mode == kSplitGapHunt && s.split_show_gaps) {
+                rules += ",gates=1";
             }
             if (!one.style.empty()) {
                 rules += ",style1=" + one.style;

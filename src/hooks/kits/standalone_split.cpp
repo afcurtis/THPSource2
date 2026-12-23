@@ -6,6 +6,8 @@
 #include "standalone_trick_list.hpp"
 
 #include "guest_arena.hpp"
+#include "kit_bridge.hpp"
+#include "../../runtime/gap_gates.hpp"
 #include "../../launcher/split_rounds.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/new_skaters.hpp"
@@ -179,6 +181,8 @@ void read() {
             o.deck[key == "deck1" ? 0 : 1] = value;
         } else if (key == "style1" || key == "style2") {
             o.style[key == "style1" ? 0 : 1] = value;
+        } else if (key == "gates") {
+            o.gates = value == "1";
         } else if (key == "tricks") {
             o.has_p2_tricks = parse_tricks(value, o.p2_tricks);
         }
@@ -455,6 +459,7 @@ constexpr std::uint32_t kGStatus = 0x00561bfc;           // the front end's in-l
 constexpr std::uint32_t kPlayerSkaters = 0x0056a858;     // the two skaters (stale in the shell and during a load)
 constexpr std::uint32_t kLevelNumber = 0x0056a898;
 constexpr std::uint32_t kTagWinner = 0x006a3d48;         // byte: Tag's results, 0 player one has won (GoalScreens::tag_draw_boxes)
+constexpr std::uint32_t kSkDeadline = 0x2cc8;            // the round's end on the animation clock, 0 over
 constexpr std::uint32_t kSkScore = 0x16c;                // the skater's score: Trick Attack's GAME OVER compares the two (FrontScreens::display_statistics)
 constexpr std::uint32_t kSkLanded = 0x172;              // u16: tricks landed (grows by a line's entries when it lands)
 constexpr std::uint32_t kSkBailed = 0x174;               // u16
@@ -465,6 +470,8 @@ constexpr std::uint32_t kSkStackCount = 0x2858;          // the trick stack's en
 bool plausible(std::uint32_t skater) { return skater >= 0x00400000u && skater < 0x7fe00000u; }
 
 splitrounds::GapCounter g_gaps[2];
+std::pair<std::size_t, std::size_t> g_told[2];   // landed and in the combo, as the gates were last told
+std::size_t g_said[2];                             // the count last logged
 bool g_round_written = false;
 
 // OT_SPLIT_RESULT as the wide string Windows has it (the install path may hold letters outside the code page)
@@ -515,6 +522,41 @@ bool round_skaters(const SplitOptions& o, std::uint32_t (&skaters)[2]) {
     return retail<std::uint32_t>(kLoopExit) == 0 && retail<std::uint32_t>(kGameMode) == o.mode && plausible(skaters[0]) && plausible(skaters[1]);
 }
 
+// Gap Hunt's gates (OT_SPLIT_SCREEN gates=1): each view's own player's gaps in the combo and landed, as standalone_gaps.cpp tell_gates does for Gap Attack
+void tell_split_gates(int p) {
+    namespace gap = runtime::gap_gates;
+    const auto& landed = g_gaps[p].landed_gaps();
+    const auto pending = g_gaps[p].pending();
+    if (landed.size() == g_told[p].first && pending.empty() && g_told[p].second == 0) {
+        return;
+    }
+    const gap::Level* level = gap::current(kit_memory());
+    if (level == nullptr) {
+        return;
+    }
+    g_told[p] = {landed.size(), pending.size()};
+    for (const gap::Gap& g : level->gaps) {
+        const std::string key = splitrounds::gap_key(g.name);
+        gap::set_state(p, g.name, landed.count(key) != 0 ? gap::State::done : pending.count(key) != 0 ? gap::State::pending : gap::State::open);
+    }
+}
+
+// OT_GAP_TEST=N in Gap Hunt: player one is given the level's first N gaps, for a picture of two views with different gates done
+void split_gap_test(std::uint32_t skater) {
+    static const long test = [] {
+        const char* text = std::getenv("OT_GAP_TEST");
+        return text != nullptr && *text != '\0' ? std::strtol(text, nullptr, 10) : 0L;
+    }();
+    if (test <= 0 || g_gaps[0].found() != 0 || retail<std::uint32_t>(skater + kSkDeadline) == 0) {
+        return;
+    }
+    if (const auto* level = runtime::gap_gates::current(kit_memory()); level != nullptr) {
+        for (std::size_t k = 0; k < level->gaps.size() && k < static_cast<std::size_t>(test); ++k) {
+            g_gaps[0].give(level->gaps[k].name, 0);
+        }
+    }
+}
+
 // The new modes: the score word is the mode's measure, written when it differs. At every poll, and again just before each frame's draw (HostOptions::
 // before_level_draw): the frame's play comes after the poll and adds a landed line's points to the word, which the HUD would otherwise show for that one frame.
 void split_keep_scores() {
@@ -531,7 +573,18 @@ void split_keep_scores() {
         } else {
             g_gaps[p].poll(retail<std::uint16_t>(skater + kSkLanded), retail<std::uint16_t>(skater + kSkBailed), retail<std::uint32_t>(skater + kSkStackCount),
                            [skater](std::uint32_t k) { return gap_stack_entry(skater, k); });
+            if (o.gates && !arena::kFlat) {
+                if (p == 0) {
+                    split_gap_test(skater);
+                }
+                tell_split_gates(p);
+            }
             measure = static_cast<std::int32_t>(g_gaps[p].found());
+            if (g_gaps[p].found() != g_said[p]) {
+                g_said[p] = g_gaps[p].found();
+                std::printf("split: player %d has %zu gaps\n", p + 1, g_said[p]);
+                std::fflush(stdout);
+            }
         }
         if (retail<std::int32_t>(skater + kSkScore) != measure) {
             retail<std::int32_t>(skater + kSkScore) = measure;
@@ -550,6 +603,12 @@ void split_each_poll() {
         g_round_written = false;
         g_gaps[0].reset();
         g_gaps[1].reset();
+        g_said[0] = g_said[1] = 0;
+        if (o.gates) {
+            g_told[0] = g_told[1] = {};
+            runtime::gap_gates::reset_states(0);
+            runtime::gap_gates::reset_states(1);
+        }
         return;
     }
     std::uint32_t skaters[2];
@@ -558,6 +617,9 @@ void split_each_poll() {
     }
     const std::uint32_t one = skaters[0], two = skaters[1];
     split_keep_scores();
+    if (o.gates && !arena::kFlat) {   // the 64-bit build's; off over the results, as in Gap Attack
+        runtime::host_options().gap_gates = retail<std::uint32_t>(kGStatus) != 0xd;
+    }
     // the round's end on the game's results (Free Skate has none; Horse's results come between turns, and its game's end is its own screen)
     if (!g_round_written && retail<std::uint32_t>(kGStatus) == 0xd && (o.mode == 5 || o.mode == 8 || o.mode == 9)) {
         g_round_written = true;

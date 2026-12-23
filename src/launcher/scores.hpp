@@ -680,10 +680,10 @@ inline std::vector<Record> best_per_level(const std::vector<Record>& records, Bo
 }
 
 // The new high scores: the runs from `first_order` on (the session that just ended) that are now the best of their level on their board, Scores first, then
-// the speed runs, the 100% speed runs, the competitions and the combos. A run that only ties the best does not count (ties go to the earlier run).
+// the speed runs, the 100% speed runs, the competitions, the combos and Gap Attack. A run that only ties the best does not count (ties go to the earlier run).
 inline std::vector<Record> new_bests(const std::vector<Record>& records, std::size_t first_order) {
     std::vector<Record> out;
-    for (const Board board : {Board::Scores, Board::SpeedRuns, Board::SpeedRunsCash, Board::Competitions, Board::Combos}) {
+    for (const Board board : {Board::Scores, Board::SpeedRuns, Board::SpeedRunsCash, Board::Competitions, Board::Combos, Board::Gaps}) {
         for (const std::string& rules : rules_of(records)) {   // each game's moves have boards of their own
             for (const Record& top : best_per_level(with_rules(records, rules), board)) {
                 if (top.order >= first_order) {

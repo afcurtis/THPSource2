@@ -52,8 +52,9 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ### Gameplay
 
-- Arcade Mode: straight into a level from an in-game menu; Career (each game's levels and contests in its own order, opened as the original opened them: cash in THPS2, goals in THPS1 and THPS3, a medal after a contest; THPS4's is its own free-roam career, below), Single Session, Free Skate and Goals Speed Run, everything unlocked,
+- Arcade Mode: straight into a level from an in-game menu; Career (each game's levels and contests in its own order, opened as the original opened them: cash in THPS2, goals in THPS1 and THPS3, a medal after a contest; THPS4's is its own free-roam career, below), Single Session, Gap Attack, Free Skate and Goals Speed Run, everything unlocked,
   a results screen with your rank, splits and initials, and an in-game Progress menu: every level's best runs and medal, and each skater's cash
+- Gap Attack: two minutes to land as many different gaps as you can, with every gap glowing where it starts and ends (also in Split Screen's Gap Hunt)
 - Classic Mode: the original THPS2 game, with its menus, career and saves, with every new setting applied
 - THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen
 - THPS3's and THPS4's levels, from your own PlayStation discs

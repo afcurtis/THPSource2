@@ -333,10 +333,17 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Boards:** the launcher's `board_speed_run_level` takes the same five.
 - Checked: `opentony_arcade_lists_test`, `launcher_core_test`; `scripts/play/thps34/arcade_speed.py` (a finished run on Foundry, an unfinished one on LA).
 
-## GAP ATTACK (gapattack.md G2, 2026-12-23)
+## GAP ATTACK (gapattack.md, 2026-12-23)
 
 - **What.** Mode 5 (`arcade_lists` `kGapAttack`, `QuickMode::GapAttack`; `OT_QUICK_MODE=gaps`): a single session (game mode 3, two minutes, its pause and end menus) whose score is the number of
   different gaps landed. 64-bit only (the gates are). Its list has the four games' pages, RANDOM, no PARKS. TO BEAT: `MOST GAPS n`.
+- **Where gaps are.** Only type-6 TRG nodes carry the gap command 0xc9 (always the script's first: no condition on any level). A command point's key is a level model's name checksum: crossing
+  that invisible trigger face runs it. A gap starts on the opener's own face and ends on the one whose checksum it opens. THPS2's lip gaps have no end face: the checksum is a trick
+  object's, on a rail. THPS4's lip gaps (kind 0x800) open on a face and a landed lip trick completes them.
+- **Gates** (`src/runtime/gap_gates.hpp/.cpp`, `gap_gates_guest.cpp`, ctest `opentony_gap_gates_test`; `OT_GAP_GATES=1` in any run): each level's landable gaps, one a name,
+  drawn by `DrawKit::gates_pass`, labels by `FrontScreens::gap_labels_display`. `set_state(player, name, open|pending|done)`. `current(kit_memory())` is null during a load, under
+  the Arcade menu and with the switch off. Streets has 22: KICKER GAP (3320) stands only in `SKSF_2.PSX`, retail's two-player level, never loaded (`gap_totals.py NOT_LOADED`).
+  The totals equal the launcher's level pages'. Split Screen's Gap Hunt uses them too (docs/launcher/split-screen.md).
 - **Run** (`src/hooks/kits/standalone_gaps.cpp`, `gap_attack_each_poll`, before the stats' poll). The list and total are a copy of `gap_gates::current(kit_memory())->gaps`, taken at the first poll of the run.
   `splitrounds::GapCounter` (shared with Gap Hunt; `only` limits it to those names, `pending`, `landed_gaps`, `last_new_ms`) runs each poll and before each draw, feeds `gap_gates::set_state` and the score word +0x16c.
   New run = `LoopExit` not 0 (a load or RETRY). Gates off from the run's end; on in the pause. Letter sound 0x14 at each new one.
@@ -344,7 +351,8 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Gap names** of THPS1, THPS3 and THPS4 levels lie in the level set window (`level_set::kWindow` 0x7ff10000): `gap_stack_entry` reads them. Gap Hunt's old reader refused them, so it never counted there.
 - **Results.** `RunEnd.gaps`; `14 OF 38`, then status `kStatusArcadeGaps` 0x48 (`HostOptions::arcade_gaps_page`, `arcade_results::gap_page`: 11 rows x 2, got first, then missed), then the end menu.
   Not recorded with cheats. Score line: mode `gaps`, score = count, `time_ms` = the last new gap (the tie-break). On no other board; combos go on the Combo board. PROGRESS has a line with a skater's best.
-- **Checks.** `OT_GAP_TEST=N`, `qs/arcade_gaps.sh`, `qs/gap_landed.py` (a gap landed and one bailed).
+- **Launcher.** The Leaderboard's Gap Attack tab (`sc::Board::Gaps`) and its new bests; `--page gaps`.
+- **Checks.** `OT_GAP_TEST=N`, `qs/arcade_gaps.sh`, `qs/gap_landed.py` (a gap landed, one bailed, one in Gap Hunt), `shots/gaps.py` (all levels: add `OT_QUICK_MODE=gaps`).
 
 ## Parks page (THPS3+4.md L9)
 
