@@ -103,6 +103,13 @@ game's gap table: `kGapBitNames` in `gap_names.hpp`, written by `gap_totals.py -
 load, never in play; a gap a save has is not new, and N / M is the level page's count (the names of the level's list in the stats file, the saves and this run).
 Picture: `SAVE=FILE scripts/play/shots/launcher_page.sh none stats-level-0 OUT.png`.
 
+**Arcade's CAREER file** (2026-12-23, ArcadePolishDec23 M3c; `src/launcher/arcade_saves.hpp`, checked in `launcher_core_test`). `Saves\arcade_career.tsv` (THPS2, THPS1, THPS3) is read by `load_stats` into a
+`SavedCareer` of its own and joined to the `*.SAV`'s there (the only place the two meet), so it counts under the same rules: a set by skater, level and goal with the visits and the scores, the best medal, its
+skaters named and no time for a goal it alone has. Never written. A v1 file's shared lines count for nobody. A goal got only in a cheat visit is left out (`cheat_only_goals`, shared with the trophies; the
+`*.SAV`'s goals are not checked so here). The new skaters' (20 on) count on their own page. **"Golds: N / 16"** on a skater's page has THPS4's seven contests when its goals are in
+(`thps4_progress.hpp` `with_medals`), as the game's PROGRESS; in every completion a THPS4 gold stays one item, its goal.
+Picture: `CAREER=FILE scripts/play/shots/launcher_page.sh none stats-skater-0 OUT.png`.
+
 **THPS3's goals** (2026-12-23, ArcadePolishDec23 M3b): its five goal levels (23, 24, 26, 27, 29) count ten goals each, as THPS2's do, everywhere `level_goals` is asked: the level's list and
 completion, a skater's Career, Overall, Lifetime. The words come from the import's `goals.bin` (`load_goal_words` -> `set_imported_goals`; Cannonball with its stand-in, as the game shows it), the goals
 got from the visits by number. No `goals.bin`: no goals, nothing counted.

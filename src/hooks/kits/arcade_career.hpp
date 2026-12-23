@@ -422,13 +422,12 @@ public:
         }
         return sum;
     }
-    // CAREER's second line, the page's game: "TOTAL  GOALS 12/50  GOLD 1/3", THPS2 its cash after it (THPS1's goals without its 100% rows: what its levels open by)
+    // CAREER's second line, the page's game: "TOTAL  GOALS 12/50  GOLD 1/3", THPS2 its cash after it (THPS1's 36 goals: its levels open by its 30 tapes, counter())
     [[nodiscard]] std::string total_text(int game, bool extended_font_characters = false) const {
         int goals = 0, goals_of = 0, gold = 0, gold_of = 0;
         for (const int id : order(game)) {
-            const std::uint16_t counted = static_cast<std::uint16_t>(countable(id) & (game == 1 ? 0x1f : 0x3ff));
-            goals += popcount16(static_cast<std::uint16_t>(level(id).goals & counted));
-            goals_of += popcount16(counted);
+            goals += got(id);
+            goals_of += total(id);
             gold += medal(id) == kGold ? 1 : 0;
             gold_of += contest(id) ? 1 : 0;
         }

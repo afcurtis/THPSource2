@@ -445,22 +445,10 @@ private:
         return sc::is_thps4(level) ? kThps4Goals : opentony::kitdll::arcade_career::countable(level);
     }
 
-    // "4. Barrel Hunt": 4; a line with no number by its words (stats.hpp goal_times). -1 for a goal the level does not have
+    // "4. Barrel Hunt": 4; a line with no number by its words (stats.hpp goal_number). -1 for a goal the level does not have
     static int goal_number(int level, const std::string& text) {
-        const std::size_t dot = text.find(". ");
-        int number = -1;
-        if (dot != std::string::npos && dot > 0) {
-            number = static_cast<int>(st::detail::number(std::string_view(text).substr(0, dot)).value_or(-1));
-        }
-        if (number < 0) {
-            const char* const* words = st::level_goals(level);
-            for (int n = 0; words != nullptr && n < st::level_goal_count(level); ++n) {
-                if (st::detail::lower(words[n]) == st::detail::lower(text)) {
-                    number = n;
-                }
-            }
-        }
-        return number >= 0 && number < 32 && (career_goals(level) & (1u << number)) != 0 ? number : -1;
+        const int number = st::goal_number(level, text);
+        return number >= 0 && (career_goals(level) & (1u << number)) != 0 ? number : -1;
     }
     // a THPS4 contest's goal is got with gold
     [[nodiscard]] int contest_medal(int level, std::uint32_t goals) const {

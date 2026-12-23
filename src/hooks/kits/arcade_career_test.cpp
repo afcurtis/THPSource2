@@ -106,7 +106,7 @@ int main() {
         CHECK(ac::game_max_cash(2) == 57500 + 88500 && ac::game_max_cash(1) == 42500);
         ac::Progress p;
         CHECK(p.game_cash(2) == 0 && p.total_text(2) == "TOTAL  GOALS 0 OF 50  GOLD 0 OF 3   $0" && p.total_text(2, true) == "TOTAL  GOALS 0/50  GOLD 0/3   $0");
-        CHECK(p.total_text(1) == "TOTAL  GOALS 0 OF 30  GOLD 0 OF 3");
+        CHECK(p.total_text(1) == "TOTAL  GOALS 0 OF 36  GOLD 0 OF 3");
         const ac::LevelCash& hangar = *ac::level_cash(0);
         p.merge(0, 0x3, 0x1, 0);   // High, Pro and the first pickup
         CHECK(p.game_cash(2) == hangar.goals[0] + hangar.goals[1] + hangar.pickups[0] && p.total_text(2) == "TOTAL  GOALS 2 OF 50  GOLD 0 OF 3   " + ac::dollars(p.game_cash(2)));
@@ -115,7 +115,9 @@ int main() {
         CHECK(p.game_cash(1) == 0 && warehouse.goals[6] == 0);
         p.merge(14, 0x20, 0, 0);   // the 100% row pays
         CHECK(p.game_cash(1) == warehouse.goals[5] && warehouse.goals[5] > 0);
-        CHECK(p.total_text(1) == "TOTAL  GOALS 0 OF 30  GOLD 0 OF 3");
+        CHECK(p.total_text(1) == "TOTAL  GOALS 1 OF 36  GOLD 0 OF 3" && p.counter(1) == 0 && !p.open(15));   // it counts, and opens nothing
+        p.merge(14, 0x3, 0, 0);
+        CHECK(p.total_text(1, true) == "TOTAL  GOALS 3/36  GOLD 0/3" && p.counter(1) == 2 && p.open(15) && ac::Progress::need_text(22) == "26 GOALS");
         CHECK(ac::level_cash(2) == nullptr && ac::cash(2, ac::Level{0x3ff, {1, 1}}) == 0 && ac::cash(2, ac::Level{0x1000, {0, 0}}) == 2000);
     }
     {   // THPS3 (THPS3goals.md G4, ClassicCareer.md C3): in only with the import, open from Foundry on its own, by goals; made-up cash, C1's needs

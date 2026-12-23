@@ -21,8 +21,12 @@ namespace opentony::stats {
 inline constexpr int kSavedSkaters = 20;
 inline constexpr int kSavedLevels = 10;   // rows 0..9: 10..12 have no goals in the original game
 
+// a SavedCareer has room for Arcade's CAREER file too (arcade_saves.hpp): THPS1's and THPS3's levels (14..31), the new skaters (20 on)
+inline constexpr int kCareerSkaters = 64;
+inline constexpr int kCareerLevels = 32;
+
 struct SavedCareer {
-    std::array<std::array<std::uint16_t, kSavedLevels>, kSavedSkaters> masks{};   // by skater, then level
+    std::array<std::array<std::uint16_t, kCareerLevels>, kCareerSkaters> masks{};   // by skater, then level: the game's goal word
     std::array<std::array<std::uint32_t, 3>, kSavedLevels> gaps{};
 
     bool goal(int skater, int level, int goal) const { return goal >= 0 && goal < 10 && (mask(skater, level) >> goal & 1) != 0; }
@@ -51,7 +55,7 @@ struct SavedCareer {
 
 private:
     std::uint16_t mask(int skater, int level) const {
-        return skater >= 0 && skater < kSavedSkaters && level >= 0 && level < kSavedLevels ? masks[static_cast<std::size_t>(skater)][static_cast<std::size_t>(level)]
+        return skater >= 0 && skater < kCareerSkaters && level >= 0 && level < kCareerLevels ? masks[static_cast<std::size_t>(skater)][static_cast<std::size_t>(level)]
                                                                                            : std::uint16_t{0};
     }
 };
@@ -69,8 +73,8 @@ inline std::optional<SavedCareer> parse_career_save(const std::vector<std::uint8
         return std::nullopt;
     }
     SavedCareer out;
-    for (std::size_t s = 0; s < out.masks.size(); ++s) {
-        for (std::size_t l = 0; l < out.masks[s].size(); ++l) {
+    for (std::size_t s = 0; s < std::size_t{kSavedSkaters}; ++s) {
+        for (std::size_t l = 0; l < std::size_t{kSavedLevels}; ++l) {
             out.masks[s][l] = u16(kRecords + s * kStride + kMasks + l * 2);
         }
     }

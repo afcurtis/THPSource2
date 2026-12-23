@@ -52,6 +52,18 @@ public:
     [[nodiscard]] bool open(int skater, int level) const { return !empty() && of(skater).open(level - c4::kFirstId); }
     [[nodiscard]] int price(int level) const { return c4::price(goals_, level - c4::kFirstId); }
     [[nodiscard]] c4::Totals totals(int skater) const { return empty() ? c4::Totals{} : c4::totals(goals_, career_.find(skater)); }
+    // a skater's contest medals of the other games (stats.hpp skater_medals) with THPS4's, as the game's PROGRESS counts its GOLD; unchanged without goals. For the
+    // medal count alone: in a completion a THPS4 gold is one of the goals already
+    [[nodiscard]] opentony::stats::SkaterMedals with_medals(opentony::stats::SkaterMedals m, int skater) const {
+        const c4::Totals t = totals(skater);
+        m.golds += t.gold, m.silvers += t.silver, m.bronzes += t.bronze, m.levels += t.contests;
+        for (int level = c4::kFirstId; level < c4::kFirstId + opentony::scores::kThps4Count; ++level) {
+            if (medal(skater, level) == 3) {
+                m.gold_levels.push_back(level);
+            }
+        }
+        return m;
+    }
     // got and all, over every skater the launcher counts (stats.hpp is_listed_skater), as the other levels' goals are
     [[nodiscard]] std::pair<int, int> level_completion(int level) const {
         int got = 0;

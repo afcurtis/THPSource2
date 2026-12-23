@@ -6,6 +6,7 @@
 #include "runtime/xa_audio.hpp"
 #include "launcher/scores.hpp"
 #include "launcher/stats.hpp"
+#include "launcher/arcade_saves.hpp"
 #include "launcher/thps4_progress.hpp"
 #include "launcher/trophies.hpp"
 #include "trophy_board.hpp"
@@ -2817,6 +2818,33 @@ void test_stats(const fs::path& scratch) {
         CHECK(tony.rows[0].got == 2 && tony.rows[2].medal == "silver" && tony.rows[7].medal == "gold" && tony.got == 3 && st::skater_career({}, 1, {}, all).got == 1);
         CHECK(st::contest_golds({gold}, 7, all).golds == 1 && st::contest_golds({}, 7, all).golds == 1 && st::contest_golds({}, 2, all).golds == 0);
         CHECK(st::skater_medals({}, 0, all).golds == 1 && st::skater_medals({}, 0, all).silvers == 1);
+        // Arcade's CAREER file: a set with the visits, the scores and the saves; read only; a v1 line, no skater's yet, counts for nobody
+        {
+            const std::string text = "# THPSource2 arcade career v2\nskater\tlevel\tgoals\tcash0\tcash1\n0\t0\t56\t255\t0\n0\t2\t1024\t0\t0\n0\t7\t1024\t0\t0\n1\t14\t1023\t0\t0\n"
+                                     "1\t17\t2048\t0\t0\n16\t0\t1023\t0\t0\n22\t0\t3\t0\t0\n0\t33\t1023\t0\t0\nrubbish\n1\t1023\t0\t0\n";
+            std::ofstream(saves / "arcade_career.tsv", std::ios::binary) << text;
+            const st::SavedCareer arcade = st::load_arcade_career(saves, {v});
+            st::SavedCareer both = all;
+            both.add(arcade);
+            const auto joined = st::goal_checklist({v}, 0, both);   // Tony's 3 (visit, save, file), 4 (save, file), 5 (file)
+            CHECK(joined[3].time.best == 41000 && joined[3].time.skater_ids == (std::vector<int>{0, 1, 2}) && joined[4].time.skater_ids == std::vector<int>{0} && joined[5].got &&
+                  joined[5].time.best == -1 && joined[5].time.skaters == std::vector<std::string>{"Tony Hawk"} && !joined[6].got && joined[0].time.skater_ids == std::vector<int>{22});
+            const st::Career with = st::skater_career({v}, 0, {gold}, both);
+            CHECK(with.rows[0].got == 3 && with.rows[2].medal == "gold" && with.got == 5 && with.total == tony.total);
+            CHECK(st::skater_medals({gold}, 0, both).golds == 2 && st::contest_golds({gold}, 7, both).golds == 1 && st::contest_golds({}, 2, both).skaters == std::vector<int>{0});
+            // with no stats file: the file alone; THPS1's six goals of a word of ten bits, a silver, a new skater's own page
+            const st::Career bob = st::skater_career({}, 1, {}, arcade);
+            CHECK(bob.got == 6 && st::skater_medals({}, 1, arcade).silvers == 1 && st::skater_career({}, 0, {}, arcade).got == 5 && st::skater_career({}, 22, {}, arcade).got == 2);
+            CHECK(st::goals_got({}, arcade) == 9 && st::level_completion({}, {}, 0, arcade).goals == 3 && st::level_completion({}, {}, 14, arcade).goals == 6);
+            // a goal got only with a cheat on is out, one a clean visit has too is not
+            st::Visit cheat = v;
+            cheat.cheat = true;
+            cheat.records = {{"goal", 1000, "3. Collect S-K-A-T-E"}, {"goal", 2000, "4. Barrel Hunt"}, {"goal", 3000, "7. Other"}};
+            const st::SavedCareer honest = st::load_arcade_career(saves, {cheat, v});
+            CHECK(honest.goal(0, 0, 3) && !honest.goal(0, 0, 4) && honest.goal(0, 0, 5) && honest.goal(1, 14, 4) && std::string(honest.medal(0, 2)) == "gold");
+            CHECK(!st::load_arcade_career(saves, {cheat}).goal(0, 0, 3) && st::skater_career({}, 0, {}, st::load_arcade_career(saves / "none", {})).got == 0);
+            CHECK(read_file(saves / "arcade_career.tsv") == text);
+        }
         // the Hangar's bit 0 is the first of its gaps in the game's table; the visits' gap is another
         const auto gaps = st::level_gaps({v}, 0, all);
         CHECK(std::count_if(gaps.begin(), gaps.end(), [](const st::GapFound& g) { return g.found(); }) == 2 && gaps[6].saved && gaps[6].times == 0 && gaps[6].name == "Halfpipe Hangtime");
@@ -5743,10 +5771,25 @@ void test_ps1_levels(const fs::path& scratch) {
             p.load(set / t4::kFile, saves, true);
             const auto t = p.totals(0);
             CHECK(t.goals == 4 && t.silver == 1 && t.medals() == 1 && t.points == 4 + 2 - 2 && t.open == 2 && t.levels == 0 && p.totals(5).goals == 0 && p.totals(-1).goals == 0);
+            // the medals beside the other games' (the first level's contest got with silver; then the second's with gold)
+            opentony::stats::SkaterMedals others;
+            others.golds = 2, others.levels = 9, others.gold_levels = {2, 5};
+            const auto medals = p.with_medals(others, 0);
+            CHECK(medals.golds == 2 && medals.silvers == 1 && medals.levels == 9 + t.contests && medals.gold_levels.size() == 2 && p.with_medals(others, 5).silvers == 0);
+            {
+                const fs::path golds = scratch / "saves4gold";
+                fs::create_directories(golds);
+                std::ofstream(golds / "arcade_career4.tsv", std::ios::binary) << text << "0\t1\t1\t2\t" << (1u << 28 | 1u) << "\t0\n";
+                opentony::thps4_progress::Progress won;
+                won.load(set / t4::kFile, golds, true);
+                const auto with = won.with_medals(others, 0);
+                CHECK(with.golds == 3 && with.silvers == 1 && with.gold_levels == (std::vector<int>{2, 5, 33}));
+            }
             CHECK(p.goals_got(0, 32) == 3 && p.medal(0, 32) == 2 && p.open(0, 33) && !p.open(3, 33) && p.opened_by(33) == std::vector<int>{0} && p.missing(0, 32).size() == 25);
             CHECK(p.level_completion(32) == std::pair(4, 28 * 19) && p.rows(32)[0].skaters == (std::vector<int>{0, 3}));   // (16, the skater the game never offers, is not counted)
             CHECK(read_file(saves / "arcade_career4.tsv") == text);
             p.load({}, saves, true);
+            CHECK(p.with_medals(others, 0).levels == 9 && p.with_medals(others, 0).silvers == 0);
             CHECK(p.empty() && p.totals(0).goals == 0 && p.totals(0).goals_of == 0 && p.level_completion(32) == std::pair(0, 0) && p.rows(32).empty() && !p.open(0, 32));
             p.load(set / "manifest.ini", saves, true);   // not a goals4.bin
             CHECK(p.empty());

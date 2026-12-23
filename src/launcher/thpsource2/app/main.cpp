@@ -11,6 +11,7 @@
 #include "launcher/disc_music.hpp"
 #include "launcher/music_library.hpp"
 #include "launcher/scores.hpp"
+#include "launcher/arcade_saves.hpp"
 #include "launcher/stats.hpp"
 #include "launcher/thps4_progress.hpp"
 #include "launcher/split_rounds.hpp"
@@ -1185,7 +1186,7 @@ private:
     opentony::scores::File board;
     // the Stats page (docs/LAUNCHER.md, "Stats"): Saves\stats.tsv as last read (when the page opens and when the game returns)
     opentony::stats::File stat_file;
-    opentony::stats::SavedCareer saved_career;   // the goals, medals and gaps of the original game's saves (Saves\*.SAV), read with it
+    opentony::stats::SavedCareer saved_career;   // the goals, medals and gaps of the career files (Saves\*.SAV and Arcade's Saves\arcade_career.tsv, joined), read with it
     opentony::thps4_progress::Progress thps4;   // THPS4's own career (Saves\arcade_career4.tsv over the import's goals), read with them
     bool stat_loaded = false;
     std::optional<opentony::stats::Completion> overall;   // every level's completion together (overall_completion), worked out again when either file is read
@@ -5133,7 +5134,6 @@ private:
 
     void load_stats() {
         stat_file = opentony::stats::load(where.stats());
-        saved_career = opentony::stats::load_career_saves(where.saves());
         // a park's visits (a custom park, Arcade's pre-made parks: level 13) count in the totals and set no record, have no card and name no home turf
         // (stats.hpp park_visit; plans THPS3+4.md L9, the person 2026-12-21; before, they were dropped whole)
         // THPS3's and THPS4's gap names, from the import's gaps.bin (none without one): their cards count gaps as THPS2's do (plans THPS3+4.md L8)
@@ -5148,6 +5148,9 @@ private:
             opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
         }
         load_goal_words();
+        // two sources of their own, joined here alone; what the visits and the scores have joins them in stats.hpp
+        saved_career = opentony::stats::load_career_saves(where.saves());
+        saved_career.add(opentony::stats::load_arcade_career(where.saves(), stat_file.visits));
         namespace ls = opentony::runtime::level_set;
         namespace t4 = opentony::runtime::thps4;
         thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / t4::kFile : fs::path(), where.saves(), thps4_tricks());
@@ -6534,7 +6537,7 @@ private:
         if (!board_loaded) {
             load_scores();
         }
-        const st::SkaterMedals m = st::skater_medals(board.records, skater, saved_career, levels_in(opentony::runtime::level_set::kThps3));
+        const st::SkaterMedals m = thps4.with_medals(st::skater_medals(board.records, skater, saved_career, levels_in(opentony::runtime::level_set::kThps3)), skater);
         const float size = ImGui::GetTextLineHeight() * 1.9f;
         const float height = size * 0.62f + size * 0.5f * 1.78f;
         ImGui::BeginGroup();

@@ -2,6 +2,7 @@
 # launcher_page.sh TSV|none PAGE OUT.png [W,H]: the 64-bit launcher (build/hooks/kits64) draws --page PAGE against that stats file, under Wine and Xvfb, saved as a PNG.
 # A scratch install in build/play/shots/launcher_page/inst: the exe, SDL3.dll, Saves/stats.tsv, and Data/Game a link to the test install's ($OT_TEST_INSTALL) so the setup page is passed.
 # IMPORTED=DIR: that folder as Data/Imported (THPS3 / THPS4 levels; none without it); CAREER4=FILE: that file as Saves/arcade_career4.tsv (none without it).
+# CAREER=FILE: that file as Saves/arcade_career.tsv, Arcade's own career (none without it).
 # SAVE=FILE: that file as Saves/TEST.SAV, a career save of the original game for the Progress page (none without it).
 # TROPHIES=FILE: that file as Saves/trophies.tsv; TROPHIES=none: no such file (without the variable too: then the page logs what the stats and scores prove). SCORES=FILE or none: as
 # Saves/highscores.tsv. INI=FILE: that file as Config/THPSource2.ini (else what the last picture left: "[Launcher] Theme=light", "TrophiesSeen=N").
@@ -15,9 +16,10 @@ mkdir -p $d/Build $d/Saves $d/Data
 [ -e $d/Data/Unpacked ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Unpacked" $d/Data/Unpacked   # the trick list (TRICKS.BIN) for the Tricks page
 cp build/hooks/kits64/THPSource2.exe $d/
 cp build/release/thpsource2-win64/Build/{SDL3,av*}.dll $d/Build/   # av*: FFmpeg, for the films of THPS2 (Films)
-rm -f $d/Saves/trophies.tsv $d/Saves/TEST.SAV $d/Saves/stats.tsv $d/Saves/arcade_career4.tsv $d/Data/Imported $d/shot.bmp
+rm -f $d/Saves/trophies.tsv $d/Saves/TEST.SAV $d/Saves/stats.tsv $d/Saves/arcade_career4.tsv $d/Saves/arcade_career.tsv $d/Data/Imported $d/shot.bmp
 [ -z "$IMPORTED" ] || ln -sfn "$(realpath "$IMPORTED")" $d/Data/Imported
 [ -z "$CAREER4" ] || cp "$CAREER4" $d/Saves/arcade_career4.tsv
+[ -z "$CAREER" ] || cp "$CAREER" $d/Saves/arcade_career.tsv
 [ -z "$SAVE" ] || cp "$SAVE" $d/Saves/TEST.SAV
 [ -z "$TROPHIES" ] || [ "$TROPHIES" = none ] || cp "$TROPHIES" $d/Saves/trophies.tsv
 [ -z "$SCORES" ] || rm -f $d/Saves/highscores.tsv

@@ -280,7 +280,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Lines under the list** (2026-12-23: one layout in all four games). Yellow, `Progress::text`: this level, then the game's next locked level (`next_locked`, the first row not
   met) with its own rule: "GOALS 3/10   NEXT: MARSEILLE, $3,000", "SILVER   NEXT: VENICE BEACH, $15,000", "NO MEDAL   NEXT: NY CITY, A MEDAL" ("1 MORE MEDAL" when one is got),
   "COMPLETE", "LOCKED   NEEDS $1,000" (seen only when nothing is open). Grey, `total_text(game)`: "TOTAL  GOALS 12/50  GOLD 1/3   $12,450" (cash THPS2 only). THPS1's total is of
-  30, its tapes: the count its levels open by, not the 36 PROGRESS has. THPS4's (`arcade_career4.hpp text`, `second_text`): NEXT is the cheapest level points alone open;
+  36, as PROGRESS and the launcher have it; its levels open by its 30 tapes (`counter`), which NEXT's "8 GOALS" means. THPS4's (`arcade_career4.hpp text`, `second_text`): NEXT is the cheapest level points alone open;
   "LOCKED   PRESS TO BUY, 10 POINTS", then "PRESS AGAIN TO BUY, 10 POINTS" over "YOU HAVE 13 POINTS   THIS CANNOT BE UNDONE"; "LOCKED   NEEDS 30 POINTS", "NEEDS 2 OF SAN FRANCISCO,
   ALCATRAZ, KONA" (the longest: ends at 600 of 640), "NEEDS EVERY OTHER LEVEL, 100 POINTS". " OF " for "/" without the extended font. The results screen keeps `opens_text`.
   Each goal run's CAREER TOTAL (+0x04) is the level's game's cash (`game_cash`), no longer the whole career's.

@@ -2436,7 +2436,49 @@ inline const char* const* level_goals(int level) {
 // How many goals a goal level has: THPS2's and THPS3's ten, THPS1's six (0: no goals)
 inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 && level < opentony::scores::kThps3First ? 6 : kGoalsALevel; }
 
-// A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got, nor in a save of the original game). A goal only a save
+// "4. Barrel Hunt": 4; a goal record with no number by its words. -1 for none of the level's
+inline int goal_number(int level, const std::string& text) {
+    const std::size_t dot = text.find(". ");
+    int number = -1;
+    if (dot != std::string::npos && dot > 0) {
+        number = static_cast<int>(detail::number(std::string_view(text).substr(0, dot)).value_or(-1));
+    }
+    if (number < 0) {
+        const char* const* words = level_goals(level);
+        for (int n = 0; words != nullptr && n < level_goal_count(level); ++n) {
+            if (detail::lower(words[n]) == detail::lower(text)) {
+                number = n;
+            }
+        }
+    }
+    return number < 32 ? number : -1;
+}
+// The goals got in visits with a cheat on and in no clean one, as bits by skater and level. The career files hold such a goal like any other, and it is not given
+// again, so what is read from them leaves these out (honest_goals)
+using CheatGoals = std::map<std::pair<int, int>, std::uint32_t>;
+inline CheatGoals cheat_only_goals(const std::vector<Visit>& visits) {
+    CheatGoals cheated, clean;
+    for (const Visit& v : visits) {
+        for (const Record& r : v.records) {
+            if (const int goal = r.key == kGoalKey && !park_visit(v) ? goal_number(progress_level(v.level), r.text) : -1; goal >= 0) {
+                (v.cheat ? cheated : clean)[{v.skater, progress_level(v.level)}] |= 1u << goal;
+            }
+        }
+    }
+    for (const auto& [at, goals] : clean) {
+        if (const auto it = cheated.find(at); it != cheated.end()) {
+            it->second &= ~goals;
+        }
+    }
+    return cheated;
+}
+inline std::uint32_t honest_goals(const CheatGoals& cheated, int skater, int level, std::uint32_t goals) {
+    const auto at = cheated.find({skater, level});
+    return at == cheated.end() ? goals : goals & ~at->second;
+}
+
+// `saved` here and below: what the career files hold (the original game's saves and Arcade's CAREER file, joined by the caller).
+// A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got, nor in a career file). A goal only a file
 // has: no time (best -1), its skaters named; one both have is that skater's once. `only`: the saves' goals of that skater alone (the visits are given filtered)
 struct GoalRow {
     std::string words;
@@ -2459,8 +2501,8 @@ inline std::vector<GoalRow> goal_checklist(const std::vector<Visit>& visits, int
                 break;
             }
         }
-        for (int s = 0; s < kSavedSkaters; ++s) {
-            if (!is_listed_skater(s) || (only >= 0 && s != only) || !saved.goal(s, level, n)) {
+        for (int s = 0; s < kCareerSkaters; ++s) {
+            if (s == kUnusedSkater || (only >= 0 && s != only) || !saved.goal(s, level, n)) {
                 continue;
             }
             if (!row.got) {
@@ -2489,13 +2531,13 @@ inline bool is_contest_level(int level) {
     return std::find(std::begin(kContestLevels), std::end(kContestLevels), level) != std::end(kContestLevels);
 }
 inline int medal_rank(const std::string& m) { return m == "gold" ? 3 : m == "silver" ? 2 : m == "bronze" ? 1 : 0; }
-// a skater's best medal on a contest level, from the scores file and the original game's saves: "gold", "silver", "bronze" or empty
+// a skater's best medal on a contest level, from the scores file and the career files: "gold", "silver", "bronze" or empty
 inline std::string best_medal(const std::vector<opentony::scores::Record>& runs, int skater, int level, const SavedCareer& saved = {}) {
     namespace sc = opentony::scores;
     if (!is_contest_level(level)) {
         return {};
     }
-    std::string best = is_listed_skater(skater) ? saved.medal(skater, level) : "";
+    std::string best = skater != kUnusedSkater ? saved.medal(skater, level) : "";
     for (const sc::Record& r : runs) {
         if (r.mode == sc::Mode::Competition && r.skater == skater && progress_level(r.level) == level && medal_rank(r.medal) > medal_rank(best)) {
             best = r.medal;
@@ -2581,7 +2623,7 @@ inline SkaterMedals skater_medals(const std::vector<opentony::scores::Record>& r
 }
 
 // A level's golds on the scores board (a level's Stats page): every competition run there with a gold medal, and the different skaters who won one,
-// in the roster's order. The board only grows, so every gold since it began is counted. A skater whose gold only a save of the original game has adds one.
+// in the roster's order. The board only grows, so every gold since it began is counted. A skater whose gold only a career file has adds one.
 // None on a level that is no contest.
 struct ContestGolds {
     int golds = 0;
@@ -2663,7 +2705,7 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
     return out;
 }
 
-// How many of THPS2's, THPS1's and THPS3's goals are got, a goal once a skater, by the visits or a save (Lifetime's "Career goals completed" is never below it)
+// How many of THPS2's, THPS1's and THPS3's goals are got, a goal once a skater, by the visits or a career file (Lifetime's "Career goals completed" is never below it)
 inline std::int64_t goals_got(const std::vector<Visit>& visits, const SavedCareer& saved) {
     std::int64_t n = 0;
     for (int level = 0; level < opentony::scores::kThps4First; ++level) {
