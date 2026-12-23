@@ -2,6 +2,7 @@
 // Off (the skater, or no model loaded) every answer is retail's.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace opentony::runtime::ride {
@@ -21,6 +22,12 @@ struct State {
     const char* (*model_file)(Ride) = nullptr;   // the ride's model, made ready under a name of its own (no extension), or null: the skater stays
     std::uint32_t region = 0xff;                 // the model's region in this level, 0xff for none (front_load.cpp)
     Controls controls;
+    // the texture pack's questions about the ride's recoloured textures (OtHalSdlVideoOptions pack_original, pack_recolour)
+    int (*pack_original)(std::int32_t width, std::int32_t height, const void* pixels, void* original) = nullptr;
+    void (*pack_recolour)(int which, std::uint32_t* pixels, std::size_t count) = nullptr;
+    std::uint8_t paint = 0;                      // OT_KART_PAINT: kart_model.hpp's Paint
+    bool start_given = false;                    // OT_RIDE_AT=x,y,z,degrees, for tests: a level's start is there (0 degrees: towards -z)
+    float start[4] = {};
     int trace = 0;                               // OT_RIDE_TRACE: 1 the ride's place and speed, a line each 30 Hz frame; 2 also where each frame draws it
 };
 inline State& state() {

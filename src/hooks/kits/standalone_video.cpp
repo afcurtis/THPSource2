@@ -57,6 +57,7 @@
 #include "../../hal/movie.h"
 #include "../../hal/video.h"
 
+#include "../../runtime/ride.hpp"
 #include "standalone_diag.hpp"
 #include "standalone_png.hpp"
 #include "standalone_texture_dump.hpp"
@@ -1092,6 +1093,11 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
             } else {
                 pack_utf8 = pack;
             }
+            options.pack_original = [](std::int32_t width, std::int32_t height, const void* pixels, void* original) {   // the golf cart's paints (standalone_ride.cpp)
+                const auto ask = opentony::runtime::ride::state().pack_original;
+                return ask != nullptr ? ask(width, height, pixels, original) : -1;
+            };
+            options.pack_recolour = [](int which, std::uint32_t* pixels, std::size_t count) { opentony::runtime::ride::state().pack_recolour(which, pixels, count); };
             options.texture_pack = pack_utf8.c_str();   // copied by the backend
             options.texture_pack_log = std::getenv("OT_TEXTURE_PACK_LOG") != nullptr && std::atoi(std::getenv("OT_TEXTURE_PACK_LOG")) != 0 ? 1 : 0;
         }

@@ -3,6 +3,8 @@
 #pragma once
 
 #include "collision_kit.hpp"
+#include "kart_marks.hpp"
+#include "kart_model.hpp"
 #include "kart_physics.hpp"
 
 #include <cstdint>
@@ -20,6 +22,14 @@ public:
 
 private:
     [[nodiscard]] bool query(const Vec& from, const Vec& to, Hit& hit);
+    // the vertical query's hit, still in the record: the ground's brightness onto the skater, whose light the cart is drawn in
+    void shade(std::uint32_t self);
+    void feel_shadow();
+    void lean(double seconds);
+    // The light on each of a model's faces, for a model turned by `turn` (the world's axes): `all` 0: as the skater is lit, else that brightness everywhere
+    [[nodiscard]] Vec skater_light(const Vec& normal) const;
+    void light(std::uint32_t model, const Axes& turn, double all);
+    void draw_model(std::uint32_t model, const Vec& place, const Axes& turn, double all = 0.0);
     void place_at_skater(std::uint32_t self);
     void carry(std::uint32_t self);
     void trace(std::uint32_t self);
@@ -31,5 +41,11 @@ void forget();
 void bailed();
 
 [[nodiscard]] const Kart& cart();
+// The tyre marks, the smoke, the shadow and the brake lights' glow, for DrawKit::ride_pass
+[[nodiscard]] const Marks& marks();
+// The light where the cart stands, 0..1 (1: the level's full daylight), and the ground's shade under the smoke
+[[nodiscard]] double place_light();
+// Standing on Arcade's home (C4): still on its springs, the front wheels turned a little to its right, no driving
+void pose_home(bool on);
 
 }  // namespace opentony::runtime::kart

@@ -1,6 +1,8 @@
 #include "kart_play.hpp"
 
+#include "atmosphere.hpp"
 #include "core_views.hpp"
+#include "level_set.hpp"
 #include "model_subunit.hpp"
 #include "ride.hpp"
 
@@ -21,6 +23,11 @@ constexpr Word kPhysicsActive = 0x00567c78;       // set: the lines of the playe
 constexpr Word kQueryOwner = 0x00567c7c;
 constexpr Word kCheckTriggers = 0x0049d740;       // CBruce__CheckForTriggers
 constexpr Word kSetGeometryState = 0x00461b10;    // M3D_SetGeometryState(model, flags)
+constexpr Word kSkaterShade = 0x0046d2e0;         // Skater_Shade(face, object, x, z) (thiscall)
+constexpr Word kLights = 0x0057e888;              // a colour for each of the model's normals (M3D_SubmitGeometryPackets)
+constexpr Word kPlayerOne = 0x0056a858;
+constexpr Word kCurrentLevel = 0x0056a898;
+constexpr Word kBaddies = 0x0055f6bc;               // the list the traffic is in
 constexpr double kQ12 = 4096.0;
 
 // the skater's words
@@ -41,6 +48,15 @@ struct Playing {
     std::int32_t wrote_speed[3] = {};
     bool bailed = false;
     double car_wait = 0.0;                        // seconds until a car may hit again
+    // how it looks (C2)
+    Marks marks;
+    model::Lean lean;
+    double braking = 0.0;                         // the brake lights, 0..1
+    Vec speed_before;
+    std::vector<Vec> driver;                      // the driver's vertices as the file has them
+    double light = 1.0;
+    bool shaded = false;
+    bool home = false;
     // OT_RIDE_TRACE
     unsigned frames = 0;
     long lines = 0;
@@ -58,8 +74,15 @@ Vec vec_at(const RetailMemory& m, Word at) { return {int_at(m, at) / kQ12, int_a
 }  // namespace
 
 const Kart& cart() { return playing().cart; }
+const Marks& marks() { return playing().marks; }
+double place_light() { return playing().light; }
+void pose_home(bool on) { playing().home = on; }
 
-void forget() { playing() = Playing{}; }
+void forget() {
+    const bool home = playing().home;
+    playing() = Playing{};
+    playing().home = home;
+}
 
 void bailed() { playing().bailed = true; }
 
@@ -91,7 +114,8 @@ bool KartPlay::query(const Vec& from, const Vec& to, Hit& hit) {
     hit.point = from + along * at;
     hit.point += normal * dot(on - hit.point, normal);   // (on the surface, where the end was cut)
     hit.normal = normal;
-    hit.surface = word_at(m_, collision::kInfoScratch + 0x80);
+    const Word face = word_at(m_, collision::kInfoScratch + 0x80);
+    hit.surface = face != 0 ? (word_at(m_, face + 0xc) >> 25) & 0xf : 0;   // the kind of ground (read_surface_flags)
     return true;
 }
 
@@ -103,7 +127,11 @@ void KartPlay::place_at_skater(Word self) {
     Hit hit;
     const Vec above = at - Vec{0, 20, 0};
     const double ground = query(above, above + Vec{0, 4000, 0}, hit) ? hit.point.y : at.y + kSkaterHeight;
-    p.cart.place({at.x, ground - kRestHeight - 2.0, at.z}, dot(front, front) > 1.0 ? front : Vec{0, 0, -1});
+    const Vec there{at.x, ground - kRestHeight - 2.0, at.z};
+    if (p.placed && length(at - p.cart.pose().place) > 1000.0) {
+        p.marks.clear();   // a retry
+    }
+    p.cart.place(there, dot(front, front) > 1.0 ? front : Vec{0, 0, -1});
     p.placed = true;
     p.bailed = false;
 }
@@ -115,7 +143,11 @@ void KartPlay::carry(Word self) {
     Vec at = pose.place;
     Hit hit;
     const double below = kRestHeight - kSkaterHeight;
-    at.y = query(at, at + Vec{0, below + kSkaterHeight, 0}, hit) ? std::max(at.y, hit.point.y - kSkaterHeight) : at.y + below;
+    const bool ground = query(at, at + Vec{0, below + kSkaterHeight, 0}, hit);
+    if (ground) {
+        shade(self);
+    }
+    at.y = ground ? std::max(at.y, hit.point.y - kSkaterHeight) : at.y + below;
     const double place[3] = {at.x, at.y, at.z};
     const Vec v = p.cart.body().speed * (1.0 / 30.0);
     const double speed[3] = {v.x, v.y, v.z};
@@ -147,6 +179,65 @@ void KartPlay::carry(Word self) {
     skater_at(m_, self).set_physics_state(0);
 }
 
+// Skater_Shade for the ground the last query met: its brightness, followed a step a 30 Hz frame, into the skater's light (+0x31ac) and his shade by channel (+0x3184, 0x100 the level as painted)
+void KartPlay::shade(Word self) {
+    if (global_word(m_, kFrames30) == 0) {
+        return;
+    }
+    const Word record = collision::kInfoScratch;
+    for (int k = playing().shaded ? 1 : 8; k > 0; --k) {   // (at a level's start at once)
+        engine(kSkaterShade, {self, word_at(m_, record + 0x80), word_at(m_, record + collision::line::kHitBody), static_cast<Word>(int_at(m_, record + 0x6c) >> 12),
+                              static_cast<Word>(int_at(m_, record + 0x74) >> 12)});
+    }
+    playing().shaded = true;
+}
+
+// The ground under the cart, a net of points a little wider than it: the shadow lies on it, darkest in the middle, fainter as the cart leaves the ground
+void KartPlay::feel_shadow() {
+    Playing& p = playing();
+    const Pose pose = p.cart.pose();
+    const Vec front = p.cart.heading();
+    const Vec side = unit(cross(front, Vec{0, 1, 0}));
+    static constexpr double kAcross[kShadowAcross] = {-98, -62, 0, 62, 98};
+    static constexpr double kAlong[kShadowAlong] = {-146, -106, -40, 40, 106, 146};
+    Shadow net;
+    for (int r = 0; r < kShadowAlong; ++r) {
+        for (int c = 0; c < kShadowAcross; ++c) {
+            const Vec above = pose.place + side * kAcross[c] + front * kAlong[r];
+            Hit hit;
+            ShadowPoint& point = net[static_cast<std::size_t>(r * kShadowAcross + c)];
+            if (!query(above, above + Vec{0, 700, 0}, hit)) {
+                continue;
+            }
+            const double height = std::max(0.0, hit.point.y - pose.place.y - kRestHeight);
+            const bool rim = r == 0 || r == kShadowAlong - 1 || c == 0 || c == kShadowAcross - 1;
+            point.at = hit.point + hit.normal;
+            point.dark = rim ? 0.0 : 0.62 * std::clamp(1.0 - height / 420.0, 0.0, 1.0);
+        }
+    }
+    p.marks.set_shadow(net);
+}
+
+// The driver against the forces on him, softly; the steering wheel with the front wheels; the brake lights
+void KartPlay::lean(double seconds) {
+    Playing& p = playing();
+    if (!(seconds > 0.0)) {
+        return;
+    }
+    const Vec pushed = (p.cart.body().speed - p.speed_before) * (1.0 / seconds);
+    p.speed_before = p.cart.body().speed;
+    const Axes a = p.cart.axes();
+    const bool down = p.cart.wheels_down() >= 2;
+    const double ahead = down ? std::clamp(dot(pushed, a.front()), -1700.0, 1700.0) : 0.0;
+    const double right = down ? std::clamp(dot(pushed, a.right()), -1700.0, 1700.0) : 0.0;
+    const double soft = 1.0 - std::exp(-7.0 * seconds);
+    p.lean.pitch += (-ahead / 1700.0 * 0.13 - p.lean.pitch) * soft;
+    p.lean.roll += (right / 1700.0 * 0.20 - p.lean.roll) * soft;   // (into the corner)
+    p.lean.wheel = p.cart.steer_angle() * 3.2;
+    const bool lit = ride::state().controls.brake > 0.02 || ride::state().controls.cross;
+    p.braking += ((lit ? 1.0 : 0.0) - p.braking) * (1.0 - std::exp(-(lit ? 30.0 : 14.0) * seconds));
+}
+
 void KartPlay::frame(Word self) {
     Playing& p = playing();
     const auto began = std::chrono::steady_clock::now();
@@ -161,6 +252,15 @@ void KartPlay::frame(Word self) {
         return false;
     };
     if (!p.placed || moved()) {
+        const ride::State& ride = ride::state();
+        if (!p.placed && ride.start_given) {
+            const double turn = ride.start[3] * 3.14159265358979323846 / 180.0;
+            const double at[3] = {ride.start[0], ride.start[1], ride.start[2]}, back[3] = {std::sin(turn), 0.0, std::cos(turn)};
+            for (Word k = 0; k < 3; ++k) {
+                set_word_at(m_, self + kPosition + 4 * k, static_cast<Word>(q12(at[k])));
+                set_half_at(m_, self + kFacing + 4 + 6 * k, static_cast<Word>(static_cast<std::int32_t>(std::lround(back[k] * kQ12))));
+            }
+        }
         place_at_skater(self);
     }
     const double steps = global_word(m_, kTimeScale) / 64.0;   // (120 Hz: four to a 30 Hz frame)
@@ -196,6 +296,14 @@ void KartPlay::frame(Word self) {
         place_at_skater(self);
         carry(self);
     }
+    const double seconds = steps / kStepsPerSecond;
+    lean(seconds);
+    feel_shadow();
+    const Axes a = axes_of(p.cart.pose().turn);
+    const Vec at = p.cart.pose().place;
+    p.marks.set_glow(at + a.to_world(model::kTailLight[0]), at + a.to_world(model::kTailLight[1]), a.back, p.braking);
+    p.marks.advance(seconds, p.cart);
+    p.light = 0.45 + 0.55 * std::clamp((static_cast<double>(int_at(m_, self + 0x3184)) + int_at(m_, self + 0x3188) + int_at(m_, self + 0x318c)) / (3.0 * 256.0), 0.0, 1.0);
     if (ride::state().trace != 0) {
         p.micros += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
         trace(self);
@@ -206,6 +314,19 @@ void KartPlay::trace(Word self) {
     Playing& p = playing();
     if (ride::state().trace > 1) {
         const Pose drawn = p.cart.pose();
+        if (global_word(m_, kFrames30) != 0) {
+            for (const Vec& n : {Vec{0, -1, 0}, Vec{0, 1, 0}, Vec{1, 0, 0}, Vec{-1, 0, 0}, Vec{0, 0, 1}, Vec{0, 0, -1}}) {
+                const Vec l = skater_light(n);
+                std::fprintf(stderr, "%s%.2f %.2f %.2f", n.y < 0 ? "ride light: " : " | ", l.x, l.y, l.z);
+            }
+            std::fprintf(stderr, " shade %d\n", int_at(m_, self + 0x317c));
+        }
+        for (Word other = global_word(m_, kBaddies), k = 0; other != 0 && k < 400; other = word_at(m_, other + 0x20), ++k) {   // School II's own cart
+            if (global_word(m_, kFrames30) != 0 && half_at(m_, other + 0x3c) == 0xd9) {
+                const Vec at = vec_at(m_, other + kPosition);
+                std::fprintf(stderr, "school cart: %.0f %.0f %.0f turn %d\n", at.x, at.y, at.z, short_at(m_, other + 0x16));
+            }
+        }
         std::fprintf(stderr, "ridden: %.3f %.3f %.3f scale %u\n", drawn.place.x, drawn.place.y, drawn.place.z, global_word(m_, kTimeScale));
     }
     if (global_word(m_, kFrames30) == 0) {
@@ -222,17 +343,92 @@ void KartPlay::trace(Word self) {
     p.micros = 0.0;
 }
 
-// As render_objects draws a car, but at its exact place and turn: the two-level transform of the models with bones (render_model.cpp), its matrix the cart's times the view's and its bone the
+// The skater's own light on a face turned to `n` (M3D_SubmitGeometryPackets 0x004d11d0): his three lights, their colours scaled by the ground's shade, and the light from all around
+Vec KartPlay::skater_light(const Vec& n) const {
+    const Word at = global_word(m_, kPlayerOne) + 0x31ac;
+    double from[3];
+    for (Word k = 0; k < 3; ++k) {
+        const Word row = at + 6 * k;
+        from[k] = std::max(0.0, dot(n, {short_at(m_, row) / kQ12, short_at(m_, row + 2) / kQ12, short_at(m_, row + 4) / kQ12}));
+    }
+    double sum[3];
+    for (Word c = 0; c < 3; ++c) {
+        const Word row = at + 0x14 + 6 * c;
+        sum[c] = (from[0] * short_at(m_, row) + from[1] * short_at(m_, row + 2) + from[2] * short_at(m_, row + 4) + int_at(m_, at + 0x28 + 4 * c)) / kQ12;
+    }
+    return {sum[0], sum[1], sum[2]};
+}
+
+// The faces are drawn with the light of their normals (the selector's bit 2, as the skater's are), worked out here
+void KartPlay::light(Word model, const Axes& turn, double all) {
+    const Word count = half_at(m_, model + 4);
+    const Word normals = model + 0x1c + 8 * static_cast<Word>(half_at(m_, model + 2));
+    // the video's night is milder on what is lit so than on the painted world (the skater must be seen): the cart, larger and paler, takes some of the difference itself
+    const atmosphere::State& sky = atmosphere::state();
+    const double day = sky.on && sky.hour >= 0.0f ? atmosphere::daylight(sky, level_set::atmosphere_row(static_cast<int>(global_word(m_, kCurrentLevel)))) : 1.0;
+    const double place = place_light() * (0.68 + 0.32 * day);
+    for (Word k = 0; k < count; ++k) {
+        const Word at = normals + 8 * k;
+        Vec bright{all, all, all};
+        if (all <= 0.0) {
+            // his light is hard (a side can be a third of the top): the cart takes half of it, and the place's brightness evenly
+            const Vec hard = skater_light(turn.to_world({short_at(m_, at) / kQ12, short_at(m_, at + 2) / kQ12, short_at(m_, at + 4) / kQ12}));
+            const auto soft = [place](double v) { return place * (0.55 + 0.45 * std::min(v, 1.1)); };
+            bright = {soft(hard.x), soft(hard.y), soft(hard.z)};
+        }
+        Word colour = 0xff000000u;
+        const double parts[3] = {bright.x, bright.y, bright.z};
+        for (Word c = 0; c < 3; ++c) {
+            colour |= static_cast<Word>(std::lround(std::clamp(parts[c], 0.0, 1.0) * 255.0)) << (16 - 8 * c);
+        }
+        set_word_at(m_, kLights + 4 * k, colour);
+    }
+}
+
+// As render_objects draws a car, but at its exact place and turn: the two-level transform of the models with bones (render_model.cpp), its matrix the model's times the view's and its bone the
 // 1/16 such a model's units are of the world's. The turn is kept four times larger in the first matrix and four times smaller in the second, for two more bits of it.
+void KartPlay::draw_model(Word model, const Vec& place, const Axes& turn, double all) {
+    const Word view = global_word(m_, 0x005620e0);
+    const Vec columns[3] = {turn.left, turn.down, turn.back};
+    const Vec from = place - Vec{static_cast<double>(int_at(m_, view + 4)), static_cast<double>(int_at(m_, view + 8)), static_cast<double>(int_at(m_, view + 12))};
+    light(model, turn, all);
+    renderkit::subunit::Offset& exact = renderkit::subunit::offset();
+    for (Word r = 0; r < 3; ++r) {
+        const Vec row{short_at(m_, view + 0x74 + 6 * r) / kQ12, short_at(m_, view + 0x76 + 6 * r) / kQ12, short_at(m_, view + 0x78 + 6 * r) / kQ12};
+        for (Word c = 0; c < 3; ++c) {
+            set_half_at(m_, 0x00563b10 + 2 * (3 * r + c), static_cast<Word>(static_cast<std::int32_t>(std::lround(dot(row, columns[c]) * 4.0 * 4096.0))));
+            set_half_at(m_, 0x00564340 + 2 * (3 * r + c), r == c ? 0x400 : 0);
+        }
+        const double at = dot(row, from);
+        const double whole = std::floor(at);
+        set_global_word(m_, 0x00563b24 + 4 * r, static_cast<Word>(static_cast<std::int32_t>(whole)));
+        exact.d[r] = at - whole;
+        set_half_at(m_, 0x00564352 + 2 * r, 0);
+    }
+    exact.active = true;
+    engine(kSetGeometryState, {model, 2});
+    exact.active = false;
+}
+
+namespace {
+// `inner` within `outer`
+Axes within(const Axes& outer, const Axes& inner) { return {outer.to_world(inner.left), outer.to_world(inner.down), outer.to_world(inner.back)}; }
+// about the model's x: the top goes forward; about its y: the front goes right; about any axis, by the right hand
+Axes turned(const Vec& axis, double angle) {
+    const double c = std::cos(angle), s = std::sin(angle);
+    const auto of = [&](const Vec& v) { return v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c)); };
+    return {of({1, 0, 0}), of({0, 1, 0}), of({0, 0, 1})};
+}
+}  // namespace
+
+// The parts (kart_model.hpp), each at its place in the cart: the wheels by their springs, turn and steering, the driver's vertices moved, the lights while braking. A plain file is one model.
 void KartPlay::draw() {
-    const Playing& p = playing();
+    Playing& p = playing();
     const Word region = ride::state().region;
     const Word record = kRegionSlots + region * kRegionStride;
     if (!p.placed || byte_at(m_, record + 0xa) == 0) {
         return;
     }
-    const Word model = word_at(m_, word_at(m_, record + 0x14));
-    const Word view = global_word(m_, 0x005620e0);
     set_global_half(m_, 0x00563a54, global_half(m_, 0x00563a44));
     set_global_half(m_, 0x00563a10, global_half(m_, 0x0056209c));
     set_global_half(m_, 0x00563a64, global_half(m_, 0x00564368));
@@ -244,7 +440,7 @@ void KartPlay::draw() {
     set_global_word(m_, 0x00563ae8, global_word(m_, 0x00563a60));
     set_global_word(m_, 0x005620a4, 0);
     set_global_word(m_, 0x00563a78, 0);
-    set_global_word(m_, 0x00564358, 0xffff0000);
+    set_global_word(m_, 0x00564358, 0xffff0004);   // the faces' own bits, and the light of their normals: the video grades them as it does the skater
     set_global_word(m_, 0x00563a8c, 0);
     set_global_word(m_, 0x00563ae0, 0);
     set_global_word(m_, 0x00563af4, 0);
@@ -255,24 +451,58 @@ void KartPlay::draw() {
 
     const Pose pose = p.cart.pose();
     const Axes a = axes_of(pose.turn);
-    const Vec columns[3] = {a.left, a.down, a.back};
-    const Vec from = pose.place - Vec{static_cast<double>(int_at(m_, view + 4)), static_cast<double>(int_at(m_, view + 8)), static_cast<double>(int_at(m_, view + 12))};
-    renderkit::subunit::Offset& exact = renderkit::subunit::offset();
-    for (Word r = 0; r < 3; ++r) {
-        const Vec row{short_at(m_, view + 0x74 + 6 * r) / kQ12, short_at(m_, view + 0x76 + 6 * r) / kQ12, short_at(m_, view + 0x78 + 6 * r) / kQ12};
-        for (Word c = 0; c < 3; ++c) {
-            set_half_at(m_, 0x00563b10 + 2 * (3 * r + c), static_cast<Word>(static_cast<std::int32_t>(std::lround(dot(row, columns[c]) * 4.0 * 4096.0))));
-            set_half_at(m_, 0x00564340 + 2 * (3 * r + c), r == c ? 0x400 : 0);
+    const Word models = word_at(m_, record + 0x14);
+    const Word count = word_at(m_, models - 4);
+    const auto model = [&](Word k) { return word_at(m_, models + 4 * k); };
+    if (count <= model::kBody) {
+        for (Word k = 0; k < count; ++k) {
+            draw_model(model(k), pose.place, a);
         }
-        const double place = dot(row, from);
-        const double whole = std::floor(place);
-        set_global_word(m_, 0x00563b24 + 4 * r, static_cast<Word>(static_cast<std::int32_t>(whole)));
-        exact.d[r] = place - whole;
-        set_half_at(m_, 0x00564352 + 2 * r, 0);
+        return;
     }
-    exact.active = true;
-    engine(kSetGeometryState, {model, 2});
-    exact.active = false;
+    const auto part = [&](Word k, const Vec& at, const Axes& turn, double all = 0.0) { draw_model(model(k), pose.place + a.to_world(at), within(a, turn), all); };
+    for (Word k = model::kBody; k < count; ++k) {
+        part(k, {}, Axes{});
+    }
+    const double steer = p.home ? 0.30 : p.cart.steer_angle();
+    for (std::size_t k = 0; k < kWheels; ++k) {
+        const Wheel& w = p.cart.wheels()[k];
+        const bool left = (k & 1) == 0;
+        const double up = std::clamp(w.travel - p.cart.tuning().droop, -14.0, 9.0);   // (no higher than the arch)
+        Axes turn = turned({1, 0, 0}, std::fmod(w.turned, 6.283185307179586));
+        if (k < 2) {
+            turn = within(turned({0, 1, 0}, steer), turn);
+        }
+        if (!left) {
+            turn = within(turn, turned({0, 1, 0}, 3.14159265358979323846));
+        }
+        part(model::kWheel, {left ? model::kWheelX : -model::kWheelX, model::kWheelY - up, k < 2 ? model::kWheelFront : model::kWheelRear}, turn);
+    }
+    const double wheel = p.home ? steer * 3.2 : p.lean.wheel;
+    part(model::kSteering, model::kSteeringCentre, turned(-model::kSteeringAxis, wheel));
+    // the driver: his vertices, in the model's 1/16 units, from where the file has them
+    const Word driver = model(model::kDriver);
+    const Word vertices = half_at(m_, driver + 2);
+    if (p.driver.size() != vertices) {
+        p.driver.clear();
+        for (Word k = 0; k < vertices; ++k) {
+            const Word at = driver + 0x1c + 8 * k;
+            p.driver.push_back({short_at(m_, at) / 16.0, short_at(m_, at + 2) / 16.0, short_at(m_, at + 4) / 16.0});
+        }
+    }
+    model::Lean lean = p.lean;
+    lean.wheel = wheel;
+    for (Word k = 0; k < vertices; ++k) {
+        const Vec v = model::driver_vertex(p.driver[k], lean);
+        const Word at = driver + 0x1c + 8 * k;
+        set_half_at(m_, at, static_cast<Word>(static_cast<std::int32_t>(std::lround(v.x * 16.0))));
+        set_half_at(m_, at + 2, static_cast<Word>(static_cast<std::int32_t>(std::lround(v.y * 16.0))));
+        set_half_at(m_, at + 4, static_cast<Word>(static_cast<std::int32_t>(std::lround(v.z * 16.0))));
+    }
+    part(model::kDriver, {}, Axes{});
+    if (p.braking > 0.1) {
+        part(model::kBrakeLights, {}, Axes{}, p.braking);
+    }
 }
 
 }  // namespace opentony::runtime::kart

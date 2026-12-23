@@ -4,6 +4,7 @@
 #include "standalone_files.hpp"
 #include "standalone_split.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/kart_model.hpp"
 #include "../../runtime/ride.hpp"
 #include "guest_arena.hpp"
 
@@ -22,23 +23,52 @@ namespace ride = runtime::ride;
 constexpr std::uint32_t kPaused = 0x00561c04;       // the world is frozen (the pause and end menus)
 constexpr const char* kKartFile = "ot_kart";        // a name of its own: School II's traffic cart is "c_kart" and has its own region
 
+// The cart made from the disc's file, and in which paint
+runtime::kart::model::Made g_cart;
+runtime::kart::model::Paint g_paint = runtime::kart::model::Paint::kCream;
+
 // The ride's model under its own name; null (the skater stays) when the game's data has none
 const char* model_file(ride::Ride chosen) {
     if (chosen != ride::Ride::kKart) {
         return nullptr;
     }
     static bool made = false;
-    if (!made) {
+    const auto paint = static_cast<runtime::kart::model::Paint>(ride::state().paint);
+    if (!made || paint != g_paint) {
         std::vector<std::uint8_t> bytes;
         if (!read_data_file("data/c_kart.psx", bytes) && !read_data_file("c_kart.psx", bytes)) {
             std::printf("ride: the game's data has no c_kart.psx; the skater stays\n");
             std::fflush(stdout);
             return nullptr;
         }
+        g_paint = paint;
+        g_cart = runtime::kart::model::make(bytes, paint);
+        if (g_cart.ok) {
+            std::printf("ride: the cart made, %s, %u bytes\n", runtime::kart::model::kPaintNames[static_cast<int>(paint)], static_cast<unsigned>(g_cart.bytes.size()));
+            bytes = g_cart.bytes;
+        } else {
+            std::printf("ride: c_kart.psx is drawn as it is (%s)\n", g_cart.why.c_str());   // a mod's own cart
+        }
+        std::fflush(stdout);
         provide_file(std::string(kKartFile) + ".psx", std::move(bytes));
         made = true;
     }
     return kKartFile;
+}
+
+// The texture pack: the paint over the upscaled picture of the original
+int pack_original(std::int32_t width, std::int32_t height, const void* pixels, void* original) {
+    if (g_cart.recoloured.empty()) {
+        return -1;
+    }
+    return runtime::kart::model::original_texels(g_cart.recoloured, static_cast<const std::uint16_t*>(pixels), static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
+                                                 static_cast<std::uint16_t*>(original));
+}
+
+void pack_recolour(int which, std::uint32_t* pixels, std::size_t count) {
+    if (which >= 0 && static_cast<std::size_t>(which) < g_cart.recoloured.size()) {
+        runtime::kart::model::recolour_picture(g_cart.recoloured[static_cast<std::size_t>(which)], g_paint, pixels, count);
+    }
 }
 
 // A stick's axis as -1..1: a small dead zone, then finer near the middle
@@ -77,8 +107,13 @@ void read_ride_options() {
     ride::State& state = ride::state();
     state.chosen = ride::Ride::kKart;
     state.model_file = model_file;
+    state.pack_original = pack_original;
+    state.pack_recolour = pack_recolour;
     const char* trace = std::getenv("OT_RIDE_TRACE");
+    const char* at = std::getenv("OT_RIDE_AT");
+    state.start_given = at != nullptr && std::sscanf(at, "%f,%f,%f,%f", &state.start[0], &state.start[1], &state.start[2], &state.start[3]) == 4;
     state.trace = trace != nullptr ? std::atoi(trace) : 0;
+    state.paint = static_cast<std::uint8_t>(runtime::kart::model::paint_named(std::getenv("OT_KART_PAINT")));
     std::printf("options: ride kart\n");
     std::fflush(stdout);
 }

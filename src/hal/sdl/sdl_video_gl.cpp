@@ -3838,6 +3838,8 @@ bool pack_queue(uint32_t, const Texture &, uint8_t, const char *) { return false
 void pack_take() {}
 #endif
 
+const int32_t kPackVariantTexels = 128 * 64;   // the largest texture asked about (pack_original)
+
 // Whether a whole-texture upload has a picture in the pack; if so, the picture is level 0 and true is returned (the texels are not uploaded)
 bool pack_replace_timed(OtHalHandle handle, Texture &texture, const OtHalRect *area, const void *pixels, int32_t pitch);
 
@@ -3881,6 +3883,17 @@ bool pack_replace_timed(OtHalHandle handle, Texture &texture, const OtHalRect *a
         g_pack_burst_seen = true;
     }
     const PackKey *found = static_cast<const PackKey *>(bsearch(&key, g_pack_keys, g_pack_count, sizeof(PackKey), compare_key_only));
+    int variant = -1;
+    uint64_t file_key = key;
+    if (found == 0 && g_options.pack_original != 0 && g_options.pack_recolour != 0 && texture.format == OT_HAL_PIXEL_ARGB1555 && texture.width * texture.height <= kPackVariantTexels) {
+        // a recoloured copy of a texture (the golf cart's paint): the original's picture, recoloured the same way
+        static uint16_t original[kPackVariantTexels];
+        variant = g_options.pack_original(texture.width, texture.height, pixels, original);
+        if (variant >= 0) {
+            file_key = ot_hal_texture_key(texture.width, texture.height, texture.format, original, static_cast<size_t>(texture.width) * texture.height * bytes);
+            found = static_cast<const PackKey *>(bsearch(&file_key, g_pack_keys, g_pack_count, sizeof(PackKey), compare_key_only));
+        }
+    }
     if (found == 0) {
         return false;
     }
@@ -3895,9 +3908,18 @@ bool pack_replace_timed(OtHalHandle handle, Texture &texture, const OtHalRect *a
         path[length++] = '/';
     }
     for (int index = 15; index >= 0; --index) {
-        path[length++] = "0123456789abcdef"[(key >> (4 * index)) & 0xfu];
+        path[length++] = "0123456789abcdef"[(file_key >> (4 * index)) & 0xfu];
     }
     memcpy(path + length, ".png", 5);
+    if (variant >= 0) {
+        SDL_Surface *picture = pack_decode(path);
+        if (picture != 0 && picture->pixels != 0) {
+            for (int row = 0; row < picture->h; ++row) {
+                g_options.pack_recolour(variant, reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(picture->pixels) + static_cast<size_t>(row) * picture->pitch), static_cast<size_t>(picture->w));
+            }
+        }
+        return pack_apply(texture, picture, original_cutout(texture.format, pixels, texture.width, texture.height));
+    }
     const uint8_t cutout = original_cutout(texture.format, pixels, texture.width, texture.height);
     if (g_pack_burst_seen && g_stats.frames - g_pack_burst_frame >= kPackSettle && pack_queue(handle, texture, cutout, path)) {
         return false;   // the game's own texels now, the picture when it is decoded

@@ -253,6 +253,11 @@ private:
     void split_view_ends();                                                              // before a viewport change: the view being left gets its rain
     void split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h);   // after it: a player's view gets its camera, backdrop and sky
     void precipitation_pass();   // E7: the particle layer (particles.hpp): the rain and snow, and the dust in the beams
+    // The ride's marks, smoke, shadow and lights (ride.hpp; plans golfcart.md C2): with the particle layer, before it; nothing without a ride
+    void ride_scene(bool flat_screen);
+    void ride_pass();
+    bool ride_pending_ = false;
+    weather::Camera ride_camera_{};
     void backdrop_pass();
     // E7, ambient effects (host_options().ambient): dust in the indoor levels' light beams. The beams are the scene's additive world draws, kept as they go by (emit) while
     // dust is wanted; the motes are drawn with the rain's pass, from the same camera, and the beams forgotten there (one view's beams light that view's dust).

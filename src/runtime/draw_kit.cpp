@@ -4,6 +4,9 @@
 #include "frame_pacing.hpp"
 #include "draw_kit.hpp"
 
+#include "kart_play.hpp"
+#include "ride.hpp"
+
 #include "host_options.hpp"
 #include "level_set.hpp"
 #include "math_kit.hpp"
@@ -758,6 +761,61 @@ void DrawKit::particle_camera(std::uint32_t view, std::uint32_t edges) {
     camera.near_depth = static_cast<float>(half_at(m_, edges + 8));
 }
 
+// The camera of the scene that begins, for what the ride leaves on the level
+void DrawKit::ride_scene(bool flat_screen) {
+    ride_pending_ = false;
+    if (!ride::drives() || flat_screen || g_output.video == nullptr) {
+        return;
+    }
+    const std::uint32_t view = global_word(m_, kViewRecord);
+    const std::uint32_t edges = global_word(m_, kViewportEdges);
+    if (view == 0 || edges == 0) {
+        return;
+    }
+    const weather::Camera kept = precipitation_camera_;
+    particle_camera(view, edges);
+    ride_camera_ = precipitation_camera_;
+    precipitation_camera_ = kept;
+    ride_pending_ = ride_camera_.focal > 0.0f && ride_camera_.near_depth > 0.0f;
+}
+
+// Over the world and under the rain and the 2D layer: alpha-blended and depth-tested, no depth written; not in the recorded stream
+void DrawKit::ride_pass() {
+    ride_pending_ = false;
+    if (g_output.video == nullptr || host_options().draws_muted) {
+        return;
+    }
+    kart::Look look;
+    look.camera = ride_camera_;
+    look.clear = [this](double scale) {
+        const int fog = fog_level(static_cast<float>(scale));
+        return fog < 0 ? 1.0 : 1.0 - std::min(fog, 255) / 255.0;
+    };
+    const atmosphere::State& state = atmosphere::state();
+    const double day = atmosphere_active_ && state.on ? atmosphere::daylight(state, level_set::atmosphere_row(static_cast<int>(global_word(m_, kCurrentLevel)))) : 1.0;
+    look.light = kart::place_light() * (0.22 + 0.78 * day);
+    look.shadow = 0.45 + 0.55 * shadow_fade_;   // (under the cart it is dark without a sun too)
+    kart::Triangles drawn;
+    kart::marks().build(look, drawn);
+    OtHalDrawState how{};
+    how.texture = OT_HAL_INVALID_HANDLE;
+    how.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_GREATER;
+    how.src_factor = OT_HAL_FACTOR_SRC_ALPHA;
+    how.dst_factor = OT_HAL_FACTOR_INV_SRC_ALPHA;
+    how.blend_op = OT_HAL_BLEND_OP_ADD;
+    const auto draw = [&](const std::vector<OtHalVertex>& triangles) {
+        if (!triangles.empty()) {
+            g_output.video->draw(&how, OT_HAL_TRIANGLES, triangles.data(), static_cast<std::uint32_t>(triangles.size()));
+        }
+    };
+    draw(drawn.blended);
+    how.flags |= OT_HAL_DRAW_SOFT;
+    draw(drawn.soft);
+    how.flags &= ~static_cast<std::uint32_t>(OT_HAL_DRAW_SOFT);
+    how.dst_factor = OT_HAL_FACTOR_ONE;
+    draw(drawn.added);
+}
+
 // W3 follow-up: the sky behind the sky models, drawn right after the clear (before the sky models and everything else of the scene): a gradient by elevation from the clear colour
 // at the horizon to the hour's zenith, placed by the camera's view rays. Opaque, no depth test or write; not in the recorded stream, nothing of the game's memory written.
 void DrawKit::backdrop_pass() {
@@ -913,6 +971,7 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
     const bool dark_sides = wide && flat_screen;
     look_scene(fog_colour, graded_clear, flat_screen);
     ambient_scene(flat_screen);
+    ride_scene(flat_screen);
     if (dark_sides) {
         // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides,
         // and so would the haze (look_scene sends no level for such a screen)
@@ -952,6 +1011,9 @@ void DrawKit::present_frame() {
     s_.note("engine_004d40d0");
     (void)s_.value("engine_004d40d0");
     software_renderer_check();
+    if (ride_pending_) {
+        ride_pass();
+    }
     if (particles_pending()) {
         precipitation_pass();   // a scene with no 2D layer draw: the drops go last
     }
@@ -1054,6 +1116,9 @@ void DrawKit::emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t c
     if (g_output.video != nullptr && !host_options().draws_muted) {
         if (sky_pending_ && (atmosphere_class == OT_HAL_ATMOSPHERE_WORLD || atmosphere_class == OT_HAL_ATMOSPHERE_SKATER)) {
             sky_pass();
+        }
+        if (ride_pending_ && flat_draw) {
+            ride_pass();
         }
         if (particles_pending() && flat_draw) {
             precipitation_pass();
