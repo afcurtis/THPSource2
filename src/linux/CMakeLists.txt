@@ -89,7 +89,7 @@ target_link_options(opentony_standalone PRIVATE -Wl,-Bsymbolic -Wl,--no-undefine
 # ---- opentony_spike_video.so: the window, input, sound and the draw path's GPU backend (SDL3, dlopen()ed) ----
 add_library(opentony_spike_video SHARED ${OPENTONY_SPIKE_VIDEO_MAIN} ${OPENTONY_SPIKE_VIDEO_DIAG_POSIX} ${OPENTONY_SPIKE_VIDEO_SOURCES})
 target_include_directories(opentony_spike_video PRIVATE "${KITS}" "${OPENTONY_ROOT}/src/hooks" "${OPENTONY_ROOT}/src" "${HAL}")
-target_include_directories(opentony_spike_video SYSTEM PRIVATE "${OPENTONY_SDL3_INCLUDE}")
+target_include_directories(opentony_spike_video SYSTEM PRIVATE "${OPENTONY_SDL3_INCLUDE}" "${OPENTONY_IMGUI_SOURCE}")   # Dear ImGui: imstb_truetype.h only
 target_compile_options(opentony_spike_video PRIVATE ${OT_WARNINGS})
 target_link_libraries(opentony_spike_video PRIVATE opentony_platform opentony_zlib)   # zlib: the screenshot key's PNG
 set_target_properties(opentony_spike_video PROPERTIES PREFIX "" OUTPUT_NAME opentony_spike_video CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)

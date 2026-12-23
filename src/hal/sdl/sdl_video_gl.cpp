@@ -393,6 +393,18 @@ const char *kCurveGlsl =
     "    return uv;\n"
     "}\n";
 
+// The picture over the window: a triangle over the viewport, which is the picture's own rectangle, so a fragment is a texel
+const char *kOverlayFragmentShader =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "uniform sampler2D u_image;\n"
+    "uniform float u_right;\n" // where the game's picture ends: nothing over the black bar beside it
+    "out vec4 o_color;\n"
+    "void main() {\n"
+    "    if (gl_FragCoord.x >= u_right) discard;\n"
+    "    o_color = texture(u_image, vec2(v_uv.x, 1.0 - v_uv.y));\n"
+    "}\n";
+
 // The present of OT_HAL_SDL_PRESENT_SHARP: one triangle over the shown rectangle; each source texel keeps its whole
 // area and only the last output pixel at its edges is blended with the neighbour ("sharp bilinear").
 const char *kPresentVertexShader =
@@ -1232,6 +1244,13 @@ size_t g_shown_capacity = 0;     // pixels
 int32_t g_shown_width = 0;
 int32_t g_shown_height = 0;
 bool g_capturing = false;        // video_present is running for a capture: it reads the shown rectangle in place of the swap
+// The picture over the window (ot_hal_sdl_video_gl_overlay): made at the first one asked for
+OtHalOverlay g_overlay;          // the next present's; rgba 0: none
+GLuint g_overlay_program = 0;
+GLuint g_overlay_texture = 0;
+GLint g_overlay_right = -1;
+uint32_t g_overlay_serial = 0;   // of the picture in the texture
+bool g_overlay_tried = false;
 OtHalVideoStats g_stats;
 // Texture detail (g_options.anisotropy != 0): world draws sample a mip chain through sampler objects. Made on the first draw that needs them, and again when the options change.
 GLuint g_samplers[6] = {0, 0, 0, 0, 0, 0}; // [0,1] nearest, [2,3] linear, [4,5] linear with mips and anisotropy; each clamp then repeat
@@ -3396,7 +3415,13 @@ void OT_HAL_CALL video_shutdown(void) {
         gl.glDeleteProgram(g_downsample_program);
         g_downsample_program = 0;
     }
-    GLuint *const extra_programs[3] = {&g_crt_program, &g_plain_program, &g_dither_program};
+    if (g_overlay_texture != 0) {
+        gl.glDeleteTextures(1, &g_overlay_texture);
+        g_overlay_texture = 0;
+    }
+    g_overlay_serial = 0;
+    g_overlay_tried = false;
+    GLuint *const extra_programs[4] = {&g_crt_program, &g_plain_program, &g_dither_program, &g_overlay_program};
     for (GLuint *program : extra_programs) {
         if (*program != 0) {
             gl.glDeleteProgram(*program);
@@ -5336,6 +5361,57 @@ void read_shown_rectangle(int left, int bottom, int shown_width, int shown_heigh
     g_shown_height = shown_height;
 }
 
+// The overlay on the window's own picture, at the present's end (the scissor test is on, the program g_program, the vertex array g_vertex_array)
+void draw_overlay(int left, int right, int top, int window_height) {
+    if (g_overlay.rgba == 0) {
+        return;
+    }
+    if (!g_overlay_tried) {
+        g_overlay_tried = true;
+        g_overlay_program = make_program(kPresentVertexShader, kOverlayFragmentShader);
+        if (g_overlay_program == 0) {
+            printf("video: no overlay: %s\n", g_error);
+        } else {
+            gl.glUseProgram(g_overlay_program);
+            gl.glUniform1i(gl.glGetUniformLocation(g_overlay_program, "u_image"), 0);
+            g_overlay_right = gl.glGetUniformLocation(g_overlay_program, "u_right");
+            gl.glUseProgram(g_program);
+            ensure_present_array();
+            gl.glGenTextures(1, &g_overlay_texture);
+        }
+    }
+    if (g_overlay_program == 0) {
+        return;
+    }
+    gl.glActiveTexture(GL_TEXTURE0);
+    gl.glBindTexture(GL_TEXTURE_2D, g_overlay_texture);
+    if (g_overlay_serial != g_overlay.serial) {
+        g_overlay_serial = g_overlay.serial;
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_overlay.width, g_overlay.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_overlay.rgba);
+    }
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl.glDisable(GL_SCISSOR_TEST);
+    gl.glDisable(GL_DEPTH_TEST);
+    gl.glDepthMask(GL_FALSE);
+    gl.glEnable(GL_BLEND);
+    gl.glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    gl.glBlendEquation(GL_FUNC_ADD);
+    gl.glViewport(left + g_overlay.x, window_height - top - g_overlay.y - g_overlay.height, g_overlay.width, g_overlay.height);
+    gl.glUseProgram(g_overlay_program);
+    gl.glUniform1f(g_overlay_right, static_cast<float>(right));
+    gl.glBindVertexArray(g_present_array);
+    gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl.glBindVertexArray(g_vertex_array);
+    gl.glUseProgram(g_program);
+    gl.glDisable(GL_BLEND);
+    gl.glEnable(GL_SCISSOR_TEST);
+    gl.glViewport(0, 0, g_target_width, g_target_height);
+}
+
 void OT_HAL_CALL video_present(void) {
     flush_draws();
     leave_atmosphere();
@@ -5490,6 +5566,11 @@ void OT_HAL_CALL video_present(void) {
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         return;
     }
+    draw_overlay(left, left + shown_width, height - bottom - shown_height, height);
+    if (g_overlay.rgba != 0 && g_overlay.capture != 0) {
+        read_shown_rectangle(left, bottom, shown_width, shown_height);
+    }
+    g_overlay.rgba = 0;
     if (g_options.time_draws) {
         gpu_frame_end();
         const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
@@ -5553,6 +5634,39 @@ extern "C" int ot_hal_sdl_video_gl_capture_shown(OtHalImage *image) {
     image->format = OT_HAL_PIXEL_ARGB8888;
     image->pixels = g_shown_pixels;
     return 1;
+}
+
+extern "C" void ot_hal_sdl_video_gl_overlay(const OtHalOverlay *overlay) {
+    if (overlay != 0) {
+        g_overlay = *overlay;
+    } else {
+        g_overlay.rgba = 0;
+    }
+}
+
+extern "C" int ot_hal_sdl_video_gl_overlay_shown(OtHalImage *image) {
+    if (g_shown_pixels == 0 || g_shown_width <= 0 || g_shown_height <= 0) {
+        return 0;
+    }
+    image->width = g_shown_width;
+    image->height = g_shown_height;
+    image->pitch = g_shown_width * 4;
+    image->format = OT_HAL_PIXEL_ARGB8888;
+    image->pixels = g_shown_pixels;
+    return 1;
+}
+
+extern "C" void ot_hal_sdl_video_gl_shown_size(int32_t *width, int32_t *height) {
+    int full_width = 0, full_height = 0, left = 0, bottom = 0;
+    *width = *height = 0;
+    SDL_Window *window = ot_hal_sdl_window_get();
+    if (window == 0) {
+        return;
+    }
+    if (!OT_SDL(SDL_GetWindowSizeInPixels)(window, &full_width, &full_height)) {
+        OT_SDL(SDL_GetWindowSize)(window, &full_width, &full_height);
+    }
+    shown_rectangle(full_width, full_height, &left, &bottom, width, height);
 }
 
 extern "C" const OtHalVideoBackend ot_hal_sdl_video_gl = {

@@ -89,11 +89,13 @@ bool has_audio_seam(std::uint32_t address);
 void audio_free_banks(int first, int count);            // the level set's swap (standalone_level_set.cpp)
 void audio_mark_banks_unloaded(int first, int count);
 void ride_sounds(bool hush);                            // the ride's engine, tyres, horn and crashes (runtime/ride.hpp Sounds), each poll; hush: under a menu
+int audio_chime(const std::int16_t* samples, std::uint32_t count, int& sound);   // the trophy's (standalone_trophies.cpp): 1 a voice plays it, 0 none was free, -1 the effects are muted
 void audio_keep_crowd();                                // Skatestreet's crowd copied before the level set writes over bank 9
 // standalone_movie.cpp (5.3b): the Bink seams (SetupFullScreenMovie ... CloseBinkMovie, and _beginthread for the music thread) and the
 // Bink imports the natives report by name (`win32_BinkWait` ...). True when the address or the name is one of theirs.
 bool call_movie_seam(std::uint32_t address, const std::vector<std::uint32_t>& args, const std::string& text, std::uint32_t& result);
 bool has_movie_seam(std::uint32_t address);
+bool movie_presenting();                 // the present being made is a full screen movie's frame
 std::uint32_t movie_overlay_texture();   // the HAL texture of the open in-game clip (the level select's video box), 0 when there is none
 bool call_movie_service(const std::string& name, const std::vector<std::uint32_t>& args, std::uint32_t& result);
 // standalone_files.cpp (7b): FileIO_BackendOpen / Seek / Read / Close over a directory (OPENTONY_DATA_DIR)

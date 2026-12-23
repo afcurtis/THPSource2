@@ -80,6 +80,7 @@ set(OPENTONY_SPIKE_VIDEO_MAIN "${_kits}/standalone_video.cpp")
 set(OPENTONY_SPIKE_VIDEO_SOURCES
     "${_kits}/standalone_png.cpp"
     "${_kits}/standalone_texture_dump.cpp"
+    "${_kits}/standalone_trophy_card.cpp"           # the card a trophy earned in play has (plans trophies.md T7); reads Dear ImGui's imstb_truetype.h
     "${_hal}/video.cpp"
     "${_hal}/keymap.cpp"
     "${_hal}/sdl/sdl_loader.cpp"

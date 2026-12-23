@@ -8,9 +8,13 @@
 
 #include "kit_bridge.hpp"
 #include "standalone_options.hpp"   // level_set_import_dir
+#include "standalone_stats.hpp"     // message_in_play
+#include "trophy_cards.hpp"
+#include "trophy_chime.hpp"
 #include "trophy_watch.hpp"
 
 #include "../../runtime/level_set.hpp"
+#include "guest_arena.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -24,6 +28,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <ctime>
 #include <deque>
 #include <filesystem>
@@ -55,8 +60,16 @@ struct Trophies {
     trophywatch::Preview preview;
     bool closing = false;
     bool said_failed = false;
+    // what is shown of them (plans trophies.md T7)
+    bool cards = false;                 // OT_TROPHY_POPUPS, and the HUD not hidden: else the queue is emptied here
+    bool sound = false;                 // OT_TROPHY_SOUND as well
+    int chimes[2] = {0, 0};             // the sounds, once made
+    int in_a_row = 0;                   // (the messages')
+    std::chrono::steady_clock::time_point next_message{};
+    std::thread::id poll_thread;
 
     // between the two
+    std::vector<std::int16_t> small_chime, big_chime;   // set before `is_loaded`
     std::unique_ptr<trophywatch::Loaded> loaded;   // set before `is_loaded`
     std::atomic<bool> is_loaded{false};
     std::atomic<std::size_t> written{0};           // of those handed, in the log
@@ -66,6 +79,19 @@ struct Trophies {
     std::vector<tr::Entry> to_write;
 };
 Trophies* g = nullptr;   // never freed: the worker waits on it until the process is gone
+bool g_as_messages = false;   // the video has no font for a card (ot_standalone_trophies_as_messages)
+
+constexpr std::uint32_t kLoopExit = 0x0056a8d0;    // 7 while a level loads (standalone_stats.cpp)
+constexpr std::uint32_t kFadeA = 0x00561604;       // the fade's strength, 16.16 (file_loader.hpp)
+constexpr std::uint32_t kFadeFlash = 0x00561614;   // not 0: a fade to black, or the black it ended in; 0: one from white
+
+template <typename T>
+T retail(std::uint32_t address) {
+    return *arena::host<volatile T>(address);
+}
+
+// a load, a full screen movie, a picture more than half black
+bool held() { return retail<std::uint32_t>(kLoopExit) == 7 || movie_presenting() || (retail<std::uint32_t>(kFadeFlash) != 0 && retail<std::uint32_t>(kFadeA) >> 16 > 0x80); }
 
 void say(const std::string& line) {
     std::printf("trophies: %s\n", line.c_str());
@@ -93,6 +119,10 @@ tr::Import import_of(const std::filesystem::path& root) {
 }
 
 void work(Trophies* t, const std::filesystem::path root) {
+    if (t->sound) {
+        t->small_chime = trophychime::small_chime();
+        t->big_chime = trophychime::big_chime();
+    }
     t->loaded = std::make_unique<trophywatch::Loaded>(trophywatch::load(t->file, import_of(root), t->session));
     t->is_loaded.store(true, std::memory_order_release);
     std::vector<tr::Entry> batch;
@@ -148,6 +178,29 @@ void take_loaded() {
     g->loaded.reset();
 }
 
+void chime(bool big) {
+    if (!g->sound || !g->is_loaded.load(std::memory_order_acquire)) {
+        return;
+    }
+    const std::vector<std::int16_t>& pcm = big ? g->big_chime : g->small_chime;
+    const int played = audio_chime(pcm.data(), static_cast<std::uint32_t>(pcm.size()), g->chimes[big ? 1 : 0]);
+    say(std::string(big ? "the big chime" : "the small chime") + (played > 0 ? "" : played == 0 ? ": no voice free" : ": the effects are muted"));
+}
+
+// no font for the card: the message a new gap has, in the game's letters, one at a time
+void messages() {
+    const auto now = std::chrono::steady_clock::now();
+    if (g->to_show.empty() || now < g->next_message || held() || !message_in_play_possible()) {
+        return;
+    }
+    const auto card = trophycards::next_card([] { int k = 0; trophies_take(k); return k; }, trophies_waiting, g->in_a_row);
+    if (card) {
+        message_in_play(card->head(), card->title());
+        chime(card->big());
+        g->next_message = now + std::chrono::milliseconds(4500);
+    }
+}
+
 }  // namespace
 
 void trophies_install(statscol::Collector& collector) {
@@ -162,6 +215,9 @@ void trophies_install(statscol::Collector& collector) {
     if (const char* preview = std::getenv("OT_TROPHY_PREVIEW"); preview != nullptr) {
         g->preview = trophywatch::parse_preview(preview);
     }
+    const auto on = [](const char* name) { const char* value = std::getenv(name); return value != nullptr && *value != '\0' && std::string(value) != "0"; };
+    g->cards = on("OT_TROPHY_POPUPS") && !on("OT_HIDE_HUD");
+    g->sound = g->cards && on("OT_TROPHY_SOUND");
     collector.set_visit_sink([](const stats::Visit& visit) { g->watch->visit_over(visit, std::time(nullptr)); });
     const std::string imported = level_set_import_dir(ls::kThps3);   // ".../Imported/THPS3", UTF-8
     try {
@@ -188,6 +244,12 @@ void trophies_each_poll(const statscol::Collector& collector) {
             say(std::string("preview of ") + tr::kRows[static_cast<std::size_t>(k)].id + ", not logged");
             g->to_show.push_back(k);
         }
+    }
+    g->poll_thread = std::this_thread::get_id();
+    if (!g->cards) {
+        g->to_show.clear();
+    } else if (g_as_messages) {
+        messages();
     }
 }
 
@@ -237,3 +299,32 @@ bool trophies_take(int& trophy) {
 int trophies_waiting() { return g == nullptr ? 0 : static_cast<int>(g->to_show.size()); }
 
 }  // namespace opentony::kitdll
+
+// For the card (standalone_trophy_card.cpp in the video DLL, which shares no variables with this one), at each present: on the thread that polls the input, so the queue
+// needs no lock (the present is a call of the game's frame; said here if that ever changes, and nothing is handed over then).
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_trophies_waiting() {
+    using namespace opentony::kitdll;
+    if (g_as_messages || trophies_waiting() == 0) {
+        return 0;
+    }
+    if (g->poll_thread != std::this_thread::get_id()) {
+        static bool said = false;
+        if (!std::exchange(said, true)) {
+            say("no card: the present is on another thread than the input");
+        }
+        return 0;
+    }
+    return trophies_waiting();
+}
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_trophy_take() {
+    int trophy = 0;
+    opentony::kitdll::trophies_take(trophy);
+    return trophy;
+}
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_trophy_held() { return opentony::kitdll::held() ? 1 : 0; }
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_trophy_chime(int big) {
+    if (opentony::kitdll::g != nullptr) {
+        opentony::kitdll::chime(big != 0);
+    }
+}
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_trophies_as_messages() { opentony::kitdll::g_as_messages = true; }

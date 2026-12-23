@@ -581,6 +581,10 @@ preferred backend, OpenGL 3.3 the fallback.
   sea at THPS4's Shipyard and Alcatraz) skip the branch in snow. `surface` zero (the launcher's 0, any
   other weather, no map yet): the branch is not taken and the picture is W5's.
 
+- **A picture over the window** (plans trophies.md T7; `ot_hal_sdl_video_gl_overlay`). One RGBA picture for the next present, drawn on the window after every scaling pass, a texel to a
+  window pixel, cut at the shown picture's right edge. It is never in the render target, so F8, a read back, the recorded frames, the CRT and PlayStation looks and a frame shown twice know
+  nothing of it. The trophy card uses it (`standalone_trophy_card.cpp`: the queue and the moments it waits come from the runtime DLL's `ot_standalone_trophy_*` exports). Never called, no GL call differs.
+
 ### The frame after a load (NVIDIA's threaded driver)
 
 When a level's load frame ends, NVIDIA's threaded driver is 50-120 ms behind (hundreds of MB of pack uploads); the first call that waits for it

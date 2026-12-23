@@ -270,6 +270,8 @@ std::uint32_t create_surface() {
     return 1;
 }
 
+bool g_presenting = false;   // on the game's thread, as the present
+
 void present_locked() {
     if (g_hal.movie == nullptr || !g_player.surface) return;
     // the full screen movies fill the 640x480 render target (retail doubles 320x240 into the primary surface)
@@ -277,7 +279,9 @@ void present_locked() {
     const Display& screen = display();
     const std::int32_t width = screen.stretch ? screen.width : 640;
     const OtHalRect target = {(screen.width - width) / 2, 0, width, 480};
+    g_presenting = true;
     g_hal.movie->present(g_player.startup ? &target : nullptr);
+    g_presenting = false;
 }
 
 // 0x004e6890
@@ -438,6 +442,8 @@ const Entry kEntries[] = {
 }  // namespace
 
 // The texture of the open in-game clip (the level select's video box), current, for the draw path to put on the quad the game queued; 0 when no such clip is open
+bool movie_presenting() { return g_presenting; }
+
 std::uint32_t movie_overlay_texture() {
     std::lock_guard<std::mutex> lock(g_lock);
     if (g_hal.movie == nullptr || g_hal.movie->texture == nullptr || !g_player.surface || g_player.startup || g_player.music) return 0;

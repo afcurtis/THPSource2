@@ -214,6 +214,13 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_trophy_art_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_trophy_art_test COMMAND opentony_trophy_art_test)
 
+    # The card and the chime of a trophy earned in play (plans trophies.md T7): which is next, its few seconds, its picture, the sound. --sounds DIR writes the WAVs
+    add_executable(opentony_trophy_card_test src/hooks/kits/trophy_card_test.cpp)
+    target_include_directories(opentony_trophy_card_test PRIVATE src)
+    target_compile_features(opentony_trophy_card_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_trophy_card_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_trophy_card_test COMMAND opentony_trophy_card_test)
+
     # The diagnostics' rules (OT_DIAG, docs/LAUNCHER.md "Diagnostics"): scenes, the slow-frame rule, a scene's percentiles
     add_executable(opentony_diag_frames_test src/hooks/kits/diag_frames_test.cpp)
     target_include_directories(opentony_diag_frames_test PRIVATE src)

@@ -49,6 +49,7 @@
 //   OT_PROFILE=<file>       every sample of the game's thread's stack, about 1 ms apart, written at exit (scripts/play/perf/profile.py)
 //   OT_SCREENSHOTS=<dir>    F8 writes the frame as a PNG there
 //   OT_SCREENSHOT_AT=<n>    (tests) the n-th presented frame is saved too, as the key would
+//   OT_TROPHY_POPUPS=1      with OT_TROPHIES: a card when a trophy is earned (standalone_trophy_card.cpp)
 //   OT_TEXTURE_DUMP=<dir>   write the game's textures there as PNGs named by key, with an index (standalone_texture_dump.hpp); needs no window
 #include "../../platform/path_separator.h"
 #include "../../hal/sdl/sdl_api.h"
@@ -61,6 +62,7 @@
 #include "standalone_diag.hpp"
 #include "standalone_png.hpp"
 #include "standalone_texture_dump.hpp"
+#include "standalone_trophy_card.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -575,7 +577,8 @@ void draw_shot_mark() {
     const float cell = 1.5f;
     const float width = static_cast<float>(kW) * cell;
     const float left = static_cast<float>(g_picture_width) - width - 5.0f;
-    const float top = g_show_fps ? 4.0f + 8.0f * 2.0f : 4.0f;
+    const float card = trophycard::bottom();   // under the trophy card while one is up
+    const float top = card > 0.0f ? card + 6.0f : g_show_fps ? 4.0f + 8.0f * 2.0f : 4.0f;
     std::vector<OtHalVertex> quads;
     for (int y = 0; y < kH; ++y) {
         for (int x = 0; x < kW; ++x) {
@@ -726,7 +729,9 @@ void OT_HAL_CALL rec_present() {
     if (g_pointer_present != nullptr) {
         g_pointer_present();
     }
+    trophycard::on_present();
     g_inner->present();
+    trophycard::after_present();
 }
 int OT_HAL_CALL rec_read_back(OtHalImage* image) { return g_inner != nullptr ? g_inner->read_back(image) : 0; }
 
@@ -1198,6 +1203,9 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         }
     }
     texdump::start(kits);
+    if (g_inner != nullptr) {
+        trophycard::start(kits, g_show_fps);
+    }
     set_video(&kRecording);
     // OT_VIDEO_NORECORD=1 (with OT_VIDEO_DIR, which a headless run needs to start the SDL video): no frame stream is kept, as in the player's run (perf/run.py times the game with it)
     const bool record = directory != nullptr && std::getenv("OT_VIDEO_NORECORD") == nullptr;

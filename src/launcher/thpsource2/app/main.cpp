@@ -14,6 +14,7 @@
 #include "launcher/stats.hpp"
 #include "launcher/thps4_progress.hpp"
 #include "launcher/split_rounds.hpp"
+#include "launcher/ui_fonts.hpp"
 
 #include "bindings.hpp"
 #include "deck_library.hpp"
@@ -10567,48 +10568,7 @@ int main(int argc, char** argv) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     style_ui(scale);
     std::error_code ec;
-#ifdef _WIN32
-    const char* windows = std::getenv("WINDIR");
-    const fs::path font = fs::path(windows != nullptr ? windows : "C:\\Windows") / "Fonts" / "segoeui.ttf";
-    const fs::path symbols = fs::path(windows != nullptr ? windows : "C:\\Windows") / "Fonts" / "seguisym.ttf";
-    const fs::path semibold = fs::path(windows != nullptr ? windows : "C:\\Windows") / "Fonts" / "seguisb.ttf";
-#else
-    // the first of the common sans-serif families a Linux desktop has (the regular and the heading face of the same family), and DejaVu Sans for the arrows
-    const auto first_of = [&ec](std::initializer_list<const char*> candidates) {
-        for (const char* candidate : candidates) {
-            if (fs::is_regular_file(candidate, ec)) {
-                return fs::path(candidate);
-            }
-        }
-        return fs::path();
-    };
-    struct Family { const char* regular; const char* heading; };
-    static constexpr Family kFamilies[] = {
-        {"/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-SemiBold.ttf"},
-        {"/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-SemiBold.ttf"},
-        {"/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/google-noto/NotoSans-SemiBold.ttf"},
-        {"/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf", "/usr/share/fonts/truetype/ubuntu/Ubuntu-M.ttf"},
-        {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"},
-        {"/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"},
-        {"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"},
-    };
-    fs::path font, semibold;
-    for (const Family& family : kFamilies) {
-        if (fs::is_regular_file(family.regular, ec)) {
-            font = family.regular;
-            semibold = fs::is_regular_file(family.heading, ec) ? fs::path(family.heading) : fs::path();
-            if (semibold.empty()) {   // a family without its semibold: the bold
-                std::string bold = family.heading;
-                if (const std::size_t at = bold.find("SemiBold"); at != std::string::npos) {
-                    bold.replace(at, 8, "Bold");
-                    semibold = fs::is_regular_file(bold, ec) ? fs::path(bold) : fs::path();
-                }
-            }
-            break;
-        }
-    }
-    const fs::path symbols = first_of({"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf"});
-#endif
+    const auto& [font, semibold, symbols] = opentony::find_ui_fonts();   // ui_fonts.hpp: the game's trophy card has the same
     float font_px = 18.0f;
     if (fs::is_regular_file(font, ec)) {
         io.Fonts->AddFontFromFileTTF(utf8_of(font).c_str(), 18.0f * scale);

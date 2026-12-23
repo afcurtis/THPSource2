@@ -113,6 +113,23 @@ int32_t ot_hal_sdl_video_gl_supersample(void);
  * in the render target (no swap) and the picture's rectangle read back at the window's resolution, 32-bit X8R8G8B8, top row first; the backend owns the
  * pixels until the next call. 0 (use read_back) when none of those is on or there is no frame. */
 int ot_hal_sdl_video_gl_capture_shown(OtHalImage *image);
+/* A picture over the window (the trophy card, standalone_trophy_card.cpp): drawn by the present on the finished frame, after every scaling, so it is one texel to a window
+ * pixel and never in the render target, a read back or a capture. rgba: width x height pixels of R, G, B, A, the alpha multiplied in, top row first, read (and
+ * uploaded) only when `serial` is another than the last one's. x and y: its top left corner from the shown picture's, in window pixels. */
+typedef struct OtHalOverlay {
+    const unsigned char *rgba;
+    int32_t width;
+    int32_t height;
+    uint32_t serial; /* not 0 */
+    int32_t x;
+    int32_t y;
+    int32_t capture; /* 1 (tests): the window's picture with the overlay on it is kept for ot_hal_sdl_video_gl_overlay_shown */
+} OtHalOverlay;
+/* For the next present only; 0 = none. Never called, no GL call differs. */
+void ot_hal_sdl_video_gl_overlay(const OtHalOverlay *overlay);
+int ot_hal_sdl_video_gl_overlay_shown(OtHalImage *image);
+/* The part of the window the picture covers, in window pixels (0 x 0 without a window). */
+void ot_hal_sdl_video_gl_shown_size(int32_t *width, int32_t *height);
 /* The video memory as the driver says (GL_NVX_gpu_memory_info: all four; GL_ATI_meminfo: free only, the rest -1): 0 when it says nothing. A glGet: the
  * caller's thread waits for the driver's, so ask at a scene change, never every frame. */
 int ot_hal_sdl_video_gl_memory(int32_t *total_mb, int32_t *free_mb, int32_t *evictions, int32_t *evicted_mb);

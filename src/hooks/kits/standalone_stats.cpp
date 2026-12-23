@@ -260,6 +260,7 @@ int gaps_on_level(std::int32_t level) {
 }
 
 void show_new_gap(int found, int total, const std::string& name);
+void say_in_play(const std::string& head, const std::string& name);
 
 void gap_landed(std::int32_t level, const std::string& name) {
     const int total = stats::level_gap_total(level);
@@ -277,7 +278,14 @@ void gap_landed(std::int32_t level, const std::string& name) {
 }
 
 void show_new_gap(int found, int total, const std::string& name) {
-    if (!g_new_gap_message || retail<std::uint8_t>(kMessFontLoaded) == 0 || runtime::host_options().hide_hud) {
+    if (g_new_gap_message && !runtime::host_options().hide_hud) {
+        say_in_play("NEW GAP! " + std::to_string(found) + "/" + std::to_string(total), name);
+    }
+}
+
+// two or three lines in the middle of the picture, in the game's message letters: a gold one, and the name
+void say_in_play(const std::string& head, const std::string& name) {
+    if (retail<std::uint8_t>(kMessFontLoaded) == 0) {
         return;
     }
     if (g_head_program == 0) {
@@ -290,7 +298,7 @@ void show_new_gap(int found, int total, const std::string& name) {
             return;
         }
     }
-    std::vector<std::string> lines{"NEW GAP! " + std::to_string(found) + "/" + std::to_string(total)};
+    std::vector<std::string> lines{head};
     for (std::string& line : new_gap_name_lines(name)) {
         lines.push_back(std::move(line));
     }
@@ -503,6 +511,17 @@ bool stats_highlights(arcade_results::Highlights& out) {
     }
     out.cheat = h.cheat;
     return true;
+}
+
+bool message_in_play_possible() {
+    return retail<std::uint8_t>(kMessFontLoaded) != 0 && retail<std::uint32_t>(kLoopExit) == 0 && retail<std::uint32_t>(kPaused) == 0 && retail<std::uint32_t>(kStatus) == 0;
+}
+void message_in_play(const std::string& head, const std::string& name) {
+    std::string plain = name;
+    for (std::size_t at; (at = plain.find("\xc3\xa9")) != std::string::npos;) {   // "Olé!": the letters have no accents
+        plain.replace(at, 2, "e");
+    }
+    say_in_play(head, plain);
 }
 
 void stats_shutdown() {

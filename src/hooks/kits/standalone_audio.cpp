@@ -1216,6 +1216,28 @@ void ride_sounds(bool hush) {
     }
 }
 
+// The trophy's chime, 16-bit mono at 44,100 Hz: a sound of the host's own like the ride's, so no slot, record or id of the game's is used and none of its voices is cut. `sound` is
+// 0 at the first call and then the caller's to keep. The game's arithmetic for a sound at 0x2000, as loud as the ride's
+int audio_chime(const std::int16_t* samples, std::uint32_t count, int& sound) {
+    if (!device_up()) {
+        return 0;
+    }
+    if (sound == 0) {
+        const OtHalSoundDesc desc = {{44100u, 1u, 16u}, samples, count * 2u};
+        sound = static_cast<int>(g_audio->sound_create(&desc));
+    }
+    RideSound chime = {"trophy chime", false};
+    chime.sound = static_cast<OtHalHandle>(sound);
+    chime.rate = 44100;
+    const OtHalVoiceParams params = ride_params(chime, 1.0f, 1.0f);
+    if (params.volume_mb <= OT_HAL_VOLUME_SILENT) {
+        return -1;
+    }
+    const OtHalHandle voice = sound != 0 ? g_audio->voice_play(chime.sound, &params, 0) : 0;
+    hal_log(chime.name, voice, &params);
+    return voice != 0 ? 1 : 0;
+}
+
 void audio_free_banks(int first, int count) {
     for (int bank = first; bank < first + count; ++bank) {
         free_sound_bank({static_cast<std::uint32_t>(bank)});
