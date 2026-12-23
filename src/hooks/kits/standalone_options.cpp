@@ -525,7 +525,7 @@ void read_options() {
         runtime::host_options().arcade = true;
         runtime::host_options().arcade_menu = true;
         runtime::host_options().arcade_home = true;
-        runtime::host_options().arcade_hold_music = !flag("OT_ARCADE_MENU_SOUNDTRACK");
+        runtime::host_options().arcade_hold_music = true;
         runtime::host_options().thps1_levels = !arena::kFlat;   // THPS1's page of the level lists (plans thps1.md T3): the set swap needs the 64-bit arena
         for (const int set : {2, 3}) {   // THPS3's and THPS4's pages (plans THPS3+4.md L5b): open with the disc imported
             if (level_set_imported(set)) {
@@ -1115,15 +1115,13 @@ void write_controller_options() {
 // the menu in the left third (RenderKit::view_matrices, host_options.hpp view_shift_percent); the player's camera again once the menu closes. The HUD is hidden under it.
 // The Arcade menu's music (the person, 2026-12-12): while the menu's view is up the level's song is paused and the shell's own music plays (sound 0x9d of
 // shell.vab, the bank Front_StartShellMusic plays it from), as the game's main menu; the level's own front end bank is put back as play resumes.
-// OT_ARCADE_MENU_SOUNDTRACK=1 (the launcher's Sound tab, off by default): the soundtrack keeps playing under the menu, as before.
 static void arcade_menu_music(bool up) {
-    static const bool soundtrack = flag("OT_ARCADE_MENU_SOUNDTRACK");
     static bool on = false;
     static std::uint32_t handle = 0xffffffffu;
     static std::uint32_t bank = 0xffffffffu;
     constexpr std::uint32_t kFrontendVab = 0x00537928;   // audio_game.hpp kFrontendVab: the front end bank open (0 shell.vab, 1..3 the skaters' banks)
     constexpr std::uint32_t kBankNames[4] = {0x0052ce64, 0x0052ca64, 0x0052ca7c, 0x0052ca98};   // shell.vab, skate2.vab, skate2g.vab, skate2p.vab
-    if (soundtrack || up == on) {
+    if (up == on) {
         return;
     }
     on = up;

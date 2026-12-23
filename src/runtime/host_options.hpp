@@ -86,7 +86,7 @@ struct HostOptions {
     // Arcade's home (A3b): New York with the main menu, at the boot and after ARCADE MENU (which reloads it). The sky there is clear at the PC clock's hour; a run takes
     // the launcher's time and weather (standalone_options.cpp arcade_each_poll). A level list's choice ends it
     bool arcade_home = false;
-    // Arcade's menu music (standalone_options.cpp arcade_menu_music; off with OT_ARCADE_MENU_SOUNDTRACK): a song the home's load starts is paused at once
+    // Arcade's menu music (standalone_options.cpp arcade_menu_music): a song the home's load starts is paused at once
     // (AudioGame::redbook_play), so the loading screen stays quiet until the menu's own music plays
     bool arcade_hold_music = false;
     // Set by arcade_menu_music around its front end bank swap: a one-shot of the bank closed that is still playing plays to its end (standalone_audio.cpp keep_one_shots)

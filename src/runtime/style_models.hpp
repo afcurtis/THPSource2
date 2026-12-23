@@ -59,14 +59,13 @@ inline constexpr std::array<Entry, 46> kStyles{{
     {10, 1, "rowley", 'A'},  {10, 3, "rowley2", 'A'}, {10, 4, "rowley2", 'A'},
     {11, 1, "steamr", 'A'},  {11, 3, "steam2", 'A'}, {11, 4, "steam2", 'A'},
     {12, 1, "thomas", 'A'},  {12, 3, "thomas2", 'A'}, {12, 4, "thomas2", 'A'},
-    {17, 1, "fatcop", 'A'},  {18, 1, "skater", 'A'},
+    {17, 1, "fatcop", 'A'},  {17, 3, "secret1", 'A'}, {18, 1, "skater", 'A'},
     // the new skaters (new_skaters.hpp), who have no THPS2 style: the first there is the one worn when none is named. Left out: THPS3's Officer Dick B, his A again
     // but for a few bytes, and "secret2b" on both discs, THPS2's Private Carrera
     {20, 3, "bam", 'A'},     {20, 4, "bam", 'A'},
     {21, 3, "secret2", 'A'},
-    {22, 3, "secret1", 'A'},
-    {23, 4, "secret1", 'A'}, {23, 4, "secret1b", 'B'},
-    {24, 4, "secret2", 'A'},
+    {22, 4, "secret1", 'A'}, {22, 4, "secret1b", 'B'},
+    {23, 4, "secret2", 'A'},
 }};
 
 [[nodiscard]] inline const Entry* find(int row, const Ref& ref) {

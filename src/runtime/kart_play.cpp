@@ -57,8 +57,8 @@ struct Playing {
     double hush = 0.0;                            // seconds until the next crash is heard
     double engine = 0.0, engine_rate = 1.0, skid = 0.0, dirt = 0.0;
     bool horn_held = false, boosted = false;
-    double mph_wait = 0.0;
-    int mph = 0;
+    double shown_wait = 0.0;
+    int shown = 0;
     // how it looks (C2)
     Marks marks;
     model::Lean lean;
@@ -81,7 +81,7 @@ Playing& playing() {
 }
 
 View& chosen_view() {   // (outside Playing: a level's load keeps it)
-    static View value = View::kClose;
+    static View value = View::kFar;
     return value;
 }
 
@@ -109,7 +109,7 @@ void next_view() {
     chosen_view() = static_cast<View>((static_cast<int>(chosen_view()) + 1) % kViews);
     playing().camera.set_view(chosen_view());
 }
-int shown_mph() { return playing().mph; }
+int shown_speed() { return playing().shown; }
 double shown_boost() { return playing().cart.boost_left(); }
 
 // The game tests a line whose ends are cut to whole units, so the line asked is on whole units already and the surface it finds is then cut with the exact line: a cart at rest does not
@@ -367,11 +367,11 @@ void KartPlay::frame(Word self) {
     p.looked = true;
     set_global_word(m_, kPhysicsActive, 1);
     sounds_and_rumble(self, seconds);
-    p.mph_wait -= seconds;
-    if (p.mph_wait <= 0.0) {
-        p.mph_wait += 0.1;
-        p.mph_wait = std::max(p.mph_wait, 0.0);
-        p.mph = static_cast<int>(std::lround(length(p.cart.body().speed) * kMphPerUnit));
+    p.shown_wait -= seconds;
+    if (p.shown_wait <= 0.0) {
+        p.shown_wait += 0.1;
+        p.shown_wait = std::max(p.shown_wait, 0.0);
+        p.shown = static_cast<int>(std::lround(length(p.cart.body().speed) * kMphPerUnit * (ride::state().metric ? 1.609344 : 1.0)));
     }
     if (ride::state().trace != 0) {
         const double took = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();

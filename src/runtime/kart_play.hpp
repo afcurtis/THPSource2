@@ -57,7 +57,7 @@ void bailed();
 // Select: close, far, the driver's seat. The one chosen stays for the session
 void next_view();
 // The speedometer's number, taken ten times a second, and the boost left, 0..1
-[[nodiscard]] int shown_mph();
+[[nodiscard]] int shown_speed();
 [[nodiscard]] double shown_boost();
 // The tyre marks, the smoke, the shadow and the brake lights' glow, for DrawKit::ride_pass
 [[nodiscard]] const Marks& marks();

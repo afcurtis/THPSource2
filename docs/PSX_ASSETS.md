@@ -85,8 +85,9 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 ## New skaters (A5)
 
-- **Who.** `runtime/new_skaters.hpp` `kSkaters`: 20 `thps3:bam` (THPS3's and THPS4's models), 21 `thps3:wolverine`, 22 `thps3:officer` (THPS3's masked Officer Dick, `secret1`), 23 `thps4:clown` (THPS4's
-  clown, two outfits; his name is the disc's), 24 `thps4:chef` (THPS4's `secret2`, nameless on the disc: "Chef", with the created skaters' decks and a THPS2 skater's tricks). Left out: `secret2b` of both discs (THPS2's Private Carrera).
+- **Who.** `runtime/new_skaters.hpp` `kSkaters`: 20 `thps3:bam` (THPS3's and THPS4's models), 21 `thps3:wolverine`, 22 `thps4:clown` (THPS4's
+  clown, two outfits; his name is the disc's), 23 `thps4:chef` (THPS4's `secret2`, nameless on the disc: "Chef", with the created skaters' decks and a THPS2 skater's tricks). Left out: `secret2b` of both discs (THPS2's Private Carrera).
+  THPS3's masked Officer Dick (`secret1`) is a style of THPS2's, row 17 (2026-12-23; a skater of his own, number 22, before that, never released).
 - **Numbers and keys.** The number is for good (scores, stats, careers have it; add at the end only); settings name one by key. `new_skaters::table()` is what the imports have (`new_skaters_import.hpp` `find`: roster,
   decks table, models there), filled by `new_skaters_boot` in the game and `find_new_skaters` in the launcher (start, import, Remove). Names, decks and faces are read from the import, never in the repository.
 - **In the game** (`standalone_new_skaters.cpp`): the table's 20 rows cannot grow (0x0053c078 holds the extra decks), so he is laid over a spare row at each level select: player one's on row 16 (the fourth created

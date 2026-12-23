@@ -1962,6 +1962,17 @@ void test_music(const fs::path& scratch) {
     CHECK(value(with_discs(s), "OT_CUSTOM_MUSIC") == "1" && value(with_discs(s), "OT_DISC_MUSIC") == "1" && value(with_discs(s), "OT_MUSIC_SHUFFLE").empty() &&
           value(with_discs(s), "OT_MUSIC_DEFAULT").empty());
 
+    // a song of the game's own switched off, with no disc and no packs: the rest are a playlist in the game's order; with every song on nothing is set
+    Settings songs_off = default_settings();
+    CHECK(value(launch_environment(songs_off, ""), "OT_MUSIC_DEFAULT").empty());
+    songs_off.music_folders_off = music::game_song_name(16) + "|disc:THPS3/song16.xa";
+    CHECK(value(launch_environment(songs_off, ""), "OT_MUSIC_DEFAULT") == "1" && value(launch_environment(songs_off, ""), "OT_MUSIC_SHUFFLE").empty() &&
+          value(launch_environment(songs_off, ""), "OT_MUSIC_FOLDERS_OFF") == songs_off.music_folders_off);
+    CHECK(!music::game_song_on(music::split_list(songs_off.music_folders_off), 16) && music::game_song_on(music::split_list(songs_off.music_folders_off), 17));
+    CHECK(value(launch_environment(songs_off, ""), "OT_SPEED_UNITS") == "metric");
+    songs_off.stats_imperial = true;
+    CHECK(value(launch_environment(songs_off, ""), "OT_SPEED_UNITS").empty());
+
     // a disc's soundtrack: THPS3's ambience is no song, a missing file is left out, an unknown one is called by its number; nothing without the manifest
     namespace im = opentony::runtime::imported;
     namespace ls = opentony::runtime::level_set;
@@ -6043,11 +6054,11 @@ void test_new_skaters(const fs::path& scratch) {
     };
     find_new_skaters(nothing);
     const std::vector<int> today = offered_skaters();
-    CHECK(today.size() == 19 && today[12] == 12 && today[13] == 17 && today[15] == 19 && today[16] == 13);   // the pros, the secret ones, the custom ones
-    CHECK(skater_game_name(17) == "Officer Dick (THPS2)" && skater_game_name(22) == "Officer Dick (THPS3)" && skater_game_name(20) == "Bam Margera (THPS3)" && skater_game(24) == 4);
+    CHECK(today.size() == 19 && today[0] == 9 && today[1] == 1 && today[12] == 0 && today[13] == 17 && today[15] == 19 && today[16] == 13);   // the pros, the bonus ones, the custom ones, by name
+    CHECK(skater_list_name(17) == "Officer Dick (bonus)" && skater_list_name(20) == "Bam Margera" && skater_list_name(21) == "Wolverine (bonus)" && skater_list_name(13) == "Custom Skater A" && skater_game(23) == 4);
     CHECK(thps2_deck_count() > 100);
     CHECK(today.size() == 19 && today.back() == 15 && !ns::there(20) && opentony::stats::skater_places({}).size() == 19);
-    CHECK(ns::number("thps3:bam") == 20 && ns::number("thps4:chef") == 24 && ns::number("thps3:nobody") == -1 && ns::number("") == -1);
+    CHECK(ns::number("thps3:bam") == 20 && ns::number("thps4:chef") == 23 && ns::number("thps3:officer") == -1 && ns::number("thps3:nobody") == -1 && ns::number("") == -1);
 
     im::Skater first;
     first.name = "Disc Name One";
@@ -6072,14 +6083,15 @@ void test_new_skaters(const fs::path& scratch) {
     model("THPS4", "bam");
     model("THPS4", "secret2");
     find_new_skaters(imported);
-    CHECK(ns::there(20) && !ns::there(21) && ns::there(22) && !ns::there(23) && ns::there(24));
-    CHECK(std::string(skater_label(20)) == "Disc Name One" && std::string(skater_label(22)) == "Officer Dick THPS3" && std::string(skater_label(24)) == ns::of(24).name);
-    CHECK(ns::found(20).styles == (std::vector<std::string>{"thps3:bam", "thps4:bam"}) && ns::found(24).styles == std::vector<std::string>{"thps4:secret2"});
-    CHECK(offered_skaters().size() == today.size() + 3 && skater_deck_count(20) == 8 && skater_style_count(20) == 1);
+    CHECK(ns::there(20) && !ns::there(21) && !ns::there(22) && ns::there(23));
+    CHECK(std::string(skater_label(20)) == "Disc Name One" && std::string(skater_label(23)) == ns::of(23).name);
+    CHECK(ns::found(20).styles == (std::vector<std::string>{"thps3:bam", "thps4:bam"}) && ns::found(23).styles == std::vector<std::string>{"thps4:secret2"});
+    CHECK(offered_skaters().size() == today.size() + 2 && offered_skaters()[4] == 20 && offered_skaters()[14] == 23 && offered_skaters().back() == 15 && skater_deck_count(20) == 8 && skater_style_count(20) == 1);
     CHECK(own_deck_ref(20, 0) == (decks::Ref{3, "s2dxx01n"}) && std::string(skater_deck_name(20, 0)) == "Deck One");
-    CHECK(own_deck_ref(20, 2) == own_deck_ref(13, 2) && own_deck_ref(24, 0) == own_deck_ref(13, 0) && !own_deck_ref(20, 8));   // the created skaters' where he has none
-    CHECK(deck_owner(22) == "Officer Dick" && deck_owner(20) == "Disc Name One" && deck_owner(0) == "Tony Hawk");
+    CHECK(own_deck_ref(20, 2) == own_deck_ref(13, 2) && own_deck_ref(23, 0) == own_deck_ref(13, 0) && !own_deck_ref(20, 8));   // the created skaters' where he has none
+    CHECK(deck_owner(17) == "Officer Dick" && deck_owner(20) == "Disc Name One" && deck_owner(0) == "Tony Hawk");
     CHECK(skater_styles(nothing, imported, 20).size() == 2 && skater_styles(nothing, imported, 21).empty());
+    CHECK(skater_styles(nothing, imported, 17).size() == 1 && skater_styles(nothing, imported, 17)[0]->game == 3);   // THPS3's Officer Dick: a style of the one there is
 
     // the settings: by key, his own section, the old keys as they were
     Settings a;
@@ -6088,8 +6100,8 @@ void test_new_skaters(const fs::path& scratch) {
     write_settings(plain, a);
     CHECK(!plain.get("Skater thps3:bam", "Deck") && plain.get_string("Game", "NewSkater") == "");
     choose_skater(a, 20);
-    choose_skater(a.split_players[1], 22);
-    a.split_players[1].style = "thps3:secret1";
+    choose_skater(a.split_players[1], 23);
+    a.split_players[1].style = "thps4:secret2";
     a.arcade_decks[20] = 3;
     a.arcade_style_refs[20] = "thps4:bam";
     a.arcade_trucks[20] = 2;
@@ -6100,7 +6112,7 @@ void test_new_skaters(const fs::path& scratch) {
     }
     CHECK(ini.get_string("Game", "NewSkater") == "thps3:bam" && ini.get_int("Game", "QuickSkater", -1) == 4 && !ini.get("Skater thps4:chef", "Deck"));
     const Settings b = read_settings(ini);
-    CHECK(chosen_skater(b) == 20 && chosen_skater(b.split_players[1]) == 22 && b.split_players[1].style == "thps3:secret1" && b.arcade_decks[20] == 3 &&
+    CHECK(chosen_skater(b) == 20 && chosen_skater(b.split_players[1]) == 23 && b.split_players[1].style == "thps4:secret2" && b.arcade_decks[20] == 3 &&
           b.arcade_style_refs[20] == "thps4:bam" && b.arcade_trucks[20] == 2);
     ini.set("Skater thps3:bam", "ImportedStyle", "thps3:hawk2");   // another skater's
     ini.set("Skater thps3:bam", "Deck", "77");
@@ -6110,8 +6122,8 @@ void test_new_skaters(const fs::path& scratch) {
     CHECK(chosen_skater(b) == 4 && chosen_skater(b.split_players[1]) == b.split_players[1].skater && offered_skaters() == today && !own_deck_ref(20, 8));
     IniFile kept;
     write_settings(kept, b);
-    CHECK(kept.get_string("Game", "NewSkater") == "thps3:bam" && kept.get_string("SplitScreen", "P2NewSkater") == "thps3:officer" &&
-          kept.get_string("SplitScreen", "P2ImportedStyle") == "thps3:secret1" && kept.get_int("Skater thps3:bam", "Deck", -1) == 3);
+    CHECK(kept.get_string("Game", "NewSkater") == "thps3:bam" && kept.get_string("SplitScreen", "P2NewSkater") == "thps4:chef" &&
+          kept.get_string("SplitScreen", "P2ImportedStyle") == "thps4:secret2" && kept.get_int("Skater thps3:bam", "Deck", -1) == 3);
     Settings c = b;
     choose_skater(c, 7);
     CHECK(c.new_skater.empty() && c.quick_skater == 7);

@@ -44,7 +44,7 @@ namespace opentony::runtime::new_skaters {
             const Skater& own = kSkaters[static_cast<std::size_t>(k)];
             const std::string name = row->name.empty() ? own.name : row->name.substr(0, 31);
             f.disc_name = keep(name);
-            f.name = keep(name + own.suffix);
+            f.name = keep(name);
             f.short_name = keep(row->short_name.empty() ? name.substr(0, 15) : row->short_name.substr(0, 15));
             f.face = row->face.empty() ? "" : prefix + row->face;
             for (std::size_t d = 0; d < f.decks.size(); ++d) {

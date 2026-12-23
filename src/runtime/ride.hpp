@@ -49,6 +49,7 @@ struct State {
     std::uint8_t paint = 0;                      // [Arcade] KartPaint, or OT_KART_PAINT: kart_model.hpp's Paint
     bool start_given = false;                    // OT_RIDE_AT=x,y,z,degrees, for tests: a level's start is there (0 degrees: towards -z)
     float start[4] = {};
+    bool metric = false;                         // OT_SPEED_UNITS=metric: the speedometer in km/h, else mph
     int trace = 0;                               // OT_RIDE_TRACE: -1 what it costs, a line each 10 s of play; 1 the ride's place and speed, a line each 30 Hz frame; 2 also where each frame draws it
 };
 inline State& state() {

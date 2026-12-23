@@ -58,7 +58,7 @@ A disc brings more than levels:
 
 - **Decks.** About 500 in all, for any skater: Settings > Player > Deck, and each player in Split Screen.
 - **Outfits.** Styles a skater wore in the other games, for that skater only. THPS1's need no disc.
-- **New skaters.** Bam Margera, Wolverine and Officer Dick from THPS3; the clown and the chef (and Bam) from THPS4.
+- **New skaters.** Bam Margera and Wolverine from THPS3; the clown and the chef (and Bam) from THPS4.
 - **Tricks.** THPS3's and THPS4's, in **Edit Tricks...** beside THPS2's. THPS1's need no disc.
 - **Songs.** Audio > Soundtracks: choose the games, or let each level play its own game's songs.
 - **Films.** The **Films** page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB).

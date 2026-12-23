@@ -2,6 +2,7 @@
 
 #include "../../speed_run_levels.hpp"
 #include "deck_names_generated.hpp"
+#include "launcher/disc_music.hpp"
 #include "runtime/deck_pictures.hpp"
 #include "runtime/level_set.hpp"
 #include "runtime/moves_presets.hpp"
@@ -413,18 +414,10 @@ int skater_game(int skater) {
     namespace ns = opentony::runtime::new_skaters;
     return ns::is_new(skater) ? ns::of(skater).key[4] - '0' : 2;   // "thps3:bam"
 }
-std::string skater_plain_name(int skater) {
-    namespace ns = opentony::runtime::new_skaters;
-    std::string name = skater_label(skater);
-    if (ns::is_new(skater)) {   // "Officer Dick THPS3": the game is said beside it
-        const std::string suffix = ns::of(skater).suffix;
-        if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
-            name.resize(name.size() - suffix.size());
-        }
-    }
-    return name;
+bool skater_is_bonus(int skater) {
+    return (skater >= 17 && skater < static_cast<int>(kSkaterNames.size())) || (opentony::runtime::new_skaters::is_new(skater) && skater != opentony::runtime::new_skaters::kFirst);   // (kFirst: Bam Margera, a pro)
 }
-std::string skater_game_name(int skater) { return skater_plain_name(skater) + " (THPS" + std::to_string(skater_game(skater)) + ")"; }
+std::string skater_list_name(int skater) { return std::string(skater_label(skater)) + (skater_is_bonus(skater) ? " (bonus)" : ""); }
 int chosen_skater(const Settings& s) { return opentony::runtime::new_skaters::playable(s.new_skater, s.quick_skater); }
 int chosen_skater(const SplitPlayer& player) { return opentony::runtime::new_skaters::playable(player.new_skater, player.skater); }
 namespace {
@@ -441,17 +434,13 @@ void choose_skater(Settings& s, int skater) { choose(s.quick_skater, s.new_skate
 void choose_skater(SplitPlayer& player, int skater) { choose(player.skater, player.new_skater, skater); }
 std::vector<int> offered_skaters() {
     std::vector<int> out;
-    const auto add = [&out](int from, int to) {
-        for (int k = from; k < to; ++k) {
-            if (quick_skater_offered(k) || opentony::runtime::new_skaters::there(k)) {
-                out.push_back(k);
-            }
+    for (int k = 0; k < static_cast<int>(kSkaterSlots); ++k) {
+        if (quick_skater_offered(k) || opentony::runtime::new_skaters::there(k)) {
+            out.push_back(k);
         }
-    };
-    add(0, 13);    // THPS2's pros, its secret skaters, the custom ones; then THPS3's and THPS4's (new_skaters.hpp's order)
-    add(17, 20);
-    add(13, 17);
-    add(20, static_cast<int>(kSkaterSlots));
+    }
+    const auto place = [](int k) { return std::pair(skater_is_custom(k) ? 2 : skater_is_bonus(k) ? 1 : 0, std::string_view(skater_label(k))); };
+    std::stable_sort(out.begin(), out.end(), [&](int a, int b) { return place(a) < place(b); });
     return out;
 }
 
@@ -811,7 +800,6 @@ constexpr PresetExtra kPresetExtras[kPresetExtraCount] = {
     extra<&Settings::disc_music_shuffle>(kSound, "DiscMusicShuffle"),
     extra<&Settings::disc_music_original>(kSound, "DiscMusicOriginal"),
     extra<&Settings::music_by_level>(kSound, "MusicByLevel"),
-    extra<&Settings::arcade_menu_soundtrack>(kSound, "ArcadeMenuSoundtrack"),
 };
 }  // namespace
 
@@ -1073,7 +1061,6 @@ Settings read_settings(const IniFile& ini) {
     s.custom_music = ini.get_bool(kSound, "CustomMusic", d.custom_music);
     s.music_shuffle = ini.get_bool(kSound, "MusicShuffle", d.music_shuffle);
     s.music_include_default = ini.get_bool(kSound, "MusicIncludeDefault", d.music_include_default);
-    s.arcade_menu_soundtrack = ini.get_bool(kSound, "ArcadeMenuSoundtrack", d.arcade_menu_soundtrack);
     s.music_now_playing = ini.get_bool(kSound, "MusicNowPlaying", d.music_now_playing);
     s.music_folders_off = ini.get(kSound, "MusicFoldersOff").value_or(d.music_folders_off);
     s.disc_music_shuffle = ini.get_bool(kSound, "DiscMusicShuffle", d.disc_music_shuffle);
@@ -1287,7 +1274,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kSound, "CustomMusic", s.custom_music);
     ini.set_bool(kSound, "MusicShuffle", s.music_shuffle);
     ini.set_bool(kSound, "MusicIncludeDefault", s.music_include_default);
-    ini.set_bool(kSound, "ArcadeMenuSoundtrack", s.arcade_menu_soundtrack);
     ini.set_bool(kSound, "MusicNowPlaying", s.music_now_playing);
     ini.set(kSound, "MusicFoldersOff", s.music_folders_off);
     ini.set_bool(kSound, "DiscMusicShuffle", s.disc_music_shuffle);
@@ -1505,10 +1491,13 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_MUSIC_DIR", custom ? music_dir : "");
     // the imported discs' songs join whatever plays: the player's packs, or the game's own songs
     env.emplace_back("OT_DISC_MUSIC", disc_music ? "1" : "");
-    env.emplace_back("OT_MUSIC_FOLDERS_OFF", custom || disc_music ? s.music_folders_off : "");
+    // with neither, a song of the game's own switched off is a playlist too: the rest of them, in the game's order
+    const bool picked = opentony::music::any_game_song_off(opentony::music::split_list(s.music_folders_off));
+    env.emplace_back("OT_MUSIC_FOLDERS_OFF", custom || disc_music || picked ? s.music_folders_off : "");
     env.emplace_back("OT_MUSIC_SHUFFLE", (custom ? s.music_shuffle : disc_music && s.disc_music_shuffle) ? "1" : "");
-    env.emplace_back("OT_MUSIC_DEFAULT", (custom ? s.music_include_default : disc_music && s.disc_music_original) ? "1" : "");
+    env.emplace_back("OT_MUSIC_DEFAULT", (custom ? s.music_include_default : (disc_music || picked) && s.disc_music_original) ? "1" : "");
     env.emplace_back("OT_MUSIC_BY_LEVEL", disc_music && s.music_by_level ? "1" : "");
+    env.emplace_back("OT_SPEED_UNITS", s.stats_imperial ? "" : "metric");   // the golf cart's speed; unset: mph
     env.emplace_back("OT_MUSIC_NOW_PLAYING", s.music_now_playing ? "1" : "");   // not tied to the custom soundtrack: the game's own songs are named too
     // a Split Screen is a quick play too (the level, player one's skater, style and tricks through the quick start's variables), never with a Quick Start's mode, stats
     // or speed run (its time of day and weather are the page's own, below); OT_SPLIT_SCREEN names the mode, its rules and player two (standalone_split.hpp)
@@ -1519,7 +1508,6 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     }
     env.emplace_back("OT_ARCADE", arcade ? "1" : "");
     env.emplace_back("OT_DECK", arcade ? s.arcade_drawn_deck : "");   // Arcade's deck Shuffle: the launcher's draw (the settings file has the chosen decks)
-    env.emplace_back("OT_ARCADE_MENU_SOUNDTRACK", arcade && s.arcade_menu_soundtrack ? "1" : "");   // unset: the game's menu music under Arcade's menu (standalone_options.cpp)
     const SplitPlayer& one = s.split_players[0];
     // a Split Screen on THPS1's levels (plans thps1.md T4): the row in the THPS1 set for the run; every other launch sets the variable empty
     const int split_id = split_level_id(s.split_level);

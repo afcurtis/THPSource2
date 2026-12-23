@@ -429,7 +429,7 @@ void Panel::display_speed(std::uint32_t skater, std::uint32_t x, std::uint32_t y
     set_global_word(m_, 0x00537b3c, 1);
     const std::uint32_t font = skater + 0x564;
     vcall(kSvcFontRgb, font, {0x80, 0x80, 0x80});
-    const std::string digits = std::to_string(kart::shown_mph());
+    const std::string digits = std::to_string(kart::shown_speed());
     for (std::size_t k = 0; k < digits.size(); ++k) {
         draw_text(font, x + kSpeedRight - kSpeedCell * static_cast<std::uint32_t>(digits.size() - 1 - k), y - 4, digits.substr(k, 1));
     }
@@ -441,7 +441,8 @@ void Panel::display_speed(std::uint32_t skater, std::uint32_t x, std::uint32_t y
     set_global_word(m_, kMessageFont + 0x28, 1);
     set_global_word(m_, kMessageFont + 0x30, 0x800);
     vcall(kSvcFontRgb, kMessageFont, {0x58, 0x60, 0x80});
-    draw_text(kMessageFont, x + kSpeedRight + 12, y - 9, "MPH");
+    const bool metric = ride::state().metric;
+    draw_text(kMessageFont, x + kSpeedRight + (metric ? 26 : 21), y - 9, metric ? "KM/H" : "MPH");   // (drawn about its middle: each clear of the last digit)
     for (std::uint32_t k = 0; k < kMessageFontBytes; ++k) {
         set_byte_at(m_, kMessageFont + k, kept[k]);
     }

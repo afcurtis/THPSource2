@@ -360,7 +360,7 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 - **Home.** `kart_play.cpp place_at_skater`: placed while `arcade_home`, the cart itself stands turned by `kArcadeTurn` (`home_turned`) and the hidden skater keeps the level's facing, which the camera follows; so
   `game_input_update`'s hold of the skater is off with a ride. `arcade_each_poll` frames it from farther back (`kMenuRideLook`, shift 38 %).
 - **Nothing recorded.** `ride::records()` is false: `on_run_end` and the free skate's card return (`standalone_scores.cpp`), and `stats_each_poll` samples a demo, so no visit, combo or gap.
-- **Files.** `kart_physics.*` (engine-free; every number in `Tuning`; fixed steps of 120 Hz, drawn between two), `kart_camera.*` (three views), `kart_model.*` (the parts and paints made from the player's own `C_KART.PSX`, served as
+- **Files.** `kart_physics.*` (engine-free; every number in `Tuning`; fixed steps of 120 Hz, drawn between two), `kart_camera.*` (three views; a session starts on the far one), `kart_model.*` (the parts and paints made from the player's own `C_KART.PSX`, served as
   `ot_kart.psx`), `kart_marks.*` (tyre marks, smoke, shadow, glow; `DrawKit::ride_pass`), `kart_play.*` (the glue). Sounds: `standalone_audio.cpp ride_sounds`, outside the game's banks. ctests `opentony_kart_physics_test`, `opentony_kart_model_test`.
 - **Seams** (one `if` each): `skater_update` (world_skater_effects), `bail` (skater_trick), `render_stage` and the view button (core_display), `display_speed` (hud_display), the model's region (front_load), `game_input_update` (core_main).
 - **The skater is kept, hidden and carried:** position +0x08, last position +0xbc, speed +0x4c, facing +0x2e58 and its copies +0x3100 left, +0x310c up, +0x30f4 back, state 0, then 0x0049d740 fires the level's triggers. A position the cart did not
@@ -368,5 +368,5 @@ Since 2026-12-20 the main menu's line is PROGRESS ("Progress" below): 0x45 is it
 - **Collision** is line queries only (0x004624d0, 0x004660b0). Line ends are cut to whole units (the exact line is cut again with the returned plane), faces are one-sided, some starts are in the air or on a steep drop-in.
 - **The disc's cart:** 1 mesh, 185 vertices, 140 faces, front at -z, units 1/16; texture coordinates of a version 4 face are four u,v pairs (`tony/assets.py` reads them wrongly for its OBJ export). Materials are shared by texture checksum over
   models, so a repainted texture has a checksum of its own, or School II's own cart (traffic 0xd9) changes too.
-- **Units.** 1 m is 120 units, mph = units a second x 0.0186. Top 40 mph, boost 54.
+- **Units.** 1 m is 120 units, mph = units a second x 0.0186. Top 40 mph, boost 54. The speedometer is km/h with `OT_SPEED_UNITS=metric` (`ride::State::metric`; the launcher's Units).
 - **Scripts.** `qs/arcade_kart.py` (the menus, home, a drive, the record files), `qs/kart.py` (a scripted drive), `qs/kart_sweep.py` (every level), `qs/kart_view.py` (the model).

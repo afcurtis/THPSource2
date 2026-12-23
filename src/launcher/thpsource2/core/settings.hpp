@@ -308,7 +308,6 @@ struct Settings {
     bool disc_music_shuffle = true;
     bool disc_music_original = true;
     bool music_by_level = false;          // each game's songs on its own levels
-    bool arcade_menu_soundtrack = false;  // [Sound] ArcadeMenuSoundtrack: the soundtrack plays under Arcade's main menu; off: the game's own menu music (2026-12-12)
     bool music_now_playing = true;        // [Sound] MusicNowPlaying, a HUD setting: a new song's band and title come up at the bottom left, the game's own songs too (Enhanced)
     // [Hotkeys] (THPSource2): indexed by Hotkey. Screenshot F8; Retry F5; Quit to the launcher L3 + R3 held a second; Fullscreen Alt+Enter
     std::array<HotkeyBinding, kHotkeyCount> hotkeys = {default_hotkey(Hotkey::Screenshot), default_hotkey(Hotkey::Retry), default_hotkey(Hotkey::Quit), default_hotkey(Hotkey::Fullscreen),
@@ -357,7 +356,7 @@ bool same_preset_options(const Settings& a, const Settings& b);
 // the "extras" a built-in leaves alone: the FPS counter and the HUD ticks, the time of day and weather with their Shuffle boxes, the Graphical Enhancements with their
 // strengths, the sound levels and the custom soundtrack (kPresetExtraCount keys). `extras` says which of them the section had: a key it lacks leaves that setting alone when
 // the preset is applied and is not compared when the options are matched. A preset made in the launcher holds all of them.
-constexpr std::size_t kPresetExtraCount = 37;
+constexpr std::size_t kPresetExtraCount = 36;
 struct CustomPreset {
     std::string name;
     Settings values;
@@ -478,10 +477,10 @@ int chosen_skater(const Settings& s);
 int chosen_skater(const SplitPlayer& player);
 void choose_skater(Settings& s, int skater);        // a new skater leaves THPS2's as it was, to fall back on
 void choose_skater(SplitPlayer& player, int skater);
-std::vector<int> offered_skaters();                 // in the lists' order: THPS2's pros, secret and custom skaters, then the THPS3 and THPS4 ones that are there
+std::vector<int> offered_skaters();                 // in the lists' order: the pros, the bonus skaters, the custom ones, each by name
 int skater_game(int skater);                        // the game a skater is listed under: 2, 3 or 4
-std::string skater_plain_name(int skater);          // the name without a game after it
-std::string skater_game_name(int skater);           // "Officer Dick (THPS3)"
+bool skater_is_bonus(int skater);                   // the secret skaters, and the discs' but Bam Margera
+std::string skater_list_name(int skater);           // "Bob Burnquist", "Officer Dick (bonus)"
 // [Skater <key>]: a new skater's own Deck (0..7), ImportedDeck, ImportedStyle, Trucks; written once one of them is not the default
 void read_new_skaters(Settings& s, const IniFile& ini);
 void write_new_skaters(IniFile& ini, const PerSkater<int>& decks, const PerSkater<std::string>& deck_refs, const PerSkater<std::string>& style_refs, const PerSkater<int>& trucks);

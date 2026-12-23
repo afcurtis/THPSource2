@@ -79,7 +79,7 @@ goal texts are kept in the disc's language, without accents (`runtime/ps1_text.h
 **Zips** (`zipped_ps1_images`): a track is a PSX disc by "PLAYSTATION" in its volume descriptor; it is unpacked to `Data\Imported\disc.part.*` only as far as `CD.WAD`
 ends, or the last song or film asked for (a zipped CHD whole) and removed after.
 
-**In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PSX disc (`ps1_image_level_set`: -1 no PSX
+**In the launcher (L5).** Files dropped together are taken in turn (`App::drops`, `take_drops`: the next when the import, search or task before it is done; each problem keeps its line; a `.cue`'s `.bin` tracks are passed over, and so are more THPS2 files once one was good). A file dropped on the window (setup screen or main screen) is first tried as a PSX disc (`ps1_image_level_set`: -1 no PSX
 image, it goes on to the game's setup; 0 a PSX disc refused, its reason shown; `kPs1Zipped` one in a zip, told by the import; else the set). A THPS3/THPS4 disc imports on another thread
 (`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The Game files list (above) shows each set's state (`ps1_levels_imported`:
 `manifest.ini` present; the image's name from it), with **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add...** / **Update...** (`Pick::Ps1Disc`). The game finds the folder from `OPENTONY_DATA_DIR` (`Data\Unpacked\data\..\..\Imported`; `OT_IMPORT_DIR` overrides it).

@@ -115,6 +115,8 @@ void choose_ride(ride::Ride ride, int paint) {
 void read_ride_options() {
     const char* trace = std::getenv("OT_RIDE_TRACE");
     ride::state().trace = trace != nullptr ? std::atoi(trace) : 0;
+    const char* units = std::getenv("OT_SPEED_UNITS");
+    ride::state().metric = units != nullptr && std::strcmp(units, "metric") == 0;
     const char* chosen = std::getenv("OT_RIDE");
     if (chosen == nullptr || *chosen == '\0' || std::strcmp(chosen, "skater") == 0) {
         return;

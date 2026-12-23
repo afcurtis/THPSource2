@@ -74,7 +74,7 @@ int main() {
     for (int k = 0; k < 4; ++k) {   // the three custom ones, then round
         step(c, kSkater, 1);
     }
-    CHECK(!c.random_skater && c.skater == 0 && c.look == 2);   // Tony has three styles: D became C
+    CHECK(!c.random_skater && c.skater == 9 && c.look == thpsource2::skater_style_count(9) - 1 && c.look < 3);   // Andrew Reynolds, the first by name, has no style D
     for (int k = 0; k < 4; ++k) {
         step(c, kSkater, -1);
     }
@@ -265,7 +265,7 @@ int main() {
     {   // the styles of other games (plans PSXAssets.md A4): after THPS2's, the skater's own only, remembered by skater
         Choice d;
         d.styles_here[0] = {"thps1:hawk", "thps3:hawk2"};
-        d.styles_here[1] = {"thps1:burnq"};
+        d.styles_here[2] = {"thps3:cab"};
         CHECK(text(d, kStyle) == "STYLE  THPS2 A" && styles(d) == 5);
         d.look = 2;
         step(d, kStyle, 1);   // by game: THPS1 A, THPS2 A B C, THPS3 A
@@ -277,11 +277,11 @@ int main() {
         step(d, kStyle, -1);
         step(d, kStyle, -1);
         CHECK(text(d, kStyle) == "STYLE  THPS3 A" && d.style_refs[0] == "thps3:hawk2");
-        step(d, kSkater, 1);
-        CHECK(d.skater == 1 && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && styles(d) == 3);
-        d.style_refs[1] = "thps3:hawk2";   // another skater's model: Bob's own is worn
+        step(d, kSkater, -1);   // Steve Caballero, before him by name
+        CHECK(d.skater == 2 && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && styles(d) == thpsource2::skater_style_count(2) + 1);
+        d.style_refs[2] = "thps3:hawk2";   // another skater's model: Steve's own is worn
         CHECK(roll(d, 1).style_ref.empty() && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0);
-        step(d, kSkater, -1);
+        step(d, kSkater, 1);
         CHECK(text(d, kStyle) == "STYLE  THPS3 A");
         d.styles_here[0] = {"thps1:hawk"};   // the disc removed: his own worn, the choice kept
         CHECK(text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && d.style_refs[0] == "thps3:hawk2");
@@ -320,10 +320,10 @@ int main() {
         CHECK(ini.get_int("Game", "QuickSkater", -1) == 2 && from_ini(ini).style_refs[20] == "thps4:bam");
         step(c, kStyle, 1);
         CHECK(text(c, kStyle) == "STYLE  THPS3 A" && c.style_refs[20].empty());
-        step(c, kSkater, 1);   // the last of the list: round to Tony Hawk
-        CHECK(c.skater == 0);
+        step(c, kSkater, 1);   // by name among the pros: Rodney Mullen after "Made Up"
+        CHECK(c.skater == 7);
         to_ini(ini, c);
-        CHECK(ini.get_string("Game", "NewSkater") == "" && ini.get_int("Game", "QuickSkater", -1) == 0);
+        CHECK(ini.get_string("Game", "NewSkater") == "" && ini.get_int("Game", "QuickSkater", -1) == 7);
         step(c, kSkater, -1);
         CHECK(c.skater == 20);
         c.styles_here[20] = {"thps3:bam"};

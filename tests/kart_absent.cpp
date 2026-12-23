@@ -11,7 +11,7 @@ void KartPlay::end_view(std::uint32_t) {}
 void forget() {}
 void bailed() {}
 void next_view() {}
-int shown_mph() { return 0; }
+int shown_speed() { return 0; }
 double shown_boost() { return 0.0; }
 
 }  // namespace opentony::runtime::kart

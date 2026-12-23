@@ -79,6 +79,51 @@ inline constexpr DiscSong kDiscSongs[] = {
     return nullptr;
 }
 
+// The game's own level songs (LTIX16..LTIX30 of the PC release, the Activision Value install this runs). Their files carry no names; these are the soundtrack's
+// published track list, matched by order: the PC files' lengths agree with the list's order (LTIX18 3:26, LTIX23 3:55, LTIX25 2:58, LTIX30 1:56 against the list's
+// 3:26, 3:55, 2:58, 1:56; nine of the fifteen within three seconds, the rest within twenty-one), which no other order does. The band as the message layer's font can draw it:
+// the guest of "The High & Mighty (feat. Mos Def & Mad Skillz)" is left out to fit a line.
+struct GameSong {
+    const char* band;
+    const char* title;
+};
+inline constexpr int kFirstNamedSong = 16;
+inline constexpr int kLastNamedSong = 30;
+inline constexpr GameSong kGameSongs[] = {
+    {"Papa Roach", "Blood Brothers"},                          // LTIX16
+    {"Anthrax & Public Enemy", "Bring the Noise"},             // 17
+    {"Rage Against the Machine", "Guerrilla Radio"},           // 18
+    {"Naughty by Nature", "Pin the Tail on the Donkey"},       // 19
+    {"Bad Religion", "You"},                                   // 20
+    {"Powerman 5000", "When Worlds Collide"},                  // 21
+    {"Millencolin", "No Cigar"},                               // 22
+    {"The High & Mighty", "B-Boy Document '99"},               // 23
+    {"Dub Pistols", "Cyclone"},                                // 24
+    {"Lagwagon", "May 16"},                                    // 25
+    {"Styles of Beyond", "Subculture"},                        // 26
+    {"Consumed", "Heavy Metal Winner"},                        // 27
+    {"Fu Manchu", "Evil Eye"},                                 // 28
+    {"Alley Life feat. Black Planet", "Out With the Old"},     // 29
+    {"Swingin' Utters", "Five Lessons Learned"},               // 30
+};
+static_assert(sizeof kGameSongs / sizeof kGameSongs[0] == kLastNamedSong - 16 + 1, "one name for each of LTIX16..LTIX30");
+
+[[nodiscard]] inline const GameSong* game_song(int track) {
+    return track >= 16 && track <= kLastNamedSong ? &kGameSongs[track - 16] : nullptr;
+}
+
+// One of them in the off list: "disc:THPS2/ltix16", as a disc's song is named
+[[nodiscard]] inline std::string game_song_name(int track) { return "disc:THPS2/ltix" + std::to_string(track); }
+[[nodiscard]] inline bool game_song_on(const std::vector<std::string>& off, int track) { return !is_off(off, game_song_name(track)); }
+[[nodiscard]] inline bool any_game_song_off(const std::vector<std::string>& off) {
+    for (int track = kFirstNamedSong; track <= kLastNamedSong; ++track) {
+        if (!game_song_on(off, track)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 inline constexpr int kDiscSets[] = {runtime::level_set::kThps1, runtime::level_set::kThps3, runtime::level_set::kThps4};
 
 [[nodiscard]] inline std::string disc_folder_name(int set) { return std::string("disc:") + runtime::imported::set_folder(set); }

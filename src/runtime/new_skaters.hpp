@@ -21,16 +21,15 @@ inline constexpr int kFirst = 20;   // the first number after THPS2's rows
 struct Skater {
     const char* key;     // in the settings: the first game that has him, and who
     const char* name;    // shown while no import gives the disc's own
-    const char* suffix;  // after the name where THPS2 has a skater of the same one
     int like;            // THPS2's row he is made of: the base stats (Original stats), the voice, his tricks when nothing gives him his own
     std::uint32_t flags; // the row's (+0x15c) beside the hidden characters' lock bits, which he has not: 0x100 no blood, no fattening (as the disc's row and Spider-Man)
 };
-inline constexpr std::array<Skater, 5> kSkaters{{
-    {"thps3:bam", "Bam Margera", "", 12, 0},
-    {"thps3:wolverine", "Wolverine", "", 19, 0x100},
-    {"thps3:officer", "Officer Dick", " THPS3", 17, 0},
-    {"thps4:clown", "Clown", "", 12, 0},
-    {"thps4:chef", "Chef", "", 12, 0},
+// (THPS3's Officer Dick is THPS2's, row 17: his look is a style of that row, style_models.hpp)
+inline constexpr std::array<Skater, 4> kSkaters{{
+    {"thps3:bam", "Bam Margera", 12, 0},
+    {"thps3:wolverine", "Wolverine", 19, 0x100},
+    {"thps4:clown", "Clown", 12, 0},
+    {"thps4:chef", "Chef", 12, 0},
 }};
 inline constexpr int kCount = static_cast<int>(kSkaters.size());
 inline constexpr int kSlots = kFirst + kCount;   // a table by skater number, THPS2's rows first
@@ -50,7 +49,7 @@ inline constexpr int kSlots = kFirst + kCount;   // a table by skater number, TH
 // What the imports have of one (new_skaters_import.hpp find). Texts are kept for the program's life, so a pointer to one stays good after another import
 struct Found {
     bool there = false;
-    const char* name = nullptr;         // as shown: the disc's, with the suffix
+    const char* name = nullptr;         // as shown: the disc's
     const char* disc_name = nullptr;    // the disc's own, as its tables of decks have it
     const char* short_name = "";
     std::string face;                   // "thps3:s2face19.bmp"
@@ -74,7 +73,7 @@ inline Table& table() {
     if (!is_new(skater)) {
         return "Unknown skater";
     }
-    return found(skater).name != nullptr ? found(skater).name : keep(std::string(of(skater).name) + of(skater).suffix);
+    return found(skater).name != nullptr ? found(skater).name : of(skater).name;
 }
 // The number of a key whose skater can be played now, else `other`
 [[nodiscard]] inline int playable(std::string_view key, int other) {

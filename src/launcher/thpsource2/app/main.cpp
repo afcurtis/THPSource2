@@ -52,6 +52,7 @@
 #include <array>
 #include <cctype>
 #include <cstring>
+#include <deque>
 #include <atomic>
 #include <cfloat>
 #include <cstdio>
@@ -504,22 +505,77 @@ public:
     }
     bool opens_in_console() const { return settings.console_mode || settings.start_in_console; }
     // the window left full screen by other means (Windows' keys, a display change): back to the desktop's look, remembered
-    // a file or folder dropped on the window: the game's files, whatever page is open
+    // Files and folders dropped on the window, the games' files, whatever page is open: a drop brings one event a file, all before the next frame, which takes them in turn
+    // (take_drops): each PSX disc is added when the one before is done
+    struct Drop {
+        fs::path path;
+        int batch;   // which drop it came with
+    };
+    std::deque<Drop> drops;
+    int drop_batch = 0;        // the drop files come with now
+    int drop_taken = 0;        // the last one a file was taken from
+    bool drop_game = false;    // that one's THPS2 files are found: its other files that are no PSX disc are passed over
     void dropped(const char* path) {
         drag_seen_at = 0;
-        if (path == nullptr || task.running || game_running() || searching()) {
-            return;
+        if (path != nullptr && !game_running()) {
+            drops.push_back({path_from_utf8(path), drop_batch});
         }
-        if (screen == Screen::Main && use_level_disc(path_from_utf8(path))) {
-            view = View::Settings;   // a THPS1 / THPS3 / THPS4 PSX disc: it is added, as Settings > System's button does
-            settings_tab_request = kSettingsTabs - 1;
-            return;
+    }
+    bool adding_drops() const { return !drops.empty() || (drop_batch != 0 && importing_levels()); }
+    void drop_complete() {
+        ++drop_batch;
+        dragging(false);
+    }
+    std::vector<Drop> drop_sheets;   // that one's .cue files
+    static std::string lower_text(std::string text) {
+        std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    }
+    // A .cue dropped with its tracks: the .cue alone stands for the disc
+    bool drop_has_sheet(const Drop& drop) const {
+        const std::string file = lower_text(utf8_of(drop.path.filename()));
+        if (lower_text(utf8_of(drop.path.extension())) != ".bin") {
+            return false;
         }
-        if (screen == Screen::Setup && use_level_disc(path_from_utf8(path))) {
-            return;
+        return std::any_of(drop_sheets.begin(), drop_sheets.end(), [&](const Drop& sheet) {
+            const std::string stem = lower_text(utf8_of(sheet.path.stem()));   // "game.bin", "game (track 1).bin"
+            return sheet.path.parent_path() == drop.path.parent_path() && (file == stem + ".bin" || file.rfind(stem + " (track ", 0) == 0);
+        });
+    }
+    void take_drops() {
+        while (!drops.empty() && !task.running && !task.finished && !searching() && !importing_levels()) {
+            const Drop drop = drops.front();
+            const bool first = drop_taken != drop.batch + 1;
+            if (first) {   // the drop is whole: this is the frame after it, or later
+                drop_taken = drop.batch + 1;
+                drop_game = false;
+                levels_message.clear();
+                drop_sheets.clear();
+                for (const Drop& each : drops) {
+                    if (each.batch == drop.batch && lower_text(utf8_of(each.path.extension())) == ".cue") {
+                        drop_sheets.push_back(each);
+                    }
+                }
+            }
+            drops.pop_front();
+            if (drop_has_sheet(drop)) {
+                continue;
+            }
+            const bool main = screen == Screen::Main;
+            if ((main || screen == Screen::Setup) && use_level_disc(drop.path, true)) {
+                if (main && first) {   // a PSX disc: it is added, as Settings > System's button does
+                    view = View::Settings;
+                    settings_tab_request = kSettingsTabs - 1;
+                }
+                continue;
+            }
+            if (drop_game && !setup_message_bad) {
+                continue;
+            }
+            drop_game = true;
+            screen = Screen::Setup;
+            use_pick(drop.path);
         }
-        screen = Screen::Setup;
-        use_pick(path_from_utf8(path));
     }
     void dragging(bool over) { drag_seen_at = over ? SDL_GetTicks() : 0; }
     bool searching() const { return scanning.valid() || checking.valid(); }
@@ -778,6 +834,7 @@ public:
         poll_level_import();
         poll_check();
         poll_task();
+        take_drops();
         console_keys();
         if (console) {
             rescale();   // the window's height may have changed (a screenshot's --size, a display change)
@@ -1460,11 +1517,21 @@ private:
         return out;
     }
 
+    // One more line under the games' list: a drop of several discs keeps what went wrong with each
+    void levels_problem(const std::string& text) {
+        levels_message += (levels_message.empty() ? "" : "\n") + text;
+        levels_message_bad = true;
+    }
+
+    // `more`: one of several files dropped together, the messages of those before it stay
     // A PlayStation disc image: THPS1's, THPS3's or THPS4's disc, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
     // import_ps1_levels), any other is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
-    bool use_level_disc(const fs::path& path) {
+    bool use_level_disc(const fs::path& path, bool more = false) {
         if (importing_levels()) {
             return true;
+        }
+        if (!more) {
+            levels_message.clear();
         }
         std::string error;
         const int set = ps1_image_level_set(path, error);
@@ -1472,14 +1539,11 @@ private:
             return false;
         }
         if (set == 0) {
-            levels_message = utf8_of(path.filename()) + ": " + error + ".";
-            levels_message_bad = true;
+            levels_problem(utf8_of(path.filename()) + ": " + error + ".");
             return true;
         }
         const fs::path root = imported_root();
         film_release();
-        levels_message.clear();
-        levels_message_bad = false;
         levels_from = utf8_of(path.filename());
         level_import_percent = 0;
         level_import_set = set == kPs1Zipped ? 0 : set;
@@ -1505,8 +1569,7 @@ private:
         film_list.clear();
         load_trophies();   // a disc's set may have come (also from an import that stopped half-way)
         if (!done.ok) {
-            levels_message = "Couldn't add the disc: " + done.error + ".";
-            levels_message_bad = true;
+            levels_problem("Couldn't add " + levels_from + ": " + done.error + ".");
             return;
         }
         // The row says what the disc gave; only what could not be read gets a line
@@ -1523,8 +1586,9 @@ private:
         for (int k = 0; k < im::kKindCount; ++k) {
             lacks(im::kKinds[static_cast<std::size_t>(k)].lacking, done.result.assets[static_cast<std::size_t>(k)].error);
         }
-        levels_message = failed.empty() ? std::string() : done.result.folder + " was added, but some of it couldn't be read: " + failed + ".";
-        levels_message_bad = !failed.empty();
+        if (!failed.empty()) {
+            levels_problem(done.result.folder + " was added, but some of it couldn't be read: " + failed + ".");
+        }
     }
 
     // "19 levels (9 from THPS1), 15 songs, 164 decks, 23 films", as the discs' rows have it
@@ -1782,6 +1846,9 @@ private:
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
+        if (!drops.empty()) {
+            ImGui::TextColored(kDim, "%zu more file%s waiting", drops.size(), drops.size() == 1 ? "" : "s");
+        }
         if (importing_levels() && level_import_set == 0) {   // a zip: which game it is shows once it is unpacked
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(shortened_end("Adding " + levels_from, ImGui::GetContentRegionAvail().x * 0.6f).c_str());
@@ -2681,9 +2748,8 @@ private:
         // the icon's cell, then the word; the three buttons the width of the widest, each icon-and-word group centred in it
         const float progress_text = ImGui::CalcTextSize("Progress").x, trophies_text = ImGui::CalcTextSize("Trophies").x, scores_text = ImGui::CalcTextSize("Leaderboard").x;
         const float widest_text = std::max({progress_text, trophies_text, scores_text});
-        float films_w = height + ImGui::CalcTextSize("Films").x + icon_pad * 1.6f;
         ImGui::PopFont();
-        const float cog_w = height, tv_w = height;   // square icon buttons
+        const float cog_w = height, tv_w = height, films_w = height;   // square icon buttons
         const bool on_trophies = view == View::Trophies;
         const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings, on_films = view == View::Films;
         ImGui::SameLine();
@@ -2700,7 +2766,7 @@ private:
             total += ImGui::CalcTextSize(clock).x * 1.15f + gap * 2.0f;
         }
         const float room = right - ImGui::GetCursorPosX();
-        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone. Films is its icon then
+        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone.
         const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height <= room; };
         float cell = height, tail = icon_pad;
         if (!fits(cell + widest_text + tail)) {
@@ -2712,10 +2778,6 @@ private:
         const float trophies_w = stats_w, scores_w = stats_w;
         const float stats_in = (widest_text - progress_text) * 0.5f, trophies_in = (widest_text - trophies_text) * 0.5f, scores_in = (widest_text - scores_text) * 0.5f;
         total += stats_w + gap + trophies_w + gap + scores_w;
-        const bool films_word = total + gap + films_w <= room;   // the smallest window has room for its icon alone
-        if (!films_word) {
-            films_w = height;
-        }
         total += gap + films_w;
         float x = std::max(ImGui::GetCursorPosX(), right - total);   // placed, not SameLine's: that is the version text's line
         const float y = top + (size - height) * 0.5f;
@@ -2810,9 +2872,6 @@ private:
             }
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             draw_film(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
-            if (films_word) {
-                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Films");
-            }
             tooltip("The films of THPS1 to THPS4.");
             if (pressed && !on_films) {
                 open_films();
@@ -3071,7 +3130,7 @@ private:
             ImGui::TextUnformatted(utf8_of(game_dir).c_str());
             ImGui::TextColored(kBad, "%s", check.summary().c_str());
         }
-        if (!plan) {
+        if (!plan || importing_levels() || !drops.empty() || !levels_message.empty()) {   // (under THPS2's import too while dropped discs are being added)
             game_files_list(true);
         }
         if (check.usable() && !busy) {
@@ -4035,7 +4094,6 @@ private:
             {"New gaps", "The first time you land a gap, shows its name and how many gaps you've found in the level. Not in the original game.",
              &settings.new_gap_message},
             {"Trophies", "Shows a card when you earn a trophy. Not in the original game.", &settings.trophy_popups},
-            {"Trophy sound", "Plays a chime with the card.", &settings.trophy_sound, nullptr, &settings.trophy_popups},
         };
         tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups));
         ImGui::EndDisabled();
@@ -4398,28 +4456,25 @@ private:
         slider_row("Music", "Music volume at launch. Can also be changed in-game.", settings.music_level, 0, 10);
         slider_row("Sound effects", "Sound effects volume at launch. Can also be changed in-game.", settings.sfx_level, 0, 10);
 
-        section("Arcade Mode");
-        check_row("Soundtrack in the main menu", "Off: Arcade's main menu plays the game's original menu music. On: the level's soundtrack keeps playing under it.",
-                  settings.arcade_menu_soundtrack);
+        ImGui::BeginDisabled(!settings.trophy_popups);
+        check_row("Trophy sound", "Plays a chime when you earn a trophy. Needs Trophies on in Display > HUD.", settings.trophy_sound);
+        ImGui::EndDisabled();
 
         if (!music_scanned) {
             rescan_music();
         }
         std::vector<std::string> off = opentony::music::split_list(settings.music_folders_off);
         const bool discs = has_disc_music();
-        if (discs) {
-            soundtracks(off);
-        }
+        soundtracks(off, discs);
 
         section("Custom soundtrack");
-        if (check_row("Enabled", "Plays your own .bik songs and music packs from the Mods\\Music folder.", settings.custom_music) && settings.custom_music && discs) {
-            settings.music_shuffle = settings.disc_music_shuffle;   // the ticks above stay as they are shown
+        if (check_row("Enabled", "Plays your own .bik songs and music packs from the Mods\\Music folder.", settings.custom_music) && settings.custom_music) {   // the ticks above stay as they are shown
+            settings.music_shuffle = discs ? settings.disc_music_shuffle : settings.music_shuffle;
             settings.music_include_default = settings.disc_music_original;
         }
         ImGui::BeginDisabled(!settings.custom_music);
         if (!discs) {   // (else they are above)
             check_row("Shuffle", nullptr, settings.music_shuffle);
-            check_row("Include original soundtrack", nullptr, settings.music_include_default);
         }
         std::size_t songs = 0;
         row("Folders", "Untick a music pack to leave it out.");
@@ -4461,16 +4516,18 @@ private:
         ImGui::EndDisabled();
     }
 
-    // Audio > Soundtracks, with an imported PSX disc that has songs: the original game's and each disc's, a tick a soundtrack and a song. The two settings that stand for
-    // Shuffle and the original songs while the custom soundtrack is off are set together with those of when it is on
-    void soundtracks(std::vector<std::string>& off) {
+    // Audio > Soundtracks: the original game's and each imported PSX disc's, a tick a soundtrack and a song. The two settings that stand for Shuffle and the original songs
+    // while the custom soundtrack is off are set together with those of when it is on. With no disc (`discs` false) the game's own order plays, less the songs switched off
+    void soundtracks(std::vector<std::string>& off, bool discs) {
         namespace mu = opentony::music;
         section("Soundtracks");
-        bool shuffle = settings.custom_music ? settings.music_shuffle : settings.disc_music_shuffle;
-        if (check_row("Shuffle", "Plays the songs in a random order.", shuffle)) {
-            settings.music_shuffle = settings.disc_music_shuffle = shuffle;
+        if (discs) {
+            bool shuffle = settings.custom_music ? settings.music_shuffle : settings.disc_music_shuffle;
+            if (check_row("Shuffle", "Plays the songs in a random order.", shuffle)) {
+                settings.music_shuffle = settings.disc_music_shuffle = shuffle;
+            }
+            check_row("Match songs to levels", "On: THPS1's songs play on THPS1's levels, THPS2's on THPS2's, and so on. Off: every song plays everywhere.", settings.music_by_level);
         }
-        check_row("Match songs to levels", "On: THPS1's songs play on THPS1's levels, THPS2's on THPS2's, and so on. Off: every song plays everywhere.", settings.music_by_level);
         const auto turn = [&](const std::string& name, bool on) {
             off.erase(std::remove(off.begin(), off.end(), name), off.end());
             if (!on) {
@@ -4481,13 +4538,54 @@ private:
         row("Games", "Untick a game to leave its songs out.");
         ImGui::BeginGroup();
         std::size_t playing = 0;
+        // a game's songs: how many play, the button that opens the list, and a tick a song
+        struct Song {
+            std::string name, title, band;   // (the name is the off list's)
+        };
+        const auto pick_songs = [&](const std::vector<Song>& songs, bool on, bool& open) {
+            const auto chosen = static_cast<std::size_t>(std::count_if(songs.begin(), songs.end(), [&](const Song& song) { return !mu::is_off(off, song.name); }));
+            playing += on ? chosen : 0;
+            ImGui::SameLine();
+            if (on && chosen != songs.size()) {
+                ImGui::TextColored(kDim, "%zu of %zu songs", chosen, songs.size());
+            } else {
+                ImGui::TextColored(kDim, "%zu songs", songs.size());
+            }
+            ImGui::SameLine();
+            if (button(open ? "Hide songs" : "Choose songs")) {
+                open = !open;
+            }
+            if (!open) {
+                return;
+            }
+            ImGui::Indent();
+            ImGui::BeginDisabled(!on);
+            for (const Song& song : songs) {
+                bool ticked = !mu::is_off(off, song.name);
+                if (ImGui::Checkbox((song.title + "##" + song.name).c_str(), &ticked)) {
+                    turn(song.name, ticked);
+                }
+                if (!song.band.empty()) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(kDim, "%s", song.band.c_str());
+                }
+            }
+            ImGui::EndDisabled();
+            ImGui::Unindent();
+        };
         const auto original = [&] {
+            ImGui::PushID("original");
             bool on = settings.custom_music ? settings.music_include_default : settings.disc_music_original;
-            if (ImGui::Checkbox("THPS2##original", &on)) {
+            if (ImGui::Checkbox("THPS2", &on)) {
                 settings.music_include_default = settings.disc_music_original = on;
             }
             tooltip("The game's original soundtrack.");
-            playing += on ? 1 : 0;
+            std::vector<Song> songs;
+            for (int track = mu::kFirstNamedSong; track <= mu::kLastNamedSong; ++track) {
+                songs.push_back({mu::game_song_name(track), mu::game_song(track)->title, mu::game_song(track)->band});
+            }
+            pick_songs(songs, on, original_songs_open);
+            ImGui::PopID();
         };
         bool original_shown = false;
         for (std::size_t d = 0; d < disc_music.size(); ++d) {
@@ -4505,36 +4603,11 @@ private:
             if (ImGui::Checkbox(disc.pack_name.c_str(), &on)) {
                 turn(disc.name, on);
             }
-            const auto chosen = static_cast<std::size_t>(std::count_if(disc.tracks.begin(), disc.tracks.end(), [&](const mu::Track& t) { return mu::disc_song_on(off, set, t); }));
-            playing += chosen;
-            ImGui::SameLine();
-            if (on && chosen != disc.tracks.size()) {
-                ImGui::TextColored(kDim, "%zu of %zu songs", chosen, disc.tracks.size());
-            } else {
-                ImGui::TextColored(kDim, "%zu songs", disc.tracks.size());
+            std::vector<Song> songs;
+            for (const mu::Track& track : disc.tracks) {
+                songs.push_back({mu::disc_song_name(set, track), track.title, track.band});
             }
-            ImGui::SameLine();
-            bool& open = disc_songs_open[d];
-            if (button(open ? "Hide songs" : "Choose songs")) {
-                open = !open;
-            }
-            if (open) {
-                ImGui::Indent();
-                ImGui::BeginDisabled(!on);
-                for (const mu::Track& track : disc.tracks) {
-                    const std::string name = mu::disc_song_name(set, track);
-                    bool song = !mu::is_off(off, name);
-                    if (ImGui::Checkbox((track.title + "##" + name).c_str(), &song)) {
-                        turn(name, song);
-                    }
-                    if (!track.band.empty()) {
-                        ImGui::SameLine();
-                        ImGui::TextColored(kDim, "%s", track.band.c_str());
-                    }
-                }
-                ImGui::EndDisabled();
-                ImGui::Unindent();
-            }
+            pick_songs(songs, on, disc_songs_open[d]);
             ImGui::PopID();
         }
         if (playing == 0 && !settings.custom_music) {
@@ -4546,6 +4619,7 @@ private:
     // the imported discs' soundtracks (src/launcher/disc_music.hpp), by kDiscSets; read again after an import and Remove (disc_states)
     std::vector<opentony::music::Folder> disc_music;
     std::array<bool, std::size(opentony::music::kDiscSets)> disc_songs_open{};
+    bool original_songs_open = false;
     bool has_disc_music() {
         if (disc_music.empty()) {
             for (const int set : opentony::music::kDiscSets) {
@@ -5630,7 +5704,7 @@ private:
             const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::game_name(p.id);
             stats_card("##card", nullptr, card_h, [&]() {
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
-                ImGui::TextUnformatted(levels ? p.name.c_str() : skater_plain_name(p.id).c_str());
+                ImGui::TextUnformatted(levels ? p.name.c_str() : skater_label(p.id));
                 ImGui::PopFont();
                 const ImVec2 name_max = ImGui::GetItemRectMax(), name_min = ImGui::GetItemRectMin();
                 // the completion, as on the page: a level's gaps, goals and golds (Downhill Jam, the Skate Park, the Warehouse and a park have none: no badge);
@@ -7390,9 +7464,9 @@ private:
                 }
                 ImGui::EndDisabled();
             } else {
-                if (ImGui::BeginCombo("##v", skater_game_name(value).c_str())) {
+                if (ImGui::BeginCombo("##v", skater_list_name(value).c_str())) {
                     for (const int k : offered_skaters()) {
-                        if (ImGui::Selectable(skater_game_name(k).c_str(), value == k)) {
+                        if (ImGui::Selectable(skater_list_name(k).c_str(), value == k)) {
                             choose_skater(settings, k);
                         }
                     }
@@ -8075,9 +8149,9 @@ private:
             ImGui::PushID(p);
             section(p == 0 ? "Player 1" : "Player 2");
             row("Skater", nullptr);
-            if (ImGui::BeginCombo("##skater", skater_game_name(chosen_skater(player)).c_str())) {
+            if (ImGui::BeginCombo("##skater", skater_list_name(chosen_skater(player)).c_str())) {
                 for (const int k : offered_skaters()) {
-                    if (!skater_is_custom(k) && ImGui::Selectable(skater_game_name(k).c_str(), chosen_skater(player) == k)) {
+                    if (!skater_is_custom(k) && ImGui::Selectable(skater_list_name(k).c_str(), chosen_skater(player) == k)) {
                         choose_skater(player, k);
                     }
                 }
@@ -8740,6 +8814,7 @@ private:
         const int columns = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + style.ItemSpacing.x) / (tile_width + style.ItemSpacing.x)));
         const int chosen = find_deck(deck_list, deck_chosen(deck_target));
         const bool focus = deck_focus;
+        bool deck_done = false;   // a double click: chosen, and back to the Deck row
         deck_focus = false;
         ImGuiListClipper clipper;
         clipper.Begin((static_cast<int>(shown.size()) + columns - 1) / columns, tile_height + style.ItemSpacing.y);
@@ -8759,6 +8834,10 @@ private:
                     const ImVec2 at = ImGui::GetCursorScreenPos();
                     if (ImGui::Selectable("##tile", mine_now, ImGuiSelectableFlags_None, ImVec2(tile_width, tile_height))) {
                         deck_choose(deck_target, deck);
+                    }
+                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {   // (the first click chose it)
+                        deck_choose(deck_target, deck);
+                        deck_done = true;
                     }
                     if (focus && k == 0) {
                         ImGui::SetItemDefaultFocus();
@@ -8791,6 +8870,9 @@ private:
         }
         pad_scroll();
         ImGui::EndChild();
+        if (deck_done) {
+            view = deck_return;
+        }
     }
 
     // ---- Films (plans PSXAssets.md A13; docs/launcher/home.md "Films") ----
@@ -9358,9 +9440,9 @@ private:
         const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone for a skater no other game (THPS1, an added disc) has
         const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : std::max(games.front(), 2);   // (a new skater has none in THPS2)
         ImGui::SetNextItemWidth(control_width() - gap - (games.size() > 1 ? game_width : use_width));   // with a choice of games the button is on the next line
-        if (ImGui::BeginCombo("##start", skater_game_name(trick_start_skater).c_str())) {
+        if (ImGui::BeginCombo("##start", skater_list_name(trick_start_skater).c_str())) {
             for (const int k : offered_skaters()) {
-                if (!skater_is_custom(k) && ImGui::Selectable(skater_game_name(k).c_str(), trick_start_skater == k)) {
+                if (!skater_is_custom(k) && ImGui::Selectable(skater_list_name(k).c_str(), trick_start_skater == k)) {
                     trick_start_skater = k;
                 }
             }
@@ -9828,7 +9910,7 @@ private:
         }
         static const char* const kUnits[] = {"Metric", "Imperial"};
         int imperial = settings.stats_imperial ? 1 : 0;
-        if (combo_row("Units", "Distances and speeds on the Progress page.", imperial, kUnits, 2)) {
+        if (combo_row("Units", "Distances and speeds on the Progress page, and the golf cart's speedometer.", imperial, kUnits, 2)) {
             settings.stats_imperial = imperial == 1;
         }
         check_row("Start in fullscreen", "Switch any time with F11, Alt+Enter or by holding View.", settings.start_in_console);
@@ -10612,7 +10694,7 @@ int main(int argc, char** argv) {
     bool no_update_check = false;   // --no-update-check: no web request at start (a --screenshot makes none either)
     std::string pretend_version;    // --pretend-version v0.1: the update check compares the newest release with this instead of the launcher's own version (a test of the update)
     bool update_now = false;        // --update-now: with a newer release, download it and restart into it without a click (a test of the update)
-    std::string drop;               // --drop PATH: as if PATH were dragged onto the window at start (a --screenshot of the setup screen's search)
+    std::vector<std::string> drop;  // --drop PATH: as if PATH were dragged onto the window at start, several of them together (a --screenshot of the setup screen's search)
     for (int k = 1; k < argc; ++k) {
         const std::string argument = argv[k];
         if (argument == "--page" && k + 1 < argc) {
@@ -10632,7 +10714,7 @@ int main(int argc, char** argv) {
         } else if (argument == "--update-now") {
             update_now = true;
         } else if (argument == "--drop" && k + 1 < argc) {
-            drop = argv[++k];
+            drop.emplace_back(argv[++k]);
         }
     }
     // the install folder is the launcher's own; SDL3.dll is in Build\ (delay-loaded: nothing of SDL runs before this)
@@ -10729,8 +10811,11 @@ int main(int argc, char** argv) {
         app.set_console(true, false);
     }
 
+    for (const std::string& path : drop) {
+        app.dropped(path.c_str());
+    }
     if (!drop.empty()) {
-        app.dropped(drop.c_str());
+        app.drop_complete();
     }
 
     bool hidden = false;
@@ -10754,7 +10839,7 @@ int main(int argc, char** argv) {
             } else if (event.type == SDL_EVENT_DROP_BEGIN || event.type == SDL_EVENT_DROP_POSITION) {
                 app.dragging(true);   // lights the setup screen's drop zone
             } else if (event.type == SDL_EVENT_DROP_COMPLETE) {
-                app.dragging(false);
+                app.drop_complete();
             }
         }
         // while the game runs the launcher steps aside, and comes back when it ends (it reads the run's result, the crash panel and the new scores then)
@@ -10794,7 +10879,7 @@ int main(int argc, char** argv) {
         }
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-        if (!screenshot.empty() && !app.searching() && !app.film_waiting() && ++frames == (hover_x >= 0.0f ? 60 : 8)) {   // (after a --drop's search; a tooltip comes after its delay)
+        if (!screenshot.empty() && !app.searching() && !app.adding_drops() && !app.film_waiting() && ++frames == (hover_x >= 0.0f ? 60 : 8)) {   // (after a --drop's search; a tooltip comes after its delay)
             if (SDL_Surface* picture = SDL_RenderReadPixels(renderer, nullptr)) {
                 SDL_SaveBMP(picture, screenshot.c_str());
                 SDL_DestroySurface(picture);
