@@ -305,6 +305,7 @@ const std::array<const char*, 7> kTimeOfDayNames = {"Level default", "Dawn", "Mi
 const std::array<const char*, 7> kArcadeTimeNames = {"Level default", "Dawn", "Midday", "Sunset", "Night", "Fast Cycle", "Real Time"};
 void copy_arcade_keys(Settings& to, const Settings& from) {
     to.quick_skater = from.quick_skater;
+    to.new_skater = from.new_skater;
     to.quick_look = from.quick_look;
     to.shuffle_skater = from.shuffle_skater;
     to.arcade_time_of_day = from.arcade_time_of_day;
@@ -346,15 +347,10 @@ void shuffle_quick_start(Settings& s, std::uint32_t random) {
         s.quick_level = levels[draw(count)];
     }
     if (s.shuffle_skater) {
-        int skaters[kSkaterNames.size()];
-        int count = 0;
-        for (int k = 0; k < static_cast<int>(kSkaterNames.size()); ++k) {
-            if (quick_skater_offered(k)) {
-                skaters[count++] = k;
-            }
-        }
-        s.quick_skater = skaters[draw(count)];
-        s.quick_look = draw(skater_style_count(s.quick_skater));
+        const std::vector<int> skaters = offered_skaters();
+        const int skater = skaters[static_cast<std::size_t>(draw(static_cast<int>(skaters.size())))];
+        choose_skater(s, skater);
+        s.quick_look = draw(skater_style_count(skater));
     }
     if (s.shuffle_time_of_day) {
         s.time_of_day = draw(static_cast<int>(kTimeOfDayNames.size()));
@@ -407,6 +403,33 @@ bool board_speed_run_level(int level) {
     return speed_run_level(level);
 }
 
+const char* skater_label(int skater) {
+    return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : opentony::runtime::new_skaters::name(skater);
+}
+int chosen_skater(const Settings& s) { return opentony::runtime::new_skaters::playable(s.new_skater, s.quick_skater); }
+int chosen_skater(const SplitPlayer& player) { return opentony::runtime::new_skaters::playable(player.new_skater, player.skater); }
+namespace {
+void choose(int& row, std::string& key, int skater) {
+    if (opentony::runtime::new_skaters::is_new(skater)) {
+        key = opentony::runtime::new_skaters::of(skater).key;
+    } else {
+        row = skater;
+        key.clear();
+    }
+}
+}  // namespace
+void choose_skater(Settings& s, int skater) { choose(s.quick_skater, s.new_skater, skater); }
+void choose_skater(SplitPlayer& player, int skater) { choose(player.skater, player.new_skater, skater); }
+std::vector<int> offered_skaters() {
+    std::vector<int> out;
+    for (int k = 0; k < static_cast<int>(kSkaterSlots); ++k) {
+        if (quick_skater_offered(k) || opentony::runtime::new_skaters::there(k)) {
+            out.push_back(k);
+        }
+    }
+    return out;
+}
+
 int skater_deck_count(int skater) { return skater_is_custom(skater) ? 20 : 8; }
 
 std::string style_ref_for(int skater, const std::string& text) {
@@ -415,10 +438,10 @@ std::string style_ref_for(int skater, const std::string& text) {
     return styles::find(skater, ref) != nullptr ? styles::format(ref) : std::string();
 }
 
-std::array<std::string, 20> style_refs_from(const std::string& text) {
-    std::array<std::string, 20> out;
+PerSkater<std::string> style_refs_from(const std::string& text) {
+    PerSkater<std::string> out;
     std::size_t at = 0;
-    for (std::size_t k = 0; k < out.size() && at <= text.size(); ++k) {
+    for (std::size_t k = 0; k < kSkaterNames.size() && at <= text.size(); ++k) {
         const std::size_t end = std::min(text.find(',', at), text.size());
         out[k] = style_ref_for(static_cast<int>(k), text.substr(at, end - at));
         at = end + 1;
@@ -426,12 +449,13 @@ std::array<std::string, 20> style_refs_from(const std::string& text) {
     return out;
 }
 
-std::string style_refs_text(const std::array<std::string, 20>& refs) { return deck_refs_text(refs); }   // the same list form
+std::string style_refs_text(const PerSkater<std::string>& refs) { return deck_refs_text(refs); }   // the same list form
 
-std::array<std::string, 20> deck_refs_from(const std::string& text) {
-    std::array<std::string, 20> out;
+PerSkater<std::string> deck_refs_from(const std::string& text) {
+    PerSkater<std::string> out;
     std::size_t at = 0;
-    for (std::string& ref : out) {
+    for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
+        std::string& ref = out[k];
         const std::size_t comma = at > text.size() ? std::string::npos : text.find(',', at);
         if (at <= text.size()) {
             ref = opentony::runtime::decks::format(opentony::runtime::decks::parse(text.substr(at, comma == std::string::npos ? comma : comma - at)));
@@ -441,10 +465,10 @@ std::array<std::string, 20> deck_refs_from(const std::string& text) {
     return out;
 }
 
-std::string deck_refs_text(const std::array<std::string, 20>& refs) {
+std::string deck_refs_text(const PerSkater<std::string>& refs) {
     std::string out;
     bool any = false;
-    for (std::size_t k = 0; k < refs.size(); ++k) {
+    for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
         out += (k ? "," : "") + refs[k];
         any = any || !refs[k].empty();
     }
@@ -452,6 +476,10 @@ std::string deck_refs_text(const std::array<std::string, 20>& refs) {
 }
 
 const char* skater_deck_name(int skater, int deck) {
+    if (opentony::runtime::new_skaters::is_new(skater)) {
+        const char* name = opentony::runtime::new_skaters::found(skater).deck_names[static_cast<std::size_t>(deck >= 0 && deck < 8 ? deck : 0)];
+        return name != nullptr ? name : "?";
+    }
     if (skater < 0 || skater >= static_cast<int>(kDeckSetNames.size())) {
         return "?";
     }
@@ -481,14 +509,15 @@ std::array<int, 10> vanilla_stats(int skater) {
     return kBase[static_cast<std::size_t>(std::clamp(skater, 0, 19))];
 }
 
+std::size_t stats_row(int skater) { return static_cast<std::size_t>(skater < static_cast<int>(kSkaterNames.size()) ? std::max(skater, 0) : 0); }
 std::array<int, 10> arcade_skater_stats(const Settings& s, int skater) {
-    const auto k = static_cast<std::size_t>(std::clamp(skater, 0, 19));
-    return s.arcade_vanilla_stats[k] != 0 ? vanilla_stats(skater) : s.arcade_stats[k];
+    const std::size_t k = stats_row(skater);
+    return s.arcade_vanilla_stats[k] != 0 ? vanilla_stats(opentony::runtime::new_skaters::is_new(skater) ? opentony::runtime::new_skaters::of(skater).like : skater) : s.arcade_stats[k];
 }
 
-std::string arcade_stats_text(const std::array<std::array<int, 10>, 20>& stats) {
+std::string arcade_stats_text(const PerSkater<std::array<int, 10>>& stats) {
     std::string text;
-    for (std::size_t k = 0; k < stats.size(); ++k) {
+    for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
         text += k == 0 ? "" : ",";
         for (const int v : stats[k]) {
             text += v >= 10 ? 'A' : static_cast<char>('0' + std::clamp(v, 0, 9));
@@ -497,10 +526,10 @@ std::string arcade_stats_text(const std::array<std::array<int, 10>, 20>& stats) 
     return text;
 }
 
-std::array<std::array<int, 10>, 20> arcade_stats_values(const std::string& text) {
+PerSkater<std::array<int, 10>> arcade_stats_values(const std::string& text) {
     auto stats = arcade_max_stats();
     std::size_t at = 0;
-    for (std::size_t k = 0; k < stats.size() && at < text.size(); ++k) {
+    for (std::size_t k = 0; k < kSkaterNames.size() && at < text.size(); ++k) {
         const std::size_t end = std::min(text.find(',', at), text.size());
         const std::string item = text.substr(at, end - at);
         if (item.size() == 10) {
@@ -518,19 +547,18 @@ std::array<std::array<int, 10>, 20> arcade_stats_values(const std::string& text)
     return stats;
 }
 
-std::string per_skater_text(const std::array<int, 20>& values) {
+std::string per_skater_text(const PerSkater<int>& values) {
     std::string text;
-    for (std::size_t k = 0; k < values.size(); ++k) {
+    for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
         text += (k == 0 ? "" : ",") + std::to_string(values[k]);
     }
     return text;
 }
 
-std::array<int, 20> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater)) {
-    std::array<int, 20> values{};
-    values.fill(fallback);
+PerSkater<int> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater)) {
+    PerSkater<int> values = per_skater(fallback);
     std::size_t at = 0;
-    for (std::size_t k = 0; k < values.size() && at <= text.size(); ++k) {
+    for (std::size_t k = 0; k < kSkaterNames.size() && at <= text.size(); ++k) {
         const std::size_t end = std::min(text.find(',', at), text.size());
         const std::string item = text.substr(at, end - at);
         char* stop = nullptr;
@@ -543,7 +571,41 @@ std::array<int, 20> per_skater_values(const std::string& text, int fallback, int
     return values;
 }
 
-int skater_style_count(int skater) { return skater == 0 ? 3 : skater == 19 ? 4 : skater_is_custom(skater) ? 1 : 2; }   // a created skater has one look, its own
+int skater_style_count(int skater) {   // a created skater has one look, its own; a new skater none of THPS2's (one, so that a look is always 0)
+    return skater == 0 ? 3 : skater == 19 ? 4 : skater_is_custom(skater) || skater >= static_cast<int>(kSkaterNames.size()) ? 1 : 2;
+}
+
+namespace {
+std::string new_skater_section(int skater) { return std::string("Skater ") + opentony::runtime::new_skaters::of(skater).key; }
+std::string new_skater_key(const std::string& text) { return opentony::runtime::new_skaters::number(text) >= 0 ? text : std::string(); }
+}  // namespace
+
+void read_new_skaters(Settings& s, const IniFile& ini) {
+    namespace decks = opentony::runtime::decks;
+    s.new_skater = new_skater_key(ini.get_string("Game", "NewSkater", ""));
+    for (int skater = static_cast<int>(kSkaterNames.size()); skater < static_cast<int>(kSkaterSlots); ++skater) {
+        const std::string section = new_skater_section(skater);
+        const auto k = static_cast<std::size_t>(skater);
+        s.arcade_decks[k] = std::clamp(ini.get_int(section.c_str(), "Deck", 0), 0, skater_deck_count(skater) - 1);
+        s.arcade_deck_refs[k] = decks::format(decks::parse(ini.get_string(section.c_str(), "ImportedDeck", "")));
+        s.arcade_style_refs[k] = style_ref_for(skater, ini.get_string(section.c_str(), "ImportedStyle", ""));
+        s.arcade_trucks[k] = std::clamp(ini.get_int(section.c_str(), "Trucks", 1), 0, truck_limit(skater) - 1);
+    }
+}
+
+void write_new_skaters(IniFile& ini, const PerSkater<int>& decks, const PerSkater<std::string>& deck_refs, const PerSkater<std::string>& style_refs, const PerSkater<int>& trucks) {
+    for (int skater = static_cast<int>(kSkaterNames.size()); skater < static_cast<int>(kSkaterSlots); ++skater) {
+        const std::string section = new_skater_section(skater);
+        const auto k = static_cast<std::size_t>(skater);
+        if (decks[k] == 0 && deck_refs[k].empty() && style_refs[k].empty() && trucks[k] == 1 && !ini.get(section.c_str(), "Deck")) {
+            continue;   // never changed: the file has no such section, as without a disc
+        }
+        ini.set_int(section.c_str(), "Deck", decks[k]);
+        ini.set(section.c_str(), "ImportedDeck", deck_refs[k]);
+        ini.set(section.c_str(), "ImportedStyle", style_refs[k]);
+        ini.set_int(section.c_str(), "Trucks", trucks[k]);
+    }
+}
 
 int fog_option_index(int distance) {
     for (std::size_t k = 0; k + 1 < kFogOptions.size(); ++k) {
@@ -1021,6 +1083,7 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_stats = arcade_stats_values(ini.get_string("Arcade", "Stats"));
     s.arcade_vanilla_stats = per_skater_values(ini.get_string("Arcade", "VanillaStats"), 0, switch_limit);
     s.arcade_deck_premium = per_skater_values(ini.get_string("Arcade", "DeckPremium"), 1, switch_limit);
+    read_new_skaters(s, ini);
     // the Split Screen page ([SplitScreen]) and the two players' devices
     s.split_mode = std::clamp(ini.get_int(kSplitScreen, "Mode", d.split_mode), 0, static_cast<int>(kSplitModeCount) - 1);
     s.split_level = split_level_id(ini.get_int(kSplitScreen, "Level", d.split_level));
@@ -1040,7 +1103,9 @@ Settings read_settings(const IniFile& ini) {
         }
         player.look = std::clamp(ini.get_int(kSplitScreen, (prefix + "Look").c_str(), d.split_players[p].look), 0, skater_style_count(player.skater) - 1);
         player.trick_set = ini.get_string(kSplitScreen, (prefix + "TrickSet").c_str(), d.split_players[p].trick_set);
-        player.style = style_ref_for(player.skater, ini.get_string(kSplitScreen, (prefix + "ImportedStyle").c_str(), ""));
+        player.new_skater = new_skater_key(ini.get_string(kSplitScreen, (prefix + "NewSkater").c_str(), ""));
+        const int named = opentony::runtime::new_skaters::number(player.new_skater);   // (his style is kept while his disc is gone)
+        player.style = style_ref_for(named >= 0 ? named : player.skater, ini.get_string(kSplitScreen, (prefix + "ImportedStyle").c_str(), ""));
         player.deck = opentony::runtime::decks::format(opentony::runtime::decks::parse(ini.get_string(kSplitScreen, (prefix + "Deck").c_str(), "")));
         player.shuffle_deck = ini.get_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), false);
         player.handicap = std::clamp(ini.get_int(kSplitScreen, (prefix + "Handicap").c_str(), d.split_players[p].handicap), kHandicapMin, 0);
@@ -1193,6 +1258,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGame, "QuickLevel", s.quick_level);
     ini.set_int(kGame, "QuickSkater", s.quick_skater);
     ini.set_int(kGame, "QuickLook", s.quick_look);
+    ini.set(kGame, "NewSkater", s.new_skater);
     ini.set_bool(kGame, "ShuffleLevel", s.shuffle_level);
     ini.set_bool(kGame, "ShuffleSkater", s.shuffle_skater);
     ini.set_bool(kAtmosphere, "ShuffleTimeOfDay", s.shuffle_time_of_day);
@@ -1217,6 +1283,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set("Arcade", "Stats", arcade_stats_text(s.arcade_stats));
     ini.set("Arcade", "VanillaStats", per_skater_text(s.arcade_vanilla_stats));
     ini.set("Arcade", "DeckPremium", per_skater_text(s.arcade_deck_premium));
+    write_new_skaters(ini, s.arcade_decks, s.arcade_deck_refs, s.arcade_style_refs, s.arcade_trucks);
     ini.set_int(kSplitScreen, "Mode", s.split_mode);
     ini.set_int(kSplitScreen, "Level", s.split_level);
     ini.set_bool(kSplitScreen, "ShuffleLevel", s.split_shuffle_level);
@@ -1230,6 +1297,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
         const std::string prefix = p == 0 ? "P1" : "P2";
         ini.set_int(kSplitScreen, (prefix + "Skater").c_str(), s.split_players[p].skater);
         ini.set_int(kSplitScreen, (prefix + "Look").c_str(), s.split_players[p].look);
+        ini.set(kSplitScreen, (prefix + "NewSkater").c_str(), s.split_players[p].new_skater);
         ini.set(kSplitScreen, (prefix + "TrickSet").c_str(), s.split_players[p].trick_set);
         ini.set(kSplitScreen, (prefix + "ImportedStyle").c_str(), s.split_players[p].style);
         ini.set(kSplitScreen, (prefix + "Deck").c_str(), s.split_players[p].deck);
@@ -1412,8 +1480,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     const int split_id = split_level_id(s.split_level);
     static constexpr const char* kSetNames[] = {"", "thps1", "thps3", "thps4"};   // THPS3 / THPS4: plans THPS3+4.md L5
     env.emplace_back("OT_LEVEL_SET", split ? kSetNames[split_level_set(split_id)] : "");
-    env.emplace_back("OT_QUICK_START", split ? std::to_string(split_level_row(split_id)) + "," + std::to_string(one.skater)
-                                       : s.quick_start ? std::to_string(s.quick_level) + (s.quick_skater >= 0 ? "," + std::to_string(s.quick_skater) : "") : "");
+    env.emplace_back("OT_QUICK_START", split ? std::to_string(split_level_row(split_id)) + "," + std::to_string(chosen_skater(one))
+                                       : s.quick_start ? std::to_string(s.quick_level) + (s.quick_skater >= 0 ? "," + std::to_string(chosen_skater(s)) : "") : "");
     static constexpr const char* kQuickModes[] = {"", "single", "speedrun", "competition"};
     env.emplace_back("OT_QUICK_MODE", s.quick_start && s.quick_mode >= 1 && s.quick_mode <= 3 ? kQuickModes[s.quick_mode] : "");
     env.emplace_back("OT_QUICK_LOOK", split ? std::to_string(one.look) : s.quick_start ? std::to_string(s.quick_look) : "");
@@ -1424,7 +1492,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
             const int mode = std::clamp(s.split_mode, 0, static_cast<int>(kSplitModeCount) - 1);
             const SplitPlayer& two = s.split_players[1];
             rules = std::string("mode=") + kSplitModeWords[static_cast<std::size_t>(mode)] + ",layout=side,p2=" +
-                    std::to_string(two.skater) + ":" + std::to_string(two.look) + ",hcap=" + std::to_string(std::clamp(one.handicap, kHandicapMin, 0)) + ":" +
+                    std::to_string(chosen_skater(two)) + ":" + std::to_string(two.look) + ",hcap=" + std::to_string(std::clamp(one.handicap, kHandicapMin, 0)) + ":" +
                     std::to_string(std::clamp(two.handicap, kHandicapMin, 0));
             if (split_mode_timed(mode)) {
                 rules += ",time=" + std::to_string(kSplitTimeMinutes[static_cast<std::size_t>(std::clamp(s.split_time, 0, 3))]);
@@ -1487,6 +1555,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // the quick start's trick set (trick_sets.hpp): the binding block every skater's career record gets before the level builds its trick table
     env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split || arcade) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
     env.emplace_back("OT_TRICK_LIST", (s.quick_start || split || arcade) && s.trick_list.size() == 8 ? s.trick_list : "");   // a set with a trick of THPS3's or THPS4's
+    env.emplace_back("OT_NEW_SKATERS", split || arcade ? s.new_skater_tricks : "");   // the new skaters' own tricks (new_skater_tricks_text)
     // the moves (standalone_moves.cpp): Arcade and the Split Screen only; unset, THPS2's
     env.emplace_back("OT_MOVES", (split || arcade) && s.moves != "thps2" ? s.moves : "");
     env.emplace_back("OT_MOVES_CUSTOM", (split || arcade) && s.moves == "custom" ? s.moves_custom : "");

@@ -17,6 +17,7 @@
 // OT_THPS4_TOTAL=N[,1] adds N goals (and a pro's goal) got on other levels, for the pros' rows; OT_THPS4_ITEMS=BITS (hex) has the level's items taken.
 #include "arcade_career4.hpp"
 #include "standalone_moves.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_trick_list.hpp"
@@ -170,7 +171,7 @@ void save() {
 
 int loaded_skater() {
     const std::uint32_t skater = retail<std::uint32_t>(kSkaterSlot);
-    return skater < kSkaterCount ? static_cast<int>(skater) : 0;
+    return skater < kSkaterCount ? skater_of_row(static_cast<int>(skater)) : 0;
 }
 
 // what the run has got goes to the skater's progress, and to the file at once

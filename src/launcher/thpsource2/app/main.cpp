@@ -399,6 +399,7 @@ public:
     void init(const fs::path& install_dir) {
         where = opentony::layout::Layout{install_dir};
         config = IniFile::load(where.ini());
+        find_new_skaters(imported_root());
         settings = read_settings(config);
         if (!config.get("Launcher", "StatsUnits").has_value()) {
             settings.stats_imperial = region_uses_imperial();   // never picked: the region's units (written once the player changes any setting)
@@ -1863,7 +1864,7 @@ private:
                 if (list.empty()) {
                     list = load_decks(deck_data(), imported_root());
                 }
-                const std::string mine = kSkaterNames[static_cast<std::size_t>(deck_skater(target))];
+                const std::string mine = deck_owner(deck_skater(target));
                 std::vector<int> shown = filter_decks(list, settings.deck_filter_game, settings.deck_filter_skater, mine);
                 if (shown.empty()) {
                     shown = filter_decks(list, 0, "", mine);
@@ -1899,6 +1900,11 @@ private:
             if (const TrickSet* two = trick_set_named(settings.split_players[1].trick_set); two != nullptr) {
                 launch.split_tricks = block_of(*two);
             }
+        }
+        launch.new_skater_tricks.clear();   // the new skaters' own tricks (OT_NEW_SKATERS): Arcade's Settings can choose any of them in the game
+        if (std::vector<int> skaters = split ? std::vector<int>{chosen_skater(settings.split_players[0]), chosen_skater(settings.split_players[1])} : offered_skaters();
+            (split || arcade) && opentony::runtime::new_skaters::is_new(*std::max_element(skaters.begin(), skaters.end())) && tricks_catalog() != nullptr) {
+            launch.new_skater_tricks = trick_catalog->new_skaters_text(skaters);
         }
         const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
         std::error_code pack_ec;
@@ -2302,13 +2308,13 @@ private:
         finish_split_edit();
         split_edit_saved_set = settings.quick_trick_set;
         split_edit_player = p;
-        trick_start_skater = player.skater;
-        trick_start_game = 2;
+        trick_start_skater = chosen_skater(player);
+        trick_start_game = trick_catalog->skater_games(trick_start_skater).front() > 2 ? trick_catalog->skater_games(trick_start_skater).front() : 2;   // (a new skater's own)
         trick_notes.clear();
         if (trick_set_named(player.trick_set) != nullptr) {
             settings.quick_trick_set = player.trick_set;
         } else {
-            new_trick_set(player.skater, "My tricks");
+            new_trick_set(trick_start_skater, "My tricks");
         }
         trick_name_error.clear();
         view = View::Tricks;
@@ -6617,7 +6623,7 @@ private:
             add(kLevelNames[static_cast<std::size_t>(s.quick_level)]);
         }
         if (s.shuffle_skater) {
-            add(std::string(kSkaterNames[static_cast<std::size_t>(s.quick_skater)]) + (skater_style_count(s.quick_skater) >= 2 ? std::string(" (") + kLooks[s.quick_look] + ")" : ""));
+            add(std::string(skater_label(chosen_skater(s))) + (skater_style_count(chosen_skater(s)) >= 2 ? std::string(" (") + kLooks[s.quick_look] + ")" : ""));
         }
         if (s.shuffle_time_of_day) {
             add(kTimeOfDayNames[static_cast<std::size_t>(s.time_of_day)]);
@@ -6810,7 +6816,7 @@ private:
         row("Skater", nullptr);
         {
             // the custom skaters are not offered (placeholder models until the player makes one)
-            const int value = settings.quick_skater;
+            const int value = chosen_skater(settings);
             ImGui::SetNextItemWidth(control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x);
             ImGui::PushID("skater");
             if (settings.shuffle_skater) {
@@ -6821,14 +6827,11 @@ private:
                 ImGui::EndDisabled();
             } else {
                 // the secret skaters (Officer Dick on) marked (bonus), as the bonus levels are; the created ones (Custom Skater A..C) are the player's own and not marked
-                const auto skater_name = [](std::size_t k) { return std::string(kSkaterNames[k]) + (k >= 17 ? " (bonus)" : ""); };
-                if (ImGui::BeginCombo("##v", skater_name(static_cast<std::size_t>(value)).c_str())) {
-                    for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
-                        if (!quick_skater_offered(static_cast<int>(k))) {
-                            continue;
-                        }
-                        if (ImGui::Selectable(skater_name(k).c_str(), value == static_cast<int>(k))) {
-                            settings.quick_skater = static_cast<int>(k);
+                const auto skater_name = [](int k) { return std::string(skater_label(k)) + (k >= 17 && !opentony::runtime::new_skaters::is_new(k) ? " (bonus)" : ""); };
+                if (ImGui::BeginCombo("##v", skater_name(value).c_str())) {
+                    for (const int k : offered_skaters()) {
+                        if (ImGui::Selectable(skater_name(k).c_str(), value == k)) {
+                            choose_skater(settings, k);
                         }
                     }
                     ImGui::EndCombo();
@@ -6836,16 +6839,20 @@ private:
             }
             ImGui::PopID();
             shuffle_box("skater", settings.shuffle_skater, "A random skater for each Arcade level.");
+            if (!settings.shuffle_skater) {
+                absent_skater_line(settings.new_skater);
+            }
         }
+        const int who = chosen_skater(settings);
+        const auto k = static_cast<std::size_t>(std::clamp(who, 0, static_cast<int>(kSkaterSlots) - 1));
         // the style list follows the skater: only the styles that skater has, and nothing to choose with fewer than two
         const float narrow = control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x;
-        settings.quick_look = std::min(settings.quick_look, skater_style_count(settings.quick_skater) - 1);
+        settings.quick_look = std::min(settings.quick_look, skater_style_count(who) - 1);
         if (!settings.shuffle_skater) {
-            style_row(settings.quick_skater, settings.quick_look, settings.arcade_style_refs[static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19))], narrow);
+            style_row(who, settings.quick_look, settings.arcade_style_refs[k], narrow);
         }
         // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
         // skater draws its deck too, and its Trucks row sets every skater's trucks
-        const auto k = static_cast<std::size_t>(std::clamp(settings.quick_skater, 0, 19));
         if (settings.arcade_shuffle_deck || !settings.shuffle_skater) {
             deck_row(-1);
         }
@@ -7433,17 +7440,21 @@ private:
             ImGui::PushID(p);
             section(p == 0 ? "Player 1" : "Player 2");
             row("Skater", nullptr);
-            if (ImGui::BeginCombo("##skater", kSkaterNames[static_cast<std::size_t>(player.skater)])) {
-                for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
-                    if (!skater_is_custom(static_cast<int>(k)) && ImGui::Selectable(kSkaterNames[k], player.skater == static_cast<int>(k))) {
-                        player.skater = static_cast<int>(k);
+            if (ImGui::BeginCombo("##skater", skater_label(chosen_skater(player)))) {
+                for (const int k : offered_skaters()) {
+                    if (!skater_is_custom(k) && ImGui::Selectable(skater_label(k), chosen_skater(player) == k)) {
+                        choose_skater(player, k);
                     }
                 }
                 ImGui::EndCombo();
             }
-            player.look = std::min(player.look, skater_style_count(player.skater) - 1);
-            player.style = style_ref_for(player.skater, player.style);   // the skater before's
-            style_row(player.skater, player.look, player.style, 0.0f);
+            absent_skater_line(player.new_skater);
+            const int who = chosen_skater(player);
+            player.look = std::min(player.look, skater_style_count(who) - 1);
+            if (player.new_skater.empty() || who == opentony::runtime::new_skaters::number(player.new_skater)) {   // (one whose disc is gone keeps his)
+                player.style = style_ref_for(who, player.style);   // the skater before's
+                style_row(who, player.look, player.style, 0.0f);
+            }
             static constexpr const char* kTricksTip = "A custom trick set or the skater's own tricks. If both players pick the same skater, they share player 1's set.";
             row("Tricks", kTricksTip);
             {
@@ -7485,7 +7496,7 @@ private:
         if (settings.player_two_device == kPlayerTwoKeyboard && settings.player_one_device != 2 && settings.player_one_device != 3) {
             dim_wrapped("Both players are on the keyboard. Set player 2's keys in Settings > Controls > Players. Some keyboards can't register many keys pressed at once.");
         }
-        if (settings.split_players[0].skater == settings.split_players[1].skater && settings.split_players[0].trick_set != settings.split_players[1].trick_set) {
+        if (const int one = chosen_skater(settings.split_players[0]); one == chosen_skater(settings.split_players[1]) && !opentony::runtime::new_skaters::is_new(one) && settings.split_players[0].trick_set != settings.split_players[1].trick_set) {
             dim_wrapped("Same skater for both players: they share player 1's tricks.");
         }
         ImGui::Spacing();
@@ -7779,7 +7790,7 @@ private:
         static constexpr std::array<int, 10> kStatLimit = {100, 100, 130, 110, 100, 130, 100, 130, 130, 130};   // tenths
         static constexpr const char* kDeckTip = "The best deck's bonus from the Skate Shop, as with every deck bought. At 10: Ollie +2, Speed +1, Landing +2. "
                                                 "Lower stats also get up to +2 on Air and Hangtime.";
-        if (settings.arcade_vanilla_stats != std::array<int, 20>{}) {
+        if (settings.arcade_vanilla_stats != PerSkater<int>{}) {
             settings.arcade_vanilla_stats.fill(0);   // an older file's Original stats: this page has no such choice
         }
         bool premium = settings.arcade_deck_premium[0] != 0;
@@ -7819,7 +7830,7 @@ private:
     // ---- decks (plans PSXAssets.md A3; docs/launcher/home.md "The deck page"). `target`: -1 Arcade's quick_skater, 0 / 1 the Split Screen's player ----
     fs::path deck_data() const { return where.package_data() / "data"; }   // the game's own pictures: ALL.PKR's data\ folder, unpacked
     int deck_skater(int target) const {
-        return std::clamp(target < 0 ? settings.quick_skater : settings.split_players[static_cast<std::size_t>(target)].skater, 0, 19);
+        return std::clamp(target < 0 ? chosen_skater(settings) : chosen_skater(settings.split_players[static_cast<std::size_t>(target)]), 0, static_cast<int>(kSkaterSlots) - 1);
     }
     bool& deck_shuffled(int target) { return target < 0 ? settings.arcade_shuffle_deck : settings.split_players[static_cast<std::size_t>(target)].shuffle_deck; }
     // the deck the settings name: one from elsewhere, else Arcade's skater's own (of eight). A Split Screen player with none named has the game's own choice
@@ -7912,25 +7923,33 @@ private:
         }
         deck_textures.clear();
         deck_list.clear();
+        find_new_skaters(imported_root());   // (an import or Remove is what makes the lists old)
+    }
+    // Under a Skater list: the one the settings name is of a disc that is not here
+    void absent_skater_line(const std::string& key) {
+        if (const int skater = opentony::runtime::new_skaters::number(key); skater >= 0 && !opentony::runtime::new_skaters::there(skater)) {
+            indent_to_control();
+            ImGui::TextColored(kDim, "%s's disc isn't imported.", skater_label(skater));
+        }
     }
 
     // The Deck row: the chosen deck's picture and name, and the button to the deck page
     // A skater's styles, his own only: THPS2's, then those of the other games that are here (plans PSXAssets.md A4). `ref` is the imported one's, kept while its
     // disc is gone (`look` is worn then); nothing to choose with fewer than two
     void style_row(int skater, int& look, std::string& ref, float width) {
-        const int own = skater_style_count(skater);
+        const int own = opentony::runtime::new_skaters::is_new(skater) ? 0 : skater_style_count(skater);   // (a new skater has his discs' alone, the first of them his own)
         const std::vector<const opentony::runtime::styles::Entry*> others = skater_styles(deck_data(), imported_root(), skater);
         if (own + static_cast<int>(others.size()) < 2) {
             return;
         }
-        std::string shown = (others.empty() ? "Style " : "THPS2 ") + std::string(1, static_cast<char>('A' + look));
+        std::string shown = own == 0 ? opentony::runtime::styles::label(*others.front()) : (others.empty() ? "Style " : "THPS2 ") + std::string(1, static_cast<char>('A' + look));
         const std::string looks = shown;
         for (const auto* e : others) {
             if (ref == opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*e))) {
                 shown = opentony::runtime::styles::label(*e);
             }
         }
-        const bool gone = !ref.empty() && shown == looks;
+        const bool gone = !ref.empty() && shown == looks && (own > 0 || ref != opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*others.front())));
         row("Style", "This skater's looks from each game. THPS3's and THPS4's need their disc imported.");
         if (width > 0.0f) {
             ImGui::SetNextItemWidth(width);
@@ -8015,7 +8034,7 @@ private:
         }
         const std::string& filtered = settings.deck_filter_skater;
         const std::string skater_filter = std::find(skaters.begin(), skaters.end(), filtered) != skaters.end() ? filtered : std::string();
-        const std::string mine = kSkaterNames[static_cast<std::size_t>(deck_skater(deck_target))];
+        const std::string mine = deck_owner(deck_skater(deck_target));
 
         static constexpr const char* kGames[] = {"All games", "THPS1", "THPS2", "THPS3", "THPS4"};
         ImGui::SetNextItemWidth(px(150.0f));
@@ -8474,8 +8493,8 @@ private:
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
     void open_trick_editor() {
         finish_split_edit();
-        trick_start_skater = settings.quick_skater;
-        trick_start_game = 2;
+        trick_start_skater = chosen_skater(settings);
+        trick_start_game = tricks_catalog() != nullptr ? std::max(trick_catalog->skater_games(trick_start_skater).front(), 2) : 2;   // (a new skater's own)
         trick_notes.clear();
         if (trick_set_named(settings.quick_trick_set) == nullptr && tricks_catalog() != nullptr) {
             new_trick_set(trick_start_skater, "My tricks");
@@ -8686,12 +8705,12 @@ private:
         row("Start from", "Loads a skater's default tricks into this set.");
         const float use_width = px(150.0f), game_width = px(90.0f), gap = ImGui::GetStyle().ItemSpacing.x;
         const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone for a skater no other game (THPS1, an added disc) has
-        const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : 2;
+        const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : std::max(games.front(), 2);   // (a new skater has none in THPS2)
         ImGui::SetNextItemWidth(control_width() - gap - (games.size() > 1 ? game_width : use_width));   // with a choice of games the button is on the next line
-        if (ImGui::BeginCombo("##start", kSkaterNames[static_cast<std::size_t>(trick_start_skater)])) {
-            for (std::size_t k = 0; k < kSkaterNames.size(); ++k) {
-                if (!skater_is_custom(static_cast<int>(k)) && ImGui::Selectable(kSkaterNames[k], trick_start_skater == static_cast<int>(k))) {
-                    trick_start_skater = static_cast<int>(k);
+        if (ImGui::BeginCombo("##start", skater_label(trick_start_skater))) {
+            for (const int k : offered_skaters()) {
+                if (!skater_is_custom(k) && ImGui::Selectable(skater_label(k), trick_start_skater == k)) {
+                    trick_start_skater = k;
                 }
             }
             ImGui::EndCombo();
@@ -8721,7 +8740,7 @@ private:
             ImGui::OpenPopup("Copy this skater's tricks?");
         }
         if (ImGui::BeginPopupModal("Copy this skater's tricks?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::Text("Replace every trick in \"%s\" with %s's tricks%s?", set->name.c_str(), kSkaterNames[static_cast<std::size_t>(trick_start_skater)],
+            ImGui::Text("Replace every trick in \"%s\" with %s's tricks%s?", set->name.c_str(), skater_label(trick_start_skater),
                         games.size() > 1 ? (" from THPS" + std::to_string(start_game)).c_str() : "");
             ImGui::TextColored(kDim, "This cannot be undone.");
             const float width = px(140.0f);

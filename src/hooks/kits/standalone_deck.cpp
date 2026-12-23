@@ -3,6 +3,7 @@
 #include "standalone_deck.hpp"
 
 #include "standalone_files.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
 #include "standalone_split.hpp"
 #include "standalone_userdata.hpp"
@@ -10,6 +11,7 @@
 #include "../../runtime/deck_pictures.hpp"
 #include "../../runtime/imported_assets.hpp"
 #include "../../runtime/level_set.hpp"
+#include "../../runtime/new_skaters.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -96,7 +98,10 @@ std::string deck_ref_name(const std::string& text) {
 }
 
 void deck_board_picture(std::uint32_t slot, std::uint32_t character, char (&name)[16]) {
-    const std::string text = split_options().active ? split_options().deck[slot < 2 ? slot : 0] : slot == 0 ? options_deck_ref(character) : std::string();
+    std::string text = split_options().active ? split_options().deck[slot < 2 ? slot : 0] : slot == 0 ? options_deck_ref(character) : std::string();
+    if (const int skater = skater_of_row(static_cast<int>(character)); text.empty() && runtime::new_skaters::is_new(skater)) {   // (the row's decks are THPS2's)
+        text = runtime::new_skaters::found(skater).decks[0];
+    }
     const decks::Ref ref = decks::parse(text);
     if (!ref) {
         return;

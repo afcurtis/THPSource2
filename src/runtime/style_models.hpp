@@ -40,12 +40,12 @@ struct Ref {
 // another skater's model is no style. The discs' other B styles are THPS2's B files again, or THPS3's on THPS4's disc; Steamer's
 // THPS3 B is her A; Tony's differs from his A in the board's picture alone, which the deck replaces. (THPS1's RASTA, whom no game lists, has no hierarchy and is left out.)
 struct Entry {
-    int row;             // the skater row (thpsource2::kSkaterNames)
+    int row;             // the skater's number: THPS2's row (thpsource2::kSkaterNames), or a new skater's (new_skaters.hpp)
     int game;
     const char* model;
     char letter;         // the style's letter in its own game
 };
-inline constexpr std::array<Entry, 39> kStyles{{
+inline constexpr std::array<Entry, 46> kStyles{{
     {0, 1, "hawk", 'A'},     {0, 3, "hawk2", 'A'},   {0, 4, "hawk2", 'A'},
     {1, 1, "burnq", 'A'},    {1, 4, "burnq2", 'A'},
     {2, 3, "cab", 'A'},      {2, 4, "cab", 'A'},
@@ -60,6 +60,13 @@ inline constexpr std::array<Entry, 39> kStyles{{
     {11, 1, "steamr", 'A'},  {11, 3, "steam2", 'A'}, {11, 4, "steam2", 'A'},
     {12, 1, "thomas", 'A'},  {12, 3, "thomas2", 'A'}, {12, 4, "thomas2", 'A'},
     {17, 1, "fatcop", 'A'},  {18, 1, "skater", 'A'},
+    // the new skaters (new_skaters.hpp), who have no THPS2 style: the first there is the one worn when none is named. Left out: THPS3's Officer Dick B, his A again
+    // but for a few bytes, and "secret2b" on both discs, THPS2's Private Carrera
+    {20, 3, "bam", 'A'},     {20, 4, "bam", 'A'},
+    {21, 3, "secret2", 'A'},
+    {22, 3, "secret1", 'A'},
+    {23, 4, "secret1", 'A'}, {23, 4, "secret1b", 'B'},
+    {24, 4, "secret2", 'A'},
 }};
 
 [[nodiscard]] inline const Entry* find(int row, const Ref& ref) {

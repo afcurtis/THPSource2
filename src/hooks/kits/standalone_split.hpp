@@ -8,7 +8,7 @@
 //                       +0x178); Gap Hunt, the different gaps landed (split_rounds.hpp, GapCounter). Each poll the score word (+0x16c) is kept on it, so the game's
 //                       HUD shows it and its GAME OVER judges it (split_each_poll)
 //   layout=side|stack   side by side (the game's layout 1) or top / bottom (2); Horse plays on one full screen whatever it says
-//   p2=SKATER:LOOK      player two's skater row (0..19) and style (0..3)
+//   p2=SKATER:LOOK      player two's skater (THPS2's row 0..19, or a new skater's number: runtime/new_skaters.hpp) and style (0..3)
 //   hcap=A:B            the two handicaps, -7..5 (0x0056a2f0 / 0x0056a2f4, added to every stat level; the launch sets every level to 8, so the launcher sends -7..0)
 //   time=1|2|5|10       Trick Attack, Graffiti and Tag's time limit in minutes (the in-level time select is not shown)
 //   word=HORSE          Horse's word, 1 to 10 letters A to Z (the in-level word entry is not shown)

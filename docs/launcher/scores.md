@@ -21,7 +21,7 @@ include it):
 **The `rules` column (plans PSXAssets.md A7):** a 15th, last on the column line: `thps1`, `thps3`, `thps4` or `custom` for a run played with those moves (`docs/MOVES.md`), written only on those lines; empty or missing is THPS2's. Imported tricks alone never tag a run. A new best, a placing and TO BEAT count runs of the same moves only (`with_rules`, `new_bests`). The game's boards show the moves chosen now, the launcher's Leaderboard opens on THPS2 moves and has a list for the others once the file holds a tagged run. An older build passes the column by (it shows a tagged run among the rest). A file without it gets the new column line before the next line written.
 
 `date` is local time; `mode` is `career`, `single`, `speedrun` (a Goals Speed Run to every goal but the 100% one), `speedrun_cash` (one to 100%),
-`competition` or `combo`; `level` 0 to 12, 13 for a park editor level ("Custom park"); `skater` is the game's character number; `initials` keep their spaces. A speed run's
+`competition` or `combo`; `level` 0 to 12, 13 for a park editor level ("Custom park"); `skater` is the game's character number; 20 on are the discs' skaters (docs/PSX_ASSETS.md "New skaters"); `initials` keep their spaces. A speed run's
 `time_ms` is its game time and its `score` the trick score when it ended; a competition's `judged` is the judges' total in tenths (178.6), `medal` gold, silver,
 bronze or none, and `score` its better counted heat. A speed run's `splits` (ArcadeMode.md A7) are each goal's run time as it was got, `goal:ms;...` in the order got (goal 0..9); a line with
 splits writes an empty `tricks` first. In Arcade a finished run is held (`Recorder::set_hold`) until its results screen closes, then written with the initials

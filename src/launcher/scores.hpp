@@ -32,6 +32,8 @@
 // "thps3" and "thps4" (plans THPS3+4.md L5b): the same for the imported THPS3 and THPS4 levels, rows 0..8 and 0..7, in memory 23 + row and 32 + row.
 #pragma once
 
+#include "../runtime/new_skaters.hpp"   // the THPS3 and THPS4 discs' skaters, numbers 20 on
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -151,7 +153,7 @@ inline std::string current_skater_name(std::string_view stored) {
     return std::string(stored);
 }
 inline const char* skater_name(int skater) {
-    return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : "Unknown skater";
+    return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : opentony::runtime::new_skaters::name(skater);
 }
 
 enum class Mode { Career, Single, SpeedRun, SpeedRunCash, Competition, Combo };

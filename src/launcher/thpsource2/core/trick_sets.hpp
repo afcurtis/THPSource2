@@ -99,8 +99,10 @@ public:
     bool fits_special(int special_combo, int trick) const;
 
     // The skater's own set, as a new career starts it (TrickConfig_InitializeCharacter: the skater's key stream in TRICKS.BIN); named after the skater
+    // A new skater (runtime/new_skaters.hpp) has none here: the THPS2 skater's he is made of
     TrickSet skater_set(int skater) const;
-    // The games whose own tricks for this skater can be had, in order: 2, 1 for a skater of THPS1, and 3 and 4 when their disc is imported and has the skater
+    // The games whose own tricks for this skater can be had, in order: 2, 1 for a skater of THPS1, and 3 and 4 when their disc is imported and has the skater.
+    // A new skater's are his discs' alone, the first his own
     std::vector<int> skater_games(int skater) const;
     // The skater's tricks in that game, from the disc's key stream. What THPS2's buttons cannot hold goes to the nearest free ones, a line in `notes` for each
     TrickSet skater_set(int skater, int game, std::vector<std::string>* notes = nullptr) const;
@@ -109,6 +111,8 @@ public:
     std::array<std::uint8_t, kTrickBlockSize> block(const TrickSet& set, std::vector<std::string>* problems = nullptr) const;
     // What the game needs to know of a block to play it (OT_TRICK_LIST): "" with THPS2's own tricks alone, else the merged list's hash
     std::string list_id(const std::array<std::uint8_t, kTrickBlockSize>& block) const;
+    // OT_NEW_SKATERS (standalone_new_skaters.cpp): the merged list's hash, then the tricks each of `skaters` (new ones) starts with; empty for none
+    std::string new_skaters_text(const std::vector<int>& skaters) const;
     // The editor's Shuffle, one page at a time. An ordinary page: each row that has a trick gets another of the page's own kind (a flip trick on the Flip page, a grab
     // on the Grab page, a lip trick, a grind), none twice on the page and, where the list allows, not the one it had. The Specials: each slot keeps its buttons and
     // gets another special of its kind (an air special, flip or grab, stays air; a grind, a lip trick and a manual stay one), none on two slots. An empty row gets a

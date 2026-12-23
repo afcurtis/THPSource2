@@ -4,6 +4,8 @@
 #include "settings.hpp"
 
 #include "runtime/level_set.hpp"
+#include "runtime/new_skaters.hpp"
+#include "runtime/style_models.hpp"
 #include "runtime/trick_database.hpp"
 #include "runtime/trick_list.hpp"
 #include "runtime/trick_list_thps1.hpp"
@@ -297,9 +299,17 @@ void TrickCatalog::add_game_sets(int game, const std::vector<std::uint8_t>& tric
     const auto roster = ps1_exe_roster(exe, game == 3 ? rt::level_set::kThps3 : rt::level_set::kThps4);
     const auto streams = tl::key_streams(tricks, roster.size());
     for (std::size_t c = 0; c < streams.size(); ++c) {
+        if (streams[c].empty()) {
+            continue;
+        }
         const auto row = std::find_if(kSkaterNames.begin(), kSkaterNames.end(), [&](const char* name) { return equal_nocase(name, roster[c].name); });
-        if (row != kSkaterNames.end() && !streams[c].empty()) {   // (not a skater of that game alone, nor a created one)
+        if (row != kSkaterNames.end()) {
             add_game_set(static_cast<int>(row - kSkaterNames.begin()), game, streams[c], {});
+        }
+        for (int skater = rt::new_skaters::kFirst; skater < rt::new_skaters::kSlots; ++skater) {   // a skater of that game alone, known by his model
+            if (!roster[c].styles.empty() && rt::styles::find(skater, rt::styles::Ref{game, roster[c].styles.front().model}) != nullptr) {
+                add_game_set(skater, game, streams[c], {});
+            }
         }
     }
 }
@@ -461,11 +471,14 @@ void TrickCatalog::add_game_set(int skater, int game, const std::vector<rt::tric
 }
 
 std::vector<int> TrickCatalog::skater_games(int skater) const {
-    std::vector<int> out{2};
+    std::vector<int> out;
     for (const GameSet& each : game_sets_) {
         if (each.skater == skater) {
             out.push_back(each.game);
         }
+    }
+    if (out.empty() || !rt::new_skaters::is_new(skater)) {
+        out.push_back(2);
     }
     std::sort(out.begin(), out.end());
     return out;
@@ -483,7 +496,20 @@ TrickSet TrickCatalog::skater_set(int skater, int game, std::vector<std::string>
             return each.set;
         }
     }
-    return skater_set(skater);
+    const int first = skater_games(skater).front();   // (a new skater has none in THPS2)
+    return rt::new_skaters::is_new(skater) && game != first ? skater_set(skater, first, notes) : skater_set(skater);
+}
+
+std::string TrickCatalog::new_skaters_text(const std::vector<int>& skaters) const {
+    std::string list, text;
+    for (const int skater : skaters) {
+        if (rt::new_skaters::is_new(skater)) {
+            const auto tricks = block(skater_set(skater, skater_games(skater).front()));
+            list = list.empty() ? list_id(tricks) : list;
+            text += (text.empty() ? "" : ",") + std::to_string(skater) + ":" + trick_block_hex(tricks);
+        }
+    }
+    return text.empty() ? text : list + ";" + text;
 }
 
 std::string TrickCatalog::list_id(const std::array<std::uint8_t, kTrickBlockSize>& block) const {
@@ -646,6 +672,7 @@ void apply_fixed_grinds(TrickSet& set) {
 
 TrickSet TrickCatalog::skater_set(int skater) const {
     TrickSet set;
+    skater = rt::new_skaters::is_new(skater) ? rt::new_skaters::of(skater).like : skater;
     if (skater >= 0 && skater < static_cast<int>(skater_sets_.size())) {
         set = skater_sets_[static_cast<std::size_t>(skater)];
     }

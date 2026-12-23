@@ -1677,12 +1677,13 @@ inline std::vector<Place> level_places(const std::vector<Visit>& visits) {
     return out;
 }
 
-// Every skater in the game's order (0..19), skated or not, but the fourth created skater (16, kUnusedSkater below: the game offers three); visits of an unknown
-// skater are not a card
+// Every skater in the game's order (0..19), skated or not, but the fourth created skater (16, kUnusedSkater below: the game offers three), then the new ones (runtime/new_skaters.hpp)
+// whose disc is here or who skated; visits of an unknown skater are not a card
 inline std::vector<Place> skater_places(const std::vector<Visit>& visits) {
     std::vector<Place> out;
-    for (int skater = 0; skater < static_cast<int>(opentony::scores::kSkaterNames.size()); ++skater) {
-        if (skater == 16) {
+    for (int skater = 0; skater < opentony::runtime::new_skaters::kSlots; ++skater) {
+        if (skater == 16 || (opentony::runtime::new_skaters::is_new(skater) && !opentony::runtime::new_skaters::there(skater) &&
+                             std::none_of(visits.begin(), visits.end(), [&](const Visit& v) { return v.skater == skater; }))) {
             continue;
         }
         Place p;
@@ -2275,6 +2276,7 @@ inline std::vector<TrickCount> most_bailed(const std::vector<Visit>& visits, std
 
 // The roster the launcher counts: the game's 20 character rows but the fourth created skater (character 16), which the game never offers (its create screens keep
 // three): the 13 pros, the three created skaters and the three secret ones (Officer Dick, Private Carrera, Spider-Man). Each one counts toward completion.
+// A new skater (runtime/new_skaters.hpp) has a page and a career of his own and counts in none of the totals: a disc more or less moves no percentage.
 inline constexpr int kUnusedSkater = 16;
 inline constexpr int kSkaterCount = static_cast<int>(opentony::scores::kSkaterNames.size()) - 1;   // 19
 inline bool is_listed_skater(int skater) { return skater >= 0 && skater < static_cast<int>(opentony::scores::kSkaterNames.size()) && skater != kUnusedSkater; }

@@ -73,6 +73,23 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Tony's third style** has its own trick bindings (`kAlternateBindings`): under an imported style the costume is 0, his usual tricks.
 - **Checked** in Split Screen under Wine: all 39 played and looked at; as player one (half of them) grind, air and bail, as player two (the other half) riding, grab and air. Not every style in every pose.
 
+## New skaters (A5)
+
+- **Who.** `runtime/new_skaters.hpp` `kSkaters`: 20 `thps3:bam` (THPS3's and THPS4's models), 21 `thps3:wolverine`, 22 `thps3:officer` (THPS3's masked Officer Dick, `secret1`), 23 `thps4:clown` (THPS4's
+  clown, two outfits; his name is the disc's), 24 `thps4:chef` (THPS4's `secret2`, nameless on the disc: "Chef", with the created skaters' decks and a THPS2 skater's tricks). Left out: `secret2b` of both discs (THPS2's Private Carrera).
+- **Numbers and keys.** The number is for good (scores, stats, careers have it; add at the end only); settings name one by key. `new_skaters::table()` is what the imports have (`new_skaters_import.hpp` `find`: roster,
+  decks table, models there), filled by `new_skaters_boot` in the game and `find_new_skaters` in the launcher (start, import, Remove). Names, decks and faces are read from the import, never in the repository.
+- **In the game** (`standalone_new_skaters.cpp`): the table's 20 rows cannot grow (0x0053c078 holds the extra decks), so he is laid over a spare row at each level select: player one's on row 16 (the fourth created
+  skater, never offered), player two's on row 15 (the Split Screen offers no created one). The row is a copy of a THPS2 one (`like`: base stats, voice) with his name, face, flags; without the row's flag 0x02 nothing
+  treats it as created. `row_of_skater` and `skater_of_row` are the only crossing: memory has the row, every file, list and setting the number.
+- **Models, deck:** through `style_model` and `board_picture` as A3's and A4's; with no style or deck named, his first. **Tricks:** `OT_NEW_SKATERS` = `<merged list's hash>;<number>:<106 hex>,...`
+  (`TrickCatalog::new_skaters_text`: the disc's own set) into the row's career record, the merged list served for that level alone (`new_skater_trick_list`). A chosen trick set wins.
+- **Settings:** `[Game] NewSkater`, `[SplitScreen] P1NewSkater`, `P2NewSkater` beside the THPS2 skater, who plays while the disc is gone (the key is kept); `[Skater <key>]` `Deck`, `ImportedDeck`, `ImportedStyle`,
+  `Trucks`, written once changed. The 20-value keys stay 20. Read and set with `chosen_skater`, `choose_skater`, `offered_skaters`. A launch naming one that is not there: Tony Hawk, a line in run.txt.
+- **Files:** older builds read the lines (a skater number below 1000 with its name; careers up to 63). The game's own ten-best table has no place for him (`score_recorder.hpp`). Progress has his page; no total counts him.
+- **Checked** under Wine: each model in the air, on a rail, at a lip, in a bail, with his specials; Bam's THPS4 model and the clown's second outfit riding and in the air only. The clown has the others' height: no scaling was
+  found in THPS4's exe by a short search, which settles nothing.
+
 ## Loading pictures and pick-ups in play (A11)
 
 - **Where.** `standalone_pictures.cpp`, two hooks set for Arcade, Split Screen and quick starts only (never Classic Mode): `HostOptions::loading_picture` (asked by `GoalScreens::loading_start` through `level_picture`,

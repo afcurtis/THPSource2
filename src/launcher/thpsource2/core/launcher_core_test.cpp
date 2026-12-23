@@ -5289,7 +5289,7 @@ void test_styles(const fs::path& scratch) {
         for (const auto& b : styles::kStyles) {
             CHECK(a.row == b.row || styles::ref_of(a) != styles::ref_of(b));
         }
-        CHECK(a.row >= 0 && a.row < 20 && !skater_is_custom(a.row));
+        CHECK(a.row >= 0 && a.row < static_cast<int>(kSkaterSlots) && !skater_is_custom(a.row));
     }
 
     const fs::path data = scratch / "style_data", imported = scratch / "style_imported";
@@ -5442,7 +5442,100 @@ void test_deck_library(const fs::path& scratch) {
     CHECK(b.arcade_deck_refs == a.arcade_deck_refs && b.arcade_shuffle_deck && b.deck_filter_game == 3 && b.deck_filter_skater == "Bam Margera" &&
           b.split_players[1].deck == "thps1:b1hawk01" && b.split_players[0].shuffle_deck && b.split_players[0].deck.empty());
     ini.set("Arcade", "ImportedDecks", "junk,thps9:x");
-    CHECK(read_settings(ini).arcade_deck_refs == (std::array<std::string, 20>{}));
+    CHECK(read_settings(ini).arcade_deck_refs == (PerSkater<std::string>{}));
+}
+
+// The skaters of the discs (plans PSXAssets.md A5) from made-up imports: who is there, the lists, the settings with and without his disc, his decks and styles, the files
+void test_new_skaters(const fs::path& scratch) {
+    namespace ns = opentony::runtime::new_skaters;
+    namespace im = opentony::runtime::imported;
+    const fs::path imported = scratch / "new_skaters", nothing = scratch / "new_skaters_none";
+    const auto write = [&](const std::string& file, const std::string& text) {
+        fs::create_directories((imported / file).parent_path());
+        std::ofstream(imported / file, std::ios::binary) << text;
+    };
+    const auto model = [&](const std::string& game, const std::string& name) {
+        write(game + "/skaters/" + name + ".psx", "x");
+        write(game + "/skaters/" + name + ".psh", "x");
+    };
+    find_new_skaters(nothing);
+    const std::vector<int> today = offered_skaters();
+    CHECK(today.size() == 19 - 0 && today.back() == 19 && !ns::there(20) && opentony::stats::skater_places({}).size() == 19);
+    CHECK(ns::number("thps3:bam") == 20 && ns::number("thps4:chef") == 24 && ns::number("thps3:nobody") == -1 && ns::number("") == -1);
+
+    im::Skater first;
+    first.name = "Disc Name One";
+    first.short_name = "One";
+    first.face = "face1.bmp";
+    first.styles = {{"bam", "bam_l"}};
+    first.decks = {"s2dxx01n.bmp", "s2dxx02n.bmp"};
+    im::Skater officer = first;
+    officer.name = "Officer Dick";
+    officer.styles = {{"secret1", ""}};
+    officer.decks.clear();
+    im::Skater no_model = first;   // in the roster, his model not on the disc
+    no_model.styles = {{"secret2", ""}};
+    write("THPS3/skaters/roster.tsv", im::write_roster({first, officer, no_model}));
+    write("THPS3/decks/decks.tsv", im::write_decks({{"s2dxx01n.bmp", "Deck One", "Disc Name One"}}));
+    model("THPS3", "bam");
+    model("THPS3", "secret1");
+    first.name = "Another Name";
+    im::Skater nameless;
+    nameless.styles = {{"secret2", ""}};
+    write("THPS4/skaters/roster.tsv", im::write_roster({first, nameless}));
+    model("THPS4", "bam");
+    model("THPS4", "secret2");
+    find_new_skaters(imported);
+    CHECK(ns::there(20) && !ns::there(21) && ns::there(22) && !ns::there(23) && ns::there(24));
+    CHECK(std::string(skater_label(20)) == "Disc Name One" && std::string(skater_label(22)) == "Officer Dick THPS3" && std::string(skater_label(24)) == ns::of(24).name);
+    CHECK(ns::found(20).styles == (std::vector<std::string>{"thps3:bam", "thps4:bam"}) && ns::found(24).styles == std::vector<std::string>{"thps4:secret2"});
+    CHECK(offered_skaters().size() == today.size() + 3 && skater_deck_count(20) == 8 && skater_style_count(20) == 1);
+    CHECK(own_deck_ref(20, 0) == (decks::Ref{3, "s2dxx01n"}) && std::string(skater_deck_name(20, 0)) == "Deck One");
+    CHECK(own_deck_ref(20, 2) == own_deck_ref(13, 2) && own_deck_ref(24, 0) == own_deck_ref(13, 0) && !own_deck_ref(20, 8));   // the created skaters' where he has none
+    CHECK(deck_owner(22) == "Officer Dick" && deck_owner(20) == "Disc Name One" && deck_owner(0) == "Tony Hawk");
+    CHECK(skater_styles(nothing, imported, 20).size() == 2 && skater_styles(nothing, imported, 21).empty());
+
+    // the settings: by key, his own section, the old keys as they were
+    Settings a;
+    a.quick_skater = 4;
+    IniFile plain;
+    write_settings(plain, a);
+    CHECK(!plain.get("Skater thps3:bam", "Deck") && plain.get_string("Game", "NewSkater") == "");
+    choose_skater(a, 20);
+    choose_skater(a.split_players[1], 22);
+    a.split_players[1].style = "thps3:secret1";
+    a.arcade_decks[20] = 3;
+    a.arcade_style_refs[20] = "thps4:bam";
+    a.arcade_trucks[20] = 2;
+    IniFile ini;
+    write_settings(ini, a);
+    for (const char* key : {"Decks", "Trucks", "ImportedDecks", "ImportedStyles", "Stats"}) {
+        CHECK(ini.get_string("Arcade", key) == plain.get_string("Arcade", key));
+    }
+    CHECK(ini.get_string("Game", "NewSkater") == "thps3:bam" && ini.get_int("Game", "QuickSkater", -1) == 4 && !ini.get("Skater thps4:chef", "Deck"));
+    const Settings b = read_settings(ini);
+    CHECK(chosen_skater(b) == 20 && chosen_skater(b.split_players[1]) == 22 && b.split_players[1].style == "thps3:secret1" && b.arcade_decks[20] == 3 &&
+          b.arcade_style_refs[20] == "thps4:bam" && b.arcade_trucks[20] == 2);
+    ini.set("Skater thps3:bam", "ImportedStyle", "thps3:hawk2");   // another skater's
+    ini.set("Skater thps3:bam", "Deck", "77");
+    CHECK(read_settings(ini).arcade_style_refs[20].empty() && read_settings(ini).arcade_decks[20] == 7);
+    // the disc removed: the THPS2 skater chosen before plays, the setting stays and is written again
+    find_new_skaters(nothing);
+    CHECK(chosen_skater(b) == 4 && chosen_skater(b.split_players[1]) == b.split_players[1].skater && offered_skaters() == today && !own_deck_ref(20, 8));
+    IniFile kept;
+    write_settings(kept, b);
+    CHECK(kept.get_string("Game", "NewSkater") == "thps3:bam" && kept.get_string("SplitScreen", "P2NewSkater") == "thps3:officer" &&
+          kept.get_string("SplitScreen", "P2ImportedStyle") == "thps3:secret1" && kept.get_int("Skater thps3:bam", "Deck", -1) == 3);
+    Settings c = b;
+    choose_skater(c, 7);
+    CHECK(c.new_skater.empty() && c.quick_skater == 7);
+
+    // the files: his number and name in a record, a page of his own, no total moved
+    CHECK(std::string(opentony::scores::skater_name(20)) == ns::of(20).name && std::string(opentony::scores::skater_name(77)) == "Unknown skater");
+    opentony::stats::Visit v;
+    v.skater = 20;
+    CHECK(opentony::stats::skater_places({v}).size() == 20 && opentony::stats::skater_places({v}).back().id == 20 && opentony::stats::kSkaterCount == 19 &&
+          !opentony::stats::is_listed_skater(20));
 }
 
 int main(int argc, char** argv) {
@@ -5474,6 +5567,7 @@ int main(int argc, char** argv) {
     test_ps1_levels(scratch);
     test_ps1_assets(scratch);
     test_deck_library(scratch);
+    test_new_skaters(scratch);
     test_films(scratch);
     test_styles(scratch);
     test_ps1_sound();

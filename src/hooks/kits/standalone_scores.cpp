@@ -12,6 +12,7 @@
 #include "../../runtime/level_set.hpp"
 #include "../../runtime/score_hooks.hpp"
 #include "guest_arena.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
 
 #ifdef _WIN32
@@ -165,7 +166,7 @@ void on_run_end(const runtime::scorehooks::RunEnd& run) {
     e.table = run.table;
     e.place = run.place;
     e.score = run.score;
-    e.skater = static_cast<std::int32_t>(run.skater);
+    e.skater = skater_of_row(static_cast<int>(run.skater));
     e.players = retail<std::uint32_t>(kPlayers) == 1 && retail<std::uint32_t>(kSecondPlayer) == 0 ? 1 : 2;
     e.cheat_on = cheat_on_now();
     e.initials = letters_at(kInitials);
@@ -331,7 +332,7 @@ bool arcade_card_open() {
         return false;
     }
     const std::uint32_t player = retail<std::uint32_t>(kFirstPlayer);
-    const int skater = player != 0 ? static_cast<int>(retail<std::uint32_t>(player + 0x2cc0)) : static_cast<int>(retail<std::uint32_t>(kSkaterSlot));
+    const int skater = skater_of_row(static_cast<int>(retail<std::uint32_t>(player != 0 ? player + 0x2cc0 : kSkaterSlot)));
     arcade_results::Input in;
     in.card = true;
     int level = static_cast<int>(retail<std::uint32_t>(kCurrentLevel));

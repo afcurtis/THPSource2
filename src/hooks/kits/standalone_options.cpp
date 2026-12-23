@@ -4,6 +4,7 @@
 #include "standalone_trick_list.hpp"
 #include "standalone_stats.hpp"
 #include "standalone_deck.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_style.hpp"
 #include "standalone_moves.hpp"
 #include "standalone_pictures.hpp"
@@ -270,9 +271,9 @@ void arcade_settings_discard() {
     if (!a.loaded.style_ref.empty() || arcade::style_worn(a.choice, a.loaded.skater) >= 0) {   // (a named style whose disc is gone stays named)
         a.choice.style_refs[arcade::row_of(a.loaded.skater)] = a.loaded.style_ref;
     }
-    a.choice.decks[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck;
+    a.choice.decks[arcade::row_of(a.loaded.skater)] = a.loaded.deck;
     if (a.choice.drawn.empty()) {
-        a.choice.refs[static_cast<std::size_t>(std::clamp(a.loaded.skater, 0, 19))] = a.loaded.deck_ref;
+        a.choice.refs[arcade::row_of(a.loaded.skater)] = a.loaded.deck_ref;
     }
     a.next.skater = a.loaded.skater;
     a.next.look = a.loaded.look;
@@ -409,6 +410,7 @@ void remember_camera_boot() {
 }
 
 void read_options() {
+    new_skaters_boot();
     g_options_read = true;
     GameOptions& o = g_options;
     if (const char* fog = std::getenv("OT_FOG_DISTANCE"); fog != nullptr && *fog != '\0') {
@@ -480,7 +482,7 @@ void read_options() {
         const int fields = std::sscanf(quick, "%d,%d", &level, &skater);
         if (fields >= 1 && level >= 0 && level <= 12) {
             o.quick_level = level;
-            o.quick_skater = fields == 2 ? skater : -1;
+            o.quick_skater = fields == 2 ? new_skater_or_tony(skater) : -1;
             // a quick start opens every level and skater (and so every style) itself: the launcher has no switches for them. Safe for the career because a quick
             // start never writes the save file (host_options.hpp quick_play; standalone_userdata.hpp user_file_locked)
             o.unlock_levels = true;
@@ -1471,10 +1473,10 @@ void load_saved_custom_skaters() {
 // levels), so all owned gives the last deck's 5/5/5: on top of max stats Speed 110, Ollie and Landing 120 (Air and Hangtime capped at 100). Only the set's own
 // bits: a pro with more than 8 counted would read past its set (SkaterKit::deck_record).
 void write_arcade_equipment(int skater, const arcade::Run& run) {
-    if (skater < 0 || skater >= 20) {
+    if (skater < 0 || skater >= static_cast<int>(thpsource2::kSkaterSlots)) {
         return;
     }
-    const auto character = static_cast<std::uint32_t>(skater);
+    const auto character = static_cast<std::uint32_t>(row_of_skater(skater, 0));
     const auto deck = static_cast<std::uint8_t>(std::clamp(run.deck, 0, thpsource2::skater_deck_count(skater) - 1));
     const auto truck = static_cast<std::uint8_t>(std::clamp(run.truck, 0, 2));
     retail<std::uint8_t>(kCharacterDeckSet + character) = static_cast<std::uint8_t>(character);
@@ -1488,9 +1490,10 @@ void write_arcade_equipment(int skater, const arcade::Run& run) {
     retail<std::uint8_t>(kPlayerTruck) = truck;
     // the deck bonus is the skater's switch (Edit Stats' Deck bonus, 2026-12-18): off, the first deck alone, which gives no bonus
     for (std::uint32_t c = 0; c < 20; ++c) {
-        const bool premium = g_arcade_settings.file.arcade_deck_premium[c] != 0;
+        const int who = skater_of_row(static_cast<int>(c));
+        const bool premium = g_arcade_settings.file.arcade_deck_premium[thpsource2::stats_row(who)] != 0;
         retail<std::uint32_t>(kCareerRecords + c * kCareerRecordStride + kRecDecksOwned) =
-            !premium ? 0x1u : thpsource2::skater_is_custom(static_cast<int>(c)) ? 0x000fffffu : 0x000000ffu;
+            !premium ? 0x1u : thpsource2::skater_is_custom(who) ? 0x000fffffu : 0x000000ffu;
     }
     std::printf("options: arcade: skater %d rides deck %d (%s), %s trucks\n", skater, deck, thpsource2::skater_deck_name(skater, deck),
                 thpsource2::kTruckNames[truck]);
@@ -1502,13 +1505,13 @@ void write_arcade_equipment(int skater, const arcade::Run& run) {
 // write_max_stats at the level select, like it nothing is saved (quick play's save lock)
 void write_arcade_stats() {
     for (std::uint32_t character = 0; character < 20; ++character) {
-        const std::array<int, 10> stats = thpsource2::arcade_skater_stats(g_arcade_settings.file, static_cast<int>(character));
+        const std::array<int, 10> stats = thpsource2::arcade_skater_stats(g_arcade_settings.file, skater_of_row(static_cast<int>(character)));
         for (std::uint32_t stat = 0; stat < 10; ++stat) {
             retail<std::uint8_t>(kCareerRecords + character * kCareerRecordStride + kRecordStatsOffset + stat) = static_cast<std::uint8_t>(std::clamp(stats[stat], 0, 10));
         }
     }
-    const auto k = static_cast<std::size_t>(std::clamp(g_arcade_settings.loaded.skater, 0, 19));
-    const std::array<int, 10> mine = thpsource2::arcade_skater_stats(g_arcade_settings.file, static_cast<int>(k));
+    const std::size_t k = thpsource2::stats_row(g_arcade_settings.loaded.skater);
+    const std::array<int, 10> mine = thpsource2::arcade_skater_stats(g_arcade_settings.file, g_arcade_settings.loaded.skater);
     std::printf("options: arcade: stats %d %d %d %d %d %d %d %d %d %d%s, deck bonus %s\n", mine[0], mine[1], mine[2], mine[3], mine[4], mine[5], mine[6], mine[7], mine[8],
                 mine[9], g_arcade_settings.file.arcade_vanilla_stats[k] != 0 ? " (original)" : "", g_arcade_settings.file.arcade_deck_premium[k] != 0 ? "on" : "off");
     std::fflush(stdout);
@@ -1516,12 +1519,16 @@ void write_arcade_stats() {
 
 std::string options_deck_ref(std::uint32_t character) {
     const arcade::Run& run = g_arcade_settings.loaded;
-    return runtime::host_options().arcade && static_cast<std::uint32_t>(run.skater) == character ? run.deck_ref : std::string();
+    if (!runtime::host_options().arcade || run.skater != skater_of_row(static_cast<int>(character))) {
+        return {};
+    }
+    // (a new skater's row has a THPS2 skater's decks: his own go the same way as one from elsewhere)
+    return run.deck_ref.empty() && runtime::new_skaters::is_new(run.skater) ? runtime::new_skaters::found(run.skater).decks[static_cast<std::size_t>(std::clamp(run.deck, 0, 7))] : run.deck_ref;
 }
 
 std::string options_style_ref(std::uint32_t character) {
     const arcade::Run& run = g_arcade_settings.loaded;
-    return runtime::host_options().arcade && static_cast<std::uint32_t>(run.skater) == character ? run.style_ref : std::string();
+    return runtime::host_options().arcade && run.skater == skater_of_row(static_cast<int>(character)) ? run.style_ref : std::string();
 }
 
 int options_choose_skater(int skater, int look) {
@@ -1573,7 +1580,8 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
         if (o.quick_skater >= 13 && o.quick_skater <= 16 && !split_options().active) {   // a created skater: the player's own, from their newest career save
             load_saved_custom_skaters();
         }
-        options_choose_skater(o.quick_skater, o.quick_look);
+        new_skaters_host(o.quick_skater, split_options().active ? split_options().p2_skater : -1, {o.has_quick_tricks, split_options().active && split_options().has_p2_tricks});
+        options_choose_skater(row_of_skater(o.quick_skater, 0), o.quick_look);
         if (runtime::host_options().arcade && !split_options().active) {
             write_arcade_equipment(o.quick_skater, g_arcade_settings.loaded);   // after the choice, which copies the character's own bytes to the player
             write_arcade_stats();

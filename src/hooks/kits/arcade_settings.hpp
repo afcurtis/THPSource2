@@ -19,10 +19,11 @@
 
 namespace opentony::kitdll::arcade {
 
-[[nodiscard]] inline std::array<int, 20> default_trucks() { return thpsource2::Settings{}.arcade_trucks; }
+[[nodiscard]] inline thpsource2::PerSkater<int> default_trucks() { return thpsource2::Settings{}.arcade_trucks; }
 
 struct Choice {
-    int skater = 0;          // thpsource2::kSkaterNames, one quick_skater_offered
+    int skater = 0;          // THPS2's row or a new skater's number (runtime/new_skaters.hpp), one of thpsource2::offered_skaters
+    std::string absent{};    // the new skater the file names while his disc is not here: kept in the file until another skater is chosen
     int look = 0;            // 0 .. skater_style_count - 1
     int picked_look = 0;     // the style last chosen: kept through a skater of fewer styles, shown greyed for one of one style (2026-12-12)
     int time_of_day = 6;     // kTimes: thpsource2::kTimeOfDayNames (6 Real Time, the PC's clock, the default from v1.2.0 as the launcher's; Sunset 2026-12-13..20, Dawn before; 5 the Fast Cycle)
@@ -30,18 +31,18 @@ struct Choice {
     bool random_skater = false;
     bool random_time = false;
     bool random_weather = false;
-    std::array<int, 20> decks{};                                    // by skater row: 0 .. skater_deck_count - 1
-    std::array<int, 20> trucks = default_trucks();         // by skater row: thpsource2::kTruckNames
+    thpsource2::PerSkater<int> decks{};                    // by skater: 0 .. skater_deck_count - 1
+    thpsource2::PerSkater<int> trucks = default_trucks();  // by skater: thpsource2::kTruckNames
     // a deck of another skater or game by name ("thps3:s2dbi01a", standalone_deck.hpp), ridden in place of decks' (plans PSXAssets.md A3): refs as [Arcade]
     // ImportedDecks has them; spare the boot's, with their names for the row ("" when the picture is not there), which the DECK row steps to after the own decks;
     // drawn the launcher's deck Shuffle (OT_DECK), over every skater's
-    std::array<std::string, 20> refs{};
-    std::array<std::string, 20> spare{};
-    std::array<std::string, 20> spare_names{};
+    thpsource2::PerSkater<std::string> refs{};
+    thpsource2::PerSkater<std::string> spare{};
+    thpsource2::PerSkater<std::string> spare_names{};
     // a style of another game by name ("thps3:hawk2", standalone_style.hpp), worn in place of `look` (plans PSXAssets.md A4): refs as [Arcade] ImportedStyles has
     // them; here the ones whose files are there, which the STYLE row steps to after THPS2's. A ref that is not there is kept and `look` is worn
-    std::array<std::string, 20> style_refs{};
-    std::array<std::vector<std::string>, 20> styles_here{};
+    thpsource2::PerSkater<std::string> style_refs{};
+    thpsource2::PerSkater<std::vector<std::string>> styles_here{};
     std::string drawn;
     std::string drawn_name;
     // the moves ([Game] Moves, MovesCustom; plans PSXAssets.md A7): the launcher's setting, the Split Screen's too. The custom mix is made in the launcher
@@ -70,16 +71,18 @@ constexpr int kRealTime = 6;                          // the hour is the PC's lo
 constexpr int kTimes = 7;
 constexpr float kFastCycleSeconds = 120.0f;
 
-[[nodiscard]] inline std::size_t row_of(int skater) { return static_cast<std::size_t>(std::clamp(skater, 0, 19)); }
+[[nodiscard]] inline std::size_t row_of(int skater) { return static_cast<std::size_t>(std::clamp(skater, 0, static_cast<int>(thpsource2::kSkaterSlots) - 1)); }
+// THPS2's styles of the skater, which the lists have first: a new skater has none (his are all in styles_here)
+[[nodiscard]] inline int own_styles(int skater) { return runtime::new_skaters::is_new(skater) ? 0 : thpsource2::skater_style_count(skater); }
 
-[[nodiscard]] inline int styles_of(const Choice& c, int skater) { return thpsource2::skater_style_count(skater) + static_cast<int>(c.styles_here[row_of(skater)].size()); }
+[[nodiscard]] inline int styles_of(const Choice& c, int skater) { return own_styles(skater) + static_cast<int>(c.styles_here[row_of(skater)].size()); }
 [[nodiscard]] inline int styles(const Choice& c) { return c.random_skater ? 1 : styles_of(c, c.skater); }
 
-// The skater's imported style chosen and there: its place in styles_here, else -1
+// The skater's imported style chosen and there: its place in styles_here, else -1 (a new skater: his first, as standalone_style.cpp dresses him)
 [[nodiscard]] inline int style_worn(const Choice& c, int skater) {
     const std::vector<std::string>& here = c.styles_here[row_of(skater)];
     const auto at = std::find(here.begin(), here.end(), c.style_refs[row_of(skater)]);
-    return at == here.end() ? -1 : static_cast<int>(at - here.begin());
+    return at != here.end() ? static_cast<int>(at - here.begin()) : runtime::new_skaters::is_new(skater) && !here.empty() ? 0 : -1;
 }
 
 // every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too); DECK and TRUCKS
@@ -88,12 +91,12 @@ constexpr float kFastCycleSeconds = 120.0f;
 
 [[nodiscard]] inline bool off(const Choice& c, Row row) { return (row == kStyle && styles(c) < 2) || (row == kDeck && c.random_skater); }
 
-[[nodiscard]] inline int& deck_of(Choice& c) { return c.decks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))]; }
-[[nodiscard]] inline int& truck_of(Choice& c) { return c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))]; }
+[[nodiscard]] inline int& deck_of(Choice& c) { return c.decks[row_of(c.skater)]; }
+[[nodiscard]] inline int& truck_of(Choice& c) { return c.trucks[row_of(c.skater)]; }
 
 // A Run's deck and trucks: its skater's own
 inline void equip(Run& run, const Choice& c) {
-    const std::size_t k = static_cast<std::size_t>(std::clamp(run.skater, 0, 19));
+    const std::size_t k = row_of(run.skater);
     run.deck = std::clamp(c.decks[k], 0, thpsource2::skater_deck_count(run.skater) - 1);
     run.truck = std::clamp(c.trucks[k], 0, static_cast<int>(thpsource2::kTruckNames.size()) - 1);
     run.deck_ref = c.drawn.empty() ? c.refs[k] : c.drawn;
@@ -111,15 +114,15 @@ inline void equip(Run& run, const Choice& c) {
 [[nodiscard]] inline std::string text(const Choice& c, Row row) {
     switch (row) {
     case kSkater:
-        return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::kSkaterNames[static_cast<std::size_t>(c.skater)]));
+        return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::skater_label(c.skater)));
     case kStyle:
-        if (const int worn = off(c, kStyle) ? -1 : style_worn(c, c.skater); worn >= 0) {
-            const auto* entry = runtime::styles::find(c.skater, runtime::styles::parse(c.style_refs[row_of(c.skater)]));
+        if (const int worn = c.random_skater || styles(c) < 2 - (own_styles(c.skater) == 0) ? -1 : style_worn(c, c.skater); worn >= 0) {
+            const auto* entry = runtime::styles::find(c.skater, runtime::styles::parse(c.styles_here[row_of(c.skater)][static_cast<std::size_t>(worn)]));
             return "STYLE  " + (entry != nullptr ? runtime::styles::label(*entry) : std::string("?"));
         }
         return std::string(!c.random_skater && !c.styles_here[row_of(c.skater)].empty() ? "STYLE  THPS2 " : "STYLE  ") + static_cast<char>('A' + std::clamp(off(c, kStyle) ? c.picked_look : c.look, 0, 3));
     case kDeck: {
-        const auto k = static_cast<std::size_t>(std::clamp(c.skater, 0, 19));
+        const auto k = row_of(c.skater);
         if (!c.drawn.empty() && !c.drawn_name.empty()) {
             return "DECK  " + upper(c.drawn_name.substr(0, 24));
         }
@@ -133,7 +136,7 @@ inline void equip(Run& run, const Choice& c) {
     }
     case kTrucks:
         return "TRUCKS  " + (upper(thpsource2::kTruckNames[static_cast<std::size_t>(
-                                                   std::clamp(c.trucks[static_cast<std::size_t>(std::clamp(c.skater, 0, 19))], 0, 2))]));
+                                                   std::clamp(c.trucks[row_of(c.skater)], 0, 2))]));
     case kMoves:
         return std::string("MOVES  ") + (c.moves == runtime::moves::Choice::match ? "THE LEVEL'S GAME" : upper(runtime::moves::kChoiceNames[static_cast<std::size_t>(c.moves)]));
     case kTime:
@@ -162,12 +165,7 @@ inline void step(Choice& c, Row row, int direction) {
     };
     switch (row) {
     case kSkater: {
-        std::vector<int> offered;
-        for (int k = 0; k < static_cast<int>(thpsource2::kSkaterNames.size()); ++k) {
-            if (thpsource2::quick_skater_offered(k)) {
-                offered.push_back(k);
-            }
-        }
+        const std::vector<int> offered = thpsource2::offered_skaters();
         // no RANDOM in the game's menu (the person, 2026-12-12): the offered skaters, round; a RANDOM the launcher's Shuffle box set is left by any step
         const int count = static_cast<int>(offered.size());
         const int found = static_cast<int>(std::find(offered.begin(), offered.end(), c.skater) - offered.begin());
@@ -176,18 +174,19 @@ inline void step(Choice& c, Row row, int direction) {
             at = (at + direction + count) % count;
         }
         c.random_skater = false;
+        c.absent.clear();
         c.skater = offered[static_cast<std::size_t>(at)];
         c.look = std::min(c.picked_look, thpsource2::skater_style_count(c.skater) - 1);
         break;
     }
     case kStyle: {
         const int count = styles(c);
-        const int own = c.random_skater ? 1 : thpsource2::skater_style_count(c.skater);   // THPS2's, then the other games'
+        const int own = c.random_skater ? 1 : own_styles(c.skater);   // THPS2's, then the other games'
         const int worn = c.random_skater ? -1 : style_worn(c, c.skater);
         const int to = (((worn >= 0 ? own + worn : c.look) + direction) % count + count) % count;
         std::string& ref = c.style_refs[row_of(c.skater)];
         if (to >= own) {
-            ref = c.styles_here[row_of(c.skater)][static_cast<std::size_t>(to - own)];
+            ref = own == 0 && to == 0 ? std::string() : c.styles_here[row_of(c.skater)][static_cast<std::size_t>(to - own)];   // (a new skater's first needs no name)
             break;
         }
         c.look = to;
@@ -198,7 +197,7 @@ inline void step(Choice& c, Row row, int direction) {
         break;
     }
     case kDeck: {
-        const auto k = static_cast<std::size_t>(std::clamp(c.skater, 0, 19));
+        const auto k = row_of(c.skater);
         const int own = thpsource2::skater_deck_count(c.skater);
         const int count = own + (c.spare_names[k].empty() ? 0 : 1);   // the deck from elsewhere after the own ones
         int& deck = deck_of(c);
@@ -238,7 +237,11 @@ inline void step(Choice& c, Row row, int direction) {
 [[nodiscard]] inline Choice from_ini(const thpsource2::IniFile& ini) {
     const thpsource2::Settings s = thpsource2::read_settings(ini);
     Choice c;
-    c.skater = thpsource2::quick_skater_offered(s.quick_skater) ? s.quick_skater : 0;
+    c.skater = thpsource2::chosen_skater(s);
+    if (!runtime::new_skaters::is_new(c.skater)) {
+        c.skater = thpsource2::quick_skater_offered(c.skater) ? c.skater : 0;
+        c.absent = s.new_skater;
+    }
     c.look = std::clamp(s.quick_look, 0, thpsource2::skater_style_count(c.skater) - 1);
     c.picked_look = std::clamp(s.quick_look, 0, 3);
     c.random_skater = s.shuffle_skater;
@@ -256,9 +259,15 @@ inline void step(Choice& c, Row row, int direction) {
     return c;
 }
 
-// Only Arcade's twelve keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
+// Only Arcade's keys change; every other line of the file stays as it was (IniFile keeps them), so the launcher's writer and the game's agree
 inline void to_ini(thpsource2::IniFile& ini, const Choice& c) {
-    ini.set_int("Game", "QuickSkater", c.skater);
+    if (runtime::new_skaters::is_new(c.skater)) {   // (QuickSkater stays: who is played without his disc)
+        ini.set("Game", "NewSkater", runtime::new_skaters::of(c.skater).key);
+    } else {
+        ini.set_int("Game", "QuickSkater", c.skater);
+        ini.set("Game", "NewSkater", c.absent);
+    }
+    thpsource2::write_new_skaters(ini, c.decks, c.refs, c.style_refs, c.trucks);
     ini.set_int("Game", "QuickLook", c.look);
     ini.set_bool("Game", "ShuffleSkater", c.random_skater);
     ini.set_int("Arcade", "TimeOfDay", c.time_of_day);
@@ -288,12 +297,7 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
     };
     Run r{c.skater, c.look, c.time_of_day, c.weather};
     if (c.random_skater) {
-        std::vector<int> offered;
-        for (int k = 0; k < static_cast<int>(thpsource2::kSkaterNames.size()); ++k) {
-            if (thpsource2::quick_skater_offered(k)) {
-                offered.push_back(k);
-            }
-        }
+        const std::vector<int> offered = thpsource2::offered_skaters();
         r.skater = offered[static_cast<std::size_t>(draw(static_cast<int>(offered.size())))];
         r.look = draw(styles_of(c, r.skater));
     }
@@ -307,7 +311,7 @@ inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random);
     if (c.random_skater) {   // the deck drawn with the skater (2026-12-20)
         r.deck = draw(thpsource2::skater_deck_count(r.skater));
         r.deck_ref = c.drawn;
-        const int own = thpsource2::skater_style_count(r.skater);
+        const int own = own_styles(r.skater);
         r.style_ref = r.look >= own ? c.styles_here[row_of(r.skater)][static_cast<std::size_t>(r.look - own)] : std::string();
         r.look = r.look >= own ? 0 : r.look;
     }

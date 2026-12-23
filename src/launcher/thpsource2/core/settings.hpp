@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ini.hpp"
+#include "../../../runtime/new_skaters.hpp"
 
 #include <algorithm>
 #include <array>
@@ -88,18 +89,28 @@ KeySet key_set_from_text(std::string_view text, const KeySet& fallback);   // th
 // Horse's word as the game takes it: 1 to 10 letters A to Z, upper-cased; anything else is HORSE
 std::string normalize_horse_word(std::string_view text);
 struct SplitPlayer {
-    int skater = 0;
+    int skater = 0;           // THPS2's row: the one played when new_skater's disc is gone
     int look = 0;
     std::string trick_set;    // a set of Config\TrickSets.ini, empty: the skater's own tricks
     int handicap = 0;         // kHandicapMin..0: the stats start at 10 and it takes from every one
     std::string deck;         // [SplitScreen] P1Deck, P2Deck: a deck by game and file ("thps3:s2dbi01a", runtime/deck_pictures.hpp), empty: the skater's first
     bool shuffle_deck = false;   // P1ShuffleDeck, P2ShuffleDeck: drawn at each start from the deck page's filters
     std::string style;        // [SplitScreen] P1ImportedStyle, P2ImportedStyle: a style of another game ("thps3:hawk2"), worn in place of look; empty: none
+    std::string new_skater{};   // [SplitScreen] P1NewSkater, P2NewSkater: a skater of a disc by key ("thps3:bam", runtime/new_skaters.hpp), in place of `skater`; empty: none
 };
 
 // Arcade's default stats table: every skater's ten stats at 10
-inline std::array<std::array<int, 10>, 20> arcade_max_stats() {
-    std::array<std::array<int, 10>, 20> t{};
+// A value a skater: THPS2's 20 rows, then the new skaters' (runtime/new_skaters.hpp), whose values are kept in a section of their own ([Skater <key>])
+constexpr std::size_t kSkaterSlots = opentony::runtime::new_skaters::kSlots;
+template <typename T>
+using PerSkater = std::array<T, kSkaterSlots>;
+inline PerSkater<int> per_skater(int value) {
+    PerSkater<int> t{};
+    t.fill(value);
+    return t;
+}
+inline PerSkater<std::array<int, 10>> arcade_max_stats() {
+    PerSkater<std::array<int, 10>> t{};
     for (auto& row : t) {
         row.fill(10);
     }
@@ -197,15 +208,15 @@ struct Settings {
     bool arcade_shuffle_weather = false;
     // [Arcade] Decks, Trucks: each skater's own deck (0 .. skater_deck_count - 1, retail's Skate Shop order of the skater's set) and trucks (kTruckNames: 0 Tight,
     // 1 Medium, 2 Loose), one comma list of 20 a key, by skater row; written by the game's Settings too. Only the ride: the stats stay the Arcade's maximum
-    std::array<int, 20> arcade_decks{};
-    std::array<int, 20> arcade_trucks = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    PerSkater<int> arcade_decks{};
+    PerSkater<int> arcade_trucks = per_skater(1);
     // [Arcade] ImportedDecks: by skater row, a deck from elsewhere ridden in place of arcade_decks' (another skater's or another game's, "thps3:s2dbi01a"; empty:
     // none). arcade_decks' stays the one whose stats count and the one ridden if the named disc is removed. ShuffleDeck: drawn at each start from the deck page's
     // filters. DeckGame (0 All, 1..4) and DeckSkater (a name, empty: All) are those filters
-    std::array<std::string, 20> arcade_deck_refs{};
+    PerSkater<std::string> arcade_deck_refs{};
     // [Arcade] ImportedStyles: by skater row, a style of another game worn in place of quick_look ("thps3:hawk2", runtime/style_models.hpp; empty: none).
     // quick_look stays the one worn if the disc is removed
-    std::array<std::string, 20> arcade_style_refs{};
+    PerSkater<std::string> arcade_style_refs{};
     bool arcade_shuffle_deck = false;
     // [Game] Moves, MovesCustom (plans PSXAssets.md A7, runtime/moves_presets.hpp): whose moves Arcade and the Split Screen are played with (kChoiceKeys: thps1, thps2,
     // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
@@ -219,13 +230,16 @@ struct Settings {
     // [Arcade] Stats, VanillaStats, DeckPremium (2026-12-18, the person's ask): each skater's ten stats (kStatNames order, 0..10; default all 10), whether the
     // skater plays their original starting stats instead (vanilla_stats), and whether the full deck shop's bonus goes on top (on by default). The game writes
     // them into the career records at Arcade's level select (standalone_options.cpp write_arcade_stats); Stats is 20 groups of ten characters 0-9, A for 10
-    std::array<std::array<int, 10>, 20> arcade_stats = arcade_max_stats();
-    std::array<int, 20> arcade_vanilla_stats{};
-    std::array<int, 20> arcade_deck_premium = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+    // (a new skater has the first row's: the launcher sets one table for all)
+    PerSkater<std::array<int, 10>> arcade_stats = arcade_max_stats();
+    PerSkater<int> arcade_vanilla_stats{};
+    PerSkater<int> arcade_deck_premium = per_skater(1);
     bool quick_start = false;      // start in quick_level as quick_skater, skipping the menus; never stored: the Quick Start page's buttons set it for one launch
     int quick_mode = 0;            // 0 free skate, 1 single session, 2 goals speed run, 3 competition session (the button that started it)
     int quick_level = 0;           // the game's level numbers: 0 Hangar .. 12 Warehouse
-    int quick_skater = 0;          // the game's skater rows 0..19
+    int quick_skater = 0;          // the game's skater rows 0..19; the one played when new_skater's disc is gone
+    std::string new_skater;        // [Game] NewSkater: a skater of a disc by key ("thps3:bam", runtime/new_skaters.hpp), in place of quick_skater; empty: none. Read
+                                   // both through chosen_skater, set both through choose_skater
     int quick_look = 0;            // the skater's style: 0 A, 1 B, 2 C, 3 D (a skater without it keeps the style it has)
     // the Quick Start page's Shuffle boxes: each Quick Start button picks again (shuffle_quick_start, on the launch's copy: the stored choice is kept); a restart in the game
     // keeps the run's picks (the launcher is not asked again)
@@ -239,6 +253,7 @@ struct Settings {
     std::string quick_trick_set;   // quick start only: the trick set (Config\TrickSets.ini, trick_sets.hpp) every skater gets; empty: each skater's own tricks
     std::string quick_tricks;      // the chosen set as the game takes it (106 hex digits, trick_block_hex); never stored: the launch sets it from the set
     std::string trick_list;        // the merged trick list's id when a chosen set (either player's) has a trick of an imported disc (TrickCatalog::list_id); never stored
+    std::string new_skater_tricks; // the tricks a new skater has with no set chosen, for the game ("20:<106 hex>,21:<106 hex>"); never stored: the launch sets it
     // [SplitScreen]: the Split Screen page. split_start is never stored: its Start sets it for one launch (with split_tricks, player two's set as the game takes it)
     int split_mode = 0;            // kSplitModeNames
     int split_level = 0;
@@ -427,24 +442,36 @@ std::string split_device_clash(const Settings& settings);
 int skater_deck_count(int skater);
 extern const std::array<const char*, 10> kStatNames;              // the game's stat order: Air, Hangtime, Ollie, Speed, Spin, Landing, Switch, Rail, Lip, Manuals
 std::array<int, 10> vanilla_stats(int skater);                    // the skater row's base stats in THawk2.exe (0x0053a3b8 + row * 0x170 + 0x144): a new career's
+std::size_t stats_row(int skater);   // whose of the stats' values (arcade_stats, arcade_vanilla_stats, arcade_deck_premium) are a skater's: a new skater has the first row's
 std::array<int, 10> arcade_skater_stats(const Settings& s, int skater);   // what Arcade plays: the vanilla stats or the skater's own table
-std::string arcade_stats_text(const std::array<std::array<int, 10>, 20>& stats);
-std::array<std::array<int, 10>, 20> arcade_stats_values(const std::string& text);
+std::string arcade_stats_text(const PerSkater<std::array<int, 10>>& stats);
+PerSkater<std::array<int, 10>> arcade_stats_values(const std::string& text);
 const char* skater_deck_name(int skater, int deck);
 extern const std::array<const char*, 3> kTruckNames;   // the Skate Shop's trucks: Tight, Medium, Loose (the ground turn: 0x3c, 0x78, 0xb4 a frame)
 // [Arcade] ImportedDecks: 20 deck names, comma-separated, by skater row; anything that is no deck's name reads as none
-std::array<std::string, 20> deck_refs_from(const std::string& text);
-std::string deck_refs_text(const std::array<std::string, 20>& refs);
+PerSkater<std::string> deck_refs_from(const std::string& text);
+std::string deck_refs_text(const PerSkater<std::string>& refs);
 // [Arcade] ImportedStyles, the same way; a style the row's skater does not have reads as none
-std::array<std::string, 20> style_refs_from(const std::string& text);
-std::string style_refs_text(const std::array<std::string, 20>& refs);
+PerSkater<std::string> style_refs_from(const std::string& text);
+std::string style_refs_text(const PerSkater<std::string>& refs);
 std::string style_ref_for(int skater, const std::string& text);   // the style's ref, "" when the skater does not have it
 
 // [Arcade] Decks / Trucks: 20 numbers, comma-separated, by skater row. Reading takes each number in 0..limit(row) - 1, else `fallback`
-std::string per_skater_text(const std::array<int, 20>& values);
-std::array<int, 20> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater));
+std::string per_skater_text(const PerSkater<int>& values);
+PerSkater<int> per_skater_values(const std::string& text, int fallback, int (*limit)(int skater));
 int skater_style_count(int skater);     // styles the row has in retail's table (THawk2.exe): 2 (A, B), Tony 3 (C opens with "All skaters available"), Spider-Man 4
 extern const std::array<const char*, 20> kSkaterNames;   // the game's skater rows, as the skater select lists them
+const char* skater_label(int skater);   // the row's name, or a new skater's (runtime/new_skaters.hpp)
+
+// The new skaters (plans PSXAssets.md A5): the skater the settings play now: the new one while his disc is there, else THPS2's
+int chosen_skater(const Settings& s);
+int chosen_skater(const SplitPlayer& player);
+void choose_skater(Settings& s, int skater);        // a new skater leaves THPS2's as it was, to fall back on
+void choose_skater(SplitPlayer& player, int skater);
+std::vector<int> offered_skaters();                 // quick_skater_offered's, then the new ones that are there
+// [Skater <key>]: a new skater's own Deck (0..7), ImportedDeck, ImportedStyle, Trucks; written once one of them is not the default
+void read_new_skaters(Settings& s, const IniFile& ini);
+void write_new_skaters(IniFile& ini, const PerSkater<int>& decks, const PerSkater<std::string>& deck_refs, const PerSkater<std::string>& style_refs, const PerSkater<int>& trucks);
 
 // PARTYMOD's saveSettings: a set resolution is at least 640 x 480
 void clamp_resolution(Settings& settings);

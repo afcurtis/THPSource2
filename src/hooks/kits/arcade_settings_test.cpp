@@ -283,6 +283,44 @@ int main() {
         CHECK(drawn > 0);
     }
 
+    {   // a disc's skater (plans PSXAssets.md A5): in the list while he is there, his own styles and decks, by key in the file; without his disc THPS2's skater, the key kept
+        namespace ns = opentony::runtime::new_skaters;
+        thpsource2::IniFile ini;
+        ini.set("Game", "QuickSkater", "2");
+        ini.set("Game", "NewSkater", "thps3:bam");
+        CHECK(from_ini(ini).skater == 2 && from_ini(ini).absent == "thps3:bam");
+        to_ini(ini, from_ini(ini));
+        CHECK(ini.get_string("Game", "NewSkater") == "thps3:bam" && !ini.get("Skater thps3:bam", "Deck"));
+        ns::Found& bam = ns::table()[0];
+        bam.there = true;
+        bam.name = "Made Up";
+        bam.deck_names.fill("Board");
+        bam.styles = {"thps3:bam", "thps4:bam"};
+        Choice c = from_ini(ini);
+        c.styles_here[20] = bam.styles;
+        CHECK(c.skater == 20 && c.absent.empty() && text(c, kSkater) == "SKATER  MADE UP" && text(c, kDeck) == "DECK  BOARD");
+        CHECK(styles(c) == 2 && text(c, kStyle) == "STYLE  THPS3 A" && !off(c, kStyle) && roll(c, 1).look == 0);
+        step(c, kStyle, 1);
+        CHECK(text(c, kStyle) == "STYLE  THPS4 A" && roll(c, 1).style_ref == "thps4:bam");
+        step(c, kDeck, -1);
+        step(c, kTrucks, 1);
+        to_ini(ini, c);
+        CHECK(ini.get_int("Game", "QuickSkater", -1) == 2 && ini.get_int("Skater thps3:bam", "Deck", -1) == 7 && ini.get_int("Skater thps3:bam", "Trucks", -1) == 2 &&
+              from_ini(ini).style_refs[20] == "thps4:bam" && ini.get_string("Arcade", "Decks") == thpsource2::per_skater_text(Choice{}.decks));
+        step(c, kStyle, 1);
+        CHECK(text(c, kStyle) == "STYLE  THPS3 A" && c.style_refs[20].empty());
+        step(c, kSkater, 1);   // the last of the list: round to Tony Hawk
+        CHECK(c.skater == 0);
+        to_ini(ini, c);
+        CHECK(ini.get_string("Game", "NewSkater") == "" && ini.get_int("Game", "QuickSkater", -1) == 0);
+        step(c, kSkater, -1);
+        CHECK(c.skater == 20);
+        c.styles_here[20] = {"thps3:bam"};
+        CHECK(off(c, kStyle) && text(c, kStyle) == "STYLE  THPS3 A");
+        bam = {};
+        CHECK(thpsource2::offered_skaters().back() == 19);
+    }
+
     if (failures == 0) {
         std::printf("arcade_settings_test: ok\n");
     }

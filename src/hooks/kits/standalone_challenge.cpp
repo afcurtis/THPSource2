@@ -28,6 +28,7 @@
 #include "arcade_career.hpp"
 #include "arcade_progress.hpp"
 #include "score_recorder.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 
@@ -278,7 +279,7 @@ void speed_run_poll(std::uint32_t player, std::uint32_t status) {
                 std::to_string(r.elapsed) + " ticks)");
             SessionResult result;
             result.level = g.level;
-            result.skater = static_cast<int>(retail<std::uint32_t>(player + kPlayerCharacter));
+            result.skater = skater_of_row(static_cast<int>(retail<std::uint32_t>(player + kPlayerCharacter)));
             result.score = static_cast<std::int64_t>(retail<std::uint32_t>(player + kPlayerScore));
             result.time_ms = static_cast<std::int64_t>(r.elapsed) * 1000 / 60;
             result.cash = g.cash || g.thps1;   // THPS1's run is its whole list: the one speed run board (speedrun_cash)
@@ -327,7 +328,7 @@ void competition_write(Competition& c, int level, const char* medal) {
     const std::uint32_t player = retail<std::uint32_t>(kPlayers);
     SessionResult result;
     result.level = level;
-    result.skater = player != 0 ? static_cast<int>(retail<std::uint32_t>(player + kPlayerCharacter)) : static_cast<int>(retail<std::uint32_t>(kSkaterSlot));
+    result.skater = skater_of_row(static_cast<int>(retail<std::uint32_t>(player != 0 ? player + kPlayerCharacter : kSkaterSlot)));
     result.score = c.best_heat;
     result.judged = c.judged;
     result.medal = medal;
@@ -473,7 +474,7 @@ struct CareerRun {
 
 ac::Progress& CareerRun::progress() {
     const std::uint32_t skater = retail<std::uint32_t>(kSkaterSlot);
-    return career.of(skater < 20 ? static_cast<int>(skater) : 0);
+    return career.of(skater < 20 ? skater_of_row(static_cast<int>(skater)) : 0);
 }
 
 void career_load() {
@@ -664,7 +665,7 @@ namespace ap = arcade_progress;
 
 int loaded_skater() {
     const std::uint32_t skater = retail<std::uint32_t>(kSkaterSlot);
-    return skater < 20 ? static_cast<int>(skater) : 0;
+    return skater < 20 ? skater_of_row(static_cast<int>(skater)) : 0;
 }
 
 ap::Totals progress_totals(int skater) {
@@ -680,8 +681,8 @@ ap::Totals progress_totals(int skater) {
 // the skaters SKATERS pages through: the Settings' (quick_skater_offered), the loaded one also when it is not offered
 std::vector<int> progress_skater_list() {
     std::vector<int> out;
-    for (int k = 0; k < static_cast<int>(thpsource2::kSkaterNames.size()); ++k) {
-        if (thpsource2::quick_skater_offered(k) || k == loaded_skater()) {
+    for (int k = 0; k < static_cast<int>(thpsource2::kSkaterSlots); ++k) {
+        if (thpsource2::quick_skater_offered(k) || runtime::new_skaters::there(k) || k == loaded_skater()) {
             out.push_back(k);
         }
     }
@@ -710,10 +711,12 @@ std::string progress_preview(int line) {
     const bool extended = runtime::host_options().extended_font_characters;
     std::vector<ap::Totals> all;
     for (int k : progress_skater_list()) {
-        all.push_back(progress_totals(k));
+        if (!runtime::new_skaters::is_new(k)) {   // ALL is THPS2's skaters: a disc more or less moves no total
+            all.push_back(progress_totals(k));
+        }
     }
     const int skater = loaded_skater();
-    const std::string name = thpsource2::kSkaterNames[static_cast<std::size_t>(skater)];
+    const std::string name = thpsource2::skater_label(skater);
     if (line == 0) {
         return ap::levels_preview(name, progress_totals(skater), all, extended);
     }
@@ -732,11 +735,11 @@ void progress_skater_lines(int skater, int index, int count, std::vector<runtime
     static int said = -1;
     if (said != skater) {
         said = skater;
-        say("progress: skater " + std::to_string(skater) + " " + thpsource2::kSkaterNames[static_cast<std::size_t>(skater)] + " | goals " + std::to_string(t.goals) +
+        say("progress: skater " + std::to_string(skater) + " " + thpsource2::skater_label(skater) + " | goals " + std::to_string(t.goals) +
             " | levels " + std::to_string(t.levels) + " | medals " + std::to_string(t.gold) + "/" + std::to_string(t.silver) + "/" + std::to_string(t.bronze) +
             " | cash " + std::to_string(t.career_cash) + " + " + std::to_string(t.contest_cash));
     }
-    for (const arcade_results::Text& x : ap::skater_lines(thpsource2::kSkaterNames[static_cast<std::size_t>(skater)], t, index, count,
+    for (const arcade_results::Text& x : ap::skater_lines(thpsource2::skater_label(skater), t, index, count,
                                                          runtime::host_options().extended_font_characters)) {
         runtime::HostOptions::ArcadeText a;
         a.text = x.text;
@@ -761,7 +764,7 @@ bool speed_run_unfinished(SessionResult& out, int& goals_total) {
     const std::uint32_t player = retail<std::uint32_t>(kPlayers);
     out = SessionResult{};
     out.level = g.level;
-    out.skater = player != 0 ? static_cast<int>(retail<std::uint32_t>(player + kPlayerCharacter)) : static_cast<int>(retail<std::uint32_t>(kSkaterSlot));
+    out.skater = skater_of_row(static_cast<int>(retail<std::uint32_t>(player != 0 ? player + kPlayerCharacter : kSkaterSlot)));
     out.score = player != 0 ? static_cast<std::int64_t>(retail<std::uint32_t>(player + kPlayerScore)) : 0;
     out.time_ms = static_cast<std::int64_t>(r.elapsed) * 1000 / 60;
     out.cash = g.cash || g.thps1;

@@ -3,11 +3,13 @@
 #include "standalone_style.hpp"
 
 #include "standalone_files.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
 #include "standalone_split.hpp"
 #include "standalone_userdata.hpp"
 #include "../../runtime/imported_assets.hpp"
 #include "../../runtime/level_set.hpp"
+#include "../../runtime/new_skaters.hpp"
 #include "../../runtime/style_models.hpp"
 
 #include <algorithm>
@@ -65,12 +67,17 @@ const std::string& served_name(const styles::Ref& ref) {
     return at->second;
 }
 
-// The style of another game the settings name for a player's skater, if that skater has it
+// The style of another game the settings name for a player's skater, if that skater has it; a new skater has no other kind, so his first is the default
 styles::Ref chosen(std::uint32_t slot, std::uint32_t character) {
     const styles::Ref ref = styles::parse(split_options().active ? split_options().style[slot < 2 ? slot : 0]
                                           : slot == 0            ? options_style_ref(character)
                                                                  : std::string());
-    return ref && styles::find(static_cast<int>(character), ref) != nullptr ? ref : styles::Ref{};
+    const int skater = skater_of_row(static_cast<int>(character));
+    const bool his = ref && styles::find(skater, ref) != nullptr;
+    if (runtime::new_skaters::is_new(skater) && !(his && !served_name(ref).empty())) {
+        return styles::parse(runtime::new_skaters::found(skater).styles.front());
+    }
+    return his ? ref : styles::Ref{};
 }
 
 }  // namespace

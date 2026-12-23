@@ -41,10 +41,16 @@ int find_deck(const std::vector<Deck>& all, const decks::Ref& ref);
 // recolour 3 or more
 [[nodiscard]] bool same_deck(const decks::Picture& a, const decks::Picture& b);
 
+// The name `skater`'s decks are listed under (Deck::skaters)
+std::string deck_owner(int skater);
+
+// What the imports have of the new skaters, into runtime::new_skaters::table(): at the start, and after an import or Remove
+void find_new_skaters(const std::filesystem::path& imported);
+
 // The styles of the other games `skater` has here (his own only), in the lists' order: THPS1's in the unpacked game data, THPS3's and THPS4's in the imports
 std::vector<const opentony::runtime::styles::Entry*> skater_styles(const std::filesystem::path& data, const std::filesystem::path& imported, int skater);
 
-// THPS2's deck `deck` (0..7, a created skater's 0..19) of `skater`'s set
+// Deck `deck` (0..7, a created skater's 0..19) of `skater`'s set: THPS2's, a new skater's from his disc
 decks::Ref own_deck_ref(int skater, int deck);
 
 }  // namespace thpsource2

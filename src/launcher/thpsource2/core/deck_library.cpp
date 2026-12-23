@@ -10,6 +10,7 @@
 
 #include "deck_names_generated.hpp"
 #include "runtime/imported_assets.hpp"
+#include "runtime/new_skaters_import.hpp"
 #include "settings.hpp"
 
 namespace thpsource2 {
@@ -120,7 +121,28 @@ bool Deck::is(const decks::Ref& other) const { return ref == other || std::find(
 
 bool same_deck(const decks::Picture& a, const decks::Picture& b) { return same_inside(inside(a), inside(b)); }
 
+std::string deck_owner(int skater) {
+    namespace ns = opentony::runtime::new_skaters;
+    return ns::is_new(skater) && ns::found(skater).disc_name != nullptr ? ns::found(skater).disc_name : skater_label(skater);
+}
+
+void find_new_skaters(const fs::path& imported) {
+    std::array<std::pair<std::string, const char*>, 8> spare{};   // the created skaters' decks, for a skater whose disc gives him none
+    for (std::size_t d = 0; d < spare.size(); ++d) {
+        spare[d] = {decks::format(own_deck_ref(13, static_cast<int>(d))), kDeckSetNames[13][d]};
+    }
+    opentony::runtime::new_skaters::table() = opentony::runtime::new_skaters::find(
+        [&](int game, const std::string& file) {
+            const std::vector<std::uint8_t> b = bytes_of(imported / ("THPS" + std::to_string(game)) / file);
+            return std::string(b.begin(), b.end());
+        },
+        spare);
+}
+
 decks::Ref own_deck_ref(int skater, int deck) {
+    if (opentony::runtime::new_skaters::is_new(skater)) {
+        return deck >= 0 && deck < 8 ? decks::parse(opentony::runtime::new_skaters::found(skater).decks[static_cast<std::size_t>(deck)]) : decks::Ref{};
+    }
     if (skater < 0 || skater >= static_cast<int>(kDeckSetFiles.size()) || deck < 0 || deck >= skater_deck_count(skater)) {
         return {};
     }

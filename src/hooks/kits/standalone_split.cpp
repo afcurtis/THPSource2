@@ -1,11 +1,13 @@
 // The launcher's Split Screen (standalone_split.hpp; docs/LAUNCHER.md, "Split Screen").
 #include "standalone_split.hpp"
+#include "standalone_new_skaters.hpp"
 #include "standalone_style.hpp"
 #include "standalone_trick_list.hpp"
 
 #include "guest_arena.hpp"
 #include "../../launcher/split_rounds.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/new_skaters.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -150,8 +152,8 @@ void read() {
             o.layout = value == "side" ? 1 : 2;
         } else if (key == "p2") {
             int skater = -1, look = 0;
-            if (std::sscanf(value.c_str(), "%d:%d", &skater, &look) >= 1 && skater >= 0 && skater < 20) {
-                o.p2_skater = skater;
+            if (std::sscanf(value.c_str(), "%d:%d", &skater, &look) >= 1 && skater >= 0 && skater < runtime::new_skaters::kSlots) {
+                o.p2_skater = new_skater_or_tony(skater);
                 o.p2_look = look >= 0 && look <= 3 ? look : 0;
             }
         } else if (key == "hcap") {
@@ -311,7 +313,7 @@ void split_level_select(void (*select)(std::uint32_t character, std::uint32_t pl
     }
     retail<std::uint32_t>(0x00561c74) = o.mode;
     retail<std::uint8_t>(0x00561c70) = split_two_player_byte();
-    select(static_cast<std::uint32_t>(o.p2_skater), 1);
+    select(static_cast<std::uint32_t>(row_of_skater(o.p2_skater, 1)), 1);
     const std::uint32_t slot = kSlotEntries + kSlotStride;
     const std::uint32_t character = retail<std::uint32_t>(slot);
     if (character < 20) {   // the style, as options_choose_skater's write_look does for player one: only one the row has and has open

@@ -3,6 +3,7 @@
 // Unset, nothing is installed and nothing is read.
 #include "standalone_stats.hpp"
 
+#include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"  // speed_run_cash_taken: a speed run's cash, given back to the record, still counts here
 #include "standalone_moves.hpp"
 #include "standalone_scores.hpp"   // scores_combo: a visit's biggest combo goes on the score file's combo board
@@ -461,6 +462,7 @@ void stats_each_poll() {
             // (a speed run gives its cash back to the record every poll: what it gave back is added, so the stats count it as earned)
             s.cash = retail<std::uint32_t>(kCareerRecords + static_cast<std::uint32_t>(s.skater) * kCareerRecordSize + 4) + speed_run_cash_taken(s.skater);
         }
+        s.skater = skater_of_row(s.skater);   // (the cash above by the game's row: who it is by the files' number)
         if (s.mode == 1) {
             s.goals = thps4_active() ? thps4_goals_of_run() : retail<std::uint32_t>(kGoalsGot) & 0x3ffu;
         }

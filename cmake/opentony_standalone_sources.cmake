@@ -45,6 +45,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_challenge.cpp"             # the quick start's Goals Speed Run and Competition Session (docs/LAUNCHER.md, "Quick start")
     "${_kits}/standalone_thps4.cpp"                 # THPS4's own career in play (plans THPS4career.md): the goal icons, the prompt, the goals (runtime/thps4_career.hpp)
     "${_kits}/standalone_deck.cpp"                  # a deck of another skater or game on the board (plans PSXAssets.md A3)
+    "${_kits}/standalone_new_skaters.cpp"           # the skaters of the THPS3 and THPS4 discs (plans PSXAssets.md A5)
     "${_kits}/standalone_style.cpp"                 # a skater's style of another game (plans PSXAssets.md A4)
     "${_kits}/standalone_moves.cpp"                 # the moves of the four games: the choice and the score tag (plans PSXAssets.md A7)
     "${_kits}/standalone_trick_list.cpp"            # the tricks of THPS3 and THPS4 behind THPS2's own (plans PSXAssets.md A6)

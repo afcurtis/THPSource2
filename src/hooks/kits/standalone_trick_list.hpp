@@ -16,6 +16,11 @@ void install_trick_list();
 bool trick_list_has(std::span<const char* const> names);
 // A THPS4 CAREER run is played with the merged list whatever the trick set holds; off, the game's own files again. Between two levels only: neither file is loaded then
 void career_trick_list(bool on);
+// The level about to load has a new skater with tricks past THPS2's own (standalone_new_skaters.cpp): `hash` is the merged list's they are numbered in, 0 for no such
+// skater. True: that list is in play. As career_trick_list, between two levels only
+bool new_skater_trick_list(std::uint32_t hash);
+bool past_thps2(const std::uint8_t (&block)[0x35]);                // the block has such a trick
+void own_tricks(std::uint8_t (&block)[0x35], bool list);           // the block without the records the list in play lacks (`list` false: THPS2's own)
 // The pivots' animations of the merged bank for the level about to load, or not (then the game's own bank is served, unless the set has the merged one)
 void pivot_animations(bool on);
 // A binding block with the records the list in play does not have taken out (every one past THPS2's when the merged list could not be made)

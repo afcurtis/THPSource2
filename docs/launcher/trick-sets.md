@@ -64,6 +64,7 @@ import works, one from before this too, and removing a disc needs nothing.
 - **Start from** has a second list, the game, when another has that skater (`skater_games`): THPS1, THPS2, and a disc's (by name in its exe's roster) THPS3, THPS4. `skater_set(skater, game)` reads the disc's key stream; what THPS2's
   buttons cannot take goes to the nearest free ones, said under the row: One Foot Japan (a special in THPS2, a plain grab there) and Caballero's 180 Rock n Roll (a diagonal with Grind: left out). A row nobody fills
   gets THPS2's own trick there.
+  A skater of a disc (`docs/PSX_ASSETS.md` "New skaters") has his discs' alone, and with no set chosen plays the first of them (`new_skaters_text`, `OT_NEW_SKATERS`).
 - **Stats**: an imported trick joins the trick totals once it was landed. It does not tag a score.
 - **Extras** (`trick_list::Extra`): a THPS2 trick's script under another name, with its points, animations and single operands (`numbers`) swapped; appended `Animation`s are packed by `encode` (19 parts a frame, three
   angles and three offsets each, THPS2's skeleton; `decode` reads them). One whose name a disc already brought is skipped. Both callers (`TrickCatalog::load`, `install_trick_list`) must pass the same. Room left with
