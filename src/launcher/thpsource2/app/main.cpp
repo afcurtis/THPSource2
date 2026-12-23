@@ -44,6 +44,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "imgui.h"
+#include "imgui_internal.h"   // ItemAdd, ButtonBehavior: the Last run card
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
 
@@ -7691,6 +7692,22 @@ private:
         return shown;
     }
 
+    // The whole card as a button. For the keys and the controller it sits at the card's top, left of the x (up to `nav_max`): ImGui's moves would pass over a
+    // button with others inside it, so Down goes to the card, Right from it to the x, Down to the trophies' line. They stop on it only when it opens something
+    bool last_card_button(ImVec2 size, ImVec2 nav_max) const {
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const ImRect all(min, ImVec2(min.x + size.x, min.y + size.y)), nav(min, nav_max);
+        const ImGuiID id = ImGui::GetID("##lastrun");
+        ImGui::ItemSize(size);
+        if (!ImGui::ItemAdd(all, id, &nav, last_card_runs.empty() ? ImGuiItemFlags_NoNav : ImGuiItemFlags_None)) {
+            return false;
+        }
+        bool hovered = false, held = false;
+        const bool pressed = ImGui::ButtonBehavior(all, id, &hovered, &held);
+        ImGui::RenderNavCursor(all, id);
+        return pressed;
+    }
+
     void last_run_card(float width) {
         namespace sc = opentony::scores;
         namespace sr = opentony::splitrounds;
@@ -7698,7 +7715,9 @@ private:
         const ImVec2 min = ImGui::GetCursorScreenPos();
         nav_target(0, 7);   // the right column's first stop, above the settings
         ImGui::SetNextItemAllowOverlap();   // the x over it takes the pointer first
-        const bool open = ImGui::InvisibleButton("##lastrun", ImVec2(width, l.height)) && !last_card_runs.empty();
+        const float close_d = std::floor(l.title_h * 0.9f);   // the round x, on the title row
+        const ImVec2 close_at(std::floor(min.x + width - l.pad * 0.65f - close_d), std::floor(min.y + l.pad + l.title_h * 0.5f - close_d * 0.5f));
+        const bool open = last_card_button(ImVec2(width, l.height), ImVec2(close_at.x - px(4.0f), min.y + l.pad + l.title_h * 1.3f)) && !last_card_runs.empty();
         nav_spot(0, 7, true);
         const bool hot = !last_card_runs.empty() && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
         if (!last_card_runs.empty()) {
@@ -7843,10 +7862,10 @@ private:
             ImGui::SetCursorScreenPos(after);
         }
         // the x: a round button on the title row, its cross on the pixel grid so it sits in the middle of the circle
-        const float d = std::floor(l.title_h * 0.9f);
+        const float d = close_d;
         const ImVec2 after_card = ImGui::GetCursorScreenPos();
-        ImGui::SetCursorScreenPos(ImVec2(std::floor(max.x - l.pad * 0.65f - d), std::floor(title_mid - d * 0.5f)));
-        const bool close = ImGui::InvisibleButton("##dismiss", ImVec2(d, d));
+        ImGui::SetCursorScreenPos(close_at);
+        const bool close = ImGui::InvisibleButton("##dismiss", ImVec2(d, d), ImGuiButtonFlags_EnableNav);
         const bool close_hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
         tooltip("Closes this card.");
         const ImVec2 bmin = ImGui::GetItemRectMin();
@@ -7861,6 +7880,7 @@ private:
         ImGui::SetCursorScreenPos(after_card);
         if (close) {
             last_card = false;
+            focus_home = true;   // Console mode: the focus goes to the way last started, not to a card that is gone
         } else if (open_page) {
             open_trophies();
         } else if (open) {
