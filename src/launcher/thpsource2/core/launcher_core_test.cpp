@@ -4173,11 +4173,28 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         by_visits("sk.both_ways", {with_count(0, 1, "switch", 99), with_count(0, 0, "switch", 500)}, {with_count(0, 1, "switch", 101)});
         for (const auto& [id, key, target] : {std::tuple{"sk.run_on", "longest_line", 10}, {"sk.show_off", "line_specials", 2}, {"sk.connect_four", "line_gaps", 4}, {"sk.no_repeats", "line_distinct", 12},
                                               {"sk.everything_bagel", "line_kinds", 4}, {"sk.so_close", "bailed_line", 12}, {"sk.slow_burn", "longest_grind_ms", 3000}, {"sk.steady_hands", "longest_manual_ms", 4000},
-                                              {"sk.end_of_the_line", "longest_grind_dist", 14550}, {"sk.hang_time", "highest_air", 1455}, {"sk.knees_of_steel", "biggest_drop", 3492},
+                                              {"sk.end_of_the_line", "longest_grind_dist", 14550}, {"sk.hang_time", "highest_air", 1455}, {"sk.low_orbit", "highest_air", 1746}, {"sk.knees_of_steel", "biggest_drop", 2328},
                                               {"sk.squeaky_clean", "longest_clean_ms", 180000}, {"sk.linked_up", "best_combo", 10000}}) {
             by_visits(id, {with_record(key, target - 1), with_record(key, target - 1)}, {with_record(key, target)});
             by_visits(id, {}, {with_record(key, target + 1)});
         }
+    }
+    {   // a goal got with a cheat on is in the career's save like any other: it counts only when a visit without a cheat has it too
+        tr::Sources from;
+        from.career.of(0).merge(0, (1u << 4) | (1u << 8), 0, 0);
+        CHECK(value("t2.barrel_of_laughs", from).met && value("t2.directors_cut", from).value == 1);
+        st::Visit cheat = with_goals(0, 0, {4});
+        cheat.cheat = true;
+        from.visits = {cheat};
+        CHECK(!value("t2.barrel_of_laughs", from).met && value("t2.directors_cut", from).value == 1);
+        from.visits = {with_goals(0, 1, {5}), cheat, with_goals(0, 0, {8})};
+        CHECK(!value("t2.barrel_of_laughs", from).met);
+        from.career.of(1).merge(0, 1u << 4, 0, 0);   // another skater's, got before the visits were kept
+        CHECK(value("t2.barrel_of_laughs", from).met);
+        tr::Sources again;
+        again.career.of(0).merge(0, 1u << 4, 0, 0);
+        again.visits = {with_goals(0, 0, {4}), cheat};
+        CHECK(value("t2.barrel_of_laughs", again).met);
     }
     {   // tricks: the name with its marks, stance and short forms; whose, where; a special is not the ordinary trick of its name
         by_visits("sk.nine_hundred", {with_tricks(0, 0, {{"{the 900}", 9, 0, 0, 0}}), with_tricks(0, 1, {{"{THE 900}", 9, 0, 0, 0}}), with_tricks(0, 0, {{"the 900", 9, 0, 0, 0}})},

@@ -19,6 +19,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -64,17 +66,38 @@ inline World build_world(Import import, const Sources& from) {
         events.push_back({&r.date, nullptr, &r});
     }
     std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.date->empty() != b.date->empty() ? b.date->empty() : *a.date < *b.date; });
+    // The saves hold a goal got with a cheat on like any other. stats.tsv marks the visit it was got in, once (a goal the career has is not got again): such a goal
+    // counts only when a visit without a cheat has it too
+    struct Goals {
+        std::uint32_t clean = 0, cheated = 0;
+    };
+    std::map<std::pair<int, int>, Goals> got;   // by skater and level
     for (const Event& e : events) {
         if (const auto f = e.visit != nullptr ? world.facts(*e.visit) : World::facts(*e.run)) {
             world.add(*f);
+            if (f->goals != 0) {
+                got[{f->skater, f->level}].clean |= f->goals;
+            }
+        } else if (e.visit != nullptr && e.visit->cheat) {
+            st::Visit goals;
+            goals.level = e.visit->level;
+            goals.skater = e.visit->skater;
+            std::copy_if(e.visit->records.begin(), e.visit->records.end(), std::back_inserter(goals.records), [](const st::Record& r) { return r.key == st::kGoalKey; });
+            if (const auto cheat = goals.records.empty() ? std::nullopt : world.facts(goals)) {
+                got[{cheat->skater, cheat->level}].cheated |= cheat->goals;
+            }
         }
     }
+    const auto honest = [&got](int skater, int level, std::uint32_t goals) {
+        const auto at = got.find({skater, level});
+        return at == got.end() ? goals : goals & ~(at->second.cheated & ~at->second.clean);
+    };
     // the saves: who and where, not when
     for (int skater = opentony::kitdll::arcade_career::kShared; skater < kSkaters; ++skater) {   // (kShared: a file from before each skater had a career of their own)
         if (const auto* own = from.career.find(skater)) {
             for (const auto& [level, at] : own->all()) {
                 if (level >= 0 && level < sc::kThps4First) {
-                    world.add(World::career_facts(skater, level, at.goals));
+                    world.add(World::career_facts(skater, level, static_cast<std::uint16_t>(honest(skater, level, at.goals))));
                 }
             }
         }
@@ -94,6 +117,7 @@ inline World build_world(Import import, const Sources& from) {
             for (int goal = 0; goal < st::level_goal_count(level); ++goal) {
                 f.goals |= from.saved.goal(skater, level, goal) ? 1u << goal : 0u;
             }
+            f.goals = honest(skater, level, f.goals);
             f.medal = st::is_contest_level(level) ? st::medal_rank(from.saved.medal(skater, level)) : 0;
             if (st::is_listed_skater(skater) && (f.goals != 0 || f.medal != 0)) {
                 world.add(f);
