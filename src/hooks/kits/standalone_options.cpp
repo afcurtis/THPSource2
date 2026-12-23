@@ -942,10 +942,16 @@ void shuffle_first_song() {
 // A Goals Speed Run waits on its goals screen (the level's checklist, with Play and Back) so the player can read the goals, and a single session or competition from the
 // launcher (OT_QUICK_WAIT) on its rules screen, which then has PLAY alone (GoalScreens::loading_start); every other quick start presses Play itself, and so does a speed
 // run under OT_SPEED_RUN_TEST (a headless check has no one to press it)
+// Arcade (2026-12-23, the person's ask): every run picked from a level list waits, on whatever screen its mode has; its home (the boot, QUIT, Settings' reload) never does.
+// OT_ARCADE_TEST_PLAY=1: only a speed run and a career on a goals screen wait, as before that day, for scripts whose steps are timed so
 bool player_starts_run() {
     static const bool test = std::getenv("OT_SPEED_RUN_TEST") != nullptr || std::getenv("OT_CAREER_TEST") != nullptr;
-    // (Arcade's CAREER waits on its goals screen too, A11: the goals still to get are read there)
-    // (THPS4's own career has no such screen: its goals are met in the level)
+    if (runtime::host_options().arcade) {
+        static const bool pressed = flag("OT_ARCADE_TEST_PLAY");
+        const bool goals = !thps4_active() && (game_options().quick_mode == QuickMode::SpeedRun || game_options().quick_mode == QuickMode::Career);
+        return !runtime::host_options().arcade_home && !test && (goals || !pressed);
+    }
+    // (THPS4's own career from a probe, OT_THPS4_CAREER: its goals are met in the level, nothing to read before it)
     if (thps4_active()) {
         return false;
     }
@@ -1202,6 +1208,16 @@ static void arcade_each_poll() {
         std::fflush(stdout);
     }
     last_status = status;
+    {
+        // the run's log: a loading screen that waits for the player's PLAY, and the press
+        static bool waiting = false;
+        const bool waits = runtime::host_options().goals_screen_up && player_starts_run();
+        if (waits != waiting) {
+            waiting = waits;
+            std::printf("options: arcade: the loading screen %s\n", waits ? "waits for PLAY" : "is gone, the run plays");
+            std::fflush(stdout);
+        }
+    }
     {
         // the run's log, once a skater object: the deck bonus SkaterKit::init_stats gave (tenths of a level on stats 0..3 and 5, from the best deck owned) and the
         // trucks it took (+0x29b7: 0 Tight, 1 Medium, 2 Loose)

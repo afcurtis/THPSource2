@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "checklist_panel.hpp"
 #include "createobj_kit.hpp"
 #include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
@@ -637,14 +638,27 @@ void CreateObjKit::career_loading_screen(Word mode) {
     constexpr Word kPlayPrompt = 0x0056206c;
     constexpr Word kBackPrompt = 0x00562058;
     constexpr Word kFontMapped = 0x00562079;
-    engine(kFontLoad, {kGoalFont}, text_at(kGoalFont));
+    // Not retail: an imported game's level loads over that game's own picture (plans PSXAssets.md A11), with no checklist where the picture has its own; asked first, as
+    // it may have the checklist written in light (checklist_light), with a font and a strike-out of its own
+    bool own_text = false;
+    char own[16] = {};
+    host_options().checklist_light = false;
+    const bool own_picture = host_options().loading_picture != nullptr && host_options().loading_picture(s(global_word(m_, kCurrentLevel)), false, true, own, own_text);
+    const bool light = host_options().checklist_light;
+    if (light) {
+        set_string(checklist::kLightFontName, HostOptions::kLightGoalFont);
+        set_string(checklist::kLightStrikeName, HostOptions::kLightStrike);
+    }
+    const Word goal_font = light ? checklist::kLightFontName : kGoalFont;
+    engine(kFontLoad, {goal_font}, text_at(goal_font));
     method(kFontConstruct, kFont);
-    copy_font_fields(kFont, engine_value(0x0044b000, {kGoalFont}, text_at(kGoalFont)));   // Font_Find: the record the local font is filled from
+    copy_font_fields(kFont, engine_value(0x0044b000, {goal_font}, text_at(goal_font)));   // Font_Find: the record the local font is filled from
     set_global_word(m_, kFont + 4, 1);
     set_global_word(m_, kFont + 8, 3);
-    set_global_word(m_, kFont + 0x14, 0x80);
-    set_global_word(m_, kFont + 0x18, 0x80);
-    set_global_word(m_, kFont + 0x1c, 0x80);
+    const Word ink = light ? checklist::kLightInk : 0x80u;
+    set_global_word(m_, kFont + 0x14, ink);
+    set_global_word(m_, kFont + 0x18, ink);
+    set_global_word(m_, kFont + 0x1c, ink);
     set_global_byte(m_, kFont + 0x21, 0);
     set_global_word(m_, kFont + 0xc, 0);
     set_global_word(m_, kFont + 0x10, 0);
@@ -661,10 +675,7 @@ void CreateObjKit::career_loading_screen(Word mode) {
         }
         return made;
     };
-    // Not retail: an imported game's level loads over that game's own picture (plans PSXAssets.md A11), with no checklist where the picture has its own
-    bool own_text = false;
-    char own[16] = {};
-    if (host_options().loading_picture != nullptr && host_options().loading_picture(s(global_word(m_, kCurrentLevel)), false, true, own, own_text)) {
+    if (own_picture) {
         constexpr Word kPictureName = 0x7ff0e9f0;   // the scratch window (goals_loading.cpp has the same)
         for (Word k = 0; k < sizeof own; ++k) {
             set_byte_at(m_, kPictureName + k, static_cast<std::uint8_t>(own[k]));
@@ -675,7 +686,7 @@ void CreateObjKit::career_loading_screen(Word mode) {
     } else {
         set_global_word(m_, kBackgroundSprite, sprite(0x00525304, 1));
     }
-    set_global_word(m_, kScribbleSprite, sprite(0x005252f4, 0));
+    set_global_word(m_, kScribbleSprite, sprite(light ? checklist::kLightStrikeName : 0x005252f4u, 0));
     auto prompt = [&](Word name, Word x) {
         const Word block = operator_new(0xb0);
         return block != 0 ? method(kPromptConstruct, block, {name, kBlankText, kFont, x, 0xdc, 0xffffffffu, global_word(m_, kPromptFileOffset) + 0x14}, text_at(name)) : 0u;
@@ -721,12 +732,15 @@ void CreateObjKit::career_loading_screen(Word mode) {
             method(0x0044a070, kFont, {0x1a6, y, kAmount, 0}, text_at(kAmount));
         }
         set_global_word(m_, kFont + 4, 1);
+        if (light) {
+            checklist::draw_panel([&](std::initializer_list<Word> rect) { engine(checklist::kFlatRectangle, rect); });
+        }
         method(kSpriteDraw, global_word(m_, kBackgroundSprite), {word_at(m_, global_word(m_, kRenderer) + 0x88), 0, 0});
         engine(0x004e8740, {0});
         engine(0x004c9300, {1});
         engine(0x00430510);
     }
-    engine(kFontUnload, {kGoalFont}, text_at(kGoalFont));
+    engine(kFontUnload, {goal_font}, text_at(goal_font));
     method(kFontDestruct, kFont);
 }
 

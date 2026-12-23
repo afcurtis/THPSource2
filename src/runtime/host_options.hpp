@@ -120,7 +120,7 @@ struct HostOptions {
     // .psh served by the file backend) that player `slot`'s `character` takes in place of the row's; asked wherever the row's name was (Skater_SelectModelName)
     bool (*style_model)(std::uint32_t slot, std::uint32_t character, char (&name)[16]) = nullptr;
     // The imported discs' loading pictures and pick-up models (plans PSXAssets.md A11; standalone_pictures.cpp; null: the game's own). loading_picture: true with
-    // the level's own game's picture, toned for the rules' light text or the `checklist`'s dark (a name the file backend serves) and whether its titles and goals are drawn in (no lines over it). level_items, at a level's
+    // the level's own game's picture, toned for the rules' light text (a `checklist`'s in its own colours, checklist_light set; a name the file backend serves) and whether its titles and goals are drawn in (no lines over it). level_items, at a level's
     // load: the power-up kinds (a bit each) its own game has models for, `name` the items file to load for them ("" : none, or the THPS3 set's own)
     bool (*loading_picture)(std::int32_t level, bool park, bool checklist, char (&name)[16], bool& own_text) = nullptr;
     std::uint32_t (*level_items)(std::int32_t level, char (&name)[16]) = nullptr;
@@ -139,6 +139,11 @@ struct HostOptions {
     bool wide_animations = false;
     std::uint16_t extra_animations[8] = {};
     void (*before_animations)() = nullptr;
+    // The goals checklist now loading is written in light over a see-through dark panel, the picture in its own colours (standalone_pictures.cpp; the THPS3 and THPS4 sets'):
+    // the goal font and the strike-out are then the files kLightGoalFont and kLightStrike, which the backend serves. The game's own checklist: dark on its paper, no panel
+    static constexpr const char* kLightGoalFont = "otgoal.fnt";
+    static constexpr const char* kLightStrike = "otscrib.bmp";
+    bool checklist_light = false;
     bool picture_has_text = false;       // the picture now up has its lines drawn in: none over it, on the loading screen or the goals screen after it
     std::uint32_t items_region = 0xff;   // `name`'s PSX region while the level is loaded
     std::uint32_t items_kinds = 0;

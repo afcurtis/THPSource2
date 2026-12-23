@@ -117,7 +117,10 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Pictures.** THPS1 by row: `load_war`, `load_sch`, `load_mal`, `loadcp1` (Chicago), `load_dow`, `load_dhj`, `loadcp2` (Burnside), `load_san`, `loadcp3` (Roswell). THPS3 `lev2{foun,la,rio,burb,air,skil,cana,toky,down}`
   (`lev2dwn2` is Downhill with a title drawn in: unused). THPS4 `a{1,2,3,5,6,7,8,9}ls1car`. A park loaded under the THPS3 or THPS4 set: `lev2park` (never seen: not known to happen).
 - **Text over them.** THPS1's carry their titles, goals and rules: no lines over them (`HostOptions::picture_has_text`, the goals screen after the load included), only PLAY / BACK. The rules screens write light on
-  dark: THPS4's pale prints are dimmed to 55 %. The checklist writes dark on paper: under it THPS3's and THPS4's are washed out (35 % picture). THPS4's have words drawn in, so a French or German disc shows its own.
+  dark: THPS4's pale prints are dimmed to 55 %. THPS4's have words drawn in, so a French or German disc shows its own. THPS4's own career has no lines at all: its picture bare, in its own colours.
+- **The checklist over THPS3's and THPS4's (2026-12-23; was dark on a picture washed out to 35 %).** The picture in its own colours, the lines in light over a see-through dark panel, the strike-out bright red
+  (`HostOptions::checklist_light`, set by `loading_picture`; `runtime/checklist_panel.hpp`). The goal font's ink is its palette and the strike-out a picture, so `light_checklist_files` makes both again from the game's own
+  (`otgoal.fnt`, `otscrib.bmp`). The panel is two of the game's half-and-half rectangles, drawn after the lines and before the picture. THPS2's checklist (its own paper) and THPS1's pictures are as they were.
 - **Pick-ups.** `items.psx` of THPS1 has only the letters; THPS3's has letters, tape (THPS2's, the same), cash and, as its stat points and decks, the money bags (the B3 seam: `sk3items.psx`). THPS4's rows keep
   THPS2's outside its career (its `items.psx` is THPS3's; the career has `sk4items`). `powerup_construct` swaps region and model only: kind, place and reach are untouched.
 - **Medals.** THPS1's and THPS3's `skmedals.psx` differ from the PC game's: on their levels they are provided under that name (taken back at the next level). Not seen on a podium.

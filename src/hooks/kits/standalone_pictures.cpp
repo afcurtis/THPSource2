@@ -9,6 +9,7 @@
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/level_set.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -51,20 +52,58 @@ constexpr const char* kThps1Pictures[] = {"load_war", "load_sch", "load_mal", "l
 constexpr const char* kThps3Pictures[] = {"lev2foun", "lev2la", "lev2rio", "lev2burb", "lev2air", "lev2skil", "lev2cana", "lev2toky", "lev2down"};
 constexpr const char* kThps4Pictures[] = {"a1ls1car", "a2ls1car", "a3ls1car", "a5ls1car", "a6ls1car", "a7ls1car", "a8ls1car", "a9ls1car"};
 
-// Under the game's lines: the rules screens write light on dark, so THPS4's pale sepia prints are dimmed (THPS3's shots are dark enough); the goals checklist writes dark on
-// paper, so they are washed out towards it. An 8-bit BMP's palette (B, G, R, 0); the picture's own words stay legible either way
-void tone(std::vector<std::uint8_t>& bmp, bool paper) {
+// Under the rules screens' light lines THPS4's pale sepia prints are dimmed (THPS3's shots are dark enough). An 8-bit BMP's palette (B, G, R, 0)
+void tone(std::vector<std::uint8_t>& bmp) {
     constexpr std::size_t kPalette = 54;   // after the file and info headers
     if (bmp.size() < kPalette || bmp[0] != 'B' || bmp[1] != 'M' || bmp[28] != 8) {
         return;
     }
-    constexpr int kPaper[3] = {185, 200, 205};
     const std::size_t pixels = bmp[10] | bmp[11] << 8 | static_cast<std::size_t>(bmp[12]) << 16;
     for (std::size_t at = kPalette; at + 4 <= pixels && at + 4 <= bmp.size(); at += 4) {
         for (std::size_t k = 0; k < 3; ++k) {
-            bmp[at + k] = static_cast<std::uint8_t>(paper ? (bmp[at + k] * 35 + kPaper[k] * 65) / 100 : bmp[at + k] * 55 / 100);
+            bmp[at + k] = static_cast<std::uint8_t>(bmp[at + k] * 55 / 100);
         }
     }
+}
+
+// The goals checklist in light (HostOptions::checklist_light): the goal font (a count, 16 bytes a glyph, then 16 colours of 5 bits, red lowest) with its dark ink made
+// a warm white and its soft edges a little darker, and the strike-out's dark red (an 8-bit BMP, magenta clear) a bright one. Made from the game's own files
+bool light_checklist_files() {
+    static bool made = false;
+    if (made) {
+        return true;
+    }
+    std::vector<std::uint8_t> font, strike;
+    if (!(read_data_file("data/s2goal.fnt", font) || read_data_file("s2goal.fnt", font)) || !(read_data_file("data/s2_scrib.bmp", strike) || read_data_file("s2_scrib.bmp", strike))) {
+        return false;
+    }
+    const std::size_t glyphs = font.size() < 4 ? 0 : font[0] | static_cast<std::size_t>(font[1]) << 8;
+    const std::size_t palette = 4 + 16 * glyphs;
+    if (glyphs == 0 || font.size() < palette + 32 || strike.size() < 54 || strike[0] != 'B' || strike[1] != 'M' || strike[28] != 8) {
+        return false;
+    }
+    for (std::size_t k = 1; k < 16; ++k) {
+        const std::size_t at = palette + 2 * k;
+        const int colour = font[at] | font[at + 1] << 8;
+        if (colour == 0xffff) {
+            continue;   // (unused)
+        }
+        const int ink = 31 - ((colour & 31) + (colour >> 5 & 31) + (colour >> 10 & 31)) / 3;   // 26 the pen's middle .. 19 its edge, most of a thin stroke
+        const int light = std::clamp(31 - (26 - ink) * 6 / 7, 20, 31);
+        const int made_colour = (colour & 0x8000) | light * 26 / 31 << 10 | light * 30 / 31 << 5 | light;
+        font[at] = static_cast<std::uint8_t>(made_colour);
+        font[at + 1] = static_cast<std::uint8_t>(made_colour >> 8);
+    }
+    const std::size_t pixels = strike[10] | static_cast<std::size_t>(strike[11]) << 8;
+    for (std::size_t at = 54; at + 4 <= pixels && at + 4 <= strike.size(); at += 4) {
+        if (strike[at + 2] > 60 && strike[at] < 60) {   // B, G, R: the reds
+            strike[at] = 40, strike[at + 1] = 48, strike[at + 2] = 232;
+        }
+    }
+    provide_file(runtime::HostOptions::kLightGoalFont, std::move(font));
+    provide_file(runtime::HostOptions::kLightStrike, std::move(strike));
+    made = true;
+    return true;
 }
 
 }  // namespace
@@ -98,12 +137,16 @@ bool loading_picture(std::int32_t level, bool park, bool checklist, char (&name)
     if (bytes.empty()) {
         return false;
     }
-    if (game == 4 || (game == 3 && checklist)) {
-        tone(bytes, checklist);
+    // THPS4's career has no goals to list: its picture alone
+    const bool bare = game == 4 && thps4_active();
+    if (checklist) {
+        runtime::host_options().checklist_light = game != 1 && !bare && light_checklist_files();
+    } else if (game == 4 && !bare) {
+        tone(bytes);
     }
     std::snprintf(name, sizeof name, "otl%d_%02d.bmp", game, (park ? 99 : row) + (checklist ? 50 : 0));
     provide_file(name, std::move(bytes));
-    own_text = game == 1 && !park;   // THPS1's pictures carry their titles, goals and rules
+    own_text = bare || (game == 1 && !park);   // THPS1's pictures carry their titles, goals and rules
     std::printf("pictures: level %d loads over THPS%d's %s\n", level, game, file.c_str());
     std::fflush(stdout);
     return true;

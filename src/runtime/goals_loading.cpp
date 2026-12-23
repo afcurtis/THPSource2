@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "level_set.hpp"
+#include "checklist_panel.hpp"
 #include "goals.hpp"
 #include "host_options.hpp"
 #include "seam_addresses_generated.hpp"
@@ -381,14 +382,17 @@ void GoalScreens::goals_run() {
     bool loaded_main = false;
     bool loaded_skater = false;
     const bool checklist = global_byte(m_, kGoalsMode) != 0;
+    const bool light = checklist && host_options().checklist_light;   // not retail: career_loading_screen left the light font's name in the scratch window
+    const std::uint32_t goal_font = light ? runtime::checklist::kLightFontName : kFontNameGoal;
     if (checklist) {
-        font_load(kFontNameGoal);
-        copy_font_named(kFontC, kFontNameGoal);
+        font_load(goal_font);
+        copy_font_named(kFontC, goal_font);
         set_global_word(m_, kFontC + 4, 1);
         set_global_word(m_, kFontC + 8, 3);
-        set_global_word(m_, kFontC + 0x14, 0x80);
-        set_global_word(m_, kFontC + 0x18, 0x80);
-        set_global_word(m_, kFontC + 0x1c, 0x80);
+        const std::uint32_t ink = light ? runtime::checklist::kLightInk : 0x80u;
+        set_global_word(m_, kFontC + 0x14, ink);
+        set_global_word(m_, kFontC + 0x18, ink);
+        set_global_word(m_, kFontC + 0x1c, ink);
         set_global_byte(m_, kFontC + 0x21, 0);
         set_global_word(m_, kFontC + 0xc, 0);
         set_global_word(m_, kFontC + 0x10, 0);
@@ -450,7 +454,7 @@ void GoalScreens::goals_run() {
         destroy_sprite(kBackground);
         if (checklist) {
             destroy_sprite(kGoalSprite);
-            font_unload(kFontNameGoal);
+            font_unload(goal_font);
             if (!back) {
                 set_global_byte(m_, kGoalsMode, 0);
             }
@@ -493,6 +497,13 @@ void GoalScreens::goals_run() {
     engine(0x0047fb20);
     engine(0x004dbd90);
     host_options().goals_screen_up = true;
+    // Not retail: the pads are read two or three times a frame (0x00489a10 here twice, and in 0x00452430) and the press looked at after the second alone: an edge another
+    // one found was cleared unseen, that PLAY was lost, and the key had to be let go and pressed again. Arcade's every run waits here, so each one's is kept
+    bool pressed_one = false, pressed_two = false;
+    const auto keep_press = [&] {
+        pressed_one = pressed_one || (host_options().arcade && global_byte(m_, 0x0056b029) != 0);
+        pressed_two = pressed_two || (host_options().arcade && global_byte(m_, 0x0056b195) != 0);
+    };
     for (;;) {                                                              // (the loop jumps back to the frame tick, past these two calls)
         game_frame_tick();
         engine(0x004f5ff0);
@@ -530,6 +541,9 @@ void GoalScreens::goals_run() {
                 engine(0x0044a070, {font_at(kFontC), 0x1a6, u(y), kScratchLine, 0}, reward);
             }
             set_global_word(m_, kFontC + 4, 1);
+            if (light) {
+                runtime::checklist::draw_panel([&](std::initializer_list<std::uint32_t> rect) { engine(runtime::checklist::kFlatRectangle, rect); });
+            }
         } else {
             std::int32_t y = 0x3c;
             for (std::uint32_t at = global_word(m_, kCaption); byte_at(m_, word_at(m_, at)) != 0; at += 4) {
@@ -547,6 +561,7 @@ void GoalScreens::goals_run() {
             }
         }
         engine(0x00489a10);
+        keep_press();
         for (const std::uint32_t slot : {kPromptPlay, kPromptBack}) {
             const std::uint32_t window = word_at(m_, slot);
             if (window != 0) {
@@ -566,11 +581,12 @@ void GoalScreens::goals_run() {
             set_global_byte(m_, 0x006a1417, 0);
         }
         pad_scan();
+        keep_press();
         bool confirmed = false;
         if (global_byte(m_, kModeFlag) != 1 && (engine_value(0x0047fac0) & 0xff) != 0) {
-            if (global_byte(m_, 0x0056b029) != 0) {
+            if (pressed_one || global_byte(m_, 0x0056b029) != 0) {
                 confirmed = true;
-            } else if (global_byte(m_, 0x0056b195) != 0 && global_int(m_, 0x00533f3c) == 2) {
+            } else if ((pressed_two || global_byte(m_, 0x0056b195) != 0) && global_int(m_, 0x00533f3c) == 2) {
                 confirmed = true;
             }
         }
@@ -610,6 +626,7 @@ void GoalScreens::goals_run() {
             return;
         }
         engine(0x004c9300, {1});
+        keep_press();
         engine(0x00489670, {0x0056aff8});
         engine(0x00489670, {0x0056b164});
     }

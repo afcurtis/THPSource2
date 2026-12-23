@@ -140,6 +140,7 @@ def run_standalone(name: str, document: dict[str, Any], dump: str = "", extra: d
     })
     if dump:
         env["OPENTONY_SESSION_DUMP"] = dump
+    env["OT_ARCADE_TEST_PLAY"] = "1"   # Arcade's runs press PLAY themselves, as the scripts' polls expect (0 in `extra`: they wait, as a player's do)
     env.update(extra or {})
     command = ["wine", str(kits_dir() / "opentony_spike.exe"), str(static_data.ensure_image()),
                str(kits_dir() / "opentony_standalone.dll"), "-", str(static_data.empty_patch_table())]
