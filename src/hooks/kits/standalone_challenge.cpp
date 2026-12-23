@@ -482,8 +482,8 @@ int loaded_skater() {
 ac::Progress& CareerRun::progress() { return career.of(loaded_skater()); }
 
 std::filesystem::path career_saves_folder(const std::filesystem::path& scores) {
-    const wchar_t* folder = _wgetenv(L"OPENTONY_SAVES_DIR");
-    return folder != nullptr && *folder != L'\0' ? std::filesystem::path(folder) : scores;
+    const std::filesystem::path folder = game_saves_folder();
+    return folder.empty() ? scores : folder;
 }
 
 void career_read_cheats(const std::filesystem::path& folder) {

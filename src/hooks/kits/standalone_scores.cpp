@@ -509,6 +509,8 @@ std::filesystem::path scores_folder() {
     return file.empty() ? std::filesystem::path{} : std::filesystem::path(file).parent_path();
 }
 
+std::filesystem::path game_saves_folder() { return std::filesystem::path(environment_wide(L"OPENTONY_SAVES_DIR")); }
+
 void scores_set_speed_run(bool on) {
     if (g_recorder) {
         g_recorder->set_speed_run(on);
