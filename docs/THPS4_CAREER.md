@@ -12,7 +12,7 @@ See "Its own goals (A10)".
 
 - F2: the goals are a file of their own, `goals4.bin`, not a form of goals.bin (THPS3's parser and rows stay untouched). Tables and both model files go in together
   or not at all. The disc's `skmedals.psx` is stored as `sk4medal.psx`: THPS2 has a file of the same name, which the game must go on finding. The free roam's
-  opening text (0x800b66f0) is imported too, since F3 shows it.
+  opening text (0x800b66f0) is imported too, as F3 showed it (not shown since 2026-12-23: the person does not want it).
 
 - F3: Retry puts the skater back and starts the goal again **in place**, without a run restart, as THPS4 does. Icons of goals that cannot be played yet (types 2,
   3, 4, 5, 10, 12..15) and pro rows stay hidden: `thps4::playable` (`thps4_career.hpp`) opens a type once it works. Every level is at difficulty 0 until F6.
@@ -73,7 +73,7 @@ See "Its own goals (A10)".
   FREE SKATE and the others on THPS4's levels follow Settings > Player > Moves.
 - **Tricks**: the run always gets the merged list (`standalone_trick_list.cpp`), whatever the sets' switch says. An import counts as "with tricks" when its list has every name of
   `thps4::kDiscTricks`; game and launcher ask the same (`thps4::settle(goals, disc_tricks)`: true = `apply_reach`, false = `apply_stand_ins`). Goals got are bits by row, so both keep them.
-- **Older import**: stand-ins as before, and the session's first career run says to import the disc again, under the free roam's text.
+- **Older import**: stand-ins as before, and the session's first career run says to import the disc again.
 - **Lending** (`src/runtime/thps4_lend.*`, `standalone_thps4.cpp`): a goal whose special is on none of the skater's buttons puts it into the trick table in play (0x00568a50) at its start; the player's own table
   comes back at its end, or (`drop_lent`) before the next run or level: END RUN and RETRY keep the old table. The set's own bytes are never touched. The briefing shows trick and buttons; `Hooks::lent_scripts` has the level load its animation.
 - **Extensions** are counted from the moves layer (`Tick::lip_extensions`, `grind_extensions`), all in one landed combo. The landed text's button braces are taken off before a noun is looked for
@@ -196,7 +196,7 @@ Tints 0xBBGGRR: 0x15 green 108010, 0x16 yellow 108080, 0x17 red 101080, 0x11 blu
 - End: got (0x80028be8), failed (0x800289a8) or menu (0x80028c9c, silent): **signals the links** (0x80050054), letters and goal cleared. Got removes the
   icon and clears "last goal". Time up (0x8002108c) waits for the skater to be on the ground and out of a combo.
 - A bail fails only COMBO and gives HORSE a letter. A reset out of bounds fails 9 and 11, gives HORSE a letter. Other goals go on.
-- Free roam: no clock; the score counts only inside a goal. Its opening text is at 0x800b66f0.
+- Free roam: no clock; the score counts only inside a goal. Its opening text is at 0x800b66f0. THPSource2 does not show it.
 - Pause menu (0x80032dfc): Continue, Retry Last Goal (skater back to the saved place, level reset, start), End Current Goal, END HEAT, VIEW GOALS (7 lines, scrolls).
 
 **Level side.** An icon's links are pairs of command points: "wait 5 frames, pulse my list" (creates letters, collectables, targets, bars) and "wait for a

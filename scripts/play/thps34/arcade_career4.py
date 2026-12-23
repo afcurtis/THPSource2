@@ -6,6 +6,7 @@ The game's home is up at about poll 750. STEPS, each at the poll the ones before
     KEY[:HOLD]     a key (up down left right enter esc or a DirectInput code), HOLD polls (default 3), then 27 polls' wait
     wait:N         N polls
     level          the level just picked loads: up to its skater's first poll + 90 (found by a run of its own; one a call)
+    level:POLL:SKATER  the same without that run: what it printed for the same steps up to here (half the time)
     kind:K[:N] icon:ROW to:X,Y,Z    the skater put there, as career4.py's (THPS4 row --row R, default 0)
     pad:B[:HOLD]   as KEY with a pad: a b x y start lb rb up down left right, or an axis pushed over: ls-up ls-down ls-left ls-right
     mouse:X,Y[:B]  the pointer to X,Y of the menus' 512 x 240 layer, then 12 polls' wait; B: left or right pressed there for 4 polls, then 27 polls' wait
@@ -130,6 +131,10 @@ def main() -> int:
             if len(parts) > 1:
                 events += [f"{at} mouse {x} {y} {1 if parts[1] == 'left' else 2}", f"{at + 4} mouse {x} {y} 0"]
                 at += 31
+        elif what == "level" and parts:
+            first, skater = int(parts[0]), int(parts[1], 16)
+            behind += first - at + 15
+            at = first + 90
         elif what == "level":
             script()
             text = play("thps4-arcade-a", 2 * (at + 900), keys, {**env, "OT_VIDEO_SHOTS": "1", "OT_WATCH_WORDS": f"{SKATER:08x}"})

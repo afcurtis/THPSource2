@@ -649,7 +649,7 @@ bool frame(std::uint32_t skater) {
         find_lacking();
         move_triggers();
         g.clock = now;
-        g.opening_until = g.has_icons ? now + kFreeRoamTicks : now;   // (Little Big World has no goals to speak of)
+        g.opening_until = g.old_import ? now + kFreeRoamTicks : now;   // (the disc's own opening text is not shown: the person, 2026-12-23)
     }
     if (g.teleporting) {
         g.teleporting = false;
@@ -1001,10 +1001,7 @@ void lines(std::vector<Text>& out) {
         put(out, c.goal(c.prompt()).name, kMiddle, 0x54, 0xe0, true);
         put(out, "PRESS " + select_name() + " TO START", kMiddle, 0x68, 0xb0, false);
     } else if (now < g.opening_until) {
-        const std::int32_t under = block(t4::plain_lines(level_set_thps4_goals().free_roam, 0), 0x54, 0xb0, false);
-        if (g.old_import) {
-            block({"IMPORT YOUR THPS4 DISC AGAIN", "FOR ITS OWN GOALS AND TRICKS"}, under + 8, 0xa0, true);
-        }
+        block({"IMPORT YOUR THPS4 DISC AGAIN", "FOR ITS OWN GOALS AND TRICKS"}, 0x54, 0xa0, true);
     }
 }
 

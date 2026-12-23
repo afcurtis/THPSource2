@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstring>
 #include <random>
 #include <string>
@@ -115,13 +116,20 @@ struct ArcadeLists {
     int board_mode = 0;
     std::vector<int> board_levels;
     int board_index = 0;
-    std::uint32_t asked_at = 0;         // CAREER's THPS4 page: the frame a level's first press asked for the second at (host_options().arcade_career_asking)
-    // a THPS4 career's VIEW GOALS (thps4_hooks.hpp goal_page): its first line, the last there is, the frame it opened at, whether it is the page after a run
+    std::uint32_t asked_at = 0;         // CAREER's THPS4 page: the time (menu_time) a level's first press asked for the second at (host_options().arcade_career_asking)
+    // a THPS4 career's VIEW GOALS (thps4_hooks.hpp goal_page): its first line, the last there is, the time (menu_time) it opened at, whether it is the page after a run
     int goals_top = 0;
     int goals_last = 0;
     bool goals_after = false;
     std::uint32_t goals_since = 0;
 } g_arcade;
+
+// The menus' own time, in 30ths of a second. Not the frame counter at 0x0056a8d4: above 30 fps that one counts the game's ticks, which stand still while the game
+// is paused, so a wait on it never ends in the pause and end-of-run menus
+std::uint32_t menu_time() {
+    static const auto start = std::chrono::steady_clock::now();
+    return static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count() * 30 / 1000);
+}
 
 static_assert(arcade::kThps1First == opentony::scores::kThps1First && arcade::kThps1Levels == opentony::scores::kThps1Count);
 static_assert(arcade::kParkFirst == opentony::scores::kParkFirst && arcade::kParks == opentony::scores::kParkCount);
@@ -1300,7 +1308,7 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         const auto buy = host_options().arcade_career_buy;
         if (arcade::set_of(level) == arcade::kThps4Set && buy != nullptr) {
             // THPS4's (THPS4career.md F6): the first press asks, the second buys (a double press by accident is one); a later one plays it
-            const std::uint32_t now = global_word(m_, 0x0056a8d4);
+            const std::uint32_t now = menu_time();
             const bool confirmed = asking == level;
             if (confirmed && now - g_arcade.asked_at < 10) {
                 return;
@@ -1902,7 +1910,7 @@ void FrontScreens::arcade_board_display() {
 // Arcade's VIEW GOALS (kStatusArcadeGoals, from the pause menu): any button, a click, a right click or Esc goes back to the pause menu, as SOUND LEVELS' Back
 void FrontScreens::arcade_goals_update(const Buttons& buttons) {
     HostOptions::MenuMouse& mouse = host_options().menu_mouse;
-    const std::uint32_t now = global_word(m_, 0x0056a8d4);
+    const std::uint32_t now = menu_time();
     if (g_arcade.goals_since == 0) {   // just opened
         g_arcade.goals_since = std::max(now, 1u);
         g_arcade.goals_top = 0;
