@@ -178,7 +178,8 @@ void on_run_end(const runtime::scorehooks::RunEnd& run) {
     g_gaps_total = 0;
     if (GapRun gaps; gap_attack_end(gaps)) {
         e.gaps = true;
-        e.score = gaps.found;
+        e.score = gaps.points;
+        e.found = gaps.found;
         e.time_ms = gaps.time_ms;
         g_gaps_total = gaps.total;
     }
@@ -252,8 +253,8 @@ std::string arcade_to_beat(int mode, int level) {
     auto value = [](const sc::Record& r) {
         return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms) : sc::thousands(r.score);
     };
-    // the mode's own label and the level's best on the board, whoever set it: free skate BEST COMBO, a single session HIGH SCORE, a speed run BEST TIME, a competition BEST SCORE, a gap attack MOST GAPS
-    static constexpr const char* kLabels[] = {"BEST COMBO ", "HIGH SCORE ", "BEST TIME ", "BEST SCORE ", "HIGH SCORE ", "MOST GAPS "};
+    // the mode's own label and the level's best on the board, whoever set it: free skate BEST COMBO, a single session HIGH SCORE, a speed run BEST TIME, a competition BEST SCORE, a gap attack HIGH SCORE (its gaps' points)
+    static constexpr const char* kLabels[] = {"BEST COMBO ", "HIGH SCORE ", "BEST TIME ", "BEST SCORE ", "HIGH SCORE ", "HIGH SCORE "};
     return kLabels[mode >= 0 && mode < 6 ? mode : 1] + value(all.front());
 }
 
@@ -509,7 +510,7 @@ void scores_combo(int level, int skater, std::int64_t points, int tricks) {
     g_recorder->combo(record);
 }
 
-// PROGRESS's line of a skater's GAP ATTACK: the best count and how many levels have one; empty without a run
+// PROGRESS's line of a skater's GAP ATTACK: the best score with its gaps and how many levels have one; empty without a run
 std::string scores_gap_line(int skater) {
     const opentony::scores::File* file = score_file();
     const opentony::scores::Record* best = nullptr;
@@ -525,7 +526,7 @@ std::string scores_gap_line(int skater) {
         }
     }
     return best == nullptr ? std::string()
-                           : "GAP ATTACK   BEST " + std::to_string(best->score) + "  " + arcade_results::upper(opentony::scores::level_name(best->level)) + "   " +
+                           : "GAP ATTACK   BEST " + opentony::scores::thousands(best->score) + "  " + arcade_results::gaps_text(best->tricks) + "  " + arcade_results::upper(opentony::scores::level_name(best->level)) + "   " +
                                  std::to_string(levels.size()) + (levels.size() == 1 ? " LEVEL" : " LEVELS");
 }
 

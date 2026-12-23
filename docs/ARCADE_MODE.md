@@ -237,7 +237,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 ## Level pages (THPS3+4.md L5b)
 
 - **Level pages (2026-12-21, the person's ask; order and RANDOM from L9).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show five pages, left
-  and right (the pads' latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows) round them: THPS1
+  and right (the pads' latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows; L1/L2 and R1/R2 too, here and in PROGRESS: `Buttons::page`, taken in `poll_buttons` before it clears those latches) round them: THPS1
   (14..22), THPS2 (0..9), THPS3 (23..31), THPS4 (32..39), PARKS ("Parks page" below). `arcade_lists.hpp` `paged`, `page_levels`,
   `page_list`, `page_of`, `page_step`, `kPageTitles`, `kPageSets`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a,
   arrows at the menu's x -/+ 0x60), the page's lines from y 0x2e at 16 apart, `kArcadePageVisible` = 11 on screen (to y 0xce). The list opens on the page of
@@ -335,8 +335,8 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 
 ## GAP ATTACK (gapattack.md, 2026-12-23)
 
-- **What.** Mode 5 (`arcade_lists` `kGapAttack`, `QuickMode::GapAttack`; `OT_QUICK_MODE=gaps`): a single session (game mode 3, two minutes, its pause and end menus) whose score is the number of
-  different gaps landed. 64-bit only (the gates are). Its list has the four games' pages, RANDOM, no PARKS. TO BEAT: `MOST GAPS n`.
+- **What.** Mode 5 (`arcade_lists` `kGapAttack`, `QuickMode::GapAttack`; `OT_QUICK_MODE=gaps`): a single session (game mode 3, two minutes, its pause and end menus) whose score is the points of the
+  different gaps landed, each its own once, no multiplier (the count until later on 2026-12-23). 64-bit only (the gates are). Its list has the four games' pages, RANDOM, no PARKS. TO BEAT: `HIGH SCORE n`.
 - **Where gaps are.** Only type-6 TRG nodes carry the gap command 0xc9 (always the script's first: no condition on any level). A command point's key is a level model's name checksum: crossing
   that invisible trigger face runs it. A gap starts on the opener's own face and ends on the one whose checksum it opens. THPS2's lip gaps have no end face: the checksum is a trick
   object's, on a rail. THPS4's lip gaps (kind 0x800) open on a face and a landed lip trick completes them.
@@ -347,10 +347,10 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Run** (`src/hooks/kits/standalone_gaps.cpp`, `gap_attack_each_poll`, before the stats' poll). The list and total are a copy of `gap_gates::current(kit_memory())->gaps`, taken at the first poll of the run.
   `splitrounds::GapCounter` (shared with Gap Hunt; `only` limits it to those names, `pending`, `landed_gaps`, `last_new_ms`) runs each poll and before each draw, feeds `gap_gates::set_state` and the score word +0x16c.
   New run = `LoopExit` not 0 (a load or RETRY). Gates off from the run's end; on in the pause. Letter sound 0x14 at each new one.
-- **Points.** The score word is the count, so whoever wants points asks `gap_attack_points` (the pool +0x2a8's and the word's gains); it still answers after the mode is left, until the next level loads.
+- **Points.** The score word is the gaps' own points (`GapCounter::worth`, `points`; the count is `hud_gaps_found`, "14 OF 38 GAPS" over the score), so whoever wants the tricks' points asks `gap_attack_points` (the pool +0x2a8's and the word's gains); it still answers after the mode is left, until the next level loads.
 - **Gap names** of THPS1, THPS3 and THPS4 levels lie in the level set window (`level_set::kWindow` 0x7ff10000): `gap_stack_entry` reads them. Gap Hunt's old reader refused them, so it never counted there.
-- **Results.** `RunEnd.gaps`; `14 OF 38`, then status `kStatusArcadeGaps` 0x48 (`HostOptions::arcade_gaps_page`, `arcade_results::gap_page`: 11 rows x 2, got first, then missed), then the end menu.
-  Not recorded with cheats. Score line: mode `gaps`, score = count, `time_ms` = the last new gap (the tie-break). On no other board; combos go on the Combo board. PROGRESS has a line with a skater's best.
+- **Results.** `RunEnd.gaps`; `4,250   14 OF 38 GAPS`, then status `kStatusArcadeGaps` 0x48 (`HostOptions::arcade_gaps_page`, `arcade_results::gap_page`: 11 rows x 2, got first, then missed), then the end menu.
+  Not recorded with cheats. Score line: mode `gaps`, score = points, `tricks` = the count, `time_ms` = the last new gap (ranked in that order). On no other board; combos go on the Combo board. PROGRESS has a line with a skater's best.
 - **Launcher.** The Leaderboard's Gap Attack tab (`sc::Board::Gaps`) and its new bests; `--page gaps`.
 - **Checks.** `OT_GAP_TEST=N`, `qs/arcade_gaps.sh`, `qs/gap_landed.py` (a gap landed, one bailed, one in Gap Hunt), `shots/gaps.py` (all levels: add `OT_QUICK_MODE=gaps`).
 
@@ -397,5 +397,8 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Collision** is line queries only (0x004624d0, 0x004660b0). Line ends are cut to whole units (the exact line is cut again with the returned plane), faces are one-sided, some starts are in the air or on a steep drop-in.
 - **The disc's cart:** 1 mesh, 185 vertices, 140 faces, front at -z, units 1/16; texture coordinates of a version 4 face are four u,v pairs (`tony/assets.py` reads them wrongly for its OBJ export). Materials are shared by texture checksum over
   models, so a repainted texture has a checksum of its own, or School II's own cart (traffic 0xd9) changes too.
-- **Units.** 1 m is 120 units, mph = units a second x 0.0186. Top 40 mph, boost 54. The speedometer is km/h with `OT_SPEED_UNITS=metric` (`ride::State::metric`; the launcher's Units).
-- **Scripts.** `qs/arcade_kart.py` (the menus, home, a drive, the record files), `qs/kart.py` (a scripted drive), `qs/kart_sweep.py` (every level), `qs/kart_view.py` (the model).
+- **Units.** 1 m is 120 units, mph = units a second x 0.0186. Top 40 mph, boost 54. The speedometer reads KMH with `OT_SPEED_UNITS=metric` (`ride::State::metric`; the launcher's Units).
+- **Hit by traffic** (`Kart::smash`, `Tuning::smash_*`; `kart_play.cpp` reads the car's own speed, +0x4c, from the car in the skater's +0x29b8). Cars go about 2400 units a second. Met faster than 420 it is thrown along the
+  car's way and up (a taxi: 550 up, 1.6 s, 2 turns over), tumbles freely for 62 % of the flight, then the air's help brings it onto its wheels, and landing takes half its way; slower is a push. Not by the same car again until
+  0.7 s after it is down. A ride is met 70 units out from its middle, a skater 20 (`traffic_interaction`). `OT_RIDE_TRACE=1` prints `ride hit:`, `=2` the traffic (`traffic:`).
+- **Scripts.** `qs/kart_hit.py` (a taxi and School II's cart into the standing cart), `qs/arcade_kart.py` (the menus, home, a drive, the record files), `qs/kart.py` (a scripted drive), `qs/kart_sweep.py` (every level), `qs/kart_view.py` (the model).

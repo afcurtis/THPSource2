@@ -75,7 +75,7 @@ struct Input {
     // fastest run (beats_best); never recorded, no entry
     bool unfinished = false;
     int goals_total = 0;
-    int gaps_total = 0;        // a Gap Attack (plans gapattack.md): the level's gaps, of which run.score were landed
+    int gaps_total = 0;        // a Gap Attack (plans gapattack.md): the level's gaps, of which run.tricks were landed
 };
 
 struct Row {
@@ -197,13 +197,16 @@ inline std::string upper(std::string text) {
     return text;
 }
 
+// "14 GAPS"
+inline std::string gaps_text(std::int64_t gaps) { return std::to_string(std::max<std::int64_t>(0, gaps)) + (gaps == 1 ? " GAP" : " GAPS"); }
+
 // a run's value as its board shows it
 inline std::string value_text(const sc::Record& r) {
     switch (sc::board_of(r)) {
     case sc::Board::SpeedRuns:
     case sc::Board::SpeedRunsCash: return sc::run_time(r.time_ms);
     case sc::Board::Competitions: return sc::judged_text(r.judged);
-    case sc::Board::Gaps: return sc::thousands(r.score) + (r.time_ms >= 0 ? "  " + sc::run_time(r.time_ms) : "");
+    case sc::Board::Gaps: return sc::thousands(r.score) + "  " + gaps_text(r.tricks);
     default: return sc::thousands(r.score);
     }
 }
@@ -244,9 +247,10 @@ inline std::string difference(sc::Board board, const sc::Record& a, const sc::Re
     if (board == sc::Board::Competitions) {
         return sc::judged_text(std::abs(a.judged - b.judged));
     }
-    if (board == sc::Board::Gaps) {   // the same count: the time between their last gaps
-        const std::int64_t gaps = std::abs(a.score - b.score);
-        return gaps == 0 ? sc::run_time(std::abs(a.time_ms - b.time_ms)) : std::to_string(gaps) + (gaps == 1 ? " GAP" : " GAPS");
+    if (board == sc::Board::Gaps) {   // the same points: the gaps between them; those the same too: the time between their last gaps
+        if (a.score == b.score) {
+            return a.tricks == b.tricks ? sc::run_time(std::abs(a.time_ms - b.time_ms)) : gaps_text(std::abs(a.tricks - b.tricks));
+        }
     }
     return sc::thousands(std::abs(a.score - b.score));
 }
@@ -260,6 +264,9 @@ inline int compare(sc::Board board, const sc::Record& a, const sc::Record& b) {
         return a.judged > b.judged ? 1 : -1;
     }
     if (board == sc::Board::Gaps && a.score == b.score) {
+        if (a.tricks != b.tricks) {
+            return a.tricks > b.tricks ? 1 : -1;
+        }
         return a.time_ms < b.time_ms ? 1 : a.time_ms > b.time_ms ? -1 : 0;
     }
     return a.score > b.score ? 1 : a.score < b.score ? -1 : 0;
@@ -367,7 +374,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     } else if (run.mode == sc::Mode::Competition) {
         out.result = sc::judged_text(run.judged) + (run.medal.empty() || run.medal == "none" ? "" : "  " + upper(run.medal));
     } else if (run.mode == sc::Mode::GapAttack) {
-        out.result = sc::thousands(run.score) + " OF " + sc::thousands(std::max<std::int64_t>(in.gaps_total, run.score));
+        out.result = sc::thousands(run.score) + "   " + std::to_string(std::max(0, run.tricks)) + " OF " + std::to_string(std::max(in.gaps_total, run.tricks)) + " GAPS";
     } else {
         out.result = value_text(run);
     }
@@ -429,7 +436,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         } else {
             const int c = compare(board, run, *my_best);
             const std::string d = difference(board, run, *my_best);
-            const bool timed = board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash || (board == sc::Board::Gaps && run.score == my_best->score);
+            const bool timed = board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash || (board == sc::Board::Gaps && run.score == my_best->score && run.tricks == my_best->tricks);
             out.vs_best = c > 0   ? Note{(timed ? "-" : "+") + d + (timed ? " ON YOUR BEST" : " OVER YOUR BEST"), Tone::Good}
                           : c < 0 ? Note{(timed ? "+" : "-") + d + (timed ? " OFF YOUR BEST" : " TO YOUR BEST"), Tone::Bad}
                                   : Note{"EQUALS YOUR BEST", Tone::Plain};

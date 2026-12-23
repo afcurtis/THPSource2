@@ -67,7 +67,7 @@ line has no mode, and a `single` visit there can be a plain session). `--page co
 the game returns, and always opens on All. Five boards (tabs; LB/RB): Scores (career levels and single sessions together, by trick score; the mode is not shown), Speed Runs
 (by time, the fastest first; `speedrun_cash` rows only since ArcadeMode.md A5: the old `speedrun` rows stay in the file, unshown), Contests (by the judges' total, then the trick score; the
 medal and the best heat shown; career contests and quick starts together) and Combos (each visit's biggest combo, by points, with its trick count). A speed run's open-ended score, a competition's one-minute heats and a combo are not on Scores.
-The fifth, Gap Attack (`gaps` lines: Arcade's mode, ARCADE_MODE.md "GAP ATTACK"), ranks the count of different gaps, then the sooner last gap (columns Gaps and Last gap);
+The fifth, Gap Attack (`gaps` lines: Arcade's mode, ARCADE_MODE.md "GAP ATTACK"), ranks the points of the different gaps (each its own, once), then their count, then the sooner last gap (columns Points, Gaps and Last gap; the count is the line's `tricks`);
 All shows each level's best. `--page gaps`.
 Redesigned 2026-12-20 (the person: the old "This session" text lines read as a jumble): under the tabs, `scores_banner` is one gold card in the Last run card's look, shown only while the
 session that just ended holds a new best (`new_bests`): "NEW BEST 32,072 Best combo · Burnside (THPS1)", the board in view's first new best else the button's, and "+N more placed this session"

@@ -1,7 +1,7 @@
 """A gap really landed in Arcade's GAP ATTACK, and one bailed, headless (plans gapattack.md, G2): .tools/venv/bin/python scripts/play/qs/gap_landed.py
 
 THPS2's School II, the skater put through a gap's two trigger boxes in the air by pokes of his place (as trophy_kinds.py's `gaps`): the game opens and closes the gap
-itself. `land`: he is let down, the count goes up and the gate fades; `bail`: he is thrown at the ground, the count stays and the gate is open again. `hunt`: the same
+itself. `land`: he is let down, the count goes up, the score by the gap's points, and the gate fades; `bail`: he is thrown at the ground, the count stays and the gate is open again. `hunt`: the same
 landing by player one in a Split Screen's Gap Hunt on THPS1's School, whose gap names lie in the level set window (G3), and on THPS3's
 Skater Island (`hunt3`, files from build/play/c3/imported).
 Output: build/play/qs/gap-landed/CASE.txt. How a landed gate looks: OT_GAP_TEST=99 (qs/arcade_gaps.sh)."""
@@ -33,7 +33,7 @@ def case(name: str, start: int, skater: int, pair: tuple) -> bool:
     lines = re.findall(r"^gap attack: (.*)", text, re.MULTILINE)
     print(name, lines)
     pending = any(re.match(r"[1-9]\d* in the combo", line) for line in lines)
-    counted = any(re.match(r"[1-9]\d* of \d+ at", line) for line in lines)
+    counted = any(re.match(r"[1-9]\d* of \d+ at \S+, score [1-9]\d*$", line) for line in lines)
     closed = "0 in the combo" in lines
     right = pending and closed and counted == (name == "land") and not re.search(r"CRASH|FATAL", text)
     print(f"{'ok  ' if right else 'FAIL'} {name}: " + ("the gap counts" if name == "land" else "the gap does not count"))

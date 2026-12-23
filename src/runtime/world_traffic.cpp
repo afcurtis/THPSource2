@@ -1,4 +1,5 @@
 #include "frame_pacing.hpp"
+#include "ride.hpp"
 #include "world_views.hpp"
 
 // Phase 4.15c: the traffic objects' collision with the skaters (`traffic.cpp`, 0x00412ef0 and 0x00413000): each car sweeps the skaters' last step through its own frame (the GTE rotation of the car's
@@ -171,12 +172,13 @@ void WorldKit::traffic_interaction(Word car, Word who, Word matrix, Word box) {
     const std::int32_t now_ry = s(global_word(m_, kGteResult + 4));
     const std::int32_t now_rz = s(global_word(m_, kGteResult + 8));
     constexpr std::int32_t kMargin = 0x14000;
-    const std::int32_t min_x = (then_rx < now_rx ? then_rx : now_rx) - kMargin;
-    const std::int32_t max_x = (then_rx > now_rx ? then_rx : now_rx) + kMargin;
+    const std::int32_t reach = ride::drives() ? 0x46000 : kMargin;   // not retail: a ride is wider than a skater (plans golfcart.md)
+    const std::int32_t min_x = (then_rx < now_rx ? then_rx : now_rx) - reach;
+    const std::int32_t max_x = (then_rx > now_rx ? then_rx : now_rx) + reach;
     const std::int32_t min_y = (then_ry < now_ry ? then_ry : now_ry) - kMargin;
     const std::int32_t max_y = (then_ry > now_ry ? then_ry : now_ry) + kMargin;
-    const std::int32_t min_z = (then_rz < now_rz ? then_rz : now_rz) - kMargin;
-    const std::int32_t max_z = (then_rz > now_rz ? then_rz : now_rz) + kMargin;
+    const std::int32_t min_z = (then_rz < now_rz ? then_rz : now_rz) - reach;
+    const std::int32_t max_z = (then_rz > now_rz ? then_rz : now_rz) + reach;
     auto edge = [&](Word offset) { return static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, box + offset))) * 4096; };
     if (max_x < edge(2) || min_x > edge(0) || max_z < edge(10) || min_z > edge(8) || max_y < edge(6) || min_y > edge(4)) {
         return;

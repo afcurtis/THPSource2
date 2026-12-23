@@ -48,6 +48,7 @@ constexpr std::uint32_t kMsgBadTape = 0x00536440;
 constexpr std::uint32_t kGapsLabelX = 0x15;
 constexpr std::uint32_t kGapsOfLabelX = 0x2b;
 constexpr std::uint32_t kGapsLabelRise = 0x11;
+constexpr std::uint32_t kGapsOfLabelRise = 0x16;   // (clear of a long score)
 constexpr std::int32_t kSplitClockFromBottom = 0x1c;
 constexpr std::uint32_t kMessageFont = 0x005619e0;   // the messages' copy of the tricks font (Panel::load_runtime_sprites)
 constexpr std::uint32_t kMessageFontBytes = 0x34;
@@ -363,11 +364,11 @@ void Panel::display_score(std::uint32_t skater, std::uint32_t x, std::uint32_t y
             set_global_word(m_, kMessageFont + 0x28, 1);
             set_global_word(m_, kMessageFont + 0x30, 0x800);
             vcall(kSvcFontRgb, kMessageFont, {0x58, 0x60, 0x80});
-            const int total = host_options().hud_gaps_total;   // (Arcade's GAP ATTACK: GAPS OF 38)
+            const int total = host_options().hud_gaps_total;   // (Arcade's GAP ATTACK: 14 OF 38 GAPS, the score below its points)
             if (total > 0) {
                 set_global_word(m_, kMessageFont + 0x30, 0x6c0);
             }
-            draw_text(kMessageFont, x16 + (total > 0 ? kGapsOfLabelX : kGapsLabelX), y16 - kGapsLabelRise, total > 0 ? "GAPS OF " + std::to_string(total) : std::string("GAPS"));
+            draw_text(kMessageFont, x16 + (total > 0 ? kGapsOfLabelX : kGapsLabelX), y16 - (total > 0 ? kGapsOfLabelRise : kGapsLabelRise), total > 0 ? std::to_string(host_options().hud_gaps_found) + " OF " + std::to_string(total) + " GAPS" : std::string("GAPS"));
             for (std::uint32_t k = 0; k < kMessageFontBytes; ++k) {
                 set_byte_at(m_, kMessageFont + k, kept[k]);
             }
@@ -447,7 +448,7 @@ void Panel::display_speed(std::uint32_t skater, std::uint32_t x, std::uint32_t y
     set_global_word(m_, kMessageFont + 0x30, 0x800);
     vcall(kSvcFontRgb, kMessageFont, {0x58, 0x60, 0x80});
     const bool metric = ride::state().metric;
-    draw_text(kMessageFont, x + kSpeedRight + (metric ? 26 : 21), y - 9, metric ? "KM/H" : "MPH");   // (drawn about its middle: each clear of the last digit)
+    draw_text(kMessageFont, x + kSpeedRight + (metric ? 22 : 21), y - 10, metric ? "KMH" : "MPH");   // (drawn about its middle: each clear of the last digit)
     for (std::uint32_t k = 0; k < kMessageFontBytes; ++k) {
         set_byte_at(m_, kMessageFont + k, kept[k]);
     }

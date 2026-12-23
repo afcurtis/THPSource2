@@ -1250,8 +1250,8 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         return;
     }
     if (paged) {
-        // left and right on either pad (the sound page's latches), or a click on an arrow: the page before or after
-        int step = 0;
+        // left and right or the shoulder buttons on either pad, or a click on an arrow: the page before or after
+        int step = b.page;
         for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
             if (byte_at(m_, latch) != 0) {
                 set_byte_at(m_, latch, 0);
@@ -1742,7 +1742,7 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     arcade_settings_open(line);   // the lines again: a value's text, and STYLE greyed or not with the skater
 }
 
-// Arcade's PROGRESS: a page a skater (the host's lines), the loaded one first; left and right (the sound page's latches, the wheel, a click on an arrow) through
+// Arcade's PROGRESS: a page a skater (the host's lines), the loaded one first; left and right or the shoulder buttons (the wheel, a click on an arrow) through
 // them, Back to the main menu
 void FrontScreens::arcade_progress_open() {
     delete_menu(front::kMenuRestart);
@@ -1774,7 +1774,7 @@ void FrontScreens::arcade_progress_update(const Buttons& buttons) {
         arcade_menu_open(kArcadeProgress);
         return;
     }
-    int step = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;   // the wheel toward the player: the next skater, as it moves down a list
+    int step = wheel > 0 ? -1 : wheel < 0 ? 1 : buttons.page;   // the wheel toward the player: the next skater, as it moves down a list
     for (const auto& [latch, sign] : {std::pair{0x0056b079u, -1}, std::pair{0x0056b1e5u, -1}, std::pair{0x0056b089u, 1}, std::pair{0x0056b1f5u, 1}}) {
         if (byte_at(m_, latch) != 0) {
             set_byte_at(m_, latch, 0);

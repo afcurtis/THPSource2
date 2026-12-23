@@ -19,6 +19,8 @@ namespace {
 
 namespace ls = runtime::level_set;
 
+constexpr std::uint32_t kGameMode = 0x00533f38;   // 1 a career, a speed run or a contest
+
 std::vector<std::uint8_t> import_bytes(int game, const char* folder, const std::string& file) {
     std::string root = level_set_import_dir(ls::kThps3);   // ".../Imported/THPS3"
     root.resize(root.find_last_of('/') + 1);
@@ -133,7 +135,14 @@ bool loading_picture(std::int32_t level, bool park, bool checklist, char (&name)
     if (game == 0 || file.empty()) {
         return false;
     }
-    std::vector<std::uint8_t> bytes = import_bytes(game, "pictures", file + ".bmp");
+    // THPS1's own pictures are its career's tapes and its contests' rules: a run that is neither (no career game mode underneath) loads over its photo wall
+    std::vector<std::uint8_t> bytes;
+    const bool wall = game == 1 && !park && !checklist && *arena::host<const std::uint32_t>(kGameMode) != 1 && !(bytes = import_bytes(1, "pictures", "loadingv.bmp")).empty();
+    if (wall) {
+        file = "loadingv";
+    } else {
+        bytes = import_bytes(game, "pictures", file + ".bmp");
+    }
     if (bytes.empty()) {
         return false;
     }
@@ -144,9 +153,9 @@ bool loading_picture(std::int32_t level, bool park, bool checklist, char (&name)
     } else if (game == 4 && !bare) {
         tone(bytes);
     }
-    std::snprintf(name, sizeof name, "otl%d_%02d.bmp", game, (park ? 99 : row) + (checklist ? 50 : 0));
+    std::snprintf(name, sizeof name, "otl%d_%02d.bmp", game, (park ? 99 : wall ? 98 : row) + (checklist ? 50 : 0));
     provide_file(name, std::move(bytes));
-    own_text = bare || (game == 1 && !park);   // THPS1's pictures carry their titles, goals and rules
+    own_text = bare || (game == 1 && !park);   // THPS1's pictures carry their titles, goals and rules; the wall stands alone
     std::printf("pictures: level %d loads over THPS%d's %s\n", level, game, file.c_str());
     std::fflush(stdout);
     return true;

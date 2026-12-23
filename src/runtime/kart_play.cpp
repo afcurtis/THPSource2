@@ -51,6 +51,8 @@ struct Playing {
     std::int32_t wrote_speed[3] = {};
     bool bailed = false;
     double car_wait = 0.0;                        // seconds until a car may hit again
+    bool flung = false;                           // a car threw it and it has not come down
+    double swerve = 0.0;                          // to which side the last one turned it: by turns
     // how it feels (C3)
     Camera camera;
     bool looked = false;                          // the camera has a place
@@ -313,18 +315,31 @@ void KartPlay::frame(Word self) {
         place_at_skater(self);
     }
     const double steps = global_word(m_, kTimeScale) / 64.0;   // (120 Hz: four to a 30 Hz frame)
-    if (p.bailed) {
+    // hit: the game made the skater fall, or took the cart for a skater on the car's roof (no fall)
+    if (p.bailed || (word_at(m_, self + kHitCar) != 0 && p.car_wait <= 0.0)) {
         p.bailed = false;
         const Vec given = vec_at(m_, self + kSpeed) * 30.0;
         const Vec pushed = given - p.cart.body().speed;
+        const Word car = word_at(m_, self + kHitCar);
+        if (ride::state().trace > 0 && car != 0) {
+            const Vec v = vec_at(m_, car + kSpeed) * 30.0, own = p.cart.body().speed;
+            std::fprintf(stderr, "ride hit: car %08x type %x speed %.0f %.0f %.0f given %.0f %.0f %.0f own %.0f %.0f %.0f\n", car, half_at(m_, car + 0x3c), v.x, v.y, v.z, given.x, given.y, given.z, own.x, own.y, own.z);
+        }
         const double hard = length(pushed);
-        if (hard > 1.0) {
+        if (car != 0) {   // a car, by its own speed: what the game gave the skater is a fall's
+            p.swerve = p.swerve > 0.0 ? -0.55 - 0.45 * std::fabs(given.x - std::floor(given.x)) : 0.55 + 0.45 * std::fabs(given.x - std::floor(given.x));
+            p.flung = p.cart.smash(vec_at(m_, car + kSpeed) * 30.0, p.swerve);
+        } else if (hard > 1.0) {
             p.cart.shove(pushed * (std::min(hard * 0.6, 1600.0) / hard), p.cart.body().centre + Vec{0, 15, 0});
         }
         p.car_wait = 0.7;
     }
     if (p.car_wait > 0.0) {
-        p.car_wait -= steps / kStepsPerSecond;
+        // (thrown into the air: not by the same car again before it has been down for as long)
+        p.flung = p.flung && (p.cart.wheels_down() == 0 || p.car_wait > 0.65);
+        if (!p.flung) {
+            p.car_wait -= steps / kStepsPerSecond;
+        }
     } else {
         set_word_at(m_, self + kHitCar, 0);
     }
@@ -459,6 +474,13 @@ void KartPlay::trace(Word self) {
                 std::fprintf(stderr, "%s%.2f %.2f %.2f", n.y < 0 ? "ride light: " : " | ", l.x, l.y, l.z);
             }
             std::fprintf(stderr, " shade %d\n", int_at(m_, self + 0x317c));
+        }
+        for (Word other = global_word(m_, kBaddies), k = 0; other != 0 && k < 400; other = word_at(m_, other + 0x20), ++k) {   // the traffic near
+            const Word type = half_at(m_, other + 0x3c);
+            if (global_word(m_, kFrames30) != 0 && type >= 0xd5 && type <= 0xdb && p.frames % 15 == 0) {
+                const Vec at = vec_at(m_, other + kPosition), v = vec_at(m_, other + kSpeed) * 30.0;
+                std::fprintf(stderr, "traffic: %08x type %x at %.0f %.0f %.0f speed %.0f %.0f %.0f\n", other, type, at.x, at.y, at.z, v.x, v.y, v.z);
+            }
         }
         for (Word other = global_word(m_, kBaddies), k = 0; other != 0 && k < 400; other = word_at(m_, other + 0x20), ++k) {   // School II's own cart
             if (global_word(m_, kFrames30) != 0 && half_at(m_, other + 0x3c) == 0xd9) {

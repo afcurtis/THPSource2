@@ -54,7 +54,8 @@ struct RunEnd {
     std::uint32_t players = 1;   // 0x00533f3c, or 2 when the second player's object is there
     bool cheat_on = false;       // at the call
     std::string initials;        // 0x0056a408..a: the letters the table row was given
-    bool gaps = false;           // a Gap Attack (a single session underneath): `score` its gaps, `time_ms` when the last new one landed
+    bool gaps = false;           // a Gap Attack (a single session underneath): `score` their points, `found` how many, `time_ms` when the last new one landed
+    int found = 0;
     std::int64_t time_ms = -1;
     [[nodiscard]] sc::Mode kind() const { return gaps ? sc::Mode::GapAttack : mode == 1 ? sc::Mode::Career : sc::Mode::Single; }
 };
@@ -225,6 +226,7 @@ public:
         const int level = run.table == static_cast<std::uint32_t>(sc::kCustomParkLevel) && !sc::is_park(run.level) ? sc::kCustomParkLevel : run.level;   // (a pre-made park: its id)
         sc::Record record = sc::make_record(run.kind(), level, run.skater, run.initials, run.score, now);
         record.time_ms = run.gaps ? run.time_ms : -1;
+        record.tricks = run.gaps ? run.found : -1;
         if (dirty) {
             log("scores: run not recorded (cheat on)");
             outcome_ = Outcome{record, false, true};
@@ -351,7 +353,7 @@ private:
             } else if (record.mode == sc::Mode::Combo) {
                 what += " (" + std::to_string(record.tricks) + " tricks)";
             } else if (record.mode == sc::Mode::GapAttack) {
-                what += " (the last at " + sc::run_time(record.time_ms) + ")";
+                what += " (" + std::to_string(record.tricks) + " gaps, the last at " + sc::run_time(record.time_ms) + ")";
             }
             log("scores: recorded " + std::string(sc::mode_text(record.mode)) + " " + record.level_name + " " + what + " '" + record.initials + "'");
             if (written_) {

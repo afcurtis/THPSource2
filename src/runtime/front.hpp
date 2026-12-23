@@ -125,6 +125,7 @@ public:
         std::uint32_t back = 0;        // a back press
         std::uint32_t any = 0;         // any press at all
         std::uint32_t select = 0;      // a select press on pad 1 or 2
+        int page = 0;                  // not retail: -1 for L1 or L2, 1 for R1 or R2, on either pad (Arcade's pages)
     };
     Buttons poll_buttons();
     void poll_buttons_to(std::uint32_t accept, std::uint32_t back, std::uint32_t any, std::uint32_t start);    // 0x0044dda0

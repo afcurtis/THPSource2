@@ -349,7 +349,7 @@ void jumps() {
     hop.hop = true;
     double up = 0.0;
     run(h, f, hop, 2.0, [&](double) { up = std::max(up, -kRestHeight - h.now().place.y); });
-    expect(up > 35.0 && up < 110.0 && h.wheels_down() == 4, "it hops, once a press", up);
+    expect(up > 78.0 && up < 95.0 && h.wheels_down() == 4, "it hops, once a press", up);
 }
 
 void walls() {
@@ -506,6 +506,62 @@ void ledges_and_pipes() {
     button.reset = true;
     run(n, niche, button, 0.02);
     expect(n.now().place.z > -2400.0 && upness(n) > 0.98, "the button takes it out of where it is caught", n.now().place.z);
+}
+
+// Hit by traffic: thrown the higher and farther the faster the car, tumbling, down on its wheels and driving on; a slow touch only pushes it; a wall holds it
+void smashes() {
+    const World w = flat();
+    for (const double pace : {700.0, 1500.0, 2400.0}) {
+        for (const double swerve : {-1.0, 0.6}) {
+            for (const Vec& front : {Vec{0, 0, -1}, Vec{1, 0, 0}, Vec{0, 0, 1}}) {
+                Kart k = standing();
+                k.place({0, -kRestHeight, 0}, front);
+                run(k, w, {}, 0.5);
+                expect(k.smash({0, 0, -pace}, swerve), "a car throws it", pace);
+                double up = 0.0, least = 1.0, air = 0.0;
+                run(k, w, {}, 6.0, [&](double) {
+                    up = std::max(up, -kRestHeight - k.now().place.y);
+                    least = std::min(least, upness(k));
+                    air += k.wheels_down() == 0 ? 1.0 / kStepsPerSecond : 0.0;
+                });
+                const double far = -k.now().place.z;
+                if (g_print) {
+                    std::printf("smash at %.0f swerve %.1f front %.0f %.0f: up %.0f far %.0f least up %.2f air %.2f end up %.2f rightings %d\n", pace, swerve, front.x, front.z, up, far, least, air, upness(k),
+                                k.rightings());
+                }
+                expect(up > 120.0 && up < 700.0 && far > 550.0 && far < 6000.0, "up and away, several of its lengths", far);
+                expect(pace < 1100.0 ? least < 0.95 : least < 0.0, "over on the way, but for a slow one", least);
+                expect(upness(k) > 0.95 && k.wheels_down() == 4, "on its wheels in the end", upness(k));
+                const Vec at = k.now().place;
+                run(k, w, gas(), 2.0);
+                expect(length(k.now().place - at) > 350.0, "and it drives on", length(k.now().place - at));
+            }
+        }
+    }
+    Kart slow = standing();
+    run(slow, w, {}, 0.5);
+    expect(!slow.smash({0, 0, -300}, 1.0), "a slow touch does not throw it", 0.0);
+    double least = 1.0;
+    run(slow, w, {}, 2.0, [&](double) { least = std::min(least, upness(slow)); });
+    expect(least > 0.95 && slow.now().place.z < -5.0 && slow.now().place.z > -230.0, "only pushes it", slow.now().place.z);
+    // the stick turns it in the air still
+    double ends[2];
+    for (const double pitch : {0.0, -1.0}) {
+        Kart k = standing();
+        k.smash({0, 0, -2400}, 1.0);
+        Input in;
+        in.pitch = pitch;
+        run(k, w, in, 0.5);
+        ends[pitch != 0.0 ? 1 : 0] = dot(k.body().spin, k.axes().left);
+    }
+    expect(std::fabs(ends[0] - ends[1]) > 2.0, "the stick has its say", ends[0] - ends[1]);
+    World room = flat();
+    room.wall(kBig, -600, 0.0, -3000.0);
+    Kart k = standing();
+    k.smash({0, 0, -2400}, 1.0);
+    double past = 0.0;
+    run(k, room, {}, 6.0, [&](double) { past = std::min(past, k.now().place.z); });
+    expect(past > -600.0 && upness(k) > 0.95, "never through a wall", past);
 }
 
 // The cameras (kart_camera.hpp): level behind it through a flip, calm in a short reverse, never behind a wall, the same at any frame rate
@@ -710,6 +766,7 @@ int main(int argc, char** argv) {
     jumps();
     walls();
     ledges_and_pipes();
+    smashes();
     cameras();
     rightings();
     frame_rates();

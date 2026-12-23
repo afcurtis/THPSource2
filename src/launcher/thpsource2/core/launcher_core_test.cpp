@@ -3461,22 +3461,27 @@ void test_scores(const fs::path& scratch) {
         const sc::Placing second = sc::placing(file.records, file.records[1]);
         CHECK(second.rank == 2 && second.of == 2);
     }
-    {   // Gap Attack's board (plans gapattack.md G3): the count, then the sooner last gap; its new bests; on no other board
+    {   // Gap Attack's board (plans gapattack.md G3): the points, then the count, then the sooner last gap; its new bests; on no other board
         sc::Record a;
         a.mode = sc::Mode::GapAttack;
         a.level = 3;
-        a.score = 14;
+        a.score = 9000;
+        a.tricks = 14;
         a.time_ms = 90000;
         sc::Record b = a;
         b.time_ms = 61000;
         b.order = 1;
         sc::Record c = a;
-        c.score = 13;
+        c.tricks = 13;
         c.time_ms = 1000;
         c.order = 2;
-        const std::vector<sc::Record> runs = {a, b, c};
+        sc::Record d = c;
+        d.score = 8000;
+        d.tricks = 20;
+        d.order = 3;
+        const std::vector<sc::Record> runs = {d, a, b, c};
         const auto top = sc::best(runs, 3, sc::Board::Gaps, 10);
-        CHECK(top.size() == 3 && top[0].time_ms == 61000 && top[1].time_ms == 90000 && top[2].score == 13);
+        CHECK(top.size() == 4 && top[0].time_ms == 61000 && top[1].time_ms == 90000 && top[2].tricks == 13 && top[3].tricks == 20);
         const auto fresh = sc::new_bests(runs, 1);
         CHECK(fresh.size() == 1 && fresh[0].order == 1 && sc::new_bests(runs, 2).empty() && sc::best(runs, 3, sc::Board::Scores, 10).empty());
     }
@@ -4999,15 +5004,17 @@ void test_split_rounds() {
     // Arcade's GAP ATTACK: only the level's names count, whatever their case and brackets; the ones in the combo; the time of the last new one
     sr::GapCounter attack;
     attack.only({"[BIG OLLIE]", "Rail Hop"});
+    attack.worth("[BIG OLLIE]", 100);
+    attack.worth("Rail Hop", 250);
     stack = {{true, "[Big Ollie]"}, {true, "[A Goal's Own]"}, {true, "[rail hop]"}, {false, "Rail Hop"}};
     attack.poll(0, 0, 4, read, 1000);
     CHECK(attack.found() == 0 && attack.last_new_ms() == -1 && (attack.pending() == std::set<std::string>{"big ollie", "rail hop"}));
     attack.poll(4, 0, 0, read, 2000);
-    CHECK(attack.found() == 2 && attack.last_new_ms() == 2000 && attack.pending().empty());
+    CHECK(attack.found() == 2 && attack.points() == 350 && attack.last_new_ms() == 2000 && attack.pending().empty());
     attack.poll(4, 0, 4, read, 3000);
     CHECK(attack.pending().empty());            // landed before: not new
     attack.poll(8, 0, 0, read, 4000);
-    CHECK(attack.found() == 2 && attack.last_new_ms() == 2000 && attack.landed_gaps().count("rail hop") == 1);
+    CHECK(attack.found() == 2 && attack.points() == 350 && attack.last_new_ms() == 2000 && attack.landed_gaps().count("rail hop") == 1);
     attack.reset();
     attack.poll(0, 0, 4, read, 100);
     CHECK(attack.pending().size() == 2);        // the names stay over a reset
@@ -5015,7 +5022,7 @@ void test_split_rounds() {
     CHECK(attack.found() == 0 && attack.pending().empty() && attack.last_new_ms() == -1);
     attack.give("[Rail Hop]", 300);
     attack.give("[Not Here]", 400);
-    CHECK(attack.found() == 1 && attack.last_new_ms() == 300);
+    CHECK(attack.found() == 1 && attack.points() == 250 && attack.last_new_ms() == 300);
     CHECK(sr::gap_key("[ Big  Ollie ]") == "big  ollie" && sr::gap_key("[]").empty() && sr::gap_key("").empty());
 }
 

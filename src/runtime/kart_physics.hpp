@@ -135,12 +135,25 @@ struct Tuning {
     double pipe_hold = 70.0;            // ... towards lying on it (1/s²): met slowly, a quarter pipe rolled it over backwards, and a steep drop-in over its nose
     double pipe_calm = 7.0;             // 1/s
     // the hop, and putting it back on its wheels
-    double hop_speed = 480.0;
+    double hop_speed = 537.0;            // (about 85 high)
     double hop_recharge = 0.7;
     double right_after = 2.0;           // seconds at rest off its wheels
     double right_lift = 25.0;           // how far above its standing height it is put
     double nook_seconds = 4.0;          // driven this long and no further than nook_size from one spot: the button takes it back to the way it came, out of a niche it cannot turn in
     double nook_size = 320.0;
+    // hit by traffic (smash)
+    double smash_least = 420.0;         // met slower than this it is only pushed
+    double smash_away = 300.0;          // thrown along the way they met with this, ...
+    double smash_away_share = 0.32;     // ...this much of the speed they met at...
+    double smash_car_share = 0.2;       // ...and this much of the car's own
+    double smash_away_most = 2900.0;
+    double smash_up = 500.0;            // upwards with this and this much of the speed they met at
+    double smash_up_share = 0.38;
+    double smash_up_most = 1700.0;
+    double smash_free = 0.62;           // the share of the flight it tumbles freely in; then the air's help brings it round
+    double smash_over = 1100.0;         // met faster than this it goes over once, and faster than that twice; slower it only rears
+    double smash_twice = 2000.0;
+    double smash_landing = 0.5;         // what is left of its way when it is down again
     // the bodywork
     double body_friction = 0.30;
     double body_friction_over = 0.65;   // on its side or roof
@@ -192,6 +205,9 @@ public:
     void advance(double steps, const Input& input, const Line& line);
     // A push from outside (traffic): the speed added, a unit of mass, at a point
     void shove(Vec speed, Vec at);
+    // Hit by a car going at `car`: thrown up and along the car's way, tumbling, the harder the faster they met; slowly met, only pushed (false). `swerve` -1..1: how it spins and drifts
+    // sideways. The stick turns it in the air as ever
+    bool smash(Vec car, double swerve);
 
     [[nodiscard]] Pose pose() const;                      // between the last two steps
     [[nodiscard]] Pose now() const { return pose_of(b_); }
@@ -261,6 +277,8 @@ private:
     bool boosting_ = false, boost_held_ = false, hop_held_ = false, reset_held_ = false;
     double hop_wait_ = 0.0;
     double air_ = 0.0;
+    double tumble_ = 0.0;      // seconds left of a smash's free tumble
+    bool thrown_ = false;      // by a smash, not down yet
     double still_ = 0.0, off_wheels_ = 0.0;
     bool asleep_ = false;
     Vec heading_{0, 0, -1};

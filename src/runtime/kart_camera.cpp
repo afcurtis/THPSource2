@@ -14,7 +14,8 @@ constexpr Vec kEye{32.0, -45.0, 24.0};            // the driver's eyes, in the m
 struct Framing {
     double back, height, aim;                     // behind the cart's middle, above it, and how far above it the camera looks
 };
-constexpr Framing kFramings[2] = {{350.0, 158.0, 56.0}, {510.0, 215.0, 64.0}};
+// (the far one 5 degrees lower round the cart than at first, the person's ask: what a little of the right stick upwards gave)
+constexpr Framing kFramings[2] = {{350.0, 158.0, 56.0}, {510.0, 164.0, 64.0}};
 constexpr double kBackAtSpeed = 70.0;             // further back at the top speed
 
 double soft(double rate, double seconds) { return 1.0 - std::exp(-rate * seconds); }

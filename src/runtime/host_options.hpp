@@ -212,11 +212,12 @@ struct HostOptions {
     // The gap gates (plans gapattack.md; gap_gates.hpp): every gap of the level shown as glowing curtains where its triggers stand, an arc and a label at the nearest. Set by
     // the host (OT_GAP_GATES=1 in a quick start); off, nothing is read or drawn.
     bool gap_gates = false;
-    // Arcade's GAP ATTACK (plans gapattack.md G2; standalone_gaps.cpp): the run in play is one, a single session whose score word is the number of different gaps
-    // landed: it goes in no table of the game's. hud_gaps_total: the level's gaps, for the label "GAPS OF 38" (0: "GAPS"). arcade_gaps_page: after its results, the
+    // Arcade's GAP ATTACK (plans gapattack.md G2; standalone_gaps.cpp): the run in play is one, a single session whose score word is the points of the different
+    // gaps landed, each once: it goes in no table of the game's. hud_gaps_total: the level's gaps, for the label "14 OF 38 GAPS" over the score, hud_gaps_found of them landed (0: Gap Hunt's "GAPS"). arcade_gaps_page: after its results, the
     // page of the gaps got and missed from row `top`; returns the last row it can start from. Null (the 32-bit build): GAP ATTACK is greyed.
     bool gap_attack = false;
     int hud_gaps_total = 0;
+    int hud_gaps_found = 0;
     int (*arcade_gaps_page)(int top, std::vector<ArcadeText>& out) = nullptr;
     // E3, film grain and vignette (OT_FILM_GRAIN, OT_VIGNETTE; drawn by the video): either on, DrawKit sends the look as for the haze, so the video knows a level is in view
     bool lens = false;

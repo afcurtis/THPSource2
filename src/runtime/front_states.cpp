@@ -4,6 +4,8 @@
 #include "score_hooks.hpp"
 #include "thps4_hooks.hpp"
 
+#include <utility>
+
 namespace opentony::runtime::frontend {
 
 using namespace opentony::runtime::autoviews;
@@ -53,6 +55,10 @@ FrontScreens::Buttons FrontScreens::poll_buttons() {
     set_global_byte(m_, 0x0056aff9, 0);
     set_global_byte(m_, 0x0056b165, 0);
     out.any = out.accept | out.back;
+    for (const auto& [at, sign] : {std::pair{0x0056b039u, -1}, std::pair{0x0056b1a5u, -1}, std::pair{0x0056b049u, -1}, std::pair{0x0056b1b5u, -1}, std::pair{0x0056b059u, 1},
+                                   std::pair{0x0056b1c5u, 1}, std::pair{0x0056b069u, 1}, std::pair{0x0056b1d5u, 1}}) {
+        out.page = byte_at(m_, at) != 0 ? sign : out.page;
+    }
     for (std::uint32_t at : {0x0056b009u, 0x0056b019u, 0x0056b0e9u, 0x0056b039u, 0x0056b049u, 0x0056b059u, 0x0056b069u, 0x0056b175u, 0x0056b185u, 0x0056b255u, 0x0056b1a5u,
                              0x0056b1b5u, 0x0056b1c5u, 0x0056b1d5u}) {
         if (byte_at(m_, at) != 0) {

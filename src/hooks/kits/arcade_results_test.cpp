@@ -418,31 +418,34 @@ int main() {
         }
         CHECK(two.size() == 2 && two[0] == 0xb0 && two[1] == 0xbe);
     }
-    // a Gap Attack (plans gapattack.md): ranked by the count, then the sooner last gap; no house rows, on no other board; its page
+    // a Gap Attack (plans gapattack.md): ranked by the points, then the count, then the sooner last gap; no house rows, on no other board; its page
     {
-        auto gaps = [](const char* initials, std::int64_t score, std::int64_t ms, std::size_t order) {
+        auto gaps = [](const char* initials, std::int64_t score, int found, std::int64_t ms, std::size_t order) {
             sc::Record r = run(sc::Mode::GapAttack, 3, initials, score, order);
             r.time_ms = ms;
+            r.tricks = found;
             return r;
         };
         Input in;
-        in.run = gaps("AFC", 14, 80000, 0);
+        in.run = gaps("AFC", 12350, 14, 80000, 0);
         in.mine = "AFC";
         in.gaps_total = 38;
         const Screen first = build({run(sc::Mode::Single, 3, "ZZZ", 90000, 0)}, in);
-        CHECK(first.title == "GAP ATTACK  NY CITY" && first.result == "14 OF 38" && first.status == "#1" && first.rows.size() == 1 && first.entry);
-        CHECK(first.rows[0].value == "14  1:20.00" && first.vs_first.text == "FIRST ON THE BOARD");
-        const std::vector<sc::Record> file = {gaps("AFC", 14, 90500, 0), gaps("BOB", 15, 110000, 1), gaps("CJR", 14, 70000, 2)};
+        CHECK(first.title == "GAP ATTACK  NY CITY" && first.result == "12,350   14 OF 38 GAPS" && first.status == "#1" && first.rows.size() == 1 && first.entry);
+        CHECK(first.rows[0].value == "12,350  14 GAPS" && first.vs_first.text == "FIRST ON THE BOARD");
+        const std::vector<sc::Record> file = {gaps("AFC", 12350, 14, 90500, 0), gaps("BOB", 12400, 9, 110000, 1), gaps("CJR", 12350, 14, 70000, 2)};
         const Screen s = build(file, in);
-        CHECK(s.rank == 3 && s.of == 4 && s.status == "NEW BEST   #3" && s.vs_best.text == "-0:10.50 ON YOUR BEST" && s.vs_first.text == "1 GAP TO #1  BOB");
-        in.run = gaps("AFC", 12, 1000, 0);
-        CHECK(build(file, in).vs_best.text == "-2 GAPS TO YOUR BEST" && build(file, in).vs_first.text == "3 GAPS TO #1  BOB");
-        in.run = gaps("AFC", 0, -1, 0);
+        CHECK(s.rank == 3 && s.of == 4 && s.status == "NEW BEST   #3" && s.vs_best.text == "-0:10.50 ON YOUR BEST" && s.vs_first.text == "50 TO #1  BOB");
+        in.run = gaps("AFC", 12350, 12, 1000, 0);
+        CHECK(build(file, in).vs_best.text == "-2 GAPS TO YOUR BEST" && build(file, in).rank == 4);
+        in.run = gaps("AFC", 12000, 20, 1000, 0);
+        CHECK(build(file, in).vs_best.text == "-350 TO YOUR BEST" && build(file, in).vs_first.text == "400 TO #1  BOB");
+        in.run = gaps("AFC", 0, 0, -1, 0);
         in.recorded = false;
-        CHECK(build(file, in).result == "0 OF 38" && build(file, in).rank == 0);
+        CHECK(build(file, in).result == "0   0 OF 38 GAPS" && build(file, in).rank == 0);
         CHECK(!sc::on_score_board(file[0]) && !sc::on_board(file[0], sc::Board::Combos) && sc::on_board(file[0], sc::Board::Gaps) && sc::best(file, 3, sc::Board::Scores, 9).empty());
         const auto back = sc::parse_line(sc::format_line(file[0]));
-        CHECK(back && back->mode == sc::Mode::GapAttack && back->score == 14 && back->time_ms == 90500);
+        CHECK(back && back->mode == sc::Mode::GapAttack && back->score == 12350 && back->tricks == 14 && back->time_ms == 90500);
 
         std::vector<GapRow> rows;
         for (int k = 0; k < 70; ++k) {

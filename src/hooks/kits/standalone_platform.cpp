@@ -374,6 +374,25 @@ void poll_hotkeys(const OtHalInputState& state) {
 }
 
 std::int32_t joystick_axis(std::int16_t value, std::uint32_t buttons, std::uint32_t negative, std::uint32_t positive);
+// Whether the last press was a key, not player one's pad (a button, or a stick or trigger pushed half way); what is held on does not count again
+bool keyboard_used_last(const OtHalInputState& state, const OtHalGamepadState& pad) {
+    static OtHalInputState before{};
+    static OtHalGamepadState pad_before{};
+    static bool keyboard = false;
+    bool key = false;
+    for (std::uint32_t code = 0; code < OT_HAL_KEY_COUNT; ++code) {
+        key = key || (state.keys[code] != 0 && before.keys[code] == 0);
+    }
+    const auto pushed = [](std::int16_t v) { return v > 16000 || v < -16000; };
+    bool used = (pad.buttons & ~pad_before.buttons) != 0;
+    for (std::uint32_t axis = 0; axis < OT_GAMEPAD_AXIS_COUNT; ++axis) {
+        used = used || (pushed(pad.axes[axis]) && !pushed(pad_before.axes[axis]));
+    }
+    keyboard = used ? false : key ? true : keyboard;
+    before = state;
+    pad_before = pad;
+    return keyboard;
+}
 
 }  // namespace
 
@@ -552,7 +571,7 @@ void poll_devices() {
     const int p1_pad = split_p1_pad();
     static const OtHalGamepadState kNoPad{};
     const OtHalGamepadState& pad_one = p1_pad >= 0 && static_cast<std::uint32_t>(p1_pad) < OT_HAL_MAX_GAMEPADS ? state.pads[p1_pad] : kNoPad;
-    thps4_pad(pad_one.connected != 0);
+    thps4_pad(pad_one.connected != 0 && !keyboard_used_last(state, pad_one));
     // the free look's sticks (standalone_freelook.cpp); nothing unless OT_FREELOOK. Each camera's player has their own controller's stick (split_rumble_pad: in Horse
     // the one camera is the player's whose turn it is)
     for (std::uint32_t player = 0; player < 2; ++player) {

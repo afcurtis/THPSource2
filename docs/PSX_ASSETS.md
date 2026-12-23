@@ -116,6 +116,8 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   and by `career_loading_screen`, the goals checklist) and `level_items` (asked at GameLoad). Both read the import and hand the file to the backend under a made name (`otl<game>_<row>.bmp`, `sk1items.psx`);
   a file that is not there leaves the game's own. Which game a level is of: `game_in_play()` (pictures, songs by level and Moves "match" all ask it; a custom park is THPS2's, whatever level was before it). THPS2's table rows 10, 11, 12 count as THPS1's Downhill Jam, Skate Park and Warehouse. Arcade's home load keeps the title picture.
 - **Pictures.** THPS1 by row: `load_war`, `load_sch`, `load_mal`, `loadcp1` (Chicago), `load_dow`, `load_dhj`, `loadcp2` (Burnside), `load_san`, `loadcp3` (Roswell). THPS3 `lev2{foun,la,rio,burb,air,skil,cana,toky,down}`
+  THPS1's are its career's tapes and its contests' rules, so a run in any other game mode than 1 (free skate, kart, single session, Gap Attack, Split Screen) loads over its photo wall `loadingv` (`otl1_98.bmp`),
+  with no lines over it; an import without it keeps the level's own.
   (`lev2dwn2` is Downhill with a title drawn in: unused). THPS4 `a{1,2,3,5,6,7,8,9}ls1car`. A park loaded under the THPS3 or THPS4 set: `lev2park` (never seen: not known to happen).
 - **Text over them.** THPS1's carry their titles, goals and rules: no lines over them (`HostOptions::picture_has_text`, the goals screen after the load included), only PLAY / BACK. The rules screens write light on
   dark: THPS4's pale prints are dimmed to 55 %. THPS4's have words drawn in, so a French or German disc shows its own. THPS4's own career has no lines at all: its picture bare, in its own colours.

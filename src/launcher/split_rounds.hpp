@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -178,6 +179,9 @@ public:
         }
         return out;
     }
+    std::int64_t points() const { return points_; }   // the found gaps' own points (`worth`), each once
+    // what a gap pays at its first landing (GAP ATTACK's score); a gap without one pays nothing
+    void worth(const std::string& name, int points) { worth_[gap_key(name)] = points; }
     std::int64_t last_new_ms() const { return last_new_ms_; }   // the run time at which the last new gap was landed, -1 none yet
     // only these names count (any spelling gap_key takes together); empty: every gap
     void only(const std::vector<std::string>& names) {
@@ -199,12 +203,16 @@ public:
 private:
     void take(const Entry& e) {
         if (const std::string key = gap_key(e.name); e.gap && counts(key) && found_.insert(key).second) {
+            if (const auto at = worth_.find(key); at != worth_.end()) {
+                points_ += at->second;
+            }
             last_new_ms_ = now_ms_;
         }
     }
     bool counts(const std::string& key) const { return !key.empty() && (only_.empty() || only_.count(key) != 0); }
     void clear_found() {
         found_.clear();
+        points_ = 0;
         last_new_ms_ = -1;
     }
     bool started_ = false;
@@ -213,6 +221,8 @@ private:
     std::vector<Entry> held_;
     std::set<std::string> found_;
     std::set<std::string> only_;
+    std::map<std::string, int> worth_;
+    std::int64_t points_ = 0;
     std::int64_t now_ms_ = 0;
     std::int64_t last_new_ms_ = -1;
 };

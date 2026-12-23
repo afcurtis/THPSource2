@@ -36,8 +36,8 @@ The home page has four doors:
   its levels and contests in the original order, opened as the original opened them, each contest's best medal kept and its prize paid. Each skater
   has a career of their own.
   THPS4's career works its own way: see **THPS4's career**.
-  **Gap Attack** is two minutes to land as many different gaps as you can. Every gap glows where it starts and ends, and near one an arc shows where it leads, with its
-  name and points. A gap counts when you land the line it is in, once; bail and it is gone. The results list the gaps you got and missed.
+  **Gap Attack** is two minutes to score as many points as you can from gaps alone. Each different gap pays its own points once. Every gap glows where it starts and ends, and near one an arc shows where it leads, with its
+  name and points. A gap counts when you land the line it is in, once; bail and it is gone. The count of gaps is shown over your score. The results list the gaps you got and missed.
 - **Classic Mode** is the original THPS2 game, with its menus, career and saves, using your settings.
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
   Gap Hunt's **Show the gaps** (on to begin with) gives each half of the screen the glow of the gaps that player still needs.

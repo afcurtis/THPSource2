@@ -6945,8 +6945,7 @@ private:
     // a run's number as its board shows it: the time, the judges' total, the points
     static std::string run_value(const opentony::scores::Record& r) {
         namespace sc = opentony::scores;
-        return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms)
-               : r.mode == sc::Mode::GapAttack ? sc::thousands(r.score) + (r.score == 1 ? " gap" : " gaps") : sc::thousands(r.score);
+        return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms) : sc::thousands(r.score);
     }
 
     // After the game returns (scores read): when the session set a new best, the High Scores button gets its gold dot, and opens on that run's board
@@ -7434,7 +7433,7 @@ private:
 
         const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
         const bool moves = moves_column();
-        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos || gaps ? 1 : 0) + (moves ? 1 : 0);
+        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos ? 1 : 0) + (gaps ? 2 : 0) + (moves ? 1 : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(8.0f), px(5.0f)));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);   // a row of All under the pointer: faint, as the level list's
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.24f));
@@ -7449,9 +7448,10 @@ private:
                 ImGui::TableSetupColumn("Total", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
                 ImGui::TableSetupColumn("Medal", ImGuiTableColumnFlags_WidthFixed, px(64.0f));
             }
-            ImGui::TableSetupColumn(speed ? "Time" : competition ? "Best heat" : combos ? "Combo" : gaps ? "Gaps" : "Score", ImGuiTableColumnFlags_WidthFixed, px(96.0f));
+            ImGui::TableSetupColumn(speed ? "Time" : competition ? "Best heat" : combos ? "Combo" : gaps ? "Points" : "Score", ImGuiTableColumnFlags_WidthFixed, px(96.0f));
             if (gaps) {
-                ImGui::TableSetupColumn("Last gap", ImGuiTableColumnFlags_WidthFixed, px(72.0f));   // what ranks runs of the same count
+                ImGui::TableSetupColumn("Gaps", ImGuiTableColumnFlags_WidthFixed, px(56.0f));
+                ImGui::TableSetupColumn("Last gap", ImGuiTableColumnFlags_WidthFixed, px(72.0f));   // what ranks runs of the same points and count
             }
             if (combos) {
                 ImGui::TableSetupColumn("Tricks", ImGuiTableColumnFlags_WidthFixed, px(56.0f));
@@ -7534,6 +7534,8 @@ private:
                     right_aligned(r.tricks >= 0 ? std::to_string(r.tricks) : std::string("-"));
                 }
                 if (gaps) {
+                    ImGui::TableNextColumn();
+                    right_aligned(r.tricks >= 0 ? std::to_string(r.tricks) : std::string("-"));
                     ImGui::TableNextColumn();
                     right_aligned(r.time_ms >= 0 ? sc::run_time(r.time_ms) : std::string("-"));
                 }

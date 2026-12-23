@@ -1,5 +1,5 @@
 // Arcade's GAP ATTACK (standalone_gaps.hpp; plans gapattack.md G2). The run is a single session (two minutes, its menus); here its score word (the skater's +0x16c) is
-// kept at the number of different gaps landed, as the Split Screen's Gap Hunt does (split_rounds.hpp GapCounter), the gap gates are on with each gap's state (in the combo,
+// kept at the points of the different gaps landed, each its own points once (split_rounds.hpp GapCounter, as the Split Screen's Gap Hunt counts them), the gap gates are on with each gap's state (in the combo,
 // landed), and the page of the gaps got and missed is made. What is a gap and when it lands is the game's own code; the names that count are the gates' (the level's gaps
 // that can be landed), so a run can get all of them.
 #include "standalone_gaps.hpp"
@@ -56,7 +56,7 @@ struct Run {
     bool given = false;
     std::size_t shown = 0, pending = 0;
 } g;
-bool g_word_kept = false;   // the skater's score word is a run's count: from its first write until the next level loads, also when the mode has been left
+bool g_word_kept = false;   // the skater's score word is a run's gap points: from its first write until the next level loads, also when the mode has been left
 
 void say(const std::string& line) {
     std::printf("gap attack: %s\n", line.c_str());
@@ -120,18 +120,20 @@ void count() {
         }
     }
     const std::uint32_t found = static_cast<std::uint32_t>(g.counter.found());
+    const std::uint32_t score = static_cast<std::uint32_t>(std::max<std::int64_t>(0, g.counter.points()));
+    runtime::host_options().hud_gaps_found = static_cast<int>(found);
     if (found > before) {
         call_native_or_seam(kPlaySound, {kSoundLetter, 0x2000, 0});
-        say(std::to_string(found) + " of " + std::to_string(g.names.size()) + " at " + opentony::scores::run_time(run_ms()));
+        say(std::to_string(found) + " of " + std::to_string(g.names.size()) + " at " + opentony::scores::run_time(run_ms()) + ", score " + std::to_string(score));
     }
     // the points: what the play put into the pool, or straight into the word
     const std::uint32_t pool = retail<std::uint32_t>(skater + kSkPool), word = retail<std::uint32_t>(skater + kSkScore);
     g.points += (pool > g.pool ? pool - g.pool : 0) + (word > g.written ? word - g.written : 0);
     g.pool = pool;
-    if (word != found) {
-        retail<std::uint32_t>(skater + kSkScore) = found;
+    if (word != score) {
+        retail<std::uint32_t>(skater + kSkScore) = score;
     }
-    g.written = found;
+    g.written = score;
     g_word_kept = true;
     const std::size_t pending = g.pending;
     tell_gates();
@@ -207,6 +209,7 @@ void gap_attack_each_poll() {
         host.hud_gaps_label = on;
         host.hud_score_kept = on;
         host.hud_gaps_total = 0;
+        host.hud_gaps_found = 0;
         host.gap_gates = always || on;
         runtime::gap_gates::reset_states(0);
         g = {};
@@ -229,6 +232,7 @@ void gap_attack_each_poll() {
         if (const runtime::gap_gates::Level* level = runtime::gap_gates::current(kit_memory()); level != nullptr) {
             for (const runtime::gap_gates::Gap& gap : level->gaps) {
                 g.names.push_back(gap.name);
+                g.counter.worth(gap.name, gap.points);
             }
             g.counter.only(g.names);
             g.listed = true;
@@ -249,9 +253,10 @@ bool gap_attack_end(GapRun& out) {
     runtime::host_options().gap_gates = false;   // the results and menus stand on the plain level; the next load has them again
     out.found = static_cast<int>(g.counter.found());
     out.total = static_cast<int>(g.names.size());
+    out.points = std::max<std::int64_t>(0, g.counter.points());
     out.time_ms = g.counter.last_new_ms();
     if (!std::exchange(g.ended, true)) {   // (the game ends a run twice when it is left from the pause)
-        say("the run ends, " + std::to_string(out.found) + " of " + std::to_string(out.total) + ", " + std::to_string(g.points) + " points");
+        say("the run ends, " + std::to_string(out.found) + " of " + std::to_string(out.total) + ", score " + std::to_string(out.points) + ", " + std::to_string(g.points) + " points of tricks");
     }
     return true;
 }

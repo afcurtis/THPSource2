@@ -869,7 +869,7 @@ bool clock_shown() { return g.career.phase() == t4::Phase::kBriefing || g.career
 
 bool page_shown() { return g.career.phase() == t4::Phase::kJudged || g.career.phase() == t4::Phase::kStandings; }
 
-// The grab button (the console's circle) as this player has it: the keyboard's first key, and the pad's button when one is plugged in. The keyboard's entry for
+// The grab button (the console's circle) as this player has it: the pad's button, or the keyboard's first key when the keyboard was used last or there is no pad. The keyboard's entry for
 // it is named KICK: the game reads GRAB's keys as the flip and KICK's as the grab (PadInput::build_action_mask, slots 2 and 3); the pad's names are right
 std::string select_name() {
     std::string key = "GRAB";
@@ -888,7 +888,7 @@ std::string select_name() {
         return key;
     }
     const std::string button = thpsource2::pad_button_name(retail<std::int32_t>(kJoyGrab));
-    return button.substr(0, button.find(" /")) + " OR " + key;
+    return button.substr(0, button.find(" /"));
 }
 
 void put(std::vector<Text>& out, const std::string& text, std::int32_t x, std::int32_t y, std::uint32_t scale, bool bright, bool pulse = false) {
@@ -1272,6 +1272,6 @@ bool thps4_in_run() {
 }
 bool thps4_active() { return t4::hooks() != nullptr; }
 bool thps4_holds_skater() { return t4::hooks() != nullptr && g.career.phase() != t4::Phase::kFreeRoam && g.career.phase() != t4::Phase::kRunning; }
-void thps4_pad(bool connected) { g.pad = connected; }
+void thps4_pad(bool in_use) { g.pad = in_use; }
 
 }  // namespace opentony::kitdll

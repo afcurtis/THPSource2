@@ -223,7 +223,7 @@ A frame's number is about the poll minus the poll the skater appeared at; it dri
 +0x174, input record pointer +0x2ccc, stick +0x31a1/2, state +0x30b8 (0 ground, 7 brake), combo flag +0x2ddc, trick stack count +0x2858, run deadline +0x2cc8 on
 the animation clock 0x005685f4 (60 a second; written each frame from the goal's clock, so the HUD's clock, flash and beeps are the game's), special +0x2f6c/+0x2f70.
 **The keyboard's names are crossed in the game**: the pairs at 0x0054ae28 are {name pointer, *pointer to* the key codes}; `GRAB`'s keys (numpad 4) do the flip and
-`KICK`'s (numpad 6) the grab (seen: numpad 4 + left = Kickflip). The pad's variables are right (GRAB 0x0054ae0c = B). Input record: +0x10 flip, +0x20 grab.
+`KICK`'s (numpad 6) the grab (seen: numpad 4 + left = Kickflip). The prompts name the pad's button, or the key alone after a key press (`keyboard_used_last`, `standalone_platform.cpp`). The pad's variables are right (GRAB 0x0054ae0c = B). Input record: +0x10 flip, +0x20 grab.
 **THPS4, corrected or added**: "level reset" on a retry is wrong (0x80056f34 is only a key-off): retry = end (0x80028c9c), place (0x80011b6c: position, facing,
 no velocity), start. The reach is 600 in level units (checked in play). COMBO's first letter taken on the ground outside a combo fails the goal at once, all four
 kinds alike. The two Os of COMBO fill in the order taken. The briefing ends when the braked skater pushes, jumps or kicks off. Time up plays sound 0xa0.

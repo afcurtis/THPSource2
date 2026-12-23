@@ -21,8 +21,8 @@
 // in tenths (the two best heats, as the standings add them), `medal` gold, silver, bronze or none, `score` the trick score of the better of the two heats that count
 // (shown on the competition board; a one-minute heat does not rank with the career and single runs). combo is the biggest combo of one visit to a level (any
 // mode, free skate too; written when the visit ends, src/hooks/kits/stats_collector.hpp): `score` its points, `tricks` how many tricks it had.
-// gaps (plans gapattack.md) is a Gap Attack: `score` the different gaps landed in the two minutes, `time_ms` the run's time when the last new one landed (the
-// same count got sooner ranks higher). Never on the score board: its score is no points.
+// gaps (plans gapattack.md) is a Gap Attack: `score` the points of the different gaps landed in the two minutes, each gap's own once, `tricks` how many gaps that
+// was, `time_ms` the run's time when the last new one landed (ranked by the points, then the count, then the sooner last gap). Never on the score board.
 // splits (speed runs, ArcadeMode.md A7): each goal's run time as it was got, in the order got, "goal:ms;goal:ms" with goal the level's goal number 0..9. Empty
 // or missing on older lines; a reader without the column ignores it, a bad entry in it is dropped, never the line.
 // set (plans thps1.md T3, v2): "thps1" for a run on one of THPS1's nine levels, `level` then its row 0..8 in THPS1's order (Warehouse .. Roswell); empty or
@@ -191,7 +191,7 @@ struct Record {
     std::int64_t time_ms = -1; // a speed run's time, a Gap Attack's at its last new gap; -1 none
     int judged = -1;           // a competition's judged total in tenths; -1 none
     std::string medal;         // a competition's medal: gold, silver, bronze, none
-    int tricks = -1;           // a combo's tricks; -1 none
+    int tricks = -1;           // a combo's tricks, a Gap Attack's gaps; -1 none
     std::vector<Split> splits; // a speed run's goals in the order got; empty none
     std::size_t order = 0;     // the line's place among the file's runs (0 first): the reader's, not written. Ties go to the earlier run
     std::string rules;         // whose moves (the rules column): empty THPS2's
@@ -332,7 +332,7 @@ inline std::string format_line(const Record& r) {
     if (has_session_columns(r.mode)) {
         line +="\t" + (r.time_ms >= 0 ? std::to_string(r.time_ms) : std::string()) + "\t" + (r.judged >= 0 ? std::to_string(r.judged) : std::string()) + "\t" +
                 detail::clean(r.medal);
-        if (r.mode == Mode::Combo) {
+        if (r.mode == Mode::Combo || r.mode == Mode::GapAttack) {
             line += "\t" + (r.tricks >= 0 ? std::to_string(r.tricks) : std::string());
         } else if (is_speed_run(r.mode) && !r.splits.empty()) {
             line += "\t\t" + splits_text(r.splits);
@@ -442,7 +442,7 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
         r.judged = static_cast<int>(*judged);
         r.medal = std::string(field(10).value_or(""));
     }
-    if (r.mode == Mode::Combo) {   // the trick count is shown, not ranked: a combo without one still reads
+    if (r.mode == Mode::Combo || r.mode == Mode::GapAttack) {   // a line without its count still reads
         const auto tricks = field(11) ? detail::number(*field(11)) : std::nullopt;
         r.tricks = tricks && *tricks >= 0 && *tricks < 100000 ? static_cast<int>(*tricks) : -1;
     }
@@ -589,8 +589,8 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
 }
 
 // The boards. The score board ranks career runs and single sessions by trick score; the speed run boards rank speed runs by time, the fastest first; the
-// competition board ranks competitions by the judges' total, then the trick score; the combo board ranks combos by their points; the gap board Gap Attacks by the gaps,
-// then by who had the last of them sooner.
+// competition board ranks competitions by the judges' total, then the trick score; the combo board ranks combos by their points; the gap board Gap Attacks by the gaps'
+// points, then by how many gaps, then by who had the last of them sooner.
 enum class Board { Scores, SpeedRuns, SpeedRunsCash, Competitions, Combos, Gaps };
 
 inline bool on_board(const Record& r, Board board) {
@@ -612,6 +612,9 @@ inline bool better_on(Board board, const Record& a, const Record& b) {
     }
     if (board == Board::Competitions && a.judged != b.judged) {
         return a.judged > b.judged;
+    }
+    if (board == Board::Gaps && a.score == b.score && a.tricks != b.tricks) {
+        return a.tricks > b.tricks;
     }
     if (board == Board::Gaps && a.score == b.score && a.time_ms != b.time_ms) {
         return a.time_ms >= 0 && (b.time_ms < 0 || a.time_ms < b.time_ms);   // (a line without its time comes last)

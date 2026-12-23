@@ -114,6 +114,37 @@ void Kart::shove(Vec speed, Vec at) {
     impulse(speed, at - b_.centre);
 }
 
+bool Kart::smash(Vec car, double swerve) {
+    const Vec met{car.x - b_.speed.x, 0.0, car.z - b_.speed.z};
+    const double hard = length(met);
+    if (!(hard >= t_.smash_least)) {
+        shove(met * 0.6, b_.centre);
+        return false;
+    }
+    asleep_ = false;
+    still_ = 0.0;
+    a_ = axes_of(b_.turn);
+    const Vec way = met * (1.0 / hard);
+    const Vec side = cross(kUp, way);
+    // never slower than the push alone makes it: run into from behind it goes on faster
+    const Vec own{b_.speed.x, 0.0, b_.speed.z};
+    const double along = dot(own, way);
+    const double away = std::max(t_.smash_away + t_.smash_away_share * hard + t_.smash_car_share * std::max(0.0, dot(car, way)), along + 0.5 * hard);
+    Vec speed = own + way * (away - along) + side * (away * 0.14 * swerve);
+    if (const double pace = length(speed); pace > t_.smash_away_most) {
+        speed = speed * (t_.smash_away_most / pace);
+    }
+    const double up = std::min(t_.smash_up + t_.smash_up_share * hard, t_.smash_up_most);
+    speed.y = std::min(b_.speed.y, 0.0) * 0.5 - up;
+    b_.speed = speed;
+    // over the way it is thrown, its top first, and round
+    // (angles that the help in the air then ends on four wheels)
+    tumble_ = t_.smash_free * 2.0 * up / t_.gravity;
+    b_.spin = side * ((hard < t_.smash_over ? 0.9 : hard < t_.smash_twice ? 4.7 : 10.2) / tumble_) + kUp * (swerve * std::min(hard * 0.0016, 3.5));
+    thrown_ = true;
+    return true;
+}
+
 Vec Kart::turn_by_inertia(Vec torque) const {
     const Vec body = a_.to_body(torque);
     return a_.to_world({body.x / t_.inertia.x, body.y / t_.inertia.y, body.z / t_.inertia.z});
@@ -309,7 +340,13 @@ void Kart::air_control(const Axes& a, const Input& input, const Line& line) {
         const double change = clamp(wanted - has, -t_.air_quick * kDt, t_.air_quick * kDt);
         b_.spin += axis * change;
     };
-    const auto die = [&](Vec axis) { b_.spin += axis * (-dot(b_.spin, axis) * t_.air_stop * kDt); };
+    const bool free = tumble_ > 0.0;   // thrown by a car: it turns as it was thrown until it is on its way down, but for what the stick does
+    const auto die = [&](Vec axis) {
+        if (free) {
+            return;
+        }
+        b_.spin += axis * (-dot(b_.spin, axis) * t_.air_stop * kDt);
+    };
     const Vec nose_up = cross(a.front(), a.up());
     const Vec turn_right = cross(a.front(), a.right());
     const Vec roll_right = cross(a.up(), a.right());
@@ -317,7 +354,7 @@ void Kart::air_control(const Axes& a, const Input& input, const Line& line) {
     input.pitch != 0.0 ? turn(nose_up, input.pitch * t_.air_pitch) : die(nose_up);
     input.steer != 0.0 && !rolls ? turn(turn_right, input.steer * t_.air_spin) : die(turn_right);
     input.steer != 0.0 && rolls ? turn(roll_right, input.steer * t_.air_roll) : die(roll_right);
-    if (input.pitch == 0.0 && input.steer == 0.0) {
+    if (input.pitch == 0.0 && input.steer == 0.0 && !free) {
         // towards the ground it falls to, so a landing on a slope is on four wheels
         Vec wanted = kUp;
         const double t = t_.air_ahead;
@@ -678,6 +715,10 @@ void Kart::step(const Input& raw, const Line& line) {
         if (!was_down && air_ > t_.air_delay) {
             knocks_.landing = std::max(knocks_.landing, falling);
         }
+        if (thrown_ && air_ > t_.air_delay) {
+            b_.speed = {b_.speed.x * t_.smash_landing, b_.speed.y, b_.speed.z * t_.smash_landing};
+            thrown_ = false;
+        }
         air_ = 0.0;
     } else {
         air_ = touching_ == 0 ? air_ + kDt : 0.0;
@@ -687,6 +728,7 @@ void Kart::step(const Input& raw, const Line& line) {
     hop_held_ = input.hop;
     hop_wait_ = std::max(0.0, hop_wait_ - kDt);
     b_.speed.y += t_.gravity * kDt;
+    tumble_ = std::max(0.0, tumble_ - kDt);
     if (down_ > 0) {
         tyres(a_, input);
         if (hop && down_ >= 3 && hop_wait_ == 0.0) {
