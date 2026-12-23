@@ -62,16 +62,22 @@ std::shared_ptr<UpdateCheck> UpdateCheck::start(const std::string& repository_ur
             return;
         }
         // the notes: the API's page for that release (unauthenticated requests are limited to 60 an hour for an address, and only a newer release asks)
-        const std::string api = update::api_url(repository_url, *tag);
-        std::string json;
-        std::string api_error;
-        const std::vector<std::string> api_arguments = {"--silent", "--fail", "--ssl-no-revoke", "--proto", "=https", "--connect-timeout", "5", "--max-time", "15",
-                                                        "--user-agent", "THPSource2/" + running_tag, "--header", "Accept: application/vnd.github+json", api};
-        if (api.empty() || run_process(curl, api_arguments, curl.parent_path(), {}, [&json](const std::string& line) { json += line + "\n"; }, nullptr, api_error) != 0) {
-            return;
-        }
-        if (const std::optional<update::Release> release = update::parse_release(json, *tag)) {
+        const auto ask = [&curl, &running_tag](const std::string& api) {   // the answer, or nothing
+            std::string json;
+            std::string api_error;
+            const std::vector<std::string> api_arguments = {"--silent", "--fail", "--ssl-no-revoke", "--proto", "=https", "--connect-timeout", "5", "--max-time", "15",
+                                                            "--user-agent", "THPSource2/" + running_tag, "--header", "Accept: application/vnd.github+json", api};
+            if (api.empty() || run_process(curl, api_arguments, curl.parent_path(), {}, [&json](const std::string& line) { json += line + "\n"; }, nullptr, api_error) != 0) {
+                json.clear();
+            }
+            return json;
+        };
+        if (const std::optional<update::Release> release = update::parse_release(ask(update::api_url(repository_url, *tag)), *tag)) {
             check->finish_release(*release);
+        }
+        // and every release's, for the change log and the notice's "See all N updates"
+        if (std::vector<update::LogEntry> log = update::parse_release_list(ask(update::list_url(repository_url))); !log.empty()) {
+            check->finish_log(std::move(log));
         }
     }).detach();
     return check;
@@ -99,6 +105,16 @@ std::string UpdateCheck::latest() const {
 std::optional<update::Release> UpdateCheck::release() const {
     const std::lock_guard<std::mutex> guard(lock_);
     return release_;
+}
+
+std::shared_ptr<const std::vector<update::LogEntry>> UpdateCheck::log() const {
+    const std::lock_guard<std::mutex> guard(lock_);
+    return log_;
+}
+
+void UpdateCheck::finish_log(std::vector<update::LogEntry> log) {
+    const std::lock_guard<std::mutex> guard(lock_);
+    log_ = std::make_shared<const std::vector<update::LogEntry>>(std::move(log));
 }
 
 void UpdateCheck::finish_release(const update::Release& release) {

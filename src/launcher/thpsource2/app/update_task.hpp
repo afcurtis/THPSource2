@@ -10,6 +10,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace thpsource2 {
 
@@ -37,12 +38,17 @@ public:
     // The newer release's notes and package size, read from the GitHub API once the state is Newer (a second request, only then). Empty until it is in, and when the API
     // could not be reached: the update still installs, the notice only has no notes
     std::optional<update::Release> release() const;
+    // The published releases for the change log, newest first (a third request, also only when Newer: the launcher ships with the log up to its own version).
+    // Null until they are in, and when they could not be read
+    std::shared_ptr<const std::vector<update::LogEntry>> log() const;
+    void finish_log(std::vector<update::LogEntry> log);   // public for answered()'s made-up check
 
 private:
     mutable std::mutex lock_;
     State state_ = State::Checking;
     std::string latest_;
     std::optional<update::Release> release_;
+    std::shared_ptr<const std::vector<update::LogEntry>> log_;
     void finish(State state, const std::string& latest_tag);
     void finish_release(const update::Release& release);
 };

@@ -398,6 +398,8 @@ public:
 
     void init(const fs::path& install_dir) {
         where = opentony::layout::Layout{install_dir};
+        std::error_code ini_ec;
+        const bool had_settings = fs::is_regular_file(where.ini(), ini_ec);
         config = IniFile::load(where.ini());
         find_new_skaters(imported_root());
         settings = read_settings(config);
@@ -425,6 +427,11 @@ public:
         }
         fs::remove(where.old_split_rounds(), old_camera_ec);   // the last Split Screen's rounds moved to Logs\ (2026-12-20): not a save
         saved_settings = settings;
+        if (update_check_allowed) {   // the first start after an update says what is new, once (whats_new_banner); not in a --screenshot
+            whats_new = update::was_updated(settings.last_version, kVersion, had_settings);
+            whats_new_after = settings.last_version;
+            settings.last_version = kVersion;   // written by the next autosave
+        }
         trick_sets = read_trick_sets(IniFile::load(trick_sets_file()));
         saved_trick_sets = trick_sets;
         presets = read_presets(IniFile::load(presets_file()));
@@ -832,6 +839,7 @@ public:
         if (screen != Screen::Setup) {
             upscale_popup();
         }
+        change_log_popup();
         capture_popup();
         ImGui::EndChild();
         ImGui::End();
@@ -1104,6 +1112,13 @@ private:
     std::shared_ptr<UpdateCheck> update;   // the update notice's request (start_update_check): none until one has been made
     std::shared_ptr<UpdateInstall> install;   // the download of a newer release (start_update_install): none until the player asks for it
     bool update_failed_notice = false;     // the updater script of the last run left Data\Update\failed.txt: the notice says so until it is dismissed
+    bool whats_new = false;                // this is the first start after an update: the notice shows until it is dismissed or the launcher closes
+    std::string whats_new_after;           // the version before it; empty when not known (v1.2.1 and older did not write it)
+    bool change_log_request = false;       // open the change log (change_log_popup)
+    std::string change_log_after;          // releases after this version start open in it
+    std::vector<std::string> change_log_seen;   // the releases drawn since it was opened: a new one is given its first state, open or closed
+    std::vector<update::LogEntry> change_log;   // the shipped log with GitHub's over it (releases())
+    std::shared_ptr<const std::vector<update::LogEntry>> change_log_online;   // what change_log was made with
     std::string update_apply_error;        // the updater script could not be started
 
     // ------------------------------------------------------------ state
@@ -2952,6 +2967,129 @@ private:
         ImGui::EndChild();
     }
 
+    // ---- the change log (docs/launcher/updater.md)
+
+    // Every release known, newest first: what the launcher shipped with, and GitHub's list once an update check has found something newer
+    const std::vector<update::LogEntry>& releases() {
+        const auto online = update ? update->log() : nullptr;
+        if (change_log.empty() || online != change_log_online) {
+            change_log = update::bundled_log();
+            if (online) {
+                change_log = update::merge_log(std::move(change_log), *online);
+            }
+            change_log_online = online;
+        }
+        return change_log;
+    }
+
+    void open_change_log(const std::string& after) {
+        change_log_request = true;
+        change_log_after = after;
+        change_log_seen.clear();
+    }
+
+    void log_lines(const std::vector<update::LogLine>& lines) {
+        bool first = true;
+        for (const update::LogLine& line : lines) {
+            if (line.kind == update::LogLine::Kind::Heading) {
+                if (!first) {
+                    ImGui::Spacing();
+                }
+                ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase);
+                ImGui::TextWrapped("%s", line.text.c_str());
+                ImGui::PopFont();
+            } else if (line.kind == update::LogLine::Kind::Bullet) {
+                const float indent = px(14.0f) * static_cast<float>(line.indent);
+                if (indent > 0.0f) {
+                    ImGui::Indent(indent);
+                }
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", line.text.c_str());
+                if (indent > 0.0f) {
+                    ImGui::Unindent(indent);
+                }
+            } else {
+                ImGui::TextWrapped("%s", line.text.c_str());
+            }
+            first = false;
+        }
+    }
+
+    void change_log_popup() {
+        if (change_log_request) {
+            change_log_request = false;
+            ImGui::OpenPopup("Change log###changelog");
+        }
+        const ImVec2 work = ImGui::GetMainViewport()->WorkSize;
+        ImGui::SetNextWindowSize(ImVec2(std::min(work.x * 0.9f, px(760.0f)), work.y * 0.85f), ImGuiCond_Always);
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetWorkCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        if (!ImGui::BeginPopupModal("Change log###changelog", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove)) {
+            return;
+        }
+        ImGui::BeginChild("##log", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_NavFlattened);
+        const std::vector<update::LogEntry>& log = releases();
+        for (std::size_t k = 0; k < log.size(); ++k) {
+            const update::LogEntry& entry = log[k];
+            const bool newer = update::is_newer(entry.tag, running_version);
+            std::string title = entry.tag + "   " + entry.date;
+            if (newer) {
+                title += "   (new)";
+            } else if (!update::is_newer(running_version, entry.tag)) {
+                title += "   (your version)";
+            }
+            if (std::find(change_log_seen.begin(), change_log_seen.end(), entry.tag) == change_log_seen.end()) {
+                change_log_seen.push_back(entry.tag);
+                ImGui::SetNextItemOpen(k == 0 || newer || (!change_log_after.empty() && update::is_newer(entry.tag, change_log_after)), ImGuiCond_Always);
+            }
+            if (ImGui::CollapsingHeader((title + "###" + entry.tag).c_str())) {
+                ImGui::Indent(px(10.0f));
+                log_lines(entry.lines);
+                ImGui::Unindent(px(10.0f));
+                ImGui::Spacing();
+            }
+        }
+        pad_scroll();
+        ImGui::EndChild();
+        if (button("Close##changelog", nullptr, px(120.0f)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (button("Release page##changelog", "Opens the release notes on GitHub.")) {
+            SDL_OpenURL(kLatestReleaseUrl);
+        }
+        ImGui::EndPopup();
+    }
+
+    // The first start after an update: this version's notes, and the way to those of the versions skipped over
+    void whats_new_banner() {
+        if (!whats_new) {
+            return;
+        }
+        const std::vector<update::LogEntry>& log = releases();
+        const auto mine = std::find_if(log.begin(), log.end(), [](const update::LogEntry& entry) { return entry.tag == kVersion; });
+        if (mine == log.end()) {
+            return;
+        }
+        ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
+        ImGui::BeginChild("##whatsnew", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kAccent, "What's new in %s", kVersion);
+        ImGui::SameLine(0.0f, ImGui::GetFontSize());
+        const std::size_t count = whats_new_after.empty() ? 1 : update::releases_between(log, whats_new_after, kVersion);
+        if (button(count > 1 ? ("See all " + std::to_string(count) + " updates##whatsnew").c_str() : "View change log##whatsnew", "Shows what changed in each release.")) {
+            open_change_log(whats_new_after);
+        }
+        ImGui::SameLine();
+        if (button("Dismiss##whatsnew", "Hides this message. The change log stays in Settings > System > Updates.")) {
+            whats_new = false;
+        }
+        ImGui::BeginChild("##whatsnewnotes", ImVec2(0, px(130.0f)), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        log_lines(mine->lines);
+        ImGui::EndChild();
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+    }
+
     // A slim notice above the page when the newest release is newer than this launcher and the player has not dismissed that release: what is new in it, and Update
     // now, which downloads it, checks it, and on Restart and install closes the launcher, puts the files over this folder and starts it again (update::apply_script).
     // Dismiss is remembered (`[Launcher] SkippedUpdate`), so the next release shows its own notice. Also shows, until dismissed, that the last update did not finish.
@@ -2997,6 +3135,12 @@ private:
             if (can_self_update()) {
                 if (button(install ? "Try again" : "Update now", "Downloads and verifies this update. It installs when you restart.")) {
                     start_update_install();
+                }
+                ImGui::SameLine();
+            }
+            if (const std::size_t missed = update::releases_between(releases(), running_version, latest); missed > 1) {
+                if (button(("See all " + std::to_string(missed) + " updates##update").c_str(), "Shows what changed in each release since yours.")) {
+                    open_change_log(running_version);
                 }
                 ImGui::SameLine();
             }
@@ -3120,6 +3264,7 @@ private:
             crash_panel();
         }
         update_banner();
+        whats_new_banner();
         upscale_banner();
         // --page: the old tab names still open the page that holds them
         static const std::pair<const char*, const char*> kAliases[] = {{"sound", "audio"}, {"game", "gameplay"}, {"files", "system"}, {"gamepad", "controls"},
@@ -3225,7 +3370,16 @@ private:
         } else if (page == "update") {   // --page update: the update notice, as for a newer release (no web request; the screenshot mode of the tests)
             update = UpdateCheck::answered(UpdateCheck::State::Newer, "v9.9",
                                            update::Release{"v9.9", "Highlights\n\n- A made-up release for the screenshot, so the notice can be seen.\n- Its notes are the release text from GitHub, in plain words.", 0});
+            update->finish_log({{"v9.9", "2026-12-31", update::log_lines("## Highlights\n- A made-up release for the screenshot")},
+                                {"v9.8", "2026-12-30", update::log_lines("## Fixes\n- Another made-up release")}});
             page = "system";   // the banner above, and the Updates section below it
+        } else if (page == "changelog") {   // --page changelog: the change log over the Updates section
+            open_change_log({});
+            page = "system";
+        } else if (page == "whatsnew") {   // --page whatsnew: the notice of the first start after an update from v1.0.0
+            whats_new = true;
+            whats_new_after = "v1.0.0";
+            page = "system";
         } else if (page == "crash") {   // --page crash: the crash panel, as after a crashed run with no log folder left (the screenshot mode of the tests)
             note_crash("2026-01-01 12:00:00 | CRASH (3221225477) | played 12 s | folder runs\\2026-01-01_12-00-00_CRASH-3221225477 | build 2026-01-01 | "
                        "Access violation reading 0x00000010");
@@ -9090,6 +9244,7 @@ private:
         fresh.split_players = settings.split_players;
         fresh.check_updates = settings.check_updates;     // a choice about the network is not something a reset should undo
         fresh.skipped_update = settings.skipped_update;
+        fresh.last_version = settings.last_version;
         fresh.stats_imperial = settings.stats_imperial;   // how the Stats page reads, not how the game plays
         fresh.console_mode = settings.console_mode;       // the mode the launcher is in now
         // as a new file: the defaults are Enhanced (smooth textures, 16x anisotropy), which uses the upscaled textures once they have been made
@@ -9239,6 +9394,10 @@ private:
             if (button("Release page##system", "Opens the release notes on GitHub.")) {
                 SDL_OpenURL(kLatestReleaseUrl);
             }
+        }
+        row("Change log", "Shows what changed in each release.");
+        if (button("View change log")) {
+            open_change_log({});
         }
 
         section("Reset");

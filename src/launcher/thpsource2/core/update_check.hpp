@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace thpsource2::update {
 
@@ -67,11 +68,46 @@ std::optional<Release> parse_release(std::string_view json, std::string_view exp
 // quotes and dashes as plain ones, emoji dropped, runs of blank lines as one, at most `limit` bytes (cut at a line, "..." after)
 std::string plain_notes(std::string_view markdown, std::size_t limit = 6000);
 
+// ---- the change log (docs/launcher/updater.md, "The change log") ----
+
+struct LogLine {
+    enum class Kind { Heading, Bullet, Text } kind = Kind::Text;
+    int indent = 0;   // a bullet under a bullet: 1
+    std::string text; // plain (plain_notes), without the bullet's mark
+};
+
+struct LogEntry {
+    std::string tag;    // "v0.8"
+    std::string date;   // "2026-12-01"
+    std::vector<LogLine> lines;
+};
+
+// A release's Markdown as lines to draw. What every release repeats is left out: its own title, the rules and "No game files are included..."
+std::vector<LogLine> log_lines(std::string_view markdown);
+
+// The releases this launcher shipped with (docs/releases, core/release_log_generated.hpp), newest first
+std::vector<LogEntry> bundled_log();
+
+// The GitHub API's answer for the list of releases (`list_url`): drafts, pre-releases and tags that are no version are left out. Data from the network, read as
+// parse_release reads it; empty when it is not a list
+std::vector<LogEntry> parse_release_list(std::string_view json);
+
+// Both, newest first; a release in both is `newer`'s
+std::vector<LogEntry> merge_log(std::vector<LogEntry> older, const std::vector<LogEntry>& newer);
+
+// How many releases of the log are after `after` and not after `up_to`
+std::size_t releases_between(const std::vector<LogEntry>& log, std::string_view after, std::string_view up_to);
+
+// What a launcher that starts does about "What's new" ([Launcher] LastVersion, the version that last ran): show the notice after an update, and nothing on a first
+// run, the same version or an older one. An empty `last` with settings already there is an update from v1.2.1 or older, which did not write it
+bool was_updated(std::string_view last, std::string_view running, bool had_settings);
+
 // The 64 hex digits (lower case) at the start of a `sha256sum` line ("<hash>  <file>"), when the line names `file`
 std::optional<std::string> checksum_from_file(std::string_view text, std::string_view file);
 
 // The addresses the launcher asks for, built from the repository's own address and a tag that is a version, never taken from an answer
 std::string api_url(std::string_view repository_url, std::string_view tag);            // https://api.github.com/repos/<owner>/<repo>/releases/tags/<tag>
+std::string list_url(std::string_view repository_url);                               // https://api.github.com/repos/<owner>/<repo>/releases?per_page=50
 std::string asset_url(std::string_view repository_url, std::string_view tag, std::string_view file);   // <repository>/releases/download/<tag>/<file>
 
 // The batch file that puts an unpacked release over the install: it sits in `<install>\Data\Update\` beside `unpack\thpsource2-win64\`, is run with the launcher's process id,

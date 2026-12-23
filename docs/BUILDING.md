@@ -74,18 +74,19 @@ Mods (loose files under `Mods\`), settings (`Config\THPSource2.ini`), logs (`Log
 
 The launcher's update notice (docs/LAUNCHER.md, "Updates") finds the newest release by its tag, so a release has to be made the way it expects:
 
-1. Set `kVersion` in `src/launcher/thpsource2/app/main.cpp` to the new version: `v` and one to four numbers (`v0.8`, `v1.0.2`). The release's tag is the same string. A tag with a
+1. Write the release notes in `docs/releases/<yyyy-mm-dd>_<tag>.md` and run `.tools/venv/bin/python scripts/release_log.py`: the launcher ships them as its change log, so
+   this comes before the build (`tests/test_release_log.py` fails on a version without notes).
+   Set `kVersion` in `src/launcher/thpsource2/app/main.cpp` to the new version: `v` and one to four numbers (`v0.8`, `v1.0.2`). The release's tag is the same string. A tag with a
    suffix (`v0.8-rc1`) is not read as a version; publish a pre-release as a GitHub *pre-release*, which `releases/latest` skips anyway.
 2. `./tony.sh release package --arch 64` (it runs `hooks build --arch 64` first; `--no-build` packages what is built): `build/release/thpsource2-win64.zip` and its `.sha256`. For Linux,
    `./tony.sh linux build`, then `./tony.sh release package --arch linux64`: `build/release/thpsource2-linux-x86_64.tar.gz` and its `.sha256` (docs/LINUX.md).
-   Write the release notes in a file of your own (`build/release/RELEASE_NOTES.md` is untracked).
 3. Commit, tag and push: `git tag v0.8 && git push origin main v0.8`.
 4. Publish it as a release (not a draft), on a public repository:
 
    ```bash
    gh release create v0.8 build/release/thpsource2-win64.zip build/release/thpsource2-win64.zip.sha256 \
        build/release/thpsource2-linux-x86_64.tar.gz build/release/thpsource2-linux-x86_64.tar.gz.sha256 \
-       --title "THPSource2 v0.8" --notes-file build/release/RELEASE_NOTES.md
+       --title "THPSource2 v0.8" --notes-file docs/releases/<yyyy-mm-dd>_v0.8.md
    ```
 
 5. Check what a launcher will see (it installs `thpsource2-win64.zip` after checking it against `thpsource2-win64.zip.sha256`, so both files must be on the release, under

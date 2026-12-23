@@ -3919,6 +3919,34 @@ void test_update_check() {
 }
 
 
+// The change log: a release's Markdown as lines, the shipped log, GitHub's list over it, and what counts as missed
+void test_change_log() {
+    namespace up = thpsource2::update;
+    using Kind = up::LogLine::Kind;
+    const std::vector<up::LogLine> lines = up::log_lines("# THPSource2 v1.2.1\r\n\r\nSmall fixes. No game files are included. You still need your own copy of THPS2 for PC.\r\n\r\n---\r\n\r\n"
+                                                         "## \xf0\x9f\x94\xa7 Fixes\r\n\r\n- **One** `x`\r\n  - Under it\r\n* Two\r\n");
+    CHECK(lines.size() == 5);
+    CHECK(lines.size() == 5 && lines[0].kind == Kind::Text && lines[0].text.starts_with("Small fixes.") && lines[1].kind == Kind::Heading && lines[1].text == "Fixes" &&
+          lines[2].kind == Kind::Bullet && lines[2].text == "One x" && lines[2].indent == 0 && lines[3].text == "Under it" && lines[3].indent == 1 && lines[4].text == "Two");
+    CHECK(up::log_lines("").empty() && up::log_lines("---\n\n***").empty());
+    const std::vector<up::LogEntry> bundled = up::bundled_log();
+    CHECK(bundled.size() >= 12 && bundled.back().tag == "v0.7");
+    for (std::size_t k = 0; k < bundled.size(); ++k) {
+        CHECK(!bundled[k].lines.empty() && bundled[k].date.size() == 10 && (k == 0 || up::is_newer(bundled[k - 1].tag, bundled[k].tag)));
+    }
+    const std::vector<up::LogEntry> online = up::parse_release_list(
+        R"([{"tag_name":"v9.1","published_at":"2027-01-02T03:04:05Z","draft":false,"prerelease":false,"body":"- New"},{"tag_name":"v9.2","draft":true,"body":"x"},)"
+        R"({"tag_name":"v9.3","prerelease":true},{"tag_name":"v9.4-rc1"},{"tag_name":"v0.7","published_at":"2026-11-23T00:00:00Z","body":"- Edited"}])");
+    CHECK(online.size() == 2 && online[0].tag == "v9.1" && online[0].date == "2027-01-02" && online[0].lines.size() == 1);
+    CHECK(up::parse_release_list("").empty() && up::parse_release_list("{}").empty() && up::parse_release_list("[1,").empty() && up::parse_release_list(R"([1,"x",{}])").empty());
+    const std::vector<up::LogEntry> merged = up::merge_log(bundled, online);
+    CHECK(merged.size() == bundled.size() + 1 && merged.front().tag == "v9.1" && merged.back().lines.size() == 1 && merged.back().lines[0].text == "Edited");
+    CHECK(up::releases_between(merged, "v1.0.0", "v1.2.1") == 3 && up::releases_between(merged, "v1.2.1", "v1.2.1") == 0);
+    CHECK(up::was_updated("v1.2.1", "v1.2.2", true) && !up::was_updated("v1.2.2", "v1.2.2", true) && !up::was_updated("v1.3", "v1.2.2", true));
+    CHECK(up::was_updated("", "v1.2.2", true) && !up::was_updated("", "v1.2.2", false));   // from a launcher that did not write it; a first run
+    CHECK(up::list_url("https://github.com/afcurtis/THPSource2/") == "https://api.github.com/repos/afcurtis/THPSource2/releases?per_page=50" && up::list_url("http://x/y").empty());
+}
+
 // The release the update installs: the GitHub API's answer, the notes made plain, the checksum file, the addresses and the script
 void test_update_release() {
     namespace up = thpsource2::update;
@@ -5569,6 +5597,7 @@ int main(int argc, char** argv) {
     test_split_rounds();
     test_update_check();
     test_update_release();
+    test_change_log();
     test_sha256();
     test_bindings();
     test_moved_default_key();

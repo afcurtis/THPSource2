@@ -1143,6 +1143,7 @@ Settings read_settings(const IniFile& ini) {
     s.debug_mode = ini.get_bool(kLauncher, "DebugMode", d.debug_mode);
     s.check_updates = ini.get_bool(kLauncher, "CheckForUpdates", d.check_updates);
     s.skipped_update = ini.get_string(kLauncher, "SkippedUpdate", d.skipped_update);
+    s.last_version = ini.get_string(kLauncher, "LastVersion", d.last_version);
     s.upscale_prompt_dismissed = ini.get_bool(kLauncher, "UpscalePromptDismissed", d.upscale_prompt_dismissed);
     s.console_mode = ini.get_bool(kLauncher, "ConsoleMode", d.console_mode);
     s.start_in_console = ini.get_bool(kLauncher, "StartInConsole", d.start_in_console);
@@ -1336,6 +1337,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kLauncher, "DebugMode", s.debug_mode);
     ini.set_bool(kLauncher, "CheckForUpdates", s.check_updates);
     ini.set(kLauncher, "SkippedUpdate", s.skipped_update);
+    ini.set(kLauncher, "LastVersion", s.last_version);
     ini.set_bool(kLauncher, "UpscalePromptDismissed", s.upscale_prompt_dismissed);
     ini.set(kLauncher, "StatsUnits", s.stats_imperial ? "imperial" : "metric");
     ini.set_bool(kLauncher, "ConsoleMode", s.console_mode);

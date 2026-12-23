@@ -317,6 +317,7 @@ struct Settings {
     bool debug_mode = false;       // [Launcher] DebugMode: every run is logged and kept in full (input log, texture dump, run history); off, only the last session is kept and a crash asks what happened
     bool check_updates = true;     // [Launcher] CheckForUpdates: when the launcher opens it asks GitHub for the newest release (core/update_check.hpp); off, it never touches the network
     std::string skipped_update;    // [Launcher] SkippedUpdate: the release tag ("v0.8") whose notice the player dismissed; a newer release shows its notice again
+    std::string last_version;      // [Launcher] LastVersion: the launcher that last ran here ("v1.2.2"); a newer one shows "What's new" once (update::was_updated)
     bool upscale_prompt_dismissed = false;   // [Launcher] UpscalePromptDismissed: the player closed the banner asking to upscale the fonts and textures (v1.2.0); it also goes once both sets are made
     bool console_mode = false;      // [Launcher] ConsoleMode: the launcher was last left in Console mode (full screen, sized for a TV, led by a controller); it opens in it again
     bool start_in_console = false;  // [Launcher] StartInConsole: the launcher always opens in Console mode (System > Appearance), whatever it was left in

@@ -30,6 +30,7 @@
 #include "standalone_music.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_stats.hpp"
+#include "standalone_userdata.hpp"
 #include "seam_addresses_generated.hpp"
 #include "../../runtime/atmosphere.hpp"
 #include "../../runtime/host_options.hpp"
@@ -770,8 +771,14 @@ struct Arrow {
 
 // a 24- or 32-bit uncompressed .bmp (the game's own and any mod's of the same kind); false for anything else
 bool load_arrow(const std::string& path, Arrow& arrow) {
-    std::ifstream file(path, std::ios::binary);
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    std::vector<std::uint8_t> bytes;
+    if (std::FILE* file = host_fopen(path, "rb")) {   // the name as the game spells it (NEWBMP/mcursor.bmp for newbmp/MCURSOR.BMP): Linux needs the case resolved
+        std::uint8_t block[4096];
+        for (std::size_t count; (count = std::fread(block, 1, sizeof block, file)) != 0;) {
+            bytes.insert(bytes.end(), block, block + count);
+        }
+        std::fclose(file);
+    }
     if (bytes.size() < 54 || bytes[0] != 'B' || bytes[1] != 'M') {
         return false;
     }

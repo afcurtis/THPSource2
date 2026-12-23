@@ -1,5 +1,7 @@
 #include "update_check.hpp"
 
+#include "release_log_generated.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -97,7 +99,7 @@ namespace {
 // A small JSON reader for the one answer the launcher reads (a release object). Depth and size are bounded; a malformed document is no answer.
 struct Json {
     enum class Kind { Null, Bool, Number, String, Array, Object } kind = Kind::Null;
-    std::string text;   // a string's value, a number's digits
+    std::string text;   // a string's value, a number's digits, a bool's word
     std::vector<Json> items;
     struct Member;      // a vector of an incomplete type is fine; a std::pair of one is not (libstdc++ 13, the Linux build's)
     std::vector<Member> members;
@@ -301,8 +303,9 @@ private:
             value.kind = Json::Kind::String;
             return string(value.text);
         }
-        if (literal("true") || literal("false")) {
+        if (const bool yes = literal("true"); yes || literal("false")) {
             value.kind = Json::Kind::Bool;
+            value.text = yes ? "true" : "false";
             return true;
         }
         if (literal("null")) {
@@ -457,6 +460,100 @@ std::string plain_notes(std::string_view markdown, std::size_t limit) {
     return out;
 }
 
+// ---- the change log ----
+
+std::vector<LogLine> log_lines(std::string_view markdown) {
+    std::string text(markdown);
+    for (const std::string_view repeated : {"No game files are included.", "You still need your own copy of THPS2 for PC."}) {
+        for (std::size_t at = text.find(repeated); at != std::string::npos; at = text.find(repeated, at)) {
+            text.erase(at, repeated.size());
+        }
+    }
+    std::vector<LogLine> lines;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t end = std::min(text.find('\n', start), text.size());
+        const std::string_view raw = std::string_view(text).substr(start, end - start);
+        start = end + 1;
+        const std::size_t lead = raw.find_first_not_of(" \t");
+        if (lead == std::string_view::npos) {
+            continue;
+        }
+        LogLine line;
+        line.text = plain_notes(raw);
+        line.text.erase(0, std::min(line.text.find_first_not_of(' '), line.text.size()));
+        if (raw[lead] == '#') {
+            line.kind = LogLine::Kind::Heading;
+            if (raw.substr(lead).starts_with("# ") && line.text.starts_with("THPSource2 v")) {
+                continue;   // the release's title: the entry says it
+            }
+        } else if (line.text.starts_with("- ")) {
+            line.kind = LogLine::Kind::Bullet;
+            line.indent = lead >= 2 ? 1 : 0;
+            line.text.erase(0, 2);
+        }
+        if (line.text.find_first_not_of("-*_ ") == std::string::npos) {
+            continue;   // a rule, or nothing left of it
+        }
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
+
+std::vector<LogEntry> bundled_log() {
+    std::vector<LogEntry> log;
+    for (const BundledRelease& release : kBundledReleases) {
+        log.push_back({release.tag, release.date, log_lines(release.markdown)});
+    }
+    return log;
+}
+
+std::vector<LogEntry> parse_release_list(std::string_view json) {
+    std::vector<LogEntry> log;
+    if (json.size() > (4u << 20)) {
+        return log;
+    }
+    const std::optional<Json> root = JsonReader(json).read();
+    if (!root || root->kind != Json::Kind::Array) {
+        return log;
+    }
+    const auto text = [](const Json& release, std::string_view key) {
+        const Json* value = release.find(key);
+        return value != nullptr && value->kind == Json::Kind::String ? value->text : std::string();
+    };
+    const auto set = [](const Json& release, std::string_view key) {
+        const Json* value = release.find(key);
+        return value != nullptr && value->text == "true";
+    };
+    for (const Json& release : root->items) {
+        const std::string tag = text(release, "tag_name");
+        if (parse_version(tag) && !set(release, "draft") && !set(release, "prerelease")) {
+            log.push_back({tag, text(release, "published_at").substr(0, 10), log_lines(text(release, "body"))});
+        }
+    }
+    return log;
+}
+
+std::vector<LogEntry> merge_log(std::vector<LogEntry> older, const std::vector<LogEntry>& newer) {
+    for (const LogEntry& entry : newer) {
+        const auto same = std::find_if(older.begin(), older.end(), [&entry](const LogEntry& other) { return parse_version(other.tag) == parse_version(entry.tag); });
+        if (same != older.end()) {
+            *same = entry;
+        } else {
+            older.push_back(entry);
+        }
+    }
+    std::stable_sort(older.begin(), older.end(), [](const LogEntry& a, const LogEntry& b) { return is_newer(a.tag, b.tag); });
+    return older;
+}
+
+std::size_t releases_between(const std::vector<LogEntry>& log, std::string_view after, std::string_view up_to) {
+    return static_cast<std::size_t>(
+        std::count_if(log.begin(), log.end(), [&](const LogEntry& entry) { return is_newer(entry.tag, after) && !is_newer(entry.tag, up_to); }));
+}
+
+bool was_updated(std::string_view last, std::string_view running, bool had_settings) { return last.empty() ? had_settings : is_newer(running, last); }
+
 std::optional<std::string> checksum_from_file(std::string_view text, std::string_view file) {
     if (text.size() < 64) {
         return std::nullopt;
@@ -483,7 +580,10 @@ std::optional<std::string> checksum_from_file(std::string_view text, std::string
     return hash;
 }
 
-std::string api_url(std::string_view repository_url, std::string_view tag) {
+namespace {
+
+// https://api.github.com/repos/<owner>/<repo>/releases, or nothing for an address elsewhere
+std::string releases_api(std::string_view repository_url) {
     constexpr std::string_view kSite = "https://github.com/";
     while (!repository_url.empty() && repository_url.back() == '/') {
         repository_url.remove_suffix(1);
@@ -491,7 +591,19 @@ std::string api_url(std::string_view repository_url, std::string_view tag) {
     if (repository_url.substr(0, kSite.size()) != kSite) {
         return {};
     }
-    return "https://api.github.com/repos/" + std::string(repository_url.substr(kSite.size())) + "/releases/tags/" + std::string(tag);
+    return "https://api.github.com/repos/" + std::string(repository_url.substr(kSite.size())) + "/releases";
+}
+
+}  // namespace
+
+std::string api_url(std::string_view repository_url, std::string_view tag) {
+    const std::string releases = releases_api(repository_url);
+    return releases.empty() ? releases : releases + "/tags/" + std::string(tag);
+}
+
+std::string list_url(std::string_view repository_url) {
+    const std::string releases = releases_api(repository_url);
+    return releases.empty() ? releases : releases + "?per_page=50";
 }
 
 std::string asset_url(std::string_view repository_url, std::string_view tag, std::string_view file) {
