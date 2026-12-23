@@ -119,6 +119,7 @@ struct Presentation {
     bool psx_colour = false;
 };
 void set_presentation(const Presentation& presentation);
+[[nodiscard]] const Presentation& presentation();
 
 // The primitive stream of the frame being drawn, as the records of an .otvh file (src/hooks/hal/video_shadow.cpp's format: type 1 draw = OtHalDrawState, topology,
 // count, vertices; 2 viewport = x, y, w, h; 3 unsupported = command, reason). A draw's texture is the game's surface word (the texture record's word 0), as the shadow
@@ -255,6 +256,14 @@ private:
     void precipitation_pass();   // E7: the particle layer (particles.hpp): the rain and snow, and the dust in the beams
     // The ride's marks, smoke, shadow and lights (ride.hpp; plans golfcart.md C2): with the particle layer, before it; nothing without a ride
     void ride_scene(bool flat_screen);
+    // The gap gates (gap_gates.hpp): over the world and under the particle layer, once a view; nothing with the switch off
+    void gates_scene(bool flat_screen);
+    void gates_pass();
+    bool gates_pending_ = false;
+    bool split_gates_ = false;
+    weather::Camera gates_camera_{};
+    int gates_player_ = 0;
+    std::vector<OtHalVertex> gates_vertices_;
     void ride_pass();
     bool ride_pending_ = false;
     weather::Camera ride_camera_{};

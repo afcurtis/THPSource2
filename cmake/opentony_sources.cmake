@@ -357,6 +357,8 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/draw_kit.cpp
     src/runtime/atmosphere.cpp
     src/runtime/particles.cpp
+    src/runtime/gap_gates.cpp
+    src/runtime/gap_gates_guest.cpp
     src/runtime/weather.cpp
     src/runtime/weather_guest.cpp
 )

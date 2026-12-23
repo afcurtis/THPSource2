@@ -5,6 +5,7 @@
 #include "draw_kit.hpp"
 
 #include "kart_play.hpp"
+#include "gap_gates.hpp"
 #include "ride.hpp"
 
 #include "host_options.hpp"
@@ -162,6 +163,7 @@ void set_presentation(const Presentation& presentation) {
     g_presentation = presentation;
     set_view_polygon_screen(presentation.screen_width, presentation.hud_width);
 }
+const Presentation& presentation() { return g_presentation; }
 const std::vector<std::uint8_t>& stream() { return g_stream; }
 std::uint32_t stream_records() { return g_records; }
 const Counters& counters() { return g_counters; }
@@ -496,13 +498,16 @@ void DrawKit::atmosphere_scene(std::uint32_t fog_colour, std::uint32_t& clear) {
 }
 
 void DrawKit::split_view_ends() {
+    if (split_gates_ && gates_pending_) {
+        gates_pass();
+    }
     if ((split_views_ || split_dust_ || split_mist_) && particles_pending()) {
         precipitation_pass();   // under the view's own viewport, against its own world
     }
 }
 
 void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h) {
-    if ((!split_views_ && !look_split_ && !split_dust_ && !split_mist_) || g_output.video == nullptr) {
+    if ((!split_views_ && !look_split_ && !split_dust_ && !split_mist_ && !split_gates_) || g_output.video == nullptr) {
         return;
     }
     if (!split_views_) {
@@ -527,6 +532,11 @@ void DrawKit::split_view_begins(std::int32_t x, std::int32_t y, std::int32_t w, 
     const std::uint32_t edges = kSplitViewportEdges + 0x18 * (2 * split_layout_ - 1 + index);
     if (look_split_) {
         look_view(view, edges);
+    }
+    if (split_gates_) {
+        gates_camera_ = gap_gates::camera_of(m_, view, edges);
+        gates_player_ = static_cast<int>(index);
+        gates_pending_ = gates_camera_.focal > 0.0f && gates_camera_.near_depth > 0.0f;
     }
     if (split_dust_) {
         particle_camera(view, edges);   // E7: this view's dust, from its camera (the rain's below fills the same camera the same way)
@@ -761,6 +771,57 @@ void DrawKit::particle_camera(std::uint32_t view, std::uint32_t edges) {
     camera.near_depth = static_cast<float>(half_at(m_, edges + 8));
 }
 
+// The gap gates of the scene that begins (gap_gates.hpp): read again when the level is another one; drawn over the world, in the Split Screen in each view from its own camera
+void DrawKit::gates_scene(bool flat_screen) {
+    gates_pending_ = false;
+    split_gates_ = false;
+    if (!host_options().gap_gates || flat_screen || g_output.video == nullptr || gap_gates::current(m_) == nullptr) {
+        return;
+    }
+    if (global_word(m_, kPausedWord) == 0) {
+        gap_gates::seconds() += framepacing::pacing().period_ticks / 60.0;
+    }
+    const std::uint32_t layout = global_word(m_, kSplitViewportMode);
+    if (host_options().split_screen && (layout == 1 || layout == 2)) {
+        split_gates_ = true;   // at each view's viewport (split_view_begins)
+        return;
+    }
+    const std::uint32_t view = global_word(m_, kViewRecord);
+    const std::uint32_t edges = global_word(m_, kViewportEdges);
+    if (view == 0 || edges == 0) {
+        return;
+    }
+    gates_camera_ = gap_gates::camera_of(m_, view, edges);
+    gates_player_ = 0;
+    gates_pending_ = gates_camera_.focal > 0.0f && gates_camera_.near_depth > 0.0f;
+}
+
+// Alpha-blended and depth-tested, no depth written; not in the recorded stream
+void DrawKit::gates_pass() {
+    gates_pending_ = false;
+    const gap_gates::Level* level = gap_gates::current(m_);
+    if (level == nullptr || g_output.video == nullptr || host_options().draws_muted) {
+        return;
+    }
+    gap_gates::View view;
+    view.camera = gates_camera_;
+    view.player = gates_player_;
+    view.skater = gap_gates::skater_at(m_, gates_player_, gates_camera_);
+    view.seconds = gap_gates::seconds();
+    gates_vertices_.clear();
+    gap_gates::draw(*level, view, gates_vertices_);
+    if (gates_vertices_.empty()) {
+        return;
+    }
+    OtHalDrawState how{};
+    how.texture = OT_HAL_INVALID_HANDLE;
+    how.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_GREATER;
+    how.src_factor = OT_HAL_FACTOR_SRC_ALPHA;
+    how.dst_factor = OT_HAL_FACTOR_INV_SRC_ALPHA;
+    how.blend_op = OT_HAL_BLEND_OP_ADD;
+    g_output.video->draw(&how, OT_HAL_TRIANGLES, gates_vertices_.data(), static_cast<std::uint32_t>(gates_vertices_.size()));
+}
+
 // The camera of the scene that begins, for what the ride leaves on the level
 void DrawKit::ride_scene(bool flat_screen) {
     ride_pending_ = false;
@@ -972,6 +1033,7 @@ void DrawKit::start_scene(std::uint32_t fog_colour, std::uint32_t clear_colour) 
     look_scene(fog_colour, graded_clear, flat_screen);
     ambient_scene(flat_screen);
     ride_scene(flat_screen);
+    gates_scene(flat_screen);
     if (dark_sides) {
         // the program's sky, sun and moon and the drops (atmosphere_scene, from the level's camera words, which a loading or goals screen keeps) would fill the black sides,
         // and so would the haze (look_scene sends no level for such a screen)
@@ -1013,6 +1075,9 @@ void DrawKit::present_frame() {
     software_renderer_check();
     if (ride_pending_) {
         ride_pass();
+    }
+    if (gates_pending_) {
+        gates_pass();
     }
     if (particles_pending()) {
         precipitation_pass();   // a scene with no 2D layer draw: the drops go last
@@ -1119,6 +1184,9 @@ void DrawKit::emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t c
         }
         if (ride_pending_ && flat_draw) {
             ride_pass();
+        }
+        if (gates_pending_ && flat_draw) {
+            gates_pass();
         }
         if (particles_pending() && flat_draw) {
             precipitation_pass();

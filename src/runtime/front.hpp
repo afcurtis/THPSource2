@@ -212,6 +212,7 @@ private:
     void arcade_results_enter(std::uint32_t back, std::uint32_t line);
     void arcade_results_update(const Buttons& buttons);
     void arcade_results_display();
+    void gap_labels_display();   // the gap gates' names and points (gap_gates.hpp)
     void host_texts_display(void (*lines)(std::vector<HostOptions::ArcadeText>& out));
     void arcade_write_lines();
     void arcade_progress_open();

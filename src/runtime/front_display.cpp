@@ -1,7 +1,12 @@
 #include "auto_views.hpp"
+#include "draw_kit.hpp"
 #include "front.hpp"
+#include "gap_gates.hpp"
 #include "host_options.hpp"
 #include "thps4_hooks.hpp"
+
+#include <algorithm>
+#include <cmath>
 
 namespace opentony::runtime::frontend {
 
@@ -19,6 +24,7 @@ constexpr std::uint32_t kLevelRecords = 0x0053c1f8;         // the level table (
 constexpr std::uint32_t kNameRecords = 0x0053a3f8;          // the character table (0x170 bytes per character; a name pointer first)
 constexpr std::uint32_t kSlideA = 0x00561918;               // the five columns that slide in from the left
 constexpr std::uint32_t kSlideB = 0x00561710;               // and from the right
+constexpr std::uint32_t kMessCursor = 0x00560fd0;           // where the next packet is written (RenderPolygonArenaCursor)
 constexpr std::uint32_t kLineBuffer = 0x00561b30;
 constexpr std::uint32_t kLineBuffer2 = 0x005616fc;
 constexpr std::uint32_t kLineBuffer3 = 0x005619cc;
@@ -119,6 +125,74 @@ void FrontScreens::print_go_back(std::uint32_t player, std::int32_t x, std::int3
     }
 }
 
+// Not retail (gap_gates.hpp): the name and points over the nearest open gaps' starts, placed on the screen from the world, in each player's own view
+void FrontScreens::gap_labels_display() {
+    const gap_gates::Level* level = gap_gates::current(m_);
+    if (level == nullptr || host_options().hide_hud) {
+        return;
+    }
+    const std::uint32_t layout = global_word(m_, drawkit::kSplitViewportMode);
+    const bool split = host_options().split_screen && (layout == 1 || layout == 2);
+    const float width = static_cast<float>(global_int(m_, drawkit::kScreenWidth));
+    const float height = static_cast<float>(global_int(m_, drawkit::kScreenHeight));
+    if (!(width > 0.0f) || !(height > 0.0f) || (layout != 0 && !split)) {
+        return;
+    }
+    const bool laid_out = drawkit::presentation().hud_width > 0;
+    const float squeeze = laid_out ? static_cast<float>(drawkit::presentation().hud_width) / width : 1.0f;   // of the 2D layer on a wide picture
+    for (std::uint32_t player = 0; player < (split ? 2u : 1u); ++player) {
+        const std::uint32_t record = split ? drawkit::kSplitViews + player * drawkit::kSplitViewStride : global_word(m_, drawkit::kViewRecord);
+        const std::uint32_t edges = split ? drawkit::kSplitViewportEdges + 0x18 * (2 * layout - 1 + player) : global_word(m_, drawkit::kViewportEdges);
+        if (record == 0 || edges == 0) {
+            continue;
+        }
+        gap_gates::View view;
+        view.camera = gap_gates::camera_of(m_, record, edges);
+        view.player = static_cast<int>(player);
+        view.skater = gap_gates::skater_at(m_, view.player, view.camera);
+        const float left = split && layout == 1 && player == 1 ? width * 0.5f : 0.0f, right = split && layout == 1 && player == 0 ? width * 0.5f : width;
+        const float top = split && layout == 2 && player == 1 ? height * 0.5f : 0.0f, bottom = split && layout == 2 && player == 0 ? height * 0.5f : height;
+        float last_x = -1.0e6f, last_y = 0.0f;
+        for (const gap_gates::Label& label : gap_gates::labels(*level, view)) {
+            const float scale = 0xb0 * label.size * (split && layout == 1 ? 0.8f : 1.0f);
+            const float line = 15.0f * scale / 256.0f;                                   // in the 240 rows
+            const float half = 0.5f * 16.0f * scale / 256.0f * static_cast<float>(std::max(label.name.size(), label.under.size())) * width * squeeze / 512.0f;   // about its half width, in pixels
+            if (label.x < left - half || label.x > right + half || label.y < top - height * 0.1f || label.y > bottom) {
+                continue;   // its gate is out of the view
+            }
+            const float x = right - left > 2.0f * half ? std::clamp(label.x, left + half, right - half) : (left + right) * 0.5f;
+            // clear of the score and special (the view's upper left), the clock and the trick names
+            const float least = top * 240.0f / height + (x - half < left + 0.32f * width * squeeze ? 70.0f : split && layout == 2 && x + half > right - 0.3f * width * squeeze ? 48.0f : 34.0f);
+            const float y = std::clamp(label.y * 240.0f / height - 2.0f * line, least, std::max(least, bottom * 240.0f / height - 60.0f));
+            if (std::fabs(x - last_x) < 2.0f * half && std::fabs(y - last_y) < 2.4f * line) {
+                continue;   // on the nearer gap's: that one alone is named
+            }
+            last_x = x;
+            last_y = y;
+            const std::uint32_t begin = global_word(m_, kMessCursor);
+            mess_justify(0);
+            mess_scale(static_cast<std::uint32_t>(scale));
+            mess_rgb(label.rgb[0], label.rgb[1], label.rgb[2]);
+            const auto column = static_cast<std::int32_t>(x * 512.0f / width);
+            mess_line(column, static_cast<std::int32_t>(y), label.name);
+            mess_scale(static_cast<std::uint32_t>(scale * 0.8f));
+            mess_rgb(0xb0, 0xb0, 0xb0);
+            mess_line(column, static_cast<std::int32_t>(y + line), label.under);
+            if (laid_out && global_word(m_, kMessCursor) > begin) {   // the 2D layer of a wide picture is squeezed about its middle: this one about its own place
+                HostOptions::HudGroup group;
+                group.begin = begin;
+                group.end = global_word(m_, kMessCursor);
+                group.placed = true;
+                group.from_x = group.to_x = static_cast<float>(column) * width / 512.0f;
+                group.from_y = group.to_y = y * height / 240.0f;
+                host_options().hud_groups.push_back(group);
+            }
+        }
+    }
+    mess_justify(0);
+    mess_scale(0x100);
+}
+
 // 0x0044ca60: the front end's draw: whatever the status calls for (a menu, a statistics table, the high scores, a message)
 void FrontScreens::display() {
     if (global_word(m_, 0x0056a8f0) != 0) {
@@ -129,6 +203,9 @@ void FrontScreens::display() {
     }
     if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && global_word(m_, front::kStatus) == 0) {
         host_texts_display(career->lines);   // Not retail: THPS4's goal prompt, briefing and text (plans THPS4career.md F3)
+    }
+    if (host_options().gap_gates && global_word(m_, front::kStatus) == 0) {
+        gap_labels_display();   // Not retail (gap_gates.hpp)
     }
     mess_justify(0);
     mess_scale(0x100);

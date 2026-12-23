@@ -56,6 +56,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | Script | Does |
 |---|---|
 | `shots/level.py TAG LEVEL FRAMES SHOTS [VAR=value ...]` | a level rendered headless (SDL GL under Wine + Xvfb), chosen frames as PNG; `shots/crop.py` crops of them |
+| `shots/gaps.py [SET:ROW ...] [--frames A,B,C] [--tag T] [VAR=value ...]` | the gap gates (`OT_GAP_GATES=1`, `src/runtime/gap_gates.hpp`) riding forward in each level given, or all 36: the log's count of gaps and surfaces, a sheet `build/play/shots/gapsT.png` |
 | `shots/ride.py TAG LEVEL FRAMES SHOTS [VAR=value ...]` | ride forward from a level's start and keep chosen frames as PNG (pop-in) |
 | `shots/ab.sh [FRAMES] [LEVEL]` | School II's opening view headless with the player's graphics, one option changed a run (edit its `run` lines): which option changes a picture; `OT_WORLD_DEBUG=distance` shows what reached the depth |
 | `shots/atmosphere.py TAG LEVEL FRAME [VAR=..]` | a level headless (32-bit, SDL GL under Wine + Xvfb) with e.g. `OT_ATMOSPHERE=hour=23.5`: `build/play/shots/TAG/frame.png` in the right colours; `--diff A B` (mean and worst step, pixels over 1) and `--sheet OUT COLUMNS TAG..` (a grid of frames) |

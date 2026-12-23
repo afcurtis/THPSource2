@@ -707,6 +707,14 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_weather_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_weather_test COMMAND opentony_weather_test)
 
+    add_executable(opentony_gap_gates_test
+        src/runtime/gap_gates_test.cpp
+    )
+    target_link_libraries(opentony_gap_gates_test PRIVATE opentony_runtime)
+    target_compile_features(opentony_gap_gates_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_gap_gates_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_gap_gates_test COMMAND opentony_gap_gates_test)
+
     add_executable(opentony_particles_test
         src/runtime/particles_test.cpp
     )
