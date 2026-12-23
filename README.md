@@ -57,8 +57,10 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 - Classic Mode: the original THPS2 game, with its menus, career and saves, with every new setting applied
 - THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen
 - THPS3's and THPS4's levels, from your own PlayStation discs
-- THPS4's career: free roam with no two-minute clock, goal icons to ride up to, contests with medals, and goal points that buy the next level. Goals for tricks
-  THPS2 lacks ask for the nearest one it has
+- THPS4's career: free roam with no two-minute clock, goal icons to ride up to, contests with medals, and goal points that buy the next level. It is
+  played with THPS4's own moves and tricks; a few goals out of reach here are made easier
+- Your PlayStation discs of THPS1, THPS3 and THPS4 also bring their decks, outfits, tricks, songs and films, and five more skaters: Bam Margera, Wolverine, Officer Dick, a clown and a chef
+- Moves of the later games, if you want them: manuals only, reverts, or everything THPS4 has (spine transfers, pivots, double flips). THPS2's own are the default
 - Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
 - Time of day: dawn, midday, sunset, night, or Day to Night
 - Weather: Clear, Overcast, Rainy or Snowy, with matching sound
@@ -73,7 +75,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 ### Music
 
-- The soundtracks of THPS1, THPS3 and THPS4, from your own PlayStation discs
+- The soundtracks of THPS1, THPS3 and THPS4, from your own PlayStation discs, for any level or each on its own game's levels
 - Custom soundtrack: drop in `.bik` songs; RETHAWED music packs work as-is
 - Now-playing titles with an optional music visualiser
 

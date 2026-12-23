@@ -24,7 +24,8 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 
 ## In the runtime
 
-State is host-side (`moves.hpp`, `State` a skater), never in guest memory. Bodies: `skater_moves.cpp` (`SkaterKit::moves_*`). The ported functions call them from places marked "Not retail (moves.hpp)", each behind its bit:
+State is host-side (`moves.hpp`, `State` a skater), never in guest memory. Two slots, the one used longest ago goes: `moves::of(skater)` takes a slot, so ask it only for a player's
+skater; `moves::find` (nullptr when he has none) is for code that sees every model (`render_anim.cpp`). Bodies: `skater_moves.cpp` (`SkaterKit::moves_*`). The ported functions call them from places marked "Not retail (moves.hpp)", each behind its bit:
 `skater_ollie.cpp` (the landing, each ground frame), `skater_trick_input.cpp` (input), `skater_ground_physics.cpp` / `skater_motion.cpp` (manuals), `skater_brake.cpp`, `skater_action_step.cpp` (quick spins),
 `skater_air_physics.cpp`, `skater_dispatcher.cpp` (gaps), `skater_trick.cpp` / `skater_misc.cpp` (bail, clear, a trick script's start), `skater_trick_script.cpp` (its commands 0x0a, 0x0b, 0x1d, 0x20, 0x4a), `skater_rail_physics.cpp` / `skater_start_grind.cpp`
 (grinds), `hud_panel.cpp` (a lip trick's end), `render_anim.cpp` (the turning board), `video_frame.cpp` (Watch Replay), `core_display.cpp` (the meter), `core_main.cpp` / `world_trig_commands.cpp` (a run's end waits for the combo).

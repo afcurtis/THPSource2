@@ -89,10 +89,10 @@ See "Its own goals (A10)".
 | College 17 | 2 lip extensions | 2 lip tricks | disc | one lip trick, extended twice |
 | College 21 | The 900 across the roof gap | 540 along the pipe | **The 900, line 1100 nearer** (the gap is 3466 along the wall) | special from 340000 |
 | San Francisco 8 | 2 grind extensions | 2 grinds in a combo | disc | extended twice |
-| San Francisco 16 | 10 s for the sardines | 25 s | **25 s** (17412 units: 12.4 s at a push's top speed) | time by arithmetic |
+| San Francisco 16 | 10 s for the sardines | 25 s | **25 s** (17412 units: 12.4 s at a push's top speed) | ridden blind from the icon on the ground: 6 in 10.7 s, 7 in 13.9 s; the last three at the pier's end not in one go |
 | San Francisco 19 | one-foot nose manual, cone to cone | nose manual, both ends | **nose manual at the first cones, one-foot at the last** | two manuals |
 | San Francisco 20 | kickflip backflip to the other pier | 360 kickflip, nearer line | disc | special |
-| San Francisco 22 | 5 s to the fries | 12 s | **12 s** (8847 units: 6.3 s) | time by arithmetic |
+| San Francisco 22 | 5 s to the fries | 12 s | **12 s** (8847 units: 6.3 s; 9420 by the ground the level has, 6.7 s) | time by arithmetic |
 | Alcatraz 10 | 5 grind extensions | 5 grinds | disc | one combo |
 | Alcatraz 20 | 12 grind extensions | 6 grinds | disc | one combo, put back on the rail twice |
 | Alcatraz 21 | anti casper down the path | casper, both ends | disc | one manual |
@@ -114,7 +114,7 @@ See "Its own goals (A10)".
 | Kona 21 | 900 air casper flip | 360 varial heelflip | **540 or more, the special** | special |
 | London 4 | cannonball transfer | Rocket Air, line 400 nearer | **cannonball transfer, line 400 nearer** | transfer |
 | London 6 | 720 spine transfer | 540 over the spine | disc | from 340000 |
-| London 21 | handstand nosegrind, 5 s | nosegrind, 15 s | **the special, 15 s** (11000 units from the icon: 8 s) | wire ridden |
+| London 21 | handstand nosegrind, 5 s | nosegrind, 15 s | **the special, 15 s** (11000 units from the icon: 8 s; 14300 by the way up over the roofs, 10.2 s) | wire ridden, not the way there |
 All 189 goals were got again with the disc's own goals (sweep in parts of four rows, `--only`, side by side: a whole level is too long), the tape and 100% on each level too; College's also with an
 older import's stand-ins. Rides: `build/play/thps34/rides10.txt` (own goals) and `rides10_standins.txt`, for `sweep4.py --rides`; both also in A10's commit message. With THPS4's numbers a lip trick is
 held till a jump or its balance ends it, so F8's lip rides (`rides4.txt`) need `key:0x50:3` after the plant. Shipyard's row 15 stands behind the door that row 4 opens: `OT_THPS4_GOT` needs both.

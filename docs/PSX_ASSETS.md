@@ -23,7 +23,8 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   `imported::has(states, kind)` = imported in today's version. Raise `KindInfo::version` when a kind's files change: Settings then asks for the disc again.
 - **A kind on its own.** `core/ps1_assets.cpp` `kReaders`, one function a kind, run after the levels. One that fails, or is not asked for (`import_ps1_levels(..., kinds)`), keeps what the import before had
   (hard links), else is an `error` line; the levels never fail for it. THPS1 has no levels here: it fails only if no kind reads.
-- **A new kind:** a row in `Kind` / `kKinds`, a reader in `kReaders`. A new disc file (not in CD.WAD) goes in `ps1_asset_disc_files` too, or a zipped image is not unpacked far enough.
+- **A new kind:** a row in `Kind` / `kKinds`, a reader in `kReaders`. A new disc file (not in CD.WAD) goes in `ps1_asset_disc_files` too, or a zipped image is not unpacked far enough (`unpack_image` looks at the listing again each time it has what it wanted, and counts folder `X\`'s end itself: until A12 THPS4's films in `X\`
+  were cut off a zipped image, `version = 0, cannot read X/...`; the disc has to be added again).
 
 ## Disc facts
 
@@ -33,9 +34,18 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   the table is found). THPS3's rows start at 0, 4462, 7286, 11894; THPS4's at 0, 4027. THPS3's entry 5 (1:00) is silence: not written.
 - **THPS3's entries 0 to 8 are its nine levels' ambience** (sirens, waves, birds, jets; 2 and 8 the same bytes), as THPS2's `LTIX00`..`09` are; the soundtrack is 16 to 27, **12 songs**. `imported::is_song` leaves
   the ambience out of the count and the playlist; the files stay in `music\`. Nothing plays them.
-- **Regions.** All assets are the same bytes but THPS4's nine loading pictures (`a?ls1car.bmp`: French and German words drawn in) and the exe.
+- **Regions.** All assets are the same bytes but THPS4's nine loading pictures (`a?ls1car.bmp`: French and German words drawn in) and the exe. THPS1 is the exception: Europe (SLES_020.55) has 7 of the ten songs and three song films
+  of its own (AIM, AQUASKY, GRAND: under Extras, no songs); Japan (SLPM_864.29) keeps its films in a folder `MOV`, which nothing reads: no songs, no films, decks and pictures as usual.
 - **An .iso has no songs or films** (2048-byte sectors drop the sound): those kinds say so.
 - Counts (USA): THPS1 121 decks, 10 songs, 26 films, 628 MB; THPS3 30 styles, 164 decks, 12 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
+
+- **Exe tables (USA).** Roster, stride 0x154: THPS3 0x800b7a9c, THPS4 0x800b9b00 (+0 models and `_L` models in pairs, +0x20 name, +0x24 short name, +0x28 eight decks of 0x20, +0x134 face). Song lengths: THPS3 0x800bb478, THPS4 0x800be130.
+  THPS4's `secret2` (the chef) has no row. THPS3's art: 137 decks new to THPS2, THPS4's 95 new to both, by picture.
+- **Trick files** have THPS2's layout: 105 tricks (THPS2), 126, 124, together 157 with the revert; no script uses a command the port lacks. Animation banks: 218, 226, 235 (THPS4's first 226 as THPS3's), every animation packed again.
+- **Models.** Every skater is 19 parts, 360 to 450 vertices, parts in any order, a `.psh` to name them. `ALL.PKR` has THPS1's skaters as on its disc (`HAWK BURNQ CAMPB GLIF LASEK MUSKA ROWLEY RYNLD STEAMR THOMAS FATCOP SKATER`), with 78
+  animations of their own.
+- **Looked at, nothing to gain:** THPS3's and THPS4's pre-made parks and created-skater parts (THPS2's), the skating sounds, the cheats, the demo replays.
+- **THPS1's decompiled source** (`Reference/TonyWasAProSkater-main`) says MIT but has no licence file: facts only, no code.
 
 ## Decks in play and the deck page (A3)
 
@@ -94,7 +104,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 - **Where.** `standalone_pictures.cpp`, two hooks set for Arcade, Split Screen and quick starts only (never Classic Mode): `HostOptions::loading_picture` (asked by `GoalScreens::loading_start` through `level_picture`,
   and by `career_loading_screen`, the goals checklist) and `level_items` (asked at GameLoad). Both read the import and hand the file to the backend under a made name (`otl<game>_<row>.bmp`, `sk1items.psx`);
-  a file that is not there leaves the game's own. THPS2's table rows 10, 11, 12 count as THPS1's Downhill Jam, Skate Park and Warehouse. Arcade's home load keeps the title picture.
+  a file that is not there leaves the game's own. Which game a level is of: `game_in_play()` (pictures, songs by level and Moves "match" all ask it; a custom park is THPS2's, whatever level was before it). THPS2's table rows 10, 11, 12 count as THPS1's Downhill Jam, Skate Park and Warehouse. Arcade's home load keeps the title picture.
 - **Pictures.** THPS1 by row: `load_war`, `load_sch`, `load_mal`, `loadcp1` (Chicago), `load_dow`, `load_dhj`, `loadcp2` (Burnside), `load_san`, `loadcp3` (Roswell). THPS3 `lev2{foun,la,rio,burb,air,skil,cana,toky,down}`
   (`lev2dwn2` is Downhill with a title drawn in: unused). THPS4 `a{1,2,3,5,6,7,8,9}ls1car`. A park loaded under the THPS3 or THPS4 set: `lev2park` (never seen: not known to happen).
 - **Text over them.** THPS1's carry their titles, goals and rules: no lines over them (`HostOptions::picture_has_text`, the goals screen after the load included), only PLAY / BACK. The rules screens write light on

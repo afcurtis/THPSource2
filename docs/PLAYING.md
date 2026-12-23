@@ -45,11 +45,34 @@ Progress adds up Classic Mode (its own saves too), Arcade Mode and, where it cou
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
 
-## THPS3 and THPS4 levels
+## Your THPS1, THPS3 and THPS4 discs
 
-Drop your own THPS3 or THPS4 PlayStation disc image (`.chd`, `.cue`/`.bin`, `.iso`, or a `.zip` of one, from any region) on the launcher's window, or use Settings > System > **Add from a disc image...**. It takes a second,
-and the image isn't needed afterwards. The levels are then in Arcade Mode and Split Screen, and Career gets that game's page. If Settings says **No career goals**, the disc was added
-by an older version: drop it again.
+Drop your own THPS1, THPS3 or THPS4 PlayStation disc image (`.chd`, `.cue`/`.bin`, `.iso`, or a `.zip` of one, from any region) on the launcher's window, or use Settings > System > **Add from a disc image...**. It takes
+about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's levels are then in Arcade Mode and Split Screen, and Career gets that game's page. (THPS1's levels are always there: they come from THPS2.)
+
+A disc brings more than levels:
+
+- **Decks.** About 500 in all, for any skater: Settings > Player > Deck, and each player in Split Screen.
+- **Outfits.** Styles a skater wore in the other games, for that skater only. THPS1's need no disc.
+- **New skaters.** Bam Margera, Wolverine and Officer Dick from THPS3; the clown and the chef (and Bam) from THPS4.
+- **Tricks.** THPS3's and THPS4's, in **Edit Tricks...** beside THPS2's. THPS1's need no disc.
+- **Songs.** Audio > Soundtracks: choose the games, or let each level play its own game's songs.
+- **Films.** The Extras page plays them, THPS2's too. They are most of a disc's size: untick **With films** when you add the disc, or use **Remove films** later.
+- **Loading pictures and pick-ups** of each game on its own levels.
+
+Settings > System shows what each disc gave and can remove it. If it says a disc was added by an older version, drop the disc again. Nothing you chose is lost while a disc is
+away: the game plays what THPS2 has until it is back. A European THPS1 has other songs in its films, so seven of the ten are found; a Japanese one gives no songs or films.
+
+## Moves
+
+Settings > Player > **Moves** says which game's moves the skaters have, in Arcade Mode and Split Screen. Classic Mode always has THPS2's.
+
+- **THPS2** is the default: the game as it was.
+- **THPS1** has no manuals. **THPS3** adds the revert: press the switch button as you land from a ramp, and the combo goes on.
+- **THPS4** adds spine transfers and levelling out (a shoulder button in the air), pivots in a manual, grind and lip extensions, and double and triple flips off a ramp (tap Flip again).
+- **Match the level** takes the moves of the game the level is from. **Custom** lets you tick each one.
+
+Scores made with other moves say so on the leaderboard.
 
 ### THPS4's career
 
@@ -62,7 +85,8 @@ it names to start its goal. Each goal has its own time limit, and the pause menu
 - **The pros' goals** appear once a skater has 100 goals. Any skater can do them.
 - **Progress is per skater**, and saved as you get each goal. A run with a cheat on keeps nothing.
 - **Decks, music tracks and stat points** lying in the levels only count toward a level's 100%.
-- **Some goals are changed.** THPS2 has no reverts, spine transfers or some of THPS4's tricks, so those goals ask for the nearest thing it has, and their text says what to do.
+- **It is played with THPS4's moves and tricks,** whatever Moves says. If a goal needs a special your skater doesn't have, it is lent for that goal, and the briefing shows its buttons.
+- **Twelve goals are easier than on the disc** (a nearer line, more time, a smaller spin), because THPS2's skaters don't get as far. Their text says what to do.
 
 The launcher's **Progress** page shows each skater's THPS4 goals, medals and points, and every level's goals with who has them.
 
@@ -72,10 +96,10 @@ Every change is saved as you make it. Hover over an option to see what it does.
 
 - **Display:** window, resolution, aspect ratio, frame rate, V-Sync, HUD.
 - **Graphics:** supersampling, anti-aliasing, ambient occlusion and more.
-- **Audio:** volume, your own soundtrack.
+- **Audio:** volume, the games' soundtracks, your own soundtrack.
 - **Controls:** controller, keyboard, hotkeys.
 - **Gameplay:** autokick, camera, unlocks.
-- **Player:** your initials, skater, style, tricks, and the time of day and weather.
+- **Player:** your initials, skater, style, deck, tricks, moves, and the time of day and weather.
 
 **Presets** (bottom left): **Enhanced** is the default: widescreen, 60 fps, 2x anti-aliasing and no fog. If your PC can take more, raise the frame rate or turn on
 Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV. Change anything and **Save as...** keeps it as your own preset.
