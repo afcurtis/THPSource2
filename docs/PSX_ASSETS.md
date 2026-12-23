@@ -145,7 +145,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Shape.** Shown as stored but for THPS1's music films (96x64) and THPS2's level films (176x48), which are shown 4:3 (by eye).
 - **Names and kinds:** `core/film_library.cpp`, by file name; who is in THPS2's `ms`, `od`, `pc`, `sm` and what `411`, `aaron`, `shaba`, `kona`, `bob` are is by looking. A disc's film it does not know shows
   under its file's name.
-- **Page:** `docs/launcher/home.md` "Films". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
+- **Page:** `docs/launcher/home.md` "Movies". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
   (all 100 through the launcher's player on SDL's dummy devices).
 
 ## Checks

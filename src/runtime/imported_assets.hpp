@@ -31,7 +31,7 @@ constexpr std::array<KindInfo, kKindCount> kKinds{{
     {"tricks", 1, "", "tricks", "tricks"},
     {"pictures", 1, "picture", "pictures", "loading and level pictures"},
     {"items", 1, "", "pick-ups", "pick-ups"},
-    {"films", 1, "film", "films", "films"},
+    {"films", 1, "movie", "movies", "movies"},
 }};
 constexpr unsigned kAllKinds = (1u << kKindCount) - 1;
 constexpr unsigned bit(Kind kind) noexcept { return 1u << kind; }

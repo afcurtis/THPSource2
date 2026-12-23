@@ -260,7 +260,7 @@ void to_rgba(const Picture& picture, std::vector<std::uint8_t>& rgba) {
 bool Film::open(const std::filesystem::path& path, std::string& error) {
     file_ = std::ifstream(path, std::ios::binary);
     if (!file_) {
-        error = "the film's file can't be read";
+        error = "the movie's file can't be read";
         return false;
     }
     std::vector<std::uint8_t> buffer(kSector * 256);
@@ -322,7 +322,7 @@ bool Film::open(const std::filesystem::path& path, std::string& error) {
     }
     file_.clear();
     if (pictures_.empty()) {
-        error = "there is no picture in the film's file";
+        error = "there is no picture in the movie's file";
         return false;
     }
     // the last picture stays as long as the ones before it did

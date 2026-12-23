@@ -128,6 +128,7 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/deck_library.cpp
         src/launcher/thpsource2/core/skater_model.cpp
         src/launcher/thpsource2/core/film_library.cpp
+        src/launcher/thpsource2/core/song_library.cpp
         src/launcher/thpsource2/core/psx_film.cpp
         src/launcher/thpsource2/core/ps1_assets.cpp
         src/launcher/thpsource2/core/ps1_sound.cpp

@@ -468,7 +468,7 @@ int read_films(const Ps1Disc& disc, Writer& out, std::string& why) {
             }
             file.write(reinterpret_cast<const char*>(sector.data()), im::kSectorBytes);
             if (!file) {
-                why = "cannot write the films: is the disk full?";
+                why = "cannot write the movies: is the disk full?";
                 return 0;
             }
             if ((k % 256 == 255 || k + 1 == all) && !out.step(static_cast<std::uint64_t>(k % 256 + 1) * im::kSectorBytes)) {
@@ -478,7 +478,7 @@ int read_films(const Ps1Disc& disc, Writer& out, std::string& why) {
         out.close(name, file, static_cast<std::uint64_t>(all) * im::kSectorBytes);
         ++count;
     }
-    why = count == 0 ? "the disc has no films" : "";
+    why = count == 0 ? "the disc has no movies" : "";
     return count;
 }
 

@@ -87,7 +87,7 @@ public:
         }
         const opentony::hal::MovieInfo& info = source_->info();
         if (!info.has_video || info.width <= 0 || info.height <= 0 || info.width > 4096 || info.height > 4096 || info.fps_num <= 0 || info.fps_den <= 0) {
-            error = "there is no picture in the film's file";
+            error = "there is no picture in the movie's file";
             return false;
         }
         width = info.width;

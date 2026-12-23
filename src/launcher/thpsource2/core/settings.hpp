@@ -228,7 +228,11 @@ struct Settings {
     // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
     std::string moves = "thps2";
     std::string moves_custom = "manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump,balance_meter";
-    int film_volume = 80;   // [Launcher] FilmVolume: the Films page's films, 0..100
+    int film_volume = 80;   // [Launcher] FilmVolume: the Movies page's movies, 0..100
+    bool film_autoplay = false;   // [Launcher] MoviesAutoplay: on to the next at a movie's end
+    int song_volume = 80;         // [Launcher] SongVolume, SongShuffle, SongRepeat: the launcher's music player (core/song_library.hpp SongRepeat), none of the game's
+    bool song_shuffle = false;
+    int song_repeat = 0;
     int deck_filter_game = 0;
     std::string deck_filter_skater;
     // OT_DECK, for one launch (never stored): the deck ShuffleDeck drew

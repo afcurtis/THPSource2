@@ -1,0 +1,49 @@
+// The music player's albums (plans LauncherMusic.md M2; docs/launcher/home.md "Music") and the order their songs play in. Portable, tested in launcher_core_test.cpp.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace thpsource2 {
+
+struct Song {
+    std::string title, band;   // the band may be empty (a pack without a pack.ini)
+    std::filesystem::path path;
+    bool xa = false;           // a disc's .xa (xa_song.hpp), else a Bink file
+    double seconds = 0.0;      // 0: not known
+};
+struct Album {
+    std::string name;
+    std::vector<Song> songs;
+};
+
+// THPS1 to THPS4 as far as they are there, then each pack of `packs` (Mods\Music), and in front of them "All songs" when there are several. The songs switched off in Audio > Soundtracks
+// too: those ticks are the game's. `game_folder`: the PC game's; `imported`: Data\Imported (empty: no discs)
+std::vector<Album> list_albums(const std::filesystem::path& game_folder, const std::filesystem::path& imported, const std::filesystem::path& packs);
+
+// A song's length without decoding it; 0 when the file does not say
+double song_seconds(const std::filesystem::path& path, bool xa);
+
+enum class SongRepeat : int { Off, All, One, Count };
+
+// The order an album is played in: places 0..size-1
+class SongQueue {
+public:
+    void start(std::size_t size, std::size_t at, bool shuffle, std::uint32_t seed);
+    void clear() { order_.clear(); place_ = 0; }
+    void shuffle(bool on, std::uint32_t seed);   // the song playing stays; with it on, every other one is still to come
+    // One on (1) or back (-1), round at the ends. By itself (a song ended) it stops at the last one unless `repeat` is All; One stays on the song. False: stop
+    bool step(int by, bool by_itself, SongRepeat repeat);
+    [[nodiscard]] bool empty() const { return order_.empty(); }
+    [[nodiscard]] std::size_t size() const { return order_.size(); }
+    [[nodiscard]] std::size_t current() const { return order_.empty() ? 0 : order_[place_]; }
+
+private:
+    std::vector<std::size_t> order_;
+    std::size_t place_ = 0;
+};
+
+}  // namespace thpsource2

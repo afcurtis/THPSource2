@@ -112,6 +112,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/deck_library.cpp"
     "${_launcher}/core/skater_model.cpp"
     "${_launcher}/core/film_library.cpp"
+    "${_launcher}/core/song_library.cpp"
     "${_launcher}/core/psx_film.cpp"
     "${_launcher}/core/ps1_assets.cpp"
     "${_launcher}/core/ps1_sound.cpp"
@@ -143,8 +144,9 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/app/upscale_command.cpp"
     "${_launcher}/app/upscale_task.cpp"
     "${_launcher}/app/update_task.cpp"
-    "${_launcher}/app/film_reader.cpp"      # the Extras page's films; links opentony_movie_source (FFmpeg for THPS2's)
+    "${_launcher}/app/film_reader.cpp"      # the Movies page's films; links opentony_movie_source (FFmpeg for THPS2's)
     "${_launcher}/app/film_player.cpp"
+    "${_launcher}/app/song_player.cpp"
     "${_launcher}/app/trophies_page.cpp"
     "${_hal}/keymap.cpp"
     "${_launcher}/app/build_stamp.cpp"

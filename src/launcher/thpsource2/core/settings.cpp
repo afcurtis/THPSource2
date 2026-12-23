@@ -1122,6 +1122,10 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_shuffle_deck = ini.get_bool("Arcade", "ShuffleDeck", false);
     s.arcade_shuffle_style = ini.get_bool("Arcade", "ShuffleStyle", false);
     s.film_volume = std::clamp(ini.get_int(kLauncher, "FilmVolume", 80), 0, 100);
+    s.film_autoplay = ini.get_bool(kLauncher, "MoviesAutoplay", false);
+    s.song_volume = std::clamp(ini.get_int(kLauncher, "SongVolume", 80), 0, 100);
+    s.song_shuffle = ini.get_bool(kLauncher, "SongShuffle", false);
+    s.song_repeat = std::clamp(ini.get_int(kLauncher, "SongRepeat", 0), 0, 2);
     s.deck_filter_game = std::clamp(ini.get_int("Arcade", "DeckGame", 0), 0, 4);
     s.deck_filter_skater = ini.get_string("Arcade", "DeckSkater", "");
     s.arcade_trucks = per_skater_values(ini.get_string("Arcade", "Trucks"), 1, truck_limit);
@@ -1329,6 +1333,10 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool("Arcade", "ShuffleDeck", s.arcade_shuffle_deck);
     ini.set_bool("Arcade", "ShuffleStyle", s.arcade_shuffle_style);
     ini.set_int(kLauncher, "FilmVolume", s.film_volume);
+    ini.set_bool(kLauncher, "MoviesAutoplay", s.film_autoplay);
+    ini.set_int(kLauncher, "SongVolume", s.song_volume);
+    ini.set_bool(kLauncher, "SongShuffle", s.song_shuffle);
+    ini.set_int(kLauncher, "SongRepeat", s.song_repeat);
     ini.set_int("Arcade", "DeckGame", s.deck_filter_game);
     ini.set("Arcade", "DeckSkater", s.deck_filter_skater);
     ini.set("Arcade", "Trucks", per_skater_text(s.arcade_trucks));

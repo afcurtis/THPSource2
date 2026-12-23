@@ -21,6 +21,8 @@
 #include "skater_model.hpp"
 #include "film_library.hpp"
 #include "film_player.hpp"
+#include "song_library.hpp"
+#include "song_player.hpp"
 #include "font_redraw.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
@@ -690,6 +692,7 @@ public:
         }
         game_title_font.release();
         film.close();
+        song.close();
         film_tiles.stop();
         trophies.cups.release();
     }
@@ -698,6 +701,9 @@ public:
     bool film_waiting() {
         if (view != View::Films) {
             return false;
+        }
+        if (film_music) {
+            return song.active() && film_shot_at >= 0.0 && song.position() < film_shot_at && !song.ended();
         }
         return film_playing >= 0 ? film_shot_at >= 0.0 && film.position() < film_shot_at && !film.ended() : film_tiles.busy();
     }
@@ -953,6 +959,8 @@ public:
             board_level = kAllLevels;
         } else if (step != 0 && view == View::Trophies) {
             trophies.step_set(step);
+        } else if (step != 0 && view == View::Films) {
+            film_music = !film_music;
         }
         const int stats_step = step + (pressed(ImGuiKey_GamepadR2) ? 1 : 0) - (pressed(ImGuiKey_GamepadL2) ? 1 : 0);
         if (stats_step != 0 && view == View::Stats) {   // Progress: LB/RB or LT/RT cycle Levels, Skaters, Tricks, You, each opening on its grid
@@ -1096,13 +1104,25 @@ private:
     int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
     View deck_return = View::Settings;
     bool deck_focus = false;
-    // the Films page: every film that is here, and the one playing (plans PSXAssets.md A13)
+    // the Movies page's Music side: the albums, and the song playing (plans LauncherMusic.md M2). It plays on with any page shown
+    bool film_music = false;                              // the side shown
+    std::vector<thpsource2::Album> song_albums;
+    bool songs_read = false;                              // read when the side is first shown, and again after an import
+    int song_album = 0;                                   // the album shown
+    thpsource2::SongPlayer song;
+    std::vector<thpsource2::Song> song_list;              // the songs being played through, a copy: the albums may be read again meanwhile
+    std::string song_list_name;                           // their album
+    thpsource2::SongQueue song_queue;                     // places in song_list
+    double song_resume = 0.0;                             // where Play goes on after a game or a movie stopped it
+    bool song_seek_held = false;
+    float song_seek_to = 0.0f;
+
+    // the Movies page ("films" in the code and the files): every film that is here, and the one playing (plans PSXAssets.md A13)
     std::vector<thpsource2::FilmEntry> film_list;         // read each time the page opens
     thpsource2::FilmPlayer film;
     thpsource2::FilmTiles film_tiles;
     int film_playing = -1;                                // its place in film_list, -1 the tiles
     std::vector<int> film_order;                          // the tiles' order when it was started: Previous and Next
-    bool film_all = false;                                // Play all: on to the next at its end
     bool film_full = false;                               // over the whole window (and the window over the whole screen)
     bool film_seek_held = false;
     float film_seek_to = 0.0f;
@@ -1572,6 +1592,7 @@ private:
         forget_decks();
         forget_tricks();
         film_list.clear();
+        songs_read = false;
         load_trophies();   // a disc's set may have come (also from an import that stopped half-way)
         if (!done.ok) {
             levels_problem("Couldn't add " + levels_from + ": " + done.error + ".");
@@ -1596,7 +1617,7 @@ private:
         }
     }
 
-    // "19 levels (9 from THPS1), 15 songs, 164 decks, 23 films", as the discs' rows have it
+    // "19 levels (9 from THPS1), 15 songs, 164 decks, 23 movies", as the discs' rows have it
     std::string thps2_contents() {
         if (!game_contents) {
             int songs = 0;
@@ -1621,7 +1642,7 @@ private:
             std::string text = std::to_string(kSplitLevelIds.size()) + " levels (9 from THPS1)";
             text += songs > 0 ? ", " + std::to_string(songs) + " songs" : "";
             text += ", " + std::to_string(thpsource2::thps2_deck_count()) + " decks";
-            text += films > 0 ? ", " + std::to_string(films) + " films" : "";
+            text += films > 0 ? ", " + std::to_string(films) + " movies" : "";
             game_contents = text;
         }
         return *game_contents;
@@ -1767,7 +1788,7 @@ private:
                 std::string tip = game_dir.empty() ? std::string() : utf8_of(game_dir);
                 if (check.usable()) {
                     contents = thps2_contents();
-                    tip += std::string(check.music ? "" : "\nNo music") + (check.movies ? "" : "\nNo films") + (check.prepared ? "" : "\nPrepared on first launch");
+                    tip += std::string(check.music ? "" : "\nNo music") + (check.movies ? "" : "\nNo movies") + (check.prepared ? "" : "\nPrepared on first launch");
                 } else {
                     tip += (tip.empty() ? "" : "\n") + check.summary();
                 }
@@ -1805,8 +1826,8 @@ private:
                     cells(name, kDim, "Not added", setup ? "PlayStation disc, optional" : "", 0, "");
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Add...", set == ls::kThps1 ? "Adds songs, decks, pictures and films from your PlayStation disc image. THPS1's levels are in the game already."
-                                                           : "Adds levels, career, skaters, songs, decks and films from your PlayStation disc image.", button_width)) {
+                    if (button("Add...", set == ls::kThps1 ? "Adds songs, decks, pictures and movies from your PlayStation disc image. THPS1's levels are in the game already."
+                                                           : "Adds levels, career, skaters, songs, decks and movies from your PlayStation disc image.", button_width)) {
                         open_dialog(Pick::Ps1Disc);
                     }
                     ImGui::EndDisabled();
@@ -1819,7 +1840,7 @@ private:
                     (void)ls::imported_levels(set, &levels);
                 }
                 const std::string level_text = levels > 0 ? std::to_string(levels) + " levels" : std::string();
-                std::string contents = level_text;   // each row the same: levels, songs, decks, films
+                std::string contents = level_text;   // each row the same: levels, songs, decks, movies
                 for (const im::Kind kind : {im::kMusic, im::kDecks, im::kFilms}) {   // the row's; the rest is in the tooltip
                     const int count = state.assets[static_cast<std::size_t>(kind)].count;
                     if (im::has(state.assets, kind) && count > 0) {
@@ -1864,7 +1885,7 @@ private:
             ImGui::TextWrapped("%s", levels_message.c_str());
             ImGui::PopStyleColor();
         } else {
-            dim_wrapped(setup ? "Every disc adds songs, decks and films; THPS3 and THPS4 add their levels and skaters too. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
+            dim_wrapped(setup ? "Every disc adds songs, decks and movies; THPS3 and THPS4 add their levels and skaters too. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
         }
         remove_disc_popup();
     }
@@ -1904,6 +1925,7 @@ private:
             forget_decks();
             forget_tricks();
             film_list.clear();
+            songs_read = false;
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -2074,6 +2096,10 @@ private:
         task.progress.cancel = false;
         task.progress.done = 0;
         task.progress.total = 0;
+        if (kind == Task::Kind::Play || kind == Task::Kind::Import) {   // the game has its own music; an import may replace the song's file
+            song_stop();
+            songs_read = false;
+        }
         task.running = true;
         return true;
     }
@@ -2723,7 +2749,7 @@ private:
             draw->AddRectFilled(ImVec2(x - w * 0.75f, base - h * heights[k]), ImVec2(x + w * 0.75f, base), ink, h * 0.02f);
         }
     }
-    static void draw_film(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {   // Films: a screen with the play triangle
+    static void draw_film(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {   // Movies: a screen with the play triangle
         const float w = h * 0.25f, t = h * 0.19f, tri = h * 0.09f;
         draw->AddRect(ImVec2(c.x - w, c.y - t), ImVec2(c.x + w, c.y + t), ink, h * 0.06f, h * 0.05f);
         draw->AddTriangleFilled(ImVec2(c.x - tri * 0.8f, c.y - tri), ImVec2(c.x + tri * 1.1f, c.y), ImVec2(c.x - tri * 0.8f, c.y + tri), ink);
@@ -2750,7 +2776,7 @@ private:
         }
     }
 
-    // The header's buttons at the right, laid out from the right edge: Progress, Trophies, the Leaderboard, Films, the Fullscreen launcher button (Console mode in the code), and the cog that opens
+    // The header's buttons at the right, laid out from the right edge: Progress, Trophies, the Leaderboard, Movies, the Fullscreen launcher button (Console mode in the code), and the cog that opens
     // the settings. Progress, Trophies and the Leaderboard (icon, then the word; all three their icons alone where the words do not fit) and the cog are always there, the page's own one lit (pressing it does nothing; the back arrow leaves the settings).
     void header_buttons(float top, float size) {
         const float height = ImGui::GetFrameHeight() * 1.4f;
@@ -2884,7 +2910,7 @@ private:
             }
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             draw_film(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
-            tooltip("The films of THPS1 to THPS4.");
+            tooltip("The movies and music of THPS1 to THPS4.");
             if (pressed && !on_films) {
                 open_films();
             }
@@ -3737,9 +3763,24 @@ private:
             deck_target = page == "decks" ? -1 : 1;
             deck_return = page == "decks" ? View::Settings : View::Split;
             view = View::Decks;
-        } else if (page == "films" || page == "extras") {   // --page films: the films' tiles
+        } else if (page == "movies" || page == "films" || page == "extras") {   // --page movies: the films' tiles
             page.clear();
+            film_music = false;
             open_films();
+        } else if (page.rfind("music", 0) == 0) {   // --page music[:ALBUM[:SONG[:seconds]]]: the Music side on that album, that song playing (both from 0); a --screenshot waits for that second
+            int at[3] = {-1, -1, 0};
+            (void)std::sscanf(page.c_str(), "music:%d:%d:%d", &at[0], &at[1], &at[2]);
+            page.clear();
+            film_music = true;
+            open_films();
+            read_songs();
+            if (at[0] >= 0 && at[0] < static_cast<int>(song_albums.size())) {
+                song_album = at[0];
+                if (at[1] >= 0 && at[1] < static_cast<int>(song_albums[static_cast<std::size_t>(song_album)].songs.size())) {
+                    film_shot_at = at[2];
+                    song_start(static_cast<std::size_t>(at[1]));
+                }
+            }
         } else if (page.rfind("film", 0) == 0 && page.find(':') != std::string::npos) {   // --page film:3:hawk[:12.5]: that film playing (filmfull: over the whole
             const bool whole = page.rfind("filmfull", 0) == 0;                             // window); a --screenshot waits for that second of it
             std::vector<std::string> parts(1);
@@ -3751,6 +3792,7 @@ private:
                 }
             }
             page.clear();
+            film_music = false;
             open_films();
             for (std::size_t k = 0; k < film_list.size() && parts.size() >= 3; ++k) {
                 if (std::to_string(film_list[k].game) == parts[1] && equal_nocase(utf8_of(film_list[k].path.stem()), parts[2]) && film_playing < 0) {
@@ -3901,15 +3943,15 @@ private:
             footer_bar();
             return;
         }
-        if (view == View::Films) {   // the header's Films: the films' tiles, or the film playing
+        if (view == View::Films) {   // the header's Movies: the films' tiles, the film playing, or the music
             if (film_playing >= 0) {
                 page_title(film_list[static_cast<std::size_t>(film_playing)].name.c_str(), "");
                 ImGui::BeginChild("##filmpage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 film_stage(ImGui::GetContentRegionAvail(), false);
                 ImGui::EndChild();
             } else {
-                page_title("Films", "");
-                page_area("##filmspage", &App::films_page);
+                page_title("Movies", "");
+                page_area(film_music ? "##musicpage" : "##filmspage", film_music ? &App::music_page : &App::films_page);
             }
             if (back_pressed()) {
                 go_home();
@@ -9205,7 +9247,7 @@ private:
         }
     }
 
-    // ---- Films (plans PSXAssets.md A13; docs/launcher/home.md "Films") ----
+    // ---- Movies (plans PSXAssets.md A13; docs/launcher/home.md "Movies") ----
     void open_films() {
         view = View::Films;
         film_list.clear();
@@ -9217,6 +9259,12 @@ private:
 
     // No file of a disc is held open (before an import or Remove)
     void film_release() {
+        if (!song_queue.empty() && song_list[song_queue.current()].xa) {
+            song.close();
+            song_queue.clear();
+            song_list.clear();
+        }
+        songs_read = false;
         film_stop();
         film_tiles.stop();
         film_list.clear();
@@ -9225,6 +9273,7 @@ private:
     void film_start(int k) {
         std::string error;
         set_status("", false);
+        song_stop();
         film_playing = -1;
         if (!film.open(renderer, film_list[static_cast<std::size_t>(k)].path, film_list[static_cast<std::size_t>(k)].psx(), error)) {
             set_status("Couldn't play " + film_list[static_cast<std::size_t>(k)].name + ": " + error + ".", true);
@@ -9243,7 +9292,6 @@ private:
         }
         film_focus = film_playing;
         film_playing = -1;
-        film_all = false;
         film.close();
         film_set_full(false);
     }
@@ -9267,9 +9315,7 @@ private:
         if (to < 0 || to >= static_cast<std::ptrdiff_t>(film_order.size())) {
             return false;
         }
-        const bool all = film_all;
         film_start(film_order[static_cast<std::size_t>(to)]);
-        film_all = all;
         return true;
     }
 
@@ -9277,7 +9323,7 @@ private:
     void film_keys() {
         film.tick();
         if (film.ended() && !film_seek_held) {
-            if (!film_all || !film_step(1)) {
+            if (!settings.film_autoplay || !film_step(1)) {
                 film_stop();
             }
             return;
@@ -9406,8 +9452,8 @@ private:
         const bool next = button("Next", "N");
         ImGui::EndDisabled();
         ImGui::SameLine();
-        ImGui::Checkbox("Play all", &film_all);
-        tooltip("Goes on to the next film at the end.");
+        ImGui::Checkbox("Autoplay next", &settings.film_autoplay);
+        tooltip("Goes on to the next movie at the end.");
         const float full_width = px(140.0f), volume_width = px(130.0f);
         const float word = ImGui::CalcTextSize("Volume").x;
         ImGui::SameLine();
@@ -9419,9 +9465,9 @@ private:
         if (ImGui::SliderInt("##volume", &settings.film_volume, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             film.set_volume(settings.film_volume);
         }
-        tooltip("Up and Down. For the films only.");
+        tooltip("Up and Down. For the movies only.");
         ImGui::SameLine();
-        if (button(film_full ? "Exit full screen##full" : "Full screen##full", "F, or a double click on the film.", full_width)) {
+        if (button(film_full ? "Exit full screen##full" : "Full screen##full", "F, or a double click on the movie.", full_width)) {
             film_set_full(!film_full);
         }
         if (previous || next) {
@@ -9437,8 +9483,13 @@ private:
         ImGui::End();
     }
 
-    // The tiles: the filters and Play all, then every film under its game
+    // The tiles: the filters, then every film under its game
     void films_page() {
+        medium_switch();
+        if (film_music) {
+            return;
+        }
+        ImGui::SameLine(0.0f, px(24.0f));
         if (film_list.empty()) {
             read_films();
         }
@@ -9459,7 +9510,7 @@ private:
             }
             ImGui::EndCombo();
         }
-        tooltip("Show one game's films.");
+        tooltip("Show one game's movies.");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(px(180.0f));
         const auto kind_name = [](int k) { return k == 0 ? "All kinds" : thpsource2::kFilmKindNames[k - 1]; };
@@ -9471,17 +9522,13 @@ private:
             }
             ImGui::EndCombo();
         }
-        tooltip("Show one kind of film.");
+        tooltip("Show one kind of movie.");
         const std::vector<int> shown = thpsource2::filter_films(film_list, film_game, film_kind);
         ImGui::SameLine();
-        ImGui::BeginDisabled(shown.empty());
-        const bool play_all = button("Play all", "Plays the films shown here one after another.");
-        ImGui::EndDisabled();
-        ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(kDim, "%zu films", shown.size());
+        ImGui::TextColored(kDim, "%zu movies", shown.size());
         if (importing_levels()) {
-            dim_wrapped("A disc is being added. The discs' films are back here when it's done.");
+            dim_wrapped("A disc is being added. The discs' movies are back here when it's done.");
         } else if ((games & 0b11010u) != 0b11010u) {
             std::string missing;
             for (const int g : {1, 3, 4}) {
@@ -9490,7 +9537,7 @@ private:
                 }
             }
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "Not here: the films of %s. They come with your own PlayStation disc.", missing.c_str());
+            ImGui::TextColored(kDim, "Not here: the movies of %s. They come with your own PlayStation disc.", missing.c_str());
             ImGui::SameLine();
             if (button("Add a disc...", "Opens Settings > System.")) {
                 view = View::Settings;
@@ -9543,14 +9590,240 @@ private:
         }
         pad_scroll();
         ImGui::EndChild();
-        if (play_all) {
-            start = shown.front();
-        }
         if (start >= 0) {
             film_order = shown;
             film_start(start);
-            film_all = play_all && film_playing >= 0;
         }
+    }
+
+    // ---- Music (plans LauncherMusic.md M2; docs/launcher/home.md "Music"): the Movies page's other side ----
+    void medium_switch() {
+        static constexpr const char* kSides[] = {"Movies", "Music"};
+        int side = film_music ? 1 : 0;
+        if (segmented("##medium", side, kSides, 2)) {
+            film_music = side == 1;
+        }
+    }
+    static std::uint32_t song_seed() { return std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS()); }
+    void read_songs() {   // (the discs' songs are left alone while one is being added, as its films are)
+        song_albums = thpsource2::list_albums(game_dir, importing_levels() ? fs::path() : imported_root(), music_root());
+        song_album = std::clamp(song_album, 0, std::max(0, static_cast<int>(song_albums.size()) - 1));
+        songs_read = true;
+    }
+
+    // Opens the queue's song; one that can't be opened (its file is gone) is passed over, `way` on, but for a song the player picked (way 0)
+    void song_open(double at, int way) {
+        set_status("", false);
+        song.close();
+        song_resume = 0.0;
+        song_seek_held = false;
+        std::string error;
+        const std::size_t first = song_queue.current();
+        for (std::size_t tried = 0; tried < song_queue.size(); ++tried) {
+            const thpsource2::Song& now = song_list[song_queue.current()];
+            song.set_volume(settings.song_volume);
+            if ((!now.xa || !importing_levels()) && song.open(now.path, now.xa, error)) {
+                if (at > 0.0) {
+                    song.jump(at);
+                }
+                return;
+            }
+            if (error.empty()) {
+                error = "a disc is being added";
+            }
+            if (way == 0 || !song_queue.step(way, false, thpsource2::SongRepeat::All)) {
+                break;
+            }
+        }
+        set_status("Couldn't play " + song_list[first].title + ": " + error + ".", true);
+    }
+    void song_start(std::size_t k) {   // song k of the album shown, and the album after it
+        const thpsource2::Album& album = song_albums[static_cast<std::size_t>(song_album)];
+        song_list = album.songs;
+        song_list_name = album.name;
+        song_queue.start(song_list.size(), k, settings.song_shuffle, song_seed());
+        song_open(0.0, 0);
+    }
+    void song_stop() {   // for a game or a movie: Play goes on from here
+        if (song.active()) {
+            song_resume = song.ended() ? 0.0 : song.position();
+            song.close();
+        }
+        song_seek_held = false;
+    }
+    void song_step(int by) {
+        if (by < 0 && song.active() && song.position() > 3.0) {   // Previous well into a song: its start
+            song.jump(0.0);
+        } else if (song_queue.step(by, false, thpsource2::SongRepeat::All)) {
+            song_open(0.0, by);
+        }
+    }
+    void song_play_pause() {
+        if (song.active()) {
+            song.pause(!song.paused());
+        } else if (!song_queue.empty()) {
+            song_open(song_resume, 0);
+        } else if (!song_albums.empty()) {
+            song_start(settings.song_shuffle ? song_seed() % song_albums[static_cast<std::size_t>(song_album)].songs.size() : 0);
+        }
+    }
+
+public:
+    // Each time round the main loop, also while the window is minimised
+    void song_tick() {
+        song.tick();
+        if (song.ended() && !song_seek_held) {
+            if (song_queue.step(1, true, static_cast<thpsource2::SongRepeat>(settings.song_repeat))) {
+                song_open(0.0, 1);
+            } else {
+                song.close();   // the album's end: Play starts its last song again
+            }
+        }
+    }
+
+private:
+    void music_page() {
+        medium_switch();
+        if (!film_music) {
+            return;
+        }
+        if (!songs_read) {
+            read_songs();
+        }
+        const ImGuiStyle& style = ImGui::GetStyle();
+        if (importing_levels()) {
+            dim_wrapped("A disc is being added. The discs' songs are back here when it's done.");
+        }
+        const float bar = ImGui::GetFrameHeight() * 3.0f + style.ItemSpacing.y * 3.0f;
+        const float height = std::max(px(80.0f), ImGui::GetContentRegionAvail().y - bar);
+        const std::string playing = song_queue.empty() ? std::string() : utf8_of(song_list[song_queue.current()].path);
+
+        ImGui::BeginChild("##albums", ImVec2(px(250.0f), height), ImGuiChildFlags_NavFlattened);
+        for (std::size_t k = 0; k < song_albums.size(); ++k) {
+            const thpsource2::Album& album = song_albums[k];
+            const std::string count = std::to_string(album.songs.size());
+            const float count_width = ImGui::CalcTextSize(count.c_str()).x;
+            ImGui::PushID(static_cast<int>(k));
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x;
+            if (ImGui::Selectable("##album", song_album == static_cast<int>(k), ImGuiSelectableFlags_None, ImVec2(0.0f, ImGui::GetFrameHeight()))) {
+                song_album = static_cast<int>(k);
+            }
+            tooltip(album.name.c_str());
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const float y = at.y + (ImGui::GetFrameHeight() - ImGui::GetFontSize()) * 0.5f, left = at.x + px(8.0f), right = at.x + width - px(8.0f);
+            const ImVec4 clip(left, at.y, right - count_width - px(8.0f), at.y + ImGui::GetFrameHeight());
+            const bool here = !playing.empty() && album.name == song_list_name && song_album != static_cast<int>(k);   // (the album shown is filled already)
+            draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(left, y), ImGui::GetColorU32(here ? kAccent : style.Colors[ImGuiCol_Text]), album.name.c_str(), nullptr, 0.0f, &clip);
+            draw->AddText(ImVec2(right - count_width, y), ImGui::GetColorU32(kDim), count.c_str());
+            ImGui::PopID();
+        }
+        if (song_albums.empty()) {
+            dim_wrapped("No songs found.");
+        }
+        pad_scroll();
+        ImGui::EndChild();
+        ImGui::SameLine();
+
+        int start = -1;
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(8.0f), px(5.0f)));
+        if (!song_albums.empty() && ImGui::BeginTable("##songs", 3, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH, ImVec2(0.0f, height))) {
+            const thpsource2::Album& album = song_albums[static_cast<std::size_t>(song_album)];
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Song", ImGuiTableColumnFlags_WidthStretch, 1.3f);
+            ImGui::TableSetupColumn("Band", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Length").x);
+            ImGui::TableHeadersRow();
+            for (std::size_t k = 0; k < album.songs.size(); ++k) {
+                const thpsource2::Song& each = album.songs[k];
+                const bool now = !playing.empty() && playing == utf8_of(each.path);
+                ImGui::PushID(static_cast<int>(k));
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if (ImGui::Selectable(each.title.c_str(), now, ImGuiSelectableFlags_SpanAllColumns)) {
+                    start = static_cast<int>(k);
+                }
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(each.band.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextColored(kDim, "%s", each.seconds > 0.0 ? film_time(each.seconds).c_str() : "");
+                ImGui::PopID();
+            }
+            pad_scroll();
+            ImGui::EndTable();
+        }
+        ImGui::PopStyleVar();
+        if (start >= 0) {
+            song_start(static_cast<std::size_t>(start));
+        }
+        song_bar();
+    }
+
+    // The song, where it is, and the player's buttons
+    void song_bar() {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const bool any = !song_queue.empty();
+        ImGui::AlignTextToFramePadding();
+        if (any) {
+            const thpsource2::Song& now = song_list[song_queue.current()];
+            ImGui::TextUnformatted(now.title.c_str());
+            ImGui::SameLine();
+            ImGui::TextColored(kDim, "%s%s%s", now.band.c_str(), now.band.empty() ? "" : "  -  ", song_list_name.c_str());
+        } else {
+            ImGui::TextColored(kDim, "Pick a song, or press Play.");
+        }
+        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        const double seconds = song.active() ? song.seconds() : any ? song_list[song_queue.current()].seconds : 0.0;
+        if (!song_seek_held) {
+            song_seek_to = static_cast<float>(song.active() ? song.position() : song_resume);
+        }
+        ImGui::BeginDisabled(!song.active());
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("00:00 / 00:00").x - style.ItemSpacing.x);
+        ImGui::SliderFloat("##songseek", &song_seek_to, 0.0f, std::max(0.1f, static_cast<float>(seconds)), "", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
+        song_seek_held = ImGui::IsItemActive();
+        if (ImGui::IsItemDeactivatedAfterEdit()) {   // let go: a jump back in a Bink song reads it from its start, too slow to follow the mouse
+            song.jump(song_seek_to);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s / %s", film_time(song_seek_to).c_str(), film_time(seconds).c_str());
+
+        ImGui::BeginDisabled(!any && song_albums.empty());
+        if (button(song.active() && !song.paused() ? "Pause##song" : "Play##song", nullptr, px(80.0f))) {
+            song_play_pause();
+        }
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(!any);
+        ImGui::SameLine();
+        if (button("Previous##song")) {
+            song_step(-1);
+        }
+        ImGui::SameLine();
+        if (button("Next##song")) {
+            song_step(1);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Shuffle##song", &settings.song_shuffle)) {
+            song_queue.shuffle(settings.song_shuffle, song_seed());
+        }
+        tooltip("Plays the album in a random order.");
+        static constexpr const char* kRepeats[] = {"Repeat off", "Repeat album", "Repeat song"};
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(px(140.0f));
+        ImGui::Combo("##repeat", &settings.song_repeat, kRepeats, 3);
+        const float volume_width = px(130.0f), word = ImGui::CalcTextSize("Volume").x;
+        ImGui::SameLine();
+        ImGui::SetCursorScreenPos(ImVec2(std::max(ImGui::GetCursorScreenPos().x, right - volume_width - word - style.ItemSpacing.x), ImGui::GetCursorScreenPos().y));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Volume");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(volume_width);
+        if (ImGui::SliderInt("##songvolume", &settings.song_volume, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
+            song.set_volume(settings.song_volume);
+        }
+        tooltip("For this player only. The game has its own in Settings > Audio.");
     }
 
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
@@ -10578,6 +10851,9 @@ private:
         } else if (view == View::Trophies) {
             hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
             hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, "Set"});
+        } else if (view == View::Films) {
+            hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
+            hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, film_music ? "Movies" : "Music"});
         }
         if (view != View::Stats) {
             hints.push_back({west, nullptr, "Progress"});
@@ -11187,6 +11463,7 @@ int main(int argc, char** argv) {
             SDL_RaiseWindow(window);
             hidden = false;
         }
+        app.song_tick();
         if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0) {
             SDL_Delay(50);
             continue;

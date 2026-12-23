@@ -24,6 +24,8 @@
 #include "deck_library.hpp"
 #include "skater_model.hpp"
 #include "film_library.hpp"
+#include "song_library.hpp"
+#include "xa_song.hpp"
 #include "psx_film.hpp"
 #include "ps1_assets.hpp"
 #include "ps1_sound.hpp"
@@ -5344,6 +5346,86 @@ void test_films(const fs::path& scratch) {
     CHECK((filter_films(all, 0, static_cast<int>(FilmKind::Music) + 1) == std::vector<int>{2}) && filter_films(all, 2, static_cast<int>(FilmKind::Skaters) + 1).size() == 2);
 }
 
+// The music player's songs (core/xa_song.hpp, core/song_library.hpp): an .xa's length, sound and jumps, the albums, and the order they play in
+void test_songs(const fs::path& scratch) {
+    namespace xa = opentony::runtime::xa;
+    namespace im = opentony::runtime::imported;
+    const fs::path root = scratch / "Songs", imported = root / "Imported", game = root / "Game", packs = root / "Packs";
+    fs::create_directories(imported / "THPS3" / "music");
+    fs::create_directories(game / "MUSIC");
+    fs::create_directories(packs / "Mine");
+    const auto write = [](const fs::path& path, const std::vector<std::uint8_t>& bytes) {
+        std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    // twenty sectors of noise, one in the middle that is not sound
+    std::mt19937 random(7);
+    std::vector<std::uint8_t> bytes(20 * xa::kSectorBytes);
+    std::generate(bytes.begin(), bytes.end(), [&random] { return static_cast<std::uint8_t>(random()); });
+    for (std::size_t k = 0; k < 20; ++k) {
+        bytes[k * xa::kSectorBytes + 2] = k == 9 ? 0x08 : 0x64;
+        bytes[k * xa::kSectorBytes + 3] = 0x01;
+    }
+    const fs::path file = imported / "THPS3" / "music" / "song16.xa";
+    write(file, bytes);
+    XaSong song;
+    std::string error;
+    CHECK(song.open(file, error) && song.rate() == 37800 && song.channels() == 2 && std::fabs(song.seconds() - 20.0 * 2016 / 37800) < 1e-9);
+    std::vector<std::int16_t> whole, part;
+    while (song.next(whole)) {
+    }
+    CHECK(whole.size() == 19u * 4032u && !song.next(whole));
+    song.jump(0.0);
+    CHECK(song.next(part) && part.size() == 4032 && std::equal(part.begin(), part.end(), whole.begin()));
+    part.clear();
+    song.jump((3 * 2016 + 100) / 37800.0);   // into the fourth sector; the sector before gives the filters' memory, near enough after noise
+    CHECK(song.next(part) && part.size() == 4032 - 200);
+    std::size_t off = 0;
+    for (std::size_t k = 1000; k < part.size(); ++k) {
+        off += std::abs(part[k] - whole[3 * 4032 + 200 + k]) > 64 ? 1 : 0;
+    }
+    CHECK(off == 0);
+    song.jump(1e9);
+    part.clear();
+    CHECK(!song.next(part) || part.size() < 4032);
+    write(root / "silent.xa", std::vector<std::uint8_t>(3 * xa::kSectorBytes, 0));
+    CHECK(!XaSong().open(root / "silent.xa", error) && !XaSong().open(root / "none.xa", error) && song_seconds(root / "silent.xa", true) == 0.0);
+
+    // a Bink header: 300 pictures at 15 a second
+    std::vector<std::uint8_t> bink(36, 0);
+    bink[0] = 'B', bink[1] = 'I', bink[2] = 'K', bink[3] = 'i', bink[8] = 300 & 255, bink[9] = 300 >> 8, bink[28] = 15, bink[32] = 1;
+    for (const fs::path& path : {game / "MUSIC" / "LTIX00.dat", game / "MUSIC" / "ltix17.dat", game / "MUSIC" / "LTIX16.DAT", packs / "Mine" / "one.bik", packs / "loose.bik"}) {
+        write(path, bink);
+    }
+    CHECK(song_seconds(packs / "loose.bik", false) == 20.0 && song_seconds(file, false) == 0.0);
+    CHECK(list_albums({}, {}, {}).empty());
+    std::vector<Album> albums = list_albums(game, {}, {});
+    CHECK(albums.size() == 1 && albums[0].name == "THPS2" && albums[0].songs.size() == 2 && albums[0].songs[0].band == "Papa Roach" && albums[0].songs[1].seconds == 20.0 && !albums[0].songs[0].xa);
+    std::ofstream(imported / "THPS3" / "music" / im::kSongsFile, std::ios::binary) << im::write_songs({{16, "song16.xa", 20, 37800, 2}});
+    std::ofstream(imported / "THPS3" / "manifest.ini", std::ios::binary) << "[asset.music]\nversion = " << im::kKinds[im::kMusic].version << "\ncount = 1\n";
+    albums = list_albums(game, imported, packs);
+    CHECK(albums.size() == 5 && albums[0].name == "All songs" && albums[0].songs.size() == 5 && albums[1].name == "THPS2" && albums[2].name == "THPS3" && albums[2].songs[0].xa &&
+          albums[2].songs[0].band == "Ramones" && albums[2].songs[0].seconds > 1.0 && albums[3].name == "Mods\\Music" && albums[4].name == "Mine");
+
+    SongQueue queue;
+    CHECK(queue.empty() && !queue.step(1, false, SongRepeat::All));
+    queue.start(3, 1, false, 0);
+    CHECK(queue.current() == 1 && queue.step(1, true, SongRepeat::Off) && queue.current() == 2 && !queue.step(1, true, SongRepeat::Off) && queue.current() == 2);
+    CHECK(queue.step(1, true, SongRepeat::One) && queue.current() == 2 && queue.step(1, true, SongRepeat::All) && queue.current() == 0);
+    CHECK(queue.step(-1, false, SongRepeat::Off) && queue.current() == 2 && queue.step(1, false, SongRepeat::Off) && queue.current() == 0);
+    queue.start(10, 4, true, 99);
+    std::vector<std::size_t> heard{queue.current()};
+    while (queue.step(1, true, SongRepeat::Off)) {
+        heard.push_back(queue.current());
+    }
+    CHECK(heard.size() == 10 && heard[0] == 4 && std::set<std::size_t>(heard.begin(), heard.end()).size() == 10 && !std::is_sorted(heard.begin(), heard.end()));
+    const std::size_t last = queue.current();
+    queue.shuffle(false, 0);
+    CHECK(queue.current() == last && (last == 0 || (queue.step(-1, false, SongRepeat::Off) && queue.current() == last - 1)));
+
+    Settings s = default_settings();
+    CHECK(!s.film_autoplay && s.song_volume == 80 && !s.song_shuffle && s.song_repeat == 0);
+}
+
 void test_ps1_assets(const fs::path& scratch) {
     namespace ls = opentony::runtime::level_set;
     namespace im = opentony::runtime::imported;
@@ -6322,6 +6404,7 @@ int main(int argc, char** argv) {
     test_deck_library(scratch);
     test_new_skaters(scratch);
     test_films(scratch);
+    test_songs(scratch);
     test_skater_model(scratch);
     test_styles(scratch);
     test_ps1_sound();

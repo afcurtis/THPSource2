@@ -213,11 +213,17 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 | `thps34/paint.py PREFIX ...` | each THPS3/THPS4 level's paint gain (`LevelInfo.paint`) against THPS2's open levels, from skies.py's `hour=own` rides (the indoor ones too) |
 | `thps34/parks.py [DOWNS] [DELIVERIES]` | Arcade's PARKS page (L9): FREE SKATE, left twice, DOWNS, Enter: that pre-made park's free skate; frames of the pages and the park; `build/play/qs/thps34-parks-DOWNS/` |
 
-## films/: the launcher's Films page (plans PSXAssets.md A13)
+## films/: the launcher's Movies page (plans PSXAssets.md A13)
 
 | Script | Does |
 |---|---|
 | `films/check.sh build \| play IMPORTED MOVIES \| compare IMPORTED FFMPEG` | after `tony linux build`: `play` runs every film's start, middle and end through the launcher's player on SDL's dummy screen and sound (`check.cpp`; 45 s), `compare` holds every picture and sample of the discs' films against an FFmpeg with the `psxstr` demuxer (`raw_sectors.py` makes the sectors it reads; 20 s) |
+
+## songs/: the launcher's music player (plans LauncherMusic.md M2)
+
+| Script | Does |
+|---|---|
+| `songs/check.sh INSTALL` | after `tony linux build`: every song (disc, game, packs) read whole against its listed length, then its start, jumps, pause and end through the launcher's player on SDL's dummy sound (`check.cpp`; about a minute) |
 
 ## fonts/: the game's fonts (plans fonts.md)
 

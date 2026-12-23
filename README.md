@@ -59,7 +59,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 - THPS3's and THPS4's levels, from your own PlayStation discs
 - THPS4's career: free roam with no two-minute clock, goal icons to ride up to, contests with medals, and goal points that buy the next level. It is
   played with THPS4's own moves and tricks; a few goals out of reach here are made easier
-- Your PlayStation discs of THPS1, THPS3 and THPS4 also bring their decks, outfits, tricks, songs and films, and four more skaters: Bam Margera, Wolverine, a clown and a chef
+- Your PlayStation discs of THPS1, THPS3 and THPS4 also bring their decks, outfits, tricks, songs and movies, and four more skaters: Bam Margera, Wolverine, a clown and a chef
 - Moves of the later games, if you want them: manuals only, reverts, or everything THPS4 has (spine transfers, pivots, double flips). THPS2's own are the default
 - Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
 - Time of day: dawn, midday, sunset, night, or Day to Night
