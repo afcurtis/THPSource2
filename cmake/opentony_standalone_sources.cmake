@@ -110,6 +110,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/chd.cpp"
     "${_launcher}/core/neversoft_wad.cpp"
     "${_launcher}/core/deck_library.cpp"
+    "${_launcher}/core/skater_model.cpp"
     "${_launcher}/core/film_library.cpp"
     "${_launcher}/core/psx_film.cpp"
     "${_launcher}/core/ps1_assets.cpp"

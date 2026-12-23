@@ -22,6 +22,7 @@
 #include "lzma_test_vectors.inc"
 #include "neversoft_wad.hpp"
 #include "deck_library.hpp"
+#include "skater_model.hpp"
 #include "film_library.hpp"
 #include "psx_film.hpp"
 #include "ps1_assets.hpp"
@@ -5113,6 +5114,92 @@ void write_film(const fs::path& path, const std::vector<std::uint8_t>& bytes) {
     std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 }
 
+// A made-up skater: two parts, a square whose fourth corner is the other part's vertex, one 16-colour texture whose colour 1 is red and 2 the see-through magenta
+std::vector<std::uint8_t> small_model(int colour) {
+    std::vector<std::uint8_t> b;
+    const auto u16 = [&](int v) { b.push_back(static_cast<std::uint8_t>(v & 255)); b.push_back(static_cast<std::uint8_t>(v >> 8 & 255)); };
+    const auto u32 = [&](std::uint32_t v) { u16(static_cast<int>(v & 0xffff)); u16(static_cast<int>(v >> 16)); };
+    const auto set32 = [&](std::size_t at, std::size_t v) {
+        for (std::size_t k = 0; k < 4; ++k) {
+            b[at + k] = static_cast<std::uint8_t>(v >> (8 * k) & 255);
+        }
+    };
+    u16(4); u16(2); u32(0); u32(2);
+    for (int k = 0; k < 2; ++k) {   // hung 10 units to the right, 20 up
+        u32(0); u32(10 * 4096); u32(static_cast<std::uint32_t>(-20 * 4096)); u32(0);
+        b.resize(b.size() + 20);
+    }
+    u32(2); u32(0); u32(0);
+    set32(88, b.size());
+    u16(0); u16(4); u16(1); u16(1);   // part 0: four vertices, a normal, a face
+    b.resize(b.size() + 20);
+    for (const auto& v : {std::array<int, 4>{0, 0, 0, 0}, {320, 0, 0, 0}, {0, 640, 0, 0}, {0, 0, 0, 2}}) {   // the last: entry 0 of the shared list
+        for (int n : v) {
+            u16(n);
+        }
+    }
+    u32(0); u32(0);
+    u16(3); u16(28);
+    for (int n : {0, 1, 2, 3}) b.push_back(static_cast<std::uint8_t>(n));
+    u32(0); u16(0); u16(0); u32(0);
+    for (int n : {0, 0, 3, 0, 0, 3, 3, 3}) b.push_back(static_cast<std::uint8_t>(n));
+    set32(92, b.size());
+    u16(0); u16(1); u16(0); u16(0);   // part 1: the shared vertex alone
+    b.resize(b.size() + 20);
+    u16(320); u16(640); u16(0); u16(1);
+    set32(4, b.size());
+    u32(0xffffffff); u32(0); u32(0); u32(1); u32(77);
+    u32(1); u32(5);
+    for (int k = 0; k < 16; ++k) {
+        u16(k == 1 ? 31 : k == 2 ? 0x7c1f : 0);
+    }
+    u32(0); u32(1); u32(static_cast<std::uint32_t>(b.size() + 4));
+    u32(0); u32(16); u32(5); u32(0); u16(4); u16(4);
+    b.resize(b.size() + 8, static_cast<std::uint8_t>(colour * 17));
+    return b;
+}
+
+void test_skater_model(const fs::path& scratch) {
+    using thpsource2::draw_skater_model;
+    thpsource2::ModelPicture picture;
+    const std::vector<std::uint8_t> red = small_model(1);
+    CHECK(draw_skater_model(red, 80, picture));
+    CHECK(picture.height == 80 && picture.width == 37);   // 20 by 40 units, turned 25 degrees
+    CHECK(picture.rgba.size() == 80u * 37u * 4u);
+    const auto pixel = [&](int x, int y) { return &picture.rgba[static_cast<std::size_t>((y * picture.width + x) * 4)]; };
+    for (const auto& [x, y] : {std::pair{3, 3}, {33, 3}, {3, 76}, {33, 76}}) {   // whole: the corner taken from the other part too
+        CHECK(pixel(x, y)[0] > 240 && pixel(x, y)[1] == 0 && pixel(x, y)[3] == 255);
+    }
+    CHECK(draw_skater_model(small_model(2), 80, picture));
+    CHECK(std::all_of(picture.rgba.begin(), picture.rgba.end(), [](std::uint8_t v) { return v == 0; }));
+    // damaged: refused or drawn, never read outside
+    CHECK(!draw_skater_model({}, 80, picture) && !draw_skater_model(red, 0, picture));
+    for (std::size_t size = 0; size < red.size(); ++size) {
+        CHECK(!draw_skater_model(std::vector<std::uint8_t>(red.begin(), red.begin() + static_cast<std::ptrdiff_t>(size)), 80, picture));
+    }
+    for (std::size_t at = 0; at < red.size(); ++at) {
+        for (const int value : {0x00, 0x7f, 0xff}) {
+            std::vector<std::uint8_t> bad = red;
+            bad[at] = static_cast<std::uint8_t>(value);
+            (void)draw_skater_model(bad, 16, picture);
+        }
+    }
+    // which file
+    const fs::path data = scratch / "models" / "data", imported = scratch / "models" / "imported";
+    for (const fs::path& file : {data / "HAWK2.PSX", data / "SECRET4.PSX", data / "HAWK.PSX", data / "HAWK.PSH", imported / "THPS3" / "skaters" / "hawk2.psx",
+                                 imported / "THPS3" / "skaters" / "hawk2.psh", imported / "THPS3" / "skaters" / "bam.psx", imported / "THPS3" / "skaters" / "bam.psh"}) {
+        write_film(file, {1});
+    }
+    using thpsource2::skater_model_file;
+    CHECK(skater_model_file(data, imported, 0, 0, "").filename() == "HAWK2.PSX");
+    CHECK(skater_model_file(data, imported, 0, 2, "").filename() == "SECRET4.PSX");
+    CHECK(skater_model_file(data, imported, 0, 0, "thps1:hawk") == data / "HAWK.PSX");
+    CHECK(skater_model_file(data, imported, 0, 0, "thps3:hawk2") == imported / "THPS3" / "skaters" / "hawk2.psx");
+    CHECK(skater_model_file(data, imported, 0, 0, "thps4:hawk2") == data / "HAWK2.PSX");   // not here: the THPS2 style is worn
+    CHECK(skater_model_file(data, imported, 20, 0, "").filename() == "bam.psx");
+    CHECK(skater_model_file(data, imported, 13, 0, "").empty() && skater_model_file(data, imported, 1, 0, "").empty());
+}
+
 void test_films(const fs::path& scratch) {
     namespace psx = thpsource2::psx;
     psx::Picture picture;
@@ -6207,6 +6294,7 @@ int main(int argc, char** argv) {
     test_deck_library(scratch);
     test_new_skaters(scratch);
     test_films(scratch);
+    test_skater_model(scratch);
     test_styles(scratch);
     test_ps1_sound();
     test_ps1_gaps();

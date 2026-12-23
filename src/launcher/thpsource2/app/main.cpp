@@ -18,6 +18,7 @@
 
 #include "bindings.hpp"
 #include "deck_library.hpp"
+#include "skater_model.hpp"
 #include "film_library.hpp"
 #include "film_player.hpp"
 #include "font_redraw.hpp"
@@ -1089,6 +1090,9 @@ private:
     std::vector<thpsource2::Deck> deck_list;              // the deck page's, read when it first opens (forget_decks after an import or Remove)
     std::map<std::string, SDL_Texture*> deck_textures;    // by picture file
     int deck_loads = 0;                                   // textures made this frame
+    SDL_Texture* model_texture = nullptr;                 // Settings > Player's skater (skater_picture): the last one drawn, null when his file gives none
+    std::string model_key;                                // its file and height
+    ImVec2 model_size{};
     int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
     View deck_return = View::Settings;
     bool deck_focus = false;
@@ -7458,7 +7462,49 @@ private:
 
     // Settings > Player (plans ArcadeMode.md A5): the player's choices, once on the home page. The skater, style and Arcade's time and weather are the keys Arcade's
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
+    // The chosen skater's in-game model in his style, `height` pixels tall (core/skater_model.hpp), its size in model_size; null while a Shuffle leaves open who or in what
+    SDL_Texture* skater_picture(int height) {
+        const int who = chosen_skater(settings);
+        if (settings.shuffle_skater || (settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2)) {
+            return nullptr;
+        }
+        const fs::path file = skater_model_file(deck_data(), imported_root(), who, settings.quick_look, settings.arcade_style_refs[static_cast<std::size_t>(who)]);
+        const std::string key = utf8_of(file) + ":" + std::to_string(height);
+        if (key != model_key) {
+            model_key = key;
+            if (model_texture != nullptr) {
+                SDL_DestroyTexture(model_texture);
+                model_texture = nullptr;
+            }
+            std::ifstream in(file, std::ios::binary);
+            const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            thpsource2::ModelPicture picture;
+            if (draw_skater_model(bytes, height, picture)) {
+                model_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
+                if (model_texture != nullptr) {
+                    SDL_UpdateTexture(model_texture, nullptr, picture.rgba.data(), picture.width * 4);
+                    SDL_SetTextureBlendMode(model_texture, SDL_BLENDMODE_BLEND);
+                    SDL_SetTextureScaleMode(model_texture, SDL_SCALEMODE_LINEAR);
+                    model_size = ImVec2(static_cast<float>(picture.width), static_cast<float>(picture.height));
+                }
+            }
+        }
+        return model_texture;
+    }
+
     void player_tab() {
+        // the skater stands at the right of the first two sections, their lines and rows ending before him; drawn whole or, in a narrow window, smaller
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        ImGuiWindow* const window = ImGui::GetCurrentWindow();
+        const float saved_work = window->WorkRect.Max.x, saved_content = window->ContentRegionRect.Max.x;
+        const float rows_end = top.x + label_width() + control_width() + px(24.0f);
+        const float model_room = std::min(ImGui::GetContentRegionAvail().x - (rows_end - top.x), px(560.0f));   // (centred in it: room for two columns of Custom moves)
+        SDL_Texture* const model = model_room >= px(80.0f) ? skater_picture(static_cast<int>(px(340.0f))) : nullptr;
+        const float model_scale = model != nullptr ? std::min(1.0f, model_room / model_size.x) : 0.0f;
+        const ImVec2 model_at(std::floor(rows_end + (model_room - model_size.x * model_scale) * 0.5f), std::floor(top.y + px(12.0f)));
+        if (model != nullptr) {
+            window->WorkRect.Max.x = window->ContentRegionRect.Max.x = std::max(rows_end, model_at.x) - px(12.0f);
+        }
         section("Skater (Arcade Mode)");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
         // the deck's picture stands left of these rows, as tall as they are; the labels give up its width, so the controls stay in line with the other sections'
         const float saved_label = form_label;
@@ -7530,6 +7576,12 @@ private:
         row("Trucks", "How quickly you turn on the ground: Tight is slowest, Loose is fastest.");
         if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
             settings.arcade_trucks.fill(settings.arcade_trucks[k]);
+        }
+        if (model != nullptr) {
+            window->WorkRect.Max.x = saved_work;
+            window->ContentRegionRect.Max.x = saved_content;
+            ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(model)), model_at,
+                                                 ImVec2(model_at.x + model_size.x * model_scale, model_at.y + model_size.y * model_scale));
         }
 
         section("Time and weather");
@@ -8724,6 +8776,7 @@ private:
         }
         deck_textures.clear();
         deck_list.clear();
+        model_key.clear();   // (his file may be another now)
         find_new_skaters(imported_root());   // (an import or Remove is what makes the lists old)
     }
     // Under a Skater list: the one the settings name is of a disc that is not here

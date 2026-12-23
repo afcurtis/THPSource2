@@ -83,6 +83,14 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Tony's third style** has its own trick bindings (`kAlternateBindings`): under an imported style the costume is 0, his usual tricks.
 - **Checked** in Split Screen under Wine: all 39 played and looked at; as player one (half of them) grind, air and bail, as player two (the other half) riding, grab and air. Not every style in every pose.
 
+## Skater models as pictures (the launcher)
+
+`core/skater_model.cpp` draws a skater's `.psx` on the CPU (10 ms at 340 pixels): `skater_model_file` (THPS2's names by row and style are a table there), `draw_skater_model`. All 81 looks the launcher offers draw.
+- **The file is a standing pose:** part k is model k (not the object's model field), hung at the object's place / 4096; vertices are 1/16. A vertex with flag 1 goes in a list all parts share, in file order;
+  one with flag 2 is entry `y` of that list. A face's texture is by its name's place in the names' table, its corners four u,v pairs (`tony/assets.py` reads those wrongly); 0x7c1f is see-through.
+- **The deck's art is on the board's underside only,** so it cannot be seen under a standing skater: the model's own board stays.
+- **Face photos, looked at and not used:** `s2face<N>.bmp` 62x47 (THPS2 all, THPS3 and THPS4 their own, none for the chef), 14 of THPS2's at 128x128 in `newbmp`; the number is not the skater's row.
+
 ## New skaters (A5)
 
 - **Who.** `runtime/new_skaters.hpp` `kSkaters`: 20 `thps3:bam` (THPS3's and THPS4's models), 21 `thps3:wolverine`, 22 `thps4:clown` (THPS4's
