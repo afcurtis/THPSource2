@@ -359,6 +359,8 @@ constexpr const char* kGoalsFile = "goals.bin";
 [[nodiscard]] std::vector<GoalLevel> parse_imported_goals(const std::vector<std::uint8_t>& bytes);
 // the goals.bin level of a set's row (by the row's TRG name, case-insensitively), nullptr when none names it
 [[nodiscard]] const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLevel>& goals);
+// a goal's words as the game shows them: a trick gap's with Cannonball's stand-in (imported_writes)
+[[nodiscard]] std::string imported_goal_text(const GoalRow& goal);
 
 // What the THPS3 or THPS4 set writes: its rows from row 0, an empty gap list (its terminator) at kGapList, the strings, the set's counters and gap bits
 // zeroed. With `own_sound` the rows name banks 4.. (imported_sound_banks), else each level's THPS2 bank. `goals` (goals.bin's levels, plans THPS3goals.md

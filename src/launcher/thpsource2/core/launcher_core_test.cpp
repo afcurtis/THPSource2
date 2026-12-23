@@ -2883,6 +2883,46 @@ void test_stats(const fs::path& scratch) {
         CHECK(st::level_gap_total(ar::kThps4First) == 1);
         st::set_imported_gap_names(ar::kThps4Set, {});
     }
+    // THPS3's goals from the import's goals.bin: its goal levels count as THPS2's, by number; its contests keep their medal alone; nothing without them
+    {
+        namespace ls = opentony::runtime::level_set;
+        std::vector<ls::GoalLevel> levels;
+        for (const char* world : {"aafoun_T", "aaLA_T", "aaRio_T", "aaburb_T", "aaair_T", "aaskil_T", "aacana_T", "aajap_T"}) {
+            ls::GoalLevel l;
+            l.world = world;
+            l.contest = l.world == "aaRio_T" || l.world == "aaskil_T" || l.world == "aajap_T" ? 1 : 0;
+            for (int g = 0; g < 10; ++g) {
+                l.goals[g].type = g == 6 ? 5 : g == 9 ? 7 : 0;
+                l.goals[g].text = g == 6 ? "Cannonball the Test" : "Test " + std::to_string(g);
+            }
+            levels.push_back(l);
+        }
+        st::Visit v = make(78, "2026-12-23 10:30:00", "career", 23, 0, 60000), w = make(79, "2026-12-23 10:40:00", "career", 23, 1, 60000);
+        v.records = {{"goal", 5000, "0. High"}, {"goal", 9000, "6. Other words"}};
+        w.records = {{"goal", 4000, "0. High"}};
+        const auto none = [&] {
+            return st::level_goals(23) == nullptr && st::level_goal_count(23) == 0 && st::goal_checklist({v}, 23).empty() && st::level_completion({v}, {}, 23).total() == 0 &&
+                   st::skater_career({v}, 0, {}).total == 95 && st::skater_career({v}, 0, {}).got == 0 && st::goals_got({v}, {}) == 0;
+        };
+        CHECK(none());
+        st::set_imported_goals(levels);
+        for (int level = 23; level < 32; ++level) {
+            const bool goals = level == 23 || level == 24 || level == 26 || level == 27 || level == 29;
+            CHECK(st::level_goal_count(level) == (goals ? 10 : 0) && st::level_completion({}, {}, level).goals_total == (goals ? 190 : 0));
+        }
+        const auto rows = st::goal_checklist({v, w}, 23);
+        CHECK(rows.size() == 10 && rows[0].got && rows[0].words == "Test 0" && rows[0].time.best == 4000 && rows[0].time.skater_ids.size() == 2 && rows[6].got && !rows[1].got &&
+              rows[6].words == ls::imported_goal_text(levels[0].goals[6]) && rows[6].words.find("Cannonball") == std::string::npos);
+        CHECK(st::level_completion({v, w}, {}, 23).goals == 3 && st::goals_got({v, w}, {}) == 3 && st::level_goal_count(32) == 0 && st::level_goal_count(14) == 6);
+        const st::Career tony = st::skater_career({v, w}, 0, {});
+        CHECK(tony.total == 145 && tony.got == 2 && tony.rows.size() == 25 && tony.rows[17].level == 23 && tony.rows[17].got == 2 && tony.rows[17].missing.size() == 8);
+        CHECK(st::skater_career({v, w}, 0, {}, {}, false).total == 92);   // the disc's levels taken away
+        levels[0].goals[3].type = -1;   // a level without its ten goals has none
+        st::set_imported_goals(levels);
+        CHECK(st::level_goal_count(23) == 0 && st::level_goal_count(24) == 10);
+        st::set_imported_goals({});
+        CHECK(none());
+    }
     // a skater's points: the `points` counter of the visits with no cheat mark, in short past a million
     {
         st::Visit a = make(90, "d", "free", 0, 0, 1000), b = make(91, "d", "free", 1, 0, 1000), c = make(92, "d", "free", 1, 0, 1000, true);

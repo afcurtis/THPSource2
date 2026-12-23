@@ -2360,7 +2360,35 @@ inline std::vector<GoalTime> goal_times(const std::vector<Visit>& visits) {
 // out of a static image). Only the five goal levels: the contests (Marseille, Skate Street, the Bullring) give medals, Chopper Drop and Skatepark Heaven have no
 // rows, and Downhill Jam, the Skate Park and the Warehouse carry copies of the Hangar's that no career reaches.
 inline constexpr int kGoalsALevel = 10;
+// THPS3's five goal levels' (23, 24, 26, 27, 29) come at run time from the import's goals.bin (set_imported_goals), none until it is read; its contests none
+struct ImportedGoals {
+    std::array<std::string, kGoalsALevel> words;
+    std::array<const char*, kGoalsALevel> list{};   // into `words`
+    bool any = false;
+};
+inline std::array<ImportedGoals, opentony::scores::kThps4First - opentony::scores::kThps3First>& imported_goals() {
+    static std::array<ImportedGoals, opentony::scores::kThps4First - opentony::scores::kThps3First> goals;
+    return goals;
+}
+// goals.bin's levels (level_set.hpp parse_imported_goals); empty clears them. A level counts with all ten rows of THPS2's kinds, as the game takes them (imported_writes)
+inline void set_imported_goals(const std::vector<opentony::runtime::level_set::GoalLevel>& levels) {
+    namespace ls = opentony::runtime::level_set;
+    for (std::size_t k = 0; k < imported_goals().size(); ++k) {
+        ImportedGoals& to = imported_goals()[k];
+        const ls::GoalLevel* from = ls::imported_goal_level(ls::kThps3, static_cast<int>(k), levels);
+        to.any = from != nullptr && from->contest == 0 &&
+                 std::all_of(std::begin(from->goals), std::end(from->goals), [](const ls::GoalRow& g) { return g.type >= 0 && g.type <= 7; });
+        for (std::size_t n = 0; n < to.words.size(); ++n) {
+            to.words[n] = to.any ? ls::imported_goal_text(from->goals[n]) : std::string();
+            to.list[n] = to.words[n].c_str();
+        }
+    }
+}
 inline const char* const* level_goals(int level) {
+    if (opentony::scores::is_thps3(level)) {
+        const ImportedGoals& own = imported_goals()[static_cast<std::size_t>(level - opentony::scores::kThps3First)];
+        return own.any ? own.list.data() : nullptr;
+    }
     static constexpr const char* kHangar[kGoalsALevel] = {"High Score - 10,000", "Pro Score - 25,000", "SICK Score! - 75,000", "Collect S-K-A-T-E",
                                                          "Barrel Hunt", "Collect 5 Pilot Wings", "Nosegrind Over The Pipe", "Hit 3 Hangtime Gaps",
                                                          "Find The Secret Tape", "100% Goals and Cash"};
@@ -2405,8 +2433,8 @@ inline const char* const* level_goals(int level) {
     }
 }
 
-// How many goals a goal level has: THPS2's ten, THPS1's six (0: no goals)
-inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 ? 6 : kGoalsALevel; }
+// How many goals a goal level has: THPS2's and THPS3's ten, THPS1's six (0: no goals)
+inline int level_goal_count(int level) { return level_goals(level) == nullptr ? 0 : level >= 13 && level < opentony::scores::kThps3First ? 6 : kGoalsALevel; }
 
 // A level's goals, each with goal_times' fastest when the stats saw it got (got = false: never seen got, nor in a save of the original game). A goal only a save
 // has: no time (best -1), its skaters named; one both have is that skater's once. `only`: the saves' goals of that skater alone (the visits are given filtered)
@@ -2485,11 +2513,11 @@ struct CareerRow {
     std::vector<std::string> missing;   // a goal level's goals not got, in the level table's words
 };
 struct Career {
-    std::vector<CareerRow> rows;   // THPS2's levels, then THPS1's, then THPS3's contests, in level order
+    std::vector<CareerRow> rows;   // THPS2's levels, then THPS1's, then THPS3's, in level order
     int got = 0;
     int total = 0;
 };
-// `thps3`: with THPS3's contests (its disc is imported; without it they cannot be played, and 100% must be in reach)
+// `thps3`: with THPS3's levels (its disc is imported; without it they cannot be played, and 100% must be in reach); their goals only once set_imported_goals has them
 inline Career skater_career(const std::vector<Visit>& visits, int skater, const std::vector<opentony::scores::Record>& runs, const SavedCareer& saved = {},
                             bool thps3 = true) {
     Career out;
@@ -2635,10 +2663,10 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
     return out;
 }
 
-// How many of THPS2's and THPS1's goals are got, a goal once a skater, by the visits or a save (Lifetime's "Career goals completed" is never below it)
+// How many of THPS2's, THPS1's and THPS3's goals are got, a goal once a skater, by the visits or a save (Lifetime's "Career goals completed" is never below it)
 inline std::int64_t goals_got(const std::vector<Visit>& visits, const SavedCareer& saved) {
     std::int64_t n = 0;
-    for (int level = 0; level < opentony::scores::kThps3First; ++level) {
+    for (int level = 0; level < opentony::scores::kThps4First; ++level) {
         for (const GoalRow& g : goal_checklist(visits, level, saved)) {
             n += g.got ? skater_count(g.time.skater_ids) : 0;
         }

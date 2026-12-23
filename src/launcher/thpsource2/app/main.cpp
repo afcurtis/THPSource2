@@ -5147,11 +5147,22 @@ private:
             }
             opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(bytes));
         }
+        load_goal_words();
         namespace ls = opentony::runtime::level_set;
         namespace t4 = opentony::runtime::thps4;
         thps4.load(ps1_levels_goals(imported_root(), ls::kThps4) ? imported_root() / ls::imported_folder(ls::kThps4) / t4::kFile : fs::path(), where.saves(), thps4_tricks());
         stat_loaded = true;
         overall.reset();
+    }
+    // THPS3's goals from the import's goals.bin (none without one): its goal levels then count goals as THPS2's do (stats.hpp level_goals)
+    void load_goal_words() {
+        namespace ls = opentony::runtime::level_set;
+        std::vector<std::uint8_t> bytes;
+        if (levels_in(ls::kThps3)) {
+            std::ifstream in(imported_root() / ls::imported_folder(ls::kThps3) / ls::kGoalsFile, std::ios::binary);
+            bytes.assign(std::istreambuf_iterator<char>(in), {});
+        }
+        opentony::stats::set_imported_goals(ls::parse_imported_goals(bytes));
     }
     // whether the merged trick list has the tricks THPS4's goals ask for (else their stand-ins)
     bool thps4_tricks() {
@@ -5167,6 +5178,7 @@ private:
     void load_trophies(bool for_page = false) {
         namespace ls = opentony::runtime::level_set;
         const bool words = for_page || view == View::Trophies;
+        load_goal_words();
         trophies.load(opentony::trophies::load_import(imported_root(), levels_in(ls::kThps3), levels_in(ls::kThps4), words && thps4_tricks()), where.saves(), where.trophies(),
                       settings.trophies_seen, settings.stats_imperial ? opentony::stats::Units::imperial : opentony::stats::Units::metric);
         if (trophies.log_was_missing()) {
@@ -5214,7 +5226,7 @@ private:
         return look;
     }
 
-    // stats.hpp level_completion, with THPS4's own goals (a goal with each skater is an item, as on THPS1's and THPS2's; its contests' golds are goals)
+    // stats.hpp level_completion, with THPS4's own goals (a goal with each skater is an item, as on the other games'; its contests' golds are goals)
     opentony::stats::Completion level_completion(int level) const {
         opentony::stats::Completion c = opentony::stats::level_completion(stat_file.visits, board.records, level, saved_career);
         const auto [got, all] = thps4.level_completion(level);
@@ -5222,7 +5234,7 @@ private:
         c.goals_total += all;
         return c;
     }
-    // a skater's career, with the original game's saves; THPS3's contests only when its disc is imported
+    // a skater's career, with the original game's saves; THPS3's levels only when its disc is imported
     opentony::stats::Career skater_career(int skater) const {
         return opentony::stats::skater_career(stat_file.visits, skater, board.records, saved_career, levels_in(opentony::runtime::level_set::kThps3));
     }

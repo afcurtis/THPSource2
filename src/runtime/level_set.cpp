@@ -227,6 +227,8 @@ const GoalLevel* imported_goal_level(int set, int row, const std::vector<GoalLev
     return nullptr;
 }
 
+std::string imported_goal_text(const GoalRow& goal) { return goal.type == 5 ? stand_in(goal.text) : goal.text; }
+
 std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<GoalLevel>& goals, bool own_items) {
     std::vector<Write> writes;
     Pool pool;
@@ -257,9 +259,9 @@ std::vector<Write> imported_writes(int set, bool own_sound, const std::vector<Go
                 if (goal.type < 0 || goal.type > 7) {
                     continue;
                 }
+                goal.text = imported_goal_text(goal);
                 if (goal.type == 5) {
                     goal.noun = stand_in(goal.noun);
-                    goal.text = stand_in(goal.text);
                 }
                 row.goals[g] = {goal.type, goal.count, goal.noun.c_str(), goal.cash, goal.text.c_str(), 0};
             }
