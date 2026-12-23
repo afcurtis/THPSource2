@@ -4970,6 +4970,27 @@ void test_split_rounds() {
     CHECK(gaps.found() == 3);
     gaps.poll(0, 0, 0, read);   // a Retry: the skaters made again
     CHECK(gaps.found() == 0);
+    // Arcade's GAP ATTACK: only the level's names count, whatever their case and brackets; the ones in the combo; the time of the last new one
+    sr::GapCounter attack;
+    attack.only({"[BIG OLLIE]", "Rail Hop"});
+    stack = {{true, "[Big Ollie]"}, {true, "[A Goal's Own]"}, {true, "[rail hop]"}, {false, "Rail Hop"}};
+    attack.poll(0, 0, 4, read, 1000);
+    CHECK(attack.found() == 0 && attack.last_new_ms() == -1 && (attack.pending() == std::set<std::string>{"big ollie", "rail hop"}));
+    attack.poll(4, 0, 0, read, 2000);
+    CHECK(attack.found() == 2 && attack.last_new_ms() == 2000 && attack.pending().empty());
+    attack.poll(4, 0, 4, read, 3000);
+    CHECK(attack.pending().empty());            // landed before: not new
+    attack.poll(8, 0, 0, read, 4000);
+    CHECK(attack.found() == 2 && attack.last_new_ms() == 2000 && attack.landed_gaps().count("rail hop") == 1);
+    attack.reset();
+    attack.poll(0, 0, 4, read, 100);
+    CHECK(attack.pending().size() == 2);        // the names stay over a reset
+    attack.poll(0, 1, 0, read, 200);            // bailed
+    CHECK(attack.found() == 0 && attack.pending().empty() && attack.last_new_ms() == -1);
+    attack.give("[Rail Hop]", 300);
+    attack.give("[Not Here]", 400);
+    CHECK(attack.found() == 1 && attack.last_new_ms() == 300);
+    CHECK(sr::gap_key("[ Big  Ollie ]") == "big  ollie" && sr::gap_key("[]").empty() && sr::gap_key("").empty());
 }
 
 // ---- THPS3 / THPS4 PSX discs (plans THPS3+4.md L4): CHD, CD.HED/CD.WAD, the import ----

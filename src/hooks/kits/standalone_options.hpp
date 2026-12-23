@@ -22,7 +22,7 @@ struct Display {
 const Display& display();
 
 // The quick start's modes (OT_QUICK_MODE): unset a free skate; single, speedrun (a Goals Speed Run, standalone_challenge.cpp), competition (a Competition Session)
-enum class QuickMode { FreeSkate, Single, SpeedRun, Competition, Career };   // (Career: Arcade's CAREER only, ArcadeMode.md A11; as runtime arcade::Mode)
+enum class QuickMode { FreeSkate, Single, SpeedRun, Competition, Career, GapAttack };   // (Career: Arcade's CAREER only, ArcadeMode.md A11; as runtime arcade::Mode)
 
 struct GameOptions {
     float fog_scale = 0.0f;        // OT_FOG_DISTANCE: > 0 replaces VideoFogYonScale (the file's FOGSCALE percentage / 100 stops at 5; "off" is far beyond every level)
@@ -44,7 +44,7 @@ struct GameOptions {
     int trick_tips = -1;           // OT_TRICK_TIPS 0 | 1: Options > Display Options > Trick Tips at the start of every launch, whatever a save holds; -1 (unset) the game's (on)
     int quick_level = -1;          // OT_QUICK_START=<level>[,<skater>]: straight into a free skate (OT_QUICK_MODE: another mode) of that level
     int quick_skater = -1;
-    QuickMode quick_mode = QuickMode::FreeSkate;   // OT_QUICK_MODE=single | speedrun | competition
+    QuickMode quick_mode = QuickMode::FreeSkate;   // OT_QUICK_MODE=single | speedrun | competition | gaps
     bool quick_wait = false;       // OT_QUICK_WAIT=1 (the launcher, a single session or competition): the rules screen waits for the player's PLAY; unset, the quick start presses it
     int quick_look = -1;           // OT_QUICK_LOOK=0..3: the skater's style A to D; -1 the game's
     int frame_rate = 30;           // OT_FRAME_RATE: 30 (the game's, unset), 60 (F1: levels; the limiter waits one tick, the clock is exact in realtime), or 120, 144, 165, 240 (F2: a scene of 60 / rate ticks on the sub-tick clock; framepacing::pacing_for)

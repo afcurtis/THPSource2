@@ -738,7 +738,7 @@ void progress_skater_lines(int skater, int index, int count, std::vector<runtime
         }
         say(line + " | " + std::to_string(ap::percent(games)) + "%");
     }
-    for (const arcade_results::Text& x : ap::page_lines(thpsource2::skater_label(skater), games, index, count, runtime::host_options().extended_font_characters)) {
+    for (const arcade_results::Text& x : ap::page_lines(thpsource2::skater_label(skater), games, index, count, runtime::host_options().extended_font_characters, scores_gap_line(skater))) {
         runtime::HostOptions::ArcadeText a;
         a.text = x.text;
         a.x = x.x;

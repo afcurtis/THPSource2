@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arcade Mode's flow headless (plans ArcadeMode.md, A3): bash scripts/play/qs/arcade_flow.sh [NAME]
-# OT_ARCADE=1 boots New York under the Arcade menu (CAREER, SPEED RUN, SINGLE SESSION, FREE SKATE); the skater is held still under it with Left held 300 polls; then SINGLE SESSION -> NY City (a mode change through
+# OT_ARCADE=1 boots New York under the Arcade menu (CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE); the skater is held still under it with Left held 300 polls; then SINGLE SESSION -> NY City (a mode change through
 # the shell), pause (CONTINUE, RETRY, SOUND LEVELS, END RUN: 2026-12-13) -> END RUN -> the results -> the end menu (RETRY, CHANGE LEVEL, QUIT) -> CHANGE LEVEL home
 # (New York reloaded, the home opening in SINGLE SESSION's list on NY City) -> Back (the menu on SINGLE SESSION) -> its list -> Venice Beach, pause -> END RUN -> the end
 # menu's QUIT home (on CAREER) -> down to SPEED RUN -> NY City (the level on screen). Checks the lines each step logs, that the skater did not move under the menu, and that the abandoned runs wrote no score. Output: build/play/qs/NAME/run.txt

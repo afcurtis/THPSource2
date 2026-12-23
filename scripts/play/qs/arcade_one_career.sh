@@ -36,7 +36,7 @@ PY
 before=$(sha256sum < "$data/CLASSIC.SAV")
 right=(); for k in 0 1 2 3 4 5; do right+=("$((1100 + k * 30)):right:2"); done
 timeout 2400 .tools/venv/bin/python scripts/play/qs/shots.py "$name" 3 free 2900 800:1340:20 750:enter:2 860:esc:2 \
-    920:down:2 940:down:2 960:down:2 980:down:2 1000:down:2 1040:enter:2 "${right[@]}" \
+    920:down:2 940:down:2 960:down:2 980:down:2 1000:down:2 1015:down:2 1040:enter:2 "${right[@]}" \
     OT_ARCADE=1 "OT_SCORES_FILE=$(wine "$data/highscores.tsv")" "OPENTONY_SAVES_DIR=$(wine "$data")" "OT_IMPORT_DIR=$(wine build/thps4-import)" >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0

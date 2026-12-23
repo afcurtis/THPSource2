@@ -6,6 +6,7 @@
 #include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"  // speed_run_cash_taken: a speed run's cash, given back to the record, still counts here
 #include "standalone_moves.hpp"
+#include "standalone_gaps.hpp"
 #include "standalone_scores.hpp"   // scores_combo: a visit's biggest combo goes on the score file's combo board
 #include "standalone_trophies.hpp"  // the trophies earned in play: fed by the collector
 #include "stats_collector.hpp"
@@ -471,7 +472,9 @@ void stats_each_poll() {
         s.sloppy = retail<std::uint32_t>(s.player + kSkaterSloppy);
         s.best_combo = retail<std::int32_t>(s.player + kSkaterBestCombo);
         s.best_combo_tricks = retail<std::uint16_t>(s.player + kSkaterBestComboTricks);
-        s.score = retail<std::uint32_t>(s.player + kSkaterScore);
+        if (!gap_attack_points(s.score)) {   // (a Gap Attack's score word is its gaps: the points its tricks made)
+            s.score = retail<std::uint32_t>(s.player + kSkaterScore);
+        }
         if (s.mode == 1 && s.skater >= 0 && s.skater < static_cast<std::int32_t>(opentony::scores::kSkaterNames.size())) {
             // (a speed run gives its cash back to the record every poll: what it gave back is added, so the stats count it as earned)
             s.cash = retail<std::uint32_t>(kCareerRecords + static_cast<std::uint32_t>(s.skater) * kCareerRecordSize + 4) + speed_run_cash_taken(s.skater);

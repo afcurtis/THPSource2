@@ -6954,7 +6954,8 @@ private:
     // a run's number as its board shows it: the time, the judges' total, the points
     static std::string run_value(const opentony::scores::Record& r) {
         namespace sc = opentony::scores;
-        return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms) : sc::thousands(r.score);
+        return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms)
+               : r.mode == sc::Mode::GapAttack ? sc::thousands(r.score) + (r.score == 1 ? " gap" : " gaps") : sc::thousands(r.score);
     }
 
     // After the game returns (scores read): when the session set a new best, the High Scores button gets its gold dot, and opens on that run's board
@@ -8228,6 +8229,7 @@ private:
         case sc::Mode::SpeedRunCash: return "Speed run (100%)";
         case sc::Mode::Competition: return "Contest";
         case sc::Mode::Combo: return "Best combo";
+        case sc::Mode::GapAttack: return "Gap Attack";
         default: return "Single session";
         }
     }

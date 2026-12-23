@@ -142,7 +142,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 ## A11: Arcade CAREER
 
 - **A11 (2026-12-12).**
-  - **Menu.** `ArcadeLine` order CAREER, SPEED RUN, SINGLE SESSION, FREE SKATE, SETTINGS (`front::kArcadeSettingsLine` 4), PROGRESS, QUIT GAME (COMPETITION, the second line, went 2026-12-22: ClassicCareer.md C4); `kLineMode` gives a line's `arcade::Mode` (CAREER = 4 = `QuickMode::Career`), `mode_line` the reverse. High Scores keeps four modes (`arcade::kBoardModes`). The boot cursor is on CAREER.
+  - **Menu.** `ArcadeLine` order CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE, SETTINGS (`front::kArcadeSettingsLine` 5), PROGRESS, QUIT GAME (COMPETITION, the second line, went 2026-12-22: ClassicCareer.md C4); `kLineMode` gives a line's `arcade::Mode` (CAREER = 4 = `QuickMode::Career`), `mode_line` the reverse. High Scores keeps four modes (`arcade::kBoardModes`). The boot cursor is on CAREER.
   - **List.** `arcade::level_list(kCareer, thps1)`: RANDOM, 0 1 3 4 6, then 14 15 16 18 19 21. `host_options().arcade_career_state(level)` (0 locked, 1 open, 2 complete; null in the 32-bit build, CAREER greyed) greys locked lines (`cmenu_disable`: the cursor skips them, so a LOCKED text never shows: the open level's line says what the next needs). Cursor: last played while open, else first open not complete, else first open. RANDOM picks among open levels.
   - **Run.** Front mode 1 with the retail clock (`quick_front_mode`), waits on its goals screen (`player_starts_run`). `standalone_challenge.cpp`: `challenge_prepare_level` sets the level id; the video-masks call (every run's object set-up, Retry too) writes the record's goal word and both cash words from the progress (overwrite, not OR: a competition earlier set every goal there), snapshots the goals before; `career_poll` (status 0) merges goal word & 0x3ff and the cash words into the progress, saving when changed. `OT_CAREER_TEST=polls[:mask]`.
   - **File.** `Saves\arcade_career.tsv` beside `OT_SCORES_FILE` (`scores_folder()`): `# THPSource2 arcade career v1`, `level goals cash0 cash1`, decimal; whole-file write through `.tmp` + rename. Model `kits/arcade_career.hpp` (ctest `opentony_arcade_career_test`): THPS2 counts bits 0-9 (10), THPS1 bits 0-5 (6; bit 5 is THPS1's "100% Goals", given with the other five since 2026-12-13: `career.cpp` `check_clear` takes 5 not 9 on a THPS1 row of the set); needed = half rounded up (3 of 6 as of 5).
@@ -332,6 +332,19 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
   the cash (mask 1023, the speedrun_cash board; THPS3's 100% is THPS2's rule, G3a). Splits, the unfinished screen and the board use `scores::set_level`: ids 23..31.
 - **Boards:** the launcher's `board_speed_run_level` takes the same five.
 - Checked: `opentony_arcade_lists_test`, `launcher_core_test`; `scripts/play/thps34/arcade_speed.py` (a finished run on Foundry, an unfinished one on LA).
+
+## GAP ATTACK (gapattack.md G2, 2026-12-23)
+
+- **What.** Mode 5 (`arcade_lists` `kGapAttack`, `QuickMode::GapAttack`; `OT_QUICK_MODE=gaps`): a single session (game mode 3, two minutes, its pause and end menus) whose score is the number of
+  different gaps landed. 64-bit only (the gates are). Its list has the four games' pages, RANDOM, no PARKS. TO BEAT: `MOST GAPS n`.
+- **Run** (`src/hooks/kits/standalone_gaps.cpp`, `gap_attack_each_poll`, before the stats' poll). The list and total are a copy of `gap_gates::current(kit_memory())->gaps`, taken at the first poll of the run.
+  `splitrounds::GapCounter` (shared with Gap Hunt; `only` limits it to those names, `pending`, `landed_gaps`, `last_new_ms`) runs each poll and before each draw, feeds `gap_gates::set_state` and the score word +0x16c.
+  New run = `LoopExit` not 0 (a load or RETRY). Gates off from the run's end; on in the pause. Letter sound 0x14 at each new one.
+- **Points.** The score word is the count, so whoever wants points asks `gap_attack_points` (the pool +0x2a8's and the word's gains); it still answers after the mode is left, until the next level loads.
+- **Gap names** of THPS1, THPS3 and THPS4 levels lie in the level set window (`level_set::kWindow` 0x7ff10000): `gap_stack_entry` reads them. Gap Hunt's old reader refused them, so it never counted there.
+- **Results.** `RunEnd.gaps`; `14 OF 38`, then status `kStatusArcadeGaps` 0x48 (`HostOptions::arcade_gaps_page`, `arcade_results::gap_page`: 11 rows x 2, got first, then missed), then the end menu.
+  Not recorded with cheats. Score line: mode `gaps`, score = count, `time_ms` = the last new gap (the tie-break). On no other board; combos go on the Combo board. PROGRESS has a line with a skater's best.
+- **Checks.** `OT_GAP_TEST=N`, `qs/arcade_gaps.sh`, `qs/gap_landed.py` (a gap landed and one bailed).
 
 ## Parks page (THPS3+4.md L9)
 

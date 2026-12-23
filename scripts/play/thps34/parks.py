@@ -25,7 +25,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     scores = out / "highscores.tsv"
     scores.unlink(missing_ok=True)
-    keys = [f"{760 + 20 * k}:down:3" for k in range(3)] + ["840:enter:3", "920:left:3", "950:left:3"]   # FREE SKATE: the menu's fourth line
+    keys = [f"{755 + 18 * k}:down:3" for k in range(4)] + ["840:enter:3", "920:left:3", "950:left:3"]   # FREE SKATE: the menu's fifth line
     at = 980
     for k in range(downs):
         keys.append(f"{at + 12 * k}:down:3")

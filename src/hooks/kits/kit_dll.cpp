@@ -587,6 +587,8 @@ StandaloneHost g_standalone_host;
 }  // namespace
 
 #ifdef OPENTONY_STANDALONE
+RetailMemory& kit_memory() { return g_memory; }
+
 std::uint32_t call_native_or_seam(std::uint32_t address, const std::vector<std::uint32_t>& args) {
     return resolve_and_call(address, args, {}, CallWhat{"call from a seam"});
 }

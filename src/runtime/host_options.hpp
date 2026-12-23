@@ -68,7 +68,7 @@ struct HostOptions {
     static constexpr std::uint32_t kArcadePadBytes = 2 * 0x16c;
     std::uint8_t arcade_pad[kArcadePadBytes] = {};
     bool arcade_pad_kept = false;
-    // The run Arcade plays (0 free skate, 1 single session, 2 goals speed run, 3 competition; standalone_options.cpp QuickMode) and the mode its next level select
+    // The run Arcade plays (0 free skate, 1 single session, 2 goals speed run, 3 competition, 4 career, 5 gap attack; standalone_options.cpp QuickMode) and the mode its next level select
     // takes (-1 the same): the level list sets quick_next_mode with quick_next_level
     int arcade_mode = 0;
     int quick_next_mode = -1;
@@ -212,6 +212,12 @@ struct HostOptions {
     // The gap gates (plans gapattack.md; gap_gates.hpp): every gap of the level shown as glowing curtains where its triggers stand, an arc and a label at the nearest. Set by
     // the host (OT_GAP_GATES=1 in a quick start); off, nothing is read or drawn.
     bool gap_gates = false;
+    // Arcade's GAP ATTACK (plans gapattack.md G2; standalone_gaps.cpp): the run in play is one, a single session whose score word is the number of different gaps
+    // landed: it goes in no table of the game's. hud_gaps_total: the level's gaps, for the label "GAPS OF 38" (0: "GAPS"). arcade_gaps_page: after its results, the
+    // page of the gaps got and missed from row `top`; returns the last row it can start from. Null (the 32-bit build): GAP ATTACK is greyed.
+    bool gap_attack = false;
+    int hud_gaps_total = 0;
+    int (*arcade_gaps_page)(int top, std::vector<ArcadeText>& out) = nullptr;
     // E3, film grain and vignette (OT_FILM_GRAIN, OT_VIGNETTE; drawn by the video): either on, DrawKit sends the look as for the haze, so the video knows a level is in view
     bool lens = false;
     // Enhanced night lighting (OT_NIGHT_LIGHTS=0 turns them off; the launcher's Graphical Enhancements): with a chosen hour the lit textures (W4) come on at night and throw

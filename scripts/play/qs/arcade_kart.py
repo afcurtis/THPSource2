@@ -33,7 +33,7 @@ for path in records:
     path.write_bytes(kept.read_bytes() if kept is not None and kept.exists() else b"")
 before = [path.read_bytes() for path in records]
 
-keys = ["600:down:2", "630:down:2", "660:down:2", "690:down:2", "750:enter:2"]                         # SETTINGS, on RIDE
+keys = ["600:down:2", "630:down:2", "660:down:2", "690:down:2", "720:down:2", "750:enter:2"]                         # SETTINGS, on RIDE
 keys += ["800:right:2", "840:down:2", "870:right:2", "900:right:2"]                                    # KART, PAINT BLUE
 keys += ["960:down:2", "990:down:2", "1020:down:2", "1080:enter:2"]                                    # APPLY
 keys += ["2000:esc:2", "2100:up:2", "2200:enter:2", "2300:up:2", "2330:up:2", "2380:enter:2"]            # the menu, FREE SKATE, two above NY City

@@ -5,6 +5,7 @@
 
 #include "arcade_results.hpp"
 #include "score_recorder.hpp"
+#include "standalone_gaps.hpp"   // a Gap Attack's run end
 #include "standalone_moves.hpp"
 #include "standalone_stats.hpp"
 #include "standalone_trophies.hpp"   // trophies_run: a written run can earn one
@@ -31,6 +32,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -152,6 +154,8 @@ std::string letters_at(std::uint32_t address) {
     return text;
 }
 
+int g_gaps_total = 0;   // the run that ended last: a Gap Attack's gaps of the level
+
 void on_run_end(const runtime::scorehooks::RunEnd& run) {
     if (!g_recorder || !runtime::ride::records()) {
         return;
@@ -171,6 +175,13 @@ void on_run_end(const runtime::scorehooks::RunEnd& run) {
     e.table = run.table;
     e.place = run.place;
     e.score = run.score;
+    g_gaps_total = 0;
+    if (GapRun gaps; gap_attack_end(gaps)) {
+        e.gaps = true;
+        e.score = gaps.found;
+        e.time_ms = gaps.time_ms;
+        g_gaps_total = gaps.total;
+    }
     e.skater = skater_of_row(static_cast<int>(run.skater));
     e.players = retail<std::uint32_t>(kPlayers) == 1 && retail<std::uint32_t>(kSecondPlayer) == 0 ? 1 : 2;
     e.cheat_on = cheat_on_now();
@@ -232,18 +243,18 @@ std::string arcade_to_beat(int mode, int level) {
         return {};
     }
     const sc::File& file = *loaded;
-    static constexpr sc::Board kBoards[] = {sc::Board::Combos, sc::Board::Scores, sc::Board::SpeedRunsCash, sc::Board::Competitions};
-    const sc::Board board = kBoards[mode >= 0 && mode < 4 ? mode : 1];
+    static constexpr sc::Board kBoards[] = {sc::Board::Combos, sc::Board::Scores, sc::Board::SpeedRunsCash, sc::Board::Competitions, sc::Board::Scores, sc::Board::Gaps};
+    const sc::Board board = kBoards[mode >= 0 && mode < 6 ? mode : 1];
     const std::vector<sc::Record> all = arcade_results::board_runs(file.records, level, board, moves_tag(level));   // with the house rows (Score, Combo)
     if (all.empty()) {
-        return "NO SCORE YET";
+        return mode == 5 ? "NO GAP ATTACK YET" : "NO SCORE YET";
     }
     auto value = [](const sc::Record& r) {
         return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms) : sc::thousands(r.score);
     };
-    // the mode's own label and the level's best on the board, whoever set it: free skate BEST COMBO, a single session HIGH SCORE, a speed run BEST TIME, a competition BEST SCORE
-    static constexpr const char* kLabels[] = {"BEST COMBO ", "HIGH SCORE ", "BEST TIME ", "BEST SCORE "};
-    return kLabels[mode >= 0 && mode < 4 ? mode : 1] + value(all.front());
+    // the mode's own label and the level's best on the board, whoever set it: free skate BEST COMBO, a single session HIGH SCORE, a speed run BEST TIME, a competition BEST SCORE, a gap attack MOST GAPS
+    static constexpr const char* kLabels[] = {"BEST COMBO ", "HIGH SCORE ", "BEST TIME ", "BEST SCORE ", "HIGH SCORE ", "MOST GAPS "};
+    return kLabels[mode >= 0 && mode < 6 ? mode : 1] + value(all.front());
 }
 
 // ---- Arcade's results screen and free skate card (plans ArcadeMode.md A6; arcade_results.hpp) ----
@@ -316,6 +327,7 @@ bool arcade_results_open() {
     in.run = outcome.record;
     in.recorded = outcome.recorded;
     in.cheat = outcome.cheat;
+    in.gaps_total = outcome.record.mode == opentony::scores::Mode::GapAttack ? g_gaps_total : 0;
     in.mine = trimmed(letters_at(kInitials));
     stats_highlights(in.highlights);
     if (outcome.record.mode == opentony::scores::Mode::Career) {
@@ -495,6 +507,26 @@ void scores_combo(int level, int skater, std::int64_t points, int tricks) {
         opentony::scores::make_record(opentony::scores::Mode::Combo, level, skater, letters_at(kInitials), points, std::time(nullptr));
     record.tricks = tricks;
     g_recorder->combo(record);
+}
+
+// PROGRESS's line of a skater's GAP ATTACK: the best count and how many levels have one; empty without a run
+std::string scores_gap_line(int skater) {
+    const opentony::scores::File* file = score_file();
+    const opentony::scores::Record* best = nullptr;
+    std::set<int> levels;
+    for (std::size_t k = 0; file != nullptr && k < file->records.size(); ++k) {
+        const opentony::scores::Record& r = file->records[k];
+        if (r.mode != opentony::scores::Mode::GapAttack || r.skater != skater) {
+            continue;
+        }
+        levels.insert(r.level);
+        if (best == nullptr || opentony::scores::better_on(opentony::scores::Board::Gaps, r, *best)) {
+            best = &r;
+        }
+    }
+    return best == nullptr ? std::string()
+                           : "GAP ATTACK   BEST " + std::to_string(best->score) + "  " + arcade_results::upper(opentony::scores::level_name(best->level)) + "   " +
+                                 std::to_string(levels.size()) + (levels.size() == 1 ? " LEVEL" : " LEVELS");
 }
 
 bool scores_recording() { return g_recorder != nullptr; }

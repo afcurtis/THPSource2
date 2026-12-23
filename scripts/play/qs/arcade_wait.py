@@ -16,12 +16,13 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from tony.hooks import _wine_z_path
 
-# the menu's line (CAREER, SPEED RUN, SINGLE SESSION, FREE SKATE): a kart opens on FREE SKATE, the pages right of THPS2's (THPS3's, THPS4's; left: THPS1's, the parks), lines down its level list, more variables
+# the menu's line (CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE): a kart opens on FREE SKATE, the pages right of THPS2's (THPS3's, THPS4's; left: THPS1's, the parks), lines down its level list, more variables
 CASES: dict[str, tuple[int, int, int, list[str]]] = {
-    "free": (3, 0, 0, []),
+    "free": (4, 0, 0, []),
     "kart": (0, 0, 0, ["OT_RIDE=kart"]),
     "single": (2, 0, 0, []),
-    "park": (3, -2, 0, []),
+    "gaps": (3, 0, 0, []),
+    "park": (4, -2, 0, []),
     "career2": (0, 0, 0, []),
     "contest": (0, 1, 1, []),   # THPS3's Rio, opened by the file
     "career3": (0, 1, 0, []),
@@ -29,14 +30,14 @@ CASES: dict[str, tuple[int, int, int, list[str]]] = {
     "speed3": (1, 1, 0, []),
     "speed3-bright": (1, 1, 4, []),
     "career3-got": (0, 1, 0, []),   # goals got before: struck out
-    "free4": (3, 2, 0, []),
+    "free4": (4, 2, 0, []),
 }
 PICK, PRESS, PAUSE = 1300, 2300, 2700
 
 
 def play(case: str, imported: Path) -> bool:
     line, pages, down, extra = CASES[case]
-    keys = [f"{760 + 25 * k}:down:3" for k in range(line)] + ["860:enter:3"]
+    keys = [f"{750 + 20 * k}:down:3" for k in range(line)] + ["860:enter:3"]
     keys += [f"{920 + 30 * k}:{'right' if pages > 0 else 'left'}:3" for k in range(abs(pages))]
     keys += [f"{1050 + 30 * k}:down:3" for k in range(down)] + [f"{PICK}:enter:3", f"{PRESS}:enter:3"]
     keys += [f"{PAUSE}:esc:3", f"{PAUSE + 50}:down:3", f"{PAUSE + 100}:enter:3"]

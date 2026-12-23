@@ -177,7 +177,7 @@ void FrontScreens::switch_on_end_level() {
         // the run's score is entered in the level's table of eight, at the first place it beats (the lower places move down)
         set_global_word(m_, 0x0052bf34, 0xffffffffu);
         set_global_word(m_, 0x00561bf4, 0);
-        for (std::uint32_t place = 0; !(mode == 1 && host_options().speed_run) && place < 8; ++place) {   // a speed run takes no place (host side)
+        for (std::uint32_t place = 0; !(mode == 1 && host_options().speed_run) && !host_options().gap_attack && place < 8; ++place) {   // a speed run and a gap attack take no place (host side)
             const std::uint32_t table = global_byte(m_, 0x005614c4) == 0 ? u(level) : 0xd;
             const std::uint32_t row = kHighScores + (place + table * 8) * 8;
             if (word_at(m_, player + 0x16c) < word_at(m_, row)) {

@@ -93,6 +93,8 @@ int main() {
         CHECK((ar::level_list(ar::kCareer) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK((ar::level_list(ar::kCareer, true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
         CHECK(ar::kCareer == 4 && ar::kBoardModes == 4);
+        // GAP ATTACK: the four level pages with their RANDOM, no PARKS
+        CHECK(ar::kGapAttack == 5 && ar::paged(ar::kGapAttack, true) && ar::page_count(ar::kGapAttack) == ar::kParksPage && !ar::chain_pages(ar::kGapAttack));
         // its pages (THPS3goals.md G4): THPS1 | THPS2 | THPS3 | THPS4 (THPS4career.md F6), no PARKS, no RANDOM
         CHECK(ar::paged(ar::kCareer, true) && !ar::paged(ar::kCareer, false) && ar::page_count(ar::kCareer) == 4 && ar::page_count(ar::kSingle) == ar::kPages);
         CHECK((ar::career_page(0) == std::vector<int>{14, 15, 16, 18, 19, 21}) && (ar::career_page(1) == std::vector<int>{0, 1, 3, 4, 6}));

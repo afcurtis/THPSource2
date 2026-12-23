@@ -265,7 +265,7 @@ public:
         } else if (sc::is_speed_run(r.mode)) {
             f.speed_run_ms = r.time_ms;
             f.all_goals = r.mode == sc::Mode::SpeedRunCash;
-        } else if (st::is_contest_level(level)) {
+        } else if (r.mode == sc::Mode::Competition && st::is_contest_level(level)) {
             f.medal = st::medal_rank(r.medal);
         }
         return f;

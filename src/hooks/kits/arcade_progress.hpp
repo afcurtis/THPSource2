@@ -56,7 +56,8 @@ struct Game {
 }
 
 // the page: the arrows with the skater's name (the skater `index` of `count`), the two headings, a row a game, COMPLETE
-[[nodiscard]] inline std::vector<ar::Text> page_lines(const std::string& name, const std::vector<Game>& games, int index, int count, bool extended_font_characters) {
+[[nodiscard]] inline std::vector<ar::Text> page_lines(const std::string& name, const std::vector<Game>& games, int index, int count, bool extended_font_characters,
+                                                     const std::string& gaps = {}) {
     constexpr std::int32_t kName = 0x58, kGoals = 0x128, kGold = 0x1a8, kHeadings = 0x64, kRows = 0x78, kRowHeight = 0x14;
     std::vector<ar::Text> out;
     ar::board_header(out, "PROGRESS", ac::upper(name), extended_font_characters);
@@ -76,6 +77,9 @@ struct Game {
     }
     const int share = percent(games);
     out.push_back(ar::text("COMPLETE " + std::to_string(share) + "%", 0x100, 0xd0, 0xe0, 0xb6, 0x84, 0x24, 0, share == 100));
+    if (!gaps.empty()) {   // the skater's best GAP ATTACK (plans gapattack.md): beside the careers, no part of the share
+        out.push_back(ar::text(gaps, 0x100, 0xe2, 0x98, 0x9a, 0x9a, 0x9a));
+    }
     return out;
 }
 

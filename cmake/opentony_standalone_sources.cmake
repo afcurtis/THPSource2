@@ -53,6 +53,7 @@ set(OPENTONY_STANDALONE_SOURCES
     "${_kits}/standalone_pictures.cpp"             # the imported discs' loading pictures and pick-up models (plans PSXAssets.md A11)
     "${_kits}/standalone_level_set.cpp"             # the level set (plans thps1.md): OT_LEVEL_SET=thps1 writes THPS1's rows, gaps and banks (runtime/level_set.hpp)
     "${_kits}/standalone_split.cpp"                 # the launcher's Split Screen (docs/LAUNCHER.md, "Split Screen"): two players' launch and devices
+    "${_kits}/standalone_gaps.cpp"                  # Arcade's GAP ATTACK (plans gapattack.md): the count, the gates' states, the gaps page
     "${_kits}/standalone_ride.cpp"                  # the ride of Arcade's Free Skate (plans golfcart.md): the golf cart's model file and controls (runtime/ride.hpp)
     "${_kits}/standalone_freelook.cpp"              # the free look's switches (runtime/free_look.hpp)
     "${_kits}/standalone_audio.cpp"

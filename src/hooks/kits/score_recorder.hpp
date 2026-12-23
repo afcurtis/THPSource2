@@ -54,6 +54,9 @@ struct RunEnd {
     std::uint32_t players = 1;   // 0x00533f3c, or 2 when the second player's object is there
     bool cheat_on = false;       // at the call
     std::string initials;        // 0x0056a408..a: the letters the table row was given
+    bool gaps = false;           // a Gap Attack (a single session underneath): `score` its gaps, `time_ms` when the last new one landed
+    std::int64_t time_ms = -1;
+    [[nodiscard]] sc::Mode kind() const { return gaps ? sc::Mode::GapAttack : mode == 1 ? sc::Mode::Career : sc::Mode::Single; }
 };
 
 // ---- the game's own tables filled from the file (H7) ----------------------------------------------------------------------------------------------------------
@@ -215,12 +218,13 @@ public:
         if (run.score <= 0) {
             log("scores: run not recorded (score 0)");
             if (hold_) {
-                outcome_ = Outcome{sc::make_record(run.mode == 1 ? sc::Mode::Career : sc::Mode::Single, run.level, run.skater, run.initials, 0, now), false, false};
+                outcome_ = Outcome{sc::make_record(run.kind(), run.level, run.skater, run.initials, 0, now), false, false};
             }
             return;
         }
         const int level = run.table == static_cast<std::uint32_t>(sc::kCustomParkLevel) && !sc::is_park(run.level) ? sc::kCustomParkLevel : run.level;   // (a pre-made park: its id)
-        sc::Record record = sc::make_record(run.mode == 1 ? sc::Mode::Career : sc::Mode::Single, level, run.skater, run.initials, run.score, now);
+        sc::Record record = sc::make_record(run.kind(), level, run.skater, run.initials, run.score, now);
+        record.time_ms = run.gaps ? run.time_ms : -1;
         if (dirty) {
             log("scores: run not recorded (cheat on)");
             outcome_ = Outcome{record, false, true};
@@ -346,6 +350,8 @@ private:
                 what = sc::judged_text(record.judged) + " " + (record.medal.empty() ? "none" : record.medal) + " (best heat " + what + ")";
             } else if (record.mode == sc::Mode::Combo) {
                 what += " (" + std::to_string(record.tricks) + " tricks)";
+            } else if (record.mode == sc::Mode::GapAttack) {
+                what += " (the last at " + sc::run_time(record.time_ms) + ")";
             }
             log("scores: recorded " + std::string(sc::mode_text(record.mode)) + " " + record.level_name + " " + what + " '" + record.initials + "'");
             if (written_) {

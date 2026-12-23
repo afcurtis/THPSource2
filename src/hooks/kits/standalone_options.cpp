@@ -9,6 +9,7 @@
 #include "standalone_moves.hpp"
 #include "standalone_pictures.hpp"
 #include "standalone_ride.hpp"
+#include "standalone_gaps.hpp"
 #include "standalone_split.hpp"
 #include "arcade_settings.hpp"
 
@@ -654,6 +655,7 @@ void read_options() {
         o.quick_mode = std::strcmp(mode, "single") == 0        ? QuickMode::Single
                        : std::strcmp(mode, "speedrun") == 0    ? QuickMode::SpeedRun
                        : std::strcmp(mode, "competition") == 0 ? QuickMode::Competition
+                       : std::strcmp(mode, "gaps") == 0        ? QuickMode::GapAttack
                        : std::strcmp(mode, "career") == 0 && thps4_career_switch() && level_set_from_environment() == 3 /* THPS4 */
                            ? QuickMode::Career   // THPS4's own career (standalone_thps4.cpp), the quick start's only one
                                                                : QuickMode::FreeSkate;
@@ -678,10 +680,10 @@ void read_options() {
         }
     }
     // a Quick Start that is not a competition plays a level's opening shot without the heat title (host_options.hpp plain_intro); a Split Screen has two players, where the shot never plays
-    runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::FreeSkate);
+    runtime::host_options().plain_intro = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::GapAttack || o.quick_mode == QuickMode::FreeSkate);
     // a Quick Start that is not a competition: no crowd cheers, roars, groans or boos (host_options.hpp quiet_crowd); the Split Screen and Career keep them
     runtime::host_options().quiet_crowd = o.quick_level >= 0 && o.quick_mode != QuickMode::Competition && !split_options().active;
-    o.quick_wait = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::Competition) && flag("OT_QUICK_WAIT");
+    o.quick_wait = o.quick_level >= 0 && (o.quick_mode == QuickMode::Single || o.quick_mode == QuickMode::GapAttack || o.quick_mode == QuickMode::Competition) && flag("OT_QUICK_WAIT");
     runtime::host_options().quick_wait_play = o.quick_wait;
     if (const char* look = std::getenv("OT_QUICK_LOOK"); look != nullptr && (look[0] >= '0' && look[0] <= '3' && look[1] == '\0')) {
         o.quick_look = *look - '0';
@@ -1406,6 +1408,7 @@ void options_each_poll() {
     moves_each_poll();    // the moves in play (standalone_moves.cpp): nothing in Classic Mode
     scores_each_poll();   // the score file (standalone_scores.cpp): nothing without OT_SCORES_FILE
     split_each_poll();    // the Split Screen's new modes and its rounds (standalone_split.cpp): nothing without OT_SPLIT_SCREEN
+    gap_attack_each_poll();   // Arcade's GAP ATTACK (standalone_gaps.cpp): nothing in the other modes; before the stats, which take its points
     stats_each_poll();    // the stats file (standalone_stats.cpp): reads only; nothing without OT_STATS_FILE
     if (o.has_quick_tricks && g_quick.level_select == 3 && !g_quick.summary_armed) {
         static int polls_in_level = 0;
@@ -1636,7 +1639,7 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
         const std::uint32_t answer_level = arcade_park_answer(o.quick_level);
         *arena::host<volatile std::uint32_t>(live(args[1])) = answer_level;
         q.level_select = 2;
-        static const char* const kModeNames[] = {"free skate", "single session", "goals speed run", "competition session", "career"};
+        static const char* const kModeNames[] = {"free skate", "single session", "goals speed run", "competition session", "career", "gap attack"};
         std::printf("options: quick start: %s, level %d, skater %d, look %d%s\n", kModeNames[static_cast<int>(o.quick_mode)], o.quick_level, o.quick_skater, o.quick_look,
                     o.has_quick_tricks ? ", the launcher's trick set" : "");
         std::fflush(stdout);
@@ -1766,7 +1769,8 @@ std::uint32_t quick_front_mode() {
         return split_options().mode;   // the Split Screen's two-player mode: 4 Free Skate, 5 Trick Attack, 7 Horse, 8 Graffiti, 9 Tag
     }
     switch (game_options().quick_mode) {
-    case QuickMode::Single: return kModeSingleSession;
+    case QuickMode::Single:
+    case QuickMode::GapAttack: return kModeSingleSession;
     case QuickMode::SpeedRun:
     case QuickMode::Competition:
     case QuickMode::Career: return kModeCareer;   // (Arcade's CAREER: the career's own 2-minute run, A11)

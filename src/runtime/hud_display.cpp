@@ -46,6 +46,7 @@ constexpr std::uint32_t kMsgBadTape = 0x00536440;
 // host-only placements (host_options.hpp), never retail's: Gap Hunt's GAPS label from the score's x and y (in line with SPECIAL, just above it) and
 // the Split Screen's side-by-side clock, this far above the picture's bottom
 constexpr std::uint32_t kGapsLabelX = 0x15;
+constexpr std::uint32_t kGapsOfLabelX = 0x2b;
 constexpr std::uint32_t kGapsLabelRise = 0x11;
 constexpr std::int32_t kSplitClockFromBottom = 0x1c;
 constexpr std::uint32_t kMessageFont = 0x005619e0;   // the messages' copy of the tricks font (Panel::load_runtime_sprites)
@@ -362,7 +363,11 @@ void Panel::display_score(std::uint32_t skater, std::uint32_t x, std::uint32_t y
             set_global_word(m_, kMessageFont + 0x28, 1);
             set_global_word(m_, kMessageFont + 0x30, 0x800);
             vcall(kSvcFontRgb, kMessageFont, {0x58, 0x60, 0x80});
-            draw_text(kMessageFont, x16 + kGapsLabelX, y16 - kGapsLabelRise, "GAPS");
+            const int total = host_options().hud_gaps_total;   // (Arcade's GAP ATTACK: GAPS OF 38)
+            if (total > 0) {
+                set_global_word(m_, kMessageFont + 0x30, 0x6c0);
+            }
+            draw_text(kMessageFont, x16 + (total > 0 ? kGapsOfLabelX : kGapsLabelX), y16 - kGapsLabelRise, total > 0 ? "GAPS OF " + std::to_string(total) : std::string("GAPS"));
             for (std::uint32_t k = 0; k < kMessageFontBytes; ++k) {
                 set_byte_at(m_, kMessageFont + k, kept[k]);
             }

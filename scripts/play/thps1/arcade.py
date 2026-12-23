@@ -25,7 +25,7 @@ def main() -> int:
     scores = ROOT / "build/play/qs" / name / "highscores.tsv"
     scores.parent.mkdir(parents=True, exist_ok=True)
     scores.unlink(missing_ok=True)
-    menu = {0: 3, 1: 2, 2: 1}[mode]   # the mode's line under CAREER
+    menu = {0: 4, 1: 2, 2: 1}[mode]   # the mode's line under CAREER
     keys = [f"{760 + 20 * k}:down:3" for k in range(menu)] + [f"{780 + 20 * menu}:enter:3"]
     at = 840 + 20 * menu
     keys += [f"{at + 30 + 20 * k}:down:3" for k in range(line)]

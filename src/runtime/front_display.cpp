@@ -287,6 +287,10 @@ void FrontScreens::display() {
         arcade_goals_display();
         hint_text(str(kTxtSelect), 0);
         return;
+    case front::kStatusArcadeGaps:   // GAP ATTACK's gaps, got and missed (FrontScreens::arcade_gaps_update)
+        arcade_gaps_display();
+        hint_text(str(kTxtSelect), 0);
+        return;
     case front::kStatusArcadeResults:   // Arcade's results screen and free skate card (FrontScreens::arcade_results_update)
         arcade_results_display();
         hint_text(str(kTxtSelect), 0);

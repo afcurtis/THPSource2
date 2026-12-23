@@ -16,7 +16,7 @@ printf '# THPSource2 arcade career v2\nskater\tlevel\tgoals\tcash0\tcash1\n0\t3\
 printf '# THPSource2 arcade career THPS4 v1\nskater\tlevel\tbought\tpaid\tgoals\titems\n0\t0\t0\t0\t31\t0\n' > "$data/arcade_career4.tsv"
 cp "$data/arcade_career.tsv" "$data/before.txt"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/shots.py "$name" 3 free 2900 880:1300:20 \
-    750:down:2 770:down:2 790:down:2 810:down:2 830:down:2 875:enter:2 980:right:2 1080:left:2 1140:left:2 1240:esc:2 \
+    750:down:2 770:down:2 790:down:2 810:down:2 830:down:2 850:down:2 875:enter:2 980:right:2 1080:left:2 1140:left:2 1240:esc:2 \
     OT_ARCADE=1 "OT_SCORES_FILE=$(wine "$data/highscores.tsv")" "OT_IMPORT_DIR=$(wine build/thps4-import)" "$@" >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0

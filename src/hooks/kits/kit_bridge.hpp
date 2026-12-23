@@ -133,6 +133,7 @@ std::uint32_t standalone_zone_block();   // where the cold boot placed the game'
 bool standalone_booting();
 // kit_dll.cpp (standalone): call a native or a seam by its retail address, as a Kit's engine(...) call does
 std::uint32_t call_native_or_seam(std::uint32_t address, const std::vector<std::uint32_t>& args);
+runtime::RetailMemory& kit_memory();   // the process's one RetailMemory, for a runtime function the host asks itself (gap_gates::current)
 
 // a named service (`file_open`, `sprite_construct`) and the retail function it stands for
 struct ServiceAddress {

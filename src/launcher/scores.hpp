@@ -21,6 +21,8 @@
 // in tenths (the two best heats, as the standings add them), `medal` gold, silver, bronze or none, `score` the trick score of the better of the two heats that count
 // (shown on the competition board; a one-minute heat does not rank with the career and single runs). combo is the biggest combo of one visit to a level (any
 // mode, free skate too; written when the visit ends, src/hooks/kits/stats_collector.hpp): `score` its points, `tricks` how many tricks it had.
+// gaps (plans gapattack.md) is a Gap Attack: `score` the different gaps landed in the two minutes, `time_ms` the run's time when the last new one landed (the
+// same count got sooner ranks higher). Never on the score board: its score is no points.
 // splits (speed runs, ArcadeMode.md A7): each goal's run time as it was got, in the order got, "goal:ms;goal:ms" with goal the level's goal number 0..9. Empty
 // or missing on older lines; a reader without the column ignores it, a bad entry in it is dropped, never the line.
 // set (plans thps1.md T3, v2): "thps1" for a run on one of THPS1's nine levels, `level` then its row 0..8 in THPS1's order (Warehouse .. Roswell); empty or
@@ -156,7 +158,7 @@ inline const char* skater_name(int skater) {
     return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : opentony::runtime::new_skaters::name(skater);
 }
 
-enum class Mode { Career, Single, SpeedRun, SpeedRunCash, Competition, Combo };
+enum class Mode { Career, Single, SpeedRun, SpeedRunCash, Competition, Combo, GapAttack };
 inline const char* mode_text(Mode mode) {
     switch (mode) {
     case Mode::Career: return "career";
@@ -164,12 +166,13 @@ inline const char* mode_text(Mode mode) {
     case Mode::SpeedRunCash: return "speedrun_cash";
     case Mode::Competition: return "competition";
     case Mode::Combo: return "combo";
+    case Mode::GapAttack: return "gaps";
     default: return "single";
     }
 }
 inline bool is_speed_run(Mode mode) { return mode == Mode::SpeedRun || mode == Mode::SpeedRunCash; }
 // a line with the columns after `score`: every mode but the career and single runs
-inline bool has_session_columns(Mode mode) { return is_speed_run(mode) || mode == Mode::Competition || mode == Mode::Combo; }
+inline bool has_session_columns(Mode mode) { return is_speed_run(mode) || mode == Mode::Competition || mode == Mode::Combo || mode == Mode::GapAttack; }
 
 struct Split {
     int goal = 0;              // the level's goal number, 0..9
@@ -185,7 +188,7 @@ struct Record {
     std::string skater_name;
     std::string initials;      // three letters, spaces kept
     std::int64_t score = 0;
-    std::int64_t time_ms = -1; // a speed run's time; -1 none
+    std::int64_t time_ms = -1; // a speed run's time, a Gap Attack's at its last new gap; -1 none
     int judged = -1;           // a competition's judged total in tenths; -1 none
     std::string medal;         // a competition's medal: gold, silver, bronze, none
     int tricks = -1;           // a combo's tricks; -1 none
@@ -413,6 +416,8 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
         r.mode = Mode::Competition;
     } else if (*mode == "combo") {
         r.mode = Mode::Combo;
+    } else if (*mode == "gaps") {
+        r.mode = Mode::GapAttack;
     } else {
         return std::nullopt;
     }
@@ -426,6 +431,9 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
         if (const auto text = field(12)) {
             r.splits = parse_splits(*text);
         }
+    }
+    if (r.mode == Mode::GapAttack && time_ms && *time_ms >= 0) {
+        r.time_ms = *time_ms;
     }
     if (r.mode == Mode::Competition) {
         if (!judged || *judged < 0 || *judged > 100000) {
@@ -581,8 +589,9 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
 }
 
 // The boards. The score board ranks career runs and single sessions by trick score; the speed run boards rank speed runs by time, the fastest first; the
-// competition board ranks competitions by the judges' total, then the trick score; the combo board ranks combos by their points.
-enum class Board { Scores, SpeedRuns, SpeedRunsCash, Competitions, Combos };
+// competition board ranks competitions by the judges' total, then the trick score; the combo board ranks combos by their points; the gap board Gap Attacks by the gaps,
+// then by who had the last of them sooner.
+enum class Board { Scores, SpeedRuns, SpeedRunsCash, Competitions, Combos, Gaps };
 
 inline bool on_board(const Record& r, Board board) {
     switch (board) {
@@ -590,6 +599,7 @@ inline bool on_board(const Record& r, Board board) {
     case Board::SpeedRunsCash: return r.mode == Mode::SpeedRunCash;
     case Board::Competitions: return r.mode == Mode::Competition;
     case Board::Combos: return r.mode == Mode::Combo;
+    case Board::Gaps: return r.mode == Mode::GapAttack;
     default: return on_score_board(r);
     }
 }
@@ -602,6 +612,9 @@ inline bool better_on(Board board, const Record& a, const Record& b) {
     }
     if (board == Board::Competitions && a.judged != b.judged) {
         return a.judged > b.judged;
+    }
+    if (board == Board::Gaps && a.score == b.score && a.time_ms != b.time_ms) {
+        return a.time_ms >= 0 && (b.time_ms < 0 || a.time_ms < b.time_ms);   // (a line without its time comes last)
     }
     return better(a, b);
 }
@@ -689,6 +702,7 @@ inline Board board_of(const Record& r) {
     case Mode::SpeedRunCash: return Board::SpeedRunsCash;
     case Mode::Competition: return Board::Competitions;
     case Mode::Combo: return Board::Combos;
+    case Mode::GapAttack: return Board::Gaps;
     default: return Board::Scores;
     }
 }

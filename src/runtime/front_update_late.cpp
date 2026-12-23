@@ -50,15 +50,15 @@ constexpr std::uint32_t kSoundBackCell = 0x0052e5d8;
 constexpr std::uint32_t kQuickLevelNames = 0x7ff0fc00;   // 13 x 0x20 bytes, to 0x7ff0fda0
 constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 
-// Arcade Mode's main menu (plans ArcadeMode.md, A2, A3): its lines, written into the same scratch window after the quick level names (7 x 0x20 bytes, to 0x7ff0fee0),
+// Arcade Mode's main menu (plans ArcadeMode.md, A2, A3): its lines, written into the same scratch window after the quick level names (8 x 0x20 bytes, to 0x7ff0ff00),
 // then the two lines Arcade adds to the pause and end-of-run menus. Settings and High Scores are greyed until A4 and A8 wire them. A level list's lines (RANDOM, the
 // levels, the Competition list's OPEN heading: at most 15) take the quick level names' slots, a list at a time (both are held in kMenuRestart).
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
-// (the person's order, 2026-12-18, without COMPETITION since 2026-12-22: its contests are CAREER's, ClassicCareer.md C4; a line's mode is kLineMode's)
-enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeSpeedRun, kArcadeSingle, kArcadeFreeSkate, kArcadeSettings, kArcadeProgress, kArcadeQuit, kArcadeLines };
+// (the person's order, 2026-12-18, GAP ATTACK after SINGLE SESSION since 2026-12-23, without COMPETITION since 2026-12-22: its contests are CAREER's, ClassicCareer.md C4; a line's mode is kLineMode's)
+enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeSpeedRun, kArcadeSingle, kArcadeGapAttack, kArcadeFreeSkate, kArcadeSettings, kArcadeProgress, kArcadeQuit, kArcadeLines };
 static_assert(kArcadeSettings == front::kArcadeSettingsLine);
-constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kSpeedRun, arcade::kSingle, arcade::kFreeSkate};
+constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kSpeedRun, arcade::kSingle, arcade::kGapAttack, arcade::kFreeSkate};
 constexpr std::uint32_t mode_line(int mode) {
     for (std::uint32_t line = 0; line < kArcadeSettings; ++line) {
         if (kLineMode[line] == mode) {
@@ -67,9 +67,9 @@ constexpr std::uint32_t mode_line(int mode) {
     }
     return 0;
 }
-constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SPEED RUN", "SINGLE SESSION", "FREE SKATE", "SETTINGS", "PROGRESS", "QUIT GAME"};
-constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true};   // CAREER, SETTINGS and PROGRESS (HIGH SCORES before 2026-12-20) only with the host's side (arcade_wired)
-constexpr std::uint32_t kArcadeChangeLevel = 0x7ff0fee0;   // "CHANGE LEVEL"
+constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SPEED RUN", "SINGLE SESSION", "GAP ATTACK", "FREE SKATE", "SETTINGS", "PROGRESS", "QUIT GAME"};
+constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true, true};   // CAREER, SETTINGS and PROGRESS (HIGH SCORES before 2026-12-20) only with the host's side (arcade_wired)
+constexpr std::uint32_t kArcadeChangeLevel = front::kArcadeChangeLevelText;
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit cell (kQuit) points here in Arcade: the in-run menus' QUIT goes to the Arcade menu (A10)
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
 constexpr std::uint32_t kArcadeSettingsX = 0x14;
@@ -92,7 +92,7 @@ constexpr int kArcadeVisible = 13;                         // a longer list show
 struct ArcadeLists {
     std::vector<int> lines;
     int mode = 0;
-    int last[arcade::kModes] = {-1, -1, -1, -1, -1};
+    int last[arcade::kModes] = {-1, -1, -1, -1, -1, -1};
     int top = 0;                        // the list's first line on screen (a list longer than kArcadeVisible scrolls: THPS1's levels on)
     // FREE SKATE's and SINGLE SESSION's pages (arcade_lists.hpp kPages; THPS3+4.md L5b): the page on screen, whether it is a set not imported (greyed), the title's y
     int page = 0;
@@ -117,6 +117,10 @@ struct ArcadeLists {
     int goals_last = 0;
     bool goals_after = false;
     std::uint32_t goals_since = 0;
+    // GAP ATTACK's gaps page: its first row, the last there is, the time (menu_time) it opened at
+    int gaps_top = 0;
+    int gaps_last = 0;
+    std::uint32_t gaps_since = 0;
 } g_arcade;
 
 // The menus' own time, in 30ths of a second. Not the frame counter at 0x0056a8d4: above 30 fps that one counts the game's ticks, which stand still while the game
@@ -149,7 +153,7 @@ int arcade_visible(int all, bool paged) {
 
 bool arcade_wired(std::uint32_t line) {
     return line < kArcadeLines && kArcadeWired[line] && (line >= kArcadeSettings || ride::has_mode(ride::state().chosen, kLineMode[line])) && (line != kArcadeSettings || host_options().arcade_setting != nullptr) &&
-           (line != kArcadeCareer || host_options().arcade_career_state != nullptr) &&
+           (line != kArcadeCareer || host_options().arcade_career_state != nullptr) && (line != kArcadeGapAttack || host_options().arcade_gaps_page != nullptr) &&
            (line != kArcadeProgress || (host_options().arcade_progress_skaters != nullptr && host_options().arcade_skater_lines != nullptr));
 }
 
@@ -582,6 +586,9 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         break;
     case front::kStatusArcadeGoals:
         arcade_goals_update(b);
+        break;
+    case front::kStatusArcadeGaps:
+        arcade_gaps_update(b);
         break;
     case 0xf:
     case 0x10: {
@@ -1593,6 +1600,12 @@ void FrontScreens::arcade_results_update(const Buttons& buttons) {
         return;
     }
     set_global_word(m_, kWaitTicks, 0);
+    if (host_options().gap_attack && host_options().arcade_gaps_page != nullptr) {   // a Gap Attack's gaps, got and missed, before the end-of-run menu
+        g_arcade.gaps_top = 0;
+        g_arcade.gaps_since = std::max(menu_time(), 1u);
+        set_status(0xe0f, front::kStatusArcadeGaps);
+        return;
+    }
     set_status(0x102e, g_arcade.results_back);
     engine(0x004dc020, {1});
 }
@@ -1793,6 +1806,53 @@ void FrontScreens::arcade_progress_display() {
     });
 }
 
+int FrontScreens::arcade_page_scroll() {
+    static std::uint32_t held = 0, next = 0;
+    const std::uint32_t now = menu_time();
+    const std::int32_t wheel = host_options().menu_mouse.wheel;
+    const int way = (global_byte(m_, 0x0056b0a8) != 0 || global_byte(m_, 0x0056b214) != 0 ? 1 : 0) - (global_byte(m_, 0x0056b098) != 0 || global_byte(m_, 0x0056b204) != 0 ? 1 : 0);
+    int step = wheel > 0 ? -1 : wheel < 0 ? 1 : 0;
+    if (way == 0) {
+        held = 0;
+    } else if (held == 0 || now - next < 0x80000000u) {
+        step = way;
+        next = now + (held == 0 ? 16 : 4);
+        held = 1;
+    }
+    return step;
+}
+
+// GAP ATTACK's gaps page (plans gapattack.md G2; the host's lines, host_options.hpp arcade_gaps_page): up, down and the wheel scroll it, any button or a click goes on
+// to the end-of-run menu. Not in the first third of a second: the press that left the results is not this page's
+void FrontScreens::arcade_gaps_update(const Buttons& buttons) {
+    HostOptions::MenuMouse& mouse = host_options().menu_mouse;
+    const int top = std::clamp(g_arcade.gaps_top + arcade_page_scroll(), 0, std::max(g_arcade.gaps_last, 0));
+    if (top != g_arcade.gaps_top) {
+        g_arcade.gaps_top = top;
+        play(6);
+    }
+    const bool leave = (buttons.back != 0 || buttons.accept != 0 || mouse.back || mouse.click) && menu_time() - g_arcade.gaps_since > 10;
+    mouse.click = false;
+    mouse.back = false;
+    mouse.wheel = 0;
+    mouse.moved = false;
+    if (leave) {
+        play(5);
+        set_global_word(m_, kWaitTicks, 0);
+        set_status(0x102e, g_arcade.results_back);
+        engine(0x004dc020, {1});
+    }
+}
+
+void FrontScreens::arcade_gaps_display() {
+    static std::vector<HostOptions::ArcadeText> texts;
+    if (host_options().arcade_gaps_page == nullptr) {
+        return;
+    }
+    g_arcade.gaps_last = host_options().arcade_gaps_page(g_arcade.gaps_top, texts);
+    host_texts_display([](std::vector<HostOptions::ArcadeText>& out) { out = texts; });
+}
+
 // Arcade's VIEW GOALS (kStatusArcadeGoals, from the pause menu): any button, a click, a right click or Esc goes back to the pause menu, as SOUND LEVELS' Back
 void FrontScreens::arcade_goals_update(const Buttons& buttons) {
     HostOptions::MenuMouse& mouse = host_options().menu_mouse;
@@ -1803,17 +1863,7 @@ void FrontScreens::arcade_goals_update(const Buttons& buttons) {
     }
     const bool thps4 = thps4::hooks() != nullptr;
     if (thps4) {   // THPS4's (THPS4career.md F6): up to 28 lines, scrolled by up and down (one a press, then a run of them while held) or the wheel
-        static std::uint32_t held = 0, next = 0;
-        const int way = (global_byte(m_, 0x0056b0a8) != 0 || global_byte(m_, 0x0056b214) != 0 ? 1 : 0) - (global_byte(m_, 0x0056b098) != 0 || global_byte(m_, 0x0056b204) != 0 ? 1 : 0);
-        int step = mouse.wheel > 0 ? -1 : mouse.wheel < 0 ? 1 : 0;
-        if (way == 0) {
-            held = 0;
-        } else if (held == 0 || now - next < 0x80000000u) {
-            step = way;
-            next = now + (held == 0 ? 16 : 4);
-            held = 1;
-        }
-        const int top = std::clamp(g_arcade.goals_top + step, 0, std::max(g_arcade.goals_last, 0));
+        const int top = std::clamp(g_arcade.goals_top + arcade_page_scroll(), 0, std::max(g_arcade.goals_last, 0));
         if (top != g_arcade.goals_top) {
             g_arcade.goals_top = top;
             play(6);

@@ -1,5 +1,6 @@
 // The launcher's Split Screen (standalone_split.hpp; docs/LAUNCHER.md, "Split Screen").
 #include "standalone_split.hpp"
+#include "standalone_gaps.hpp"
 #include "standalone_new_skaters.hpp"
 #include "standalone_style.hpp"
 #include "standalone_trick_list.hpp"
@@ -460,7 +461,6 @@ constexpr std::uint32_t kSkBailed = 0x174;               // u16
 constexpr std::uint32_t kSkBestCombo = 0x178;            // the best combo's points (the one-player results' BEST COMBO)
 constexpr std::uint32_t kSkGraffiti = 0x2cdc;            // Graffiti: the objects the skater holds (display_statistics compares them)
 constexpr std::uint32_t kSkStackCount = 0x2858;          // the trick stack's entries (the stats collector's, stats_collector.hpp)
-constexpr std::uint32_t kSkStack = 0x918;                // entries of 0x28 bytes: the name's address at +0, the kind at +0x10 (2 a gap)
 
 bool plausible(std::uint32_t skater) { return skater >= 0x00400000u && skater < 0x7fe00000u; }
 
@@ -477,23 +477,6 @@ std::wstring result_file() {
     const DWORD got = GetEnvironmentVariableW(L"OT_SPLIT_RESULT", value.data(), length);
     value.resize(got < length ? got : 0);
     return value;
-}
-
-splitrounds::GapCounter::Entry stack_entry(std::uint32_t skater, std::uint32_t k) {
-    const std::uint32_t at = skater + kSkStack + k * 0x28;
-    splitrounds::GapCounter::Entry e;
-    const std::uint32_t name = retail<std::uint32_t>(at);
-    if (name >= 0x00400000u && name < 0x7fe00000u) {
-        for (std::uint32_t n = 0; n < 64; ++n) {
-            const char c = static_cast<char>(retail<std::uint8_t>(name + n));
-            if (c == 0) {
-                break;
-            }
-            e.name += c;
-        }
-    }
-    e.gap = retail<std::int32_t>(at + 0x10) == 2 || (!e.name.empty() && e.name.front() == '[');
-    return e;
 }
 
 void write_round(const SplitOptions& o, std::uint32_t one, std::uint32_t two) {
@@ -547,7 +530,7 @@ void split_keep_scores() {
             measure = retail<std::int32_t>(skater + kSkBestCombo);
         } else {
             g_gaps[p].poll(retail<std::uint16_t>(skater + kSkLanded), retail<std::uint16_t>(skater + kSkBailed), retail<std::uint32_t>(skater + kSkStackCount),
-                           [skater](std::uint32_t k) { return stack_entry(skater, k); });
+                           [skater](std::uint32_t k) { return gap_stack_entry(skater, k); });
             measure = static_cast<std::int32_t>(g_gaps[p].found());
         }
         if (retail<std::int32_t>(skater + kSkScore) != measure) {

@@ -9,6 +9,8 @@
 // the launcher; nothing here reads the game's memory. The Gap Hunt's counter is here too, so a test drives it with made-up trick stacks.
 #pragma once
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <set>
@@ -107,9 +109,22 @@ inline std::string tally_text(const std::vector<Round>& rounds) {
     return std::to_string(rounds.size()) + " rounds: Player 1 won " + std::to_string(one) + ", Player 2 won " + std::to_string(two);
 }
 
-// Gap Hunt: the different gaps one player has landed in a round. A gap counts when the line it is in lands (the landed count grows); one bailed is lost. Fed at each
+// a gap's name as the counts compare it: without its brackets and the spaces round it, in small letters (as runtime/gap_gates.cpp key_of)
+inline std::string gap_key(const std::string& name) {
+    const std::size_t first = name.find_first_not_of("[ ");
+    const std::size_t last = name.find_last_not_of("] ");
+    if (first == std::string::npos || last == std::string::npos || last < first) {
+        return {};
+    }
+    std::string out = name.substr(first, last - first + 1);
+    std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+// Gap Hunt and Arcade's GAP ATTACK (plans gapattack.md G2): the different gaps one player has landed in a round. A gap counts when the line it is in lands (the landed count grows); one bailed is lost. Fed at each
 // poll with the player's landed count (+0x172), the trick stack's count (+0x2858) and a way to read the stack's entries' names, as the stats collector reads them
 // (stats_collector.hpp, trick_lines): at a landing the stack is still whole when its count has not fallen, else the copy of the poll before is the line.
+// GAP ATTACK also gives it the names that count (`only`: the level's gaps, so a goal's own trigger is none) and each poll's run time.
 class GapCounter {
 public:
     static constexpr std::uint32_t kStackMax = 200;
@@ -119,11 +134,12 @@ public:
     };
     // `read(k)`: entry k of the stack now (whether it is a gap, and its name)
     template <typename Read>
-    void poll(std::uint32_t landed, std::uint32_t bailed, std::uint32_t stack_count, Read&& read) {
+    void poll(std::uint32_t landed, std::uint32_t bailed, std::uint32_t stack_count, Read&& read, std::int64_t now_ms = 0) {
+        now_ms_ = now_ms;
         const std::uint32_t count = stack_count <= kStackMax ? stack_count : 0;
         if (!started_ || landed < landed_ || bailed < bailed_) {   // the first poll, or a new round (the skaters made again: the counts start over)
             if (started_ && landed < landed_) {
-                found_.clear();
+                clear_found();
             }
             started_ = true;
             landed_ = landed;
@@ -150,23 +166,55 @@ public:
         bailed_ = bailed;
     }
     std::size_t found() const { return found_.size(); }
+    // the gaps landed so far, by gap_key
+    const std::set<std::string>& landed_gaps() const { return found_; }
+    // the gaps of the combo going on that would be new, by gap_key
+    std::set<std::string> pending() const {
+        std::set<std::string> out;
+        for (const Entry& e : held_) {
+            if (const std::string key = gap_key(e.name); e.gap && counts(key) && found_.count(key) == 0) {
+                out.insert(key);
+            }
+        }
+        return out;
+    }
+    std::int64_t last_new_ms() const { return last_new_ms_; }   // the run time at which the last new gap was landed, -1 none yet
+    // only these names count (any spelling gap_key takes together); empty: every gap
+    void only(const std::vector<std::string>& names) {
+        only_.clear();
+        for (const std::string& name : names) {
+            only_.insert(gap_key(name));
+        }
+    }
+    void give(const std::string& name, std::int64_t now_ms) {   // a gap landed without its trick (a headless check)
+        now_ms_ = now_ms;
+        take({true, name});
+    }
     void reset() {
         started_ = false;
-        found_.clear();
+        clear_found();
         held_.clear();
     }
 
 private:
     void take(const Entry& e) {
-        if (e.gap && !e.name.empty()) {
-            found_.insert(e.name);
+        if (const std::string key = gap_key(e.name); e.gap && counts(key) && found_.insert(key).second) {
+            last_new_ms_ = now_ms_;
         }
+    }
+    bool counts(const std::string& key) const { return !key.empty() && (only_.empty() || only_.count(key) != 0); }
+    void clear_found() {
+        found_.clear();
+        last_new_ms_ = -1;
     }
     bool started_ = false;
     std::uint32_t landed_ = 0;
     std::uint32_t bailed_ = 0;
     std::vector<Entry> held_;
     std::set<std::string> found_;
+    std::set<std::string> only_;
+    std::int64_t now_ms_ = 0;
+    std::int64_t last_new_ms_ = -1;
 };
 
 }  // namespace opentony::splitrounds

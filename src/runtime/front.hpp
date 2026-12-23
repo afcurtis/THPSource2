@@ -64,8 +64,11 @@ constexpr std::uint32_t kStatusArcadeResults = 0x44;
 constexpr std::uint32_t kStatusArcadeProgress = 0x46;
 // Arcade's VIEW GOALS (2026-12-13): the pause menu's line in a career run or speed run; the level's goals over the frozen level, the ones got greyed, Back to the pause
 constexpr std::uint32_t kStatusArcadeGoals = 0x47;
+// GAP ATTACK's gaps, got and missed (host_options.hpp arcade_gaps_page), between its results and the end-of-run menu
+constexpr std::uint32_t kStatusArcadeGaps = 0x48;
 constexpr std::uint32_t kArcadeViewGoalsText = 0x7ff0ff00;   // "VIEW GOALS" (scratch, front_update_late.cpp arcade_write_lines; ARCADE MENU's old slot)
-constexpr std::uint32_t kArcadeSettingsLine = 4;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
+constexpr std::uint32_t kArcadeChangeLevelText = 0x7ff0ff40;   // "CHANGE LEVEL" (0x7ff0fee0 until GAP ATTACK's line of the main menu took it)
+constexpr std::uint32_t kArcadeSettingsLine = 5;   // SETTINGS on Arcade's main menu (front_update_late.cpp kArcadeSettings)
 [[nodiscard]] constexpr bool arcade_status(std::uint32_t status) { return status == kStatusArcade || status == kStatusArcadeLevels || status == kStatusArcadeSettings || status == kStatusArcadeProgress; }
 
 }  // namespace front
@@ -221,6 +224,9 @@ private:
     void arcade_goals_update(const Buttons& buttons);
     void arcade_goals_display();
     void arcade_goals_after_run();
+    int arcade_page_scroll();                         // a page's scroll step this frame: up and down (one a press, then a run while held) or the wheel
+    void arcade_gaps_update(const Buttons& buttons);
+    void arcade_gaps_display();
     // The mouse on a CMenu (host_options.hpp menu_mouse): a moved pointer over a line makes it current, a left click on a line chooses it (accept), a right click is Back,
     // the wheel moves the cursor. Shared by Arcade's menus; nothing without the host's pointer
     void menu_mouse(std::uint32_t menu, Buttons& buttons);

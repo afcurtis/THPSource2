@@ -6,7 +6,7 @@
 
 namespace opentony::runtime::arcade {
 
-enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kCareer, kModes };   // as standalone_options.hpp QuickMode (CAREER: A11)
+enum Mode : int { kFreeSkate, kSingle, kSpeedRun, kCompetition, kCareer, kGapAttack, kModes };   // as standalone_options.hpp QuickMode (CAREER: A11; GAP ATTACK: plans gapattack.md)
 constexpr int kBoardModes = 4;   // High Scores' modes: the first four (a CAREER run's score is on the Single Session board)
 constexpr int kRandom = -1;    // the RANDOM line: one of the list's levels
 constexpr int kDivider = -2;   // a line that cannot be chosen: blank on the level pages (the room above the floating RANDOM and under the parks' RANDOM)
@@ -132,9 +132,10 @@ constexpr int kPageRandomLine = 10;   // the levels' RANDOM: the eleventh line o
 // first three (G5): its goal levels are the chains' levels
 constexpr int kCareerPages = 4;
 constexpr int kSpeedRunPages = 3;
+constexpr int kGapAttackPages = 4;   // GAP ATTACK: FREE SKATE's four level pages with their RANDOM, no PARKS (a park has no named gaps of its own)
 [[nodiscard]] constexpr bool chain_pages(int mode) { return mode == kCareer || mode == kSpeedRun; }
-[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle || chain_pages(mode)); }
-[[nodiscard]] constexpr int page_count(int mode) { return mode == kCareer ? kCareerPages : mode == kSpeedRun ? kSpeedRunPages : kPages; }
+[[nodiscard]] constexpr bool paged(int mode, bool thps1) { return thps1 && (mode == kFreeSkate || mode == kSingle || mode == kGapAttack || chain_pages(mode)); }
+[[nodiscard]] constexpr int page_count(int mode) { return mode == kCareer ? kCareerPages : mode == kSpeedRun ? kSpeedRunPages : mode == kGapAttack ? kGapAttackPages : kPages; }
 // the page a level is on (THPS2's 10..12 are THPS1's levels; a park PARKS); THPS2's for anything else
 [[nodiscard]] constexpr int page_of(int id) {
     if (park_level(id)) {

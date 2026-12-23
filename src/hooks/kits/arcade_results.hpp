@@ -75,6 +75,7 @@ struct Input {
     // fastest run (beats_best); never recorded, no entry
     bool unfinished = false;
     int goals_total = 0;
+    int gaps_total = 0;        // a Gap Attack (plans gapattack.md): the level's gaps, of which run.score were landed
 };
 
 struct Row {
@@ -202,6 +203,7 @@ inline std::string value_text(const sc::Record& r) {
     case sc::Board::SpeedRuns:
     case sc::Board::SpeedRunsCash: return sc::run_time(r.time_ms);
     case sc::Board::Competitions: return sc::judged_text(r.judged);
+    case sc::Board::Gaps: return sc::thousands(r.score) + (r.time_ms >= 0 ? "  " + sc::run_time(r.time_ms) : "");
     default: return sc::thousands(r.score);
     }
 }
@@ -218,6 +220,7 @@ inline const char* mode_title(const Input& in) {
     case sc::Mode::SpeedRunCash: return "SPEED RUN";
     case sc::Mode::Competition: return "COMPETITION";
     case sc::Mode::Combo: return "FREE SKATE";
+    case sc::Mode::GapAttack: return "GAP ATTACK";
     default: return "SINGLE SESSION";
     }
 }
@@ -241,6 +244,10 @@ inline std::string difference(sc::Board board, const sc::Record& a, const sc::Re
     if (board == sc::Board::Competitions) {
         return sc::judged_text(std::abs(a.judged - b.judged));
     }
+    if (board == sc::Board::Gaps) {   // the same count: the time between their last gaps
+        const std::int64_t gaps = std::abs(a.score - b.score);
+        return gaps == 0 ? sc::run_time(std::abs(a.time_ms - b.time_ms)) : std::to_string(gaps) + (gaps == 1 ? " GAP" : " GAPS");
+    }
     return sc::thousands(std::abs(a.score - b.score));
 }
 
@@ -251,6 +258,9 @@ inline int compare(sc::Board board, const sc::Record& a, const sc::Record& b) {
     }
     if (board == sc::Board::Competitions && a.judged != b.judged) {
         return a.judged > b.judged ? 1 : -1;
+    }
+    if (board == sc::Board::Gaps && a.score == b.score) {
+        return a.time_ms < b.time_ms ? 1 : a.time_ms > b.time_ms ? -1 : 0;
     }
     return a.score > b.score ? 1 : a.score < b.score ? -1 : 0;
 }
@@ -307,6 +317,20 @@ inline std::vector<SplitLine> split_lines(const std::vector<sc::Split>& run, con
     return out;
 }
 
+// ---- a Gap Attack's gaps page: the level's gaps, got and missed, after the results ----
+struct GapRow {
+    std::string name;   // without its brackets
+    bool got = false;
+};
+constexpr int kGapRows = 11;        // rows on screen, two gaps each
+constexpr std::int32_t kGapTop = 0x44;
+constexpr std::int32_t kGapStep = 0x0d;
+constexpr std::int32_t kGapLeft = 0x14;
+constexpr std::int32_t kGapRight = 0x104;
+constexpr int kGapWidth = 0xe4;     // a column's
+
+[[nodiscard]] inline int gap_page_last(std::size_t gaps) { return std::max(0, static_cast<int>(gaps + 1) / 2 - kGapRows); }   // the last first row
+
 inline std::string extended_count_text(std::string result, bool extended_font_characters) {
     if (!extended_font_characters) {
         return result;
@@ -342,6 +366,8 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         out.result = std::to_string(run.splits.size()) + " OF " + std::to_string(in.goals_total) + " GOALS";
     } else if (run.mode == sc::Mode::Competition) {
         out.result = sc::judged_text(run.judged) + (run.medal.empty() || run.medal == "none" ? "" : "  " + upper(run.medal));
+    } else if (run.mode == sc::Mode::GapAttack) {
+        out.result = sc::thousands(run.score) + " OF " + sc::thousands(std::max<std::int64_t>(in.gaps_total, run.score));
     } else {
         out.result = value_text(run);
     }
@@ -403,7 +429,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
         } else {
             const int c = compare(board, run, *my_best);
             const std::string d = difference(board, run, *my_best);
-            const bool timed = board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash;
+            const bool timed = board == sc::Board::SpeedRuns || board == sc::Board::SpeedRunsCash || (board == sc::Board::Gaps && run.score == my_best->score);
             out.vs_best = c > 0   ? Note{(timed ? "-" : "+") + d + (timed ? " ON YOUR BEST" : " OVER YOUR BEST"), Tone::Good}
                           : c < 0 ? Note{(timed ? "+" : "-") + d + (timed ? " OFF YOUR BEST" : " TO YOUR BEST"), Tone::Bad}
                                   : Note{"EQUALS YOUR BEST", Tone::Plain};
@@ -606,6 +632,28 @@ inline std::vector<Text> lines(const Screen& s, bool extended_font_characters = 
                                                                 std::string{static_cast<char>(fx::kLeftArrowCode), static_cast<char>(fx::kRightArrowCode)} + " MOVE   ACCEPT DONE"
                                                           : "UP DOWN LETTER   LEFT RIGHT MOVE   ACCEPT DONE";
         out.push_back(text(hint, 0x100, 0xd8, 0x88, 0x9a, 0x9a, 0x9a));
+    }
+    return out;
+}
+
+// a Gap Attack's gaps from row `top`: the count, the gaps two a row (`gaps` in the order given: got first), got bright and missed grey, where in the list it is
+inline std::vector<Text> gap_page(const std::string& level, const std::vector<GapRow>& gaps, int top) {
+    std::vector<Text> out;
+    const auto got = std::count_if(gaps.begin(), gaps.end(), [](const GapRow& g) { return g.got; });
+    out.push_back(text("GAPS  " + upper(level), 0x100, 0x1a, 0xc0, 0x96, 0x64, 0x19));
+    out.push_back(text(std::to_string(got) + " OF " + std::to_string(gaps.size()), 0x100, 0x2e, 0xe0, 0xe0, 0xe0, 0xe0));
+    top = std::clamp(top, 0, gap_page_last(gaps.size()));
+    const std::size_t from = static_cast<std::size_t>(top) * 2, to = std::min(gaps.size(), from + kGapRows * 2);
+    for (std::size_t k = from; k < to; ++k) {
+        const std::string name = upper(gaps[k].name);
+        // a long name is written smaller, so it stays in its column (a letter is about 13 wide at full size)
+        const std::uint32_t fits = name.empty() ? 0xa0 : static_cast<std::uint32_t>(kGapWidth * 0x100 / (13 * static_cast<int>(name.size())));
+        const std::uint8_t shade = gaps[k].got ? 0xe0 : 0x48;
+        out.push_back(text(name, k % 2 == 0 ? kGapLeft : kGapRight, kGapTop + static_cast<std::int32_t>((k - from) / 2) * kGapStep, std::min<std::uint32_t>(0xa0, fits), gaps[k].got ? 0xff : shade,
+                           gaps[k].got ? 0xc8 : shade, gaps[k].got ? 0x30 : shade, 1));
+    }
+    if (gap_page_last(gaps.size()) > 0) {
+        out.push_back(text(std::to_string(from + 1) + " TO " + std::to_string(to) + " OF " + std::to_string(gaps.size()) + "   UP AND DOWN FOR MORE", 0x100, 0xdc, 0x90, 0x9a, 0x9a, 0x9a));
     }
     return out;
 }

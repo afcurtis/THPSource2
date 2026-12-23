@@ -293,7 +293,7 @@ void FrontScreens::init() {
         arcade_write_lines();
         menu = make(front::kMenuEnd, 0x14f);
         cmenu_add_entry(menu, competition_name());
-        cmenu_add_entry(menu, 0x7ff0fee0);   // "CHANGE LEVEL" (front_update_late.cpp kArcadeChangeLevel)
+        cmenu_add_entry(menu, front::kArcadeChangeLevelText);
         add(menu, kQuit);
         cmenu_centre_y(menu);
         cmenu_set_line(menu, 0);
