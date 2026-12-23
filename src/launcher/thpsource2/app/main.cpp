@@ -445,6 +445,7 @@ public:
             load_game(where.game());   // the files the setup imported (Data\Game)
         }
         screen = check.usable() && page != "setup" ? Screen::Main : Screen::Setup;
+        first_setup = screen == Screen::Setup;
         destination = utf8_of(where.game());
         last_run = last_session_line(where.sessions());
         load_trophies();   // past play is credited and the header's dot is right before anything is drawn
@@ -638,7 +639,7 @@ public:
 
     // A --screenshot waits for the page's pictures, or for the film to have played on to the moment asked for
     bool film_waiting() {
-        if (view != View::Extras) {
+        if (view != View::Films) {
             return false;
         }
         return film_playing >= 0 ? film_shot_at >= 0.0 && film.position() < film_shot_at && !film.ended() : film_tiles.busy();
@@ -791,7 +792,7 @@ public:
         if (view != View::Home) {
             initials_edit = -1;
         }
-        if (view != View::Extras) {
+        if (view != View::Films) {
             film_stop();   // left by the header
         }
         film_tiles.next_frame();
@@ -932,7 +933,7 @@ private:
     // what the main screen shows under the header. Home is the Quick Start page, the launcher's main menu: the ways to start on the left (Play's row, the quick
     // starts under it), the player and the level on the right. The others are pages with a way back to it: the settings' tabs (the header's cog), the High Scores and the Stats (the
     // header's buttons) and the trick sets' editor (the Tricks row's Edit Tricks)
-    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks, Extras, Trophies };
+    enum class View { Home, Settings, Scores, Stats, Tricks, Split, ArcadeStats, Decks, Films, Trophies };
     View view = View::Home;
     bool styled = false;          // rescale has made the style once
     bool pad_input = false;       // the last input was the controller's (not a key or the mouse): the hint bar shows its buttons, Console mode hides the pointer
@@ -1003,6 +1004,7 @@ private:
     Settings settings;
     Settings saved_settings;
     Screen screen = Screen::Setup;
+    bool first_setup = false;   // the setup page of a new install: it stays after THPS2 is in, offering the other games' discs, until Continue
 
     fs::path game_dir;
     GameCheck check;
@@ -1033,7 +1035,7 @@ private:
     int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
     View deck_return = View::Settings;
     bool deck_focus = false;
-    // the Extras page: every film that is here, and the one playing (plans PSXAssets.md A13)
+    // the Films page: every film that is here, and the one playing (plans PSXAssets.md A13)
     std::vector<thpsource2::FilmEntry> film_list;         // read each time the page opens
     thpsource2::FilmPlayer film;
     thpsource2::FilmTiles film_tiles;
@@ -1162,6 +1164,7 @@ private:
         trick_catalog_tried = 0;
         check = check_game_folder(folder, where.unpacked());
         game_bytes.reset();
+        game_contents.reset();
         tables = load_retail_tables(folder, where.static_image(), tables_error);
         binding_problems.clear();
         if (tables) {
@@ -1407,6 +1410,7 @@ private:
     int level_import_set = 0;    // the disc being read, for its row's progress (0: in a zip, not known until it is unpacked)
     int remove_disc_request = 0;   // the disc whose Remove was pressed: remove_disc_popup asks first
     int remove_disc = 0;
+    std::optional<std::string> game_contents;   // its row's words, read again with game_bytes
     std::optional<std::uint64_t> game_bytes;   // THPS2's size in the list; read again after the game folder changes
 
     // What Settings > System says of an imported disc: read again after each import and Remove, not every frame
@@ -1521,6 +1525,37 @@ private:
         }
         levels_message = failed.empty() ? std::string() : done.result.folder + " was added, but some of it couldn't be read: " + failed + ".";
         levels_message_bad = !failed.empty();
+    }
+
+    // "19 levels (9 from THPS1), 15 songs, 164 decks, 23 films", as the discs' rows have it
+    std::string thps2_contents() {
+        if (!game_contents) {
+            int songs = 0;
+            std::error_code ec;
+            for (fs::directory_iterator top(game_dir, ec), last; !ec && top != last; top.increment(ec)) {
+                const auto lower_name = [](const fs::path& path) {
+                    std::string name = utf8_of(path.filename());
+                    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    return name;
+                };
+                if (lower_name(top->path()) != "music") {
+                    continue;
+                }
+                std::error_code inner;
+                for (fs::directory_iterator it(top->path(), inner), end; !inner && it != end; it.increment(inner)) {
+                    const std::string name = lower_name(it->path());   // ltix16 to ltix30 are the songs, those before them the menus' and levels' sounds
+                    const int track = name.size() == 10 && name.rfind("ltix", 0) == 0 && name.substr(6) == ".dat" ? std::atoi(name.substr(4, 2).c_str()) : 0;
+                    songs += track >= 16 && track <= 30 ? 1 : 0;
+                }
+            }
+            const std::size_t films = thpsource2::list_films(game_dir, {}).size();
+            std::string text = std::to_string(kSplitLevelIds.size()) + " levels (9 from THPS1)";
+            text += songs > 0 ? ", " + std::to_string(songs) + " songs" : "";
+            text += ", " + std::to_string(thpsource2::thps2_deck_count()) + " decks";
+            text += films > 0 ? ", " + std::to_string(films) + " films" : "";
+            game_contents = text;
+        }
+        return *game_contents;
     }
 
     // THPS2's files as the game uses them: THawk2.exe, ALL.PKR, the music and the movies (an installed game's folder may hold more)
@@ -1658,28 +1693,35 @@ private:
             };
             const auto last_button = [&] { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + button_width + style.ItemSpacing.x); };
 
-            {   // THPS2: the game itself, changed but never removed
-                std::string contents = "Levels";
-                contents += check.music ? ", music" : "";
-                contents += check.movies ? ", films" : "";
+            const auto thps2_row = [&] {   // the game itself, changed but never removed
+                std::string contents = setup ? "PC version, required" : "";
                 std::string tip = game_dir.empty() ? std::string() : utf8_of(game_dir);
                 if (check.usable()) {
+                    contents = thps2_contents();
                     tip += std::string(check.music ? "" : "\nNo music") + (check.movies ? "" : "\nNo films") + (check.prepared ? "" : "\nPrepared on first launch");
                 } else {
                     tip += (tip.empty() ? "" : "\n") + check.summary();
                 }
                 cells("THPS2", check.usable() ? kGood : game_dir.empty() ? kDim : kBad, check.usable() ? "Ready" : game_dir.empty() ? "Not added" : "Not usable",
-                      check.usable() ? contents : "", check.usable() ? game_size() : 0, tip);
-                if (!setup) {
+                      contents, check.usable() ? game_size() : 0, tip);
+                if (!setup || !check.usable()) {
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Change...##THPS2", "Chooses a different game folder, disc or disc image.", button_width)) {
+                    if (setup) {
+                        if (button("Add...##THPS2", "Choose your PC copy: a disc image, zip, installer, or THawk2.exe in an installed game.", button_width)) {
+                            open_dialog(Pick::GameFiles);
+                        }
+                    } else if (button("Change...##THPS2", "Chooses a different game folder, disc or disc image.", button_width)) {
                         screen = Screen::Setup;
                     }
                     ImGui::EndDisabled();
                 }
-            }
-            for (const int set : {ls::kThps1, ls::kThps3, ls::kThps4}) {
+            };
+            for (const int set : {ls::kThps1, 0, ls::kThps3, ls::kThps4}) {   // (0: THPS2)
+                if (set == 0) {
+                    thps2_row();
+                    continue;
+                }
                 const char* name = im::set_folder(set);
                 const bool have = ps1_levels_imported(imported_root(), set);
                 ImGui::PushID(name);
@@ -1691,7 +1733,7 @@ private:
                     continue;
                 }
                 if (!have) {
-                    cells(name, kDim, "Not added", "", 0, "");
+                    cells(name, kDim, "Not added", setup ? "PlayStation disc, optional" : "", 0, "");
                     last_button();
                     ImGui::BeginDisabled(busy);
                     if (button("Add...", set == ls::kThps1 ? "Adds songs, decks, pictures and films from your PlayStation disc image. THPS1's levels are in the game already."
@@ -1708,7 +1750,7 @@ private:
                     (void)ls::imported_levels(set, &levels);
                 }
                 const std::string level_text = levels > 0 ? std::to_string(levels) + " levels" : std::string();
-                std::string contents = level_text;
+                std::string contents = level_text;   // each row the same: levels, songs, decks, films
                 for (const im::Kind kind : {im::kMusic, im::kDecks, im::kFilms}) {   // the row's; the rest is in the tooltip
                     const int count = state.assets[static_cast<std::size_t>(kind)].count;
                     if (im::has(state.assets, kind) && count > 0) {
@@ -1750,7 +1792,7 @@ private:
             ImGui::TextWrapped("%s", levels_message.c_str());
             ImGui::PopStyleColor();
         } else {
-            dim_wrapped(setup ? "THPS1, THPS3 and THPS4 are optional: drop your PlayStation disc image on this window." : "Or drop a disc image, zip or game folder on this window.");
+            dim_wrapped(setup ? "Every disc adds songs, decks and films; THPS3 and THPS4 add their levels and skaters too. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
         }
         remove_disc_popup();
     }
@@ -1906,6 +1948,18 @@ private:
         return fs::equivalent(folder, where.game(), ec) ? std::string() : utf8_of(folder);
     }
 
+    // THPS2 is ready: on to the home page, but for a new install that lacks a disc
+    void setup_done() {
+        namespace ls = opentony::runtime::level_set;
+        const auto here = [this](int set) { return ps1_levels_imported(imported_root(), set); };
+        plan.reset();
+        show_setup_message("", false);
+        if (!first_setup || (here(ls::kThps1) && here(ls::kThps3) && here(ls::kThps4))) {
+            first_setup = false;
+            screen = Screen::Main;
+        }
+    }
+
     void use_game_folder(const fs::path& folder) {
         settings.game_dir = stored_game_dir(folder);
         load_game(folder);
@@ -1913,7 +1967,7 @@ private:
         if (!check.prepared) {
             start_prepare(false);
         } else {
-            screen = Screen::Main;
+            setup_done();
         }
     }
 
@@ -2093,6 +2147,17 @@ private:
                 launch.arcade_drawn_deck = draw(-1);
             }
             for (int p = 0; split && p < 2; ++p) {
+                if (const thpsource2::SplitPlayer& player = settings.split_players[static_cast<std::size_t>(p)]; player.shuffle_style) {
+                    const int who = chosen_skater(player);
+                    const int own = opentony::runtime::new_skaters::is_new(who) ? 0 : skater_style_count(who);
+                    const auto others = skater_styles(deck_data(), imported_root(), who);
+                    if (const unsigned all = static_cast<unsigned>(own) + static_cast<unsigned>(others.size()); all > 0) {
+                        const int at = static_cast<int>(std::random_device{}() % all);
+                        SplitPlayer& drawn = launch.split_players[static_cast<std::size_t>(p)];
+                        drawn.look = at < own ? at : 0;
+                        drawn.style = at < own ? std::string() : opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*others[static_cast<std::size_t>(at - own)]));
+                    }
+                }
                 if (settings.split_players[static_cast<std::size_t>(p)].shuffle_deck) {
                     launch.split_players[static_cast<std::size_t>(p)].deck = draw(p);
                 }
@@ -2206,7 +2271,7 @@ private:
                     game_title_font.error.clear();
                 }
                 if (check.usable()) {
-                    screen = Screen::Main;
+                    setup_done();
                     task.kind = Task::Kind::None;   // nothing left to show
                     set_status("Game files ready.", false);
                 }
@@ -2579,7 +2644,7 @@ private:
             draw->AddRectFilled(ImVec2(x - w * 0.75f, base - h * heights[k]), ImVec2(x + w * 0.75f, base), ink, h * 0.02f);
         }
     }
-    static void draw_film(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {   // Extras: a screen with the play triangle
+    static void draw_film(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {   // Films: a screen with the play triangle
         const float w = h * 0.25f, t = h * 0.19f, tri = h * 0.09f;
         draw->AddRect(ImVec2(c.x - w, c.y - t), ImVec2(c.x + w, c.y + t), ink, h * 0.06f, h * 0.05f);
         draw->AddTriangleFilled(ImVec2(c.x - tri * 0.8f, c.y - tri), ImVec2(c.x + tri * 1.1f, c.y), ImVec2(c.x - tri * 0.8f, c.y + tri), ink);
@@ -2606,7 +2671,7 @@ private:
         }
     }
 
-    // The header's buttons at the right, laid out from the right edge: Progress, Trophies, the Leaderboard, Extras, the Fullscreen launcher button (Console mode in the code), and the cog that opens
+    // The header's buttons at the right, laid out from the right edge: Progress, Trophies, the Leaderboard, Films, the Fullscreen launcher button (Console mode in the code), and the cog that opens
     // the settings. Progress, Trophies and the Leaderboard (icon, then the word; all three their icons alone where the words do not fit) and the cog are always there, the page's own one lit (pressing it does nothing; the back arrow leaves the settings).
     void header_buttons(float top, float size) {
         const float height = ImGui::GetFrameHeight() * 1.4f;
@@ -2616,11 +2681,11 @@ private:
         // the icon's cell, then the word; the three buttons the width of the widest, each icon-and-word group centred in it
         const float progress_text = ImGui::CalcTextSize("Progress").x, trophies_text = ImGui::CalcTextSize("Trophies").x, scores_text = ImGui::CalcTextSize("Leaderboard").x;
         const float widest_text = std::max({progress_text, trophies_text, scores_text});
-        float extras_w = height + ImGui::CalcTextSize("Extras").x + icon_pad * 1.6f;
+        float films_w = height + ImGui::CalcTextSize("Films").x + icon_pad * 1.6f;
         ImGui::PopFont();
         const float cog_w = height, tv_w = height;   // square icon buttons
         const bool on_trophies = view == View::Trophies;
-        const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings, on_extras = view == View::Extras;
+        const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings, on_films = view == View::Films;
         ImGui::SameLine();
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
         float total = gap + cog_w;
@@ -2635,7 +2700,7 @@ private:
             total += ImGui::CalcTextSize(clock).x * 1.15f + gap * 2.0f;
         }
         const float room = right - ImGui::GetCursorPosX();
-        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone. Extras is its icon then
+        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone. Films is its icon then
         const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height <= room; };
         float cell = height, tail = icon_pad;
         if (!fits(cell + widest_text + tail)) {
@@ -2647,11 +2712,11 @@ private:
         const float trophies_w = stats_w, scores_w = stats_w;
         const float stats_in = (widest_text - progress_text) * 0.5f, trophies_in = (widest_text - trophies_text) * 0.5f, scores_in = (widest_text - scores_text) * 0.5f;
         total += stats_w + gap + trophies_w + gap + scores_w;
-        const bool extras_word = total + gap + extras_w <= room;   // the smallest window has room for its icon alone
-        if (!extras_word) {
-            extras_w = height;
+        const bool films_word = total + gap + films_w <= room;   // the smallest window has room for its icon alone
+        if (!films_word) {
+            films_w = height;
         }
-        total += gap + extras_w;
+        total += gap + films_w;
         float x = std::max(ImGui::GetCursorPosX(), right - total);   // placed, not SameLine's: that is the version text's line
         const float y = top + (size - height) * 0.5f;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
@@ -2738,21 +2803,21 @@ private:
         }
         {   // the films (plans PSXAssets.md A13)
             ImGui::SetCursorPos(ImVec2(x, y));
-            lit(on_extras);
-            const bool pressed = ImGui::Button("##extras", ImVec2(extras_w, height));
-            if (on_extras) {
+            lit(on_films);
+            const bool pressed = ImGui::Button("##films", ImVec2(films_w, height));
+            if (on_films) {
                 ImGui::PopStyleColor();
             }
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             draw_film(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
-            if (extras_word) {
-                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Extras");
+            if (films_word) {
+                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Films");
             }
-            tooltip("Extras: the films of THPS1 to THPS4.");
-            if (pressed && !on_extras) {
-                open_extras();
+            tooltip("The films of THPS1 to THPS4.");
+            if (pressed && !on_films) {
+                open_films();
             }
-            x += extras_w + gap;
+            x += films_w + gap;
         }
         ImGui::PopFont();
         {   // Console mode's switch both ways: outward arrows on the desktop, inward in Console mode
@@ -2932,13 +2997,16 @@ private:
         ImGui::Separator();
         ImGui::Spacing();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
-        ImGui::TextUnformatted("Find your game files");
+        const bool more = first_setup && check.usable();   // THPS2 is in: the discs are what is left to offer
+        ImGui::TextUnformatted(more ? "THPS2 is ready" : "Find your game files");
         ImGui::PopFont();
-        dim_wrapped("THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC.");
+        dim_wrapped(more ? "Have THPS1, THPS3 or THPS4 on PlayStation? Add your disc images now, or continue and add them any time."
+                         : "THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. PlayStation discs of the other games are optional.");
         ImGui::Spacing();
         const bool busy = task.running || searching();
         drop_zone(busy);
-        dim_wrapped("Supports the English PC release (US or European), including the Activision Value re-release.");
+        dim_wrapped(more ? "Takes a .chd, .cue/.bin or .iso disc image, or a .zip of one, from any region."
+                         : "Supports the English PC release (US or European), including the Activision Value re-release.");
 
         if (!setup_message.empty()) {
             ImGui::Spacing();
@@ -3003,13 +3071,14 @@ private:
             ImGui::TextUnformatted(utf8_of(game_dir).c_str());
             ImGui::TextColored(kBad, "%s", check.summary().c_str());
         }
-        if (!plan && (check.usable() || importing_levels() || !levels_message.empty())) {
+        if (!plan) {
             game_files_list(true);
         }
         if (check.usable() && !busy) {
             ImGui::Spacing();
             ImGui::Spacing();
-            if (button("Back", nullptr, px(140.0f))) {
+            if (button(first_setup ? "Continue" : "Back", nullptr, px(140.0f))) {
+                first_setup = false;
                 screen = Screen::Main;
             }
         }
@@ -3590,9 +3659,9 @@ private:
             deck_target = page == "decks" ? -1 : 1;
             deck_return = page == "decks" ? View::Settings : View::Split;
             view = View::Decks;
-        } else if (page == "extras") {   // --page extras: the films' tiles
+        } else if (page == "films" || page == "extras") {   // --page films: the films' tiles
             page.clear();
-            open_extras();
+            open_films();
         } else if (page.rfind("film", 0) == 0 && page.find(':') != std::string::npos) {   // --page film:3:hawk[:12.5]: that film playing (filmfull: over the whole
             const bool whole = page.rfind("filmfull", 0) == 0;                             // window); a --screenshot waits for that second of it
             std::vector<std::string> parts(1);
@@ -3604,7 +3673,7 @@ private:
                 }
             }
             page.clear();
-            open_extras();
+            open_films();
             for (std::size_t k = 0; k < film_list.size() && parts.size() >= 3; ++k) {
                 if (std::to_string(film_list[k].game) == parts[1] && equal_nocase(utf8_of(film_list[k].path.stem()), parts[2]) && film_playing < 0) {
                     film_shot_at = parts.size() > 3 ? std::atof(parts[3].c_str()) : 0.5;
@@ -3752,15 +3821,15 @@ private:
             footer_bar();
             return;
         }
-        if (view == View::Extras) {   // the header's Extras: the films' tiles, or the film playing
+        if (view == View::Films) {   // the header's Films: the films' tiles, or the film playing
             if (film_playing >= 0) {
                 page_title(film_list[static_cast<std::size_t>(film_playing)].name.c_str(), "");
                 ImGui::BeginChild("##filmpage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 film_stage(ImGui::GetContentRegionAvail(), false);
                 ImGui::EndChild();
             } else {
-                page_title("Extras", "");
-                page_area("##extraspage", &App::extras_page);
+                page_title("Films", "");
+                page_area("##filmspage", &App::films_page);
             }
             if (back_pressed()) {
                 go_home();
@@ -5471,7 +5540,7 @@ private:
         draw->AddPolyline(tick, 3, IM_COL32(255, 255, 255, 255), std::max(px(2.2f), 1.5f));
     }
 
-    // A card's small badge ("Bonus", "THPS1"), a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
+    // A card's small badge ("THPS2", "THPS1"), a soft gold pill, right-aligned in the card on the row from top to bottom (at_bottom: on the row's bottom edge)
     // (left >= 0: starting there instead)
     // (thps1: in blue, to tell the THPS1 levels from THPS2's gold at a glance)
     void place_tag(const char* text, float top, float bottom, bool at_bottom = false, float left = -1.0f, bool thps1 = false) {
@@ -5556,13 +5625,12 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), "THPS1" in blue (the custom park none); the bonus
-            // skaters (the secret ones: Officer Dick on; the created skaters are the player's own, no badge) wear a "Bonus" badge
-            const bool bonus = !levels && p.id >= 17;
+            // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), "THPS1" in blue (the custom park none); a skater's
+            // on the second line, the same colours (THPS3's and THPS4's in blue too)
             const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::game_name(p.id);
             stats_card("##card", nullptr, card_h, [&]() {
                 ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.15f);
-                ImGui::TextUnformatted(p.name.c_str());
+                ImGui::TextUnformatted(levels ? p.name.c_str() : skater_plain_name(p.id).c_str());
                 ImGui::PopFont();
                 const ImVec2 name_max = ImGui::GetItemRectMax(), name_min = ImGui::GetItemRectMin();
                 // the completion, as on the page: a level's gaps, goals and golds (Downhill Jam, the Skate Park, the Warehouse and a park have none: no badge);
@@ -5600,9 +5668,10 @@ private:
                     }
                     ImGui::TextColored(kDim, "%s", line.c_str());
                 }
-                if (bonus && !levels) {   // a skater's badge, at the right of the second line
+                if (!levels) {   // a skater's badge, at the right of the second line
                     const ImVec2 line_min = ImGui::GetItemRectMin(), line_max = ImGui::GetItemRectMax();
-                    place_tag("Bonus", line_min.y, line_max.y);
+                    const int game = skater_game(p.id);
+                    place_tag(("THPS" + std::to_string(game)).c_str(), line_min.y, line_max.y, false, -1.0f, game != 2);
                 }
                 if (levels) {
                     const std::vector<sc::Record> score = sc::best(board_thps2, p.id, sc::Board::Scores, 1);
@@ -5710,7 +5779,12 @@ private:
 
     void stats_skaters(opentony::stats::Units units) {
         namespace st = opentony::stats;
-        const std::vector<st::Place> places = st::skater_places(stat_file.visits);
+        std::vector<st::Place> places = st::skater_places(stat_file.visits);
+        // the lists' order (offered_skaters): the custom skaters after the secret ones
+        std::stable_sort(places.begin(), places.end(), [](const st::Place& a, const st::Place& b) {
+            const auto group = [](int id) { return id < 13 ? 0 : skater_is_custom(id) ? 2 : id < 20 ? 1 : 3; };
+            return group(a.id) < group(b.id);
+        });
         dim_wrapped("Select a skater for details.");
         ImGui::Spacing();
         stats_place_cards(places, false, units);
@@ -6903,7 +6977,7 @@ private:
                 }
                 ImGui::EndCombo();
             }
-            tooltip("Runs with another game's moves (Settings > Player, Moves) are ranked on their own.");
+            tooltip("Runs with another Gameplay choice (Settings > Player) are ranked on their own.");
         }
         const sc::Board kind = board_of_kind(board_kind);
         ImGui::Spacing();
@@ -7298,7 +7372,7 @@ private:
     // Settings > Player (plans ArcadeMode.md A5): the player's choices, once on the home page. The skater, style and Arcade's time and weather are the keys Arcade's
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
     void player_tab() {
-        dim_wrapped("Choose your skater, time of day and weather. Arcade Mode's in-game Settings change the same options.");
+        dim_wrapped("Choose your skater, time of day and weather. Arcade Mode's in-game Settings change the same skater, style, time and weather.");
         section("You");
         initials_row();
         static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
@@ -7316,11 +7390,9 @@ private:
                 }
                 ImGui::EndDisabled();
             } else {
-                // the secret skaters (Officer Dick on) marked (bonus), as the bonus levels are; the created ones (Custom Skater A..C) are the player's own and not marked
-                const auto skater_name = [](int k) { return std::string(skater_label(k)) + (k >= 17 && !opentony::runtime::new_skaters::is_new(k) ? " (bonus)" : ""); };
-                if (ImGui::BeginCombo("##v", skater_name(value).c_str())) {
+                if (ImGui::BeginCombo("##v", skater_game_name(value).c_str())) {
                     for (const int k : offered_skaters()) {
-                        if (ImGui::Selectable(skater_name(k).c_str(), value == k)) {
+                        if (ImGui::Selectable(skater_game_name(k).c_str(), value == k)) {
                             choose_skater(settings, k);
                         }
                     }
@@ -7339,7 +7411,7 @@ private:
         const float narrow = control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x;
         settings.quick_look = std::min(settings.quick_look, skater_style_count(who) - 1);
         if (!settings.shuffle_skater) {
-            style_row(who, settings.quick_look, settings.arcade_style_refs[k], narrow);
+            style_row(who, settings.quick_look, settings.arcade_style_refs[k], settings.arcade_shuffle_style, true);
         }
         // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
         // skater draws its deck too, and its Trucks row sets every skater's trucks
@@ -7994,9 +8066,9 @@ private:
             ImGui::PushID(p);
             section(p == 0 ? "Player 1" : "Player 2");
             row("Skater", nullptr);
-            if (ImGui::BeginCombo("##skater", skater_label(chosen_skater(player)))) {
+            if (ImGui::BeginCombo("##skater", skater_game_name(chosen_skater(player)).c_str())) {
                 for (const int k : offered_skaters()) {
-                    if (!skater_is_custom(k) && ImGui::Selectable(skater_label(k), chosen_skater(player) == k)) {
+                    if (!skater_is_custom(k) && ImGui::Selectable(skater_game_name(k).c_str(), chosen_skater(player) == k)) {
                         choose_skater(player, k);
                     }
                 }
@@ -8007,7 +8079,7 @@ private:
             player.look = std::min(player.look, skater_style_count(who) - 1);
             if (player.new_skater.empty() || who == opentony::runtime::new_skaters::number(player.new_skater)) {   // (one whose disc is gone keeps his)
                 player.style = style_ref_for(who, player.style);   // the skater before's
-                style_row(who, player.look, player.style, 0.0f);
+                style_row(who, player.look, player.style, player.shuffle_style, false);
             }
             static constexpr const char* kTricksTip = "A custom trick set or the skater's own tricks. If both players pick the same skater, they share player 1's set.";
             row("Tricks", kTricksTip);
@@ -8299,29 +8371,47 @@ private:
         }
     }
 
-    // The Moves row (plans PSXAssets.md A7; runtime/moves_presets.hpp): Settings > Player and the Split Screen page, one setting for both. Custom: a box a move
+    // The Gameplay row (plans PSXAssets.md A7; runtime/moves_presets.hpp; [Game] Moves): Settings > Player and the Split Screen page, one setting for both. What the
+    // choice is in grey under it; Custom: a box a move, side by side
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
-        static constexpr const char* kTip = "Whose moves Arcade Mode and Split Screen are played with, with that game's speed and jump. THPS1: no manuals, less air off vert, spins that never slow down, slower turns on the ground. THPS3: revert and a balance meter. THPS4: also level out, spine transfer, pivot, "
-                                            "grind and lip extensions, double and triple flips. "
-                                            "Runs with other moves than THPS2's have leaderboards of their own. Classic Mode always has THPS2's moves.";
-        row("Moves", kTip);
+        static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards.";
+        row("Gameplay", kTip);
         ImGui::SetNextItemWidth(control_width());
         int choice = static_cast<int>(moves::parse_choice(settings.moves));
         if (combo("##moves", choice, moves::kChoiceNames.data(), moves::kChoiceNames.size())) {
             settings.moves = moves::kChoiceKeys[static_cast<std::size_t>(choice)];
         }
         tooltip(kTip);
+        indent_to_control();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(control_width(), std::min(ImGui::GetContentRegionAvail().x, px(620.0f))));
+        ImGui::TextColored(kDim, "%s", moves::kChoiceTexts[static_cast<std::size_t>(choice)]);
+        ImGui::PopTextWrapPos();
         if (settings.moves != "custom") {
             return;
         }
         std::uint32_t bits = moves::parse_switches(settings.moves_custom);
+        float widest = 0.0f;
         for (const moves::Move& m : moves::kMoves) {
+            widest = std::max(widest, ImGui::CalcTextSize(m.label).x);
+        }
+        const float cell = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + widest + px(18.0f);
+        indent_to_control();
+        const float left = ImGui::GetCursorPosX();
+        const int columns = std::clamp(static_cast<int>((ImGui::GetContentRegionAvail().x + px(18.0f)) / cell), 1, 3);
+        int at = 0;
+        for (const moves::Move& m : moves::kMoves) {
+            if (at % columns != 0) {
+                ImGui::SameLine();
+            }
+            ImGui::SetCursorPosX(left + cell * static_cast<float>(at % columns));
             bool on = (bits & m.bit) != 0;
-            if (check_row(m.label, m.tip, on)) {
+            if (ImGui::Checkbox(m.label, &on)) {
                 bits = on ? bits | m.bit : bits & ~m.bit;
                 settings.moves_custom = moves::format_switches(bits);
             }
+            tooltip(m.tip);
+            ++at;
         }
     }
 
@@ -8490,41 +8580,48 @@ private:
     // The Deck row: the chosen deck's picture and name, and the button to the deck page
     // A skater's styles, his own only: THPS2's, then those of the other games that are here (plans PSXAssets.md A4). `ref` is the imported one's, kept while its
     // disc is gone (`look` is worn then); nothing to choose with fewer than two
-    void style_row(int skater, int& look, std::string& ref, float width) {
+    void style_row(int skater, int& look, std::string& ref, bool& shuffle, bool per_level) {
+        namespace styles = opentony::runtime::styles;
         const int own = opentony::runtime::new_skaters::is_new(skater) ? 0 : skater_style_count(skater);   // (a new skater has his discs' alone, the first of them his own)
-        const std::vector<const opentony::runtime::styles::Entry*> others = skater_styles(deck_data(), imported_root(), skater);
+        const std::vector<const styles::Entry*> others = skater_styles(deck_data(), imported_root(), skater);
         if (own + static_cast<int>(others.size()) < 2) {
             return;
         }
-        std::string shown = own == 0 ? opentony::runtime::styles::label(*others.front()) : (others.empty() ? "Style " : "THPS2 ") + std::string(1, static_cast<char>('A' + look));
-        const std::string looks = shown;
+        const auto own_name = [](int k) { return std::string("THPS2 Style ") + static_cast<char>('A' + k); };
+        const auto name_of = [](const styles::Entry& e) { return "THPS" + std::to_string(e.game) + " Style " + e.letter; };
+        const styles::Entry* worn = own == 0 ? others.front() : nullptr;   // null: `look`, THPS2's
+        bool gone = !ref.empty();
         for (const auto* e : others) {
-            if (ref == opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*e))) {
-                shown = opentony::runtime::styles::label(*e);
+            if (ref == styles::format(styles::ref_of(*e))) {
+                worn = e;
+                gone = false;
             }
         }
-        const bool gone = !ref.empty() && shown == looks && (own > 0 || ref != opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*others.front())));
         row("Style", "This skater's looks from each game. THPS3's and THPS4's need their disc imported.");
-        if (width > 0.0f) {
-            ImGui::SetNextItemWidth(width);
-        }
+        ImGui::SetNextItemWidth(control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::BeginDisabled(shuffle);
+        const std::string shown = shuffle ? std::string(per_level ? "Random each level" : "Random each start") : worn != nullptr ? name_of(*worn) : own_name(look);
         if (ImGui::BeginCombo("##style", shown.c_str())) {
+            const auto from = [&](bool before) {   // THPS1's before THPS2's own, the later games' after
+                for (const auto* e : others) {
+                    if ((e->game < 2) == before && ImGui::Selectable(name_of(*e).c_str(), worn == e)) {
+                        ref = styles::format(styles::ref_of(*e));
+                    }
+                }
+            };
+            from(true);
             for (int k = 0; k < own; ++k) {
-                const std::string name = (others.empty() ? "Style " : "THPS2 ") + std::string(1, static_cast<char>('A' + k));
-                if (ImGui::Selectable(name.c_str(), shown == looks && look == k)) {
+                if (ImGui::Selectable(own_name(k).c_str(), worn == nullptr && look == k)) {
                     look = k;
                     ref.clear();
                 }
             }
-            for (const auto* e : others) {
-                const std::string name = opentony::runtime::styles::label(*e);
-                if (ImGui::Selectable(name.c_str(), shown == name)) {
-                    ref = opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*e));
-                }
-            }
+            from(false);
             ImGui::EndCombo();
         }
-        if (gone) {
+        ImGui::EndDisabled();
+        shuffle_box("style", shuffle, per_level ? "A random style of this skater for each Arcade level." : "A random style of this skater each start.");
+        if (gone && !shuffle) {
             indent_to_control();
             ImGui::TextColored(kDim, "%s", "The chosen style's disc isn't imported.");
         }
@@ -8617,7 +8714,8 @@ private:
         tooltip("Show one skater's decks.");
         ImGui::SameLine();
         ImGui::Checkbox("Shuffle", &deck_shuffled(deck_target));
-        tooltip("A random deck each start, from the decks shown here.");
+        const std::vector<int> shown = filter_decks(deck_list, settings.deck_filter_game, skater_filter, mine);
+        tooltip(("A random deck each start, from the " + std::to_string(shown.size()) + " shown here. Looks only: the stats stay the same.").c_str());
         if (deck_target >= 0) {
             ImGui::SameLine();
             if (button("Default", "Back to the deck the Split Screen gives this player on its own.")) {
@@ -8625,16 +8723,6 @@ private:
                 deck_shuffled(deck_target) = false;
             }
         }
-        const std::vector<int> shown = filter_decks(deck_list, settings.deck_filter_game, skater_filter, mine);
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        if (deck_target < 0) {
-            ImGui::TextColored(kDim, "%zu decks for %s. Looks only: the stats stay those of %s.", shown.size(), mine.c_str(),
-                               skater_deck_name(deck_skater(deck_target), deck_stand_in(deck_target)));
-        } else {
-            ImGui::TextColored(kDim, "%zu decks for Player %d. Looks only.", shown.size(), deck_target + 1);
-        }
-
         ImGui::BeginChild("##decktiles", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
         const ImGuiStyle& style = ImGui::GetStyle();
         const float image_width = px(56.0f), image_height = image_width * 4.0f;
@@ -8696,9 +8784,9 @@ private:
         ImGui::EndChild();
     }
 
-    // ---- Extras: the films (plans PSXAssets.md A13; docs/launcher/home.md "Extras") ----
-    void open_extras() {
-        view = View::Extras;
+    // ---- Films (plans PSXAssets.md A13; docs/launcher/home.md "Films") ----
+    void open_films() {
+        view = View::Films;
         film_list.clear();
         read_films();
         film_focus = 0;   // the first tile: a page's frame would take the focus whole, one press short of the tiles
@@ -8929,7 +9017,7 @@ private:
     }
 
     // The tiles: the filters and Play all, then every film under its game
-    void extras_page() {
+    void films_page() {
         if (film_list.empty()) {
             read_films();
         }
@@ -9261,9 +9349,9 @@ private:
         const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone for a skater no other game (THPS1, an added disc) has
         const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : std::max(games.front(), 2);   // (a new skater has none in THPS2)
         ImGui::SetNextItemWidth(control_width() - gap - (games.size() > 1 ? game_width : use_width));   // with a choice of games the button is on the next line
-        if (ImGui::BeginCombo("##start", skater_label(trick_start_skater))) {
+        if (ImGui::BeginCombo("##start", skater_game_name(trick_start_skater).c_str())) {
             for (const int k : offered_skaters()) {
-                if (!skater_is_custom(k) && ImGui::Selectable(skater_label(k), trick_start_skater == k)) {
+                if (!skater_is_custom(k) && ImGui::Selectable(skater_game_name(k).c_str(), trick_start_skater == k)) {
                     trick_start_skater = k;
                 }
             }

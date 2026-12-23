@@ -1,6 +1,7 @@
 #include "deck_library.hpp"
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -148,6 +149,16 @@ decks::Ref own_deck_ref(int skater, int deck) {
     }
     const char* file = deck < 8 ? kDeckSetFiles[static_cast<std::size_t>(skater)][static_cast<std::size_t>(deck)] : kExtraDeckFiles[static_cast<std::size_t>(deck - 8)];
     return {decks::kThps2, file};
+}
+
+int thps2_deck_count() {
+    std::set<std::string> files;
+    for (int skater = 0; skater < static_cast<int>(kSkaterNames.size()); ++skater) {
+        for (int d = 0; d < skater_deck_count(skater); ++d) {
+            files.insert(own_deck_ref(skater, d).file);
+        }
+    }
+    return static_cast<int>(files.size());
 }
 
 std::vector<Deck> load_decks(const fs::path& data, const fs::path& imported) {

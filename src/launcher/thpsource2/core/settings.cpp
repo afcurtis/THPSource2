@@ -316,6 +316,7 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_deck_refs = from.arcade_deck_refs;
     to.arcade_style_refs = from.arcade_style_refs;
     to.arcade_shuffle_deck = from.arcade_shuffle_deck;
+    to.arcade_shuffle_style = from.arcade_shuffle_style;
     to.deck_filter_game = from.deck_filter_game;
     to.deck_filter_skater = from.deck_filter_skater;
     to.arcade_trucks = from.arcade_trucks;
@@ -408,6 +409,22 @@ bool board_speed_run_level(int level) {
 const char* skater_label(int skater) {
     return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : opentony::runtime::new_skaters::name(skater);
 }
+int skater_game(int skater) {
+    namespace ns = opentony::runtime::new_skaters;
+    return ns::is_new(skater) ? ns::of(skater).key[4] - '0' : 2;   // "thps3:bam"
+}
+std::string skater_plain_name(int skater) {
+    namespace ns = opentony::runtime::new_skaters;
+    std::string name = skater_label(skater);
+    if (ns::is_new(skater)) {   // "Officer Dick THPS3": the game is said beside it
+        const std::string suffix = ns::of(skater).suffix;
+        if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            name.resize(name.size() - suffix.size());
+        }
+    }
+    return name;
+}
+std::string skater_game_name(int skater) { return skater_plain_name(skater) + " (THPS" + std::to_string(skater_game(skater)) + ")"; }
 int chosen_skater(const Settings& s) { return opentony::runtime::new_skaters::playable(s.new_skater, s.quick_skater); }
 int chosen_skater(const SplitPlayer& player) { return opentony::runtime::new_skaters::playable(player.new_skater, player.skater); }
 namespace {
@@ -424,11 +441,17 @@ void choose_skater(Settings& s, int skater) { choose(s.quick_skater, s.new_skate
 void choose_skater(SplitPlayer& player, int skater) { choose(player.skater, player.new_skater, skater); }
 std::vector<int> offered_skaters() {
     std::vector<int> out;
-    for (int k = 0; k < static_cast<int>(kSkaterSlots); ++k) {
-        if (quick_skater_offered(k) || opentony::runtime::new_skaters::there(k)) {
-            out.push_back(k);
+    const auto add = [&out](int from, int to) {
+        for (int k = from; k < to; ++k) {
+            if (quick_skater_offered(k) || opentony::runtime::new_skaters::there(k)) {
+                out.push_back(k);
+            }
         }
-    }
+    };
+    add(0, 13);    // THPS2's pros, its secret skaters, the custom ones; then THPS3's and THPS4's (new_skaters.hpp's order)
+    add(17, 20);
+    add(13, 17);
+    add(20, static_cast<int>(kSkaterSlots));
     return out;
 }
 
@@ -1084,6 +1107,7 @@ Settings read_settings(const IniFile& ini) {
     s.arcade_deck_refs = deck_refs_from(ini.get_string("Arcade", "ImportedDecks"));
     s.arcade_style_refs = style_refs_from(ini.get_string("Arcade", "ImportedStyles"));
     s.arcade_shuffle_deck = ini.get_bool("Arcade", "ShuffleDeck", false);
+    s.arcade_shuffle_style = ini.get_bool("Arcade", "ShuffleStyle", false);
     s.film_volume = std::clamp(ini.get_int(kLauncher, "FilmVolume", 80), 0, 100);
     s.deck_filter_game = std::clamp(ini.get_int("Arcade", "DeckGame", 0), 0, 4);
     s.deck_filter_skater = ini.get_string("Arcade", "DeckSkater", "");
@@ -1118,6 +1142,7 @@ Settings read_settings(const IniFile& ini) {
         player.style = style_ref_for(named >= 0 ? named : player.skater, ini.get_string(kSplitScreen, (prefix + "ImportedStyle").c_str(), ""));
         player.deck = opentony::runtime::decks::format(opentony::runtime::decks::parse(ini.get_string(kSplitScreen, (prefix + "Deck").c_str(), "")));
         player.shuffle_deck = ini.get_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), false);
+        player.shuffle_style = ini.get_bool(kSplitScreen, (prefix + "ShuffleStyle").c_str(), false);
         player.handicap = std::clamp(ini.get_int(kSplitScreen, (prefix + "Handicap").c_str(), d.split_players[p].handicap), kHandicapMin, 0);
     }
     s.player_one_device = std::clamp(ini.get_int(kGamepad, "Player1Device", d.player_one_device), 0, static_cast<int>(kPlayerOneDevices.size()) - 1);
@@ -1290,6 +1315,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set("Arcade", "ImportedDecks", deck_refs_text(s.arcade_deck_refs));
     ini.set("Arcade", "ImportedStyles", style_refs_text(s.arcade_style_refs));
     ini.set_bool("Arcade", "ShuffleDeck", s.arcade_shuffle_deck);
+    ini.set_bool("Arcade", "ShuffleStyle", s.arcade_shuffle_style);
     ini.set_int(kLauncher, "FilmVolume", s.film_volume);
     ini.set_int("Arcade", "DeckGame", s.deck_filter_game);
     ini.set("Arcade", "DeckSkater", s.deck_filter_skater);
@@ -1318,6 +1344,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set(kSplitScreen, (prefix + "ImportedStyle").c_str(), s.split_players[p].style);
         ini.set(kSplitScreen, (prefix + "Deck").c_str(), s.split_players[p].deck);
         ini.set_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), s.split_players[p].shuffle_deck);
+        ini.set_bool(kSplitScreen, (prefix + "ShuffleStyle").c_str(), s.split_players[p].shuffle_style);
         ini.set_int(kSplitScreen, (prefix + "Handicap").c_str(), s.split_players[p].handicap);
     }
     ini.set_int(kGamepad, "Player1Device", s.player_one_device);

@@ -35,7 +35,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **THPS3's entries 0 to 8 are its nine levels' ambience** (sirens, waves, birds, jets; 2 and 8 the same bytes), as THPS2's `LTIX00`..`09` are; the soundtrack is 16 to 27, **12 songs**. `imported::is_song` leaves
   the ambience out of the count and the playlist; the files stay in `music\`. Nothing plays them.
 - **Regions.** All assets are the same bytes but THPS4's nine loading pictures (`a?ls1car.bmp`: French and German words drawn in) and the exe. THPS1 is the exception: Europe (SLES_020.55) has 7 of the ten songs and three song films
-  of its own (AIM, AQUASKY, GRAND: under Extras, no songs); Japan (SLPM_864.29) keeps its films in a folder `MOV`, which nothing reads: no songs, no films, decks and pictures as usual.
+  of its own (AIM, AQUASKY, GRAND: under Films, no songs); Japan (SLPM_864.29) keeps its films in a folder `MOV`, which nothing reads: no songs, no films, decks and pictures as usual.
 - **An .iso has no songs or films** (2048-byte sectors drop the sound): those kinds say so.
 - Counts (USA): THPS1 121 decks, 10 songs, 26 films, 628 MB; THPS3 30 styles, 164 decks, 12 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
 
@@ -136,7 +136,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Shape.** Shown as stored but for THPS1's music films (96x64) and THPS2's level films (176x48), which are shown 4:3 (by eye).
 - **Names and kinds:** `core/film_library.cpp`, by file name; who is in THPS2's `ms`, `od`, `pc`, `sm` and what `411`, `aaron`, `shaba`, `kona`, `bob` are is by looking. A disc's film it does not know shows
   under its file's name.
-- **Page:** `docs/launcher/home.md` "Extras". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
+- **Page:** `docs/launcher/home.md` "Films". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
   (all 100 through the launcher's player on SDL's dummy devices).
 
 ## Checks

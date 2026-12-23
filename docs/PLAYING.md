@@ -61,22 +61,22 @@ A disc brings more than levels:
 - **New skaters.** Bam Margera, Wolverine and Officer Dick from THPS3; the clown and the chef (and Bam) from THPS4.
 - **Tricks.** THPS3's and THPS4's, in **Edit Tricks...** beside THPS2's. THPS1's need no disc.
 - **Songs.** Audio > Soundtracks: choose the games, or let each level play its own game's songs.
-- **Films.** The Extras page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB).
+- **Films.** The **Films** page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB).
 - **Loading pictures and pick-ups** of each game on its own levels.
 
 Settings > System lists each game's files, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; hover it to see what is missing. Nothing you chose is lost while a disc is
 away: the game plays what THPS2 has until it is back. A European THPS1 has other songs in its films, so seven of the ten are found; a Japanese one gives no songs or films.
 
-## Moves
+## Gameplay
 
-Settings > Player > **Moves** says which game's moves the skaters have, in Arcade Mode and Split Screen. Classic Mode always has THPS2's.
+Settings > Player > **Gameplay** says which game's moves, speed and jump the skaters have, in Arcade Mode and Split Screen. Classic Mode always has THPS2's.
 
 - **THPS2** is the default: the game as it was.
 - **THPS1** has no manuals. **THPS3** adds the revert: press the switch button as you land from a ramp, and the combo goes on.
 - **THPS4** adds spine transfers and levelling out (a shoulder button in the air), pivots in a manual, grind and lip extensions, and double and triple flips off a ramp (tap Flip again).
 - **Match the level** takes the moves of the game the level is from. **Custom** lets you tick each one.
 
-Scores made with other moves say so on the leaderboard.
+Scores made with another choice say so on the leaderboard. The grind balance meter is a HUD option: Settings > Display > HUD.
 
 ### THPS4's career
 
@@ -89,7 +89,7 @@ it names to start its goal. Each goal has its own time limit, and the pause menu
 - **The pros' goals** appear once a skater has 100 goals. Any skater can do them.
 - **Progress is per skater**, and saved as you get each goal. A run with a cheat on keeps nothing.
 - **Decks, music tracks and stat points** lying in the levels only count toward a level's 100%.
-- **It is played with THPS4's moves and tricks,** whatever Moves says. If a goal needs a special your skater doesn't have, it is lent for that goal, and the briefing shows its buttons.
+- **It is played with THPS4's moves and tricks,** whatever Gameplay says. If a goal needs a special your skater doesn't have, it is lent for that goal, and the briefing shows its buttons.
 - **Twelve goals are easier than on the disc** (a nearer line, more time, a smaller spin), because THPS2's skaters don't get as far. Their text says what to do.
 
 The launcher's **Progress** page shows each skater's THPS4 goals, medals and points, and every level's goals with who has them.

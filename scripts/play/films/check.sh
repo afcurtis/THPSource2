@@ -1,5 +1,5 @@
 #!/bin/bash
-# check.sh build | play IMPORTED MOVIES | compare IMPORTED FFMPEG: the Extras page's films (check.cpp says what each does), after `tony linux build`.
+# check.sh build | play IMPORTED MOVIES | compare IMPORTED FFMPEG: the Films page's films (check.cpp says what each does), after `tony linux build`.
 # IMPORTED: a Data/Imported; MOVIES: the PC game's med/Movies; FFMPEG: an ffmpeg with the psxstr demuxer (a Windows ffmpeg.exe works; the shipped FFmpeg has none).
 # Output in build/play/films/. Reads the films only.
 set -e

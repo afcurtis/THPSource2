@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Arcade Mode's Settings headless (plans ArcadeMode.md, A4; deck and trucks 2026-12-18): bash scripts/play/qs/arcade_settings.sh [NAME]
-# OT_ARCADE=1 with a scratch THPSource2.ini (OPENTONY_SETTINGS): SETTINGS -> down past RIDE, skater right (Bob Burnquist), style right (B), deck right (his second, Stencil
-# Enforcer), trucks left (Tight), moves right (THPS3's), time left (Real Time -> Fast Cycle: live), weather left (Clear -> Snowy: live), APPLY (the file written, the home reloads with Bob
-# on that deck), Esc -> FREE SKATE -> NY City: a load, as the trucks differ from the home's. Checks the log and the file's keys (the launcher's [Atmosphere] and
-# the other lines kept). Output: build/play/qs/NAME/run.txt, build/play/qs/NAME/THPSource2.ini
+# OT_ARCADE=1 with a scratch THPSource2.ini (OPENTONY_SETTINGS) that has the launcher's deck, trucks and moves (Bob's second deck, Stencil Enforcer, on Tight; THPS3's
+# moves): SETTINGS -> down past RIDE, skater right (Bob Burnquist), style right (B), time left (Real Time -> Fast Cycle: live), weather left (Clear -> Snowy: live), APPLY (the
+# file written, the home reloads with Bob on that deck), Esc -> FREE SKATE -> NY City. Checks the log and the file's keys (the launcher's own and the other lines kept).
+# Output: build/play/qs/NAME/run.txt, build/play/qs/NAME/THPSource2.ini
 set -u
 cd "$(dirname "$0")/../../.."
 name="${1:-arcade-settings}"
 out="build/play/qs/$name"
 mkdir -p "$out"
 ini="$out/THPSource2.ini"
-printf '; kept\r\n[Game]\r\nAutokick=1\r\nQuickSkater=0\r\nQuickLook=0\r\n[Atmosphere]\r\nTimeOfDay=3\r\nWeather=2\r\nDayLength=8\r\n[Other]\r\nX=1\r\n' > "$ini"
+printf '; kept\r\n[Game]\r\nAutokick=1\r\nQuickSkater=0\r\nQuickLook=0\r\nMoves=thps3\r\n[Arcade]\r\nDecks=0,1\r\nTrucks=1,0\r\n[Atmosphere]\r\nTimeOfDay=3\r\nWeather=2\r\nDayLength=8\r\n[Other]\r\nX=1\r\n' > "$ini"
 wine_ini=$(.tools/venv/bin/python -c "import sys; sys.path.insert(0,'.'); from tony import standalone_warehouse as sw; print(sw._wine_z_path(__import__('pathlib').Path('$ini').resolve()))")
 timeout 1800 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 5000 \
     600:down:2 630:down:2 660:down:2 690:down:2 750:enter:2 775:down:2 \
-    800:right:2 830:down:2 860:right:2 890:down:2 920:right:2 950:down:2 980:left:2 \
-    1010:down:2 1040:right:2 1070:down:2 1100:left:2 1130:down:2 1160:left:2 1190:down:2 1220:enter:2 \
+    800:right:2 830:down:2 860:right:2 890:down:2 920:left:2 950:down:2 980:left:2 1010:down:2 \
+    1220:enter:2 \
     2200:esc:2 2260:up:2 2320:enter:2 2400:enter:2 OT_ARCADE=1 "OPENTONY_SETTINGS=$wine_ini" >/dev/null 2>&1
 run="$out/run.txt"
 fail=0
@@ -35,8 +35,8 @@ expect "QuickLook=1" "$ini"
 expect "\[Arcade\]" "$ini"
 expect "^TimeOfDay=5" "$ini"
 expect "^Weather=3" "$ini"
-expect "^Decks=0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" "$ini"
-expect "^Trucks=1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1" "$ini"
+expect "^Decks=0,1.$" "$ini"
+expect "^Trucks=1,0.$" "$ini"
 expect "^TimeOfDay=3" "$ini"   # the launcher's [Atmosphere] (Career's), untouched
 expect "^Weather=2" "$ini"
 expect "^Moves=thps3" "$ini"

@@ -1,4 +1,4 @@
-// The Extras page's list (plans PSXAssets.md A13): THPS2's films (the PC game's med\Movies, Bink) and those of the imported THPS1, THPS3 and THPS4 discs
+// The Films page's list (plans PSXAssets.md A13): THPS2's films (the PC game's med\Movies, Bink) and those of the imported THPS1, THPS3 and THPS4 discs
 // (films\*.str, psx_film.hpp), with their names and kinds. Portable, tested in launcher_core_test.cpp.
 #pragma once
 
@@ -8,7 +8,7 @@
 
 namespace thpsource2 {
 
-enum class FilmKind : int { Skaters, Bails, Music, Levels, Intros, Count };   // Intros: with the logos, and what is none of the others
+enum class FilmKind : int { Skaters, Bails, Music, Intros, Count };   // Intros: with the logos, and what is none of the others
 extern const char* const kFilmKindNames[static_cast<int>(FilmKind::Count)];
 
 struct FilmEntry {

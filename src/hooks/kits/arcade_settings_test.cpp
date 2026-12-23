@@ -32,54 +32,26 @@ int main() {
     // the rows: STYLE only for a skater with two styles or more; a created skater has one; a RANDOM skater draws its style
     Choice c;
     c.skater = 0;   // Tony Hawk: three
-    CHECK(rows(c).size() == 8 && rows(c)[2] == kStyle && !off(c, kStyle));
+    CHECK(rows(c).size() == 5 && rows(c)[2] == kStyle && !off(c, kStyle));
     c.skater = 13;   // Custom Skater A: one, STYLE stays in place greyed
-    CHECK(rows(c).size() == 8 && rows(c)[2] == kStyle && off(c, kStyle));
+    CHECK(rows(c).size() == 5 && rows(c)[2] == kStyle && off(c, kStyle));
     c.skater = 1;
     c.random_skater = true;
-    CHECK(rows(c).size() == 8 && off(c, kStyle));
+    CHECK(rows(c).size() == 5 && off(c, kStyle));
     CHECK(text(c, kSkater) == "SKATER  RANDOM");
-    // a RANDOM skater rides each its own deck and trucks: both rows greyed
-    CHECK(off(c, kDeck) && !off(c, kTrucks) && text(c, kDeck) == "DECK  RANDOM");
-
-    // the deck and trucks: each skater's own, round through its own set (8; a created skater's 20), the trucks Tight, Medium, Loose (Medium the default)
+    // the deck and trucks (the launcher's): each skater rides its own, or the deck named or drawn
     c = Choice{};
-    CHECK(!off(c, kDeck) && !off(c, kTrucks) && text(c, kDeck) == "DECK  FULL SKULL 99" && text(c, kTrucks) == "TRUCKS  MEDIUM");
-    step(c, kDeck, -1);
-    CHECK(c.decks[0] == 7 && text(c, kDeck) == "DECK  BIRDMAN");
-    step(c, kDeck, 1);
-    CHECK(c.decks[0] == 0);
-    step(c, kTrucks, -1);
-    CHECK(c.trucks[0] == 0 && text(c, kTrucks) == "TRUCKS  TIGHT");
-    step(c, kTrucks, -1);
-    CHECK(c.trucks[0] == 2 && text(c, kTrucks) == "TRUCKS  LOOSE");
-    step(c, kSkater, 1);   // Bob: his own, untouched
-    CHECK(c.skater == 1 && c.decks[1] == 0 && c.trucks[1] == 1 && text(c, kTrucks) == "TRUCKS  MEDIUM");
-    step(c, kDeck, 1);
-    CHECK(c.decks[1] == 1 && c.decks[0] == 0 && text(c, kDeck) == "DECK  STENCIL ENFORCER");
-    {   // a deck from elsewhere (plans PSXAssets.md A3): after the own eight, the stand-in kept; a skater without one has the eight
+    c.decks[1] = 1;
+    c.trucks[0] = 2;
+    {
         Choice d;
-        d.refs[0] = d.spare[0] = "thps3:s2dbi01a";
-        d.spare_names[0] = "Elsewhere";
+        d.refs[0] = "thps3:s2dbi01a";
         d.decks[0] = 2;
-        CHECK(text(d, kDeck) == "DECK  ELSEWHERE" && roll(d, 1).deck_ref == "thps3:s2dbi01a" && roll(d, 1).deck == 2);
-        step(d, kDeck, 1);
-        CHECK(d.refs[0].empty() && d.decks[0] == 0 && text(d, kDeck) == "DECK  FULL SKULL 99");
-        step(d, kDeck, -1);
-        CHECK(d.refs[0] == "thps3:s2dbi01a" && d.decks[0] == 0);
-        step(d, kDeck, -1);
-        CHECK(d.refs[0].empty() && d.decks[0] == 7);
-        d.refs[0] = d.spare[0];
-        d.spare_names[0].clear();   // its disc removed: the row shows the own deck, the ref stays in the file
-        CHECK(text(d, kDeck) == "DECK  BIRDMAN" && d.refs[0] == "thps3:s2dbi01a");
+        CHECK(roll(d, 1).deck_ref == "thps3:s2dbi01a" && roll(d, 1).deck == 2);
         d.drawn = "thps1:b1hawk01";   // the launcher's Shuffle: over every skater's
-        d.drawn_name = "Drawn";
         d.random_skater = true;
-        CHECK(text(d, kDeck) == "DECK  DRAWN" && roll(d, 7).deck_ref == "thps1:b1hawk01");
+        CHECK(roll(d, 7).deck_ref == "thps1:b1hawk01");
     }
-    c.skater = 13;
-    step(c, kDeck, -1);
-    CHECK(c.decks[13] == 19 && text(c, kDeck) == "DECK  BLOODY NOSE");
     {
         Run r;
         r.skater = 1;
@@ -92,16 +64,20 @@ int main() {
 
     // the skater steps over the ones the launcher offers (no Custom Skater D), round, no RANDOM
     c = Choice{};
-    c.skater = 15;
+    c.skater = 19;   // the custom ones after the secret ones
     step(c, kSkater, 1);
-    CHECK(c.skater == 17 && !c.random_skater);
+    CHECK(c.skater == 13 && !c.random_skater);
     c.skater = 19;
     c.look = 3;
     c.picked_look = 3;
     CHECK(text(c, kSkater) == "SKATER  SPIDER-MAN" && text(c, kStyle) == "STYLE  D");
-    step(c, kSkater, 1);
+    for (int k = 0; k < 4; ++k) {   // the three custom ones, then round
+        step(c, kSkater, 1);
+    }
     CHECK(!c.random_skater && c.skater == 0 && c.look == 2);   // Tony has three styles: D became C
-    step(c, kSkater, -1);
+    for (int k = 0; k < 4; ++k) {
+        step(c, kSkater, -1);
+    }
     CHECK(!c.random_skater && c.skater == 19);
     c.random_skater = true;   // the launcher's Shuffle box: a step leaves it, on the skater the file holds
     step(c, kSkater, 1);
@@ -160,14 +136,6 @@ int main() {
                 }
             }
         }
-        for (int d = 0; d < thpsource2::skater_deck_count(s); ++d) {
-            t.decks[static_cast<std::size_t>(s)] = d;
-            CHECK(text(t, kDeck).size() < 0x20);
-        }
-        for (int k = 0; k < 3; ++k) {
-            t.trucks[static_cast<std::size_t>(s)] = k;
-            CHECK(text(t, kTrucks).size() < 0x20);
-        }
     }
 
     // the INI round trip: only the seven keys change, every other line (a comment, another section, a key's spelling) stays byte for byte
@@ -191,12 +159,9 @@ int main() {
     changed.random_time = true;
     changed.weather = 2;
     changed.random_weather = true;
-    changed.decks[19] = 5;
-    changed.decks[13] = 17;
-    changed.trucks[2] = 0;
+    changed.random_style = true;
     to_ini(ini, changed);
-    CHECK(ini.text().find("Decks=0,0,0,0,0,0,0,0,0,0,0,0,0,17,0,0,0,0,0,5\r\n") != std::string::npos);
-    CHECK(ini.text().find("Trucks=1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1\r\n") != std::string::npos);
+    CHECK(ini.text().find("Decks=") == std::string::npos && ini.text().find("Trucks=") == std::string::npos);
     CHECK(from_ini(IniFile::parse(ini.text())) == changed);
     CHECK(ini.text().find("Autokick=3\r\n") != std::string::npos && ini.text().find("[Other]\r\nX=1\r\n") != std::string::npos);
     CHECK(from_ini(IniFile{}).skater == 0);   // a file with none: the launcher's defaults
@@ -235,22 +200,38 @@ int main() {
     }
     CHECK(skaters.size() == 19 && times.size() == 7 && weathers.size() == 4 && !weathers.count(0));
 
-    {   // the moves (plans PSXAssets.md A7): the launcher's setting, round through the presets, "match" and the launcher's custom mix, which the game leaves alone
-        Choice d;
-        CHECK(text(d, kMoves) == "MOVES  THPS2");
-        step(d, kMoves, 1);
-        CHECK(text(d, kMoves) == "MOVES  THPS3");
-        step(d, kMoves, 1);
-        step(d, kMoves, 1);
-        CHECK(text(d, kMoves) == "MOVES  THE LEVEL'S GAME");
-        IniFile ini = IniFile::parse("[Game]\nMoves=thps2\nMovesCustom=revert\n");
+    {   // the deck, trucks and moves are the launcher's: the game reads them and writes none of their keys (2026-12-23)
+        IniFile ini = IniFile::parse("[Game]\nMoves=match\nMovesCustom=revert\n[Arcade]\nDecks=3\nTrucks=2\n[Skater thps3:bam]\nDeck=4\nTrucks=0\n");
+        Choice d = from_ini(ini);
+        CHECK(d.moves == opentony::runtime::moves::Choice::match && d.moves_custom == opentony::runtime::moves::kRevert && d.decks[0] == 3 && d.trucks[0] == 2 && d.decks[20] == 4);
+        d.moves = opentony::runtime::moves::Choice::thps1;
+        d.decks.fill(1);
+        d.trucks.fill(1);
         to_ini(ini, d);
-        CHECK(ini.get_string("Game", "Moves") == "match" && ini.get_string("Game", "MovesCustom") == "revert");
-        CHECK(from_ini(ini).moves == opentony::runtime::moves::Choice::match && from_ini(ini).moves_custom == opentony::runtime::moves::kRevert);
+        CHECK(ini.get_string("Game", "Moves") == "match" && ini.get_string("Game", "MovesCustom") == "revert" && ini.get_string("Arcade", "Decks") == "3" &&
+              ini.get_string("Arcade", "Trucks") == "2" && ini.get_int("Skater thps3:bam", "Deck", -1) == 4 && ini.get_int("Skater thps3:bam", "Trucks", -1) == 0);
         CHECK(from_ini(IniFile::parse("")).moves == opentony::runtime::moves::Choice::thps2);
-        step(d, kMoves, 1);
-        step(d, kMoves, 1);
-        CHECK(text(d, kMoves) == "MOVES  THPS1");
+    }
+
+    {   // the launcher's style Shuffle: RANDOM, any of the skater's styles each pick, kept over a skater step; a step of the row leaves it on the file's style
+        Choice d = from_ini(IniFile::parse("[Arcade]\nShuffleStyle=1\n"));
+        d.styles_here[0] = {"thps1:hawk", "thps3:hawk2"};
+        CHECK(d.random_style && text(d, kStyle) == "STYLE  RANDOM");
+        std::set<std::string> seen;
+        for (std::uint32_t k = 0; k < 500; ++k) {
+            const Run r = roll(d, k * 7919u);
+            CHECK(r.skater == 0);
+            seen.insert(r.style_ref.empty() ? std::to_string(r.look) : r.style_ref);
+        }
+        CHECK(seen.size() == 5);
+        step(d, kSkater, 1);
+        CHECK(d.random_style);
+        step(d, kSkater, -1);
+        IniFile ini;
+        to_ini(ini, d);
+        CHECK(from_ini(ini).random_style);
+        step(d, kStyle, 1);
+        CHECK(!d.random_style && text(d, kStyle) == "STYLE  THPS2 A" && roll(d, 3).look == 0 && roll(d, 3).style_ref.empty());
     }
 
     {   // the styles of other games (plans PSXAssets.md A4): after THPS2's, the skater's own only, remembered by skater
@@ -259,9 +240,14 @@ int main() {
         d.styles_here[1] = {"thps1:burnq"};
         CHECK(text(d, kStyle) == "STYLE  THPS2 A" && styles(d) == 5);
         d.look = 2;
+        step(d, kStyle, 1);   // by game: THPS1 A, THPS2 A B C, THPS3 A
+        CHECK(text(d, kStyle) == "STYLE  THPS3 A");
         step(d, kStyle, 1);
         CHECK(text(d, kStyle) == "STYLE  THPS1 A" && roll(d, 1).style_ref == "thps1:hawk" && roll(d, 1).look == 2);
         step(d, kStyle, 1);
+        CHECK(text(d, kStyle) == "STYLE  THPS2 A" && d.look == 0);
+        step(d, kStyle, -1);
+        step(d, kStyle, -1);
         CHECK(text(d, kStyle) == "STYLE  THPS3 A" && d.style_refs[0] == "thps3:hawk2");
         step(d, kSkater, 1);
         CHECK(d.skater == 1 && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && styles(d) == 3);
@@ -298,15 +284,12 @@ int main() {
         bam.styles = {"thps3:bam", "thps4:bam"};
         Choice c = from_ini(ini);
         c.styles_here[20] = bam.styles;
-        CHECK(c.skater == 20 && c.absent.empty() && text(c, kSkater) == "SKATER  MADE UP" && text(c, kDeck) == "DECK  BOARD");
+        CHECK(c.skater == 20 && c.absent.empty() && text(c, kSkater) == "SKATER  MADE UP");
         CHECK(styles(c) == 2 && text(c, kStyle) == "STYLE  THPS3 A" && !off(c, kStyle) && roll(c, 1).look == 0);
         step(c, kStyle, 1);
         CHECK(text(c, kStyle) == "STYLE  THPS4 A" && roll(c, 1).style_ref == "thps4:bam");
-        step(c, kDeck, -1);
-        step(c, kTrucks, 1);
         to_ini(ini, c);
-        CHECK(ini.get_int("Game", "QuickSkater", -1) == 2 && ini.get_int("Skater thps3:bam", "Deck", -1) == 7 && ini.get_int("Skater thps3:bam", "Trucks", -1) == 2 &&
-              from_ini(ini).style_refs[20] == "thps4:bam" && ini.get_string("Arcade", "Decks") == thpsource2::per_skater_text(Choice{}.decks));
+        CHECK(ini.get_int("Game", "QuickSkater", -1) == 2 && from_ini(ini).style_refs[20] == "thps4:bam");
         step(c, kStyle, 1);
         CHECK(text(c, kStyle) == "STYLE  THPS3 A" && c.style_refs[20].empty());
         step(c, kSkater, 1);   // the last of the list: round to Tony Hawk
@@ -318,7 +301,7 @@ int main() {
         c.styles_here[20] = {"thps3:bam"};
         CHECK(off(c, kStyle) && text(c, kStyle) == "STYLE  THPS3 A");
         bam = {};
-        CHECK(thpsource2::offered_skaters().back() == 19);
+        CHECK(thpsource2::offered_skaters().back() == 15);
     }
 
     {   // RIDE and PAINT (plans golfcart.md C4)
@@ -329,7 +312,7 @@ int main() {
         Choice c = from_ini(ini);
         const Choice before = c;
         CHECK(ride_of(c) == Ride::kSkater && c.paint == 0 && text(c, kRide) == "RIDE  SKATER");
-        CHECK((rows(c) == std::vector<Row>{kRide, kSkater, kStyle, kDeck, kTrucks, kMoves, kTime, kWeather}));
+        CHECK((rows(c) == std::vector<Row>{kRide, kSkater, kStyle, kTime, kWeather}));
         step(c, kRide, 1);
         CHECK(ride_of(c) == Ride::kKart && text(c, kRide) == "RIDE  KART" && text(c, kPaint) == "PAINT  CREAM");
         CHECK((rows(c) == std::vector<Row>{kRide, kPaint, kTime, kWeather}));
@@ -359,7 +342,7 @@ int main() {
         for (const char* word : {"bmx", "hovercraft"}) {   // a newer version's: the skater, the word kept
             ini.set("Arcade", "Ride", word);
             Choice n = from_ini(ini);
-            CHECK(ride_of(n) == Ride::kSkater && rows(n).size() == 8 && text(n, kRide) == "RIDE  SKATER");
+            CHECK(ride_of(n) == Ride::kSkater && rows(n).size() == 5 && text(n, kRide) == "RIDE  SKATER");
             step(n, kTime, 1);
             to_ini(ini, n);
             CHECK(ini.get_string("Arcade", "Ride") == word);

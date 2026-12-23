@@ -8,12 +8,12 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd ~/THPSource2
-d=build/play/shots/launcher_page/inst
+d=${INST:-build/play/shots/launcher_page/inst}   # INST=DIR: an install of its own, so pictures can be taken side by side
 mkdir -p $d/Build $d/Saves $d/Data
 [ -e $d/Data/Game ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Game" $d/Data/Game
 [ -e $d/Data/Unpacked ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Unpacked" $d/Data/Unpacked   # the trick list (TRICKS.BIN) for the Tricks page
 cp build/hooks/kits64/THPSource2.exe $d/
-cp build/release/thpsource2-win64/Build/{SDL3,av*}.dll $d/Build/   # av*: FFmpeg, for the films of THPS2 (Extras)
+cp build/release/thpsource2-win64/Build/{SDL3,av*}.dll $d/Build/   # av*: FFmpeg, for the films of THPS2 (Films)
 rm -f $d/Saves/trophies.tsv $d/Saves/TEST.SAV $d/Saves/stats.tsv $d/Saves/arcade_career4.tsv $d/Data/Imported $d/shot.bmp
 [ -z "$IMPORTED" ] || ln -sfn "$(realpath "$IMPORTED")" $d/Data/Imported
 [ -z "$CAREER4" ] || cp "$CAREER4" $d/Saves/arcade_career4.tsv
@@ -24,5 +24,5 @@ rm -f $d/Saves/trophies.tsv $d/Saves/TEST.SAV $d/Saves/stats.tsv $d/Saves/arcade
 [ -z "$INI" ] || { mkdir -p $d/Config; cp "$INI" $d/Config/THPSource2.ini; }
 [ "$1" = none ] || cp "$1" $d/Saves/stats.tsv
 WINEDEBUG=-all timeout 60 xvfb-run -a -s "-screen 0 ${XVFB_SCREEN:-1600x1200x24}" wine $d/THPSource2.exe --size "${4:-1280,800}" --page "$2" \
-    --screenshot "$(winepath -w $d/shot.bmp 2>/dev/null)" > build/play/shots/launcher_page/shot.log 2>&1 || true
+    --screenshot "$(winepath -w $d/shot.bmp 2>/dev/null)" > $d/shot.log 2>&1 || true
 .tools/venv/bin/python "$here/bmp2png.py" $d/shot.bmp "$3" && echo "saved $3"

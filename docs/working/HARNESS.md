@@ -10,7 +10,7 @@ Rerun the step alone with `tony gates <tier> --only PREFIX` before reading code.
 | Symptom | Cause / do |
 |---|---|
 | `could not translate path for Wine`; a `fault-*` control fails | flake: `--only PREFIX` |
-| `timed out waiting for Xvfb display metadata`, `no session.done` over a run of `session/` steps | flake: `--only PREFIX`. **Seen before 12-09; delete this row if not seen again by 2026-12-23.** |
+| `Xvfb failed to start`, `Server is already active for display 9N`, `timed out waiting for Xvfb display metadata`, `no session.done` over a run of `session/` steps | a leftover Xvfb of an earlier run holds a worker's display (94 to 99; seen 2026-12-23, a day old: 117 steps down): with no gate running, `pgrep -a Xvfb`, kill it by PID, then `--only PREFIX` |
 | `WARNING smoke/session passed only on a later attempt` in `build/gates/logs/smoke_session.log` | the intermittent smoke failure of 11-17..11-19 (4/4 clean on 11-27). A failed attempt keeps its run folder, processes and X lock files in `build/gates/smoke-failures/<time>-<attempt>`; the step tries once more (a hook that crashes the front end fails both). Fails in one go every time: run the lanes apart, `gates full --only smoke session standalone parity` and `gates full --only native-build ctest verify-all pytest selftest replay32 hooks-build-64`. **Seen before 12-09; delete this row if not seen again by 2026-12-23.** |
 | `smoke/session` fails repeatedly | orphaned Wine `services.exe` from an earlier run: kill them by PID, rerun. **Seen before 12-09; delete this row if not seen again by 2026-12-23.** |
 | `linux-smoke`: `CRASH ... access of (nil)` in `MathKit::matrix_set_translation` after `NETGAME_SetupPlayer` | seen once 12-07; passed on `--only linux-smoke` |

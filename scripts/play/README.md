@@ -39,7 +39,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `qs/arcade_boards.sh [NAME]` | Arcade's in-game PROGRESS (A8's High Scores) headless: its own score folder (scores, a career, a medal), PROGRESS -> LEVELS, NY City's page, Right and Left through the levels, SKATERS and its arrows, Back to the main menu (~2 min) |
 | `qs/arcade_career.sh [NAME]` | Arcade's CAREER (A11) headless: a run on The Hangar given five goals (`OT_CAREER_TEST`), the goals screen and the silent write, `arcade_career.tsv`; a second run reads it and plays School II (~6 min) |
 | `qs/career_contests.py [thps2\|thps1\|thps3 ...] [SCORE] [--imported DIR]` | Arcade CAREER's contests (ClassicCareer.md C3): a seeded `arcade_career.tsv` with the game's first contest just open, CAREER, the game's page, the contest played (OT_COMPETITION_TEST, default 60000: gold), the lines, the medal and purse kept, the level it opens, the results lines, the file; THPS3 needs an import with the contests' judges (default `build/play/c3/imported`: `launcher_core_test` with `OPENTONY_PS1_KEEP`); `build/play/qs/career-contest-GAME/` |
-| `qs/arcade_settings.sh [NAME]` | Arcade's Settings (A4) headless with a scratch `THPSource2.ini`: each row stepped (skater, style, deck, trucks, time, weather), APPLY writes the file (other lines kept) and reloads the home on the new deck, NY free skate picked from it (~2 min) |
+| `qs/arcade_settings.sh [NAME]` | Arcade's Settings (A4) headless with a scratch `THPSource2.ini`: each row stepped (skater, style, time, weather; the launcher's deck, trucks and moves ridden and left alone), APPLY writes the file (other lines kept) and reloads the home on the new deck, NY free skate picked from it (~2 min) |
 | `qs/arcade_stats.sh [NAME]` | Arcade's stats headless: a scratch `THPSource2.ini` with Tony's stats 0..9 and his deck bonus off; checks the log's stats line and a 0 deck bonus (~1 min) |
 | `qs/deck_names.py [OUT.hpp]` | the deck names Arcade's DECK row shows (`src/launcher/thpsource2/core/deck_names_generated.hpp`) from the exe's deck records |
 | `qs/career_cash.py [OUT.hpp]` | Arcade CAREER's cash table (`src/hooks/kits/arcade_career_cash_generated.hpp`): each career level's goal cash and cash pickups; rerun when goal cash or a level's TRG changes |
@@ -213,7 +213,7 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 | `thps34/paint.py PREFIX ...` | each THPS3/THPS4 level's paint gain (`LevelInfo.paint`) against THPS2's open levels, from skies.py's `hour=own` rides (the indoor ones too) |
 | `thps34/parks.py [DOWNS] [DELIVERIES]` | Arcade's PARKS page (L9): FREE SKATE, left twice, DOWNS, Enter: that pre-made park's free skate; frames of the pages and the park; `build/play/qs/thps34-parks-DOWNS/` |
 
-## films/: the launcher's Extras page (plans PSXAssets.md A13)
+## films/: the launcher's Films page (plans PSXAssets.md A13)
 
 | Script | Does |
 |---|---|

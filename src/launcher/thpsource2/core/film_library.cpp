@@ -11,7 +11,7 @@ namespace fs = std::filesystem;
 
 namespace thpsource2 {
 
-const char* const kFilmKindNames[static_cast<int>(FilmKind::Count)] = {"Skaters", "Bails", "Music videos", "Levels", "Intros and logos"};
+const char* const kFilmKindNames[static_cast<int>(FilmKind::Count)] = {"Skaters", "Bails", "Music videos", "Intros and logos"};
 
 namespace {
 
@@ -24,7 +24,8 @@ struct Known {
 constexpr int k1 = 1 << 1, k2 = 1 << 2, k3 = 1 << 3, k4 = 1 << 4;
 
 // In the order shown. THPS1's music videos are named by disc_music.hpp (the films its songs come from) and stand where kMusicHere is; who is in a film is by
-// looking at them (THPS2's ms, od, pc and sm are its secret skaters')
+// looking at them (THPS2's ms, od, pc and sm are its secret skaters').
+// THPS2's eleven clips of its levels (176x48, the menus') are left out: too small to be worth a tile
 constexpr const char* kMusicHere = "*";
 constexpr Known kKnown[] = {
     {k1 | k2 | k3 | k4, "intro", "Intro", FilmKind::Intros},
@@ -54,17 +55,6 @@ constexpr Known kKnown[] = {
     {k2 | k3 | k4, "bails01", "Bails 1", FilmKind::Bails},
     {k2 | k3 | k4, "bails02", "Bails 2", FilmKind::Bails},
     {k1, kMusicHere, "", FilmKind::Music},
-    {k2, "hangar", "The Hangar", FilmKind::Levels},
-    {k2, "school", "School II", FilmKind::Levels},
-    {k2, "mar", "Marseille", FilmKind::Levels},
-    {k2, "ny", "NY City", FilmKind::Levels},
-    {k2, "venice", "Venice Beach", FilmKind::Levels},
-    {k2, "ss", "Skatestreet", FilmKind::Levels},
-    {k2, "philly", "Philadelphia", FilmKind::Levels},
-    {k2, "bullring", "The Bullring", FilmKind::Levels},
-    {k2, "b1", "Chopper Drop", FilmKind::Levels},
-    {k2, "heaven", "Skatepark Heaven", FilmKind::Levels},
-    {k2, "editor", "Park editor", FilmKind::Levels},
     {k1 | k3 | k4, "logo", "Neversoft logo", FilmKind::Intros},
     {k2, "nslogo", "Neversoft logo", FilmKind::Intros},
     {k2, "graymat", "Gray Matter logo", FilmKind::Intros},

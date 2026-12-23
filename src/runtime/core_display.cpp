@@ -219,15 +219,15 @@ void CoreKit::display() {
     }
     // The host's grind meter (HostOptions::grind_meter): the PC game ported the PlayStation game's horizontal meter (0x0048abf0) but never calls it, so a rail's balance bar (+0x2ef0, a bail
     // at 4000) is invisible. Drawn above each grinding skater's trick names, at the spot of the HUD that names the viewport's layout (Panel::display's own coordinates); not with the HUD off or paused.
-    // Not retail either: with the balance meter among the moves, and on a lip, where THPS4's lip tricks have a balance (moves.hpp).
+    // Not retail either: on a lip, where THPS4's lip tricks have a balance (moves.hpp).
     const bool lips = moves::on(moves::kLipExtend);
-    if ((host_options().grind_meter || lips || moves::on(moves::kMeter)) && !host_options().hide_hud && global_word(m_, 0x00533f9c) != 0 && global_word(m_, 0x00561c04) == 0) {
+    if ((host_options().grind_meter || lips) && !host_options().hide_hud && global_word(m_, 0x00533f9c) != 0 && global_word(m_, 0x00561c04) == 0) {
         const std::int32_t view = static_cast<std::int32_t>(global_word(m_, kViewportMode));
         const std::int32_t h2 = static_cast<std::int32_t>(global_word(m_, 0x00527d54)) / 2;
         for (const Word skater : {first, second}) {
             const Word state = skater == 0 ? 0 : word_at(m_, skater + 0x30b8);
             const bool lip = lips && state == 8 && moves::of(skater).lip_held;
-            if (!lip && (state != 4 || !(host_options().grind_meter || moves::on(moves::kMeter)))) {
+            if (!lip && (state != 4 || !host_options().grind_meter)) {
                 continue;
             }
             const std::int32_t slot = static_cast<std::int32_t>(word_at(m_, skater + 0x170) & 1u) + view * 2;

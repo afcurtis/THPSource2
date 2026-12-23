@@ -1,4 +1,4 @@
-// The Extras page's films checked without the launcher (scripts/play/films/check.sh builds and runs it; plans PSXAssets.md A13).
+// The Films page's films checked without the launcher (scripts/play/films/check.sh builds and runs it; plans PSXAssets.md A13).
 //   check compare FILE.str REF.yuv REF.pcm   every picture and sample of a disc's film against FFmpeg's (rawvideo yuv420p on REF.yuv, s16le on REF.pcm; "-": stdin)
 //   check play psx|bink FILE OUT.rgba        the launcher's own player on SDL's dummy screen and sound: 1 s of the start, the middle, then the last 1.5 s to its end;
 //                                            the three pictures go to OUT.rgba (320x240 each) and a line says when the picture and the sound ended

@@ -494,6 +494,7 @@ void test_settings() {
             a.arcade_time_of_day = 2;
             a.arcade_weather = 3;
             a.arcade_shuffle_weather = true;
+            a.arcade_shuffle_style = a.split_players[1].shuffle_style = true;
             a.quick_skater = 5;
             a.arcade_decks[5] = 6;
             a.arcade_decks[14] = 12;
@@ -507,10 +508,11 @@ void test_settings() {
             CHECK(ini.get_int("Arcade", "TimeOfDay", -1) == 2 && ini.get_int("Arcade", "Weather", -1) == 3 && ini.get_bool("Arcade", "ShuffleWeather", false));
             const Settings back = read_settings(ini);
             CHECK(back.arcade_time_of_day == 2 && back.arcade_weather == 3 && back.arcade_shuffle_weather && !back.arcade_shuffle_time_of_day);
+            CHECK(back.arcade_shuffle_style && back.split_players[1].shuffle_style && !back.split_players[0].shuffle_style);
             Settings stale;
             stale.time_of_day = 4;
             copy_arcade_keys(stale, back);
-            CHECK(stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
+            CHECK(stale.arcade_shuffle_style && stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
             CHECK(stale.arcade_ride == "bmx" && stale.arcade_kart_paint == "pink" && read_settings(IniFile{}).arcade_ride == "skater" && read_settings(IniFile{}).arcade_kart_paint == "cream");
             CHECK(back.arcade_decks == a.arcade_decks && back.arcade_trucks == a.arcade_trucks && stale.arcade_decks[14] == 12 && stale.arcade_trucks[5] == 2);
             CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && !Settings{}.upscale_prompt_dismissed);   // a new file: Real Time, Clear, as the game's default
@@ -5165,15 +5167,15 @@ void test_films(const fs::path& scratch) {
         write_film(game / name, {1});
     }
     const std::vector<FilmEntry> own = list_films(game, imported);   // no disc: the PC game's alone
-    CHECK(own.size() == 5 && own[0].name == "Intro" && own[1].name == "Tony Hawk" && own[2].name == "McSqueeb" && own[3].name == "NY City" && own[4].name == "Activision logo");
-    CHECK(own[0].game == 2 && !own[0].psx() && own[3].kind == FilmKind::Levels && own[4].kind == FilmKind::Intros);
+    CHECK(own.size() == 4 && own[0].name == "Intro" && own[1].name == "Tony Hawk" && own[2].name == "McSqueeb" && own[3].name == "Activision logo");   // (ny: a level's clip, left out)
+    CHECK(own[0].game == 2 && !own[0].psx() && own[3].kind == FilmKind::Intros);
     for (const char* name : {"THPS1/films/goldfing.str", "THPS1/films/hawk.str", "THPS1/films/logo.str", "THPS1/films/bails.str", "THPS4/films/kona.str", "THPS4/films/new.str"}) {
         write_film(imported / name, {1});
     }
     const std::vector<FilmEntry> all = list_films(game, imported);
-    CHECK(all.size() == 11 && all[0].name == "Tony Hawk" && all[0].psx() && all[1].name == "Bails" && all[2].name == "Goldfinger - Superman" && all[3].name == "Neversoft logo");
-    CHECK(all[4].game == 2 && all[9].name == "Kona Skatepark" && all[10].name == "new" && all[10].game == 4);
-    CHECK(filter_films(all, 0, 0).size() == 11 && filter_films(all, 1, 0).size() == 4 && filter_films(all, 3, 0).empty());
+    CHECK(all.size() == 10 && all[0].name == "Tony Hawk" && all[0].psx() && all[1].name == "Bails" && all[2].name == "Goldfinger - Superman" && all[3].name == "Neversoft logo");
+    CHECK(all[4].game == 2 && all[8].name == "Kona Skatepark" && all[9].name == "new" && all[9].game == 4);
+    CHECK(filter_films(all, 0, 0).size() == 10 && filter_films(all, 1, 0).size() == 4 && filter_films(all, 3, 0).empty());
     CHECK((filter_films(all, 0, static_cast<int>(FilmKind::Music) + 1) == std::vector<int>{2}) && filter_films(all, 2, static_cast<int>(FilmKind::Skaters) + 1).size() == 2);
 }
 
@@ -6041,7 +6043,10 @@ void test_new_skaters(const fs::path& scratch) {
     };
     find_new_skaters(nothing);
     const std::vector<int> today = offered_skaters();
-    CHECK(today.size() == 19 - 0 && today.back() == 19 && !ns::there(20) && opentony::stats::skater_places({}).size() == 19);
+    CHECK(today.size() == 19 && today[12] == 12 && today[13] == 17 && today[15] == 19 && today[16] == 13);   // the pros, the secret ones, the custom ones
+    CHECK(skater_game_name(17) == "Officer Dick (THPS2)" && skater_game_name(22) == "Officer Dick (THPS3)" && skater_game_name(20) == "Bam Margera (THPS3)" && skater_game(24) == 4);
+    CHECK(thps2_deck_count() > 100);
+    CHECK(today.size() == 19 && today.back() == 15 && !ns::there(20) && opentony::stats::skater_places({}).size() == 19);
     CHECK(ns::number("thps3:bam") == 20 && ns::number("thps4:chef") == 24 && ns::number("thps3:nobody") == -1 && ns::number("") == -1);
 
     im::Skater first;

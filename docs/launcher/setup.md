@@ -2,6 +2,9 @@
 
 Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
 
+**The four games (2026-12-23).** The setup page lists THPS1 to THPS4 in order (`game_files_list(true)`): THPS2 "PC version, required", the others "PlayStation disc, optional", each with Add. On a new install (`first_setup`) the page stays when
+THPS2 is in, with Continue, unless all three discs are there (`setup_done`); opened from System's Change... it goes home at once. Settings > System has the same order; every row counts levels, songs, decks, films (`thps2_contents`; THPS1 no levels: they are THPS2's).
+
 1. **Finding the game files.** The setup screen is a drop zone (a dashed box that lights up while a file is dragged over the window:
    `SDL_EVENT_DROP_BEGIN`/`POSITION`) with two buttons of the same size in it: **Choose a file...** opens a file dialog for anything the game can come
    from, **Choose a folder...** a folder dialog; a file or folder dropped on the window (`SDL_EVENT_DROP_FILE`) counts the same. The dialogs open in the

@@ -22,7 +22,6 @@ enum Bit : std::uint32_t {
     kLipExtend = 1u << 6,     // THPS4, with its balance on a lip
     kMultiFlip = 1u << 7,     // THPS4
     kPhysics = 1u << 9,       // THPS1, THPS3 and THPS4: the numbers of moves_numbers.hpp
-    kMeter = 1u << 8,         // THPS3 and THPS4: a rail's balance shown. A thing to look at: it makes no other rules
 };
 
 struct Move {
@@ -43,7 +42,6 @@ inline constexpr std::array kMoves{
     Move{kLipExtend, "lip_extension", "Lip extensions", "From THPS4: a lip trick is held by balance (Left and Right) until you jump, and a direction and Grind changes it to another one.", 0b1000},
     Move{kMultiFlip, "multi_flip", "Double and triple flips", "From THPS4: off a ramp, tap Flip two or three times for a double (5 times the points) or triple (10 times): Kickflip, Heelflip, Impossible, Pop Shove It.", 0b1000},
     Move{kPhysics, "speed_and_jump", "Speed and jump of the game", "The jumps, turns, speed limits and grind balance of the game the level is from. THPS1's are the ones that feel different.", 0b1101},
-    Move{kMeter, "balance_meter", "Balance meter", "From THPS3: shows your balance in a grind. It changes no scores.", 0b1100},
 };
 
 // The moves of THPS<game>
@@ -56,10 +54,17 @@ constexpr std::uint32_t preset(int game) noexcept {
 }
 inline constexpr std::uint32_t kThps2 = preset(2);
 
-// [Game] Moves, OT_MOVES
+// [Game] Moves, OT_MOVES: the launcher's Gameplay row, with what each is under it
 enum class Choice { thps1, thps2, thps3, thps4, match, custom };
 inline constexpr std::array<const char*, 6> kChoiceKeys{"thps1", "thps2", "thps3", "thps4", "match", "custom"};
 inline constexpr std::array<const char*, 6> kChoiceNames{"THPS1", "THPS2", "THPS3", "THPS4", "Match the level's game", "Custom"};
+
+inline constexpr std::array<const char*, 6> kChoiceTexts{"No manuals, lower airs, slower turns.",
+                                                          "The original: manuals, no reverts.",
+                                                          "Adds reverts.",
+                                                          "Adds spine transfers, level outs, pivots, and more grind, lip and flip tricks.",
+                                                          "Each level plays like the game it came from.",
+                                                          "Pick your own mix."};
 
 constexpr Choice parse_choice(std::string_view key) noexcept {
     for (std::size_t k = 0; k < kChoiceKeys.size(); ++k) {
@@ -106,7 +111,7 @@ struct Rules {
 inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int forced = 0) {
     if (forced == 0 && choice == Choice::custom) {
         const int physics = (custom & kPhysics) != 0 && level_game >= 1 && level_game <= 4 ? level_game : 2;
-        return (custom & ~kMeter) == kThps2 ? Rules{custom, 2, {}} : Rules{custom, 4, "custom", physics};
+        return custom == kThps2 ? Rules{custom, 2, {}} : Rules{custom, 4, "custom", physics};
     }
     int game = forced != 0 ? forced : choice == Choice::match ? level_game : static_cast<int>(choice) + 1;
     if (game < 1 || game > 4) {
@@ -118,16 +123,16 @@ inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int fo
 // The score file's tag as the pages say it
 inline std::string tag_name(std::string_view tag) {
     if (tag.empty()) {
-        return "THPS2 moves";
+        return "THPS2 gameplay";
     }
     if (tag == "custom") {
-        return "Custom moves";
+        return "Custom gameplay";
     }
     std::string name(tag);
     for (char& c : name) {
         c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
     }
-    return name + " moves";
+    return name + " gameplay";
 }
 
 }  // namespace opentony::runtime::moves

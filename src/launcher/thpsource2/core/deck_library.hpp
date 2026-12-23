@@ -52,5 +52,7 @@ std::vector<const opentony::runtime::styles::Entry*> skater_styles(const std::fi
 
 // Deck `deck` (0..7, a created skater's 0..19) of `skater`'s set: THPS2's, a new skater's from his disc
 decks::Ref own_deck_ref(int skater, int deck);
+// How many decks THPS2 has (pictures by file)
+int thps2_deck_count();
 
 }  // namespace thpsource2

@@ -1,5 +1,5 @@
-// The Extras page's player and its tiles' pictures (plans PSXAssets.md A13; docs/launcher/home.md "Extras"), on SDL's renderer and sound. The page itself is
-// main.cpp's extras_page. Everything but the tiles' decoding runs on the window's thread, a little each frame.
+// The Films page's player and its tiles' pictures (plans PSXAssets.md A13; docs/launcher/home.md "Films"), on SDL's renderer and sound. The page itself is
+// main.cpp's films_page. Everything but the tiles' decoding runs on the window's thread, a little each frame.
 #pragma once
 
 #include <SDL3/SDL.h>

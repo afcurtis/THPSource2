@@ -234,10 +234,7 @@ std::string arcade_setting(int row, int direction) {
     if (direction != 0 && !arcade::off(c, which)) {
         arcade::step(c, which, direction);
         static std::mt19937 random{std::random_device{}()};
-        if (which == arcade::kMoves) {
-            moves_choose(c.moves, c.moves_custom);   // the home has no run: in play at once
-        } else if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kDeck || which == arcade::kTrucks || which == arcade::kRide ||
-                   which == arcade::kPaint) {
+        if (which == arcade::kSkater || which == arcade::kStyle || which == arcade::kRide || which == arcade::kPaint) {
             arcade::reroll(a.next, c, which, static_cast<std::uint32_t>(random()));   // (RIDE and PAINT wait for APPLY too: the home reloads)
         } else {
             arcade::reroll(a.loaded, c, which, static_cast<std::uint32_t>(random()));
@@ -259,8 +256,7 @@ bool arcade_setting_off(int row) {
     return row >= 0 && row < static_cast<int>(rows.size()) && arcade::off(c, rows[static_cast<std::size_t>(row)]);
 }
 
-// The skater, style or deck chosen differs from the one on screen: true, and the next trip (the home's reload) takes it. New trucks are not seen on the home: they
-// wait for the next level (arcade_pick loads it, even the same level and mode, as they differ from the loaded ones)
+// The skater or style chosen differs from the one on screen: true, and the next trip (the home's reload) takes it
 bool arcade_settings_skater() {
     const ArcadeSettingsState& a = g_arcade_settings;
     return a.next.ride != a.loaded.ride || a.next.paint != a.loaded.paint || skater_waits(a);
@@ -291,13 +287,17 @@ void arcade_settings_discard() {
     if (!a.loaded.style_ref.empty() || arcade::style_worn(a.choice, a.loaded.skater) >= 0) {   // (a named style whose disc is gone stays named)
         a.choice.style_refs[arcade::row_of(a.loaded.skater)] = a.loaded.style_ref;
     }
-    a.choice.decks[arcade::row_of(a.loaded.skater)] = a.loaded.deck;
-    if (a.choice.drawn.empty()) {
-        a.choice.refs[arcade::row_of(a.loaded.skater)] = a.loaded.deck_ref;
+    a.choice.random_style = a.written.random_style;
+    if (a.choice.random_style) {   // the style on screen was drawn: the file's own choice stays
+        a.choice.look = std::min(a.written.look, thpsource2::skater_style_count(a.loaded.skater) - 1);
+        a.choice.style_refs = a.written.style_refs;
     }
     a.next.skater = a.loaded.skater;
     a.next.look = a.loaded.look;
-    arcade::equip(a.next, a.choice);   // the deck on screen; the trucks as stepped
+    a.next.style_ref = a.loaded.style_ref;
+    a.next.deck = a.loaded.deck;
+    a.next.deck_ref = a.loaded.deck_ref;
+    a.next.truck = a.loaded.truck;
 }
 
 void arcade_settings_close() {
@@ -312,7 +312,7 @@ void arcade_settings_close() {
         a.written = a.choice;
     }
     std::printf("options: arcade: settings %s (skater %d%s, look %d, deck %d, trucks %d, time %d%s, weather %d%s)\n", saved ? "written" : "NOT written",
-                a.choice.skater, a.choice.random_skater ? " random" : "", a.choice.look, arcade::deck_of(a.choice), arcade::truck_of(a.choice), a.choice.time_of_day,
+                a.choice.skater, a.choice.random_skater ? " random" : "", a.choice.look, a.next.deck, a.next.truck, a.choice.time_of_day,
                 a.choice.random_time ? " random" : "", a.choice.weather, a.choice.random_weather ? " random" : "");
     std::fflush(stdout);
 }
@@ -330,6 +330,9 @@ bool arcade_pick() {
         a.next.deck = a.loaded.deck;   // drawn with the skater, held with it
         a.next.deck_ref = a.loaded.deck_ref;
         a.next.style_ref = a.loaded.style_ref;
+        if (const int styles = arcade::styles_of(a.choice, a.next.skater); a.choice.random_style && styles > 0) {   // the style's own Shuffle draws for every level
+            arcade::wear(a.next, a.choice, static_cast<int>(random() % static_cast<std::uint32_t>(styles)));
+        }
     }
     std::printf("options: arcade: pick: skater %d, look %d, deck %d, trucks %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.deck, a.next.truck,
                 a.next.time_of_day, a.next.weather, a.next == a.loaded ? "" : " (load)");
@@ -361,13 +364,11 @@ void arcade_settings_boot(GameOptions& o) {
     a.path = path != nullptr ? path : "";
     a.choice = a.path.empty() ? arcade::Choice{} : arcade::from_ini(thpsource2::IniFile::load(a.path));
     a.file = a.path.empty() ? thpsource2::Settings{} : thpsource2::read_settings(thpsource2::IniFile::load(a.path));
-    for (std::size_t k = 0; k < a.choice.spare.size(); ++k) {
-        a.choice.spare_names[k] = deck_ref_name(a.choice.spare[k]);
+    for (std::size_t k = 0; k < a.choice.styles_here.size(); ++k) {
         a.choice.styles_here[k] = style_refs(static_cast<int>(k));
     }
     if (const char* drawn = std::getenv("OT_DECK"); drawn != nullptr && *drawn != '\0') {
         a.choice.drawn = drawn;
-        a.choice.drawn_name = deck_ref_name(drawn);
     }
     if (runtime::ride::state().chosen != runtime::ride::Ride::kSkater) {   // OT_RIDE, for tests
         a.choice.ride = runtime::ride::kRideNames[static_cast<std::size_t>(runtime::ride::state().chosen)];
@@ -390,6 +391,10 @@ void arcade_settings_boot(GameOptions& o) {
         arcade::equip(a.loaded, a.choice);
         if (a.choice.random_skater) {   // the launcher's Shuffle drew the skater: the deck drawn too
             a.loaded.deck = static_cast<int>(random() % static_cast<std::uint32_t>(thpsource2::skater_deck_count(o.quick_skater)));
+        }
+        if (const int styles = arcade::styles_of(a.choice, o.quick_skater); a.choice.random_style && styles > 0) {
+            arcade::wear(a.loaded, a.choice, static_cast<int>(random() % static_cast<std::uint32_t>(styles)));
+            o.quick_look = a.loaded.look;
         }
     } else {
         o.quick_skater = a.loaded.skater;

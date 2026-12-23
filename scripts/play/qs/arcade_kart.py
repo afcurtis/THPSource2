@@ -43,7 +43,7 @@ drive = ["0 pad axis 5 0", "2950 pad axis 5 32767", "3000 pad axis 0 -20000", "3
 keys += ["4300:esc:2", "4340:down:2", "4370:down:2", "4400:down:2", "4450:enter:2"]                    # END RUN
 keys += ["4650:down:2", "4680:down:2", "4720:enter:2"]                                                 # QUIT
 keys += ["5500:down:2", "5560:enter:2", "5640:right:2"]                                                # SETTINGS, SKATER
-keys += [f"{5700 + 30 * k}:down:2" for k in range(8)] + ["5980:enter:2", "6900:esc:2"]                 # APPLY, the menu
+keys += [f"{5700 + 30 * k}:down:2" for k in range(5)] + ["5980:enter:2", "6900:esc:2"]                 # APPLY, the menu
 shots = [540, 850, 960, 1010, 1960, 2080, 2170, 2280, 2880, 2950, 3000, 3900, 4420, 4700, 5450, 5700, 6880, 7000]
 command = [sys.executable, "scripts/play/qs/shots.py", name, "3", "free", "14400", ",".join(map(str, shots)), *keys, "OT_ARCADE=1", "OT_RIDE_TRACE=1", f"OT_INPUT_LOG={sw._wine_z_path(out / 'input.txt')}", "OT_INITIALS=TST",
            f"OPENTONY_SETTINGS={sw._wine_z_path(ini)}", f"OT_SCORES_FILE={sw._wine_z_path(records[0])}", f"OT_STATS_FILE={sw._wine_z_path(records[1])}"]

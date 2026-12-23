@@ -97,6 +97,7 @@ struct SplitPlayer {
     bool shuffle_deck = false;   // P1ShuffleDeck, P2ShuffleDeck: drawn at each start from the deck page's filters
     std::string style;        // [SplitScreen] P1ImportedStyle, P2ImportedStyle: a style of another game ("thps3:hawk2"), worn in place of look; empty: none
     std::string new_skater{};   // [SplitScreen] P1NewSkater, P2NewSkater: a skater of a disc by key ("thps3:bam", runtime/new_skaters.hpp), in place of `skater`; empty: none
+    bool shuffle_style = false;   // P1ShuffleStyle, P2ShuffleStyle: any of the skater's styles, drawn at each start
 };
 
 // Arcade's default stats table: every skater's ten stats at 10
@@ -218,6 +219,7 @@ struct Settings {
     // quick_look stays the one worn if the disc is removed
     PerSkater<std::string> arcade_style_refs{};
     bool arcade_shuffle_deck = false;
+    bool arcade_shuffle_style = false;   // [Arcade] ShuffleStyle: any of the skater's styles, of every game, for each Arcade level (drawn by the game)
     // [Arcade] Ride, KartPaint (plans golfcart.md C4): what Arcade's Free Skate is played on (runtime/ride.hpp kRideNames) and the kart's paint
     // (runtime/kart_model.hpp kPaintNames), chosen in the game's Settings. Words, kept as they are: one from a newer version survives this launcher
     std::string arcade_ride = "skater";
@@ -226,7 +228,7 @@ struct Settings {
     // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
     std::string moves = "thps2";
     std::string moves_custom = "manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump,balance_meter";
-    int film_volume = 80;   // [Launcher] FilmVolume: the Extras page's films, 0..100
+    int film_volume = 80;   // [Launcher] FilmVolume: the Films page's films, 0..100
     int deck_filter_game = 0;
     std::string deck_filter_skater;
     // OT_DECK, for one launch (never stored): the deck ShuffleDeck drew
@@ -476,7 +478,10 @@ int chosen_skater(const Settings& s);
 int chosen_skater(const SplitPlayer& player);
 void choose_skater(Settings& s, int skater);        // a new skater leaves THPS2's as it was, to fall back on
 void choose_skater(SplitPlayer& player, int skater);
-std::vector<int> offered_skaters();                 // quick_skater_offered's, then the new ones that are there
+std::vector<int> offered_skaters();                 // in the lists' order: THPS2's pros, secret and custom skaters, then the THPS3 and THPS4 ones that are there
+int skater_game(int skater);                        // the game a skater is listed under: 2, 3 or 4
+std::string skater_plain_name(int skater);          // the name without a game after it
+std::string skater_game_name(int skater);           // "Officer Dick (THPS3)"
 // [Skater <key>]: a new skater's own Deck (0..7), ImportedDeck, ImportedStyle, Trucks; written once one of them is not the default
 void read_new_skaters(Settings& s, const IniFile& ini);
 void write_new_skaters(IniFile& ini, const PerSkater<int>& decks, const PerSkater<std::string>& deck_refs, const PerSkater<std::string>& style_refs, const PerSkater<int>& trucks);
