@@ -5,7 +5,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
 ## Trick sets
 
 The game's Edit Tricks is a screen of the career's skater select, which a quick start passes over, so the Quick Start page has its own: the home page's Tricks row chooses a set (or
-"Each skater's own (Default)") and Edit Tricks... opens the editor, a page of its own. A set holds what the game's binding block holds
+"THPSn Default", below) and Edit Tricks... opens the editor, a page of its own. A set holds what the game's binding block holds
 (`re/evidence/functions/trick-database-runtime.md`): a trick for each of the 30 button combinations of the executable's table (`0x00540cb8`) and up to five specials,
 each one of the 36 special combinations (`0x00540e30`) with a special trick. One set is used for whichever skater the quick start has; PLAY never passes it and the
 career's records are never written in a quick start (the save lock above), so nothing outside the quick start changes.
@@ -64,7 +64,10 @@ import works, one from before this too, and removing a disc needs nothing.
 - **Start from** has a second list, the game, when another has that skater (`skater_games`): THPS1, THPS2, and a disc's (by name in its exe's roster) THPS3, THPS4. `skater_set(skater, game)` reads the disc's key stream; what THPS2's
   buttons cannot take goes to the nearest free ones, said under the row: One Foot Japan (a special in THPS2, a plain grab there) and Caballero's 180 Rock n Roll (a diagonal with Grind: left out). A row nobody fills
   gets THPS2's own trick there.
-  A skater of a disc (`docs/PSX_ASSETS.md` "New skaters") has his discs' alone, and with no set chosen plays the first of them (`new_skaters_text`, `OT_NEW_SKATERS`).
+  A skater of a disc (`docs/PSX_ASSETS.md` "New skaters") has his discs' alone, and with no set chosen plays the first of them (`tricks_game`).
+- **THPSn Default** (2026-12-23): `[Game] QuickTrickGame` (1 to 4, THPS2 at first), one choice for everyone with no set chosen. The Tricks row lists the games the skater has (`skater_games`; with the Skater Shuffle on, everybody's). A skater
+  without the chosen game's plays, and the row shows, THPS2's, a new one their first (`tricks_game`). Arcade's launch sends every offered skater whose tricks are not THPS2's in `OT_NEW_SKATERS` (`default_tricks_text`), so one picked in the game or shuffled has them too;
+  at the level select `new_skaters_host` writes the skater's into the career record (Tony Hawk's third style's block too) and puts the old ones back at the next. run.txt: "tricks: skater 0 has his own of another game", then the trick table's count. A Split Screen player has "The skater's own" or a set.
 - **Stats**: an imported trick joins the trick totals once it was landed. It does not tag a score.
 - **Extras** (`trick_list::Extra`): a THPS2 trick's script under another name, with its points, animations and single operands (`numbers`) swapped; appended `Animation`s are packed by `encode` (19 parts a frame, three
   angles and three offsets each, THPS2's skeleton; `decode` reads them). One whose name a disc already brought is skipped. Both callers (`TrickCatalog::load`, `install_trick_list`) must pass the same. Room left with

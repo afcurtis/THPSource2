@@ -1410,10 +1410,10 @@ void options_each_poll() {
     split_each_poll();    // the Split Screen's new modes and its rounds (standalone_split.cpp): nothing without OT_SPLIT_SCREEN
     gap_attack_each_poll();   // Arcade's GAP ATTACK (standalone_gaps.cpp): nothing in the other modes; before the stats, which take its points
     stats_each_poll();    // the stats file (standalone_stats.cpp): reads only; nothing without OT_STATS_FILE
-    if (o.has_quick_tricks && g_quick.level_select == 3 && !g_quick.summary_armed) {
+    if (const auto* lent = lent_tricks(); (o.has_quick_tricks || lent != nullptr) && g_quick.level_select == 3 && !g_quick.summary_armed) {
         static int polls_in_level = 0;
         if (++polls_in_level == 60) {   // the rules screen comes after the level and its trick table are built; a second or two on
-            report_quick_tricks(o.quick_tricks);
+            report_quick_tricks(o.has_quick_tricks ? o.quick_tricks : *lent);
         }
     }
     challenge_each_poll();   // the speed run's clock, the competition's heats (standalone_challenge.cpp): nothing in the other modes

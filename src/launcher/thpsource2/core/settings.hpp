@@ -262,9 +262,10 @@ struct Settings {
     int time_of_day = 0;           // kTimeOfDayNames: 0 Default (the game's own picture), then morning, midday, sunset, night, 5 Fast Cycle (morning to night over the run), 6 Real Time (the PC's clock)
     int weather = 0;               // kWeatherNames: 0 Default (the game's own: no weather added), 1 Overcast, 2 Rainy, 3 Snowy, 4 Clear (the engine's sunny) (warmer by day, none of it at night)
     std::string quick_trick_set;   // quick start only: the trick set (Config\TrickSets.ini, trick_sets.hpp) every skater gets; empty: each skater's own tricks
+    int quick_trick_game = 2;      // with no set: whose of the skater's own, THPS1's to THPS4's; one choice for everyone (TrickCatalog::tricks_game says what a skater without them plays)
     std::string quick_tricks;      // the chosen set as the game takes it (106 hex digits, trick_block_hex); never stored: the launch sets it from the set
     std::string trick_list;        // the merged trick list's id when a chosen set (either player's) has a trick of an imported disc (TrickCatalog::list_id); never stored
-    std::string new_skater_tricks; // the tricks a new skater has with no set chosen, for the game ("20:<106 hex>,21:<106 hex>"); never stored: the launch sets it
+    std::string default_tricks;    // the skaters' own tricks with no set chosen, where they are not THPS2's (TrickCatalog::default_tricks_text); never stored: the launch sets it
     // [SplitScreen]: the Split Screen page. split_start is never stored: its Start sets it for one launch (with split_tricks, player two's set as the game takes it)
     int split_mode = 0;            // kSplitModeNames
     int split_level = 0;
@@ -433,9 +434,8 @@ constexpr int kRealTimeOfDay = 6;   // kTimeOfDayNames: the PC's clock (OT_ATMOS
 extern const std::array<const char*, 5> kWeatherNames;
 float time_of_day_hour(int time_of_day);
 extern const std::array<const char*, 7> kArcadeTimeNames;   // Arcade's time of day list ([Arcade] TimeOfDay), as the game's Settings name them
-// The keys the game's Arcade Settings writes ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]): copied from `from` (a fresh read of the file after a run)
-void reset_player_choices(Settings& s);   // Settings > Player's Reset: every row of that tab at its default. Kept: what Arcade's free skate is ridden on, the deck page's filters
 std::string arcade_stats_summary(const Settings& s);   // the Stats row: "Maxed Stats" (every one 10), "All 7", "Custom", "Original" (an older file's), with ", no deck bonus" when that is off
+// The keys the game's Arcade Settings writes ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]): copied from `from` (a fresh read of the file after a run)
 void copy_arcade_keys(Settings& to, const Settings& from);   // the clock hour of a stop (0..24), or -1 for "the level's own"
 // A Quick Start launch's picks for the Shuffle boxes that are on, from `random` (any 32-bit number: the launcher gives a fresh one each launch); the level's pick follows
 // settings.quick_mode (set it first)
@@ -485,7 +485,8 @@ int chosen_skater(const Settings& s);
 int chosen_skater(const SplitPlayer& player);
 void choose_skater(Settings& s, int skater);        // a new skater leaves THPS2's as it was, to fall back on
 void choose_skater(SplitPlayer& player, int skater);
-std::vector<int> offered_skaters();                 // in the lists' order: the pros, the bonus skaters, the custom ones, each by name
+bool skater_before(int a, int b);                   // the order of every list of skaters: THPS2's pros in its own order, the discs' pro (Bam Margera), the bonus skaters, the custom ones
+std::vector<int> offered_skaters();                 // in that order
 int skater_game(int skater);                        // the game a skater is listed under: 2, 3 or 4
 bool skater_is_bonus(int skater);                   // the secret skaters, and the discs' but Bam Margera
 std::string skater_list_name(int skater);           // "Bob Burnquist", "Officer Dick (bonus)"

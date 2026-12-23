@@ -74,7 +74,7 @@ int main() {
     for (int k = 0; k < 4; ++k) {   // the three custom ones, then round
         step(c, kSkater, 1);
     }
-    CHECK(!c.random_skater && c.skater == 9 && c.look == thpsource2::skater_style_count(9) - 1 && c.look < 3);   // Andrew Reynolds, the first by name, has no style D
+    CHECK(!c.random_skater && c.skater == 0 && c.look == thpsource2::skater_style_count(0) - 1 && c.look <= 3);   // Tony Hawk, the first of THPS2's order
     for (int k = 0; k < 4; ++k) {
         step(c, kSkater, -1);
     }
@@ -277,11 +277,13 @@ int main() {
         step(d, kStyle, -1);
         step(d, kStyle, -1);
         CHECK(text(d, kStyle) == "STYLE  THPS3 A" && d.style_refs[0] == "thps3:hawk2");
-        step(d, kSkater, -1);   // Steve Caballero, before him by name
+        step(d, kSkater, 1);
+        step(d, kSkater, 1);   // Steve Caballero, the third
         CHECK(d.skater == 2 && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && styles(d) == thpsource2::skater_style_count(2) + 1);
         d.style_refs[2] = "thps3:hawk2";   // another skater's model: Steve's own is worn
         CHECK(roll(d, 1).style_ref.empty() && text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0);
-        step(d, kSkater, 1);
+        step(d, kSkater, -1);
+        step(d, kSkater, -1);
         CHECK(text(d, kStyle) == "STYLE  THPS3 A");
         d.styles_here[0] = {"thps1:hawk"};   // the disc removed: his own worn, the choice kept
         CHECK(text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && d.style_refs[0] == "thps3:hawk2");
@@ -320,10 +322,10 @@ int main() {
         CHECK(ini.get_int("Game", "QuickSkater", -1) == 2 && from_ini(ini).style_refs[20] == "thps4:bam");
         step(c, kStyle, 1);
         CHECK(text(c, kStyle) == "STYLE  THPS3 A" && c.style_refs[20].empty());
-        step(c, kSkater, 1);   // by name among the pros: Rodney Mullen after "Made Up"
-        CHECK(c.skater == 7);
+        step(c, kSkater, 1);   // the bonus skaters after Bam
+        CHECK(c.skater == 17);
         to_ini(ini, c);
-        CHECK(ini.get_string("Game", "NewSkater") == "" && ini.get_int("Game", "QuickSkater", -1) == 7);
+        CHECK(ini.get_string("Game", "NewSkater") == "" && ini.get_int("Game", "QuickSkater", -1) == 17);
         step(c, kSkater, -1);
         CHECK(c.skater == 20);
         c.styles_here[20] = {"thps3:bam"};

@@ -111,8 +111,11 @@ public:
     std::array<std::uint8_t, kTrickBlockSize> block(const TrickSet& set, std::vector<std::string>* problems = nullptr) const;
     // What the game needs to know of a block to play it (OT_TRICK_LIST): "" with THPS2's own tricks alone, else the merged list's hash
     std::string list_id(const std::array<std::uint8_t, kTrickBlockSize>& block) const;
-    // OT_NEW_SKATERS (standalone_new_skaters.cpp): the merged list's hash, then the tricks each of `skaters` (new ones) starts with; empty for none
-    std::string new_skaters_text(const std::vector<int>& skaters) const;
+    // The game whose tricks a skater plays when `chosen` is asked of everyone: that one if it has the skater, else THPS2, else (a new skater) their first
+    int tricks_game(int skater, int chosen) const;
+    // OT_NEW_SKATERS (standalone_new_skaters.cpp): the merged list's hash, then the tricks of each of `skaters` in tricks_game(skater, chosen); a THPS2 skater with
+    // THPS2's is left out (the game has those). Empty for none
+    std::string default_tricks_text(const std::vector<int>& skaters, int chosen) const;
     // The editor's Shuffle, one page at a time. An ordinary page: each row that has a trick gets another of the page's own kind (a flip trick on the Flip page, a grab
     // on the Grab page, a lip trick, a grind), none twice on the page and, where the list allows, not the one it had. The Specials: each slot keeps its buttons and
     // gets another special of its kind (an air special, flip or grab, stays air; a grind, a lip trick and a manual stay one), none on two slots. An empty row gets a

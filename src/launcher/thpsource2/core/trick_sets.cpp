@@ -500,11 +500,17 @@ TrickSet TrickCatalog::skater_set(int skater, int game, std::vector<std::string>
     return rt::new_skaters::is_new(skater) && game != first ? skater_set(skater, first, notes) : skater_set(skater);
 }
 
-std::string TrickCatalog::new_skaters_text(const std::vector<int>& skaters) const {
+int TrickCatalog::tricks_game(int skater, int chosen) const {
+    const std::vector<int> games = skater_games(skater);
+    const auto has = [&](int game) { return std::find(games.begin(), games.end(), game) != games.end(); };
+    return has(chosen) ? chosen : has(2) ? 2 : games.front();
+}
+
+std::string TrickCatalog::default_tricks_text(const std::vector<int>& skaters, int chosen) const {
     std::string list, text;
     for (const int skater : skaters) {
-        if (rt::new_skaters::is_new(skater)) {
-            const auto tricks = block(skater_set(skater, skater_games(skater).front()));
+        if (const int game = tricks_game(skater, chosen); game != 2 || rt::new_skaters::is_new(skater)) {
+            const auto tricks = block(skater_set(skater, game));
             list = list.empty() ? list_id(tricks) : list;
             text += (text.empty() ? "" : ",") + std::to_string(skater) + ":" + trick_block_hex(tricks);
         }

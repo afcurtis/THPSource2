@@ -713,6 +713,7 @@ std::vector<int> progress_skater_list() {
             out.push_back(k);
         }
     }
+    std::sort(out.begin(), out.end(), thpsource2::skater_before);
     return out;
 }
 

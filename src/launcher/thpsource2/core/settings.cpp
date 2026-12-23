@@ -329,21 +329,6 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_vanilla_stats = from.arcade_vanilla_stats;
     to.arcade_deck_premium = from.arcade_deck_premium;
 }
-void reset_player_choices(Settings& s) {
-    Settings fresh = default_settings();
-    fresh.arcade_ride = s.arcade_ride;
-    fresh.arcade_kart_paint = s.arcade_kart_paint;
-    fresh.deck_filter_game = s.deck_filter_game;
-    fresh.deck_filter_skater = s.deck_filter_skater;
-    copy_arcade_keys(s, fresh);
-    s.moves_custom = read_settings(IniFile{}).moves_custom;   // as a file reads back: the plain default still names a switch that is gone (balance_meter)
-    s.initials = fresh.initials;
-    s.quick_trick_set = fresh.quick_trick_set;
-    s.time_of_day = fresh.time_of_day;
-    s.weather = fresh.weather;
-    s.shuffle_time_of_day = fresh.shuffle_time_of_day;
-    s.shuffle_weather = fresh.shuffle_weather;
-}
 std::string arcade_stats_summary(const Settings& s) {
     if (s.arcade_vanilla_stats != PerSkater<int>{}) {
         return "Original";
@@ -458,6 +443,10 @@ void choose(int& row, std::string& key, int skater) {
 }  // namespace
 void choose_skater(Settings& s, int skater) { choose(s.quick_skater, s.new_skater, skater); }
 void choose_skater(SplitPlayer& player, int skater) { choose(player.skater, player.new_skater, skater); }
+bool skater_before(int a, int b) {
+    const auto group = [](int k) { return skater_is_custom(k) ? 3 : skater_is_bonus(k) ? 2 : opentony::runtime::new_skaters::is_new(k) ? 1 : 0; };
+    return std::pair(group(a), a) < std::pair(group(b), b);
+}
 std::vector<int> offered_skaters() {
     std::vector<int> out;
     for (int k = 0; k < static_cast<int>(kSkaterSlots); ++k) {
@@ -465,8 +454,7 @@ std::vector<int> offered_skaters() {
             out.push_back(k);
         }
     }
-    const auto place = [](int k) { return std::pair(skater_is_custom(k) ? 2 : skater_is_bonus(k) ? 1 : 0, std::string_view(skater_label(k))); };
-    std::stable_sort(out.begin(), out.end(), [&](int a, int b) { return place(a) < place(b); });
+    std::sort(out.begin(), out.end(), skater_before);
     return out;
 }
 
@@ -1107,6 +1095,8 @@ Settings read_settings(const IniFile& ini) {
     s.time_of_day = std::clamp(ini.get_int(kAtmosphere, "TimeOfDay", d.time_of_day), 0, static_cast<int>(kTimeOfDayNames.size()) - 1);
     s.weather = std::clamp(ini.get_int(kAtmosphere, "Weather", d.weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
     s.quick_trick_set = ini.get_string(kGame, "QuickTrickSet", d.quick_trick_set);
+    s.quick_trick_game = ini.get_int(kGame, "QuickTrickGame", d.quick_trick_game);
+    s.quick_trick_game = s.quick_trick_game >= 1 && s.quick_trick_game <= 4 ? s.quick_trick_game : d.quick_trick_game;
     {
         namespace moves = opentony::runtime::moves;
         s.moves = moves::kChoiceKeys[static_cast<std::size_t>(moves::parse_choice(ini.get_string(kGame, "Moves", d.moves)))];
@@ -1322,6 +1312,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kAtmosphere, "TimeOfDay", s.time_of_day);
     ini.set_int(kAtmosphere, "Weather", s.weather);
     ini.set(kGame, "QuickTrickSet", s.quick_trick_set);
+    ini.set(kGame, "QuickTrickGame", std::to_string(s.quick_trick_game));
     ini.set(kGame, "Moves", s.moves);
     ini.set(kGame, "MovesCustom", s.moves_custom);
     ini.set_int("Arcade", "TimeOfDay", s.arcade_time_of_day);
@@ -1627,7 +1618,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // the quick start's trick set (trick_sets.hpp): the binding block every skater's career record gets before the level builds its trick table
     env.emplace_back("OT_QUICK_TRICKS", (s.quick_start || split || arcade) && s.quick_tricks.size() == 106 ? s.quick_tricks : "");
     env.emplace_back("OT_TRICK_LIST", (s.quick_start || split || arcade) && s.trick_list.size() == 8 ? s.trick_list : "");   // a set with a trick of THPS3's or THPS4's
-    env.emplace_back("OT_NEW_SKATERS", split || arcade ? s.new_skater_tricks : "");   // the new skaters' own tricks (new_skater_tricks_text)
+    env.emplace_back("OT_NEW_SKATERS", split || arcade ? s.default_tricks : "");   // the skaters' own tricks past THPS2's (TrickCatalog::default_tricks_text)
     // the moves (standalone_moves.cpp): Arcade and the Split Screen only; unset, THPS2's
     env.emplace_back("OT_MOVES", (split || arcade) && s.moves != "thps2" ? s.moves : "");
     env.emplace_back("OT_MOVES_CUSTOM", (split || arcade) && s.moves == "custom" ? s.moves_custom : "");

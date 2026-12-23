@@ -55,7 +55,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **List** (`core/deck_library.cpp`, launcher only): THPS2's from `Data\Unpacked\data\data`, then THPS1, THPS3, THPS4; one tile a picture, its games and skaters merged
   (`same_deck`: of the board's inside at most 1 pixel in 100 differs by more than 4/31 after a 3x3 mean; measured: same art <= 0.34, nearest different 2.2). The USA discs give
   499 tiles; 0.3 s to read. `s2dze0?a` without a name (red boards with a number) are left out; other unlisted pictures are "THPS3 deck 14", under All skaters only.
-- **Page:** `View::Decks` (`main.cpp` `deck_page`, `deck_row`); `--page decks` (Arcade), `--page decks2` (Split Screen's player two). Filters in `[Arcade] DeckGame`, `DeckSkater`.
+- **Page:** `View::Decks` (`main.cpp` `deck_page`, `deck_row`); `--page decks` (Arcade), `--page decks2` (Split Screen's player two). It opens on the skater's own decks (`deck_show_skater`; All for one with none). `[Arcade] DeckGame`, `DeckSkater` are what the Shuffle draws from: written while the page's Shuffle is on, and shown when it opens so.
 - **Settings:** `[Arcade] ImportedDecks` (20 names by skater row, empty: `Decks`' 0..7, which stays the stat stand-in), `ShuffleDeck`; `[SplitScreen] P1Deck`, `P2Deck`,
   `P1ShuffleDeck`, `P2ShuffleDeck`. Shuffle is drawn by the launcher at each start (`OT_DECK`; the Split Screen's in `OT_SPLIT_SCREEN` `deck1=`, `deck2=`).
 - **Game:** `CoreKit::setup_appearance` asks `HostOptions::board_picture` (Arcade and Split Screen only) before loading `s2g*`; `standalone_deck.cpp` hands the file backend the
@@ -103,10 +103,10 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   skater, never offered), player two's on row 15 (the Split Screen offers no created one). The row is a copy of a THPS2 one (`like`: base stats, voice) with his name, face, flags; without the row's flag 0x02 nothing
   treats it as created. `row_of_skater` and `skater_of_row` are the only crossing: memory has the row, every file, list and setting the number.
 - **Models, deck:** through `style_model` and `board_picture` as A3's and A4's; with no style or deck named, his first. **Tricks:** `OT_NEW_SKATERS` = `<merged list's hash>;<number>:<106 hex>,...`
-  (`TrickCatalog::new_skaters_text`: the disc's own set) into the row's career record, the merged list served for that level alone (`new_skater_trick_list`). A chosen trick set wins.
+  (`TrickCatalog::default_tricks_text`: the disc's own set, of the game chosen in Settings > Player's Tricks; THPS2's skaters are in it too when theirs is another game's) into the row's career record, the merged list served for that level alone (`new_skater_trick_list`). A chosen trick set wins.
 - **Settings:** `[Game] NewSkater`, `[SplitScreen] P1NewSkater`, `P2NewSkater` beside the THPS2 skater, who plays while the disc is gone (the key is kept); `[Skater <key>]` `Deck`, `ImportedDeck`, `ImportedStyle`,
   `Trucks`, written once changed. The 20-value keys stay 20. Read and set with `chosen_skater`, `choose_skater`, `offered_skaters`. A launch naming one that is not there: Tony Hawk, a line in run.txt.
-- **Files:** older builds read the lines (a skater number below 1000 with its name; careers up to 63). The game's own ten-best table has no place for him (`score_recorder.hpp`). Progress has his page; no total counts him.
+- **Files:** older builds read the lines (a skater number below 1000 with its name; careers up to 63). The game's own ten-best table has no place for him (`score_recorder.hpp`). Progress has his page; the completion totals count him while his disc is there (`skater_total`), the trophies never.
 - **Checked** under Wine: each model in the air, on a rail, at a lip, in a bail, with his specials; Bam's THPS4 model and the clown's second outfit riding and in the air only. The clown has the others' height: no scaling was
   found in THPS4's exe by a short search, which settles nothing.
 

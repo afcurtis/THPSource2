@@ -524,34 +524,7 @@ void test_settings() {
             CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && !Settings{}.upscale_prompt_dismissed);   // a new file: Real Time, Clear, as the game's default
         }
         {
-            // Settings > Player's Reset: every row of the tab, and nothing else
-            const auto settings_text = [](const Settings& of) {
-                IniFile ini;
-                write_settings(ini, of);
-                return ini.text();
-            };
-            Settings first = read_settings(IniFile{});   // a new install: nothing to reset
-            const std::string before = settings_text(first);
-            reset_player_choices(first);
-            CHECK(settings_text(first) == before);
             Settings s = default_settings();
-            s.quick_skater = 5;
-            s.shuffle_skater = s.arcade_shuffle_deck = s.shuffle_weather = true;
-            s.arcade_trucks[5] = 2;
-            s.moves = "thps4";
-            s.initials = "ABC";
-            s.quick_trick_set = "Mine";
-            s.arcade_stats[0][0] = 3;
-            s.time_of_day = 4;
-            s.arcade_weather = 2;
-            Settings kept = read_settings(IniFile{});
-            s.arcade_ride = kept.arcade_ride = "kart";
-            s.deck_filter_game = kept.deck_filter_game = 3;
-            s.music_level = kept.music_level = 2;
-            s.split_weather = kept.split_weather = 1;
-            CHECK(settings_text(s) != settings_text(kept));
-            reset_player_choices(s);
-            CHECK(settings_text(s) == settings_text(kept));
             // the Stats row's text
             CHECK(arcade_stats_summary(s) == "Maxed Stats");
             s.arcade_deck_premium.fill(0);
@@ -2764,13 +2737,28 @@ void test_stats(const fs::path& scratch) {
             CHECK(here.combo && here.combo->value == 7000 && st::contest_bests(runs, visits, 5, "thps3").combo->value == 60000 && st::contest_bests(runs, visits, 5, "thps3").total->judged == 2990);
             const st::ContestBests none = st::contest_bests(runs, visits, 22, "");
             CHECK(!none.total && !none.heat && !none.combo);
+            // All movesets: every game's runs ranked together, each keeping whose moves it had
+            std::vector<opentony::scores::Record> mixed(3);
+            for (std::size_t k = 0; k < mixed.size(); ++k) {
+                mixed[k].mode = opentony::scores::Mode::Competition;
+                mixed[k].level = 22;
+                mixed[k].order = k;
+                mixed[k].judged = 500 + 10 * static_cast<int>(k);
+            }
+            mixed[1].rules = "thps3";
+            mixed[2].rules = "thps4";
+            const auto together = opentony::scores::best(mixed, 22, opentony::scores::Board::Competitions, 20);
+            CHECK(together.size() == 3 && together[0].rules == "thps4" && together[1].rules == "thps3" && together[2].rules.empty());
+            CHECK(st::contest_bests(mixed, {}, 22, std::nullopt).total->judged == 520 && st::contest_bests(mixed, {}, 22, "").total->judged == 500 &&
+                  st::contest_bests(mixed, {}, 22, "thps3").total->judged == 510);
+            CHECK(opentony::runtime::moves::tag_game("") == "THPS2" && opentony::runtime::moves::tag_game("thps4") == "THPS4" && opentony::runtime::moves::tag_name("custom") == "Custom moveset");
         }
         CHECK(st::percent_tenth(0, 0) == "-" && st::percent_tenth(168, 2791) == "6.0%" && st::percent_tenth(2790, 2791) == "99.9%" && st::percent_tenth(5, 5) == "100%" && st::percent_tenth(1, 2791) == "0.0%");
         CHECK(st::is_contest_level(2) && st::is_contest_level(5) && st::is_contest_level(7) && st::is_contest_level(17) && st::is_contest_level(28) && !st::is_contest_level(0) && !st::is_contest_level(8) &&
               !st::is_contest_level(14));
         // the roster: every character but the fourth created skater (16), which the game never offers: "5 / 19 skaters"
         CHECK(st::is_listed_skater(0) && st::is_listed_skater(13) && st::is_listed_skater(15) && !st::is_listed_skater(16) && st::is_listed_skater(19) &&
-              !st::is_listed_skater(20) && !st::is_listed_skater(-1) && st::kSkaterCount == 19);
+              !st::is_listed_skater(20) && !st::is_listed_skater(-1) && st::skater_total() == 19);
         CHECK(st::skater_count({0, 4, 4, 12, 16, 17, 19}) == 5 && st::skater_count_text(5) == "5 / 19 skaters" && st::skater_count_text(st::skater_count({})) == "0 / 19 skaters");
         CHECK(st::skater_places({}).size() == 19);
         CHECK(goals[1].skater_ids == std::vector<int>({0, 1}));
@@ -3908,6 +3896,11 @@ void test_trick_sets(const char* tricks_bin) {
     IniFile stored;
     write_settings(stored, quick);
     CHECK(read_settings(stored).quick_trick_set == "Mine" && stored.get_string("Game", "QuickTrickSet") == "Mine");
+    CHECK(read_settings(stored).quick_trick_game == 2);
+    stored.set("Game", "QuickTrickGame", "4");
+    CHECK(read_settings(stored).quick_trick_game == 4);
+    stored.set("Game", "QuickTrickGame", "7");
+    CHECK(read_settings(stored).quick_trick_game == 2);
     quick.quick_tricks = std::string(106, 'f');
     const auto tricks_env = [](const Settings& s) {
         for (const auto& [key, text] : launch_environment(s, "")) {
@@ -4129,6 +4122,16 @@ void test_imported_tricks(const char* tricks_bin, const char* imported) {
                 CHECK(!set.combos[a].empty() && std::count(set.combos.begin(), set.combos.end(), set.combos[a]) == 1);
             }
         }
+    }
+    // "THPS4 Default" for everyone: a skater without THPS4's tricks plays THPS2's, a new one his own first
+    CHECK(all->tricks_game(0, 4) == 4 && all->tricks_game(1, 3) == 2 && all->tricks_game(19, 4) == 2 && all->tricks_game(13, 1) == 2 && base->tricks_game(0, 4) == 2);
+    CHECK(all->default_tricks_text({0, 1, 19}, 2).empty() && all->default_tricks_text({19}, 4).empty());
+    {
+        const std::string text = all->default_tricks_text({0, 1, 19}, 4);
+        CHECK(text.find(";0:" + trick_block_hex(all->block(all->skater_set(0, 4))) + ",1:") == 8 && text.find(",19:") == std::string::npos);
+        const std::vector<int> bam = all->skater_games(20);
+        CHECK(bam == (std::vector<int>{3, 4}) && all->tricks_game(20, 4) == 4 && all->tricks_game(20, 2) == 3 && all->tricks_game(20, 1) == 3);
+        CHECK(all->default_tricks_text({20}, 2).find(";20:" + trick_block_hex(all->block(all->skater_set(20, 3)))) == 8);
     }
     std::vector<std::string> notes;
     CHECK(all->skater_set(6, 3, &notes).specials[0] == (TrickSet::Special{"Right,Down+Flip", "misty flip"}) && notes.size() == 1);
@@ -6544,7 +6547,7 @@ void test_new_skaters(const fs::path& scratch) {
     };
     find_new_skaters(nothing);
     const std::vector<int> today = offered_skaters();
-    CHECK(today.size() == 19 && today[0] == 9 && today[1] == 1 && today[12] == 0 && today[13] == 17 && today[15] == 19 && today[16] == 13);   // the pros, the bonus ones, the custom ones, by name
+    CHECK(today == (std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 19, 13, 14, 15}));   // THPS2's order, the bonus ones, the custom ones
     CHECK(skater_list_name(17) == "Officer Dick (bonus)" && skater_list_name(20) == "Bam Margera" && skater_list_name(21) == "Wolverine (bonus)" && skater_list_name(13) == "Custom Skater A" && skater_game(23) == 4);
     CHECK(thps2_deck_count() > 100);
     CHECK(today.size() == 19 && today.back() == 15 && !ns::there(20) && opentony::stats::skater_places({}).size() == 19);
@@ -6576,7 +6579,21 @@ void test_new_skaters(const fs::path& scratch) {
     CHECK(ns::there(20) && !ns::there(21) && !ns::there(22) && ns::there(23));
     CHECK(std::string(skater_label(20)) == "Disc Name One" && std::string(skater_label(23)) == ns::of(23).name);
     CHECK(ns::found(20).styles == (std::vector<std::string>{"thps3:bam", "thps4:bam"}) && ns::found(23).styles == std::vector<std::string>{"thps4:secret2"});
-    CHECK(offered_skaters().size() == today.size() + 2 && offered_skaters()[4] == 20 && offered_skaters()[14] == 23 && offered_skaters().back() == 15 && skater_deck_count(20) == 8 && skater_style_count(20) == 1);
+    CHECK(offered_skaters() == (std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 17, 18, 19, 23, 13, 14, 15}) && skater_deck_count(20) == 8 && skater_style_count(20) == 1);
+    {   // completion counts the skaters there are
+        namespace st = opentony::stats;
+        CHECK(st::skater_total() == 21 && st::is_counted_skater(20) && !st::is_counted_skater(21) && !st::is_listed_skater(20) && st::skater_count({0, 20, 21}) == 2);
+        ns::table()[1].there = ns::table()[2].there = true;
+        CHECK(st::skater_total() == 23 && st::skater_count_text(st::skater_count({0, 16, 20, 21})) == "3 / 23 skaters" && offered_skaters().size() == 23);
+        CHECK(offered_skaters()[13] == 20 && offered_skaters()[19] == 23 && offered_skaters()[20] == 13);
+        st::SavedCareer saved;
+        saved.masks[20][0] = 0x008;
+        saved.masks[21][5] = 0x400;
+        const st::Completion hangar = st::level_completion({}, {}, 0, saved), street = st::level_completion({}, {}, 5, saved);
+        CHECK(hangar.goals_total == 230 && hangar.goals == 1 && street.golds_total == 23 && street.golds == 1);
+        ns::table()[1].there = ns::table()[2].there = false;
+        CHECK(st::level_completion({}, {}, 5, saved).golds == 0);
+    }
     CHECK(own_deck_ref(20, 0) == (decks::Ref{3, "s2dxx01n"}) && std::string(skater_deck_name(20, 0)) == "Deck One");
     CHECK(own_deck_ref(20, 2) == own_deck_ref(13, 2) && own_deck_ref(23, 0) == own_deck_ref(13, 0) && !own_deck_ref(20, 8));   // the created skaters' where he has none
     CHECK(deck_owner(17) == "Officer Dick" && deck_owner(20) == "Disc Name One" && deck_owner(0) == "Tony Hawk");
@@ -6618,12 +6635,12 @@ void test_new_skaters(const fs::path& scratch) {
     choose_skater(c, 7);
     CHECK(c.new_skater.empty() && c.quick_skater == 7);
 
-    // the files: his number and name in a record, a page of his own, no total moved
+    // the files: his number and name in a record, a page of his own; without his disc no total counts him
     CHECK(std::string(opentony::scores::skater_name(20)) == ns::of(20).name && std::string(opentony::scores::skater_name(77)) == "Unknown skater");
     opentony::stats::Visit v;
     v.skater = 20;
-    CHECK(opentony::stats::skater_places({v}).size() == 20 && opentony::stats::skater_places({v}).back().id == 20 && opentony::stats::kSkaterCount == 19 &&
-          !opentony::stats::is_listed_skater(20));
+    CHECK(opentony::stats::skater_places({v}).size() == 20 && opentony::stats::skater_places({v}).back().id == 20 && opentony::stats::skater_total() == 19 &&
+          !opentony::stats::is_counted_skater(20));
 }
 
 int main(int argc, char** argv) {

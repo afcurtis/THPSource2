@@ -1059,7 +1059,6 @@ private:
     bool score_dot = false;
     int banner_kind = 0;        // the board the button opens while the dot is there: board_kind
     int banner_level = -1;      // and board_level (the run's level, whose table holds its place)
-    std::string banner_rules;   // and board_rules
     // the header's icon and title return to the settings: where they were last drawn (the hover is read a frame late), and whether the pointer is on them
     ImVec2 header_home_min = ImVec2(0, 0);
     ImVec2 header_home_max = ImVec2(0, 0);
@@ -1201,7 +1200,7 @@ private:
     static constexpr std::size_t kBoardRows = 20;   // a table's rows: a level's top 20, or the overall top 20 on All (the file keeps every run)
     int board_kind = 0;   // 0 Scores, 1 Speed Runs, 2 Competitions, 3 Combos, 4 Gap Attack (board_index)
     int board_level = kAllLevels;
-    std::string board_rules;                                    // whose moves the page shows (board_moves)
+    std::optional<std::string> board_rules;                     // whose moves the page shows (board_moves); none: every game's together
     std::vector<opentony::scores::Record> board_shown;          // board's runs with them
     std::vector<opentony::scores::Record> board_thps2;          // and with THPS2's: the level cards' and the personal bests
     static constexpr int kNoLevel = -2;
@@ -2298,10 +2297,10 @@ private:
                 launch.split_tricks = block_of(*two);
             }
         }
-        launch.new_skater_tricks.clear();   // the new skaters' own tricks (OT_NEW_SKATERS): Arcade's Settings can choose any of them in the game
+        launch.default_tricks.clear();   // the skaters' own tricks past THPS2's (OT_NEW_SKATERS), every skater's: Arcade's Settings and Shuffle can choose any of them in the game
         if (std::vector<int> skaters = split ? std::vector<int>{chosen_skater(settings.split_players[0]), chosen_skater(settings.split_players[1])} : offered_skaters();
-            (split || arcade) && opentony::runtime::new_skaters::is_new(*std::max_element(skaters.begin(), skaters.end())) && tricks_catalog() != nullptr) {
-            launch.new_skater_tricks = trick_catalog->new_skaters_text(skaters);
+            (split || arcade) && tricks_catalog() != nullptr) {
+            launch.default_tricks = trick_catalog->default_tricks_text(skaters, split ? 2 : settings.quick_trick_game);   // (a Split Screen player has the skater's own)
         }
         const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
         std::error_code pack_ec;
@@ -2800,8 +2799,6 @@ private:
         const float height = ImGui::GetFrameHeight() * 1.4f;
         const float gap = px(12.0f);
         const float icon_pad = px(10.0f);
-        const bool music = song.active() && !song_queue.empty() && !(view == View::Films && film_music);   // (the Music page has the player itself)
-        const float title_text = music ? ImGui::CalcTextSize(song_list[song_queue.current()].title.c_str()).x : 0.0f;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);   // the words' width, at the font they are drawn in
         // the icon's cell, then the word; the three buttons the width of the widest, each icon-and-word group centred in it
         const float progress_text = ImGui::CalcTextSize("Progress").x, trophies_text = ImGui::CalcTextSize("Trophies").x, scores_text = ImGui::CalcTextSize("Leaderboard").x;
@@ -2824,44 +2821,22 @@ private:
             total += ImGui::CalcTextSize(clock).x * 1.15f + gap * 2.0f;
         }
         const float room = right - ImGui::GetCursorPosX();
-        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone.
-        // The music's control takes what is left: with its title, without it, or its disc alone, before the words go
-        const float music_signs = height + 2.0f * (height * 0.8f + px(4.0f));
-        const float music_widths[4] = {0.0f, height, music_signs, music_signs + std::min(title_text, px(90.0f)) + px(10.0f)};
-        int music_kind = music ? 3 : 0;
-        const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height + (music_kind > 0 ? music_widths[music_kind] + gap * 1.5f : 0.0f) <= room; };
+        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone
+        const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height <= room; };
         float cell = height, tail = icon_pad;
-        bool words = false;
-        for (;; --music_kind) {
-            cell = height;
-            tail = icon_pad;
+        bool words = fits(cell + widest_text + tail);
+        if (!words) {
+            cell = height * 0.72f;
+            tail = icon_pad * 0.6f;
             words = fits(cell + widest_text + tail);
-            if (!words) {
-                cell = height * 0.72f;
-                tail = icon_pad * 0.6f;
-                words = fits(cell + widest_text + tail);
-            }
-            if (words || music_kind <= 1) {
-                break;
-            }
-        }
-        if (!words && music) {   // icons alone: room for the control again
-            for (music_kind = 3; music_kind > 1 && !fits(height); --music_kind) {
-            }
         }
         const float stats_w = words ? cell + widest_text + tail : height;
         const float trophies_w = stats_w, scores_w = stats_w;
         const float stats_in = (widest_text - progress_text) * 0.5f, trophies_in = (widest_text - trophies_text) * 0.5f, scores_in = (widest_text - scores_text) * 0.5f;
         total += stats_w + gap + trophies_w + gap + scores_w;
         total += gap + films_w;
-        const float music_w = music_kind < 3 ? music_widths[music_kind] : music_signs + px(10.0f) + std::min({title_text + 1.0f, px(190.0f), room - total - gap * 1.5f - music_signs - px(10.0f)});
-        total += music_kind > 0 ? music_w + gap : 0.0f;
         float x = std::max(ImGui::GetCursorPosX(), right - total);   // placed, not SameLine's: that is the version text's line
         const float y = top + (size - height) * 0.5f;
-        if (music_kind > 0) {
-            header_music(x, y, music_w, height, music_kind);
-            x += music_w + gap;
-        }
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
         if (clock[0] != '\0') {
             ImGui::SetCursorPos(ImVec2(x, y + (height - ImGui::GetFontSize()) * 0.5f));
@@ -2939,12 +2914,12 @@ private:
                 open_scores();
                 if (score_dot) {
                     board_level = banner_level;
-                    board_moves(banner_rules);
                 }
             }
             x += scores_w + gap;
         }
-        {   // the films (plans PSXAssets.md A13)
+        {   // the films (plans PSXAssets.md A13); while a song plays the button has the spinning disc for its icon and opens the Music side
+            const bool playing = song.active() && !song.paused() && !song_queue.empty();
             ImGui::SetCursorPos(ImVec2(x, y));
             lit(on_films);
             const bool pressed = ImGui::Button("##films", ImVec2(films_w, height));
@@ -2952,10 +2927,20 @@ private:
                 ImGui::PopStyleColor();
             }
             const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-            draw_film(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
-            tooltip("The movies and music of THPS1 to THPS4.");
-            if (pressed && !on_films) {
-                open_films();
+            const ImVec2 middle(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f);
+            if (playing) {
+                const thpsource2::Song& now = song_list[song_queue.current()];
+                thpsource2::deck::disc(ImGui::GetWindowDrawList(), middle, height * 0.36f, disc_turn, song_list_name, "", true);
+                tooltip(("Now playing: " + now.title + (now.band.empty() ? "" : ", " + now.band) + ". Opens the music player.").c_str());
+            } else {
+                draw_film(ImGui::GetWindowDrawList(), middle, height, ImGui::GetColorU32(ImGuiCol_Text));
+                tooltip("The movies and music of THPS1 to THPS4.");
+            }
+            if (pressed) {
+                film_music = film_music || playing;
+                if (!on_films) {
+                    open_films();
+                }
             }
             x += films_w + gap;
         }
@@ -3798,8 +3783,8 @@ private:
         } else if (page == "settings") {   // --page settings: the settings' first tab
             page.clear();
             view = View::Settings;
-        } else if (page == "player" || page == "player:skater" || page == "player:style") {   // --page player: Settings > Player (with that list open)
-            list_request = page.size() > 7 ? page.substr(7) : std::string();
+        } else if (page == "player" || page == "player:skater" || page == "player:style" || page == "player:tricks") {   // --page player: Settings > Player (with that list open)
+            list_request = page == "player:tricks" ? "playertricks" : page.size() > 7 ? page.substr(7) : std::string();
             page.clear();
             view = View::Settings;
             settings_tab_request = 0;
@@ -3809,9 +3794,9 @@ private:
             page.clear();
             open_trick_editor();
         } else if (page == "decks" || page == "decks2") {   // --page decks: the deck page (Arcade's skater); decks2: Split Screen's player two
-            deck_target = page == "decks" ? -1 : 1;
+            open_deck_page(page == "decks" ? -1 : 1);
             deck_return = page == "decks" ? View::Settings : View::Split;
-            view = View::Decks;
+            page.clear();
         } else if (page == "movies" || page == "films" || page == "extras") {   // --page movies: the films' tiles
             page.clear();
             film_music = false;
@@ -3829,6 +3814,10 @@ private:
                 if (at[1] >= 0 && at[1] < static_cast<int>(song_albums[static_cast<std::size_t>(song_album)].songs.size())) {
                     film_shot_at = at[2];
                     song_start(static_cast<std::size_t>(at[1]));
+                    if (page.rfind("paused:", 0) == 0) {   // --page music:0:0:0:paused:scores: that song paused
+                        page.erase(0, 7);
+                        song.pause(true);
+                    }
                 }
             }
         } else if (page.rfind("film", 0) == 0 && page.find(':') != std::string::npos) {   // --page film:3:hawk[:12.5]: that film playing (filmfull: over the whole
@@ -5112,12 +5101,12 @@ private:
 
     // ------------------------------------------------------------ the High Scores page (docs/LAUNCHER.md, "Scores"): Saves\highscores.tsv, which the game appends to
 
-    // The page shows the runs with one game's moves (the file's rules column, plans PSXAssets.md A7): THPS2's as the launcher starts
-    void board_moves(const std::string& rules) {
+    // The page shows the runs with every game's moves together, or with one game's (the file's rules column, plans PSXAssets.md A7)
+    void board_moves(const std::optional<std::string>& rules) {
         namespace sc = opentony::scores;
         const std::vector<std::string> there = sc::rules_of(board.records);
-        board_rules = std::find(there.begin(), there.end(), rules) != there.end() ? rules : std::string();
-        board_shown = sc::with_rules(board.records, board_rules);
+        board_rules = rules && std::find(there.begin(), there.end(), *rules) != there.end() ? rules : std::nullopt;
+        board_shown = board_rules ? sc::with_rules(board.records, *board_rules) : board.records;
     }
 
     void load_scores() {
@@ -5265,7 +5254,7 @@ private:
         const auto own = thps4.totals(id);
         return {career.got + own.goals, career.total + own.goals_of};
     }
-    // Everything on the Levels grid together, each goal and gold with each of the 19 skaters as on the cards; THPS3 and THPS4 when their cards are there
+    // Everything on the Levels grid together, each goal and gold with each skater (skater_total) as on the cards; THPS3 and THPS4 when their cards are there
     const opentony::stats::Completion& overall_completion() {
         namespace ls = opentony::runtime::level_set;
         if (!board_loaded) {
@@ -5937,7 +5926,8 @@ private:
                     tag_x += r * 2.0f + px(6.0f);
                     completion_seal(ImVec2(std::floor(name_max.x + px(8.0f) + r) + 0.5f, std::floor((name_min.y + name_max.y) * 0.5f) + 0.5f), r);
                     if (ImGui::IsMouseHoveringRect(ImVec2(name_max.x, name_min.y), ImVec2(name_max.x + px(8.0f) + r * 2.0f, name_max.y))) {
-                        ImGui::SetTooltip("%s", levels ? "Level complete: every gap, and every goal and gold with each of the 19 skaters." : "Career complete: every goal and gold.");
+                        ImGui::SetTooltip("%s", levels ? ("Level complete: every gap, and every goal and gold with each of the " + std::to_string(st::skater_total()) + " skaters.").c_str()
+                                                       : "Career complete: every goal and gold.");
                     }
                 }
                 if (game_tag != nullptr) {
@@ -6074,11 +6064,8 @@ private:
     void stats_skaters(opentony::stats::Units units) {
         namespace st = opentony::stats;
         std::vector<st::Place> places = st::skater_places(stat_file.visits);
-        // the lists' order (offered_skaters): the custom skaters after the secret ones
-        std::stable_sort(places.begin(), places.end(), [](const st::Place& a, const st::Place& b) {
-            const auto group = [](int id) { return id < 13 ? 0 : skater_is_custom(id) ? 2 : id < 20 ? 1 : 3; };
-            return group(a.id) < group(b.id);
-        });
+        // the lists' order (offered_skaters)
+        std::sort(places.begin(), places.end(), [](const st::Place& a, const st::Place& b) { return skater_before(a.id, b.id); });
         dim_wrapped("Select a skater for details.");
         ImGui::Spacing();
         stats_place_cards(places, false, units);
@@ -6154,7 +6141,7 @@ private:
                 done_tip += "Skaters with a gold: " + std::to_string(c.golds) + " / " + std::to_string(c.golds_total) + "\n";
             }
             // what 100% asks, in plain words
-            const std::string each = "each of the " + std::to_string(st::kSkaterCount) + " skaters";
+            const std::string each = "each of the " + std::to_string(st::skater_total()) + " skaters";
             done_tip += c.goals_total > 0 && c.gaps_total > 0   ? "100% is every gap, and every goal with " + each + "."
                         : c.goals_total > 0                      ? "100% is every goal with " + each + "."
                         : c.golds_total > 0 && c.gaps_total > 0 ? "100% is every gap, and a gold with " + each + "."
@@ -6294,11 +6281,11 @@ private:
                 const auto got = std::count_if(goals.begin(), goals.end(), [](const st::GoalRow& g) { return g.got; });
                 stats_heading(("Career goals: " + std::to_string(got) + " / " + std::to_string(goals.size())).c_str());
                 if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", "Goals count from Arcade Mode's Career and your Classic Mode saves. Speed runs don't count.\nComplete this with all 19 skaters.");
+                    ImGui::SetTooltip("Goals count from Arcade Mode's Career and your Classic Mode saves. Speed runs don't count.\nComplete this with all %d skaters.", st::skater_total());
                 }
                 for (const st::GoalRow& g : goals) {
                     const int who = st::skater_count(g.time.skater_ids);
-                    stats_mark(!g.got ? 0 : who >= st::kSkaterCount ? 2 : 1);   // a tick: every skater got it; a dot: someone did
+                    stats_mark(!g.got ? 0 : who >= st::skater_total() ? 2 : 1);   // a tick: every skater got it; a dot: someone did
                     ImGui::SameLine(0.0f, px(6.0f));
                     if (!g.got) {
                         ImGui::TextColored(kDim, "%s", g.words.c_str());
@@ -6382,7 +6369,7 @@ private:
         const auto got = std::count_if(goals.begin(), goals.end(), [](const auto& g) { return !g.skaters.empty(); });
         stats_heading(goals.empty() ? "Career" : ("Career goals: " + std::to_string(got) + " / " + std::to_string(goals.size())).c_str());
         if (!goals.empty() && ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", "Goals from the THPS4 page of Arcade Mode's Career.\nComplete this with all 19 skaters.");
+            ImGui::SetTooltip("Goals from the THPS4 page of Arcade Mode's Career.\nComplete this with all %d skaters.", st::skater_total());
         }
         const std::vector<int> opened = thps4.opened_by(level);
         if (thps4.price(level) > 0) {
@@ -6397,7 +6384,7 @@ private:
         for (const opentony::thps4_progress::Row& g : goals) {
             const int who = static_cast<int>(g.skaters.size());
             ImGui::BeginGroup();
-            stats_mark(who == 0 ? 0 : who >= st::kSkaterCount ? 2 : 1);
+            stats_mark(who == 0 ? 0 : who >= st::skater_total() ? 2 : 1);
             ImGui::SameLine(0.0f, px(6.0f));
             if (who == 0) {
                 ImGui::TextColored(kDim, "%s", g.name.c_str());
@@ -6944,7 +6931,7 @@ private:
         if (!stat_loaded) {   // the Contests board's combo tile
             load_stats();
         }
-        board_moves({});
+        board_moves(std::nullopt);
         board_level = kAllLevels;
         view = View::Scores;
     }
@@ -6970,7 +6957,6 @@ private:
         if (score_dot) {   // the score board's first, then the speed runs', the competitions', the combos'
             banner_kind = board_index(fresh.front().mode);
             banner_level = fresh.front().level;
-            banner_rules = fresh.front().rules;
         }
     }
 
@@ -7258,6 +7244,10 @@ private:
         return name_w * 1.08f + (value_w > 0.0f ? value_w + px(8.0f) : 0.0f) + px(10.0f + 6.0f + 14.0f + 12.0f + 12.0f);   // the heading font's wider name
     }
 
+    // All movesets with runs of more than one: each row says whose moves it was played with
+    bool moves_column() const { return !board_rules && opentony::scores::rules_of(board.records).size() > 1; }
+    float moves_column_width() const { return px(66.0f); }
+
     void scores_page() {
         namespace sc = opentony::scores;
         score_dot = false;   // the player is here: the dot has done its work
@@ -7269,7 +7259,10 @@ private:
         if (const std::vector<std::string> there = sc::rules_of(board.records); there.size() > 1) {   // whose moves: only with a run of other moves in the file
             ImGui::SameLine(0.0f, px(14.0f));
             ImGui::SetNextItemWidth(px(170.0f));
-            if (ImGui::BeginCombo("##moves", opentony::runtime::moves::tag_name(board_rules).c_str())) {
+            if (ImGui::BeginCombo("##moves", board_rules ? opentony::runtime::moves::tag_name(*board_rules).c_str() : "All movesets")) {
+                if (ImGui::Selectable("All movesets", !board_rules)) {
+                    board_moves(std::nullopt);
+                }
                 for (const std::string& rules : there) {
                     if (ImGui::Selectable(opentony::runtime::moves::tag_name(rules).c_str(), rules == board_rules)) {
                         board_moves(rules);
@@ -7277,7 +7270,7 @@ private:
                 }
                 ImGui::EndCombo();
             }
-            tooltip("Runs with another Moveset (Settings > Player) are ranked on their own.");
+            tooltip("The Moveset (Settings > Player) the runs were played with. New bests count within one moveset.");
         }
         const sc::Board kind = board_of_kind(board_kind);
         if (kind == sc::Board::Competitions && board_level != kAllLevels && !opentony::stats::is_contest_level(board_level)) {   // a level of another board
@@ -7291,7 +7284,7 @@ private:
         const float avail = ImGui::GetContentRegionAvail().x;
         bool values = true;
         float list_w = scores_levels_width(kind, true);
-        if (avail - list_w - gap < px(620.0f)) {
+        if (avail - list_w - gap < px(620.0f) + (moves_column() ? moves_column_width() : 0.0f)) {
             values = false;
             list_w = scores_levels_width(kind, false);
         }
@@ -7440,7 +7433,8 @@ private:
         }
 
         const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
-        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos || gaps ? 1 : 0);
+        const bool moves = moves_column();
+        const int columns = 4 + (all ? 1 : 0) + (competition ? 2 : 0) + (combos || gaps ? 1 : 0) + (moves ? 1 : 0);
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(8.0f), px(5.0f)));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImGui::GetStyle().Colors[ImGuiCol_FrameBgHovered]);   // a row of All under the pointer: faint, as the level list's
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.24f));
@@ -7461,6 +7455,9 @@ private:
             }
             if (combos) {
                 ImGui::TableSetupColumn("Tricks", ImGuiTableColumnFlags_WidthFixed, px(56.0f));
+            }
+            if (moves) {
+                ImGui::TableSetupColumn("Moves", ImGuiTableColumnFlags_WidthFixed, moves_column_width());
             }
             ImGui::TableSetupColumn("When", ImGuiTableColumnFlags_WidthFixed, px(158.0f));   // a NEW pill and "Yesterday 21:04"
             ImGui::TableHeadersRow();
@@ -7539,6 +7536,10 @@ private:
                 if (gaps) {
                     ImGui::TableNextColumn();
                     right_aligned(r.time_ms >= 0 ? sc::run_time(r.time_ms) : std::string("-"));
+                }
+                if (moves) {
+                    ImGui::TableNextColumn();
+                    ImGui::TextColored(kDim, "%s", opentony::runtime::moves::tag_game(r.rules).c_str());
                 }
                 ImGui::TableNextColumn();   // when: NEW for a run of the session that just ended, the short date (the whole one in the tooltip)
                 if (fresh) {
@@ -7947,40 +7948,6 @@ private:
             form_label = saved_label;
             form_control = saved_control;
         }
-
-        ImGui::Spacing();
-        Settings fresh = settings;
-        reset_player_choices(fresh);
-        const bool defaults = settings_text(fresh) == settings_text(settings);
-        ImGui::BeginDisabled(defaults);
-        if (button("Reset Player settings...", defaults ? "Everything on this tab is already at its default." : "Restores everything on this tab to its default.")) {
-            ImGui::OpenPopup("Reset Player settings?");
-        }
-        ImGui::EndDisabled();
-        reset_player_popup();
-    }
-
-    void reset_player_popup() {
-        if (!ImGui::BeginPopupModal("Reset Player settings?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            return;
-        }
-        ImGui::PushTextWrapPos(px(460.0f));
-        ImGui::TextWrapped("Restores everything on the Player tab to its default: every skater's style, deck and trucks, your initials, moveset, tricks, stats, time and weather.");
-        ImGui::Spacing();
-        ImGui::TextColored(kDim, "Split Screen uses the same moveset. Your trick sets, saves and high scores are kept.");
-        ImGui::TextColored(kDim, "This can't be undone.");
-        ImGui::PopTextWrapPos();
-        ImGui::Spacing();
-        const float width = px(140.0f);
-        if (ImGui::Button("Reset", ImVec2(width, 0))) {
-            reset_player_choices(settings);
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(width, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
     }
 
     // The home page's ways to start
@@ -8866,9 +8833,26 @@ private:
     }
 
     void trick_set_row() {
-        static constexpr const char* kTip = "Your trick set for Arcade Mode. Classic Mode uses each skater's own tricks.";
-        static constexpr const char* kOwn = "Each skater's own (Default)";
+        static constexpr const char* kTip = "The tricks in Arcade Mode: the skater's own from a game, or a set of yours. Classic Mode uses each skater's own.";
         const TrickCatalog* catalog = tricks_catalog();
+        // the games the skater has tricks of their own in; a shuffled one can be anybody
+        std::vector<int> games{2};
+        int own = 2;
+        if (catalog != nullptr) {
+            const int skater = chosen_skater(settings);
+            games.clear();
+            for (const int k : settings.shuffle_skater ? offered_skaters() : std::vector<int>{skater}) {
+                for (const int game : catalog->skater_games(k)) {
+                    if (std::find(games.begin(), games.end(), game) == games.end()) {
+                        games.push_back(game);
+                    }
+                }
+            }
+            std::sort(games.begin(), games.end());
+            own = !settings.shuffle_skater ? catalog->tricks_game(skater, settings.quick_trick_game)
+                  : std::find(games.begin(), games.end(), settings.quick_trick_game) != games.end() ? settings.quick_trick_game : 2;
+        }
+        const auto own_name = [](int game) { return "THPS" + std::to_string(game) + " Default"; };
         row("Tricks", kTip);
         const TrickSet* chosen = trick_set_named(settings.quick_trick_set);
         const float edit_width = edit_button_width();
@@ -8877,13 +8861,17 @@ private:
         if (nav_row >= 0) {
             nav_target(0, nav_row);
         }
-        const bool tricks_open = ImGui::BeginCombo("##tricks", chosen != nullptr ? chosen->name.c_str() : "Each skater's own");
+        open_requested_list("playertricks", "##tricks");
+        const bool tricks_open = ImGui::BeginCombo("##tricks", chosen != nullptr ? chosen->name.c_str() : own_name(own).c_str());
         if (nav_row >= 0) {
             nav_spot(0, nav_row, false);
         }
         if (tricks_open) {
-            if (ImGui::Selectable(kOwn, chosen == nullptr)) {
-                settings.quick_trick_set.clear();
+            for (const int game : games) {
+                if (ImGui::Selectable(own_name(game).c_str(), chosen == nullptr && game == own)) {
+                    settings.quick_trick_set.clear();
+                    settings.quick_trick_game = game;
+                }
             }
             for (const TrickSet& set : trick_sets) {
                 if (ImGui::Selectable(set.name.c_str(), chosen == &set)) {
@@ -9106,6 +9094,7 @@ private:
         deck_list.clear();
         forget_models();   // (a file may be another now)
         find_new_skaters(imported_root());   // (an import or Remove is what makes the lists old)
+        overall.reset();                     // (as many skaters count as there are)
     }
     // Under a Skater list: the one the settings name is of a disc that is not here
     void absent_skater_line(const std::string& key) {
@@ -9204,9 +9193,25 @@ private:
         deck_target = target;
         deck_return = view;
         deck_focus = true;
-        deck_list.clear();   // read again as the page opens: the data may have been unpacked since
+        deck_list = load_decks(deck_data(), imported_root());   // read again as the page opens: the data may have been unpacked since
+        // the filters: with Shuffle on, what it draws from; else this skater's decks (all of them for one with none)
+        if (deck_shuffled(target)) {
+            deck_show_game = settings.deck_filter_game;
+            deck_show_skater = settings.deck_filter_skater;
+        } else {
+            const std::string mine = deck_owner(deck_skater(target));
+            deck_show_skater = filter_decks(deck_list, 0, mine, mine).empty() ? std::string() : mine;
+            deck_show_game = deck_show_game < 0 ? settings.deck_filter_game : deck_show_game;
+            if (filter_decks(deck_list, deck_show_game, deck_show_skater, mine).empty()) {
+                deck_show_game = 0;
+            }
+        }
         view = View::Decks;
     }
+    // the deck page's filters. The settings hold what the Shuffle draws from (start_play): written while the page's own Shuffle is on, so that looking at another
+    // player's decks changes nobody's draw
+    int deck_show_game = -1;   // (-1 before the page first opens)
+    std::string deck_show_skater;
     // Settings > Player's Deck row: the name and the button on one line; the picture is beside the skater (player_pictures)
     void player_deck_row() {
         static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
@@ -9292,19 +9297,19 @@ private:
                 }
             }
         }
-        if (settings.deck_filter_game != 0 && (games >> settings.deck_filter_game & 1u) == 0) {
-            settings.deck_filter_game = 0;
+        if (deck_show_game < 0 || (deck_show_game != 0 && (games >> deck_show_game & 1u) == 0)) {
+            deck_show_game = 0;
         }
-        const std::string& filtered = settings.deck_filter_skater;
+        const std::string& filtered = deck_show_skater;
         const std::string skater_filter = std::find(skaters.begin(), skaters.end(), filtered) != skaters.end() ? filtered : std::string();
         const std::string mine = deck_owner(deck_skater(deck_target));
 
         static constexpr const char* kGames[] = {"All games", "THPS1", "THPS2", "THPS3", "THPS4"};
         ImGui::SetNextItemWidth(px(150.0f));
-        if (ImGui::BeginCombo("##deckgame", kGames[settings.deck_filter_game])) {
+        if (ImGui::BeginCombo("##deckgame", kGames[deck_show_game])) {
             for (int g = 0; g <= 4; ++g) {
-                if ((g == 0 || (games >> g & 1u) != 0) && ImGui::Selectable(kGames[g], settings.deck_filter_game == g)) {
-                    settings.deck_filter_game = g;
+                if ((g == 0 || (games >> g & 1u) != 0) && ImGui::Selectable(kGames[g], deck_show_game == g)) {
+                    deck_show_game = g;
                 }
             }
             ImGui::EndCombo();
@@ -9314,11 +9319,11 @@ private:
         ImGui::SetNextItemWidth(px(220.0f));
         if (ImGui::BeginCombo("##deckskater", skater_filter.empty() ? "All skaters" : skater_filter.c_str())) {
             if (ImGui::Selectable("All skaters", skater_filter.empty())) {
-                settings.deck_filter_skater.clear();
+                deck_show_skater.clear();
             }
             for (const std::string& skater : skaters) {
                 if (ImGui::Selectable(skater.c_str(), skater == skater_filter)) {
-                    settings.deck_filter_skater = skater;
+                    deck_show_skater = skater;
                 }
             }
             ImGui::EndCombo();
@@ -9326,7 +9331,11 @@ private:
         tooltip("Show one skater's decks.");
         ImGui::SameLine();
         ImGui::Checkbox("Shuffle", &deck_shuffled(deck_target));
-        const std::vector<int> shown = filter_decks(deck_list, settings.deck_filter_game, skater_filter, mine);
+        if (deck_shuffled(deck_target)) {
+            settings.deck_filter_game = deck_show_game;
+            settings.deck_filter_skater = deck_show_skater;
+        }
+        const std::vector<int> shown = filter_decks(deck_list, deck_show_game, skater_filter, mine);
         tooltip(("A random deck each start, from the " + std::to_string(shown.size()) + " shown here. Looks only: the stats stay the same.").c_str());
         if (deck_target >= 0) {
             ImGui::SameLine();
@@ -10116,46 +10125,11 @@ private:
         draw->PopClipRect();
     }
 
-    // The header's player, on every page but the Music one while a song is on: the disc and the title (a press opens the player), pause, next. `kind` as header_buttons found room for:
-    // 3 all of it, 2 without the title, 1 the disc alone
-    void header_music(float x, float y, float width, float height, int kind) {
-        namespace deck = thpsource2::deck;
-        const thpsource2::Song& now = song_list[song_queue.current()];
-        const float small = height * 0.8f, apart = px(4.0f);
-        const float open = kind == 1 ? width : width - 2.0f * (small + apart);
-        ImGui::SetCursorPos(ImVec2(x, y));
-        const bool pressed = ImGui::Button("##nowplaying", ImVec2(open, height));
-        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        deck::disc(draw, ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height * 0.36f, disc_turn, song_list_name, "", true);
-        if (kind == 3) {
-            moving_text(draw, ImVec2(lo.x + height * 0.98f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), hi.x - px(10.0f), now.title, ImGui::GetColorU32(ImGuiCol_Text));
-        }
-        tooltip(((song.paused() ? "Paused: " : "Now playing: ") + now.title + (now.band.empty() ? "" : ", " + now.band) + ". Opens the music player.").c_str());
-        bool pause = false, next = false;
-        if (kind > 1) {
-            ImGui::SetCursorPos(ImVec2(x + open + apart, y));
-            pause = sign_button("##headerpause", song.paused() ? deck::Sign::Play : deck::Sign::Pause, ImVec2(small, height), song.paused() ? "Play" : "Pause");
-            ImGui::SetCursorPos(ImVec2(x + open + apart + small + apart, y));
-            next = sign_button("##headernext", deck::Sign::Next, ImVec2(small, height), "Next song");
-        }
-        if (pressed) {
-            film_music = true;
-            if (view != View::Films) {
-                open_films();
-            }
-        } else if (pause) {
-            song_play_pause();
-        } else if (next) {
-            song_step(1);
-        }
-    }
-
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
     void open_trick_editor() {
         finish_split_edit();
         trick_start_skater = chosen_skater(settings);
-        trick_start_game = tricks_catalog() != nullptr ? std::max(trick_catalog->skater_games(trick_start_skater).front(), 2) : 2;   // (a new skater's own)
+        trick_start_game = tricks_catalog() != nullptr ? trick_catalog->tricks_game(trick_start_skater, settings.quick_trick_game) : 2;   // (as the Tricks row shows)
         trick_notes.clear();
         if (trick_set_named(settings.quick_trick_set) == nullptr && tricks_catalog() != nullptr) {
             new_trick_set(trick_start_skater, "My tricks");
@@ -10762,6 +10736,7 @@ private:
         fresh.shuffle_time_of_day = settings.shuffle_time_of_day;
         fresh.shuffle_weather = settings.shuffle_weather;
         fresh.quick_trick_set = settings.quick_trick_set;
+        fresh.quick_trick_game = settings.quick_trick_game;
         fresh.initials = settings.initials;
         fresh.last_camera = settings.last_camera;         // written by the game, not a setting
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults

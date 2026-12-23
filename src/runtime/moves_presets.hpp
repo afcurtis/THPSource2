@@ -121,18 +121,19 @@ inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int fo
 }
 
 // The score file's tag as the pages say it
-inline std::string tag_name(std::string_view tag) {
+inline std::string tag_game(std::string_view tag) {   // "THPS2", "THPS4", "Custom"
     if (tag.empty()) {
-        return "THPS2 moveset";
+        return "THPS2";
     }
     if (tag == "custom") {
-        return "Custom moveset";
+        return "Custom";
     }
     std::string name(tag);
     for (char& c : name) {
         c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
     }
-    return name + " moveset";
+    return name;
 }
+inline std::string tag_name(std::string_view tag) { return tag_game(tag) + " moveset"; }
 
 }  // namespace opentony::runtime::moves

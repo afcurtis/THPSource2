@@ -34,6 +34,7 @@ constexpr std::uint32_t kSkaterRowStride = 0x170;
 constexpr std::uint32_t kName = 0x20, kNameSize = 0x20, kShortName = 0x40, kFace = 0x150, kUnlocked = 0x158, kFlags = 0x15c;
 constexpr std::uint32_t kRecordBindings = 0x00568a6c + 0xcc, kRecordStride = 0x104;   // a character's career record: its trick binding block
 constexpr std::uint32_t kBlock = 0x35;
+constexpr std::uint32_t kAlternate = 0x0056a690;       // the block Tony Hawk's third style reads in place of his record's
 constexpr int kHostRow = 16;    // player one's; player two's the one before
 constexpr int kDeckRow = 13;    // the created skaters' decks, for a skater whose disc gives him none
 
@@ -52,7 +53,8 @@ std::string import_file(int game, const std::string& file) {
     return bytes;
 }
 
-// OT_NEW_SKATERS=<the merged list's hash or nothing>;<number>:<106 hex digits>,... : the tricks each starts with, as the launcher's trick page has them
+// OT_NEW_SKATERS=<the merged list's hash or nothing>;<number>:<106 hex digits>,... : the tricks each starts with, as the launcher's trick page has them. A THPS2 skater
+// is there only when Settings > Player asks for his tricks of another game
 struct Tricks {
     bool given = false;
     std::uint32_t list = 0;
@@ -80,6 +82,34 @@ Tricks tricks_of(int skater) {
         at = end != nullptr ? end + 1 : at + item.size();
     }
     return out;
+}
+
+// Player one's THPS2 skater with his own tricks of another game: written over his record's, whose own come back at the next level select
+struct Lent {
+    int row = -1;
+    std::uint8_t record[kBlock] = {}, alternate[kBlock] = {};   // what was there
+    std::uint8_t block[kBlock] = {};
+} g_lent;
+
+void take_back() {
+    if (g_lent.row >= 0) {
+        std::memcpy(arena::host<std::uint8_t>(kRecordBindings + static_cast<std::uint32_t>(g_lent.row) * kRecordStride), g_lent.record, kBlock);
+        std::memcpy(arena::host<std::uint8_t>(kAlternate), g_lent.alternate, kBlock);
+        g_lent.row = -1;
+    }
+}
+
+void lend(int row, const Tricks& tricks, bool list) {
+    const auto record = kRecordBindings + static_cast<std::uint32_t>(row) * kRecordStride;
+    std::memcpy(g_lent.record, arena::host<const std::uint8_t>(record), kBlock);
+    std::memcpy(g_lent.alternate, arena::host<const std::uint8_t>(kAlternate), kBlock);
+    std::memcpy(g_lent.block, tricks.block, kBlock);
+    own_tricks(g_lent.block, list);
+    std::memcpy(arena::host<std::uint8_t>(record), g_lent.block, kBlock);
+    if (row == 0) {
+        std::memcpy(arena::host<std::uint8_t>(kAlternate), g_lent.block, kBlock);
+    }
+    g_lent.row = row;
 }
 
 void lay_over(int skater, int player) {
@@ -148,6 +178,11 @@ void new_skaters_host(int first, int second, const bool (&sets)[2]) {
     const int skaters[2] = {first, second};
     Tricks tricks[2];
     std::uint32_t wanted = 0;
+    take_back();
+    const Tricks other = second < 0 && !sets[0] && first >= 0 && first < ns::kFirst ? tricks_of(first) : Tricks{};
+    if (other.given && past_thps2(other.block)) {
+        wanted = other.list;
+    }
     for (int p = 0; p < 2; ++p) {
         g_hosted[p] = ns::there(skaters[p]) ? skaters[p] : 0;
         if (g_hosted[p] != 0) {
@@ -156,6 +191,10 @@ void new_skaters_host(int first, int second, const bool (&sets)[2]) {
         }
     }
     const bool list = new_skater_trick_list(wanted);
+    if (other.given) {
+        lend(first, other, list);
+        std::printf("tricks: skater %d has his own of another game\n", first);
+    }
     for (int p = 0; p < 2; ++p) {
         if (g_hosted[p] != 0) {
             runtime::host_options().style_model = style_model;   // (a Quick Start that names one has neither yet)
@@ -168,6 +207,8 @@ void new_skaters_host(int first, int second, const bool (&sets)[2]) {
     }
     std::fflush(stdout);
 }
+
+const std::uint8_t (*lent_tricks())[kBlock] { return g_lent.row >= 0 ? &g_lent.block : nullptr; }
 
 int row_of_skater(int skater, int player) { return ns::is_new(skater) ? kHostRow - player : skater; }
 

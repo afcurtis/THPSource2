@@ -2294,10 +2294,18 @@ inline std::vector<TrickCount> most_bailed(const std::vector<Visit>& visits, std
 
 // The roster the launcher counts: the game's 20 character rows but the fourth created skater (character 16), which the game never offers (its create screens keep
 // three): the 13 pros, the three created skaters and the three secret ones (Officer Dick, Private Carrera, Spider-Man). Each one counts toward completion.
-// A new skater (runtime/new_skaters.hpp) has a page and a career of his own and counts in none of the totals: a disc more or less moves no percentage.
+// A new skater (runtime/new_skaters.hpp) counts too while a disc has them (the person, 2026-12-23): 23 with every disc. The trophies ask is_listed_skater, THPS2's alone.
 inline constexpr int kUnusedSkater = 16;
-inline constexpr int kSkaterCount = static_cast<int>(opentony::scores::kSkaterNames.size()) - 1;   // 19
+inline constexpr int kThps2Skaters = static_cast<int>(opentony::scores::kSkaterNames.size()) - 1;   // 19
 inline bool is_listed_skater(int skater) { return skater >= 0 && skater < static_cast<int>(opentony::scores::kSkaterNames.size()) && skater != kUnusedSkater; }
+inline bool is_counted_skater(int skater) { return is_listed_skater(skater) || opentony::runtime::new_skaters::there(skater); }
+inline int skater_total() {
+    int n = kThps2Skaters;
+    for (int k = opentony::runtime::new_skaters::kFirst; k < opentony::runtime::new_skaters::kSlots; ++k) {
+        n += is_counted_skater(k) ? 1 : 0;
+    }
+    return n;
+}
 
 // ---- career goals (S12) ----
 
@@ -2641,7 +2649,7 @@ inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& r
     if (!is_contest_level(level)) {
         return out;
     }
-    std::vector<bool> won(sc::kSkaterNames.size(), false);
+    std::vector<bool> won(static_cast<std::size_t>(kCareerSkaters), false);
     for (const sc::Record& r : runs) {
         if (r.mode == sc::Mode::Competition && progress_level(r.level) == level && r.medal == "gold") {
             ++out.golds;
@@ -2651,7 +2659,7 @@ inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& r
         }
     }
     for (std::size_t k = 0; k < won.size(); ++k) {
-        if (!won[k] && is_listed_skater(static_cast<int>(k)) && medal_rank(saved.medal(static_cast<int>(k), level)) == 3) {
+        if (!won[k] && is_counted_skater(static_cast<int>(k)) && medal_rank(saved.medal(static_cast<int>(k), level)) == 3) {
             won[k] = true;
             ++out.golds;
         }
@@ -2668,21 +2676,21 @@ inline ContestGolds contest_golds(const std::vector<opentony::scores::Record>& r
 inline int skater_count(const std::vector<int>& skaters) {
     std::set<int> seen;
     for (const int s : skaters) {
-        if (is_listed_skater(s)) {
+        if (is_counted_skater(s)) {
             seen.insert(s);
         }
     }
     return static_cast<int>(seen.size());
 }
-// "3 / 19 skaters"
-inline std::string skater_count_text(int count) { return std::to_string(count) + " / " + std::to_string(kSkaterCount) + " skaters"; }
+// "3 / 19 skaters", of 23 with every disc
+inline std::string skater_count_text(int count) { return std::to_string(count) + " / " + std::to_string(skater_total()) + " skaters"; }
 
-// A level's completion: every gap of the game's checklist found (any skater), every goal got with each of the 19 skaters, and on a contest a gold with each one,
+// A level's completion: every gap of the game's checklist found (any skater), every goal got with each skater there is (skater_total), and on a contest a gold with each one,
 // each one item. `total` 0: the level has none of them (Downhill Jam, the Skate Park, the Warehouse, a park)
 struct Completion {
     int gaps = 0, gaps_total = 0;
-    int goals = 0, goals_total = 0;   // goal-skater pairs: 10 goals x 19 skaters on a goal level
-    int golds = 0, golds_total = 0;   // skaters with a gold: 19 on a contest
+    int goals = 0, goals_total = 0;   // goal-skater pairs: 10 goals x skater_total() on a goal level
+    int golds = 0, golds_total = 0;   // skaters with a gold: of skater_total() on a contest
     int got() const { return gaps + goals + golds; }
     int total() const { return gaps_total + goals_total + golds_total; }
 };
@@ -2699,13 +2707,13 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
         out.gaps += g.found() ? 1 : 0;
     }
     if (level_goals(level) != nullptr) {
-        out.goals_total = level_goal_count(level) * kSkaterCount;
+        out.goals_total = level_goal_count(level) * skater_total();
         for (const GoalRow& g : goal_checklist(here, level, saved)) {
             out.goals += g.got ? skater_count(g.time.skater_ids) : 0;
         }
     }
     if (is_contest_level(level)) {
-        out.golds_total = kSkaterCount;
+        out.golds_total = skater_total();
         out.golds = skater_count(contest_golds(runs, level, saved).skaters);
     }
     return out;
@@ -2739,19 +2747,19 @@ inline std::string percent_tenth(int got, int total) {
     return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + "%";
 }
 
-// The Contests board's tiles, on one contest level or all of them (-1), with one game's moves (the score file's `rules`): the run with the highest judged total, the
+// The Contests board's tiles, on one contest level or all of them (-1), with one game's moves (the score file's `rules`; none: any): the run with the highest judged total, the
 // run with the highest heat (`score`: the better of the two heats that count, all the file has) and the biggest combo. A combo line does not say its mode, so the
 // combo is the visits': `career` on a contest level is a contest, `single` there can be a plain session
 struct ContestBests {
     std::optional<opentony::scores::Record> total, heat;
     std::optional<BestRecord> combo;
 };
-inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& runs, const std::vector<Visit>& visits, int level, const std::string& rules) {
+inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& runs, const std::vector<Visit>& visits, int level, const std::optional<std::string>& rules) {
     namespace sc = opentony::scores;
     const auto here = [level](int l) { return is_contest_level(l) && (level < 0 || l == level); };
     ContestBests out;
     for (const sc::Record& r : runs) {
-        if (r.mode != sc::Mode::Competition || r.rules != rules || !here(progress_level(r.level))) {
+        if (r.mode != sc::Mode::Competition || (rules && r.rules != *rules) || !here(progress_level(r.level))) {
             continue;
         }
         if (!out.total || sc::better_on(sc::Board::Competitions, r, *out.total)) {
@@ -2765,7 +2773,7 @@ inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& r
     for (const Visit& v : visits) {
         const std::int64_t moves = std::max<std::int64_t>(v.counter(kRulesKey), 0);
         const std::string tag = moves == 0 ? std::string() : moves == 9 ? std::string("custom") : "thps" + std::to_string(moves);
-        if (v.mode == "career" && tag == rules && here(progress_level(v.level))) {
+        if (v.mode == "career" && (!rules || tag == *rules) && here(progress_level(v.level))) {
             contests.push_back(v);
         }
     }
