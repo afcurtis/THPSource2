@@ -599,44 +599,6 @@ im::States ps1_assets(const fs::path& imported_root, int set) {
     return folder == nullptr || *folder == '\0' ? im::States{} : im::parse_manifest(read_text(imported_root / folder / "manifest.ini"));
 }
 
-bool remove_ps1_asset(const fs::path& imported_root, int set, im::Kind kind, std::string& error) {
-    const char* name = im::set_folder(set);
-    if (name == nullptr || *name == '\0') {
-        error = "not an imported disc";
-        return false;
-    }
-    const fs::path folder = imported_root / name;
-    std::string manifest = read_text(folder / "manifest.ini");
-    if (manifest.empty()) {
-        error = "nothing is imported from " + std::string(name);
-        return false;
-    }
-    // the manifest first: a deletion that stops half-way leaves a kind that is not there, never one that is broken
-    const std::size_t at = manifest.find(im::section_name(kind));
-    if (at != std::string::npos) {
-        const std::size_t next = manifest.find("\n[", at);
-        manifest.erase(at, next == std::string::npos ? std::string::npos : next + 1 - at);
-        const fs::path fresh = folder / "manifest.part";
-        std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-        out << manifest;
-        out.close();
-        std::error_code ec;
-        if (out) {
-            fs::rename(fresh, folder / "manifest.ini", ec);
-        }
-        if (!out || ec) {
-            error = "cannot write the manifest";
-            return false;
-        }
-    }
-    std::error_code ec;
-    fs::remove_all(folder / im::kKinds[static_cast<std::size_t>(kind)].folder, ec);
-    if (ec) {
-        error = "cannot delete " + (folder / im::kKinds[static_cast<std::size_t>(kind)].folder).string() + ": " + ec.message();
-    }
-    return !ec;
-}
-
 std::vector<im::Skater> ps1_exe_roster(const std::vector<std::uint8_t>& bytes, int set) {
     const Exe exe{bytes};
     // offsets from the first deck picture. THPS1: name -40, models (one-player, two-player, front end) -84. THPS3/4: name -8, short -4, model pairs -40.., face +268

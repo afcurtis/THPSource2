@@ -53,9 +53,13 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
-**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's disc for them (no levels): `docs/PSX_ASSETS.md`.** Settings > System says per disc what it gave,
-its size and what an older import lacks (`App::disc_state`, read again after an import or a Remove, not each frame); **Remove films** (`remove_ps1_asset`) takes only those; the tick box **With films** (on, not
-remembered) leaves them out of the next import; the button shows the percent read.
+**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's disc for them (no levels): `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
+
+**The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
+films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed). A disc is *Incomplete* when `disc_lacks`
+finds something (an older import's kind version, or a kind that could not be read): the tooltip lists it, **Update...** picks the image again. **Remove** asks first (`remove_disc_popup`). The
+import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
+games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message. Pictures: `--page system`, `remove`, `credits`.
 
 `core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`, or a `.zip` of one) through `DiscImage`, the disc
 known by its first level's file in `CD.HED`, whatever its region (THPS2's PSX discs, the PC disc refused with the reason),
@@ -74,10 +78,8 @@ ends, or the last song or film asked for (a zipped CHD whole) and removed after.
 
 **In the launcher (L5).** A file dropped on the window (setup screen or main screen) is first tried as a PSX disc (`ps1_image_level_set`: -1 no PSX
 image, it goes on to the game's setup; 0 a PSX disc refused, its reason shown; `kPs1Zipped` one in a zip, told by the import; else the set). A THPS3/THPS4 disc imports on another thread
-(`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The section "THPS1, THPS3 and THPS4 discs"
-(`imported_levels_section`) is on the setup screen once the game is found and on Settings > System under Game files: each set's state (`ps1_levels_imported`:
-`manifest.ini` present; the image's name from it), **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add from a disc image...**
-(`Pick::Ps1Disc`). The game finds the folder from `OPENTONY_DATA_DIR` (`Data\Unpacked\data\..\..\Imported`; `OT_IMPORT_DIR` overrides it).
+(`App::use_level_disc`, `poll_level_import`); a drop on the main screen opens Settings > System to show it. The Game files list (above) shows each set's state (`ps1_levels_imported`:
+`manifest.ini` present; the image's name from it), with **Remove** (`remove_ps1_levels`, deletes `Data\Imported\<set>\`) and **Add...** / **Update...** (`Pick::Ps1Disc`). The game finds the folder from `OPENTONY_DATA_DIR` (`Data\Unpacked\data\..\..\Imported`; `OT_IMPORT_DIR` overrides it).
 The levels are listed in Split Screen's level list (`settings.hpp` `split_level_list`, ids 23 + row THPS3, 32 + row THPS4: `docs/launcher/split-screen.md`)
 and on Arcade's FREE SKATE and SINGLE SESSION pages (`docs/ARCADE_MODE.md` "Level pages"). Runs on them are recorded under those ids (`highscores.tsv` set
 column `thps3` / `thps4` with the row; the stats file's level 23..39; `scores.hpp` `set_level`); no gaps are counted on them. Split Screen's round lines

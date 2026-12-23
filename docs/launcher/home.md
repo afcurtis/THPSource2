@@ -28,7 +28,7 @@ the main menu's CAREER line (2026-12-13); only the main menu has QUIT GAME. The 
 `front_update_late.cpp` (`arcade_*`); the headless checks are `scripts/play/qs/arcade_{flow,settings,results,boards}.sh`.
 
 **Extras** (plans PSXAssets.md A13): the header's button (its icon alone where the window is too narrow for the word), `View::Extras`. Tiles by game with a picture of each film, filters by game and kind (not saved), Play all;
-`extras_page`, `film_stage`, `film_keys` in `main.cpp`. THPS2's films are there with nothing imported; the discs' come with "With films" (System) and are left out while a disc is being added (an open file would stop
+`extras_page`, `film_stage`, `film_keys` in `main.cpp`. THPS2's films are there with nothing imported; the discs' come with every import (System) and are left out while a disc is being added (an open file would stop
 the import, which is also why `film_release` runs before an import and Remove). Nothing about films in Arcade or the game's menus.
 - **Player:** `app/film_player.cpp`: `FilmPlayer` (window's thread, a little each frame; the sound leads, else the clock; no sound device: silent), `FilmTiles` (a thread of its own; of four moments the picture with
   the most contrast). `app/film_reader.cpp` reads either kind of file (`docs/PSX_ASSETS.md` "Films"). Volume is `[Launcher] FilmVolume` (default 80), for films only.

@@ -51,7 +51,7 @@ A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` scr
 
 ## Your THPS1, THPS3 and THPS4 discs
 
-Drop your own THPS1, THPS3 or THPS4 PlayStation disc image (`.chd`, `.cue`/`.bin`, `.iso`, or a `.zip` of one, from any region) on the launcher's window, or use Settings > System > **Add from a disc image...**. It takes
+Drop your own THPS1, THPS3 or THPS4 PlayStation disc image (`.chd`, `.cue`/`.bin`, `.iso`, or a `.zip` of one, from any region) on the launcher's window, or use Settings > System > **Add game files...**. It takes
 about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's levels are then in Arcade Mode and Split Screen, and Career gets that game's page. (THPS1's levels are always there: they come from THPS2.)
 
 A disc brings more than levels:
@@ -61,10 +61,10 @@ A disc brings more than levels:
 - **New skaters.** Bam Margera, Wolverine and Officer Dick from THPS3; the clown and the chef (and Bam) from THPS4.
 - **Tricks.** THPS3's and THPS4's, in **Edit Tricks...** beside THPS2's. THPS1's need no disc.
 - **Songs.** Audio > Soundtracks: choose the games, or let each level play its own game's songs.
-- **Films.** The Extras page plays them, THPS2's too. They are most of a disc's size: untick **With films** when you add the disc, or use **Remove films** later.
+- **Films.** The Extras page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB).
 - **Loading pictures and pick-ups** of each game on its own levels.
 
-Settings > System shows what each disc gave and can remove it. If it says a disc was added by an older version, drop the disc again. Nothing you chose is lost while a disc is
+Settings > System lists each game's files, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; hover it to see what is missing. Nothing you chose is lost while a disc is
 away: the game plays what THPS2 has until it is back. A European THPS1 has other songs in its films, so seven of the ten are found; a Japanese one gives no songs or films.
 
 ## Moves
@@ -133,15 +133,15 @@ Back up `Saves\` before trying a new build.
 
 ## Updating
 
-The launcher checks GitHub for a new release when it opens (System > Updates). Press **Update now**, then **Restart and install**. `Config`, `Data`, `Saves`, `Mods`,
-`Screenshots` and `Logs` are kept. To update by hand, close the launcher and copy the new release over this folder. Untick **Check for updates** to stop the
+The launcher checks GitHub for a new release when it opens (System > **Check now** does it at once). Press **Update now**, then **Restart and install**. `Config`, `Data`, `Saves`, `Mods`,
+`Screenshots` and `Logs` are kept. To update by hand, close the launcher and copy the new release over this folder. Untick **Check at startup** to stop the
 check; it sends nothing but your IP address.
 
 ## Problems
 
 If the game crashes, the launcher shows a red panel. **Report on GitHub** zips that run's logs into `Logs\reports` and opens the bug report form: drag the zip in. Nothing is sent for you,
 and the zip holds file paths from this PC, so look inside first if you like. For a problem that doesn't crash, turn on **Detailed logging** in System, reproduce it and use
-**System > Problems > Report on GitHub**.
+**System > Support > Report a problem**.
 
 ## License
 

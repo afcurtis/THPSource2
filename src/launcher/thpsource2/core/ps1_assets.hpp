@@ -36,8 +36,6 @@ bool import_ps1_assets(const Ps1Disc& disc, unsigned kinds, const std::filesyste
 
 // What `imported_root`/<set folder> has of each kind
 opentony::runtime::imported::States ps1_assets(const std::filesystem::path& imported_root, int set);
-// Deletes one kind of an import (its folder and manifest section)
-bool remove_ps1_asset(const std::filesystem::path& imported_root, int set, opentony::runtime::imported::Kind kind, std::string& error);
 
 // The exe's tables, found by their shape (any region):
 // - the roster: every place with eight deck pictures 0x20 apart (THPS1: "b1....NN.bmp"; THPS3/4 "s2d..NN..bmp"), with the skater's name and models before them.

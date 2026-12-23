@@ -40,7 +40,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
   **Linux:** the same path with the Linux package (`kPackageName` and the rest are per platform in `core/update_check.hpp`): `thpsource2-linux-x86_64.tar.gz`,
   the system's `curl` and `tar`, the unpacked release refused unless it holds `THPSource2`, `Build/opentony`, `Build/opentony_standalone.so` and
   `Build/libSDL3.so.0`, and `Data/Update/apply.sh` (`update::apply_shell_script`) in place of `apply.cmd` (docs/LINUX.md).
-- **The change log** (System > Updates > View change log, `change_log_popup`; the rules: `log_lines` to `was_updated` in `core/update_check.hpp`). Every release, newest first, one
+- **The change log** (System > Version > Change log, `change_log_popup`; the rules: `log_lines` to `was_updated` in `core/update_check.hpp`). Every release, newest first, one
   header each. The launcher ships with the notes up to its own version (`docs/releases/<date>_<tag>.md`, made into `core/release_log_generated.hpp` by `scripts/release_log.py`), so
   it works offline and makes no request. Only when the check finds something newer is the API's list read as well (`releases?per_page=50`, `UpdateCheck::log`) and laid over it
   (`merge_log`). Open at first: the newest and every release after the player's version. `log_lines` leaves out the title, the rules and the "No game files are included" sentences

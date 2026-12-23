@@ -4686,13 +4686,11 @@ void test_ps1_assets(const fs::path& scratch) {
     CHECK(decks.size() == 9 && decks[2].file == "b1hawk03.bmp" && decks[2].name == "Deck 2" && decks[2].owner == "Some One" && decks[2].slot == 2 && decks[8].file == "b1zero01.bmp" &&
           decks[8].name.empty() && decks[8].slot == -1 && !fs::exists(one / "decks" / "b1lock01.bmp") && !fs::exists(one / "decks" / "b1zero02.bmp"));
 
-    // again without the films, from an image without raw sectors: the songs and films of the import before stay; then the films go alone, then all
+    // again without the films, from an image without raw sectors: the songs and films of the import before stay; then all goes
     write_image(scratch / "thps1.iso", disc, 2048, 0);
     CHECK(import_ps1_levels(scratch / "thps1.iso", root, result, {}, error, im::kAllKinds & ~im::bit(im::kFilms)));
     got = ps1_assets(root, ls::kThps1);
     CHECK(im::has(got, im::kMusic) && im::has(got, im::kFilms) && got[im::kFilms].count == 2 && read_file(one / "music" / "dk.xa") == sound + sound + sound && fs::exists(one / "films" / "hawk.str"));
-    CHECK(remove_ps1_asset(root, ls::kThps1, im::kFilms, error) && !fs::exists(one / "films") && !im::has(ps1_assets(root, ls::kThps1), im::kFilms) &&
-          im::has(ps1_assets(root, ls::kThps1), im::kDecks) && im::has(ps1_assets(root, ls::kThps1), im::kMusic) && ps1_levels_imported(root, ls::kThps1));
     CHECK(remove_ps1_levels(root, ls::kThps1, error) && !fs::exists(one));
     CHECK(import_ps1_levels(scratch / "thps1.iso", root, result, {}, error) && result.assets[im::kMusic].version == 0 && result.assets[im::kMusic].error.find(".iso") != std::string::npos &&
           result.assets[im::kFilms].version == 0 && im::has(result.assets, im::kDecks));   // a kind that fails leaves the others
