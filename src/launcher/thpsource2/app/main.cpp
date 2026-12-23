@@ -23,6 +23,7 @@
 #include "film_player.hpp"
 #include "song_library.hpp"
 #include "song_player.hpp"
+#include "music_deck.hpp"
 #include "font_redraw.hpp"
 #include "game_files.hpp"
 #include "ini.hpp"
@@ -699,11 +700,11 @@ public:
 
     // A --screenshot waits for the page's pictures, or for the film to have played on to the moment asked for
     bool film_waiting() {
+        if (song.active()) {   // on any page
+            return film_shot_at >= 0.0 && song.position() < film_shot_at && !song.ended();
+        }
         if (view != View::Films) {
             return false;
-        }
-        if (film_music) {
-            return song.active() && film_shot_at >= 0.0 && song.position() < film_shot_at && !song.ended();
         }
         return film_playing >= 0 ? film_shot_at >= 0.0 && film.position() < film_shot_at && !film.ended() : film_tiles.busy();
     }
@@ -861,6 +862,7 @@ public:
         }
         film_tiles.next_frame();
         trophies.cups.next_frame(scale, theme_light);
+        deck_tick();
         const bool film_over_all = film_full && film_playing >= 0;
         if (film_playing >= 0) {   // its own keys and buttons
             film_keys();
@@ -923,7 +925,7 @@ public:
 
     // The controller's shortcuts on the main screen (also in the desktop window: the launcher has controller support either way): B back to the home page (in
     // Console mode, on the home page, the quit question), X Progress, Y the High Scores, Start the settings (again: back), LB and RB the settings' tab or the High Scores'
-    // board or the Trophies' set, LB/RB or LT/RT the Progress page. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
+    // board or the Trophies' set, LB/RB or LT/RT the Progress page; on the Music page X and LT/RT work the player. Not while a binding is being taken, a list or a box is open, or a letter of the initials is being changed
     void pad_actions() {
         if (screen != Screen::Main || capture.active || initials_edit >= 0 || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
             return;
@@ -941,8 +943,16 @@ public:
         if (pressed(ImGuiKey_GamepadFaceUp) && view != View::Scores) {
             open_scores();
         }
-        if (pressed(ImGuiKey_GamepadFaceLeft) && view != View::Stats) {
+        const bool on_music = view == View::Films && film_music;   // the player: X plays and pauses, LT and RT are the previous and the next song
+        if (pressed(ImGuiKey_GamepadFaceLeft) && on_music) {
+            song_play_pause();
+        } else if (pressed(ImGuiKey_GamepadFaceLeft) && view != View::Stats) {
             open_stats();
+        }
+        if (on_music && pressed(ImGuiKey_GamepadR2)) {
+            song_step(1);
+        } else if (on_music && pressed(ImGuiKey_GamepadL2)) {
+            song_step(-1);
         }
         if (pressed(ImGuiKey_GamepadStart)) {
             if (view == View::Settings) {
@@ -961,6 +971,7 @@ public:
             trophies.step_set(step);
         } else if (step != 0 && view == View::Films) {
             film_music = !film_music;
+            film_focus = 0;
         }
         const int stats_step = step + (pressed(ImGuiKey_GamepadR2) ? 1 : 0) - (pressed(ImGuiKey_GamepadL2) ? 1 : 0);
         if (stats_step != 0 && view == View::Stats) {   // Progress: LB/RB or LT/RT cycle Levels, Skaters, Tricks, You, each opening on its grid
@@ -1116,6 +1127,9 @@ private:
     double song_resume = 0.0;                             // where Play goes on after a game or a movie stopped it
     bool song_seek_held = false;
     float song_seek_to = 0.0f;
+    float disc_turn = 0.0f, disc_speed = 0.0f;            // the player's disc: radians, radians a second
+    thpsource2::LevelBars song_levels;
+    std::uint64_t song_shown_at = 0;                      // since when the title is up (it scrolls)
 
     // the Movies page ("films" in the code and the files): every film that is here, and the one playing (plans PSXAssets.md A13)
     std::vector<thpsource2::FilmEntry> film_list;         // read each time the page opens
@@ -2782,6 +2796,8 @@ private:
         const float height = ImGui::GetFrameHeight() * 1.4f;
         const float gap = px(12.0f);
         const float icon_pad = px(10.0f);
+        const bool music = song.active() && !song_queue.empty() && !(view == View::Films && film_music);   // (the Music page has the player itself)
+        const float title_text = music ? ImGui::CalcTextSize(song_list[song_queue.current()].title.c_str()).x : 0.0f;
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);   // the words' width, at the font they are drawn in
         // the icon's cell, then the word; the three buttons the width of the widest, each icon-and-word group centred in it
         const float progress_text = ImGui::CalcTextSize("Progress").x, trophies_text = ImGui::CalcTextSize("Trophies").x, scores_text = ImGui::CalcTextSize("Leaderboard").x;
@@ -2805,20 +2821,43 @@ private:
         }
         const float room = right - ImGui::GetCursorPosX();
         // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone.
-        const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height <= room; };
+        // The music's control takes what is left: with its title, without it, or its disc alone, before the words go
+        const float music_signs = height + 2.0f * (height * 0.8f + px(4.0f));
+        const float music_widths[4] = {0.0f, height, music_signs, music_signs + std::min(title_text, px(90.0f)) + px(10.0f)};
+        int music_kind = music ? 3 : 0;
+        const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height + (music_kind > 0 ? music_widths[music_kind] + gap * 1.5f : 0.0f) <= room; };
         float cell = height, tail = icon_pad;
-        if (!fits(cell + widest_text + tail)) {
-            cell = height * 0.72f;
-            tail = icon_pad * 0.6f;
+        bool words = false;
+        for (;; --music_kind) {
+            cell = height;
+            tail = icon_pad;
+            words = fits(cell + widest_text + tail);
+            if (!words) {
+                cell = height * 0.72f;
+                tail = icon_pad * 0.6f;
+                words = fits(cell + widest_text + tail);
+            }
+            if (words || music_kind <= 1) {
+                break;
+            }
         }
-        const bool words = fits(cell + widest_text + tail);
+        if (!words && music) {   // icons alone: room for the control again
+            for (music_kind = 3; music_kind > 1 && !fits(height); --music_kind) {
+            }
+        }
         const float stats_w = words ? cell + widest_text + tail : height;
         const float trophies_w = stats_w, scores_w = stats_w;
         const float stats_in = (widest_text - progress_text) * 0.5f, trophies_in = (widest_text - trophies_text) * 0.5f, scores_in = (widest_text - scores_text) * 0.5f;
         total += stats_w + gap + trophies_w + gap + scores_w;
         total += gap + films_w;
+        const float music_w = music_kind < 3 ? music_widths[music_kind] : music_signs + px(10.0f) + std::min({title_text + 1.0f, px(190.0f), room - total - gap * 1.5f - music_signs - px(10.0f)});
+        total += music_kind > 0 ? music_w + gap : 0.0f;
         float x = std::max(ImGui::GetCursorPosX(), right - total);   // placed, not SameLine's: that is the version text's line
         const float y = top + (size - height) * 0.5f;
+        if (music_kind > 0) {
+            header_music(x, y, music_w, height, music_kind);
+            x += music_w + gap;
+        }
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
         if (clock[0] != '\0') {
             ImGui::SetCursorPos(ImVec2(x, y + (height - ImGui::GetFontSize()) * 0.5f));
@@ -3767,10 +3806,11 @@ private:
             page.clear();
             film_music = false;
             open_films();
-        } else if (page.rfind("music", 0) == 0) {   // --page music[:ALBUM[:SONG[:seconds]]]: the Music side on that album, that song playing (both from 0); a --screenshot waits for that second
+        } else if (page.rfind("music", 0) == 0) {   // --page music[:ALBUM[:SONG[:seconds[:PAGE]]]]: (with PAGE that page, for the header's player) the Music side on that album, that song playing (both from 0); a --screenshot waits for that second
             int at[3] = {-1, -1, 0};
-            (void)std::sscanf(page.c_str(), "music:%d:%d:%d", &at[0], &at[1], &at[2]);
-            page.clear();
+            int read = 0;
+            (void)std::sscanf(page.c_str(), "music:%d:%d:%d:%n", &at[0], &at[1], &at[2], &read);
+            page = read > 0 ? page.substr(static_cast<std::size_t>(read)) : std::string();   // the next frame's
             film_music = true;
             open_films();
             read_songs();
@@ -9617,6 +9657,7 @@ private:
         song.close();
         song_resume = 0.0;
         song_seek_held = false;
+        song_shown_at = SDL_GetTicks();
         std::string error;
         const std::size_t first = song_queue.current();
         for (std::size_t tried = 0; tried < song_queue.size(); ++tried) {
@@ -9690,12 +9731,14 @@ private:
         if (!songs_read) {
             read_songs();
         }
+        music_keys();
         const ImGuiStyle& style = ImGui::GetStyle();
         if (importing_levels()) {
             dim_wrapped("A disc is being added. The discs' songs are back here when it's done.");
         }
-        const float bar = ImGui::GetFrameHeight() * 3.0f + style.ItemSpacing.y * 3.0f;
-        const float height = std::max(px(80.0f), ImGui::GetContentRegionAvail().y - bar);
+        const float space = ImGui::GetContentRegionAvail().y;
+        const float bar = px(space < px(330.0f) ? kDeckLow : kDeckHeight);
+        const float height = std::max(px(80.0f), space - bar - style.ItemSpacing.y * 2.0f);
         const std::string playing = song_queue.empty() ? std::string() : utf8_of(song_list[song_queue.current()].path);
 
         ImGui::BeginChild("##albums", ImVec2(px(250.0f), height), ImGuiChildFlags_NavFlattened);
@@ -9734,12 +9777,18 @@ private:
             ImGui::TableSetupColumn("Band", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Length").x);
             ImGui::TableHeadersRow();
+            const auto at = std::find_if(album.songs.begin(), album.songs.end(), [&](const thpsource2::Song& each) { return !playing.empty() && playing == utf8_of(each.path); });
+            const std::size_t focus = at == album.songs.end() ? 0 : static_cast<std::size_t>(at - album.songs.begin());
             for (std::size_t k = 0; k < album.songs.size(); ++k) {
                 const thpsource2::Song& each = album.songs[k];
                 const bool now = !playing.empty() && playing == utf8_of(each.path);
                 ImGui::PushID(static_cast<int>(k));
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
+                if (film_focus >= 0 && k == focus) {   // the page just opened: the song playing, else the album's first
+                    film_focus = -1;
+                    ImGui::SetKeyboardFocusHere();
+                }
                 if (ImGui::Selectable(each.title.c_str(), now, ImGuiSelectableFlags_SpanAllColumns)) {
                     start = static_cast<int>(k);
                 }
@@ -9756,74 +9805,233 @@ private:
         if (start >= 0) {
             song_start(static_cast<std::size_t>(start));
         }
-        song_bar();
+        song_deck(bar);
     }
 
-    // The song, where it is, and the player's buttons
-    void song_bar() {
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const bool any = !song_queue.empty();
-        ImGui::AlignTextToFramePadding();
-        if (any) {
-            const thpsource2::Song& now = song_list[song_queue.current()];
-            ImGui::TextUnformatted(now.title.c_str());
-            ImGui::SameLine();
-            ImGui::TextColored(kDim, "%s%s%s", now.band.c_str(), now.band.empty() ? "" : "  -  ", song_list_name.c_str());
-        } else {
-            ImGui::TextColored(kDim, "Pick a song, or press Play.");
+    // Once a frame, on every page: the disc's turning (up to speed as a song starts, to a stop as it pauses) and the level bars
+    void deck_tick() {
+        const float dt = std::min(ImGui::GetIO().DeltaTime, 0.1f);
+        const bool playing = song.active() && !song.paused();
+        const float want = playing ? 3.6f : 0.0f;   // radians a second: slow enough to read the label
+        disc_speed += (want - disc_speed) * (1.0f - std::exp(-dt / (playing ? 0.45f : 0.6f)));
+        if (!playing && disc_speed < 0.03f) {
+            disc_speed = 0.0f;
         }
-        const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        disc_turn = std::fmod(disc_turn + disc_speed * dt, 6.28318531f);
+        std::array<std::int16_t, thpsource2::LevelBars::kWindow> sound{};
+        const bool shown = view == View::Films && film_music && playing && song.heard(sound.data(), sound.size());
+        song_levels.step(shown ? sound.data() : nullptr, song.rate(), dt);
+    }
+    double song_shown_for() const { return static_cast<double>(SDL_GetTicks() - song_shown_at) / 1000.0; }
+
+    // The Music page's keys, beside the menu's own moves: Space, P and N as for a movie (Enter picks; the controller's are in pad_actions)
+    void music_keys() {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (capture.active || io.KeyAlt || io.KeyCtrl || io.WantTextInput || ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+            return;
+        }
+        ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID("##musickeys"));   // or it would press the focused item too
+        if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
+            song_play_pause();
+        } else if (ImGui::IsKeyPressed(ImGuiKey_N, false)) {
+            song_step(1);
+        } else if (ImGui::IsKeyPressed(ImGuiKey_P, false)) {
+            song_step(-1);
+        }
+    }
+
+    bool sign_button(const char* id, thpsource2::deck::Sign which, ImVec2 size, const char* tip) {
+        const bool pressed = ImGui::Button(id, size);
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        thpsource2::deck::sign(ImGui::GetWindowDrawList(), ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f), std::min(size.x, size.y) * 1.15f, which, ImGui::GetColorU32(ImGuiCol_Text));
+        tooltip(tip);
+        return pressed;
+    }
+
+    static constexpr float kDeckHeight = 172.0f, kDeckLow = 118.0f;   // the low one where the page is short: one line in the display
+
+    // The player: the disc, the display (the song, the time, the level bars), the song's place and the buttons, on a metal front
+    void song_deck(float height) {
+        namespace deck = thpsource2::deck;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const bool any = !song_queue.empty(), low = height < px(kDeckHeight);
+        const float pad = px(12.0f), gap = px(8.0f);
+        const ImVec2 lo = ImGui::GetCursorScreenPos(), hi(lo.x + ImGui::GetContentRegionAvail().x, lo.y + height);
+        deck::metal(draw, lo, hi, px(8.0f), theme_light);
+
+        const float r = height * 0.5f - px(10.0f);
+        const ImVec2 centre(lo.x + pad + r, lo.y + height * 0.5f);
+        draw->AddCircleFilled(centre, r + px(5.0f), theme_light ? IM_COL32(128, 133, 144, 255) : IM_COL32(16, 17, 21, 255), 128);
+        draw->AddCircle(centre, r + px(5.0f), theme_light ? IM_COL32(250, 250, 252, 255) : IM_COL32(92, 96, 106, 255), 128, px(1.0f));
+        const std::string album = any ? song_list_name : song_albums.empty() ? std::string() : song_albums[static_cast<std::size_t>(song_album)].name;
+        const std::size_t songs = any ? song_list.size() : song_albums.empty() ? 0 : song_albums[static_cast<std::size_t>(song_album)].songs.size();
+        deck::disc(draw, centre, r, disc_turn, album, songs == 0 ? std::string() : std::to_string(songs) + (songs == 1 ? " song" : " songs"), false);
+
+        const float left = centre.x + r + px(5.0f) + pad, right = hi.x - pad;
         const double seconds = song.active() ? song.seconds() : any ? song_list[song_queue.current()].seconds : 0.0;
         if (!song_seek_held) {
             song_seek_to = static_cast<float>(song.active() ? song.position() : song_resume);
         }
+        // the display
+        const float dot = std::max(1.0f, std::floor(px(3.0f))), small_dot = std::max(1.0f, std::floor(px(2.0f)));
+        const float controls = ImGui::GetFrameHeight() * 1.25f, seek = ImGui::GetFrameHeight() * 0.72f;
+        const ImVec2 glass_lo(left, lo.y + pad), glass_hi(right, hi.y - pad - controls - gap - seek - gap);
+        deck::glass(draw, glass_lo, glass_hi, px(4.0f));
+        const float inset = px(10.0f), bars_width = std::min(px(168.0f), (right - left) * 0.3f);
+        const ImVec2 bars_lo(std::floor(glass_hi.x - inset - bars_width), glass_lo.y + px(low ? 3.0f : 6.0f)), bars_hi(glass_hi.x - inset, glass_hi.y - px(low ? 3.0f : 6.0f));
+        deck::bars(draw, bars_lo, bars_hi, song_levels, small_dot);
+        const float text_left = std::floor(glass_lo.x + inset);
+        float text_right = bars_lo.x - inset;
+        std::string title = "Pick a song, or press Play";
+        if (any) {
+            const thpsource2::Song& now = song_list[song_queue.current()];
+            title = now.title + (now.band.empty() ? "" : " - " + now.band);
+        }
+        const std::string time = film_time(song_seek_to) + " / " + film_time(seconds);
+        const float block = low ? dot * 7.0f : dot * 7.0f + px(9.0f) + small_dot * 7.0f;
+        const float y = std::floor((glass_lo.y + glass_hi.y - block) * 0.5f);
+        if (low) {   // the time on the title's line, at its right
+            if (any) {
+                const float wide = deck::dots_width(time, small_dot);
+                deck::dots(draw, ImVec2(std::floor(text_right - wide), std::floor((glass_lo.y + glass_hi.y - small_dot * 7.0f) * 0.5f)), small_dot, time, deck::kInkDim, text_left, text_right);
+                text_right -= wide + inset;
+            }
+        } else if (any) {
+            const float under = y + dot * 7.0f + px(9.0f);
+            const std::string track = "Track " + std::to_string(song_queue.current() + 1) + "/" + std::to_string(song_list.size());
+            const std::string state = song.jumping() ? "Seek" : song.active() && !song.paused() ? "Play" : song.active() ? "Pause" : "Stop";
+            deck::dots(draw, ImVec2(text_left, under), small_dot, time, deck::kInk, text_left, text_right);
+            const float track_wide = deck::dots_width(track, small_dot), time_wide = deck::dots_width(film_time(seconds) + " / " + film_time(seconds), small_dot);
+            deck::dots(draw, ImVec2(std::floor(text_right - track_wide), under), small_dot, track, deck::kInkDim, text_left, text_right);
+            const float state_at = text_left + time_wide + small_dot * 18.0f;
+            if (state_at + deck::dots_width("Pause", small_dot) + small_dot * 12.0f < text_right - track_wide) {
+                deck::dots(draw, ImVec2(std::floor(state_at), under), small_dot, state, deck::kInkDim, text_left, text_right);
+            }
+        }
+        if (deck::dots_have(title)) {
+            const float wide = deck::dots_width(title, dot), again = dot * 36.0f;
+            const float moved = std::floor(deck::scrolled(wide, text_right - text_left, again, dot * 26.0f, song_shown_for()) / dot) * dot;
+            for (const float at : {text_left - moved, text_left - moved + wide + again}) {
+                deck::dots(draw, ImVec2(at, y), dot, title, deck::kInk, text_left, text_right);
+                if (wide <= text_right - text_left) {
+                    break;
+                }
+            }
+        } else {
+            moving_text(draw, ImVec2(text_left, y + (dot * 7.0f - ImGui::GetFontSize()) * 0.5f), text_right, title, deck::kInk);
+        }
+
+        // where in the song
+        ImGui::SetCursorScreenPos(ImVec2(left, glass_hi.y + gap));
         ImGui::BeginDisabled(!song.active());
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("00:00 / 00:00").x - style.ItemSpacing.x);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x, std::max(0.0f, (seek - ImGui::GetFontSize()) * 0.5f)));
+        ImGui::SetNextItemWidth(right - left);
         ImGui::SliderFloat("##songseek", &song_seek_to, 0.0f, std::max(0.1f, static_cast<float>(seconds)), "", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput);
+        ImGui::PopStyleVar();
         song_seek_held = ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit()) {   // let go: a jump back in a Bink song reads it from its start, too slow to follow the mouse
             song.jump(song_seek_to);
         }
         ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::AlignTextToFramePadding();
-        ImGui::Text("%s / %s", film_time(song_seek_to).c_str(), film_time(seconds).c_str());
 
+        // the buttons
+        const float row = hi.y - pad - controls, inside = row + (controls - ImGui::GetFrameHeight()) * 0.5f;
+        const bool playing = song.active() && !song.paused();
+        ImGui::SetCursorScreenPos(ImVec2(left, row));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, controls * 0.5f);
+        ImGui::BeginDisabled(!any);
+        if (sign_button("##songprevious", deck::Sign::Previous, ImVec2(controls * 1.25f, controls), "Previous song. A few seconds in, back to its start.")) {
+            song_step(-1);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, px(6.0f));
         ImGui::BeginDisabled(!any && song_albums.empty());
-        if (button(song.active() && !song.paused() ? "Pause##song" : "Play##song", nullptr, px(80.0f))) {
+        if (sign_button("##songplay", playing ? deck::Sign::Pause : deck::Sign::Play, ImVec2(controls * 1.7f, controls), playing ? "Pause" : "Play")) {
             song_play_pause();
         }
         ImGui::EndDisabled();
+        ImGui::SameLine(0.0f, px(6.0f));
         ImGui::BeginDisabled(!any);
-        ImGui::SameLine();
-        if (button("Previous##song")) {
-            song_step(-1);
-        }
-        ImGui::SameLine();
-        if (button("Next##song")) {
+        if (sign_button("##songnext", deck::Sign::Next, ImVec2(controls * 1.25f, controls), "Next song")) {
             song_step(1);
         }
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        ImGui::PopStyleVar();
+        ImGui::SameLine(0.0f, px(14.0f));
+        ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, inside));
         if (ImGui::Checkbox("Shuffle##song", &settings.song_shuffle)) {
             song_queue.shuffle(settings.song_shuffle, song_seed());
         }
         tooltip("Plays the album in a random order.");
         static constexpr const char* kRepeats[] = {"Repeat off", "Repeat album", "Repeat song"};
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(px(140.0f));
+        ImGui::SetNextItemWidth(px(130.0f));
         ImGui::Combo("##repeat", &settings.song_repeat, kRepeats, 3);
-        const float volume_width = px(130.0f), word = ImGui::CalcTextSize("Volume").x;
-        ImGui::SameLine();
-        ImGui::SetCursorScreenPos(ImVec2(std::max(ImGui::GetCursorScreenPos().x, right - volume_width - word - style.ItemSpacing.x), ImGui::GetCursorScreenPos().y));
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Volume");
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(volume_width);
+        ImGui::SameLine(0.0f, px(14.0f));
+        const float word = ImGui::CalcTextSize("Volume").x, from = ImGui::GetCursorScreenPos().x;
+        const bool named = right - from >= word + style.ItemSpacing.x + px(80.0f);   // narrow: the slider alone, its tooltip names it
+        const float slider = std::clamp(right - from - (named ? word + style.ItemSpacing.x : 0.0f), px(50.0f), px(130.0f));
+        ImGui::SetCursorScreenPos(ImVec2(right - slider - (named ? word + style.ItemSpacing.x : 0.0f), inside));
+        if (named) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Volume");
+            ImGui::SameLine();
+        }
+        ImGui::SetNextItemWidth(slider);
         if (ImGui::SliderInt("##songvolume", &settings.song_volume, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             song.set_volume(settings.song_volume);
         }
-        tooltip("For this player only. The game has its own in Settings > Audio.");
+        tooltip("Volume, for this player only. The game has its own in Settings > Audio.");
+        ImGui::SetCursorScreenPos(ImVec2(lo.x, hi.y));
+        ImGui::Dummy(ImVec2(0.0f, 0.0f));
+    }
+
+    // A line of text cut at `right`; one that is too long moves along by itself
+    void moving_text(ImDrawList* draw, ImVec2 at, float right, const std::string& text, ImU32 ink) const {
+        const float wide = ImGui::CalcTextSize(text.c_str()).x, room = right - at.x, again = px(36.0f);
+        const float moved = thpsource2::deck::scrolled(wide, room, again, px(38.0f), song_shown_for());
+        draw->PushClipRect(ImVec2(at.x, at.y), ImVec2(right, at.y + ImGui::GetFontSize() * 1.3f), true);
+        draw->AddText(ImVec2(at.x - moved, at.y), ink, text.c_str());
+        if (wide > room) {
+            draw->AddText(ImVec2(at.x - moved + wide + again, at.y), ink, text.c_str());
+        }
+        draw->PopClipRect();
+    }
+
+    // The header's player, on every page but the Music one while a song is on: the disc and the title (a press opens the player), pause, next. `kind` as header_buttons found room for:
+    // 3 all of it, 2 without the title, 1 the disc alone
+    void header_music(float x, float y, float width, float height, int kind) {
+        namespace deck = thpsource2::deck;
+        const thpsource2::Song& now = song_list[song_queue.current()];
+        const float small = height * 0.8f, apart = px(4.0f);
+        const float open = kind == 1 ? width : width - 2.0f * (small + apart);
+        ImGui::SetCursorPos(ImVec2(x, y));
+        const bool pressed = ImGui::Button("##nowplaying", ImVec2(open, height));
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        deck::disc(draw, ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height * 0.36f, disc_turn, song_list_name, "", true);
+        if (kind == 3) {
+            moving_text(draw, ImVec2(lo.x + height * 0.98f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), hi.x - px(10.0f), now.title, ImGui::GetColorU32(ImGuiCol_Text));
+        }
+        tooltip(((song.paused() ? "Paused: " : "Now playing: ") + now.title + (now.band.empty() ? "" : ", " + now.band) + ". Opens the music player.").c_str());
+        bool pause = false, next = false;
+        if (kind > 1) {
+            ImGui::SetCursorPos(ImVec2(x + open + apart, y));
+            pause = sign_button("##headerpause", song.paused() ? deck::Sign::Play : deck::Sign::Pause, ImVec2(small, height), song.paused() ? "Play" : "Pause");
+            ImGui::SetCursorPos(ImVec2(x + open + apart + small + apart, y));
+            next = sign_button("##headernext", deck::Sign::Next, ImVec2(small, height), "Next song");
+        }
+        if (pressed) {
+            film_music = true;
+            if (view != View::Films) {
+                open_films();
+            }
+        } else if (pause) {
+            song_play_pause();
+        } else if (next) {
+            song_step(1);
+        }
     }
 
     // Edit Tricks on the chosen set; with none chosen, a new one from the quick start's skater
@@ -10855,7 +11063,12 @@ private:
             hints.push_back({SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, nullptr, ""});
             hints.push_back({SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, nullptr, film_music ? "Movies" : "Music"});
         }
-        if (view != View::Stats) {
+        const bool on_music = view == View::Films && film_music;
+        if (on_music) {
+            hints.push_back({west, "Space", song.active() && !song.paused() ? "Pause" : "Play"});
+            hints.push_back({100, "P", "Previous"});
+            hints.push_back({101, "N", "Next"});
+        } else if (view != View::Stats) {
             hints.push_back({west, nullptr, "Progress"});
         }
         if (view != View::Scores) {

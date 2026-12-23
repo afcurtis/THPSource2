@@ -39,6 +39,9 @@ public:
     [[nodiscard]] double position() const;
     [[nodiscard]] double seconds() const { return reader_ ? reader_->seconds : 0.0; }
     [[nodiscard]] bool ended() const;
+    [[nodiscard]] int rate() const { return reader_ ? reader_->rate : 0; }
+    // The last `count` samples heard up to now, its channels as one (the level bars); false when there are none (a jump, the start)
+    bool heard(std::int16_t* out, std::size_t count) const;
 
 private:
     void feed();
@@ -52,6 +55,9 @@ private:
     bool paused_ = false, jumping_ = false;
     int volume_ = 80;
     std::vector<std::int16_t> samples_;
+    void keep();
+    std::vector<std::int16_t> kept_;   // a ring of the newest sound given to the stream, one channel: what is queued and a little of what was heard
+    std::size_t kept_count_ = 0;       // samples put in it since the start or the last jump
 };
 
 }  // namespace thpsource2

@@ -106,6 +106,7 @@ bool SongPlayer::open(const fs::path& path, bool xa, std::string& error) {
         return false;
     }
     reader_ = std::move(reader);
+    kept_.assign(static_cast<std::size_t>((kAhead + 2.0) * reader_->rate), 0);
     set_volume(volume_);
     feed();
     SDL_ResumeAudioStreamDevice(stream_);
@@ -121,6 +122,7 @@ void SongPlayer::close() {
     reader_.reset();
     sound_done_ = paused_ = jumping_ = false;
     sound_end_ = jump_to_ = 0.0;
+    kept_count_ = 0;
 }
 
 double SongPlayer::queued() const {
@@ -132,6 +134,32 @@ double SongPlayer::position() const { return !reader_ ? 0.0 : jumping_ ? jump_to
 
 bool SongPlayer::ended() const { return reader_ != nullptr && !jumping_ && sound_done_ && queued() <= 0.0; }
 
+void SongPlayer::keep() {
+    const auto each = static_cast<std::size_t>(reader_->channels);
+    for (std::size_t k = 0; k + each <= samples_.size(); k += each) {
+        int sum = 0;
+        for (std::size_t c = 0; c < each; ++c) {
+            sum += samples_[k + c];
+        }
+        kept_[kept_count_++ % kept_.size()] = static_cast<std::int16_t>(sum / static_cast<int>(each));
+    }
+}
+
+bool SongPlayer::heard(std::int16_t* out, std::size_t count) const {
+    if (!reader_ || jumping_ || kept_.empty()) {
+        return false;
+    }
+    const auto ahead = static_cast<std::size_t>(queued() * reader_->rate);
+    if (ahead + count > std::min(kept_count_, kept_.size())) {
+        return false;
+    }
+    const std::size_t from = kept_count_ - ahead - count;
+    for (std::size_t k = 0; k < count; ++k) {
+        out[k] = kept_[(from + k) % kept_.size()];
+    }
+    return true;
+}
+
 void SongPlayer::feed() {
     const std::uint64_t from = SDL_GetTicksNS();
     while (!sound_done_ && queued() < kAhead && SDL_GetTicksNS() - from < 5'000'000) {   // a little each time: the page goes on being drawn
@@ -141,6 +169,7 @@ void SongPlayer::feed() {
             SDL_FlushAudioStream(stream_);   // or the resampler keeps the last samples and the queue never runs empty
             return;
         }
+        keep();
         sound_end_ += static_cast<double>(samples_.size()) / (static_cast<double>(reader_->channels) * reader_->rate);
     }
 }
@@ -187,6 +216,7 @@ void SongPlayer::jump(double to) {
     }
     jump_to_ = std::clamp(to, 0.0, std::max(0.0, reader_->seconds - 0.05));
     jumping_ = true;
+    kept_count_ = 0;
     sound_done_ = false;
     SDL_PauseAudioStreamDevice(stream_);
     SDL_ClearAudioStream(stream_);

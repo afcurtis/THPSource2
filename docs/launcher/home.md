@@ -43,13 +43,20 @@ the import, which is also why `film_release` runs before an import and Remove). 
   the tiles). ImGui's own moves are off while a film is open. At its end: the next with Autoplay next (`[Launcher] MoviesAutoplay`), else the tiles.
 - **Looking:** `--page movies` (or `films`); `--page film:3:hawk:6` (game, file name, the second to wait for), `filmfull:...` over the whole window.
 
-**Music** (plans LauncherMusic.md M2): the Movies page's other side, `music_page`, `song_bar`, `song_*` in `main.cpp`. Albums at the left (`core/song_library.cpp` `list_albums`: All songs, THPS1 to THPS4 as far as they are there,
+**Music** (plans LauncherMusic.md M2, M3): the Movies page's other side, `music_page`, `song_deck`, `song_*` in `main.cpp`. Albums at the left (`core/song_library.cpp` `list_albums`: All songs, THPS1 to THPS4 as far as they are there,
 each pack of `Mods\Music`; songs unticked in Audio > Soundtracks too: those ticks are the game's), the album's songs at the right, the player under them.
 - **Player:** `app/song_player.cpp` (`SongPlayer`, a stream and device of its own per song, 8 seconds of sound ahead because dragging the window holds the main loop on Windows). Readers: `core/xa_song.hpp` for a disc's
   .xa, FFmpeg's sound alone for Bink (`want_video` false; a song file's picture is 4x4 and empty, and its header's length is the sound's: `song_seconds`). `song_tick` runs in the main loop on every page and while minimised.
 - **What plays next:** `SongQueue`; `song_list` is a copy of the album started, so the albums can be read again under it. A file that can't be opened is passed over.
 - **It stops** for a game, a movie (Play goes on from the same place, `song_stop`) and the game files' import; a disc's song is let go of before an import or Remove (`film_release`), and no .xa is opened while a disc is being added.
-- `[Launcher] SongVolume`, `SongShuffle`, `SongRepeat` (0 off, 1 album, 2 song). **Looking:** `--page music:3:2:5` (album, song, the second to wait for). **Check:** `scripts/play/songs/check.sh`.
+- **The deck** (`song_deck`; shapes in `app/music_deck.hpp`, no pictures, no brand's design copied): the disc with the album's name on its label (`disc_turn`, `disc_speed` in `deck_tick`, up to speed and slowing to
+  a stop; the light stays, the label turns), a dot-matrix display (5 x 7 dots, capitals; a title with a character it lacks is in the launcher's font), the seek line and the buttons. 172 px high, 118 with one line
+  in the display where the page has under 330.
+- **Level bars:** `core/level_bars.hpp` (an FFT of 2048 samples, 14 bands) on `SongPlayer::heard`: a ring keeps what was given to the stream, and what is still queued is counted back from its end.
+- **Header player** (`header_music`) on every page but the Music one while a song is on, paused too: disc and title (a press opens the player), pause, next. `header_buttons` gives it what room is left: with the title,
+  without, the disc alone, then the other buttons lose their words.
+- **Keys / controller on the Music page:** Space or X play and pause, P / N or LT / RT previous and next (`music_keys`, `pad_actions`; so X is not Progress there), LB / RB Movies; the page opens with the song playing focused.
+- `[Launcher] SongVolume`, `SongShuffle`, `SongRepeat` (0 off, 1 album, 2 song). **Looking:** `--page music:3:2:5` (album, song, the second to wait for), `music:3:2:5:scores` (then that page, for the header's player). **Check:** `scripts/play/songs/check.sh`.
 
 **Controller moves on the home page**: ImGui's own directional moves walk the grid (all one window, `ImGuiChildFlags_NavFlattened`); `home_nav_fallback` returns at once on the home page since 2026-12-12 (its two-column jumps were for the old form). Up from the top row reaches the header. The Edit Tricks page (the Tricks row's button) is a page of its own with a back
 arrow and Done. The header's buttons (Leaderboard was High Scores, then Leaderboards, until 2026-12-03) are, from the right: the cog, the fullscreen button (four arrows out to the corners with filled pointed heads, `draw_fullscreen`; inward in Console mode, where a press returns to the window; the player-facing name of Console mode is "Fullscreen launcher" since 2026-12-13), Leaderboard, Trophies and Progress (the three the same width: the widest, each icon and word centred; drawn tighter where that is needed to fit, as on a page with the back arrow at 880, and icons alone where even that does not; a gold dot on Trophies while a logged trophy has not been looked at),

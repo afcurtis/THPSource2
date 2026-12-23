@@ -24,6 +24,7 @@
 #include "deck_library.hpp"
 #include "skater_model.hpp"
 #include "film_library.hpp"
+#include "level_bars.hpp"
 #include "song_library.hpp"
 #include "xa_song.hpp"
 #include "psx_film.hpp"
@@ -5421,6 +5422,28 @@ void test_songs(const fs::path& scratch) {
     const std::size_t last = queue.current();
     queue.shuffle(false, 0);
     CHECK(queue.current() == last && (last == 0 || (queue.step(-1, false, SongRepeat::Off) && queue.current() == last - 1)));
+
+    // The level bars: a tone lights its own band most, and silence lets them fall, the peak after the bar
+    for (const double hz : {150.0, 1000.0, 6000.0}) {
+        for (const int rate : {37800, 44100}) {
+            std::vector<std::int16_t> tone(LevelBars::kWindow);
+            for (std::size_t k = 0; k < tone.size(); ++k) {
+                tone[k] = static_cast<std::int16_t>(5000.0 * std::sin(6.283185307 * hz * static_cast<double>(k) / rate));
+            }
+            LevelBars bars;
+            bars.step(tone.data(), rate, 0.016f);
+            const auto& levels = bars.levels();
+            const std::size_t band = LevelBars::band_of(hz);
+            CHECK(levels[band] > 0.5f && *std::max_element(levels.begin(), levels.end()) == levels[band] && levels[(band + 7) % LevelBars::kBands] < 0.3f);
+            const float before = levels[band];
+            bars.step(nullptr, 0, 0.1f);
+            CHECK(bars.levels()[band] < before && bars.peaks()[band] == before);
+            for (int k = 0; k < 60; ++k) {
+                bars.step(nullptr, 0, 0.05f);
+            }
+            CHECK(bars.levels()[band] == 0.0f && bars.peaks()[band] == 0.0f);
+        }
+    }
 
     Settings s = default_settings();
     CHECK(!s.film_autoplay && s.song_volume == 80 && !s.song_shuffle && s.song_repeat == 0);

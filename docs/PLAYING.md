@@ -61,7 +61,7 @@ A disc brings more than levels:
 - **New skaters.** Bam Margera and Wolverine from THPS3; the clown and the chef (and Bam) from THPS4.
 - **Tricks.** THPS3's and THPS4's, in **Edit Tricks...** beside THPS2's. THPS1's need no disc.
 - **Songs.** Audio > Soundtracks: choose the games, or let each level play its own game's songs.
-- **Movies.** The **Movies** page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB). The page's **Music** side plays every game's songs and your own packs.
+- **Movies.** The **Movies** page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB). The page's **Music** side plays every game's songs and your own packs, and goes on while you use the other pages: its small player at the top pauses, skips and opens it again.
 - **Loading pictures and pick-ups** of each game on its own levels.
 
 Settings > System lists each game's files, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; hover it to see what is missing. Nothing you chose is lost while a disc is
