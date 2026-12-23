@@ -760,6 +760,8 @@ constexpr PresetExtra kPresetExtras[kPresetExtraCount] = {
     extra<&Settings::hud_manual_meter>(kGame, "HudManualMeter"),
     extra<&Settings::trick_tips>(kGame, "TrickTips"),
     extra<&Settings::new_gap_message>(kGame, "NewGapMessage"),
+    extra<&Settings::trophy_popups>(kGame, "TrophyPopups"),
+    extra<&Settings::trophy_sound>(kGame, "TrophySound"),
     extra<&Settings::time_of_day>(kAtmosphere, "TimeOfDay"),
     extra<&Settings::weather>(kAtmosphere, "Weather"),
     extra<&Settings::shuffle_time_of_day>(kAtmosphere, "ShuffleTimeOfDay"),
@@ -826,10 +828,11 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all five (Extended)
     s.remember_camera = enhanced;        // the originals start every run on the game's first camera, as retail
     s.play_movies = true;
-    // The originals are vanilla: no FPS counter, no new gap message, none of the added picture effects, the level's own time of day and weather
+    // The originals are vanilla: no FPS counter, no new gap message or trophy card, none of the added picture effects, the level's own time of day and weather
     if (!enhanced) {
         s.show_fps = false;
         s.new_gap_message = false;
+        s.trophy_popups = s.trophy_sound = false;
         s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = false;
         s.time_of_day = 0;
         s.weather = 0;
@@ -839,8 +842,9 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
         s.arcade_weather = 0;
         s.arcade_shuffle_time_of_day = s.arcade_shuffle_weather = false;
     } else {
-        // Enhanced: the new gap message and every picture effect on, at the strengths THPSource2.ini holds
+        // Enhanced: the new gap message, the trophy card and every picture effect on, at the strengths THPSource2.ini holds
         s.new_gap_message = true;
+        s.trophy_popups = s.trophy_sound = true;
         s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
         s.night_lights = true;   // v1.2.0: Enhanced night lighting is part of Enhanced
         // Arcade at the PC's own hour under a clear sky (v1.2.0); Classic Mode's time of day and weather stay the player's
@@ -1039,6 +1043,8 @@ Settings read_settings(const IniFile& ini) {
     s.last_camera = std::clamp(ini.get_int(kGame, "LastCamera", 0), 0, 4);
     s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
     s.new_gap_message = ini.get_bool(kGame, "NewGapMessage", d.new_gap_message);
+    s.trophy_popups = ini.get_bool(kGame, "TrophyPopups", d.trophy_popups);
+    s.trophy_sound = ini.get_bool(kGame, "TrophySound", d.trophy_sound);
     s.music_level = std::clamp(ini.get_int(kSound, "MusicLevel", d.music_level), 0, 10);
     s.sfx_level = std::clamp(ini.get_int(kSound, "SfxLevel", d.sfx_level), 0, 10);
     s.custom_music = ini.get_bool(kSound, "CustomMusic", d.custom_music);
@@ -1249,6 +1255,8 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGame, "LastCamera", s.last_camera);
     ini.set_bool(kGame, "TrickTips", s.trick_tips);
     ini.set_bool(kGame, "NewGapMessage", s.new_gap_message);
+    ini.set_bool(kGame, "TrophyPopups", s.trophy_popups);
+    ini.set_bool(kGame, "TrophySound", s.trophy_sound);
     ini.set_int(kSound, "MusicLevel", s.music_level);
     ini.set_int(kSound, "SfxLevel", s.sfx_level);
     ini.set_bool(kSound, "CustomMusic", s.custom_music);
@@ -1573,6 +1581,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_FPS", s.show_fps && !s.hide_hud ? "1" : "");   // the HUD's master switch hides the counter too
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");
     env.emplace_back("OT_NEW_GAP", s.new_gap_message ? "1" : "");   // Display > HUD's New gap message (standalone_stats.cpp, gap_landed); unset (every gate) shows none
+    env.emplace_back("OT_TROPHY_POPUPS", s.trophy_popups ? "1" : "");                     // the card for a trophy earned (Display > HUD); the trophy is logged either way
+    env.emplace_back("OT_TROPHY_SOUND", s.trophy_popups && s.trophy_sound ? "1" : "");   // its chime, never without the card
     {
         std::string hidden;
         for (const auto& [shown, name] : {std::pair{s.hud_score, "score"}, std::pair{s.hud_clock, "clock"}, std::pair{s.hud_switch_icon, "switch"},

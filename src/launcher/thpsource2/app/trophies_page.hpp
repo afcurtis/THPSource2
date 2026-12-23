@@ -55,6 +55,10 @@ public:
     // The trophies logged since the page was last open (the header's dot, T6)
     [[nodiscard]] int unseen() const { return board_.fresh([](const auto&, const auto&) { return true; }); }
 
+    [[nodiscard]] bool log_was_missing() const { return log_.missing; }   // no trophies.tsv when it was last read
+    // The names of the log's entries from `from` on that were earned in play (the Last run card)
+    [[nodiscard]] std::vector<std::string> earned_since(int from) const { return opentony::trophies::earned_in_play(log_, from); }
+
     // Opens on the set last looked at, or as --page asks: a set (thps3), earned, or open-ID for one row opened
     void open(const std::string& as = {});
     void step_set(int by);   // LB and RB

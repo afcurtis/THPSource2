@@ -445,6 +445,7 @@ public:
         screen = check.usable() && page != "setup" ? Screen::Main : Screen::Setup;
         destination = utf8_of(where.game());
         last_run = last_session_line(where.sessions());
+        load_trophies();   // past play is credited and the header's dot is right before anything is drawn
         if (update_check_allowed) {
             std::error_code ec;
             update_failed_notice = fs::exists(UpdateInstall::staging(where.root) / "failed.txt", ec);
@@ -965,6 +966,7 @@ private:
     Uint64 back_down_at = 0;      // when the View button went down (0 up)  // the controller's View (Back) button held a second toggled Console mode: not again until it is let go
     // the home page's Last run card: the runs the session that just ended wrote (records or not), shown until dismissed or the next start
     bool last_card = false;
+    std::vector<std::string> last_card_trophies;   // the names of those earned in that session
     std::vector<opentony::scores::Record> last_card_runs;
     std::vector<opentony::scores::Record> last_card_bests;   // which of them are now the best on their level
     std::string last_card_played;                            // "played 3 min 12 s", from the run's sessions.txt line
@@ -1102,6 +1104,8 @@ private:
     int board_nav_level = kNoLevel;   // the Leaderboard's level list: the row the keyboard or controller is on (moving onto a row shows its level)
     bool board_scroll_level = false;  // the level was chosen outside the list (a row of All, the banner): the list scrolls to it once
     std::size_t board_before_play = static_cast<std::size_t>(-1);
+    bool trophy_dot = false;            // the header's: a trophy logged since the Trophies page was last open
+    int trophies_before_play = -1;      // the log's entries before the last PLAY (-1 none yet): those after, earned in play, are the Last run card's
     // the upscaled textures' panel (Graphics > Upscale textures...)
     bool upscale_panel = false;
     int upscale_scale = upscale_setup::chosen_options().scale;
@@ -1493,6 +1497,7 @@ private:
         forget_decks();
         forget_tricks();
         film_list.clear();
+        load_trophies();   // a disc's set may have come (also from an import that stopped half-way)
         if (!done.ok) {
             levels_message = "Couldn't add the disc: " + done.error + ".";
             levels_message_bad = true;
@@ -2020,6 +2025,8 @@ private:
             arguments.push_back("--movies");
         }
         board_before_play = opentony::scores::load(where.scores()).records.size();   // the runs after these are this session's (the High Scores page marks them)
+        load_trophies();   // what the records prove is logged before the game starts; the log's lines after these are the session's
+        trophies_before_play = trophies.logged();
         score_dot = false;
         last_card = false;
         last_mode = split ? kLastModeSplit : arcade ? kLastModeArcade : quick;
@@ -2186,6 +2193,7 @@ private:
                 game_title_font.error.clear();
                 load_game(path_from_utf8(destination));
                 save_settings_only();
+                load_trophies();   // saves may have come with the files
             }
             [[fallthrough]];
         case Task::Kind::Prepare:
@@ -2211,6 +2219,7 @@ private:
             note_crash(last_run);
             load_scores();   // the runs this session added are marked on the High Scores page
             load_stats();    // and the Stats page's last session is this one
+            load_trophies();
             note_banner();
             note_last_card(last_run);   // the home page's Last run card
             focus_home = true;          // Console mode: the way it was started has the focus again, so A starts it again
@@ -2415,6 +2424,7 @@ private:
         const char* tip;
         bool* value;
         bool* also = nullptr;   // a second setting the one box drives
+        const bool* needs = nullptr;   // greyed while this one is off
     };
     void tick_columns(const char* id, const char* left_heading, const Tick* left, std::size_t left_count, const char* right_heading, const Tick* right,
                       std::size_t right_count) {
@@ -2428,10 +2438,12 @@ private:
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextColored(kDim, "%s", heading);
                 for (std::size_t k = 0; k < count; ++k) {
+                    ImGui::BeginDisabled(ticks[k].needs != nullptr && !*ticks[k].needs);
                     if (ImGui::Checkbox(ticks[k].label, ticks[k].value) && ticks[k].also) {
                         *ticks[k].also = *ticks[k].value;
                     }
                     tooltip(ticks[k].tip);
+                    ImGui::EndDisabled();
                 }
             };
             column(left_heading, left, left_count);
@@ -2570,6 +2582,19 @@ private:
         draw->AddRect(ImVec2(c.x - w, c.y - t), ImVec2(c.x + w, c.y + t), ink, h * 0.06f, h * 0.05f);
         draw->AddTriangleFilled(ImVec2(c.x - tri * 0.8f, c.y - tri), ImVec2(c.x + tri * 1.1f, c.y), ImVec2(c.x - tri * 0.8f, c.y + tri), ink);
     }
+    static void draw_cup(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {   // Trophies: a cup with two handles on its foot
+        const float rim = c.y - h * 0.21f, w = h * 0.15f, thick = std::max(h * 0.045f, 1.0f);
+        draw->PathLineTo(ImVec2(c.x - w, rim));
+        draw->PathLineTo(ImVec2(c.x + w, rim));
+        draw->PathBezierCubicCurveTo(ImVec2(c.x + w, rim + h * 0.34f), ImVec2(c.x - w, rim + h * 0.34f), ImVec2(c.x - w, rim));
+        draw->PathFillConvex(ink);
+        for (const float side : {-1.0f, 1.0f}) {
+            draw->AddBezierCubic(ImVec2(c.x + side * w * 0.9f, rim + h * 0.04f), ImVec2(c.x + side * w * 2.0f, rim + h * 0.03f), ImVec2(c.x + side * w * 1.8f, rim + h * 0.18f),
+                                 ImVec2(c.x + side * w * 0.6f, rim + h * 0.20f), ink, thick);
+        }
+        draw->AddRectFilled(ImVec2(c.x - h * 0.033f, rim + h * 0.22f), ImVec2(c.x + h * 0.033f, rim + h * 0.37f), ink);
+        draw->AddRectFilled(ImVec2(c.x - w * 0.85f, rim + h * 0.35f), ImVec2(c.x + w * 0.85f, rim + h * 0.43f), ink, h * 0.02f);
+    }
     static void draw_podium(ImDrawList* draw, ImVec2 c, float h, ImU32 ink) {
         const float w = h * 0.12f, base = c.y + h * 0.22f;
         const float heights[3] = {0.24f, 0.40f, 0.16f};   // second, first, third
@@ -2579,26 +2604,24 @@ private:
         }
     }
 
-    // The header's buttons at the right, laid out from the right edge: Progress and the Leaderboard (icons), the Fullscreen launcher button (Console mode in the code), and the cog that opens the settings.
-    // Progress and the Leaderboard (icon, then the word), and the cog are always there, the page's own one lit (pressing it does nothing; the back arrow leaves the settings).
+    // The header's buttons at the right, laid out from the right edge: Progress, Trophies, the Leaderboard, Extras, the Fullscreen launcher button (Console mode in the code), and the cog that opens
+    // the settings. Progress, Trophies and the Leaderboard (icon, then the word; all three their icons alone where the words do not fit) and the cog are always there, the page's own one lit (pressing it does nothing; the back arrow leaves the settings).
     void header_buttons(float top, float size) {
         const float height = ImGui::GetFrameHeight() * 1.4f;
         const float gap = px(12.0f);
         const float icon_pad = px(10.0f);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);   // the words' width, at the font they are drawn in
-        // icon (a square), then the word; both buttons the width of the wider, each icon-and-word group centred in it
-        const float stats_own = height + ImGui::CalcTextSize("Progress").x + icon_pad;
-        const float scores_own = height + ImGui::CalcTextSize("Leaderboard").x + icon_pad;
-        const float stats_w = std::max(stats_own, scores_own), scores_w = stats_w;
-        const float stats_in = (stats_w - stats_own) * 0.5f, scores_in = (scores_w - scores_own) * 0.5f;
+        // the icon's cell, then the word; the three buttons the width of the widest, each icon-and-word group centred in it
+        const float progress_text = ImGui::CalcTextSize("Progress").x, trophies_text = ImGui::CalcTextSize("Trophies").x, scores_text = ImGui::CalcTextSize("Leaderboard").x;
+        const float widest_text = std::max({progress_text, trophies_text, scores_text});
         float extras_w = height + ImGui::CalcTextSize("Extras").x + icon_pad * 1.6f;
         ImGui::PopFont();
         const float cog_w = height, tv_w = height;   // square icon buttons
+        const bool on_trophies = view == View::Trophies;
         const bool on_stats = view == View::Stats, on_scores = view == View::Scores, on_settings = view == View::Settings, on_extras = view == View::Extras;
         ImGui::SameLine();
         const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        float total = stats_w + gap + scores_w;
-        total += gap + cog_w;
+        float total = gap + cog_w;
         total += gap + tv_w;
         char clock[16] = "";
         if (console) {   // the time at the left of the buttons, as a console's home screen has it
@@ -2609,7 +2632,20 @@ private:
             }
             total += ImGui::CalcTextSize(clock).x * 1.15f + gap * 2.0f;
         }
-        const bool extras_word = total + gap + extras_w <= right - ImGui::GetCursorPosX();   // the smallest window has room for its icon alone
+        const float room = right - ImGui::GetCursorPosX();
+        // the words fit as they are, or with the buttons drawn tighter (the smallest window, with the back arrow), or not at all: their icons alone. Extras is its icon then
+        const auto fits = [&](float w) { return total + 3.0f * w + 3.0f * gap + height <= room; };
+        float cell = height, tail = icon_pad;
+        if (!fits(cell + widest_text + tail)) {
+            cell = height * 0.72f;
+            tail = icon_pad * 0.6f;
+        }
+        const bool words = fits(cell + widest_text + tail);
+        const float stats_w = words ? cell + widest_text + tail : height;
+        const float trophies_w = stats_w, scores_w = stats_w;
+        const float stats_in = (widest_text - progress_text) * 0.5f, trophies_in = (widest_text - trophies_text) * 0.5f, scores_in = (widest_text - scores_text) * 0.5f;
+        total += stats_w + gap + trophies_w + gap + scores_w;
+        const bool extras_word = total + gap + extras_w <= room;   // the smallest window has room for its icon alone
         if (!extras_word) {
             extras_w = height;
         }
@@ -2627,6 +2663,21 @@ private:
                 ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
             }
         };
+        // a word button's icon and its word, `inset` from its left; with no room for the words, the icon alone in the middle
+        const auto face = [&](void (*icon)(ImDrawList*, ImVec2, float, ImU32), float inset, const char* word) {
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+            const float left = lo.x + (words ? inset : 0.0f);
+            icon(ImGui::GetWindowDrawList(), ImVec2(left + (words ? cell : height) * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
+            if (words) {
+                ImGui::GetWindowDrawList()->AddText(ImVec2(left + cell - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), word);
+            }
+        };
+        const auto dot = [&]() {   // gold, at the button's corner
+            const ImVec2 corner(ImGui::GetItemRectMax().x - px(9.0f), ImGui::GetItemRectMin().y + px(9.0f));
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            draw->AddCircleFilled(corner, px(5.5f), ImGui::GetColorU32(kGold), 16);
+            draw->AddCircle(corner, px(5.5f), ImGui::GetColorU32(ImGuiCol_WindowBg), 16, px(1.5f));
+        };
         {
             ImGui::SetCursorPos(ImVec2(x, y));
             lit(on_stats);
@@ -2634,16 +2685,29 @@ private:
             if (on_stats) {
                 ImGui::PopStyleColor();
             }
-            {
-                const ImVec2 hi = ImGui::GetItemRectMax(), lo(ImGui::GetItemRectMin().x + stats_in, ImGui::GetItemRectMin().y);
-                draw_bars(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
-                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Progress");
-            }
+            face(draw_bars, stats_in, "Progress");
             tooltip("Progress: your career totals, records and trick history.");
             if (stats_pressed && !on_stats) {
                 open_stats();
             }
             x += stats_w + gap;
+        }
+        {   // the gold dot while a trophy has not been looked at (load_trophies)
+            ImGui::SetCursorPos(ImVec2(x, y));
+            lit(on_trophies);
+            const bool pressed = ImGui::Button("##trophiesbutton", ImVec2(trophies_w, height));
+            if (on_trophies) {
+                ImGui::PopStyleColor();
+            }
+            face(draw_cup, trophies_in, "Trophies");
+            tooltip(trophy_dot ? "Trophies: new trophies since you last looked." : "Trophies: what you have earned, and what is left to earn.");
+            if (trophy_dot) {
+                dot();
+            }
+            if (pressed && !on_trophies) {
+                open_trophies();
+            }
+            x += trophies_w + gap;
         }
         {   // as Stats; a gold dot at its corner after a run that set a new best, until the page is opened
             ImGui::SetCursorPos(ImVec2(x, y));
@@ -2652,18 +2716,11 @@ private:
             if (on_scores) {
                 ImGui::PopStyleColor();
             }
-            {
-                const ImVec2 hi = ImGui::GetItemRectMax(), lo(ImGui::GetItemRectMin().x + scores_in, ImGui::GetItemRectMin().y);
-                draw_podium(ImGui::GetWindowDrawList(), ImVec2(lo.x + height * 0.5f, (lo.y + hi.y) * 0.5f), height, ImGui::GetColorU32(ImGuiCol_Text));
-                ImGui::GetWindowDrawList()->AddText(ImVec2(lo.x + height - icon_pad * 0.2f, (lo.y + hi.y - ImGui::GetFontSize()) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), "Leaderboard");
-            }
+            face(draw_podium, scores_in, "Leaderboard");
             tooltip(score_dot ? "Leaderboard: new personal best. Top scores, speed runs, competitions and combos."
                               : "Leaderboard: top scores, speed runs, competitions and combos.");
             if (score_dot) {
-                const ImVec2 corner(ImGui::GetItemRectMax().x - px(9.0f), ImGui::GetItemRectMin().y + px(9.0f));
-                ImDrawList* draw = ImGui::GetWindowDrawList();
-                draw->AddCircleFilled(corner, px(5.5f), ImGui::GetColorU32(kGold), 16);
-                draw->AddCircle(corner, px(5.5f), ImGui::GetColorU32(ImGuiCol_WindowBg), 16, px(1.5f));
+                dot();
             }
             if (pressed && !on_scores) {
                 if (score_dot) {   // the board the new best is on
@@ -3599,6 +3656,7 @@ private:
         } else if (page == "lastrun") {   // --page lastrun: the home page's Last run card, the file's last run taken as the session's (the screenshot mode of the tests)
             load_scores();
             board_before_play = board.records.empty() ? 0 : board.records.back().order;   // the file's numbering (load_scores drops the custom park's)
+            trophies_before_play = 0;   // and every trophy the log has as earned in play as the session's
             note_last_card("2026-01-01 12:00:00 | OK | played 3 min 12 s | folder runs\\x");
             page.clear();
         }
@@ -3905,6 +3963,8 @@ private:
             {"Song title", "Shows the artist and title when a new song starts.", &settings.music_now_playing},
             {"New gaps", "The first time you land a gap, shows its name and how many gaps you've found in the level. Not in the original game.",
              &settings.new_gap_message},
+            {"Trophies", "Shows a card when you earn a trophy. Not in the original game.", &settings.trophy_popups},
+            {"Trophy sound", "Plays a chime with the card.", &settings.trophy_sound, nullptr, &settings.trophy_popups},
         };
         tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups));
         ImGui::EndDisabled();
@@ -4839,16 +4899,26 @@ private:
 
     // ------------------------------------------------------------ the Trophies page (app/trophies_page.cpp; plans trophies.md): Saves\trophies.tsv over the same records
 
-    // Reads the records and the log again, and logs what they prove
-    void load_trophies() {
+    // Reads the records and the log again, and logs what they prove: at the start, before the game and after it, after an import, and when the page opens. The trick list
+    // is for the page's words alone (THPS4's stand-ins), and reading it is not worth it elsewhere
+    void load_trophies(bool for_page = false) {
         namespace ls = opentony::runtime::level_set;
-        trophies.load(opentony::trophies::load_import(imported_root(), levels_in(ls::kThps3), levels_in(ls::kThps4), thps4_tricks()), where.saves(), where.trophies(),
+        const bool words = for_page || view == View::Trophies;
+        trophies.load(opentony::trophies::load_import(imported_root(), levels_in(ls::kThps3), levels_in(ls::kThps4), words && thps4_tricks()), where.saves(), where.trophies(),
                       settings.trophies_seen, settings.stats_imperial ? opentony::stats::Units::imperial : opentony::stats::Units::metric);
+        if (trophies.log_was_missing()) {
+            settings.trophies_seen = 0;   // the file deleted: everything in it is new again
+        }
+        if (view == View::Trophies) {
+            settings.trophies_seen = trophies.logged();
+        }
+        trophy_dot = view != View::Trophies && trophies.unseen() > 0;
     }
     // `as`: what --page trophies-... asks for
     void open_trophies(const std::string& as = {}) {
-        load_trophies();
+        load_trophies(true);
         settings.trophies_seen = trophies.logged();   // looked at now: what is new keeps its mark until the page is opened again
+        trophy_dot = false;
         trophies.open(as);
         view = View::Trophies;
     }
@@ -7550,7 +7620,8 @@ private:
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             last_card_rounds = opentony::splitrounds::parse_text(text);
         }
-        last_card = !last_card_runs.empty() || !last_card_played.empty() || !last_card_rounds.empty();
+        last_card_trophies = trophies_before_play >= 0 ? trophies.earned_since(trophies_before_play) : std::vector<std::string>();
+        last_card = !last_card_runs.empty() || !last_card_played.empty() || !last_card_rounds.empty() || !last_card_trophies.empty();
     }
 
     // What a run was, in the card's words
@@ -7594,9 +7665,30 @@ private:
         l.hero_h = l.hero ? px(6.0f) + l.hero_size + px(2.0f) + ImGui::GetTextLineHeight() : px(4.0f) + ImGui::GetTextLineHeight();
         l.rule_h = l.rows > 0 ? px(14.0f) : 0.0f;
         l.height = l.pad * 2.0f + l.title_h + l.hero_h + l.rule_h + static_cast<float>(l.rows) * l.line_h - (l.rows > 0 ? ImGui::GetStyle().ItemSpacing.y : 0.0f);
+        if (!last_card_trophies.empty()) {
+            l.height += trophies_row_h();
+        }
         return l;
     }
     float last_card_height() const { return last_card_layout().height; }
+    float trophies_row_h() const { return px(10.0f) + ImGui::GetFrameHeight(); }   // the card's last line, under its own hairline
+    // "Trophies: Six Figures, Off the Wall +2 more", as many names as `width` takes (the first always)
+    std::string trophies_line(float width) const {
+        std::string shown = "Trophies: " + last_card_trophies.front();
+        std::size_t count = 1;
+        for (; count < last_card_trophies.size(); ++count) {
+            const std::string with = shown + ", " + last_card_trophies[count];
+            const std::size_t left = last_card_trophies.size() - count - 1;
+            if (ImGui::CalcTextSize((with + (left > 0 ? "  +" + std::to_string(left) + " more" : "")).c_str()).x > width) {
+                break;
+            }
+            shown = with;
+        }
+        if (count < last_card_trophies.size()) {
+            shown += "  +" + std::to_string(last_card_trophies.size() - count) + " more";
+        }
+        return shown;
+    }
 
     void last_run_card(float width) {
         namespace sc = opentony::scores;
@@ -7728,6 +7820,27 @@ private:
                 }
             }
         }
+        // the trophies earned: a line of its own across the card's foot, and a button of its own (the page)
+        bool open_page = false;
+        if (!last_card_trophies.empty()) {
+            const ImVec2 after = ImGui::GetCursorScreenPos();
+            const float top = max.y - l.pad * 0.6f - ImGui::GetFrameHeight();
+            const float rule_y = std::floor(top - px(5.0f)) + 0.5f;
+            draw->AddLine(ImVec2(left, rule_y), ImVec2(max.x - l.pad, rule_y), tint(0.25f), 1.0f);
+            const ImVec2 lo(left - px(6.0f), top), size(max.x - l.pad * 0.5f - (left - px(6.0f)), ImGui::GetFrameHeight());
+            ImGui::SetCursorScreenPos(lo);
+            open_page = ImGui::InvisibleButton("##lasttrophies", size, ImGuiButtonFlags_EnableNav);
+            const bool line_hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+            tooltip("Opens the Trophies page.");
+            if (line_hot) {
+                draw->AddRectFilled(lo, ImVec2(lo.x + size.x, lo.y + size.y), tint(0.16f), px(6.0f));
+            }
+            const float cup = ImGui::GetFrameHeight();
+            draw_cup(draw, ImVec2(left + cup * 0.3f, top + cup * 0.5f), cup * 1.25f, tint(1.0f));
+            const float text_x = left + cup * 0.6f + px(8.0f);
+            draw->AddText(ImVec2(text_x, top + (cup - ImGui::GetFontSize()) * 0.5f), ink, trophies_line(max.x - l.pad - text_x).c_str());
+            ImGui::SetCursorScreenPos(after);
+        }
         // the x: a round button on the title row, its cross on the pixel grid so it sits in the middle of the circle
         const float d = std::floor(l.title_h * 0.9f);
         const ImVec2 after_card = ImGui::GetCursorScreenPos();
@@ -7747,6 +7860,8 @@ private:
         ImGui::SetCursorScreenPos(after_card);
         if (close) {
             last_card = false;
+        } else if (open_page) {
+            open_trophies();
         } else if (open) {
             const sc::Record& last = last_card_runs.back();
             board_kind = board_index(last.mode);

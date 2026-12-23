@@ -287,6 +287,8 @@ struct Settings {
     bool hud_manual_meter = true;  // the manual balance meter
     bool trick_tips = false;       // the game's trick tips ([Game] TrickTips; the game's Options > Display Options is greyed, so this is the one switch)
     bool new_gap_message = true;   // NEW GAP! with the level's count and the gap's name when a gap lands for the first time ([Game] NewGapMessage; not in retail)
+    bool trophy_popups = true;     // a card in the game when a trophy is earned ([Game] TrophyPopups; plans trophies.md)
+    bool trophy_sound = true;      // and a chime with it, heard only while the card is on ([Game] TrophySound)
     bool grind_meter = false;      // a balance bar is drawn while a skater grinds
     Theme theme = Theme::System;   // the launcher's own colours (System > Appearance): following the system (the default; dark when the system cannot say), dark or light. [Launcher] Theme
     std::string initials;          // score initials: exactly three of A to Z or a space, or empty (leave the game's own); every score entry starts from them
@@ -353,7 +355,7 @@ bool same_preset_options(const Settings& a, const Settings& b);
 // the "extras" a built-in leaves alone: the FPS counter and the HUD ticks, the time of day and weather with their Shuffle boxes, the Graphical Enhancements with their
 // strengths, the sound levels and the custom soundtrack (kPresetExtraCount keys). `extras` says which of them the section had: a key it lacks leaves that setting alone when
 // the preset is applied and is not compared when the options are matched. A preset made in the launcher holds all of them.
-constexpr std::size_t kPresetExtraCount = 35;
+constexpr std::size_t kPresetExtraCount = 37;
 struct CustomPreset {
     std::string name;
     Settings values;

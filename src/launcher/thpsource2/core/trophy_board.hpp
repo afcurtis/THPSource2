@@ -34,6 +34,17 @@ struct SetCount {
     [[nodiscard]] double share() const { return of > 0 ? static_cast<double>(got) / static_cast<double>(of) : 0.0; }
 };
 
+// The names of the log's entries from `from` on that were earned in play, in the log's order: what a session earned (the Last run card). Past play given meanwhile is not
+inline std::vector<std::string> earned_in_play(const Log& log, int from) {
+    std::vector<std::string> names;
+    for (std::size_t n = static_cast<std::size_t>(std::max(from, 0)); n < log.entries.size(); ++n) {
+        if (log.entries[n].how == How::Play) {
+            names.emplace_back(kRows[static_cast<std::size_t>(log.entries[n].trophy)].name);
+        }
+    }
+    return names;
+}
+
 class Board {
 public:
     Board() : items_(kCount) {}

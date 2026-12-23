@@ -299,6 +299,23 @@ void test_settings() {
         write_settings(quiet_file, quiet);
         CHECK(!read_settings(quiet_file).new_gap_message && default_settings().new_gap_message);
     }
+    CHECK(gvalue("OT_TROPHY_POPUPS") == "1" && gvalue("OT_TROPHY_SOUND") == "1");   // the trophy card and its chime on by default (Display > HUD)
+    for (const bool popups : {false, true}) {   // each off on its own, and no chime without the card
+        Settings quiet = game;
+        quiet.trophy_popups = popups;
+        quiet.trophy_sound = !popups;
+        std::string card = "<absent>", sound = "<absent>";
+        for (const auto& [key, text] : launch_environment(quiet, "")) {
+            card = key == "OT_TROPHY_POPUPS" ? text : card;
+            sound = key == "OT_TROPHY_SOUND" ? text : sound;
+        }
+        CHECK(card == (popups ? "1" : "") && sound.empty());
+        IniFile quiet_file;
+        write_settings(quiet_file, quiet);
+        const Settings back = read_settings(quiet_file);
+        CHECK(back.trophy_popups == popups && back.trophy_sound == !popups);
+    }
+    CHECK(default_settings().trophy_popups && default_settings().trophy_sound);
     CHECK(gvalue("OT_CAMERA_VIEWS") == "5");   // the five cameras by default
     CHECK(gvalue("OT_REMEMBER_CAMERA") == "1");   // the game writes [Game] LastCamera (remember on by default)
     {
@@ -902,12 +919,12 @@ void test_settings() {
         }
         // the originals are vanilla: no FPS counter, new gap message or added effects, the level's own time of day and weather; Enhanced leaves them
         Settings extras = enhanced;
-        extras.show_fps = extras.new_gap_message = extras.glow = extras.haze = extras.shuffle_weather = true;
+        extras.show_fps = extras.new_gap_message = extras.trophy_popups = extras.trophy_sound = extras.glow = extras.haze = extras.shuffle_weather = true;
         extras.time_of_day = 3;
         extras.weather = 2;
         Settings vanilla = extras;
         apply_preset(vanilla, 1);
-        CHECK(!vanilla.show_fps && !vanilla.new_gap_message && !vanilla.glow && !vanilla.haze && !vanilla.shuffle_weather && vanilla.time_of_day == 0 && vanilla.weather == 0);
+        CHECK(!vanilla.show_fps && !vanilla.new_gap_message && !vanilla.trophy_popups && !vanilla.trophy_sound && !vanilla.glow && !vanilla.haze && !vanilla.shuffle_weather && vanilla.time_of_day == 0 && vanilla.weather == 0);
         // v1.2.0: Enhanced night lighting follows the preset, and Arcade's time of day and weather too (Enhanced Real Time and Clear, the originals Level default)
         CHECK(!vanilla.night_lights && vanilla.arcade_time_of_day == 0 && vanilla.arcade_weather == 0 && !vanilla.arcade_shuffle_time_of_day && !vanilla.arcade_shuffle_weather);
         Settings psx = extras;
@@ -920,7 +937,7 @@ void test_settings() {
         kept.arcade_weather = 3;
         kept.arcade_shuffle_time_of_day = true;
         apply_preset(kept, 0);
-        CHECK(kept.show_fps && kept.new_gap_message && kept.glow && kept.time_of_day == 3 && kept.weather == 2);
+        CHECK(kept.show_fps && kept.new_gap_message && kept.trophy_popups && kept.trophy_sound && kept.glow && kept.time_of_day == 3 && kept.weather == 2);
         CHECK(kept.night_lights && kept.arcade_time_of_day == kRealTimeOfDay && kept.arcade_weather == 4 && !kept.arcade_shuffle_time_of_day);
         {   // a player's preset also keeps the extras the built-ins leave alone, and matches on them
             Settings mine = enhanced;
@@ -929,6 +946,7 @@ void test_settings() {
             mine.hud_manual_meter = false;
             mine.trick_tips = true;
             mine.new_gap_message = false;
+            mine.trophy_popups = mine.trophy_sound = false;
             mine.time_of_day = 4;
             mine.weather = 2;
             mine.shuffle_time_of_day = true;
@@ -949,7 +967,7 @@ void test_settings() {
             Settings now = enhanced;   // other values everywhere
             now.show_fps = false;
             apply_custom_preset(now, back[0]);
-            CHECK(now.show_fps && !now.hud_score && !now.hud_manual_meter && now.trick_tips && !now.new_gap_message && now.time_of_day == 4 && now.weather == 2 &&
+            CHECK(now.show_fps && !now.hud_score && !now.hud_manual_meter && now.trick_tips && !now.new_gap_message && !now.trophy_popups && !now.trophy_sound && now.time_of_day == 4 && now.weather == 2 &&
                   now.shuffle_time_of_day && !now.haze && now.film_grain_strength == 77 && !now.glow && !now.sun_shafts && now.glow_strength == 12 && !now.night_lights &&
                   !now.ground_mist && !now.ambient_effects && now.music_level == 3 && now.sfx_level == 7 && now.custom_music && now.music_shuffle &&
                   now.music_folders_off == "Pack A|Pack B");
@@ -4487,6 +4505,10 @@ void test_trophy_board() {
     CHECK(tr::level_of(at("t2.vive_la_planche"), world.import()) == 2 && tr::level_of(at("t2.road_trip"), world.import()) == -1 && tr::level_of(at("sk.linked_up"), world.import()) == -1);
     CHECK(tr::skater_of(at("sk.the_leap")) == 12 && tr::skater_of(at("sk.roll_call")) == -1 && tr::skater_of(at("sk.linked_up")) == -1);
     CHECK(tr::score_board(at("sk.linked_up")) == tr::ScoreBoard::Combos && tr::score_board(at("t2.road_trip")) == tr::ScoreBoard::None);
+
+    // a session's trophies: those logged after the run began, in play (not the past play given with them)
+    CHECK((tr::earned_in_play(log, 0) == std::vector<std::string>{tr::kRows[at("sk.one_breath")].name}) && tr::earned_in_play(log, 3).empty() && tr::earned_in_play(log, 9).empty());
+    CHECK(tr::earned_in_play(log, -1).size() == 1);
 
     Settings seen;   // [Launcher] TrophiesSeen
     seen.trophies_seen = 38;
