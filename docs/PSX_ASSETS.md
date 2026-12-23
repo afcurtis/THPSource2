@@ -88,7 +88,8 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 `core/skater_model.cpp` draws a skater's `.psx` on the CPU (10 ms at 340 pixels): `skater_model_file` (THPS2's names by row and style are a table there), `draw_skater_model`. All 81 looks the launcher offers draw.
 - **The file is a standing pose:** part k is model k (not the object's model field), hung at the object's place / 4096; vertices are 1/16. A vertex with flag 1 goes in a list all parts share, in file order;
   one with flag 2 is entry `y` of that list. A face's texture is by its name's place in the names' table, its corners four u,v pairs (`tony/assets.py` reads those wrongly); 0x7c1f is see-through.
-- **The deck's art is on the board's underside only,** so it cannot be seen under a standing skater: the model's own board stays.
+- **The skateboard is left out** (`board_parts`), as the deck's art is on its underside only: the launcher shows the deck beside him. Found by shape, as the parts' order and names differ: the board is the long flat part
+  (about 100 units by 7), its wheels the parts under it on both sides of the middle (THPS1's Muska has all four in one).
 - **Face photos, looked at and not used:** `s2face<N>.bmp` 62x47 (THPS2 all, THPS3 and THPS4 their own, none for the chef), 14 of THPS2's at 128x128 in `newbmp`; the number is not the skater's row.
 
 ## New skaters (A5)

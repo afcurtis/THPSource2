@@ -5203,6 +5203,24 @@ void test_skater_model(const fs::path& scratch) {
     }
     CHECK(draw_skater_model(small_model(2), 80, picture));
     CHECK(std::all_of(picture.rgba.begin(), picture.rgba.end(), [](std::uint8_t v) { return v == 0; }));
+    // a long flat part is his skateboard, left out: here that leaves nothing to draw
+    {
+        std::vector<std::uint8_t> board = red;
+        const std::size_t vertices = static_cast<std::size_t>(board[88] | board[89] << 8) + 28;
+        const auto shape = [&](int thick) {
+            const std::array<std::array<int, 4>, 4> corners{{{0, 0, -800, 0}, {320, 0, -800, 0}, {0, thick, 800, 0}, {320, thick, 800, 0}}};
+            for (std::size_t v = 0; v < 4; ++v) {
+                for (std::size_t n = 0; n < 4; ++n) {
+                    board[vertices + 8 * v + 2 * n] = static_cast<std::uint8_t>(corners[v][n] & 255);
+                    board[vertices + 8 * v + 2 * n + 1] = static_cast<std::uint8_t>(corners[v][n] >> 8 & 255);
+                }
+            }
+        };
+        shape(100);
+        CHECK(!draw_skater_model(board, 80, picture));
+        shape(1600);
+        CHECK(draw_skater_model(board, 80, picture));
+    }
     // damaged: refused or drawn, never read outside
     CHECK(!draw_skater_model({}, 80, picture) && !draw_skater_model(red, 0, picture));
     for (std::size_t size = 0; size < red.size(); ++size) {

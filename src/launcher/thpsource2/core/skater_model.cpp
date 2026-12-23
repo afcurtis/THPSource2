@@ -141,6 +141,30 @@ bool read_textures(Bytes& f, std::uint32_t parts, std::map<std::uint32_t, Textur
     return true;
 }
 
+// Which parts are the skateboard, by their shape (their order and names differ from file to file): the board is long and flat, its wheels lie under it on both sides of
+// the middle, where a shoe is on one. THPS1's Muska has both pairs of wheels in one part
+std::vector<bool> board_parts(const std::vector<std::vector<Point>>& places) {
+    std::vector<std::array<Point, 2>> box;
+    for (const auto& part : places) {
+        Point low{1e9f, 1e9f, 1e9f}, high{-1e9f, -1e9f, -1e9f};
+        for (const Point& p : part) {
+            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+        }
+        box.push_back({low, high});
+    }
+    std::vector<bool> out(places.size(), false);
+    const auto board = std::find_if(box.begin(), box.end(), [](const auto& b) { return b[1].z - b[0].z > 80.0f && b[1].y - b[0].y < 12.0f; });
+    if (board == box.end()) {
+        return out;
+    }
+    for (std::size_t k = 0; k < box.size(); ++k) {
+        const auto& [low, high] = box[k];
+        out[k] = &box[k] == &*board || (low.y > (*board)[0].y + 4.0f && low.x < -6.0f && high.x > 6.0f);
+    }
+    return out;
+}
+
 bool read_model(const std::vector<std::uint8_t>& file, std::vector<Triangle>& triangles, std::map<std::uint32_t, Texture>& textures) {
     Bytes f{file};
     const std::uint32_t parts = f.u32(8);
@@ -183,7 +207,11 @@ bool read_model(const std::vector<std::uint8_t>& file, std::vector<Triangle>& tr
         }
         places[part][vertex] = shared[entry];
     }
+    const std::vector<bool> board = board_parts(places);
     for (std::uint32_t k = 0; k < parts; ++k) {
+        if (board[k]) {
+            continue;
+        }
         const std::size_t model = f.u32(table + 4 + 4 * static_cast<std::size_t>(k));
         const std::uint32_t faces = f.u16(model + 6);
         std::size_t at = model + 28 + 8 * (places[k].size() + static_cast<std::size_t>(f.u16(model + 4)));   // (past the vertices and the normals)

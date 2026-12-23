@@ -1109,9 +1109,12 @@ private:
     std::vector<thpsource2::Deck> deck_list;              // the deck page's, read when it first opens (forget_decks after an import or Remove)
     std::map<std::string, SDL_Texture*> deck_textures;    // by picture file
     int deck_loads = 0;                                   // textures made this frame
-    SDL_Texture* model_texture = nullptr;                 // Settings > Player's skater (skater_picture): the last one drawn, null when his file gives none
-    std::string model_key;                                // its file and height
-    ImVec2 model_size{};
+    std::map<std::string, SDL_Texture*> model_textures;   // Settings > Player's skaters (skater_picture) by file and height, null when the file gives none
+    // the entry lit in the open Skater or Style list, shown at the right until the list closes; nothing is chosen by it
+    int skater_lit = -1;                                  // -1: neither list open
+    int look_lit = 0;
+    std::string style_lit;
+    std::string list_request;                             // --page player:skater, player:style, tricks:list: the list to open (the screenshot mode)
     int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
     View deck_return = View::Settings;
     bool deck_focus = false;
@@ -3790,12 +3793,14 @@ private:
         } else if (page == "settings") {   // --page settings: the settings' first tab
             page.clear();
             view = View::Settings;
-        } else if (page == "player") {   // --page player: Settings > Player
+        } else if (page == "player" || page == "player:skater" || page == "player:style") {   // --page player: Settings > Player (with that list open)
+            list_request = page.size() > 7 ? page.substr(7) : std::string();
             page.clear();
             view = View::Settings;
             settings_tab_request = 0;
-        } else if (page == "tricks" || page == "specials") {   // --page tricks, --page specials: the Tricks tab on its first page or its Specials
-            trick_page_request = page == "specials" ? static_cast<int>(TrickPage::Special) : 0;
+        } else if (page == "tricks" || page == "specials" || page == "tricks:list") {   // --page tricks, --page specials: the Tricks tab on its first page or its
+            trick_page_request = page == "specials" ? static_cast<int>(TrickPage::Special) : 0;      // Specials (tricks:list: with the first trick's list open)
+            list_request = page.find(':') != std::string::npos ? "tricks" : "";
             page.clear();
             open_trick_editor();
         } else if (page == "decks" || page == "decks2") {   // --page decks: the deck page (Arcade's skater); decks2: Split Screen's player two
@@ -7684,60 +7689,91 @@ private:
 
     // Settings > Player (plans ArcadeMode.md A5): the player's choices, once on the home page. The skater, style and Arcade's time and weather are the keys Arcade's
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
-    // The chosen skater's in-game model in his style, `height` pixels tall (core/skater_model.hpp), its size in model_size; null while a Shuffle leaves open who or in what
-    SDL_Texture* skater_picture(int height) {
-        const int who = chosen_skater(settings);
-        if (settings.shuffle_skater || (settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2)) {
-            return nullptr;
-        }
-        const fs::path file = skater_model_file(deck_data(), imported_root(), who, settings.quick_look, settings.arcade_style_refs[static_cast<std::size_t>(who)]);
+    // `who`'s in-game model in that style, `height` pixels tall (core/skater_model.hpp); null when there is none (a custom skater)
+    SDL_Texture* skater_picture(int who, int look, const std::string& ref, int height) {
+        const fs::path file = skater_model_file(deck_data(), imported_root(), who, look, ref);
         const std::string key = utf8_of(file) + ":" + std::to_string(height);
-        if (key != model_key) {
-            model_key = key;
-            if (model_texture != nullptr) {
-                SDL_DestroyTexture(model_texture);
-                model_texture = nullptr;
-            }
-            std::ifstream in(file, std::ios::binary);
-            const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-            thpsource2::ModelPicture picture;
-            if (draw_skater_model(bytes, height, picture)) {
-                model_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
-                if (model_texture != nullptr) {
-                    SDL_UpdateTexture(model_texture, nullptr, picture.rgba.data(), picture.width * 4);
-                    SDL_SetTextureBlendMode(model_texture, SDL_BLENDMODE_BLEND);
-                    SDL_SetTextureScaleMode(model_texture, SDL_SCALEMODE_LINEAR);
-                    model_size = ImVec2(static_cast<float>(picture.width), static_cast<float>(picture.height));
-                }
+        if (const auto found = model_textures.find(key); found != model_textures.end()) {
+            return found->second;
+        }
+        if (model_textures.size() >= 40) {   // (a resized window asks for new heights)
+            forget_models();
+        }
+        SDL_Texture* texture = nullptr;
+        std::ifstream in(file, std::ios::binary);
+        const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        thpsource2::ModelPicture picture;
+        if (draw_skater_model(bytes, height, picture)) {
+            texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
+            if (texture != nullptr) {
+                SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
+                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
             }
         }
-        return model_texture;
+        model_textures.emplace(key, texture);
+        return texture;
+    }
+    void forget_models() {
+        for (const auto& [key, texture] : model_textures) {
+            SDL_DestroyTexture(texture);
+        }
+        model_textures.clear();
+    }
+    // The skater and, at his right, his deck, as tall as he is, in a place `scale` of its full size: the chosen ones, or those lit in an open list. What a Shuffle
+    // leaves open is not drawn
+    static constexpr float kSkaterTall = 340.0f, kSkaterBroad = 125.0f, kDeckGap = 32.0f;   // (at 100 %; his place is as broad for every skater, so the deck stands still)
+    void player_pictures(ImVec2 at, float scale) {
+        const bool lit = skater_lit >= 0;
+        if (settings.shuffle_skater) {
+            return;
+        }
+        const int who = lit ? skater_lit : chosen_skater(settings);
+        const auto k = static_cast<std::size_t>(std::clamp(who, 0, static_cast<int>(kSkaterSlots) - 1));
+        const float tall = px(kSkaterTall) * scale, broad = px(kSkaterBroad) * scale;
+        ImDrawList* const draw = ImGui::GetWindowDrawList();
+        const bool any_style = settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2;
+        const int look = std::min(lit ? look_lit : settings.quick_look, skater_style_count(who) - 1);
+        if (SDL_Texture* const model = any_style ? nullptr : skater_picture(who, look, lit ? style_lit : settings.arcade_style_refs[k], static_cast<int>(px(kSkaterTall)))) {
+            const float fit = std::min(1.0f, broad / (static_cast<float>(model->w) * scale)) * scale;
+            const ImVec2 size(static_cast<float>(model->w) * fit, static_cast<float>(model->h) * fit);
+            const ImVec2 from(std::floor(at.x + (broad - size.x) * 0.5f), std::floor(at.y + tall - size.y));
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(model)), from, ImVec2(from.x + size.x, from.y + size.y));
+        }
+        const DeckShown shown = deck_shown(-1, who);
+        if (SDL_Texture* const deck = shown.shuffled ? nullptr : deck_texture(shown.deck.art)) {
+            const ImVec2 from(std::floor(at.x + broad + px(kDeckGap) * scale), at.y);
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(deck)), from, ImVec2(from.x + tall * 0.25f, from.y + tall));
+        }
+    }
+    // --page player:skater and the like: that list opens as if clicked (before its BeginCombo)
+    void open_requested_list(const char* name, const char* id) {
+        if (list_request == name) {
+            list_request.clear();
+            ImGui::OpenPopupEx(ImHashStr("##ComboPopup", 0, ImGui::GetID(id)));
+        }
     }
 
     void player_tab() {
         initials_row();   // for every mode, so above the sections that are Arcade Mode's
-        // the skater stands at the right of the first two sections, their lines and rows ending before him; drawn whole or, in a narrow window, smaller
+        // the skater and his deck stand at the right of the first two sections, whose lines and rows end before them; drawn whole or, in a narrow window, smaller
         const ImVec2 top = ImGui::GetCursorScreenPos();
         ImGuiWindow* const window = ImGui::GetCurrentWindow();
         const float saved_work = window->WorkRect.Max.x, saved_content = window->ContentRegionRect.Max.x;
         const float rows_end = top.x + label_width() + control_width() + px(24.0f);
-        const float model_room = std::min(ImGui::GetContentRegionAvail().x - (rows_end - top.x), px(560.0f));   // (centred in it: room for two columns of Custom moves)
-        SDL_Texture* const model = model_room >= px(80.0f) ? skater_picture(static_cast<int>(px(340.0f))) : nullptr;
-        const float model_scale = model != nullptr ? std::min(1.0f, model_room / model_size.x) : 0.0f;
-        const ImVec2 model_at(std::floor(rows_end + (model_room - model_size.x * model_scale) * 0.5f), std::floor(top.y + px(12.0f)));
-        if (model != nullptr) {
-            window->WorkRect.Max.x = window->ContentRegionRect.Max.x = std::max(rows_end, model_at.x) - px(12.0f);
+        const float pictures_room = std::min(ImGui::GetContentRegionAvail().x - (rows_end - top.x), px(560.0f));   // (centred in it: room for two columns of Custom moves)
+        const float pictures_broad = px(kSkaterBroad + kDeckGap + kSkaterTall * 0.25f);
+        const float pictures_scale = std::min(1.0f, pictures_room / pictures_broad);
+        const bool pictures = pictures_room >= px(120.0f) && !settings.shuffle_skater;
+        const ImVec2 pictures_at(std::floor(rows_end + (pictures_room - pictures_broad * pictures_scale) * 0.5f), std::floor(top.y + px(12.0f)));
+        if (pictures) {
+            window->WorkRect.Max.x = window->ContentRegionRect.Max.x = std::max(rows_end, pictures_at.x) - px(12.0f);
         }
         section("Skater (Arcade Mode)");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
-        // the deck's picture stands left of these rows, as tall as they are; the labels give up its width, so the controls stay in line with the other sections'
         const float saved_label = form_label;
         const float saved_control = form_control;
-        const float line = ImGui::GetFrameHeightWithSpacing();
-        const float picture_room = std::floor(line * 3.0f * 0.25f) + px(16.0f);
-        const ImVec2 picture_at = ImGui::GetCursorScreenPos();
-        form_label = label_width() - picture_room;
-        ImGui::Indent(picture_room);
-        ImGui::BeginGroup();
+        const int lit_before = skater_lit;
+        skater_lit = -1;   // (set again below while a list is open)
         row("Skater", nullptr);
         {
             // the custom skaters are not offered (placeholder models until the player makes one)
@@ -7751,12 +7787,19 @@ private:
                 }
                 ImGui::EndDisabled();
             } else {
+                open_requested_list("skater", "##v");
                 if (ImGui::BeginCombo("##v", skater_list_name(value).c_str())) {
+                    skater_lit = ImGui::IsWindowAppearing() || lit_before < 0 ? value : lit_before;
                     for (const int k : offered_skaters()) {
                         if (ImGui::Selectable(skater_list_name(k).c_str(), value == k)) {
                             choose_skater(settings, k);
                         }
+                        if (ImGui::IsItemHovered()) {   // by the pointer, or by the arrow keys or a controller when those moved last
+                            skater_lit = k;
+                        }
                     }
+                    look_lit = settings.quick_look;
+                    style_lit = settings.arcade_style_refs[static_cast<std::size_t>(std::clamp(skater_lit, 0, static_cast<int>(kSkaterSlots) - 1))];
                     ImGui::EndCombo();
                 }
             }
@@ -7772,7 +7815,7 @@ private:
         const float narrow = control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x;
         settings.quick_look = std::min(settings.quick_look, skater_style_count(who) - 1);
         if (!settings.shuffle_skater) {
-            style_row(who, settings.quick_look, settings.arcade_style_refs[k], settings.arcade_shuffle_style, true);
+            style_row(who, settings.quick_look, settings.arcade_style_refs[k], settings.arcade_shuffle_style, true, true);
         } else {   // each skater drawn wears his own choice, or any of his styles
             row("Style", nullptr);
             ImGui::SetNextItemWidth(narrow);
@@ -7784,11 +7827,6 @@ private:
             shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater. Off: the style you chose for them, or their first.");
         }
         player_deck_row();
-        ImGui::EndGroup();
-        const float picture_height = std::min(ImGui::GetItemRectSize().y, line * 3.0f - ImGui::GetStyle().ItemSpacing.y);
-        ImGui::Unindent(picture_room);
-        form_label = saved_label;
-        deck_picture(picture_at, picture_height);
 
         section("How you skate (Arcade Mode)");
         moves_rows();
@@ -7799,11 +7837,12 @@ private:
         if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
             settings.arcade_trucks.fill(settings.arcade_trucks[k]);
         }
-        if (model != nullptr) {
+        if (pictures) {
             window->WorkRect.Max.x = saved_work;
             window->ContentRegionRect.Max.x = saved_content;
-            ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(model)), model_at,
-                                                 ImVec2(model_at.x + model_size.x * model_scale, model_at.y + model_size.y * model_scale));
+            // (whole above the next section's line, whatever the rows' height)
+            const float scale_here = std::min(pictures_scale, (ImGui::GetCursorScreenPos().y - pictures_at.y) / px(kSkaterTall));
+            player_pictures(ImVec2(pictures_at.x + pictures_broad * (pictures_scale - scale_here) * 0.5f, pictures_at.y), scale_here);
         }
 
         section("Time and weather");
@@ -8910,14 +8949,13 @@ private:
     bool& deck_shuffled(int target) { return target < 0 ? settings.arcade_shuffle_deck : settings.split_players[static_cast<std::size_t>(target)].shuffle_deck; }
     // the deck the settings name: one from elsewhere, else Arcade's skater's own (of eight). A Split Screen player with none named has the game's own choice
     // (both ride the first deck of the game's first set), so no ref
-    thpsource2::decks::Ref deck_chosen(int target) const {
-        const int skater = deck_skater(target);
+    thpsource2::decks::Ref deck_chosen(int target) const { return deck_chosen(target, deck_skater(target)); }
+    thpsource2::decks::Ref deck_chosen(int target, int skater) const {
         const std::string& other = target < 0 ? settings.arcade_deck_refs[static_cast<std::size_t>(skater)] : settings.split_players[static_cast<std::size_t>(target)].deck;
         const thpsource2::decks::Ref ref = opentony::runtime::decks::parse(other);
         return ref || target >= 0 ? ref : own_deck_ref(skater, settings.arcade_decks[static_cast<std::size_t>(skater)]);
     }
-    int deck_stand_in(int target) const {
-        const int skater = deck_skater(target);
+    int deck_stand_in(int target, int skater) const {
         return target < 0 ? std::clamp(settings.arcade_decks[static_cast<std::size_t>(skater)], 0, skater_deck_count(skater) - 1) : 0;
     }
     void deck_choose(int target, const thpsource2::Deck& deck) {
@@ -8998,7 +9036,7 @@ private:
         }
         deck_textures.clear();
         deck_list.clear();
-        model_key.clear();   // (his file may be another now)
+        forget_models();   // (a file may be another now)
         find_new_skaters(imported_root());   // (an import or Remove is what makes the lists old)
     }
     // Under a Skater list: the one the settings name is of a disc that is not here
@@ -9011,8 +9049,8 @@ private:
 
     // The Deck row: the chosen deck's picture and name, and the button to the deck page
     // A skater's styles, his own only: THPS2's, then those of the other games that are here (plans PSXAssets.md A4). `ref` is the imported one's, kept while its
-    // disc is gone (`look` is worn then); nothing to choose with fewer than two
-    void style_row(int skater, int& look, std::string& ref, bool& shuffle, bool per_level) {
+    // disc is gone (`look` is worn then); nothing to choose with fewer than two. `lights`: Settings > Player's, where the open list's lit style is shown (skater_lit)
+    void style_row(int skater, int& look, std::string& ref, bool& shuffle, bool per_level, bool lights = false) {
         namespace styles = opentony::runtime::styles;
         const int own = opentony::runtime::new_skaters::is_new(skater) ? 0 : skater_style_count(skater);   // (a new skater has his discs' alone, the first of them his own)
         const std::vector<const styles::Entry*> others = skater_styles(deck_data(), imported_root(), skater);
@@ -9033,12 +9071,33 @@ private:
         ImGui::SetNextItemWidth(control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x);
         ImGui::BeginDisabled(shuffle);
         const std::string shown = shuffle ? std::string(per_level ? "Random each level" : "Random each start") : worn != nullptr ? name_of(*worn) : own_name(look);
+        if (lights) {
+            open_requested_list("style", "##style");
+        }
         if (ImGui::BeginCombo("##style", shown.c_str())) {
+            if (lights) {
+                if (ImGui::IsWindowAppearing()) {
+                    look_lit = look;
+                    style_lit = ref;
+                }
+                skater_lit = skater;
+            }
+            const auto light = [&](int style, const std::string& other) {   // (hovered: also by the arrow keys or a controller when those moved last)
+                if (lights && ImGui::IsItemHovered()) {
+                    look_lit = style;
+                    style_lit = other;
+                }
+            };
             const auto from = [&](bool before) {   // THPS1's before THPS2's own, the later games' after
                 for (const auto* e : others) {
-                    if ((e->game < 2) == before && ImGui::Selectable(name_of(*e).c_str(), worn == e)) {
-                        ref = styles::format(styles::ref_of(*e));
+                    if ((e->game < 2) != before) {
+                        continue;
                     }
+                    const std::string named = styles::format(styles::ref_of(*e));
+                    if (ImGui::Selectable(name_of(*e).c_str(), worn == e)) {
+                        ref = named;
+                    }
+                    light(look, named);
                 }
             };
             from(true);
@@ -9047,6 +9106,7 @@ private:
                     look = k;
                     ref.clear();
                 }
+                light(k, std::string());
             }
             from(false);
             ImGui::EndCombo();
@@ -9064,10 +9124,11 @@ private:
         bool shuffled = false;
         bool gone = false;   // the chosen one's disc was removed: kept, the default ridden
     };
-    DeckShown deck_shown(int target) {
+    DeckShown deck_shown(int target) { return deck_shown(target, deck_skater(target)); }
+    DeckShown deck_shown(int target, int skater) {   // the deck `skater` would ride there
         const bool shuffled = deck_shuffled(target);
-        const thpsource2::Deck chosen = describe_deck(deck_data(), imported_root(), deck_chosen(target));
-        const thpsource2::decks::Ref own = target < 0 ? own_deck_ref(deck_skater(target), deck_stand_in(target)) : thpsource2::decks::Ref{};
+        const thpsource2::Deck chosen = describe_deck(deck_data(), imported_root(), deck_chosen(target, skater));
+        const thpsource2::decks::Ref own = target < 0 ? own_deck_ref(skater, deck_stand_in(target, skater)) : thpsource2::decks::Ref{};
         const bool gone = !shuffled && chosen.art.empty() && chosen.ref && chosen.ref != own;
         return {gone ? describe_deck(deck_data(), imported_root(), own) : chosen, shuffled, gone};
     }
@@ -9078,7 +9139,7 @@ private:
         deck_list.clear();   // read again as the page opens: the data may have been unpacked since
         view = View::Decks;
     }
-    // Settings > Player's Deck row: the name and the button on one line; the picture is deck_picture, beside the section's rows
+    // Settings > Player's Deck row: the name and the button on one line; the picture is beside the skater (player_pictures)
     void player_deck_row() {
         static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
         const bool each_own = settings.shuffle_skater && !settings.arcade_shuffle_deck;   // a shuffled skater rides his own deck: none to choose here
@@ -9090,18 +9151,6 @@ private:
         if (shown.gone && !each_own) {
             indent_to_control();
             ImGui::TextColored(kDim, "%s", "The chosen deck's disc isn't imported.");
-        }
-    }
-    void deck_picture(ImVec2 at, float height) {
-        const float width = height * 0.25f;
-        const DeckShown shown = deck_shown(-1);
-        SDL_Texture* picture = shown.shuffled || settings.shuffle_skater ? nullptr : deck_texture(shown.deck.art);
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        const ImVec2 end(at.x + width, at.y + height);
-        if (picture != nullptr) {
-            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(picture)), at, end);
-        } else {
-            draw->AddRectFilled(at, end, ImGui::GetColorU32(ImGuiCol_FrameBg), width * 0.5f);
         }
     }
     // A row's value as text and the button that changes it, at the controls' right edge; a value too long for the room ends in "..."
@@ -10068,19 +10117,43 @@ private:
         const auto with_points = [](const TrickInfo& info) {
             return info.points > 0 ? info.label + " (" + opentony::scores::thousands(info.points) + ")" : info.label;
         };
-        const auto game_of = [](const TrickInfo& info) { return info.game == 2 ? std::string() : "THPS" + std::to_string(info.game); };
+        const auto game_of = [](const TrickInfo& info) { return "THPS" + std::to_string(info.game); };   // (one in several games is THPS2's)
         // a set names its tricks, so one from a disc that is not there now stays in it, greyed, and the game plays without it
         const bool missing = !value.empty() && current < 0;
+        std::string game_shown;
+        ImVec2 game_at{};
         std::string preview = missing ? trick_label(value) + " (not available)" : "None";
         if (current >= 0) {
             const TrickInfo& info = catalog.tricks()[static_cast<std::size_t>(current)];
-            preview = with_points(info) + (info.game == 2 ? "" : "   " + game_of(info));
+            preview = with_points(info);
         }
+        // the closed row has the trick's game at its right too, before the arrow; a name too long for the room left ends in "..."
+        if (current >= 0) {
+            const std::string game = game_of(catalog.tricks()[static_cast<std::size_t>(current)]);
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float right = at.x + ImGui::CalcItemWidth() - ImGui::GetFrameHeight() - px(8.0f) - ImGui::CalcTextSize(game.c_str()).x;
+            const float room = right - px(8.0f) - at.x - style.FramePadding.x;
+            if (ImGui::CalcTextSize(preview.c_str()).x > room) {
+                while (!preview.empty() && ImGui::CalcTextSize((preview + "...").c_str()).x > room) {
+                    preview.pop_back();
+                }
+                preview += "...";
+            }
+            game_shown = game;
+            game_at = ImVec2(right, at.y + style.FramePadding.y);
+        }
+        ImDrawList* const row_list = ImGui::GetWindowDrawList();
         bool changed = false;
         if (missing) {
             ImGui::PushStyleColor(ImGuiCol_Text, kDim);
         }
+        open_requested_list("tricks", id);
+        const ImU32 game_colour = ImGui::GetColorU32(kDim);   // (fainter in a locked row)
         const bool list_open = ImGui::BeginCombo(id, preview.c_str(), ImGuiComboFlags_HeightLarge);
+        if (!game_shown.empty()) {
+            row_list->AddText(game_at, game_colour, game_shown.c_str());
+        }
         if (missing) {
             ImGui::PopStyleColor();
             if (!list_open) {
@@ -10123,7 +10196,10 @@ private:
                 for (int t : list) {
                     const TrickInfo& info = catalog.tricks()[static_cast<std::size_t>(t)];
                     const bool busy = taken && t != current && taken(t);
-                    const std::string label = with_points(info) + (busy ? "  (already in set)" : "") + "##" + std::to_string(t);
+                    // (the spaces: room for the game at the right, so the list is as wide as its longest line needs)
+                    const std::string game = game_of(info);
+                    const std::string room(static_cast<std::size_t>((ImGui::CalcTextSize(game.c_str()).x + px(24.0f)) / std::max(1.0f, ImGui::CalcTextSize(" ").x)) + 1, ' ');
+                    const std::string label = with_points(info) + (busy ? "  (already in set)" : "") + room + "##" + std::to_string(t);
                     if (!busy && first < 0) {
                         first = t;
                     }
@@ -10131,8 +10207,7 @@ private:
                         value = info.name;
                         changed = true;
                     }
-                    if (info.game != 2) {   // which game a trick of a disc is from, at the right edge
-                        const std::string game = game_of(info);
+                    {   // which game it is from, at the right edge
                         const ImVec2 at = ImGui::GetItemRectMax();
                         ImGui::GetWindowDrawList()->AddText(ImVec2(at.x - ImGui::CalcTextSize(game.c_str()).x - px(8.0f), ImGui::GetItemRectMin().y + ImGui::GetStyle().ItemSpacing.y * 0.5f),
                                                             ImGui::GetColorU32(kDim), game.c_str());
