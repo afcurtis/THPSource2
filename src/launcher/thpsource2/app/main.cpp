@@ -2552,7 +2552,8 @@ private:
         return changed;
     }
 
-    // A box's ticks as two columns under a small heading each (Display > HUD, Graphics > Graphical Enhancements); the second column starts where the controls above start
+    // A box's ticks as two columns under a small heading each (Graphics > Graphical Enhancements), or three (Display > HUD); the second column starts where the controls
+    // above start, the third where they end
     struct Tick {
         const char* label;
         const char* tip;
@@ -2561,12 +2562,15 @@ private:
         const bool* needs = nullptr;   // greyed while this one is off
     };
     void tick_columns(const char* id, const char* left_heading, const Tick* left, std::size_t left_count, const char* right_heading, const Tick* right,
-                      std::size_t right_count) {
+                      std::size_t right_count, const char* third_heading = nullptr, const Tick* third = nullptr, std::size_t third_count = 0) {
         ImGui::Spacing();
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, ImGui::GetStyle().CellPadding.y));
-        if (ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX)) {
+        if (ImGui::BeginTable(id, third != nullptr ? 3 : 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoPadInnerX)) {
             ImGui::TableSetupColumn("##left", ImGuiTableColumnFlags_WidthFixed, label_width());
             ImGui::TableSetupColumn("##right", ImGuiTableColumnFlags_WidthFixed, control_width());
+            if (third != nullptr) {
+                ImGui::TableSetupColumn("##third", ImGuiTableColumnFlags_WidthFixed);
+            }
             const auto column = [this](const char* heading, const Tick* ticks, std::size_t count) {
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
@@ -2582,6 +2586,9 @@ private:
             };
             column(left_heading, left, left_count);
             column(right_heading, right, right_count);
+            if (third != nullptr) {
+                column(third_heading, third, third_count);
+            }
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
@@ -4090,12 +4097,15 @@ private:
             {"Manual balance meter", "Shows the balance bar while you hold a manual.", &settings.hud_manual_meter},
             {"Grind balance meter", "Shows the PlayStation version's grind balance bar, which the PC version never had.", &settings.grind_meter},
             {"Trick tips", "Shows the game's tips as you skate.", &settings.trick_tips},
-            {"Song title", "Shows the artist and title when a new song starts.", &settings.music_now_playing},
-            {"New gaps", "The first time you land a gap, shows its name and how many gaps you've found in the level. Not in the original game.",
-             &settings.new_gap_message},
-            {"Trophies", "Shows a card when you earn a trophy. Not in the original game.", &settings.trophy_popups},
         };
-        tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups));
+        const Tick enhancements[] = {   // none of them in the original game
+            {"Song title", "Shows the artist and title when a new song starts.", &settings.music_now_playing},
+            {"New gaps", "The first time you land a gap, shows its name and how many gaps you've found in the level.",
+             &settings.new_gap_message},
+            {"Trophies", "Shows a card when you earn a trophy.", &settings.trophy_popups},
+        };
+        tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups), "Enhancements",
+                     enhancements, std::size(enhancements));
         ImGui::EndDisabled();
     }
 
@@ -4639,6 +4649,8 @@ private:
     }
 
     void gameplay_tab() {
+        const float saved_label = form_label;
+        form_label = px(280.0f);   // "THPS2 Classic Mode intro movies" is wider than the usual label column
         section("Skating");
         static const char* const kAutokick[] = {"Off", "On", "On until stopped"};   // in Settings::autokick's order
         combo_row("Autokick", "Keeps the skater rolling without pushing. \"On until stopped\" pauses it when you brake to a stop, until you push forward, ollie or do a trick.",
@@ -4648,11 +4660,12 @@ private:
         check_row("Remember last used camera", "Starts each run on the camera you last used.", settings.remember_camera);
 
         section("Game");
-        check_row("Intro movies", "Plays the intro movies at startup.", settings.play_movies);
+        check_row("THPS2 Classic Mode intro movies", "Plays the intro movies at startup.", settings.play_movies);
 
-        section("Unlocks");
+        section("THPS2 Classic Mode unlocks");
         check_row("All cheats", "Unlocks every cheat in Options > Cheats without changing your save.", settings.unlock_cheats);
         check_row("All movies", "Unlocks every movie in Options > Movies without changing your save.", settings.unlock_movies);
+        form_label = saved_label;
     }
 
     // ------------------------------------------------------------ upscaled textures (docs/LAUNCHER.md, "Upscaled textures")
