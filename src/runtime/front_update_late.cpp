@@ -1342,7 +1342,7 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
     host.arcade_modes_list = false;
     host.arcade_home = false;   // a run: the launcher's sky again
     // the Settings' values for this pick (RANDOM drawn): changed from the level loaded, even the same level and mode load again
-    const bool changed = host.arcade_pick != nullptr && host.arcade_pick();
+    const bool changed = host.arcade_pick != nullptr && host.arcade_pick(level);
     const bool same_level_and_mode = g_arcade.mode == host.arcade_mode && level == current_level_id(global_int(m_, front::kCurrentLevel));
     // the level running under the home menu (New York's free skate) is not played on from the menu (its camera, no start): it loads again below, as any pick does
     if (arcade::retry_in_place(changed, same_level_and_mode, global_word(m_, 0x00561c04) != 0)) {

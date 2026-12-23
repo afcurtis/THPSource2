@@ -105,7 +105,7 @@ struct HostOptions {
     void (*arcade_settings_close)() = nullptr;
     // A level list's pick (A4): the Settings' RANDOM rows drawn for it; true when its skater, style, time or weather differ from the level loaded, so even the same
     // level and mode load again (no Retry in place)
-    bool (*arcade_pick)() = nullptr;
+    bool (*arcade_pick)(int level) = nullptr;
     // CAREER (A11; standalone_challenge.cpp, kits/arcade_career.hpp): a level's state in its chain, 0 locked, 1 open, 2 complete (every goal got). Null (the 32-bit
     // build): no CAREER line
     int (*arcade_career_state)(int level) = nullptr;

@@ -96,7 +96,7 @@ void test_presets() {
     CHECK(resolve(Choice::custom, kRevert, 1).tag == "custom" && resolve(Choice::custom, kRevert, 1).game == 4);
     CHECK(resolve(Choice::custom, kRevert, 1, 4).tag == "thps4" && resolve(Choice::thps2, 0, 1, 4).bits == preset(4));   // forced
     CHECK(parse_switches("manual,junk,level_out") == (kManual | kLevelOut) && format_switches(kManual | kLevelOut) == "manual,level_out");
-    CHECK(parse_choice("match") == Choice::match && parse_choice("junk") == Choice::thps2 && tag_name("") == "THPS2 gameplay" && tag_name("thps3") == "THPS3 gameplay");
+    CHECK(parse_choice("match") == Choice::match && parse_choice("junk") == Choice::thps2 && tag_name("") == "THPS2 moveset" && tag_name("thps3") == "THPS3 moveset");
 }
 
 // Speed and jump (X1): whose numbers a run has, its tag, and the rows against the other games' own formulas (whole levels, THPS1's integers)

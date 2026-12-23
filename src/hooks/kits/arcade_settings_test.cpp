@@ -213,6 +213,34 @@ int main() {
         CHECK(from_ini(IniFile::parse("")).moves == opentony::runtime::moves::Choice::thps2);
     }
 
+    {   // a level pick: another level changes the Shuffle skater and style, the same one keeps them (2026-12-23)
+        for (int mode = 0; mode < 4; ++mode) {
+            Choice d;
+            d.random_skater = (mode & 1) != 0;
+            d.random_style = (mode & 2) != 0;
+            d.styles_here[0] = {"thps1:hawk", "thps3:hawk2"};
+            d.style_refs[0] = "thps3:hawk2";
+            const auto style = [](const Run& r) { return r.style_ref.empty() ? std::to_string(r.look) : r.style_ref; };
+            Run at = roll(d, 3);
+            for (std::uint32_t k = 0; k < 2000; ++k) {
+                const Run same = pick(d, at, false, k * 7919u);
+                CHECK(same.skater == at.skater && style(same) == style(at) && same.deck == at.deck && same.truck == at.truck);
+                const Run moved = pick(d, at, true, k * 104729u);
+                CHECK((moved.skater != at.skater) == d.random_skater);
+                if (!d.random_style) {
+                    CHECK(style(moved) == (moved.skater == 0 ? "thps3:hawk2" : "0"));
+                } else if (!d.random_skater) {
+                    CHECK(style(moved) != style(at));
+                }
+                at = moved;
+            }
+        }
+        Choice one;   // a skater with one style keeps it
+        one.skater = 13;
+        one.random_style = true;
+        CHECK(pick(one, roll(one, 1), true, 5).look == 0);
+    }
+
     {   // the launcher's style Shuffle: RANDOM, any of the skater's styles each pick, kept over a skater step; a step of the row leaves it on the file's style
         Choice d = from_ini(IniFile::parse("[Arcade]\nShuffleStyle=1\n"));
         d.styles_here[0] = {"thps1:hawk", "thps3:hawk2"};
@@ -257,7 +285,7 @@ int main() {
         CHECK(text(d, kStyle) == "STYLE  THPS3 A");
         d.styles_here[0] = {"thps1:hawk"};   // the disc removed: his own worn, the choice kept
         CHECK(text(d, kStyle).rfind("STYLE  THPS2 ", 0) == 0 && roll(d, 1).style_ref.empty() && d.style_refs[0] == "thps3:hawk2");
-        d.random_skater = true;   // RANDOM draws only the drawn skater's
+        d.random_skater = d.random_style = true;   // RANDOM draws only the drawn skater's
         int drawn = 0;
         for (std::uint32_t k = 0; k < 600; ++k) {
             const Run r = roll(d, k * 7919u);

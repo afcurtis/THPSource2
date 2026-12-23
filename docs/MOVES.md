@@ -14,7 +14,7 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 | THPS4 | manuals, revert, level out, spine transfer, pivot, grind extensions, lip extensions, double and triple flips, its speed and jump |
 
 - **`runtime/moves_presets.hpp`** (launcher, host and runtime): the bits, the table `kMoves` (bit, key, label, tip, the games that have it), `resolve(choice, custom, level's game, forced)` -> `Rules{bits, game, tag, physics}`.
-  `game` is whose numbers a move of two games goes by (custom: THPS4's). A custom mix equal to THPS2's is THPS2's, untagged. The launcher calls the setting Gameplay (2026-12-23); the grind meter is Display > HUD's alone (`grind_meter`).
+  `game` is whose numbers a move of two games goes by (custom: THPS4's). A custom mix equal to THPS2's is THPS2's, untagged. The launcher calls the setting Moveset (2026-12-23); the grind meter is Display > HUD's alone (`grind_meter`).
 - **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`, `OT_MOVES_CUSTOM`; Arcade and quick starts), `moves_choose` (Arcade's boot, from the settings file), `moves_each_poll` (writes `host_options().move_bits` and
   `moves_game`, `physics_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump), numbers of THPS4, speed and jump of THPS4`.
 - **A mode with fixed moves** calls `moves_force(4)` as it starts and `moves_force(0)` as it ends: that preset and its tag, whatever the setting says. THPS4's career does, on every poll

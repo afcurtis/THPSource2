@@ -54,7 +54,7 @@ constexpr std::uint32_t preset(int game) noexcept {
 }
 inline constexpr std::uint32_t kThps2 = preset(2);
 
-// [Game] Moves, OT_MOVES: the launcher's Gameplay row, with what each is under it
+// [Game] Moves, OT_MOVES: the launcher's Moveset row, with what each is under it
 enum class Choice { thps1, thps2, thps3, thps4, match, custom };
 inline constexpr std::array<const char*, 6> kChoiceKeys{"thps1", "thps2", "thps3", "thps4", "match", "custom"};
 inline constexpr std::array<const char*, 6> kChoiceNames{"THPS1", "THPS2", "THPS3", "THPS4", "Match the level's game", "Custom"};
@@ -123,16 +123,16 @@ inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int fo
 // The score file's tag as the pages say it
 inline std::string tag_name(std::string_view tag) {
     if (tag.empty()) {
-        return "THPS2 gameplay";
+        return "THPS2 moveset";
     }
     if (tag == "custom") {
-        return "Custom gameplay";
+        return "Custom moveset";
     }
     std::string name(tag);
     for (char& c : name) {
         c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
     }
-    return name + " gameplay";
+    return name + " moveset";
 }
 
 }  // namespace opentony::runtime::moves

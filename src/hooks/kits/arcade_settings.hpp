@@ -44,7 +44,7 @@ struct Choice {
     thpsource2::PerSkater<std::string> style_refs{};
     thpsource2::PerSkater<std::vector<std::string>> styles_here{};
     std::string drawn;
-    // the moves ([Game] Moves, MovesCustom; plans PSXAssets.md A7): the launcher's Gameplay row, the Split Screen's too
+    // the moves ([Game] Moves, MovesCustom; plans PSXAssets.md A7): the launcher's Moveset row, the Split Screen's too
     runtime::moves::Choice moves = runtime::moves::Choice::thps2;
     std::uint32_t moves_custom = runtime::moves::kThps2;
     // what is ridden (plans golfcart.md C4), as the file's word: one this build does not know ("bmx") is the skater and stays in the file until RIDE is stepped.
@@ -108,7 +108,7 @@ constexpr float kFastCycleSeconds = 120.0f;
     return static_cast<int>(std::count_if(here.begin(), here.end(), [](const std::string& ref) { return ref.rfind("thps1:", 0) == 0; }));
 }
 
-// RIDE, then the ride's own rows, then the sky's. A skater: every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (a RANDOM skater draws its style too).
+// RIDE, then the ride's own rows, then the sky's. A skater: every row always (2026-12-12: the lines do not move); STYLE is greyed (off) for a skater with one style (and for a RANDOM skater).
 // Deck, trucks and moves are the launcher's alone (the person, 2026-12-23)
 [[nodiscard]] inline std::vector<Row> rows(const Choice& c) {
     if (ride_of(c) == runtime::ride::Ride::kKart) {
@@ -154,8 +154,11 @@ inline void equip(Run& run, const Choice& c) {
     case kSkater:
         return "SKATER  " + (c.random_skater ? std::string("RANDOM") : upper(thpsource2::skater_label(c.skater)));
     case kStyle:
-        if (c.random_style && !off(c, kStyle)) {
+        if (c.random_style && (c.random_skater || !off(c, kStyle))) {
             return "STYLE  RANDOM";
+        }
+        if (c.random_skater) {
+            return "STYLE  SKATER'S OWN";
         }
         if (const int worn = c.random_skater || styles(c) < 2 - (own_styles(c.skater) == 0) ? -1 : style_worn(c, c.skater); worn >= 0) {
             const auto* entry = runtime::styles::find(c.skater, runtime::styles::parse(c.styles_here[row_of(c.skater)][static_cast<std::size_t>(worn)]));
@@ -303,7 +306,7 @@ inline void wear(Run& run, const Choice& c, int at) {
     run.look = at >= own ? 0 : at;
 }
 
-// A level pick's values: each RANDOM row drawn as the launcher's Shuffle draws it (a skater the launcher offers with any of its styles, any time, a weather that is
+// A level pick's values: each RANDOM row drawn as the launcher's Shuffle draws it (a skater the launcher offers in his normal look, any of his styles with the style's own Shuffle, any time, a weather that is
 // not Level default). `random` is the caller's draw.
 [[nodiscard]] inline Run roll(const Choice& c, std::uint32_t random) {
     const auto draw = [&random](int count) {
@@ -320,7 +323,7 @@ inline void wear(Run& run, const Choice& c, int at) {
         const std::vector<int> offered = thpsource2::offered_skaters();
         r.skater = offered[static_cast<std::size_t>(draw(static_cast<int>(offered.size())))];
     }
-    const int style = c.random_skater || c.random_style ? draw(std::max(1, styles_of(c, r.skater))) : 0;
+    const int style = c.random_style ? draw(std::max(1, styles_of(c, r.skater))) : 0;
     if (c.random_time) {
         r.time_of_day = draw(kTimes);
     }
@@ -332,10 +335,39 @@ inline void wear(Run& run, const Choice& c, int at) {
         r.deck = draw(thpsource2::skater_deck_count(r.skater));
         r.deck_ref = c.drawn;
     }
-    if ((c.random_skater || c.random_style) && styles_of(c, r.skater) > 0) {
+    if (r.skater != c.skater) {   // a drawn skater's normal look: the imported style chosen for him (equip), else his first
+        r.look = 0;
+    }
+    if (c.random_style && styles_of(c, r.skater) > 0) {
         wear(r, c, style);
     }
     return r;
+}
+
+// The values of a level pick over the run loaded (the person, 2026-12-23): on another level (`moved`) a Shuffle skater is never the same one again, a Shuffle style not
+// the same when he has two; on the same level (a restart, another mode on it) both stay. The time and weather are drawn for every pick
+[[nodiscard]] inline Run pick(const Choice& c, const Run& loaded, bool moved, std::uint32_t random) {
+    Run next = roll(c, random);
+    if (!moved) {
+        if (c.random_skater) {
+            next.skater = loaded.skater;
+            equip(next, c);
+            next.deck = loaded.deck;   // drawn with the skater, held with it
+            next.deck_ref = loaded.deck_ref;
+        }
+        if (c.random_skater || (c.random_style && next.skater == loaded.skater)) {
+            next.look = loaded.look;
+            next.style_ref = loaded.style_ref;
+        }
+        return next;
+    }
+    const auto again = [&] {
+        return next.skater == loaded.skater && (c.random_skater || (c.random_style && styles_of(c, next.skater) > 1 && next.look == loaded.look && next.style_ref == loaded.style_ref));
+    };
+    for (std::uint32_t k = 1; k <= 256 && again(); ++k) {
+        next = roll(c, random + k * 2654435761u);
+    }
+    return next;
 }
 
 inline void reroll(Run& run, const Choice& c, Row row, std::uint32_t random) {

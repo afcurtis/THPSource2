@@ -6977,7 +6977,7 @@ private:
                 }
                 ImGui::EndCombo();
             }
-            tooltip("Runs with another Gameplay choice (Settings > Player) are ranked on their own.");
+            tooltip("Runs with another Moveset (Settings > Player) are ranked on their own.");
         }
         const sc::Board kind = board_of_kind(board_kind);
         ImGui::Spacing();
@@ -7400,7 +7400,7 @@ private:
                 }
             }
             ImGui::PopID();
-            shuffle_box("skater", settings.shuffle_skater, "A random skater for each Arcade level.");
+            shuffle_box("skater", settings.shuffle_skater, "A different skater every time you change level in Arcade. Restarting a level keeps the skater.");
             if (!settings.shuffle_skater) {
                 absent_skater_line(settings.new_skater);
             }
@@ -7412,6 +7412,15 @@ private:
         settings.quick_look = std::min(settings.quick_look, skater_style_count(who) - 1);
         if (!settings.shuffle_skater) {
             style_row(who, settings.quick_look, settings.arcade_style_refs[k], settings.arcade_shuffle_style, true);
+        } else {   // each skater drawn wears his own choice, or any of his styles
+            row("Style", nullptr);
+            ImGui::SetNextItemWidth(narrow);
+            ImGui::BeginDisabled();
+            if (ImGui::BeginCombo("##style", settings.arcade_shuffle_style ? "Random each level" : "Each skater's own")) {
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+            shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater. Off: the style you chose for them, or their first.");
         }
         // the skater's own deck and trucks (retail's Skate Shop: the decks of the skater's own set, all open), kept per skater ([Arcade] Decks, Trucks); a shuffled
         // skater draws its deck too, and its Trucks row sets every skater's trucks
@@ -8371,12 +8380,12 @@ private:
         }
     }
 
-    // The Gameplay row (plans PSXAssets.md A7; runtime/moves_presets.hpp; [Game] Moves): Settings > Player and the Split Screen page, one setting for both. What the
+    // The Moveset row (plans PSXAssets.md A7; runtime/moves_presets.hpp; [Game] Moves): Settings > Player and the Split Screen page, one setting for both. What the
     // choice is in grey under it; Custom: a box a move, side by side
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
         static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards.";
-        row("Gameplay", kTip);
+        row("Moveset", kTip);
         ImGui::SetNextItemWidth(control_width());
         int choice = static_cast<int>(moves::parse_choice(settings.moves));
         if (combo("##moves", choice, moves::kChoiceNames.data(), moves::kChoiceNames.size())) {
@@ -8620,7 +8629,7 @@ private:
             ImGui::EndCombo();
         }
         ImGui::EndDisabled();
-        shuffle_box("style", shuffle, per_level ? "A random style of this skater for each Arcade level." : "A random style of this skater each start.");
+        shuffle_box("style", shuffle, per_level ? "A different style every time you change level in Arcade. Restarting a level keeps the style." : "A random style of this skater each start.");
         if (gone && !shuffle) {
             indent_to_control();
             ImGui::TextColored(kDim, "%s", "The chosen style's disc isn't imported.");

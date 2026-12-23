@@ -208,6 +208,7 @@ struct ArcadeSettingsState {
     arcade::Choice written;   // as the file has it
     arcade::Run loaded;
     arcade::Run next;
+    int level = -1;           // the last level picked
     std::string ride_word;    // the choice's word for the loaded ride
     std::string path;
     thpsource2::Settings file;   // the boot's read of the file: Arcade's stats ([Arcade] Stats, VanillaStats, DeckPremium; the launcher's Edit Stats)
@@ -317,23 +318,13 @@ void arcade_settings_close() {
     std::fflush(stdout);
 }
 
-bool arcade_pick() {
+bool arcade_pick(int level) {
     ArcadeSettingsState& a = g_arcade_settings;
     static std::mt19937 random{std::random_device{}()};
-    a.next = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));
-    if (a.choice.random_skater) {
-        // the Shuffle box: the skater was drawn once, at the launch (arcade_settings_boot), and is held for the session (2026-12-12): a level pick or the home's
-        // reload after a level draws time and weather only. A skater chosen in Settings leaves RANDOM (arcade::step), so it is the choice itself.
-        a.next.skater = a.loaded.skater;
-        a.next.look = a.loaded.look;
-        arcade::equip(a.next, a.choice);
-        a.next.deck = a.loaded.deck;   // drawn with the skater, held with it
-        a.next.deck_ref = a.loaded.deck_ref;
-        a.next.style_ref = a.loaded.style_ref;
-        if (const int styles = arcade::styles_of(a.choice, a.next.skater); a.choice.random_style && styles > 0) {   // the style's own Shuffle draws for every level
-            arcade::wear(a.next, a.choice, static_cast<int>(random() % static_cast<std::uint32_t>(styles)));
-        }
-    }
+    // the first pick plays who is on the home's screen, drawn at the boot; from then on another level than the last one played draws again
+    const bool moved = a.level >= 0 && level != a.level;
+    a.level = level;
+    a.next = arcade::pick(a.choice, a.loaded, moved, static_cast<std::uint32_t>(random()));
     std::printf("options: arcade: pick: skater %d, look %d, deck %d, trucks %d, time %d, weather %d%s\n", a.next.skater, a.next.look, a.next.deck, a.next.truck,
                 a.next.time_of_day, a.next.weather, a.next == a.loaded ? "" : " (load)");
     std::fflush(stdout);
