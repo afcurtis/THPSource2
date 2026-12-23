@@ -206,6 +206,14 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_trophy_watch_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_trophy_watch_test COMMAND opentony_trophy_watch_test)
 
+    # The trophies' pictures (plans trophies.md T4): drawn in code, any size. --sheet DIR writes the contact sheets (scripts/play/shots/trophy_sheet.sh)
+    add_executable(opentony_trophy_art_test src/launcher/trophy_art_test.cpp src/launcher/thpsource2/core/png.cpp)
+    target_include_directories(opentony_trophy_art_test PRIVATE src src/launcher/thpsource2/core)
+    target_link_libraries(opentony_trophy_art_test PRIVATE ZLIB::ZLIB)
+    target_compile_features(opentony_trophy_art_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_trophy_art_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_trophy_art_test COMMAND opentony_trophy_art_test)
+
     # The diagnostics' rules (OT_DIAG, docs/LAUNCHER.md "Diagnostics"): scenes, the slow-frame rule, a scene's percentiles
     add_executable(opentony_diag_frames_test src/hooks/kits/diag_frames_test.cpp)
     target_include_directories(opentony_diag_frames_test PRIVATE src)
