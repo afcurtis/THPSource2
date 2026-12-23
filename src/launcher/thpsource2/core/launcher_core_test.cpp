@@ -7,6 +7,7 @@
 #include "launcher/scores.hpp"
 #include "launcher/stats.hpp"
 #include "launcher/thps4_progress.hpp"
+#include "launcher/trophies.hpp"
 #include "launcher/split_rounds.hpp"
 #include "bindings.hpp"
 #include "digest.hpp"
@@ -33,6 +34,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,6 +43,7 @@
 #include <iterator>
 #include <map>
 #include <random>
+#include <set>
 #include <tuple>
 #include <string>
 #include <vector>
@@ -4003,6 +4006,424 @@ void test_update_release() {
           shell.find("Config", shell.find("Config") + 1) == std::string::npos && shell.find("Screenshots", shell.find("Screenshots") + 1) == std::string::npos);
 }
 
+// The trophies (launcher/trophy_table.hpp, launcher/trophies.hpp; plans trophies.md T1): the table, every rule kind below, at and above its target, the log, what is given for past play
+void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* imported) {
+    namespace tr = opentony::trophies;
+    namespace st = opentony::stats;
+    namespace sc = opentony::scores;
+    namespace ls = opentony::runtime::level_set;
+    namespace t4 = opentony::runtime::thps4;
+    const auto at = [](const char* id) {
+        const int k = tr::find(id);
+        if (k < 0) {
+            std::fprintf(stderr, "test_trophies: no trophy %s\n", id);
+            ++g_failures;
+        }
+        return static_cast<std::size_t>(std::max(k, 0));
+    };
+
+    {   // the table
+        std::set<std::string> ids, names;
+        for (const tr::Trophy& t : tr::kRows) {
+            ids.insert(t.id);
+            names.insert(t.name);
+            const std::string id = t.id;
+            CHECK(id.find('\t') == std::string::npos && id.rfind(t.set == tr::Set::Skater ? "sk." : t.set == tr::Set::Thps1 ? "t1." : t.set == tr::Set::Thps2 ? "t2." : t.set == tr::Set::Thps3 ? "t3." : "t4.", 0) == 0);
+            CHECK((t.grade == tr::Grade::Platinum) == (t.rule.kind == tr::Kind::WholeSet) && t.rule.target > 0 && std::string(t.words).back() == '.');
+        }
+        CHECK(tr::kCount == 187 && ids.size() == tr::kCount && names.size() == tr::kCount && tr::find("sk.nothing") == -1);
+        CHECK(tr::grade_counts(tr::Set::Skater) == (std::array{34, 26, 5, 1}) && tr::grade_counts(tr::Set::Thps1) == (std::array{12, 12, 3, 1}));
+        CHECK(tr::grade_counts(tr::Set::Thps2) == (std::array{12, 17, 3, 1}) && tr::grade_counts(tr::Set::Thps3) == (std::array{12, 12, 3, 1}));
+        CHECK(tr::grade_counts(tr::Set::Thps4) == (std::array{14, 14, 3, 1}));
+        const tr::World world;
+        for (std::size_t k = 0; k < tr::kCount; ++k) {   // every THPS1 and THPS2 gap is on its level's list
+            if (!world.gaps_known(k) && tr::kRows[k].rule.kind != tr::Kind::GapId) {
+                std::fprintf(stderr, "test_trophies: %s names a gap its level does not have\n", tr::kRows[k].id);
+                ++g_failures;
+            }
+        }
+    }
+
+    // an import made up here: two gaps a level at least, the ones the table names among them; THPS4's goals with HORSE, a contest and pros' goals on every level
+    tr::Import discs;
+    discs.gaps3 = {{0x80, 0xfffe, 0, "A HEADER"}};
+    discs.gaps4 = {{0x80, 0xfffe, 0, "A HEADER"}, {0x33, 101, 1, "A GOAL'S"}, {0x1017, 1002, 200, "A SPINE"}};
+    for (const tr::Trophy& t : tr::kRows) {
+        if (t.rule.kind == tr::Kind::GapId) {
+            (t.set == tr::Set::Thps3 ? discs.gaps3 : discs.gaps4).push_back({0x13, static_cast<std::uint16_t>(t.rule.number), 100, "GAP " + std::to_string(t.rule.number)});
+        }
+    }
+    for (int k = 0; k < 9; ++k) {
+        discs.gaps4.push_back({0x13, static_cast<std::uint16_t>(9001 + k), 100, "BIG " + std::to_string(k)});
+    }
+    discs.goals3 = true;
+    discs.goals4.levels.resize(t4::kLevels);
+    for (std::size_t l = 0; l + 1 < t4::kLevels; ++l) {
+        for (t4::Goal& g : discs.goals4.levels[l].goals) {
+            g.type = t4::kCount;
+        }
+        discs.goals4.levels[l].goals[l == 1 ? 6 : 7].type = t4::kHorse;
+        discs.goals4.levels[l].goals[l == 0 ? 25 : 24].type = t4::kContest;
+        discs.goals4.levels[l].goals[21].skater = static_cast<std::int32_t>(l);
+        discs.goals4.levels[l].goals[20].skater = -2;   // after a pro's goal, nobody's own
+    }
+
+    std::int64_t next_id = 1;
+    const auto visit = [&next_id](int level, int skater, const char* date = "2026-12-01 12:00:00") {
+        st::Visit v;
+        v.id = next_id++;
+        v.date = date;
+        v.mode = "career";
+        v.level = level;
+        v.skater = skater;
+        v.millis = 1000;
+        return v;
+    };
+    const auto run = [](sc::Mode mode, int level, int skater, std::int64_t score, const char* date = "2026-12-01 12:00:00") {
+        sc::Record r;
+        r.date = date;
+        r.mode = mode;
+        r.level = level;
+        r.skater = skater;
+        r.score = score;
+        return r;
+    };
+    const auto value = [&](const char* id, const tr::Sources& from) { return tr::build_world(discs, from).progress(at(id)); };
+    // the trophy is met with `enough` and not with `short_of`; and laid over an empty World as the visit in play, the same
+    const auto by_visits = [&](const char* id, const std::vector<st::Visit>& short_of, const std::vector<st::Visit>& enough) {
+        tr::Sources a, b;
+        a.visits = short_of;
+        b.visits = enough;
+        const bool right = !value(id, a).met && value(id, b).met;
+        tr::Sources before = b;
+        const st::Visit last = before.visits.back();
+        before.visits.pop_back();
+        tr::World world = tr::build_world(discs, before);
+        const auto now = world.facts(last);
+        const bool live = now && world.with(at(id), *now).met && world.with(at(id), *now).value == value(id, b).value && (world.progress(at(id)).met || world.with(at(id), *now).date == last.date);
+        if (!right || !live) {
+            std::fprintf(stderr, "test_trophies: %s: files %d, live %d\n", id, right ? 1 : 0, live ? 1 : 0);
+            ++g_failures;
+        }
+    };
+    const auto by_runs = [&](const char* id, const std::vector<sc::Record>& short_of, const std::vector<sc::Record>& enough) {
+        tr::Sources a, b;
+        a.runs = short_of;
+        b.runs = enough;
+        if (value(id, a).met || !value(id, b).met) {
+            std::fprintf(stderr, "test_trophies: %s by its runs\n", id);
+            ++g_failures;
+        }
+    };
+    const auto with_count = [&](int level, int skater, const char* key, std::int64_t n) {
+        st::Visit v = visit(level, skater);
+        v.counters[key] = n;
+        return v;
+    };
+    const auto with_record = [&](const char* key, std::int64_t n) {
+        st::Visit v = visit(0, 0);
+        v.records = {{key, n, ""}};
+        return v;
+    };
+    const auto with_tricks = [&](int level, int skater, std::vector<st::Trick> tricks) {
+        st::Visit v = visit(level, skater);
+        v.tricks = std::move(tricks);
+        return v;
+    };
+    const auto with_gaps = [&](int level, int skater, const std::vector<std::string>& gaps) {
+        st::Visit v = visit(level, skater);
+        for (const std::string& gap : gaps) {
+            v.records.push_back({"gap", 1, gap});
+        }
+        return v;
+    };
+    const auto with_goals = [&](int level, int skater, const std::vector<int>& goals) {
+        st::Visit v = visit(level, skater);
+        for (const int goal : goals) {
+            v.records.push_back({"goal", 1000, std::to_string(goal) + ". A goal"});
+        }
+        return v;
+    };
+
+    {   // visits, sums, records
+        by_visits("sk.dropping_in", {}, {visit(0, 0)});
+        by_visits("sk.textbook", {with_count(0, 0, "perfect", 600), with_count(1, 0, "perfect", 399)}, {with_count(0, 0, "perfect", 600), with_count(1, 0, "perfect", 400)});
+        by_visits("sk.both_ways", {with_count(0, 1, "switch", 99), with_count(0, 0, "switch", 500)}, {with_count(0, 1, "switch", 101)});
+        for (const auto& [id, key, target] : {std::tuple{"sk.run_on", "longest_line", 10}, {"sk.show_off", "line_specials", 2}, {"sk.connect_four", "line_gaps", 4}, {"sk.no_repeats", "line_distinct", 12},
+                                              {"sk.everything_bagel", "line_kinds", 4}, {"sk.so_close", "bailed_line", 12}, {"sk.slow_burn", "longest_grind_ms", 3000}, {"sk.steady_hands", "longest_manual_ms", 4000},
+                                              {"sk.end_of_the_line", "longest_grind_dist", 14550}, {"sk.hang_time", "highest_air", 1455}, {"sk.knees_of_steel", "biggest_drop", 3492},
+                                              {"sk.squeaky_clean", "longest_clean_ms", 180000}, {"sk.linked_up", "best_combo", 10000}}) {
+            by_visits(id, {with_record(key, target - 1), with_record(key, target - 1)}, {with_record(key, target)});
+            by_visits(id, {}, {with_record(key, target + 1)});
+        }
+    }
+    {   // tricks: the name with its marks, stance and short forms; whose, where; a special is not the ordinary trick of its name
+        by_visits("sk.nine_hundred", {with_tricks(0, 0, {{"{the 900}", 9, 0, 0, 0}}), with_tricks(0, 1, {{"{THE 900}", 9, 0, 0, 0}}), with_tricks(0, 0, {{"the 900", 9, 0, 0, 0}})},
+                  {with_tricks(0, 0, {{"{the 900}", 9, 0, 0, 0}}), with_tricks(5, 0, {{"{THE 900}", 1, 0, 0, 0}})});
+        by_visits("sk.cab_fare", {with_tricks(0, 2, {{"{fs 540}", 4, 0, 0, 0}})}, {with_tricks(0, 2, {{"{FS 540}", 5, 0, 0, 0}})});
+        by_visits("sk.city_bird", {with_tricks(0, 3, {{"{ghetto bird}", 1, 0, 0, 0}})}, {with_tricks(3, 3, {{"{ghetto bird}", 1, 0, 0, 0}})});
+        by_visits("sk.the_boss", {with_tricks(0, 9, {{"{triple heelflip}", 1, 0, 0, 0}}), with_tricks(0, 9, {{"{hardflip late flip}", 1, 0, 0, 0}})},
+                  {with_tricks(0, 9, {{"{triple heelflip}", 2, 0, 0, 0}, {"{hardflip late flip}", 1, 0, 0, 0}})});
+        by_visits("sk.at_ease", {with_tricks(0, 18, {{"{double splits}", 5, 0, 0, 0}})}, {with_tricks(0, 18, {{"{double splits}", 1, 0, 0, 0}}), with_tricks(2, 18, {{"{ho ho handplant}", 1, 0, 0, 0}})});
+        by_visits("sk.off_the_wall", {with_tricks(0, 0, {{"Wall Ride", 200, 0, 0, 0}, {"WALLIE", 49, 0, 0, 0}, {"kickflip", 90, 0, 0, 0}})},
+                  {with_tricks(0, 0, {{"Wall Ride", 200, 0, 0, 0}, {"WALLIE", 50, 0, 0, 0}})});
+        by_visits("sk.lip_service", {with_tricks(0, 0, {{"nosestall", 49, 0, 0, 0}})}, {with_tricks(0, 0, {{"nosestall", 49, 0, 0, 0}, {"{ho ho handplant}", 2, 0, 0, 0}})});
+        std::vector<st::Trick> ordinary, special, grinds;
+        for (int k = 0; k < 44; ++k) {
+            ordinary.push_back({"trick " + std::to_string(k), 1, 0, 0, 0});
+            special.push_back({"{special " + std::to_string(k) + "}", 1, 0, 0, 0});
+        }
+        for (const char* name : st::kGrindNames) {
+            grinds.push_back({name, 1, 0, 0, 0});
+        }
+        std::vector<st::Trick> same = ordinary;   // case, stance, specials, gaps, bonuses and a bailed trick add none
+        same.insert(same.end(), {{"TRICK 1", 1, 0, 0, 0}, {"BS trick 2", 1, 0, 0, 0}, {"{fs overturn}", 1, 0, 0, 0}, {"[A GAP]", 1, 0, 0, 0}, {"BIG DROP", 1, 0, 0, 0}, {"never landed", 0, 0, 3, 1}});
+        by_visits("sk.vocabulary", {with_tricks(0, 0, same)}, {with_tricks(0, 0, same), with_tricks(0, 0, {{"trick 44", 1, 0, 0, 0}, {"trick 45", 1, 0, 0, 0}})});
+        by_visits("sk.secret_menu", {with_tricks(0, 0, {special.begin(), special.begin() + 24})}, {with_tricks(0, 0, {special.begin(), special.begin() + 25})});
+        by_visits("sk.grind_school", {with_tricks(0, 0, {grinds.begin() + 1, grinds.end()}), with_tricks(0, 0, same)}, {with_tricks(0, 0, {grinds.begin() + 1, grinds.end()}), with_tricks(0, 0, {grinds[0]})});
+    }
+    {   // days, hours, skaters, levels
+        std::vector<st::Visit> days, pros, levels;
+        for (int k = 0; k < 10; ++k) {
+            days.push_back(visit(0, 0, ("2026-12-" + std::to_string(10 + k) + " 12:00:00").c_str()));
+            levels.push_back(visit(k, 0));
+        }
+        for (int k = 0; k < 13; ++k) {
+            pros.push_back(visit(0, k));
+            pros.back().millis = 60000;
+        }
+        std::vector<st::Visit> nine = days, twelve = pros, one_short = levels;
+        nine.back().date = "2026-12-10 23:00:00";
+        twelve.back().millis = 59999;
+        one_short.back().level = 3;
+        by_visits("sk.regular", nine, days);
+        by_visits("sk.roll_call", twelve, pros);
+        by_visits("t2.road_trip", one_short, levels);
+        by_visits("sk.midnight", {visit(0, 0, "2026-12-01 23:59:59"), visit(0, 0, "2026-12-01 04:00:00")}, {visit(0, 0, "2026-12-01 03:59:59")});
+        tr::Sources from;
+        from.visits = one_short;
+        const std::vector<tr::Part> missing = tr::build_world(discs, from).missing(at("t2.road_trip"));
+        CHECK(missing.size() == 1 && missing[0].level == 9);
+        from.visits = {twelve.begin(), twelve.end() - 1};
+        CHECK(tr::build_world(discs, from).missing(at("sk.roll_call")).size() == 1 && tr::build_world(discs, from).missing(at("sk.roll_call"))[0].skater == 12);
+    }
+    {   // runs, combos, speed runs, medals
+        const auto speed = [&](sc::Mode mode, int level, std::int64_t ms) {
+            sc::Record r = run(mode, level, 0, 1);
+            r.time_ms = ms;
+            return r;
+        };
+        const auto contest = [&](int level, const char* medal) {
+            sc::Record r = run(sc::Mode::Competition, level, 0, 1);
+            r.medal = medal;
+            return r;
+        };
+        by_runs("sk.on_the_board", {run(sc::Mode::Single, 0, 0, 49999), run(sc::Mode::SpeedRun, 0, 0, 90000), run(sc::Mode::Combo, 0, 0, 90000), run(sc::Mode::Single, sc::kCustomParkLevel, 0, 90000), run(sc::Mode::Single, sc::kParkFirst, 0, 90000)},
+                {run(sc::Mode::Career, 0, 0, 50000)});
+        by_runs("t2.sunset_session", {run(sc::Mode::Single, 4, 0, 399999), run(sc::Mode::Single, 3, 0, 900000)}, {run(sc::Mode::Single, 4, 0, 400001)});
+        by_runs("t1.where_it_began", {run(sc::Mode::Single, 14, 0, 199999)}, {run(sc::Mode::Single, 12, 0, 200000)});   // (row 12 is THPS1's Warehouse)
+        by_runs("sk.self_made", {run(sc::Mode::Single, 0, 13, 99999), run(sc::Mode::Single, 0, 12, 200000), run(sc::Mode::Single, 0, 17, 200000)}, {run(sc::Mode::Single, 0, 15, 100000)});
+        by_runs("sk.combination_lock", {run(sc::Mode::Combo, 0, 0, 49999), run(sc::Mode::Single, 0, 0, 90000)}, {run(sc::Mode::Combo, 0, 0, 50000)});
+        by_runs("sk.against_the_clock", {run(sc::Mode::Single, 0, 0, 1)}, {speed(sc::Mode::SpeedRun, 0, 500000)});
+        by_runs("t2.hangar_time", {speed(sc::Mode::SpeedRunCash, 0, 240000), speed(sc::Mode::SpeedRun, 0, 100000), speed(sc::Mode::SpeedRunCash, 1, 100000)}, {speed(sc::Mode::SpeedRunCash, 0, 239999)});
+        by_runs("t2.five_star", {speed(sc::Mode::SpeedRunCash, 0, 1), speed(sc::Mode::SpeedRunCash, 1, 1), speed(sc::Mode::SpeedRunCash, 3, 1), speed(sc::Mode::SpeedRunCash, 4, 1), speed(sc::Mode::SpeedRun, 6, 1)},
+                {speed(sc::Mode::SpeedRunCash, 0, 1), speed(sc::Mode::SpeedRunCash, 1, 1), speed(sc::Mode::SpeedRunCash, 3, 1), speed(sc::Mode::SpeedRunCash, 4, 1), speed(sc::Mode::SpeedRunCash, 6, 1)});
+        by_runs("t1.windy_city", {contest(17, "none"), contest(20, "gold")}, {contest(17, "bronze")});
+        by_runs("t2.vive_la_planche", {contest(2, "silver")}, {contest(2, "gold")});
+        by_runs("t2.medal_detector", {contest(2, "gold"), contest(5, "gold"), contest(7, "silver"), contest(0, "gold")}, {contest(2, "gold"), contest(5, "gold"), contest(7, "gold")});
+        tr::Sources career;   // the same medals out of the saves
+        career.career.of(4).merge(2, 0x400, 0, 0);
+        career.career.of(5).merge(5, 0x400, 0, 0);
+        career.runs = {contest(7, "gold")};
+        CHECK(value("t2.medal_detector", career).met && value("t2.vive_la_planche", career).skater == 4 && value("t2.vive_la_planche", career).date.empty() && !value("t2.by_the_horns", career).date.empty());
+        for (int row = 0; row < 7; ++row) {
+            CHECK(!value("t4.seven_wonders", career).met);
+            career.career4.of(row).merge(row, row == 0 ? 1u << 28 | 1u << 29 | 1u << 30 : 1u << 24, 0);   // a contest's goal is got with gold
+        }
+        CHECK(value("t4.seven_wonders", career).value == (t4::medal_got(1u << 28 | 1u << 29 | 1u << 30) == 3 ? 7 : 6));
+    }
+    {   // gaps: a level's own, whose, an imported one by its id, how many (never one on no list, nor THPS4's goals' and spine gaps), every one of a level
+        by_visits("t1.flying_leap", {with_gaps(15, 0, {"[THE FLYING LEAP]"}), with_gaps(16, 0, {"[NOT THERE]"})}, {with_gaps(16, 0, {"[THE FLYING LEAP]"})});
+        by_visits("sk.boombox", {with_gaps(4, 0, {"[MUSKA'S GAP]"})}, {with_tricks(4, 8, {{"[Muska's Gap]", 1, 0, 0, 0}})});
+        by_visits("t2.key_master", {with_gaps(5, 0, {"[VAN SECRET AREA KEY]"})}, {with_gaps(5, 0, {"[VAN SECRET AREA KEY]"}), with_gaps(5, 3, {"[RAIL SECRET AREA KEY]"})});
+        by_visits("t3.rush_hour", {with_gaps(24, 0, {"[GAP 2562]"}), with_gaps(23, 0, {"[GAP 1051]"})}, {with_gaps(24, 0, {"[GAP 1051]"})});
+        by_visits("t4.small_world", {with_gaps(39, 0, {"[BIG 0]", "[BIG 1]", "[BIG 2]", "[BIG 3]", "[BIG 4]", "[BIG 5]", "[BIG 6]", "[big 6]", "[BIG 60]"})},
+                  {with_gaps(39, 0, {"[BIG 0]", "[BIG 1]", "[BIG 2]", "[BIG 3]", "[BIG 4]", "[BIG 5]", "[BIG 6]"}), with_gaps(39, 0, {"[BIG 6]", "[BIG 7]"})});
+        std::vector<std::string> burnside(st::kGapNames[20], st::kGapNames[20] + st::kLevelGapTotals[20]);
+        by_visits("t1.local_knowledge", {with_gaps(20, 0, {burnside.begin() + 1, burnside.end()})}, {with_gaps(20, 0, {burnside.begin() + 1, burnside.end()}), with_gaps(20, 5, {burnside[0]})});
+        std::vector<std::string> skatepark(st::kGapNames[9], st::kGapNames[9] + 49);
+        by_visits("sk.mind_the_gap", {with_gaps(9, 0, skatepark), with_gaps(32, 0, {"[A SPINE]", "[A GOAL'S]"})}, {with_gaps(9, 0, skatepark), with_gaps(8, 0, {"[HELI GRIND]"})});
+        tr::Sources saves;   // the original game's saves: a gap nobody is named for
+        saves.saved.gaps[8] = {0x1ff, 0, 0};
+        CHECK(value("t2.the_chopper", saves).met && value("t2.the_chopper", saves).skater == -1 && value("t2.the_chopper", saves).date.empty());
+    }
+    {   // goals, by the visits, Arcade's career and the original game's saves, nothing twice
+        by_visits("t2.barrel_of_laughs", {with_goals(0, 0, {3, 5}), with_goals(1, 0, {4})}, {with_goals(0, 0, {4})});
+        by_visits("t1.language", {}, {with_gaps(14, 0, {"[HOLY SHI...]"})});
+        by_visits("t1.boxed_in", {with_goals(14, 0, {6, 9})}, {with_goals(12, 0, {3})});
+        by_visits("t4.party_planner", {with_goals(32, 0, {2})}, {with_goals(32, 0, {3})});
+        st::Visit old = visit(0, 0);
+        old.records = {{"goal", -1, "barrel hunt"}};   // a line with no number: by its words
+        by_visits("t2.barrel_of_laughs", {}, {old});
+        tr::Sources from;
+        from.visits = {with_goals(0, 0, {9}), with_goals(0, 1, {9}), with_goals(0, 1, {9})};
+        from.career.of(1).merge(0, 0x3ff, 0, 0);
+        from.career.of(2).merge(0, 0x200, 0, 0);
+        CHECK(value("t2.team_rider", from).value == 3);
+        from.saved.masks[5][0] = 0x3ff;
+        CHECK(value("t2.team_rider", from).value == 4 && !value("t2.team_rider", from).met);
+        from.saved.masks[16][0] = 0x3ff;   // (a skater the game never offers)
+        CHECK(!value("t2.team_rider", from).met);
+        from.visits.push_back(with_goals(0, 23, {9}));
+        CHECK(value("t2.team_rider", from).met);
+        // a career is one skater's, wherever each goal is from
+        CHECK(value("t2.turning_pro", from).value == 10);
+        for (const int level : {1, 3, 4, 6}) {
+            from.career.of(1).merge(level, level == 6 ? 0x3fe : 0x3ff, 0, 0);
+            from.career.of(2).merge(level, 0x3ff, 0, 0);
+        }
+        CHECK(value("t2.turning_pro", from).value == 49 && !value("t2.turning_pro", from).met);
+        const std::vector<tr::Part> to_go = tr::build_world(discs, from).missing(at("t2.turning_pro"));
+        CHECK(to_go.size() == 1 && to_go[0].level == 6 && to_go[0].skater == 1 && to_go[0].goal == 0);
+        CHECK(value("t2.directors_cut", from).met && value("t2.sick_note", from).met);
+        from.visits.push_back(with_goals(6, 1, {0}));
+        CHECK(value("t2.turning_pro", from).met && value("t2.turning_pro", from).value == 50);
+        // THPS4's
+        tr::Sources four;
+        for (int row = 0; row < 7; ++row) {
+            CHECK(!value("t4.horse_whisperer", four).met);
+            four.career4.of(row).merge(row, (1u << (row == 1 ? 6 : 7)) | 1u << 20 | (row < 4 ? 1u << 21 : 0u), 0);
+        }
+        CHECK(value("t4.horse_whisperer", four).met && value("t4.friends_in_high_places", four).value == 4);
+        four.career4.of(20).merge(4, 1u << 21, 0);
+        CHECK(value("t4.friends_in_high_places", four).met && !value("t4.freelancer", four).met && value("t4.nothing_left", four).value == 0);
+        four.career4.of(3).merge(0, 0x0fffffff, 0);
+        four.career4.of(3).merge(1, 0x000fffff, 0);
+        CHECK(value("t4.freelancer", four).value == 28 + 20 + 3 && value("t4.freelancer", four).skater == 3 && value("t4.nothing_left", four).value == 1);
+    }
+    {   // what counts for nothing, and the order: a cheat, a park; the first time by date, whatever the file's order
+        tr::Sources from;
+        from.visits = {visit(0, 0), visit(sc::kCustomParkLevel, 0)};
+        from.visits[0].cheat = true;
+        CHECK(tr::reconcile(tr::build_world(discs, from), {}).empty());
+        from.visits = {visit(3, 5, "2026-12-09 10:00:00"), visit(1, 2, "2026-12-03 10:00:00"), visit(0, 0, "")};
+        from.runs = {run(sc::Mode::Combo, 6, 7, 260000, "2026-12-08 10:00:00"), run(sc::Mode::Combo, 4, 8, 120000, "2026-12-04 10:00:00")};
+        const tr::World world = tr::build_world(discs, from);
+        const tr::Progress first = world.progress(at("sk.dropping_in")), six = world.progress(at("sk.six_figures")), quarter = world.progress(at("sk.quarter_pounder"));
+        CHECK(first.met && first.date == "2026-12-03 10:00:00" && first.level == 1 && first.skater == 2 && first.value == 3);
+        CHECK(six.date == "2026-12-04 10:00:00" && six.level == 4 && six.skater == 8 && six.value == 260000 && quarter.date == "2026-12-08 10:00:00" && quarter.share() == 1.0);
+        CHECK(!world.progress(at("sk.one_breath")).met && world.progress(at("sk.one_breath")).share() == 0.52 && world.progress(at("sk.one_breath")).date.empty());
+
+        // given once, written, read back, not given again
+        const fs::path file = scratch / "trophies.tsv";
+        fs::remove(file);
+        CHECK(tr::load_log(file).missing);
+        const std::vector<tr::Entry> given = tr::reconcile(world, tr::load_log(file));
+        CHECK(given.size() == 5 && given[0].trophy == tr::find("sk.dropping_in") && given[0].how == tr::How::Past && tr::append_log(file, given));
+        CHECK(read_file(file).rfind("# THPSource2 trophies v1\nsk.dropping_in\t2026-12-03 10:00:00\tpast\t1\t2\nsk.linked_up\t2026-12-04 10:00:00\tpast\t4\t8\n", 0) == 0);
+        const tr::Log log = tr::load_log(file);
+        CHECK(log.entries.size() == 5 && log.passed_over == 0 && tr::reconcile(world, log).empty() && tr::append_log(file, {}));
+        // a line cut short, an id of a later version, a second line of an id: passed over and kept; a last line with no end gets one
+        std::ofstream(file, std::ios::binary | std::ios::app) << "zz.later\t2027-01-01 10:00:00\tplay\t1\t2\nrubbish\nsk.six_figures\t2030-01-01 10:00:00\tplay\t1\t2\r\nsk.run_on\t\tplay\t\t";
+        CHECK(tr::append_log(file, {{tr::find("sk.regular"), "2026-12-20 10:00:00", tr::How::Play, -1, 24}}));
+        const tr::Log again = tr::load_log(file);
+        CHECK(again.entries.size() == 7 && again.passed_over == 2 && again.find(at("sk.six_figures"))->level == 4 && again.find(at("sk.run_on"))->date.empty() && again.find(at("sk.run_on"))->level == -1);
+        CHECK(again.entries.back().skater == 24 && again.entries.back().how == tr::How::Play && read_file(file).find("zz.later") != std::string::npos);
+    }
+    {   // the platinum: with every other trophy of its set in the log, once; the sets that are not there give nothing
+        tr::Log log;
+        std::size_t last = 0;
+        for (std::size_t k = 0; k < tr::kCount; ++k) {
+            if (tr::kRows[k].set == tr::Set::Thps3 && tr::kRows[k].grade != tr::Grade::Platinum) {
+                log.entries.push_back({static_cast<int>(k), "2026-12-05 10:00:00", tr::How::Play, 23, 1});
+                last = k;
+            }
+        }
+        const tr::World world(discs), bare;
+        const std::vector<tr::Entry> due = tr::platinums_due(world, log, tr::How::Play);
+        CHECK(due.size() == 1 && due[0].trophy == tr::find("t3.thps3_platinum") && due[0].date == "2026-12-05 10:00:00" && due[0].how == tr::How::Play && tr::reconcile(world, log).size() == 1);
+        CHECK(tr::platinums_due(bare, log, tr::How::Play).empty());
+        log.entries.pop_back();
+        const tr::Progress p = tr::progress(at("t3.thps3_platinum"), world, log);
+        CHECK(last == at("t3.world_tour") && !p.met && p.value == 26 && p.target == 27 && tr::reconcile(world, log).empty());
+        // the last trophy and its platinum in one go
+        tr::Sources from;
+        for (int level = 23; level < 32; ++level) {
+            from.visits.push_back(visit(level, 0, "2026-12-07 10:00:00"));
+        }
+        const std::vector<tr::Entry> both = tr::reconcile(tr::build_world(discs, from), log);
+        CHECK(both.size() == 3 && both.back().trophy == tr::find("t3.thps3_platinum") && both.back().date == "2026-12-07 10:00:00");   // (and Dropping In)
+        CHECK(world.there(tr::Set::Thps3) && world.there(tr::Set::Thps4) && !bare.there(tr::Set::Thps3) && !bare.there(tr::Set::Thps4) && bare.there(tr::Set::Thps1));
+        for (const tr::Entry& e : tr::reconcile(tr::build_world({}, from), {})) {
+            CHECK(tr::kRows[static_cast<std::size_t>(e.trophy)].set == tr::Set::Skater);
+        }
+        CHECK(!tr::load_import(scratch / "none", true, true, false).there(tr::Set::Thps3));
+    }
+    {   // the words: every token gone, the units, the stand-in, the imported gap's name; the numbers
+        for (std::size_t k = 0; k < tr::kCount; ++k) {
+            for (const st::Units units : {st::Units::metric, st::Units::imperial}) {
+                CHECK(tr::words(k, discs, units).find_first_of("{}") == std::string::npos && tr::words(k, {}, units).find_first_of("{}") == std::string::npos);
+            }
+        }
+        const auto imperial = st::Units::imperial;
+        CHECK(tr::words(at("sk.end_of_the_line"), {}) == "Grind 50 metres without leaving the rail." && tr::words(at("sk.end_of_the_line"), {}, imperial) == "Grind 164 feet without leaving the rail.");
+        CHECK(tr::words(at("sk.marathon"), {}) == "Skate 42.195 kilometres in all." && tr::words(at("sk.marathon"), {}, imperial) == "Skate 26.2 miles in all.");
+        CHECK(tr::words(at("t3.rush_hour"), discs) == "Los Angeles: land \"Gap 1051\"." && tr::words(at("t4.making_a_splash"), discs) == "London: do a Rocket Air over the fountain.");
+        tr::Import tricks = discs;
+        tricks.disc_tricks = true;
+        CHECK(tr::words(at("t4.making_a_splash"), tricks) == "London: do a Cannonball over the fountain.");
+        CHECK(tr::value_text(at("sk.seven_figures"), 612291) == "612,291" && tr::value_text(at("sk.rail_baron"), 4400) == "4.4 s" && tr::value_text(at("sk.end_of_the_line"), 14550) == "50.0 m");
+        CHECK(tr::value_text(at("t2.cash_in_hand"), 59303) == "$59,303" && tr::value_text(at("t2.hangar_time"), 240000) == "4:00.00" && tr::value_text(at("t2.hangar_time"), 0) == "-");
+        CHECK(tr::counted(at("sk.filibuster")) && tr::counted(at("sk.skater_platinum")) && !tr::counted(at("t1.under_the_bridge")) && !tr::counted(at("t2.hangar_time")) && !tr::counted(at("sk.midnight")));
+    }
+
+    // with the game's TRICKS.BIN: every special the table names is one, by its name there; enough of each to land
+    std::string error;
+    const auto catalog = tricks_bin != nullptr ? TrickCatalog::load(tricks_bin, error) : std::nullopt;
+    if (!catalog) {
+        std::printf("launcher_core_test: no TRICKS.BIN, the trophies' specials are not checked\n");
+    } else {
+        std::size_t specials = 0, ordinary = 0;
+        for (const TrickInfo& t : catalog->tricks()) {
+            ++(t.special ? specials : ordinary);
+        }
+        CHECK(specials >= 25 && ordinary >= 45);
+        for (const tr::Trophy& t : tr::kRows) {
+            const bool tricks = t.rule.kind == tr::Kind::Trick || t.rule.kind == tr::Kind::EachTrick || t.rule.kind == tr::Kind::InOneVisit;
+            for (std::size_t k = 0; tricks && k < t.rule.names.size() && t.rule.names[k] != nullptr; ++k) {
+                const std::string wanted = t.rule.names[k];
+                const auto found = std::find_if(catalog->tricks().begin(), catalog->tricks().end(), [&](const TrickInfo& c) {
+                    return c.special && (st::catalog_matches(c.name, wanted) || st::catalog_matches(wanted, c.name));
+                });
+                if (found == catalog->tricks().end()) {
+                    std::fprintf(stderr, "test_trophies: %s: no special \"%s\" in TRICKS.BIN\n", t.id, wanted.c_str());
+                    ++g_failures;
+                } else {   // landed under that name, with and without a stance
+                    for (const char* stance : {"", "BS ", "FS "}) {
+                        tr::World world;
+                        st::Visit v = visit(3, t.rule.skater);
+                        v.level = t.rule.levels == tr::kAnyLevel ? 3 : std::countr_zero(t.rule.levels);
+                        v.tricks = {{"{" + std::string(stance) + found->name + "}", 100, 0, 0, 0}};
+                        world.add(*world.facts(v));
+                        CHECK(world.progress(static_cast<std::size_t>(&t - tr::kRows)).value > 0);
+                    }
+                }
+            }
+        }
+    }
+    // with a real import: every gap id the table names is a counted gap of its disc
+    const fs::path root = imported != nullptr ? imported : "";
+    const tr::Import real = tr::load_import(root, true, true, true);
+    if (!real.there(tr::Set::Thps3) || !real.there(tr::Set::Thps4)) {
+        std::printf("launcher_core_test: no imported THPS3 and THPS4, the trophies' imported gaps are not checked\n");
+        return;
+    }
+    const tr::World world(real);
+    for (std::size_t k = 0; k < tr::kCount; ++k) {
+        CHECK(world.gaps_known(k));
+    }
+}
+
 }  // namespace
 
 // The Split Screen (docs/LAUNCHER.md "Split Screen"): its settings round-trip, the defaults (Free Skate, top / bottom, Two Minutes, HORSE, player two on Controller 2
@@ -5624,6 +6045,7 @@ int main(int argc, char** argv) {
     test_real_ps1_discs(scratch);
     test_trick_sets(argc > 1 ? argv[1] : nullptr);
     test_imported_tricks(argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
+    test_trophies(scratch, argc > 1 ? argv[1] : nullptr, argc > 2 ? argv[2] : nullptr);
     fs::remove_all(scratch);
     if (g_failures != 0) {
         std::fprintf(stderr, "launcher_core_test: %d check(s) failed\n", g_failures);

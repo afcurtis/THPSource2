@@ -871,6 +871,15 @@ inline std::array<std::vector<std::string>, opentony::scores::kBoardLevelCount -
     static std::array<std::vector<std::string>, opentony::scores::kBoardLevelCount - opentony::scores::kThps3First> names;
     return names;
 }
+// The level (23..39) a gaps.bin row of the set counts on, -1 for none: a header, THPS4's goals' own gaps (ids below 1000), which its game never names, and its spine
+// transfers (0x1000), which nobody can land here (thps4_hooks.hpp)
+inline int counted_gap_level(int set, const opentony::runtime::level_set::GapRow& row) {
+    const bool counted = set != opentony::runtime::arcade::kThps4Set || (row.id >= 1000 && (row.kind & 0x1000) == 0);
+    const int k = row.header() || !counted ? -1 : opentony::runtime::level_set::imported_gap_level(set, row.id);
+    return k < 0 ? -1 : opentony::runtime::arcade::set_first(set) + k;
+}
+// a row's name as the game's list carries it (imported_gap_lists), so a landed name matches
+inline std::string landed_gap_name(const opentony::runtime::level_set::GapRow& row) { return row.name.substr(0, 35); }
 // The set's (kThps3Set, kThps4Set) rows from gaps.bin, by level (level_set.hpp imported_gap_level), headers dropped; empty rows clear the set's levels
 inline void set_imported_gap_names(int set, const std::vector<opentony::runtime::level_set::GapRow>& rows) {
     const int first = opentony::runtime::arcade::set_first(set), count = opentony::runtime::arcade::set_levels(set);
@@ -881,11 +890,8 @@ inline void set_imported_gap_names(int set, const std::vector<opentony::runtime:
         imported_gap_names()[static_cast<std::size_t>(first + k - opentony::scores::kThps3First)].clear();
     }
     for (const auto& row : rows) {
-        // (not THPS4's goals' own gaps, ids below 1000, which its game never names; nor its spine transfers, 0x1000, which nobody can land here: thps4_hooks.hpp)
-        const bool counted = set != opentony::runtime::arcade::kThps4Set || (row.id >= 1000 && (row.kind & 0x1000) == 0);
-        const int k = row.header() || !counted ? -1 : opentony::runtime::level_set::imported_gap_level(set, row.id);
-        if (k >= 0 && k < count) {
-            imported_gap_names()[static_cast<std::size_t>(first + k - opentony::scores::kThps3First)].push_back(row.name.substr(0, 35));   // as the game's list carries it (imported_gap_lists), so a landed name matches
+        if (const int level = counted_gap_level(set, row); level >= first && level < first + count) {
+            imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)].push_back(landed_gap_name(row));
         }
     }
 }
