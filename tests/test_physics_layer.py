@@ -51,7 +51,7 @@ def _compile(directory, name, sources):
         pytest.skip("g++ is not installed")
     binary = directory / name
     build = cxx_cache.run(
-        [compiler, "-std=c++20", "-O1", "-I", str(ROOT / "src/runtime"), *[str(ROOT / source) for source in sources], "-o", str(binary)],
+        [compiler, "-std=c++20", "-O1", "-I", str(ROOT / "src/runtime"), *[str(ROOT / source) for source in sources], cxx_cache.KART_ABSENT, "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,
     )
     assert build.returncode == 0, build.stderr

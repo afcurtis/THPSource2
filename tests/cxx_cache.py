@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("OPENTONY_PYTEST_CXX_CACHE", ROOT / "build/pytest-cxx"))
 SOURCE_SUFFIXES = (".cpp", ".cc", ".cxx", ".c")
 LINK_ONLY_PREFIXES = ("-l", "-L", "-Wl,")
+KART_ABSENT = str(ROOT / "tests/kart_absent.cpp")   # for the tools whose runtime sources name the golf cart, which no replayed call has
 
 _file_hashes: dict[tuple[str, int, int], str] = {}
 

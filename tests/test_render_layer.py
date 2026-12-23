@@ -33,7 +33,7 @@ def tool(tmp_path_factory):
         pytest.skip("g++ is not installed")
     binary = tmp_path_factory.mktemp("render_replay") / "opentony_render_retail_calls_test"
     build = cxx_cache.run(
-        [compiler, "-std=c++20", "-O1", "-I", str(SRC), *[str(ROOT / source) for source in [TEST, *RENDER, *DEPENDENCIES]], "-o", str(binary)],
+        [compiler, "-std=c++20", "-O1", "-I", str(SRC), *[str(ROOT / source) for source in [TEST, *RENDER, *DEPENDENCIES]], cxx_cache.KART_ABSENT, "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,
     )
     assert build.returncode == 0, build.stderr

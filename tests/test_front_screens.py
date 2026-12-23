@@ -27,7 +27,7 @@ def _compile(tmp_path, name, sources):
     binary = tmp_path / name
     build = cxx_cache.run(
         [compiler, "-std=c++20", "-O1", "-I", str(ROOT / "src/runtime"),
-         *[str(ROOT / source) for source in sources], "-o", str(binary)],
+         *[str(ROOT / source) for source in sources], cxx_cache.KART_ABSENT, "-o", str(binary)],
         cwd=ROOT, capture_output=True, text=True, check=False,
     )
     assert build.returncode == 0, build.stderr
