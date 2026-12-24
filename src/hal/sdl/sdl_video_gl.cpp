@@ -3653,6 +3653,24 @@ SDL_Surface *pack_decode(const char *path) {
     return picture;
 }
 
+// A picture that is see-through by its own alpha (glass, a light beam, a shadow of THPS1's Dreamcast textures: core/psx6_convert.cpp), although the game's 1-bit copy of it looks like a
+// cut-out: an eighth or more of its texels are neither clear nor solid. Drawn as a cut-out its alpha would be sharpened away. Only a picture of the texture's own size is asked: an
+// upscaled cut-out has soft edges too.
+bool see_through(const Texture &texture, const SDL_Surface *picture) {
+    if (picture->w != texture.width || picture->h != texture.height) {
+        return false;
+    }
+    uint32_t between = 0;
+    for (int32_t y = 0; y < picture->h; ++y) {
+        const uint32_t *row = reinterpret_cast<const uint32_t *>(static_cast<const uint8_t *>(picture->pixels) + static_cast<size_t>(y) * static_cast<size_t>(picture->pitch));
+        for (int32_t x = 0; x < picture->w; ++x) {
+            const uint32_t alpha = row[x] >> 24;
+            between += alpha > 8 && alpha < 247 ? 1u : 0u;
+        }
+    }
+    return between * 8 >= static_cast<uint32_t>(picture->w) * static_cast<uint32_t>(picture->h);
+}
+
 // Make the texture's level 0 the picture (and its mip chain, from the picture in hand). Takes the picture: false, and it is freed, when it is not the texture's shape.
 bool pack_apply(Texture &texture, SDL_Surface *picture, uint8_t cutout) {
     // the same shape, never smaller, not past the cap: anything else is a file made for another texture
@@ -3661,6 +3679,9 @@ bool pack_apply(Texture &texture, SDL_Surface *picture, uint8_t cutout) {
         OT_SDL(SDL_DestroySurface)(picture);
         ++g_stats.pack_rejected;
         return false;
+    }
+    if (cutout == 1 && see_through(texture, picture)) {
+        cutout = 2;
     }
     pack_release(texture, false);
     gl.glBindTexture(GL_TEXTURE_2D, texture.name);

@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "render_kit.hpp"
+#include "wide_face.hpp"
 
 // Phase 4.15e: the M3D scene renderer's small functions (`m3d.cpp` / `m3dinit.cpp`, 0x00461a50..0x00464a80 and 0x004657c0..0x00466a00): the thin wrappers that submit a model with the state flags the
 // scene keeps (0x005620a4, 0x0056437c / 0x00564380, 0x00564378), the model's transform, the texture scrolling (u / v wibble) and the colour pulse, the fog range, the projection ratio and the
@@ -145,6 +146,27 @@ void RenderKit::apply_texture_wib(Word region) {
         for (Word k = count; k != 0; --k) {
             check((byte_at(m_, face) & 1) != 0, 0x005339e4);
             check((scroll_u == 0 && scroll_v == 0) || (word_at(m_, face) & 0x20) != 0, 0x005339c4);
+            if ((half_at(m_, face) & wide_face::kFlag) != 0) {
+                // not retail: a face with 16-bit coordinates (wide_face.hpp) moves from the ones it keeps behind. The list's own are 0 on the disc; a texel is kTexel units, the
+                // wibble and the scroll count 1/256 texels. The scroll is taken to less than a repeat, and a tiled face gets two repeats more so that nothing falls
+                // below 0
+                if (half_at(m_, face + 2) >= wide_face::kMovedBytes) {
+                    const auto place = [&](std::int32_t scroll, Word entry, Word byte, Word base) {
+                        const std::int32_t repeat = static_cast<std::int32_t>(wide_face::kRepeat) * 256 / wide_face::kTexel;
+                        const std::int32_t tiled = (half_at(m_, face) & 0x20) != 0 ? 2 * repeat : 0;
+                        const std::int32_t offset = ((scroll % repeat) + tiled + s(wibble(entry, byte))) * wide_face::kTexel >> 8;
+                        return static_cast<Word>(std::max(0, static_cast<std::int32_t>(half_at(m_, base)) + offset));
+                    };
+                    for (Word corner = 0; corner < 16; corner += 4) {
+                        set_half_at(m_, face + wide_face::kPairs + corner, place(scroll_u, entries + corner, 2, face + wide_face::kBase + corner));
+                        set_half_at(m_, face + wide_face::kPairs + corner + 2, place(scroll_v, entries + corner, 3, face + wide_face::kBase + corner + 2));
+                    }
+                }
+                entries += 0x10;
+                face += (word_at(m_, face) >> 0x12) * 4;
+                time = global_word(m_, kTime);
+                continue;
+            }
             const Word texture = word_at(m_, face + 0x1c);
             const std::int32_t wrap_v = static_cast<std::int32_t>(((0u - (texture & 0x3e0)) & 0x3fc) * 0x40);
             const std::int32_t wrap_u = static_cast<std::int32_t>(((0u - (texture & 0x1f)) & 0x1f) << 11);

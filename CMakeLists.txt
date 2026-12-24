@@ -119,6 +119,9 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/chd.cpp
         src/launcher/thpsource2/core/dreamcast_disc.cpp
         src/launcher/thpsource2/core/dreamcast_disc_test.cpp
+        src/launcher/thpsource2/core/psx6_convert.cpp
+        src/launcher/thpsource2/core/psx6_convert_test.cpp
+        src/launcher/thpsource2/core/png.cpp
         src/launcher/thpsource2/core/game_files.cpp
         src/launcher/thpsource2/core/inno_setup.cpp
         src/launcher/thpsource2/core/zip_archive.cpp

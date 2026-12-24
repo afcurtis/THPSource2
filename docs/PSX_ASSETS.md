@@ -159,7 +159,24 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Page:** `docs/launcher/home.md` "Movies". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
   (all 100 through the launcher's player on SDL's dummy devices).
 
+## Version 6: THPS1's Dreamcast models and levels, converted
+
+62 of the disc's `.PSX` files are version 6 (0x00020006), the rest the PC's version 4. `core/psx6_convert.{hpp,cpp}` turns one into a version 4 file and the full-colour pictures of its textures; nothing calls it yet but its test.
+
+- **Version 6 against 4.** A textured face: u0..u3, v0..v3 as u16 from +0x14, 512 a repeat, the window's word at +0x24 (0 in every file). No palettes; a texture record has 65536 colours, +0x14 u8 pixel format (0 1555, 1 565,
+  2 4444), u8 data format (2 twiddled with mips, 4 VQ with mips, 9 plain rows, 13), +0x18 u32 size + 8, +0x1c the data (`pvr::texels`). Models follow each other in the table's order.
+- **What is written.** Palettes of 256 named by the texture's checksum; magenta (0x7c1f) is the clear entry, never the first (`RenderKit::palette_create`, `model_clip_and_bucket`). Faces with `runtime/wide_face.hpp`'s flag 0x8000 (free in every
+  `.psx` of the PC, THPS3 and THPS4; as is 0x200): 8-bit coordinates in retail's place for shatter, the 16-bit pairs behind the window's word, twice in a face a wibble list (tag 6) moves. `RenderKit::model_build_polygon` and
+  `apply_texture_wib` are the two readers; the disc's wibble lists have 0 as coordinates and count PSX texels, 8 units each.
+- **Alpha.** The disc's 4444 alpha is the final one (beams 0.27, panes 0.47), so such a face is drawn at the texture's alpha, not half of it: the game does that for a texture with a clear texel, and the converter makes one clear where there is
+  none. The game's own copy has one bit of alpha: **without its pictures (`OT_TEXTURE_PACK`) glass and beams are solid**, so the pack goes with the files whatever the player's texture options. `see_through` (`sdl_video_gl.cpp`) keeps such a
+  picture out of the cut-out path (multisampled coverage would sharpen it away); it only asks pictures of the texture's own size, so an upscaled one needs its own rule.
+- **Palette slots.** Retail has 80 for 256-colour palettes and a level brings up to 190: `wide_palette_slots` (`host_options.hpp`, with `OT_PARK_UNLIMITED`, which the launcher always sets) goes on to 255.
+- `psx6::kVersion` is to be raised with any change of what is written: the pictures' keys come from it.
+
 ## Checks
+
+`psx6_convert_test.cpp` (in `opentony_launcher_core_test`): a made-up version 6 file, spoilt ones, every `.psx` of the unpacked `ALL.PKR` for the flag; `OPENTONY_PSX6="IN|OUT"` converts a folder. In play: `scripts/play/dc/places.py`.
 
 `opentony_launcher_core_test` `test_ps1_assets` (a made-up THPS4 disc, THPS1's PSX one refused); `dreamcast_disc_test.cpp` (THPS1's, made up; the real discs: `scripts/play/README.md` "dc/"). `OPENTONY_PS1_DISCS=<folder of .chd / .zip>` compares every region's small kinds with the USA disc's; with `OPENTONY_PS1_KEEP=<dir>` too it
 imports the USA discs whole into that folder (an `OT_IMPORT_DIR`, or `IMPORTED=` of `shots/launcher_page.sh`).

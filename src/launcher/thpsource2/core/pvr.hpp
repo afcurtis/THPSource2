@@ -1,5 +1,6 @@
 // The Dreamcast's .PVR pictures (plans dreamcastTHPS1.md D2): "PVRT", u32 size, u8 pixel format (0 1555, 1 565, 2 4444), u8 data format, u16 width, u16 height, the texels; often a
-// "GBIX" block of 16 bytes before it. Read so far: data format 9, plain rows, which the 121 boards (b_*.pvr) are. Header only; the files are untrusted.
+// "GBIX" block of 16 bytes before it. The boards (b_*.pvr) are data format 9, plain rows; the textures in the .PSX files (psx6_convert) come in the others too: `texels`. Header only; the
+// files are untrusted.
 #pragma once
 
 #include <algorithm>
@@ -22,21 +23,89 @@ using Picture = opentony::runtime::decks::Picture;
     }
 }
 
+[[nodiscard]] inline std::uint32_t alpha_of(std::uint16_t p, int format) {   // 0..255
+    return format == 0 ? ((p & 0x8000) != 0 ? 255u : 0u) : format == 2 ? static_cast<std::uint32_t>(p >> 12) * 17u : 255u;
+}
+
+[[nodiscard]] inline std::size_t twiddle(std::size_t x, std::size_t y) {   // the PowerVR's order: the bits of x and y in turn, y's the lower
+    std::size_t at = 0;
+    for (unsigned bit = 0; bit < 10; ++bit) {
+        at |= (y >> bit & 1) << (2 * bit) | (x >> bit & 1) << (2 * bit + 1);
+    }
+    return at;
+}
+
+// The full-size texels of a PowerVR texture as 0xAARRGGBB, rows top first. Data formats: 1 twiddled, 2 the same with mip maps, 3 VQ, 4 VQ with mip maps, 9 plain rows, 13 a twiddled
+// rectangle (squares of the shorter side in a row). A twiddled chain ends with the full size, a VQ one starts right after its book with the smallest and may be padded at its end.
+[[nodiscard]] inline bool texels(const std::uint8_t* data, std::size_t size, int width, int height, int pixel_format, int data_format, Picture& out) {
+    const auto power_of_two = [](int v) { return v > 0 && (v & (v - 1)) == 0; };
+    if (width <= 0 || height <= 0 || width > 1024 || height > 1024 || pixel_format < 0 || pixel_format > 2) {
+        return false;
+    }
+    const auto w = static_cast<std::size_t>(width), h = static_cast<std::size_t>(height), count = w * h;
+    const auto word = [&](std::size_t at) {
+        const auto p = static_cast<std::uint16_t>(data[at] | data[at + 1] << 8);
+        return colour(p, pixel_format) | alpha_of(p, pixel_format) << 24;
+    };
+    out = {width, height, std::vector<std::uint32_t>(count)};
+    switch (data_format) {
+    case 9:
+        if (size / 2 < count) {
+            return false;
+        }
+        for (std::size_t k = 0; k < count; ++k) {
+            out.pixels[k] = word(2 * k);
+        }
+        return true;
+    case 1:
+    case 2:
+    case 13: {
+        if (size / 2 < count || !power_of_two(width) || !power_of_two(height) || (data_format == 2 && width != height)) {
+            return false;
+        }
+        const std::size_t from = data_format == 2 ? size - 2 * count : 0;
+        const std::size_t side = std::min(w, h);
+        for (std::size_t y = 0; y < h; ++y) {
+            for (std::size_t x = 0; x < w; ++x) {
+                const std::size_t square = w > h ? x / side : y / side;
+                out.pixels[y * w + x] = word(from + 2 * (square * side * side + twiddle(x % side, y % side)));
+            }
+        }
+        return true;
+    }
+    case 3:
+    case 4: {
+        if (width != height || width < 2 || !power_of_two(width)) {
+            return false;
+        }
+        std::size_t from = 2048;   // the book: 256 blocks of 2 x 2 texels, each down its columns
+        for (std::size_t mip = 1; data_format == 4 && mip < w; mip *= 2) {
+            from += mip < 2 ? 1 : mip * mip / 4;
+        }
+        if (size < from + count / 4) {
+            return false;
+        }
+        for (std::size_t y = 0; y < h; ++y) {
+            for (std::size_t x = 0; x < w; ++x) {
+                const std::size_t code = data[from + twiddle(x / 2, y / 2)];
+                out.pixels[y * w + x] = word(2 * (4 * code + 2 * (x & 1) + (y & 1)));
+            }
+        }
+        return true;
+    }
+    default: return false;
+    }
+}
+
+// A board's picture: plain rows, its alpha left out
 [[nodiscard]] inline bool decode(const std::vector<std::uint8_t>& b, Picture& out) {
     const auto tag = [&](std::size_t at, const char* text) { return b.size() >= at + 16 && std::equal(text, text + 4, b.begin() + static_cast<std::ptrdiff_t>(at)); };
     const std::size_t at = tag(0, "GBIX") ? 16 : 0;
-    if (!tag(at, "PVRT") || b[at + 8] > 2 || b[at + 9] != 9) {
+    if (!tag(at, "PVRT") || b[at + 9] != 9 || !texels(b.data() + at + 16, b.size() - at - 16, b[at + 12] | b[at + 13] << 8, b[at + 14] | b[at + 15] << 8, b[at + 8], 9, out)) {
         return false;
     }
-    const int width = b[at + 12] | b[at + 13] << 8, height = b[at + 14] | b[at + 15] << 8;
-    const std::size_t texels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    if (width == 0 || height == 0 || width > 1024 || height > 1024 || (b.size() - at - 16) / 2 < texels) {
-        return false;
-    }
-    out = {width, height, std::vector<std::uint32_t>(texels)};
-    for (std::size_t k = 0; k < texels; ++k) {
-        const std::size_t from = at + 16 + 2 * k;
-        out.pixels[k] = colour(static_cast<std::uint16_t>(b[from] | b[from + 1] << 8), b[at + 8]);
+    for (std::uint32_t& c : out.pixels) {
+        c &= 0xffffff;
     }
     return true;
 }

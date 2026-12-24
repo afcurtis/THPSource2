@@ -67,6 +67,7 @@
 using namespace thpsource2;
 namespace fs = std::filesystem;
 
+int test_psx6(const char* tricks);   // psx6_convert_test.cpp: its failures
 int test_dreamcast(const fs::path& scratch);   // dreamcast_disc_test.cpp: its failures
 
 namespace {
@@ -6882,6 +6883,7 @@ int main(int argc, char** argv) {
     test_ps1_levels(scratch);
     test_disk_room(scratch);
     g_failures += test_dreamcast(scratch);
+    g_failures += test_psx6(argc > 1 ? argv[1] : nullptr);
     test_ps1_assets(scratch);
     test_deck_library(scratch);
     test_new_skaters(scratch);

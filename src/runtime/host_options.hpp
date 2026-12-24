@@ -489,6 +489,11 @@ inline constexpr std::uint32_t kParkUnlimitedHeap = 0x04000000;   // 64 MB with 
 inline constexpr std::uint32_t kParkUnlimitedRing = 128;          // the generator ring's size and its usable count, times retail's, with park_unlimited
 inline std::uint32_t game_heap_size() { return host_options().park_unlimited ? kParkUnlimitedHeap : kRetailHeap; }
 
+// The 256-colour palettes there may be at once: retail's strip in the PlayStation's memory has room for `strip` of them (0x50), and its assertion speaks when it is full. THPS1's
+// Dreamcast levels (dreamcastTHPS1.md D3) need 84 (Warehouse) to 190 for themselves. The strip's picture is not drawn from here, so with the player's options (park_unlimited, which the
+// launcher always sets) the slot numbers go on to 255, the flag table's size, with no row of their own.
+inline std::uint32_t wide_palette_slots(std::uint32_t strip) { return host_options().park_unlimited && strip < 0xff ? 0xff : strip; }
+
 inline constexpr int kPolyBufferScaleMax = 16;
 inline constexpr int kPolyBufferScaleAuto = 4;           // School II's 94% of retail's arena becomes about 24%; the guards then trip at three times retail's whole arena
 inline constexpr std::uint32_t kPolyBufferPad = 0x100;   // a loose check (cursor < end, then a 0xc0-byte slot) can write past the second buffer's end, as retail's can

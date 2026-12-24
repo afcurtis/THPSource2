@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "host_options.hpp"
 #include "render_kit.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -194,14 +195,24 @@ Word RenderKit::get_free_slot(Word count_address, Word flags, Word message) {
 
 // 0x0048a490 GetFree16Slot, 0x0048a590 GetFree256Slot
 Word RenderKit::get_free16_slot() { return get_free_slot(kCount16, kFree16, 0x0053603c); }
-Word RenderKit::get_free256_slot() { return get_free_slot(kCount256, kFree256, 0x00536084); }
+Word RenderKit::get_free256_slot() {
+    if (wide_palette_slots(global_word(m_, kCount256)) != global_word(m_, kCount256)) {   // not retail: more than the strip holds (host_options.hpp)
+        for (Word slot = 0; slot < wide_palette_slots(global_word(m_, kCount256)); ++slot) {
+            if (byte_at(m_, kFree256 + slot) != 0) {
+                set_byte_at(m_, kFree256 + slot, 0);
+                return slot;
+            }
+        }
+    }
+    return get_free_slot(kCount256, kFree256, 0x00536084);
+}
 
 // 0x0048a500 Free16Slot(palette) (cdecl)
 void RenderKit::free16_slot(Word palette) { free_slot(palette, kCount16, kPal16X, kPal16Y, kFree16, 0x0053605c); }
 
 // the slot of a palette word: the slot whose VRAM row matches the palette word is free again
 void RenderKit::free_slot(Word palette, Word count_address, Word x_address, Word y_address, Word flags, Word message) {
-    const std::int32_t count = s(word_at(m_, count_address));
+    const std::int32_t count = s(count_address == kCount256 ? wide_palette_slots(word_at(m_, count_address)) : word_at(m_, count_address));
     std::int32_t slot = 0;
     if (count > 0) {
         const Word column = static_cast<Word>(s(word_at(m_, x_address)) >> 4) & 0x3f;
@@ -268,7 +279,10 @@ Word RenderKit::palette_create(Word key, Word colours, Word flags) {
     }
     set_half_at(m_, rect + 4, count);
     set_half_at(m_, rect + 6, 1);
-    engine(kLoadImage, {rect, colours}, bytes_text(rect, 8));
+    const Word strip = global_word(m_, kCount256);
+    if (count == 0x10 || byte_at(m_, node + 2) < strip || wide_palette_slots(strip) == strip) {   // (not retail: a slot past the strip has no row, wide_palette_slots)
+        engine(kLoadImage, {rect, colours}, bytes_text(rect, 8));
+    }
     set_byte_at(m_, node + 6, 1);
     return node;
 }

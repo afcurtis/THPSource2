@@ -4,6 +4,7 @@
 #include "render_kit.hpp"
 #include "model_subunit.hpp"
 #include "render_presentation.hpp"
+#include "wide_face.hpp"
 
 #include <algorithm>
 #include <array>
@@ -349,7 +350,7 @@ void RenderKit::model_submit_faces() {
     Word face = global_word(m_, kFaces);
     Word source = global_word(m_, kSelectorSource);
     for (Word k = 0; k < half_at(m_, global_word(m_, kModel) + 6); ++k) {
-        Word selector = ((source >> 16) & half_at(m_, face)) | (source & 0xffffu);
+        Word selector = ((source >> 16) & half_at(m_, face) & ~wide_face::kFlag) | (source & 0xffffu);
         set_global_word(m_, kSelector, selector);
         if ((global_byte(m_, kModelFlags) & 8) != 0) {
             selector &= 0xfffffffeu;
@@ -501,9 +502,11 @@ void RenderKit::model_build_polygon(Word face) {
         set_word_at(m_, slot + 8, word_at(m_, slot + 8) | 0x40000000u);
     }
     Word texture = 0;
+    bool wide = false;   // not retail: a face with 16-bit coordinates (wide_face.hpp: THPS1's Dreamcast files)
     if (textured) {
         set_word_at(m_, slot + 0x10, word_at(m_, face + 0x10));
         texture = word_at(m_, word_at(m_, face + 0x10) + 0x14);
+        wide = (half_at(m_, face) & wide_face::kFlag) != 0;
     } else {
         set_word_at(m_, slot + 0x10, 0);
     }
@@ -534,7 +537,12 @@ void RenderKit::model_build_polygon(Word face) {
         if ((flags & 8) != 0) {
             set_word_at(m_, out + 0x10, global_word(m_, kGrey));
         }
-        if (textured) {
+        if (wide) {
+            const Word pair = face + wide_face::kPairs + 4 * source;
+            set_word_at(m_, out + 0x14, float_bits(static_cast<float>(half_at(m_, pair)) / static_cast<float>(wide_face::kRepeat)));
+            set_word_at(m_, out + 0x18, float_bits(static_cast<float>(half_at(m_, pair + 2)) / static_cast<float>(wide_face::kRepeat)));
+            out += 0x1c;
+        } else if (textured) {
             set_word_at(m_, out + 0x14, float_bits(divf(addf(byte_at(m_, face + 0x14 + 2 * source), kHalf), short_at(m_, texture + 0x14))));
             set_word_at(m_, out + 0x18, float_bits(divf(addf(byte_at(m_, face + 0x15 + 2 * source), kHalf), short_at(m_, texture + 0x16))));
             out += 0x1c;
