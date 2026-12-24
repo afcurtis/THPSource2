@@ -17,11 +17,14 @@ The launcher as a full-screen front end for a TV, led by a controller (`set_cons
   saved Display setting is not changed). When it ends the launcher is shown full screen again and raised.
 - **The header:** the time (HH:MM) left of the Progress icon; the fullscreen button's arrows point inward and a press goes straight back to the desktop window (2026-12-13; a power menu with Return to Desktop Launcher and Quit to Desktop before). Quitting is Esc or B on the home page.
   B or Esc on the home page asks "Quit to Desktop?" (A or Enter quits, B or Esc stays).
-- **The hint bar** replaces the footer (always shown, the home page too): at the left the status, or else the focused item's tooltip text (hover tooltips are off
+- **The hint bar** replaces the footer (always shown, the home page too): at the left the focused item's tooltip text (hover tooltips are off
   while a controller leads: `tooltip` writes the focused item's text instead), the settings' Presets on their page; at the right what the buttons do on the page, drawn
   as the last controller labels them (`SDL_GetGamepadButtonLabelForType`: Xbox's coloured A B X Y, PlayStation's shapes, Nintendo's letters; LB/RB, L1/R1 or L/R; LT/RT,
   L2/R2 or ZL/ZR; the menu and view buttons), or as key caps (Enter, Esc, F11) when the keyboard or mouse was used last. The pointer hides while a controller is in use
   and comes back when the mouse moves more than a nudge.
+- **A status** (a file not saved, bindings in conflict) has a line of its own over the bar, on every page (`status_line_shown`, 2026-12-24; the desktop's footer the same, its home page in the footer itself).
+- **Moving about:** pages and notices are `ImGuiChildFlags_NavFlattened` (2026-12-24): Down walks from the header through a notice and the tabs into the page and on to the presets or Done. A new page or
+  notice needs the flag, else the arrows stop on its frame and, once in, cannot leave. The Leaderboard's level list and table keep their frames (flattened, Right never reached the table). The Levels and Skaters cards have their own cursor.
 - **The controller's shortcuts** (`pad_actions`, in the desktop window too: the launcher had controller support before): B back to the home page (the quit question on
   it, Console mode only), X Progress, Y the Leaderboard, Start the settings (again: back), LB/RB the settings' previous or next tab (six, System the last) or the Leaderboard' board, LB/RB or LT/RT the Progress page (Levels, Skaters, Tricks, You); on the Music page X plays and pauses, LT/RT are the previous and next song (home.md "Music"); the d-pad or stick moves over the Levels and Skaters cards (a card never skated is skipped), A opens one, B goes back to the grid
   (LT/RT no longer change the home page's level, and the hint bar no longer shows them). None while a list, a box, a popup or a binding's capture is open.

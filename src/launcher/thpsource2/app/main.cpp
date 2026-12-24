@@ -446,6 +446,12 @@ public:
         const IniFile sets_file = IniFile::load(trick_sets_file()), own_presets = IniFile::load(presets_file());
         trick_sets_unread = sets_file.unreadable();
         presets_unread = own_presets.unreadable();
+        for (const auto& [unread, file] : {std::pair{settings_unread, where.ini()}, std::pair{trick_sets_unread, trick_sets_file()}, std::pair{presets_unread, presets_file()}}) {
+            if (unread) {   // said at once, not at the first change
+                not_written(file);
+                break;
+            }
+        }
         trick_sets = read_trick_sets(sets_file);
         saved_trick_sets = trick_sets;
         presets = read_presets(own_presets);
@@ -1122,6 +1128,7 @@ private:
     std::string list_request;                             // --page player:skater, player:style, tricks:list: the list to open (the screenshot mode)
     int deck_target = -1;                                 // whose deck the page chooses: -1 Arcade's, 0 / 1 a Split Screen player's
     View deck_return = View::Settings;
+    std::optional<TrickSet> opened_set;   // drop_untouched_set
     bool deck_focus = false;
     // the Movies page's Music side: the albums, and the song playing (plans LauncherMusic.md M2). It plays on with any page shown
     bool film_music = false;                              // the side shown
@@ -1324,7 +1331,7 @@ private:
     // A file that could not be read when the launcher opened: what is shown for it is not what it holds, so nothing is written over it
     bool settings_unread = false, trick_sets_unread = false, presets_unread = false;
     bool not_written(const fs::path& file) {
-        set_status(utf8_of(file) + " couldn't be read, so changes aren't saved. Restart the launcher to try again.", true);
+        set_status(utf8_of(file.filename()) + " couldn't be read, so changes aren't saved. Restart the launcher to try again.", true);
         return false;
     }
 
@@ -2719,13 +2726,29 @@ private:
             view = View::Split;
             return;
         }
+        if (view == View::Tricks) {   // from Settings > Player, as Edit Stats
+            view = View::Settings;
+            return;
+        }
         view = View::Home;
         focus_home = true;
+    }
+
+    // Where go_home goes, for its buttons' tooltips
+    const char* back_tip() const {
+        if (view == View::ArcadeStats || (view == View::Decks && deck_return == View::Settings) || (view == View::Tricks && split_edit_player < 0)) {
+            return "Back to Settings (Esc)";
+        }
+        if (view == View::Decks || view == View::Tricks) {
+            return "Back to Split Screen (Esc)";
+        }
+        return film_playing >= 0 ? "Back to the movies (Esc)" : "Back to the home page (Esc)";
     }
 
     // The Split Screen's Edit Tricks is over (Done, Esc, or another page): the set the editor ended on goes to that player (a set deleted there leaves the
     // skater's own), and the Quick Start page's own choice is put back
     void finish_split_edit() {
+        drop_untouched_set();
         if (split_edit_player < 0) {
             return;
         }
@@ -2733,6 +2756,22 @@ private:
             trick_set_named(settings.quick_trick_set) != nullptr ? settings.quick_trick_set : std::string();
         settings.quick_trick_set = split_edit_saved_set;
         split_edit_player = -1;
+    }
+
+    // The set the editor made for itself as it opened (none was chosen), left as it was made: gone again, and the skaters keep their own tricks. Only looking at
+    // Edit Tricks gave every skater the shown one's until 2026-12-24
+    void drop_untouched_set() {
+        if (!opened_set) {
+            return;
+        }
+        const auto at = std::find(trick_sets.begin(), trick_sets.end(), *opened_set);
+        if (at != trick_sets.end()) {
+            if (settings.quick_trick_set == at->name) {
+                settings.quick_trick_set.clear();
+            }
+            trick_sets.erase(at);
+        }
+        opened_set.reset();
     }
 
     // A Split Screen player's Edit Tricks: the editor on that player's set, or on a new one from their skater when they play with their own
@@ -2751,6 +2790,7 @@ private:
             settings.quick_trick_set = player.trick_set;
         } else {
             new_trick_set(trick_start_skater, "My tricks");
+            opened_set = trick_sets.back();
         }
         trick_name_error.clear();
         view = View::Tricks;
@@ -3069,7 +3109,7 @@ private:
         header_home_min = origin;
         header_home_max = ImVec2(ImGui::GetItemRectMax().x, origin.y + size);
         if (home_hot) {
-            ImGui::SetTooltip("Returns to the home page.");
+            ImGui::SetTooltip("%s", back_tip());
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
                 go_home();
             }
@@ -3326,7 +3366,7 @@ private:
     // After a run that ended as a CRASH or a HANG: what stopped it, a box for what the player was doing, and the report zip
     void crash_panel() {
         ImGui::PushStyleColor(ImGuiCol_Border, kBad);
-        ImGui::BeginChild("##crash", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##crash", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         ImGui::TextColored(kBad, "The game stopped unexpectedly (%s)", crash.verdict.c_str());
         ImGui::TextUnformatted(crash.reason.c_str());
         tooltip(crash.reason.c_str());
@@ -3544,7 +3584,7 @@ private:
             return;
         }
         ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-        ImGui::BeginChild("##whatsnew", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##whatsnew", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(kAccent, "What's new in %s", kVersion);
         ImGui::SameLine(0.0f, ImGui::GetFontSize());
@@ -3569,7 +3609,7 @@ private:
     void update_banner() {
         if (update_failed_notice) {
             ImGui::PushStyleColor(ImGuiCol_Border, kBad);
-            ImGui::BeginChild("##updatefailed", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild("##updatefailed", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(kBad, "The last update didn't finish.");
             ImGui::SameLine();
@@ -3596,7 +3636,7 @@ private:
             return;
         }
         ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-        ImGui::BeginChild("##update", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##update", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(kAccent, "THPSource2 %s is available", latest.c_str());
         ImGui::SameLine();
@@ -3716,7 +3756,7 @@ private:
                            : fonts            ? "New: vector fonts. Upscale the fonts for sharp lettering at your resolution."
                                               : "Upscale the textures for sharper surfaces.";
         ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-        ImGui::BeginChild("##upscaleprompt", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##upscaleprompt", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(kAccent, "%s", text);
         ImGui::SameLine(0.0f, ImGui::GetFontSize());
@@ -3940,10 +3980,11 @@ private:
         }
         // under the page, the footer's rule, a gap, and its buttons
         const float footer = ImGui::GetFrameHeight() * 1.6f + ImGui::GetStyle().ItemSpacing.y * 3.0f + 1.0f;
-        const float below = footer;
-        // the page of a tab: its own scrolling area
+        const float below = footer + (status_line_shown() ? ImGui::GetTextLineHeightWithSpacing() : 0.0f);
+        // the page of a tab: its own scrolling area. NavFlattened, as every page and notice: the arrows and a controller walk in and out of it (without it Down stopped on a
+        // frame round the page, and once in, the header, the presets and Done were out of reach)
         const auto page_area = [this, below](const char* id, void (App::*draw)()) {
-            ImGui::BeginChild(id, ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild(id, ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             (this->*draw)();
             pad_scroll();
             ImGui::EndChild();
@@ -3953,7 +3994,7 @@ private:
         }
         if (view == View::Scores) {   // the header's gold button opens the board: a page of its own, the footer is the settings' (Quick Start and PLAY stay)
             page_title("Leaderboard", "");
-            ImGui::BeginChild("##scorespage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild("##scorespage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             scores_page();
             pad_scroll();
             ImGui::EndChild();
@@ -3968,7 +4009,7 @@ private:
             const ImVec2 at = ImGui::GetCursorScreenPos();
             progress_summary(at.x + ImGui::GetContentRegionAvail().x, at.y, ImGui::GetFrameHeight());
             page_title("Progress", "");
-            ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding);
+            ImGui::BeginChild("##statspage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
             stats_page();
             pad_scroll();
             ImGui::EndChild();
@@ -4013,11 +4054,11 @@ private:
         if (view == View::Films) {   // the header's Movies: the films' tiles, the film playing, or the music
             if (film_playing >= 0) {
                 page_title(film_list[static_cast<std::size_t>(film_playing)].name.c_str(), "");
-                ImGui::BeginChild("##filmpage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGui::BeginChild("##filmpage", ImVec2(0, -below), ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
                 film_stage(ImGui::GetContentRegionAvail(), false);
                 ImGui::EndChild();
             } else {
-                page_title("Movies", "");
+                page_title(film_music ? "Music" : "Movies", "");
                 page_area(film_music ? "##musicpage" : "##filmspage", film_music ? &App::music_page : &App::films_page);
             }
             if (back_pressed()) {
@@ -7181,7 +7222,7 @@ private:
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(style.Colors[ImGuiCol_FrameBg].x, style.Colors[ImGuiCol_FrameBg].y, style.Colors[ImGuiCol_FrameBg].z, 0.55f));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(8.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(6.0f), px(6.0f)));
-        ImGui::BeginChild("##levels", ImVec2(width, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild("##levels", ImVec2(width, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);   // (a frame of its own beside the table's: flattened, Right never reached the table)
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.16f));
         ImGui::PushStyleColor(ImGuiCol_HeaderHovered, style.Colors[ImGuiCol_FrameBgHovered]);
         ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.24f));
@@ -7522,8 +7563,6 @@ private:
                     if (ImGui::IsItemHovered()) {
                         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     }
-                    const std::string tip = "Shows " + sc::level_label(r.level) + "'s leaderboard. Played " + r.date + ".";
-                    tooltip(tip.c_str());
                     ImGui::PopID();
                 } else {
                     ImGui::TextUnformatted(rank_text);
@@ -7532,7 +7571,9 @@ private:
                     ImGui::PopFont();
                 }
                 ImGui::PopStyleColor();
-                if (all) {
+                if (all) {   // (after the place's colour and weight, which the tooltip would take)
+                    const std::string tip = "Shows " + sc::level_label(r.level) + "'s leaderboard. Played " + r.date + ".";
+                    tooltip(tip.c_str());
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted(sc::level_name(r.level));   // no game after it: the level list's headings say which
                 }
@@ -8081,7 +8122,8 @@ private:
         const ImU32 sub = ImGui::GetColorU32(soon ? ImVec4(kDim.x, kDim.y, kDim.z, 0.8f) : kDim);
         const ImU32 struck_ink = ImGui::GetColorU32(ImVec4(kDim.x, kDim.y, kDim.z, 0.55f));
         // the icon in a soft disc of the mode's colour
-        const float disc = big ? std::min(px(64.0f), h * 0.38f) : std::min(px(48.0f), h * 0.62f);
+        // (a big card at its lowest: smaller, so it stays clear of the title's top)
+        const float disc = big ? std::min({px(64.0f), h * 0.38f, h - pad * 2.0f - base * 3.0f - px(9.0f)}) : std::min(px(48.0f), h * 0.62f);
         const float left = lo.x + strip + pad;
         const ImVec2 icon_c = big ? ImVec2(left + disc * 0.5f, lo.y + pad + disc * 0.5f) : ImVec2(left + disc * 0.5f, (lo.y + hi.y) * 0.5f);
         draw->AddCircleFilled(icon_c, disc * 0.5f, col(soon ? 0.12f : hot ? 0.40f : 0.28f), 48);
@@ -8724,7 +8766,7 @@ private:
     }
 
     void player_card(int p, const std::array<std::string, 2>& pads, float width, float height) {
-        ImGui::BeginChild(p == 0 ? "##p1card" : "##p2card", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::BeginChild(p == 0 ? "##p1card" : "##p2card", ImVec2(width, height), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         ImGui::TextUnformatted(p == 0 ? "Player 1" : "Player 2");
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (p == 0) {
@@ -9726,14 +9768,18 @@ private:
         if (importing_levels()) {
             dim_wrapped("A disc is being added. The discs' movies are back here when it's done.");
         } else if ((games & 0b11010u) != 0b11010u) {
+            namespace ls = opentony::runtime::level_set;
             std::string missing;
-            for (const int g : {1, 3, 4}) {
+            bool all_added = true;   // (discs added before their movies were taken from them)
+            for (const auto& [g, set] : {std::pair{1, ls::kThps1}, std::pair{3, ls::kThps3}, std::pair{4, ls::kThps4}}) {
                 if ((games >> g & 1u) == 0) {
                     missing += (missing.empty() ? "" : ", ") + std::string(kGames[g]);
+                    all_added = all_added && ps1_levels_imported(imported_root(), set);
                 }
             }
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "Not here: the movies of %s. They come with your own PlayStation disc.", missing.c_str());
+            ImGui::TextColored(kDim, all_added ? "Not here: the movies of %s. Add the disc again to get them."
+                                               : "Not here: the movies of %s. They come with your own PlayStation disc.", missing.c_str());
             ImGui::SameLine();
             if (button("Add a disc...", "Opens Settings > System.")) {
                 view = View::Settings;
@@ -10163,6 +10209,7 @@ private:
         trick_notes.clear();
         if (trick_set_named(settings.quick_trick_set) == nullptr && tricks_catalog() != nullptr) {
             new_trick_set(trick_start_skater, "My tricks");
+            opened_set = trick_sets.back();
         }
         trick_name_error.clear();
         view = View::Tricks;
@@ -11231,8 +11278,6 @@ private:
     // Console mode's footer: the settings' Presets on their page, else the status or the focused item's help, at the left; at the right what the buttons do
     // (the controller's, or the keys' when the keyboard or mouse was used last). Keys a controller has no hint for are left out
     void hint_bar() {
-        ImGui::Separator();
-        ImGui::Spacing();
         const float height = ImGui::GetFrameHeight() * 1.6f;
         const float top = ImGui::GetCursorPosY();
         const float mid_y = top + height * 0.5f;
@@ -11272,11 +11317,9 @@ private:
         }
         const float hints_x = std::max(left, right - width());
         if (view != View::Settings) {
-            const std::string& text = !status.empty() ? status : g_focused_tip;
-            const ImVec4 colour = !status.empty() ? (status_bad ? kBad : kGood) : kDim;
             ImGui::AlignTextToFramePadding();
             ImGui::PushClipRect(ImGui::GetCursorScreenPos(), ImVec2(ImGui::GetWindowPos().x + hints_x - spread, ImGui::GetCursorScreenPos().y + height), true);
-            ImGui::TextColored(colour, "%s", text.c_str());
+            ImGui::TextColored(kDim, "%s", g_focused_tip.c_str());
             ImGui::PopClipRect();
         }
         const ImVec2 origin = ImGui::GetWindowPos();
@@ -11425,15 +11468,23 @@ private:
         settings.initials = now;
     }
 
-    // Under every page: the status line at the left; the settings' Presets (and Save as, Delete) on their page; a way back to the home page at the right on
+    // The status has a line of its own over the footer's buttons (beside them a long one pushed Done off the window, and Console mode's settings had no room for it);
+    // the desktop's home page has nothing else down there
+    bool status_line_shown() const { return !status.empty() && (console || view != View::Home); }
+
+    // Under every page: the status line; the settings' Presets (and Save as, Delete) on their page; a way back to the home page at the right on
     // every other page. The ways to start the game are on the home page.
     void footer_bar() {
+        ImGui::Separator();
+        ImGui::Spacing();
+        if (status_line_shown()) {
+            ImGui::TextColored(status_bad ? kBad : kGood, "%s", shortened_end(status, ImGui::GetContentRegionAvail().x).c_str());
+            tooltip(status.c_str());
+        }
         if (console) {
             hint_bar();
             return;
         }
-        ImGui::Separator();
-        ImGui::Spacing();
         const float button_height = ImGui::GetFrameHeight() * 1.6f;
         const float top = ImGui::GetCursorPosY();
         ImGui::SetCursorPosY(top + (button_height - ImGui::GetFrameHeight()) * 0.5f);
@@ -11443,14 +11494,10 @@ private:
             ImGui::EndDisabled();
             ImGui::SameLine();
         }
-        ImGui::AlignTextToFramePadding();
-        if (!status.empty()) {
-            ImGui::TextColored(status_bad ? kBad : kGood, "%s", status.c_str());
+        if (view == View::Home) {   // (there for its status alone)
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(status_bad ? kBad : kGood, "%s", shortened_end(status, ImGui::GetContentRegionAvail().x).c_str());
             tooltip(status.c_str());
-            ImGui::SameLine();
-        }
-        if (view == View::Home) {
-            ImGui::NewLine();
             return;
         }
         const float left = ImGui::GetCursorPosX();
@@ -11463,7 +11510,7 @@ private:
             go_home();
         }
         ImGui::PopFont();
-        tooltip("Back to the home page (Esc)");
+        tooltip(back_tip());
     }
 
     void task_popup() {
