@@ -8,9 +8,10 @@ import os
 import sys
 from pathlib import Path
 
-os.makedirs(os.path.expanduser("~/THPSource2/build/play/qs"), exist_ok=True)  # outputs stay in build/
+ROOT = Path(__file__).resolve().parents[3]   # this checkout: a linked worktree plays its own build
+os.makedirs(ROOT / "build/play/qs", exist_ok=True)  # outputs stay in build/
 
-sys.path.insert(0, os.path.expanduser("~/THPSource2"))
+sys.path.insert(0, str(ROOT))
 from tony import sdl3
 from tony import standalone_boot as sb
 from tony import standalone_warehouse as sw
@@ -34,7 +35,7 @@ for arg in sys.argv[6:]:
     else:
         poll, key, hold = arg.split(":")
         keys.append({"poll": int(poll), "key": int(key, 0) if key[0].isdigit() else key, "hold": int(hold)})
-out = Path(os.path.expanduser("~/THPSource2")) / "build/play/qs" / name
+out = ROOT / "build/play/qs" / name
 out.mkdir(parents=True, exist_ok=True)
 for old in out.glob("frame_*"):
     old.unlink()

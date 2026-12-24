@@ -1200,6 +1200,7 @@ Settings read_settings(const IniFile& ini) {
         s.night_lights = true;
     }
     s.menu_back = ini.get_int(kGamepad, "MenuBack", d.menu_back) == 1 ? 1 : 0;
+    s.classic_button_icons = ini.get_bool(kGamepad, "ClassicButtonIcons", d.classic_button_icons);
     if (ini.get(kGamepad, "ButtonIcons")) {
         s.button_icons = std::clamp(ini.get_int(kGamepad, "ButtonIcons", d.button_icons), 0, static_cast<int>(kButtonIconKeys.size()) - 1);
     } else {   // from before the option: as the built-in preset the rest is on has it, so the file stays on it
@@ -1293,6 +1294,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "ButtonIcons", s.button_icons);
+    ini.set_bool(kGamepad, "ClassicButtonIcons", s.classic_button_icons);
     ini.set_int(kGamepad, "MenuBack", s.menu_back);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
     ini.set_bool(kGamepad, "DirectInput", s.directinput_pads);
@@ -1454,7 +1456,8 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_VSYNC", s.vsync != 0 ? "1" : "0");
     env.emplace_back("OT_FRAME_RATE", s.frame_rate != 30 && supported_frame_rate(s.frame_rate) ? std::to_string(s.frame_rate) : "");
     env.emplace_back("OT_WINDOW_TITLE", "THPSource2");
-    env.emplace_back("OT_BUTTON_ICONS", kButtonIconKeys[static_cast<std::size_t>(std::clamp(s.button_icons, 0, static_cast<int>(kButtonIconKeys.size()) - 1))]);
+    const bool icons = (s.arcade_start && !s.split_start) || s.classic_button_icons;   // Arcade Mode, unless the file asks for them everywhere
+    env.emplace_back("OT_BUTTON_ICONS", kButtonIconKeys[static_cast<std::size_t>(std::clamp(icons ? s.button_icons : 0, 0, static_cast<int>(kButtonIconKeys.size()) - 1))]);
     env.emplace_back("OT_MENU_BACK", s.menu_back == 1 ? "north" : "east");
     env.emplace_back("OT_PAD_STICK", s.movement_stick == MovementStick::Right ? "right" : s.movement_stick == MovementStick::None ? "none" : "left");
     // the free look (standalone_freelook.cpp): the stick that does not move the skater; empty variables are unset

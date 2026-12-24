@@ -22,7 +22,7 @@ namespace t4 = opentony::runtime::thps4;
 
 namespace {
 
-// seven levels of 16 goals: the last but one a contest, the last a pro's; the eighth none. All the points (7 x (16 + 2) = 126) pay for all the levels
+// seven levels of 16 goals: the last but one a contest, the last a pro's; the eighth none (Little Big World, no career level)
 t4::Goals made_up() {
     t4::Goals g;
     g.levels.resize(t4::kLevels);
@@ -52,8 +52,8 @@ std::uint32_t every_goal(const t4::Goals& goals, int row, bool pros, bool gold) 
 }
 
 // Every order the levels can be bought in, each time with all there is to get in the open ones: true when nobody is left without a level to buy before all are open.
-// `gold` false: a skater who wins no contest, `pros` false: nor gets a pro's goal; `but_last`: Little Big World not counted (all the points there are pay for it)
-bool walk(const t4::Goals& goals, bool pros, bool gold, bool but_last, int& ends) {
+// `gold` false: a skater who wins no contest, `pros` false: nor gets a pro's goal
+bool walk(const t4::Goals& goals, bool pros, bool gold, int& ends) {
     std::set<std::uint32_t> seen;
     std::vector<c4::Progress> next{c4::Progress{}};
     bool good = true;
@@ -68,7 +68,7 @@ bool walk(const t4::Goals& goals, bool pros, bool gold, bool but_last, int& ends
         if (!seen.insert(open).second) {   // (what is left in hand depends on which levels are open only)
             continue;
         }
-        if (open == 0xff || (but_last && open == 0x7f)) {
+        if (open == 0x7f) {
             ++ends;
             continue;
         }
@@ -100,7 +100,7 @@ int main() {
         const std::string contests = std::to_string(c4::totals(goals, nullptr).contests);
         c4::Progress p;
         CHECK(p.empty() && p.open(0) && !p.open(1) && p.balance() == 0 && p.for_sale(goals) == -1);
-        CHECK(p.sale(goals, 1) == c4::Sale::kPoints && p.sale(goals, c4::kLondon) == c4::Sale::kLevels && p.sale(goals, c4::kLittleBigWorld) == c4::Sale::kLevels);
+        CHECK(p.sale(goals, 1) == c4::Sale::kPoints && p.sale(goals, c4::kLondon) == c4::Sale::kLevels);
         CHECK(p.text(goals, 0) == "GOALS 0 OF 16   NEXT: " + c4::name_of(1) + ", 6 POINTS" && p.second_text(goals, 0) == "TOTAL  GOALS 0 OF 112  GOLD 0 OF " + contests + "   0 POINTS");
         CHECK(p.text(goals, 1) == "LOCKED   NEEDS 6 POINTS" && p.second_text(goals, 1) == p.second_text(goals, 0));
         CHECK(!p.buy(goals, 1) && !p.buy(goals, 0));
@@ -118,13 +118,15 @@ int main() {
         CHECK(p.complete(goals, 5) && p.text(goals, 5) == "COMPLETE   NEXT: " + c4::name_of(1) + ", 6 POINTS");
         CHECK(p.buy(goals, 1) && p.difficulty(1) == 2 && p.sale(goals, c4::kLondon) == c4::Sale::kPoints);
         CHECK(p.text(goals, c4::kLondon) == "LOCKED   NEEDS 12 POINTS");
-        for (int row = 0; row < c4::kLittleBigWorld; ++row) {
+        for (int row = 0; row < c4::kCareerLevels; ++row) {
             p.merge(row, every_goal(goals, row, true, true), 0);
         }
-        CHECK(p.sale(goals, c4::kLittleBigWorld) == c4::Sale::kLevels && p.text(goals, c4::kLittleBigWorld) == "LOCKED   NEEDS EVERY OTHER LEVEL, 56 POINTS");
         CHECK(p.buy(goals, 6) && p.buy(goals, 4) && p.buy(goals, 3) && p.buy(goals, 2) && p.difficulty(2) == 6 && p.difficulty(5) == 1 && p.difficulty(0) == 0);
-        CHECK(p.balance() == 56 && p.buy(goals, c4::kLittleBigWorld) && p.balance() == 0 && p.difficulty(c4::kLittleBigWorld) == 0);
-        CHECK(p.text(goals, c4::kLittleBigWorld) == "NO GOALS HERE" && !c4::Progress{}.complete(goals, c4::kLittleBigWorld));
+        // Little Big World is never for sale; one an older build sold is not open, its points are back, and its row stays for the file
+        CHECK(p.balance() == 56 && p.for_sale(goals) == -1 && !p.buy(goals, 7) && !p.open(7) && c4::totals(goals, &p).open == 7);
+        CHECK(p.text(goals, 0) == "COMPLETE");
+        p.set(7, {7, 56, 0, 0});
+        CHECK(p.balance() == 56 && !p.open(7) && p.level(7).paid == 56 && c4::totals(goals, &p).open == 7);
     }
     {   // VIEW GOALS: what each goal waits for, a medal below gold
         const auto rows = c4::goal_rows(goals, 2, 0x3 | t4::kBronzeBit, 10, false);
@@ -163,11 +165,11 @@ int main() {
         CHECK(file.load(path) && c.save(path) && file.load(path) && file.find(7) != nullptr && !std::filesystem::exists(path.string() + ".tmp"));
         std::filesystem::remove(path);
     }
-    // no order leaves a skater stuck: with everything got, every level comes; without contests or pros' goals, every one but the last
+    // no order leaves a skater stuck: with everything got, every level comes, and without contests or pros' goals too
     const auto walks = [](const t4::Goals& g, const char* name) {
         int ends = 0;
-        const bool all = walk(g, true, true, false, ends), all_reached = ends == 1;
-        const bool no_gold = walk(g, true, false, true, ends), no_pros = walk(g, false, false, true, ends);
+        const bool all = walk(g, true, true, ends), all_reached = ends == 1;
+        const bool no_gold = walk(g, true, false, ends), no_pros = walk(g, false, false, ends);
         std::printf("%s: everything got %d, no contest %d, nor pros' goals %d\n", name, all && all_reached, no_gold, no_pros);
         CHECK(all && all_reached && no_gold && no_pros);
     };

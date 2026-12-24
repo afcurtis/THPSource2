@@ -32,6 +32,7 @@
 #include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
+#include "standalone_stats.hpp"   // stats_game_gaps
 
 #include "kit_bridge.hpp"
 
@@ -51,6 +52,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace opentony::kitdll {
@@ -739,6 +741,9 @@ std::vector<ap::Game> progress_games(int skater) {
     if (const Thps4Totals own = thps4_totals(skater); own.in) {
         games.push_back({"THPS4", own.goals, own.goals_of, own.gold, own.contests, true});
     }
+    for (ap::Game& game : games) {
+        std::tie(game.gaps, game.gaps_of) = stats_game_gaps(skater, game.name[4] - '0');   // "THPS1".."THPS4"
+    }
     return games;
 }
 
@@ -769,11 +774,11 @@ void progress_skater_lines(int skater, int index, int count, std::vector<runtime
         said = skater;
         std::string line = "progress: skater " + std::to_string(skater) + " " + thpsource2::skater_label(skater);
         for (const ap::Game& at : games) {
-            line += std::string(" | ") + at.name + " " + std::to_string(at.goals) + "/" + std::to_string(at.goals_of) + " " + std::to_string(at.gold) + "/" + std::to_string(at.gold_of);
+            line += std::string(" | ") + at.name + " " + std::to_string(at.goals) + "/" + std::to_string(at.goals_of) + " " + std::to_string(at.gold) + "/" + std::to_string(at.gold_of) + " " + std::to_string(at.gaps) + "/" + std::to_string(at.gaps_of);
         }
         say(line + " | " + std::to_string(ap::percent(games)) + "%");
     }
-    for (const arcade_results::Text& x : ap::page_lines(thpsource2::skater_label(skater), games, index, count, runtime::host_options().extended_font_characters, scores_gap_line(skater))) {
+    for (const arcade_results::Text& x : ap::page_lines(thpsource2::skater_label(skater), games, index, count, runtime::host_options().extended_font_characters)) {
         runtime::HostOptions::ArcadeText a;
         a.text = x.text;
         a.x = x.x;

@@ -250,7 +250,26 @@ void test_settings() {
     CHECK(!frame_rate_judders(120, 0, 144.0f) && !frame_rate_judders(120, 1, 120.0f) && !frame_rate_judders(120, 1, 119.88f) && !frame_rate_judders(120, 1, 240.0f));
     CHECK(!frame_rate_judders(60, 1, 120.0f) && frame_rate_judders(30, 1, 144.0f) && !frame_rate_judders(30, 1, 60.0f) && !frame_rate_judders(120, 1, 0.0f));
     CHECK(launch_environment(fresh, "").size() > 0);
-    CHECK(value("OT_PAD_STICK") == "right" && value("OT_BUTTON_ICONS") == "auto");
+    CHECK(value("OT_PAD_STICK") == "right" && value("OT_BUTTON_ICONS") == "off");
+    {   // Button icons is Arcade Mode's alone; [Gamepad] ClassicButtonIcons=1 gives Classic Mode and Split Screen them too
+        const auto icons_of = [](const Settings& s) {
+            for (const auto& [key, text] : launch_environment(s, "")) {
+                if (key == "OT_BUTTON_ICONS") return text;
+            }
+            return std::string("<absent>");
+        };
+        Settings classic = default_settings(), arcade = classic, split = classic;
+        arcade.arcade_start = true;
+        split.arcade_start = split.split_start = true;
+        CHECK(icons_of(classic) == "off" && icons_of(arcade) == "auto" && icons_of(split) == "off");
+        IniFile file;
+        write_settings(file, classic);
+        CHECK(file.get_int("Gamepad", "ClassicButtonIcons", -1) == 0 && !read_settings(IniFile::parse("")).classic_button_icons);
+        file.set("Gamepad", "ClassicButtonIcons", "1");
+        classic = read_settings(file);
+        split.classic_button_icons = true;
+        CHECK(classic.classic_button_icons && icons_of(classic) == "auto" && icons_of(split) == "auto");
+    }
     {   // the Menu Back button: B / circle by default, also for a file without the key; no preset touches it
         const auto back_of = [](const Settings& s) {
             for (const auto& [key, text] : launch_environment(s, "")) {
@@ -1045,6 +1064,7 @@ void test_settings() {
         {
             Settings psx = default_settings();
             apply_preset(psx, 2);
+            psx.arcade_start = true;
             bool found = false;
             for (const auto& [name, setting] : launch_environment(psx, "")) {
                 found = found || (name == "OT_BUTTON_ICONS" && setting == "psx");
@@ -3106,6 +3126,20 @@ void test_stats(const fs::path& scratch) {
         st::Visit v = make(77, "2026-12-21 10:30:00", "freeskate", foundry, 0, 60000);
         v.records = {{"gap", 2, "[FOUNDRY ONE]"}, {"gap", 1, "[" + long_name.substr(0, 35) + "]"}, {"gap", 1, "[LA ONE]"}};
         const st::Completion done = st::level_completion({v}, {}, foundry);
+        {   // a skater's gaps in a game (the game's PROGRESS and a skater's Completion): each once, on every level of the game, landed without a cheat by that skater
+            st::Visit other = v, cheated = v, chopper = v;
+            other.skater = 1, other.level = la, other.records = {{"gap", 1, "[LA ONE]"}, {"gap", 3, "[NOT LISTED]"}};
+            cheated.skater = 2, cheated.cheat = true;
+            chopper.level = 8, chopper.records = {{"gap", 1, std::string(st::kGapNames[8][0])}};
+            const st::SkaterGaps gaps = st::gaps_by_skater({v, v, other, cheated, chopper});
+            CHECK(st::game_gaps(gaps, 0, 3).found == 2 && st::game_gaps(gaps, 0, 3).total == 3 && st::game_gaps(gaps, 1, 3).found == 1 && st::game_gaps(gaps, 2, 3).found == 0);
+            CHECK(st::game_gaps(gaps, 0, 2).found == 1 && st::game_gaps(gaps, 0, 1).found == 0 && st::game_gaps(gaps, 0, 4).total == 0 && st::game_gaps(gaps, 0, 5).total == 0);
+            int thps1 = 0, thps2 = 0;
+            for (int level = 0; level < ar::kThps3First; ++level) {
+                (level >= 14 ? thps1 : thps2) += st::level_gap_total(level);
+            }
+            CHECK(st::game_gaps({}, 0, 1).total == thps1 && st::game_gaps({}, 0, 2).total == thps2 && thps1 > 0 && thps2 > 0);
+        }
         CHECK(done.gaps == 2 && done.gaps_total == 2 && st::level_gaps({v}, foundry).front().name == "Foundry One");
         // the NEW GAP! message's rule: an imported level counts its own list's names only (marks and case aside); THPS2's and THPS1's count any
         CHECK(st::gap_counts(foundry, "[FOUNDRY ONE]") && st::gap_counts(foundry, "foundry one") && st::gap_counts(foundry, "[" + long_name.substr(0, 35) + "]"));

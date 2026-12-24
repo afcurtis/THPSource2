@@ -1,12 +1,11 @@
-// Arcade CAREER's THPS4 page (plans THPS4career.md F6): each skater's goals, medals and items on THPS4's eight levels, which are open, and the lines under the list.
+// Arcade CAREER's THPS4 page (plans THPS4career.md F6): each skater's goals, medals and items on THPS4's seven career levels, which are open, and the lines under the list.
 // Portable, no game memory: standalone_thps4.cpp owns it, opentony_arcade_career4_test drives it. The levels' goals and prices are the player's import's
 // (runtime/thps4_goals.hpp), never in this source.
 //
 // The rule is the original's (SLUS_014.85, the plan's Standing facts): the first level is open; the others are bought with goal points, in any order, and the price
 // is taken from the points in hand. London also needs two of San Francisco, Alcatraz and Kona. The order of opening is a level's difficulty (its score targets):
-// 0 for the first, one more for each bought. Not the original's: Little Big World is sold last. All the points there are pay for exactly all the levels, and it has
-// no goals to earn any with: bought before the dear ones it would leave a skater who has got everything short of them (the test's walk over every order).
-// It takes no step of difficulty (seven levels with goals, seven steps in the tables).
+// 0 for the first, one more for each bought. Not the original's: Little Big World, which has no goals, is no career level (the person, 2026-12-24; it was sold
+// last until then). Its row stays in the file as it was read; the points an older build took for it are back in hand.
 //
 // The file (Saves\arcade_career4.tsv, beside arcade_career.tsv and not in it: an older build writes that one whole, without lines it cannot read): a version line, a
 // header, then a line a skater's level: skater, level (0..7), the order it was bought in (0: not bought), the points paid, the goals got (a bit a row, the medals
@@ -14,6 +13,7 @@
 #pragma once
 
 #include "../../launcher/scores.hpp"
+#include "../../runtime/arcade_lists.hpp"
 #include "../../runtime/thps4_career.hpp"
 #include "arcade_career.hpp"
 
@@ -36,7 +36,8 @@ namespace t4 = opentony::runtime::thps4;
 
 constexpr int kFirstId = 32;   // the score file's ids: 32 + row
 constexpr int kLevels = static_cast<int>(t4::kLevels);
-constexpr int kSanFrancisco = 1, kAlcatraz = 2, kKona = 5, kLondon = 6, kLittleBigWorld = 7;
+constexpr int kSanFrancisco = 1, kAlcatraz = 2, kKona = 5, kLondon = 6;
+constexpr int kCareerLevels = opentony::runtime::arcade::kThps4CareerLevels;   // rows 0..6; the file and the import have kLevels
 constexpr const char* kFileName = "arcade_career4.tsv";
 constexpr const char* kVersionLine = "# THPSource2 arcade career THPS4 v1";
 constexpr const char* kHeaderLine = "skater\tlevel\tbought\tpaid\tgoals\titems";
@@ -81,7 +82,7 @@ class Progress {
 public:
     [[nodiscard]] const Level& level(int row) const { return levels_[static_cast<std::size_t>(row)]; }
     void set(int row, const Level& at) { levels_[static_cast<std::size_t>(row)] = at; }
-    [[nodiscard]] bool open(int row) const { return row == 0 || (row > 0 && row < kLevels && level(row).bought > 0); }
+    [[nodiscard]] bool open(int row) const { return row == 0 || (row > 0 && row < kCareerLevels && level(row).bought > 0); }
     [[nodiscard]] int goals() const {
         int sum = 0;
         for (const Level& at : levels_) {
@@ -98,8 +99,8 @@ public:
     }
     [[nodiscard]] int balance() const {
         int sum = points();
-        for (const Level& at : levels_) {
-            sum -= at.paid;
+        for (int row = 0; row < kCareerLevels; ++row) {
+            sum -= level(row).paid;
         }
         return std::max(sum, 0);
     }
@@ -117,11 +118,11 @@ public:
         return false;
     }
     [[nodiscard]] int difficulty(int row) const {
-        if (row <= 0 || row >= kLittleBigWorld || level(row).bought == 0) {
+        if (row <= 0 || row >= kCareerLevels || level(row).bought == 0) {
             return 0;
         }
         int before = 1;
-        for (int k = 1; k < kLittleBigWorld; ++k) {
+        for (int k = 1; k < kCareerLevels; ++k) {
             before += level(k).bought > 0 && level(k).bought < level(row).bought ? 1 : 0;
         }
         return std::min(before, static_cast<int>(t4::kDifficulties) - 1);
@@ -134,15 +135,10 @@ public:
         if (row == kLondon && int{open(kSanFrancisco)} + int{open(kAlcatraz)} + int{open(kKona)} < 2) {
             return Sale::kLevels;
         }
-        for (int k = 0; row == kLittleBigWorld && k < kLittleBigWorld; ++k) {
-            if (!open(k)) {
-                return Sale::kLevels;
-            }
-        }
         return balance() >= price(goals, row) ? Sale::kReady : Sale::kPoints;
     }
     bool buy(const t4::Goals& goals, int row) {
-        if (sale(goals, row) != Sale::kReady) {
+        if (row < 0 || row >= kCareerLevels || sale(goals, row) != Sale::kReady) {
             return false;
         }
         int last = 0;
@@ -179,7 +175,7 @@ public:
     }
     // the first level that could be bought now, -1 none
     [[nodiscard]] int for_sale(const t4::Goals& goals) const {
-        for (int row = 1; row < kLevels; ++row) {
+        for (int row = 1; row < kCareerLevels; ++row) {
             if (sale(goals, row) == Sale::kReady) {
                 return row;
             }
@@ -194,15 +190,13 @@ public:
         switch (sale(goals, row)) {
         case Sale::kReady: return (asking ? "PRESS " + (button.empty() ? "" : button + " ") + "AGAIN TO BUY, " : "LOCKED   PRESS " + (button.empty() ? "" : button + " ") + "TO BUY, ") + cost;
         case Sale::kPoints: return "LOCKED   NEEDS " + cost;
-        case Sale::kLevels: return row == kLondon ? "LOCKED   NEEDS 2 OF SAN FRANCISCO, ALCATRAZ, KONA" : "LOCKED   NEEDS EVERY OTHER LEVEL, " + cost;
+        case Sale::kLevels: return "LOCKED   NEEDS 2 OF SAN FRANCISCO, ALCATRAZ, KONA";
         case Sale::kOpen: break;
         }
         const int all = goals_of(goals, row);
-        const std::string at = all == 0               ? "NO GOALS HERE"
-                               : complete(goals, row) ? "COMPLETE"
-                                                      : "GOALS " + arcade_career::count_text(t4::goals_got(level(row).got), all, extended_font_characters);
+        const std::string at = complete(goals, row) ? "COMPLETE" : "GOALS " + arcade_career::count_text(t4::goals_got(level(row).got), all, extended_font_characters);
         int next = -1;   // the cheapest level that points alone would open, the first of the list at one price
-        for (int k = 1; k < kLevels; ++k) {
+        for (int k = 1; k < kCareerLevels; ++k) {
             const Sale s = sale(goals, k);
             if ((s == Sale::kReady || s == Sale::kPoints) && (next < 0 || price(goals, k) < price(goals, next))) {
                 next = k;
@@ -235,7 +229,7 @@ private:
 struct Totals {
     int goals = 0, goals_of = 0;
     int levels = 0, levels_of = 0;   // complete, of those with goals
-    int open = 0;                    // the first and those bought, of kLevels
+    int open = 0;                    // the first and those bought, of kCareerLevels
     int gold = 0, silver = 0, bronze = 0, contests = 0;
     int points = 0;                  // in hand
     [[nodiscard]] int medals() const { return gold + silver + bronze; }

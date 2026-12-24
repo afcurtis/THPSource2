@@ -22,6 +22,7 @@ constexpr int kThps3First = kThps1First + kThps1Levels;
 constexpr int kThps3Levels = 9;
 constexpr int kThps4First = kThps3First + kThps3Levels;
 constexpr int kThps4Levels = 8;
+constexpr int kThps4CareerLevels = 7;   // CAREER's: all but the last, Little Big World, which has no goals (the person, 2026-12-24)
 enum Set : int { kThps2Set, kThps1Set, kThps3Set, kThps4Set };   // runtime/level_set.hpp's numbers
 // The game's 50 pre-made parks (THPS3+4.md L9: PARK0..PARK49.PRK in ALL.PKR, names in CDPARKS.TXT): ids kParkFirst + index, played as the park editor's level 0xd
 // (the host loads the file as retail's Pre-made parks menu does). Their runs keep their own boards in the score file, never shown by the launcher
@@ -169,9 +170,9 @@ constexpr int kGapAttackPages = 4;   // GAP ATTACK: FREE SKATE's four level page
 }
 // SPEED RUN's page: its game's goal levels; CAREER's (`contests`, C3): its game's whole career order
 [[nodiscard]] inline std::vector<int> career_page(int page, bool contests = false) {
-    if (page == 3) {   // THPS4's, in the disc's order (its contests are goals inside its levels)
+    if (page == 3) {   // THPS4's levels with goals, in the disc's order (its contests are goals inside its levels)
         std::vector<int> out;
-        for (int row = 0; contests && row < kThps4Levels; ++row) {
+        for (int row = 0; contests && row < kThps4CareerLevels; ++row) {
             out.push_back(kThps4First + row);
         }
         return out;

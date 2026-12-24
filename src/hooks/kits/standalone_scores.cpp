@@ -510,26 +510,6 @@ void scores_combo(int level, int skater, std::int64_t points, int tricks) {
     g_recorder->combo(record);
 }
 
-// PROGRESS's line of a skater's GAP ATTACK: the best score with its gaps and how many levels have one; empty without a run
-std::string scores_gap_line(int skater) {
-    const opentony::scores::File* file = score_file();
-    const opentony::scores::Record* best = nullptr;
-    std::set<int> levels;
-    for (std::size_t k = 0; file != nullptr && k < file->records.size(); ++k) {
-        const opentony::scores::Record& r = file->records[k];
-        if (r.mode != opentony::scores::Mode::GapAttack || r.skater != skater) {
-            continue;
-        }
-        levels.insert(r.level);
-        if (best == nullptr || opentony::scores::better_on(opentony::scores::Board::Gaps, r, *best)) {
-            best = &r;
-        }
-    }
-    return best == nullptr ? std::string()
-                           : "GAP ATTACK   BEST " + opentony::scores::thousands(best->score) + "  " + arcade_results::gaps_text(best->tricks) + "  " + arcade_results::upper(opentony::scores::level_name(best->level)) + "   " +
-                                 std::to_string(levels.size()) + (levels.size() == 1 ? " LEVEL" : " LEVELS");
-}
-
 bool scores_recording() { return g_recorder != nullptr; }
 
 std::filesystem::path scores_file_path() {

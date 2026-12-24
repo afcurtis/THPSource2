@@ -1132,13 +1132,9 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     const int all = static_cast<int>(g_arcade.lines.size());
     const auto career = host_options().arcade_career_state;
     host_options().arcade_career_asking = -1;
-    const bool shop = paged && mode == arcade::kCareer && set == arcade::kThps4Set && !g_arcade.page_closed;   // (locked levels are bought there: the cursor stands on them)
     auto locked = [&](int level) {
         return level >= 0 && (g_arcade.page_closed || (mode == arcade::kCareer && career != nullptr && career(level) == 0));
     };
-    // a CAREER page with every level locked (THPS1's before Philadelphia's goals, THPS3's not imported) has no RANDOM to stand on: its first line stays live (CMenu
-    // loops forever with every line disabled), Enter there does nothing and the lines under the list say what opens it
-    const bool first_live = paged && arcade::chain_pages(mode) && std::all_of(g_arcade.lines.begin(), g_arcade.lines.end(), locked);
     if (cursor < 0) {
         if (!page_turn) {
             g_arcade.via_modes = false;   // (arcade_menu_update sets it again for a list the modes list opened)
@@ -1160,7 +1156,7 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
             cursor = arcade::start_line(g_arcade.lines, want, -1);
         }
         if (g_arcade.page_closed) {
-            cursor = first_live ? 0 : arcade::kPageRandomLine;   // the page's one live line (RANDOM): CMenu needs one it can stand on
+            cursor = arcade::chain_pages(mode) ? 0 : arcade::kPageRandomLine;   // RANDOM, the page's one line that starts a run
         }
         g_arcade.top = 0;
         for (std::uint32_t latch : {0x0056b079u, 0x0056b1e5u, 0x0056b089u, 0x0056b1f5u}) {
@@ -1193,19 +1189,14 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         const std::uint32_t text = kQuickLevelNames + k * kQuickLevelNameBytes;
         m_.write(text, {reinterpret_cast<const std::uint8_t*>(name.c_str()), name.size() + 1});
         cmenu_add_entry(list, text);
-        if (shop && locked(level)) {
+        if (locked(level)) {
+            // the cursor and the pointer stand on a locked level too (the person, 2026-12-24; THPS4's page before): the lines under the list say what opens it, Enter does nothing
             for (std::uint32_t colour = 0x27; colour <= 0x2c; ++colour) {   // greyed as a disabled line is, under the cursor too
                 const std::uint32_t at = list + 0x18 * k + colour;
                 set_byte_at(m_, at, static_cast<std::uint8_t>(byte_at(m_, at) / 2));
             }
-        } else if (level == arcade::kDivider || (locked(level) && !(first_live && k == 0 && g_arcade.top == 0))) {
-            cmenu_disable(list, text);   // (CAREER's locked levels: greyed, the cursor passes over them)
-        }
-        if (shop && name.size() > 14) {   // LITTLE BIG WORLD ran off the left edge under the cursor
-            for (const std::uint32_t scale : {0x20u, 0x22u}) {
-                const std::uint32_t at = list + 0x18 * k + scale;
-                set_half_at(m_, at, static_cast<std::uint16_t>(half_at(m_, at) * 7 / 8));
-            }
+        } else if (level == arcade::kDivider) {
+            cmenu_disable(list, text);
         }
         if (paged && g_arcade.page == arcade::kParksPage) {
             // (PARKS, L9: its long names, "THE MILVE RACEWAY", fit the left third so, highlighted too)
@@ -1304,8 +1295,12 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         return;
     }
     const std::uint32_t line = static_cast<std::uint32_t>(g_arcade.top) + byte_at(m_, list + 6);
-    if (line >= g_arcade.lines.size() || g_arcade.lines[line] == arcade::kDivider || (g_arcade.page_closed && g_arcade.lines[line] >= 0)) {
-        return;   // (a page not imported: its greyed levels do nothing, its RANDOM picks as on any page)
+    if (line >= g_arcade.lines.size() || g_arcade.lines[line] == arcade::kDivider) {
+        return;
+    }
+    if (g_arcade.page_closed && g_arcade.lines[line] >= 0) {
+        play(2);   // a page not imported: its greyed levels start nothing, its RANDOM picks as on any page
+        return;
     }
     int level = g_arcade.lines[line];
     const auto career = host_options().arcade_career_state;
@@ -1327,8 +1322,10 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
                 asking = level;
                 g_arcade.asked_at = now;
             }
+        } else {
+            play(2);
         }
-        return;   // a locked CAREER level (a click on its greyed line)
+        return;   // a locked CAREER level
     }
     if (level == arcade::kRandom || level == arcade::kRandomPark) {
         static std::mt19937 roll{std::random_device{}()};
