@@ -10,6 +10,80 @@ struct BundledRelease {
 };
 
 inline constexpr BundledRelease kBundledReleases[] = {
+    {"v1.3.0", "2026-12-24", R"NOTES(# THPSource2 v1.3.0
+
+THPS1, 2, 3 and 4 in one game. No game files are included. You still need your own copy of THPS2 for PC. The PlayStation discs of the others are optional.
+
+---
+
+## 💿 Bring your own discs
+
+- Drop your THPS1, THPS3 or THPS4 PlayStation disc image on the launcher, from any region
+- THPS3 and THPS4: every level, in Arcade Mode and Split Screen, with time of day, and weather outdoors
+- About 450 more decks, more outfits, the soundtracks, movies, and loading pictures
+- New skaters: Bam Margera, Wolverine, a clown and a chef
+- Discs already added with an earlier test build: press Update once (on the home page or in Settings > System) and choose the disc image again, to get what that build did not read yet
+
+## 🕹️ Arcade Mode
+
+- Career for each game, opened level by level as the originals did, with their contests
+- THPS4's career: no clock, goals to ride up to, and points that buy the next level
+- Your Classic Mode saves and contest medals count too
+- Gap Attack: two minutes, points from gaps only, and every gap glows
+- Golf cart: set Ride to Kart in Settings, then Free Skate
+- Shoulder buttons turn the pages of the level lists
+- Competition is gone as a mode of its own: its contests are now in Career
+- Career goals no longer count with a cheat on. Goals got that way before are taken out, and can be earned again
+
+## 🛹 Moves and tricks
+
+- Moveset: THPS2 as it was, or the moves of THPS1, THPS3 (reverts) or THPS4 (spine transfers, pivots, double flips)
+- THPS1's, THPS3's and THPS4's tricks in Edit Tricks
+
+## 🎮 Controllers
+
+- The game's messages show the buttons of the controller you are using, Xbox or PlayStation, and Arcade's menus say what each button does
+- Or the original PlayStation game's own button pictures, with no disc needed. Choose in Settings > Controls > Button icons
+- B (Xbox) or circle (PlayStation) goes back in the game's menus, and Y / triangle still does. A few screens that use B / circle for something else keep Y / triangle. Settings > Controls > Menu Back button has the original
+- The game pauses when your controller is unplugged
+
+## 🏗️ Park Editor
+
+- Stacks up to 10 high, and up to 32 gaps in a park
+- Undo: Ctrl+Z, Backspace, the left stick pressed in, or the menu
+- Change size keeps your park, and asks before it cuts pieces off
+- PARK IS FULL is shown when nothing more fits
+- A park with more than 10 gaps does not open in older versions of THPSource2
+
+## 🏆 Trophies
+
+- 187 to earn, with what you have already done counted
+
+## 👥 Split Screen
+
+- THPS3 and THPS4 levels, and glowing gaps in Gap Hunt
+
+## 🎵 Launcher
+
+- Movies and Music pages: watch the games' movies, play every soundtrack
+- Your skater and deck shown on the Player page
+- Leaderboard: Contests and Gap Attack boards, and All movesets
+- Says how much room a disc needs before it is added, if there is too little
+- A second start brings the open launcher forward
+- A change log, and What's new after an update
+
+## 🔧 Fixes
+
+- Wall rides at high frame rates: the grind button had less time to start one at 60 fps and above than at 30
+- Taxis, other traffic and moving platforms move smoothly at high frame rates
+- A full disk or a busy file no longer costs you your career, scores or settings, and the game says when your progress is not being saved
+- Closing the window during the intro ends the game
+- Original parks with a long gap name can be saved in the Park Editor
+- The launcher starts, and updates, from folders with letters such as Russian or Greek
+- Controllers can reach every part of the launcher's pages
+
+Updating keeps your settings, saves and scores.
+)NOTES"},
     {"v1.2.1", "2026-12-22", R"NOTES(# THPSource2 v1.2.1
 
 A small fixes-only update. No game files are included. You still need your own copy of THPS2 for PC.

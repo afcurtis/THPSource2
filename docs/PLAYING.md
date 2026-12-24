@@ -46,11 +46,21 @@ The home page has four doors:
 **Leaderboard** (top right) lists every run you finish, and **Progress** shows completion for every level and skater. Both are kept as plain text in `Saves\`.
 Progress adds up Classic Mode (its own saves too), Arcade Mode and, where it counts, Split Screen; runs with cheats on do not count.
 
-**Golf cart:** in Arcade Mode's Settings, set **Ride** to Kart, choose a paint and Apply. Free Skate on any level is then a drive: `R2` accelerates, `L2` brakes and reverses, `X` is the handbrake,
-`R1` boosts, Circle hops, Square is the horn, Triangle puts it back on its wheels, Select changes the view. On the keyboard the direction keys drive. In the air the left stick flips and spins it. A drive has no score and
+**Golf cart:** in Arcade Mode's Settings, set **Ride** to Kart, choose a paint and Apply. Free Skate on any level is then a drive (Xbox / PlayStation): `RT` / `R2` accelerates, `LT` / `L2` brakes and reverses, `A` / cross is the handbrake,
+`RB` / `R1` boosts, `B` / circle hops, `X` / square is the horn, `Y` / triangle puts it back on its wheels, View / Select changes the view. On the keyboard the direction keys drive. In the air the left stick flips and spins it. A drive has no score and
 is not recorded, and the other modes need Ride on Skater.
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
+The game pauses when a controller in use is unplugged.
+
+**Buttons on screen:** the game's messages show the buttons of the controller you are using, and Arcade's menus say what each one does. **Controls > Button icons** has Automatic, Xbox, PlayStation,
+Original PSX (the PlayStation game's own pictures; no disc needed) and Off, the original messages.
+
+**Going back in menus:** `B` (Xbox) or circle (PlayStation), and `Y` / triangle still works. A few screens that use `B` / circle for something else (Classic Mode's career level list, the skate shop, the created
+skaters' list) go back with `Y` / triangle only. **Controls > Menu Back button** has the original.
+
+**Park editor:** parks up to 100x100, stacks up to 10 high and up to 32 gaps. Undo is `Ctrl`+`Z`, `Backspace`, the left stick pressed in, or the menu's Undo. **Change size** in the menu keeps the park, and asks before it cuts
+pieces off. Only risers can be built on. A park with more than 10 gaps does not open in versions before v1.3.0.
 
 ## Your THPS1, THPS3 and THPS4 discs
 
@@ -112,12 +122,12 @@ Every change is saved as you make it. Hover over an option to see what it does.
 - **Display:** window, resolution, aspect ratio, frame rate, V-Sync, HUD.
 - **Graphics:** supersampling, anti-aliasing, ambient occlusion and more.
 - **Audio:** volume, the games' soundtracks, your own soundtrack.
-- **Controls:** controller, keyboard, hotkeys.
+- **Controls:** controller, button icons, keyboard, hotkeys.
 - **Gameplay:** autokick, camera, unlocks.
 - **Player:** your initials, skater, style, deck, tricks, moves, and the time of day and weather.
 
 **Presets** (bottom left): **Enhanced** is the default: widescreen, 60 fps, 2x anti-aliasing and no fog. If your PC can take more, raise the frame rate or turn on
-Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV. Change anything and **Save as...** keeps it as your own preset.
+Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV, with its button pictures. Change anything and **Save as...** keeps it as your own preset.
 
 **Upscaled textures:** Graphics > **Upscale textures...** downloads an AI upscaler (about 36 MB), and makes sharper textures on your PC. It needs a graphics card with Vulkan and takes
 15 to 30 minutes once. Then tick **Upscaled textures**.
@@ -150,7 +160,7 @@ check; it sends nothing but your IP address.
 
 ## Problems
 
-If the game crashes, the launcher shows a red panel. **Report on GitHub** zips that run's logs into `Logs\reports` and opens the bug report form: drag the zip in. Nothing is sent for you,
+If the game crashes, the launcher says so in a red panel. **Report on GitHub** zips that run's logs into `Logs\reports` and opens the bug report form: drag the zip in. Nothing is sent for you,
 and the zip holds file paths from this PC, so look inside first if you like. For a problem that doesn't crash, turn on **Detailed logging** in System, reproduce it and use
 **System > Support > Report a problem**.
 

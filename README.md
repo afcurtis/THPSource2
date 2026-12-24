@@ -66,13 +66,14 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 - Time of day: dawn, midday, sunset, night, or Day to Night
 - Weather: Clear, Overcast, Rainy or Snowy, with matching sound
 - Free camera on the right stick
+- Park Editor: parks up to 100x100, stacks up to 10 high, 32 gaps, undo, and a change of size that keeps your park
 
 ### Launcher
 
 - Progress tracking: completion per level and skater, records, top tricks, gaps found and career goals
 - Trophies: 187 to earn across five sets, with a card and a chime in the game, and what you have already done counted
 - Leaderboard: scores, combos, speed-run times and competition medals for each level
-- Native controller support (Xbox and others) with full button and key rebinding
+- Native controller support (Xbox, PlayStation and others) with full button and key rebinding, and your controller's buttons shown in the game
 - Configurable hotkeys
 
 ### Music
