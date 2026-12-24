@@ -462,7 +462,7 @@ void LevelGen::build_gap_objects(std::uint32_t self) {
     free_gaps(self);
     level_gen_pieces_build_at(m_, self).set_field_2390(0);
     std::uint32_t previous = 0;
-    for (std::uint32_t item_index = 0, offset = 0; offset < kItemRecords * kItemBytes; offset += kItemBytes, ++item_index) {
+    for (std::uint32_t item_index = 0, offset = 0; offset < park_extended::item_records() * kItemBytes; offset += kItemBytes, ++item_index) {
         const std::uint32_t marker = byte_at(m_, global_word(m_, kItems) + offset + 0xc);
         if (marker == 0x80) {
             continue;

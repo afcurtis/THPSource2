@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "level_gen.hpp"
+#include "park_extended.hpp"
 
 namespace opentony::runtime::levelgen {
 
@@ -20,7 +21,7 @@ constexpr std::uint32_t kRestartNode = 0x005477ec;
 constexpr std::uint32_t kNodeColour = 0x0056114c;
 constexpr std::uint32_t kFillerA = 0x005614a4;
 constexpr std::uint32_t kFillerB = 0x00561158;
-constexpr std::uint32_t kGapNames = 0x005283d0;          // per item: 0x2c bytes (a 16-bit colour at +0, a 16-bit id at +6, the name at +8)
+// the rows of park_extended::gap_rows(), one an item, 0x2c bytes: a 16-bit colour at +0, a 16-bit id at +4, 16-bit points at +6, the name at +8
 constexpr std::uint32_t kGapTypes = 0x005286bc;
 
 // the node classes of the trigger file: the constructor (a service), the class's vtable and the size of the object
@@ -228,13 +229,15 @@ void LevelGen::build_nodes(std::uint32_t self) {
         previous = node;
         ++piece_index;
     }
+    park_extended::make_gap_rows(m_);
+    const std::uint32_t rows = park_extended::gap_rows();
     for (std::uint32_t gap = word_at(m_, self + 0x2388); gap != 0; gap = word_at(m_, gap + 0xc)) {
         const std::uint32_t item = word_at(m_, gap + 0x1c);
-        const std::uint32_t node = make(0x1c, kCtorGap, kVtGap, {word_at(m_, gap + 0x18), word_at(m_, word_at(m_, gap + 8) + 0x18), item + 0xa8c});
+        const std::uint32_t node = make(0x1c, kCtorGap, kVtGap, {word_at(m_, gap + 0x18), word_at(m_, word_at(m_, gap + 8) + 0x18), item + park_extended::kFirstGapId});
         if (byte_at(m_, gap) != 0) {
-            put_string(kGapNames + 8 + item * 0x2c, "[" + m_.cstring(global_word(m_, kItems) + item * 0x2c + 0xd) + "]");
-            set_half_at(m_, kGapNames + 6 + item * 0x2c, half_at(m_, kGapTypes + 4 * word_at(m_, global_word(m_, kItems) + item * 0x2c + 0x28)));
-            set_half_at(m_, kGapNames + item * 0x2c, byte_at(m_, global_word(m_, kItems) + item * 0x2c + 0xc));
+            put_string(rows + 8 + item * 0x2c, "[" + m_.cstring(global_word(m_, kItems) + item * 0x2c + 0xd) + "]");
+            set_half_at(m_, rows + 6 + item * 0x2c, half_at(m_, kGapTypes + 4 * word_at(m_, global_word(m_, kItems) + item * 0x2c + 0x28)));
+            set_half_at(m_, rows + item * 0x2c, byte_at(m_, global_word(m_, kItems) + item * 0x2c + 0xc));
         }
         set_word_at(m_, previous + 4, node);
         previous = node;

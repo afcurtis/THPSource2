@@ -4,6 +4,7 @@
 #include "host_options.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace opentony::runtime::leveleditor {
 
@@ -11,7 +12,8 @@ using namespace opentony::runtime::autoviews;
 
 // The editor's modes (+0x194): 0 a piece in hand, 1 an item (a gap), 2 a menu over the pieces, 3 a menu over the items, 4 adjusting a gap, 5 the pad is out.  The state of the
 // menus (+0x188): 0 none, 1 the main menu, 2 saving, 3 loading, 4 the saved parks, 5 leaving, 6 the theme, 7 the size, 8 the confirm, 9 the scores, 10 saving a park, 11 loading
-// a park, 12 saving before leaving, 13 the gap menu, 14 naming a gap, 15 its points, 16 its type, 17 leaving the gap menu.
+// a park, 12 saving before leaving, 13 the gap menu, 14 naming a gap, 15 its points, 16 its type, 17 leaving the gap menu.  The extended editor's own:
+// 18 the new size of a park that stays, 19 whether to cut pieces off for it.
 
 namespace {
 constexpr std::uint32_t kFontIngame = 0x005287a4;          // "ingame1.fnt"
@@ -70,6 +72,16 @@ std::uint32_t LevelEditor::menu_wrapper(const std::vector<std::uint32_t>& texts,
     return engine_value(0x00472ef0, {block, kScratchTexts, ids, static_cast<std::uint32_t>(texts.size()), kFontIngame, flag}, text);
 }
 
+std::uint32_t LevelEditor::menu_text(std::uint32_t index, const std::string& text) {
+    constexpr std::uint32_t kBytes = 0x40;
+    if (menu_texts_ == 0) {
+        menu_texts_ = alloc(4 * kBytes, 0, 1, 0);
+    }
+    const std::string cut = text.substr(0, kBytes - 1);
+    m_.write(menu_texts_ + kBytes * index, std::vector<std::uint8_t>(cut.c_str(), cut.c_str() + cut.size() + 1));
+    return menu_texts_ + kBytes * index;
+}
+
 // 0x00434750: the editor's menus, one state at a time (the states are listed at the top of the file).  A state with no menu on the screen builds its menu; with one, it waits for
 // the menu to be done and moves on by what was chosen.  A menu is a wrapper over a list; its virtual methods are +0 delete, +4 step, +8 is-it-done, +0xc what was chosen.
 void LevelEditor::run_menus(std::uint32_t self) {
@@ -82,6 +94,10 @@ void LevelEditor::run_menus(std::uint32_t self) {
             (void)virtual_call(word_at(m_, self + 0x30), 0, {1});
         }
         set_word_at(m_, self + 0x30, 0);
+        if (menu_texts_ != 0) {
+            free_block(menu_texts_);
+            menu_texts_ = 0;
+        }
     };
     auto done = [&]() { return (virtual_call(word_at(m_, self + 0x30), 2) & 0xff) != 0; };
     auto chosen = [&]() { return virtual_call(word_at(m_, self + 0x30), 3); };
@@ -132,7 +148,15 @@ void LevelEditor::run_menus(std::uint32_t self) {
     };
     switch (word_at(m_, self + 0x188)) {
     case 1:
-        if (word_at(m_, self + 0x30) == 0) {
+        if (word_at(m_, self + 0x30) == 0 && park_extended::on()) {
+            std::string undo = "Nothing to undo";
+            if (!history_.empty()) {
+                undo = "Undo  " + (host_options().prompt_token != nullptr ? host_options().prompt_token(prompts::Action::kUndo, 0) : std::string("Ctrl Z / L3"));
+            }
+            build({text_at(kMainMenuTexts), text_at(kMainMenuTexts + 4), menu_text(0, undo), text_at(kMainMenuTexts + 12), menu_text(1, "Change size"), text_at(kMainMenuTexts + 16),
+                   text_at(kMainMenuTexts + 20), text_at(kMainMenuTexts + 24), text_at(0x0052e404), text_at(kMainMenuTexts + 28), text_at(kMainMenuTexts + 32)},
+                  {2, 4, 10, 7, 11, 6, 1, 3, 9, 8, 0}, 0);
+        } else if (word_at(m_, self + 0x30) == 0) {
             build({text_at(kMainMenuTexts), text_at(kMainMenuTexts + 4), text_at(kMainMenuTexts + 12), text_at(kMainMenuTexts + 16), text_at(kMainMenuTexts + 20),
                    text_at(kMainMenuTexts + 24), text_at(0x0052e404), text_at(kMainMenuTexts + 28), text_at(kMainMenuTexts + 32)},
                   {2, 4, 7, 6, 1, 3, 9, 8, 0}, 0);
@@ -171,6 +195,13 @@ void LevelEditor::run_menus(std::uint32_t self) {
                 break;
             case 9:
                 state(4);
+                break;
+            case 10:
+                undo_wanted_ = true;
+                state(0);
+                break;
+            case 11:
+                state(0x12);
                 break;
             default:
                 state(0);
@@ -263,32 +294,56 @@ void LevelEditor::run_menus(std::uint32_t self) {
         }
         break;
     case 7:
+    case 0x12:
         if (word_at(m_, self + 0x30) == 0) {
             std::vector<std::uint32_t> texts = {text_at(0x0052e858), text_at(0x0052e85c), text_at(0x0052e860), text_at(0x0052e864), text_at(0x0052e868)};
             std::vector<std::uint32_t> ids = {0, 1, 2, 3, 4};
             if (park_extended::on()) {
                 // THPSource2's sizes: their texts in a block of the game's heap while the menu is up
-                if (size_texts_ == 0) {
-                    size_texts_ = alloc(0x20, 0, 1, 0);
-                }
                 for (std::uint32_t k = 0; k < 2; ++k) {
-                    const std::string text = park_extended::kSizeTexts[k];
-                    m_.write(size_texts_ + 0x10 * k, std::vector<std::uint8_t>(text.c_str(), text.c_str() + text.size() + 1));
-                    texts.push_back(size_texts_ + 0x10 * k);
+                    texts.push_back(menu_text(k, park_extended::kSizeTexts[k]));
                     ids.push_back(park_extended::kRetailSizes + k);
                 }
             }
             build(texts, ids, 0);
         } else if (done()) {
             const std::uint32_t choice = chosen();
+            if (word_at(m_, self + 0x188) == 0x12) {
+                last(0x12);
+                close_menu();
+                if (choice == 0xffffffff || choice == global_word(m_, kVersion)) {
+                    state(choice == 0xffffffff ? 1 : 0);
+                    break;
+                }
+                resize_ask_ = resized_park(choice);
+                state(0x13);
+                if (resize_ask_->pieces_cut == 0) {
+                    resize_ = std::exchange(resize_ask_, std::nullopt);
+                    state(0);
+                }
+                break;
+            }
             set_word_at(m_, self + 8, choice);
             last(7);
             state(choice != 0xffffffff ? 8 : 1);
             close_menu();
-            if (size_texts_ != 0) {
-                free_block(size_texts_);
-                size_texts_ = 0;
+        }
+        break;
+    case 0x13:
+        if (word_at(m_, self + 0x30) == 0) {
+            const int cut = resize_ask_ ? resize_ask_->pieces_cut : 0;
+            build({menu_text(0, "Cut off " + std::to_string(cut) + (cut == 1 ? " piece?" : " pieces?")), text_at(kYes), text_at(kNo)}, {0xffffffff, 0, 1}, 0);
+            const std::uint32_t inner = word_at(m_, word_at(m_, self + 0x30) + 4);
+            engine(0x00470b20, {inner, 1});
+            (void)virtual_call(inner, 2);
+        } else if (done()) {
+            const std::uint32_t choice = chosen();
+            close_menu();
+            if (choice == 0) {
+                resize_ = std::exchange(resize_ask_, std::nullopt);
             }
+            resize_ask_.reset();
+            state(choice == 0xffffffff ? 0x12 : 0);
         }
         break;
     case 8:

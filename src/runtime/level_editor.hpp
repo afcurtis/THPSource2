@@ -1,6 +1,7 @@
 #pragma once
 
 #include "park_extended.hpp"
+#include "park_history.hpp"
 
 #include "custom_pieces.hpp"
 #include "retail_memory.hpp"
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,7 +56,6 @@ constexpr std::uint32_t kPlaceHolder = 0x005613bc;         // (the generator's l
 constexpr std::uint32_t kLineCursor = 0x00560fd0;          // the polygon arena: the next free byte and the end of the arena
 constexpr std::uint32_t kLineEnd = 0x00568628;
 constexpr std::uint32_t kRenderer = 0x00560fd4;
-constexpr std::uint32_t kItemRecords = 0x005614d8;
 constexpr std::uint32_t kStartPiece = 0x005611a8;
 constexpr std::uint32_t kBaseType = 0x0056116c;
 constexpr std::uint32_t kMessageBuffer = 0x005613c0;        // the editor's message line and its second line
@@ -229,7 +230,22 @@ public:
     std::int32_t pieces_left();                                                        // 0x00435f60 (cdecl)
     std::uint32_t ui_construct(std::uint32_t self);                                    // 0x00435fa0
 
+    // ---- not retail: undo and the change of size (level_editor_undo.cpp; the extended editor's only) ----
+    [[nodiscard]] park_history::State park_state();
+    [[nodiscard]] std::optional<park_history::State> before_change();                  // nothing when there is no undo
+    void remember(std::uint32_t self, std::optional<park_history::State> before, park_history::Kind kind = park_history::Kind::kPark);
+    void remember_turn(std::uint32_t self);                                            // before the piece in hand turns
+    [[nodiscard]] bool undo_pressed();
+    void undo(std::uint32_t self);
+    void serve_history(std::uint32_t self);
+    void history_opens();
+    void history_closes();
+
 private:
+    void write_state(const park_history::State& s, bool new_park);
+    void put_state(std::uint32_t self, const park_history::State& to, bool new_park, std::uint32_t x, std::uint32_t z);
+    [[nodiscard]] park_history::Resized resized_park(std::uint32_t version);
+    std::uint32_t menu_text(std::uint32_t index, const std::string& text);             // a menu's own text, in a block of the game's heap while the menu is up
     void copy_font(std::uint32_t destination, std::uint32_t source);
     std::uint32_t menu_wrapper(const std::vector<std::uint32_t>& texts, std::uint32_t ids, std::uint32_t flag);
     // a service that writes a dword through its out pointer (when it is not null) and, when `answers`, returns a value: the script holds the dword first, then the answer
@@ -254,7 +270,15 @@ private:
     RetailMemory& m_;
     RetailServices& s_;
     Dispatch dispatch_;
-    std::uint32_t size_texts_ = 0;      // the extended editor's size menu texts (a heap block while the menu is up)
+    std::uint32_t menu_texts_ = 0;      // the extended editor's menu texts (a heap block while the menu is up)
+    park_history::History history_;
+    std::optional<park_history::State> gap_before_;      // the park as the gap menu opened on a gap that was there
+    std::optional<park_history::State> left_;            // the park as the editor closed
+    std::optional<park_history::Resized> resize_;        // the change of size asked for...
+    std::optional<park_history::Resized> resize_ask_;    // ...and the one the question is about
+    bool undo_wanted_ = false;
+    bool undo_held_ = false;
+    std::uint32_t park_ = 0;
     std::uint32_t held_steps_ = 0;      // the extended editor's cursor: steps taken with a direction held (the repeat speeds up)
     // not retail (retail_fixes): the cursor's next held step waits for this time too. Retail's delay counts frames (4 = 67 ms at 60 fps), so at 144 fps a tap
     // outlasted it and the cursor stepped twice.

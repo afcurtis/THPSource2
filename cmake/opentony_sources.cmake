@@ -140,6 +140,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/level_editor_camera.cpp
     src/runtime/level_editor_cursor.cpp
     src/runtime/level_editor_object.cpp
+    src/runtime/level_editor_undo.cpp
     src/runtime/level_editor_menus.cpp
     src/runtime/level_editor_states.cpp
     src/runtime/create_stitch.cpp

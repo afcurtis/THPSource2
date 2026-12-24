@@ -126,7 +126,7 @@ void LevelGen::init_statics(std::uint32_t reset) {
                 }
             }
         }
-        for (std::uint32_t i = 0; i < kItemRecords; ++i) {
+        for (std::uint32_t i = 0; i < park_extended::item_records(); ++i) {
             const std::uint32_t record = global_word(m_, kItems) + i * kItemBytes;
             set_byte_at(m_, record + 0xc, 0x80);
             put_string(record + 0xd, "Gap " + std::to_string(i + 1));

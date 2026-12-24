@@ -34,6 +34,7 @@ void LevelEditor::handle_input(std::uint32_t self) {
     auto piece_into_hand = [&]() { engine(0x00437950, {cursor, engine_value(0x004371d0, {ui})}); };
     if (global_byte(m_, kPadRotate) != 0) {
         set_global_byte(m_, kPadRotate, 0);
+        remember_turn(self);
         engine(0x00437c30, {cursor, 1});
         engine(0x004ad620, {0x97, 0x2000, 0});
     }
@@ -46,6 +47,9 @@ void LevelEditor::handle_input(std::uint32_t self) {
         set_global_byte(m_, kPadRemove, 0);
         remove_item(self);
         table();
+    }
+    if (undo_pressed()) {
+        undo_wanted_ = true;
     }
     if (global_byte(m_, kPadCategoryDown) != 0) {
         set_global_byte(m_, kPadCategoryDown, 0);
@@ -256,11 +260,13 @@ void LevelEditor::place_item(std::uint32_t self) {
         set_word_at(m_, self + 0x194, 3);
         set_word_at(m_, self + 0x188, 0xd);
     };
+    std::optional<park_history::State> before = before_change();      // (not retail: undo)
     if (mode == 0) {
         if ((engine_value(0x00438610, {cursor}) & 0xff) == 0) {
             fail();
             return;
         }
+        remember(self, std::move(before));
         if (word_at(m_, self + 0x19c) != 0xffffffff) {
             set_byte_at(m_, global_word(m_, kItems) + word_at(m_, self + 0x19c) * 0x2c + 0xc, 0x80);
             set_word_at(m_, self + 0x19c, 0xffffffff);
@@ -290,6 +296,7 @@ void LevelEditor::place_item(std::uint32_t self) {
             refresh_budget(self);
             return;
         }
+        remember(self, std::move(before));      // (the gap and what its menu, which opens now, makes of it: one step)
         set_word_at(m_, ui + 0x434, 0);
         set_word_at(m_, self + 0x1a0, word_at(m_, self + 0x19c));
         set_word_at(m_, self + 0x1a4, 1);
@@ -303,6 +310,7 @@ void LevelEditor::place_item(std::uint32_t self) {
     }
     if (word_at(m_, self + 0x1a0) != 0xffffffff) {
         if (word_at(m_, self + 0x19c) == 0xffffffff) {
+            gap_before_ = std::move(before);
             open_gap_menu();
             refresh_budget(self);
             return;
@@ -317,8 +325,10 @@ void LevelEditor::remove_item(std::uint32_t self) {
     const std::uint32_t mode = word_at(m_, self + 0x194);
     const std::uint32_t cursor = word_at(m_, self + 0x1b8);
     const std::uint32_t park = word_at(m_, self + 0x1ac);
+    std::optional<park_history::State> before = before_change();      // (not retail: undo)
     if (mode == 0) {
         if ((engine_value(0x00438ce0, {cursor}) & 0xff) != 0) {
+            remember(self, std::move(before));
             engine(0x004ad620, {0x18c, 0x2000, 0});
             (void)engine_out(0x0043d400, {park, self + 0x1d4, 0}, self + 0x1d4, false);
         } else {
@@ -326,6 +336,7 @@ void LevelEditor::remove_item(std::uint32_t self) {
         }
     } else if (mode == 1) {
         if ((engine_value(0x00438dc0, {cursor}) & 0xff) != 0) {
+            remember(self, std::move(before));
             engine(0x004ad620, {0x18c, 0x2000, 0});
             (void)engine_out(0x0043d400, {park, self + 0x1d4, 0}, self + 0x1d4, false);
             set_word_at(m_, self + 0x19c, 0xffffffff);

@@ -91,10 +91,10 @@ std::uint32_t LevelGen::add_item(std::uint32_t x, std::uint32_t layer, std::uint
     std::uint32_t found = index;
     if (!update) {
         found = 0;
-        while (found < kItemRecords && byte_at(m_, global_word(m_, kItems) + found * kItemBytes + 0xc) != 0x80) {
+        while (found < park_extended::item_records() && byte_at(m_, global_word(m_, kItems) + found * kItemBytes + 0xc) != 0x80) {
             ++found;
         }
-        if (found == kItemRecords) {
+        if (found == park_extended::item_records()) {
             return 0xffffffff;
         }
     }
@@ -143,7 +143,7 @@ void LevelGen::refresh_item_gaps(std::uint32_t self, std::uint32_t item_index, s
 
 // 0x0043ce00: every item with an end at (x, layer, z) is freed.
 void LevelGen::remove_items_at(std::uint32_t x, std::uint32_t layer, std::uint32_t z) {
-    for (std::uint32_t offset = 0; offset < kItemRecords * kItemBytes; offset += kItemBytes) {
+    for (std::uint32_t offset = 0; offset < park_extended::item_records() * kItemBytes; offset += kItemBytes) {
         for (std::uint32_t end = 0; end < 2; ++end) {
             const std::uint32_t item = global_word(m_, kItems) + offset;
             if (byte_at(m_, item + end) == x && byte_at(m_, item + end + 2) == layer && byte_at(m_, item + end + 4) == z) {

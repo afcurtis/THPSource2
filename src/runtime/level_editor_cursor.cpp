@@ -456,7 +456,7 @@ std::int32_t LevelEditor::find_item(std::uint32_t self, std::uint32_t end) {
     const std::uint32_t x = byte_at(m_, piece + 5);
     const std::uint32_t layer = byte_at(m_, piece + 6);
     const std::uint32_t z = byte_at(m_, piece + 7);
-    for (std::uint32_t i = 0; i < 10; ++i) {
+    for (std::uint32_t i = 0; i < park_extended::item_records(); ++i) {
         const std::uint32_t item = global_word(m_, kItems) + i * 0x2c;
         const std::uint8_t marker = byte_at(m_, item + 0xc);
         for (std::uint32_t k = 0; k < 2; ++k) {

@@ -46,6 +46,33 @@ inline std::int32_t clip_height(std::int32_t layer, std::int32_t height) {
 inline std::uint32_t fill_row(std::uint32_t layer) { return layer < 5 ? layer : 4; }
 
 
+// ---- gaps ----
+// The item records (0x2c bytes, kItems) a park has: retail's ten "Gap n", or 32.
+inline constexpr std::uint32_t kRetailItems = 10;
+inline constexpr std::uint32_t kItemBytes = 0x2c;
+inline std::uint32_t item_records() { return on() ? 32u : kRetailItems; }
+// The gap list a park is played with (ActiveGapDefinitionTable points at it; 0x2c bytes a row: +0 kind, +4 id, +6 points, +8 name): retail's in the image, 16 rows and the
+// end (id 0xffff), or the extended editor's in the Kits' scratch window (free from 0x7ff09000 to 0x7ff0a000), a row an item and the end.
+inline constexpr std::uint32_t kRetailGapRows = 0x005283d0;
+inline constexpr std::uint32_t kGapRows = 0x7ff09000;
+inline constexpr std::uint32_t kFirstGapId = 0xa8c;
+inline std::uint32_t gap_rows() { return on() ? kGapRows : kRetailGapRows; }
+// the ids and the end of the extended editor's list, written once (LevelGen::build_nodes fills in the rows of the gaps there are)
+inline void make_gap_rows(RetailMemory& m) {
+    const std::uint32_t end = kGapRows + kItemBytes * item_records();
+    if (!on() || guest::read_scalar<std::uint16_t>(m, end + 4) == 0xffff) {
+        return;
+    }
+    m.fill(kGapRows, 0, kItemBytes * (item_records() + 1));
+    for (std::uint32_t i = 0; i < item_records(); ++i) {
+        guest::write_scalar<std::uint16_t>(m, kGapRows + kItemBytes * i, 1);
+        guest::write_scalar<std::uint16_t>(m, kGapRows + kItemBytes * i + 4, static_cast<std::uint16_t>(kFirstGapId + i));
+    }
+    guest::write_scalar<std::uint16_t>(m, end + 4, 0xffff);
+}
+// a gap's name in that list (the statistics follow a trick's name only into the memory they know)
+inline bool in_gap_rows(std::uint32_t at) { return on() && at >= kGapRows && at < kGapRows + kItemBytes * item_records(); }
+
 // ---- park sizes ----
 // Retail's five (the size index, "version", into kVersionTable 0x005283a4: 16x16, 24x24, 30x30, 30x18, 60x6) and THPSource2's two: 5 = 60x60, 6 = 100x100. Their
 // world files (SkEd<t>_W6, _W7) are made from the 30x30 one by the file backend (park_walls.hpp); the tables retail keeps per size (fog, the memory budget,

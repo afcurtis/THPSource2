@@ -174,7 +174,7 @@ void LevelEditor::mem_copy(std::uint32_t destination, std::uint32_t source, std:
 
 // ---- the maps ------------------------------------------------------------------------------------------------------------------
 
-// 0x004326a0: the editor's cell rows (a table of 60 rows and the block of cells) and the ten item records are taken once.
+// 0x004326a0: the editor's cell rows (a table of 60 rows and the block of cells) and the item records (retail: ten) are taken once.
 void LevelEditor::alloc_maps() {
     s_.check(global_word(m_, kMapState) == 0, kMsgMapInMemory);
     if (global_word(m_, kRowsSource) == 0) {
@@ -187,7 +187,7 @@ void LevelEditor::alloc_maps() {
         set_word_at(m_, global_word(m_, kRowsSource), block);
     }
     if (global_word(m_, kItemsSource) == 0) {
-        set_global_word(m_, kItemsSource, alloc(0x1b8, 1, 1, 0));
+        set_global_word(m_, kItemsSource, alloc(park_extended::kItemBytes * park_extended::item_records(), 1, 1, 0));
     }
     set_global_word(m_, kMapState, 1);
     set_park_name(0, 1);

@@ -12,6 +12,7 @@
 #include "../../runtime/gap_gates.hpp"
 #include "../../runtime/host_options.hpp"
 #include "../../runtime/level_set.hpp"
+#include "../../runtime/park_extended.hpp"   // in_gap_rows: the gaps of a park
 #include "../../runtime/retail_memory.hpp"
 
 #include <algorithm>
@@ -177,7 +178,7 @@ splitrounds::GapCounter::Entry gap_stack_entry(std::uint32_t skater, std::uint32
     const std::uint32_t name = retail<std::uint32_t>(at);
     // a string of the image or the heap, or of a level set's window (the gap names of THPS1's, THPS3's and THPS4's levels)
     const bool in_window = level_set_window_committed() && name >= runtime::level_set::kWindow && name + 64 <= runtime::level_set::kWindow + runtime::level_set::kWindowSize;
-    if ((name >= 0x00400000u && name < 0x7fe00000u) || in_window) {
+    if ((name >= 0x00400000u && name < 0x7fe00000u) || in_window || runtime::park_extended::in_gap_rows(name)) {
         for (std::uint32_t n = 0; n < 64; ++n) {
             const char c = static_cast<char>(retail<std::uint8_t>(name + n));
             if (c == 0) {

@@ -102,12 +102,10 @@ std::int32_t LevelEditor::pieces_left() {
     return left;
 }
 
-// 0x00435f20: whether the park can take another piece: out of memory, nodes or zone room puts the "full" flag up and the interface into its warning.
+// 0x00435f20: whether the park can take another piece: out of memory, nodes or zone room puts the "full" flag up and the interface into its warning
+// ("park is full"). With the extended editor that is at 40,000 objects (LevelGen::zone_room) and has no bar.
 void LevelEditor::refresh_budget(std::uint32_t self) {
     set_global_byte(m_, kBlink, 0);
-    if (host_options().park_unlimited) {
-        return;   // no bar, no warning
-    }
     if (pieces_left() > 0 && static_cast<std::int32_t>(engine_value(0x00440170)) > 0 && static_cast<std::int32_t>(engine_value(0x0043f710)) > 0) {
         return;
     }
@@ -185,11 +183,13 @@ std::uint32_t LevelEditor::editor_construct(std::uint32_t self) {
     level_editor_object_editor_at(m_, self).set_field_1d0(static_cast<Word>(engine_value(0x004e8960, {0xffffffff})));
     engine(0x00489670, {kInputActions});
     level_editor_object_editor_at(m_, self).set_field_1d8(0);
+    history_opens();
     return self;
 }
 
 // 0x004338e0: the editor taken apart: camera, cursor, the PSX region, the park, the interface, the bitmap, the fonts, the menus and the two buffers.
 void LevelEditor::editor_destruct(std::uint32_t self) {
+    history_closes();
     level_editor_object_editor_at(m_, self).set_field_0(static_cast<Word>(kVtable));
     const std::uint32_t camera = level_editor_object_editor_at(m_, self).field_1b4();
     if (camera != 0) {
@@ -304,6 +304,9 @@ std::uint32_t LevelEditor::editor_update(std::uint32_t self) {
     if (level_editor_object_editor_at(m_, self).field_188() == 5) {
         return 1;
     }
+    if (park_extended::on()) {
+        serve_history(self);
+    }
     const std::uint32_t ui = level_editor_object_editor_at(m_, self).field_1a8();
     const std::uint32_t park = level_editor_object_editor_at(m_, self).field_1ac();
     const std::uint32_t cursor = level_editor_object_editor_at(m_, self).field_1b8();
@@ -318,6 +321,7 @@ std::uint32_t LevelEditor::editor_update(std::uint32_t self) {
     };
     if (level_editor_object_editor_at(m_, self).field_c() != 0) {
         level_editor_object_editor_at(m_, self).set_field_c(0);
+        history_.clear();      // (a loaded park has no steps back: the file went over the cells)
         level_editor_object_editor_at(m_, self).set_field_19c(0xffffffff);
         engine(0x00437cd0, {cursor, 0, 0, 0});
         engine(0x0043a280, {park, level_editor_object_editor_at(m_, self).field_4(), level_editor_object_editor_at(m_, self).field_8(), 0});
@@ -333,6 +337,7 @@ std::uint32_t LevelEditor::editor_update(std::uint32_t self) {
     }
     if (level_editor_object_editor_at(m_, self).field_d() != 0) {
         level_editor_object_editor_at(m_, self).set_field_d(0);
+        remember(self, before_change(), park_history::Kind::kNewPark);
         level_editor_object_editor_at(m_, self).set_field_19c(0xffffffff);
         engine(0x004371f0, {ui, 0xffffffff, level_editor_object_editor_at(m_, self).field_8()});
         engine(0x00436da0, {ui, 0});
@@ -348,6 +353,7 @@ std::uint32_t LevelEditor::editor_update(std::uint32_t self) {
     }
     if (level_editor_object_editor_at(m_, self).field_e() != 0) {
         level_editor_object_editor_at(m_, self).set_field_e(0);
+        remember(self, before_change());
         engine(0x0043a280, {park, level_editor_object_editor_at(m_, self).field_4(), 0xffffffff, 0});
         engine(0x00437220, {ui});
         (void)engine_out(0x0043d400, {park, self + 0x1d4, 1}, self + 0x1d4, false);

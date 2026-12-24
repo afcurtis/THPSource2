@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = ROOT / "re/evidence/fixtures"
 SOURCES = ["src/runtime/level_editor_global.cpp", "src/runtime/level_editor_load.cpp", "src/runtime/level_editor_ui.cpp", "src/runtime/level_editor_camera.cpp",
            "src/runtime/level_editor_cursor.cpp", "src/runtime/level_editor_object.cpp", "src/runtime/level_editor_menus.cpp", "src/runtime/level_editor_states.cpp",
-           "src/runtime/custom_pieces.cpp"]
+           "src/runtime/level_editor_undo.cpp", "src/runtime/custom_pieces.cpp"]
 SLICES = ["park-editor-global", "park-menu", "park-editor-loop", "park-editor-hud", "park-editor-camera", "park-editor-cursor", "park-editor-object", "park-editor-frame",
           "park-editor-pad", "park-editor-menus"]
 

@@ -68,6 +68,14 @@ void LevelGen::item_to_record(std::uint32_t item, std::uint8_t* d) {
     std::memcpy(d + 11, name.data(), strnlen(reinterpret_cast<const char*>(name.data()), name.size()));
 }
 
+// An item nothing uses, under the name a new one starts with
+void LevelGen::free_item(std::uint32_t index) {
+    const std::uint32_t item = global_word(m_, kItems) + index * kItemBytes;
+    set_byte_at(m_, item + 0xc, 0x80);
+    put_string(item + 0xd, "Gap " + std::to_string(index + 1));
+    set_word_at(m_, item + 0x28, 0);
+}
+
 // The park in THPSource2's format at `buffer` into the cells, the items and the score table; false (and the reason logged) when the file is damaged or holds
 // what this editor cannot: then nothing has been written.
 bool LevelGen::parse_park_file(std::uint32_t buffer, std::uint32_t out) {
@@ -87,7 +95,7 @@ bool LevelGen::parse_park_file(std::uint32_t buffer, std::uint32_t out) {
         if (park->size_index >= park_extended::size_count() || std::pair<std::uint32_t, std::uint32_t>(park->width, park->depth) != park_extended::grid_size(m_, park->size_index)) {
             error = "park size not offered";
             park.reset();
-        } else if (park->gaps.size() > kItemRecords) {
+        } else if (park->gaps.size() > park_extended::item_records()) {
             error = "more gaps than the editor keeps";
             park.reset();
         } else {
@@ -120,14 +128,12 @@ bool LevelGen::parse_park_file(std::uint32_t buffer, std::uint32_t out) {
         set_byte_at(m_, cell + layout.used, source.used);
         cell += layout.stride;
     }
-    for (std::uint32_t i = 0; i < kItemRecords; ++i) {
+    for (std::uint32_t i = 0; i < park_extended::item_records(); ++i) {
         const std::uint32_t item = global_word(m_, kItems) + i * kItemBytes;
         if (i < park->gaps.size()) {
             item_from_record(park->gaps[i].data(), item);
         } else {
-            set_byte_at(m_, item + 0xc, 0x80);
-            put_string(item + 0xd, "Gap " + std::to_string(i + 1));
-            set_word_at(m_, item + 0x28, 0);
+            free_item(i);
         }
     }
     for (std::uint32_t j = 0; j < 8; ++j) {
@@ -159,8 +165,13 @@ std::uint32_t LevelGen::serialize_park_file(std::uint32_t out) {
         }
         cell += layout.stride;
     }
-    park.gaps.resize(kItemRecords);
-    for (std::uint32_t i = 0; i < kItemRecords; ++i) {
+    // (a park that uses no more than retail's ten is written with ten, which the versions before 1.3 read too)
+    std::uint32_t items = park_extended::item_records();
+    while (items > park_extended::kRetailItems && (byte_at(m_, global_word(m_, kItems) + (items - 1) * kItemBytes + 0xc) & 0x80) != 0) {
+        --items;
+    }
+    park.gaps.resize(items);
+    for (std::uint32_t i = 0; i < items; ++i) {
         const std::uint32_t item = global_word(m_, kItems) + i * kItemBytes;
         if (byte_at(m_, item + 0xc) == 0x81) {
             set_byte_at(m_, item + 0xc, 0x80);
@@ -244,7 +255,10 @@ void LevelGen::parse_buffer(std::uint32_t buffer, std::uint32_t out) {
         }
         disk += 8;
     }
-    for (std::uint32_t offset = 0; offset < kItemRecords * kItemBytes; offset += kItemBytes) {
+    for (std::uint32_t i = park_extended::kRetailItems; i < park_extended::item_records(); ++i) {       // (the file has ten)
+        free_item(i);
+    }
+    for (std::uint32_t offset = 0; offset < park_extended::kRetailItems * kItemBytes; offset += kItemBytes) {
         const std::uint32_t item = global_word(m_, kItems) + offset;
         std::uint32_t low = half_at(m_, disk + 6);
         std::uint32_t high = older ? byte_at(m_, disk + 8) : half_at(m_, disk + 8);
@@ -313,7 +327,7 @@ std::uint32_t LevelGen::serialize_buffer(std::uint32_t out) {
         cell += 0x10;
         disk += 8;
     }
-    for (std::uint32_t offset = 0; offset < kItemRecords * kItemBytes; offset += kItemBytes) {
+    for (std::uint32_t offset = 0; offset < park_extended::kRetailItems * kItemBytes; offset += kItemBytes) {
         if (byte_at(m_, global_word(m_, kItems) + offset + 0xc) == 0x81) {
             set_byte_at(m_, global_word(m_, kItems) + offset + 0xc, 0x80);
         }

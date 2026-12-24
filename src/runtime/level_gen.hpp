@@ -72,7 +72,6 @@ constexpr std::uint32_t kScratchLibrary = 0x7ff00840;
 constexpr std::uint32_t kScratchPosition = 0x7ff00880;
 constexpr std::uint32_t kScratchBytes = 0x100;
 
-constexpr std::uint32_t kItemRecords = 10;
 constexpr std::uint32_t kItemBytes = 0x2c;
 constexpr std::uint32_t kRecordBytes = 0x4c;
 
@@ -155,6 +154,7 @@ public:
     // THPSource2's park format (park_format.hpp), with the extended editor only (park_extended.hpp)
     bool parse_park_file(std::uint32_t buffer, std::uint32_t out);
     std::uint32_t serialize_park_file(std::uint32_t out);
+    void free_item(std::uint32_t index);
     void item_from_record(const std::uint8_t* record, std::uint32_t item);
     void item_to_record(std::uint32_t item, std::uint8_t* record);
 

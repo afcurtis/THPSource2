@@ -20,7 +20,7 @@ offset  size  field
 | Chunk | What it holds |
 |---|---|
 | `GRID` | u8 size index, u8 theme, u16 width, u16 depth, u16 0; then each cell row by row: u8 layers used (the game's cell byte +0xf), u8 layers stored n, n times (u16 piece: its position in the list of listed pieces, 0xffff none; u8 turn 0..3). Layers after the last stored one are empty |
-| `GAPS` | u16 count, u16 record size (0x24), the gap records as a retail `.prk` keeps them |
+| `GAPS` | u16 count, u16 record size (0x24), the gap records as a retail `.prk` keeps them: ten, or up to 32 when more are used (versions before 2026-12-24 refuse such a file) |
 | `HISC` | the eight score records (three initials, 0, u32 score) |
 | `END ` | empty |
 
@@ -36,8 +36,8 @@ for 5 and 6; `park_extended::table_size` reads them at the 30x30 row (fog, bar l
 
 ## The extended editor: code facts
 
-From the closed plan leveleditor (L1 no piece limit, L2 the format above, L3 bigger parks; its unbuilt L4 to L6 are in the plans folder's
-`plans\OPEN_ITEMS.md`), moved here 2026-12-22. All behind `host_options().park_unlimited` (`OT_PARK_UNLIMITED`).
+From the closed plan leveleditor (L1 no piece limit, L2 the format above, L3 bigger parks; L4 to L6 were built 2026-12-24 but for what the
+plans folder's `plans\OPEN_ITEMS.md` still lists), moved here 2026-12-22. All behind `host_options().park_unlimited` (`OT_PARK_UNLIMITED`).
 
 **The limits it lifts**
 
@@ -86,16 +86,28 @@ Retail's own files still hold 5 layers.
 - The fill under a raised piece: retail's fill tables have the ground in row 0 and one flat top in rows 1 to 4, set at the layer's height. Layers 5 to 9 use row 4 (`fill_row`); no new models.
 - The camera looks at the ground up to layer 4 as in retail and rises with the cursor above that (`LevelEditor::editor_update`).
 - Room: ring 128 times retail's (100x100 covered ten high uses 192,500 nodes of ~286,000; a full ring hangs the load), heap 64 MB (22 MB or more left in the fullest parks tried), the rail lookup table sized by the nodes (`RailKit::setup_lookup`, retail 2000).
-- `zone_room` stops placing at 40,000 objects (`kMaxObjects`; model and node numbers are 16 bits). Nothing on screen says why.
+- `zone_room` stops placing at 40,000 objects (`kMaxObjects`; model and node numbers are 16 bits); the editor then shows retail's "PARK IS FULL" (`refresh_budget`).
 - Speed in the fullest parks under Wine: 0.3 s for one placement, 1.3 s for a load, 7 s to build Test Play.
 - Retail bug fixed on the way: saving a park with a gap name of 24 characters or more (the disc's PARK30) stopped the game; the name is cut.
 - Test: `park_layers_test.cpp`.
+
+**32 gaps.** Built (2026-12-24): `park_extended::item_records()` (32, retail 10) is every reader's count; never write 10. Retail's own files hold ten.
+Test Play's gap list is `gap_rows()`: retail's 0x005283d0 has 16 rows, so the extended one is at `kGapRows` 0x7ff09000 (32 rows and an end, ids
+`kFirstGapId` + item); code that takes a name's address for a string of the image asks `in_gap_rows` too.
+
+**Undo and change of size.** Built (2026-12-24): `park_history.hpp` (host only, `park_history_test.cpp`), `level_editor_undo.cpp`.
+
+- Undo: Ctrl+Z or Backspace, the left stick pressed in (not when the player has an action on it, nor with the right stick also in), or the menu's Undo line.
+- A step is the park before a change (cells, gaps, theme, size; for a new park its name and scores too). Up to 100 steps and 32 MB, at least 20 of the largest parks. A new change: call `before_change()` before it and `remember()` once it is made.
+- One step: turns in a row; a gap with what the menu that opens with it changes; an existing gap's menu from open to closed. A half made gap is dropped first and uses no step. Loading a park clears the steps; Test Play keeps them.
+- Going back changes up to 64 pieces one by one; more, or another theme or size, builds the park again (`park: changed` / `park: built again` in the log).
+- Change size: menu states 0x12 (sizes) and 0x13 ("Cut off N pieces?", defaults to NO). Centred; pieces not wholly inside go, with what stands on them and their gaps. A park with a pool or floor moves by even cells, so it can sit one cell off the middle.
 
 **Driving and testing it**
 
 - Editor keys: Enter or pad A place, pad Y erase, pad B rotate, F1/F2 set, F3/F4 piece, numpad + view, numpad 4/6 turn the view, Esc menu. Save's overwrite question defaults to NO (Up, Enter).
 
-- Headless editor driving (`scripts/play/qs/shots.py NAME 0 free DELIVERIES SHOTS keys OT_QUICK_START= OT_QUICK_MODE=`): Right x5 from poll 530, Enter 710 and 900 reach the editor (~poll 1300). In the editor Enter = Place, F1 (0x3b) = next set, arrows step the cursor (edge each press), Esc = the menu (Continue, Test Play, New Park, Set Theme, Save, Load, Delete, Pre-made parks, Exit). New Park opens the size menu (state 7, 5 sizes), then "Erase current park?". Frames trail polls by 50-100.
+- Headless editor driving (`scripts/play/qs/shots.py NAME 0 free DELIVERIES SHOTS keys OT_QUICK_START= OT_QUICK_MODE=`): Right x5 from poll 530, Enter 710 and 900 reach the editor (~poll 1300). In the editor Enter = Place, F1 (0x3b) = next set, arrows step the cursor (edge each press), Esc = the menu (Continue, Test Play, Undo, New Park, Change size, Set Theme, Save, Load, Delete, Pre-made parks, Exit; without the option no Undo and no Change size). In the gap menu Esc does nothing: Delete (0xd3) or Done goes back. New Park opens the size menu (state 7, 5 sizes), then "Erase current park?". Frames trail polls by 50-100.
 - With the option the size menu has 7 entries (down x5 = 60x60, x6 = 100x100); the "Erase current park?" confirm defaults to NO (Up, then Enter).
   Editor input only lands from about poll 1700. Test Play's loading screen needs Enter at widely spaced polls (q+1300, q+2300, ...); a 17000-delivery
   run is ~9800 polls. Scripts: the session scratchpad's `bigtheme.sh` pattern (New Park, Set Theme, Test Play).

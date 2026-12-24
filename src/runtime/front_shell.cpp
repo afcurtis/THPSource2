@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "level_set.hpp"
+#include "park_extended.hpp"
 #include "front.hpp"
 
 namespace opentony::runtime::frontend {
@@ -220,7 +221,8 @@ void FrontScreens::launch_game_level(std::uint32_t level, std::uint32_t mode) {
     set_global_word(m_, front::kGameMode, mode);
     set_global_word(m_, front::kPlayerCount, (mode == 1 || mode == 2 || mode == 3 || mode == 10) ? 1 : 2);
     if (global_byte(m_, kPark) != 0) {
-        set_global_word(m_, 0x0056dd58, 0x005283d0);
+        park_extended::make_gap_rows(m_);
+        set_global_word(m_, 0x0056dd58, park_extended::gap_rows());   // retail: 0x005283d0
     } else {
         const std::int32_t current = static_cast<std::int32_t>(global_word(m_, front::kCurrentLevel));
         if (level_set::thps1_row(current) || level_set::imported_row(current)) {

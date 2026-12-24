@@ -68,6 +68,9 @@ std::string pad_prompt(bp::Action action, int player) {
         const std::string left = button(bp::Action::kL1), right = button(bp::Action::kR1);
         return left.empty() || right.empty() ? bp::code(bp::picture(set, bp::kDpadHorizontal)) : left + right;
     }
+    case bp::Action::kUndo:   // the left stick pressed in, unless an action of the player's is on it
+        return std::any_of(kBindings.begin(), kBindings.end(), [](const Binding& b) { return retail<std::int32_t>(b.pad_button) == bp::kLeftStick; }) ? std::string()
+                                                                                                                                             : bp::code(bp::picture(set, bp::kLeftStick));
     case bp::Action::kMenuBack: return menu_back_is_east() ? bp::code(bp::picture(set, bp::kEast)) : button(action);
     default: return button(action);
     }
@@ -102,6 +105,7 @@ std::string token(bp::Action action, int player) {
     case bp::Action::kLeftRight:
     case bp::Action::kPages: return "LEFT/RIGHT";
     case bp::Action::kUpDown: return "UP/DOWN";
+    case bp::Action::kUndo: return "CTRL Z";
     default: return key_prompt(action, 0, "");
     }
 }

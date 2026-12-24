@@ -163,6 +163,7 @@ void retail_park_in_the_extended_editor() {
         expect(file[0] == 0x25 && file[1] == 0x4e, "the option off writes retail's file");
     }
     Park p(true);
+    p.mem.fill(kGapItems, 0x11, 32 * kItemBytes);
     p.mem.fill(kCells, 0x55, 16 * 16 * 0x20);       // (what the load left there)
     p.mem.write(kFile, file);
     p.lg.parse_buffer(kFile, kOut + 8);
@@ -171,11 +172,55 @@ void retail_park_in_the_extended_editor() {
         expect(p.mem.u16(park_extended::ref_at(p.row(15), 15, k)) == (k < 4 ? kRiser : (k == 4 ? kOpen : 0xffffu)), "a retail park's layer " + std::to_string(k));
         expect(p.mem.u16(park_extended::ref_at(p.row(0), 0, k)) == 0xffff && p.mem.u8(park_extended::turn_at(p.row(0), 0, k)) == 0, "its empty cell");
     }
+    for (std::uint32_t i = 0; i < 32; ++i) {
+        expect(p.mem.u8(kGapItems + i * kItemBytes + 0xc) == 0x80 && p.mem.cstring(kGapItems + i * kItemBytes + 0xd) == "Gap " + std::to_string(i + 1), "a retail park's gap " + std::to_string(i + 1));
+    }
+}
+
+// The gap records: ten, or 32 with the extended editor; the file holds ten while no more are used
+void gaps(bool extended) {
+    Park p(extended);
+    const std::string who = extended ? "extended: " : "retail: ";
+    const std::uint32_t most = extended ? 32 : 10;
+    p.mem.set8(kGapMarker, 1);
+    const auto item = [&](std::uint32_t i) { return kGapItems + i * kItemBytes; };
+    const auto stored = [&]() {
+        const std::uint32_t size = p.lg.serialize_buffer(kOut);
+        return p.mem.bytes(p.mem.u32(kOut), size);
+    };
+    const auto count = [](const std::vector<std::uint8_t>& file) {
+        const auto park = park_format::decode(file.data(), file.size());
+        return park ? park->gaps.size() : 0;
+    };
+    expect(!extended || count(stored()) == 10, who + "an empty park's records");
+    for (std::uint32_t i = 0; i < most; ++i) {
+        expect(p.lg.add_item(i % 16, 0, i / 16, 0xffffffff) == i && p.lg.add_item(i % 16, 0, 8 + i / 16, i) == i, who + "gap " + std::to_string(i + 1));
+    }
+    expect(p.lg.add_item(0, 0, 15, 0xffffffff) == 0xffffffff, who + "one more is refused");
+    p.mem.set32(item(most - 1) + 0x28, 7);
+    const std::vector<std::uint8_t> file = stored();
+    expect(!extended || count(file) == 32, who + "a full park's records");
+    const std::vector<std::uint8_t> before = p.mem.bytes(kGapItems, most * kItemBytes);
+    p.lg.init_statics(1);
+    p.mem.write(kFile, file);
+    p.lg.parse_buffer(kFile, kOut + 8);
+    bool same = p.mem.cstring(item(most - 1) + 0xd) == "Gap " + std::to_string(most);
+    for (std::uint32_t i = 0; i < most; ++i) {
+        for (std::uint32_t k = 0; k < 0xd; ++k) {
+            same = same && p.mem.u8(item(i) + k) == before[i * kItemBytes + k];
+        }
+        same = same && p.mem.u32(item(i) + 0x28) == (i == most - 1 ? 7u : 0u);
+    }
+    expect(same, who + "saved and loaded");
+    p.lg.remove_items_at((most - 1) % 16, 0, (most - 1) / 16);
+    expect(!extended || count(stored()) == 31, who + "the last one taken away");
 }
 
 }  // namespace
 
 int main() {
+    gaps(false);
+    gaps(true);
     stack(false);
     stack(true);
     retail_park_in_the_extended_editor();
