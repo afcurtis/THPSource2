@@ -524,14 +524,16 @@ public:
             }
         }
     }
+    // false: there is a file and it cannot be read (it must not be written over)
     bool load(const std::filesystem::path& path) {
+        skaters_.clear();
         std::ifstream in(path, std::ios::binary);
         if (!in) {
-            skaters_.clear();
-            return false;
+            std::error_code error;
+            return !std::filesystem::exists(path, error) && !error;
         }
         read(in);
-        return true;
+        return !in.bad();
     }
     // written whole to a temporary beside it, then renamed over it: a run cut off leaves the old file or the new, never half of one
     bool save(const std::filesystem::path& path) const {
@@ -543,6 +545,7 @@ public:
                 return false;
             }
             write(out);
+            out.flush();   // (a full disk shows here, not before)
             if (!out) {
                 return false;
             }

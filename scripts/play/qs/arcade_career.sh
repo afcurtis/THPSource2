@@ -16,7 +16,7 @@ expect() {
 }
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 11000 750:enter:2 800:enter:2 5100:enter:2 OT_ARCADE=1 OT_CAREER_TEST=60:0x1f >/dev/null 2>&1
 run="$out/run.txt"
-expect "challenge: career: progress starts empty"
+expect "challenge: career: progress read"
 expect "options: quick start: career, level 0"
 expect "challenge: career: level 0 has 5 of 10 goals"
 expect "scores: arcade CAREER run written silently"

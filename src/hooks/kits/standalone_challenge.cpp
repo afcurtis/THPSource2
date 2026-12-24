@@ -499,7 +499,7 @@ void career_join(const std::filesystem::path& folder) {
     const auto saves = opentony::stats::honest_saves(opentony::stats::load_career_saves(career_saves_folder(folder)), c.cheated);
     const bool fresh = opentony::stats::join_careers(c.career, saves, opentony::scores::load(folder / opentony::scores::kFileName).records);
     say(std::string("career: Classic Mode's saves and the older contests ") + (fresh ? "add to it" : "have nothing new"));
-    if (fresh && !c.career.save(c.path)) {
+    if (fresh && !c.path.empty() && !c.career.save(c.path)) {
         say("career: the progress file could not be written");
     }
 }
@@ -512,7 +512,11 @@ void career_load() {
     c.loaded = true;
     if (const std::filesystem::path folder = scores_folder(); !folder.empty()) {
         c.path = folder / "arcade_career.tsv";
-        say(std::string("career: progress ") + (c.career.load(c.path) ? "read" : "starts empty"));
+        const bool good = c.career.load(c.path);
+        say(good ? "career: progress read" : "career: the progress file cannot be read: this session's is not kept");
+        if (!good) {
+            c.path.clear();
+        }
         if (runtime::host_options().arcade) {
             career_join(folder);
         }

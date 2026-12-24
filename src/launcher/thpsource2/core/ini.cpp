@@ -167,6 +167,7 @@ bool IniFile::save(const std::filesystem::path& path) const {
         std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
         const std::string body = text();
         out.write(body.data(), static_cast<std::streamsize>(body.size()));
+        out.flush();   // (a full disk shows here, not before)
         if (!out) {
             return false;
         }

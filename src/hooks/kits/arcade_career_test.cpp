@@ -174,7 +174,11 @@ int main() {
         const std::filesystem::path path = std::filesystem::temp_directory_path() / "opentony_arcade_career_test.tsv";
         std::filesystem::remove(path);
         ac::Career missing;
-        CHECK(!missing.load(path) && missing.of(0).got(0) == 0);
+        CHECK(missing.load(path) && missing.of(0).got(0) == 0);
+        std::filesystem::create_directory(path);   // there, and not to be read as a file: never written over
+        CHECK(!missing.load(path) && !missing.save(path) && std::filesystem::is_directory(path));
+        std::filesystem::remove(path);
+        std::filesystem::remove(path.string() + ".tmp");
         CHECK(c.save(path));
         ac::Career loaded;
         CHECK(loaded.load(path) && loaded.of(3).got(0) == 10 && loaded.of(3).got(15) == 2 && loaded.of(0).got(0) == 0);
