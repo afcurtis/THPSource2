@@ -152,6 +152,7 @@ add_executable(THPSource2 WIN32
     ${OPENTONY_LAUNCHER_MAIN}
     "${OPENTONY_LAUNCHER_DIR}/app/platform.cpp"
     "${OPENTONY_LAUNCHER_DIR}/app/launcher.rc"
+    utf8_manifest.rc   # the UTF-8 code page: std::filesystem's narrow paths throw on a letter outside the system's own
     ${OPENTONY_LAUNCHER_SOURCES}
 )
 target_include_directories(THPSource2 PRIVATE "${OPENTONY_ROOT}/src" "${OPENTONY_LAUNCHER_DIR}/core" "${OPENTONY_LAUNCHER_DIR}/app" "${OPENTONY_FONT_HINTS_INCLUDE}")
