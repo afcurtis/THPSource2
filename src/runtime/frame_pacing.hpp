@@ -2,6 +2,7 @@
 // `limiter_ticks` is that two. The default reproduces retail; the launcher's frame rate (OT_FRAME_RATE) sets it. No host state lives in guest memory.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
@@ -411,27 +412,64 @@ inline std::uint32_t object_steps(std::uint32_t object, Tick&& tick_of) {   // l
     return whole;
 }
 
-// Cars and platforms at 60 and 120 fps. The gate above makes them move in 30 Hz steps, which shows as choppiness. Their real state is left alone (so their speed is retail's); on the frames
-// the gate skips, the object is drawn from the point between where it stood before its last update and where it stands now. `MotionSnap` is the state before the update (host-side).
+// Cars and platforms above 30 fps. The gate above makes them move in 30 Hz steps, which shows as choppiness. Their real state is left alone (so their speed is retail's); every frame draws the
+// object where it stood one retail frame ago (kMotionDelay), a point between two of its last states (drawn_motion). The states are kept with the time they were reached in, the sum of the frame
+// scales, because the gate's steps are not equally long: 30 does not divide 144 or 165 (4 or 5 frames a step), and at 60 a frame of no tick or of two shifts the gate. Blending each step over the
+// length of the one before it, as this did at first, drew a frame twice or skipped one at every change.
 struct MotionSnap {
     std::uint32_t pos[3] = {0, 0, 0};   // the object's position words (+8, +0xc, +0x10)
     std::uint32_t yaw = 0;              // +0x16, 12 bits
     std::uint32_t pitch = 0;            // +0x14, 12 bits
     std::uint32_t roll = 0;             // +0x18, 12 bits (platforms only: a car's is not blended)
     bool platform = false;              // a platform (vtable 0x005194f8, drawn from its own words) rather than a car (its transform rebuilt)
+    bool operator==(const MotionSnap&) const = default;
+};
+
+// An object's last states, oldest first, and when (MotionState::clock) it reached each. Eight reach back past kMotionDelay + kTurnWindow at every rate.
+struct MotionTrack {
+    static constexpr int kKept = 8;
+    MotionSnap snap[kKept];
+    std::uint64_t at[kKept] = {};
+    int count = 0;
+    void add(const MotionSnap& now, std::uint64_t clock) {
+        if (count == kKept) {
+            for (int k = 1; k < kKept; ++k) {
+                snap[k - 1] = snap[k];
+                at[k - 1] = at[k];
+            }
+            --count;
+        }
+        snap[count] = now;
+        at[count++] = clock;
+    }
+    [[nodiscard]] bool stands_at(const MotionSnap& now) const { return count > 0 && snap[count - 1] == now; }
 };
 
 struct MotionState {
-    std::unordered_map<std::uint32_t, MotionSnap> before;   // by object address, taken before the gated update ran
-    std::unordered_map<std::uint32_t, MotionSnap> real;     // the real state of an object whose drawn point is in its words, to put back at the start of the next frame
-    std::unordered_map<std::uint32_t, MotionSnap> drawn;    // the point written for the draw: the real state goes back only while the words still hold it (nothing else moved the object)
-    std::uint32_t ran_scale = 0;                            // the frame scale that update was handed (the length of the step it made)
+    std::uint64_t clock = 4096;                              // the frame scales (0x0056865c) of every frame the objects had, 256 a retail frame
+    std::uint64_t updated = 4096;                            // the clock at the last gated update
+    std::uint64_t evened = 4096;                             // the same on an even beat (even_beat): a platform's time, for it moves as far in a short step as in a long one
+    std::unordered_map<std::uint32_t, MotionTrack> tracks;   // by object address
+    std::unordered_map<std::uint32_t, MotionSnap> real;      // the real state of an object whose drawn point is in its words, to put back at the start of the next frame
+    std::unordered_map<std::uint32_t, MotionSnap> drawn;     // the point written for the draw: the real state goes back only while the words still hold it (nothing else moved the object)
 };
+
+// The time of a gated update on an even beat: a retail frame after the last one's, kept within a frame of the clock. (Above 30 fps an update comes on the first frame past a 30 Hz beat,
+// at most a frame late: 53 at 144.)
+inline std::uint64_t even_beat(std::uint64_t last, std::uint64_t clock) {
+    return std::clamp<std::uint64_t>(last + 256, clock - 64, clock);
+}
 
 inline MotionState& motion_state() {
     static MotionState value;
     return value;
 }
+
+// How far behind its real state an object is drawn: a retail frame, the least that always has a state on either side (the newest is a step less a frame old at most)
+constexpr std::uint64_t kMotionDelay = 256;
+// A car's own turn is uneven whatever the frame rate: a quarter of what is left a retail frame, then the last 11 degrees at once (WorldKit::update_traffic_object). It is drawn at the mean of
+// its angles over the last four retail frames, which makes that last step a short even turn.
+constexpr std::uint64_t kTurnWindow = 1024;
 
 // a + (b - a) x num / den on position words (two's complement); a step too long to be motion (a car put back at the start of its road) is not blended: b is returned
 inline std::uint32_t blend_position(std::uint32_t a, std::uint32_t b, std::uint32_t num, std::uint32_t den) {
@@ -452,6 +490,71 @@ inline std::uint32_t blend_angle(std::uint32_t a, std::uint32_t b, std::uint32_t
         return b & 0xfff;
     }
     return static_cast<std::uint32_t>(static_cast<std::int32_t>(a) + static_cast<std::int32_t>(static_cast<std::int64_t>(delta) * num / den)) & 0xfff;
+}
+
+// a step too long to be motion (an object put back at the start of its road): not blended on any axis, nor any angle
+inline bool motion_jumps(const MotionSnap& a, const MotionSnap& b) {
+    for (int axis = 0; axis < 3; ++axis) {
+        const std::int64_t delta = static_cast<std::int32_t>(b.pos[axis] - a.pos[axis]);
+        if (delta > 0x200000 || delta < -0x200000) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// the mean of an angle over the kTurnWindow before `when` (its first known value before the track's start or a jump), 12 bits
+inline std::uint32_t mean_angle(const MotionTrack& track, std::uint32_t MotionSnap::*angle, std::uint64_t when) {
+    double value[MotionTrack::kKept];   // unwrapped: each within half a turn of the next
+    const int last = std::clamp(track.count, 1, MotionTrack::kKept) - 1;
+    int first = last;
+    value[first] = track.snap[first].*angle;
+    while (first > 0 && !motion_jumps(track.snap[first - 1], track.snap[first])) {
+        std::int32_t delta = static_cast<std::int32_t>((track.snap[first].*angle - track.snap[first - 1].*angle) & 0xfff);
+        delta = delta > 0x7ff ? delta - 0x1000 : delta;
+        value[first - 1] = value[first] - delta;
+        --first;
+    }
+    const auto from = static_cast<double>(when - kTurnWindow);
+    const auto to = static_cast<double>(when);
+    const auto time = [&](int k) { return static_cast<double>(track.at[k]); };
+    double area = value[first] * std::max(0.0, std::min(to, time(first)) - from);
+    area += value[last] * std::max(0.0, to - std::max(from, time(last)));
+    for (int k = first; k < last && k + 1 < MotionTrack::kKept; ++k) {
+        const double left = std::max(from, time(k));
+        const double right = std::min(to, time(k + 1));
+        if (right > left) {
+            const double slope = (value[k + 1] - value[k]) / (time(k + 1) - time(k));
+            area += (value[k] + slope * ((left + right) / 2.0 - time(k))) * (right - left);
+        }
+    }
+    return static_cast<std::uint32_t>(std::lround(area / static_cast<double>(kTurnWindow))) & 0xfff;
+}
+
+// the state to draw at `clock`: between the two states around clock - kMotionDelay
+inline MotionSnap drawn_motion(const MotionTrack& track, std::uint64_t clock) {
+    const std::uint64_t when = clock - kMotionDelay;
+    int k = track.count - 1;
+    while (k > 0 && track.at[k - 1] >= when) {
+        --k;
+    }
+    MotionSnap to = track.snap[k];
+    if (k > 0 && when < track.at[k] && !motion_jumps(track.snap[k - 1], to)) {
+        const MotionSnap& from = track.snap[k - 1];
+        const auto num = static_cast<std::uint32_t>(when - track.at[k - 1]);
+        const auto den = static_cast<std::uint32_t>(track.at[k] - track.at[k - 1]);
+        for (int axis = 0; axis < 3; ++axis) {
+            to.pos[axis] = blend_position(from.pos[axis], to.pos[axis], num, den);
+        }
+        to.pitch = blend_angle(from.pitch, to.pitch, num, den);
+        to.yaw = blend_angle(from.yaw, to.yaw, num, den);
+        to.roll = to.platform ? blend_angle(from.roll, to.roll, num, den) : to.roll;
+    }
+    if (!to.platform) {
+        to.yaw = mean_angle(track, &MotionSnap::yaw, when);
+        to.pitch = mean_angle(track, &MotionSnap::pitch, when);
+    }
+    return to;
 }
 
 }  // namespace opentony::runtime::framepacing

@@ -130,6 +130,55 @@ int main() {
     CHECK(fp::blend_angle(0x10, 0x30, 1, 2) == 0x20 && fp::blend_angle(0xff0, 0x010, 1, 2) == 0 && fp::blend_angle(0x010, 0xff0, 1, 2) == 0);
     // the Bullring helicopter's rotor (a platform): yaw 0x3c7 to 0x077 in one 30 Hz step (-0x350), a quarter of it at 120, across 0 the short way
     CHECK(fp::blend_angle(0x3c7, 0x077, 64, 256) == 0x2f3 && fp::blend_angle(0x077, 0xd27, 64, 256) == 0xfa3);
+    // cars: at 144 fps the 30 Hz steps are 4 or 5 frames long; a car of 1000 a frame scale unit is drawn as far on every frame, its turn of 100 made at once is an even one over the window
+    {
+        fp::MotionTrack track{};
+        std::uint64_t clock = 4096;
+        double carry = 0.0;
+        double ticks = 0.0;
+        track.add(fp::MotionSnap{}, clock);
+        std::int64_t last = 0;
+        std::uint32_t last_yaw = 0;
+        bool even = true;
+        for (int frame = 0; frame < 144; ++frame) {
+            const long scale = fp::carried_round(256.0 * 30.0 / 144.0, carry);
+            clock += static_cast<std::uint64_t>(scale);
+            const double before = ticks;
+            ticks += 60.0 / 144.0;
+            if (static_cast<int>(ticks / 2.0) != static_cast<int>(before / 2.0)) {
+                fp::MotionSnap now;
+                now.pos[0] = static_cast<std::uint32_t>((clock - 4096) * 1000);
+                now.yaw = ticks > 30.0 ? 50 : 4046;   // (across 0)
+                track.add(now, clock);
+            }
+            const fp::MotionSnap drawn = fp::drawn_motion(track, clock);
+            if (frame > 30) {
+                even = even && std::abs(static_cast<std::int64_t>(drawn.pos[0]) - last - scale * 1000) <= 2;
+                const std::uint32_t turned = (drawn.yaw - last_yaw) & 0xfff;
+                even = even && turned <= 7;
+            }
+            last = drawn.pos[0];
+            last_yaw = drawn.yaw;
+        }
+        CHECK(even && last_yaw == 50);
+        // a platform's steps are as long whatever the frames: updates 4 or 5 frames apart (213, 267) are taken 256 apart once the beat has settled
+        std::uint64_t beat = 4096;
+        std::uint64_t now = 4096;
+        for (int step = 0; step < 40; ++step) {
+            now = 4096 + (static_cast<std::uint64_t>(step) * 256 + 53) / 54 * 54;   // the first frame past each 30 Hz beat
+            const std::uint64_t next = fp::even_beat(beat, now);
+            CHECK(next <= now && next + 64 >= now && (step < 30 || next == beat + 256));
+            beat = next;
+        }
+        // put back at the start of its road: there at once, neither slid along any axis nor turned on the way; and the clock standing still draws the same point
+        fp::MotionSnap start;
+        start.pos[0] = track.snap[track.count - 1].pos[0] - 0x1000;
+        start.pos[2] = 0x7000000;
+        start.yaw = 0x800;
+        track.add(start, clock + 256);
+        CHECK(fp::drawn_motion(track, clock + 300) == start && fp::drawn_motion(track, clock + 300) == fp::drawn_motion(track, clock + 300));
+        CHECK(track.count == fp::MotionTrack::kKept && track.stands_at(start));
+    }
     // F1.5G: the music fade: off, 3 a call and the tick never read; on, 3 per two ticks with the half carried, a long gap counted as two ticks
     {
         bool read = false;

@@ -8,8 +8,12 @@
 #include "ride.hpp"
 
 #include <bit>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <unordered_map>
+#include <utility>
 
 // Phase 4.14c: main.cpp (0x00466b60..0x0046ae8f), the game's entry point and main loop: the polygon arena helpers, the display, the frame loop, the level load and teardown, the intro movies and the
 // start-up and shut-down sequences. Written from the machine code: the compiler's choices (the unsigned magic-number division by 240 of the screen scale, 16-bit stores, the order of the stack
@@ -643,15 +647,30 @@ void CoreKit::game_gameplay_update() {
             set_half_at(m_, object + 0x18, snap.roll);
         }
     };
-    const auto same_snap = [](const framepacing::MotionSnap& a, const framepacing::MotionSnap& b) {
-        return a.pos[0] == b.pos[0] && a.pos[1] == b.pos[1] && a.pos[2] == b.pos[2] && a.pitch == b.pitch && a.yaw == b.yaw && a.roll == b.roll && a.platform == b.platform;
+    // The point each is drawn at. The renderer reads an object's position when it draws, so that point is put in the object's own words and the real state is put back at the start of the next frame
+    // (the restore below). A car's transform is rebuilt from it; the others are drawn from the words themselves. One that something else moved since its update is drawn where it stands.
+    const auto draw_smoothed = [&] {
+        auto& motion = framepacing::motion_state();
+        for_each_smoothed([&](Word object, bool platform) {
+            const auto found = motion.tracks.find(object);
+            const framepacing::MotionSnap now = read_snap(object, platform);
+            if (found == motion.tracks.end() || !found->second.stands_at(now)) {
+                return;
+            }
+            motion.real[object] = now;
+            write_snap(object, framepacing::drawn_motion(found->second, motion.clock));
+            motion.drawn[object] = read_snap(object, platform);
+            if (!platform) {
+                engine(0x00461bf0, {object});
+            }
+        });
     };
     if (framepacing::pacing().count_30hz && !framepacing::motion_state().real.empty()) {   // restore: the real state, in place of the point drawn last frame (only objects still in their list, still at that point)
         auto& motion = framepacing::motion_state();
         for_each_smoothed([&](Word object, bool platform) {
             const auto found = motion.real.find(object);
             const auto drawn = motion.drawn.find(object);
-            if (found == motion.real.end() || drawn == motion.drawn.end() || found->second.platform != platform || !same_snap(read_snap(object, platform), drawn->second)) {
+            if (found == motion.real.end() || drawn == motion.drawn.end() || found->second.platform != platform || read_snap(object, platform) != drawn->second) {
                 return;
             }
             write_snap(object, found->second);
@@ -682,6 +701,9 @@ void CoreKit::game_gameplay_update() {
             }
             object = next;
         }
+        if (framepacing::pacing().count_30hz) {   // (frozen: each stays at the point it was last drawn at, not a step ahead at its real one)
+            draw_smoothed();
+        }
     } else {
         engine(0x004498f0);
         clear_explosion_stack();
@@ -691,11 +713,21 @@ void CoreKit::game_gameplay_update() {
         if (gate) {
             framepacing::gate_time().scale += global_word(m_, 0x0056865c);
             framepacing::gate_time().step += global_word(m_, 0x0056a93c);
+            framepacing::motion_state().clock += global_word(m_, 0x0056865c);
         }
-        if (gate && object_frame) {   // cars and platforms: where each stands before the update, to draw between it and where it stands after
-            auto& before = framepacing::motion_state().before;
-            before.clear();
-            for_each_smoothed([&](Word object, bool platform) { before[object] = read_snap(object, platform); });
+        if (gate && object_frame) {   // cars and platforms: one that is new, or was moved by something else since its last update, starts its track again from where it stands
+            auto& motion = framepacing::motion_state();
+            std::unordered_map<Word, framepacing::MotionTrack> kept;
+            for_each_smoothed([&](Word object, bool platform) {
+                const framepacing::MotionSnap now = read_snap(object, platform);
+                framepacing::MotionTrack& track = kept[object];
+                if (const auto found = motion.tracks.find(object); found != motion.tracks.end() && found->second.stands_at(now)) {
+                    track = found->second;
+                } else {
+                    track.add(now, platform ? motion.evened : motion.updated);
+                }
+            });
+            motion.tracks = std::move(kept);
         }
         if (object_frame) {
             engine(0x00480fd0, {global_word(m_, globals::kBaddyList)});
@@ -709,7 +741,6 @@ void CoreKit::game_gameplay_update() {
             if (gate && object_frame) {   // the objects see the time of every frame since they last ran
                 set_global_word(m_, 0x0056865c, framepacing::gate_time().scale);
                 set_global_word(m_, 0x0056a93c, framepacing::gate_time().step);
-                framepacing::motion_state().ran_scale = framepacing::gate_time().scale;
                 framepacing::gate_time() = {};
             }
             if (object_frame) {
@@ -725,35 +756,14 @@ void CoreKit::game_gameplay_update() {
                 set_global_word(m_, 0x0056865c, frame_scale);
                 set_global_word(m_, 0x0056a93c, frame_step);
             }
+            if (gate && object_frame) {   // where the update left each
+                auto& motion = framepacing::motion_state();
+                motion.updated = motion.clock;
+                motion.evened = framepacing::even_beat(motion.evened, motion.clock);
+                for_each_smoothed([&](Word object, bool platform) { motion.tracks[object].add(read_snap(object, platform), platform ? motion.evened : motion.updated); });
+            }
             if (gate) {
-                // cars and platforms: the renderer reads an object's position when it draws, so the position drawn is put in the object's own words and the real state is put back at the start of the
-                // next frame (the restore above). A frame the gate ran draws where the object stood before the update, one that it skipped the point between that and where it stands now, by the share of
-                // the step passed: smooth, a 30 Hz frame behind. A car's transform is rebuilt from it; a platform is drawn from the words themselves.
-                const Word num = object_frame ? 0 : framepacing::gate_time().scale;
-                const Word den = framepacing::motion_state().ran_scale;
-                for_each_smoothed([&](Word object, bool platform) {
-                    auto& motion = framepacing::motion_state();
-                    const auto found = motion.before.find(object);
-                    if (found == motion.before.end() || found->second.platform != platform || den == 0) {
-                        return;
-                    }
-                    const framepacing::MotionSnap& was = found->second;
-                    const framepacing::MotionSnap now = read_snap(object, platform);
-                    const Word share = num < den ? num : den;
-                    framepacing::MotionSnap drawn = now;
-                    for (Word k = 0; k < 3; ++k) drawn.pos[k] = framepacing::blend_position(was.pos[k], now.pos[k], share, den);
-                    drawn.pitch = framepacing::blend_angle(was.pitch, now.pitch, share, den);
-                    drawn.yaw = framepacing::blend_angle(was.yaw, now.yaw, share, den);
-                    if (platform) {
-                        drawn.roll = framepacing::blend_angle(was.roll, now.roll, share, den);
-                    }
-                    motion.real[object] = now;
-                    write_snap(object, drawn);
-                    motion.drawn[object] = read_snap(object, platform);
-                    if (!platform) {
-                        engine(0x00461bf0, {object});
-                    }
-                });
+                draw_smoothed();
             }
             engine(0x00403bd0);
             // the countdown of the level start: a camera whose skater stands (state 0 with no trick, or 7) takes the step word
@@ -819,6 +829,29 @@ void CoreKit::game_gameplay_update() {
     }
 }
 
+// OT_MOVER_TRACE=N (scripts/play/qs/movers.py): every object of the three moving lists as each of the first N frames of a level draws it, and the camera's place
+static void trace_movers(RetailMemory& m) {
+    static long left = [] {
+        const char* asked = std::getenv("OT_MOVER_TRACE");
+        return asked == nullptr ? 0L : std::atol(asked);
+    }();
+    if (left <= 0) {
+        return;
+    }
+    --left;
+    const Word view = global_word(m, 0x005620e0);
+    std::fprintf(stderr, "mover frame: scale %u frames %u step %u clock %u camera %d %d %d\n", global_word(m, 0x0056865c), global_word(m, 0x0056a940), global_word(m, 0x0056a93c),
+                 global_word(m, 0x005685f4), view == 0 ? 0 : static_cast<std::int32_t>(word_at(m, view + 4)), view == 0 ? 0 : static_cast<std::int32_t>(word_at(m, view + 8)),
+                 view == 0 ? 0 : static_cast<std::int32_t>(word_at(m, view + 12)));
+    for (const Word list : {globals::kBaddyList, globals::kGameList, globals::kPowerUpList}) {
+        for (Word object = global_word(m, list); object != 0; object = next_object(m, object)) {
+            std::fprintf(stderr, "mover: %08x %08x %x %.3f %.3f %.3f %d %d %d\n", object, word_at(m, object), half_at(m, object + 0x3c), static_cast<std::int32_t>(word_at(m, object + 8)) / 4096.0,
+                         static_cast<std::int32_t>(word_at(m, object + 0xc)) / 4096.0, static_cast<std::int32_t>(word_at(m, object + 0x10)) / 4096.0, half_at(m, object + 0x14),
+                         half_at(m, object + 0x16), half_at(m, object + 0x18));
+        }
+    }
+}
+
 // 0x0046a0f0
 void CoreKit::game_display() {
     animation_clock_update();
@@ -836,6 +869,7 @@ void CoreKit::game_display() {
     if (turned_skater != 0) {
         put_orientation(g_arcade_facing.turned);
     }
+    trace_movers(m_);
     display();
     if (turned_skater != 0) {
         put_orientation(g_arcade_facing.facing);
