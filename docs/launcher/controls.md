@@ -22,6 +22,8 @@ The launcher writes only what the game's reader accepts. That reader is `PadInpu
 `src/runtime/pad_input.cpp`); a refused file makes it put every binding back to its defaults. The rules follow from that reader, and
 `core/bindings.cpp` simulates it on the retail defaults:
 
+- **Clearing** a key or a hotkey: right-click, Delete, or X on a controller (`clear_asked`). The keys table of Controls > Players is folded away while neither player uses the keyboard.
+- **Shown names.** `key_label` (`core/bindings.cpp`) gives every key as on the keyboard (`[`, Enter, Left Shift); the file keeps the retail names below.
 - **Key names.** An action has up to three key names, separated by commas with no spaces, matched without regard to case against the
   256-name table at `0x0052eff0`. The launcher reads that table from the player's `THawk2.exe`, or from `opentony\thawk2_static.img`;
   it keeps no game data of its own. Code 3 is named `"2 "`, and `GetPrivateProfileString` trims the trailing space, so the game cannot

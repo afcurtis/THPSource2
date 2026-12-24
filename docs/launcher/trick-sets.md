@@ -21,7 +21,7 @@ career's records are never written in a quick start (the save lock above), so no
   (`TrickScript_QueueStart`, `0x00492290`), which only a rail or lip starts); a special trick is on one slot only and a
   special combination holds one special. A trick is on one row of the set only: each list greys a trick another row or special holds ("already in set").
 - **Locks**: a padlock left of each dropdown (every Flip, Grab and Lip row and each special slot) locks it: its dropdowns and the slot's X are greyed, and
-  Shuffle, Clear and Use their tricks keep it. Stored as the set's `Locked` key (`Up+Flip|Special2`). The game's requirement for the hidden characters' tricks is met by a quick start, which opens every skater, so every trick of
+  Shuffle, Clear and Start from keep it. Stored as the set's `Locked` key (`Up+Flip|Special2`). The game's requirement for the hidden characters' tricks is met by a quick start, which opens every skater, so every trick of
   TRICKS.BIN is offered (105, 54 of them specials); buying does not apply. Each trick shows its base score, "Kickflip (100)", "The 900 (8,000)" (`TrickInfo::points`: the
   word of the first score command, `0x0a`, in the trick's script; the shop's price at `+0x22` is not it), and each section of a list is ordered by it, the most first, then by name.
 - **Shuffle**, at the top of each page (`TrickCatalog::shuffle`): every row of the page that has a trick gets another of the page's own kind (Flip tricks only flip
@@ -31,11 +31,11 @@ career's records are never written in a quick start (the save lock above), so no
   beside it, asks "Set every trick on this page to None?" (on Specials, empties every slot). Both are kept at once, like every change (no undo).
 - **The data** is the player's own: `core/trick_sets.cpp` reads `Data\Unpacked\data\data\TRICKS.BIN` (made by the first start; until then the row is greyed with a note)
   through the runtime's trick database (`src/runtime/trick_database.cpp`, the same code the game's table builder runs), so the names, the indices and each skater's own set
-  ("Start from" and "Use their tricks": `TrickConfig_InitializeCharacter` on the skater's key stream) are the game's. The labels are the launcher's names for the
+  ("Start from": `TrickConfig_InitializeCharacter` on the skater's key stream) are the game's. The labels are the launcher's names for the
   actions (Flip, Grab, Grind; the codes 9 to 12 are Circle, Square, Cross and Triangle in the symbol font's order).
 - **The file**: `Config\TrickSets.ini`, one section a set; each combination's key (`Up+Flip`, `UpRight+Flip`, `Up,Up+Grind`) names its trick by the database's name (`kickflip`;
   empty: none), `Special1`..`Special5` are `<combination>: <trick>` (`Right,Down+Grab: the 900`). It is written the moment it changes, as the settings are
-  (Use their tricks and Delete ask first). A line the game could not take (an unknown name, a trick off its page, a special twice) is listed under the editor and left out.
+  (Start from, unless the set is empty or as the last Start from left it, and Delete ask first). A line the game could not take (an unknown name, a trick off its page, a special twice) is listed under the editor and left out.
 - **The game's side** (`standalone_options.cpp`, `write_quick_tricks`): with `OT_QUICK_START`, `OT_QUICK_TRICKS` (checked whole: record indices below `0x80` or `0xff`,
   special combinations below 36, each special's two bytes both set or both empty) is written at the quick start's level select, after the skater is chosen, to the binding block
   (`+0xcc`, `0x35` bytes) of all 20 career records and to the alternate block Tony Hawk's third style reads (`0x0056a690`). The level's object set-up builds the player's

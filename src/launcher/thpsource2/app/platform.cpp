@@ -4,6 +4,7 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cwchar>
 #include <cwctype>
 #include <fstream>
@@ -308,6 +309,104 @@ bool region_uses_imperial() {
     wchar_t measure[4] = {};
     return GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_IMEASURE, measure, 4) > 0 && measure[0] == L'1';   // "0" metric, "1" US
 }
+
+namespace {
+
+HANDLE folder_show = nullptr, folder_play = nullptr, folder_answer = nullptr;
+
+// The folder's identity on its disk, the same however its path is written; the path's hash where the file system has none
+std::wstring folder_key(const fs::path& root) {
+    std::uint64_t file = 0;
+    DWORD volume = 0;
+    const HANDLE folder = CreateFileW(root.wstring().c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (folder != INVALID_HANDLE_VALUE) {
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (GetFileInformationByHandle(folder, &info)) {
+            volume = info.dwVolumeSerialNumber;
+            file = static_cast<std::uint64_t>(info.nFileIndexHigh) << 32 | info.nFileIndexLow;
+        }
+        CloseHandle(folder);
+    }
+    if (file == 0) {
+        file = 14695981039346656037ull;
+        for (const wchar_t c : root.wstring()) {
+            file = (file ^ static_cast<std::uint64_t>(std::towlower(c))) * 1099511628211ull;
+        }
+    }
+    wchar_t text[64];
+    swprintf(text, 64, L"Local\\THPSource2-%08lx-%016llx", volume, static_cast<unsigned long long>(file));
+    return text;
+}
+
+// Brings a visible window of a program in the folder `context` forward: the game's, while the launcher's is hidden
+BOOL CALLBACK raise_program_of(HWND window, LPARAM context) {
+    const auto& folder = *reinterpret_cast<const std::wstring*>(context);
+    DWORD id = 0;
+    GetWindowThreadProcessId(window, &id);
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) != nullptr) {
+        return TRUE;
+    }
+    const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    if (process == nullptr) {
+        return TRUE;
+    }
+    std::wstring path(32768, L'\0');
+    DWORD length = static_cast<DWORD>(path.size());
+    const bool named = QueryFullProcessImageNameW(process, 0, path.data(), &length) != 0;
+    CloseHandle(process);
+    path.resize(named ? length : 0);
+    if (path.size() <= folder.size() || _wcsnicmp(path.c_str(), folder.c_str(), folder.size()) != 0) {
+        return TRUE;
+    }
+    if (IsIconic(window)) {
+        ShowWindow(window, SW_RESTORE);
+    }
+    SetForegroundWindow(window);
+    return FALSE;
+}
+
+}  // namespace
+
+FolderClaim claim_folder(const fs::path& root, const fs::path& build, bool play) {
+    const std::wstring key = folder_key(root);
+    const HANDLE owner = CreateMutexW(nullptr, FALSE, key.c_str());   // never closed: this process's end gives it back
+    folder_show = CreateEventW(nullptr, FALSE, FALSE, (key + L"-show").c_str());
+    folder_play = CreateEventW(nullptr, FALSE, FALSE, (key + L"-play").c_str());
+    folder_answer = CreateEventW(nullptr, FALSE, FALSE, (key + L"-answer").c_str());
+    if (owner == nullptr || folder_show == nullptr || folder_play == nullptr || folder_answer == nullptr) {
+        return FolderClaim::First;   // no way to tell: a launcher that starts is worth more
+    }
+    const auto taken = [](DWORD result) { return result == WAIT_OBJECT_0 || result == WAIT_ABANDONED_0; };
+    if (taken(WaitForSingleObject(owner, 0))) {
+        return FolderClaim::First;
+    }
+    AllowSetForegroundWindow(ASFW_ANY);   // this process was just started by the player, so it may bring a window forward; the other may not until told
+    ResetEvent(folder_answer);
+    SetEvent(play ? folder_play : folder_show);
+    const HANDLE either[] = {owner, folder_answer};
+    const DWORD result = WaitForMultipleObjects(2, either, FALSE, 40000);
+    if (taken(result)) {   // it was closing, and has closed
+        ResetEvent(folder_show);
+        ResetEvent(folder_play);
+        return FolderClaim::First;
+    }
+    if (result != WAIT_OBJECT_0 + 1) {
+        return FolderClaim::Silent;
+    }
+    std::wstring folder = build.wstring();
+    folder.push_back(L'\\');
+    EnumWindows(raise_program_of, reinterpret_cast<LPARAM>(&folder));
+    return FolderClaim::Shown;
+}
+
+FolderRequest folder_request() {
+    if (folder_play != nullptr && WaitForSingleObject(folder_play, 0) == WAIT_OBJECT_0) {
+        return FolderRequest::Play;
+    }
+    return folder_show != nullptr && WaitForSingleObject(folder_show, 0) == WAIT_OBJECT_0 ? FolderRequest::Show : FolderRequest::None;
+}
+
+void folder_request_done() { SetEvent(folder_answer); }
 
 unsigned long current_process_id() {
     return GetCurrentProcessId();

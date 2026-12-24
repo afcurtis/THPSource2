@@ -8,11 +8,16 @@
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -337,6 +342,67 @@ bool region_uses_imperial() {
     const bool imperial = measure != nullptr && measure[0] == 2;
     freelocale(user);
     return imperial;
+}
+
+namespace {
+
+// A socket named after the folder, in no file system (an abstract one): whoever binds it has the folder until the process ends, and a second start writes to it
+int folder_socket = -1;
+sockaddr_un folder_asker{};
+socklen_t folder_asker_length = 0;
+
+}  // namespace
+
+FolderClaim claim_folder(const fs::path& root, const fs::path&, bool play) {
+    struct stat info{};
+    folder_socket = ::socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (folder_socket < 0 || ::stat(root.c_str(), &info) != 0) {
+        return FolderClaim::First;   // no way to tell: a launcher that starts is worth more
+    }
+    const std::string name = "thpsource2-" + std::to_string(::getuid()) + "-" + std::to_string(static_cast<std::uint64_t>(info.st_dev)) + "-" +
+                             std::to_string(static_cast<std::uint64_t>(info.st_ino));
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    std::memcpy(address.sun_path + 1, name.data(), name.size());
+    const auto length = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + name.size());
+    const auto* at = reinterpret_cast<const sockaddr*>(&address);
+    if (::bind(folder_socket, at, length) == 0 || errno != EADDRINUSE) {
+        return FolderClaim::First;
+    }
+    // an address of its own for the answer (autobind), then asked; a launcher that is closing gives the name up instead
+    const int asker = ::socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    sockaddr_un own{};
+    own.sun_family = AF_UNIX;
+    if (asker < 0 || ::bind(asker, reinterpret_cast<const sockaddr*>(&own), sizeof(sa_family_t)) != 0) {
+        return FolderClaim::Silent;
+    }
+    const char ask = play ? 'p' : 's';
+    ::sendto(asker, &ask, 1, 0, at, length);
+    FolderClaim claim = FolderClaim::Silent;
+    for (int tries = 0; tries < 400 && claim == FolderClaim::Silent; ++tries) {
+        pollfd answer{asker, POLLIN, 0};
+        if (::poll(&answer, 1, 100) > 0) {
+            claim = FolderClaim::Shown;
+        } else if (::bind(folder_socket, at, length) == 0) {
+            claim = FolderClaim::First;
+        }
+    }
+    ::close(asker);
+    return claim;
+}
+
+FolderRequest folder_request() {
+    char ask = 0;
+    folder_asker_length = sizeof folder_asker;
+    if (folder_socket < 0 || ::recvfrom(folder_socket, &ask, 1, 0, reinterpret_cast<sockaddr*>(&folder_asker), &folder_asker_length) != 1) {
+        return FolderRequest::None;
+    }
+    return ask == 'p' ? FolderRequest::Play : FolderRequest::Show;
+}
+
+void folder_request_done() {
+    const char answer = 'k';
+    ::sendto(folder_socket, &answer, 1, 0, reinterpret_cast<const sockaddr*>(&folder_asker), folder_asker_length);
 }
 
 unsigned long current_process_id() {

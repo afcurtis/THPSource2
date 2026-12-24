@@ -8,6 +8,8 @@
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <string_view>
+#include <utility>
 
 namespace thpsource2 {
 
@@ -538,7 +540,25 @@ Bindings read_bindings(const IniFile& ini, const RetailTables& tables, std::vect
 }
 
 std::string key_label(const std::string& retail_name) {
-    return retail_name.size() > 3 && retail_name.compare(0, 3, "PAD") == 0 ? "Numpad " + retail_name.substr(3) : retail_name;
+    // the retail names that are not what the key says; the rest (letters, digits, F1) are as they are
+    static constexpr std::pair<std::string_view, std::string_view> kNames[] = {
+        {"ESC", "Esc"}, {"EQUAL", "="}, {"BACK", "Backspace"}, {"TAB", "Tab"}, {"LBRACE", "["}, {"RBRACE", "]"}, {"RETURN", "Enter"}, {"LCTRL", "Left Ctrl"},
+        {"Colon", ";"}, {"QUOTE", "'"}, {"Tilde", "`"}, {"LSHIFT", "Left Shift"}, {"BKSLASH", "\\"}, {"COMMA", ","}, {"RSHIFT", "Right Shift"}, {"STAR", "Numpad *"},
+        {"LALT", "Left Alt"}, {"SPACE", "Space"}, {"CAPITAL", "Caps Lock"}, {"NUMLOCK", "Num Lock"}, {"SCROLL", "Scroll Lock"}, {"PadDel", "Numpad ."}, {"OEM_102", "< >"},
+        {"PADEQ", "Numpad ="}, {"PADENTR", "Numpad Enter"}, {"PADCOMMA", "Numpad ,"}, {"RCTRL", "Right Ctrl"}, {"RALT", "Right Alt"}, {"SYSRQ", "Print Screen"},
+        {"PAUSE", "Pause"}, {"HOME", "Home"}, {"UP", "Up"}, {"PGUP", "Page Up"}, {"LEFT", "Left"}, {"RIGHT", "Right"}, {"END", "End"}, {"DOWN", "Down"}, {"PGDOWN", "Page Down"},
+        {"INS", "Insert"}, {"DEL", "Delete"}, {"LWIN", "Left Windows"}, {"RWIN", "Right Windows"}, {"APPS", "Menu"}, {"POWER", "Power"}, {"SLEEP", "Sleep"}, {"WAKE", "Wake"},
+        {"KANA", "Kana"}, {"CONVERT", "Convert"}, {"NOCONVERT", "No Convert"}, {"YEN", "Yen"}, {"KANJI", "Kanji"}, {"PREVTRK", "Previous Track"}, {"NEXTTRK", "Next Track"},
+        {"PLAYPAUSE", "Play/Pause"}, {"MEDIASTOP", "Media Stop"}, {"MUTE", "Mute"}, {"VOLDOWN", "Volume Down"}, {"VOLUMEUP", "Volume Up"}, {"CALC", "Calculator"},
+        {"WEBHOME", "Web Home"}, {"WEBSEARCH", "Web Search"}, {"WEBFAV", "Web Favorites"}, {"WEBREF", "Web Refresh"}, {"WEBSTOP", "Web Stop"}, {"WEBFWD", "Web Forward"},
+        {"WEBBACK", "Web Back"}, {"MYCOMPUTER", "My Computer"}, {"MAIL", "Mail"}, {"MEDIASLCT", "Media Select"}};
+    const std::string name = trim(retail_name);   // ("2 " has a space after it)
+    for (const auto& [retail, shown] : kNames) {
+        if (name == retail) {
+            return std::string(shown);
+        }
+    }
+    return name.size() > 3 && name.compare(0, 3, "PAD") == 0 ? "Numpad " + name.substr(3) : name;
 }
 
 std::vector<Conflict> find_conflicts(const Bindings& b, const RetailTables& tables) {

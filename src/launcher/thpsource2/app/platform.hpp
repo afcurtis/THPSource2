@@ -27,6 +27,16 @@ long run_isolated(const std::filesystem::path& program, const std::vector<std::s
 // Runs the batch file `script` (cmd.exe /c, a hidden console: the tools the script runs need one) with `argument`, and does not wait: it outlives this process. False with `error` when it did not start
 bool start_batch(const std::filesystem::path& script, const std::string& argument, std::string& error);
 
+// One launcher an install folder (`root`). First: this process has the folder until it ends. Shown: another has it and has brought its window (or the game's, a program
+// in `build`) forward; this one ends. Silent: another has it and does not answer. A launcher that is closing or still starting is waited for, at most 40 s.
+// `play`: the one that has the folder is asked to start the game too
+enum class FolderClaim { First, Shown, Silent };
+FolderClaim claim_folder(const std::filesystem::path& root, const std::filesystem::path& build, bool play);
+// For the one that has it, each frame: what a second start asks, answered with folder_request_done once done
+enum class FolderRequest { None, Show, Play };
+FolderRequest folder_request();
+void folder_request_done();
+
 // This process's id (the update script waits for it to close)
 unsigned long current_process_id();
 

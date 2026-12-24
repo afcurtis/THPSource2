@@ -100,15 +100,15 @@ ImVec4 kGood = ImVec4(0.45f, 0.85f, 0.45f, 1.0f);
 ImVec4 kBad = ImVec4(1.0f, 0.45f, 0.40f, 1.0f);
 ImVec4 kNote = ImVec4(0.95f, 0.78f, 0.35f, 1.0f);
 ImVec4 kDim = ImVec4(0.62f, 0.64f, 0.68f, 1.0f);
-const ImVec4 kAccent = ImVec4(0.89f, 0.40f, 0.09f, 1.0f);   // the icon's orange
-const ImVec4 kAccentHover = ImVec4(0.96f, 0.50f, 0.16f, 1.0f);
-const ImVec4 kAccentActive = ImVec4(0.78f, 0.33f, 0.06f, 1.0f);
+ImVec4 kAccent = ImVec4(0.89f, 0.40f, 0.09f, 1.0f);   // the icon's orange
+ImVec4 kAccentHover = ImVec4(0.96f, 0.50f, 0.16f, 1.0f);
+ImVec4 kAccentActive = ImVec4(0.78f, 0.33f, 0.06f, 1.0f);
 const ImVec4 kGo = ImVec4(0.18f, 0.52f, 0.25f, 1.0f);   // the Quick Start button and its page's start buttons
 const ImVec4 kGoHover = ImVec4(0.23f, 0.62f, 0.31f, 1.0f);
 const ImVec4 kGoActive = ImVec4(0.14f, 0.43f, 0.20f, 1.0f);
-const ImVec4 kSplit = ImVec4(0.84f, 0.45f, 0.13f, 1.0f);   // the home page's Play section: Split Screen in a warm orange, set apart from the quick starts' green
-const ImVec4 kSplitHover = ImVec4(0.92f, 0.53f, 0.19f, 1.0f);
-const ImVec4 kSplitActive = ImVec4(0.72f, 0.37f, 0.10f, 1.0f);
+ImVec4 kSplit = ImVec4(0.84f, 0.45f, 0.13f, 1.0f);   // the home page's Play section: Split Screen in a warm orange, set apart from the quick starts' green
+ImVec4 kSplitHover = ImVec4(0.92f, 0.53f, 0.19f, 1.0f);
+ImVec4 kSplitActive = ImVec4(0.72f, 0.37f, 0.10f, 1.0f);
 const ImVec4 kArcade = ImVec4(0.80f, 0.56f, 0.09f, 1.0f);   // the home page's Arcade Mode card's accent: sunset gold
 const ImVec4 kCareer = ImVec4(0.18f, 0.42f, 0.62f, 1.0f);   // the home page's Classic Mode card's accent: steel blue
 // gold: the dot on the High Scores button after a new best, and the Last run card
@@ -385,6 +385,7 @@ void apply_theme(bool light);
 // Console mode led by a controller: tooltips are not shown on hover but the focused item's is the hint bar's help line (App::tooltip)
 bool g_pad_help = false;
 std::string g_focused_tip;
+bool g_key_help = false;   // the same line with the arrow keys leading, on the pages that have room for it
 void style_ui(float scale);   // the sizes and the dark colours, at a scale (below)   // the colours of the dark or the light theme (below)
 
 class App {
@@ -722,6 +723,12 @@ public:
         return film_playing >= 0 ? film_shot_at >= 0.0 && film.position() < film_shot_at && !film.ended() : film_tiles.busy();
     }
 
+    // A key just pressed, by the name the launcher has for it, or SDL's
+    std::string pressed_key_name(SDL_Scancode scancode) const {
+        const std::uint8_t code = key_code_from_scancode(scancode);
+        return code != 0 && tables && !tables->key_names[code].empty() ? key_label(tables->key_names[code]) : std::string(SDL_GetScancodeName(scancode));
+    }
+
     // A hotkey's key (with the modifiers held) or controller combination. Escape cancels either; a modifier alone is not a key; the buttons are taken when the last one is released
     bool hotkey_capture_event(const SDL_Event& event) {
         HotkeyBinding& binding = settings.hotkeys[static_cast<std::size_t>(capture.hotkey)];
@@ -732,7 +739,7 @@ public:
                 } else if (!is_modifier_scancode(event.key.scancode)) {
                     const std::uint8_t code = key_code_from_scancode(event.key.scancode);
                     if (code == 0) {
-                        capture.message = std::string(SDL_GetScancodeName(event.key.scancode)) + " can't be bound. Choose another key.";
+                        capture.message = pressed_key_name(event.key.scancode) + " can't be bound. Choose another key.";
                     } else {
                         binding.key = code;
                         binding.mods = ((event.key.mod & SDL_KMOD_CTRL) != 0 ? kHotkeyCtrl : 0u) | ((event.key.mod & SDL_KMOD_ALT) != 0 ? kHotkeyAlt : 0u) |
@@ -794,7 +801,7 @@ public:
         if (!capture.pad && capture.player_two && event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
             const std::uint8_t code = key_code_from_scancode(event.key.scancode);
             if (code == 0) {
-                capture.message = std::string(SDL_GetScancodeName(event.key.scancode)) + " can't be bound. Choose another key.";
+                capture.message = pressed_key_name(event.key.scancode) + " can't be bound. Choose another key.";
                 return true;
             }
             assign_player_two_key(capture.action, capture.slot, code);
@@ -804,7 +811,7 @@ public:
         if (!capture.pad && event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
             const std::uint8_t code = key_code_from_scancode(event.key.scancode);
             if (code == 0 || !tables || !key_bindable(*tables, code)) {
-                capture.message = std::string(SDL_GetScancodeName(event.key.scancode)) + " can't be bound. Choose another key.";
+                capture.message = pressed_key_name(event.key.scancode) + " can't be bound. Choose another key.";
                 return true;
             }
             assign_key(bindings, capture.action, capture.slot, code);
@@ -861,6 +868,7 @@ public:
             rescale();   // the window's height may have changed (a screenshot's --size, a display change)
         }
         g_pad_help = console && pad_input;
+        g_key_help = help_lines_shown() && !pad_input && ImGui::GetIO().NavVisible;
         g_focused_tip.clear();
         const bool hide_cursor = console && pad_input && !console_screenshot;   // the pointer hides while a controller is used, and comes back with the mouse
         if (hide_cursor != cursor_hidden) {
@@ -888,7 +896,7 @@ public:
             start_play();
         }
         ImGuiIO& io = ImGui::GetIO();
-        if ((capture.active && capture.pad) || initials_edit >= 0 || stats_grid_pad() || film_playing >= 0) {   // the Progress grid: the launcher's own cursor (stats_place_cards)   // the initials' letters take the D-pad and the stick while one is being changed
+        if ((capture.active && capture.pad) || initials_edit >= 0 || film_playing >= 0) {   // the initials' letters take the D-pad and the stick while one is being changed
             io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
         } else if (SDL_GetTicks() >= nav_back_at) {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
@@ -959,6 +967,7 @@ public:
         const bool on_music = view == View::Films && film_music;   // the player: X plays and pauses, LT and RT are the previous and the next song
         if (pressed(ImGuiKey_GamepadFaceLeft) && on_music) {
             song_play_pause();
+        } else if (pressed(ImGuiKey_GamepadFaceLeft) && clear_focus_frame >= ImGui::GetFrameCount() - 1) {   // on a key's or a hotkey's field X clears it (clear_asked)
         } else if (pressed(ImGuiKey_GamepadFaceLeft) && view != View::Stats) {
             open_stats();
         }
@@ -991,7 +1000,7 @@ public:
             stats_sub = ((stats_sub + stats_step) % kStatsPageCount + kStatsPageCount) % kStatsPageCount;
             stats_level = -1;
             stats_skater = -1;
-            stats_card_cursor = -1;
+            stats_focus = kFocusFirst;
         }
     }
 
@@ -1016,6 +1025,7 @@ public:
         }
     }
     void update_tick() { auto_update_step(); }   // once a frame, on every screen (--update-now)
+    void request_play() { play_requested = play_requested || !task.running; }   // started again with --play
     bool game_running() const { return task.kind == Task::Kind::Play && task.running && task.game_started; }
 
 private:
@@ -1164,6 +1174,8 @@ private:
     int split_edit_player = -1;     // the Split Screen player whose Edit Tricks opened the editor (-1: the Quick Start page's)
     std::string split_edit_saved_set;   // the Quick Start page's trick set while that editor is open
     int trick_start_skater = 0;    // Edit Tricks' "Start from" skater
+    int trick_from_skater = 0;     // the skater and game just picked there, while it asks (start_set_from)
+    int trick_from_game = 2;
     int trick_start_game = 2;      // and the game whose tricks of theirs, when there is a choice
     std::vector<std::string> trick_notes;   // what of the tricks copied last is on other buttons than in their game
     char trick_filter[64] = {};    // the open trick list's search
@@ -1205,7 +1217,8 @@ private:
     TrophiesPage trophies;   // the Trophies page (app/trophies_page.hpp): read when it opens
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
     int stats_level_game = 0;       // the Levels grid's filter: 0 every game, 1..4 THPS1..THPS4 alone (not saved: All at each start, the person 2026-12-21)
-    int stats_card_cursor = -1;     // the Levels or Skaters grid: the card the controller is on (its index in the grid; -1 the first card skated)
+    static constexpr int kFocusNone = -1, kFocusFirst = -2;
+    int stats_focus = kFocusNone;   // the Levels or Skaters grid: the card to give the focus when it is next drawn (its level or skater, or the first that opens)
     int stats_level = -1;           // the Levels sub-page's open level (-1 the grid of every level), the Skaters' open skater
     int stats_skater = -1;
     bool board_loaded = false;
@@ -2522,6 +2535,10 @@ private:
             }
             return;
         }
+        if (g_key_help && ImGui::IsItemFocused()) {
+            g_focused_tip = text;
+            return;
+        }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled | extra)) {
             ImGui::BeginTooltip();
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
@@ -2559,7 +2576,7 @@ private:
                 ImGui::SameLine(0.0f, px(4.0f));
             }
             if (on) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.85f));
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(kAccent.x, kAccent.y, kAccent.z, light() ? 1.0f : 0.85f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHover);
                 ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentActive);
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
@@ -3981,7 +3998,9 @@ private:
         }
         // under the page, the footer's rule, a gap, and its buttons
         const float footer = ImGui::GetFrameHeight() * 1.6f + ImGui::GetStyle().ItemSpacing.y * 3.0f + 1.0f;
-        const float below = footer + (status_line_shown() ? ImGui::GetTextLineHeightWithSpacing() : 0.0f);
+        const float below = footer + (status_line_shown() ? ImGui::GetTextLineHeightWithSpacing() : 0.0f) +
+                            (help_lines_shown() ? help_lines_height() + ImGui::GetStyle().ItemSpacing.y : 0.0f) +
+                            (view == View::Split && !split_blocked().empty() ? ImGui::GetTextLineHeightWithSpacing() : 0.0f);
         // the page of a tab: its own scrolling area. NavFlattened, as every page and notice: the arrows and a controller walk in and out of it (without it Down stopped on a
         // frame round the page, and once in, the header, the presets and Done were out of reach)
         const auto page_area = [this, below](const char* id, void (App::*draw)()) {
@@ -4510,6 +4529,41 @@ private:
         binding_problems_box();
     }
 
+    // The key's or hotkey's field just drawn: whether the player asks to clear it. Right-click; Delete on the one pointed at or reached with the arrow keys; X on a controller
+    int clear_focus_frame = -1;   // the last frame such a field had the focus (X is not Progress there), and one with something to clear (the hint bar says so)
+    int clear_ready_frame = -1;
+    bool clear_asked(bool filled) {
+        const bool focused = ImGui::IsItemFocused();
+        if (focused) {
+            clear_focus_frame = ImGui::GetFrameCount();
+            clear_ready_frame = filled ? clear_focus_frame : clear_ready_frame;
+        }
+        if (!filled) {
+            return false;
+        }
+        const bool chosen = ImGui::IsItemHovered() || (focused && ImGui::GetIO().NavVisible);
+        return ImGui::IsItemClicked(ImGuiMouseButton_Right) || (chosen && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) || (focused && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false));
+    }
+    // A controller button's name in a sentence, as the last controller has it ("X", "Square")
+    const char* pad_word(SDL_GamepadButton button) const {
+        switch (SDL_GetGamepadButtonLabelForType(pad_type, button)) {
+        case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
+        case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
+        case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
+        case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y";
+        case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "Cross";
+        case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "Circle";
+        case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "Square";
+        case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "Triangle";
+        default: return button == SDL_GAMEPAD_BUTTON_SOUTH ? "A" : "X";
+        }
+    }
+    // "Click to change, right-click or Delete to clear." or, with a controller, "A to change, X to clear."
+    std::string clear_words() const {
+        return pad_input ? std::string(pad_word(SDL_GAMEPAD_BUTTON_SOUTH)) + " to change, " + pad_word(SDL_GAMEPAD_BUTTON_WEST) + " to clear."
+                         : std::string("Click to change, right-click or Delete to clear.");
+    }
+
     std::string hotkey_key_text(const HotkeyBinding& binding) const {
         if (binding.key == 0) {
             return "None";
@@ -4550,7 +4604,7 @@ private:
     static constexpr const char* kHoldNames[] = {"Tap", "0.25 s", "0.5 s", "1 s", "2 s", "3 s"};
 
     void hotkeys_tab() {
-        dim_wrapped("Click a field, then press a key or button combination. Right-click to clear.");
+        dim_wrapped((clear_words() + " A hotkey can be a key or a combination.").c_str());
         ImGui::Spacing();
         if (ImGui::BeginTable("##hotkeys", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
             ImGui::TableSetupColumn("Hotkey", ImGuiTableColumnFlags_WidthFixed, label_width() - px(10.0f));
@@ -4568,12 +4622,12 @@ private:
                 tooltip(kHotkeys[h].note);
                 ImGui::TableNextColumn();
                 const std::string overlap = hotkey_overlap(binding);
-                const std::string key_tip = overlap.empty() ? std::string("Click, then press a key. Ctrl, Alt and Shift combinations work. Right-click to clear.")
+                const std::string key_tip = overlap.empty() ? clear_words() + " Ctrl, Alt and Shift combinations work."
                                                             : "Also bound in-game to " + overlap + ". Both will trigger.";
                 if (!overlap.empty()) {
                     ImGui::PushStyleColor(ImGuiCol_Text, kNote);
                 }
-                if (button((hotkey_key_text(binding) + "##key").c_str(), key_tip.c_str(), -FLT_MIN)) {
+                if (button((hotkey_key_text(binding) + "###key").c_str(), key_tip.c_str(), -FLT_MIN)) {
                     capture = Capture{};
                     capture.active = true;
                     capture.hotkey = static_cast<int>(h);
@@ -4581,18 +4635,18 @@ private:
                 if (!overlap.empty()) {
                     ImGui::PopStyleColor();
                 }
-                if (binding.key != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                if (clear_asked(binding.key != 0)) {
                     binding.key = 0;
                     binding.mods = 0;
                 }
                 ImGui::TableNextColumn();
-                if (button((hotkey_pad_name(binding.pad) + "##pad").c_str(), "Click, then press the buttons together and release. Right-click to clear.", -FLT_MIN)) {
+                if (button((hotkey_pad_name(binding.pad) + "###pad").c_str(), (clear_words() + " Press the buttons together, then release.").c_str(), -FLT_MIN)) {
                     capture = Capture{};
                     capture.active = true;
                     capture.pad = true;
                     capture.hotkey = static_cast<int>(h);
                 }
-                if (binding.pad != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                if (clear_asked(binding.pad != 0)) {
                     binding.pad = 0;
                 }
                 ImGui::TableNextColumn();
@@ -5387,7 +5441,7 @@ private:
             stats_level = -1;
             stats_skater = -1;
         }
-        stats_card_cursor = -1;
+        stats_focus = kFocusFirst;
         view = View::Stats;
     }
 
@@ -5417,7 +5471,7 @@ private:
             if (segmented("##statssub", stats_sub, kStatsPages, kStatsPageCount)) {   // a tab pressed, another or the open one: it opens on its grid, never on a level or skater left open
                 stats_level = -1;
                 stats_skater = -1;
-                stats_card_cursor = -1;
+                stats_focus = kFocusNone;   // (the tab keeps it)
             }
             ImGui::EndGroup();
             if (stat_file.bad_lines > 0) {
@@ -5453,12 +5507,6 @@ private:
     }
 
     // A level's or a skater's page is open: Back and Esc return to the grid of all of them first
-    // the Levels or Skaters grid is up: the launcher moves its own cursor over the cards, and ImGui's gamepad navigation is off
-    bool stats_grid_pad() const {
-        return screen == Screen::Main && view == View::Stats && ((stats_sub == 0 && stats_level < 0) || (stats_sub == 1 && stats_skater < 0)) && !capture.active &&
-               !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
-    }
-
     // The Leaderboard on one level: back to All (Esc, B)
     bool scores_back() {
         if (view != View::Scores || board_level == kAllLevels) {
@@ -5474,10 +5522,12 @@ private:
             return false;
         }
         if (stats_sub == 0 && stats_level >= 0) {
+            stats_focus = stats_level;   // on the card it was opened from
             stats_level = -1;
             return true;
         }
         if (stats_sub == 1 && stats_skater >= 0) {
+            stats_focus = stats_skater;
             stats_skater = -1;
             return true;
         }
@@ -5511,7 +5561,7 @@ private:
 
     // The colours of the style mix: air, grind, manual, wall, lip, ground
     static ImVec4 style_colour(int k) {
-        static const ImVec4 kColours[opentony::stats::kStyleCount] = {ImVec4(0.30f, 0.62f, 0.95f, 1.0f), kAccent, ImVec4(0.36f, 0.74f, 0.40f, 1.0f),
+        const ImVec4 kColours[opentony::stats::kStyleCount] = {ImVec4(0.30f, 0.62f, 0.95f, 1.0f), kAccent, ImVec4(0.36f, 0.74f, 0.40f, 1.0f),
                                                                       ImVec4(0.66f, 0.46f, 0.90f, 1.0f), kGold, ImVec4(0.45f, 0.47f, 0.52f, 1.0f)};
         return kColours[k];
     }
@@ -5910,8 +5960,6 @@ private:
         const float tiles_h = px(12.0f) + ImGui::GetFontSize() * 1.9f + px(2.0f) + ImGui::GetStyle().ItemSpacing.y;
         // a level's card has one text line (its points), a skater's two (points, then the time and distance)
         const float card_h = ImGui::GetTextLineHeightWithSpacing() * (levels ? 1.0f : 2.0f) + ImGui::GetFontSize() * 1.15f + px(22.0f) + (levels ? tiles_h : 0.0f);
-        // the controller's cursor (the launcher's own, not ImGui's navigation, which is off on this grid: main loop): the d-pad or the left stick moves it
-        // over the cards skated (a card never skated is passed over), A opens its page
         const int count = static_cast<int>(places.size());
         std::vector<std::pair<int, int>> done;   // each card's completion
         for (const st::Place& p : places) {
@@ -5919,37 +5967,12 @@ private:
         }
         // a card to open: skated, or with something got that the visits do not hold (a save of the original game, THPS4's career, a contest's gold)
         const auto skated = [&](int k) { return k >= 0 && k < count && (places[static_cast<std::size_t>(k)].any() || done[static_cast<std::size_t>(k)].first > 0); };
-        if (!skated(stats_card_cursor)) {
-            stats_card_cursor = -1;
-            for (int k = 0; k < count && stats_card_cursor < 0; ++k) {
-                if (skated(k)) {
-                    stats_card_cursor = k;
-                }
-            }
+        // the card that asked for the focus: the one last opened, or the first that opens
+        int focus_card = -1;
+        for (int k = 0; k < count && stats_focus != kFocusNone && focus_card < 0; ++k) {
+            focus_card = skated(k) && (stats_focus == kFocusFirst || places[static_cast<std::size_t>(k)].id == stats_focus) ? k : -1;
         }
-        bool cursor_moved = false;
-        bool pad_open = false;
-        // A press that changes to a grid tab is still visible this frame; while ImGui's gamepad navigation is enabled,
-        // let it activate the tab without also opening the grid's selected card.
-        const bool grid_pad_controls = stats_grid_pad() && (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_NavEnableGamepad) == 0;
-        if (grid_pad_controls && stats_card_cursor >= 0) {
-            const auto held = [](ImGuiKey a, ImGuiKey b) { return ImGui::IsKeyPressed(a, true) || ImGui::IsKeyPressed(b, true); };
-            const int step = held(ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight) ? 1
-                           : held(ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft)    ? -1
-                           : held(ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadLStickDown)    ? columns
-                           : held(ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadLStickUp)        ? -columns
-                                                                                           : 0;
-            if (step != 0) {
-                for (int k = stats_card_cursor + step; k >= 0 && k < count; k += step) {
-                    if (skated(k)) {
-                        stats_card_cursor = k;
-                        cursor_moved = true;
-                        break;
-                    }
-                }
-            }
-            pad_open = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
-        }
+        stats_focus = kFocusNone;
         if (!ImGui::BeginTable(levels ? "##levelcards" : "##skatercards", columns, ImGuiTableFlags_SizingStretchSame)) {
             return;
         }
@@ -5965,6 +5988,21 @@ private:
             // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), "THPS1" in blue (the custom park none); a skater's
             // on the second line, the same colours (THPS3's and THPS4's in blue too)
             const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::game_name(p.id);
+            // a card that opens is a button for the arrow keys and a controller, under the card (the mouse meets the card itself, below); one that does not is passed over
+            bool clicked = false, focused = false;
+            if (opens) {
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                if (index == focus_card) {
+                    ImGui::SetKeyboardFocusHere();
+                }
+                ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));   // its edge is drawn below
+                ImGui::SetNextItemAllowOverlap();
+                clicked = ImGui::InvisibleButton("##open", ImVec2(ImGui::GetContentRegionAvail().x, card_h), ImGuiButtonFlags_EnableNav);
+                ImGui::PopStyleColor();
+                focused = ImGui::IsItemFocused();
+                tooltip(levels ? "Opens the level's page." : "Opens the skater's page.");
+                ImGui::SetCursorScreenPos(at);
+            }
             stats_card("##card", nullptr, card_h, [&]() {
                 const auto [got, total] = done[static_cast<std::size_t>(index)];
                 const char* name = levels ? p.name.c_str() : skater_label(p.id);
@@ -6036,25 +6074,10 @@ private:
                                       {board_speed_run_level(p.id) ? "SPEED RUN" : nullptr, speed.empty() ? std::string("-") : sc::run_time(speed.front().time_ms)}});
                 }
             });
-            // the controller's card: its edge in the accent (A opens it, above); the grid keeps it in view as it moves
-            if (pad_input && index == stats_card_cursor) {
+            if (focused && (pad_input || ImGui::GetIO().NavVisible)) {   // the focused card: its edge in the accent
                 ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(kAccent), px(6.0f), std::max(px(3.0f), 1.0f));
-                if (cursor_moved) {   // scrolled only as far as it takes: the top row brings the tabs back into view, a card already in view stays put
-                    const float top = ImGui::GetItemRectMin().y, bottom = ImGui::GetItemRectMax().y;
-                    const float win_top = ImGui::GetWindowPos().y, win_bottom = win_top + ImGui::GetWindowHeight();
-                    if (index < columns) {
-                        ImGui::SetScrollY(0.0f);
-                    } else if (top < win_top) {
-                        ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() - (win_top - top) - px(10.0f)));
-                    } else if (bottom > win_bottom) {
-                        ImGui::SetScrollY(ImGui::GetScrollY() + (bottom - win_bottom) + px(10.0f));
-                    }
-                }
             }
-            bool clicked = opens && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-            if (index == stats_card_cursor && pad_open) {
-                clicked = true;
-            }
+            clicked = clicked || (opens && ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left));
             if (opens && ImGui::IsItemHovered()) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                 ImGui::SetTooltip("%s", levels ? "Opens the level's page." : "Opens the skater's page.");
@@ -6109,15 +6132,14 @@ private:
             if (missing) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.4f);
             }
+            ImGui::PushStyleColor(ImGuiCol_Text, on ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : ImGui::GetStyle().Colors[ImGuiCol_Text]);
             const bool pressed = ImGui::Button(kGames[g]);
+            ImGui::PopStyleColor();
             if (missing) {
                 ImGui::PopStyleVar();
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                    ImGui::SetTooltip("Import your %s PSX disc image in Settings > System to add its levels.", kGames[g]);
-                }
+                tooltip((std::string("Import your ") + kGames[g] + " PSX disc image in Settings > System to add its levels.").c_str());
             } else if (pressed && !on) {
                 stats_level_game = g;
-                stats_card_cursor = -1;
             }
             ImGui::PopStyleColor(3);
             ImGui::PopStyleVar(2);
@@ -6827,7 +6849,7 @@ private:
         split.landed[static_cast<int>(st::TrickKind::bonus)] = 0;   // nor bonuses ("BIG DROP")
         if (split.total() > 0) {   // no heading: the bar and its legend say it (the "What you land" line was taken off 2026-12-03)
             ImGui::Spacing();
-            static const ImVec4 kKinds[st::kTrickKindCount] = {ImVec4(0.30f, 0.62f, 0.95f, 1.0f), kAccent, ImVec4(0.36f, 0.74f, 0.40f, 1.0f), kGold,
+            const ImVec4 kKinds[st::kTrickKindCount] = {ImVec4(0.30f, 0.62f, 0.95f, 1.0f), kAccent, ImVec4(0.36f, 0.74f, 0.40f, 1.0f), kGold,
                                                                ImVec4(0.66f, 0.46f, 0.90f, 1.0f), ImVec4(0.45f, 0.47f, 0.52f, 1.0f), ImVec4(0.90f, 0.40f, 0.55f, 1.0f)};
             ImDrawList* draw = ImGui::GetWindowDrawList();
             const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -8635,7 +8657,6 @@ private:
         // The two players side by side in equal columns (Player 1 left, Player 2 right), each column a form of its own: the labels and controls narrow to the column
         const float saved_label = form_label;
         const float saved_control = form_control;
-        const float players_width = ImGui::GetContentRegionAvail().x;   // what the two columns span: Start is centred under it
         const float column = std::floor((ImGui::GetContentRegionAvail().x - style.CellPadding.x * 4.0f) * 0.5f);
         const bool players_table = ImGui::BeginTable("##splitplayers", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_NoSavedSettings);
         for (int p = 0; players_table && p < 2; ++p) {
@@ -8695,37 +8716,37 @@ private:
         form_label = saved_label;
         form_control = saved_control;
         ImGui::Spacing();
-        const std::string clash = split_device_clash(settings);
-        if (!clash.empty()) {
-            ImGui::TextColored(kBad, "%s", clash.c_str());
-        }
         if (settings.player_two_device == kPlayerTwoKeyboard && settings.player_one_device != 2 && settings.player_one_device != 3) {
             dim_wrapped("Both players are on the keyboard. Set player 2's keys in Settings > Controls > Players. Some keyboards can't register many keys pressed at once.");
         }
         if (const int one = chosen_skater(settings.split_players[0]); one == chosen_skater(settings.split_players[1]) && !opentony::runtime::new_skaters::is_new(one) && settings.split_players[0].trick_set != settings.split_players[1].trick_set) {
             dim_wrapped("Same skater for both players: they share player 1's tricks.");
         }
-        ImGui::Spacing();
-        const bool blocked = tables && bindings_dirty() && !conflicts().empty();
-        const float start_width = std::min(label_width() + control_width(), players_width);
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::floor((players_width - start_width) * 0.5f));
-        ImGui::BeginDisabled(task.running || blocked || !check.usable() || !clash.empty());
+    }
+
+    // Why Split Screen cannot start, "" when it can: said over the bottom bar, where Start is
+    std::string split_blocked() const {
+        if (const std::string clash = split_device_clash(settings); !clash.empty()) {
+            return clash;
+        }
+        return tables && bindings_dirty() && !conflicts().empty() ? "Resolve binding conflicts in Settings > Controls to start." : "";
+    }
+
+    // Split Screen's Start, in the bottom bar: in view wherever the page is scrolled to
+    void split_start_button(ImVec2 size) {
+        ImGui::BeginDisabled(task.running || !check.usable() || !split_blocked().empty());
         ImGui::PushStyleColor(ImGuiCol_Button, kSplit);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kSplitHover);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, kSplitActive);
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-        ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.3f);
-        if (ImGui::Button(task.kind == Task::Kind::Play && task.running ? "Running###splitstart" : "Start###splitstart",
-                          ImVec2(start_width, ImGui::GetFrameHeight() * 1.8f))) {
+        ImGui::PushFont(g_heading_font, ImGui::GetStyle().FontSizeBase * 1.25f);
+        if (ImGui::Button(task.kind == Task::Kind::Play && task.running ? "Running###splitstart" : "Start###splitstart", size)) {
             start_play(-1, true);
         }
         ImGui::PopFont();
         ImGui::PopStyleColor(4);
         ImGui::EndDisabled();
         tooltip("Starts right in the level. Your save isn't affected.");
-        if (blocked) {
-            ImGui::TextColored(kBad, "%s", "Resolve binding conflicts in Settings > Controls to start.");
-        }
     }
 
     // Player two's second key set: a key in it leaves any other action of the set (the game's own keys are not changed: a key in both sets is player two's in a
@@ -8792,7 +8813,7 @@ private:
 
     // One player's keys for an action: up to three buttons side by side in the current table cell
     void key_cell(std::size_t a, int p, bool in_conflict) {
-        const char* tip = "Click to change, right-click to clear. Up to three keys per action.";
+        const std::string tip = clear_words() + " Up to three keys per action.";
         const auto& keys = p == 0 ? bindings.keys[a] : settings.player_two_keys[a];
         const float spacing = ImGui::GetStyle().ItemSpacing.x;
         const float width = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
@@ -8808,7 +8829,7 @@ private:
             char hex[8];
             std::snprintf(hex, sizeof hex, "%02X", static_cast<unsigned>(code));
             const std::string name = code == 0 ? std::string("+") : tables ? key_label(tables->key_names[code]) : std::string("Key ") + hex;
-            const std::string label = name + "##k" + std::to_string(p) + "_" + std::to_string(a) + "_" + std::to_string(slot);
+            const std::string label = name + "###k" + std::to_string(p) + "_" + std::to_string(a) + "_" + std::to_string(slot);
             // player 2's key that is also one of player 1's: in Split Screen it goes to player 2
             bool shared = false;
             if (p == 1 && code != 0 && player_keyboard(0) && player_keyboard(1)) {
@@ -8820,14 +8841,14 @@ private:
             if (tinted) {
                 ImGui::PushStyleColor(ImGuiCol_Text, in_conflict ? kBad : kNote);
             }
-            if (button(label.c_str(), shared ? "Also one of player 1's keys: in Split Screen it goes to player 2. Click to change, right-click to clear." : tip, width)) {
+            if (button(label.c_str(), (shared ? "Also one of player 1's keys: in Split Screen it goes to player 2. " + clear_words() : tip).c_str(), width)) {
                 capture = Capture{true, false, a, slot, ""};
                 capture.player_two = p == 1;
             }
             if (tinted) {
                 ImGui::PopStyleColor();
             }
-            if (code != 0 && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            if (clear_asked(code != 0)) {
                 if (p == 0) {
                     assign_key(bindings, a, slot, 0);
                 } else {
@@ -8838,6 +8859,7 @@ private:
         }
     }
 
+    bool players_keys_open = false;   // the keys table opened though neither player uses the keyboard
     void players_tab() {
         if (!tables_ready()) {
             return;
@@ -8870,10 +8892,23 @@ private:
         }
 
         section("Keys");
-        dim_wrapped(p2_keys ? "Click to change, right-click to clear. Up to three keys per action, pressed together."
-                            : "Click to change, right-click to clear. Up to three keys per action, pressed together. Player 2 is using a controller, so these keys aren't used.");
-        ImGui::Spacing();
         const auto problems = conflicts();
+        // both on controllers: folded away, a press opens it (a conflict in it stops the game from starting, so it shows then)
+        const bool keys_used = p2_keys || player_keyboard(0);
+        if (!keys_used && problems.empty()) {
+            dim_wrapped("Both players use controllers, so these keys aren't used in Split Screen.");
+            if (button(players_keys_open ? "Hide keys" : "Show keys", "Each player's keyboard keys.")) {
+                players_keys_open = !players_keys_open;
+            }
+            if (!players_keys_open) {
+                return;
+            }
+            ImGui::Spacing();
+        }
+        dim_wrapped((clear_words() + " Up to three keys per action, pressed together." +
+                     (p2_keys || !keys_used ? "" : " Player 2 is using a controller, so player 2's keys aren't used."))
+                        .c_str());
+        ImGui::Spacing();
         if (ImGui::BeginTable("##keys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
             ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, label_width() - px(60.0f));
             ImGui::TableSetupColumn("Player 1");
@@ -10384,6 +10419,37 @@ private:
         return changed;
     }
 
+    // Edit Tricks' "Start from": whether loading another skater's tricks loses any the player chose (`untouched`: the set as the skater before gave it)
+    static bool start_loses_tricks(const TrickSet& set, const TrickSet& untouched) {
+        bool any = false, changed = false;
+        for (std::size_t k = 0; k < kTrickCombos; ++k) {
+            any = any || (!set.combo_locked[k] && !set.combos[k].empty());
+            changed = changed || (!set.combo_locked[k] && set.combos[k] != untouched.combos[k]);
+        }
+        for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+            any = any || (!set.special_locked[k] && !set.specials[k].trick.empty());
+            changed = changed || (!set.special_locked[k] && !(set.specials[k] == untouched.specials[k]));
+        }
+        return any && changed;
+    }
+    // The set made the tricks of trick_from_skater in trick_from_game; a locked row or slot keeps its trick
+    void start_set_from(TrickSet& set) {
+        trick_start_skater = trick_from_skater;
+        trick_start_game = trick_from_game;
+        trick_notes.clear();
+        TrickSet own = trick_catalog->skater_set(trick_start_skater, trick_start_game, &trick_notes);
+        for (std::size_t k = 0; k < kTrickCombos; ++k) {
+            if (!set.combo_locked[k]) {
+                set.combos[k] = own.combos[k];
+            }
+        }
+        for (std::size_t k = 0; k < kSpecialSlots; ++k) {
+            if (!set.special_locked[k]) {
+                set.specials[k] = own.specials[k];
+            }
+        }
+    }
+
     void tricks_page() {
         const TrickCatalog* catalog = tricks_catalog();
         if (catalog == nullptr) {
@@ -10441,65 +10507,57 @@ private:
             ImGui::TextColored(kDim, "No sets. Click New to create one.");
             return;
         }
-        row("Start from", "Loads a skater's default tricks into this set.");
-        const float use_width = px(150.0f), game_width = px(90.0f), gap = ImGui::GetStyle().ItemSpacing.x;
+        row("Start from", "Choose a skater to replace this set's tricks with theirs. Locked tricks are kept.");
+        const float game_width = px(90.0f), gap = ImGui::GetStyle().ItemSpacing.x;
+        int from_skater = -1, from_game = 2;   // picked now
         const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone for a skater no other game (THPS1, an added disc) has
         const int start_game = std::find(games.begin(), games.end(), trick_start_game) != games.end() ? trick_start_game : std::max(games.front(), 2);   // (a new skater has none in THPS2)
-        ImGui::SetNextItemWidth(control_width() - gap - (games.size() > 1 ? game_width : use_width));   // with a choice of games the button is on the next line
+        ImGui::SetNextItemWidth(control_width() - (games.size() > 1 ? gap + game_width : 0.0f));
         if (ImGui::BeginCombo("##start", skater_list_name(trick_start_skater).c_str())) {
             for (const int k : offered_skaters()) {
                 if (!skater_is_custom(k) && ImGui::Selectable(skater_list_name(k).c_str(), trick_start_skater == k)) {
-                    trick_start_skater = k;
+                    from_skater = k;
+                    from_game = trick_start_game;
                 }
             }
             ImGui::EndCombo();
         }
+        tooltip("Choose a skater to replace this set's tricks with theirs. Locked tricks are kept.");
         if (games.size() > 1) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(game_width);
             const auto game_name = [](int game) { return "THPS" + std::to_string(game); };
             const bool games_open = ImGui::BeginCombo("##startgame", game_name(start_game).c_str());
             if (!games_open) {
-                tooltip("The game whose tricks to copy.");
+                tooltip("The game whose tricks to start from.");
             } else {
                 for (const int game : games) {
                     if (ImGui::Selectable(game_name(game).c_str(), game == start_game)) {
-                        trick_start_game = game;
+                        from_skater = trick_start_skater;
+                        from_game = game;
                     }
                 }
                 ImGui::EndCombo();
             }
         }
-        if (games.size() > 1) {
-            indent_to_control();
-        } else {
-            ImGui::SameLine();
+        if (from_skater >= 0) {
+            const std::vector<int> theirs = catalog->skater_games(from_skater);
+            trick_from_skater = from_skater;
+            trick_from_game = std::find(theirs.begin(), theirs.end(), from_game) != theirs.end() ? from_game : std::max(theirs.front(), 2);
+            // asked first, unless no trick of the player's own goes: the set is empty, or as it came from the skater before
+            if (start_loses_tricks(*set, catalog->skater_set(trick_start_skater, start_game, nullptr))) {
+                ImGui::OpenPopup("Replace this set's tricks?");
+            } else {
+                start_set_from(*set);
+            }
         }
-        if (button("Copy skater's tricks...", "Replaces this set with the skater's defaults.", games.size() > 1 ? control_width() : use_width)) {
-            ImGui::OpenPopup("Copy this skater's tricks?");
-        }
-        if (ImGui::BeginPopupModal("Copy this skater's tricks?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::Text("Replace every trick in \"%s\" with %s's tricks%s?", set->name.c_str(), skater_label(trick_start_skater),
-                        games.size() > 1 ? (" from THPS" + std::to_string(start_game)).c_str() : "");
-            ImGui::TextColored(kDim, "This cannot be undone.");
+        if (ImGui::BeginPopupModal("Replace this set's tricks?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            ImGui::Text("Replace the tricks in \"%s\" with %s's%s?", set->name.c_str(), skater_label(trick_from_skater),
+                        catalog->skater_games(trick_from_skater).size() > 1 ? (" from THPS" + std::to_string(trick_from_game)).c_str() : "");
+            ImGui::TextColored(kDim, "Locked tricks are kept. This can't be undone.");
             const float width = px(140.0f);
             if (ImGui::Button("Replace", ImVec2(width, 0))) {
-                trick_notes.clear();
-                TrickSet own = catalog->skater_set(trick_start_skater, start_game, &trick_notes);
-                own.name = set->name;
-                for (std::size_t k = 0; k < kTrickCombos; ++k) {   // a locked row keeps its trick
-                    if (set->combo_locked[k]) {
-                        own.combos[k] = set->combos[k];
-                    }
-                }
-                for (std::size_t k = 0; k < kSpecialSlots; ++k) {
-                    if (set->special_locked[k]) {
-                        own.specials[k] = set->specials[k];
-                    }
-                }
-                own.combo_locked = set->combo_locked;
-                own.special_locked = set->special_locked;
-                *set = own;
+                start_set_from(*set);
                 ImGui::CloseCurrentPopup();
             }
             ImGui::SameLine();
@@ -11269,6 +11327,10 @@ private:
             hints.push_back({west, "Space", song.active() && !song.paused() ? "Pause" : "Play"});
             hints.push_back({100, "P", "Previous"});
             hints.push_back({101, "N", "Next"});
+        } else if (clear_focus_frame == ImGui::GetFrameCount()) {   // a key's or a hotkey's field: X is its own
+            if (clear_ready_frame == clear_focus_frame) {
+                hints.push_back({west, "Delete", "Clear"});
+            }
         } else if (view != View::Stats) {
             hints.push_back({west, nullptr, "Progress"});
         }
@@ -11304,6 +11366,14 @@ private:
             left = ImGui::GetCursorPosX();
             ImGui::NewLine();
         }
+        if (view == View::Split) {
+            const float bar = height * 0.9f;
+            ImGui::SetCursorPosY(top + (height - bar) * 0.5f);
+            split_start_button(ImVec2(px(200.0f), bar));
+            ImGui::SameLine(0.0f, spread);
+            left = ImGui::GetCursorPosX();
+            ImGui::NewLine();
+        }
         // too narrow for them all: the hints a player needs least go first, so they never cover what is at the left
         const auto width = [&]() {
             float total = 0.0f;
@@ -11312,16 +11382,20 @@ private:
             }
             return total;
         };
+        const int west_kept = clear_ready_frame == ImGui::GetFrameCount() ? SDL_GAMEPAD_BUTTON_WEST : -1;
         const int least_needed[] = {SDL_GAMEPAD_BUTTON_NORTH, SDL_GAMEPAD_BUTTON_WEST, 100, 101, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_START, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
                                     SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST};
         for (const int pad : least_needed) {
             if (width() <= right - left) {
                 break;
             }
+            if (pad == west_kept) {   // Clear: said nowhere else for certain
+                continue;
+            }
             hints.erase(std::remove_if(hints.begin(), hints.end(), [pad](const Hint& h) { return h.pad == pad; }), hints.end());
         }
         const float hints_x = std::max(left, right - width());
-        if (view != View::Settings) {
+        if (!help_lines_shown()) {
             ImGui::AlignTextToFramePadding();
             ImGui::PushClipRect(ImGui::GetCursorScreenPos(), ImVec2(ImGui::GetWindowPos().x + hints_x - spread, ImGui::GetCursorScreenPos().y + height), true);
             ImGui::TextColored(kDim, "%s", g_focused_tip.c_str());
@@ -11477,6 +11551,11 @@ private:
     // the desktop's home page has nothing else down there
     bool status_line_shown() const { return !status.empty() && (console || view != View::Home); }
 
+    // Console mode's pages with controls of their own in the bottom bar (the settings' Presets, Split Screen's Start): the focused item's text has two lines over the bar
+    bool help_lines_shown() const { return console && (view == View::Settings || view == View::Split); }
+    static float help_lines_height() { return ImGui::GetTextLineHeight() * 2.0f; }
+    std::string help_text;
+
     // Under every page: the status line; the settings' Presets (and Save as, Delete) on their page; a way back to the home page at the right on
     // every other page. The ways to start the game are on the home page.
     void footer_bar() {
@@ -11486,8 +11565,28 @@ private:
             ImGui::TextColored(status_bad ? kBad : kGood, "%s", shortened_end(status, ImGui::GetContentRegionAvail().x).c_str());
             tooltip(status.c_str());
         }
+        if (view == View::Split) {   // why Start is greyed
+            if (const std::string blocked = split_blocked(); !blocked.empty()) {
+                ImGui::TextColored(kBad, "%s", shortened_end(blocked, ImGui::GetContentRegionAvail().x).c_str());
+                tooltip(blocked.c_str());
+            }
+        }
         if (console) {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float wide = ImGui::GetContentRegionAvail().x;
+            if (help_lines_shown()) {
+                ImGui::Dummy(ImVec2(wide, help_lines_height()));
+            }
             hint_bar();
+            if (help_lines_shown()) {   // drawn last: the bar's own buttons have a text too
+                if (!g_focused_tip.empty() || !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+                    help_text = g_focused_tip;   // (an open list keeps its setting's)
+                }
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+                draw->PushClipRect(at, ImVec2(at.x + wide, at.y + help_lines_height()), true);
+                draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, ImGui::GetColorU32(kDim), help_text.c_str(), nullptr, wide);
+                draw->PopClipRect();
+            }
             return;
         }
         const float button_height = ImGui::GetFrameHeight() * 1.6f;
@@ -11508,6 +11607,12 @@ private:
         const float left = ImGui::GetCursorPosX();
         const float right = left + ImGui::GetContentRegionAvail().x;
         const float width = std::clamp(right - left, px(150.0f), px(220.0f));
+        if (view == View::Split) {   // Start in the middle of the page, or as near as Done leaves room for
+            const float room = right - width - ImGui::GetStyle().ItemSpacing.x - left;
+            const float start = std::min(room, px(420.0f));
+            ImGui::SetCursorPos(ImVec2(left + std::min(room - start, std::max(0.0f, (right - left - start) * 0.5f)), top));
+            split_start_button(ImVec2(start, button_height));
+        }
         ImGui::SetCursorPos(ImVec2(std::max(left, right - width), top));   // placed, not SameLine's: the status text may have moved the line
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
         const bool done = view == View::Settings || view == View::Tricks || view == View::Split || view == View::ArcadeStats || view == View::Decks;   // pages that change something say Done; the boards say Back
@@ -11664,8 +11769,15 @@ void apply_theme(bool light) {
     const ImVec4 tab_selected = light ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : ImVec4(0.20f, 0.21f, 0.23f, 1.0f);
     kGood = light ? ImVec4(0.10f, 0.50f, 0.16f, 1.0f) : ImVec4(0.45f, 0.85f, 0.45f, 1.0f);
     kBad = light ? ImVec4(0.78f, 0.16f, 0.12f, 1.0f) : ImVec4(1.0f, 0.45f, 0.40f, 1.0f);
-    kNote = light ? ImVec4(0.62f, 0.38f, 0.02f, 1.0f) : ImVec4(0.95f, 0.78f, 0.35f, 1.0f);
+    kNote = light ? ImVec4(0.54f, 0.32f, 0.02f, 1.0f) : ImVec4(0.95f, 0.78f, 0.35f, 1.0f);
     kDim = light ? ImVec4(0.36f, 0.38f, 0.43f, 1.0f) : ImVec4(0.62f, 0.64f, 0.68f, 1.0f);
+    // the orange: on the light page a darker one, so that its words, and white on its buttons, have a contrast of 4.5:1 or more (a button under the pointer goes darker, not lighter)
+    kAccent = light ? ImVec4(0.68f, 0.28f, 0.03f, 1.0f) : ImVec4(0.89f, 0.40f, 0.09f, 1.0f);
+    kAccentHover = light ? ImVec4(0.60f, 0.24f, 0.02f, 1.0f) : ImVec4(0.96f, 0.50f, 0.16f, 1.0f);
+    kAccentActive = light ? ImVec4(0.52f, 0.20f, 0.02f, 1.0f) : ImVec4(0.78f, 0.33f, 0.06f, 1.0f);
+    kSplit = light ? ImVec4(0.69f, 0.31f, 0.04f, 1.0f) : ImVec4(0.84f, 0.45f, 0.13f, 1.0f);
+    kSplitHover = light ? ImVec4(0.61f, 0.27f, 0.03f, 1.0f) : ImVec4(0.92f, 0.53f, 0.19f, 1.0f);
+    kSplitActive = light ? ImVec4(0.53f, 0.23f, 0.02f, 1.0f) : ImVec4(0.72f, 0.37f, 0.10f, 1.0f);
     colors[ImGuiCol_Text] = light ? ImVec4(0.09f, 0.10f, 0.12f, 1.0f) : colors[ImGuiCol_Text];
     colors[ImGuiCol_WindowBg] = light ? ImVec4(0.95f, 0.955f, 0.965f, 1.0f) : ImVec4(0.08f, 0.085f, 0.095f, 1.0f);
     colors[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
@@ -11758,6 +11870,17 @@ int main(int argc, char** argv) {
     // --upscale-textures: the texture upscaler from the command line (no window; docs/LAUNCHER.md, "Upscaled textures")
     if (int upscale_exit = 0; upscale_command(install, argc, argv, upscale_exit)) {
         return upscale_exit;
+    }
+    // one launcher an install folder: a second start brings the first one's window forward and ends (a --screenshot writes nothing the other has open)
+    if (screenshot.empty()) {
+        const FolderClaim claim = claim_folder(install.root, install.build(), play);
+        if (claim == FolderClaim::Shown) {
+            return 0;
+        }
+        if (claim == FolderClaim::Silent) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "THPSource2", "THPSource2 is already open but isn't responding. Close it, then try again.", nullptr);
+            return 1;
+        }
     }
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");   // Console mode's full-screen window stays up behind another window
@@ -11876,6 +11999,18 @@ int main(int argc, char** argv) {
             } else if (event.type == SDL_EVENT_DROP_COMPLETE) {
                 app.drop_complete();
             }
+        }
+        if (const FolderRequest asked = app.quit ? FolderRequest::None : folder_request(); asked != FolderRequest::None) {   // THPSource2 was started again from this folder (closing: not answered, the new one takes over)
+            if (!hidden) {
+                if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0) {
+                    SDL_RestoreWindow(window);
+                }
+                SDL_RaiseWindow(window);
+                if (asked == FolderRequest::Play) {
+                    app.request_play();
+                }
+            }
+            folder_request_done();
         }
         // while the game runs the launcher steps aside, and comes back when it ends (it reads the run's result, the crash panel and the new scores then)
         if (app.game_running()) {

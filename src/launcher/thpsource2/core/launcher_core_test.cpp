@@ -1308,7 +1308,9 @@ void test_bindings() {
     Bindings bad = defaults;
     bad.keys[1][0] = 80;
     CHECK(!find_conflicts(bad, t).empty());
-    CHECK(key_label("PAD2") == "Numpad 2" && key_label("PAD+") == "Numpad +" && key_label("SPACE") == "SPACE" && key_label("PAD") == "PAD");
+    CHECK(key_label("PAD2") == "Numpad 2" && key_label("PAD+") == "Numpad +" && key_label("SPACE") == "Space" && key_label("PAD") == "PAD");
+    CHECK(key_label("LBRACE") == "[" && key_label("RBRACE") == "]" && key_label("RETURN") == "Enter" && key_label("PADENTR") == "Numpad Enter" && key_label("2 ") == "2" &&
+          key_label("BKSLASH") == "\\" && key_label("P") == "P" && key_label("F1") == "F1");
     // the conflict messages say it the way the keyboard page does (the game's retail name for code 80 is PAD2)
     RetailTables named = t;
     named.key_names[80] = "PAD2";
