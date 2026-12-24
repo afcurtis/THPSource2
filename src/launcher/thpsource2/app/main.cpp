@@ -5077,7 +5077,8 @@ private:
         if (!upscale_state_valid) {   // counted when the tab or the panel is drawn first, and again after a task: not every frame
             upscale_state_cached = upscale_setup::state(where.upscaler(), where.texture_dump(), where.upscaled(), upscale_options(),
                                                            (levels_in(opentony::runtime::level_set::kThps3) ? 1u << opentony::runtime::level_set::kThps3 : 0u) |
-                                                               (levels_in(opentony::runtime::level_set::kThps4) ? 1u << opentony::runtime::level_set::kThps4 : 0u));
+                                                               (levels_in(opentony::runtime::level_set::kThps4) ? 1u << opentony::runtime::level_set::kThps4 : 0u),
+                                                           upscale_setup::disc_folders(imported_root(), disc_state(opentony::runtime::level_set::kThps1).assets));
             upscale_state_valid = true;
         }
         return upscale_state_cached;
@@ -5213,8 +5214,8 @@ private:
         ImGui::AlignTextToFramePadding();
         if (!have || !detail) {
             ImGui::TextColored(kNote, "%s", !have ? "Not generated" : "Needs Smooth and anisotropic filtering");
-        } else if (st.census_new > 0) {   // a set made before new levels were in the census (THPS1's 2026-12-13, an imported THPS3 / THPS4 disc): Update adds only them
-            ImGui::TextColored(kNote, "%s", "Update available: new levels");
+        } else if (st.census_new > 0) {   // a set made before new levels were in the census (THPS1's 2026-12-13, an imported disc): Update adds only them
+            ImGui::TextColored(kNote, "%s", "Update available: new textures");
         } else {
             ImGui::TextDisabled("%d textures, %.0f MB", st.upscaled, static_cast<double>(st.upscaled_bytes) / 1048576.0);
         }
@@ -5265,7 +5266,7 @@ private:
         };
         status_row("Upscaler", st.tool && st.models ? "Installed" : st.tool ? "Model not installed" : "Not installed");
         status_row("Game textures", st.census           ? opentony::scores::thousands(st.dumped) + " found"
-                                    : st.census_new > 0 ? opentony::scores::thousands(st.dumped) + " found, new levels not scanned yet"
+                                    : st.census_new > 0 ? opentony::scores::thousands(st.dumped) + " found, new textures not scanned yet"
                                     : st.dumped > 0      ? opentony::scores::thousands(st.dumped) + " found (scan incomplete)"
                                                          : "Not scanned");
         status_row("Upscaled textures", have ? opentony::scores::thousands(st.upscaled) + " (" + std::to_string(static_cast<long long>(st.upscaled_bytes >> 20)) + " MB)"
@@ -5278,7 +5279,7 @@ private:
             ImGui::SameLine(px(80.0f));
             ImGui::TextUnformatted(fits);
             ImGui::SameLine(px(280.0f));
-            ImGui::TextColored(kDim, "about %.0f MB", static_cast<double>(us::estimate_bytes(scale)) / 1048576.0);
+            ImGui::TextColored(kDim, "about %.0f MB", static_cast<double>(us::estimate_bytes(scale, st)) / 1048576.0);
             if (scale == recommended) {
                 ImGui::SameLine(px(400.0f));
                 ImGui::TextColored(kGood, "Recommended for your display");
@@ -5314,7 +5315,7 @@ private:
         if (have && st.census_new > 0) {
             ImGui::PushTextWrapPos(width - ImGui::GetStyle().WindowPadding.x);
             ImGui::PushStyleColor(ImGuiCol_Text, kNote);
-            ImGui::TextWrapped("%s", "New levels' textures can now be upscaled. Update scans and upscales only those (a few minutes); "
+            ImGui::TextWrapped("%s", "New levels' or skaters' textures can now be upscaled. Update scans and upscales only those (a few minutes); "
                                      "the textures you already have are kept.");
             ImGui::PopStyleColor();
             ImGui::PopTextWrapPos();

@@ -178,7 +178,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   none. The game's own copy has one bit of alpha: **without its pictures (`OT_TEXTURE_PACK`) glass and beams are solid**, so the game adds the import's `levels\` to the pack itself (`standalone_video.cpp`, last), whatever the player's texture options. `see_through` (`sdl_video_gl.cpp`) keeps such a
   picture out of the cut-out path (multisampled coverage would sharpen it away); it only asks pictures of the texture's own size, so an upscaled one needs its own rule.
 - **Palette slots.** Retail has 80 for 256-colour palettes and a level brings up to 190: `wide_palette_slots` (`host_options.hpp`, with `OT_PARK_UNLIMITED`, which the launcher always sets) goes on to 255; past that palettes share the last number (Streets: 210 of its own, 26 of the PC's `SKSF_L`, 25 its cars, then skater and pick-ups). Only the strip's rows, which end at 80, need them apart.
-- `psx6::kVersion` is to be raised with any change of what is written: the pictures' keys come from it.
+- `psx6::kVersion` is to be raised with any change of what is written: the pictures' keys come from it. The upscaler's class table names them (`docs/launcher/upscaler.md`): write its rows again too.
 
 ### The Dreamcast disc's skaters (plans dreamcastTHPS1.md D5)
 

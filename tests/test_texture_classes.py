@@ -1,6 +1,7 @@
 """scripts/texture_classes.py and texture_census.py's recipe and merge (docs/post_phase_5/textureupscale.md, T3): the class rule, applied in its order."""
 
 import importlib.util
+import struct
 import sys
 from pathlib import Path
 
@@ -189,3 +190,29 @@ def test_two_colour_pack(tmp_path):
     _, _, twod = pack.read_png((tmp_path / "out" / f"{k(2)}.png").read_bytes())
     assert world[:4] == bytes([65, (100 * 65 + 255 * 35) // 100, (100 * 65 + 255 * 35) // 100, 255])   # cyan
     assert twod[:4] == bytes([(100 * 65 + 255 * 35) // 100, 65, (100 * 65 + 255 * 35) // 100, 255])    # magenta
+
+
+def test_disc_rows(tmp_path):
+    """--disc: an import's pictures and boards become `disc:` rows; the table's other rows stay, and an older import's go."""
+    def png(width, height):
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4s2I", 13, b"IHDR", width, height)
+
+    folder = tmp_path / "THPS1"
+    for name in (*classes.DISC_FOLDERS, "decks"):
+        (folder / name).mkdir(parents=True)
+    keys = ["00000000000000a1", "00000000000000a2", "00000000000000a3"]
+    for name, key in zip(classes.DISC_FOLDERS, keys, strict=True):
+        (folder / name / f"{key}.png").write_bytes(png(64, 32))
+    # a 2 x 1 board: the clear colour, then 2, 4, 6 of 31
+    header = b"BM" + struct.pack("<3I", 0, 0, 62) + struct.pack("<I2i2H6I", 40, 2, 1, 1, 8, 0, 0, 0, 0, 0, 0)
+    board = header + bytes([255, 0, 255, 0, 0x30, 0x20, 0x10, 0]) + bytes([0, 1, 0, 0])
+    (folder / "decks" / "g1test01.bmp").write_bytes(board)
+    tiled = tmp_path / "tiled.tsv"
+    tiled.write_text("".join(f"{key}\t{int(key == keys[0])}\n" for key in keys))
+    table = tmp_path / "table.tsv"
+    table.write_text(f"# x\n{keys[2]}\t64\t32\t2d\tperson\t1\n00000000000000ff\t8\t8\tworld\tdisc:wrap\t1\n")
+    classes.extend_with_disc(table, folder, tiled)
+    rows = {row[0]: row[1:] for row in classes.read_tsv(table)}
+    key = classes.surface_key(2, 1, bytes([0, 0, 0x86, 0x88]))
+    assert rows == {keys[0]: ["64", "32", "world", "disc:wrap", "1"], keys[1]: ["64", "32", "world", "disc:clamp", "1"],
+                    keys[2]: ["64", "32", "2d", "person", "1"], key: ["2", "1", "world", "disc:clamp", "1"]}

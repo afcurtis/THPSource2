@@ -1267,6 +1267,7 @@ char g_pack_dir[4096];   // up to six folders
 struct PackKey {
     uint64_t key;
     uint32_t dir; // which folder (0 = the first)
+    uint32_t last; // the last folder that has it too: the unscaled picture of an upscaled one (see_through)
 };
 PackKey *g_pack_keys = 0;
 uint32_t g_pack_count = 0;
@@ -3512,6 +3513,24 @@ bool pack_folder(uint32_t index, const char *&start, size_t &length) {
     }
 }
 
+// The file of a key in the `dir`-th folder. False when there is no such folder or its name is too long.
+bool pack_path(uint32_t dir, uint64_t key, char (&path)[1100]) {
+    const char *start = 0;
+    size_t length = 0;
+    if (!pack_folder(dir, start, length) || length >= 1024) {
+        return false;
+    }
+    memcpy(path, start, length);
+    if (length > 0 && path[length - 1] != '\\' && path[length - 1] != '/') {
+        path[length++] = '/';
+    }
+    for (int index = 15; index >= 0; --index) {
+        path[length++] = "0123456789abcdef"[(key >> (4 * index)) & 0xfu];
+    }
+    memcpy(path + length, ".png", 5);
+    return true;
+}
+
 // "<16 lower-case hex digits>.png" -> the key
 bool pack_file_key(const char *name, uint64_t &key) {
     uint64_t value = 0;
@@ -3582,6 +3601,7 @@ void pack_scan() {
             if (kept == 0 || g_pack_keys[kept - 1].key != g_pack_keys[index].key) {
                 g_pack_keys[kept++] = g_pack_keys[index];
             }
+            g_pack_keys[kept - 1].last = g_pack_keys[index].dir;
         }
         g_pack_count = kept;
     }
@@ -3655,7 +3675,7 @@ SDL_Surface *pack_decode(const char *path) {
 
 // A picture that is see-through by its own alpha (glass, a light beam, a shadow of THPS1's Dreamcast textures: core/psx6_convert.cpp), although the game's 1-bit copy of it looks like a
 // cut-out: an eighth or more of its texels are neither clear nor solid. Drawn as a cut-out its alpha would be sharpened away. Only a picture of the texture's own size is asked: an
-// upscaled cut-out has soft edges too.
+// upscaled cut-out has soft edges too, so for an upscaled picture pack_replace_timed asks the unscaled one, in the last of the folders.
 bool see_through(const Texture &texture, const SDL_Surface *picture) {
     if (picture->w != texture.width || picture->h != texture.height) {
         return false;
@@ -3944,19 +3964,9 @@ bool pack_replace_timed(OtHalHandle handle, Texture &texture, const OtHalRect *a
         return false;
     }
     char path[1100];
-    const char *folder_start = 0;
-    size_t length = 0;
-    if (!pack_folder(found->dir, folder_start, length) || length >= 1024) {
+    if (!pack_path(found->dir, file_key, path)) {
         return false;
     }
-    memcpy(path, folder_start, length);
-    if (length > 0 && path[length - 1] != '\\' && path[length - 1] != '/') {
-        path[length++] = '/';
-    }
-    for (int index = 15; index >= 0; --index) {
-        path[length++] = "0123456789abcdef"[(file_key >> (4 * index)) & 0xfu];
-    }
-    memcpy(path + length, ".png", 5);
     if (variant >= 0) {
         SDL_Surface *picture = pack_decode(path);
         if (picture != 0 && picture->pixels != 0) {
@@ -3966,7 +3976,15 @@ bool pack_replace_timed(OtHalHandle handle, Texture &texture, const OtHalRect *a
         }
         return pack_apply(texture, picture, original_cutout(texture.format, pixels, texture.width, texture.height));
     }
-    const uint8_t cutout = original_cutout(texture.format, pixels, texture.width, texture.height);
+    uint8_t cutout = original_cutout(texture.format, pixels, texture.width, texture.height);
+    char unscaled[1100];
+    if (cutout == 1 && found->last != found->dir && pack_path(found->last, file_key, unscaled)) {
+        SDL_Surface *own = pack_decode(unscaled);
+        if (own != 0 && own->pixels != 0 && see_through(texture, own)) {
+            cutout = 2;
+        }
+        OT_SDL(SDL_DestroySurface)(own);
+    }
     if (g_pack_burst_seen && g_stats.frames - g_pack_burst_frame >= kPackSettle && pack_queue(handle, texture, cutout, path)) {
         return false;   // the game's own texels now, the picture when it is decoded
     }

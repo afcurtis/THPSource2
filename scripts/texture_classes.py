@@ -2,6 +2,11 @@
 """The texture class table (texture-upscaling plan, T3): every known texture key gets a class, `world` (the 3D method) or `2d` (the HUD, fonts and menus method).
 
     python scripts/texture_classes.py CENSUS_DIR [--play LOG ...] [--table re/config/texture_classes.tsv] [--extend]
+    python scripts/texture_classes.py --disc IMPORT/THPS1 TILED.tsv [--table ...]
+
+--disc adds THPS1's Dreamcast textures from an import (no census run: the launcher puts them in the dump itself, core/upscale_setup.cpp add_disc_textures): every <key>.png of
+levels, skaters and items, and the decks' boards (decks/g1*.bmp), class `world`, evidence `disc:wrap` or `disc:clamp` (repeated by some face of its files or not). TILED.tsv (key, 0 or 1)
+is written by opentony_launcher_core_test with OPENTONY_PSX6="DISC_FILES|OUT". It replaces the table's `disc:` rows, so run it again when core/psx6_convert.cpp's output changes.
 
 --extend keeps every row of the table as it is and adds only the keys it lacks, classified from CENSUS_DIR (a census of some runs only: THPS1's levels were
 added so, 2026-12-13, from `--only '^thps1-'`). A player's upscaled set then keeps every texture it has (core/upscale.cpp: a new table that only adds rows
@@ -27,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -148,6 +154,52 @@ def classify(evidence: Evidence, person: dict[str, str]) -> dict[str, tuple[str,
     return table
 
 
+DISC_FOLDERS = ("levels", "skaters", "items")
+
+
+def surface_key(width: int, height: int, rows: bytes) -> str:
+    """src/hal/texture_key_hash.h, for an ARGB1555 surface (format 2)."""
+    value = 0xCBF29CE484222325
+    for byte in struct.pack("<3I", width, height, 2) + rows:
+        value = (value ^ byte) * 0x100000001B3 & 0xFFFFFFFFFFFFFFFF
+    return f"{value:016x}"
+
+
+def board_key(bmp: bytes) -> tuple[str, int, int]:
+    """The key of an 8-bit board (core/upscale_setup.cpp board_key), and its size."""
+    offset, width, height = (struct.unpack_from("<i", bmp, at)[0] for at in (10, 18, 22))
+    palette = 14 + struct.unpack_from("<I", bmp, 14)[0]
+    stride, colours = (width + 3) & ~3, []
+    for at in range(palette, offset - 3, 4):
+        blue, green, red = (c >> 3 for c in bmp[at:at + 3])
+        colours.append(0 if (red, green, blue) == (31, 0, 31) else 0x8000 | red << 10 | green << 5 | blue)
+    rows = [bmp[offset + stride * y:][:width] for y in (range(height - 1, -1, -1) if height > 0 else range(-height))]
+    return surface_key(width, abs(height), b"".join(struct.pack("<H", colours[index]) for row in rows for index in row)), width, abs(height)
+
+
+def disc_rows(folder: Path, tiled: Path) -> dict[str, str]:
+    """key -> its row, for the textures of an import of THPS1's Dreamcast disc."""
+    repeats = {cols[0]: cols[1] == "1" for cols in read_tsv(tiled)}
+    rows = {}
+    for name in DISC_FOLDERS:
+        for picture in (folder / name).glob("*.png"):
+            width, height = struct.unpack(">2I", picture.read_bytes()[16:24])
+            rows[picture.stem] = f"{picture.stem}\t{width}\t{height}\tworld\tdisc:{'wrap' if repeats[picture.stem] else 'clamp'}\t1"
+    for board in sorted((folder / "decks").glob("g1*.bmp")):
+        key, width, height = board_key(board.read_bytes())
+        rows.setdefault(key, f"{key}\t{width}\t{height}\tworld\tdisc:clamp\t1")
+    return rows
+
+
+def extend_with_disc(table: Path, folder: Path, tiled: Path) -> int:
+    kept = {cols[0]: "\t".join(cols) for cols in read_tsv(table) if not cols[4].startswith("disc:")}
+    added = {key: row for key, row in disc_rows(folder, tiled).items() if key not in kept}
+    rows = {**kept, **added}
+    table.write_text("\n".join([HEADER, *(rows[key] for key in sorted(rows))]) + "\n")
+    print(f"kept {len(kept)} rows; {len(added)} of the disc")
+    return 0
+
+
 def read_person(table: Path) -> dict[str, str]:
     if not table.exists():
         return {}
@@ -165,11 +217,16 @@ def write_table(path: Path, evidence: Evidence, table: dict[str, tuple[str, str]
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("census", type=Path)
+    parser.add_argument("census", type=Path, nargs="?")
+    parser.add_argument("--disc", type=Path, nargs=2, metavar=("IMPORT", "TILED"))
     parser.add_argument("--play", type=Path, action="append", default=[])
     parser.add_argument("--table", type=Path, default=DEFAULT_TABLE)
     parser.add_argument("--extend", action="store_true", help="keep the table's rows; add only the keys it lacks")
     args = parser.parse_args()
+    if args.disc:
+        return extend_with_disc(args.table, *args.disc)
+    if args.census is None:
+        parser.error("CENSUS_DIR or --disc")
     evidence = Evidence()
     evidence.add_census(args.census)
     for play in args.play:

@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <random>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -439,6 +440,39 @@ void test_setup() {
     {
         const auto tenv = us::census_environment(us::census()[186], {root / "game", root / "data", root / "game" / "ALL.PKR", root / "runs" / "t", root / "Imported"});
         CHECK(std::find(tenv.begin(), tenv.end(), std::pair<std::string, std::string>{"OT_LEVEL_SET", "thps3"}) != tenv.end());
+        // THPS1's runs see the PC game's files with the Dreamcast disc imported too (kits/dreamcast_files.hpp asks for OT_PARK_UNLIMITED): an upscaled set serves both
+        const auto first = us::census_environment(us::census()[168], {root / "game", root / "data", root / "game" / "ALL.PKR", root / "runs" / "t", root / "Imported"});
+        CHECK(std::none_of(first.begin(), first.end(), [](const auto& v) { return v.first == "OT_PARK_UNLIMITED"; }));
+    }
+    // THPS1's Dreamcast textures: from the import into the dump, those the class table knows, once
+    {
+        std::vector<std::string> known;
+        std::istringstream table(us::class_table_text());
+        for (std::string line; known.size() < 2 && std::getline(table, line);) {
+            if (line.find("disc:wrap") != std::string::npos) known.push_back(line.substr(0, 16));
+        }
+        CHECK(known.size() == 2);
+        const fs::path disc = root / "Imported" / "THPS1" / "levels";
+        fs::create_directories(disc);
+        png::Image glass(16, 16);
+        std::fill(glass.rgba.begin(), glass.rgba.end(), std::uint8_t{90});
+        for (const std::string& key : {known[0], std::string("00000000000000ee")}) CHECK(png::write(disc / (key + ".png"), glass, true, error));
+        std::ofstream(disc / (known[1] + ".png")) << "not a picture";
+        us::DiscFolders folders;
+        CHECK(us::disc_mark(folders).empty() && !us::disc_todo(out, folders));
+        folders.pictures = {disc};
+        std::ofstream(out / "census.done") << us::census_done_text(0);
+        CHECK(us::estimate_bytes(4, us::state(upscaler, out, root / "Upscaled", chosen, 0, folders)) == us::estimate_bytes(4) + (385ull << 20));
+        CHECK(us::disc_todo(out, folders) && us::state(upscaler, out, root / "Upscaled", chosen, 0, folders).census_new == 1);
+        CHECK(us::add_disc_textures(out, folders, error) == 1 && !us::disc_todo(out, folders) && us::state(upscaler, out, root / "Upscaled", chosen, 0, folders).census);
+        CHECK(us::add_disc_textures(out, folders, error) == 1);   // again: nothing doubles
+        rows.clear();
+        CHECK(upscale::read_index(out / "index.tsv", rows, error) && rows.size() == 4 && rows[known[0]].wrap == upscale::Wrap::Wrap && rows[known[0]].alpha == upscale::Alpha::Smooth);
+        std::ofstream(disc / "00000000000000ff.png") << "another import";
+        CHECK(us::disc_todo(out, folders));
+        opentony::runtime::decks::Picture board{2, 1, {0xff00ff, 0x102030}};
+        const std::uint8_t surface[4] = {0, 0, 0x86, 0x88};   // clear; 2, 4, 6 of 31
+        CHECK(us::board_key(board) == ot_hal_texture_key(2, 1, 2, surface, sizeof surface));
     }
     fs::remove_all(root, ec);
 }

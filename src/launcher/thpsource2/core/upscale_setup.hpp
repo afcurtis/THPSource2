@@ -4,6 +4,9 @@
 #pragma once
 
 #include "upscale.hpp"
+#include "runtime/deck_pictures.hpp"
+#include "runtime/imported_assets.hpp"
+#include "runtime/level_set.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -111,22 +114,40 @@ int census_deliveries(const CensusRun& run);
 // Returns the number of keys in `out` after it, -1 with `error`.
 int merge_dumps(const std::vector<std::filesystem::path>& runs, const std::filesystem::path& out, std::string& error);
 
+// ---- THPS1's Dreamcast disc ----
+// Its textures need no census run: the import holds each one's picture under the key the game's upload gets (levels\, skaters\, items\: core/psx6_convert.hpp), and a deck's board in
+// play is a bitmap whose key can be worked out. Those the class table knows (evidence "disc:wrap" or "disc:clamp") go straight into the dump, in full colour.
+struct DiscFolders {
+    std::vector<std::filesystem::path> pictures;   // folders of <key>.png
+    std::filesystem::path boards;                  // the folder of the boards in play (g1*.bmp), or empty
+};
+DiscFolders disc_folders(const std::filesystem::path& imported, const opentony::runtime::imported::States& kinds);   // `kinds`: ps1_assets(imported, 1)
+// What dreamcast.done in the dump holds once these folders' textures are in it (a hash of their file names); empty: nothing imported
+std::string disc_mark(const DiscFolders& folders);
+bool disc_todo(const std::filesystem::path& dump, const DiscFolders& folders);
+// The key of the surface the game makes of an 8-bit board (RenderKit::palette_create, as psx6_convert's upload_key)
+std::uint64_t board_key(const opentony::runtime::decks::Picture& board);
+// Copies them into the dump with their index rows; a picture a run dumped in fewer colours is replaced. How many, -1 with `error`
+int add_disc_textures(const std::filesystem::path& dump, const DiscFolders& folders, std::string& error);
+
 // ---- what is on disk ----
 struct State {
     bool tool = false;            // Data\Upscaler\upscayl-bin.exe
     bool models = false;          // every model the pick needs
     bool census = false;          // Data\TextureDump\census.done with this recipe's hash
-    int census_new = 0;           // a census was finished before: the runs to add (an older recipe's new runs, a disc imported since; they run alone at the next Start)
+    int census_new = 0;           // a census was finished before: the runs to add (an older recipe's new runs, a disc imported since; they run alone at the next Start), and 1 for disc_todo
     int dumped = 0;               // PNGs in Data\TextureDump
     int upscaled = 0;             // PNGs in Data\Upscaled
     std::uintmax_t upscaled_bytes = 0;
+    unsigned sets = 0;            // the imported discs, as given: estimate_bytes
+    bool disc = false;            // THPS1's Dreamcast textures are imported
     bool stamp = false;           // Data\Upscaled\stamp.txt is there: a set the pipeline made (and finished, or was stopped)
 };
 State state(const std::filesystem::path& upscaler, const std::filesystem::path& dump, const std::filesystem::path& upscaled, const upscale::Options& options,
-            unsigned sets = 0);   // sets: bit 1 << set of each imported disc (ps1_levels_imported), whose runs the census takes
+            unsigned sets = 0, const DiscFolders& disc = {});   // sets: bit 1 << set of each imported PSX disc (ps1_levels_imported), whose runs the census takes; disc: THPS1's
 // A set exists that the game can use: at least one upscaled PNG and a stamp
 inline bool set_exists(const State& s) { return s.upscaled > 0 && s.stamp; }
-// The disk a full set takes (T4.5, measured on the person's PC: 709 MB at 4x; 2x is a quarter of the texels)
-std::uint64_t estimate_bytes(int scale);
+// The disk a full set takes with the discs of `state` (measured 2026-12-24: every player's textures 800 MB at 4x and 210 at 2x, THPS1's Dreamcast ones 385 and 102)
+std::uint64_t estimate_bytes(int scale, const State& state = {});
 
 }  // namespace thpsource2::upscale_setup

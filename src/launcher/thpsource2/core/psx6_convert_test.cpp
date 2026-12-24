@@ -353,6 +353,7 @@ void convert_folder(const std::string& pair) {
     fs::create_directories(to / "files");
     fs::create_directories(to / "textures");
     std::map<std::uint64_t, png::Image> seen;
+    std::map<std::uint64_t, bool> tiled;
     std::size_t files = 0, before = 0, after = 0, collisions = 0;
     for (const auto& entry : fs::directory_iterator(from)) {
         const Bytes file = lower_psx(entry.path()) ? read(entry.path()) : Bytes{};
@@ -376,6 +377,7 @@ void convert_folder(const std::string& pair) {
         std::ofstream(to / "files" / name, std::ios::binary).write(reinterpret_cast<const char*>(out.file.data()), static_cast<std::streamsize>(out.file.size()));
         for (const psx6::TexturePicture& p : out.pictures) {
             const auto [at, fresh] = seen.try_emplace(p.key, p.picture);
+            tiled[p.key] = tiled[p.key] || p.tiled;
             if (!fresh) {
                 if (at->second.rgba != p.picture.rgba) {
                     ++collisions;
@@ -387,6 +389,12 @@ void convert_folder(const std::string& pair) {
             std::snprintf(key, sizeof key, "%016llx.png", static_cast<unsigned long long>(p.key));
             CHECK(png::write(to / "textures" / key, p.picture, p.alpha, error));
         }
+    }
+    std::ofstream list(to / "tiled.tsv");   // for scripts/texture_classes.py --disc
+    for (const auto& [key, repeats] : tiled) {
+        char line[32];
+        std::snprintf(line, sizeof line, "%016llx\t%d\n", static_cast<unsigned long long>(key), repeats ? 1 : 0);
+        list << line;
     }
     std::printf("psx6: %zu files, %zu bytes made %zu, %zu pictures, %zu keys with two pictures\n", files, before, after, seen.size(), collisions);
     CHECK(files != 0);

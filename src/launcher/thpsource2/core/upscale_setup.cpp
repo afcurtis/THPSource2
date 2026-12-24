@@ -3,6 +3,8 @@
 #include "launcher/layout.hpp"
 
 #include "game_files.hpp"
+#include "hal/texture_key_hash.h"
+#include "png.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -76,6 +78,31 @@ bool read_index_rows(const fs::path& index, std::vector<IndexRow>& rows) {
         if (row.fields.size() >= 10 && row.fields[0].size() == 16) {
             rows.push_back(std::move(row));
         }
+    }
+    return true;
+}
+
+bool write_index(const fs::path& out, const std::vector<IndexRow>& rows, std::string& error) {
+    std::string text = "# key\twidth\theight\tformat\talpha\tuse\twrap\tmod2x\tvolatile\ttag\n";
+    for (const IndexRow& row : rows) {
+        for (std::size_t k = 0; k < 10; ++k) {
+            text += row.fields[k] + (k == 9 ? "\n" : "\t");
+        }
+    }
+    const fs::path temporary = out / "index.tsv.tmp";
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        file.write(text.data(), static_cast<std::streamsize>(text.size()));
+        if (!file) {
+            error = "cannot write " + temporary.string();
+            return false;
+        }
+    }
+    std::error_code ec;
+    fs::rename(temporary, out / "index.tsv", ec);
+    if (ec) {
+        error = "cannot replace " + (out / "index.tsv").string() + ": " + ec.message();
+        return false;
     }
     return true;
 }
@@ -411,33 +438,166 @@ int merge_dumps(const std::vector<fs::path>& runs, const fs::path& out, std::str
             add(std::move(row), run);
         }
     }
-    std::string text = "# key\twidth\theight\tformat\talpha\tuse\twrap\tmod2x\tvolatile\ttag\n";
+    std::vector<IndexRow> all;
+    all.reserve(order.size());
     for (const std::string& key : order) {
-        const std::vector<std::string>& f = rows[key].fields;
-        for (std::size_t k = 0; k < 10; ++k) {
-            text += f[k] + (k == 9 ? "\n" : "\t");
+        all.push_back(std::move(rows[key]));
+    }
+    return write_index(out, all, error) ? static_cast<int>(all.size()) : -1;
+}
+
+// ---- THPS1's Dreamcast disc ----
+
+DiscFolders disc_folders(const fs::path& imported, const opentony::runtime::imported::States& kinds) {
+    namespace im = opentony::runtime::imported;
+    DiscFolders found;
+    const fs::path set = imported / im::set_folder(opentony::runtime::level_set::kThps1);
+    for (const im::Kind kind : {im::kLevels, im::kSkaters, im::kItems}) {
+        if (im::has(kinds, kind)) {
+            found.pictures.push_back(set / im::kKinds[kind].folder);
         }
     }
-    const fs::path temporary = out / "index.tsv.tmp";
-    {
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.write(text.data(), static_cast<std::streamsize>(text.size()));
-        if (!file) {
-            error = "cannot write " + temporary.string();
+    if (im::has(kinds, im::kDecks)) {
+        found.boards = set / im::kKinds[im::kDecks].folder;
+    }
+    return found;
+}
+
+namespace {
+
+std::vector<fs::path> files_of(const fs::path& folder, const char* start, const char* extension) {
+    std::vector<fs::path> files;
+    std::error_code ec;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() == extension && it->path().filename().string().rfind(start, 0) == 0) {
+            files.push_back(it->path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+// a texture of the disc's in the class table: key -> repeated by some face
+std::map<std::string, bool> disc_rows() {
+    std::map<std::string, bool> rows;
+    for (const char* line : kClassRows) {
+        const std::vector<std::string> f = split_tabs(line);   // key width height class evidence census
+        if (f.size() >= 5 && f[4].rfind("disc:", 0) == 0) {
+            rows[f[0]] = f[4] == "disc:wrap";
+        }
+    }
+    return rows;
+}
+
+}  // namespace
+
+std::string disc_mark(const DiscFolders& folders) {
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    std::size_t count = 0;
+    const auto add = [&](const std::vector<fs::path>& files) {
+        for (const fs::path& file : files) {
+            hash = fnv(hash, file.filename().string());
+            ++count;
+        }
+    };
+    for (const fs::path& folder : folders.pictures) {
+        add(files_of(folder, "", ".png"));
+    }
+    if (!folders.boards.empty()) {
+        add(files_of(folders.boards, "g1", ".bmp"));
+    }
+    return count == 0 ? std::string() : std::to_string(hash);
+}
+
+bool disc_todo(const fs::path& dump, const DiscFolders& folders) {
+    const std::string mark = disc_mark(folders);
+    std::string done;
+    std::ifstream in(dump / "dreamcast.done");
+    std::getline(in, done);
+    return !mark.empty() && done != mark;
+}
+
+std::uint64_t board_key(const opentony::runtime::decks::Picture& board) {
+    constexpr std::uint32_t kArgb1555 = 2;   // OT_HAL_PIXEL_ARGB1555
+    std::vector<std::uint8_t> rows;
+    rows.reserve(board.pixels.size() * 2);
+    for (const std::uint32_t c : board.pixels) {
+        const std::uint32_t red = c >> 19 & 31, green = c >> 11 & 31, blue = c >> 3 & 31;
+        const std::uint32_t texel = red == 31 && green == 0 && blue == 31 ? 0 : 0x8000u | red << 10 | green << 5 | blue;
+        rows.push_back(static_cast<std::uint8_t>(texel));
+        rows.push_back(static_cast<std::uint8_t>(texel >> 8));
+    }
+    return ot_hal_texture_key(board.width, board.height, kArgb1555, rows.data(), rows.size());
+}
+
+int add_disc_textures(const fs::path& dump, const DiscFolders& folders, std::string& error) {
+    namespace decks = opentony::runtime::decks;
+    std::error_code ec;
+    fs::create_directories(dump, ec);
+    const std::map<std::string, bool> known = disc_rows();
+    std::map<std::string, IndexRow> added;
+    const auto add = [&](const std::string& key, const png::Image& image) {
+        const auto row = known.find(key);
+        if (row == known.end() || added.count(key) != 0) {
+            return true;
+        }
+        bool alpha = false;
+        for (std::size_t k = 3; k < image.rgba.size(); k += 4) {
+            alpha = alpha || image.rgba[k] != 255;
+        }
+        if (!png::write(dump / (key + ".png"), image, alpha, error)) {
+            error = key + ".png: " + error;
+            return false;
+        }
+        added[key] = IndexRow{{key, std::to_string(image.width), std::to_string(image.height), "argb1555", alpha ? "smooth" : "opaque", "world", row->second ? "wrap" : "clamp", "unknown", "0", "dreamcast"}};
+        return true;
+    };
+    for (const fs::path& folder : folders.pictures) {
+        for (const fs::path& file : files_of(folder, "", ".png")) {
+            png::Image image;
+            std::string ignored;
+            if (png::read(file, image, ignored) && !add(file.stem().string(), image)) {   // (one that cannot be read stays original)
+                return -1;
+            }
+        }
+    }
+    for (const fs::path& file : folders.boards.empty() ? std::vector<fs::path>() : files_of(folders.boards, "g1", ".bmp")) {
+        std::ifstream in(file, std::ios::binary);
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        decks::Picture board;
+        if (!decks::decode(bytes, board)) {
+            continue;
+        }
+        png::Image image(board.width, board.height);
+        for (std::size_t k = 0; k < board.pixels.size(); ++k) {
+            for (int c = 0; c < 3; ++c) {
+                image.rgba[4 * k + static_cast<std::size_t>(c)] = static_cast<std::uint8_t>(board.pixels[k] >> (16 - 8 * c));
+            }
+            image.rgba[4 * k + 3] = 255;
+        }
+        char key[24];
+        std::snprintf(key, sizeof key, "%016llx", static_cast<unsigned long long>(board_key(board)));
+        if (!add(key, image)) {
             return -1;
         }
     }
-    fs::rename(temporary, out / "index.tsv", ec);
-    if (ec) {
-        error = "cannot replace " + (out / "index.tsv").string() + ": " + ec.message();
+    // the index: the rows there but for these keys, then these
+    std::vector<IndexRow> rows;
+    read_index_rows(dump / "index.tsv", rows);
+    std::erase_if(rows, [&](const IndexRow& row) { return added.count(row.fields[0]) != 0; });
+    for (auto& [key, row] : added) {
+        rows.push_back(std::move(row));
+    }
+    if (!write_index(dump, rows, error)) {
         return -1;
     }
-    return static_cast<int>(order.size());
+    std::ofstream(dump / "dreamcast.done") << disc_mark(folders) << "\n";
+    return static_cast<int>(added.size());
 }
 
 // ---- what is on disk ----
 
-State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upscaled, const upscale::Options& options, unsigned sets) {
+State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upscaled, const upscale::Options& options, unsigned sets, const DiscFolders& disc) {
     State s;
     std::error_code ec;
     s.tool = fs::is_regular_file(upscaler / opentony::layout::program_file("upscayl-bin"), ec);
@@ -445,8 +605,10 @@ State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upsc
     for (const Fetch& f : download_plan(upscaler, options)) {
         s.models = s.models && f.zip;   // only the tool is missing (or nothing)
     }
-    const std::size_t todo = census_todo(dump, sets).size();
+    const std::size_t todo = census_todo(dump, sets).size() + (disc_todo(dump, disc) ? 1 : 0);
     s.census = todo == 0;
+    s.sets = sets;
+    s.disc = !disc_mark(disc).empty();
     s.census_new = census_runs_done(dump) > 0 ? static_cast<int>(todo) : 0;
     s.dumped = count_pngs(dump, nullptr);
     s.upscaled = count_pngs(upscaled, &s.upscaled_bytes);
@@ -454,6 +616,13 @@ State state(const fs::path& upscaler, const fs::path& dump, const fs::path& upsc
     return s;
 }
 
-std::uint64_t estimate_bytes(int scale) { return scale == 2 ? 180ull << 20 : 709ull << 20; }
+std::uint64_t estimate_bytes(int scale, const State& state) {
+    const auto part = [&](std::uint64_t four, std::uint64_t two) { return (scale == 2 ? two : four) << 20; };
+    std::uint64_t bytes = part(800, 210);
+    bytes += state.disc ? part(385, 102) : 0;
+    bytes += (state.sets & (1u << opentony::runtime::level_set::kThps3)) != 0 ? part(76, 20) : 0;
+    bytes += (state.sets & (1u << opentony::runtime::level_set::kThps4)) != 0 ? part(62, 16) : 0;
+    return bytes;
+}
 
 }  // namespace thpsource2::upscale_setup

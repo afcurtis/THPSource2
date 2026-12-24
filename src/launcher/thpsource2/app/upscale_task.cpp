@@ -1,6 +1,7 @@
 // THPSource2 launcher: the "Upscale textures" button's work (upscale_task.hpp).
 #include "upscale_task.hpp"
 #include "neversoft_wad.hpp"
+#include "ps1_assets.hpp"
 #include "runtime/level_set.hpp"
 #include "launcher/layout.hpp"
 
@@ -129,6 +130,10 @@ unsigned imported_sets(const fs::path& imported) {
         sets |= thpsource2::ps1_levels_imported(imported, set) ? 1u << set : 0u;
     }
     return sets;
+}
+
+us::DiscFolders dreamcast_folders(const fs::path& imported) {
+    return us::disc_folders(imported, thpsource2::ps1_assets(imported, opentony::runtime::level_set::kThps1));
 }
 
 struct CensusJob {
@@ -365,12 +370,23 @@ bool run_upscale_task(const opentony::layout::Layout& where, const fs::path& gam
         return false;
     }
     if (steps.census) {
-        const us::State before = us::state(where.upscaler(), where.texture_dump(), where.upscaled(), given, imported_sets(where.data() / "Imported"));
+        const us::DiscFolders disc = dreamcast_folders(where.data() / "Imported");
+        const us::State before = us::state(where.upscaler(), where.texture_dump(), where.upscaled(), given, imported_sets(where.data() / "Imported"), disc);
         if (before.census) {
             say("census: done already (" + std::to_string(before.dumped) + " textures in " + utf8_of(where.texture_dump()) + ")");
-        } else if (!run_census(where, game, jobs, say, progress, error)) {
-            say("stopped: " + error);
-            return false;
+        } else {
+            if (!us::census_todo(where.texture_dump(), imported_sets(where.data() / "Imported")).empty() && !run_census(where, game, jobs, say, progress, error)) {
+                say("stopped: " + error);
+                return false;
+            }
+            if (us::disc_todo(where.texture_dump(), disc)) {   // after the runs: its pictures are the better ones of any key both have
+                const int added = us::add_disc_textures(where.texture_dump(), disc, error);
+                if (added < 0) {
+                    say("stopped: " + error);
+                    return false;
+                }
+                say("THPS1's Dreamcast disc: " + std::to_string(added) + " textures from the import");
+            }
         }
     }
     if (!steps.upscale) {

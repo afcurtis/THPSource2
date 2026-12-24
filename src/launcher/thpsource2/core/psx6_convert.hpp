@@ -23,6 +23,7 @@ struct TexturePicture {
     std::uint32_t checksum = 0;   // the texture's name in the file
     png::Image picture;
     bool alpha = false;           // some texel is not opaque
+    bool tiled = false;           // some face of the file repeats it (the upscaler's border goes round it then)
 };
 
 struct Converted {

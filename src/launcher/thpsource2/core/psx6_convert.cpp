@@ -146,8 +146,8 @@ struct Size {
     std::uint32_t width = 0, height = 0;
 };
 
-// A textured face in the wide form. Its coordinates are brought down by whole repeats: a tiled face may start 60 repeats in
-void write_face(Writer& out, Reader& in, std::size_t face, const Size& size, bool moved) {
+// A textured face in the wide form. Its coordinates are brought down by whole repeats: a tiled face may start 60 repeats in. True when it still repeats the texture
+bool write_face(Writer& out, Reader& in, std::size_t face, const Size& size, bool moved) {
     const std::uint32_t flags = in.u16(face);
     const std::size_t corners = (flags & 0x10) != 0 ? 3 : 4;
     std::uint32_t uv[2][4];
@@ -178,6 +178,7 @@ void write_face(Writer& out, Reader& in, std::size_t face, const Size& size, boo
             out.u16(uv[1][k]);
         }
     }
+    return *std::max_element(&uv[0][0], &uv[0][0] + 8) > wide::kRepeat;
 }
 
 }  // namespace
@@ -261,6 +262,7 @@ bool convert(const Bytes& file, Converted& out, std::string& error) {
     };
     std::vector<Texture> textures(records);
     std::vector<Size> sizes(names);
+    std::vector<bool> tiled(names, false);
     std::unordered_map<std::uint64_t, std::size_t> keys;
     for (std::size_t k = 0; k < records; ++k) {
         const std::size_t record = in.u32(record_table + 4 + 4 * k);
@@ -333,7 +335,7 @@ bool convert(const Bytes& file, Converted& out, std::string& error) {
                     return fail("a face names no texture");
                 }
                 const Size size = sizes[name].width != 0 ? sizes[name] : Size{64, 64};   // a texture of another file
-                write_face(w, in, face, size, f < moved[m]);
+                tiled[name] = write_face(w, in, face, size, f < moved[m]) || tiled[name];
             } else {
                 w.copy(file, face, length);
             }
@@ -378,6 +380,9 @@ bool convert(const Bytes& file, Converted& out, std::string& error) {
     }
     if (!in.ok) {
         return fail("a table outside the file");
+    }
+    for (TexturePicture& p : out.pictures) {
+        p.tiled = std::any_of(textures.begin(), textures.end(), [&](const Texture& t) { return t.checksum == p.checksum && tiled[t.name]; });
     }
     out.file = std::move(w.b);
     return true;

@@ -30,8 +30,8 @@ gained rows costs only those rows. Add rows with `scripts/texture_classes.py CEN
 With "sharp menus and HUD" on, a replaced 2D texture is snapped to its picture's texels, not the original's (`u_sharp` takes the real size).
 
 **The button** (T5; `app/upscale_task.cpp`, `core/upscale_setup.cpp`). Graphics > "Upscale textures..." opens the Upscale Textures window: the status (the upscaler
-installed or not, the game textures found, the upscaled count and MB), the scale (4x for 1440p and 4K, 2x for 1080p, with the disk estimates of T4.5, about 710 MB
-and 180 MB; "Recommended for your display" on 4x when the launcher's resolution, or the desktop's, has 1440 lines or more, else on 2x, and with no set yet the
+installed or not, the game textures found, the upscaled count and MB), the scale (4x for 1440p and 4K, 2x for 1080p, with the disk estimates of `estimate_bytes`, about 800 MB
+and 210 MB, and 385 and 102 more with THPS1's Dreamcast disc, 76 / 20 with THPS3's, 62 / 16 with THPS4's; "Recommended for your display" on 4x when the launcher's resolution, or the desktop's, has 1440 lines or more, else on 2x, and with no set yet the
 window opens on that one), the components (the tool and the chosen world model, their licences, the download size), Start (Update once a set exists)
 and Delete. Start runs, in the task window with its progress bar (download MB, census step of the runs to do, textures upscaled of the run's total, from the
 pipeline's `progress` callback) and Cancel:
@@ -47,12 +47,17 @@ pipeline's `progress` callback) and Cancel:
    `census.done` holds the recipe's hash and `runs\` is removed. A finished census is not run again; a stopped one goes on from the runs it finished.
    **New runs are appended to the recipe, never inserted**: `census_hash(n)` is the hash of the first n runs, so a `census.done` of an older recipe names how many
    runs it covered (`census_runs_done`) and only the runs after them go, merged into the dump there (2026-12-13: 168 -> 186, THPS1's levels; the window then
-   says "Update available: new levels" and Update takes a few minutes). A run of THPS2's set hashes as before the level set existed.
+   says "Update available: new textures" and Update takes a few minutes). A run of THPS2's set hashes as before the level set existed.
    **An imported THPS3 / THPS4 PSX disc's levels** (2026-12-21: `set: thps3|thps4`, 17 runs after the 186, PSX textures, `OT_IMPORT_DIR` = `Data\Imported`) run only
    while that disc is imported (`census_sets`, `ps1_levels_imported`): `census_base()` (186) is every player's runs and `census_hash()` theirs; census.done's later
    lines `set<N> <census_set_hash(N)>` name the discs done, so a disc imported after a census shows "Update available" and Update runs its runs alone
    (`census_todo`). Their 1,660 keys (all `world`) were classified from the person's USA discs (`scripts/texture_census.py OUT --only '^thps[34]-'` with
    `OT_IMPORT_DIR` set to an install's `Data\Imported`, then `texture_classes.py --extend`); another region's disc would add keys no row has (left original).
+   **THPS1's Dreamcast disc** (2026-12-24) has no runs: the import holds every texture's picture under its key (`levels\`, `skaters\`, `items\`) and a deck's board in play is a bitmap whose key can
+   be worked out (`board_key`), so `add_disc_textures` copies those the class table knows into the dump, in their own colours and 8-bit alpha, after the runs. `dreamcast.done` in the dump holds a hash of
+   the import's file names (`disc_mark`): another import's shows "Update available". Their 1,319 rows (all `world`, evidence `disc:wrap` or `disc:clamp`: repeated by some face or not) are written by
+   `texture_classes.py --disc` (its docstring); 28 more keys are textures of the PC game's too and keep their rows. **After any change of `psx6_convert.cpp`'s output or `pvr::reduce_colours`, write them again.** THPS1's
+   own runs keep giving the PC game's files (they do not set `OT_PARK_UNLIMITED`), so a set serves both choices of Texture set.
    A created skater's own textures (its parts, baked from the player's part and colour choices, and its 20 decks) are not in the census and stay original by
    design (decided 12-03: covering the default colours alone would add census runs for every player and still miss any recoloured part).
 3. **The pipeline** above, by the person's pick (`re/config/upscaler.yml` `chosen`), with the class table written from the copy compiled into the launcher
@@ -87,6 +92,12 @@ picture wins for a key both hold. The set is made at PLAY (the thread that start
 of bitmaps; "True-colour textures" is greyed with the PlayStation textures (15-bit at source). Measured: 1,255 keys of the set are keys of the census dump (the rest are textures the
 census never loads); in Hangar and NYC (headless, 960 lines) 84 and 63 textures are drawn from it and a frame differs from the 15-bit one by at most 5 of 255 (the cut loses up to 7),
 visible as mottling in smooth concrete and sky when the contrast is stretched.
+
+## See-through pictures
+
+THPS1's Dreamcast glass, beams and shadows have an alpha of their own, but the game's 1-bit copy looks like a cut-out, whose alpha multisampling sharpens. `see_through` (`sdl_video_gl.cpp`) tells them by the
+picture of the texture's own size. Upscaled, soft edges and glass cannot be told apart, so for a larger picture the backend asks the key's file in the **last** folder of the pack that has it (`PackKey::last`):
+the import's, always named last.
 
 ## Decoding during play
 
