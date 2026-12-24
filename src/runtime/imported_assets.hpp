@@ -53,6 +53,7 @@ struct KindState {
     int count = 0;            // the songs, styles, decks ...
     std::uint64_t bytes = 0;
     std::string error;        // why the disc gave none
+    bool deleted = false;     // the player deleted it (core/media_files.hpp)
 };
 using States = std::array<KindState, kKindCount>;
 
@@ -93,6 +94,7 @@ using States = std::array<KindState, kKindCount>;
     state.count = std::atoi(value("count").c_str());
     state.bytes = std::strtoull(value("bytes").c_str(), nullptr, 10);
     state.error = value("error");
+    state.deleted = value("deleted") == "1";
     return state;
 }
 

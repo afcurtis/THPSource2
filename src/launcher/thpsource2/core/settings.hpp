@@ -502,7 +502,6 @@ void choose_skater(Settings& s, int skater);        // a new skater leaves THPS2
 void choose_skater(SplitPlayer& player, int skater);
 bool skater_before(int a, int b);                   // the order of every list of skaters: THPS2's pros in its own order, the discs' pro (Bam Margera), the bonus skaters, the custom ones
 std::vector<int> offered_skaters();                 // in that order
-int skater_game(int skater);                        // the game a skater is listed under: 2, 3 or 4
 bool skater_is_bonus(int skater);                   // the secret skaters, and the discs' but Bam Margera
 std::string skater_list_name(int skater);           // "Bob Burnquist", "Officer Dick (bonus)"
 // [Skater <key>]: a new skater's own Deck (0..7), ImportedDeck, ImportedStyle, Trucks; written once one of them is not the default

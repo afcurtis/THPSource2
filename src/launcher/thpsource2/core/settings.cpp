@@ -421,10 +421,6 @@ bool board_speed_run_level(int level) {
 const char* skater_label(int skater) {
     return skater >= 0 && skater < static_cast<int>(kSkaterNames.size()) ? kSkaterNames[static_cast<std::size_t>(skater)] : opentony::runtime::new_skaters::name(skater);
 }
-int skater_game(int skater) {
-    namespace ns = opentony::runtime::new_skaters;
-    return ns::is_new(skater) ? ns::of(skater).key[4] - '0' : 2;   // "thps3:bam"
-}
 bool skater_is_bonus(int skater) {
     return (skater >= 17 && skater < static_cast<int>(kSkaterNames.size())) || (opentony::runtime::new_skaters::is_new(skater) && skater != opentony::runtime::new_skaters::kFirst);   // (kFirst: Bam Margera, a pro)
 }

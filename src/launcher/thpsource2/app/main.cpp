@@ -23,6 +23,7 @@
 #include "disk_room.hpp"
 #include "skater_model.hpp"
 #include "film_library.hpp"
+#include "media_files.hpp"
 #include "film_player.hpp"
 #include "song_library.hpp"
 #include "song_player.hpp"
@@ -742,7 +743,7 @@ public:
             return film_shot_at >= 0.0 && song.position() < film_shot_at && !song.ended();
         }
         if (view != View::Films) {
-            return false;
+            return storage_scan.valid();
         }
         return film_playing >= 0 ? film_shot_at >= 0.0 && film.position() < film_shot_at && !film.ended() : film_tiles.busy();
     }
@@ -1319,6 +1320,7 @@ private:
         check = check_game_folder(folder, where.unpacked());
         game_bytes.reset();
         game_contents.reset();
+        storage_changed();
         tables = load_retail_tables(folder, where.static_image(), tables_error);
         binding_problems.clear();
         if (tables) {
@@ -1597,7 +1599,7 @@ private:
     int level_import_set = 0;    // the disc being read, for its row's progress (0: in a zip, not known until it is unpacked)
     int remove_disc_request = 0;   // the disc whose Remove was pressed: remove_disc_popup asks first
     int remove_disc = 0;
-    std::optional<std::string> game_contents;   // its row's words, read again with game_bytes
+    std::optional<std::string> game_contents;   // its row's words after the levels, read again with game_bytes
     std::optional<std::uint64_t> game_bytes;   // THPS2's size in the list; read again after the game folder changes
 
     // What Settings > System says of an imported disc: read again after each import and Remove, not every frame
@@ -1703,6 +1705,7 @@ private:
         }
         const LevelImportDone done = level_import.get();
         disc_states.clear();
+        storage_changed();
         disc_music.clear();
         forget_decks();
         forget_tricks();
@@ -1732,7 +1735,7 @@ private:
         }
     }
 
-    // "19 levels (9 from THPS1), 15 songs, 164 decks, 23 movies", as the discs' rows have it
+    // "19 levels (9 from THPS1), 15 songs, 164 decks, 23 movies", as the discs' rows have it; with THPS1's disc there, whose row counts its nine, "10 levels, ..."
     std::string thps2_contents() {
         if (!game_contents) {
             int songs = 0;
@@ -1754,13 +1757,15 @@ private:
                 }
             }
             const std::size_t films = thpsource2::list_films(game_dir, {}).size();
-            std::string text = std::to_string(kSplitLevelIds.size()) + " levels (9 from THPS1)";
+            std::string text;
             text += songs > 0 ? ", " + std::to_string(songs) + " songs" : "";
             text += ", " + std::to_string(thpsource2::thps2_deck_count()) + " decks";
             text += films > 0 ? ", " + std::to_string(films) + " movies" : "";
             game_contents = text;
         }
-        return *game_contents;
+        namespace im = opentony::runtime::imported;
+        return (dreamcast_has(im::kLevels) ? std::to_string(kSplitLevelIds.size() - im::dreamcast::kLevelCount) + " levels"
+                                           : std::to_string(kSplitLevelIds.size()) + " levels (" + std::to_string(im::dreamcast::kLevelCount) + " from THPS1)") + *game_contents;
     }
 
     // THPS2's files as the game uses them: THawk2.exe, ALL.PKR, the music and the movies (an installed game's folder may hold more)
@@ -1802,6 +1807,7 @@ private:
     // What an imported disc lacks: made by an older version (`why` empty), or not readable from that image
     struct Lack {
         std::string what, why;
+        bool deleted = false;   // by the player (Storage): the disc is still Ready
     };
     std::vector<Lack> disc_lacks(int set, const DiscState& state) const {
         namespace im = opentony::runtime::imported;
@@ -1819,7 +1825,10 @@ private:
         }
         for (int k = 0; k < im::kKindCount; ++k) {
             const auto kind = static_cast<im::Kind>(k);
-            lacks(im::offers(set, kind) && !im::has(state.assets, kind), im::kKinds[static_cast<std::size_t>(k)].lacking, state.assets[static_cast<std::size_t>(k)].error);
+            const im::KindState& kept = state.assets[static_cast<std::size_t>(k)];
+            if (im::offers(set, kind) && !im::has(state.assets, kind)) {
+                out.push_back({im::kKinds[static_cast<std::size_t>(k)].lacking, kept.deleted ? "deleted" : kept.error, kept.deleted});
+            }
         }
         return out;
     }
@@ -2015,13 +2024,15 @@ private:
                 std::vector<std::string> missing;
                 for (const Lack& lack : disc_lacks(set, state)) {
                     lacking += (lacking.empty() ? "No " : "\nNo ") + lack.what + (lack.why.empty() ? "" : ": " + lack.why);
-                    missing.push_back(lack.what);
+                    if (!lack.deleted) {
+                        missing.push_back(lack.what);
+                    }
                 }
                 const std::string assets = assets_text(state.assets);
                 std::string tip = state.image;
                 tip += (tip.empty() ? "" : "\n") + level_text + (level_text.empty() || assets.empty() ? "" : ", ") + assets;
                 tip += lacking.empty() ? "" : "\n\n" + lacking;
-                cells(name, lacking.empty() ? kGood : kNote, lacking.empty() ? "Ready" : "Incomplete", missing.empty() ? contents : "Missing " + listed(missing), state.bytes, tip);
+                cells(name, missing.empty() ? kGood : kNote, missing.empty() ? "Ready" : "Incomplete", missing.empty() ? contents : "Missing " + listed(missing), state.bytes, tip);
                 ImGui::BeginDisabled(busy);
                 if (lacking.empty()) {
                     last_button();
@@ -2099,6 +2110,7 @@ private:
             levels_message = ok ? std::string() : "Couldn't remove " + name + ": " + error + ".";
             levels_message_bad = !ok;
             disc_states.clear();
+            storage_changed();
             disc_music.clear();
             forget_decks();
             forget_tricks();
@@ -2106,6 +2118,116 @@ private:
             songs_read = false;
             ImGui::CloseCurrentPopup();
         }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(width, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    // ---- Storage: what the movies and the songs take, and their deletion (core/media_files.hpp) ----
+    struct Storage {
+        std::array<std::uint64_t, static_cast<std::size_t>(thpsource2::Media::Count)> media{};
+        std::uint64_t install = 0;   // the whole install folder
+    };
+    std::optional<Storage> storage;
+    std::future<Storage> storage_scan;   // on another thread: an install holds thousands of textures
+    bool storage_stale = false;          // changed while it was being read
+    int delete_media_request = -1;       // the Media whose Delete was pressed: delete_media_popup asks first
+    int deleting_media = 0;
+
+    void storage_changed() {
+        storage.reset();
+        storage_stale = storage_scan.valid();
+    }
+    // The game folder when it is the install's own; an installed game elsewhere is not ours to delete from
+    fs::path own_game() const {
+        std::error_code ec;
+        return !game_dir.empty() && fs::equivalent(game_dir, where.game(), ec) ? game_dir : fs::path();
+    }
+    void poll_storage() {
+        if (storage_scan.valid() && storage_scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            const Storage read = storage_scan.get();
+            if (!std::exchange(storage_stale, false)) {
+                storage = read;
+            }
+        }
+        if (!storage && !storage_scan.valid() && !importing_levels() && !task.running) {
+            storage_scan = std::async(std::launch::async, [game = own_game(), discs = imported_root(), root = where.root] {
+                Storage out;
+                for (std::size_t k = 0; k < out.media.size(); ++k) {
+                    out.media[k] = thpsource2::files_bytes(thpsource2::media_files(static_cast<thpsource2::Media>(k), game, discs));
+                }
+                out.install = thpsource2::folder_bytes(root);
+                return out;
+            });
+        }
+    }
+    static constexpr const char* kMediaNames[] = {"movies", "music"};
+
+    void storage_section() {
+        poll_storage();
+        section("Storage");
+        const bool busy = importing_levels() || task.running;
+        for (int k = 0; k < static_cast<int>(thpsource2::Media::Count); ++k) {
+            const bool movies = k == static_cast<int>(thpsource2::Media::Movies);
+            const std::uint64_t bytes = storage ? storage->media[static_cast<std::size_t>(k)] : 0;
+            row(movies ? "Movies" : "Music", movies ? "Every movie from the games you've added." : "Every song from the games you've added. Your own songs in Mods\\Music aren't counted.");
+            const float left = ImGui::GetCursorPosX();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(!storage ? "..." : bytes == 0 ? "None" : thpsource2::room_text(bytes, true).c_str());
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(left + ImGui::CalcTextSize("0000 MB").x + px(14.0f));
+            ImGui::BeginDisabled(busy || bytes == 0);
+            if (button(movies ? "Delete all movies..." : "Delete all music...", "Frees up space. Asks first.", px(190.0f))) {
+                delete_media_request = k;
+            }
+            ImGui::EndDisabled();
+        }
+        delete_media_popup();
+    }
+
+    void delete_media_popup() {
+        if (delete_media_request >= 0 && storage) {   // (--page deletemovies: once the sizes are read)
+            deleting_media = std::exchange(delete_media_request, -1);
+            ImGui::OpenPopup("###deletemedia");
+        }
+        const bool movies = deleting_media == static_cast<int>(thpsource2::Media::Movies);
+        if (!ImGui::BeginPopupModal(movies ? "Delete all movies?###deletemedia" : "Delete all music?###deletemedia", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            return;
+        }
+        if (storage) {
+            const std::uint64_t bytes = storage->media[static_cast<std::size_t>(deleting_media)];
+            ImGui::PushTextWrapPos(px(440.0f));
+            ImGui::TextWrapped("This deletes %s of %s from all the games you've added.", thpsource2::room_text(bytes, true).c_str(), kMediaNames[deleting_media]);
+            ImGui::Spacing();
+            ImGui::TextWrapped("Install size: %s now, %s after.", thpsource2::room_text(storage->install, true).c_str(),
+                               thpsource2::room_text(storage->install - std::min(bytes, storage->install), true).c_str());
+            ImGui::Spacing();
+            ImGui::TextColored(kDim, "%s", movies ? "To get them back, you'll need to import your game files again."
+                                                  : "To get it back, you'll need to import your game files again. Your own songs in Mods\\Music are kept.");
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::Spacing();
+        const float width = px(140.0f);
+        ImGui::BeginDisabled(!storage || importing_levels() || task.running);
+        if (ImGui::Button("Delete", ImVec2(width, 0))) {
+            film_release();
+            song.close();   // (the PC game's songs too)
+            song_queue.clear();
+            song_list.clear();
+            song_albums.clear();
+            std::string error;
+            const bool ok = thpsource2::delete_media(static_cast<thpsource2::Media>(deleting_media), own_game(), imported_root(), error);
+            set_status(ok ? (movies ? "All movies deleted." : "All music deleted.") : std::string("Couldn't delete all the ") + kMediaNames[deleting_media] + ": " + error + ".", !ok);
+            disc_states.clear();
+            disc_music.clear();
+            game_bytes.reset();
+            game_contents.reset();
+            storage_changed();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(width, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) {
             ImGui::CloseCurrentPopup();
@@ -4203,6 +4325,9 @@ private:
         } else if (page == "remove") {   // --page remove: the System tab with THPS3's Remove question open
             page = "system";
             remove_disc_request = opentony::runtime::level_set::kThps3;
+        } else if (page == "deletemovies" || page == "deletemusic") {   // --page deletemovies, deletemusic: the System tab with that question open
+            delete_media_request = page == "deletemovies" ? 0 : 1;
+            page = "system";
         } else if (page == "changelog") {   // --page changelog: the change log over the System tab
             open_change_log({});
             page = "system";
@@ -6269,8 +6394,7 @@ private:
             if (dim) {
                 ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.45f);
             }
-            // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), "THPS1" in blue (the custom park none); a skater's
-            // on the second line, the same colours (THPS3's and THPS4's in blue too)
+            // a level's game on its name line: "THPS2" in gold (Chopper Drop and Skatepark Heaven too), the others in blue (the custom park none)
             const char* game_tag = !levels || p.id == sc::kCustomParkLevel ? nullptr : sc::game_name(p.id);
             // a card that opens is a button for the arrow keys and a controller, under the card (the mouse meets the card itself, below); one that does not is passed over
             bool clicked = false, focused = false;
@@ -6344,10 +6468,9 @@ private:
                     }
                     ImGui::TextColored(kDim, "%s", line.c_str());
                 }
-                if (!levels) {   // a skater's badge, at the right of the second line
+                if (!levels && skater_is_bonus(p.id)) {   // at the right of the second line
                     const ImVec2 line_min = ImGui::GetItemRectMin(), line_max = ImGui::GetItemRectMax();
-                    const int game = skater_game(p.id);
-                    place_tag(("THPS" + std::to_string(game)).c_str(), line_min.y, line_max.y, false, -1.0f, game != 2);
+                    place_tag("Bonus", line_min.y, line_max.y);
                 }
                 if (levels) {
                     const std::vector<sc::Record> score = sc::best(board_thps2, p.id, sc::Board::Scores, 1);
@@ -8238,9 +8361,7 @@ private:
         if (pictures) {
             window->WorkRect.Max.x = window->ContentRegionRect.Max.x = std::max(rows_end, pictures_at.x) - px(12.0f);
         }
-        ImGui::Spacing();
-        dim_wrapped("Your skater and how you skate are for Arcade Mode.");
-        section("Skater");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
+        section("Arcade Mode Skater");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
         const float saved_label = form_label;
         const float saved_control = form_control;
         const int lit_before = skater_lit;
@@ -8298,8 +8419,6 @@ private:
             shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater. Off: the style you chose for them, or their first.");
         }
         player_deck_row();
-
-        section("How you skate");
         moves_rows();
         trick_set_row();
         stats_row();
@@ -10151,7 +10270,7 @@ private:
         const ImGuiStyle& style = ImGui::GetStyle();
         ImGui::BeginChild("##filmtiles", ImVec2(0, 0), ImGuiChildFlags_NavFlattened);
         const float room = ImGui::GetContentRegionAvail().x;
-        const int columns = std::max(1, static_cast<int>((room + style.ItemSpacing.x) / (px(180.0f) + style.ItemSpacing.x)));
+        const int columns = std::max(1, static_cast<int>((room + style.ItemSpacing.x) / (px(140.0f) + style.ItemSpacing.x)));
         const float tile_width = std::floor((room - style.ItemSpacing.x * static_cast<float>(columns - 1)) / static_cast<float>(columns));
         const float edge = px(5.0f), small = ImGui::GetFontSize() * 0.9f;
         const float image_height = std::floor((tile_width - edge * 2.0f) * 0.75f), tile_height = image_height + edge * 2.0f + small + px(6.0f);
@@ -11296,9 +11415,13 @@ private:
 
     void system_tab() {
         const int frame = ImGui::GetFrameCount();
+        if (frame > glow_frame + 1) {   // the page was opened: the sizes read again (a texture set may have been made)
+            storage_changed();
+        }
         glow_discs = glow_discs && (glow_frame < 0 || frame <= glow_frame + 1);   // the page was left: over
         glow_frame = frame;
         game_files_list(false);
+        storage_section();
 
         section("Launcher");
         static const char* const kThemes[] = {"Dark", "Light", "Follow system"};

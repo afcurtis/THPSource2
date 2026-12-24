@@ -26,6 +26,7 @@
 #include "deck_library.hpp"
 #include "skater_model.hpp"
 #include "film_library.hpp"
+#include "media_files.hpp"
 #include "level_bars.hpp"
 #include "song_library.hpp"
 #include "xa_song.hpp"
@@ -5757,6 +5758,30 @@ void test_films(const fs::path& scratch) {
     CHECK(all[4].game == 2 && all[8].name == "Kona Skatepark" && all[9].name == "new" && all[9].game == 4);
     CHECK(filter_films(all, 0, 0).size() == 10 && filter_films(all, 1, 0).size() == 4 && filter_films(all, 3, 0).empty());
     CHECK((filter_films(all, 0, static_cast<int>(FilmKind::Music) + 1) == std::vector<int>{2}) && filter_films(all, 2, static_cast<int>(FilmKind::Skaters) + 1).size() == 2);
+
+    // System's Storage: what is deleted and what stays (core/media_files.hpp)
+    namespace im = opentony::runtime::imported;
+    for (const char* name : {"MUSIC/LTIX05.dat", "MUSIC/ltix16.dat", "MUSIC/ltix30.DAT"}) {
+        write_film(game / name, {1, 2});
+    }
+    write_film(imported / "THPS4/music/song00.xa", {1, 2, 3});
+    write_film(imported / "THPS4/decks/one.bmp", {1});
+    const std::string before = "[disc]\ngame = THPS4\n\n[asset.music]\nversion = 1\ncount = 1\nsong00.xa = 3 00\n\n[asset.films]\nversion = 1\ncount = 2\n\n[asset.decks]\nversion = 2\ncount = 1\n";
+    std::ofstream(imported / "THPS4" / "manifest.ini", std::ios::binary) << before;
+    CHECK(files_bytes(media_files(Media::Music, game, imported)) == 7 && files_bytes(media_files(Media::Music, {}, imported)) == 3);
+    const std::size_t films = media_files(Media::Movies, game, imported).size(), discs = media_files(Media::Movies, {}, imported).size();
+    CHECK(films == discs + 4 && media_files(Media::Movies, {}, {}).empty());
+    const std::uint64_t whole = folder_bytes(game);
+    error.clear();
+    CHECK(delete_media(Media::Movies, {}, imported, error) && media_files(Media::Movies, game, imported).size() == 4 && folder_bytes(game) == whole);   // a game elsewhere: not touched
+    CHECK(delete_media(Media::Movies, game, imported, error) && error.empty() && media_files(Media::Movies, game, imported).empty() && list_films(game, imported).empty());
+    CHECK(fs::exists(game / "MED/Movies/ny.dat") && fs::exists(game / "MED/Movies/Hawk.txt") && !fs::exists(game / "MED/Movies/Hawk.dat") && !fs::exists(imported / "THPS4" / "films"));
+    im::States left = im::parse_manifest(read_file(imported / "THPS4" / "manifest.ini"));
+    CHECK(!im::has(left, im::kFilms) && left[im::kFilms].deleted && im::has(left, im::kMusic) && im::has(left, im::kDecks) && !left[im::kMusic].deleted);
+    CHECK(delete_media(Media::Music, game, imported, error) && fs::exists(game / "MUSIC/LTIX05.dat") && !fs::exists(game / "MUSIC/ltix16.dat") && !fs::exists(game / "MUSIC/ltix30.DAT"));
+    left = im::parse_manifest(read_file(imported / "THPS4" / "manifest.ini"));
+    CHECK(!im::has(left, im::kMusic) && left[im::kMusic].deleted && left[im::kFilms].deleted && im::has(left, im::kDecks) && fs::exists(imported / "THPS4/decks/one.bmp"));
+    CHECK(read_file(imported / "THPS4" / "manifest.ini").rfind("[disc]\ngame = THPS4\n", 0) == 0 && delete_media(Media::Music, game, imported, error));
 }
 
 // The music player's songs (core/xa_song.hpp, core/song_library.hpp): an .xa's length, sound and jumps, the albums, and the order they play in
@@ -6771,7 +6796,7 @@ void test_new_skaters(const fs::path& scratch) {
     find_new_skaters(nothing);
     const std::vector<int> today = offered_skaters();
     CHECK(today == (std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 17, 18, 19, 13, 14, 15}));   // THPS2's order, the bonus ones, the custom ones
-    CHECK(skater_list_name(17) == "Officer Dick (bonus)" && skater_list_name(20) == "Bam Margera" && skater_list_name(21) == "Wolverine (bonus)" && skater_list_name(13) == "Custom Skater A" && skater_game(23) == 4);
+    CHECK(skater_list_name(17) == "Officer Dick (bonus)" && skater_list_name(20) == "Bam Margera" && skater_list_name(21) == "Wolverine (bonus)" && skater_list_name(13) == "Custom Skater A" && skater_is_bonus(23) && !skater_is_bonus(20) && !skater_is_bonus(13));
     CHECK(thps2_deck_count() > 100);
     CHECK(today.size() == 19 && today.back() == 15 && !ns::there(20) && opentony::stats::skater_places({}).size() == 19);
     CHECK(ns::number("thps3:bam") == 20 && ns::number("thps4:chef") == 23 && ns::number("thps3:officer") == -1 && ns::number("thps3:nobody") == -1 && ns::number("") == -1);
