@@ -175,4 +175,45 @@ inline std::string frames_text(const SceneFrames& f) {
     return text;
 }
 
+// The presents' times in, the numbers of the `screen:` lines out (screen_trace.hpp)
+class Rates {
+public:
+    struct Change {
+        bool changed = false;
+        double at = 0.0, from = 0.0, to = 0.0;   // seconds since the first present; frames a second
+    };
+    Change shown(double now) {
+        Change change;
+        ++frames;
+        if (frames == 1) {
+            first_ = since_ = last_ = now;
+            return change;
+        }
+        const double gap = now - last_;
+        last_ = now;
+        longest = gap > longest ? gap : longest;
+        late += usual_ > 0.0 && gap > usual_ * 1.8 ? 1u : 0u;
+        ++counted_;
+        if (now - since_ >= 0.5) {
+            const double rate = counted_ / (now - since_);
+            usual_ = 1.0 / rate;
+            if (told_ == 0.0 || rate > told_ * 1.5 || rate < told_ / 1.5) {
+                change = {true, now - first_, told_, rate};
+                changes += told_ != 0.0 ? 1u : 0u;
+                told_ = rate;
+            }
+            since_ = now;
+            counted_ = 0;
+        }
+        return change;
+    }
+    double seconds() const { return last_ - first_; }
+    unsigned frames = 0, late = 0, held = 0, changes = 0;
+    double longest = 0.0;
+
+private:
+    double first_ = 0.0, since_ = 0.0, last_ = 0.0, usual_ = 0.0, told_ = 0.0;
+    unsigned counted_ = 0;
+};
+
 }  // namespace opentony::kitdll::diag

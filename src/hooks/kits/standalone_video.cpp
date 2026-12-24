@@ -54,11 +54,13 @@
 #include "../../platform/path_separator.h"
 #include "../../hal/sdl/sdl_api.h"
 #include "../../hal/sdl/sdl_backends.h"
+#include "../../hal/sdl/sdl_internal.h"
 #include "../../hal/sdl/sdl_video.h"
 #include "../../hal/movie.h"
 #include "../../hal/video.h"
 
 #include "../../runtime/ride.hpp"
+#include "screen_trace.hpp"
 #include "standalone_diag.hpp"
 #include "standalone_png.hpp"
 #include "standalone_texture_dump.hpp"
@@ -708,6 +710,7 @@ void OT_HAL_CALL rec_present() {
         return;
     }
     if (g_hold_present != nullptr && g_hold_present() != 0) {
+        opentony::kitdll::screen_trace::held();
         return;   // the window keeps the frame it shows (the faded level), not the shell's main menu
     }
     if (!g_screenshots.empty()) {
@@ -732,6 +735,7 @@ void OT_HAL_CALL rec_present() {
     trophycard::on_present();
     g_inner->present();
     trophycard::after_present();
+    opentony::kitdll::screen_trace::shown();
 }
 int OT_HAL_CALL rec_read_back(OtHalImage* image) { return g_inner != nullptr ? g_inner->read_back(image) : 0; }
 
@@ -1201,6 +1205,9 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         if (!OT_SDL(SDL_GL_SetSwapInterval)(std::atoi(vsync) != 0 ? 1 : 0)) {
             std::fprintf(stderr, "video: OT_VSYNC=%s: %s\n", vsync, OT_SDL(SDL_GetError)());
         }
+    }
+    if (g_inner != nullptr && show) {
+        opentony::kitdll::screen_trace::start(ot_hal_sdl_window_get());
     }
     texdump::start(kits);
     if (g_inner != nullptr) {

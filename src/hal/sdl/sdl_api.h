@@ -55,6 +55,12 @@
     X(SDL_GetDisplayUsableBounds) \
     X(SDL_GetDisplayBounds)      \
     X(SDL_GetDesktopDisplayMode) \
+    X(SDL_GetCurrentDisplayMode) \
+    X(SDL_GetDisplays)           \
+    X(SDL_GetDisplayName)        \
+    X(SDL_GetDisplayProperties)  \
+    X(SDL_GetBooleanProperty)    \
+    X(SDL_GetWindowFlags)        \
     X(SDL_SetWindowTitle)        \
     X(SDL_SetWindowFullscreen)   \
     X(SDL_GetDisplayForWindow)   \
@@ -95,6 +101,7 @@
     X(SDL_GL_DestroyContext)     \
     X(SDL_GL_SwapWindow)         \
     X(SDL_GL_SetSwapInterval)    \
+    X(SDL_GL_GetSwapInterval)    \
     X(SDL_GetCurrentAudioDriver) \
     X(SDL_GetNumAudioDrivers)    \
     X(SDL_GetAudioDriver)        \

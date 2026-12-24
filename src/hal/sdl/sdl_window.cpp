@@ -405,7 +405,27 @@ extern "C" void ot_hal_sdl_process_events(void) {
             if (ours(event.window.windowID)) input_log("window: restored");
             if (ours(event.window.windowID)) push(OT_HAL_WINDOW_EVENT_RESTORED, 0, 0);
             break;
+        case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+            if (ours(event.window.windowID)) input_log("window: full screen");
+            break;
+        case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+            if (ours(event.window.windowID)) input_log("window: left full screen");
+            break;
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+            if (ours(event.window.windowID)) input_log("window: on display %d", (int)event.window.data1);
+            break;
+        case SDL_EVENT_WINDOW_HDR_STATE_CHANGED:
+            if (ours(event.window.windowID)) input_log("window: HDR state changed");
+            break;
+        case SDL_EVENT_DISPLAY_ADDED:
+        case SDL_EVENT_DISPLAY_REMOVED:
+            input_log("display %d %s", (int)event.display.displayID, event.type == SDL_EVENT_DISPLAY_ADDED ? "added" : "removed");
+            break;
+        case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+            input_log("display %d: mode changed", (int)event.display.displayID);
+            break;
         case SDL_EVENT_WINDOW_RESIZED:
+            if (ours(event.window.windowID)) input_log("window: %d x %d", (int)event.window.data1, (int)event.window.data2);
             if (ours(event.window.windowID)) push(OT_HAL_WINDOW_EVENT_RESIZED, event.window.data1, event.window.data2);
             break;
         case SDL_EVENT_GAMEPAD_ADDED:

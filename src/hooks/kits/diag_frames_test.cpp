@@ -109,9 +109,37 @@ void scene_frames() {
     CHECK(jitter.over_8() == 1);
 }
 
+void rates() {
+    dg::Rates r;
+    double now = 5.0;
+    int told = 0;
+    dg::Rates::Change last;
+    const auto play = [&](double gap, int count) {
+        for (int k = 0; k < count; ++k) {
+            const dg::Rates::Change change = r.shown(now);
+            now += gap;
+            if (change.changed) {
+                ++told;
+                last = change;
+            }
+        }
+    };
+    play(1.0 / 144.0, 288);   // the first rate is told, not a change
+    CHECK(told == 1 && last.from == 0.0 && last.to > 143.0 && last.to < 145.0 && r.changes == 0 && r.late == 0);
+    play(1.0 / 30.0, 60);     // a menu
+    CHECK(r.changes >= 1 && last.to > 29.0 && last.to < 31.0);
+    const unsigned changes = r.changes, late = r.late;
+    play(1.0 / 30.0, 60);
+    CHECK(r.changes == changes && r.late == late);
+    now += 0.25;
+    play(1.0 / 30.0, 1);
+    CHECK(r.late == late + 1 && r.longest > 0.25 && r.frames == 409);
+}
+
 }  // namespace
 
 int main() {
+    rates();
     scenes();
     slow_rule();
     scene_frames();

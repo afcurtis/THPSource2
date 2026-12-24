@@ -16,7 +16,9 @@ writes `crashes.txt` and `notes.txt`. A run that crashes or hangs is zipped into
 Inside a run folder:
 
 - `run.txt`: everything the game printed
-- `input.txt`: every key, pad button and window event with its time in seconds and the input poll it fell in (the evidence of what was pressed; `scripts/input_log_to_script.py` turns it into a headless replay)
+- `run.txt`'s `screen:` lines (`src/hooks/kits/screen_trace.hpp`), for a screen that flickers or goes black: the display, its rate, HDR, full screen or not, the swap interval
+  in force; the programs that started the game; overlays loaded into it; the frame rate each time it changes by half; at exit the frames shown, late and held back
+- `input.txt`: every key, pad button and window event (focus, full screen, size, display and HDR changes) with its time in seconds and the input poll it fell in (the evidence of what was pressed; `scripts/input_log_to_script.py` turns it into a headless replay)
 - `build.txt`: date and size of the program files that ran, the commit they were built from, and the game's settings as it read them (the `OT_` variables)
 - `profile.txt`: (Debug mode) where the game's time went, level by level; `run.txt` then also has the frame times by level, every slow frame and a summary of each level (docs/LAUNCHER.md, "Diagnostics")
 - `result.txt`: this run's `sessions.txt` line
