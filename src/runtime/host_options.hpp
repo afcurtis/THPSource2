@@ -279,6 +279,8 @@ struct HostOptions {
     // sound banks written by the host, standalone_level_set.cpp), with the engine's "first-game level" behaviours (retail's rows 10..12) on those rows. Only the host
     // sets it, and only with the data written; 0 in every gate and scenario.
     int level_set = 0;
+    // THPS1's levels played from its Dreamcast disc's files (dreamcastTHPS1.md D4; standalone_level_set.cpp): bit k its k-th career level. Set once, at the start
+    unsigned dreamcast_levels = 0;
     // Arcade's level lists offer THPS1's nine levels on a second page (plans thps1.md T3; arcade_lists.hpp): the host can swap the set between levels (64-bit)
     bool thps1_levels = false;
     // and THPS3's and THPS4's pages (plans THPS3+4.md L5b), open when the player imported that disc: bit 1 << set (level_set.hpp kThps3, kThps4); greyed without
@@ -491,7 +493,7 @@ inline std::uint32_t game_heap_size() { return host_options().park_unlimited ? k
 
 // The 256-colour palettes there may be at once: retail's strip in the PlayStation's memory has room for `strip` of them (0x50), and its assertion speaks when it is full. THPS1's
 // Dreamcast levels (dreamcastTHPS1.md D3) need 84 (Warehouse) to 190 for themselves. The strip's picture is not drawn from here, so with the player's options (park_unlimited, which the
-// launcher always sets) the slot numbers go on to 255, the flag table's size, with no row of their own.
+// launcher always sets) the slot numbers go on to 255, the flag table's size, with no row of their own; past 255 they share the last (RenderKit::get_free256_slot).
 inline std::uint32_t wide_palette_slots(std::uint32_t strip) { return host_options().park_unlimited && strip < 0xff ? 0xff : strip; }
 
 inline constexpr int kPolyBufferScaleMax = 16;

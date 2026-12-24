@@ -4,6 +4,19 @@ The Standing facts of the closed plan thps1 (T1 to T6, 2026-12-11), kept here be
 the plan's own. The probes are in `scripts/play/thps1/`; the data is `src/runtime/thps1_data.cpp` (from `scripts/play/thps1/convert.py`).
 
 
+## The Dreamcast disc's levels (plans dreamcastTHPS1.md D4, 2026-12-24)
+
+- **Which files.** `imported::dreamcast::kLevelFiles` (main, `_O`, `O2`) and `kCarFiles`, served by `standalone_files.cpp` in front of `ALL.PKR`'s and behind a mod's, by name: THPS1's rows and rows 10..12 alike. A level needs all its files
+  (`host_options().dreamcast_levels`, a bit a level, set at the start), else it is the PC's whole; cars only in the THPS1 set. The PC's `_L` / `L2` libraries still load (the disc's are the same bytes): no Dreamcast file uses a texture of theirs.
+  Off: Texture set on PSX, no `OT_PARK_UNLIMITED`, the 32-bit build, no import of today's version (`dreamcast_files::folder`). `_2` and `_H` are not imported: only `OT_RETAIL_2P_LEVELS` loads them.
+- **What goes by a model's number or a texture's key** needs the Dreamcast's own: the depth offsets of rows 11 and 12 (`level_set::pushback_model`; the pieces are the same by checksum, their numbers not), the panes, beams and lamps of
+  `lit_textures.h`. A new such list for THPS1's levels wants both.
+- **The Skate Park's bowl.** The trigger file swaps its 25 pieces for one coarse model by the skater's distance; the disc has no coarse model, so `trg_send_visible` never hides the pieces (`level_set::keeps_bowl`), or there is a hole in the
+  floor from afar. The other eight levels' SetVisible lists name nothing whose stand-in is missing.
+- **256-colour palettes.** Past 255 (Streets, with its cars) further textures share slot 0xff (`get_free256_slot`); the texture pack draws the picture, not the palette.
+
+## The PC game's levels
+
 - **Names and rows 10..12 (2026-12-13, the person).** THPS1's row 3 is **Skatepark Chicago** everywhere the player reads it: the row's own name (`convert.py`
   `NAMES`, so the checklist title and the debug overlay), `scores.hpp` `kLevelNames[11]`/`kThps1Names[3]`, the launcher's lists ("THPS1 Skatepark Chicago"). The
   older names (Skate Park, Vans Skatepark, Chicago Skate Park) are read from files as it (`current_level_name`). THPS2's rows 10..12 are THPS1's levels in every

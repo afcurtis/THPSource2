@@ -392,6 +392,16 @@ void convert_folder(const std::string& pair) {
 
 }  // namespace
 
+// a made-up version 6 file of two textures, for the made-up discs of dreamcast_disc_test.cpp; another `seed`, another first texture
+std::vector<std::uint8_t> made_psx6(std::uint32_t seed) {
+    Bytes solid, glass;
+    for (std::uint32_t k = 0; k < 16 * 4; ++k) {
+        put(solid, k * 61 + seed, 2);
+        put(glass, 0x7000 | k, 2);
+    }
+    return make({texture(16, 4, 1, 9, solid), texture(16, 4, 2, 9, glass)}, 1, {{0x1003, 0, {0, 512, 0, 512, 0, 0, 512, 512}}, {0x1003, 1, {0, 512, 0, 512, 0, 0, 512, 512}}}).file;
+}
+
 int test_psx6(const char* tricks) {
     test_formats();
     test_convert();

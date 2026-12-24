@@ -75,6 +75,16 @@ int main() {
         expect(lies_on_top(1, 130) < 0.0f, "THPS2: as it was");
     }
 
+    // the PC models' depth offsets for the same pieces of the Dreamcast disc's files, which have other numbers; one of the two levels alone too
+    expect(pushback_model(12, 94) == 94 && pushback_model(11, 25) == 25, "the PC game's files: its own numbers");
+    host_options().dreamcast_levels = 1;
+    expect(pushback_model(12, 93) == 94 && pushback_model(12, 94) == 0 && pushback_model(11, 25) == 25 && pushback_model(10, 7) == 7, "the Dreamcast's Warehouse");
+    host_options().dreamcast_levels = 1u << 3;
+    expect(pushback_model(11, 25) == 26 && pushback_model(11, 121) == 177 && pushback_model(11, 177) == 0 && pushback_model(12, 94) == 94, "the Dreamcast's Skate Park");
+    expect(keeps_bowl(11, 0x024bc98b) && !keeps_bowl(11, 0xbd845644) && !keeps_bowl(12, 0x024bc98b), "its bowl stays drawn");
+    host_options().dreamcast_levels = 0;
+    expect(!keeps_bowl(11, 0x024bc98b), "the PC game's bowl is swapped for its coarse model");
+
     // THPS2 (the default): retail's rule and the level itself everywhere
     expect(!thps1(), "the default set is THPS2");
     for (std::int32_t level = -1; level <= 14; ++level) {

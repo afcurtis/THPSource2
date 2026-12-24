@@ -29,6 +29,8 @@
 using namespace thpsource2;
 namespace fs = std::filesystem;
 
+std::vector<std::uint8_t> made_psx6(std::uint32_t seed);   // psx6_convert_test.cpp
+
 namespace {
 
 int g_failures = 0;
@@ -169,6 +171,18 @@ Disc make_disc(std::uint32_t lba5, std::uint32_t base = 45000, int version = 6, 
     d.files["1ST_READ.BIN"] = program();
     d.files["HAWK.PSX"] = body("HAWK.PSX", 9001, std::string(1, static_cast<char>(version)) + std::string("\0\2\0", 3));
     d.files["TEST.BIN"] = {};   // (the real disc has two empty files)
+    std::uint32_t seed = 0;
+    namespace im = opentony::runtime::imported;
+    for (const auto& level : im::dreamcast::kLevelFiles) {   // the levels, but one whose third file does not hold together; one car of the three
+        for (const char* file : level) {
+            std::string name = file != nullptr ? file : "";
+            std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            if (!name.empty()) {
+                d.files[name] = name == "SKJAMO2.PSX" ? body(name, 900, std::string("\6\0\2\0", 4)) : made_psx6(++seed);
+            }
+        }
+    }
+    d.files["C_VAN.PSX"] = made_psx6(99);
     d.files["B1HAWK01.BMP"] = art();
     d.files["B1ACTI01.BMP"] = art();   // (not in the program, no board)
     d.files["B1LOCK01.BMP"] = art();
@@ -195,8 +209,8 @@ Disc make_disc(std::uint32_t lba5, std::uint32_t base = 45000, int version = 6, 
         put(r, 33, name);
         return r;
     };
-    records.push_back(record(std::string(1, '\0'), base + 20, 4096, true));
-    records.push_back(record("\1", base + 20, 4096, true));
+    records.push_back(record(std::string(1, '\0'), base + 20, 6144, true));
+    records.push_back(record("\1", base + 20, 6144, true));
     std::memcpy(volume.data() + 156, records[0].data(), 34);
     int k = 0;
     for (const auto& [name, bytes] : d.files) {
@@ -566,6 +580,17 @@ void test_assets(const fs::path& top) {
         CHECK(im::has(states, kind) == im::offers(1, kind) && states[static_cast<std::size_t>(k)].error.empty());
     }
 
+    // the levels: converted, whole or not at all, each picture once
+    CHECK(states[im::kLevels].count == 8 && fs::exists(one / "levels" / "c_van.psx") && !fs::exists(one / "levels" / "c_taxi.psx"));
+    std::size_t converted = 0, pictures = 0;
+    for (const auto& e : fs::directory_iterator(one / "levels")) {
+        const std::string name = e.path().filename().string(), bytes = text(e.path());
+        CHECK(im::dreamcast::level_of(name) != 5);
+        converted += e.path().extension() == ".psx" && bytes.rfind(std::string("\4\0\2\0", 4), 0) == 0 ? 1 : 0;
+        pictures += e.path().extension() == ".png" && name.size() == 20 ? 1 : 0;
+    }
+    CHECK(converted == 18 && pictures == 19);   // 17 files and a car, a texture of its own each, and the glass they share
+
     // the decks: names, owner; the board in two sizes
     const auto rows = im::parse_decks(text(one / "decks" / im::kDecksFile));
     CHECK(rows.size() == 2 && rows[0].file == "b1hawk01.bmp" && rows[0].name == "Deck 0" && rows[0].owner == "Some One" && rows[0].slot == 0 && rows[1].file == "b1acti01.bmp" && rows[1].name.empty());
@@ -891,7 +916,8 @@ void test_real(const fs::path& scratch) {
         const fs::path one = scratch / "dc_import" / "THPS1";
         std::uint64_t all = 0;
         for (const auto& e : fs::recursive_directory_iterator(one)) all += e.is_regular_file() ? e.file_size() : 0;
-        CHECK(all < 95ull << 20);
+        CHECK(all < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9);
+        for (const char* car : im::dreamcast::kCarFiles) CHECK(fs::exists(one / "levels" / car));
         std::ifstream table(one / "music" / im::kSongsFile, std::ios::binary);
         for (const im::Song& song : im::parse_songs(std::string(std::istreambuf_iterator<char>(table), {}))) {
             opentony::runtime::adx::Song player;

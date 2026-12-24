@@ -4,6 +4,7 @@
 //
 // Where the bytes come from: a file of a mod (the loose-file overlay of 5.2, in front), else the directory OPENTONY_DATA_DIR (the extracted contents of ALL.PKR,
 // `tony assets`), a loose file below it. The package itself is read through the stream seams of standalone_host.cpp and upstream zlib (8c).
+#include "dreamcast_files.hpp"
 #include "hook_runtime.h"
 #include "kit_bridge.hpp"
 #include "mod_overlay.h"
@@ -180,6 +181,15 @@ bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, s
         } else if (runtime::level_set::ps1_sound_file(leaf)) {
             // the disc's own sounds (L6): audio/ps1_<bank>_<program>_<tone>.wav, from the import's sound folder
             full = level_set_import_dir(runtime::host_options().level_set) + "/" + runtime::level_set::kSoundFolder + "/" + leaf;
+        }
+    }
+    // THPS1's levels from its Dreamcast disc (plans dreamcastTHPS1.md D4): by name, on whichever row plays them; its cars in the THPS1 set only (THPS2's have the same names)
+    if (file == nullptr && runtime::host_options().dreamcast_levels != 0) {
+        namespace dc = runtime::imported::dreamcast;
+        const std::string leaf = lower_leaf(path);
+        const int level = dc::level_of(leaf);
+        if ((level >= 0 && (runtime::host_options().dreamcast_levels >> level & 1u) != 0) || (runtime::level_set::thps1() && dc::is_car(leaf) && dreamcast_files::present(leaf))) {
+            full = dreamcast_files::folder() + "/" + leaf;
         }
     }
     if (file == nullptr) {

@@ -3,6 +3,8 @@
 #include "game_files.hpp"
 #include "iso9660.hpp"
 #include "neversoft_wad.hpp"
+#include "png.hpp"
+#include "psx6_convert.hpp"
 #include "pvr.hpp"
 #include "runtime/adx_audio.hpp"
 #include "runtime/deck_pictures.hpp"
@@ -12,8 +14,10 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -533,8 +537,63 @@ int read_films(const Ps1Disc& disc, Writer& out, std::string& why) {
     return count;
 }
 
+// THPS1's Dreamcast levels and cars, converted (imported::dreamcast). A level with a file that is missing or does not convert is left out whole: the PC game's is played
+int read_levels(const Ps1Disc& disc, Writer& out, std::string& why) {
+    std::set<std::uint64_t> written;
+    const auto take = [&](const std::vector<const char*>& names) {   // every one of them, or nothing
+        std::vector<psx6::Converted> made;
+        for (const char* name : names) {
+            const auto entry = disc.wad.find(name);
+            std::vector<std::uint8_t> bytes;
+            std::string error;
+            made.emplace_back();
+            if (!entry || !disc.wad.read(*entry, bytes)) {
+                why += (why.empty() ? "" : ", ") + std::string("cannot read ") + name;
+                return false;
+            }
+            if (!psx6::convert(bytes, made.back(), error)) {
+                why += (why.empty() ? "" : ", ") + std::string(name) + ": " + error;
+                return false;
+            }
+            if (!out.step(0)) {
+                return false;
+            }
+        }
+        for (std::size_t k = 0; k < names.size(); ++k) {
+            for (const psx6::TexturePicture& p : made[k].pictures) {
+                if (written.insert(p.key).second) {
+                    char key[24];
+                    std::snprintf(key, sizeof key, "%016llx.png", static_cast<unsigned long long>(p.key));
+                    out.put(key, png::encode(p.picture, p.alpha));
+                }
+            }
+            out.put(names[k], made[k].file);
+            if (!out.step(0)) {
+                return false;
+            }
+        }
+        return !out.failed();
+    };
+    int count = 0;
+    for (const auto& level : im::dreamcast::kLevelFiles) {
+        std::vector<const char*> names;
+        std::copy_if(level.begin(), level.end(), std::back_inserter(names), [](const char* name) { return name != nullptr; });
+        count += take(names) ? 1 : 0;
+        if (out.stopped() || out.failed()) {
+            return 0;
+        }
+    }
+    for (const char* car : im::dreamcast::kCarFiles) {
+        take({car});
+    }
+    if (count != 0) {
+        why.clear();   // (the levels left out show in the count)
+    }
+    return count;
+}
+
 using Reader = int (*)(const Ps1Disc&, Writer&, std::string&);
-constexpr std::array<Reader, im::kKindCount> kReaders{read_skaters, read_decks, read_music, read_tricks, read_pictures, read_items, read_films};
+constexpr std::array<Reader, im::kKindCount> kReaders{read_skaters, read_decks, read_music, read_tricks, read_pictures, read_items, read_films, read_levels};
 
 std::string read_text(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);

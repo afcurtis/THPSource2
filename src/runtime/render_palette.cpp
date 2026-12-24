@@ -203,6 +203,7 @@ Word RenderKit::get_free256_slot() {
                 return slot;
             }
         }
+        return 0xff;   // all taken (Streets with its Dreamcast files, cars and the PC game's texture library: 260 and more): palettes past them share a number, which only the strip needs
     }
     return get_free_slot(kCount256, kFree256, 0x00536084);
 }

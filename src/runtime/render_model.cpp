@@ -345,7 +345,8 @@ void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
 
 // 0x004d18b0 M3D_SubmitFacePolygons: the model's pushback, then for each face its selector (the face's word masked by the selector source); a face with a 0xc0 bit is coloured and built
 void RenderKit::model_submit_faces() {
-    const Word index = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)))) * 2000 + global_word(m_, kModelId);
+    const std::int32_t row = level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)));
+    const Word index = static_cast<Word>(row) * 2000 + level_set::pushback_model(row, global_word(m_, kModelId));
     set_global_word(m_, kModelPushback, static_cast<Word>(static_cast<std::int32_t>(short_at(m_, kPushbacks + 2 * index))));
     Word face = global_word(m_, kFaces);
     Word source = global_word(m_, kSelectorSource);

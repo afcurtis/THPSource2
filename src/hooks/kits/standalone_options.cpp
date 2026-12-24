@@ -1,4 +1,5 @@
 // The player's options of the standalone (standalone_options.hpp; docs/LAUNCHER.md, "What the game reads").
+#include "dreamcast_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_trick_list.hpp"
@@ -1013,6 +1014,11 @@ void options_after_load() {
     const GameOptions& o = game_options();
     if (const int set = level_set_from_environment(); set != 0) {
         (void)level_set_apply(set);   // before the front end reads the level table and Audio_Init the banks
+    }
+    runtime::host_options().dreamcast_levels = dreamcast_files::levels();
+    if (runtime::host_options().dreamcast_levels != 0) {
+        std::printf("options: THPS1's levels from its Dreamcast disc (%03x)\n", runtime::host_options().dreamcast_levels);
+        std::fflush(stdout);
     }
     if (o.fog_scale > 0.0f) {
         retail<float>(kVideoFogYonScale) = o.fog_scale;

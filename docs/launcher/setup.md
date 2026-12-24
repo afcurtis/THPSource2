@@ -64,7 +64,7 @@ finds something (an older import's kind version, or a kind that could not be rea
 older import did not read, the home page has a line with the same button (`disc_notice`; Not now hides it until the next start). **Remove** asks first (`remove_disc_popup`). The
 import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
 games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message.
-**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 100 MB; a zip: what is unpacked + 640 MB),
+**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 130 MB; a zip: what is unpacked + 640 MB),
 `import_room` (THPS2: the files not there yet; a zipped image or installer unpacked on top) + 210 MB for `--prepare`. Too little: "Not enough free space to add THPS3. It needs 649 MB and 289 MB is free."
 On the setup screen the discs' messages are over the list; under 560 points of height (`setup_low`) the drop area and the words shrink so all four games show. Pictures: `--page system`, `remove`, `credits`.
 

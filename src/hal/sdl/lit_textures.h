@@ -78,6 +78,7 @@ static const unsigned long long kLitDefaultKeys[] = {
     0x9c277c7f7fff1fa6ull, /* Marseille: an amber light (E4b) */
     0x6e052c639668f7f6ull, /* Skate Street: a ceiling lamp (E4b) */
     0xe2b4dc3cad30c4d8ull, /* Downhill Jam: an amber globe (E4b) */
+    0x4a487380e8c8b538ull, /* Downhill Jam, THPS1's Dreamcast disc (dreamcastTHPS1.md D4): the same globe */
     0xf60521c3b5a6e65full, /* New York: a hanging lamp (E4b) */
     /* the PlayStation's */
     0x16210b89d4536f52ull, /* New York: a window grid */
@@ -120,6 +121,7 @@ static const unsigned long long kLitWarmKeys[] = {
     0x9c277c7f7fff1fa6ull, /* Marseille: an amber light */
     0x6e052c639668f7f6ull, /* Skate Street: a ceiling lamp */
     0xe2b4dc3cad30c4d8ull, /* Downhill Jam: an amber globe */
+    0x4a487380e8c8b538ull, /* Downhill Jam (Dreamcast): an amber globe */
     0xf60521c3b5a6e65full, /* New York: a hanging lamp */
     0x5979839bdc7a5d8bull, /* New York: pale window panes */
     0x7f012eadc3a2fbc2ull, /* New York: a lamp's glow, gradient */
@@ -168,13 +170,16 @@ static const unsigned long long kLitSteadyKeys[] = {
  * is also the ceiling's). The player's lit_textures.txt adds one with `+<key> pane` or `+<key> beam`. The PC port's texture set only. */
 static const unsigned long long kPaneDefaultKeys[] = {
     0x34344ac688c05196ull, /* Warehouse: a window grid (the high windows) */
+    0xfc332413a3ac7bb6ull, /* Warehouse (Dreamcast): the same; the smaller one below is the same picture on both */
+    0x5b408353b7164cf1ull, /* Skate Park (Dreamcast): the wall seen through the windows */
     0xe4900b53f36dc03bull, /* Warehouse: a window grid, smaller */
     0x7449a4b28304b946ull, /* Skate Street: the skylight */
     0x772b674dd7e5b2d7ull  /* Skate Park: the wall seen through the windows */
 };
 static const unsigned long long kBeamDefaultKeys[] = {
     0xd26d501bf0fe900eull, /* Skate Street: the beam under the skylight */
-    0x2cf9330ea228f1a8ull  /* Skate Park: daylight on the high windows */
+    0x2cf9330ea228f1a8ull, /* Skate Park: daylight on the high windows */
+    0x890b1f79bdb59a2bull  /* Skate Park (Dreamcast): the same */
 };
 
 /* Water (2026-12-22, FixBatchDec22's follow-up): no snow settles on it. The levels whose sea lies in the open and is drawn as the world; found by OT_TEXTURE_DUMP and the

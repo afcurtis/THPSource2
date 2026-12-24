@@ -17,6 +17,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 | `kPictures` | `pictures\` | loading pictures, level pictures, the balance meters |
 | `kItems` (THPS1 not yet) | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
 | `kFilms` (THPS1 not yet) | `films\` | every `.STR`, lower case |
+| `kLevels` (THPS1 only) | `levels\` | the Dreamcast's level and car files as version 4 ones (`imported::dreamcast`, "Version 6" below), and `<key>.png`, each texture in full colour: the folder is a texture pack |
 
 - **Sectors.** `.xa` and `.str` files are 2336-byte sectors (`kSectorBytes`): subheader twice (file, channel, submode, coding: 8 bytes), then 2328. Audio: submode bit 0x04, 2304 bytes of XA ADPCM
   at +8. A film's picture sector: 2048 bytes at +8. The error-correction bytes (+2060 on) of a data sector read from a .chd are zeros.
@@ -31,7 +32,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 - **THPS1's PSX disc**, read only to refuse it by name: its `CD.HED` has names (NUL-ended, padded to 4), u32 offset, u32 size, 0xff at the end; known by that and `hawk.psx` + `b1hawk01.bmp`, any region.
 - **THPS1's Dreamcast disc.** Program `1ST_READ.BIN`, loaded at 0x8c010000 from its first byte (`exe_base`), the same tables on both discs. 130 decks (96 named: the eights of its ten skaters, Private Carrera and Officer Dick), 33 pictures
-  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. An import is 72 MB, 63 of it songs.
+  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. An import is 105 MB, 63 of it songs, 32 the levels.
 - **Its songs** are in the `.SFD` films named for the bands (60 MB each, picture stuffing): an MPEG-1 program stream, stream 0xC0 is one ADX file (`core/sfd_audio.hpp` takes it out as it is). `runtime/adx_audio.hpp` (`adx::Song`: length, sound, jump) is read by
   the game (`xa_source.cpp`) and the launcher's player. Checked against the PSX's `dk.xa` and `evenrude.xa`: the same recordings, correlation 0.98 and 0.9995 at lag 0. Their names in lists stay `dk.xa` (`disc_music.hpp` `song_key`).
 - **Exe tables are found by shape** (`ps1_exe_roster`, `ps1_exe_decks`, `ps1_exe_songs`), so every region works. Roster: eight deck pictures 0x20 apart, name before them (THPS1 -60, models -108; THPS3/4 -8, model pairs from -40).
@@ -161,7 +162,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 ## Version 6: THPS1's Dreamcast models and levels, converted
 
-62 of the disc's `.PSX` files are version 6 (0x00020006), the rest the PC's version 4. `core/psx6_convert.{hpp,cpp}` turns one into a version 4 file and the full-colour pictures of its textures; nothing calls it yet but its test.
+62 of the disc's `.PSX` files are version 6 (0x00020006), the rest the PC's version 4. `core/psx6_convert.{hpp,cpp}` turns one into a version 4 file and the full-colour pictures of its textures; `ps1_assets.cpp` `read_levels` calls it at the import.
 
 - **Version 6 against 4.** A textured face: u0..u3, v0..v3 as u16 from +0x14, 512 a repeat, the window's word at +0x24 (0 in every file). No palettes; a texture record has 65536 colours, +0x14 u8 pixel format (0 1555, 1 565,
   2 4444), u8 data format (2 twiddled with mips, 4 VQ with mips, 9 plain rows, 13), +0x18 u32 size + 8, +0x1c the data (`pvr::texels`). Models follow each other in the table's order.
@@ -169,9 +170,9 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   `.psx` of the PC, THPS3 and THPS4; as is 0x200): 8-bit coordinates in retail's place for shatter, the 16-bit pairs behind the window's word, twice in a face a wibble list (tag 6) moves. `RenderKit::model_build_polygon` and
   `apply_texture_wib` are the two readers; the disc's wibble lists have 0 as coordinates and count PSX texels, 8 units each.
 - **Alpha.** The disc's 4444 alpha is the final one (beams 0.27, panes 0.47), so such a face is drawn at the texture's alpha, not half of it: the game does that for a texture with a clear texel, and the converter makes one clear where there is
-  none. The game's own copy has one bit of alpha: **without its pictures (`OT_TEXTURE_PACK`) glass and beams are solid**, so the pack goes with the files whatever the player's texture options. `see_through` (`sdl_video_gl.cpp`) keeps such a
+  none. The game's own copy has one bit of alpha: **without its pictures (`OT_TEXTURE_PACK`) glass and beams are solid**, so the game adds the import's `levels\` to the pack itself (`standalone_video.cpp`, last), whatever the player's texture options. `see_through` (`sdl_video_gl.cpp`) keeps such a
   picture out of the cut-out path (multisampled coverage would sharpen it away); it only asks pictures of the texture's own size, so an upscaled one needs its own rule.
-- **Palette slots.** Retail has 80 for 256-colour palettes and a level brings up to 190: `wide_palette_slots` (`host_options.hpp`, with `OT_PARK_UNLIMITED`, which the launcher always sets) goes on to 255.
+- **Palette slots.** Retail has 80 for 256-colour palettes and a level brings up to 190: `wide_palette_slots` (`host_options.hpp`, with `OT_PARK_UNLIMITED`, which the launcher always sets) goes on to 255; past that palettes share the last number (Streets: 210 of its own, 26 of the PC's `SKSF_L`, 25 its cars, then skater and pick-ups). Only the strip's rows, which end at 80, need them apart.
 - `psx6::kVersion` is to be raised with any change of what is written: the pictures' keys come from it.
 
 ## Checks

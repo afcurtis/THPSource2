@@ -15,7 +15,7 @@
 namespace opentony::runtime::imported {
 
 // A new kind: a row here, in kKinds, and a reader in core/ps1_assets.cpp kReaders. Files go in the kind's folder
-enum Kind : int { kSkaters, kDecks, kMusic, kTricks, kPictures, kItems, kFilms, kKindCount };
+enum Kind : int { kSkaters, kDecks, kMusic, kTricks, kPictures, kItems, kFilms, kLevels, kKindCount };
 
 struct KindInfo {
     const char* folder;   // under the set's folder; the manifest section is [asset.<folder>]
@@ -32,18 +32,19 @@ constexpr std::array<KindInfo, kKindCount> kKinds{{
     {"pictures", 1, "picture", "pictures", "loading and level pictures"},
     {"items", 1, "", "pick-ups", "pick-ups"},
     {"films", 1, "movie", "movies", "movies"},
+    {"levels", 1, "level", "levels", "levels"},   // THPS1's Dreamcast ones only (THPS3's and THPS4's are the set folder's own files): dreamcast::
 }};
 constexpr unsigned kAllKinds = (1u << kKindCount) - 1;
 constexpr unsigned bit(Kind kind) noexcept { return 1u << kind; }
 // What the import takes of THPS1's Dreamcast disc so far. Not yet: the movies (.SFD: plans dreamcastTHPS1.md D6), the pick-ups (model files of version 6: D7) and the skaters (D5);
 // a kind added here is missing from the imports made before, which then ask for the disc again. Never: tricks (THPS1's are in the PC game's data)
-constexpr unsigned kDreamcastKinds = bit(kDecks) | bit(kMusic) | bit(kPictures);
+constexpr unsigned kDreamcastKinds = bit(kDecks) | bit(kMusic) | bit(kPictures) | bit(kLevels);
 
 // The set's folder: THPS1's disc too, which level_set.hpp imported_folder does not name (its levels are the PC game's)
 [[nodiscard]] inline const char* set_folder(int set) noexcept { return set == level_set::kThps1 ? "THPS1" : level_set::imported_folder(set); }
 // The disc has this kind
 [[nodiscard]] inline bool offers(int set, Kind kind) noexcept {
-    return set == level_set::kThps1 ? (kDreamcastKinds & bit(kind)) != 0 : set == level_set::kThps3 || set == level_set::kThps4;
+    return set == level_set::kThps1 ? (kDreamcastKinds & bit(kind)) != 0 : kind != kLevels && (set == level_set::kThps3 || set == level_set::kThps4);
 }
 
 // ---- manifest.ini ----
@@ -115,6 +116,47 @@ using States = std::array<KindState, kKindCount>;
 [[nodiscard]] inline bool has(const States& states, Kind kind) noexcept {
     return states[static_cast<std::size_t>(kind)].version == kKinds[static_cast<std::size_t>(kind)].version;
 }
+
+// levels\ of THPS1's Dreamcast disc (plans dreamcastTHPS1.md D4): the level and car files the disc has in version 6, made into ones the game reads (core/psx6_convert.hpp) under
+// their own lower-case names, and beside them the full-colour picture of each texture, <key>.png: the folder is a texture pack, which must be drawn with whenever a file of
+// it is served (glass, beams and shadows are solid without). The level's other files (_L, _T.TRG, SKMALLO2, SKBURN_O) are the PC game's own, the same on the disc
+namespace dreamcast {
+constexpr int kLevelCount = 9;
+// By THPS1's career order, as level_set.hpp's rows. A level is served with every file of its row or not at all. Not here: the two-player and Horse
+// cuts (_2, _H), which only OT_RETAIL_2P_LEVELS loads (host_options.hpp): 15 MB nobody sees
+constexpr std::array<std::array<const char*, 3>, kLevelCount> kLevelFiles{{
+    {"skware.psx", "skware_o.psx", nullptr},
+    {"skschl.psx", "skschl_o.psx", nullptr},
+    {"skmall.psx", "skmall_o.psx", nullptr},
+    {"skvans.psx", "skvans_o.psx", nullptr},
+    {"skdown.psx", "skdown_o.psx", nullptr},
+    {"skjam.psx", "skjam_o.psx", "skjamo2.psx"},
+    {"skburn.psx", nullptr, nullptr},
+    {"sksf.psx", "sksf_o.psx", "sksf_o2.psx"},
+    {"skros.psx", "skros_o.psx", "skroso2.psx"},
+}};
+// THPS2's levels drive cars of the same names: these are for THPS1's rows only
+constexpr std::array<const char*, 3> kCarFiles{"c_taxi.psx", "c_van.psx", "c_cable.psx"};
+// The level a file belongs to, -1 for none. `name`: lower case, no folder
+[[nodiscard]] inline int level_of(std::string_view name) noexcept {
+    for (int k = 0; k < kLevelCount; ++k) {
+        for (const char* file : kLevelFiles[static_cast<std::size_t>(k)]) {
+            if (file != nullptr && name == file) {
+                return k;
+            }
+        }
+    }
+    return -1;
+}
+[[nodiscard]] inline bool is_car(std::string_view name) noexcept {
+    for (const char* file : kCarFiles) {
+        if (name == file) {
+            return true;
+        }
+    }
+    return false;
+}
+}  // namespace dreamcast
 
 // ---- the tables: UTF-8 text, a header line, tab-separated columns; readers skip a line that is short ----
 inline std::vector<std::string> split(std::string_view text, char by) {

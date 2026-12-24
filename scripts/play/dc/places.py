@@ -1,13 +1,13 @@
 """One THPS1 level twice, with the PC game's files and with the Dreamcast's converted ones, from the same places: pictures side by side, memory and load time.
 
-    OPENTONY_PSX6="<folder of the disc's files>|build/dc/psx6" build/native/opentony_launcher_core_test build/assets/all-pkr/files/data/TRICKS.BIN   # converts them, once a change
+    OPENTONY_DC_KEEP=build/dc/imported OPENTONY_DC_DISCS="<image>=build/dc/us.sha256" build/native/opentony_launcher_core_test build/assets/all-pkr/files/data/TRICKS.BIN   # once a change
     .tools/venv/bin/python scripts/play/dc/places.py ride pc|dc [K] [VAR=value ...]     # two minutes of thps1/boot.py's seeded riding; says where the skater is in memory
     .tools/venv/bin/python scripts/play/dc/places.py look pc|dc [K] [VAR=value ...]     # the skater put on up to ten places of the level's TRG (after `ride` of the same files)
                                                                                         # (or --at X,Y,Z ..., and --settle N[,N] polls after each)
     .tools/venv/bin/python scripts/play/dc/places.py sheet [K]                          # build/play/dc/K/sheet_*.png: PC left, Dreamcast right
 
-K: 0..8, thps1/boot.py's order (default 0, Warehouse). The Dreamcast files are served as a mod made from build/dc/psx6/files, their pictures as the texture pack. The options are the
-launcher's that matter here: OT_PARK_UNLIMITED (the 64 MB heap), OT_RETAIL_FIXES, multisampling, anisotropy. A minute or two a run.
+K: 0..8, thps1/boot.py's order (default 0, Warehouse). The Dreamcast files are the kept import's (build/dc/imported/America, OPENTONY_DC_KEEP below), served by the game itself; `pc`
+has no import. The options are the launcher's that matter here: OT_PARK_UNLIMITED (the 64 MB heap), OT_RETAIL_FIXES, multisampling, anisotropy. A minute or two a run.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from tony.hal import video
 from tony.hooks import _wine_z_path
 
 PY = str(ROOT / ".tools/venv/bin/python")
-CONVERTED = ROOT / "build/dc/psx6"
+IMPORTED = ROOT / "build/dc/imported/America"
 HEAP_USED = 0x0056A970     # the bytes in use of the game's heap (runtime/heap.cpp)
 FIRST, EVERY, SETTLE = 200, 60, 24
 
@@ -55,13 +55,7 @@ def places(k: int) -> list[tuple[int, int, int]]:
 def environment(files: str, k: int) -> list[str]:
     env = ["OT_LEVEL_SET=thps1", "OT_PARK_UNLIMITED=1", "OT_RETAIL_FIXES=1", "OT_ANISOTROPY=16", "OT_MSAA=4", "OT_ALPHA_TO_COVERAGE=1", "OT_DIAG=1"]
     if files == "dc":
-        mod = ROOT / "build/play/dc/mod"
-        shutil.rmtree(mod, ignore_errors=True)
-        (mod / "Data").mkdir(parents=True)
-        (mod / "mod.ini").write_text("[Mod]\nName = dc\n")
-        for path in (CONVERTED / "files").glob(f"{TRG[k].lower()}*.psx"):
-            shutil.copy2(path, mod / "Data" / path.name)
-        env += [f"OPENTONY_MODS={_wine_z_path(mod)}", "OPENTONY_MOD_TRACE=all", f"OT_TEXTURE_PACK={_wine_z_path(CONVERTED / 'textures')}", "OT_TEXTURE_PACK_LOG=1"]
+        env += [f"OT_IMPORT_DIR={_wine_z_path(IMPORTED)}", "OT_TEXTURE_PACK_LOG=1", "OT_FILES_LOG=1"]
     return env
 
 

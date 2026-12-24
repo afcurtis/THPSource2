@@ -354,6 +354,12 @@ void WorldKit::trg_send_visible(Word index, Word visible) {
     check(s(index) >= 0 && s(index) < s(global_word(m_, kRecordCount)), 0x00547f1c);
     const Word links = trg_get_node_links(index);
     const Word count = half_at(m_, links);
+    // host side: the Skate Park's bowl in the Dreamcast disc's files has no coarse model to take its pieces' place (level_set::keeps_bowl)
+    if (visible == 0 && count != 0 && host_options().dreamcast_levels != 0 &&
+        level_set::keeps_bowl(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))),
+                              trig_enviro_checksum(word_at(m_, global_word(m_, kRecords) + 4 * half_at(m_, links + 2))))) {
+        return;
+    }
     for (Word k = 1; k <= count; ++k) {
         const Word node = half_at(m_, links + 2 * k);
         const Word record = word_at(m_, global_word(m_, kRecords) + 4 * node);

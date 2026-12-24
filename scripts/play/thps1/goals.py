@@ -9,6 +9,10 @@ give goal type 4. Career_GiveGoalType, Career_GiveGoal and the HUD's letter, tap
 
 SET=1 (Warehouse, K 0, alone: PLAY's career starts row 0) runs it in the THPS1 set (OT_LEVEL_SET=thps1, no row pokes) and watches skater 0's goal word of row 0 (career record 0x00568a6c +0x0c): with the five
 goals got, Career_CheckClear gives the sixth, "100% Goals" (bit 5, 0x20; career.cpp, 2026-12-13).
+GAP=N: N polls between two items, not 90: a far item's own part of the level is hidden until the skater has been there a while (the sweep comes 60 polls after the first place then).
+ABOVE=Y: before each item the skater is put high over it (Y, as -9000) and comes straight down: a line to the item itself that meets a wall is refused and he stays where he was.
+START=ADDRESS,POLL: the skater as an earlier run of the same set-up printed it: one run, not two. SWEEP=1: the skater goes through each letter and the tape too, along x and then z, for the ones a single place misses.
+DC=1: on the Dreamcast disc's level files (dreamcastTHPS1.md D4), from the import kept in build/dc/imported/America.
 
 Two runs a level (same boot, same heap): the skater's address and the first poll it exists, then the moves. Warehouse (0) reaches every item (2026-12-11).
 Prints the item list, the award lines and a verdict; build/play/thps1/goals/K/run.txt.
@@ -26,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from tony import standalone_boot as sb
 from tony.assets import TrgArchive
+from tony.hooks import _wine_z_path
 
 sb.set_arch("64")
 TRG = {0: "SKWARE", 1: "SKSCHL", 2: "SKMALL", 3: "SKVANS", 4: "SKDOWN", 5: "SKJAM", 6: "SKBURN", 7: "SKSF", 8: "SKROS"}
@@ -72,10 +77,13 @@ def main() -> int:
         pokes = "" if in_set else \
             subprocess.run([python, str(ROOT / "scripts/play/thps1/rows.py"), "pokes", str(k), "0"], capture_output=True, text=True, check=True).stdout.strip()
         set_env = {"OT_LEVEL_SET": "thps1"} if in_set else {}
+        if os.environ.get("DC") == "1":
+            set_env.update({"OT_IMPORT_DIR": _wine_z_path(ROOT / "build/dc/imported/America"), "OT_PARK_UNLIMITED": "1", "OT_FILES_LOG": "1"})
         if k == 7 and not in_set:
             pokes += ",0:00524e60=0x61765f63,0:00524e64=0x6e"   # Streets: the bus's model c_bus -> c_van (boot.py)
-        first = run(f"goals{k}a", 2400, {**set_env, "OT_POKE_AT_POLL": pokes, "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"} if in_set else
-                    {"OT_POKE_AT_POLL": pokes, "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
+        gap = int(os.environ.get("GAP", "90"))
+        given = os.environ.get("START", "")
+        first = f"watch poll {given.split(',')[1]}: 0056a960 0 -> {given.split(',')[0]}" if given else run(f"goals{k}a", 2400, {**set_env, "OT_POKE_AT_POLL": pokes, "OT_WATCH_WORDS": f"{SKATER:08x},00561c74"})
         seen = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", first)]
         live = [(p, v) for p, v in seen if v != 0]
         mode = re.findall(r"watch poll \d+: 00561c74 \w+ -> (\w+)", first)
@@ -92,16 +100,22 @@ def main() -> int:
             # a pickup: the skater put a little above it (y is down) for one poll; the pickup is taken by the line from the skater's last place to the new one
             # (world_skater_effects.cpp, M3dColij_LineToSphere), and a place with no floor under it is put back by the floor recovery, so a floating pickup is not
             # always reached. A count object: swept through along x and then z, a step every two polls (a box breaks on some passes only).
-            path = [(x, y - 40, z)] if not name.startswith("count") else \
+            around = [(x + d, y, z) for d in range(-240, 241, 80)] + [(x, y, z + d) for d in range(-240, 241, 80)] if os.environ.get("SWEEP") == "1" else []
+            path = [(x, y - 40, z), *around] if not name.startswith("count") else \
                 [(x + d, y - 20, z) for d in range(-240, 241, 40)] + [(x, y - 20, z + d) for d in range(-240, 241, 40)]
+            if "ABOVE" in os.environ:
+                path = [(x, int(os.environ["ABOVE"]), z), *path]
             if name.startswith("count") and not counted:
                 tele.append(f"{at - 10}:{skater + 0x299c:08x}=0x4")   # the count at 4: the next object counted gives goal type 4 (Panel_CollectibleCounted)
                 counted = True
-            for j, (px, py, pz) in enumerate(path):
+            for j, place in enumerate(path if gap == 90 else [*path[:2], *[None] * 30, *path[1:]]):
+                if place is None:
+                    continue
+                px, py, pz = place
                 for i, v in enumerate((px << 12, py << 12, pz << 12)):
                     tele.append(f"{at + 2 * j}:{skater + 8 + 4 * i:08x}={v & 0xFFFFFFFF:#x}")
             order.append((at, name))
-            at += 90
+            at += gap
         if in_set:   # the two score goals: the run's score (skater +0x16c, standalone_stats.cpp kSkaterScore) past Pro's, checked by Panel::display as it goes up
             for j, score in enumerate((10000, 40000)):
                 tele.append(f"{at + 30 * j}:{skater + 0x16c:08x}={score:#x}")

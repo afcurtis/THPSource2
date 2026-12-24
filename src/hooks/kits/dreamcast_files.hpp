@@ -1,0 +1,64 @@
+// THPS1's levels and cars from its Dreamcast disc (plans dreamcastTHPS1.md D4; runtime/imported_assets.hpp dreamcast::): whether this run plays them, and from which folder.
+// Header only: the file backend (standalone_files.cpp, through level_set_dreamcast) and the video DLL, which adds the folder's pictures to the texture pack, ask the same question.
+#pragma once
+
+#include "../../runtime/imported_assets.hpp"
+#include "standalone_userdata.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+namespace opentony::kitdll::dreamcast_files {
+
+// Data\Imported\THPS1\levels, "" when the PC game's files are played: no import (or an older version's), "Texture set" on PSX, the 32-bit build, or a run without the launcher's
+// OT_PARK_UNLIMITED (the levels need its heap and its palette slots). Read once.
+inline const std::string& folder() {
+    static const std::string found = [] {
+        const auto text = [](const char* name) {
+            const char* value = std::getenv(name);
+            return std::string(value != nullptr ? value : "");
+        };
+        if (sizeof(void*) != 8 || std::atoi(text("OT_PSX_TEXTURES").c_str()) != 0 || std::atoi(text("OT_PARK_UNLIMITED").c_str()) == 0) {
+            return std::string();
+        }
+        const std::string imported = text("OT_IMPORT_DIR"), data = text("OPENTONY_DATA_DIR");   // (as level_set_import_dir)
+        const std::string set = (!imported.empty() ? imported : !data.empty() ? data + "/../../Imported" : "Data/Imported") + "/THPS1/";
+        std::FILE* file = host_fopen(set + "manifest.ini", "rb");
+        if (file == nullptr) {
+            return std::string();
+        }
+        std::string manifest;
+        char chunk[4096];
+        for (std::size_t n; (n = std::fread(chunk, 1, sizeof chunk, file)) > 0;) {
+            manifest.append(chunk, n);
+        }
+        std::fclose(file);
+        namespace im = runtime::imported;
+        return im::has(im::parse_manifest(manifest), im::kLevels) ? set + im::kKinds[im::kLevels].folder : std::string();
+    }();
+    return found;
+}
+
+inline bool present(const std::string& name) {
+    std::FILE* file = host_fopen(folder() + "/" + name, "rb");
+    if (file != nullptr) {
+        std::fclose(file);
+    }
+    return file != nullptr;
+}
+
+// Bit k: THPS1's k-th career level has every one of its files there. The others are the PC game's, whole
+inline unsigned levels() {
+    unsigned mask = 0;
+    for (int k = 0; !folder().empty() && k < runtime::imported::dreamcast::kLevelCount; ++k) {
+        bool whole = true;
+        for (const char* file : runtime::imported::dreamcast::kLevelFiles[static_cast<std::size_t>(k)]) {
+            whole = whole && (file == nullptr || present(file));
+        }
+        mask |= whole ? 1u << k : 0u;
+    }
+    return mask;
+}
+
+}  // namespace opentony::kitdll::dreamcast_files

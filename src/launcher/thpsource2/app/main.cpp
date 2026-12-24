@@ -1786,6 +1786,12 @@ private:
         return *game_bytes;
     }
 
+    // THPS1's Dreamcast disc is there with its levels, which "Texture set" then plays (kits/dreamcast_files.hpp)
+    bool dreamcast_levels() {
+        namespace im = opentony::runtime::imported;
+        return im::has(disc_state(opentony::runtime::level_set::kThps1).assets, im::kLevels);
+    }
+
     // What an imported disc lacks: made by an older version (`why` empty), or not readable from that image
     struct Lack {
         std::string what, why;
@@ -1951,7 +1957,7 @@ private:
                     cells(name, kDim, "Not added", setup ? (set == ls::kThps1 ? "Dreamcast disc, optional" : "PlayStation disc, optional") : "", 0, "");
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Add...", set == ls::kThps1 ? "Adds songs, decks and pictures from your Dreamcast disc, American or European. THPS1's levels are in the game already."
+                    if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels, songs, decks and pictures from your Dreamcast disc, American or European."
                                                            : "Adds levels, career, skaters, songs, decks and movies from your PlayStation disc image.", button_width)) {
                         open_dialog(Pick::Ps1Disc);
                     }
@@ -1966,7 +1972,7 @@ private:
                 }
                 const std::string level_text = levels > 0 ? std::to_string(levels) + " levels" : std::string();
                 std::string contents = level_text;   // each row the same: levels, songs, decks, movies
-                for (const im::Kind kind : {im::kMusic, im::kDecks, im::kFilms}) {   // the row's; the rest is in the tooltip
+                for (const im::Kind kind : {im::kLevels, im::kMusic, im::kDecks, im::kFilms}) {   // the row's; the rest is in the tooltip
                     const int count = state.assets[static_cast<std::size_t>(kind)].count;
                     if (im::has(state.assets, kind) && count > 0) {
                         const im::KindInfo& info = im::kKinds[static_cast<std::size_t>(kind)];
@@ -4515,10 +4521,13 @@ private:
             ImGui::SetScrollHereY(0.0f);
             scroll_to_textures = false;
         }
-        static const char* const kTextureSets[] = {"PC (higher resolution)", "PSX (original console)"};
+        const bool dreamcast = dreamcast_levels();
+        const char* const texture_sets[] = {dreamcast ? "PC + Dreamcast (higher resolution)" : "PC (higher resolution)", "PSX (original console)"};
         int texture_set = settings.use_psx_textures ? 1 : 0;
-        if (combo_row("Texture set", "PC textures are higher resolution. PSX uses the console's originals.",
-                      texture_set, kTextureSets, 2)) {
+        if (combo_row("Texture set",
+                      dreamcast ? "PC textures are higher resolution, and THPS1's levels come from your Dreamcast disc. PSX uses the console's originals."
+                                : "PC textures are higher resolution. PSX uses the console's originals.",
+                      texture_set, texture_sets, 2)) {
             settings.use_psx_textures = texture_set == 1;
         }
         static const char* const kColours[] = {"PC (lighter)", "PSX (richer color)"};

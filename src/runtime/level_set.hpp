@@ -159,6 +159,43 @@ constexpr float kOnTopOffset = -64.0f;   // one step of ordered_reciprocal
     }
 }
 
+// The game's depth offsets by row and model number (0x005808ac, D3DMODEL_Startup) are for the PC game's level files. In THPS1's Dreamcast ones (dreamcastTHPS1.md D4) the same
+// pieces have other numbers: the number whose offset the model gets, 0 (none has an offset on these rows) for a piece without. Matched by the pieces' checksums: Skate Park (row 11)
+// and the Warehouse (12); Downhill Jam's row 10 has no offsets.
+[[nodiscard]] inline std::uint32_t pushback_model(std::int32_t row, std::uint32_t model) noexcept {
+    const unsigned level = row == 11 ? 3 : 0;   // of THPS1's nine
+    if ((row != 11 && row != 12) || (host_options().dreamcast_levels >> level & 1u) == 0) {
+        return model;
+    }
+    struct Moved {
+        std::uint16_t dreamcast, pc;
+    };
+    constexpr Moved kPark[] = {{25, 26}, {26, 27}, {27, 28}, {36, 37}, {37, 38}, {38, 39}, {98, 154}, {117, 173}, {120, 176}, {121, 177}};
+    constexpr Moved kWarehouse[] = {{93, 94}, {106, 113}, {140, 150}, {152, 162}};
+    if (row == 11) {
+        for (const Moved& m : kPark) {
+            if (m.dreamcast == model) {
+                return m.pc;
+            }
+        }
+    } else {
+        for (const Moved& m : kWarehouse) {
+            if (m.dreamcast == model) {
+                return m.pc;
+            }
+        }
+    }
+    return 0;
+}
+
+// The bowl of THPS1's Skate Park is there twice in the PC game's file: 25 pieces, and one coarse model (0xbd845644) drawn in their place while the skater is far from them, which
+// command points swap (SetVisible: nodes 79 to 82 of SkVans_T.TRG, the same file on both). The Dreamcast disc has no coarse one, so its pieces are never hidden: a hole in the floor
+// otherwise. `row` is render_row's, `first_link` the checksum of the first model
+// the command names.
+[[nodiscard]] inline bool keeps_bowl(std::int32_t row, std::uint32_t first_link) noexcept {
+    return first_link == 0x024bc98bu && (host_options().dreamcast_levels >> 3 & 1u) != 0 && row == 11;
+}
+
 // The row the atmosphere (draw_kit.cpp: the hour's grade, its level table, the sky, the dust and beams) reads a level as: the level itself, or in the THPS1 set the
 // THPS2 row that plays the same files (Warehouse 12: its sunbeams fade at night, Skate Park 11, Downhill Jam 10). The others keep their own row (the person's play
 // 2026-12-20: THPS1 Warehouse at Night read as the Hangar, row 0, and kept its window beams)
