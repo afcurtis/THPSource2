@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "level_editor.hpp"
 #include "park_extended.hpp"
+#include "host_options.hpp"
 
 #include <algorithm>
 
@@ -583,6 +584,7 @@ void LevelEditor::update_menu(std::uint32_t self) {
         set_word_at(m_, self + 0x198, mode());
         set_mode(5);
     }
+    host_options().editor_menu = mode() == 2 || mode() == 3;
 }
 
 }  // namespace opentony::runtime::leveleditor

@@ -185,7 +185,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **What the buttons do (2026-12-24, LaunchFixes M4c).** With Button icons on (`HostOptions::prompt_token`; `docs/launcher/controls.md`), `FrontScreens::arcade_hints_display` draws one centred line at y 0xe8, scale 0x90,
   after the page (`display_page` is retail's 0x00451740): only what works there, at most four, a pad's button as a picture, a key's name in the yellow. By status: pause SELECT, CONTINUE; end and heat menus SELECT; sound
   levels CHANGE, BACK; home SELECT (its Back only moves to QUIT GAME, so it is not said); level lists SELECT, BACK, PAGE; Settings CHANGE or APPLY, BACK; PROGRESS SKATER, BACK; goals BACK or CONTINUE, MORE; gaps
-  CONTINUE, MORE; results CONTINUE, or LETTER, MOVE, DONE (the entry's own hint goes). None in play, on loading pictures, or on the goals screen 0xb, whose own line is there. Back is the pad's Y (triangle): the
+  CONTINUE, MORE; results CONTINUE, or LETTER, MOVE, DONE (the entry's own hint goes). None in play, on loading pictures, or on the goals screen 0xb, whose own line is there. Back is the pad's B (circle), or Y (triangle) with the original Menu Back button (`docs/launcher/controls.md`); the
   game's menus read the grind button; a keyboard's is Esc. Low lines make room (`arcade_hints`): TO BEAT 0xda, `host_texts_display` lifts a line under 0xdc by 8. It is on the 2D layer, so every window shape has it in the 4:3 middle.
 
 ## Deck and trucks

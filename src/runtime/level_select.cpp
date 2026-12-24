@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "level_select.hpp"
 #include "seam_addresses_generated.hpp"
+#include "host_options.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -389,6 +390,9 @@ void LevelSelect::update(std::uint32_t self) {
     const std::uint32_t out = kScratchLine + 0xf0;      // the mode menu's second answer is a local in retail
     const std::uint32_t state = word_at(m_, self + kState);
     if (state == 0) {
+        if (global_word(m_, kLevelGameMode) == 1) {
+            host_options().pad_circle_job = 3;   // (host_options.hpp: this screen's own use of the button)
+        }
         if (global_byte(m_, 0x0056b079) != 0 || global_byte(m_, 0x0056b1e5) != 0) {
             sfx(0xea);
             clear_pair(0x0056b079, 0x0056b1e5);

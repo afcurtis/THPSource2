@@ -945,7 +945,7 @@ t4::Buttons goal_buttons(const std::string& text) {
                 out += g.pad ? "+" : out.empty() ? "+ " : " + ";
                 joined = true;
             } else if (c >= 'A' && c <= 'D') {
-                constexpr Press kFaces[4] = {{bp::Action::kMenuBack, "GRIND"}, {bp::Action::kCircle, "KICK"}, {bp::Action::kAccept, "JUMP"}, {bp::Action::kSquare, "GRAB"}};
+                constexpr Press kFaces[4] = {{bp::Action::kGrind, "GRIND"}, {bp::Action::kCircle, "KICK"}, {bp::Action::kAccept, "JUMP"}, {bp::Action::kSquare, "GRAB"}};
                 const std::string shown = press(kFaces[c - 'A']);
                 if (shown.empty()) {   // the player has no button for it
                     return {};

@@ -4609,6 +4609,8 @@ private:
         static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Original PSX"};
         combo_row("Button icons", "Shows your controller's buttons in the game's messages and Arcade's menus. Automatic picks them for your controller. Original PSX is the button pictures of the PlayStation game. Off keeps the original messages.",
                   settings.button_icons, kButtonIcons, 5);
+        static const char* const kMenuBack[] = {"B / circle", "Y / triangle (original)"};
+        combo_row("Menu Back button", "The button that goes back in the game's menus. With B / circle, Y / triangle still works too. While you skate, both do their usual moves.", settings.menu_back, kMenuBack, 2);
         combo_row("Vibration", "Use in-game option follows the game's own vibration setting.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
         check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. Can slow startup by up to 20 seconds. Restart to apply.", settings.directinput_pads);
 

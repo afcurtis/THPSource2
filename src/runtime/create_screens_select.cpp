@@ -1,6 +1,7 @@
 #include "auto_views.hpp"
 #include "create_screens.hpp"
 #include "seam_addresses_generated.hpp"
+#include "host_options.hpp"
 
 #include <string>
 #include <vector>
@@ -593,6 +594,7 @@ std::uint32_t CreateScreens::select_update(std::uint32_t self) {
     };
     switch (create_screens_select_select_at(m_, self).field_7b0()) {
     case 0: {
+        host_options().pad_circle_job = 3;   // (host_options.hpp: this screen's own use of the button)
         if (global_byte(m_, kPadConfirmEdge) != 0) {
             sfx(0x91);
             set_global_byte(m_, kPadConfirmEdge, 0);

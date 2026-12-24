@@ -49,6 +49,11 @@ struct HostOptions {
     int (*prompt_symbol)(std::uint32_t character) = nullptr;
     //   prompt_arrow  the picture's character of one way of the d-pad (0 up, 1 down, 2 left, 3 right), for the pad of player one
     std::string (*prompt_arrow)(int way) = nullptr;
+    // The right face button as Back in the menus (kits' menu_back.hpp, OT_MENU_BACK): what the game tells the input poll. pad_circle_job: a screen up has a use of its own for
+    // the button (the career level select's goals, a created skater's load, the deck shop's trucks), set each frame to a few polls and counted down by them; editor_menu: one
+    // of the park editor's menus is up
+    int pad_circle_job = 0;
+    bool editor_menu = false;
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
     //   1 pause: puts up the pause menu as the Start button does, for both pads (a riding player's controller went away: standalone_platform.cpp)
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own

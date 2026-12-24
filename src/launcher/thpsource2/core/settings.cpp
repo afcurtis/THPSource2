@@ -1197,6 +1197,7 @@ Settings read_settings(const IniFile& ini) {
     if (ini.get_int(kLauncher, "SettingsVersion", 0) == 2 && (preset_of(s, false) == 0 || preset_of(s, true) == 0)) {
         s.night_lights = true;
     }
+    s.menu_back = ini.get_int(kGamepad, "MenuBack", d.menu_back) == 1 ? 1 : 0;
     if (ini.get(kGamepad, "ButtonIcons")) {
         s.button_icons = std::clamp(ini.get_int(kGamepad, "ButtonIcons", d.button_icons), 0, static_cast<int>(kButtonIconKeys.size()) - 1);
     } else {   // from before the option: as the built-in preset the rest is on has it, so the file stays on it
@@ -1290,6 +1291,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
     ini.set_int(kGamepad, "ButtonIcons", s.button_icons);
+    ini.set_int(kGamepad, "MenuBack", s.menu_back);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
     ini.set_bool(kGamepad, "DirectInput", s.directinput_pads);
     ini.set_bool(kGamepad, "CameraStick", s.camera_stick);
@@ -1449,6 +1451,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_FRAME_RATE", s.frame_rate != 30 && supported_frame_rate(s.frame_rate) ? std::to_string(s.frame_rate) : "");
     env.emplace_back("OT_WINDOW_TITLE", "THPSource2");
     env.emplace_back("OT_BUTTON_ICONS", kButtonIconKeys[static_cast<std::size_t>(std::clamp(s.button_icons, 0, static_cast<int>(kButtonIconKeys.size()) - 1))]);
+    env.emplace_back("OT_MENU_BACK", s.menu_back == 1 ? "north" : "east");
     env.emplace_back("OT_PAD_STICK", s.movement_stick == MovementStick::Right ? "right" : s.movement_stick == MovementStick::None ? "none" : "left");
     // the free look (standalone_freelook.cpp): the stick that does not move the skater; empty variables are unset
     env.emplace_back("OT_FREELOOK", !s.camera_stick ? "" : s.camera_mode == 1 ? "stay" : "spring");

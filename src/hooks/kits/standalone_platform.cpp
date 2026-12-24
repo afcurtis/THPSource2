@@ -25,6 +25,7 @@
 // The clock (OT_PACING=lockstep|realtime, set by the program): lockstep, the default, moves 1/60 s a Game_FrameTick, so a run is the same on every machine; realtime
 // follows the wall clock and delivers the multimedia timer's ticks as they fall due.
 #include "kit_bridge.hpp"
+#include "menu_back.hpp"
 #include "pad_watch.hpp"
 #include "standalone_prompts.hpp"
 #include "standalone_files.hpp"
@@ -49,6 +50,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -457,6 +459,7 @@ void write_joystick(const OtHalGamepadState& pad) {
     bool pressed[12] = {};
     std::int32_t x = 0, y = 0;
     pad_joystick_view(pad, pressed, x, y);
+    pressed[kEastButton] = pressed[kEastButton] && !menu_back_now(0).hide;
     retail<std::int32_t>(kJoystick + 0x04) = x;
     retail<std::int32_t>(kJoystick + 0x08) = y;
     for (std::uint32_t index = 0; index < 32; ++index) {
@@ -579,6 +582,35 @@ void pause_without_pad(const OtHalInputState& state, const OtHalGamepadState& pa
     }
 }
 
+// B / circle as Back in the menus (menu_back.hpp): what each player's press is this poll. The pause menu's cheat codes are typed with L1 held, the button among them
+MenuBackStep g_menu_back[2];
+void poll_menu_back(const OtHalInputState& state, const OtHalGamepadState& pad_one) {
+    static MenuBack presses[2];
+    constexpr std::uint32_t kStatus = 0x00561bfc, kControlMode = 0x006a6964, kSpinLeft = 0x0054ae10;
+    auto& options = opentony::runtime::host_options();
+    const MenuPlace place{retail<std::uint32_t>(kControlMode), retail<std::uint32_t>(kStatus), options.editor_menu};
+    const bool on = menu_back_is_east(), menu = in_menu(place), job = options.pad_circle_job > 0;
+    options.pad_circle_job -= job ? 1 : 0;
+    const int second = split_p2_pad();
+    static const OtHalGamepadState kNoPad{};
+    const OtHalGamepadState* pads[2] = {&pad_one, second >= 0 && static_cast<std::uint32_t>(second) < OT_HAL_MAX_GAMEPADS ? &state.pads[second] : &kNoPad};
+    for (int player = 0; player < 2; ++player) {
+        bool pressed[12] = {};
+        std::int32_t x = 0, y = 0;
+        pad_joystick_view(*pads[player], pressed, x, y);
+        const std::int32_t left = retail<std::int32_t>(kSpinLeft);
+        const bool cheats = place.control_mode == 0 && place.status == 1 && left >= 0 && left < 12 && pressed[left];
+        static const bool trace = std::getenv("OT_INPUT_TRACE") != nullptr;
+        static bool before[2];
+        if (const bool down = pressed[kEastButton]; trace && down != before[player]) {
+            before[player] = down;
+            std::fprintf(stderr, "input: poll %u: pad %d right face button %s, control mode %u, status 0x%x, menu %d, its own job %d\n", static_cast<unsigned>(g_polls), player + 1, down ? "down" : "up",
+                         static_cast<unsigned>(place.control_mode), static_cast<unsigned>(place.status), menu ? 1 : 0, job || cheats ? 1 : 0);
+        }
+        g_menu_back[player] = presses[player].poll(on, pads[player]->connected != 0 && pressed[kEastButton], menu, job || cheats);
+    }
+}
+
 void poll_devices() {
     if (!g_script_loaded) {
         load_script();
@@ -679,6 +711,7 @@ void poll_devices() {
     }
 
     // the joystick
+    poll_menu_back(state, pad_one);
     const bool connected = pad_one.connected != 0;
     if (connected) {
         write_joystick(pad_one);
@@ -702,6 +735,19 @@ void poll_devices() {
 
 }  // namespace
 
+MenuBackStep menu_back_now(int player) { return g_menu_back[player == 1 ? 1 : 0]; }
+
+bool menu_back_is_east() {
+    static const bool wanted = [] {
+        const char* text = std::getenv("OT_MENU_BACK");   // east | north; unset, as in every gate and scenario: north, the original's
+        return text != nullptr && std::strcmp(text, "east") == 0;
+    }();
+    // jump (select), grind (back), kick (delete), the four shoulders, pause
+    return wanted && retail<std::uint32_t>(0x0054ace0) != 0 &&
+           east_free(std::array<std::int32_t, 8>{retail<std::int32_t>(0x0054ae04), retail<std::int32_t>(0x0054ae08), retail<std::int32_t>(0x006a6984), retail<std::int32_t>(0x0054ae10),
+                                                 retail<std::int32_t>(0x0054ae14), retail<std::int32_t>(0x0054ae18), retail<std::int32_t>(0x0054ae1c), retail<std::int32_t>(0x0054ae20)});
+}
+
 // PCInput_Poll / ReadControllers: the devices, then the game's own bindings
 std::uint32_t platform_poll_controllers() {
     poll_devices();
@@ -709,6 +755,11 @@ std::uint32_t platform_poll_controllers() {
     options_before_bindings();
     split_before_bindings();   // a Split Screen: the keys that are not player one's are hidden from the game's chords (standalone_split.cpp)
     const std::uint32_t result = call_native_or_seam(kBuildActionMask, {});
+    if (g_menu_back[0].back) {
+        const std::uint32_t port = retail<std::uint32_t>(retail<std::uint32_t>(0x006a6964) == 0 ? 0x006a3d28 : 0x0056a888);   // the port build_action_mask wrote
+        volatile std::uint16_t& mask = retail<std::uint16_t>(0x006a3f1c + 2 * (port & 1));
+        mask = static_cast<std::uint16_t>(mask | 0x10u);
+    }
     split_after_bindings(g_state);   // and port 1's mask is player two's
     scenario_after_bindings();   // 10f: a Warehouse scenario's recorded input, where the retail capture injects it (after the bindings)
     {

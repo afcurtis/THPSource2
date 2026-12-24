@@ -94,8 +94,9 @@ constexpr float aspect(int picture) {
 }
 
 // ---- the game's lines that name a key ----
-// The actions a line can name, as the pad records the game reads (pad_input.cpp build_action_mask)
-enum class Action : std::uint8_t { kAccept, kMenuBack, kSquare, kCircle, kL1, kL2, kR1, kR2, kStart, kSelect, kLeftRight, kUpDown, kPages, kCount };
+// The actions a line can name, as the pad records the game reads (pad_input.cpp build_action_mask). kMenuBack is what goes back in a menu (menu_back.hpp), kGrind the button of
+// the tricks, triangle: the same one with the original Menu Back button
+enum class Action : std::uint8_t { kAccept, kMenuBack, kSquare, kCircle, kL1, kL2, kR1, kR2, kStart, kSelect, kGrind, kLeftRight, kUpDown, kPages, kCount };
 
 struct LineKey {
     Action action;

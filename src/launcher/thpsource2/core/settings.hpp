@@ -187,6 +187,9 @@ struct Settings {
     // 3 PlayStation, 4 Original PSX. A preset option: Enhanced Automatic, Original PC Off, Original PSX 4. A file without the key: the value of the built-in
     // preset the rest of it is on, else Automatic
     int button_icons = 1;
+    // Menu Back button ([Gamepad] MenuBack): B / circle goes back in the game's menus as Y / triangle does (0, also for a file without the key), or Y / triangle alone, the
+    // original's (1). What a button does, not a look: no preset has it (OT_MENU_BACK, src/hooks/kits/menu_back.hpp)
+    int menu_back = 0;
     // the camera stick: the stick that does not move the skater swings the camera round the skater and springs back (src/runtime/free_look.hpp)
     bool camera_stick = true;      // on for a file without the key: the stick did nothing before
     int camera_mode = 0;           // 0 spring back, 1 stay (not offered until the game has it)

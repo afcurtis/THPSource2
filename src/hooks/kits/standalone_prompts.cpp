@@ -3,6 +3,7 @@
 
 #include "kit_bridge.hpp"
 #include "guest_arena.hpp"
+#include "menu_back.hpp"
 
 #include "../../launcher/thpsource2/core/bindings.hpp"
 #include "../../runtime/host_options.hpp"
@@ -41,6 +42,7 @@ constexpr std::array<Binding, static_cast<std::size_t>(bp::Action::kLeftRight)> 
     {11, 0x0054ae1c},
     {12, 0x0054ae20},   // start, select
     {13, 0x0054ae24},
+    {0, 0x0054ae08},    // the grind of the tricks
 }};
 
 struct State {
@@ -66,6 +68,7 @@ std::string pad_prompt(bp::Action action, int player) {
         const std::string left = button(bp::Action::kL1), right = button(bp::Action::kR1);
         return left.empty() || right.empty() ? bp::code(bp::picture(set, bp::kDpadHorizontal)) : left + right;
     }
+    case bp::Action::kMenuBack: return menu_back_is_east() ? bp::code(bp::picture(set, bp::kEast)) : button(action);
     default: return button(action);
     }
 }
@@ -111,7 +114,7 @@ bool line(std::string& text) {
 
 // The trick screens' letters (trick_menu.cpp trick_button_glyphs): A triangle, B circle, C cross, D square; the arrows stay the game's
 int symbol(std::uint32_t character) {
-    constexpr bp::Action kLetters[4] = {bp::Action::kMenuBack, bp::Action::kCircle, bp::Action::kAccept, bp::Action::kSquare};
+    constexpr bp::Action kLetters[4] = {bp::Action::kGrind, bp::Action::kCircle, bp::Action::kAccept, bp::Action::kSquare};
     if (character < 'A' || character > 'D' || !g.pad[g.last]) {
         return -1;
     }

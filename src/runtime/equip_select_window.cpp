@@ -1,6 +1,7 @@
 #include "equip_select.hpp"
 #include "equip_views.hpp"
 #include "seam_addresses_generated.hpp"
+#include "host_options.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -455,6 +456,9 @@ void EquipSelect::window_update(std::uint32_t self) {
     edge_pressed(kPadUpEdge, 1);
     edge_pressed(kPadDownEdge, 3);
     const std::uint32_t player = global_word(m_, kEqPlayer);
+    if (window.dialog_open() == 0) {
+        host_options().pad_circle_job = 3;   // (host_options.hpp: this screen's own use of the button)
+    }
     if (byte_at(m_, pad_at(kPadToggle, player)) != 0 || (window.page() == 1 && byte_at(m_, pad_at(kPadConfirm, player)) != 0)) {
         set_byte_at(m_, pad_at(kPadToggle, player), 0);
         set_byte_at(m_, pad_at(kPadConfirm, player), 0);

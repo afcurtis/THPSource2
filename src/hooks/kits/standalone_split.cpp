@@ -1,4 +1,5 @@
 // The launcher's Split Screen (standalone_split.hpp; docs/LAUNCHER.md, "Split Screen").
+#include "menu_back.hpp"
 #include "standalone_split.hpp"
 #include "standalone_gaps.hpp"
 #include "standalone_new_skaters.hpp"
@@ -260,14 +261,15 @@ bool p2_key(std::uint8_t code) {
 }
 
 // a controller's mask as PCInput_BuildActionMask makes one from the joystick wrapper: the stick or d-pad past half way, and each button the game's [JOYPAD] bindings name
-std::uint32_t pad_mask(const OtHalGamepadState& pad) {
+std::uint32_t pad_mask(const OtHalGamepadState& pad, const MenuBackStep& menu_back) {
     if (pad.connected == 0) {
         return 0;
     }
     bool pressed[12] = {};
     std::int32_t x = 0, y = 0;
     pad_joystick_view(pad, pressed, x, y);
-    std::uint32_t mask = 0;
+    pressed[kEastButton] = pressed[kEastButton] && !menu_back.hide;
+    std::uint32_t mask = menu_back.back ? 0x10u : 0u;
     if (x < -500) {
         mask |= 0x8000;
     } else if (x > 500) {
@@ -440,7 +442,7 @@ void split_after_bindings(const OtHalInputState& input) {
         p2 = keys_mask(keys);
     }
     if (s.p2.pad >= 0 && static_cast<std::uint32_t>(s.p2.pad) < OT_HAL_MAX_GAMEPADS) {
-        p2 |= pad_mask(input.pads[s.p2.pad]);
+        p2 |= pad_mask(input.pads[s.p2.pad], menu_back_now(1));
     }
     std::uint32_t p1 = retail<std::uint16_t>(kActionMask);
     if (!menu && retail<std::uint32_t>(kGameMode) == 7 && (retail<std::uint32_t>(kHorseTurn) & 1) != 0) {

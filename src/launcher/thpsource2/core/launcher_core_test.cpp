@@ -248,6 +248,26 @@ void test_settings() {
     CHECK(!frame_rate_judders(60, 1, 120.0f) && frame_rate_judders(30, 1, 144.0f) && !frame_rate_judders(30, 1, 60.0f) && !frame_rate_judders(120, 1, 0.0f));
     CHECK(launch_environment(fresh, "").size() > 0);
     CHECK(value("OT_PAD_STICK") == "right" && value("OT_BUTTON_ICONS") == "auto");
+    {   // the Menu Back button: B / circle by default, also for a file without the key; no preset touches it
+        const auto back_of = [](const Settings& s) {
+            for (const auto& [key, text] : launch_environment(s, "")) {
+                if (key == "OT_MENU_BACK") {
+                    return text;
+                }
+            }
+            return std::string();
+        };
+        Settings original = read_settings(IniFile::parse("[Gamepad]\nMenuBack=1\n"));
+        CHECK(read_settings(IniFile{}).menu_back == 0 && default_settings().menu_back == 0 && read_settings(IniFile::parse("[Gamepad]\nMenuBack=7\n")).menu_back == 0);
+        CHECK(original.menu_back == 1 && back_of(original) == "north" && back_of(default_settings()) == "east");
+        for (int preset = 0; preset < kPresetCount; ++preset) {
+            apply_preset(original, preset);
+            CHECK(original.menu_back == 1 && preset_of(original, false) == preset);
+        }
+        IniFile file;
+        write_settings(file, original);
+        CHECK(read_settings(file).menu_back == 1);
+    }
     {   // the camera stick: on by default (also for a file without the key), the stick that does not move the skater, sensitivity and invert
         const Settings blank = read_settings(IniFile{});
         CHECK(blank.camera_stick && blank.camera_mode == 0 && blank.camera_sensitivity == 5 && !blank.camera_invert_x && !blank.camera_invert_y);
