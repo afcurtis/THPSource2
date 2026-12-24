@@ -14,6 +14,12 @@ the plan's own. The probes are in `scripts/play/thps1/`; the data is `src/runtim
 - **The Skate Park's bowl.** The trigger file swaps its 25 pieces for one coarse model by the skater's distance; the disc has no coarse model, so `trg_send_visible` never hides the pieces (`level_set::keeps_bowl`), or there is a hole in the
   floor from afar. The other eight levels' SetVisible lists name nothing whose stand-in is missing.
 - **256-colour palettes.** Past 255 (Streets, with its cars) further textures share slot 0xff (`get_free256_slot`); the texture pack draws the picture, not the palette.
+  A level's need (level + `_O`): Warehouse 95, School 100, Mall 164, Chicago 68, Downtown 178, Jam 99, Burnside 105, Streets 212, Roswell 145; a Dreamcast skater 13 more.
+- **Cost** (Wine, software renderer): heap in use after two minutes Streets and Downtown 5.5 MB, Mall 5.3, School 4.8, Jam 4.2, Roswell 3.8, Burnside 3.6, Chicago 3.4 (the PC's Warehouse 2.2, the disc's 3.9; retail's heap is 6.1 MB, the
+  launcher's 64); Warehouse's first frame 255 ms against 194 (81 pictures decoded).
+- **Checking.** `scripts/play/dc/`: `places.py` (a level beside the PC's), `styles.py` (two skaters in Split Screen; `OT_QUICK_START=K,ROW` for another level), `tricks.py` (each kind of trick, a disc skater beside THPS2's own);
+  `DC=1 scripts/play/thps1/goals.py K` (the goals: in School, Mall and Jam only K and E, as on the PC's files; a poked place far off is undone in the same tick, also with the last place at +0xbc poked and a speed toward the item).
+- **The same with the PC's files** (compared 2026-12-24): HORSE's two "trig.cpp(1491): Unknown command" on School, "Part %d not found" with Muska, "Bad powerup type" on rows 10 and 12, the black sky of School in Split Screen.
 
 ## The PC game's levels
 

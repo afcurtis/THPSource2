@@ -4,7 +4,7 @@
       -> build/play/dc/styles/TAG.png, frames and output.txt in build/play/shots/split/dc-TAG/
 
 ROW: the skater's (runtime/style_models.hpp kStyles). The import is build/dc/imported/America (dc/list_disc.py in the README). `pc`: Texture set on PSX, the PC game's models.
-Player one is controller 1 and player two controller 2: the numpad is player two's key set, so player one's session keys do nothing here. A frame's number is about 50 ahead of the poll.
+Player one is controller 1 and player two controller 2: the numpad is player two's key set, so player one's session keys do nothing here. A frame's number is about 50 lower than the poll it shows.
 """
 from __future__ import annotations
 
