@@ -12,13 +12,13 @@ struct BundledRelease {
 inline constexpr BundledRelease kBundledReleases[] = {
     {"v1.3.0", "2026-12-24", R"NOTES(# THPSource2 v1.3.0
 
-THPS1, 2, 3 and 4 in one game. No game files are included. You still need your own copy of THPS2 for PC. The PlayStation discs of THPS1, 3 and 4 are optional.
+THPS1, 2, 3 and 4 in one game. No game files are included. You still need your own copy of THPS2 for PC. The other games' discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.
 
 ---
 
 ## 💿 Bring your own discs
 
-- Drop your THPS1, THPS3 or THPS4 PlayStation disc image on the launcher, from any region
+- Drop your THPS1 Dreamcast disc image (American or European), or your THPS3 or THPS4 PlayStation one from any region, on the launcher
 - THPS3 and THPS4: every level, in Arcade Mode and Split Screen, with time of day, and weather outdoors
 - About 450 more decks, more outfits, the soundtracks, movies, and loading pictures
 - New skaters: Bam Margera, Wolverine, a clown and a chef

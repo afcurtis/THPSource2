@@ -1646,7 +1646,7 @@ private:
     }
 
     // `more`: one of several files dropped together, the messages of those before it stay
-    // A disc image: THPS1's (Dreamcast, in any form of core/dreamcast_disc.hpp, a folder too; or PlayStation), THPS3's or THPS4's, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
+    // A disc image: THPS1's (Dreamcast, in any form of core/dreamcast_disc.hpp, a folder too), THPS3's or THPS4's, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
     // import_ps1_levels), any other is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
     bool use_level_disc(const fs::path& path, bool more = false) {
         if (importing_levels()) {
@@ -1836,7 +1836,7 @@ private:
         return cut + "...";
     }
 
-    // The games' files, a line a game: THPS2's own, then the THPS1, THPS3 and THPS4 PSX discs. On Settings > System and, without THPS2's Change..., the setup screen
+    // The games' files, a line a game: THPS1's Dreamcast disc, THPS2's own, the THPS3 and THPS4 PSX discs. On Settings > System and, without THPS2's Change..., the setup screen
     void game_files_list(bool setup) {
         namespace im = opentony::runtime::imported;
         namespace ls = opentony::runtime::level_set;
@@ -1948,10 +1948,10 @@ private:
                     continue;
                 }
                 if (!have) {
-                    cells(name, kDim, "Not added", setup ? "PlayStation disc, optional" : "", 0, "");
+                    cells(name, kDim, "Not added", setup ? (set == ls::kThps1 ? "Dreamcast disc, optional" : "PlayStation disc, optional") : "", 0, "");
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Add...", set == ls::kThps1 ? "Adds songs, decks, pictures and movies from your PlayStation disc image. THPS1's levels are in the game already."
+                    if (button("Add...", set == ls::kThps1 ? "Adds songs, decks and pictures from your Dreamcast disc, American or European. THPS1's levels are in the game already."
                                                            : "Adds levels, career, skaters, songs, decks and movies from your PlayStation disc image.", button_width)) {
                         open_dialog(Pick::Ps1Disc);
                     }
@@ -2013,7 +2013,7 @@ private:
         } else if (!levels_message.empty() && !message_first) {
             message();
         } else {
-            dim_wrapped(setup ? "Every disc adds songs, decks and movies; THPS3 and THPS4 add their levels and skaters too. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
+            dim_wrapped(setup ? "THPS1 adds songs, decks and loading pictures. THPS3 and THPS4 add levels, skaters, songs, decks and movies. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
         }
         remove_disc_popup();
     }
@@ -3303,14 +3303,14 @@ private:
         ImGui::TextUnformatted(more ? "THPS2 is ready" : "Find your game files");
         ImGui::PopFont();
         const bool low = setup_low();   // (one line for the two)
-        dim_wrapped(more ? "Have THPS1, THPS3 or THPS4 on PlayStation? Add your disc images now, or continue and add them any time."
+        dim_wrapped(more ? "Have THPS1 on Dreamcast, or THPS3 or THPS4 on PlayStation? Add your disc images now, or continue and add them any time."
                     : low ? "Use your own English PC copy (US or European) of Tony Hawk's Pro Skater 2."
-                         : "THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. PlayStation discs of the other games are optional.");
+                         : "THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. Discs of the other games (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.");
         ImGui::Spacing();
         const bool busy = task.running || searching();
         drop_zone(busy);
         if (more || !low) {
-            dim_wrapped(more ? "Takes a .chd, .cue/.bin or .iso disc image, or a .zip of one, from any region."
+            dim_wrapped(more ? "Takes a .chd, .gdi, .cue/.bin, .iso or .cdi disc image, a folder of its tracks, or a .zip. PlayStation discs of any region, THPS1 American or European."
                              : "Supports the English PC release (US or European), including the Activision Value re-release.");
         }
 
@@ -9976,21 +9976,24 @@ private:
             dim_wrapped("A disc is being added. The discs' movies are back here when it's done.");
         } else if ((games & 0b11010u) != 0b11010u) {
             namespace ls = opentony::runtime::level_set;
+            namespace im = opentony::runtime::imported;
             std::string missing;
             bool all_added = true;   // (discs added before their movies were taken from them)
             for (const auto& [g, set] : {std::pair{1, ls::kThps1}, std::pair{3, ls::kThps3}, std::pair{4, ls::kThps4}}) {
-                if ((games >> g & 1u) == 0) {
+                if ((games >> g & 1u) == 0 && im::offers(set, im::kFilms)) {
                     missing += (missing.empty() ? "" : ", ") + std::string(kGames[g]);
                     all_added = all_added && ps1_levels_imported(imported_root(), set);
                 }
             }
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, all_added ? "Not here: the movies of %s. Add the disc again to get them."
-                                               : "Not here: the movies of %s. They come with your own PlayStation disc.", missing.c_str());
-            ImGui::SameLine();
-            if (button("Add a disc...", "Opens Settings > System.")) {
-                view = View::Settings;
-                settings_tab_request = kSettingsTabs - 1;
+            if (!missing.empty()) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(kDim, all_added ? "Not here: the movies of %s. Add the disc again to get them."
+                                                   : "Not here: the movies of %s. They come with your own disc.", missing.c_str());
+                ImGui::SameLine();
+                if (button("Add a disc...", "Opens Settings > System.")) {
+                    view = View::Settings;
+                    settings_tab_request = kSettingsTabs - 1;
+                }
             }
         }
 

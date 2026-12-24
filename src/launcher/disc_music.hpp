@@ -1,8 +1,8 @@
-// The soundtracks of the imported THPS1, THPS3 and THPS4 discs (plans PSXAssets.md A2; docs/PSX_ASSETS.md "Songs"): the songs of Data\Imported\<game>\music\songs.tsv with
+// The soundtracks of the imported THPS1 (Dreamcast), THPS3 and THPS4 discs (plans PSXAssets.md A2; docs/PSX_ASSETS.md "Songs"): the songs of Data\Imported\<game>\music\songs.tsv with
 // their bands and titles, as packs of music_library.hpp. Header only: the launcher's Audio tab lists them, the game (hooks/kits/standalone_music.cpp) plays them.
 //
 // The off list (settings MusicFoldersOff, OT_MUSIC_FOLDERS_OFF) names a soundtrack "disc:THPS3" and one song of it "disc:THPS3/song16.xa": no folder of
-// Mods\Music can be called that (a colon), and a song keeps its choice whatever else is imported.
+// Mods\Music can be called that (a colon), and a song keeps its choice whatever else is imported. THPS1's keep the names they had from the PSX disc: "dk.xa" for dk.adx.
 #pragma once
 
 #include <algorithm>
@@ -27,11 +27,15 @@ struct DiscSong {
     const char* title;
 };
 inline constexpr DiscSong kDiscSongs[] = {
-    // THPS1: a song a film, named for the band; titles from the disc's own music.txt
+    // THPS1: a song a film, named for the band; titles from the disc's own music.txt. The American disc has the ten that are not marked, the European one these three for Even Rude,
+    // Speedealer and The Vandals. By their names in lists (song_key)
+    {runtime::level_set::kThps1, "aim.xa", "AIM", "Ain't Got Time to Waste"},       // European
+    {runtime::level_set::kThps1, "aquasky.xa", "Aquasky", "Blue Thunder"},          // European
     {runtime::level_set::kThps1, "dk.xa", "Dead Kennedys", "Police Truck"},
     {runtime::level_set::kThps1, "ernies.xa", "The Ernies", "Here & Now"},
     {runtime::level_set::kThps1, "evenrude.xa", "Even Rude", "Vilified"},
     {runtime::level_set::kThps1, "goldfing.xa", "Goldfinger", "Superman"},
+    {runtime::level_set::kThps1, "grand.xa", "Grand Unified", "Le Hot"},            // European
     {runtime::level_set::kThps1, "primus.xa", "Primus", "Jerry Was a Race Car Driver"},
     {runtime::level_set::kThps1, "speed.xa", "Speedealer", "Screamer & Nothing to Me"},
     {runtime::level_set::kThps1, "st.xa", "Suicidal Tendencies", "Cyco Vision"},
@@ -70,9 +74,17 @@ inline constexpr DiscSong kDiscSongs[] = {
     {runtime::level_set::kThps4, "song15.xa", "Zeke", "Death Alley"},
 };
 
-[[nodiscard]] inline const DiscSong* disc_song(int set, std::string_view file) noexcept {
+// A song's file as lists name it: "dk.adx" is "dk.xa"
+[[nodiscard]] inline std::string song_key(std::string_view file) {
+    constexpr std::string_view kAdx = ".adx";
+    const bool adx = file.size() > kAdx.size() && file.substr(file.size() - kAdx.size()) == kAdx;
+    return adx ? std::string(file.substr(0, file.size() - kAdx.size())) + ".xa" : std::string(file);
+}
+
+[[nodiscard]] inline const DiscSong* disc_song(int set, std::string_view file) {
+    const std::string key = song_key(file);
     for (const DiscSong& song : kDiscSongs) {
-        if (song.set == set && file == song.file) {
+        if (song.set == set && key == song.file) {
             return &song;
         }
     }
@@ -127,7 +139,7 @@ static_assert(sizeof kGameSongs / sizeof kGameSongs[0] == kLastNamedSong - 16 + 
 inline constexpr int kDiscSets[] = {runtime::level_set::kThps1, runtime::level_set::kThps3, runtime::level_set::kThps4};
 
 [[nodiscard]] inline std::string disc_folder_name(int set) { return std::string("disc:") + runtime::imported::set_folder(set); }
-[[nodiscard]] inline std::string disc_song_name(int set, const std::string& file) { return disc_folder_name(set) + "/" + file; }
+[[nodiscard]] inline std::string disc_song_name(int set, const std::string& file) { return disc_folder_name(set) + "/" + song_key(file); }
 [[nodiscard]] inline std::string disc_song_name(int set, const Track& track) { return disc_song_name(set, utf8(track.file.filename())); }
 
 // The set's soundtrack under `imported_root` (Data\Imported): every song in the disc's order, those switched off too; no tracks when the import has no music

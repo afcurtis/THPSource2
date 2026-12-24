@@ -79,6 +79,8 @@ bool level_set_window_committed();
 // the folder a THPS3 or THPS4 set's files are read from: OT_IMPORT_DIR (the folder holding THPS3\ and THPS4\), else Data\Imported beside OPENTONY_DATA_DIR's
 // Data\Unpacked, then the set's own folder
 std::string level_set_import_dir(int set);
+// A file of what the import of a game (1, 3, 4) has besides levels: Data\Imported\THPS<game>\<folder>\<file>. Empty when it is not there; of THPS1 only from the Dreamcast disc
+std::vector<std::uint8_t> import_asset(int game, const std::string& folder, const std::string& file);
 
 // Arcade's deck from elsewhere for this character (standalone_deck.cpp), "" for none or outside Arcade
 std::string options_deck_ref(std::uint32_t character);

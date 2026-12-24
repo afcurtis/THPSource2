@@ -2,7 +2,7 @@
 
 Part of the launcher's doc; the index, the install folder and where each area is documented: `docs/LAUNCHER.md`.
 
-**The four games (2026-12-23).** The setup page lists THPS1 to THPS4 in order (`game_files_list(true)`): THPS2 "PC version, required", the others "PlayStation disc, optional", each with Add. On a new install (`first_setup`) the page stays when
+**The four games (2026-12-23).** The setup page lists THPS1 to THPS4 in order (`game_files_list(true)`): THPS2 "PC version, required", THPS1 "Dreamcast disc, optional", the others "PlayStation disc, optional", each with Add. On a new install (`first_setup`) the page stays when
 THPS2 is in, with Continue, unless all three discs are there (`setup_done`); opened from System's Change... it goes home at once. Settings > System has the same order; every row counts levels, songs, decks, films (`thps2_contents`; THPS1 no levels: they are THPS2's).
 
 1. **Finding the game files.** The setup screen is a drop zone (a dashed box that lights up while a file is dragged over the window:
@@ -56,7 +56,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 
 ## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
-**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's disc for them (no levels): `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
+**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for decks, songs and pictures: `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
 
 **The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
 films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed). A disc is *Incomplete* when `disc_lacks`
@@ -64,7 +64,7 @@ finds something (an older import's kind version, or a kind that could not be rea
 older import did not read, the home page has a line with the same button (`disc_notice`; Not now hides it until the next start). **Remove** asks first (`remove_disc_popup`). The
 import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
 games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message.
-**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; a zip: its largest image unpacked + 640 MB),
+**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 100 MB; a zip: what is unpacked + 640 MB),
 `import_room` (THPS2: the files not there yet; a zipped image or installer unpacked on top) + 210 MB for `--prepare`. Too little: "Not enough free space to add THPS3. It needs 649 MB and 289 MB is free."
 On the setup screen the discs' messages are over the list; under 560 points of height (`setup_low`) the drop area and the words shrink so all four games show. Pictures: `--page system`, `remove`, `credits`.
 
@@ -78,11 +78,14 @@ adds the real discs, and compares every other `.chd` / `.zip` of them there with
 
 **THPS1's Dreamcast disc** (`core/dreamcast_disc.cpp`; plans dreamcastTHPS1.md). `open_dreamcast(path)` gives a `DiscImage` over the disc's own sectors from a `.gdi`, `.cue`, GD-ROM `.chd`, any one track, `.iso`,
 `.cdi`, or a folder of these (one level down too) or of the unpacked files; `dreamcast_in_zip` / `open_dreamcast_zip` the same from a `.zip`, unpacking only the tracks with files (into `disc.part\`).
-`ps1_image_level_set` and `import_ps1_levels` try it where a PSX disc is not found; the kinds it reads: `kDreamcastKinds`. The manifest's `[disc]` has `disc = dreamcast`, `region`, `product`.
+`ps1_image_level_set` and `import_ps1_levels` try it where a PSX disc is not found; the kinds it reads: `kDreamcastKinds` (`offers`). The manifest's `[disc]` has `disc = dreamcast`, `region`, `product`.
 - **Where a track goes:** the sheet's or the CHD's table; a `.cue`'s or loose raw track by its sectors' own addresses; a loose 2048-byte last track by the disc's end (549150). The root folder names its own address, which puts
   right a volume whose track is given at another place (`.iso`, `.cdi`: `DiscImage::open_tracks`).
 - **Whole or not:** a `.gdi`, `.chd` or set of tracks that lacks a file is refused with the track's name; an `.iso`, `.cdi` or folder is taken, `DreamcastDisc::missing` names the files.
 - **Drops:** a sheet stands for the tracks it names, one loose track for its fellows; a folder on the setup screen is searched for THPS2 after its disc is added (`look_for_game_too`).
+
+- **THPS1's PlayStation disc** is refused ("THPS1 now comes from the Dreamcast disc", `ps1_disc_level_set`). An import of it (development builds; `imported::retired`: no `disc = dreamcast`) counts as not there in the
+  launcher and the game; the next import replaces its folder and takes nothing over.
 
 **Cut off or damaged.** `tidy_imports` (at the launcher's start) puts a `<set>.old` back when its `<set>` is missing and deletes `*.part` and `disc.part.*` left an hour or longer ago; Remove deletes
 `manifest.ini` first. A disc whose `CD.HED` points past `CD.WAD` is said to be damaged. An uncompressed CHD (`chdman -c none`) has no CRCs in its map (type 8).

@@ -7,6 +7,7 @@
 #include "../../launcher/stats.hpp"   // set_imported_gap_names
 
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/imported_assets.hpp"
 #include "../../runtime/level_set.hpp"
 #include "../../runtime/thps4_goals.hpp"
 #include "guest_arena.hpp"
@@ -116,6 +117,21 @@ std::vector<std::vector<std::uint8_t>> imported_sfx(int set) {
 bool level_set_window_committed() { return g_window; }
 
 bool level_set_imported(int set) { return ls::imported_set(set) && !arena::kFlat && imported_files_present(set, true); }
+
+std::vector<std::uint8_t> import_asset(int game, const std::string& folder, const std::string& file) {
+    std::string root = level_set_import_dir(ls::kThps3);   // ".../Imported/THPS3"
+    root = root.substr(0, root.find_last_of('/') + 1) + "THPS" + std::to_string(game) + "/";
+    if (game == 1) {
+        static const bool retired = [&] {
+            const std::vector<std::uint8_t> manifest = read_file(root + "manifest.ini");
+            return runtime::imported::retired(std::string(manifest.begin(), manifest.end()));
+        }();
+        if (retired) {
+            return {};
+        }
+    }
+    return read_file(root + folder + "/" + file);
+}
 
 std::string level_set_import_dir(int set) {
     std::string root;

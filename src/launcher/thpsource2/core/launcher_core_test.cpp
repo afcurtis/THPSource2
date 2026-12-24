@@ -5821,74 +5821,21 @@ void test_ps1_assets(const fs::path& scratch) {
     LevelImport result;
     std::string error;
 
-    // THPS1: names in CD.HED, its songs in the films, no levels
-    std::vector<std::pair<std::string, std::string>> files{{"hawk.psx", "model"}, {"b1lock01.bmp", deck_picture('l')}, {"load_war.bmp", "picture"}, {"items.psx", "items"}, {"music.txt", "credits"}};
-    ExeMaker exe;
-    exe.text(0x1000 - 84, "hawk");
-    exe.text(0x1000 - 80, "hawk_2p");
-    exe.text(0x1000 - 40, "Some One");
-    for (int k = 0; k < 8; ++k) {
-        const std::string name = "b1hawk0" + std::to_string(k + 1) + ".bmp";
-        exe.text(0x1000 + 0x20 * static_cast<std::size_t>(k), name);
-        exe.text(0x1004 + 0x20 * static_cast<std::size_t>(k), "Deck " + std::to_string(k));
-        files.emplace_back(name, deck_picture(static_cast<char>('a' + k)));
-    }
-    files.emplace_back("b1zero01.bmp", deck_picture('z'));   // on the disc, not in the program
-    files.emplace_back("b1zero02.bmp", "not a picture");
-    auto disc = build_ps1_iso("SLUS_008.60", files, exe.bytes, named_hed(files));
-    RawSectors raw;
-    const std::string video = raw_sector(1, 0x48, 0, 'v'), sound = raw_sector(1, 0x64, 0, 's');
-    add_raw_file(disc, raw, "DK.STR", {video, sound, video, sound, sound});
-    add_raw_file(disc, raw, "HAWK.STR", {video, sound});
-    write_raw_image(scratch / "thps1.bin", disc, raw);
-    CHECK(ps1_image_level_set(scratch / "thps1.bin", error) == ls::kThps1);
-    std::uint64_t seen = 0, all = 0;
-    CHECK(import_ps1_levels(scratch / "thps1.bin", root, result, [&](std::uint64_t a, std::uint64_t b) { seen = a; all = b; return true; }, error));
-    CHECK(result.set == ls::kThps1 && result.folder == "THPS1" && result.files.empty() && seen == all && all == (5 + 7) * 2336 && ps1_levels_imported(root, ls::kThps1));
-    im::States got = ps1_assets(root, ls::kThps1);
-    CHECK(!im::has(got, im::kSkaters) && got[im::kSkaters].error.empty() && got[im::kDecks].count == 9 && got[im::kMusic].count == 1 && got[im::kFilms].count == 2 &&
-          got[im::kTricks].count == 1 && got[im::kPictures].count == 1 && got[im::kItems].count == 1);
-    const fs::path one = root / "THPS1";
-    CHECK(read_file(one / "films" / "dk.str") == video + sound + video + sound + sound && read_file(one / "music" / "dk.xa") == sound + sound + sound);
-    CHECK(read_file(one / "tricks" / "exe.bin") == exe.bytes && read_file(one / "pictures" / "load_war.bmp") == "picture" && read_file(one / "music" / "music.txt") == "credits");
-    const auto songs = im::parse_songs(read_file(one / "music" / im::kSongsFile));
-    CHECK(songs.size() == 1 && songs[0].file == "dk.xa" && songs[0].sectors == 3 && songs[0].rate == 37800 && songs[0].channels == 1);
-    auto decks = im::parse_decks(read_file(one / "decks" / im::kDecksFile));
-    CHECK(decks.size() == 9 && decks[2].file == "b1hawk03.bmp" && decks[2].name == "Deck 2" && decks[2].owner == "Some One" && decks[2].slot == 2 && decks[8].file == "b1zero01.bmp" &&
-          decks[8].name.empty() && decks[8].slot == -1 && !fs::exists(one / "decks" / "b1lock01.bmp") && !fs::exists(one / "decks" / "b1zero02.bmp"));
-
-    // again without the films, from an image without raw sectors: the songs and films of the import before stay; then all goes
-    write_image(scratch / "thps1.iso", disc, 2048, 0);
-    CHECK(import_ps1_levels(scratch / "thps1.iso", root, result, {}, error, im::kAllKinds & ~im::bit(im::kFilms)));
-    got = ps1_assets(root, ls::kThps1);
-    CHECK(im::has(got, im::kMusic) && im::has(got, im::kFilms) && got[im::kFilms].count == 2 && read_file(one / "music" / "dk.xa") == sound + sound + sound && fs::exists(one / "films" / "hawk.str"));
-    CHECK(remove_ps1_levels(root, ls::kThps1, error) && !fs::exists(one));
-    CHECK(import_ps1_levels(scratch / "thps1.iso", root, result, {}, error) && result.assets[im::kMusic].version == 0 && result.assets[im::kMusic].error.find(".iso") != std::string::npos &&
-          result.assets[im::kFilms].version == 0 && im::has(result.assets, im::kDecks));   // a kind that fails leaves the others
-
-    // a zip, unpacked as far as the last film
+    // THPS1's PlayStation disc is refused, by name, also from a zip; nothing is written (its Dreamcast disc: dreamcast_disc_test.cpp)
+    std::vector<std::pair<std::string, std::string>> files{{"hawk.psx", "model"}, {"b1hawk01.bmp", deck_picture('l')}, {"load_war.bmp", "picture"}};
+    const auto one = build_ps1_iso("SLUS_008.60", files, std::string(0x1000, 'x'), named_hed(files));
+    write_raw_image(scratch / "thps1.bin", one, {});
+    write_image(scratch / "thps1.iso", one, 2048, 0);
     write_zip(scratch / "thps1.zip", {{"thps1.bin", read_file(scratch / "thps1.bin"), true}});
-    CHECK(import_ps1_levels(scratch / "thps1.zip", root, result, {}, error) && result.assets[im::kFilms].count == 2);
-    // and as far as the films of folder X, whose own list is further on than the first looks (4 MB a look): the European THPS4's
-    disc.resize(disc.size() + 2500, std::vector<std::uint8_t>(2048, 0));
-    {
-        const auto folder = static_cast<std::uint32_t>(disc.size());
-        std::size_t end = 0;
-        while (disc[18][end] != 0) end += disc[18][end];
-        record(disc[18], end, "X", folder, 2048, true);
-        disc.emplace_back(2048, std::uint8_t{0});
-        disc.resize(disc.size() + 2500, std::vector<std::uint8_t>(2048, 0));
-        end = 0;
-        record(disc[folder], end, "BAM.STR;1", static_cast<std::uint32_t>(disc.size()), 2048, false);
-        raw[static_cast<std::uint32_t>(disc.size())] = video;
-        disc.emplace_back(video.begin() + 8, video.begin() + 8 + 2048);
+    for (const char* name : {"thps1.bin", "thps1.iso", "thps1.zip"}) {
+        error.clear();
+        CHECK(ps1_image_level_set(scratch / name, error) == (std::string(name) == "thps1.zip" ? kPs1Zipped : 0));
+        CHECK(!import_ps1_levels(scratch / name, root, result, {}, error) && error == "THPS1 now comes from the Dreamcast disc" && !fs::exists(root / "THPS1") && !fs::exists(root / "disc.part.bin"));
     }
-    write_raw_image(scratch / "far.bin", disc, raw);
-    write_zip(scratch / "far.zip", {{"far.bin", read_file(scratch / "far.bin"), true}});
-    CHECK(import_ps1_levels(scratch / "far.zip", root, result, {}, error) && result.assets[im::kFilms].count == 3 && read_file(one / "films" / "bam.str") == video);
 
     // THPS4: hashed names, the roster in the program, songs interleaved by eight channels; the levels as ever
     files.clear();
+    im::States got;
     int count = 0;
     const ls::ImportedLevel* levels = ls::imported_levels(ls::kThps4, &count);
     for (int k = 0; k < count; ++k) {
@@ -5933,7 +5880,7 @@ void test_ps1_assets(const fs::path& scratch) {
     const auto roster = im::parse_roster(read_file(set / "skaters" / im::kRosterFile));
     CHECK(roster.size() == 2 && roster[0].name == "Some One" && roster[0].short_name == "Some" && roster[0].face == "s2face5.bmp" && roster[0].decks.size() == 8 && roster[0].styles.size() == 2 &&
           roster[0].styles[0].low == "hawk2_l" && roster[0].styles[1].model == "hawk2b" && roster[0].styles[1].low.empty() && roster[1].name.empty() && roster[1].styles[0].model == "secret2");
-    decks = im::parse_decks(read_file(set / "decks" / im::kDecksFile));
+    const auto decks = im::parse_decks(read_file(set / "decks" / im::kDecksFile));
     CHECK(decks.size() == 9 && decks[0].file == "s2dbi01a.bmp" && decks[0].owner == "Some One" && decks[8].file == "s2dzz42q.bmp");
     CHECK(read_file(set / "decks" / "s2gbi01a.bmp") == "board" && !fs::exists(set / "decks" / "s2gbi02a.bmp"));
     const auto played = im::parse_songs(read_file(set / "music" / im::kSongsFile));
@@ -5947,6 +5894,42 @@ void test_ps1_assets(const fs::path& scratch) {
           !fs::exists(set / "decks" / "stale.bmp") && !fs::exists(root / "THPS4.old") && !fs::exists(root / "THPS4.part"));
     CHECK(!import_ps1_levels(scratch / "thps4a.bin", root, result, [](std::uint64_t done, std::uint64_t) { return done < 5000; }, error) && error == "stopped" &&
           im::has(ps1_assets(root, ls::kThps4), im::kMusic));   // stopped: the import before stays whole
+
+    // its films, picture and sound sectors as they are; then without them, from an image without raw sectors: those of the import before stay; then all goes
+    const std::string video = raw_sector(1, 0x48, 0, 'v'), sound = raw_sector(1, 0x64, 0, 's');
+    add_raw_file(disc4, raw4, "HAWK.STR", {video, sound, video});
+    write_raw_image(scratch / "thps4b.bin", disc4, raw4);
+    std::uint64_t seen = 0, all = 0;
+    CHECK(import_ps1_levels(scratch / "thps4b.bin", root, result, [&](std::uint64_t a, std::uint64_t b) { seen = a; all = b; return true; }, error) && seen == all && all > (4808 + 3) * 2336);
+    CHECK(result.assets[im::kFilms].count == 1 && read_file(set / "films" / "hawk.str") == video + sound + video);
+    write_image(scratch / "thps4b.iso", disc4, 2048, 0);
+    CHECK(import_ps1_levels(scratch / "thps4b.iso", root, result, {}, error, im::kAllKinds & ~im::bit(im::kFilms)));
+    got = ps1_assets(root, ls::kThps4);
+    CHECK(im::has(got, im::kMusic) && im::has(got, im::kFilms) && got[im::kFilms].count == 1 && read_file(set / "music" / "song09.xa") == song && fs::exists(set / "films" / "hawk.str"));
+    CHECK(remove_ps1_levels(root, ls::kThps4, error) && !fs::exists(set));
+    CHECK(import_ps1_levels(scratch / "thps4b.iso", root, result, {}, error) && result.assets[im::kMusic].version == 0 && result.assets[im::kMusic].error.find(".iso") != std::string::npos &&
+          result.assets[im::kFilms].version == 0 && im::has(result.assets, im::kDecks));   // a kind that fails leaves the others
+
+    // a zip, unpacked as far as the last film
+    write_zip(scratch / "thps4b.zip", {{"thps4b.bin", read_file(scratch / "thps4b.bin"), true}});
+    CHECK(import_ps1_levels(scratch / "thps4b.zip", root, result, {}, error) && result.assets[im::kFilms].count == 1);
+    // and as far as the films of folder X, whose own list is further on than the first looks (4 MB a look): the European THPS4's
+    disc4.resize(disc4.size() + 2500, std::vector<std::uint8_t>(2048, 0));
+    {
+        const auto folder = static_cast<std::uint32_t>(disc4.size());
+        std::size_t end = 0;
+        while (disc4[18][end] != 0) end += disc4[18][end];
+        record(disc4[18], end, "X", folder, 2048, true);
+        disc4.emplace_back(2048, std::uint8_t{0});
+        disc4.resize(disc4.size() + 2500, std::vector<std::uint8_t>(2048, 0));
+        end = 0;
+        record(disc4[folder], end, "BAM.STR;1", static_cast<std::uint32_t>(disc4.size()), 2048, false);
+        raw4[static_cast<std::uint32_t>(disc4.size())] = video;
+        disc4.emplace_back(video.begin() + 8, video.begin() + 8 + 2048);
+    }
+    write_raw_image(scratch / "far.bin", disc4, raw4);
+    write_zip(scratch / "far.zip", {{"far.bin", read_file(scratch / "far.bin"), true}});
+    CHECK(import_ps1_levels(scratch / "far.zip", root, result, {}, error) && result.assets[im::kFilms].count == 2 && read_file(set / "films" / "bam.str") == video);
 }
 
 void test_ps1_levels(const fs::path& scratch) {
@@ -6170,7 +6153,7 @@ void test_ps1_levels(const fs::path& scratch) {
     // refusals: another game, THPS2's PSX disc, a level file missing, a stop, a damaged map; nothing written
     const fs::path none = scratch / "ImportedNone";
     write_image(scratch / "other.iso", build_ps1_iso("SLES_012.34", {{"other.psx", "x"}}), 2048, 0);
-    CHECK(!import_ps1_levels(scratch / "other.iso", none, result, {}, error) && error.find("not a THPS1, THPS3 or THPS4 PSX disc") != std::string::npos);
+    CHECK(!import_ps1_levels(scratch / "other.iso", none, result, {}, error) && error.find("not a THPS3 or THPS4 PSX disc") != std::string::npos);
     write_image(scratch / "thps2ps1.iso", build_ps1_iso("SLUS_010.66", files), 2048, 0);
     CHECK(!import_ps1_levels(scratch / "thps2ps1.iso", none, result, {}, error) && error.find("THPS2's PSX disc") != std::string::npos);
     auto short_files = files;
@@ -6403,7 +6386,7 @@ void test_real_ps1_discs(const fs::path& scratch) {
     }
     for (const auto& e : fs::directory_iterator(folder)) {
         const std::string name = e.path().filename().string(), ext = e.path().extension().string();
-        const int set = name.find("Skater 3") != std::string::npos ? 2 : name.find("Skater 4") != std::string::npos ? 3 : name.find("Pro Skater (") != std::string::npos || name.find("Skateboarding (") != std::string::npos ? 1 : 0;
+        const int set = name.find("Skater 3") != std::string::npos ? 2 : name.find("Skater 4") != std::string::npos ? 3 : 0;   // (THPS1's PSX discs: refused)
         if (ext != ".chd" && ext != ".zip") {
             continue;
         }
@@ -6422,7 +6405,6 @@ void test_real_ps1_discs(const fs::path& scratch) {
             CHECK(im::has(result.assets, kind) == (im::offers(set, kind) && (small & im::bit(kind)) != 0));
             if (!result.assets[static_cast<std::size_t>(k)].error.empty()) std::printf("  %s: %s\n", im::kKinds[static_cast<std::size_t>(k)].folder, result.assets[static_cast<std::size_t>(k)].error.c_str());
         }
-        if (ok && set == 1) std::printf("  %d decks, %d pictures, %d pick-up files\n", result.assets[im::kDecks].count, result.assets[im::kPictures].count, result.assets[im::kItems].count);
         if (ok && !usa[set].empty()) {
             auto expected = usa[set];
             auto got = tree(scratch / "RealAny" / result.folder);
@@ -6473,10 +6455,9 @@ void test_real_ps1_discs(const fs::path& scratch) {
         }
         fs::remove_all(scratch / "RealAny");
     }
-    // every kind of the three USA discs, whole: the counts, the songs' lengths
+    // every kind of the USA discs, whole: the counts, the songs' lengths
     if (std::getenv("OPENTONY_PS1_KEEP") != nullptr) {
-        const struct { const char* file; int set, styles, decks, songs, films; } whole[] = {{"Tony Hawk's Pro Skater (USA).chd", 1, 0, 121, 10, 26},
-                                                                                             {"Tony Hawk's Pro Skater 3 (USA).chd", 2, 0, 0, 12, 19},
+        const struct { const char* file; int set, styles, decks, songs, films; } whole[] = {{"Tony Hawk's Pro Skater 3 (USA).chd", 2, 0, 0, 12, 19},
                                                                                              {"Tony Hawk's Pro Skater 4 (USA).chd", 3, 0, 0, 16, 21}};
         for (const auto& w : whole) {
             LevelImport result;
@@ -6661,7 +6642,7 @@ void test_deck_library(const fs::path& scratch) {
     namespace decks = opentony::runtime::decks;
     CHECK(decks::parse("thps3:s2dbi01a") == (decks::Ref{3, "s2dbi01a"}) && decks::format({1, "b1hawk01"}) == "thps1:b1hawk01");
     CHECK(!decks::parse("thps5:s2dbi01a") && !decks::parse("thps3:../../ab") && !decks::parse("") && !decks::parse("3"));
-    CHECK(decks::board_file({3, "s2dbi01a"}) == "s2gbi01a.bmp" && decks::board_file({1, "b1hawk01"}).empty());
+    CHECK(decks::board_file({3, "s2dbi01a"}) == "s2gbi01a.bmp" && decks::board_file({1, "b1hawk01"}) == "g1hawk01.bmp" && decks::board_file({1, "hawk"}).empty());
 
     // a picture of one colour with a square of `mark`, its margin another colour
     const auto picture = [](std::uint32_t colour, std::uint32_t mark, int side, std::uint32_t margin) {

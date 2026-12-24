@@ -50,7 +50,7 @@ each pack of `Mods\Music`; songs unticked in Audio > Soundtracks too: those tick
 - **Player:** `app/song_player.cpp` (`SongPlayer`, a stream and device of its own per song, 8 seconds of sound ahead because dragging the window holds the main loop on Windows). Readers: `core/xa_song.hpp` for a disc's
   .xa, FFmpeg's sound alone for Bink (`want_video` false; a song file's picture is 4x4 and empty, and its header's length is the sound's: `song_seconds`). `song_tick` runs in the main loop on every page and while minimised.
 - **What plays next:** `SongQueue`; `song_list` is a copy of the album started, so the albums can be read again under it. A file that can't be opened is passed over.
-- **It stops** for a game, a movie (Play goes on from the same place, `song_stop`) and the game files' import; a disc's song is let go of before an import or Remove (`film_release`), and no .xa is opened while a disc is being added.
+- **It stops** for a game, a movie (Play goes on from the same place, `song_stop`) and the game files' import; a disc's song is let go of before an import or Remove (`film_release`), and no disc's song is opened while a disc is being added.
 - **The deck** (`song_deck`; shapes in `app/music_deck.hpp`, no pictures, no brand's design copied): the disc with the album's name on its label (`disc_turn`, `disc_speed` in `deck_tick`, up to speed and slowing to
   a stop; the light stays, the label turns), a dot-matrix display (5 x 7 dots, capitals; a title with a character it lacks is in the launcher's font), the seek line and the buttons. 172 px high, 118 with one line
   in the display where the page has under 330.

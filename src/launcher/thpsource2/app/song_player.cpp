@@ -4,6 +4,8 @@
 
 #include "hal/ffmpeg/movie_source.h"
 #include "platform.hpp"
+#include "song_library.hpp"
+#include "runtime/adx_audio.hpp"
 #include "xa_song.hpp"
 
 namespace fs = std::filesystem;
@@ -14,7 +16,8 @@ namespace {
 // Sound kept ahead: a window being dragged holds the main loop on Windows, and the song should go on
 constexpr double kAhead = 8.0;
 
-class XaReader final : public SongReader {
+template <typename DiscSong>
+class DiscReader final : public SongReader {
 public:
     bool init(const fs::path& path, std::string& error) {
         if (!song_.open(path, error)) {
@@ -30,7 +33,7 @@ public:
     bool jump_step() override { return true; }
 
 private:
-    XaSong song_;
+    DiscSong song_;
 };
 
 class BinkSongReader final : public SongReader {
@@ -80,9 +83,9 @@ private:
 }  // namespace
 
 std::unique_ptr<SongReader> SongReader::open(const fs::path& path, bool xa, std::string& error) {
+    const auto disc = [&](auto reader) -> std::unique_ptr<SongReader> { return reader->init(path, error) ? std::move(reader) : nullptr; };
     if (xa) {
-        auto reader = std::make_unique<XaReader>();
-        return reader->init(path, error) ? std::move(reader) : nullptr;
+        return is_adx(path) ? disc(std::make_unique<DiscReader<opentony::runtime::adx::Song>>()) : disc(std::make_unique<DiscReader<XaSong>>());
     }
     auto reader = std::make_unique<BinkSongReader>();
     return reader->init(path, error) ? std::move(reader) : nullptr;

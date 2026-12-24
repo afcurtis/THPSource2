@@ -1,6 +1,7 @@
-# What the THPS1, THPS3 and THPS4 PSX discs give besides levels
+# What THPS1's Dreamcast disc and the THPS3 and THPS4 PSX discs give besides levels
 
 Agent notes (plan PSXAssets.md). The levels, gaps, goals and level sound: `docs/THPS34_LEVELS.md`, `docs/launcher/setup.md`. One import makes both.
+THPS1's comes from its Dreamcast disc since 2026-12-24 (plans dreamcastTHPS1.md); its PSX disc is refused.
 
 ## Layout
 
@@ -10,34 +11,37 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 | Kind | Folder | What is in it |
 |---|---|---|
 | `kSkaters` (not THPS1) | `skaters\` | each style's `<model>.psx` + `.psh`, its two-player model, the faces `s2face*.bmp`; `roster.tsv`: name, short, face, styles (`model:low` joined by `\|`), eight decks |
-| `kDecks` | `decks\` | 64x256 8-bit BMPs under the disc's names (the same name on two discs is two pictures); `decks.tsv`: file, name, owner, slot (no name or owner: the exe does not list it) |
-| `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry; THPS3's 0 to 8 are ambience, `is_song`), THPS1 by film (`dk.xa`); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
-| `kTricks` | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh` (not THPS1), `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs. Used by the merged trick list (`launcher/trick-sets.md`, "Imported tricks") |
+| `kDecks` | `decks\` | 64x256 8-bit BMPs under the disc's names (the same name on two discs is two pictures), and their boards in play (A3); `decks.tsv`: file, name, owner, slot (no name or owner: the exe does not list it) |
+| `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry; THPS3's 0 to 8 are ambience, `is_song`), THPS1 by film (`dk.adx`: CRI ADX as in the film); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
+| `kTricks` (not THPS1) | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh`, `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs. Used by the merged trick list (`launcher/trick-sets.md`, "Imported tricks") |
 | `kPictures` | `pictures\` | loading pictures, level pictures, the balance meters |
-| `kItems` | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
-| `kFilms` | `films\` | every `.STR`, lower case, THPS1's ten music films included |
+| `kItems` (THPS1 not yet) | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
+| `kFilms` (THPS1 not yet) | `films\` | every `.STR`, lower case |
 
 - **Sectors.** `.xa` and `.str` files are 2336-byte sectors (`kSectorBytes`): subheader twice (file, channel, submode, coding: 8 bytes), then 2328. Audio: submode bit 0x04, 2304 bytes of XA ADPCM
   at +8. A film's picture sector: 2048 bytes at +8. The error-correction bytes (+2060 on) of a data sector read from a .chd are zeros.
 - **Manifest.** `manifest.ini` `[asset.<folder>]`: `version`, `count`, `bytes`, then `file = size [sha256]` (no hash for songs and films). A kind the disc did not give: `version = 0`, `error = why`.
   `imported::has(states, kind)` = imported in today's version. Raise `KindInfo::version` when a kind's files change: Settings then asks for the disc again.
 - **A kind on its own.** `core/ps1_assets.cpp` `kReaders`, one function a kind, run after the levels. One that fails, or is not asked for (`import_ps1_levels(..., kinds)`), keeps what the import before had
-  (hard links), else is an `error` line; the levels never fail for it. THPS1 has no levels here: it fails only if no kind reads.
+  (hard links), else is an `error` line; the levels never fail for it. THPS1 has no levels here: it fails only if no kind reads; its kinds are `kDreamcastKinds`.
 - **A new kind:** a row in `Kind` / `kKinds`, a reader in `kReaders`. A new disc file (not in CD.WAD) goes in `ps1_asset_disc_files` too, or a zipped image is not unpacked far enough (`unpack_image` looks at the listing again each time it has what it wanted, and counts folder `X\`'s end itself: until A12 THPS4's films in `X\`
   were cut off a zipped image, `version = 0, cannot read X/...`; the disc has to be added again).
 
 ## Disc facts
 
-- **THPS1's `CD.HED`** has names (NUL-ended, padded to 4), u32 offset, u32 size, 0xff at the end. The disc is known by that and `hawk.psx` + `b1hawk01.bmp`, any region.
-- **Exe tables are found by shape** (`ps1_exe_roster`, `ps1_exe_decks`, `ps1_exe_songs`), so every region works. Roster: eight deck pictures 0x20 apart, name before them (THPS1 -40, models -84; THPS3/4 -8, model pairs from -40).
+- **THPS1's PSX disc**, read only to refuse it by name: its `CD.HED` has names (NUL-ended, padded to 4), u32 offset, u32 size, 0xff at the end; known by that and `hawk.psx` + `b1hawk01.bmp`, any region.
+- **THPS1's Dreamcast disc.** Program `1ST_READ.BIN`, loaded at 0x8c010000 from its first byte (`exe_base`), the same tables on both discs. 130 decks (96 named: the eights of its ten skaters, Private Carrera and Officer Dick), 33 pictures
+  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. An import is 72 MB, 63 of it songs.
+- **Its songs** are in the `.SFD` films named for the bands (60 MB each, picture stuffing): an MPEG-1 program stream, stream 0xC0 is one ADX file (`core/sfd_audio.hpp` takes it out as it is). `runtime/adx_audio.hpp` (`adx::Song`: length, sound, jump) is read by
+  the game (`xa_source.cpp`) and the launcher's player. Checked against the PSX's `dk.xa` and `evenrude.xa`: the same recordings, correlation 0.98 and 0.9995 at lag 0. Their names in lists stay `dk.xa` (`disc_music.hpp` `song_key`).
+- **Exe tables are found by shape** (`ps1_exe_roster`, `ps1_exe_decks`, `ps1_exe_songs`), so every region works. Roster: eight deck pictures 0x20 apart, name before them (THPS1 -60, models -108; THPS3/4 -8, model pairs from -40).
 - **Songs.** The length table is rows of eight, entry k in channel k % 8; a row starts where the longest song of the row before ends, and the rows' longest add up to a channel's length (that is how
   the table is found). THPS3's rows start at 0, 4462, 7286, 11894; THPS4's at 0, 4027. THPS3's entry 5 (1:00) is silence: not written.
 - **THPS3's entries 0 to 8 are its nine levels' ambience** (sirens, waves, birds, jets; 2 and 8 the same bytes), as THPS2's `LTIX00`..`09` are; the soundtrack is 16 to 27, **12 songs**. `imported::is_song` leaves
   the ambience out of the count and the playlist; the files stay in `music\`. Nothing plays them.
-- **Regions.** All assets are the same bytes but THPS4's nine loading pictures (`a?ls1car.bmp`: French and German words drawn in) and the exe. THPS1 is the exception: Europe (SLES_020.55) has 7 of the ten songs and three song films
-  of its own (AIM, AQUASKY, GRAND: under Films, no songs); Japan (SLPM_864.29) keeps its films in a folder `MOV`, which nothing reads: no songs, no films, decks and pictures as usual.
+- **Regions.** All assets are the same bytes but THPS4's nine loading pictures (`a?ls1car.bmp`: French and German words drawn in) and the exe.
 - **An .iso has no songs or films** (2048-byte sectors drop the sound): those kinds say so.
-- Counts (USA): THPS1 121 decks, 10 songs, 26 films, 628 MB; THPS3 30 styles, 164 decks, 12 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
+- Counts (USA): THPS3 30 styles, 164 decks, 12 songs, 19 films, 506 MB; THPS4 32 styles, 172 decks, 16 songs, 21 films, 570 MB. 20 to 27 s a disc from a .chd.
 
 - **Exe tables (USA).** Roster, stride 0x154: THPS3 0x800b7a9c, THPS4 0x800b9b00 (+0 models and `_L` models in pairs, +0x20 name, +0x24 short name, +0x28 eight decks of 0x20, +0x134 face). Song lengths: THPS3 0x800bb478, THPS4 0x800be130.
   THPS4's `secret2` (the chef) has no row. THPS3's art: 137 decks new to THPS2, THPS4's 95 new to both, by picture.
@@ -51,7 +55,8 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 - **Names.** `thps<1..4>:<art file without .bmp>` (`runtime/deck_pictures.hpp`). THPS2's own file names are in `deck_names_generated.hpp` (`scripts/play/qs/deck_names.py`).
 - **Two pictures a deck:** the 64x256 art (shop, the page) and the 32x64 board in play, trucks painted on (`s2g*`, the art's name with `g` third; the decks kind from version 2
-  takes THPS3's and THPS4's). THPS1 has only `b1*` art (`b2*` is the same at 32x128, unused): its board is made at run time from the art and the trucks of the board it replaces.
+  takes THPS3's and THPS4's). Every board in play is the art upside down. THPS1's Dreamcast disc has it as `b_*.pvr` (64x256, 565): the import makes the game's `g1*.bmp` (32x64, 256 colours: `core/pvr.hpp` `shrink`, `reduce_colours`) and keeps
+  the whole picture as `b_*.bmp` (24-bit; nothing reads it yet: for the texture pack and the upscaler). The nine `b1acti*` have none: theirs is made at run time from the art and the trucks of the board it replaces.
 - **List** (`core/deck_library.cpp`, launcher only): THPS2's from `Data\Unpacked\data\data`, then THPS1, THPS3, THPS4; one tile a picture, its games and skaters merged
   (`same_deck`: of the board's inside at most 1 pixel in 100 differs by more than 4/31 after a 3x3 mean; measured: same art <= 0.34, nearest different 2.2). The USA discs give
   499 tiles; 0.3 s to read. `s2dze0?a` without a name (red boards with a number) are left out; other unlisted pictures are "THPS3 deck 14", under All skaters only.
@@ -124,7 +129,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **The checklist over THPS3's and THPS4's (2026-12-23; was dark on a picture washed out to 35 %).** The picture in its own colours, the lines in light over a see-through dark panel, the strike-out bright red
   (`HostOptions::checklist_light`, set by `loading_picture`; `runtime/checklist_panel.hpp`). The goal font's ink is its palette and the strike-out a picture, so `light_checklist_files` makes both again from the game's own
   (`otgoal.fnt`, `otscrib.bmp`). The panel is two of the game's half-and-half rectangles, drawn after the lines and before the picture. THPS2's checklist (its own paper) and THPS1's pictures are as they were.
-- **Pick-ups.** `items.psx` of THPS1 has only the letters; THPS3's has letters, tape (THPS2's, the same), cash and, as its stat points and decks, the money bags (the B3 seam: `sk3items.psx`). THPS4's rows keep
+- **Pick-ups.** `items.psx` of THPS1 has only the letters (not imported until the version 6 files are converted: plans dreamcastTHPS1.md D7); THPS3's has letters, tape (THPS2's, the same), cash and, as its stat points and decks, the money bags (the B3 seam: `sk3items.psx`). THPS4's rows keep
   THPS2's outside its career (its `items.psx` is THPS3's; the career has `sk4items`). `powerup_construct` swaps region and model only: kind, place and reach are untouched.
 - **Medals.** THPS1's and THPS3's `skmedals.psx` differ from the PC game's: on their levels they are provided under that name (taken back at the next level). Not seen on a podium.
 - **Launcher.** No level pictures there: no launcher card has a picture. `levsel*`, `s3lv*`, `s3mv*` are imported and unused.
@@ -134,9 +139,9 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 - **Decoder:** `runtime/xa_audio.hpp` (header only): `xa::Decoder::decode(sector, out)` takes one 2336-byte sector and appends interleaved 16-bit samples; `sector_format` says whether it is sound and its rate,
   channels, bits (4 and 8). False for a picture sector, so a `.str` can be fed whole (one decoder a file and channel number). Same samples as FFmpeg's `adpcm_xa` on three whole songs.
-- **Game:** `hooks/kits/xa_source.cpp` is a `MovieSource` over a `.xa`, opened by `StartBinkMovie`'s seam in place of FFmpeg for a disc's song; the playlist is `standalone_music.cpp`'s
+- **Game:** `hooks/kits/xa_source.cpp` is a `MovieSource` over a `.xa` or `.adx`, opened by `StartBinkMovie`'s seam in place of FFmpeg for a disc's song; the playlist is `standalone_music.cpp`'s
   (`docs/launcher/audio.md` "The discs' soundtracks").
-- **Titles:** `src/launcher/disc_music.hpp` `kDiscSongs`, 10 + 12 + 16. The discs do not say which song is which (THPS1's are named for the band). Settled by sound: each file lined up with other copies of the recordings
+- **Titles:** `src/launcher/disc_music.hpp` `kDiscSongs`, 13 + 12 + 16. The discs do not say which song is which (THPS1's are named for the band, its `music.txt` has the titles). Settled by sound: each file lined up with other copies of the recordings
   (32-band onset features, correlated at every offset and at speeds within 4 %): all 38 against the songs of RETHAWED-style music packs, 35 of them against published previews as well: 0.56 to 0.99 for the
   right file, at most 0.29 for the next. Lengths alone had 9 of 18 wrong. A file not in the table reads "THPS4 song 15".
 
@@ -148,7 +153,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **Untrusted:** sizes, counts and codes are checked, a damaged picture or sector is left out; `test_films` damages made-up films at random (also run once under address and undefined sanitizers).
 - **THPS2's** are Bink through `hal/ffmpeg/movie_source` (unchanged; the launcher links it, the DLLs are the game's in `Build\`). It only reads forward: a jump back starts again and reads on, a few ms a frame
   (`FilmReader::jump_step`). `Rowley.dat` has 2 of 615 pictures FFmpeg cannot decode (as in the game): left out.
-- **Shape.** Shown as stored but for THPS1's music films (96x64) and THPS2's level films (176x48), which are shown 4:3 (by eye).
+- **Shape.** Shown as stored but for THPS1's music films (96x64, by its PSX disc) and THPS2's level films (176x48), which are shown 4:3 (by eye).
 - **Names and kinds:** `core/film_library.cpp`, by file name; who is in THPS2's `ms`, `od`, `pc`, `sm` and what `411`, `aaron`, `shaba`, `kona`, `bob` are is by looking. A disc's film it does not know shows
   under its file's name.
 - **Page:** `docs/launcher/home.md` "Movies". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
@@ -156,5 +161,5 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 ## Checks
 
-`opentony_launcher_core_test` `test_ps1_assets` (made-up THPS1 and THPS4 discs). `OPENTONY_PS1_DISCS=<folder of .chd / .zip>` compares every region's small kinds with the USA disc's; with `OPENTONY_PS1_KEEP=<dir>` too it
-imports the three USA discs whole into that folder (an `OT_IMPORT_DIR`, or `IMPORTED=` of `shots/launcher_page.sh`).
+`opentony_launcher_core_test` `test_ps1_assets` (a made-up THPS4 disc, THPS1's PSX one refused); `dreamcast_disc_test.cpp` (THPS1's, made up; the real discs: `scripts/play/README.md` "dc/"). `OPENTONY_PS1_DISCS=<folder of .chd / .zip>` compares every region's small kinds with the USA disc's; with `OPENTONY_PS1_KEEP=<dir>` too it
+imports the USA discs whole into that folder (an `OT_IMPORT_DIR`, or `IMPORTED=` of `shots/launcher_page.sh`).

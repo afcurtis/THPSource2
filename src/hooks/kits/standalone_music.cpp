@@ -3,7 +3,7 @@
 // The player's switches, from the launcher's Sound tab:
 //   OT_CUSTOM_MUSIC=1          on
 //   OT_MUSIC_DIR=<dir>         the music root, <install>\Mods\Music (src/launcher/music_library.hpp: every folder under it with a .bik is a pack)
-//   OT_DISC_MUSIC=1            the soundtracks of the imported PSX discs are in the playlist (src/launcher/disc_music.hpp), with or without OT_CUSTOM_MUSIC; nothing
+//   OT_DISC_MUSIC=1            the soundtracks of the imported discs are in the playlist (src/launcher/disc_music.hpp), with or without OT_CUSTOM_MUSIC; nothing
 //                              imported: as if unset. The folder is OT_IMPORT_DIR, else Data\Imported
 //   OT_MUSIC_FOLDERS_OFF=a|b   packs switched off, by their names relative to the root ("." the root's own files); "disc:THPS3" a disc's, "disc:THPS3/song16.xa" a song
 //   OT_MUSIC_SHUFFLE=1         the playlist in a random order, a new one each time round

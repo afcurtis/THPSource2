@@ -11,6 +11,7 @@
 
 #include "launcher/disc_music.hpp"
 #include "launcher/music_library.hpp"
+#include "runtime/adx_audio.hpp"
 #include "xa_song.hpp"
 
 namespace fs = std::filesystem;
@@ -85,11 +86,13 @@ std::vector<Album> list_albums(const fs::path& game_folder, const fs::path& impo
     return albums;
 }
 
+bool is_adx(const fs::path& path) { return path.extension() == ".adx"; }
+
 double song_seconds(const fs::path& path, bool xa) {
     if (xa) {
-        XaSong song;
         std::string error;
-        return song.open(path, error) ? song.seconds() : 0.0;
+        const auto length = [&](auto song) { return song.open(path, error) ? song.seconds() : 0.0; };
+        return is_adx(path) ? length(opentony::runtime::adx::Song()) : length(XaSong());
     }
     // Bink: "BIK" and a version, then the bytes, the pictures (a song has them too, 4x4 and empty), the largest, the pictures again, width, height, rate as a fraction
     std::array<unsigned char, 36> head{};

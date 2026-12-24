@@ -230,7 +230,7 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 
 | Script | Does |
 |---|---|
-| `dc/list_disc.py DISC.gdi\|DISC.chd OUT.sha256 [--unpack FOLDER]` | every file of the disc with its size and SHA-256, read without the launcher's code; ctest `opentony_launcher_core_test` compares with it: `OPENTONY_DC_DISCS="IMAGE=OUT.sha256\|IMAGE=..."`, an image in any form the launcher takes |
+| `dc/list_disc.py DISC.gdi\|DISC.chd OUT.sha256 [--unpack FOLDER]` | every file of the disc with its size and SHA-256, read without the launcher's code; ctest `opentony_launcher_core_test` compares with it: `OPENTONY_DC_DISCS="IMAGE=OUT.sha256\|IMAGE=..."`, an image in any form the launcher takes, and imports it; `OPENTONY_DC_KEEP=DIR` keeps the imports, an `OT_IMPORT_DIR` a region (`DIR/America`, `DIR/Europe`) |
 
 ## films/: the launcher's Movies page (plans PSXAssets.md A13)
 

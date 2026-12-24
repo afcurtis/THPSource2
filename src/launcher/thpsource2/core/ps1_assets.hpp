@@ -1,4 +1,4 @@
-// THPSource2 launcher: what a THPS1, THPS3 or THPS4 PSX disc gives besides its levels, by kind (plans PSXAssets.md A1; the kinds, their folders and
+// THPSource2 launcher: what THPS1's Dreamcast disc or a THPS3 or THPS4 PSX disc gives besides its levels, by kind (plans PSXAssets.md A1; the kinds, their folders and
 // tables: runtime/imported_assets.hpp; docs/PSX_ASSETS.md). Files are copied as the disc has them; decoding is for who uses them. import_ps1_levels
 // (neversoft_wad.hpp) calls this; a kind that fails leaves the others and the levels.
 #pragma once
@@ -25,7 +25,7 @@ struct Ps1Disc {
 
 // The disc's own files (not CD.WAD's) a kind reads, as "X/HAWK.STR": what a zipped image must be unpacked for, and the import's size
 std::vector<std::string> ps1_asset_disc_files(DiscImage& image, int set, unsigned kinds);
-// Their bytes as the import writes them (songs: at most)
+// Their bytes as the import goes through them: as it writes them (songs: at most), but THPS1's song films, of which it keeps a tenth
 std::uint64_t ps1_asset_disc_bytes(DiscImage& image, int set, unsigned kinds);
 
 // Reads every kind of `kinds` (bit(Kind)) the disc offers into `work`/<kind folder>, one after the other, and gives their manifest sections. A kind that fails, or

@@ -75,7 +75,7 @@ std::uint32_t neversoft_name_hash(std::string_view name, std::uint32_t start) {
 }
 
 namespace {
-// THPS1's CD.HED: names, not hashes. Empty when the bytes are not that
+// THPS1's CD.HED on its PlayStation disc, read to say which disc it is: names, not hashes. Empty when the bytes are not that
 std::vector<NeversoftWad::Entry> named_entries(const std::vector<std::uint8_t>& bytes) {
     std::vector<NeversoftWad::Entry> entries;
     for (std::size_t at = 0; at < bytes.size() && bytes[at] != 0xff;) {
@@ -189,7 +189,8 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
     // any region: the disc is known by its first level's file (the USA, European, French and German discs hold the same level and sound files)
     std::string ignored;
     if (const auto wad = NeversoftWad::open(image, ignored); wad && wad->named() && wad->find("hawk.psx") && wad->find("b1hawk01.bmp")) {
-        return ls::kThps1;   // (USA SLUS-00860, Europe SLES-02055, Japan SLPM-86429)
+        error = "THPS1 now comes from the Dreamcast disc";   // (USA SLUS-00860, Europe SLES-02055, Japan SLPM-86429)
+        return 0;
     } else if (wad && wad->find("aafoun.psx")) {
         return ls::kThps3;
     } else if (wad && wad->find("a1col_g.psx")) {
@@ -198,7 +199,7 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
         error = "this disc image is damaged: its list of files doesn't read";
         return 0;
     } else {
-        error = "not a THPS1, THPS3 or THPS4 PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
+        error = "not a THPS3 or THPS4 PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
     }
     return 0;
 }
@@ -604,7 +605,6 @@ bool import_image(const fs::path& track, DreamcastDisc* dreamcast, const fs::pat
         result.set = ls::kThps1;
         result.boot = "1ST_READ.BIN";
         result.region = dreamcast->region;
-        kinds &= im::kDreamcastKinds;
     } else {
         result.set = ps1_disc_level_set(*image, result.boot, error);
     }
@@ -947,7 +947,7 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
 
 std::uint64_t ps1_import_room(const fs::path& path, int set) {
     std::string ignored;
-    if (set == kPs1Zipped) {   // which game it is shows once it is unpacked: the largest of the three, THPS1's 628 MB
+    if (set == kPs1Zipped) {   // which game it is shows once it is unpacked: THPS4's 570 MB are the most
         std::uint64_t largest = 0;
         if (auto zip = ZipArchive::open(path, ignored)) {
             for (const ZipArchive::Entry& entry : zipped_ps1_images(*zip)) {
@@ -961,9 +961,7 @@ std::uint64_t ps1_import_room(const fs::path& path, int set) {
     }
     if (set == ls::kThps1) {
         DreamcastDisc disc;
-        if (open_dreamcast(path, disc, ignored) == 1) {
-            return 60ull << 20;
-        }
+        return open_dreamcast(path, disc, ignored) == 1 ? 100ull << 20 : 0;   // (ten songs of 6 MB, decks 9, pictures 5)
     }
     fs::path track;
     if (!image_track(path, track, ignored)) {
@@ -979,9 +977,11 @@ bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* im
         return false;
     }
     std::ifstream in(imported_root / folder / "manifest.ini", std::ios::binary);
-    if (!in) {
+    if (!in || (set == ls::kThps1 && im::retired(std::string(std::istreambuf_iterator<char>(in), {})))) {
         return false;
     }
+    in.clear();
+    in.seekg(0);
     std::string line;
     while (image != nullptr && std::getline(in, line)) {
         if (line.rfind("image = ", 0) == 0) {

@@ -24,25 +24,10 @@ namespace {
 namespace decks = runtime::decks;
 namespace im = runtime::imported;
 
-std::string set_folder_of(int game) {
-    const std::string any = level_set_import_dir(runtime::level_set::kThps3);   // ".../Imported/THPS3"
-    return any.substr(0, any.find_last_of('/') + 1) + "THPS" + std::to_string(game);
-}
-
 // A picture of the game's own (ALL.PKR's data\ folder, unpacked under OPENTONY_DATA_DIR)
 bool read_game_bmp(const std::string& name, std::vector<std::uint8_t>& bytes) { return read_data_file("data/" + name, bytes) || read_data_file(name, bytes); }
 
-std::vector<std::uint8_t> imported_bytes(int game, const std::string& file) {
-    std::vector<std::uint8_t> bytes;
-    if (std::FILE* f = host_fopen(set_folder_of(game) + "/decks/" + file, "rb")) {
-        std::uint8_t block[4096];
-        for (std::size_t got; (got = std::fread(block, 1, sizeof block, f)) != 0;) {
-            bytes.insert(bytes.end(), block, block + got);
-        }
-        std::fclose(f);
-    }
-    return bytes;
-}
+std::vector<std::uint8_t> imported_bytes(int game, const std::string& file) { return import_asset(game, "decks", file); }
 
 // The deck's 32x64 board; `stand_in` is the board the level was about to load
 bool board_of(const decks::Ref& ref, const decks::Picture& stand_in, decks::Picture& out) {

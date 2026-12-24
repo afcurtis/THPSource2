@@ -1,4 +1,4 @@
-// What an imported PSX disc gives besides its levels (plans PSXAssets.md A1): the kinds of asset, their folders under Data\Imported\<THPS1|THPS3|THPS4>\,
+// What an imported disc (THPS1's Dreamcast disc, THPS3's and THPS4's PSX ones) gives besides its levels (plans PSXAssets.md A1, dreamcastTHPS1.md): the kinds of asset, their folders under Data\Imported\<THPS1|THPS3|THPS4>\,
 // their sections in its manifest.ini, and the tables written beside them (roster.tsv, decks.tsv, songs.tsv). Header only: the launcher writes it
 // (core/ps1_assets.cpp), the launcher and the game read it. Layout: docs/PSX_ASSETS.md.
 #pragma once
@@ -35,15 +35,15 @@ constexpr std::array<KindInfo, kKindCount> kKinds{{
 }};
 constexpr unsigned kAllKinds = (1u << kKindCount) - 1;
 constexpr unsigned bit(Kind kind) noexcept { return 1u << kind; }
-// What the import reads of THPS1's Dreamcast disc so far: those whose files are as the readers know them (plans dreamcastTHPS1.md D2 adds the others). The rest stays
-// as an import before had it
-constexpr unsigned kDreamcastKinds = bit(kPictures);
+// What the import takes of THPS1's Dreamcast disc so far. Not yet: the movies (.SFD: plans dreamcastTHPS1.md D6), the pick-ups (model files of version 6: D7) and the skaters (D5);
+// a kind added here is missing from the imports made before, which then ask for the disc again. Never: tricks (THPS1's are in the PC game's data)
+constexpr unsigned kDreamcastKinds = bit(kDecks) | bit(kMusic) | bit(kPictures);
 
 // The set's folder: THPS1's disc too, which level_set.hpp imported_folder does not name (its levels are the PC game's)
 [[nodiscard]] inline const char* set_folder(int set) noexcept { return set == level_set::kThps1 ? "THPS1" : level_set::imported_folder(set); }
-// The disc has this kind: THPS1's skaters are in the PC game's ALL.PKR, so its disc is not asked for them
+// The disc has this kind
 [[nodiscard]] inline bool offers(int set, Kind kind) noexcept {
-    return set == level_set::kThps1 ? kind != kSkaters : set == level_set::kThps3 || set == level_set::kThps4;
+    return set == level_set::kThps1 ? (kDreamcastKinds & bit(kind)) != 0 : set == level_set::kThps3 || set == level_set::kThps4;
 }
 
 // ---- manifest.ini ----
@@ -95,8 +95,17 @@ using States = std::array<KindState, kKindCount>;
     return state;
 }
 
+// An import of THPS1's PlayStation disc, which development builds took: it counts as not there
+[[nodiscard]] inline bool retired(std::string_view manifest) {
+    const std::string disc = manifest_section(manifest, "[disc]");
+    return disc.find("\ngame = THPS1\n") != std::string::npos && disc.find("\ndisc = dreamcast\n") == std::string::npos;
+}
+
 [[nodiscard]] inline States parse_manifest(std::string_view manifest) {
     States states;
+    if (retired(manifest)) {
+        return states;
+    }
     for (int k = 0; k < kKindCount; ++k) {
         states[static_cast<std::size_t>(k)] = parse_section(manifest_section(manifest, section_name(static_cast<Kind>(k))));
     }
@@ -179,7 +188,8 @@ inline constexpr char kRosterFile[] = "roster.tsv";
     });
 }
 
-// decks\decks.tsv: every deck picture (64x256, 8-bit BMP) on the disc; beside THPS3's and THPS4's their boards in play (s2g*.bmp, 32x64)
+// decks\decks.tsv: every deck picture (64x256, 8-bit BMP) on the disc; beside them their boards in play (32x64: s2g*.bmp; THPS1's g1*.bmp, made at import of the disc's b_*.pvr, which
+// is there too as b_*.bmp: 64x256, 24-bit)
 struct Deck {
     std::string file;    // "s2dbi01a.bmp", lower case; the same name on another disc is another picture
     std::string name;    // "" when the exe does not list the picture
@@ -199,15 +209,14 @@ inline constexpr char kDecksFile[] = "decks.tsv";
 }
 
 // music\songs.tsv: a file a song, of 2336-byte CD sectors (kSectorBytes): the subheader twice (file, channel, submode, coding), 2304 bytes of XA ADPCM,
-// 24 unused. Only the song's own sectors, in play order
+// 24 unused. Only the song's own sectors, in play order. THPS1's are .adx (runtime/adx_audio.hpp), as the disc has them in its song films
 constexpr std::size_t kSectorBytes = 2336;
 struct Song {
-    int index = 0;        // THPS3 / THPS4: the exe's length table entry; THPS1: the order of the film names
-    std::string file;     // "song00.xa"; THPS1's by its film, "dk.xa"
-    int sectors = 0;
-    int rate = 0;         // 37800 or 18900
+    int index = 0;        // THPS3 / THPS4: the exe's length table entry; THPS1: the place in kSongFilms (core/ps1_assets.cpp)
+    std::string file;     // "song00.xa"; THPS1's by its film, "dk.adx"
+    int sectors = 0;      // an .adx: its samples a channel
+    int rate = 0;         // 37800 or 18900; an .adx: 44100
     int channels = 0;     // 1 or 2
-    [[nodiscard]] double seconds() const { return rate == 0 || channels == 0 ? 0.0 : sectors * 4032.0 / channels / rate; }
 };
 // A song of the soundtrack. THPS3's entries 0..8 are its nine levels' ambience (waves, traffic, jets), as THPS2's LTIX00..09 are; its songs are 16..27
 [[nodiscard]] inline bool is_song(int set, int index) noexcept { return set != level_set::kThps3 || index >= 16; }

@@ -12,7 +12,7 @@ namespace thpsource2 {
 struct Song {
     std::string title, band;   // the band may be empty (a pack without a pack.ini)
     std::filesystem::path path;
-    bool xa = false;           // a disc's .xa (xa_song.hpp), else a Bink file
+    bool xa = false;           // a disc's .xa (xa_song.hpp) or .adx (runtime/adx_audio.hpp), else a Bink file
     double seconds = 0.0;      // 0: not known
 };
 struct Album {
@@ -24,6 +24,7 @@ struct Album {
 // too: those ticks are the game's. `game_folder`: the PC game's; `imported`: Data\Imported (empty: no discs)
 std::vector<Album> list_albums(const std::filesystem::path& game_folder, const std::filesystem::path& imported, const std::filesystem::path& packs);
 
+[[nodiscard]] bool is_adx(const std::filesystem::path& path);   // which of the two a disc's song is
 // A song's length without decoding it; 0 when the file does not say
 double song_seconds(const std::filesystem::path& path, bool xa);
 

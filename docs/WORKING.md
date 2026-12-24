@@ -20,7 +20,7 @@ machine) names it, the test install and any local rules. Read this file whole; r
 | Arcade Mode: the game's Arcade menus, results, boards and CAREER, the launcher's Arcade tile | `docs/working/FEATURES.md`, then `docs/ARCADE_MODE.md` (code facts), `docs/launcher/home.md` |
 | THPS1 levels in Arcade, Split Screen and the Competition lists (`OT_LEVEL_SET=thps1`) | `docs/working/FEATURES.md`, then `docs/THPS1_LEVELS.md` (code facts) |
 | THPS3's and THPS4's levels from the PSX discs: import, goals, gaps, sound; THPS4's career | `docs/working/FEATURES.md`, then by section `docs/THPS34_LEVELS.md`, `docs/THPS4_CAREER.md` (code and disc facts), `docs/ARCADE_MODE.md` |
-| Songs, skaters, decks, tricks, pictures, pick-ups and films of the THPS1, THPS3 and THPS4 PSX discs | `docs/working/FEATURES.md`, `docs/PSX_ASSETS.md`, `docs/launcher/setup.md` |
+| Songs, skaters, decks, tricks, pictures, pick-ups and films of THPS1's Dreamcast disc and the THPS3 and THPS4 PSX discs | `docs/working/FEATURES.md`, `docs/PSX_ASSETS.md`, `docs/launcher/setup.md` |
 | Moves of THPS1, THPS3 and THPS4 on the THPS2 skater (`[Game] Moves`): revert, level out, the next ones | `docs/SLICE_WORKFLOW.md`, `docs/MOVES.md` |
 | The golf cart and what Arcade's Free Skate is ridden on (`[Arcade] Ride`, `runtime/ride.hpp`, `kart_*`) | `docs/working/FEATURES.md`, `docs/ARCADE_MODE.md` "Kart" |
 | The park editor and the park file | `docs/CUSTOM_PARKS.md` |

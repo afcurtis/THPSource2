@@ -16,8 +16,15 @@
 #include "dreamcast_disc.hpp"
 #include "flac_frames.hpp"
 #include "game_files.hpp"
+#include "film_library.hpp"
+#include "launcher/disc_music.hpp"
 #include "neversoft_wad.hpp"
+#include "ps1_assets.hpp"
+#include "pvr.hpp"
+#include "runtime/adx_audio.hpp"
 #include "runtime/imported_assets.hpp"
+#include "sfd_audio.hpp"
+#include "song_library.hpp"
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
@@ -57,6 +64,89 @@ std::string name_of(const char* start, int k) { return start + std::to_string(k)
 
 using Sectors = std::vector<Bytes>;   // of 2048 bytes
 
+// The program: a skater with eight decks (two rows' worth of a table 0x16c apart), its addresses from 0x8c010000
+Bytes program() {
+    Bytes b(5000, 0);
+    std::size_t strings = 3000;
+    const auto text = [&](std::size_t at, const std::string& s) {
+        const std::uint32_t v = 0x8c010000u + static_cast<std::uint32_t>(strings);
+        for (int k = 0; k < 4; ++k) b[at + static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(v >> (8 * k));
+        put(b, strings, s);
+        strings += s.size() / 4 * 4 + 4;
+    };
+    text(400, "hawk");
+    text(404, "hawk_2p");
+    text(400 + 0x30, "Some One");
+    for (std::size_t k = 0; k < 8; ++k) {
+        text(400 + 0x6c + k * 0x20, "b1hawk0" + std::to_string(k + 1) + ".bmp");
+        text(400 + 0x70 + k * 0x20, "Deck " + std::to_string(k));
+    }
+    return b;
+}
+Bytes art() {
+    opentony::runtime::decks::Picture p{64, 256, std::vector<std::uint32_t>(64 * 256, 0x203040)};
+    return opentony::runtime::decks::encode(p);
+}
+// A board of 64x256 in 565, every row of its own green, red left and blue right
+Bytes board() {
+    Bytes b;
+    for (const char c : std::string("GBIX")) b.push_back(static_cast<std::uint8_t>(c));
+    le(b, 8, 4);
+    le(b, 0, 8);
+    for (const char c : std::string("PVRT")) b.push_back(static_cast<std::uint8_t>(c));
+    le(b, 64 * 256 * 2 + 8, 4);
+    le(b, 0x0901, 4);
+    le(b, 64, 2);
+    le(b, 256, 2);
+    for (unsigned y = 0; y < 256; ++y) {
+        for (unsigned x = 0; x < 64; ++x) le(b, (x < 32 ? 31u << 11 : 31u) | (y / 4) << 5, 2);
+    }
+    return b;
+}
+// An .adx of `blocks` blocks a channel, its last sample but three left out
+Bytes song(int channels, int blocks) {
+    Bytes b;
+    be(b, 0x8000, 2);
+    be(b, 0x1c, 2);
+    b.insert(b.end(), {3, 18, 4, static_cast<std::uint8_t>(channels)});
+    be(b, 44100, 4);
+    be(b, static_cast<std::uint64_t>(blocks) * 32 - 3, 4);
+    be(b, 500, 2);
+    b.resize(26, 0);
+    for (const char c : std::string("(c)CRI")) b.push_back(static_cast<std::uint8_t>(c));
+    for (int k = 0; k < blocks * channels; ++k) {
+        be(b, static_cast<std::uint64_t>(100 + 13 * k), 2);
+        for (int n = 0; n < 16; ++n) b.push_back(static_cast<std::uint8_t>(k * 31 + n * 57));
+    }
+    be(b, 0x8001, 2);   // the end mark
+    b.resize(b.size() + 34, 0);
+    return b;
+}
+// It in a film: a system head, padding, picture packets with start codes in them, the sound in uneven pieces behind each kind of packet head
+Bytes film(const Bytes& sound) {
+    Bytes b;
+    const auto packet = [&b](std::uint8_t id, const Bytes& head, const Bytes& body) {
+        b.insert(b.end(), {0, 0, 1, 0xba, 0x21, 0, 1, 0, 1, 0x80, 0, 1});
+        b.insert(b.end(), {0, 0, 1, id});
+        be(b, head.size() + body.size(), 2);
+        b.insert(b.end(), head.begin(), head.end());
+        b.insert(b.end(), body.begin(), body.end());
+    };
+    packet(0xbb, {}, Bytes(12, 0x80));
+    packet(0xbe, {}, Bytes(2000, 0xff));
+    const Bytes heads[] = {{0xff, 0xff, 0x40, 0x20, 0x21, 0, 1, 0, 1}, {0x0f}, {0x31, 0, 1, 0, 1, 0x11, 0, 1, 0, 1}, {0xff, 0x0f}};
+    std::size_t k = 0;
+    for (std::size_t at = 0; at < sound.size(); ++k) {
+        packet(0xe0, {0x0f}, {0, 0, 1, 0xc0, 0, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+        const std::size_t size = std::min<std::size_t>(200 + 77 * k, sound.size() - at);
+        packet(0xc0, heads[k % 4], Bytes(sound.begin() + static_cast<std::ptrdiff_t>(at), sound.begin() + static_cast<std::ptrdiff_t>(at + size)));
+        at += size;
+    }
+    b.insert(b.end(), {0, 0, 1, 0xb9});
+    b.resize(b.size() + 3000, 0);
+    return b;
+}
+
 // The files' area: track 3 with the volume and some files, track 5 with the others. `base`: what its addresses count from
 struct Disc {
     std::map<std::string, Bytes> files;
@@ -76,10 +166,16 @@ Disc make_disc(std::uint32_t lba5, std::uint32_t base = 45000, int version = 6, 
         std::memcpy(b.data(), start.data(), start.size());
         return b;
     };
-    d.files["1ST_READ.BIN"] = body("1ST_READ.BIN", 5000, "");
+    d.files["1ST_READ.BIN"] = program();
     d.files["HAWK.PSX"] = body("HAWK.PSX", 9001, std::string(1, static_cast<char>(version)) + std::string("\0\2\0", 3));
     d.files["TEST.BIN"] = {};   // (the real disc has two empty files)
-    d.files["B1HAWK01.BMP"] = body("B1HAWK01.BMP", 2048, "BM");
+    d.files["B1HAWK01.BMP"] = art();
+    d.files["B1ACTI01.BMP"] = art();   // (not in the program, no board)
+    d.files["B1LOCK01.BMP"] = art();
+    d.files["B_HAWK01.PVR"] = board();
+    d.files["DK.SFD"] = film(song(2, 40));
+    d.files["AIM.SFD"] = film(song(1, 33));
+    d.files["MUSIC.TXT"] = {'"', 'A', '"'};
     for (int k = 0; k < 50; ++k) {   // (a list of two sectors)
         d.files[name_of("LOAD_", k)] = body(name_of("LOAD_", k), 100 + static_cast<std::size_t>(k) * 97, "BM");
     }
@@ -440,6 +536,104 @@ Bytes make_cdi(const Bytes& first, const Bytes& data, std::uint32_t kind, std::u
     return out;
 }
 
+// What the import made of the .gdi: decks and their boards, songs; a PlayStation import of before counts for nothing
+void test_assets(const fs::path& top) {
+    namespace im = opentony::runtime::imported;
+    namespace adx = opentony::runtime::adx;
+    namespace music = opentony::music;
+    namespace decks = opentony::runtime::decks;
+    const fs::path root = top / "Assets", one = root / "THPS1";
+    const auto text = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const std::string old = "[disc]\ngame = THPS1\nboot = SLUS_008.60\n\n[asset.music]\nversion = 1\ncount = 1\n\n[asset.films]\nversion = 1\ncount = 1\n\n[asset.decks]\nversion = 2\ncount = 1\n";
+    write(one / "manifest.ini", old);
+    write(one / "music" / "songs.tsv", std::string("index\tfile\tsectors\trate\tchannels\n0\tdk.xa\t3\t37800\t1\n"));
+    write(one / "music" / "dk.xa", std::string("x"));
+    write(one / "films" / "hawk.str", std::string("x"));
+    CHECK(im::retired(old) && !ps1_levels_imported(root, 1) && !im::has(ps1_assets(root, 1), im::kMusic) && music::scan_disc(root, 1).tracks.empty() && list_films({}, root).empty());
+    LevelImport result;
+    std::string error;
+    std::uint64_t seen = 0, all = 0;
+    CHECK(import_ps1_levels(top / "gdi", root, result, [&](std::uint64_t a, std::uint64_t b) { seen = a, all = b; return true; }, error, im::kAllKinds & ~im::bit(im::kDecks)));
+    CHECK(seen == all && all == film(song(2, 40)).size() + film(song(1, 33)).size());
+    CHECK(!fs::exists(one / "films") && !fs::exists(one / "decks") && !fs::exists(one / "music" / "dk.xa"));   // (nothing taken over)
+    CHECK(import_ps1_levels(top / "gdi", root, result, {}, error, im::bit(im::kDecks)));
+    const im::States states = ps1_assets(root, 1);
+    for (int k = 0; k < im::kKindCount; ++k) {
+        const auto kind = static_cast<im::Kind>(k);
+        CHECK(im::has(states, kind) == im::offers(1, kind) && states[static_cast<std::size_t>(k)].error.empty());
+    }
+
+    // the decks: names, owner; the board in two sizes
+    const auto rows = im::parse_decks(text(one / "decks" / im::kDecksFile));
+    CHECK(rows.size() == 2 && rows[0].file == "b1hawk01.bmp" && rows[0].name == "Deck 0" && rows[0].owner == "Some One" && rows[0].slot == 0 && rows[1].file == "b1acti01.bmp" && rows[1].name.empty());
+    const auto picture = [&](const std::string& name) {
+        const std::string s = text(one / "decks" / name);
+        return Bytes(s.begin(), s.end());
+    };
+    decks::Picture small, large;
+    CHECK(decks::board_file({1, "b1hawk01"}) == "g1hawk01.bmp" && decks::decode(picture("g1hawk01.bmp"), small) && small.width == 32 && small.height == 64);
+    CHECK(small.pixels.size() == 2048 && small.at(0, 0) == 0xff0000 && small.at(31, 0) == 0x0000ff && small.at(0, 63) == 0xffff00 && !fs::exists(one / "decks" / "g1acti01.bmp"));
+    CHECK(pvr::decode(board(), large) && picture("b_hawk01.bmp") == pvr::bmp24(large) && large.at(63, 255) == 0x00ffff);
+    Bytes cut = board();
+    cut.pop_back();
+    CHECK(!pvr::decode(cut, large) && !pvr::decode(Bytes(20, 0), large) && !pvr::decode({}, large));
+    decks::Picture many{64, 64, {}};
+    for (std::uint32_t k = 0; k < 4096; ++k) many.pixels.push_back(k * 4099 & 0xffffff);
+    pvr::reduce_colours(many);
+    std::sort(many.pixels.begin(), many.pixels.end());
+    const auto kinds = std::unique(many.pixels.begin(), many.pixels.end()) - many.pixels.begin();
+    CHECK(kinds > 200 && kinds <= 256);
+
+    // the songs: known by the names they had on the PSX disc, their length, and a jump that lands on the same sound
+    const auto songs = im::parse_songs(text(one / "music" / im::kSongsFile));
+    CHECK(songs.size() == 2 && songs[0].file == "aim.adx" && songs[1].file == "dk.adx" && songs[1].sectors == 40 * 32 - 3 && songs[1].rate == 44100 && songs[1].channels == 2);
+    const music::Folder disc = music::scan_disc(root, 1);
+    CHECK(disc.tracks.size() == 2 && disc.tracks[0].band == "AIM" && disc.tracks[1].title == "Police Truck" && music::disc_song_name(1, disc.tracks[1]) == "disc:THPS1/dk.xa");
+    CHECK(!music::disc_song_on(music::split_list("disc:THPS1/dk.xa"), 1, disc.tracks[1]) && music::disc_song_on(music::split_list("disc:THPS1/dk.xa"), 1, disc.tracks[0]));
+    for (const im::Song& song : songs) {
+        adx::Song player;
+        const auto each = static_cast<std::size_t>(song.channels), length = static_cast<std::size_t>(song.sectors);
+        std::vector<std::int16_t> whole, part;
+        CHECK(player.open(one / "music" / song.file, error) && player.channels() == song.channels && std::abs(player.seconds() * 44100.0 - static_cast<double>(length)) < 1e-6);
+        CHECK(std::abs(song_seconds(one / "music" / song.file, true) - player.seconds()) < 1e-9);
+        while (player.next(whole)) {}
+        CHECK(whole.size() == length * each);
+        player.jump(500.0 / 44100.0);
+        while (player.next(part)) {}
+        CHECK(part.size() == (length - 500) * each && std::equal(part.begin(), part.end(), whole.begin() + static_cast<std::ptrdiff_t>(500 * each)));
+        player.jump(player.seconds());
+        CHECK(!player.next(part));
+    }
+    {   // a damaged one: never past its end
+        Bytes b = song(2, 40);
+        b.resize(500);
+        write(top / "cut.adx", b);
+        adx::Song player;
+        std::vector<std::int16_t> out;
+        CHECK(player.open(top / "cut.adx", error) && player.seconds() < 0.01);
+        while (player.next(out)) {}
+        CHECK(out.size() == 13 * 32 * 2);
+        for (const std::size_t at : {std::size_t{0}, std::size_t{3}, std::size_t{4}, std::size_t{5}, std::size_t{7}, std::size_t{8}}) {
+            Bytes bad = song(2, 40);
+            bad[at] = at == 3 ? 0 : 77;
+            write(top / "bad.adx", bad);
+            CHECK(!adx::Song().open(top / "bad.adx", error));
+        }
+        Bytes broken = film(song(2, 40));
+        for (std::uint32_t r = 5, n = 0; n < 200; ++n) {
+            r = r * 1103515245u + 12345u;
+            broken[(r >> 8) % broken.size()] = static_cast<std::uint8_t>(r);
+            SfdAudio reader;
+            Bytes got;
+            for (std::size_t at = 0; at < broken.size(); at += 700) reader.feed(broken.data() + at, std::min<std::size_t>(700, broken.size() - at), got);
+            CHECK(got.size() <= broken.size());
+        }
+    }
+}
+
 void test_forms(const fs::path& top) {
     const std::uint32_t end = 549150;
     const Disc any = make_disc(60000);
@@ -635,8 +829,16 @@ void test_forms(const fs::path& top) {
         const std::string manifest{std::istreambuf_iterator<char>(in), {}};
         CHECK(manifest.find("\ndisc = dreamcast\nregion = Europe\nproduct = T40204D\n") != std::string::npos);
         CHECK(!fs::exists(root / "disc.part") && !fs::exists(root / "disc.part.chd"));
+        CHECK(result.assets[im::kMusic].count == 2 && result.assets[im::kDecks].count == 2 && ps1_levels_imported(root, 1));
+        const auto bytes = [&](const char* name) {
+            std::ifstream file(root / "THPS1" / name, std::ios::binary);
+            return Bytes(std::istreambuf_iterator<char>(file), {});
+        };
+        CHECK(bytes("music/dk.adx") == song(2, 40) && bytes("music/aim.adx") == song(1, 33) && bytes("music/music.txt").size() == 3);
+        CHECK(bytes("decks/b1hawk01.bmp") == art() && !bytes("decks/b1acti01.bmp").empty() && bytes("decks/b1lock01.bmp").empty());
         fs::remove_all(root);
     }
+    test_assets(top);
     CHECK(ps1_image_level_set(top / "none" / "a.iso", error) == -1 && ps1_image_level_set(top / "none", error) == -1 && ps1_image_level_set(top / "other" / "a.iso", error) == 0);
 }
 
@@ -682,7 +884,27 @@ void test_real(const fs::path& scratch) {
         fs::remove_all(scratch / "dc_real");
         LevelImport result;
         CHECK(import_ps1_levels(image, scratch / "dc_import", result, {}, error));
-        std::printf("launcher_core_test: %d pictures imported %s\n", result.assets[opentony::runtime::imported::kPictures].count, error.c_str());
+        namespace im = opentony::runtime::imported;
+        std::printf("launcher_core_test: %d pictures, %d decks, %d songs imported, %llu MB of room asked for %s\n", result.assets[im::kPictures].count, result.assets[im::kDecks].count,
+                    result.assets[im::kMusic].count, static_cast<unsigned long long>(ps1_import_room(image, set) >> 20), error.c_str());
+        CHECK(result.assets[im::kDecks].count == 130 && result.assets[im::kMusic].count == 10);
+        const fs::path one = scratch / "dc_import" / "THPS1";
+        std::uint64_t all = 0;
+        for (const auto& e : fs::recursive_directory_iterator(one)) all += e.is_regular_file() ? e.file_size() : 0;
+        CHECK(all < 95ull << 20);
+        std::ifstream table(one / "music" / im::kSongsFile, std::ios::binary);
+        for (const im::Song& song : im::parse_songs(std::string(std::istreambuf_iterator<char>(table), {}))) {
+            opentony::runtime::adx::Song player;
+            std::vector<std::int16_t> pcm;
+            CHECK(opentony::music::disc_song(1, song.file) != nullptr && player.open(one / "music" / song.file, error));
+            while (player.next(pcm)) {}
+            CHECK(pcm.size() == static_cast<std::size_t>(song.sectors) * static_cast<std::size_t>(song.channels) && player.seconds() > 100.0);
+            std::printf("  %s: %.2f s, %d channels\n", song.file.c_str(), player.seconds(), song.channels);
+        }
+        if (const char* keep = std::getenv("OPENTONY_DC_KEEP"); keep != nullptr && *keep != '\0') {   // an OT_IMPORT_DIR a region
+            fs::create_directories(fs::path(keep) / disc.region);
+            fs::copy(scratch / "dc_import", fs::path(keep) / disc.region, fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+        }
         fs::remove_all(scratch / "dc_import");
     }
 }

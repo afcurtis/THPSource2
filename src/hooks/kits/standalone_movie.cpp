@@ -219,7 +219,7 @@ std::uint32_t start_movie(const Args& args, const std::string& text) {
     // a music file is read for its sound; a movie for its picture and its sound
     const std::uint64_t open_from = clock_us();
     std::unique_ptr<hal::MovieSource> source =
-        custom.replaced && !custom.disc && is_xa_file(path) ? open_xa(path, error) : hal::MovieSource::open(path, !music, true, error);
+        custom.replaced && !custom.disc && is_disc_song(path) ? open_disc_song(path, error) : hal::MovieSource::open(path, !music, true, error);
     const double open_ms = static_cast<double>(clock_us() - open_from) / 1000.0;
     if (source == nullptr) {
         std::fprintf(stderr, "game: StartBinkMovie(%s): %s\n", name.c_str(), error.c_str());

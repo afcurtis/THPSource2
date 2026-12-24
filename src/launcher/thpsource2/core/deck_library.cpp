@@ -180,6 +180,10 @@ std::vector<Deck> load_decks(const fs::path& data, const fs::path& imported) {
     }
     for (const int game : {decks::kThps1, decks::kThps3, decks::kThps4}) {
         const fs::path set = imported / ("THPS" + std::to_string(game));
+        const std::vector<std::uint8_t> manifest = bytes_of(set / "manifest.ini");
+        if (im::retired(std::string(manifest.begin(), manifest.end()))) {
+            continue;
+        }
         const auto text = [](const fs::path& path) {
             const std::vector<std::uint8_t> b = bytes_of(path);
             return std::string(b.begin(), b.end());

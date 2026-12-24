@@ -21,20 +21,6 @@ namespace ls = runtime::level_set;
 
 constexpr std::uint32_t kGameMode = 0x00533f38;   // 1 a career, a speed run or a contest
 
-std::vector<std::uint8_t> import_bytes(int game, const char* folder, const std::string& file) {
-    std::string root = level_set_import_dir(ls::kThps3);   // ".../Imported/THPS3"
-    root.resize(root.find_last_of('/') + 1);
-    std::vector<std::uint8_t> bytes;
-    if (std::FILE* f = host_fopen(root + "THPS" + std::to_string(game) + "/" + folder + "/" + file, "rb")) {
-        std::uint8_t block[4096];
-        for (std::size_t got; (got = std::fread(block, 1, sizeof block, f)) != 0;) {
-            bytes.insert(bytes.end(), block, block + got);
-        }
-        std::fclose(f);
-    }
-    return bytes;
-}
-
 // The disc whose level `level` is (1, 3, 4; 0: THPS2's) and its row in that game's own order. THPS2's table has three THPS1 levels of its own (rows 10..12).
 int level_game(std::int32_t level, int& row) {
     const int set = runtime::host_options().level_set;
@@ -137,11 +123,11 @@ bool loading_picture(std::int32_t level, bool park, bool checklist, char (&name)
     }
     // THPS1's own pictures are its career's tapes and its contests' rules: a run that is neither (no career game mode underneath) loads over its photo wall
     std::vector<std::uint8_t> bytes;
-    const bool wall = game == 1 && !park && !checklist && *arena::host<const std::uint32_t>(kGameMode) != 1 && !(bytes = import_bytes(1, "pictures", "loadingv.bmp")).empty();
+    const bool wall = game == 1 && !park && !checklist && *arena::host<const std::uint32_t>(kGameMode) != 1 && !(bytes = import_asset(1, "pictures", "loadingv.bmp")).empty();
     if (wall) {
         file = "loadingv";
     } else {
-        bytes = import_bytes(game, "pictures", file + ".bmp");
+        bytes = import_asset(game, "pictures", file + ".bmp");
     }
     if (bytes.empty()) {
         return false;
@@ -168,7 +154,7 @@ std::uint32_t level_items(std::int32_t level, char (&name)[16]) {
     // the medals: THPS1's and THPS3's differ from the game's (THPS4's contests keep the game's)
     std::vector<std::uint8_t> medals;
     if (game == 1 || game == 3) {
-        medals = import_bytes(game, "items", "skmedals.psx");
+        medals = import_asset(game, "items", "skmedals.psx");
     }
     const bool own_medals = !medals.empty();
     provide_file("skmedals.psx", std::move(medals));
@@ -177,7 +163,7 @@ std::uint32_t level_items(std::int32_t level, char (&name)[16]) {
     constexpr std::uint32_t kLetters = 1u << 4 | 1u << 5 | 1u << 6 | 1u << 10 | 1u << 0xf;
     std::uint32_t kinds = 0;
     if (game == 1) {
-        if (std::vector<std::uint8_t> items = import_bytes(1, "items", "items.psx"); !items.empty()) {
+        if (std::vector<std::uint8_t> items = import_asset(1, "items", "items.psx"); !items.empty()) {
             provide_file("sk1items.psx", std::move(items));
             std::snprintf(name, sizeof name, "sk1items");
             kinds = kLetters;

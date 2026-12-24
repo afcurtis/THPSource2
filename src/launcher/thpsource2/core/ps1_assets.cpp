@@ -3,8 +3,11 @@
 #include "game_files.hpp"
 #include "iso9660.hpp"
 #include "neversoft_wad.hpp"
+#include "pvr.hpp"
+#include "runtime/adx_audio.hpp"
 #include "runtime/deck_pictures.hpp"
 #include "runtime/ps1_text.hpp"
+#include "sfd_audio.hpp"
 
 #include <algorithm>
 #include <array>
@@ -25,7 +28,8 @@ namespace im = opentony::runtime::imported;
 
 namespace {
 
-constexpr std::uint32_t kLoad = 0x80010000 - 0x800;   // the address of the exe file's offset 0
+// The address of the program file's offset 0: a PSX exe's behind its 0x800 bytes of head, THPS1's 1ST_READ.BIN (Dreamcast) without one
+constexpr std::uint32_t exe_base(int set) { return set == ls::kThps1 ? 0x8c010000 : 0x80010000 - 0x800; }
 
 std::string lower(std::string s) {
     for (char& c : s) {
@@ -56,6 +60,7 @@ bool deck_name(const std::string& n, int set) {
 // The exe's words and strings by address
 struct Exe {
     const std::vector<std::uint8_t>& bytes;
+    std::uint32_t base;   // exe_base
     std::uint32_t word(std::size_t at) const {
         return at + 4 > bytes.size() ? 0u
                                      : static_cast<std::uint32_t>(bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16) | static_cast<std::uint32_t>(bytes[at + 3]) << 24;
@@ -63,11 +68,11 @@ struct Exe {
     // the printable string the word at `at` points to; nullopt when it points to none. "" is a string
     std::optional<std::string> text(std::size_t at) const {
         const std::uint32_t address = word(at);
-        if (address < kLoad + 0x800 || address - kLoad >= bytes.size()) {
+        if (address < base || address - base >= bytes.size()) {
             return std::nullopt;
         }
         std::string out;
-        for (std::size_t k = address - kLoad; k + 1 < bytes.size() && out.size() <= 60; ++k) {
+        for (std::size_t k = address - base; k + 1 < bytes.size() && out.size() <= 60; ++k) {
             if (bytes[k] == 0) {
                 return out;
             }
@@ -200,7 +205,7 @@ int read_decks(const Ps1Disc& disc, Writer& out, std::string& why) {
     for (const im::Deck& d : decks) {
         known.insert(d.file);
     }
-    // the pictures the exe does not list: by name in THPS1's CD.HED, by trying every name of the pattern against THPS3's and THPS4's hashes
+    // the pictures the exe does not list: by name on THPS1's disc, by trying every name of the pattern against THPS3's and THPS4's hashes
     std::vector<std::string> more;
     if (disc.wad.named()) {
         for (const NeversoftWad::Entry& e : disc.wad.entries()) {
@@ -237,8 +242,20 @@ int read_decks(const Ps1Disc& disc, Writer& out, std::string& why) {
         const auto le = [&](std::size_t at) { return bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | bytes[at + 3] << 24; };
         if (entry && disc.wad.read(*entry, bytes) && bytes.size() > 54 && bytes[0] == 'B' && bytes[1] == 'M' && le(18) == 64 && std::abs(le(22)) == 256 && out.put(d.file, bytes)) {
             kept.push_back(d);
-            // THPS3's and THPS4's board in play, the trucks painted on (runtime/deck_pictures.hpp); THPS1 has none
+            // the board in play, the trucks painted on (runtime/deck_pictures.hpp). THPS1's is a picture of 64x256 in 16-bit colour: kept as it is too, in 24 bits
             const std::string board = opentony::runtime::decks::board_file(opentony::runtime::decks::Ref{disc.set, d.file.substr(0, 8)});
+            if (disc.set == ls::kThps1) {
+                const std::string large = "b_" + d.file.substr(2, 6);
+                const auto painted = disc.wad.find(large + ".pvr");
+                pvr::Picture picture;
+                if (painted && disc.wad.read(*painted, bytes) && pvr::decode(bytes, picture) && picture.width == 64 && picture.height == 256) {
+                    out.put(large + ".bmp", pvr::bmp24(picture));
+                    pvr::Picture small = pvr::shrink(picture, 2, 4);
+                    pvr::reduce_colours(small);
+                    out.put(board, opentony::runtime::decks::encode(small));
+                }
+                continue;
+            }
             const auto in_play = board.empty() ? std::nullopt : disc.wad.find(board);
             if (in_play && disc.wad.read(*in_play, bytes)) {
                 out.put(board, bytes);
@@ -253,8 +270,9 @@ int read_decks(const Ps1Disc& disc, Writer& out, std::string& why) {
     return static_cast<int>(kept.size());
 }
 
-// The films that hold THPS1's songs (its music has no file of its own), by their bands
-constexpr const char* kSongFilms[] = {"DK", "ERNIES", "EVENRUDE", "GOLDFING", "PRIMUS", "SPEED", "ST", "SUICIDE", "UNSANE", "VANDALS"};
+// The films that hold THPS1's songs (its music has no file of its own), by their bands: the American disc has all but AIM, AQUASKY and GRAND, the European one all but EVENRUDE,
+// SPEED and VANDALS
+constexpr const char* kSongFilms[] = {"AIM", "AQUASKY", "DK", "ERNIES", "EVENRUDE", "GOLDFING", "GRAND", "PRIMUS", "SPEED", "ST", "SUICIDE", "UNSANE", "VANDALS"};
 constexpr char kSongFile[] = "COMPILED.XA";
 constexpr char kNoRaw[] = "this image holds no sound sectors (an .iso): use a .chd or .bin/.cue";
 
@@ -283,7 +301,66 @@ struct SongFile {
 };
 bool audio_sector(const std::uint8_t* sector) { return (sector[2] & 0x04) != 0; }
 
+// THPS1's: the .adx in each song film (sfd_audio.hpp), a tenth of it
+int read_film_songs(const Ps1Disc& disc, Writer& out, std::string& why) {
+    namespace adx = opentony::runtime::adx;
+    constexpr std::uint32_t kPart = 256;   // sectors read at a time
+    std::vector<im::Song> songs;
+    int index = 0;
+    for (const char* film : kSongFilms) {
+        im::Song song;
+        song.index = index++;
+        song.file = lower(film) + ".adx";
+        const auto entry = disc.image.find(std::string(film) + ".SFD");
+        if (!entry || entry->directory) {
+            continue;
+        }
+        std::ofstream file = out.open(song.file);
+        SfdAudio sound;
+        std::vector<std::uint8_t> bytes, head;
+        std::uint64_t written = 0;
+        for (std::uint32_t k = 0; k < sectors_of(*entry); k += kPart) {
+            DiscImage::Entry part = *entry;
+            part.extent += k;
+            part.size = std::min(kPart * 2048, entry->size - k * 2048);
+            if (!disc.image.read(part, bytes, kPart * 2048)) {
+                why = "cannot read " + std::string(film) + ".SFD from the image" + disc.image.read_error();
+                return 0;
+            }
+            std::vector<std::uint8_t> got;
+            sound.feed(bytes.data(), bytes.size(), got);
+            head.insert(head.end(), got.begin(), got.begin() + static_cast<std::ptrdiff_t>(std::min(got.size(), adx::kHeadBytes - std::min(head.size(), adx::kHeadBytes))));
+            file.write(reinterpret_cast<const char*>(got.data()), static_cast<std::streamsize>(got.size()));
+            written += got.size();
+            if (!out.step(part.size)) {
+                return 0;
+            }
+        }
+        adx::Format format;
+        if (head.size() < adx::kHeadBytes || !adx::parse(head.data(), format) || written < format.data + format.frame_bytes()) {
+            why = std::string(film) + ".SFD has no sound this launcher can read";
+            return 0;
+        }
+        out.close(song.file, file, written);
+        song.sectors = static_cast<int>(std::min<std::uint32_t>(format.samples, 0x7fffffff));
+        song.rate = format.rate;
+        song.channels = format.channels;
+        songs.push_back(song);
+    }
+    if (songs.empty()) {
+        why = "the disc has no music";
+        return 0;
+    }
+    out.put(im::kSongsFile, im::write_songs(songs));
+    copy(disc, out, "music.txt");     // the songs' credits
+    copy(disc, out, "credits.txt");
+    return static_cast<int>(songs.size());
+}
+
 int read_music(const Ps1Disc& disc, Writer& out, std::string& why) {
+    if (disc.set == ls::kThps1) {
+        return read_film_songs(disc, out, why);
+    }
     if (!disc.image.has_raw()) {
         why = kNoRaw;
         return 0;
@@ -303,31 +380,7 @@ int read_music(const Ps1Disc& disc, Writer& out, std::string& why) {
         why = "cannot read " + name + " from the image" + disc.image.read_error();
         return 0;
     };
-    if (disc.set == ls::kThps1) {
-        int index = 0;
-        for (const char* film : kSongFilms) {
-            const auto entry = disc.image.find(std::string(film) + ".STR");
-            SongFile file;
-            file.song.index = index++;
-            file.song.file = lower(film) + ".xa";
-            if (!entry || entry->directory) {
-                continue;
-            }
-            file.out = out.open(file.song.file);
-            for (std::uint32_t k = 0; k < sectors_of(*entry); ++k) {
-                if (!disc.image.read_raw(entry->extent + k, sector.data())) {
-                    return bad(film);
-                }
-                if (audio_sector(sector.data())) {
-                    file.add(sector.data());
-                }
-                if ((k % 256 == 255 || k + 1 == sectors_of(*entry)) && !out.step(static_cast<std::uint64_t>(k % 256 + 1) * im::kSectorBytes)) {
-                    return 0;
-                }
-            }
-            finish(file);
-        }
-    } else if (const auto entry = disc.image.find(kSongFile); entry && !entry->directory) {
+    if (const auto entry = disc.image.find(kSongFile); entry && !entry->directory) {
         const std::uint32_t all = sectors_of(*entry);
         const std::vector<std::int32_t> lengths = ps1_exe_songs(disc.exe, all / 8);
         if (lengths.empty()) {
@@ -388,16 +441,14 @@ int read_tricks(const Ps1Disc& disc, Writer& out, std::string& why) {
         why = "the disc's program cannot be read";
         return 0;
     }
-    if (disc.set != ls::kThps1) {   // (THPS1 has its tricks in the program and its animations in the skaters' models)
-        for (const char* name : {"tricks.bin", "sk2anim.psx", "sk2anim.psh"}) {
-            if (!copy(disc, out, name)) {
-                why = std::string("the disc lacks ") + name;
-                return 0;
-            }
+    for (const char* name : {"tricks.bin", "sk2anim.psx", "sk2anim.psh"}) {
+        if (!copy(disc, out, name)) {
+            why = std::string("the disc lacks ") + name;
+            return 0;
         }
-        copy(disc, out, "anims_fe.psx");
-        copy(disc, out, "anims_fe.psh");
     }
+    copy(disc, out, "anims_fe.psx");
+    copy(disc, out, "anims_fe.psh");
     out.put("exe.bin", disc.exe);   // the boot file, for the tables the kinds after this one look for
     return static_cast<int>(out.names().size());
 }
@@ -519,7 +570,7 @@ std::vector<std::string> ps1_asset_disc_files(DiscImage& image, int set, unsigne
     if (kinds & im::bit(im::kMusic) && im::offers(set, im::kMusic)) {
         if (set == ls::kThps1) {
             for (const char* film : kSongFilms) {
-                files.push_back(std::string(film) + ".STR");
+                files.push_back(std::string(film) + ".SFD");
             }
         } else {
             files.push_back(kSongFile);
@@ -543,10 +594,10 @@ std::vector<std::string> ps1_asset_disc_files(DiscImage& image, int set, unsigne
 
 std::uint64_t ps1_asset_disc_bytes(DiscImage& image, int set, unsigned kinds) {
     std::uint64_t bytes = 0;
-    if (image.has_raw()) {
+    if (image.has_raw() || set == ls::kThps1) {
         for (const std::string& name : ps1_asset_disc_files(image, set, kinds)) {
             if (const auto entry = image.find(name); entry && !entry->directory) {
-                bytes += static_cast<std::uint64_t>(sectors_of(*entry)) * im::kSectorBytes;
+                bytes += set == ls::kThps1 ? entry->size : static_cast<std::uint64_t>(sectors_of(*entry)) * im::kSectorBytes;
             }
         }
     }
@@ -554,7 +605,10 @@ std::uint64_t ps1_asset_disc_bytes(DiscImage& image, int set, unsigned kinds) {
 }
 
 bool import_ps1_assets(const Ps1Disc& disc, unsigned kinds, const fs::path& work, const fs::path& old, const std::function<bool(std::uint64_t)>& progress, std::string& manifest) {
-    const std::string before = old.empty() ? std::string() : read_text(old / "manifest.ini");
+    std::string before = old.empty() ? std::string() : read_text(old / "manifest.ini");
+    if (im::retired(before)) {
+        before.clear();
+    }
     std::uint64_t base = 0;
     for (int k = 0; k < im::kKindCount; ++k) {
         const auto kind = static_cast<im::Kind>(k);
@@ -600,10 +654,10 @@ im::States ps1_assets(const fs::path& imported_root, int set) {
 }
 
 std::vector<im::Skater> ps1_exe_roster(const std::vector<std::uint8_t>& bytes, int set) {
-    const Exe exe{bytes};
-    // offsets from the first deck picture. THPS1: name -40, models (one-player, two-player, front end) -84. THPS3/4: name -8, short -4, model pairs -40.., face +268
+    const Exe exe{bytes, exe_base(set)};
+    // offsets from the first deck picture. THPS1: name -60, models (one-player, two-player, front end) -108. THPS3/4: name -8, short -4, model pairs -40.., face +268
     const bool first_game = set == ls::kThps1;
-    const std::size_t head = first_game ? 84 : 40;
+    const std::size_t head = first_game ? 108 : 40;
     std::vector<im::Skater> roster;
     for (std::size_t at = head; at + 0x100 <= bytes.size(); at += 4) {
         im::Skater s;
@@ -614,14 +668,14 @@ std::vector<im::Skater> ps1_exe_roster(const std::vector<std::uint8_t>& bytes, i
             }
             s.decks.push_back(deck);
         }
-        const auto name = s.decks.size() == 8 ? exe.text(at - (first_game ? 40 : 8)) : std::nullopt;
+        const auto name = s.decks.size() == 8 ? exe.text(at - (first_game ? 60 : 8)) : std::nullopt;
         if (!name || name->empty() || name->find('.') != std::string::npos) {
             continue;
         }
         s.name = *name;
         const auto model = [&](std::size_t from) { return lower(exe.text(from).value_or("")); };
         if (first_game) {
-            const std::string one = model(at - 84), two = model(at - 80);
+            const std::string one = model(at - 108), two = model(at - 104);
             if (plain_name(one)) {
                 s.styles.push_back({one, plain_name(two) ? two : ""});
             }
@@ -644,7 +698,7 @@ std::vector<im::Skater> ps1_exe_roster(const std::vector<std::uint8_t>& bytes, i
 }
 
 std::vector<im::Deck> ps1_exe_decks(const std::vector<std::uint8_t>& bytes, int set) {
-    const Exe exe{bytes};
+    const Exe exe{bytes, exe_base(set)};
     std::vector<im::Deck> decks;
     std::map<std::string, std::string> names;
     std::vector<std::string> order;
@@ -673,7 +727,7 @@ std::vector<im::Deck> ps1_exe_decks(const std::vector<std::uint8_t>& bytes, int 
 }
 
 std::vector<std::int32_t> ps1_exe_songs(const std::vector<std::uint8_t>& bytes, std::uint32_t channel_sectors) {
-    const Exe exe{bytes};
+    const Exe exe{bytes, exe_base(ls::kThps3)};
     for (std::size_t first = 0; channel_sectors != 0 && first + 32 <= bytes.size(); first += 4) {
         std::vector<std::int32_t> lengths;
         std::uint32_t sum = 0;

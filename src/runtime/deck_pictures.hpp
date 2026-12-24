@@ -3,8 +3,8 @@
 // stand-in's (hooks/kits/standalone_deck.cpp).
 //
 // A deck has two pictures: the shop's art (64x256, "s2d....bmp"; THPS1's "b1....bmp") and the board in play (32x64 with the trucks painted on, "s2g....bmp": the
-// same name with 'g' for the third letter). THPS2, THPS3 and THPS4 have both. THPS1 has no such second picture, so its board is made of the art and the stand-in
-// deck's trucks.
+// same name with 'g' for the third letter), the same painting upside down. THPS2, THPS3 and THPS4 have both. THPS1's
+// is made at import of its Dreamcast disc's 64x256 one ("g1....bmp"); its nine Activision decks have none on the disc, so theirs is made of the art and the stand-in deck's trucks.
 #pragma once
 
 #include <algorithm>
@@ -38,9 +38,12 @@ struct Ref {
     return {text[4] - '0', std::string(file)};
 }
 [[nodiscard]] inline std::string format(const Ref& ref) { return ref ? "thps" + std::to_string(ref.game) + ":" + ref.file : std::string(); }
-// The board in play's file of an art file, "" when the game has none (THPS1)
+// The board in play's file of an art file ("" for a name that is no deck's); it may not be there (THPS1's b1acti*)
 [[nodiscard]] inline std::string board_file(const Ref& ref) {
-    return ref.game == kThps1 || ref.file.size() != 8 || ref.file.compare(0, 3, "s2d") != 0 ? std::string() : "s2g" + ref.file.substr(3) + ".bmp";
+    if (ref.game == kThps1) {
+        return ref.file.size() == 8 && ref.file.compare(0, 2, "b1") == 0 ? "g1" + ref.file.substr(2) + ".bmp" : std::string();
+    }
+    return ref.file.size() != 8 || ref.file.compare(0, 3, "s2d") != 0 ? std::string() : "s2g" + ref.file.substr(3) + ".bmp";
 }
 
 // A picture, top row first, 0xRRGGBB
@@ -130,7 +133,7 @@ struct Picture {
     return b;
 }
 
-// The board in play of a deck with none of its own (THPS1's): the art at half the width and a quarter the height, its margin (what the corner's colour reaches)
+// The board in play of a deck with none of its own: the art upside down at half the width and a quarter the height, its margin (what the corner's colour reaches)
 // in the stand-in's margin colour, and the stand-in's two trucks over it (the same painting on every THPS2 board). `stand_in` is a 32x64 board
 [[nodiscard]] inline bool board_from_art(const Picture& art, const Picture& stand_in, Picture& out) {
     if (art.width != 64 || art.height != 256 || stand_in.width != 32 || stand_in.height != 64) {
@@ -158,7 +161,7 @@ struct Picture {
             std::uint32_t sum[3] = {0, 0, 0}, n = 0;
             for (int dy = 0; dy < 4; ++dy) {
                 for (int dx = 0; dx < 2; ++dx) {
-                    const std::size_t k = static_cast<std::size_t>((y * 4 + dy) * 64 + x * 2 + dx);
+                    const std::size_t k = static_cast<std::size_t>((255 - y * 4 - dy) * 64 + 63 - x * 2 - dx);
                     if (margin[k] == 0) {
                         for (int c = 0; c < 3; ++c) {
                             sum[c] += art.pixels[k] >> (8 * c) & 0xff;

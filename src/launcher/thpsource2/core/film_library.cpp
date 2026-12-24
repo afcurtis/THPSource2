@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <fstream>
+#include <iterator>
 #include <map>
 
 #include "launcher/disc_music.hpp"
@@ -137,7 +139,12 @@ std::vector<FilmEntry> list_films(const fs::path& game_folder, const fs::path& i
     namespace im = opentony::runtime::imported;
     std::vector<FilmEntry> out;
     const auto disc = [&](int game, int set) { add_game(game, files_of(imported / im::set_folder(set) / im::kKinds[im::kFilms].folder, ".str"), out); };
-    disc(1, ls::kThps1);
+    {   // (THPS1's PlayStation disc is no longer taken; the Dreamcast one's films: plans dreamcastTHPS1.md D6)
+        std::ifstream manifest(imported / im::set_folder(ls::kThps1) / "manifest.ini", std::ios::binary);
+        if (!im::retired(std::string(std::istreambuf_iterator<char>(manifest), {}))) {
+            disc(1, ls::kThps1);
+        }
+    }
     if (!game_folder.empty()) {   // med\Movies as on the disc, or Movies beside the game as some repacks install them
         const fs::path med = child(game_folder, "med");
         fs::path movies = med.empty() ? fs::path() : child(med, "movies");
