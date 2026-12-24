@@ -466,7 +466,8 @@ std::vector<LogLine> log_lines(std::string_view markdown) {
     std::string text(markdown);
     for (const std::string_view repeated : {"No game files are included.", "You still need your own copy of THPS2 for PC."}) {
         for (std::size_t at = text.find(repeated); at != std::string::npos; at = text.find(repeated, at)) {
-            text.erase(at, repeated.size());
+            const bool spaced = at + repeated.size() < text.size() && text[at + repeated.size()] == ' ';   // its space goes too, or the line has two
+            text.erase(at, repeated.size() + (spaced ? 1 : 0));
         }
     }
     std::vector<LogLine> lines;

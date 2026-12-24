@@ -12,7 +12,7 @@ struct BundledRelease {
 inline constexpr BundledRelease kBundledReleases[] = {
     {"v1.3.0", "2026-12-24", R"NOTES(# THPSource2 v1.3.0
 
-THPS1, 2, 3 and 4 in one game. No game files are included. You still need your own copy of THPS2 for PC. The PlayStation discs of the others are optional.
+THPS1, 2, 3 and 4 in one game. No game files are included. You still need your own copy of THPS2 for PC. The PlayStation discs of THPS1, 3 and 4 are optional.
 
 ---
 

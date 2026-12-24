@@ -4349,6 +4349,8 @@ void test_change_log() {
     CHECK(lines.size() == 5);
     CHECK(lines.size() == 5 && lines[0].kind == Kind::Text && lines[0].text.starts_with("Small fixes.") && lines[1].kind == Kind::Heading && lines[1].text == "Fixes" &&
           lines[2].kind == Kind::Bullet && lines[2].text == "One x" && lines[2].indent == 0 && lines[3].text == "Under it" && lines[3].indent == 1 && lines[4].text == "Two");
+    const std::vector<up::LogLine> between = up::log_lines("All in one game. No game files are included. You still need your own copy of THPS2 for PC. Discs are optional.\n");
+    CHECK(between.size() == 1 && between[0].text == "All in one game. Discs are optional.");
     CHECK(up::log_lines("").empty() && up::log_lines("---\n\n***").empty());
     const std::vector<up::LogEntry> bundled = up::bundled_log();
     CHECK(bundled.size() >= 12 && bundled.back().tag == "v0.7");
