@@ -107,13 +107,13 @@ struct Rules {
     bool operator==(const Rules&) const = default;
 };
 
-// `level_game` 1..4 is the game the level is from (match). `forced` 1..4: that game's moves whatever the setting says (THPS4's CAREER), 0 none
-inline Rules resolve(Choice choice, std::uint32_t custom, int level_game, int forced = 0) {
-    if (forced == 0 && choice == Choice::custom) {
+// `level_game` 1..4 is the game the level is from (match)
+inline Rules resolve(Choice choice, std::uint32_t custom, int level_game) {
+    if (choice == Choice::custom) {
         const int physics = (custom & kPhysics) != 0 && level_game >= 1 && level_game <= 4 ? level_game : 2;
         return custom == kThps2 ? Rules{custom, 2, {}} : Rules{custom, 4, "custom", physics};
     }
-    int game = forced != 0 ? forced : choice == Choice::match ? level_game : static_cast<int>(choice) + 1;
+    int game = choice == Choice::match ? level_game : static_cast<int>(choice) + 1;
     if (game < 1 || game > 4) {
         game = 2;
     }

@@ -22,7 +22,6 @@ struct Setting {
     bool installed = false;
     moves::Choice choice = moves::Choice::thps2;
     std::uint32_t custom = moves::kThps2;
-    int forced = 0;
 };
 Setting& setting() {
     static Setting s;
@@ -45,14 +44,11 @@ std::uint32_t moves_text(const char* text) {
 
 moves::Rules rules_on(int level_game) {
     const Setting& s = setting();
-    return s.installed ? moves::resolve(s.choice, s.custom, level_game, s.forced) : moves::Rules{};
+    return s.installed ? moves::resolve(s.choice, s.custom, level_game) : moves::Rules{};
 }
 
 // HostOptions::before_animations
 void before_animations() {
-    if (thps4_active()) {
-        moves_force(4);
-    }
     const int game = game_in_play();
     pivot_animations((rules_on(game).bits & moves::kPivot) != 0);
 }
@@ -76,13 +72,12 @@ void moves_choose(moves::Choice choice, std::uint32_t custom) {
     setting().custom = custom;
 }
 
-void moves_force(int game) { setting().forced = game; }
-
 void moves_each_poll() {
     if (!setting().installed) {
         return;
     }
-    moves_force(thps4_in_run() ? 4 : 0);   // THPS4's CAREER, till its run is left for the menus
+    constexpr std::uint32_t kThps4Moves = moves::preset(4) & ~moves::kPhysics;
+    runtime::host_options().thps4_moves_missing = (rules_on(4).bits & kThps4Moves) != kThps4Moves;
     static int said = -1;
     static std::uint32_t said_bits = 0;
     static int said_physics = 0;

@@ -4,7 +4,7 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 
 ## The setting
 
-`[Game] Moves` = `thps1|thps2|thps3|thps4|match|custom`, default `thps2`; `MovesCustom` the switches of Custom. One setting for Arcade and Split Screen (both players); Classic Mode never has it.
+`[Game] Moves` = `thps1|thps2|thps3|thps4|match|custom`, default `match` (2026-12-24; `thps2` before, never released); `MovesCustom` the switches of Custom. One setting for Arcade and Split Screen (both players); Classic Mode never has it.
 
 | Preset | Moves |
 |---|---|
@@ -17,8 +17,8 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
   `game` is whose numbers a move of two games goes by (custom: THPS4's). A custom mix equal to THPS2's is THPS2's, untagged. The launcher calls the setting Moveset (2026-12-23); the grind meter is Display > HUD's alone (`grind_meter`).
 - **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`, `OT_MOVES_CUSTOM`; Arcade and quick starts), `moves_choose` (Arcade's boot, from the settings file), `moves_each_poll` (writes `host_options().move_bits` and
   `moves_game`, `physics_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump), numbers of THPS4, speed and jump of THPS4`.
-- **A mode with fixed moves** calls `moves_force(4)` as it starts and `moves_force(0)` as it ends: that preset and its tag, whatever the setting says. THPS4's career does, on every poll
-  (`thps4_in_run()`), so leaving the run by any way ends it (`THPS4_CAREER.md` "Its own goals").
+- **CAREER** goes by the setting as every mode does (the person, 2026-12-24; THPS4's was held to THPS4's moves before, `moves_force`, gone). THPS4's disc goals need its moves: with a choice that lacks
+  any (`host_options().thps4_moves_missing`) its CAREER page says SOME GOALS NEED THE THPS4 MOVESET.
 - **A new move**: a bit, a `kMoves` row, code that asks `moves::on(bit)`. The launcher's switches, `MovesCustom`, the presets and the log follow the table. No row before the move works. An older file's
   `MovesCustom` leaves the new move off.
 

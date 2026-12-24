@@ -99,6 +99,7 @@ struct SplitPlayer {
     std::string style;        // [SplitScreen] P1ImportedStyle, P2ImportedStyle: a style of another game ("thps3:hawk2"), worn in place of look; empty: none
     std::string new_skater{};   // [SplitScreen] P1NewSkater, P2NewSkater: a skater of a disc by key ("thps3:bam", runtime/new_skaters.hpp), in place of `skater`; empty: none
     bool shuffle_style = false;   // P1ShuffleStyle, P2ShuffleStyle: any of the skater's styles, drawn at each start
+    bool match_tricks = true;    // P1MatchTricks, P2MatchTricks: with no set, the skater's tricks of the game the level is from; else his own
 };
 
 // Arcade's default stats table: every skater's ten stats at 10
@@ -237,7 +238,7 @@ struct Settings {
     std::string arcade_kart_paint = "cream";
     // [Game] Moves, MovesCustom (plans PSXAssets.md A7, runtime/moves_presets.hpp): whose moves Arcade and the Split Screen are played with (kChoiceKeys: thps1, thps2,
     // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
-    std::string moves = "thps2";
+    std::string moves = "match";
     std::string moves_custom = "manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump,balance_meter";
     int film_volume = 80;   // [Launcher] FilmVolume: the Movies page's movies, 0..100
     bool film_autoplay = false;   // [Launcher] MoviesAutoplay: on to the next at a movie's end
@@ -272,7 +273,7 @@ struct Settings {
     int time_of_day = 0;           // kTimeOfDayNames: 0 Default (the game's own picture), then morning, midday, sunset, night, 5 Fast Cycle (morning to night over the run), 6 Real Time (the PC's clock)
     int weather = 0;               // kWeatherNames: 0 Default (the game's own: no weather added), 1 Overcast, 2 Rainy, 3 Snowy, 4 Clear (the engine's sunny) (warmer by day, none of it at night)
     std::string quick_trick_set;   // quick start only: the trick set (Config\TrickSets.ini, trick_sets.hpp) every skater gets; empty: each skater's own tricks
-    int quick_trick_game = 2;      // with no set: whose of the skater's own, THPS1's to THPS4's; one choice for everyone (TrickCatalog::tricks_game says what a skater without them plays)
+    int quick_trick_game = 0;      // with no set: whose of the skater's own, THPS1's to THPS4's, 0 the game's the level is from; one choice for everyone (TrickCatalog::tricks_game says what a skater without them plays)
     std::string quick_tricks;      // the chosen set as the game takes it (106 hex digits, trick_block_hex); never stored: the launch sets it from the set
     std::string trick_list;        // the merged trick list's id when a chosen set (either player's) has a trick of an imported disc (TrickCatalog::list_id); never stored
     std::string default_tricks;    // the skaters' own tricks with no set chosen, where they are not THPS2's (TrickCatalog::default_tricks_text); never stored: the launch sets it
@@ -339,6 +340,7 @@ struct Settings {
     std::string skipped_update;    // [Launcher] SkippedUpdate: the release tag ("v0.8") whose notice the player dismissed; a newer release shows its notice again
     std::string last_version;      // [Launcher] LastVersion: the launcher that last ran here ("v1.2.2"); a newer one shows "What's new" once (update::was_updated)
     int trophies_seen = 0;         // [Launcher] TrophiesSeen: how many trophies Saves\trophies.tsv had when the Trophies page was last opened; those after them are new
+    bool discs_prompt_dismissed = false;     // [Launcher] DiscsPromptDismissed: the home page's one-time line about the other games' discs was answered, or a new install's setup page offered them
     bool upscale_prompt_dismissed = false;   // [Launcher] UpscalePromptDismissed: the player closed the banner asking to upscale the fonts and textures (v1.2.0); it also goes once both sets are made
     bool console_mode = false;      // [Launcher] ConsoleMode: the launcher was last left in Console mode (full screen, sized for a TV, led by a controller); it opens in it again
     bool start_in_console = false;  // [Launcher] StartInConsole: the launcher always opens in Console mode (System > Appearance), whatever it was left in

@@ -1632,7 +1632,8 @@ bool options_before_call(std::uint32_t address, std::vector<std::uint32_t>& args
         if (o.quick_skater >= 13 && o.quick_skater <= 16 && !split_options().active) {   // a created skater: the player's own, from their newest career save
             load_saved_custom_skaters();
         }
-        new_skaters_host(o.quick_skater, split_options().active ? split_options().p2_skater : -1, {o.has_quick_tricks, split_options().active && split_options().has_p2_tricks});
+        new_skaters_host(o.quick_skater, split_options().active ? split_options().p2_skater : -1, {o.has_quick_tricks, split_options().active && split_options().has_p2_tricks},
+                         game_of_level(o.quick_level));
         options_choose_skater(row_of_skater(o.quick_skater, 0), o.quick_look);
         if (runtime::host_options().arcade && !split_options().active) {
             write_arcade_equipment(o.quick_skater, g_arcade_settings.loaded);   // after the choice, which copies the character's own bytes to the player

@@ -94,7 +94,6 @@ void test_presets() {
     CHECK(resolve(Choice::custom, kThps2, 4) == Rules{});   // a mix that is THPS2's is not another
     CHECK(resolve(Choice::custom, parse_switches("manual,balance_meter"), 4) == Rules{});   // an older file's balance meter: Display > HUD's now
     CHECK(resolve(Choice::custom, kRevert, 1).tag == "custom" && resolve(Choice::custom, kRevert, 1).game == 4);
-    CHECK(resolve(Choice::custom, kRevert, 1, 4).tag == "thps4" && resolve(Choice::thps2, 0, 1, 4).bits == preset(4));   // forced
     CHECK(parse_switches("manual,junk,level_out") == (kManual | kLevelOut) && format_switches(kManual | kLevelOut) == "manual,level_out");
     CHECK(parse_choice("match") == Choice::match && parse_choice("junk") == Choice::thps2 && tag_name("") == "THPS2 moveset" && tag_name("thps3") == "THPS3 moveset");
 }
@@ -104,7 +103,7 @@ void test_numbers() {
     using namespace moves;
     CHECK(HostOptions{}.physics_game == 2 && &numbers() == &kNumbers[1]);
     CHECK(resolve(Choice::thps2, kPhysics, 1).physics == 2 && resolve(Choice::thps1, 0, 4).physics == 1 && resolve(Choice::thps3, 0, 2).physics == 3 && resolve(Choice::thps4, 0, 1).physics == 4);
-    CHECK(resolve(Choice::match, 0, 1).physics == 1 && resolve(Choice::match, 0, 2) == Rules{} && resolve(Choice::thps2, 0, 1, 4).physics == 4);
+    CHECK(resolve(Choice::match, 0, 1).physics == 1 && resolve(Choice::match, 0, 2) == Rules{});
     const Rules only = resolve(Choice::custom, kThps2 | kPhysics, 1);   // THPS2's moves and only this switch: never THPS2's boards
     CHECK(only.tag == "custom" && only.physics == 1 && resolve(Choice::custom, kThps2 | kPhysics, 2).tag == "custom");
     CHECK(resolve(Choice::custom, kThps2 | kPhysics, 0).physics == 2 && resolve(Choice::custom, kRevert, 1).physics == 2);

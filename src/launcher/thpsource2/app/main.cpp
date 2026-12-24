@@ -74,6 +74,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <random>
 #include <set>
@@ -1535,8 +1536,14 @@ private:
         }
     }
 
-    // A file or folder the player picked or dropped on the window (core/game_files.hpp resolve_pick): an installed game is used where it is, anything else
-    // is planned as an import (a disc, a disc image, an installer, a zip)
+    // The folder the game is played from already (Data\Game, or the one an older setup chose)
+    bool own_game_folder(const fs::path& folder) const {
+        std::error_code ec;
+        return fs::equivalent(folder, where.game(), ec) || (!game_dir.empty() && fs::equivalent(folder, game_dir, ec));
+    }
+
+    // A file or folder the player picked or dropped on the window (core/game_files.hpp resolve_pick): planned as an import, an installed game too, so the install
+    // folder holds everything it plays from. The folder it plays from already stays as it is
     void use_pick(const fs::path& picked) {
         found_sources.clear();
         std::error_code ec;
@@ -1550,7 +1557,7 @@ private:
         if (pick.file.empty()) {
             const fs::path& folder = pick.folder;
             const GameCheck found = check_game_folder(folder, where.unpacked());
-            if (found.usable()) {
+            if (found.usable() && own_game_folder(folder)) {
                 plan.reset();
                 show_setup_message(pick.note, false);
                 use_game_folder(folder);
@@ -1566,7 +1573,7 @@ private:
                 start_scan(folder);   // not a game folder: a folder of downloads, disc images or installed games
                 return;
             }
-            prepare_import(folder, pick.note);   // a disc layout, or a folder with a game in it that is not usable where it is: import it
+            prepare_import(folder, pick.note);   // an installed game or a disc layout
         } else {
             prepare_import(pick.file, pick.note);
         }
@@ -1881,9 +1888,28 @@ private:
             button_width = std::max(button_width, ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f);
         }
         const float buttons = button_width * 2.0f + style.ItemSpacing.x;
+        // the system each game's files are from, small in a thin frame beside its name
+        const float name_width = ImGui::CalcTextSize("THPS4").x + px(8.0f);
+        const auto system_tag = [&](const char* text) {
+            ImFont* font = ImGui::GetFont();
+            const float size = ImGui::GetFontSize() * 0.78f, pad = px(5.0f), h = size + px(4.0f);
+            const float w = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text).x + pad * 2.0f;
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + name_width - ImGui::GetItemRectSize().x);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const ImVec2 low(std::floor(at.x), std::floor(at.y + (ImGui::GetFrameHeight() - h) * 0.5f));
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            draw->AddRect(low, ImVec2(low.x + w, low.y + h), ImGui::GetColorU32(ImVec4(kDim.x, kDim.y, kDim.z, 0.45f)), px(4.0f));
+            draw->AddText(font, size, ImVec2(low.x + pad, low.y + px(2.0f)), ImGui::GetColorU32(kDim), text);
+            ImGui::Dummy(ImVec2(w, ImGui::GetFrameHeight()));
+        };
+        const float tag_width = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize() * 0.78f, FLT_MAX, 0.0f, "Dreamcast").x + px(10.0f);
+        std::vector<std::pair<float, float>> glowing;   // top and bottom of the missing discs' rows (new_discs_notice)
+        const ImVec2 table_at = ImGui::GetCursorScreenPos();
+        const float table_width = ImGui::GetContentRegionAvail().x;
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(px(8.0f), px(5.0f)));
         if (ImGui::BeginTable("##gamefiles", 5, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_NoPadOuterX)) {
-            ImGui::TableSetupColumn("##game", ImGuiTableColumnFlags_WidthFixed, px(70.0f));
+            ImGui::TableSetupColumn("##game", ImGuiTableColumnFlags_WidthFixed, name_width + tag_width + px(8.0f));
             ImGui::TableSetupColumn("##state", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Incomplete").x + px(16.0f));
             ImGui::TableSetupColumn("##contents", ImGuiTableColumnFlags_WidthStretch);
             ImGui::TableSetupColumn("##size", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("0000 MB").x + px(8.0f));
@@ -1893,6 +1919,8 @@ private:
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextUnformatted(name);
+                tooltip(tip.c_str());
+                system_tag(std::strcmp(name, "THPS1") == 0 ? "Dreamcast" : std::strcmp(name, "THPS2") == 0 ? "PC" : "PSX");
                 tooltip(tip.c_str());
                 ImGui::TableNextColumn();
                 ImGui::AlignTextToFramePadding();
@@ -1954,6 +1982,10 @@ private:
                 }
                 if (!have) {
                     cells(name, kDim, "Not added", setup ? (set == ls::kThps1 ? "Dreamcast disc, optional" : "PlayStation disc, optional") : "", 0, "");
+                    if (glow_discs && !setup) {
+                        const float row_top = ImGui::GetCursorScreenPos().y - px(5.0f);
+                        glowing.emplace_back(row_top, row_top + ImGui::GetFrameHeight() + px(10.0f));
+                    }
                     last_button();
                     ImGui::BeginDisabled(busy);
                     if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels and skaters, songs, decks, movies and pictures from your Dreamcast disc, American or European."
@@ -2007,6 +2039,18 @@ private:
             ImGui::EndTable();
         }
         ImGui::PopStyleVar();
+        for (const auto& [row_top, row_bottom] : glowing) {   // slowly brighter and dimmer
+            const float pulse = 0.65f + 0.35f * std::sin(static_cast<float>(ImGui::GetTime()) * 3.0f);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const ImVec2 low(table_at.x - px(4.0f), row_top + px(3.0f)), high(table_at.x + table_width + px(4.0f), row_bottom - px(3.0f));
+            const auto ink = [&](float alpha) { return ImGui::GetColorU32(ImVec4(kAccent.x, kAccent.y, kAccent.z, alpha * pulse)); };
+            draw->AddRectFilled(low, high, ink(0.10f), px(6.0f));
+            for (int ring = 3; ring >= 1; --ring) {
+                const float out = px(static_cast<float>(ring));
+                draw->AddRect(ImVec2(low.x - out, low.y - out), ImVec2(high.x + out, high.y + out), ink(0.28f / static_cast<float>(ring)), px(6.0f) + out, px(1.0f));
+            }
+            draw->AddRect(low, high, ink(0.95f), px(6.0f), px(1.5f));
+        }
         if (!drops.empty()) {
             ImGui::TextColored(kDim, "%zu more file%s waiting", drops.size(), drops.size() == 1 ? "" : "s");
         }
@@ -2112,8 +2156,8 @@ private:
         found_choice = k;
         const FoundSource& chosen = found_sources[static_cast<std::size_t>(k)];
         std::error_code ec;
-        if (k == 0 && fs::is_directory(chosen.path, ec) && check_game_folder(chosen.path, where.unpacked()).usable()) {
-            // an installed game: used where it is, as when its folder is picked
+        if (k == 0 && fs::is_directory(chosen.path, ec) && own_game_folder(chosen.path) && check_game_folder(chosen.path, where.unpacked()).usable()) {
+            // the folder it plays from already
             const fs::path folder = chosen.path;
             found_sources.clear();
             plan.reset();
@@ -2192,6 +2236,7 @@ private:
         plan.reset();
         show_setup_message("", false);
         if (!first_setup || (here(ls::kThps1) && here(ls::kThps3) && here(ls::kThps4))) {
+            settings.discs_prompt_dismissed = settings.discs_prompt_dismissed || first_setup;
             first_setup = false;
             screen = Screen::Main;
         }
@@ -2429,12 +2474,18 @@ private:
             launch.quick_tricks = block_of(*set);
         }
         if (split && tricks_catalog() != nullptr) {   // a Split Screen: player one's set through the quick start's variable, player two's in OT_SPLIT_SCREEN
-            if (const TrickSet* one = trick_set_named(settings.split_players[0].trick_set); one != nullptr) {
-                launch.quick_tricks = block_of(*one);
-            }
-            if (const TrickSet* two = trick_set_named(settings.split_players[1].trick_set); two != nullptr) {
-                launch.split_tricks = block_of(*two);
-            }
+            constexpr std::array<int, 4> kSetGames{2, 1, 3, 4};   // (runtime/level_set.hpp's order)
+            const int level_game = kSetGames[static_cast<std::size_t>(std::clamp(split_level_set(launch.split_level), 0, 3))];
+            const auto tricks_for = [&](const SplitPlayer& player) -> std::string {
+                if (const TrickSet* set = trick_set_named(player.trick_set); set != nullptr) {
+                    return block_of(*set);
+                }
+                const int skater = chosen_skater(player);
+                const int game = player.match_tricks ? trick_catalog->tricks_game(skater, level_game) : 2;   // the level is known here: his tricks of its game go as a set does
+                return game != 2 ? block_of(trick_catalog->skater_set(skater, game)) : std::string();
+            };
+            launch.quick_tricks = tricks_for(settings.split_players[0]);
+            launch.split_tricks = tricks_for(settings.split_players[1]);
         }
         launch.default_tricks.clear();   // the skaters' own tricks past THPS2's (OT_NEW_SKATERS), every skater's: Arcade's Settings and Shuffle can choose any of them in the game
         if (std::vector<int> skaters = split ? std::vector<int>{chosen_skater(settings.split_players[0]), chosen_skater(settings.split_players[1])} : offered_skaters();
@@ -3389,6 +3440,7 @@ private:
             ImGui::Spacing();
             ImGui::Spacing();
             if (button(first_setup ? "Continue" : "Back", nullptr, px(140.0f))) {
+                settings.discs_prompt_dismissed = settings.discs_prompt_dismissed || first_setup;   // this page has just offered them
                 first_setup = false;
                 screen = Screen::Main;
             }
@@ -3930,6 +3982,38 @@ private:
         return true;
     }
 
+    // The home page's line for a player from before the disc imports (v1.2.1 and older), whose setup page never offered them: shown until answered, once
+    // ([Launcher] DiscsPromptDismissed). Add discs... opens System with the missing games' rows glowing
+    bool glow_discs = false;   // until System is left
+    int glow_frame = -1;       // the last frame System was drawn with it
+    bool new_discs_notice() {   // true while it is shown
+        namespace ls = opentony::runtime::level_set;
+        if (settings.discs_prompt_dismissed || !home_shown() || importing_levels() || task.running) {
+            return false;
+        }
+        std::vector<std::string> missing;
+        for (const int set : {ls::kThps1, ls::kThps3, ls::kThps4}) {
+            if (!ps1_levels_imported(imported_root(), set)) {
+                missing.emplace_back(opentony::runtime::imported::set_folder(set));
+            }
+        }
+        if (missing.empty()) {
+            return false;
+        }
+        const bool levels = missing.size() > 1 || missing[0] != "THPS1";   // (THPS1's levels are THPS2's already)
+        const std::string text = "New: add your " + listed(missing) + (missing.size() == 1 ? " disc" : " discs") + " for more " + (levels ? "levels, " : "") + "songs and decks.";
+        const int pressed = home_notice("newdiscs", text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "Hides this message. You can add discs any time in Settings > System.");
+        if (pressed != 0) {
+            settings.discs_prompt_dismissed = true;
+        }
+        if (pressed == 1) {
+            page = "system";
+            glow_discs = true;
+            glow_frame = -1;
+        }
+        return true;
+    }
+
     // The home page's notice, once a game has been played, while the vector fonts or the upscaled textures have not been made. Upscale now opens Graphics at its
     // Textures section, where both buttons are; Not now is remembered ([Launcher] UpscalePromptDismissed). It goes by itself once both sets exist.
     bool scroll_to_textures = false;   // graphics_tab scrolls its Textures section into view once
@@ -3960,7 +4044,7 @@ private:
         }
         update_banner();
         whats_new_banner();
-        if (!disc_notice()) {   // one at a time: the smallest window keeps its cards
+        if (!disc_notice() && !new_discs_notice()) {   // one at a time: the smallest window keeps its cards
             upscale_banner();
         }
         // --page: the old tab names still open the page that holds them
@@ -3969,6 +4053,10 @@ private:
         if (page == "upscale") {   // --page upscale: the Graphics page with the upscaled textures' panel open
             page = "graphics";
             open_upscale();
+        } else if (page == "newdiscs") {   // --page newdiscs: System as the home page's Add discs... opens it
+            page = "system";
+            glow_discs = true;
+            glow_frame = -1;
         } else if (page == "scores") {   // --page scores, --page quickstart: the header buttons' pages
             page.clear();
             open_scores();
@@ -7379,7 +7467,7 @@ private:
         ImGui::Spacing();
     }
 
-    // The level list: All levels, then THPS2's levels, THPS1's nine, THPS3's and THPS4's when imported or run on (no headings, no custom park), each with its best on the board at its right
+    // The level list: All levels, then THPS1's, THPS2's, THPS3's and THPS4's, the last two when imported or run on (no custom park), under a small heading a game, each with its best on the board at its right
     // (dim when it has none). The chosen one is lit, with an orange strip; a dot marks a level whose table got a run this session. Moving onto a row with the
     // keyboard or a controller shows its level.
     void scores_levels(opentony::scores::Board kind, float width, bool values) {
@@ -7405,11 +7493,15 @@ private:
             }
             return row;
         };
-        // All levels, THPS2's levels, THPS1's nine (never the custom park: load_scores drops its runs); on Speed Runs only the levels with goals
+        // All levels, then the games' in order (never the custom park: load_scores drops its runs); on Speed Runs only the levels with goals
         // (board_speed_run_level: no contest or bonus level has a speed run)
         const bool speed = kind == sc::Board::SpeedRuns || kind == sc::Board::SpeedRunsCash;
         std::vector<Row> rows{row_of(kAllLevels)};
-        for (int id = 0; id < sc::kBoardLevelCount; ++id) {
+        std::vector<int> ids(static_cast<std::size_t>(sc::kBoardLevelCount));
+        std::iota(ids.begin(), ids.end(), 0);
+        const auto game_order = [](int id) { const int set = sc::level_set_of(id); return set == 1 ? 0 : set == 0 ? 1 : set; };
+        std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) { return game_order(a) < game_order(b); });
+        for (const int id : ids) {
             // THPS3's and THPS4's levels (23..39) when that disc is imported, or a run on them is in the file (plans THPS3+4.md L5b)
             const int set = sc::level_set_of(id);
             const bool offered = set < opentony::runtime::level_set::kThps3 || levels_in(set) || !sc::best(board_shown, id, kind, 1).empty();
@@ -7434,7 +7526,19 @@ private:
         const float inset = px(10.0f);   // the names start after the strip
         bool any_focused = false;
         {
+            int game = -1;
             for (const Row& row : rows) {
+                if (row.id != kAllLevels && game_order(row.id) != game) {   // the game's name, small and dim, a thin line to its right
+                    game = game_order(row.id);
+                    const float small = ImGui::GetFontSize() * 0.78f, h = small + px(10.0f);
+                    const ImVec2 at = ImGui::GetCursorScreenPos();
+                    const float right = at.x + ImGui::GetContentRegionAvail().x - px(6.0f), y = at.y + h - small - px(2.0f);
+                    const char* const name = sc::game_name(row.id);
+                    draw->AddText(ImGui::GetFont(), small, ImVec2(at.x + inset, y), ImGui::GetColorU32(kDim), name);
+                    const float from = at.x + inset + ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, name).x + px(8.0f), mid = std::floor(y + small * 0.5f) + 0.5f;
+                    draw->AddLine(ImVec2(from, mid), ImVec2(right, mid), ImGui::GetColorU32(ImVec4(kDim.x, kDim.y, kDim.z, 0.30f)), px(1.0f));
+                    ImGui::Dummy(ImVec2(0.0f, h));
+                }
                 const bool chosen = row.id == board_level;
                 const bool empty = row.best.empty() && row.id != kAllLevels;
                 ImGui::PushID(row.id);
@@ -8746,14 +8850,19 @@ private:
     // ------------------------------------------------------------ trick sets (core/trick_sets.hpp)
 
     // The Quick Start page's Tricks row: the set every skater gets, or each skater's own, and the editor
-    // A trick set chosen for one player of the Split Screen page (empty: the skater's own)
-    void split_trick_combo(const char* id, std::string& chosen_name) {
+    static constexpr const char* kMatchTricks = "Match level's game";
+    // The tricks of one player of the Split Screen page: the level's game's, the skater's own, or a trick set
+    void split_trick_combo(const char* id, SplitPlayer& player) {
         static constexpr const char* kOwn = "The skater's own";
+        std::string& chosen_name = player.trick_set;
         const TrickSet* chosen = trick_set_named(chosen_name);
         ImGui::BeginDisabled(tricks_catalog() == nullptr);
-        if (ImGui::BeginCombo(id, chosen != nullptr ? chosen->name.c_str() : kOwn)) {
-            if (ImGui::Selectable(kOwn, chosen == nullptr)) {
-                chosen_name.clear();
+        if (ImGui::BeginCombo(id, chosen != nullptr ? chosen->name.c_str() : player.match_tricks ? kMatchTricks : kOwn)) {
+            for (const bool match : {true, false}) {
+                if (ImGui::Selectable(match ? kMatchTricks : kOwn, chosen == nullptr && player.match_tricks == match)) {
+                    chosen_name.clear();
+                    player.match_tricks = match;
+                }
             }
             for (const TrickSet& set : trick_sets) {
                 if (ImGui::Selectable(set.name.c_str(), chosen == &set)) {
@@ -8862,12 +8971,12 @@ private:
                 player.style = style_ref_for(who, player.style);   // the skater before's
                 style_row(who, player.look, player.style, player.shuffle_style, false);
             }
-            static constexpr const char* kTricksTip = "A custom trick set or the skater's own tricks. If both players pick the same skater, they share player 1's set.";
+            static constexpr const char* kTricksTip = "The skater's tricks from the game the level is from, the skater's own, or a set of yours. If both players pick the same skater, they share player 1's set.";
             row("Tricks", kTricksTip);
             {
                 const float edit_width = ImGui::CalcTextSize("Edit tricks...").x + style.FramePadding.x * 2.0f + px(8.0f);
                 ImGui::SetNextItemWidth(std::max(px(60.0f), control_width() - edit_width - style.ItemSpacing.x));
-                split_trick_combo("##tricks", player.trick_set);
+                split_trick_combo("##tricks", player);
                 tooltip(kTricksTip);
                 ImGui::SameLine();
                 ImGui::BeginDisabled(tricks_catalog() == nullptr);
@@ -9121,7 +9230,7 @@ private:
     }
 
     void trick_set_row() {
-        static constexpr const char* kTip = "The tricks in Arcade Mode: the skater's own from a game, or a set of yours. Classic Mode uses each skater's own.";
+        static constexpr const char* kTip = "The tricks in Arcade Mode: the skater's own from the level's game or one you choose, or a set of yours. A skater without tricks in that game uses their THPS2 ones. Classic Mode uses each skater's own.";
         const TrickCatalog* catalog = tricks_catalog();
         // the games the skater has tricks of their own in; a shuffled one can be anybody
         std::vector<int> games{2};
@@ -9140,7 +9249,9 @@ private:
             own = !settings.shuffle_skater ? catalog->tricks_game(skater, settings.quick_trick_game)
                   : std::find(games.begin(), games.end(), settings.quick_trick_game) != games.end() ? settings.quick_trick_game : 2;
         }
-        const auto own_name = [](int game) { return "THPS" + std::to_string(game) + " Default"; };
+        games.insert(games.begin(), TrickCatalog::kMatchLevel);
+        own = settings.quick_trick_game == TrickCatalog::kMatchLevel ? TrickCatalog::kMatchLevel : own;
+        const auto own_name = [](int game) { return game == TrickCatalog::kMatchLevel ? std::string(kMatchTricks) : "THPS" + std::to_string(game) + " Default"; };
         row("Tricks", kTip);
         const TrickSet* chosen = trick_set_named(settings.quick_trick_set);
         const float edit_width = edit_button_width();
@@ -9191,7 +9302,7 @@ private:
     // choice is in grey under it; Custom: a box a move, side by side
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
-        static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards.";
+        static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards. Some goals in THPS4's Career need the THPS4 moves.";
         row("Moveset", kTip);
         ImGui::SetNextItemWidth(control_width());
         int choice = static_cast<int>(moves::parse_choice(settings.moves));
@@ -11060,6 +11171,7 @@ private:
         fresh.quick_trick_game = settings.quick_trick_game;
         fresh.initials = settings.initials;
         fresh.last_camera = settings.last_camera;         // written by the game, not a setting
+        fresh.discs_prompt_dismissed = settings.discs_prompt_dismissed;   // said once, not a setting
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults
         fresh.split_mode = settings.split_mode;
         fresh.split_level = settings.split_level;
@@ -11155,6 +11267,9 @@ private:
     }
 
     void system_tab() {
+        const int frame = ImGui::GetFrameCount();
+        glow_discs = glow_discs && (glow_frame < 0 || frame <= glow_frame + 1);   // the page was left: over
+        glow_frame = frame;
         game_files_list(false);
 
         section("Launcher");

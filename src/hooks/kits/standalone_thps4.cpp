@@ -1202,7 +1202,6 @@ void thps4_prepare(int level, bool career) {
     g.career.clear();
     g.level = -1;
     drop_lent();
-    moves_force(0);
     if (!career || runtime::host_options().level_set != runtime::level_set::kThps4 || !runtime::level_set::imported_row(level) || level_set_thps4_goals().empty()) {
         career_trick_list(false);
         return;
@@ -1211,7 +1210,6 @@ void thps4_prepare(int level, bool career) {
         say("TRICKS.BIN is loaded still");
     }
     career_trick_list(level_set_thps4_goals().disc_tricks);
-    moves_force(4);   // always with THPS4's own moves (standalone_moves.hpp), as long as the run lasts
     g.level = level;
     if (g.text_retry == 0) {
         g.text_retry = guest_text("RETRY LAST GOAL");

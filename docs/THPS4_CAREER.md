@@ -69,7 +69,7 @@ See "Its own goals (A10)".
 
 ## Its own goals (A10)
 
-- **Moves**: a career run forces the THPS4 preset (`moves_force(thps4_in_run() ? 4 : 0)` in the moves' own poll, so no way out can leave it on). The Arcade page says so.
+- **Moves**: a career run plays by the Moveset setting (2026-12-24; forced to THPS4's before). The Arcade page warns when the choice lacks a THPS4 move (`docs/MOVES.md`).
   FREE SKATE and the others on THPS4's levels follow Settings > Player > Moves.
 - **Tricks**: the run always gets the merged list (`standalone_trick_list.cpp`), whatever the sets' switch says. An import counts as "with tricks" when its list has every name of
   `thps4::kDiscTricks`; game and launcher ask the same (`thps4::settle(goals, disc_tricks)`: true = `apply_reach`, false = `apply_stand_ins`). Goals got are bits by row, so both keep them.

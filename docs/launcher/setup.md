@@ -11,7 +11,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
    folder of the last pick, else the game folder, else Downloads. `--drop PATH` acts as a drop at start (with `--page setup --screenshot`, the
    picture waits for the folder search). `resolve_pick`
    (`core/game_files.hpp`) turns the pick into a folder or a file, and says what it did:
-   - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`; movies in `med\Movies` or `Movies`), used where it is, or the disc as a drive letter or a
+   - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`; movies in `med\Movies` or `Movies`), copied in as a disc is (2026-12-24, so the install folder is portable; used where it was before, and a `GameDir` an older setup stored still is: `own_game_folder`), or the disc as a drive letter or a
      copy of it (`SETUP\data`, `SETUP\med`), which is imported. `THawk2.exe` or `ALL.PKR` stands for its folder (the disc's `SETUP\data` for `SETUP`),
      a disc's `SETUP.EXE` or `AUTORUN.INF` for the disc;
    - a disc image, read directly with no mounting (`core/iso9660.cpp`): 2048-byte sectors (`.iso`), raw 2352-byte Mode 1 or Mode 2 (`.bin`, `.img`,
@@ -61,7 +61,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 **The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
 films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed). A disc is *Incomplete* when `disc_lacks`
 finds something (an older import's kind version, or a kind that could not be read): the row says "Missing decks and movies", the tooltip why, **Update...** picks the image again. While something is missing that an
-older import did not read, the home page has a line with the same button (`disc_notice`; Not now hides it until the next start). **Remove** asks first (`remove_disc_popup`). The
+older import did not read, the home page has a line with the same button (`disc_notice`; Not now hides it until the next start). A player from before the disc imports gets one line instead, once: `new_discs_notice` ([Launcher] `DiscsPromptDismissed`, also set when a new install leaves the setup page); its **Add discs...** opens System with the missing games' rows glowing until the page is left (`glow_discs`, `--page newdiscs`). Each game's name has its system beside it (Dreamcast, PC, PSX). **Remove** asks first (`remove_disc_popup`). The
 import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
 games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message.
 **Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 490 MB; a zip: what is unpacked + 640 MB),

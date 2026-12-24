@@ -1098,7 +1098,7 @@ Settings read_settings(const IniFile& ini) {
     s.weather = std::clamp(ini.get_int(kAtmosphere, "Weather", d.weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
     s.quick_trick_set = ini.get_string(kGame, "QuickTrickSet", d.quick_trick_set);
     s.quick_trick_game = ini.get_int(kGame, "QuickTrickGame", d.quick_trick_game);
-    s.quick_trick_game = s.quick_trick_game >= 1 && s.quick_trick_game <= 4 ? s.quick_trick_game : d.quick_trick_game;
+    s.quick_trick_game = s.quick_trick_game >= 0 && s.quick_trick_game <= 4 ? s.quick_trick_game : d.quick_trick_game;
     {
         namespace moves = opentony::runtime::moves;
         s.moves = moves::kChoiceKeys[static_cast<std::size_t>(moves::parse_choice(ini.get_string(kGame, "Moves", d.moves)))];
@@ -1147,6 +1147,7 @@ Settings read_settings(const IniFile& ini) {
         }
         player.look = std::clamp(ini.get_int(kSplitScreen, (prefix + "Look").c_str(), d.split_players[p].look), 0, skater_style_count(player.skater) - 1);
         player.trick_set = ini.get_string(kSplitScreen, (prefix + "TrickSet").c_str(), d.split_players[p].trick_set);
+        player.match_tricks = ini.get_bool(kSplitScreen, (prefix + "MatchTricks").c_str(), d.split_players[p].match_tricks);
         player.new_skater = new_skater_key(ini.get_string(kSplitScreen, (prefix + "NewSkater").c_str(), ""));
         const int named = opentony::runtime::new_skaters::number(player.new_skater);   // (his style is kept while his disc is gone)
         player.style = style_ref_for(named >= 0 ? named : player.skater, ini.get_string(kSplitScreen, (prefix + "ImportedStyle").c_str(), ""));
@@ -1186,6 +1187,7 @@ Settings read_settings(const IniFile& ini) {
     s.skipped_update = ini.get_string(kLauncher, "SkippedUpdate", d.skipped_update);
     s.last_version = ini.get_string(kLauncher, "LastVersion", d.last_version);
     s.trophies_seen = std::max(ini.get_int(kLauncher, "TrophiesSeen", d.trophies_seen), 0);
+    s.discs_prompt_dismissed = ini.get_bool(kLauncher, "DiscsPromptDismissed", d.discs_prompt_dismissed);
     s.upscale_prompt_dismissed = ini.get_bool(kLauncher, "UpscalePromptDismissed", d.upscale_prompt_dismissed);
     s.console_mode = ini.get_bool(kLauncher, "ConsoleMode", d.console_mode);
     s.start_in_console = ini.get_bool(kLauncher, "StartInConsole", d.start_in_console);
@@ -1374,6 +1376,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set_int(kSplitScreen, (prefix + "Look").c_str(), s.split_players[p].look);
         ini.set(kSplitScreen, (prefix + "NewSkater").c_str(), s.split_players[p].new_skater);
         ini.set(kSplitScreen, (prefix + "TrickSet").c_str(), s.split_players[p].trick_set);
+        ini.set_bool(kSplitScreen, (prefix + "MatchTricks").c_str(), s.split_players[p].match_tricks);
         ini.set(kSplitScreen, (prefix + "ImportedStyle").c_str(), s.split_players[p].style);
         ini.set(kSplitScreen, (prefix + "Deck").c_str(), s.split_players[p].deck);
         ini.set_bool(kSplitScreen, (prefix + "ShuffleDeck").c_str(), s.split_players[p].shuffle_deck);
@@ -1408,6 +1411,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set(kLauncher, "SkippedUpdate", s.skipped_update);
     ini.set(kLauncher, "LastVersion", s.last_version);
     ini.set_int(kLauncher, "TrophiesSeen", s.trophies_seen);
+    ini.set_bool(kLauncher, "DiscsPromptDismissed", s.discs_prompt_dismissed);
     ini.set_bool(kLauncher, "UpscalePromptDismissed", s.upscale_prompt_dismissed);
     ini.set(kLauncher, "StatsUnits", s.stats_imperial ? "imperial" : "metric");
     ini.set_bool(kLauncher, "ConsoleMode", s.console_mode);
