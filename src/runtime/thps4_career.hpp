@@ -15,6 +15,7 @@
 #include "thps4_goals.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -113,7 +114,7 @@ public:
     [[nodiscard]] int icon_row(std::uint16_t node) const;            // -1: no goal's icon
     [[nodiscard]] int icon_node(int row) const;                      // -1: none
     // the goal's texts, its target in them, the disc's colour marks and button glyphs taken out; a line a string
-    [[nodiscard]] std::vector<std::string> lines(int row, const std::string& text) const;
+    [[nodiscard]] std::vector<std::string> lines(int row, const std::string& text, const std::function<std::string(const std::string&)>& buttons = {}) const;   // plain_lines'
 
     static constexpr int kProGoals = 100;
     static constexpr std::int32_t kLetterHold = 90;   // a fall that also ends out of bounds is one letter
@@ -169,7 +170,9 @@ private:
     bool select_was_ = true;         // (a button held over from before is no press)
 };
 
-// The disc's text as plain lines: [ ] { } ~ taken out, a ^^|..^^| button group dropped, "%d" the number (thousands, as the disc's "%d,000")
-[[nodiscard]] std::vector<std::string> plain_lines(const std::string& text, std::int64_t thousands);
+// The disc's text as plain lines: [ ] { } ~ taken out, "%d" the number (thousands, as the disc's "%d,000"), a ^^|..^^| button group ("F D": right, square) what `buttons`
+// answers for it; dropped, with the space before it, when that is nothing or there is no `buttons`. The names of the shoulder buttons (R1) go to `buttons` too
+using Buttons = std::function<std::string(const std::string& group)>;
+[[nodiscard]] std::vector<std::string> plain_lines(const std::string& text, std::int64_t thousands, const Buttons& buttons = {});
 
 }  // namespace opentony::runtime::thps4

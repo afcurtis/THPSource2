@@ -1,5 +1,5 @@
 // The controller buttons' pictures (button_prompts.hpp): drawn in code at any size, as the trophies are (src/launcher/trophy_art.hpp), so they are sharp at 720p and at 4K. No
-// asset files, no copied art, no maker's logo; every function is pure. Other art for a set replaces picture()'s answer for its numbers (standalone_prompts.cpp make_picture).
+// asset files, no copied art, no maker's logo; every function is pure. The Original PSX set's art is the game's own: button_original.hpp.
 //
 // Shapes are signed distances (below 0 inside) in a box y -1..1, x -aspect..aspect, y down, painted back to front with an edge one pixel soft. A dark rim stands out on a
 // light background, a light ring inside it on a dark one. Check a change by eye: scripts/play/shots/button_sheet.sh. Test: button_prompts_test.cpp.
@@ -110,7 +110,8 @@ private:
 
 inline Picture picture(int number, int height) {
     using namespace detail;
-    const float wide = aspect(number);
+    const float wide = number >= kPsxShared ? 1.0f : aspect(number);
+    number = number >= kPsxShared ? number - kSharedCount : number;   // (the PSX set's d-pad and sticks: what stands in for a picture that is not there)
     height = std::max(height, 4);
     Painter paint(std::max(4, static_cast<int>(std::lround(static_cast<float>(height) * wide))), height, wide);
     // a plate: the dark rim, the light ring, the face

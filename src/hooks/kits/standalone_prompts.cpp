@@ -60,11 +60,11 @@ std::string pad_prompt(bp::Action action, int player) {
         return at >= 0 && at < bp::kButtons ? bp::code(bp::picture(set, at)) : std::string();
     };
     switch (action) {
-    case bp::Action::kLeftRight: return bp::code(bp::picture(bp::kDpadHorizontal));
-    case bp::Action::kUpDown: return bp::code(bp::picture(bp::kDpadVertical));
+    case bp::Action::kLeftRight: return bp::code(bp::picture(set, bp::kDpadHorizontal));
+    case bp::Action::kUpDown: return bp::code(bp::picture(set, bp::kDpadVertical));
     case bp::Action::kPages: {
         const std::string left = button(bp::Action::kL1), right = button(bp::Action::kR1);
-        return left.empty() || right.empty() ? bp::code(bp::picture(bp::kDpadHorizontal)) : left + right;
+        return left.empty() || right.empty() ? bp::code(bp::picture(set, bp::kDpadHorizontal)) : left + right;
     }
     default: return button(action);
     }
@@ -119,6 +119,11 @@ int symbol(std::uint32_t character) {
     return shown.empty() ? -1 : bp::picture_of(static_cast<std::uint8_t>(shown[0]));
 }
 
+std::string arrow(int way) {
+    constexpr bp::Shared kWays[4] = {bp::kDpadUp, bp::kDpadDown, bp::kDpadLeft, bp::kDpadRight};
+    return way >= 0 && way < 4 ? bp::code(bp::picture(bp::set_for(g.icons, g.kind[0]), kWays[way])) : std::string();
+}
+
 }  // namespace
 
 void prompts_install() {
@@ -134,6 +139,7 @@ void prompts_install() {
     options.prompt_line = on ? &line : nullptr;
     options.prompt_token = on ? &token : nullptr;
     options.prompt_symbol = on ? &symbol : nullptr;
+    options.prompt_arrow = on ? &arrow : nullptr;
 }
 
 void prompts_each_poll(const OtHalInputState& state, int pad_one, int pad_two, bool pad_one_in_use) {

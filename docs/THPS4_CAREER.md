@@ -18,7 +18,7 @@ See "Its own goals (A10)".
   3, 4, 5, 10, 12..15) and pro rows stay hidden: `thps4::playable` (`thps4_career.hpp`) opens a type once it works. Every level is at difficulty 0 until F6.
   In free roam the score words are zeroed each frame. The pause menu's own RETRY and SKIP TO RESTART are off in such a run. The switch turns Arcade's FREE SKATE
   picks of THPS4's levels into career runs, and Arcade still calls the mode free skate (`arcade_mode` 0), so no results or scores of CAREER are touched yet.
-- F3: the texts are drawn in the game's own font without the disc's colours and button glyphs (`plain_lines`); the prompt names the player's own key and pad button.
+- F3: the texts are drawn in the game's own font without the disc's colours, and with its button glyphs only while Button icons is on (`plain_lines`, `goal_buttons`; A triangle, B circle, C cross, D square, E left, F right, G up, H down, I up-right, J up-left, K down-left, L down-right, M plus); the prompt names the player's own key and pad button.
 
 - F4: a goal whose trick or gap this game lacks is found at the run's first frame (`find_lacking`: the noun against TRICKS.BIN's names, the gap against the level's
   list) and stays hidden, with whatever needs it. Goals' own gaps (id < 1000) count without a name, points or sound, as in THPS4.

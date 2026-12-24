@@ -14,7 +14,13 @@ Part of the launcher's doc; the index, the install folder and where each area is
   drawings in `button_art.hpp` (code, no files; look at them with `scripts/play/shots/button_sheet.sh`). A picture is one character of a text (0x90 on): `FontTools` swaps a line as it measures or draws it
   (`prompted`) and queues a 0xb0 polygon for a picture; `DrawKit::button_polygon` draws it at its exact size in pixels, in its own colours, fading with its text. The trick screens' symbol fonts (13 glyphs) take pictures for
   their four button letters. A line whose action has no button on the pad stays as retail wrote it, whole. The shell's and the park editor's keys are fixed, so a keyboard always reads retail's words there. Off: no
-  hook is set, every text is retail's. The launcher's hint bar shows the chosen set (Off: the controller's own).
+  hook is set, every text is retail's. The launcher's hint bar shows the chosen set (Off: the controller's own; Original PSX: PlayStation's drawings).
+- **Original PSX buttons (M4c2, `src/runtime/button_original.hpp`).** The PlayStation games' own pictures, read in play from the player's THPS2 PC data: `ALL.PKR` still has the PSX version's `s2prmpt0..6.bmp`
+  (circle, cross, triangle, square, d-pad left/right, up/down, whole), `s2l1l2.bmp`, `s2r1r2.bmp`, `s2edstar.bmp`, `s2edsele.bmp` and `s2symbol.fnt` (THPS4's glyphs in texts: the single arrows). THPS3's and THPS4's discs
+  hold the same bytes (all but `s2prmpt6`), so no disc and no import kind. L3, R3 and the stick pictures were never drawn: `button_art.hpp`'s in as coarse texels, as for any file that is missing. Whole texels with
+  blended edges at any size; on a 512 x 240 target (the Original PSX preset) texel for pixel. The set has its own d-pad numbers (`kPsxShared`).
+- **THPS4's goal texts (M4c2).** With prompts on, the disc's `^^|F D^^|` groups and `L1 L2 R1 R2` show the player's own buttons (`goal_buttons`, `standalone_thps4.cpp`; a keyboard's key names); a goal whose trick is
+  lent or on other buttons shows those. Off: left out, as before.
 
 - **Hotkeys.** Watched at every input poll by the host, never by the game's own bindings: a key (with its modifiers) or a set of pad buttons, either fires; a hold time makes a press too short do
   nothing (Quit defaults to L3 + R3 held one second). Screenshot: the video takes the press at the next present. Fullscreen: `SDL_SetWindowFullscreen` (the desktop's size, not an exclusive

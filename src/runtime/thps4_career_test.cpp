@@ -716,6 +716,8 @@ void test_text() {
     const auto lines = plain_lines("[SCORE]\n{%d,000 PTS!]\nWITH ^^|A^^|\n~HI] ^^|F D^^| THERE\n", 12);
     expect(lines.size() == 4 && lines[0] == "SCORE" && lines[1] == "12,000 PTS!" && lines[2] == "WITH" && lines[3] == "HI THERE", "plain lines");
     expect(plain_lines("", 0).empty(), "no text");
+    const auto shown = plain_lines("GRIND ^^|F M A^^|\n[R1 R1] OR ^^|K^^| R12\n", 0, [](const std::string& group) { return group == "K" ? std::string() : "<" + group + ">"; });
+    expect(shown.size() == 2 && shown[0] == "GRIND <F M A>" && shown[1] == "<R1> <R1> OR R12", "buttons shown");
 }
 
 }  // namespace

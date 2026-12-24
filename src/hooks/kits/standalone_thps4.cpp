@@ -121,6 +121,7 @@ struct Play {
     std::array<std::uint32_t, t4::kRiders> riders{};   // the running contest's characters, the player's first
     bool pad = false;
     std::string lent_trick;                 // the running goal's trick and its buttons: lent for it, or a special the skater has
+    std::vector<std::uint16_t> lent_buttons;   // those buttons (thps4_lend.hpp)
     bool lent_special = false, lent_own = false;
     std::vector<std::uint16_t> table;       // the player's own trick table while one is lent
     std::vector<std::uint16_t> lent_table;  // and the one written over it
@@ -491,6 +492,7 @@ void lend(const t4::Goal& goal) {
             write_table(table);
         }
         g.lent_trick = upper(trick->name) + ": " + t4::buttons_text(*trick);
+        g.lent_buttons = trick->buttons;
         g.lent_special = trick->special;
         g.lent_own = trick->own;
         say((trick->own ? "the skater's own " : "lent: ") + g.lent_trick + (trick->special ? " (special)" : ""));
@@ -869,6 +871,7 @@ bool page_shown() { return g.career.phase() == t4::Phase::kJudged || g.career.ph
 
 // The grab button (the console's circle) as this player has it: the pad's button, or the keyboard's first key when the keyboard was used last or there is no pad. The keyboard's entry for
 // it is named KICK: the game reads GRAB's keys as the flip and KICK's as the grab (PadInput::build_action_mask, slots 2 and 3); the pad's names are right
+std::string key_of(const char* entry);
 std::string select_name() {
     if (runtime::host_options().prompt_token != nullptr) {   // the button prompts (standalone_prompts.cpp): its picture
         const std::string shown = runtime::host_options().prompt_token(runtime::prompts::Action::kCircle, 0);
@@ -876,9 +879,19 @@ std::string select_name() {
             return shown;
         }
     }
+    const std::string key = key_of("KICK");
+    if (!g.pad) {
+        return runtime::host_options().prompt_token != nullptr ? runtime::prompts::key_words(key) : key;
+    }
+    const std::string button = thpsource2::pad_button_name(retail<std::int32_t>(kJoyGrab));
+    return button.substr(0, button.find(" /"));
+}
+
+// The first key of an entry of the game's [KEYBOARD], in capitals ("GRAB" when it has none)
+std::string key_of(const char* entry) {
     std::string key = "GRAB";
     for (std::uint32_t pair = kPairs; retail<std::uint32_t>(pair) != 0; pair += 8) {
-        if (std::strncmp(arena::host<const char>(retail<std::uint32_t>(pair)), "KICK", 5) == 0) {
+        if (std::strncmp(arena::host<const char>(retail<std::uint32_t>(pair)), entry, std::strlen(entry) + 1) == 0) {
             const std::uint8_t code = retail<std::uint8_t>(retail<std::uint32_t>(pair + 4));
             const std::uint32_t text = retail<std::uint32_t>(kKeyNames + 4 * code);
             if (code != 0 && text != 0) {
@@ -888,11 +901,71 @@ std::string select_name() {
         }
     }
     std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    if (!g.pad) {
-        return runtime::host_options().prompt_token != nullptr ? runtime::prompts::key_words(key) : key;
+    return key;
+}
+
+// The button groups of a goal's text ("F D": right, square; the letters of the disc's s2symbol.fnt) and its shoulder buttons' names, as the device in use has them: only
+// with the button prompts, else none (they are left out). Where the goal's trick is on other buttons here (g.lent_buttons), those: a text with one group shows them, one with
+// a choice of groups shows none
+t4::Buttons goal_buttons(const std::string& text) {
+    if (runtime::host_options().prompt_token == nullptr) {
+        return {};
     }
-    const std::string button = thpsource2::pad_button_name(retail<std::int32_t>(kJoyGrab));
-    return button.substr(0, button.find(" /"));
+    std::size_t marks = 0;
+    for (std::size_t at = text.find("^^|"); at != std::string::npos; at = text.find("^^|", at + 3)) {
+        ++marks;
+    }
+    return [marks](const std::string& group) -> std::string {
+        namespace bp = runtime::prompts;
+        if (group.empty()) {
+            return {};
+        }
+        std::string wanted = group;
+        const bool shoulder = group.size() == 2 && (group[1] == '1' || group[1] == '2') && (group[0] == 'L' || group[0] == 'R');
+        if (!shoulder && group != "M" && !g.lent_trick.empty()) {
+            constexpr char kLetters[] = " GHEFJIKLBDCA";   // the recogniser's codes (thps4_lend.hpp) as the disc's letters
+            wanted = group[0] == 'M' && marks == 2 ? "M " : "";   // (a plus after the shoulder buttons)
+            for (const std::uint16_t button : g.lent_buttons) {
+                wanted += marks == 2 && button > 0 && button < 13 ? std::string(1, kLetters[button]) : std::string();
+            }
+        }
+        struct Press {
+            bp::Action action;
+            const char* key;
+        };
+        const auto press = [](const Press& one) { return g.pad ? runtime::host_options().prompt_token(one.action, 0) : bp::key_words(key_of(one.key)); };
+        if (shoulder) {
+            const bool left = group[0] == 'L', first = group[1] == '1';
+            return press(left ? first ? Press{bp::Action::kL1, "SPINLEFT"} : Press{bp::Action::kL2, "NOLLIE"} : first ? Press{bp::Action::kR1, "SPINRIGHT"} : Press{bp::Action::kR2, "SWITCH"});
+        }
+        std::string out;
+        bool joined = true;   // nothing before, or a plus
+        for (const char c : wanted) {
+            if (c == 'M') {
+                out += g.pad ? "+" : out.empty() ? "+ " : " + ";
+                joined = true;
+            } else if (c >= 'A' && c <= 'D') {
+                constexpr Press kFaces[4] = {{bp::Action::kMenuBack, "GRIND"}, {bp::Action::kCircle, "KICK"}, {bp::Action::kAccept, "JUMP"}, {bp::Action::kSquare, "GRAB"}};
+                const std::string shown = press(kFaces[c - 'A']);
+                if (shown.empty()) {   // the player has no button for it
+                    return {};
+                }
+                out += (g.pad || joined ? "" : " + ") + shown;
+                joined = false;
+            } else if (c >= 'E' && c <= 'L') {
+                constexpr const char* kWords[8] = {"LEFT", "RIGHT", "UP", "DOWN", "UP-RIGHT", "UP-LEFT", "DOWN-LEFT", "DOWN-RIGHT"};
+                const std::string way = kWords[c - 'E'];
+                if (g.pad) {   // a diagonal as its two arrows
+                    out += way.find("UP") == 0 ? runtime::host_options().prompt_arrow(0) : way.find("DOWN") == 0 ? runtime::host_options().prompt_arrow(1) : "";
+                    out += way.find("LEFT") != std::string::npos ? runtime::host_options().prompt_arrow(2) : way.find("RIGHT") != std::string::npos ? runtime::host_options().prompt_arrow(3) : "";
+                } else {
+                    out += (joined ? "" : ", ") + way;
+                }
+                joined = false;
+            }
+        }
+        return out;
+    };
 }
 
 void put(std::vector<Text>& out, const std::string& text, std::int32_t x, std::int32_t y, std::uint32_t scale, bool bright, bool pulse = false) {
@@ -926,7 +999,7 @@ void lines(std::vector<Text>& out) {
     if (c.phase() == t4::Phase::kBriefing) {
         const int row = c.active();
         put(out, c.goal(row).name, kMiddle, 0x54, 0xe0, true);
-        std::int32_t y = block(c.lines(row, c.goal(row).briefing), 0x68, 0xb0, false);
+        std::int32_t y = block(c.lines(row, c.goal(row).briefing, goal_buttons(c.goal(row).briefing)), 0x68, 0xb0, false);
         if (!g.lent_trick.empty()) {
             put(out, g.lent_trick, kMiddle, y + 4, 0xa0, true);
             put(out, std::string(g.lent_own ? "" : "LENT FOR THIS GOAL") + (!g.lent_own && g.lent_special ? "  " : "") + (g.lent_special ? "NEEDS A FULL SPECIAL METER" : ""), kMiddle, y + 16, 0x90, false);
@@ -934,7 +1007,7 @@ void lines(std::vector<Text>& out) {
         }
         put(out, "MOVE TO START", kMiddle, y + 8, 0xa0, false, true);
     } else if (c.phase() == t4::Phase::kRunning) {
-        std::vector<std::string> hud = c.lines(c.active(), c.goal(c.active()).hud);
+        std::vector<std::string> hud = c.lines(c.active(), c.goal(c.active()).hud, goal_buttons(c.goal(c.active()).hud));
         const std::string word = c.word();
         if (word.empty() || hud.empty()) {
             const std::int32_t y = block(hud, 0x40, 0xa0, true);

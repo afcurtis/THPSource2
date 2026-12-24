@@ -4606,9 +4606,9 @@ private:
             settings.movement_stick = static_cast<MovementStick>(stick - 1);
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
-        static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Nintendo"};
-        combo_row("Button icons", "Shows your controller's buttons in the game's messages and Arcade's menus. Automatic picks them for your controller. Off keeps the original messages.",
-                  settings.button_icons, kButtonIcons, 5);
+        static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Nintendo", "Original PSX"};
+        combo_row("Button icons", "Shows your controller's buttons in the game's messages and Arcade's menus. Automatic picks them for your controller. Original PSX is the button pictures of the PlayStation game. Off keeps the original messages.",
+                  settings.button_icons, kButtonIcons, 6);
         combo_row("Vibration", "Use in-game option follows the game's own vibration setting.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
         check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. Can slow startup by up to 20 seconds. Restart to apply.", settings.directinput_pads);
 
@@ -11342,6 +11342,7 @@ private:
         case 2: return SDL_GAMEPAD_TYPE_XBOXONE;
         case 3: return SDL_GAMEPAD_TYPE_PS5;
         case 4: return SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
+        case 5: return SDL_GAMEPAD_TYPE_PS3;
         default: return pad_type;
         }
     }

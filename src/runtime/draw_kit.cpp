@@ -1503,16 +1503,17 @@ void DrawKit::button_polygon(std::uint32_t packet) {
         fan_[k].v = f32(source + 24);
     }
     fit_flat(4);
-    const int height = std::max(4, static_cast<int>(std::lround(fan_[2].y - fan_[0].y)));
-    int width = 0;
-    const std::uint32_t texture = g_output.button_texture != nullptr ? g_output.button_texture(static_cast<int>(word_at(m_, packet + frontend::kButtonPacketPicture)), height, &width) : 0;
+    const int asked = std::max(4, static_cast<int>(std::lround(fan_[2].y - fan_[0].y)));
+    int height = asked;
+    int width = static_cast<int>(std::lround(fan_[1].x - fan_[0].x));
+    const std::uint32_t texture = g_output.button_texture != nullptr ? g_output.button_texture(static_cast<int>(word_at(m_, packet + frontend::kButtonPacketPicture)), &width, &height) : 0;
     if (texture == 0) {
         flat_next_ = false;
         return;
     }
     // a 2D layer stretched with the screen stretches the buttons as it does the letters
     const float across = fan_[1].x - fan_[0].x;
-    const float wide = std::fabs(across - static_cast<float>(width)) < static_cast<float>(width) * 0.08f ? static_cast<float>(width) : std::round(across);
+    const float wide = height != asked || std::fabs(across - static_cast<float>(width)) < static_cast<float>(width) * 0.08f ? static_cast<float>(width) : std::round(across);
     const float left = std::round((fan_[0].x + fan_[1].x - wide) * 0.5f), top = std::round((fan_[0].y + fan_[2].y - static_cast<float>(height)) * 0.5f);
     fan_[0].x = fan_[3].x = left;
     fan_[1].x = fan_[2].x = left + wide;

@@ -527,12 +527,12 @@ std::vector<Event> Career::end_heat() {
     return out;
 }
 
-std::vector<std::string> Career::lines(int row, const std::string& text) const {
+std::vector<std::string> Career::lines(int row, const std::string& text, const Buttons& buttons) const {
     const bool heat = goal(row).type == kContest;   // (its "%d" is the heat)
-    return plain_lines(text, heat ? (row == active_ ? contest_.heat() + 1 : 1) : target(row) / 1000);
+    return plain_lines(text, heat ? (row == active_ ? contest_.heat() + 1 : 1) : target(row) / 1000, buttons);
 }
 
-std::vector<std::string> plain_lines(const std::string& text, std::int64_t thousands) {
+std::vector<std::string> plain_lines(const std::string& text, std::int64_t thousands, const Buttons& buttons) {
     std::vector<std::string> out(1);
     for (std::size_t k = 0; k < text.size(); ++k) {
         const char c = text[k];
@@ -541,10 +541,17 @@ std::vector<std::string> plain_lines(const std::string& text, std::int64_t thous
             if (close == std::string::npos) {
                 break;
             }
+            const std::string shown = buttons ? buttons(text.substr(k + 3, close - k - 3)) : std::string();
             k = close + 2;
-            if (!out.back().empty() && out.back().back() == ' ') {
+            out.back() += shown;
+            if (shown.empty() && !out.back().empty() && out.back().back() == ' ') {
                 out.back().pop_back();
             }
+        } else if (buttons && (c == 'L' || c == 'R') && k + 1 < text.size() && (text[k + 1] == '1' || text[k + 1] == '2') &&
+                   (k == 0 || std::isalnum(static_cast<unsigned char>(text[k - 1])) == 0) && (k + 2 == text.size() || std::isalnum(static_cast<unsigned char>(text[k + 2])) == 0)) {
+            const std::string name = text.substr(k, 2), shown = buttons(name);
+            out.back() += shown.empty() ? name : shown;
+            ++k;
         } else if (text.compare(k, 2, "%d") == 0) {
             out.back() += std::to_string(thousands);
             ++k;

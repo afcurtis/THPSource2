@@ -2,18 +2,24 @@
 // (src/runtime/surface_store.*) is portable and unit-tested; this is its host: the pixels of a surface are a block of the guest heap (11b), so the address a Lock answers
 // is a guest address the Kits write through.
 #include "button_art.hpp"
+#include "button_original.hpp"
 #include "draw_kit.hpp"
 #include "guest_arena.hpp"
 #include "hal_texture_cache.hpp"
+#include "standalone_files.hpp"
 #include "kit_bridge.hpp"
 #include "surface_store.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace opentony::kitdll {
 namespace {
@@ -108,26 +114,39 @@ bool draw_texture_solid(std::uint32_t surface) {
 }
 
 // Button prompts: a button's picture at the height it is drawn at (drawkit::Output::button_texture; button_art.hpp), made once a size
-std::map<std::pair<int, int>, std::pair<std::uint32_t, int>> g_buttons;   // (picture, height) -> (HAL texture, width)
+struct ButtonTexture {
+    std::uint32_t texture;
+    int width, height;
+};
+std::map<std::array<int, 3>, ButtonTexture> g_buttons;   // by picture, height and the width asked for
 
-std::uint32_t button_texture(int picture, int height, int* width) {
+std::uint32_t button_texture(int picture, int* width, int* tall) {
+    const int height = *tall;
     if (g_video == nullptr || picture < 0 || picture >= runtime::prompts::kPictureCount || height > 1024) {
         return OT_HAL_INVALID_HANDLE;
     }
-    const auto found = g_buttons.find({picture, height});
+    const bool original = runtime::prompts::original::source_of(picture) >= 0;   // made as wide as it is drawn, as a target of 512 x 240 has narrow pixels
+    const int wide = original ? std::clamp(*width, 0, 2048) : 0;
+    const auto found = g_buttons.find({picture, height, wide});
     if (found != g_buttons.end()) {
-        *width = found->second.second;
-        return found->second.first;
+        *width = found->second.width;
+        *tall = found->second.height;
+        return found->second.texture;
     }
-    const runtime::prompts::art::Picture art = runtime::prompts::art::picture(picture, height);
+    const auto file = [](const char* name) {
+        std::vector<std::uint8_t> bytes;
+        return read_data_file(std::string("data/") + name, bytes) || read_data_file(name, bytes) ? bytes : std::vector<std::uint8_t>();
+    };
+    const runtime::prompts::art::Picture art = original ? runtime::prompts::original::picture(picture, wide, height, file) : runtime::prompts::art::picture(picture, height);
     const OtHalTextureDesc desc{art.width, art.height, OT_HAL_PIXEL_ARGB8888, OT_HAL_INVALID_HANDLE};
     const std::uint32_t texture = g_video->texture_create(&desc);
     if (texture != OT_HAL_INVALID_HANDLE) {
         const OtHalRect area{0, 0, art.width, art.height};
         g_video->texture_update(texture, &area, art.argb.data(), art.width * 4);
     }
-    g_buttons[{picture, height}] = {texture, art.width};
+    g_buttons[{picture, height, wide}] = {texture, art.width, art.height};
     *width = art.width;
+    *tall = art.height;
     return texture;
 }
 

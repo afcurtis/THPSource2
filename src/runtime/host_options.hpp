@@ -47,6 +47,8 @@ struct HostOptions {
     bool (*prompt_line)(std::string& text) = nullptr;
     std::string (*prompt_token)(prompts::Action action, int player) = nullptr;
     int (*prompt_symbol)(std::uint32_t character) = nullptr;
+    //   prompt_arrow  the picture's character of one way of the d-pad (0 up, 1 down, 2 left, 3 right), for the pad of player one
+    std::string (*prompt_arrow)(int way) = nullptr;
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
     //   1 pause: puts up the pause menu as the Start button does, for both pads (a riding player's controller went away: standalone_platform.cpp)
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own

@@ -995,7 +995,7 @@ void test_settings() {
         apply_preset(preset, 0);
         CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1 && preset.remember_camera);
         CHECK(preset_of(default_settings(), false) == 0);
-        // Button icons: Enhanced Automatic, Original PC Off, Original PSX PlayStation; a file from before the option stays on its preset, and one on none has Automatic
+        // Button icons: Enhanced Automatic, Original PC Off, Original PSX its own; a file from before the option stays on its preset, and one on none has Automatic
         CHECK(preset.button_icons == 1 && default_settings().button_icons == 1);
         const auto without = [](const IniFile& file) {   // the file as an older launcher left it
             std::string text = file.text();
@@ -1009,7 +1009,7 @@ void test_settings() {
                 apply_preset(on, which, upscaled);
                 IniFile file;
                 write_settings(file, on);
-                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 ? 1 : which == 1 ? 0 : 3));
+                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 ? 1 : which == 1 ? 0 : 5));
                 CHECK(preset_of(without(file), upscaled) == which && without(file).button_icons == on.button_icons);
                 file.set("Gamepad", "ButtonIcons", "4");
                 CHECK(preset_of(read_settings(file), upscaled) == -1 && read_settings(file).button_icons == 4);
@@ -1018,7 +1018,16 @@ void test_settings() {
                 CHECK(without(file).button_icons == 1);
             }
         }
-        CHECK(read_settings(IniFile::parse("[Gamepad]\nButtonIcons=9\n")).button_icons == 4);
+        CHECK(read_settings(IniFile::parse("[Gamepad]\nButtonIcons=9\n")).button_icons == 5);
+        {
+            Settings psx = default_settings();
+            apply_preset(psx, 2);
+            bool found = false;
+            for (const auto& [name, setting] : launch_environment(psx, "")) {
+                found = found || (name == "OT_BUTTON_ICONS" && setting == "psx");
+            }
+            CHECK(found);
+        }
         {   // a player's preset keeps the box; one saved before it reads it from its views (as THPSource2.ini does)
             Settings mine = preset;
             mine.remember_camera = false;

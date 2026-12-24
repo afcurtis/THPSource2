@@ -12,13 +12,13 @@
 
 namespace opentony::runtime::prompts {
 
-// What a pad's buttons look like. kOriginalPsx has its numbers kept (M4c2: the PSX games' own pictures).
+// What a pad's buttons look like. kOriginalPsx: the PSX games' own pictures (button_original.hpp).
 enum class Set : std::uint8_t { kXbox, kPlayStation, kNintendo, kOriginalPsx, kCount };
 constexpr int kSetCount = static_cast<int>(Set::kCount);
 
 // The launcher's "Button icons" (OT_BUTTON_ICONS); unset, as in every gate and scenario: off
-enum class Icons : std::uint8_t { kOff, kAutomatic, kXbox, kPlayStation, kNintendo, kCount };
-constexpr std::array<const char*, static_cast<std::size_t>(Icons::kCount)> kIconsKeys = {"off", "auto", "xbox", "playstation", "nintendo"};
+enum class Icons : std::uint8_t { kOff, kAutomatic, kXbox, kPlayStation, kNintendo, kOriginalPsx, kCount };
+constexpr std::array<const char*, static_cast<std::size_t>(Icons::kCount)> kIconsKeys = {"off", "auto", "xbox", "playstation", "nintendo", "psx"};
 
 // The pad's kind as the input service reports it (OtHalGamepadState::kind)
 enum PadKind : std::uint16_t { kPadUnknown = 0, kPadXbox = 1, kPadPlayStation = 2, kPadNintendo = 3 };
@@ -28,6 +28,7 @@ constexpr Set set_for(Icons icons, std::uint16_t pad_kind) {
     case Icons::kXbox: return Set::kXbox;
     case Icons::kPlayStation: return Set::kPlayStation;
     case Icons::kNintendo: return Set::kNintendo;
+    case Icons::kOriginalPsx: return Set::kOriginalPsx;
     default: return pad_kind == kPadPlayStation ? Set::kPlayStation : pad_kind == kPadNintendo ? Set::kNintendo : Set::kXbox;
     }
 }
@@ -35,15 +36,17 @@ constexpr Set set_for(Icons icons, std::uint16_t pad_kind) {
 // The buttons in the numbering of the game's [JOYPAD] entries (standalone_platform.cpp pad_joystick_view): by place, so Nintendo's south is its B
 constexpr int kButtons = 12;
 enum Button : int { kWest, kSouth, kEast, kLeftShoulder, kNorth, kRightShoulder, kLeftTrigger, kRightTrigger, kBack, kStart, kLeftStick, kRightStick };
-// The pictures every set shares
+// The pictures every set shares, but for the Original PSX one, which has its own (from kPsxShared on)
 enum Shared : int { kDpad, kDpadVertical, kDpadHorizontal, kDpadUp, kDpadDown, kDpadLeft, kDpadRight, kMoveLeftStick, kMoveRightStick, kSharedCount };
 
-constexpr int kPictureCount = kSetCount * kButtons + kSharedCount;
+constexpr int kPsxShared = kSetCount * kButtons + kSharedCount;
+constexpr int kPictureCount = kPsxShared + kSharedCount;
 constexpr std::uint8_t kFirstCode = 0x90;
 static_assert(kFirstCode + kPictureCount <= 0xff);
 
 constexpr int picture(Set set, int button) { return static_cast<int>(set) * kButtons + button; }
 constexpr int picture(Shared shared) { return kSetCount * kButtons + static_cast<int>(shared); }
+constexpr int picture(Set set, Shared shared) { return (set == Set::kOriginalPsx ? kPsxShared : kSetCount * kButtons) + static_cast<int>(shared); }
 constexpr bool is_code(std::uint32_t c) { return c >= kFirstCode && c < static_cast<std::uint32_t>(kFirstCode + kPictureCount); }
 constexpr int picture_of(std::uint32_t code) { return static_cast<int>(code) - kFirstCode; }
 inline std::string code(int picture) { return std::string(1, static_cast<char>(kFirstCode + picture)); }
@@ -77,11 +80,18 @@ inline std::string plain(const std::string& text) {
 
 // A picture's width for a height of 1: the shoulder buttons are wider than the round ones
 constexpr float aspect(int picture) {
+    if (picture >= kPsxShared) {   // the PSX games' d-pad arrows are pictures as wide as they need
+        constexpr std::array<float, kSharedCount> kWide = {1.0f, 0.5f, 1.7f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+        return kWide[static_cast<std::size_t>(picture - kPsxShared)];
+    }
     if (picture >= kSetCount * kButtons) {
         return 1.0f;
     }
     const int button = picture % kButtons;
     const bool shoulder = button == kLeftShoulder || button == kRightShoulder || button == kLeftTrigger || button == kRightTrigger;
+    if (picture / kButtons == static_cast<int>(Set::kOriginalPsx) && (shoulder || button == kBack || button == kStart)) {
+        return shoulder ? 1.9f : 1.6f;
+    }
     return shoulder ? 1.4f : 1.0f;
 }
 
