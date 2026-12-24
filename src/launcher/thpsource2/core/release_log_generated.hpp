@@ -38,7 +38,8 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 
 ## 🛹 Moves and tricks
 
-- Moveset: THPS2 as it was, or the moves of THPS1, THPS3 (reverts) or THPS4 (spine transfers, pivots, double flips)
+- Moveset: each level plays with the moves of its own game, or choose THPS1, THPS2, THPS3 (reverts) or THPS4 (spine transfers, pivots, double flips) for all of them in Settings > Player
+- Tricks: your skater's tricks from the game the level is from, or any one game's
 - THPS1's, THPS3's and THPS4's tricks in Edit Tricks
 
 ## 🎮 Controllers
@@ -68,7 +69,8 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 
 - Movies and Music pages: watch the games' movies, play every soundtrack
 - Your skater and deck shown on the Player page
-- Leaderboard: Contests and Gap Attack boards, and All movesets
+- Leaderboard: Contests and Gap Attack boards, All movesets, and levels grouped by game
+- A new setup copies an installed THPS2 into THPSource2's folder, so you can move that folder anywhere
 - Says how much room a disc needs before it is added, if there is too little
 - A second start brings the open launcher forward
 - A change log, and What's new after an update
