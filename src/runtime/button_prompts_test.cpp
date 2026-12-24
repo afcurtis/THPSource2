@@ -31,14 +31,14 @@ void check(bool ok, const char* what, int line) {
 
 void test_names() {
     const auto is = [](bp::Set set, int button, const char* wanted) { return std::strcmp(bp::name(set, button), wanted) == 0; };
-    CHECK(is(bp::Set::kXbox, bp::kSouth, "A") && is(bp::Set::kPlayStation, bp::kSouth, "CROSS") && is(bp::Set::kNintendo, bp::kSouth, "B"));
-    CHECK(is(bp::Set::kXbox, bp::kEast, "B") && is(bp::Set::kPlayStation, bp::kEast, "CIRCLE") && is(bp::Set::kNintendo, bp::kEast, "A"));
-    CHECK(is(bp::Set::kXbox, bp::kWest, "X") && is(bp::Set::kPlayStation, bp::kWest, "SQUARE") && is(bp::Set::kNintendo, bp::kWest, "Y"));
-    CHECK(is(bp::Set::kXbox, bp::kNorth, "Y") && is(bp::Set::kPlayStation, bp::kNorth, "TRIANGLE") && is(bp::Set::kNintendo, bp::kNorth, "X"));
-    CHECK(is(bp::Set::kNintendo, bp::kLeftTrigger, "ZL") && is(bp::Set::kPlayStation, bp::kStart, "OPTIONS") && is(bp::Set::kXbox, -1, "") && is(bp::Set::kXbox, 12, ""));
+    CHECK(is(bp::Set::kXbox, bp::kSouth, "A") && is(bp::Set::kPlayStation, bp::kSouth, "CROSS"));
+    CHECK(is(bp::Set::kXbox, bp::kEast, "B") && is(bp::Set::kPlayStation, bp::kEast, "CIRCLE"));
+    CHECK(is(bp::Set::kXbox, bp::kWest, "X") && is(bp::Set::kPlayStation, bp::kWest, "SQUARE"));
+    CHECK(is(bp::Set::kXbox, bp::kNorth, "Y") && is(bp::Set::kPlayStation, bp::kNorth, "TRIANGLE"));
+    CHECK(is(bp::Set::kXbox, bp::kLeftTrigger, "LT") && is(bp::Set::kPlayStation, bp::kStart, "OPTIONS") && is(bp::Set::kXbox, -1, "") && is(bp::Set::kXbox, 12, ""));
     using bp::Icons;
     CHECK(bp::set_for(Icons::kAutomatic, bp::kPadUnknown) == bp::Set::kXbox && bp::set_for(Icons::kAutomatic, bp::kPadPlayStation) == bp::Set::kPlayStation);
-    CHECK(bp::set_for(Icons::kAutomatic, bp::kPadNintendo) == bp::Set::kNintendo && bp::set_for(Icons::kPlayStation, bp::kPadXbox) == bp::Set::kPlayStation);
+    CHECK(bp::set_for(Icons::kPlayStation, bp::kPadXbox) == bp::Set::kPlayStation);
     for (int k = 0; k < bp::kPictureCount; ++k) {
         const auto c = static_cast<std::uint8_t>(bp::code(k)[0]);
         CHECK(bp::is_code(c) && bp::picture_of(c) == k);
@@ -92,8 +92,7 @@ void test_pictures() {
                 const bool clicks = k % bp::kButtons >= bp::kLeftStick && k < bp::kSetCount * bp::kButtons;
                 if (height == 27 && !same_art && !clicks) {
                     const bp::art::Picture q = bp::art::picture(other, height);
-                    const bool shared_look = (bp::name(static_cast<bp::Set>(k / bp::kButtons % bp::kSetCount), k % bp::kButtons) == std::string("L"));
-                    CHECK(q.argb != p.argb || shared_look);
+                    CHECK(q.argb != p.argb);
                 }
             }
         }
@@ -171,7 +170,7 @@ void test_original() {
 
 namespace png = thpsource2::png;
 void sheet(const std::filesystem::path& to, int height, const std::filesystem::path& data) {
-    const int cell = height * 2, columns = 12, rows = data.empty() ? 4 : 8;
+    const int cell = height * 2, columns = 12, rows = data.empty() ? 3 : 7;
     png::Image image(columns * cell, rows * cell * 2);
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
@@ -208,21 +207,21 @@ void sheet(const std::filesystem::path& to, int height, const std::filesystem::p
             for (int k = 0; k < bp::kPictureCount; ++k) {
                 if (const int at = bp::original::source_of(k); at >= 0) {
                     bool own = false;
-                    put_picture(bp::original::picture(k, 0, height, read, &own), at % columns, (files ? 4 : 6) + at / columns);
+                    put_picture(bp::original::picture(k, 0, height, read, &own), at % columns, (files ? 3 : 5) + at / columns);
                     if (files && height == 30) {
-                        std::printf("row %d column %d: %s\n", 4 + at / columns, at % columns, own ? "drawn by us" : bp::original::kSources[static_cast<std::size_t>(at)].file);
+                        std::printf("row %d column %d: %s\n", 3 + at / columns, at % columns, own ? "drawn by us" : bp::original::kSources[static_cast<std::size_t>(at)].file);
                     }
                 }
             }
         }
     }
-    for (int set = 0; set < 3; ++set) {
+    for (int set = 0; set < 2; ++set) {
         for (int button = 0; button < bp::kButtons; ++button) {
             put(bp::picture(static_cast<bp::Set>(set), button), button, set);
         }
     }
     for (int k = 0; k < bp::kSharedCount; ++k) {
-        put(bp::picture(static_cast<bp::Shared>(k)), k, 3);
+        put(bp::picture(static_cast<bp::Shared>(k)), k, 2);
     }
     std::string error;
     CHECK(png::write(to, image, false, error));

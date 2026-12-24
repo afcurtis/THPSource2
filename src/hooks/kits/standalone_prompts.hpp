@@ -1,5 +1,5 @@
 // Button prompts (plans LaunchFixes.md M4c): the game's texts name the button that does it on the device used last, the pad's as a picture (button_prompts.hpp). Only with
-// OT_BUTTON_ICONS=auto|xbox|playstation|nintendo|psx; without it, or off, every text is retail's.
+// OT_BUTTON_ICONS=auto|xbox|playstation|psx; without it, or off, every text is retail's.
 #pragma once
 
 #include "../../hal/input.h"

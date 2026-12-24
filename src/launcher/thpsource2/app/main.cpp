@@ -1042,7 +1042,7 @@ private:
     bool styled = false;          // rescale has made the style once
     bool pad_input = false;       // the last input was the controller's (not a key or the mouse): the hint bar shows its buttons, Console mode hides the pointer
     bool cursor_hidden = false;
-    SDL_GamepadType pad_type = SDL_GAMEPAD_TYPE_STANDARD;   // the last controller used: its buttons' labels (Xbox letters, PlayStation shapes, Nintendo letters)
+    SDL_GamepadType pad_type = SDL_GAMEPAD_TYPE_STANDARD;   // the last controller used: its buttons' labels (Xbox letters, PlayStation shapes)
     int initials_edit = -1;       // Console mode's initials: the letter being changed (0..2), -1 none
     int initials_edit_frame = -1; // the frame the change began (its own press does not end it)
     int last_mode = -1;           // the way to start last used: -1 Classic Mode, 0..3 the quick starts (scripts only), kLastModeSplit, kLastModeArcade (Console mode focuses it on the home page)
@@ -4591,13 +4591,13 @@ private:
         const char* name = count > 0 ? SDL_GetGamepadNameForID(pads[0]) : nullptr;
         dim_wrapped("These settings apply to every controller, for both players. Choose who uses which controller in Players.");
         section("Controller");
-        row("Connected", "Xbox, PlayStation, Switch Pro and most other controllers are supported.");
+        row("Connected", "Xbox, PlayStation and most other controllers are supported.");
         if (count == 0) {
             ImGui::TextColored(kDim, "No controller connected");
         } else {
             ImGui::TextColored(kGood, "%s", name != nullptr ? name : "Controller connected");
         }
-        tooltip("Xbox, PlayStation, Switch Pro and most other controllers are supported.");
+        tooltip("Xbox, PlayStation and most other controllers are supported.");
         SDL_free(pads);
         int stick = static_cast<int>(settings.movement_stick) + 1;
         static const char* const kSticks[] = {"D-pad only", "Left stick", "Right stick"};
@@ -4606,9 +4606,9 @@ private:
             settings.movement_stick = static_cast<MovementStick>(stick - 1);
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
-        static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Nintendo", "Original PSX"};
+        static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Original PSX"};
         combo_row("Button icons", "Shows your controller's buttons in the game's messages and Arcade's menus. Automatic picks them for your controller. Original PSX is the button pictures of the PlayStation game. Off keeps the original messages.",
-                  settings.button_icons, kButtonIcons, 6);
+                  settings.button_icons, kButtonIcons, 5);
         combo_row("Vibration", "Use in-game option follows the game's own vibration setting.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
         check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. Can slow startup by up to 20 seconds. Restart to apply.", settings.directinput_pads);
 
@@ -11341,9 +11341,9 @@ private:
         switch (settings.button_icons) {
         case 2: return SDL_GAMEPAD_TYPE_XBOXONE;
         case 3: return SDL_GAMEPAD_TYPE_PS5;
-        case 4: return SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
-        case 5: return SDL_GAMEPAD_TYPE_PS3;
-        default: return pad_type;
+        case 4: return SDL_GAMEPAD_TYPE_PS3;
+        default:   // PlayStation's kinds, and Xbox's names by place for every other pad
+            return pad_type == SDL_GAMEPAD_TYPE_PS3 || pad_type == SDL_GAMEPAD_TYPE_PS4 || pad_type == SDL_GAMEPAD_TYPE_PS5 ? pad_type : SDL_GAMEPAD_TYPE_XBOXONE;
         }
     }
 
@@ -11363,16 +11363,14 @@ private:
         }
         const SDL_GamepadType pad_type = shown_pad_type();
         const bool ps = pad_type == SDL_GAMEPAD_TYPE_PS3 || pad_type == SDL_GAMEPAD_TYPE_PS4 || pad_type == SDL_GAMEPAD_TYPE_PS5;
-        const bool nintendo = pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
-                              pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT || pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;
         if (hint.pad >= 100) {   // the triggers
             const bool right = hint.pad == 101;
-            return label(ps ? (right ? "R2" : "L2") : nintendo ? (right ? "ZR" : "ZL") : (right ? "RT" : "LT"), d * 1.3f);
+            return label(ps ? (right ? "R2" : "L2") : (right ? "RT" : "LT"), d * 1.3f);
         }
         const auto button = static_cast<SDL_GamepadButton>(hint.pad);
         switch (button) {
-        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return label(ps ? "L1" : nintendo ? "L" : "LB", d * 1.3f);
-        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return label(ps ? "R1" : nintendo ? "R" : "RB", d * 1.3f);
+        case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: return label(ps ? "L1" : "LB", d * 1.3f);
+        case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: return label(ps ? "R1" : "RB", d * 1.3f);
         case SDL_GAMEPAD_BUTTON_START: {   // three lines (the menu button)
             const float w = d * 1.3f;
             draw->AddRectFilled(ImVec2(at, mid - d * 0.5f), ImVec2(at + w, mid + d * 0.5f), plate, d * 0.3f);
@@ -11424,16 +11422,15 @@ private:
             draw->AddCircleFilled(c, r, plate, 24);
             draw->AddTriangle(ImVec2(c.x, c.y - k * 1.1f), ImVec2(c.x + k, c.y + k * 0.75f), ImVec2(c.x - k, c.y + k * 0.75f), IM_COL32(64, 226, 160, 255), line);
             break;
-        default: {   // A, B, X, Y: Xbox's colours (a Nintendo pad's letters sit elsewhere; SDL says which)
+        default: {   // A, B, X, Y: Xbox's colours
             const char* letter = name == SDL_GAMEPAD_BUTTON_LABEL_A ? "A" : name == SDL_GAMEPAD_BUTTON_LABEL_B ? "B" : name == SDL_GAMEPAD_BUTTON_LABEL_X ? "X" : "Y";
-            const ImU32 fill = nintendo ? plate
-                               : name == SDL_GAMEPAD_BUTTON_LABEL_A ? IM_COL32(62, 160, 60, 255)
+            const ImU32 fill = name == SDL_GAMEPAD_BUTTON_LABEL_A ? IM_COL32(62, 160, 60, 255)
                                : name == SDL_GAMEPAD_BUTTON_LABEL_B ? IM_COL32(205, 55, 50, 255)
                                : name == SDL_GAMEPAD_BUTTON_LABEL_X ? IM_COL32(40, 110, 215, 255)
                                                                      : IM_COL32(225, 175, 25, 255);
             draw->AddCircleFilled(c, r, fill, 24);
             const ImVec2 size = ImGui::CalcTextSize(letter);
-            draw->AddText(ImVec2(c.x - size.x * 0.5f, c.y - size.y * 0.5f), nintendo ? ink : IM_COL32(255, 255, 255, 255), letter);
+            draw->AddText(ImVec2(c.x - size.x * 0.5f, c.y - size.y * 0.5f), IM_COL32(255, 255, 255, 255), letter);
             break;
         }
         }

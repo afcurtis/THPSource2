@@ -854,7 +854,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all five (Extended)
     s.remember_camera = enhanced;        // the originals start every run on the game's first camera, as retail
     s.play_movies = true;
-    s.button_icons = enhanced ? 1 : psx ? 5 : 0;   // Original PC's texts name the keys, as it did; the PlayStation's its own button pictures
+    s.button_icons = enhanced ? 1 : psx ? 4 : 0;   // Original PC's texts name the keys, as it did; the PlayStation's its own button pictures
     // The originals are vanilla: no FPS counter, no new gap message or trophy card, none of the added picture effects, the level's own time of day and weather
     if (!enhanced) {
         s.show_fps = false;

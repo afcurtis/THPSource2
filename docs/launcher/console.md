@@ -19,8 +19,8 @@ The launcher as a full-screen front end for a TV, led by a controller (`set_cons
   B or Esc on the home page asks "Quit to Desktop?" (A or Enter quits, B or Esc stays).
 - **The hint bar** replaces the footer (always shown, the home page too): at the left the focused item's tooltip text (hover tooltips are off
   while a controller leads: `tooltip` writes the focused item's text instead), the settings' Presets or Split Screen's Start on their pages, where the text has two lines over the bar instead (`help_lines_shown`; with the arrow keys too, `g_key_help`); at the right what the buttons do on the page, drawn
-  as the last controller labels them (`SDL_GetGamepadButtonLabelForType`: Xbox's coloured A B X Y, PlayStation's shapes, Nintendo's letters; LB/RB, L1/R1 or L/R; LT/RT,
-  L2/R2 or ZL/ZR; the menu and view buttons), or as key caps (Enter, Esc, F11) when the keyboard or mouse was used last. The pointer hides while a controller is in use
+  as the last controller labels them (`SDL_GetGamepadButtonLabelForType`: Xbox's coloured A B X Y, PlayStation's shapes; every other pad has Xbox's by place; LB/RB or L1/R1; LT/RT
+  or L2/R2; the menu and view buttons), or as key caps (Enter, Esc, F11) when the keyboard or mouse was used last. The pointer hides while a controller is in use
   and comes back when the mouse moves more than a nudge.
 - **A status** (a file not saved, bindings in conflict) has a line of its own over the bar, on every page (`status_line_shown`, 2026-12-24; the desktop's footer the same, its home page in the footer itself).
 - **Moving about:** pages and notices are `ImGuiChildFlags_NavFlattened` (2026-12-24): Down walks from the header through a notice and the tabs into the page and on to the presets or Done. A new page or

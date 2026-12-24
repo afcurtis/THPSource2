@@ -121,7 +121,7 @@ typedef struct OtHalGamepadState {
     uint32_t connected;
     uint32_t buttons; /* OtHalGamepadButton */
     int16_t axes[OT_GAMEPAD_AXIS_COUNT];
-    uint16_t kind; /* what its buttons look like: 0 unknown, 1 Xbox, 2 PlayStation, 3 Nintendo (the button prompts, button_prompts.hpp PadKind) */
+    uint16_t kind; /* what its buttons look like: 0 unknown, 1 Xbox, 2 PlayStation (the button prompts, button_prompts.hpp PadKind) */
 } OtHalGamepadState;
 
 /* Everything one poll reports. */

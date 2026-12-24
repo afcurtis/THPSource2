@@ -13,27 +13,26 @@
 namespace opentony::runtime::prompts {
 
 // What a pad's buttons look like. kOriginalPsx: the PSX games' own pictures (button_original.hpp).
-enum class Set : std::uint8_t { kXbox, kPlayStation, kNintendo, kOriginalPsx, kCount };
+enum class Set : std::uint8_t { kXbox, kPlayStation, kOriginalPsx, kCount };
 constexpr int kSetCount = static_cast<int>(Set::kCount);
 
 // The launcher's "Button icons" (OT_BUTTON_ICONS); unset, as in every gate and scenario: off
-enum class Icons : std::uint8_t { kOff, kAutomatic, kXbox, kPlayStation, kNintendo, kOriginalPsx, kCount };
-constexpr std::array<const char*, static_cast<std::size_t>(Icons::kCount)> kIconsKeys = {"off", "auto", "xbox", "playstation", "nintendo", "psx"};
+enum class Icons : std::uint8_t { kOff, kAutomatic, kXbox, kPlayStation, kOriginalPsx, kCount };
+constexpr std::array<const char*, static_cast<std::size_t>(Icons::kCount)> kIconsKeys = {"off", "auto", "xbox", "playstation", "psx"};
 
 // The pad's kind as the input service reports it (OtHalGamepadState::kind)
-enum PadKind : std::uint16_t { kPadUnknown = 0, kPadXbox = 1, kPadPlayStation = 2, kPadNintendo = 3 };
+enum PadKind : std::uint16_t { kPadUnknown = 0, kPadXbox = 1, kPadPlayStation = 2 };
 
 constexpr Set set_for(Icons icons, std::uint16_t pad_kind) {
     switch (icons) {
     case Icons::kXbox: return Set::kXbox;
     case Icons::kPlayStation: return Set::kPlayStation;
-    case Icons::kNintendo: return Set::kNintendo;
     case Icons::kOriginalPsx: return Set::kOriginalPsx;
-    default: return pad_kind == kPadPlayStation ? Set::kPlayStation : pad_kind == kPadNintendo ? Set::kNintendo : Set::kXbox;
+    default: return pad_kind == kPadPlayStation ? Set::kPlayStation : Set::kXbox;
     }
 }
 
-// The buttons in the numbering of the game's [JOYPAD] entries (standalone_platform.cpp pad_joystick_view): by place, so Nintendo's south is its B
+// The buttons in the numbering of the game's [JOYPAD] entries (standalone_platform.cpp pad_joystick_view): by place
 constexpr int kButtons = 12;
 enum Button : int { kWest, kSouth, kEast, kLeftShoulder, kNorth, kRightShoulder, kLeftTrigger, kRightTrigger, kBack, kStart, kLeftStick, kRightStick };
 // The pictures every set shares, but for the Original PSX one, which has its own (from kPsxShared on)
@@ -56,7 +55,6 @@ constexpr const char* name(Set set, int button) {
     constexpr const char* kNames[kSetCount][kButtons] = {
         {"X", "A", "B", "LB", "Y", "RB", "LT", "RT", "VIEW", "MENU", "LS", "RS"},
         {"SQUARE", "CROSS", "CIRCLE", "L1", "TRIANGLE", "R1", "L2", "R2", "CREATE", "OPTIONS", "L3", "R3"},
-        {"Y", "B", "A", "L", "X", "R", "ZL", "ZR", "MINUS", "PLUS", "LS", "RS"},
         {"SQUARE", "X", "CIRCLE", "L1", "TRIANGLE", "R1", "L2", "R2", "SELECT", "START", "L3", "R3"},
     };
     return button >= 0 && button < kButtons ? kNames[static_cast<int>(set)][button] : "";

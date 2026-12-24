@@ -176,13 +176,7 @@ inline Picture picture(int number, int height) {
         return paint.take();
     case kStart:
     case kBack:
-        if (set == Set::kNintendo) {
-            round_plate(kPlate);
-            paint.fill(kInk, [&](P p) {
-                const float across = box(p, 0.0f, 0.0f, 0.5f, 0.13f, 0.02f);
-                return button == kStart ? std::min(across, box(p, 0.0f, 0.0f, 0.13f, 0.5f, 0.02f)) : across;
-            });
-        } else if (playstation) {   // a narrow upright button; three lines beside Options, three rays over Create
+        if (playstation) {   // a narrow upright button; three lines beside Options, three rays over Create
             round_plate(kPlate);
             if (button == kStart) {
                 paint.fill(kInk, [](P p) { return std::min({stroke(p, {-0.38f, -0.32f}, {0.38f, -0.32f}, 0.075f), stroke(p, {-0.38f, 0.0f}, {0.38f, 0.0f}, 0.075f), stroke(p, {-0.38f, 0.32f}, {0.38f, 0.32f}, 0.075f)}); });
@@ -214,11 +208,7 @@ inline Picture picture(int number, int height) {
         }
         return paint.take();
     }
-    if (set == Set::kNintendo) {
-        round_plate(kPlate);
-    } else {
-        round_plate(button == kSouth ? 0x2f9a35 : button == kEast ? 0xcf352f : button == kWest ? 0x2367d3 : 0xd79a0c, 0xe6e8ec);
-    }
+    round_plate(button == kSouth ? 0x2f9a35 : button == kEast ? 0xcf352f : button == kWest ? 0x2367d3 : 0xd79a0c, 0xe6e8ec);
     paint.fill(0xffffff, [&](P p) { return letter_at(p, name(set, button)[0], 0.0f, 0.0f, 0.95f, 0.115f); });
     return paint.take();
 }

@@ -1009,16 +1009,16 @@ void test_settings() {
                 apply_preset(on, which, upscaled);
                 IniFile file;
                 write_settings(file, on);
-                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 ? 1 : which == 1 ? 0 : 5));
+                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 ? 1 : which == 1 ? 0 : 4));
                 CHECK(preset_of(without(file), upscaled) == which && without(file).button_icons == on.button_icons);
-                file.set("Gamepad", "ButtonIcons", "4");
-                CHECK(preset_of(read_settings(file), upscaled) == -1 && read_settings(file).button_icons == 4);
+                file.set("Gamepad", "ButtonIcons", "3");
+                CHECK(preset_of(read_settings(file), upscaled) == -1 && read_settings(file).button_icons == 3);
                 on.frame_rate = 144;
                 write_settings(file, on);
                 CHECK(without(file).button_icons == 1);
             }
         }
-        CHECK(read_settings(IniFile::parse("[Gamepad]\nButtonIcons=9\n")).button_icons == 5);
+        CHECK(read_settings(IniFile::parse("[Gamepad]\nButtonIcons=9\n")).button_icons == 4);
         {
             Settings psx = default_settings();
             apply_preset(psx, 2);

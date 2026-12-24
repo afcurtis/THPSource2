@@ -17,7 +17,7 @@
 //     <poll> pad down|up <button>          pad 0's button, numbered as the play log's `pad button` lines (SDL's: 0 south .. 14 d-pad right; OtHalGamepadButton bit N)
 //     <poll> pad axis <n> <value>          pad 0's axis n (OtHalGamepadAxis: 0..3 sticks, 4 and 5 triggers), -32768..32767; any pad line makes the pad connected
 //     <poll> pad remove                    pad 0 is unplugged; the next pad line plugs it in again
-//     <poll> pad kind <n>                  what the pad's buttons look like: 1 Xbox, 2 PlayStation, 3 Nintendo (OtHalGamepadState::kind)
+//     <poll> pad kind <n>                  what the pad's buttons look like: 1 Xbox, 2 PlayStation (OtHalGamepadState::kind)
 //     <poll> pad2 ...                      the same for the second pad (a Split Screen's player two)
 // (scripts/input_log_to_script.py turns a play log, input.txt, into this.) A scripted key counts as held whatever the window's focus is. OT_INPUT_TRACE=1 prints each poll that changed the key set, and each that changed the pad (buttons, the six axes, and the joystick x y words the game reads).
 // Values hold until changed, like keys; names are the SDL numbers above (axes 0 lx, 1 ly, 2 rx, 3 ry, 4 lt, 5 rt; buttons: 0 south, 1 east, 2 west, 3 north, 4 back, 6 start, 7 l3, 8 r3, 9 l1, 10 r1, 11..14 d-pad up down left right).
