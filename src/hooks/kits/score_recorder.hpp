@@ -283,6 +283,15 @@ public:
         write(record);
     }
 
+    // A contest of a THPS4 career run, written at once in Arcade too: the run goes on after it, may hold several, and has no results screen
+    void contest(const sc::Record& record, bool cheat) {
+        if (cheat) {
+            log("scores: competition not recorded (cheat on)");
+            return;
+        }
+        write(record);
+    }
+
     // a visit's biggest combo (stats_collector.hpp's combo sink; the cheat is its to judge): one line, beside any run held for its initials
     void combo(const sc::Record& record) {
         sc::Record r = record;

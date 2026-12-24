@@ -207,6 +207,17 @@ void test_sessions(const fs::path& scratch) {
     CHECK(log.back() == "scores: recorded competition NY City 178.6 gold (best heat 151230) 'AFC'");
     const sc::File back = sc::load(file);
     CHECK(back.bad_lines == 0 && back.records.size() == 4 && written.size() == 4);
+    // a THPS4 career's contest, with Arcade holding runs: written at once, no results screen's outcome; a cheat keeps it off
+    recorder.set_hold(true);
+    (void)recorder.take_outcome();   // (the speed run with a cheat, above)
+    comp.level = 32;
+    comp.level_name = sc::level_name(32);
+    recorder.contest(comp, true);
+    CHECK(log.back() == "scores: competition not recorded (cheat on)" && written.size() == 4);
+    recorder.contest(comp, false);
+    CHECK(written.size() == 5 && !recorder.held() && !recorder.has_outcome());
+    const sc::File with = sc::load(file);
+    CHECK(with.records.size() == 5 && with.records.back().level == 32 && with.records.back().judged == 1786 && with.records.back().medal == "gold");
     if (back.records.size() == 4) {
         CHECK(back.records[0].mode == sc::Mode::Single && back.records[1].mode == sc::Mode::SpeedRun && back.records[1].time_ms == 245320);
         CHECK(back.records[2].mode == sc::Mode::Career && back.records[3].mode == sc::Mode::Competition && back.records[3].judged == 1786);

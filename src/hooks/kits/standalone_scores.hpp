@@ -24,6 +24,7 @@ struct SessionResult {
     std::string medal;          // gold, silver, bronze, none
     bool cash = false;          // a speed run of all ten goals, the 100% one (every cash icon) too: its own board
     bool cheat = false;         // a cheat was on at some poll of it
+    bool in_run = false;        // a THPS4 career's contest: the run goes on, so it is written at once, with no Arcade results screen
     std::vector<opentony::scores::Split> splits;   // a speed run's goals in the order got (ArcadeMode.md A7)
 };
 void scores_session(const SessionResult& result);

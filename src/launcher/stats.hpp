@@ -2589,6 +2589,12 @@ inline constexpr int kContestLevels[] = {2, 5, 7, 17, 20, 22, 25, 28, 30};
 inline bool is_contest_level(int level) {
     return std::find(std::begin(kContestLevels), std::end(kContestLevels), level) != std::end(kContestLevels);
 }
+// THPS4's contests are goals of its career (goals4.bin's type kContest: every level but Little Big World). They are on the Contests board alone: their golds are counted
+// from the career's own file (thps4_progress.hpp), so they are no is_contest_level, which completion and the medal counts go by
+inline constexpr int kThps4Contests = 7;   // 32..38
+inline bool is_board_contest(int level) {
+    return is_contest_level(level) || (level >= opentony::scores::kThps4First && level < opentony::scores::kThps4First + kThps4Contests);
+}
 inline int medal_rank(const std::string& m) { return m == "gold" ? 3 : m == "silver" ? 2 : m == "bronze" ? 1 : 0; }
 // a skater's best medal on a contest level, from the scores file and the career files: "gold", "silver", "bronze" or empty
 inline std::string best_medal(const std::vector<opentony::scores::Record>& runs, int skater, int level, const SavedCareer& saved = {}) {
@@ -2794,14 +2800,14 @@ inline std::string percent_tenth(int got, int total) {
 
 // The Contests board's tiles, on one contest level or all of them (-1), with one game's moves (the score file's `rules`; none: any): the run with the highest judged total, the
 // run with the highest heat (`score`: the better of the two heats that count, all the file has) and the biggest combo. A combo line does not say its mode, so the
-// combo is the visits': `career` on a contest level is a contest, `single` there can be a plain session
+// combo is the visits': `career` on a contest level is a contest, `single` there can be a plain session. A THPS4 level has none: its career visit is the whole free roam
 struct ContestBests {
     std::optional<opentony::scores::Record> total, heat;
     std::optional<BestRecord> combo;
 };
 inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& runs, const std::vector<Visit>& visits, int level, const std::optional<std::string>& rules) {
     namespace sc = opentony::scores;
-    const auto here = [level](int l) { return is_contest_level(l) && (level < 0 || l == level); };
+    const auto here = [level](int l) { return is_board_contest(l) && (level < 0 || l == level); };
     ContestBests out;
     for (const sc::Record& r : runs) {
         if (r.mode != sc::Mode::Competition || (rules && r.rules != *rules) || !here(progress_level(r.level))) {
@@ -2818,7 +2824,7 @@ inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& r
     for (const Visit& v : visits) {
         const std::int64_t moves = std::max<std::int64_t>(v.counter(kRulesKey), 0);
         const std::string tag = moves == 0 ? std::string() : moves == 9 ? std::string("custom") : "thps" + std::to_string(moves);
-        if (v.mode == "career" && (!rules || tag == *rules) && here(progress_level(v.level))) {
+        if (v.mode == "career" && (!rules || tag == *rules) && is_contest_level(progress_level(v.level)) && here(progress_level(v.level))) {
             contests.push_back(v);
         }
     }

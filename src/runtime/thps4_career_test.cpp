@@ -599,6 +599,14 @@ void test_contest_rules() {
     const int small = low.score(0, 0);
     low.judge(5000, 0);
     expect(low.heat() == 2 && !low.over() && low.medal() == 0 && low.score(0, 1) > small, "more points, a better mark");
+    low.judge(3000, 0);
+    expect(low.over() && low.best_points() == 5000, "the better trick score of the two heats that count");
+    Contest fallen;   // the highest trick score, judged lowest for its falls, is not one that counts
+    fallen.begin(g_goals, 0, 5);
+    fallen.judge(5000, 0);
+    fallen.judge(5100, 200);
+    fallen.judge(4900, 0);
+    expect(fallen.score(0, 1) < fallen.score(0, 0) && fallen.score(0, 1) < fallen.score(0, 2) && fallen.best_points() == 5000, "the dropped heat's score is left out");
 }
 
 // a contest played to its end with the same score in each heat; the medal it gave

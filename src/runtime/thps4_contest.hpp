@@ -25,6 +25,7 @@ public:
     [[nodiscard]] bool dropped(int judge) const { return judge == low_ || judge == high_; }
     [[nodiscard]] int score(int rider, int heat) const { return scores_[rider][heat]; }
     [[nodiscard]] int total(int rider) const;                               // the first heat's score, then the best two together
+    [[nodiscard]] std::int64_t best_points() const;                         // the player's better trick score of the two heats that count
     [[nodiscard]] int at(int place) const { return order_[place]; }         // the rider in that place
     [[nodiscard]] int place() const;                                        // the player's, 0 the first
     [[nodiscard]] int medal() const { return over() && place() < 3 ? 3 - place() : 0; }   // 3 gold, 2 silver, 1 bronze
@@ -36,6 +37,7 @@ private:
     std::uint32_t bail_first_ = 0, bail_below_ = 0;
     std::uint32_t seed_ = 0;
     int heat_ = 0;
+    std::int64_t points_[kHeats] = {};   // the player's trick score in each heat
     int marks_[kJudges] = {};
     int low_ = -1, high_ = -1;
     int scores_[kRiders][kHeats] = {};

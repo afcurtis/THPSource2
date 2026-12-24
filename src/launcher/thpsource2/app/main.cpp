@@ -5631,8 +5631,8 @@ private:
         // a custom park's runs stay in the file but are never shown: any park can be built for a record (the person, 2026-12-20). `order` keeps the file's
         // numbering, so board_before_play (the file's count) still marks the session's runs
         std::erase_if(board.records, [](const sc::Record& r) { return r.level == sc::kCustomParkLevel || sc::is_park(r.level); });   // (and the pre-made parks: L9)
-        // the Contests board is the nine real contests: the runs of the older Competition mode on any level stay in the file, unshown (the person, 2026-12-23)
-        std::erase_if(board.records, [](const sc::Record& r) { return r.mode == sc::Mode::Competition && !opentony::stats::is_contest_level(r.level); });
+        // the Contests board is the nine real contests and THPS4's seven: the runs of the older Competition mode on any level stay in the file, unshown (the person, 2026-12-23)
+        std::erase_if(board.records, [](const sc::Record& r) { return r.mode == sc::Mode::Competition && !opentony::stats::is_board_contest(r.level); });
         board_loaded = true;
         overall.reset();
         board_thps2 = sc::with_rules(board.records, {});
@@ -7657,7 +7657,7 @@ private:
             const int set = sc::level_set_of(id);
             const bool offered = set < opentony::runtime::level_set::kThps3 || levels_in(set) || !sc::best(board_shown, id, kind, 1).empty();
             if (id != sc::kCustomParkLevel && !sc::thps2_copy(id) && (!speed || board_speed_run_level(id)) &&
-                (kind != sc::Board::Competitions || opentony::stats::is_contest_level(id)) && offered) {
+                (kind != sc::Board::Competitions || opentony::stats::is_board_contest(id)) && offered) {
                 rows.push_back(row_of(id));
             }
         }
@@ -7797,7 +7797,7 @@ private:
             tooltip("The Moveset (Settings > Player) the runs were played with. New bests count within one moveset.");
         }
         const sc::Board kind = board_of_kind(board_kind);
-        if (kind == sc::Board::Competitions && board_level != kAllLevels && !opentony::stats::is_contest_level(board_level)) {   // a level of another board
+        if (kind == sc::Board::Competitions && board_level != kAllLevels && !opentony::stats::is_board_contest(board_level)) {   // a level of another board
             board_level = kAllLevels;
         }
         ImGui::Spacing();

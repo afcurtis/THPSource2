@@ -20,6 +20,7 @@
 #include "standalone_moves.hpp"
 #include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
+#include "score_recorder.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_trick_list.hpp"
 
@@ -297,6 +298,20 @@ void say_heat() {
         std::to_string(c.place() + 1) + (c.over() ? ", medal " + std::to_string(c.medal()) : ""));
 }
 
+// The contest that has just been decided, on the launcher's Contests board (the score file), once each time one is skated to its end
+void record_contest() {
+    const t4::Contest& c = g.career.contest();
+    SessionResult result;
+    result.level = g.level;
+    result.skater = g.skater;
+    result.score = c.best_points();
+    result.judged = c.total(0);
+    result.medal = scores::medal_of_place(c.place());
+    result.cheat = g.cheat;
+    result.in_run = true;
+    scores_session(result);
+}
+
 void lend(const t4::Goal& goal);
 void give_back();
 void look_for_hidden(int row);
@@ -357,6 +372,9 @@ void act(std::uint32_t skater, const std::vector<t4::Event>& events) {
             stop(skater);
             call_native_or_seam(kPlaySound, {kSoundTimeUp, 0x2000, 0});
             say_heat();
+            if (g.career.contest().over()) {
+                record_contest();
+            }
             break;
         case t4::Event::kFailed:
             call_native_or_seam(kPlaySound, {kSoundTimeUp, 0x2000, 0});

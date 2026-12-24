@@ -46,7 +46,8 @@ void Contest::judge(std::int64_t points, std::uint32_t bails) {
     if (over()) {
         return;
     }
-    const auto score = static_cast<std::uint64_t>(std::max<std::int64_t>(points, 0));
+    points_[heat_] = std::max<std::int64_t>(points, 0);
+    const auto score = static_cast<std::uint64_t>(points_[heat_]);
     // the part of the way from `from` to `to`, of `worth` tenths (Q12, as the original)
     const auto between = [&](std::uint64_t from, std::uint64_t to, int worth) {
         return static_cast<int>(((((score - from) << 12) / std::max<std::uint64_t>(to - from, 1)) * static_cast<std::uint64_t>(worth)) >> 12);
@@ -99,6 +100,18 @@ void Contest::judge(std::int64_t points, std::uint32_t bails) {
 int Contest::total(int rider) const {
     const int* s = scores_[rider];
     return s[0] + s[1] + s[2] - (heat_ > 1 ? std::min({s[0], s[1], s[2]}) : 0);
+}
+
+std::int64_t Contest::best_points() const {
+    int dropped = kHeats - 1;   // the lowest judged; of equal ones the later (as standalone_challenge.cpp's)
+    for (int h = kHeats - 2; h >= 0; --h) {
+        dropped = scores_[0][h] < scores_[0][dropped] ? h : dropped;
+    }
+    std::int64_t best = 0;
+    for (int h = 0; h < kHeats; ++h) {
+        best = h != dropped ? std::max(best, points_[h]) : best;
+    }
+    return best;
 }
 
 int Contest::place() const { return static_cast<int>(std::find(order_, order_ + kRiders, 0) - order_); }

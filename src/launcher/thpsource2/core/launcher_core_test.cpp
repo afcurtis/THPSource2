@@ -2901,6 +2901,19 @@ void test_stats(const fs::path& scratch) {
         CHECK(st::percent_tenth(0, 0) == "-" && st::percent_tenth(168, 2791) == "6.0%" && st::percent_tenth(2790, 2791) == "99.9%" && st::percent_tenth(5, 5) == "100%" && st::percent_tenth(1, 2791) == "0.0%");
         CHECK(st::is_contest_level(2) && st::is_contest_level(5) && st::is_contest_level(7) && st::is_contest_level(17) && st::is_contest_level(28) && !st::is_contest_level(0) && !st::is_contest_level(8) &&
               !st::is_contest_level(14));
+        {   // THPS4's contests: on the Contests board, in no completion and no medal count (their golds are the career's goals)
+            CHECK(st::is_board_contest(2) && st::is_board_contest(32) && st::is_board_contest(38) && !st::is_board_contest(39) && !st::is_board_contest(31) && !st::is_board_contest(0));
+            opentony::scores::Record college;
+            college.mode = opentony::scores::Mode::Competition;
+            college.level = 32, college.skater = 0, college.judged = 1900, college.score = 70000, college.medal = "gold";
+            st::Visit roam;
+            roam.level = 32, roam.mode = "career";
+            roam.records.push_back({"best_combo", 99000, {}});
+            const st::ContestBests bests = st::contest_bests({college}, {roam}, 32, "");
+            CHECK(bests.total && bests.total->judged == 1900 && bests.heat && bests.heat->score == 70000 && !bests.combo && st::contest_bests({college}, {roam}, -1, "").total);
+            CHECK(st::skater_medals({college}, 0).golds == 0 && st::skater_medals({college}, 0).levels == 9 && st::contest_golds({college}, 32).golds == 0 &&
+                  st::level_completion({}, {college}, 32).golds_total == 0 && st::skater_career({}, 0, {college}).got == 0);
+        }
         // the roster: every character but the fourth created skater (16), which the game never offers: "5 / 19 skaters"
         CHECK(st::is_listed_skater(0) && st::is_listed_skater(13) && st::is_listed_skater(15) && !st::is_listed_skater(16) && st::is_listed_skater(19) &&
               !st::is_listed_skater(20) && !st::is_listed_skater(-1) && st::skater_total() == 19);

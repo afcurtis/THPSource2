@@ -545,7 +545,12 @@ void scores_session(const SessionResult& result) {
     record.judged = result.judged;
     record.medal = result.medal;
     record.splits = result.splits;
-    g_recorder->session(record, result.cheat || cheat_on_now());
+    const bool cheat = result.cheat || cheat_on_now();
+    if (result.in_run) {
+        g_recorder->contest(record, cheat);
+    } else {
+        g_recorder->session(record, cheat);
+    }
 }
 
 }  // namespace opentony::kitdll
