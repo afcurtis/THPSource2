@@ -20,6 +20,7 @@
 
 #include "bindings.hpp"
 #include "deck_library.hpp"
+#include "disk_room.hpp"
 #include "skater_model.hpp"
 #include "film_library.hpp"
 #include "film_player.hpp"
@@ -924,8 +925,11 @@ public:
         ImGui::BeginChild("##column", ImVec2(column, 0), ImGuiChildFlags_NavFlattened,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
         header();
-        if (screen == Screen::Setup) {
+        if (screen == Screen::Setup) {   // (an area of its own: with an import and a message under it the page can be longer than the window)
+            ImGui::BeginChild("##setup", ImVec2(0, 0), ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
             setup_screen();
+            pad_scroll();
+            ImGui::EndChild();
         } else {
             main_screen();
         }
@@ -1242,7 +1246,8 @@ private:
     bool upscale_state_valid = false;
     struct Crash {   // the crash panel (note_crash)
         bool active = false;
-        std::string verdict, reason, message;
+        std::string message;
+        bool kept = false;           // the run kept its progress: Arcade's career is written as each goal is got
         bool message_bad = false;
         bool debug = false;          // the run was a debug-mode one: the panel keeps its manual zip and the run's folder; off, the zip is made at once
         char description[2048] = {};   // what the player says they were doing; goes into the zip as what_happened.txt
@@ -1628,6 +1633,11 @@ private:
             return true;
         }
         const fs::path root = imported_root();
+        const std::string what = set == kPs1Zipped ? utf8_of(path.filename()) : opentony::runtime::imported::set_folder(set);
+        if (const std::string problem = room_problem(what, ps1_import_room(path, set), free_room(root)); !problem.empty()) {
+            levels_problem(problem);
+            return true;
+        }
         film_release();
         levels_from = utf8_of(path.filename());
         level_import_percent = 0;
@@ -1744,26 +1754,35 @@ private:
         return *game_bytes;
     }
 
-    // What an imported disc lacks, a line each ("" for nothing): made by an older version, or not readable from that image
-    std::string disc_lacks(int set, const DiscState& state) const {
+    // What an imported disc lacks: made by an older version (`why` empty), or not readable from that image
+    struct Lack {
+        std::string what, why;
+    };
+    std::vector<Lack> disc_lacks(int set, const DiscState& state) const {
         namespace im = opentony::runtime::imported;
-        std::string out;
-        const auto lacks = [&out](bool yes, const std::string& what) {
+        std::vector<Lack> out;
+        const auto lacks = [&out](bool yes, const char* what, const std::string& why = {}) {
             if (yes) {
-                out += (out.empty() ? "" : "\n") + what;
+                out.push_back({what, why});
             }
         };
         if (set != opentony::runtime::level_set::kThps1) {
-            lacks(!state.gaps, "No gaps");
-            lacks(!state.goals, "No career goals");   // THPS3goals G2, THPS4career F2
-            lacks(!state.sound, "No level sounds");
-            lacks(!state.items, "No stat point and deck models");   // FixBatchDec22 B3
+            lacks(!state.gaps, "gaps");
+            lacks(!state.goals, "career goals");   // THPS3goals G2, THPS4career F2
+            lacks(!state.sound, "level sounds");
+            lacks(!state.items, "stat point and deck models");   // FixBatchDec22 B3
         }
         for (int k = 0; k < im::kKindCount; ++k) {
             const auto kind = static_cast<im::Kind>(k);
-            const std::string& why = state.assets[static_cast<std::size_t>(k)].error;
-            lacks(im::offers(set, kind) && !im::has(state.assets, kind),
-                  std::string("No ") + im::kKinds[static_cast<std::size_t>(k)].lacking + (why.empty() ? "" : ": " + why));
+            lacks(im::offers(set, kind) && !im::has(state.assets, kind), im::kKinds[static_cast<std::size_t>(k)].lacking, state.assets[static_cast<std::size_t>(k)].error);
+        }
+        return out;
+    }
+    // "a", "a and b", "a, b and c"
+    static std::string listed(const std::vector<std::string>& names) {
+        std::string out;
+        for (std::size_t k = 0; k < names.size(); ++k) {
+            out += (k == 0 ? "" : k + 1 == names.size() ? " and " : ", ") + names[k];
         }
         return out;
     }
@@ -1811,6 +1830,15 @@ private:
             ImGui::SetCursorPos(ImVec2(after.x, std::max(after.y, at.y + ImGui::GetFrameHeight() + style.ItemSpacing.y)));
         }
 
+        const auto message = [&] {
+            ImGui::PushStyleColor(ImGuiCol_Text, levels_message_bad ? kBad : kGood);
+            ImGui::TextWrapped("%s", levels_message.c_str());
+            ImGui::PopStyleColor();
+        };
+        const bool message_first = setup && !levels_message.empty();   // over the list: under it a small window does not show it
+        if (message_first) {
+            message();
+        }
         float button_width = 0.0f;
         for (const char* label : {"Change...", "Update...", "Remove", "Add..."}) {
             button_width = std::max(button_width, ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f);
@@ -1913,12 +1941,17 @@ private:
                         contents += (contents.empty() ? "" : ", ") + std::to_string(count) + " " + (count == 1 ? info.one : info.many);
                     }
                 }
-                const std::string lacking = disc_lacks(set, state);
+                std::string lacking;   // a line each, with why, for the tooltips
+                std::vector<std::string> missing;
+                for (const Lack& lack : disc_lacks(set, state)) {
+                    lacking += (lacking.empty() ? "No " : "\nNo ") + lack.what + (lack.why.empty() ? "" : ": " + lack.why);
+                    missing.push_back(lack.what);
+                }
                 const std::string assets = assets_text(state.assets);
                 std::string tip = state.image;
                 tip += (tip.empty() ? "" : "\n") + level_text + (level_text.empty() || assets.empty() ? "" : ", ") + assets;
                 tip += lacking.empty() ? "" : "\n\n" + lacking;
-                cells(name, lacking.empty() ? kGood : kNote, lacking.empty() ? "Ready" : "Incomplete", contents, state.bytes, tip);
+                cells(name, lacking.empty() ? kGood : kNote, lacking.empty() ? "Ready" : "Incomplete", missing.empty() ? contents : "Missing " + listed(missing), state.bytes, tip);
                 ImGui::BeginDisabled(busy);
                 if (lacking.empty()) {
                     last_button();
@@ -1945,10 +1978,8 @@ private:
             ImGui::TextUnformatted(shortened_end("Adding " + levels_from, ImGui::GetContentRegionAvail().x * 0.6f).c_str());
             ImGui::SameLine();
             import_progress();
-        } else if (!levels_message.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, levels_message_bad ? kBad : kGood);
-            ImGui::TextWrapped("%s", levels_message.c_str());
-            ImGui::PopStyleColor();
+        } else if (!levels_message.empty() && !message_first) {
+            message();
         } else {
             dim_wrapped(setup ? "Every disc adds songs, decks and movies; THPS3 and THPS4 add their levels and skaters too. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
         }
@@ -2077,8 +2108,12 @@ private:
         stop_checking = false;
         show_setup_message("Checking " + utf8_of(source.filename().empty() ? source : source.filename()) + "...", false);
         const fs::path scratch = where.game() / ".checking";
-        checking = std::async(std::launch::async, [source, scratch, this] {
+        const fs::path target = path_from_utf8(destination);
+        checking = std::async(std::launch::async, [source, scratch, target, this] {
             ImportPlan p = plan_import(source);
+            if (p.error.empty()) {   // the room before the check, which may unpack a disc image
+                p.error = game_room_problem(p, target);
+            }
             if (p.error.empty()) {
                 if (std::string problem = check_planned_exe(p, scratch, &stop_checking); !problem.empty()) {
                     p.error = problem + ".";
@@ -2086,6 +2121,12 @@ private:
             }
             return p;
         });
+    }
+
+    // Why the game's files cannot be brought in with the room there is, what is prepared from them included; empty when they can
+    std::string game_room_problem(const ImportPlan& p, const fs::path& target) const {
+        const std::uint64_t prepared = check.prepared ? 0 : kPreparedRoom;
+        return room_problem("THPS2", import_room(p, target) + prepared, free_room(target));
     }
 
     void poll_check() {
@@ -2120,6 +2161,12 @@ private:
     }
 
     void use_game_folder(const fs::path& folder) {
+        if (!check_game_folder(folder, where.unpacked(), false).prepared) {
+            if (const std::string problem = room_problem("THPS2", kPreparedRoom, free_room(where.unpacked())); !problem.empty()) {
+                show_setup_message(problem, true);
+                return;
+            }
+        }
         settings.game_dir = stored_game_dir(folder);
         load_game(folder);
         save_settings_only();
@@ -2191,7 +2238,14 @@ private:
     }
 
     void start_import() {
-        if (!plan || !begin_task(Task::Kind::Import)) {
+        if (!plan) {
+            return;
+        }
+        if (const std::string problem = game_room_problem(*plan, path_from_utf8(destination)); !problem.empty()) {   // (the plan may have waited)
+            show_setup_message(problem, true);
+            return;
+        }
+        if (!begin_task(Task::Kind::Import)) {
             return;
         }
         const ImportPlan p = *plan;
@@ -2475,10 +2529,10 @@ private:
                 set_status(task.error, true);
             } else if (task.ok) {
                 set_status("", false);
+            } else if (crash.active) {
+                set_status("", false);   // the panel says it
             } else {
-                char hex[16];
-                std::snprintf(hex, sizeof hex, "%08lX", static_cast<unsigned long>(task.exit_code));
-                set_status(std::string("The game stopped unexpectedly (0x") + hex + "). See Settings > System > Logs.", true);
+                set_status("The game stopped unexpectedly. See Settings > System > Logs.", true);
             }
             task.kind = Task::Kind::None;
             break;
@@ -3144,11 +3198,14 @@ private:
     }
 
     // The setup screen's drop zone: a dashed box that lights up while a file is dragged over the window, with the two ways to pick inside it
+    // The smallest windows: the drop area gives up height, so all four games are in view
+    bool setup_low() const { return ImGui::GetIO().DisplaySize.y < px(560.0f); }
     void drop_zone(bool busy) {
         const bool hover = drag_seen_at != 0 && SDL_GetTicks() - drag_seen_at < 400 && !busy;
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x;
-        const float height = px(128.0f);
+        const bool low = setup_low();
+        const float height = px(low ? 88.0f : 128.0f);
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImVec2 end(origin.x + width, origin.y + height);
         const ImVec4 edge = hover ? kAccent : kDim;
@@ -3181,11 +3238,13 @@ private:
                 ImGui::TextUnformatted(text);
             }
         };
-        ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + px(24.0f)));
+        ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + px(low ? 10.0f : 24.0f)));
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
         centred(busy && scanning.valid() ? "Looking for the game..." : busy && checking.valid() ? "Checking the game files..." : hover ? "Drop it here" : "Drop your game files or their folder here", hover ? &kAccent : nullptr);
         ImGui::PopFont();
-        centred("or", &kDim);
+        if (!low) {
+            centred("or", &kDim);
+        }
         ImGui::Spacing();
         const float button_width = px(230.0f);
         const float spacing = ImGui::GetStyle().ItemSpacing.x;
@@ -3211,13 +3270,17 @@ private:
         const bool more = first_setup && check.usable();   // THPS2 is in: the discs are what is left to offer
         ImGui::TextUnformatted(more ? "THPS2 is ready" : "Find your game files");
         ImGui::PopFont();
+        const bool low = setup_low();   // (one line for the two)
         dim_wrapped(more ? "Have THPS1, THPS3 or THPS4 on PlayStation? Add your disc images now, or continue and add them any time."
+                    : low ? "Use your own English PC copy (US or European) of Tony Hawk's Pro Skater 2."
                          : "THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. PlayStation discs of the other games are optional.");
         ImGui::Spacing();
         const bool busy = task.running || searching();
         drop_zone(busy);
-        dim_wrapped(more ? "Takes a .chd, .cue/.bin or .iso disc image, or a .zip of one, from any region."
-                         : "Supports the English PC release (US or European), including the Activision Value re-release.");
+        if (more || !low) {
+            dim_wrapped(more ? "Takes a .chd, .cue/.bin or .iso disc image, or a .zip of one, from any region."
+                             : "Supports the English PC release (US or European), including the Activision Value re-release.");
+        }
 
         if (!setup_message.empty()) {
             ImGui::Spacing();
@@ -3309,6 +3372,20 @@ private:
         return fields;
     }
 
+    // The run's output does not end with the career unwritten (kits/standalone_challenge.cpp career_notice); false without the file
+    static bool progress_kept(const fs::path& output) {
+        std::ifstream in(output, std::ios::binary);
+        bool kept = static_cast<bool>(in);
+        for (std::string line; std::getline(in, line);) {
+            if (line.find("career: the menu says that progress is not being saved") != std::string::npos) {
+                kept = false;
+            } else if (line.find("career: the menu's notice is gone") != std::string::npos) {
+                kept = true;
+            }
+        }
+        return kept;
+    }
+
     void note_crash(const std::string& line) {
         crash = Crash{};
         const std::vector<std::string> fields = session_fields(line);
@@ -3316,17 +3393,11 @@ private:
             return;
         }
         crash.active = true;
-        crash.verdict = fields[1];
-        for (std::size_t k = 5; k < fields.size(); ++k) {   // the reason is the rest of the line (it may hold a " | " of its own)
-            crash.reason += (k == 5 ? "" : " | ") + fields[k];
-        }
-        if (crash.reason.empty() || crash.reason == "no error") {
-            crash.reason = "No error details were recorded. Open the log folder for more.";
-        }
         const std::string prefix = "folder runs\\";
         if (fields[3].rfind(prefix, 0) == 0) {
             crash.folder = where.runs() / path_from_utf8(fields[3].substr(prefix.size()));
         }
+        crash.kept = last_mode == kLastModeArcade && progress_kept(crash.folder / "run.txt");
         crash.debug = settings.debug_mode;
         if (!crash.debug) {
             make_report(false);   // not in debug mode: the report is ready before the player sees the panel, the box only adds to it
@@ -3381,13 +3452,13 @@ private:
         }
     }
 
-    // After a run that ended as a CRASH or a HANG: what stopped it, a box for what the player was doing, and the report zip
+    // After a run that ended as a CRASH or a HANG: what it means for the player (what stopped it is in the report: result.txt, run.txt), a box for what the player was doing, and the report zip
     void crash_panel() {
         ImGui::PushStyleColor(ImGuiCol_Border, kBad);
         ImGui::BeginChild("##crash", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
-        ImGui::TextColored(kBad, "The game stopped unexpectedly (%s)", crash.verdict.c_str());
-        ImGui::TextUnformatted(crash.reason.c_str());
-        tooltip(crash.reason.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, kBad);
+        ImGui::TextWrapped("%s", crash.kept ? "The game stopped unexpectedly. Your progress up to the last goal is saved." : "The game stopped unexpectedly.");
+        ImGui::PopStyleColor();
         ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputTextWithHint("##what_happened", "What were you doing when it crashed? (optional)", crash.description,
                                  sizeof crash.description);
@@ -3757,12 +3828,76 @@ private:
         }
     }
 
-    // A slim notice above the page while the vector fonts or the upscaled textures have not been made (v1.2.0): on the first boot after the game files are in, and
-    // for a player from an older version (the fonts are new; the textures only if they never made them). Upscale now opens Graphics at its Textures section,
-    // where both buttons are; Not now is remembered ([Launcher] UpscalePromptDismissed). It goes by itself once both sets exist.
+    // A slim notice over the home page: a line and two buttons. 1 or 2: the button pressed
+    int home_notice(const char* id, const char* text, const char* first, const char* first_tip, const char* second, const char* second_tip) {
+        ImGui::PushID(id);
+        ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
+        ImGui::BeginChild("##notice", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float buttons = ImGui::CalcTextSize(first).x + ImGui::CalcTextSize(second).x + style.FramePadding.x * 4.0f + style.ItemSpacing.x + ImGui::GetFontSize();
+        const std::string shown = shortened_end(text, ImGui::GetContentRegionAvail().x - buttons);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kAccent, "%s", shown.c_str());
+        if (shown != text) {
+            tooltip(text);
+        }
+        ImGui::SameLine(0.0f, ImGui::GetFontSize());
+        int pressed = button(first, first_tip) ? 1 : 0;
+        ImGui::SameLine();
+        pressed = button(second, second_tip) ? 2 : pressed;
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::PopID();
+        return pressed;
+    }
+    bool home_shown() const { return view == View::Home && page.empty() && !crash.active; }   // (`page`: --page is about to open another; the crash panel stands alone)
+
+    // The home page's line while an imported disc was read by an older version and has more to give. What could not be read from the image is not asked for again
+    // (System says it). Not now hides it until the launcher is started again
+    bool disc_notice_hidden = false;
+    bool disc_notice() {   // true while it is shown
+        namespace ls = opentony::runtime::level_set;
+        if (disc_notice_hidden || !home_shown() || importing_levels() || task.running) {
+            return false;
+        }
+        std::vector<std::string> discs, more;
+        for (const int set : {ls::kThps1, ls::kThps3, ls::kThps4}) {
+            if (!levels_in(set)) {
+                continue;
+            }
+            bool any = false;
+            for (const Lack& lack : disc_lacks(set, disc_state(set))) {
+                if (lack.why.empty()) {
+                    any = true;
+                    if (std::find(more.begin(), more.end(), lack.what) == more.end()) {
+                        more.push_back(lack.what);
+                    }
+                }
+            }
+            if (any) {
+                discs.emplace_back(opentony::runtime::imported::set_folder(set));
+            }
+        }
+        if (discs.empty()) {
+            return false;
+        }
+        const std::string text = discs.size() == 1 ? "Your " + discs[0] + " disc has more to add: " + listed(more) + "."
+                                                   : "Your " + listed(discs) + " discs have more to add.";
+        const int pressed = home_notice("disc", text.c_str(), "Update...", "Choose the disc image again to add what's missing.", "Not now", "Hides this message. Settings > System has the same button.");
+        if (pressed == 1) {   // System's own Update, on its page
+            page = "system";
+            open_dialog(Pick::Ps1Disc);
+        } else if (pressed == 2) {
+            disc_notice_hidden = true;
+        }
+        return true;
+    }
+
+    // The home page's notice, once a game has been played, while the vector fonts or the upscaled textures have not been made. Upscale now opens Graphics at its
+    // Textures section, where both buttons are; Not now is remembered ([Launcher] UpscalePromptDismissed). It goes by itself once both sets exist.
     bool scroll_to_textures = false;   // graphics_tab scrolls its Textures section into view once
     void upscale_banner() {
-        if (settings.upscale_prompt_dismissed) {   // the main screen: the game files are in
+        if (settings.upscale_prompt_dismissed || !home_shown() || last_run.empty()) {
             return;
         }
         const bool fonts = !fonts_state().have;
@@ -3773,21 +3908,13 @@ private:
         const char* text = fonts && textures ? "Upscale the fonts and textures for a sharper picture."
                            : fonts            ? "New: vector fonts. Upscale the fonts for sharp lettering at your resolution."
                                               : "Upscale the textures for sharper surfaces.";
-        ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-        ImGui::BeginChild("##upscaleprompt", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(kAccent, "%s", text);
-        ImGui::SameLine(0.0f, ImGui::GetFontSize());
-        if (button("Upscale now", "Opens Graphics > Textures.")) {
+        const int pressed = home_notice("upscale", text, "Upscale now", "Opens Graphics > Textures.", "Not now", "Hides this message. Both buttons stay in Graphics > Textures.");
+        if (pressed == 1) {
             page = "graphics";
             scroll_to_textures = true;
-        }
-        ImGui::SameLine();
-        if (button("Not now##upscaleprompt", "Hides this message. Both buttons stay in Graphics > Textures.")) {
+        } else if (pressed == 2) {
             settings.upscale_prompt_dismissed = true;
         }
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
     }
 
     void main_screen() {
@@ -3796,7 +3923,9 @@ private:
         }
         update_banner();
         whats_new_banner();
-        upscale_banner();
+        if (!disc_notice()) {   // one at a time: the smallest window keeps its cards
+            upscale_banner();
+        }
         // --page: the old tab names still open the page that holds them
         static const std::pair<const char*, const char*> kAliases[] = {{"sound", "audio"}, {"game", "gameplay"}, {"files", "system"}, {"gamepad", "controls"},
                                                                          {"keyboard", "controls"}, {"hotkeys", "controls"}};
@@ -3959,6 +4088,7 @@ private:
             note_crash("2026-01-01 12:00:00 | CRASH (3221225477) | played 12 s | folder runs\\2026-01-01_12-00-00_CRASH-3221225477 | build 2026-01-01 | "
                        "Access violation reading 0x00000010");
             crash.message.clear();
+            crash.kept = true;
             page.clear();
         } else if (page == "banner") {   // --page banner: the High Scores button's dot after a run with a new best (the screenshot mode of the tests)
             score_dot = true;
@@ -4701,6 +4831,8 @@ private:
             settings.music_shuffle = discs ? settings.disc_music_shuffle : settings.music_shuffle;
             settings.music_include_default = settings.disc_music_original;
         }
+        const bool none = std::all_of(music_folders.begin(), music_folders.end(), [](const opentony::music::Folder& folder) { return folder.tracks.empty(); });
+        note_if(none, "No songs in the folder yet");
         ImGui::BeginDisabled(!settings.custom_music);
         if (!discs) {   // (else they are above)
             check_row("Shuffle", nullptr, settings.music_shuffle);
@@ -4725,10 +4857,9 @@ private:
             ImGui::TextColored(kDim, "%zu song%s", folder.tracks.size(), folder.tracks.size() == 1 ? "" : "s");
             songs += on ? folder.tracks.size() : 0;
         }
-        if (music_folders.empty()) {
+        if (none) {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "No songs in Mods\\Music");
-            tooltip("Add .bik songs or music packs to Mods\\Music, then Rescan.");
+            ImGui::TextColored(kDim, "Add .bik songs or music packs, then Rescan.");
         } else if (songs == 0 && !discs) {
             ImGui::TextColored(kNote, "No songs selected. The game's original soundtrack will play instead.");
         }
@@ -5216,10 +5347,9 @@ private:
                 nav_spot(0, nav_row, true);
             }
             tooltip(tip);
-            if (!settings.initials.empty() && settings.initials.size() != 3) {
-                ImGui::SameLine();
-                ImGui::TextColored(kNote, "Enter three letters");
-            }
+            ImGui::SameLine();
+            const bool part = !settings.initials.empty() && settings.initials.size() != 3;
+            ImGui::TextColored(part ? kNote : kDim, "%s", part ? "Enter three letters" : "Shown on the leaderboard");
         }
     }
 
@@ -7928,7 +8058,9 @@ private:
         if (pictures) {
             window->WorkRect.Max.x = window->ContentRegionRect.Max.x = std::max(rows_end, pictures_at.x) - px(12.0f);
         }
-        section("Skater (Arcade Mode)");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
+        ImGui::Spacing();
+        dim_wrapped("Your skater and how you skate are for Arcade Mode.");
+        section("Skater");   // the skater, style and tricks are Arcade's alone (Classic Mode plays the career's, Split Screen each player's own)
         const float saved_label = form_label;
         const float saved_control = form_control;
         const int lit_before = skater_lit;
@@ -7987,7 +8119,7 @@ private:
         }
         player_deck_row();
 
-        section("How you skate (Arcade Mode)");
+        section("How you skate");
         moves_rows();
         trick_set_row();
         stats_row();
@@ -9366,7 +9498,9 @@ private:
         const auto [shown, shuffled, gone] = deck_shown(target);
         const float height = ImGui::GetFrameHeight() * 2.6f, width = height * 0.25f;
         const ImVec2 at = ImGui::GetCursorScreenPos();
-        if (SDL_Texture* picture = shuffled ? nullptr : deck_texture(shown.art)) {
+        // no deck chosen: the one the game's Split Screen gives both players (docs/PSX_ASSETS.md "Decks in play")
+        const fs::path art = shown.ref ? shown.art : describe_deck(deck_data(), imported_root(), {thpsource2::decks::kThps2, "s2dbi01a"}).art;
+        if (SDL_Texture* picture = shuffled ? nullptr : deck_texture(art)) {
             ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(picture)), ImVec2(width, height));
         } else {
             ImGui::Dummy(ImVec2(width, height));
@@ -9502,7 +9636,7 @@ private:
                     std::string badge;
                     for (int g = 1; g <= 4; ++g) {
                         if ((deck.games >> g & 1u) != 0) {
-                            badge += badge.empty() ? "THPS" + std::to_string(g) : " " + std::to_string(g);
+                            badge += (badge.empty() ? "THPS" : "+") + std::to_string(g);
                         }
                     }
                     const ImVec4 clip(at.x, end.y, at.x + tile_width, end.y + small * 2.0f + px(3.0f));
@@ -11503,11 +11637,9 @@ private:
         if (initials_edit >= 0) {
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(kDim, "%s", "Up/down: letter");
-        } else if (empty) {
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "%s", "The game's own");
         } else {
-            ImGui::NewLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "%s", "Shown on the leaderboard");
         }
         if (initials_edit < 0 || initials_edit_frame == ImGui::GetFrameCount()) {
             return;

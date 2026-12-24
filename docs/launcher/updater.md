@@ -4,7 +4,8 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## How each one works
 
-- **The crash panel.** A run that ends as a `CRASH` or a `HANG SUSPECTED` (its line of `sessions.txt`) puts a red panel over the tabs with the recorded reason, a box for what the player was doing
+- **The crash panel.** A run that ends as a `CRASH` or a `HANG SUSPECTED` (its line of `sessions.txt`) puts a red panel over the tabs: "The game stopped unexpectedly.", with "Your progress up to the last goal is saved." only after
+  Arcade Mode and when the run's `run.txt` does not end with the career unwritten (`progress_kept`); no code or address (they are in the report's `result.txt`), and a box for what the player was doing
   (written into the run's folder as `what_happened.txt`) and a button that zips the run's folder (`Logs\reports\<run>.zip`, with Windows' `tar.exe`). Without Debug mode the zip is made before the
   panel shows; the note is added to it when the player clicks out of the box, on Dismiss and on either button. Three buttons: **Report on GitHub** (accent coloured), **Show crash zip** (re-zips with the
   note and selects the zip in Explorer) and **Dismiss**. Report on GitHub makes the zip (`report_on_github`: the same `make_report`, in either mode), selects it in Explorer (`reveal_in_explorer`) and opens the bug form

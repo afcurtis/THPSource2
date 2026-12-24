@@ -67,7 +67,7 @@ A disc brings more than levels:
 - **Movies.** The **Movies** page plays them, THPS2's too. They are most of a disc's size (300 to 600 MB). The page's **Music** side plays every game's songs and your own packs, and goes on while you use the other pages: its small player at the top pauses, skips and opens it again.
 - **Loading pictures and pick-ups** of each game on its own levels.
 
-Settings > System lists each game's files, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; hover it to see what is missing. Nothing you chose is lost while a disc is
+Settings > System lists each game's files, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; its line says what is missing. Nothing you chose is lost while a disc is
 away: the game plays what THPS2 has until it is back. A European THPS1 has other songs in its movies, so seven of the ten are found; a Japanese one gives no songs or movies.
 
 ## Moveset

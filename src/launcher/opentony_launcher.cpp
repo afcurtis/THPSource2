@@ -923,7 +923,9 @@ int main(int argc, char** argv) {
         const std::string text = "THPSource2 stopped (exit code " + std::to_string(code) + ").\n\n" + reason.substr(0, 400) + "\n\nThe full output is in:\n" + final_log.string() + "\n\nEvery run is listed in:\n" + where.sessions().string();
         std::fprintf(stderr, "opentony: %s\n", text.c_str());
 #ifdef _WIN32
-        MessageBoxA(nullptr, text.c_str(), "THPSource2", MB_OK | MB_ICONERROR);
+        // the player's words: the code and the reason are in the log it names, and the launcher's panel makes the report
+        const std::string plain = "The game stopped unexpectedly.\n\nThe details are in:\n" + final_log.string();
+        MessageBoxA(nullptr, plain.c_str(), "THPSource2", MB_OK | MB_ICONERROR);
 #endif
     }
     return static_cast<int>(code);

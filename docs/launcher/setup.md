@@ -60,9 +60,13 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 
 **The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
 films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed). A disc is *Incomplete* when `disc_lacks`
-finds something (an older import's kind version, or a kind that could not be read): the tooltip lists it, **Update...** picks the image again. **Remove** asks first (`remove_disc_popup`). The
+finds something (an older import's kind version, or a kind that could not be read): the row says "Missing decks and movies", the tooltip why, **Update...** picks the image again. While something is missing that an
+older import did not read, the home page has a line with the same button (`disc_notice`; Not now hides it until the next start). **Remove** asks first (`remove_disc_popup`). The
 import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
-games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message. Pictures: `--page system`, `remove`, `credits`.
+games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message.
+**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; a zip: its largest image unpacked + 640 MB),
+`import_room` (THPS2: the files not there yet; a zipped image or installer unpacked on top) + 210 MB for `--prepare`. Too little: "Not enough free space to add THPS3. It needs 649 MB and 289 MB is free."
+On the setup screen the discs' messages are over the list; under 560 points of height (`setup_low`) the drop area and the words shrink so all four games show. Pictures: `--page system`, `remove`, `credits`.
 
 `core/neversoft_wad.cpp` `import_ps1_levels(image, Data\Imported, ...)`: the image (`.chd`, `.bin`/`.cue`, `.iso`, or a `.zip` of one) through `DiscImage`, the disc
 known by its first level's file in `CD.HED`, whatever its region (THPS2's PSX discs, the PC disc refused with the reason),

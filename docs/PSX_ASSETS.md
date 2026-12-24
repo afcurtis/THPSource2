@@ -60,7 +60,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   `P1ShuffleDeck`, `P2ShuffleDeck`. Shuffle is drawn by the launcher at each start (`OT_DECK`; the Split Screen's in `OT_SPLIT_SCREEN` `deck1=`, `deck2=`).
 - **Game:** `CoreKit::setup_appearance` asks `HostOptions::board_picture` (Arcade and Split Screen only) before loading `s2g*`; `standalone_deck.cpp` hands the file backend the
   chosen board under a name of its own (`otdNNNNN.bmp`). A picture that is not there: the board retail would load. Arcade's DECK row steps the eight and then the named one.
-- **Split Screen with no deck named** loads `s2gbi01a` for both players whoever they are (seen in runs; not changed).
+- **Split Screen with no deck named** loads `s2gbi01a` for both players whoever they are (seen in runs; not changed); `deck_row` pictures that deck (`s2dbi01a`) beside "Default deck".
 
 ## Styles in play (A4)
 

@@ -79,6 +79,9 @@ struct ImportPlan {
 // A folder: an installed game (THawk2.exe beside ALL.PKR, movies in med\Movies or Movies) or a disc (SETUP\data). A file: a disc image, an Inno Setup
 // installer (a "repack": its files are read, nothing is installed) or a zip of any of these.
 ImportPlan plan_import(const std::filesystem::path& source);
+// The free room run_import needs at `destination` at its fullest: the files not there yet, and what a zip's disc image or installer takes while it is read
+std::uint64_t import_room(const ImportPlan& plan, const std::filesystem::path& destination);
+constexpr std::uint64_t kPreparedRoom = 210ull << 20;   // opentony.exe --prepare: Data\Unpacked
 
 // What the player picked (a file or a folder, from the file dialog or dropped on the window), turned into what to use: a folder to check and use in
 // place or import from, or a file to plan an import from. A THawk2.exe or ALL.PKR stands for its folder (the disc's SETUP folder when it is SETUP\data),

@@ -904,6 +904,20 @@ FolderScan scan_folder(const fs::path& folder) {
     return scan;
 }
 
+std::uint64_t import_room(const ImportPlan& plan, const fs::path& destination) {
+    constexpr std::uint64_t kGame = 600ull << 20;   // the whole game: 563 MB
+    if (!plan.unpack.empty()) {   // what is inside is known once it is unpacked: a disc image holds no more than its size, an installer is compressed
+        return plan.unpack_bytes + (is_disc_image_name(plan.inner) ? std::min(plan.unpack_bytes, kGame) : kGame);
+    }
+    std::uint64_t need = 0;
+    for (const ImportItem& item : plan.items) {
+        std::error_code ec;
+        const fs::path target = destination / fs::path(item.target);
+        need += fs::is_regular_file(target, ec) && fs::file_size(target, ec) == item.size ? 0 : item.size;
+    }
+    return need;
+}
+
 bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgress& progress, std::string& error) {
     std::error_code ec;
     fs::create_directories(destination, ec);

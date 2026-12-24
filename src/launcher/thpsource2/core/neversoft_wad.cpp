@@ -853,6 +853,25 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
     return done;
 }
 
+std::uint64_t ps1_import_room(const fs::path& path, int set) {
+    std::string ignored;
+    if (set == kPs1Zipped) {   // which game it is shows once it is unpacked: the largest of the three, THPS1's 628 MB
+        std::uint64_t largest = 0;
+        if (auto zip = ZipArchive::open(path, ignored)) {
+            for (const ZipArchive::Entry& entry : zipped_ps1_images(*zip)) {
+                largest = std::max(largest, entry.size);
+            }
+        }
+        return largest == 0 ? 0 : largest + (640ull << 20);
+    }
+    fs::path track;
+    if (!image_track(path, track, ignored)) {
+        return 0;
+    }
+    const auto image = DiscImage::open(track, ignored);
+    return image ? ps1_asset_disc_bytes(*image, set, im::kAllKinds) + (60ull << 20) : 0;   // the songs and movies, then the rest: THPS3's 50 MB is the most
+}
+
 bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* image) {
     const char* folder = im::set_folder(set);
     if (folder == nullptr || *folder == '\0') {

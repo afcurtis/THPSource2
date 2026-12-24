@@ -34,6 +34,7 @@
 #include "ps1_sound.hpp"
 #include "runtime/level_set.hpp"
 #include "runtime/thps4_goals_fixture.hpp"
+#include "disk_room.hpp"
 #include "zip_archive.hpp"
 #include "settings.hpp"
 #include "trick_sets.hpp"
@@ -6780,6 +6781,38 @@ void test_new_skaters(const fs::path& scratch) {
           !opentony::stats::is_counted_skater(20));
 }
 
+// The room check before a disc or the game is added: a bare image, a zip of one, and the words
+void test_disk_room(const fs::path& scratch) {
+    constexpr std::uint64_t kMb = 1u << 20;
+    std::string error;
+    // THPS4's built disc of test_ps1_levels: no songs or movies on it, so only the rest's share
+    const fs::path chd = scratch / "thps4.chd";
+    const int set = ps1_image_level_set(chd, error);
+    CHECK(set == opentony::runtime::level_set::kThps4 && ps1_import_room(chd, set) == 60 * kMb);
+    // in a zip: the image unpacked is on top of it
+    const std::string bytes = read_file(chd);
+    write_zip(scratch / "room.zip", {{"readme.txt", "hi", true}, {"disc/thps4.chd", bytes, true}});
+    CHECK(ps1_image_level_set(scratch / "room.zip", error) == kPs1Zipped && ps1_import_room(scratch / "room.zip", kPs1Zipped) == bytes.size() + 640 * kMb);
+    CHECK(ps1_import_room(scratch / "nothing.zip", kPs1Zipped) == 0 && ps1_import_room(scratch / "none.chd", set) == 0);
+    // THPS2: a zip of its files, less what is there already; a zipped disc image is there twice for a moment; a zipped installer unpacks to the whole game
+    ImportPlan plan = plan_import(scratch / "game.zip");
+    const std::uint64_t whole = import_room(plan, scratch / "room.new");
+    CHECK(plan.error.empty() && whole == plan.total_bytes() && whole > 0);
+    CHECK(!plan.items.empty());
+    fs::create_directories(scratch / "room.some");
+    std::ofstream(scratch / "room.some" / plan.items[0].target, std::ios::binary) << std::string(static_cast<std::size_t>(plan.items[0].size), 'x');
+    CHECK(import_room(plan, scratch / "room.some") == whole - plan.items[0].size);
+    plan = plan_import(scratch / "disc.zip");
+    CHECK(!plan.unpack.empty() && import_room(plan, scratch / "room.new") == 2 * plan.unpack_bytes);
+    plan.inner = "setup.exe";
+    CHECK(import_room(plan, scratch / "room.new") == plan.unpack_bytes + 600 * kMb);
+
+    CHECK(room_problem("THPS3", 500 * kMb, 500 * kMb).empty());
+    CHECK(room_problem("THPS3", 500 * kMb + 1, 210 * kMb + 5) == "Not enough free space to add THPS3. It needs 501 MB and 210 MB is free.");
+    CHECK(room_text(1300 * kMb, true) == "1.3 GB" && room_text(1300 * kMb, false) == "1.2 GB" && room_text(1024 * kMb, true) == "1.0 GB");
+    CHECK(free_room(scratch / "not" / "there" / "yet") == free_room(scratch) && free_room(scratch) > 0);
+}
+
 int main(int argc, char** argv) {
     const fs::path scratch = fs::temp_directory_path() / ("thpsource2_core_test_" + std::to_string(std::rand()));
     fs::remove_all(scratch);
@@ -6809,6 +6842,7 @@ int main(int argc, char** argv) {
     test_real_tables();
     test_real_disc(scratch);
     test_ps1_levels(scratch);
+    test_disk_room(scratch);
     test_ps1_assets(scratch);
     test_deck_library(scratch);
     test_new_skaters(scratch);
