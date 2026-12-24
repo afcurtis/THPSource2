@@ -65,7 +65,7 @@ pieces off. Only risers can be built on. A park with more than 10 gaps does not 
 ## Your THPS1, THPS3 and THPS4 discs
 
 Drop your own disc image on the launcher's window, or use Settings > System > **Add game files...**: THPS1 on **Dreamcast** (American or European: `.chd`, `.gdi` or `.cue` with its tracks, `.iso`, `.cdi`, or a folder of the
-disc's files), THPS3 or THPS4 on **PlayStation** (`.chd`, `.cue`/`.bin`, `.iso`, from any region), or a `.zip` of one. THPS1's PlayStation disc is not used. It takes about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's levels are then in Arcade Mode and Split Screen, and Career gets that game's page. (THPS1's levels are always there: they come from THPS2. With its Dreamcast disc they have that disc's sharper textures; Settings > Graphics > **Texture set** on PSX plays THPS2's.)
+disc's files), THPS3 or THPS4 on **PlayStation** (`.chd`, `.cue`/`.bin`, `.iso`, from any region), or a `.zip` of one. THPS1's PlayStation disc is not used. It takes about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's levels are then in Arcade Mode and Split Screen, and Career gets that game's page. (THPS1's levels are always there: they come from THPS2. With its Dreamcast disc they and the skaters' THPS1 styles are that disc's sharper ones; Settings > Graphics > **Texture set** on PSX plays THPS2's.)
 
 A disc brings more than levels:
 

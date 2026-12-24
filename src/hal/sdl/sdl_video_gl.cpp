@@ -1263,7 +1263,7 @@ float g_anisotropy_limit = 1.0f;  // 1: the driver has no anisotropic filtering
 char g_error[256];
 // Texture pack: the folders (copied from the options, several joined by '|': the first one holding a key supplies its picture), and the keys of their files, sorted,
 // read at the first upload that could use them
-char g_pack_dir[1024];
+char g_pack_dir[4096];   // up to six folders
 struct PackKey {
     uint64_t key;
     uint32_t dir; // which folder (0 = the first)
@@ -3539,7 +3539,7 @@ void pack_scan() {
     g_pack_count = 0;
     g_stats.pack_files = 0;
     uint32_t capacity = 0;
-    for (uint32_t folder = 0; folder < 4; ++folder) {
+    for (uint32_t folder = 0; folder < 6; ++folder) {
         const char *start = 0;
         size_t length = 0;
         if (!pack_folder(folder, start, length) || length >= 1024) {

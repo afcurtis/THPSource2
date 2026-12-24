@@ -82,7 +82,7 @@ that no level loads (the park editor's and Bullring's unused ones) writes a file
 instead of the dump's 15-bit one. The button (`run_upscale_task`) makes `Data\TrueColour` first when it is missing or old and passes it; `--upscale-textures` uses it when it
 is current and the dump is the install's. The stamp gets a line `originals true-colour`, so a set made from the dump alone is another set (and is replaced at the next run).
 
-`OT_TEXTURE_PACK` may name up to four folders joined by `|`; the first that holds a key supplies the picture. The launcher passes `<upscaled>|<true colour>`, so an upscaled
+`OT_TEXTURE_PACK` may name up to six folders joined by `|`; the first that holds a key supplies the picture. The launcher passes `<upscaled>|<true colour>`, so an upscaled
 picture wins for a key both hold. The set is made at PLAY (the thread that starts the game, one log line) when `stamp.txt` is missing or names another version or another number
 of bitmaps; "True-colour textures" is greyed with the PlayStation textures (15-bit at source). Measured: 1,255 keys of the set are keys of the census dump (the rest are textures the
 census never loads); in Hangar and NYC (headless, 960 lines) 84 and 63 textures are drawn from it and a frame differs from the 15-bit one by at most 5 of 255 (the cut loses up to 7),

@@ -14,6 +14,8 @@
 #include <string_view>
 #include <vector>
 
+#include "wide_face.hpp"
+
 namespace opentony::runtime::styles {
 
 struct Ref {
@@ -259,6 +261,129 @@ inline constexpr std::array<Joint, 12> kShortJoints{{
             shift(p.bounds + 4 * axis + 2, move[axis] / 16);
         }
     }
+    return true;
+}
+
+// ---- the same skaters from THPS1's Dreamcast disc (plans dreamcastTHPS1.md D5) ----
+// Their parts hang from the joints already (the lower skaters' from their own, as in THPS1), so nothing is moved but Muska's boombox, which goes to his right hand. The board's underside shows
+// its picture the other way up from THPS2's models and so mirrored, though the pictures are the same way up (b_*.pvr, s2g*.bmp): it is turned, for the deck put on it. The disc has no
+// .psh and the parts have an order of their own: `parts` is made from where each hangs. False, with nothing changed, for a model that does not stand like a skater
+[[nodiscard]] inline bool fit_dreamcast(std::vector<std::uint8_t>& model, std::vector<std::string>& parts) {
+    constexpr std::size_t kParts = 19, kObjects = 12, kObjectSize = 36, kTable = kObjects + kParts * kObjectSize;
+    const auto u16 = [&](std::size_t at) { return static_cast<std::uint32_t>(model[at] | model[at + 1] << 8); };
+    const auto s32 = [&](std::size_t at) { return static_cast<std::int32_t>(u16(at) | u16(at + 2) << 16); };
+    if (model.size() < kTable + 4 + 4 * kParts || u16(0) != 4 || s32(8) != static_cast<int>(kParts) || s32(kTable) != static_cast<int>(kParts)) {
+        return false;
+    }
+    struct Place {
+        std::size_t part = 0;
+        int x = 0, y = 0, z = 0;
+    };
+    std::vector<Place> middle, left, right;
+    std::vector<std::string> names(kParts);
+    int boards = 0, wheels = 0;
+    for (std::size_t k = 0; k < kParts; ++k) {
+        const std::size_t at = kObjects + k * kObjectSize + 4;
+        const Place p{k, s32(at) / 4096, s32(at + 4) / 4096, s32(at + 8) / 4096};
+        if (std::abs(p.x) > 5) {
+            (p.x > 0 ? left : right).push_back(p);   // (left is +x)
+        } else if (p.y < 0) {
+            middle.push_back(p);
+        } else if (std::abs(p.z) < 10) {
+            names[k] = "board";
+            ++boards;
+        } else {
+            names[k] = p.z < 0 ? "front_wheel" : "back_wheel";
+            ++wheels;
+        }
+    }
+    const auto higher = [](const Place& a, const Place& b) { return a.y < b.y; };
+    std::sort(middle.begin(), middle.end(), higher);
+    std::size_t boombox = kParts;
+    if (right.size() == 7) {   // it hangs beside the hand, behind it
+        const auto it = std::min_element(right.begin(), right.end(), [](const Place& a, const Place& b) { return (a.x > -20 ? 1000 : a.z) < (b.x > -20 ? 1000 : b.z); });
+        boombox = it->part;
+        right.erase(it);
+    }
+    if (middle.size() != 4 || left.size() != 6 || right.size() != 6 || boards != 1 || wheels != (boombox == kParts ? 2 : 1)) {
+        return false;
+    }
+    constexpr std::array<const char*, 4> kTrunk{"head", "chest", "stomach", "pelvis"};
+    for (std::size_t n = 0; n < kTrunk.size(); ++n) {
+        names[middle[n].part] = kTrunk[n];
+    }
+    std::size_t hand = kParts;
+    for (auto* side : {&left, &right}) {
+        std::sort(side->begin(), side->end(), higher);
+        if (std::abs((*side)[2].x) > std::abs((*side)[3].x)) {   // the hand and the thigh hang about as high; the hand further out
+            std::swap((*side)[2], (*side)[3]);
+        }
+        constexpr std::array<const char*, 6> kLimbs{"bicep", "forearm", "thigh", "hand", "shin", "shoe"};
+        for (std::size_t n = 0; n < kLimbs.size(); ++n) {
+            names[(*side)[n].part] = std::string(side == &left ? "left_" : "right_") + kLimbs[n];
+        }
+        hand = (*side)[3].part;
+    }
+    // the board's own texture is its first face's (what the game puts the deck in: PsxSpool::select_material_for_model); the grip's is another
+    std::vector<std::size_t> underside;
+    for (std::size_t k = 0; k < kParts; ++k) {
+        const std::size_t at = static_cast<std::uint32_t>(s32(kTable + 4 + 4 * k));
+        if (names[k] != "board") {
+            continue;
+        }
+        if (at > model.size() - 28) {
+            return false;
+        }
+        std::size_t face = at + 28 + 8 * (static_cast<std::size_t>(u16(at + 2)) + u16(at + 4));
+        std::int32_t picture = -1;
+        for (std::size_t n = u16(at + 6); n != 0; --n) {
+            if (face + 16 > model.size() || u16(face + 2) < 16 || u16(face + 2) > model.size() - face) {
+                return false;
+            }
+            if ((u16(face) & wide_face::kFlag) != 0 && u16(face + 2) >= wide_face::kBytes) {
+                picture = picture < 0 ? s32(face + 16) : picture;
+                if (s32(face + 16) == picture) {
+                    underside.push_back(face);
+                }
+            }
+            face += u16(face + 2);
+        }
+    }
+    if (boombox != kParts) {
+        const std::size_t from = kObjects + boombox * kObjectSize + 4, to = kObjects + hand * kObjectSize + 4;
+        const std::size_t at = static_cast<std::uint32_t>(s32(kTable + 4 + 4 * boombox));
+        if (at > model.size() - 28 || model.size() - 28 - at < 8 * static_cast<std::size_t>(u16(at + 2))) {
+            return false;
+        }
+        const std::size_t count = u16(at + 2);
+        const auto shift = [&](std::size_t place, int by) {
+            const auto v = static_cast<std::uint16_t>(std::clamp(static_cast<int>(static_cast<std::int16_t>(u16(place))) + by, -32768, 32767));
+            model[place] = static_cast<std::uint8_t>(v & 0xff);
+            model[place + 1] = static_cast<std::uint8_t>(v >> 8);
+        };
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const int move = s32(from + 4 * axis) / 256 - s32(to + 4 * axis) / 256;   // 1/16 of the joints' unit
+            for (std::size_t v = at + 28; v < at + 28 + 8 * count; v += 8) {
+                if ((model[v + 6] & 2) == 0) {
+                    shift(v + 2 * axis, move);
+                }
+            }
+            shift(at + 12 + 4 * axis, move / 16);
+            shift(at + 14 + 4 * axis, move / 16);
+        }
+        std::copy_n(model.begin() + static_cast<std::ptrdiff_t>(to), 12, model.begin() + static_cast<std::ptrdiff_t>(from));
+        names[boombox] = "right_hand";
+    }
+    for (const std::size_t face : underside) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            const std::size_t at = face + wide_face::kPairs + 2 + 4 * c;
+            const std::uint32_t v = wide_face::kRepeat - std::min(u16(at), wide_face::kRepeat);
+            model[at] = static_cast<std::uint8_t>(v & 0xff);
+            model[at + 1] = static_cast<std::uint8_t>(v >> 8);
+            model[face + 0x15 + 2 * c] = static_cast<std::uint8_t>(255 - model[face + 0x15 + 2 * c]);   // (the disc's is 256 tall)
+        }
+    }
+    parts = std::move(names);
     return true;
 }
 

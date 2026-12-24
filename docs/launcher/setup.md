@@ -56,7 +56,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 
 ## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
-**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for decks, songs and pictures: `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
+**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for levels, skaters, decks, songs and pictures: `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
 
 **The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
 films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed). A disc is *Incomplete* when `disc_lacks`

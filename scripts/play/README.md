@@ -231,6 +231,7 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 | Script | Does |
 |---|---|
 | `dc/list_disc.py DISC.gdi\|DISC.chd OUT.sha256 [--unpack FOLDER]` | every file of the disc with its size and SHA-256, read without the launcher's code; ctest `opentony_launcher_core_test` compares with it: `OPENTONY_DC_DISCS="IMAGE=OUT.sha256\|IMAGE=..."`, an image in any form the launcher takes, and imports it; `OPENTONY_DC_KEEP=DIR` keeps the imports, an `OT_IMPORT_DIR` a region (`DIR/America`, `DIR/Europe`) |
+| `dc/styles.py TAG ROW:STYLE ROW:STYLE [pc]` | two skaters in THPS1 styles from the disc in Split Screen (Warehouse): ollies, grabs, flips, bails; a sheet of both in `build/play/dc/styles/` (a minute) |
 | `dc/places.py ride\|look pc\|dc [K] [--at X,Y,Z ...] [--settle N,N]`, `sheet [K]` | a THPS1 level with the PC's files or the Dreamcast disc's, from the import `OPENTONY_DC_KEEP=build/dc/imported` makes (`list_disc.py` above): seeded riding, then the skater put on ten places; heap, asserts, side-by-side sheets in `build/play/dc/K/` |
 
 ## films/: the launcher's Movies page (plans PSXAssets.md A13)

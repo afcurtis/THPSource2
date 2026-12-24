@@ -10,7 +10,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 | Kind | Folder | What is in it |
 |---|---|---|
-| `kSkaters` (not THPS1) | `skaters\` | each style's `<model>.psx` + `.psh`, its two-player model, the faces `s2face*.bmp`; `roster.tsv`: name, short, face, styles (`model:low` joined by `\|`), eight decks |
+| `kSkaters` (THPS1: "The Dreamcast disc's skaters") | `skaters\` | each style's `<model>.psx` + `.psh`, its two-player model, the faces `s2face*.bmp`; `roster.tsv`: name, short, face, styles (`model:low` joined by `\|`), eight decks |
 | `kDecks` | `decks\` | 64x256 8-bit BMPs under the disc's names (the same name on two discs is two pictures), and their boards in play (A3); `decks.tsv`: file, name, owner, slot (no name or owner: the exe does not list it) |
 | `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry; THPS3's 0 to 8 are ambience, `is_song`), THPS1 by film (`dk.adx`: CRI ADX as in the film); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
 | `kTricks` (not THPS1) | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh`, `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs. Used by the merged trick list (`launcher/trick-sets.md`, "Imported tricks") |
@@ -32,7 +32,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 - **THPS1's PSX disc**, read only to refuse it by name: its `CD.HED` has names (NUL-ended, padded to 4), u32 offset, u32 size, 0xff at the end; known by that and `hawk.psx` + `b1hawk01.bmp`, any region.
 - **THPS1's Dreamcast disc.** Program `1ST_READ.BIN`, loaded at 0x8c010000 from its first byte (`exe_base`), the same tables on both discs. 130 decks (96 named: the eights of its ten skaters, Private Carrera and Officer Dick), 33 pictures
-  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. An import is 105 MB, 63 of it songs, 32 the levels.
+  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. An import is 112 MB, 63 of it songs, 32 the levels.
 - **Its songs** are in the `.SFD` films named for the bands (60 MB each, picture stuffing): an MPEG-1 program stream, stream 0xC0 is one ADX file (`core/sfd_audio.hpp` takes it out as it is). `runtime/adx_audio.hpp` (`adx::Song`: length, sound, jump) is read by
   the game (`xa_source.cpp`) and the launcher's player. Checked against the PSX's `dk.xa` and `evenrude.xa`: the same recordings, correlation 0.98 and 0.9995 at lag 0. Their names in lists stay `dk.xa` (`disc_music.hpp` `song_key`).
 - **Exe tables are found by shape** (`ps1_exe_roster`, `ps1_exe_decks`, `ps1_exe_songs`), so every region works. Roster: eight deck pictures 0x20 apart, name before them (THPS1 -60, models -108; THPS3/4 -8, model pairs from -40).
@@ -174,6 +174,17 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   picture out of the cut-out path (multisampled coverage would sharpen it away); it only asks pictures of the texture's own size, so an upscaled one needs its own rule.
 - **Palette slots.** Retail has 80 for 256-colour palettes and a level brings up to 190: `wide_palette_slots` (`host_options.hpp`, with `OT_PARK_UNLIMITED`, which the launcher always sets) goes on to 255; past that palettes share the last number (Streets: 210 of its own, 26 of the PC's `SKSF_L`, 25 its cars, then skater and pick-ups). Only the strip's rows, which end at 80, need them apart.
 - `psx6::kVersion` is to be raised with any change of what is written: the pictures' keys come from it.
+
+### The Dreamcast disc's skaters (plans dreamcastTHPS1.md D5)
+
+- **Import:** `skaters\`: the twelve `<model>.psx` converted, a `.psh` of our own making and the textures' `<key>.png` (102, 2 MB); no `roster.tsv`. `read_dreamcast_skaters`; one that fails is left out and the PC's is worn. The `_2p`, `_fe` and `_f` files are not taken.
+- **`styles::fit_dreamcast`** (at the import, unlike `fit_thps1`): the disc's parts hang from the joints already, so nothing is moved but Muska's boombox (onto the right hand). Parts are named by where they hang; checked against the
+  PC `.psh` by model checksum: the same for eleven but where that list is wrong itself (Hawk, Rowley). The shorter skaters keep their own hang points and are stretched to THPS2's joints by the animation.
+- **The board's underside is mirrored on the disc's models** against THPS2's (v the other way, u the same, pictures the same way up): the import turns v for faces of the board's own texture, so any deck put on it reads right.
+- **In play:** `standalone_style.cpp` `read_dreamcast` through `dreamcast_files::skaters()` (off as the levels are: Texture set on PSX, no `OT_PARK_UNLIMITED`, 32-bit); run.txt says `style: thps1:hawk from the Dreamcast disc`. A style is still listed by the PC game's own file.
+  `skaters\` is one more folder of the texture pack (six now, 4096 characters: `g_pack_dir`).
+- **The launcher's picture:** `skater_model.cpp` reads the 16-bit coordinates; `skater_model_file(..., dreamcast)`.
+- `Part %d not found` (trickdb.cpp 1335) with Muska: his one part for both wheel pairs, on the PC's files too.
 
 ## Checks
 

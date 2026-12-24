@@ -1786,10 +1786,9 @@ private:
         return *game_bytes;
     }
 
-    // THPS1's Dreamcast disc is there with its levels, which "Texture set" then plays (kits/dreamcast_files.hpp)
-    bool dreamcast_levels() {
-        namespace im = opentony::runtime::imported;
-        return im::has(disc_state(opentony::runtime::level_set::kThps1).assets, im::kLevels);
+    // THPS1's Dreamcast disc is there with this kind (its levels, its skaters), which "Texture set" then plays (kits/dreamcast_files.hpp)
+    bool dreamcast_has(opentony::runtime::imported::Kind kind) {
+        return opentony::runtime::imported::has(disc_state(opentony::runtime::level_set::kThps1).assets, kind);
     }
 
     // What an imported disc lacks: made by an older version (`why` empty), or not readable from that image
@@ -1957,7 +1956,7 @@ private:
                     cells(name, kDim, "Not added", setup ? (set == ls::kThps1 ? "Dreamcast disc, optional" : "PlayStation disc, optional") : "", 0, "");
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels, songs, decks and pictures from your Dreamcast disc, American or European."
+                    if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels and skaters, songs, decks and pictures from your Dreamcast disc, American or European."
                                                            : "Adds levels, career, skaters, songs, decks and movies from your PlayStation disc image.", button_width)) {
                         open_dialog(Pick::Ps1Disc);
                     }
@@ -4521,13 +4520,15 @@ private:
             ImGui::SetScrollHereY(0.0f);
             scroll_to_textures = false;
         }
-        const bool dreamcast = dreamcast_levels();
+        namespace im = opentony::runtime::imported;
+        const bool dc_levels = dreamcast_has(im::kLevels), dc_skaters = dreamcast_has(im::kSkaters), dreamcast = dc_levels || dc_skaters;
+        const std::string texture_help = !dreamcast ? "PC textures are higher resolution. PSX uses the console's originals."
+                                                    : std::string("PC textures are higher resolution, and THPS1's ") +
+                                                          (dc_levels && dc_skaters ? "levels and skaters" : dc_levels ? "levels" : "skaters") +
+                                                          " come from your Dreamcast disc. PSX uses the console's originals.";
         const char* const texture_sets[] = {dreamcast ? "PC + Dreamcast (higher resolution)" : "PC (higher resolution)", "PSX (original console)"};
         int texture_set = settings.use_psx_textures ? 1 : 0;
-        if (combo_row("Texture set",
-                      dreamcast ? "PC textures are higher resolution, and THPS1's levels come from your Dreamcast disc. PSX uses the console's originals."
-                                : "PC textures are higher resolution. PSX uses the console's originals.",
-                      texture_set, texture_sets, 2)) {
+        if (combo_row("Texture set", texture_help.c_str(), texture_set, texture_sets, 2)) {
             settings.use_psx_textures = texture_set == 1;
         }
         static const char* const kColours[] = {"PC (lighter)", "PSX (richer color)"};
@@ -8026,7 +8027,7 @@ private:
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
     // `who`'s in-game model in that style, `height` pixels tall (core/skater_model.hpp); null when there is none (a custom skater)
     SDL_Texture* skater_picture(int who, int look, const std::string& ref, int height) {
-        const fs::path file = skater_model_file(deck_data(), imported_root(), who, look, ref);
+        const fs::path file = skater_model_file(deck_data(), imported_root(), who, look, ref, !settings.use_psx_textures && dreamcast_has(opentony::runtime::imported::kSkaters));
         const std::string key = utf8_of(file) + ":" + std::to_string(height);
         if (const auto found = model_textures.find(key); found != model_textures.end()) {
             return found->second;

@@ -14,8 +14,10 @@ struct ModelPicture {
     std::vector<std::uint8_t> rgba;   // straight alpha, 0 outside the skater
 };
 
-// The model file `skater` wears: the imported style `ref` when it is his and here, else THPS2's style `look`, a new skater's first. Empty: none (a created skater, no game data)
-std::filesystem::path skater_model_file(const std::filesystem::path& data, const std::filesystem::path& imported, int skater, int look, const std::string& ref);
+// The model file `skater` wears: the imported style `ref` when it is his and here, else THPS2's style `look`, a new skater's first. Empty: none (a created skater, no game data).
+// `dreamcast`: a THPS1 style is the import's of its Dreamcast disc when it is there (as the game chooses: kits/dreamcast_files.hpp)
+std::filesystem::path skater_model_file(const std::filesystem::path& data, const std::filesystem::path& imported, int skater, int look, const std::string& ref,
+                                        bool dreamcast = false);
 
 // `file` (a skater's .psx) drawn `height` pixels tall, as wide as he is, without his skateboard (its art is under it: the launcher shows the deck beside him); false for anything that is not such a file
 [[nodiscard]] bool draw_skater_model(const std::vector<std::uint8_t>& file, int height, ModelPicture& out);

@@ -8,6 +8,7 @@
 #include "pvr.hpp"
 #include "runtime/adx_audio.hpp"
 #include "runtime/deck_pictures.hpp"
+#include "runtime/style_models.hpp"
 #include "runtime/ps1_text.hpp"
 #include "sfd_audio.hpp"
 
@@ -158,7 +159,63 @@ bool copy(const Ps1Disc& disc, Writer& out, const std::string& name) {
 
 // ---- the kinds: each gives its count, 0 with `why` when the disc has none ----
 
+// Each texture's full-colour picture, <key>.png, once
+void put_pictures(Writer& out, const psx6::Converted& made, std::set<std::uint64_t>& written) {
+    for (const psx6::TexturePicture& p : made.pictures) {
+        if (written.insert(p.key).second) {
+            char key[24];
+            std::snprintf(key, sizeof key, "%016llx.png", static_cast<unsigned long long>(p.key));
+            out.put(key, png::encode(p.picture, p.alpha));
+        }
+    }
+}
+bool convert(const Ps1Disc& disc, const std::string& name, psx6::Converted& made, std::string& why) {
+    const auto entry = disc.wad.find(name);
+    std::vector<std::uint8_t> bytes;
+    std::string error = "cannot read it";
+    if (entry && disc.wad.read(*entry, bytes) && psx6::convert(bytes, made, error)) {
+        return true;
+    }
+    why += (why.empty() ? "" : ", ") + name + ": " + error;
+    return false;
+}
+
+// THPS1's twelve from its Dreamcast disc, converted, each with a .psh of its own and its textures' pictures beside it (a texture pack, as levels\ is). One that does not
+// convert is left out: the PC game's is worn
+int read_dreamcast_skaters(const Ps1Disc& disc, Writer& out, std::string& why) {
+    namespace styles = opentony::runtime::styles;
+    std::set<std::uint64_t> written;
+    int count = 0;
+    for (const styles::Entry& e : styles::kStyles) {
+        const std::string model = e.model;
+        psx6::Converted made;
+        std::vector<std::string> parts;
+        if (e.game != 1 || !convert(disc, model + ".psx", made, why)) {
+            continue;
+        }
+        if (!styles::fit_dreamcast(made.file, parts)) {
+            why += (why.empty() ? "" : ", ") + model + ".psx: not a skater's parts";
+            continue;
+        }
+        put_pictures(out, made, written);
+        const std::string names = styles::write_parts(model, parts);
+        out.put(model + ".psx", made.file);
+        out.put(model + ".psh", std::vector<std::uint8_t>(names.begin(), names.end()));
+        if (!out.step(0) || out.failed()) {
+            return 0;
+        }
+        ++count;
+    }
+    if (count != 0) {
+        why.clear();   // (those left out show in the count)
+    }
+    return count;
+}
+
 int read_skaters(const Ps1Disc& disc, Writer& out, std::string& why) {
+    if (disc.set == ls::kThps1) {
+        return read_dreamcast_skaters(disc, out, why);
+    }
     std::vector<im::Skater> roster = ps1_exe_roster(disc.exe, disc.set);
     // the hidden models, "secret1" to "secret4" and their further outfits, some of which no row names (THPS4's chef)
     for (const char* n : {"1", "2", "3", "4"}) {
@@ -543,30 +600,13 @@ int read_levels(const Ps1Disc& disc, Writer& out, std::string& why) {
     const auto take = [&](const std::vector<const char*>& names) {   // every one of them, or nothing
         std::vector<psx6::Converted> made;
         for (const char* name : names) {
-            const auto entry = disc.wad.find(name);
-            std::vector<std::uint8_t> bytes;
-            std::string error;
             made.emplace_back();
-            if (!entry || !disc.wad.read(*entry, bytes)) {
-                why += (why.empty() ? "" : ", ") + std::string("cannot read ") + name;
-                return false;
-            }
-            if (!psx6::convert(bytes, made.back(), error)) {
-                why += (why.empty() ? "" : ", ") + std::string(name) + ": " + error;
-                return false;
-            }
-            if (!out.step(0)) {
+            if (!convert(disc, name, made.back(), why) || !out.step(0)) {
                 return false;
             }
         }
         for (std::size_t k = 0; k < names.size(); ++k) {
-            for (const psx6::TexturePicture& p : made[k].pictures) {
-                if (written.insert(p.key).second) {
-                    char key[24];
-                    std::snprintf(key, sizeof key, "%016llx.png", static_cast<unsigned long long>(p.key));
-                    out.put(key, png::encode(p.picture, p.alpha));
-                }
-            }
+            put_pictures(out, made[k], written);
             out.put(names[k], made[k].file);
             if (!out.step(0)) {
                 return false;

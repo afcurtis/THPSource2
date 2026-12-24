@@ -1,5 +1,5 @@
-// THPS1's levels and cars from its Dreamcast disc (plans dreamcastTHPS1.md D4; runtime/imported_assets.hpp dreamcast::): whether this run plays them, and from which folder.
-// Header only: the file backend (standalone_files.cpp, through level_set_dreamcast) and the video DLL, which adds the folder's pictures to the texture pack, ask the same question.
+// THPS1's levels, cars and skaters from its Dreamcast disc (plans dreamcastTHPS1.md D4, D5; runtime/imported_assets.hpp dreamcast::): whether this run plays them, and from which folder.
+// Header only: the file backend (standalone_files.cpp, through level_set_dreamcast) and the video DLL, which adds the folders' pictures to the texture pack, ask the same question.
 #pragma once
 
 #include "../../runtime/imported_assets.hpp"
@@ -11,22 +11,26 @@
 
 namespace opentony::kitdll::dreamcast_files {
 
-// Data\Imported\THPS1\levels, "" when the PC game's files are played: no import (or an older version's), "Texture set" on PSX, the 32-bit build, or a run without the launcher's
+// Data\Imported\THPS1, "" when the PC game's files are played: no import, "Texture set" on PSX, the 32-bit build, or a run without the launcher's
 // OT_PARK_UNLIMITED (the levels need its heap and its palette slots). Read once.
-inline const std::string& folder() {
-    static const std::string found = [] {
+struct Import {
+    std::string set;                  // with a slash at its end
+    runtime::imported::States kinds;
+};
+inline const Import& import() {
+    static const Import found = [] {
         const auto text = [](const char* name) {
             const char* value = std::getenv(name);
             return std::string(value != nullptr ? value : "");
         };
         if (sizeof(void*) != 8 || std::atoi(text("OT_PSX_TEXTURES").c_str()) != 0 || std::atoi(text("OT_PARK_UNLIMITED").c_str()) == 0) {
-            return std::string();
+            return Import{};
         }
         const std::string imported = text("OT_IMPORT_DIR"), data = text("OPENTONY_DATA_DIR");   // (as level_set_import_dir)
         const std::string set = (!imported.empty() ? imported : !data.empty() ? data + "/../../Imported" : "Data/Imported") + "/THPS1/";
         std::FILE* file = host_fopen(set + "manifest.ini", "rb");
         if (file == nullptr) {
-            return std::string();
+            return Import{};
         }
         std::string manifest;
         char chunk[4096];
@@ -34,9 +38,20 @@ inline const std::string& folder() {
             manifest.append(chunk, n);
         }
         std::fclose(file);
-        namespace im = runtime::imported;
-        return im::has(im::parse_manifest(manifest), im::kLevels) ? set + im::kKinds[im::kLevels].folder : std::string();
+        return Import{set, runtime::imported::parse_manifest(manifest)};
     }();
+    return found;
+}
+// The kind's folder, "" when it is not to be used or was not imported (in today's version)
+inline std::string folder_of(runtime::imported::Kind kind) {
+    return !import().set.empty() && runtime::imported::has(import().kinds, kind) ? import().set + runtime::imported::kKinds[kind].folder : std::string();
+}
+inline const std::string& folder() {
+    static const std::string found = folder_of(runtime::imported::kLevels);
+    return found;
+}
+inline const std::string& skaters() {
+    static const std::string found = folder_of(runtime::imported::kSkaters);
     return found;
 }
 

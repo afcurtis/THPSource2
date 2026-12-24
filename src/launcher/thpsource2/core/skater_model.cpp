@@ -9,6 +9,7 @@
 #include "deck_library.hpp"
 #include "runtime/new_skaters.hpp"
 #include "runtime/style_models.hpp"
+#include "runtime/wide_face.hpp"
 
 namespace fs = std::filesystem;
 
@@ -80,8 +81,10 @@ struct Corner {
 struct Triangle {
     std::array<Corner, 3> corners;
     std::uint32_t texture = 0;
+    bool repeats = false;   // the texture goes on past its edges
 };
 
+namespace wide = opentony::runtime::wide_face;
 constexpr std::uint32_t kMaxParts = 64, kMaxTextures = 256;
 constexpr std::uint16_t kSeeThrough = 0x7c1f;   // the textures' magenta
 
@@ -230,9 +233,16 @@ bool read_model(const std::vector<std::uint8_t>& file, std::vector<Triangle>& tr
                     corners[c] = {places[k][v], static_cast<float>(f.u8(at + 20 + 2 * c)), static_cast<float>(f.u8(at + 21 + 2 * c))};
                 }
                 const std::uint32_t texture = f.u32(at + 16);
-                triangles.push_back({{corners[0], corners[1], corners[2]}, texture});
+                const auto picture = textures.find(texture);
+                const bool is_wide = (flags & wide::kFlag) != 0 && length >= wide::kBytes && picture != textures.end();   // a Dreamcast file's
+                for (std::size_t c = 0; is_wide && c < 4; ++c) {
+                    corners[c].u = static_cast<float>(f.u16(at + wide::kPairs + 4 * c)) * static_cast<float>(picture->second.width) / static_cast<float>(wide::kRepeat);
+                    corners[c].v = static_cast<float>(f.u16(at + wide::kPairs + 2 + 4 * c)) * static_cast<float>(picture->second.height) / static_cast<float>(wide::kRepeat);
+                }
+                const bool repeats = is_wide && (flags & 0x20) != 0;
+                triangles.push_back({{corners[0], corners[1], corners[2]}, texture, repeats});
                 if ((flags & 0x10) == 0) {   // four corners
-                    triangles.push_back({{corners[1], corners[3], corners[2]}, texture});
+                    triangles.push_back({{corners[1], corners[3], corners[2]}, texture, repeats});
                 }
             }
             at += length;
@@ -243,7 +253,7 @@ bool read_model(const std::vector<std::uint8_t>& file, std::vector<Triangle>& tr
 
 }  // namespace
 
-fs::path skater_model_file(const fs::path& data, const fs::path& imported, int skater, int look, const std::string& ref) {
+fs::path skater_model_file(const fs::path& data, const fs::path& imported, int skater, int look, const std::string& ref, bool dreamcast) {
     namespace styles = opentony::runtime::styles;
     const auto others = skater_styles(data, imported, skater);
     const styles::Entry* worn = opentony::runtime::new_skaters::is_new(skater) && !others.empty() ? others.front() : nullptr;
@@ -253,6 +263,9 @@ fs::path skater_model_file(const fs::path& data, const fs::path& imported, int s
         }
     }
     if (worn != nullptr) {
+        if (const fs::path folder = imported / "THPS1" / "skaters"; dreamcast && worn->game == 1 && !model_in(folder, worn->model).empty()) {
+            return model_in(folder, worn->model);
+        }
         return model_in(worn->game == 1 ? data : imported / ("THPS" + std::to_string(worn->game)) / "skaters", worn->model);
     }
     if (skater < 0 || skater >= static_cast<int>(kOwnModels.size()) || look < 0 || look >= 4) {
@@ -324,8 +337,9 @@ bool draw_skater_model(const std::vector<std::uint8_t>& file, int height, ModelP
                 if (z >= depth[k]) {
                     continue;
                 }
-                const int u = std::clamp(static_cast<int>(q * t.corners[0].u + s * t.corners[1].u + r * t.corners[2].u), 0, texture.width - 1);
-                const int v = std::clamp(static_cast<int>(q * t.corners[0].v + s * t.corners[1].v + r * t.corners[2].v), 0, texture.height - 1);
+                const auto texel = [&](float at, int size) { return t.repeats ? (static_cast<int>(std::floor(at)) % size + size) % size : std::clamp(static_cast<int>(at), 0, size - 1); };
+                const int u = texel(q * t.corners[0].u + s * t.corners[1].u + r * t.corners[2].u, texture.width);
+                const int v = texel(q * t.corners[0].v + s * t.corners[1].v + r * t.corners[2].v, texture.height);
                 const std::uint16_t colour = texture.pixels[static_cast<std::size_t>(v * texture.width + u)];
                 if (colour == kSeeThrough) {
                     continue;

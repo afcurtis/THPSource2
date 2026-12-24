@@ -1091,7 +1091,10 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         if (const char* hud = std::getenv("OT_HUD_FILTER")) {
             options.sharp_2d = std::strcmp(hud, "sharp") == 0 ? 1 : 0;
         }
-        const std::string& dreamcast = opentony::kitdll::dreamcast_files::folder();   // its converted levels' own pictures, whatever the texture options (glass is solid without)
+        std::string dreamcast = opentony::kitdll::dreamcast_files::folder();   // its converted levels' own pictures, whatever the texture options (glass is solid without)
+        if (const std::string& skaters = opentony::kitdll::dreamcast_files::skaters(); !skaters.empty()) {   // and its skaters'
+            dreamcast += (dreamcast.empty() ? "" : "|") + skaters;
+        }
         if (const char* pack = std::getenv("OT_TEXTURE_PACK"); (pack != nullptr && *pack != '\0') || !dreamcast.empty()) {
             // as UTF-8, which SDL_LoadPNG takes a file name in (the narrow getenv gives the ANSI code page's bytes: a folder named outside ASCII loaded nothing)
             static std::string pack_utf8;
@@ -1106,7 +1109,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
             }
             if (!dreamcast.empty()) {   // last: an upscaled picture of the same key wins
                 pack_utf8 += (pack_utf8.empty() ? "" : "|") + dreamcast;
-                std::printf("video: texture pack, the Dreamcast levels' pictures: %s\n", dreamcast.c_str());
+                std::printf("video: texture pack, the Dreamcast disc's pictures: %s\n", dreamcast.c_str());
             }
             options.pack_original = [](std::int32_t width, std::int32_t height, const void* pixels, void* original) {   // the golf cart's paints (standalone_ride.cpp)
                 const auto ask = opentony::runtime::ride::state().pack_original;

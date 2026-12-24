@@ -54,7 +54,7 @@ typedef struct OtHalSdlVideoOptions {
                                alpha sharpened around one half and turned into coverage, so fences and leaves get antialiased edges */
     int32_t sharp_2d;          /* 1: a 2D draw (every reciprocal depth exactly 1: HUD, fonts, menus) that filters linearly keeps whole texels and blends only the last output
                                pixel at each texel edge, so magnified 2D art stays crisp at high resolution. World draws are unchanged */
-    const char *texture_pack;  /* (up to four folders joined by '|': the first that holds a key supplies its picture) a folder of <key>.png files (texture_key_hash.h): a texture the game uploads whole whose key is there is drawn from that picture, larger than
+    const char *texture_pack;  /* (up to six folders joined by '|': the first that holds a key supplies its picture) a folder of <key>.png files (texture_key_hash.h): a texture the game uploads whole whose key is there is drawn from that picture, larger than
                                the game's own, which it keeps believing in (its size, a sprite's source rectangle). A miss, an unreadable file or a size that does not fit
                                (not the same shape, smaller, over 1024 on a side) draws the original. 0 or "" = off: nothing is hashed or read. Copied */
     /* with a pack, for an ARGB1555 texture whose key is not there (0: never asked): pack_original writes the texels of the texture this one is a recoloured copy of and returns

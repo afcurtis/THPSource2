@@ -24,12 +24,14 @@
 #include "runtime/adx_audio.hpp"
 #include "runtime/imported_assets.hpp"
 #include "sfd_audio.hpp"
+#include "skater_model.hpp"
 #include "song_library.hpp"
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
 
 std::vector<std::uint8_t> made_psx6(std::uint32_t seed);   // psx6_convert_test.cpp
+std::vector<std::uint8_t> made_skater6(bool boombox);
 
 namespace {
 
@@ -183,6 +185,9 @@ Disc make_disc(std::uint32_t lba5, std::uint32_t base = 45000, int version = 6, 
         }
     }
     d.files["C_VAN.PSX"] = made_psx6(99);
+    d.files["BURNQ.PSX"] = made_skater6(false);   // (HAWK.PSX above does not convert, and LASEK.PSX is no skater)
+    d.files["MUSKA.PSX"] = made_skater6(true);
+    d.files["LASEK.PSX"] = made_psx6(98);
     d.files["B1HAWK01.BMP"] = art();
     d.files["B1ACTI01.BMP"] = art();   // (not in the program, no board)
     d.files["B1LOCK01.BMP"] = art();
@@ -591,6 +596,19 @@ void test_assets(const fs::path& top) {
     }
     CHECK(converted == 18 && pictures == 19);   // 17 files and a car, a texture of its own each, and the glass they share
 
+    // the skaters: those that convert, each with its parts' names, the texture they share once
+    CHECK(states[im::kSkaters].count == 2 && fs::exists(one / "skaters" / "burnq.psx") && !fs::exists(one / "skaters" / "hawk.psx") && !fs::exists(one / "skaters" / "lasek.psx"));
+    CHECK(text(one / "skaters" / "muska.psh").find("#define MUSKAPART_X_head\t") != std::string::npos);
+    CHECK(std::distance(fs::directory_iterator(one / "skaters"), fs::directory_iterator{}) == 5);
+    const auto file_of = [&](int skater, const char* ref, bool dreamcast) { return skater_model_file(top / "no data", root, skater, 0, ref, dreamcast); };
+    CHECK(file_of(1, "thps1:burnq", true).empty());   // (a style is offered by the PC game's own file)
+    write(top / "pc" / "BURNQ.PSX", std::string("x"));
+    write(top / "pc" / "BURNQ.PSH", std::string("x"));
+    write(top / "pc" / "HAWK.PSX", std::string("x"));
+    write(top / "pc" / "HAWK.PSH", std::string("x"));
+    CHECK(skater_model_file(top / "pc", root, 1, 0, "thps1:burnq", true) == one / "skaters" / "burnq.psx" && skater_model_file(top / "pc", root, 1, 0, "thps1:burnq") == top / "pc" / "BURNQ.PSX");
+    CHECK(skater_model_file(top / "pc", root, 0, 0, "thps1:hawk", true) == top / "pc" / "HAWK.PSX");
+
     // the decks: names, owner; the board in two sizes
     const auto rows = im::parse_decks(text(one / "decks" / im::kDecksFile));
     CHECK(rows.size() == 2 && rows[0].file == "b1hawk01.bmp" && rows[0].name == "Deck 0" && rows[0].owner == "Some One" && rows[0].slot == 0 && rows[1].file == "b1acti01.bmp" && rows[1].name.empty());
@@ -916,7 +934,7 @@ void test_real(const fs::path& scratch) {
         const fs::path one = scratch / "dc_import" / "THPS1";
         std::uint64_t all = 0;
         for (const auto& e : fs::recursive_directory_iterator(one)) all += e.is_regular_file() ? e.file_size() : 0;
-        CHECK(all < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9);
+        CHECK(all < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9 && ps1_assets(scratch / "dc_import", 1)[im::kSkaters].count == 12);
         for (const char* car : im::dreamcast::kCarFiles) CHECK(fs::exists(one / "levels" / car));
         std::ifstream table(one / "music" / im::kSongsFile, std::ios::binary);
         for (const im::Song& song : im::parse_songs(std::string(std::istreambuf_iterator<char>(table), {}))) {

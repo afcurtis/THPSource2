@@ -2,6 +2,7 @@
 // "hawk2.psx" is not THPS2's, and so that two players in two styles of one skater each get their own.
 #include "standalone_style.hpp"
 
+#include "dreamcast_files.hpp"
 #include "standalone_files.hpp"
 #include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
@@ -22,13 +23,9 @@ namespace {
 
 namespace styles = runtime::styles;
 
-bool read_style_file(const styles::Ref& ref, const char* extension, std::vector<std::uint8_t>& bytes) {
+bool read_file(const std::string& path, std::vector<std::uint8_t>& bytes) {
     bytes.clear();
-    if (ref.game == 1) {
-        return read_data_file("data/" + ref.model + extension, bytes) || read_data_file(ref.model + extension, bytes);
-    }
-    const std::string folder = level_set_import_dir(ref.game == 3 ? runtime::level_set::kThps3 : runtime::level_set::kThps4);
-    if (std::FILE* f = host_fopen(folder + "/skaters/" + ref.model + extension, "rb")) {
+    if (std::FILE* f = host_fopen(path, "rb")) {
         std::uint8_t block[4096];
         for (std::size_t got; (got = std::fread(block, 1, sizeof block, f)) != 0;) {
             bytes.insert(bytes.end(), block, block + got);
@@ -36,6 +33,21 @@ bool read_style_file(const styles::Ref& ref, const char* extension, std::vector<
         std::fclose(f);
     }
     return !bytes.empty();
+}
+
+// THPS1's from its Dreamcast disc (plans dreamcastTHPS1.md D5): the import made it fit (styles::fit_dreamcast). False: the PC game's is worn
+bool read_dreamcast(const styles::Ref& ref, std::vector<std::uint8_t>& model, std::vector<std::uint8_t>& parts) {
+    const std::string& folder = dreamcast_files::skaters();
+    return ref.game == 1 && !folder.empty() && read_file(folder + "/" + ref.model + ".psx", model) && read_file(folder + "/" + ref.model + ".psh", parts);
+}
+
+bool read_style_file(const styles::Ref& ref, const char* extension, std::vector<std::uint8_t>& bytes) {
+    bytes.clear();
+    if (ref.game == 1) {
+        return read_data_file("data/" + ref.model + extension, bytes) || read_data_file(ref.model + extension, bytes);
+    }
+    const std::string folder = level_set_import_dir(ref.game == 3 ? runtime::level_set::kThps3 : runtime::level_set::kThps4);
+    return read_file(folder + "/skaters/" + ref.model + extension, bytes);
 }
 
 // The name the style's files are served under, "" when they are not there; read once a run
@@ -47,7 +59,8 @@ const std::string& served_name(const styles::Ref& ref) {
         return at->second;
     }
     std::vector<std::uint8_t> model, parts;
-    if (!read_style_file(ref, ".psx", model) || !read_style_file(ref, ".psh", parts)) {
+    const bool dreamcast = read_dreamcast(ref, model, parts);
+    if (!dreamcast && (!read_style_file(ref, ".psx", model) || !read_style_file(ref, ".psh", parts))) {
         return at->second;
     }
     std::uint32_t hash = 2166136261u;
@@ -57,12 +70,15 @@ const std::string& served_name(const styles::Ref& ref) {
     char own[16];
     std::snprintf(own, sizeof own, "ots%05x", hash & 0xfffffu);
     std::vector<std::string> names = styles::part_names(std::string(parts.begin(), parts.end()));
-    if (ref.game == 1 && !styles::fit_thps1(model, names)) {
+    if (ref.game == 1 && !dreamcast && !styles::fit_thps1(model, names)) {
         return at->second;
     }
     const std::string renamed = styles::write_parts(own, names);
     provide_file(std::string(own) + ".psx", std::move(model));
     provide_file(std::string(own) + ".psh", std::vector<std::uint8_t>(renamed.begin(), renamed.end()));
+    if (dreamcast) {
+        std::printf("style: %s from the Dreamcast disc\n", text.c_str());
+    }
     at->second = own;
     return at->second;
 }

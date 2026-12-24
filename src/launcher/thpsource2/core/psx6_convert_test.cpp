@@ -17,7 +17,9 @@
 #include "png.hpp"
 #include "psx6_convert.hpp"
 #include "pvr.hpp"
+#include "runtime/style_models.hpp"
 #include "runtime/wide_face.hpp"
+#include "skater_model.hpp"
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
@@ -402,7 +404,129 @@ std::vector<std::uint8_t> made_psx6(std::uint32_t seed) {
     return make({texture(16, 4, 1, 9, solid), texture(16, 4, 2, 9, glass)}, 1, {{0x1003, 0, {0, 512, 0, 512, 0, 0, 512, 512}}, {0x1003, 1, {0, 512, 0, 512, 0, 0, 512, 512}}}).file;
 }
 
+// a made-up version 6 skater: 19 parts of one square each, hung where the disc's skaters' are, in an order of their own; Muska's kind has a boombox (part 3) and one part for the wheels
+std::vector<std::uint8_t> made_skater6(bool boombox) {
+    struct At {
+        int x, y, z;
+    };
+    std::vector<At> places{{0, -82, 2}, {-12, 18, 0}, {-13, -29, 0}, {0, -101, 7}, {0, -114, 9}, {-24, -72, 7}, {-25, -107, 8}, {-22, -144, 6}, {24, -72, 7}, {24, -107, 8},
+                           {21, -144, 6}, {12, 18, 0}, {12, -29, 0}, {12, -74, -6}, {-12, -74, -6}, {0, -154, 5}, {0, 21, 0}, {-1, 21, 33}, {-1, 21, -30}};
+    if (boombox) {
+        places.pop_back();
+        places.insert(places.begin() + 3, {-23, -66, -8});
+    }
+    Bytes b, texels;
+    put(b, 0x00020006, 4);
+    put(b, 0, 4);
+    put(b, 19, 4);
+    for (std::uint32_t k = 0; k < 19; ++k) {
+        const std::size_t at = b.size();
+        b.resize(at + 36, 0);
+        set32(b, at + 4, static_cast<std::uint32_t>(places[k].x * 4096));
+        set32(b, at + 8, static_cast<std::uint32_t>(places[k].y * 4096));
+        set32(b, at + 12, static_cast<std::uint32_t>(places[k].z * 4096));
+        b[at + 0x16] = static_cast<std::uint8_t>(k);
+    }
+    const std::size_t table = b.size();
+    put(b, 19, 4);
+    b.resize(b.size() + 4 * 19);
+    for (std::uint32_t k = 0; k < 19; ++k) {
+        set32(b, table + 4 + 4 * k, static_cast<std::uint32_t>(b.size()));
+        put(b, 0, 2);
+        put(b, 4, 2);
+        put(b, 0, 2);
+        put(b, 1, 2);
+        b.resize(b.size() + 0x14, 0);
+        for (const std::uint32_t v : {0u, 160u, 160u << 16, 160u << 16 | 160u}) {   // ten units a side
+            put(b, v, 4);
+            put(b, 0, 4);
+        }
+        put(b, 3, 2);
+        put(b, 0x24, 2);
+        put(b, 0x03020100, 4);
+        put(b, 0, 4);
+        put(b, 0, 4);
+        put(b, 0, 4);
+        for (const std::uint32_t c : {0u, 512u, 0u, 512u, 0u, 0u, 512u, 512u}) {
+            put(b, c, 2);
+        }
+    }
+    set32(b, 4, static_cast<std::uint32_t>(b.size()));
+    put(b, 0xffffffff, 4);
+    for (std::uint32_t k = 0; k < 19; ++k) {
+        put(b, 0xcccc0000 + k, 4);
+    }
+    put(b, 1, 4);
+    put(b, 0xdddd0000, 4);
+    put(b, 0, 4);
+    put(b, 0, 4);
+    put(b, 1, 4);
+    put(b, static_cast<std::uint32_t>(b.size() + 4), 4);
+    put(b, 0, 4);
+    put(b, 65536, 4);
+    put(b, 0, 4);
+    put(b, 0, 4);
+    for (int k = 0; k < 16 * 4; ++k) {
+        put(texels, k % 16 < 8 ? 0xf800 : 0x001f, 2);   // red, then blue
+    }
+    const Bytes t = texture(16, 4, 1, 9, texels);
+    b.insert(b.end(), t.begin(), t.end());
+    return b;
+}
+
+int test_skaters() {
+    namespace styles = opentony::runtime::styles;
+    const std::vector<std::string> expected{"pelvis", "right_shoe", "right_shin", "stomach", "chest", "right_hand", "right_forearm", "right_bicep", "left_hand", "left_forearm",
+                                            "left_bicep", "left_shoe", "left_shin", "left_thigh", "right_thigh", "head", "board", "back_wheel", "front_wheel"};
+    for (const bool boombox : {false, true}) {
+        psx6::Converted made;
+        std::string error;
+        CHECK(psx6::convert(made_skater6(boombox), made, error));
+        const Bytes before = made.file;
+        std::vector<std::string> names = expected, parts;
+        if (boombox) {
+            names.pop_back();
+            names.insert(names.begin() + 3, "right_hand");
+        }
+        CHECK(styles::fit_dreamcast(made.file, parts) && parts == names);
+        const std::size_t board = get(before, 12 + 19 * 36 + 4 + 4 * (boombox ? 17 : 16), 4) + 28 + 4 * 8;   // its one face: the picture turned upside down
+        int changed = 0;
+        for (std::size_t c = 0; c < 4; ++c) {
+            CHECK(get(made.file, board + wide::kPairs + 4 * c, 2) == get(before, board + wide::kPairs + 4 * c, 2));
+            CHECK(get(made.file, board + wide::kPairs + 2 + 4 * c, 2) == 512 - get(before, board + wide::kPairs + 2 + 4 * c, 2));
+        }
+        for (std::size_t k = 0; k < before.size(); ++k) {
+            changed += made.file[k] != before[k] && (k < board || k >= board + wide::kBytes) ? 1 : 0;
+        }
+        if (!boombox) {
+            CHECK(changed == 0);
+        } else {   // its points hang from the hand now, where they were
+            const std::size_t box = 12 + 3 * 36 + 4, hand = 12 + 6 * 36 + 4, model = get(made.file, 12 + 19 * 36 + 4 + 4 * 3, 4);
+            CHECK(std::equal(made.file.begin() + static_cast<std::ptrdiff_t>(box), made.file.begin() + static_cast<std::ptrdiff_t>(box) + 12, made.file.begin() + static_cast<std::ptrdiff_t>(hand)));
+            CHECK(get(made.file, model + 28, 2) == 16 && get(made.file, model + 30, 2) == 6 * 16 && get(made.file, model + 32, 2) == (0x10000 - 15 * 16));
+        }
+        ModelPicture picture;   // the 16-bit coordinates: both halves of the texture show
+        CHECK(draw_skater_model(made.file, 170, picture));
+        int red = 0, blue = 0;
+        for (std::size_t p = 0; p + 3 < picture.rgba.size(); p += 4) {
+            red += picture.rgba[p] > 150 && picture.rgba[p + 2] < 50 ? 1 : 0;
+            blue += picture.rgba[p + 2] > 150 && picture.rgba[p] < 50 ? 1 : 0;
+        }
+        CHECK(red > 200 && blue > 200);
+        Bytes odd = before;   // a part too many on the left, a file cut short: refused and unchanged
+        set32(odd, 12 + 4, 12 * 4096);
+        const Bytes kept = odd;
+        CHECK(!styles::fit_dreamcast(odd, parts) && odd == kept && parts == names);
+        for (const std::size_t size : {std::size_t{0}, std::size_t{11}, std::size_t{700}}) {
+            Bytes cut(before.begin(), before.begin() + static_cast<std::ptrdiff_t>(size));
+            CHECK(!styles::fit_dreamcast(cut, parts));
+        }
+    }
+    return g_failures;
+}
+
 int test_psx6(const char* tricks) {
+    test_skaters();
     test_formats();
     test_convert();
     test_all_pkr(tricks);
