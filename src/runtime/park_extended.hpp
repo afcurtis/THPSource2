@@ -16,14 +16,35 @@ inline bool on() { return host_options().park_unlimited; }
 // The bytes of a guest buffer that holds a park image: retail's 0x1e00, or room for the largest park in THPSource2's format
 inline std::uint32_t image_bytes() { return on() ? park_format::kImageCapacity : 0x1e00u; }
 
-// The editor's cell as the generator keeps it (retail: 0x10 bytes, five u16 piece slots at +0, five turns at +0xa, the layers used at +0xf)
+// ---- layers ----
+// The editor's cell as the generator keeps it (retail: 0x10 bytes, five u16 piece slots at +0, five turns at +0xa, the layers used at +0xf; extended: ten layers).
+// The rows of cells (kRows, FloorTab) and the two maps of pieces (OutModelMap, FloorModelMap: a pointer a layer) are read and written through these only: a number
+// 5, 0x10, 0x14 or 0xf of a cell anywhere else is a mistake.
 struct CellLayout {
     std::uint32_t stride;
     std::uint32_t layers;
     std::uint32_t turns;
     std::uint32_t used;
 };
-inline CellLayout cell_layout() { return {0x10, 5, 0xa, 0xf}; }
+inline CellLayout cell_layout() { return on() ? CellLayout{0x20, 10, 0x14, 0x1f} : CellLayout{0x10, 5, 0xa, 0xf}; }
+inline std::uint32_t layers() { return cell_layout().layers; }
+// a cell's byte offset in its row, and the address of its piece slot and turn on a layer, and of its count of layers used (`row`: the row's address)
+inline std::uint32_t cell_at(std::uint32_t row, std::uint32_t x) { return row + x * cell_layout().stride; }
+inline std::uint32_t ref_at(std::uint32_t row, std::uint32_t x, std::uint32_t layer) { return cell_at(row, x) + 2 * layer; }
+inline std::uint32_t turn_at(std::uint32_t row, std::uint32_t x, std::uint32_t layer) { return cell_at(row, x) + cell_layout().turns + layer; }
+inline std::uint32_t used_at(std::uint32_t row, std::uint32_t x) { return cell_at(row, x) + cell_layout().used; }
+// the bytes a cell takes in a map of pieces, and the address of its pointer on a layer
+inline std::uint32_t map_stride() { return 4 * layers(); }
+inline std::uint32_t map_at(std::uint32_t row, std::uint32_t x, std::uint32_t layer) { return row + x * map_stride() + 4 * layer; }
+// The layers a piece `height` tall on `layer` writes: retail does not look (a tall piece on the top layer spills into the next cell), the extended editor stops at the top.
+inline std::int32_t clip_height(std::int32_t layer, std::int32_t height) {
+    const std::int32_t room = static_cast<std::int32_t>(layers()) - layer;
+    return on() && height > room ? room : height;
+}
+// The row of retail's five-row tables of fill pieces (kSpecialA to C) a layer reads. Row 0 is the ground, rows 1 to 4 hold one and the same piece: a flat top, set at its
+// layer's height like any piece. The layers above are filled with it too.
+inline std::uint32_t fill_row(std::uint32_t layer) { return layer < 5 ? layer : 4; }
+
 
 // ---- park sizes ----
 // Retail's five (the size index, "version", into kVersionTable 0x005283a4: 16x16, 24x24, 30x30, 30x18, 60x6) and THPSource2's two: 5 = 60x60, 6 = 100x100. Their
@@ -31,6 +52,7 @@ inline CellLayout cell_layout() { return {0x10, 5, 0xa, 0xf}; }
 // the bar's limits) are read at the 30x30 row for them (table_size).
 inline constexpr std::uint32_t kRetailSizes = 5;
 inline constexpr std::uint32_t kExtendedSizes = 7;
+inline constexpr std::uint32_t kMaxObjects = 40000;       // a park's pieces, tops and surroundings: past it nothing more is placed (LevelGen::zone_room)
 inline constexpr std::uint32_t kMaxWidth = 100;
 inline constexpr std::uint32_t kMaxDepth = 100;
 inline std::uint32_t size_count() { return on() ? kExtendedSizes : kRetailSizes; }

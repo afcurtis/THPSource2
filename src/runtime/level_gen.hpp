@@ -58,6 +58,7 @@ constexpr std::uint32_t kSpecialC = 0x00561174;
 constexpr std::uint32_t kGapMarker = 0x005286fc;        // the marker byte a gap item gets when it is updated
 constexpr std::uint32_t kTrailing = 0x0056a1fc;         // eight 8-byte records ("AAA", 0, 0)
 constexpr std::uint32_t kLiveCount = 0x00561198;
+constexpr std::uint32_t kObjectCount = 0x005611a4;      // the objects of the region built last
 constexpr std::uint32_t kObjectTables = 0x0056d438;     // per region slot (0x44 bytes): +0 the object records, +4 the models, +8 the raw region, +0x18 the colour table
 constexpr std::uint32_t kLevelState = 0x00533f38;
 constexpr std::uint32_t kFogTable = 0x0052a4a0;         // fog settings per theme

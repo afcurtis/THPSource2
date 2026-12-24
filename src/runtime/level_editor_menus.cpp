@@ -136,7 +136,7 @@ void LevelEditor::adjust_gap(std::uint32_t self) {
     std::int32_t ey = byte_at(m_, record + 10);
     const std::int32_t x = byte_at(m_, record);
     const std::uint32_t park = word_at(m_, self + 0x1ac);
-    const std::uint32_t cell = word_at(m_, word_at(m_, word_at(m_, park + 0x2348) + static_cast<std::uint32_t>(z) * 4) + (byte_at(m_, record + 2) + static_cast<std::uint32_t>(x) * 5) * 4);
+    const std::uint32_t cell = word_at(m_, park_extended::map_at(word_at(m_, word_at(m_, park + 0x2348) + static_cast<std::uint32_t>(z) * 4), static_cast<std::uint32_t>(x), byte_at(m_, record + 2)));
     s_.check(cell != 0, kMsgNoCell);
     const std::int32_t cell_x = static_cast<std::int8_t>(byte_at(m_, cell + 8));
     const std::int32_t cell_z = static_cast<std::int8_t>(byte_at(m_, cell + 10));

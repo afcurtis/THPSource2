@@ -1,5 +1,8 @@
 #include "rail_views.hpp"
 #include "level_set.hpp"
+#include "park_extended.hpp"
+
+#include <algorithm>
 
 // Phase 4.15a: the node accessors, the lookup table and the runtime record list of rail.cpp (0x004a9f70..0x004aa8c0, 0x004aaf10, 0x004aaf30).
 
@@ -194,14 +197,16 @@ Word RailKit::index_of_node(Word node) {
 // 0x004aa4b0: numbers the rail nodes (entry 1 up) and, per entry, records which entry leads to it
 void RailKit::setup_lookup() {
     constexpr Word kMsgRoom = 0x0053762c;
-    s_.note(pcplatform::engine_name(kAllocLoadedBuffer), {kLookupBytes, 1, 1, 0});
+    // retail: 2000 entries. The extended park editor's parks can have more rail points: room for every node
+    const Word entries = park_extended::on() ? std::max(kLookupEntries, global_word(m_, globals::kNumNodes) + 1) : kLookupEntries;
+    s_.note(pcplatform::engine_name(kAllocLoadedBuffer), {park_extended::on() ? entries * 4 : kLookupBytes, 1, 1, 0});
     set_global_word(m_, globals::kLookup, static_cast<Word>(s_.value(pcplatform::engine_name(kAllocLoadedBuffer))));
     Word counter = 1;
     if (global_int(m_, globals::kNumNodes) > 0) {
         Word node = 0;
         do {
             if (is_rail_node(node) != 0) {
-                check((counter & 0xffff) < kLookupEntries, kMsgRoom);
+                check((counter & 0xffff) < entries, kMsgRoom);
                 const Word at = counter & 0xffff;
                 ++counter;
                 lookup_entry(m_, global_word(m_, globals::kLookup), at).set_node(static_cast<std::uint16_t>(node));

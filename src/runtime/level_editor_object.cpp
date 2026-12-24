@@ -2,6 +2,8 @@
 #include "level_editor.hpp"
 #include "host_options.hpp"
 
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace opentony::runtime::leveleditor {
@@ -361,7 +363,16 @@ std::uint32_t LevelEditor::editor_update(std::uint32_t self) {
     const std::uint32_t piece = engine_value(0x004371d0, {ui});
     engine(0x0043ce60, {park, piece == global_word(m_, kBaseType) ? 1u : 0u});
     engine(0x00438410, {cursor});
-    engine(0x004372d0, {level_editor_object_editor_at(m_, self).field_1b4(), word_at(m_, cursor + 0x2ac), 0, word_at(m_, cursor + 0x2b0)});
+    // retail looks at the ground. The extended editor's view rises with the cursor over retail's top layer, a quarter of the way each frame (its last height is the camera's).
+    std::uint32_t look = 0;
+    if (park_extended::on()) {
+        const std::int32_t above = std::max(int_at(m_, cursor + 0x25c) - 4, 0);
+        const std::int32_t goal = -(above * global_int(m_, kCellDepth)) * 0x1000;
+        const std::int32_t now = int_at(m_, level_editor_object_editor_at(m_, self).field_1b4() + 0x30);
+        const std::int32_t step = (goal - now) / 4;
+        look = static_cast<std::uint32_t>(std::abs(step) < 0x1000 ? goal : now + step);
+    }
+    engine(0x004372d0, {level_editor_object_editor_at(m_, self).field_1b4(), word_at(m_, cursor + 0x2ac), look, word_at(m_, cursor + 0x2b0)});
     engine(0x00437310, {level_editor_object_editor_at(m_, self).field_1b4()});
     engine(0x004369d0, {ui});
     return 0;

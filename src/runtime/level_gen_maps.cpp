@@ -105,7 +105,7 @@ void LevelGen::init_statics(std::uint32_t reset) {
     const std::int32_t width = global_int(m_, kGridW);
     std::uint32_t cells = 0;
     for (std::int32_t z = 0; z < global_int(m_, kGridD); ++z) {
-        set_word_at(m_, table + 4 * static_cast<std::uint32_t>(z), cells * 0x10 + first);
+        set_word_at(m_, table + 4 * static_cast<std::uint32_t>(z), park_extended::cell_at(first, cells));
         cells += static_cast<std::uint32_t>(width);
     }
     set_global_word(m_, kRows, table);
@@ -118,11 +118,11 @@ void LevelGen::init_statics(std::uint32_t reset) {
     if ((reset & 0xff) != 0) {
         for (std::int32_t z = 0; z < global_int(m_, kGridD); ++z) {
             for (std::int32_t x = 0; x < global_int(m_, kGridW); ++x) {
-                const std::uint32_t cell = word_at(m_, global_word(m_, kRows) + 4 * static_cast<std::uint32_t>(z)) + 0x10 * static_cast<std::uint32_t>(x);
-                for (std::uint32_t k = 0; k < 5; ++k) {
-                    set_half_at(m_, cell + 2 * k, 0xffff);
-                    set_byte_at(m_, cell + 0xf, 1);
-                    set_byte_at(m_, cell + 0xa + k, 0);
+                const std::uint32_t row = word_at(m_, global_word(m_, kRows) + 4 * static_cast<std::uint32_t>(z));
+                for (std::uint32_t k = 0; k < park_extended::layers(); ++k) {
+                    set_half_at(m_, park_extended::ref_at(row, static_cast<std::uint32_t>(x), k), 0xffff);
+                    set_byte_at(m_, park_extended::used_at(row, static_cast<std::uint32_t>(x)), 1);
+                    set_byte_at(m_, park_extended::turn_at(row, static_cast<std::uint32_t>(x), k), 0);
                 }
             }
         }
@@ -185,26 +185,26 @@ void LevelGen::alloc_maps(std::uint32_t self) {
     const std::int32_t depth = global_int(m_, kGridD);
     std::uint32_t table = alloc(static_cast<std::uint32_t>(depth) * 4);
     set_word_at(m_, self, table);
-    std::uint32_t block = alloc(static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(depth) * 0x10);
+    std::uint32_t block = alloc(static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(depth) * park_extended::cell_layout().stride);
     for (std::int32_t z = 0; z < depth; ++z) {
         set_word_at(m_, word_at(m_, self) + 4 * static_cast<std::uint32_t>(z), block);
-        block += static_cast<std::uint32_t>(width) * 0x10;
+        block += static_cast<std::uint32_t>(width) * park_extended::cell_layout().stride;
     }
     s_.check(word_at(m_, self + 0x2348) == 0, kMsgOutMapAllocated);
     table = alloc(static_cast<std::uint32_t>(depth) * 4);
     set_word_at(m_, self + 0x2348, table);
-    block = alloc(static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(depth) * 0x14);
+    block = alloc(static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(depth) * park_extended::map_stride());
     for (std::int32_t z = 0; z < depth; ++z) {
         set_word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z), block);
-        block += static_cast<std::uint32_t>(width) * 0x14;
+        block += static_cast<std::uint32_t>(width) * park_extended::map_stride();
     }
     s_.check(word_at(m_, self + 0x2350) == 0, kMsgFloorMapAllocated);
     table = alloc(static_cast<std::uint32_t>(depth) * 4);
     set_word_at(m_, self + 0x2350, table);
-    block = alloc(static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(depth) * 0x14);
+    block = alloc(static_cast<std::uint32_t>(width) * static_cast<std::uint32_t>(depth) * park_extended::map_stride());
     for (std::int32_t z = 0; z < depth; ++z) {
         set_word_at(m_, word_at(m_, self + 0x2350) + 4 * static_cast<std::uint32_t>(z), block);
-        block += static_cast<std::uint32_t>(width) * 0x14;
+        block += static_cast<std::uint32_t>(width) * park_extended::map_stride();
     }
 }
 
@@ -254,7 +254,7 @@ void LevelGen::release_pieces(std::uint32_t self) {
             }
             std::uint32_t offset = 0;
             for (std::int32_t x = 0; x < global_int(m_, kGridW); ++x) {
-                for (std::uint32_t k = 0; k < 5; ++k) {
+                for (std::uint32_t k = 0; k < park_extended::layers(); ++k) {
                     set_word_at(m_, word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z)) + offset, 0);
                     offset += 4;
                 }

@@ -20,7 +20,7 @@ struct HostOptions {
     // Adds OpenTony's missing punctuation and arrow glyphs to 64-bit standalone fonts (OT_EXTENDED_FONT_CHARACTERS).
     bool extended_font_characters = false;
     // The park editor has no piece limit (OT_PARK_UNLIMITED: the launcher always sets it; unset, as in every gate and scenario, retail's): the game's heap block is
-    // kParkUnlimitedHeap instead of 6 MB (CoreKit::init_at_start), the generator's node ring kParkUnlimitedRing times retail's (GenObjs), the zone room never runs out
+    // kParkUnlimitedHeap instead of 6 MB (CoreKit::init_at_start), the generator's node ring kParkUnlimitedRing times retail's (GenObjs), the zone room is what is left of 40,000 objects
     // (LevelGen::zone_room), and the editor's budget bar and its warning are not drawn (LevelEditor::ui_draw, refresh_budget). The rest of the extended
     // editor (its own park format, sizes) is park_extended.hpp.
     bool park_unlimited = false;
@@ -485,8 +485,8 @@ inline float background_depth(float forced, float yon) {
 // kPolyBufferScaleMax. Unset, empty or not a number: kPolyBufferScaleAuto when an option draws beyond retail (`beyond_retail`: a detail distance not 100, or a fog
 // distance of the player's), else 1.
 inline constexpr std::uint32_t kRetailHeap = 0x005dc000;          // Init_AtStart's block: the game's two memory zones
-inline constexpr std::uint32_t kParkUnlimitedHeap = 0x02000000;   // 32 MB with park_unlimited
-inline constexpr std::uint32_t kParkUnlimitedRing = 8;            // the generator ring's size and its usable count, times retail's, with park_unlimited
+inline constexpr std::uint32_t kParkUnlimitedHeap = 0x04000000;   // 64 MB with park_unlimited (ten layers a cell)
+inline constexpr std::uint32_t kParkUnlimitedRing = 128;          // the generator ring's size and its usable count, times retail's, with park_unlimited
 inline std::uint32_t game_heap_size() { return host_options().park_unlimited ? kParkUnlimitedHeap : kRetailHeap; }
 
 inline constexpr int kPolyBufferScaleMax = 16;

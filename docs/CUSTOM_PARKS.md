@@ -68,7 +68,7 @@ Where retail fixes the sizes (THPSource2 `d075f86`):
 | Size menu | state 7, five texts 0x0052e858.. | `level_editor_states.cpp` |
 | Editor cells | 60 row pointers (0xf0), 0x3840 bytes (900 cells of 0x10) | `LevelEditor::alloc_maps` 0x004326a0 |
 | Park image | 0x1e00 bytes everywhere: editor load/save buffers (states 3, 4), test play copy (`load_buffer`), park menu copy (0x780*4), `load_custom_level` reads 0x2000, net play (`net_state.cpp`, `net_play.cpp`) | as listed |
-| Cell | 0x10: 5 u16 refs +0, 5 turns +0xa, layers used +0xf; out and floor maps 5 pointers (0x14) a cell | every `level_gen_*`, `level_editor_*`, `gen_*` reader |
+| Cell (extended: "Ten layers a cell" below) | 0x10: 5 u16 refs +0, 5 turns +0xa, layers used +0xf; out and floor maps 5 pointers (0x14) a cell | every `level_gen_*`, `level_editor_*`, `gen_*` reader |
 | Disk cell | 8 bytes: 5 ref bytes (list position, 0xff none), u16 at +6 = layers (3 bits) and 5 turns (2 bits) | `parse_buffer`, `serialize_buffer` |
 
 **Bigger parks.** Built (2026-12-15): `park_extended.hpp` (`grid_size`, `table_size` = the 30x30 row for every retail per-size table: fog, bar limits, piece
@@ -78,14 +78,29 @@ counts, lights; `fog_percent` 150/200). Walls: no `SkEd<t>_W6/W7.PSX` exist; `st
 `kLightRows + (theme*5 + size)*32`, past the table at size 6 (garbage count overran the light arrays onto `kFalloffTable`: Mem_Delete crash on a
 theme change at 100x100); now the 30x30 row, positions scaled, reach scaled (capped 0x1fffff), at most 8 lights.
 
+**Ten layers a cell.** Built (2026-12-24): a cell is 0x20 (10 refs +0, 10 turns +0x14, layers used +0x1f), a map cell 10 pointers (0x28).
+Every reader asks `park_extended.hpp`: `layers()`, `ref_at`, `turn_at`, `used_at`, `map_at`, `cell_layout()`; never write 5, 0x10 or 0x14.
+Retail's own files still hold 5 layers.
+
+- Only the risers (heights 1, 2, 4) are solid; anything else ends the stack. So ten high is nine layers of risers and one piece, or ten of risers.
+- The fill under a raised piece: retail's fill tables have the ground in row 0 and one flat top in rows 1 to 4, set at the layer's height. Layers 5 to 9 use row 4 (`fill_row`); no new models.
+- The camera looks at the ground up to layer 4 as in retail and rises with the cursor above that (`LevelEditor::editor_update`).
+- Room: ring 128 times retail's (100x100 covered ten high uses 192,500 nodes of ~286,000; a full ring hangs the load), heap 64 MB (22 MB or more left in the fullest parks tried), the rail lookup table sized by the nodes (`RailKit::setup_lookup`, retail 2000).
+- `zone_room` stops placing at 40,000 objects (`kMaxObjects`; model and node numbers are 16 bits). Nothing on screen says why.
+- Speed in the fullest parks under Wine: 0.3 s for one placement, 1.3 s for a load, 7 s to build Test Play.
+- Retail bug fixed on the way: saving a park with a gap name of 24 characters or more (the disc's PARK30) stopped the game; the name is cut.
+- Test: `park_layers_test.cpp`.
+
 **Driving and testing it**
+
+- Editor keys: Enter or pad A place, pad Y erase, pad B rotate, F1/F2 set, F3/F4 piece, numpad + view, numpad 4/6 turn the view, Esc menu. Save's overwrite question defaults to NO (Up, Enter).
 
 - Headless editor driving (`scripts/play/qs/shots.py NAME 0 free DELIVERIES SHOTS keys OT_QUICK_START= OT_QUICK_MODE=`): Right x5 from poll 530, Enter 710 and 900 reach the editor (~poll 1300). In the editor Enter = Place, F1 (0x3b) = next set, arrows step the cursor (edge each press), Esc = the menu (Continue, Test Play, New Park, Set Theme, Save, Load, Delete, Pre-made parks, Exit). New Park opens the size menu (state 7, 5 sizes), then "Erase current park?". Frames trail polls by 50-100.
 - With the option the size menu has 7 entries (down x5 = 60x60, x6 = 100x100); the "Erase current park?" confirm defaults to NO (Up, then Enter).
   Editor input only lands from about poll 1700. Test Play's loading screen needs Enter at widely spaced polls (q+1300, q+2300, ...); a 17000-delivery
   run is ~9800 polls. Scripts: the session scratchpad's `bigtheme.sh` pattern (New Park, Set Theme, Test Play).
 - Default park, retail: a full fill with quarter pipes (set 5) reads ~60% on the bar, kickers (set 13, one cell) ~80%; neither reaches the limit. Hitting the limit needs a larger size. With the option the same fills draw the same, with no bar and no FATAL.
-- With the option, the 32 MB heap block is not 6 MB, so the cold boot does not put it at retail's recorded 0x04f00020 (`standalone_seams.cpp` `crt_new` matches the size); it comes from the guest heap. Only session hashing cares, and gates run without the option.
+- With the option, the 64 MB heap block is not 6 MB, so the cold boot does not put it at retail's recorded 0x04f00020 (`standalone_seams.cpp` `crt_new` matches the size); it comes from the guest heap. Only session hashing cares, and gates run without the option.
 
 ## The draft that follows
 

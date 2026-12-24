@@ -63,8 +63,9 @@ void LevelGen::item_to_record(std::uint32_t item, std::uint8_t* d) {
     d[8] = static_cast<std::uint8_t>(high);
     d[9] = static_cast<std::uint8_t>(high >> 8);
     d[10] = static_cast<std::uint8_t>(byte_at(m_, item + 0x28));
-    const std::string name = m_.cstring(item + 0xd, park_format::kGapBytes - 12);
-    std::memcpy(d + 11, name.data(), name.size());
+    // (a name may be longer than the record keeps, as some of the disc's parks have: read as bytes, not as a string that must end)
+    const std::vector<std::uint8_t> name = m_.bytes(item + 0xd, park_format::kGapBytes - 12);
+    std::memcpy(d + 11, name.data(), strnlen(reinterpret_cast<const char*>(name.data()), name.size()));
 }
 
 // The park in THPSource2's format at `buffer` into the cells, the items and the score table; false (and the reason logged) when the file is damaged or holds
@@ -220,12 +221,17 @@ void LevelGen::parse_buffer(std::uint32_t buffer, std::uint32_t out) {
     set_word_at(m_, out, version);
     set_word_at(m_, out + 4, word_at(m_, buffer + 8));
     std::uint32_t disk = buffer + 12;
+    const park_extended::CellLayout layout = park_extended::cell_layout();
     const std::int32_t cells = static_cast<std::int32_t>(word_at(m_, kVersionTable + version * 8 + 4) * word_at(m_, kVersionTable + version * 8));
     for (std::int32_t c = 0; c < cells; ++c) {
-        const std::uint32_t cell = base + 0x10 * static_cast<std::uint32_t>(c);
+        const std::uint32_t cell = park_extended::cell_at(base, static_cast<std::uint32_t>(c));
         std::uint32_t packed = half_at(m_, disk + 6);
-        set_byte_at(m_, cell + 0xf, packed & 7);
+        set_byte_at(m_, cell + layout.used, packed & 7);
         packed >>= 3;
+        for (std::uint32_t k = 5; k < layout.layers; ++k) {       // (the file has five layers a cell)
+            set_half_at(m_, cell + 2 * k, 0xffff);
+            set_byte_at(m_, cell + layout.turns + k, 0);
+        }
         for (std::uint32_t k = 0; k < 5; ++k) {
             const std::uint32_t reference = byte_at(m_, disk + k);
             if (reference == 0xff) {
@@ -233,7 +239,7 @@ void LevelGen::parse_buffer(std::uint32_t buffer, std::uint32_t out) {
             } else {
                 set_half_at(m_, cell + 2 * k, static_cast<std::uint32_t>(g_.piece_translate(reference)));
             }
-            set_byte_at(m_, cell + 0xa + k, packed & 3);
+            set_byte_at(m_, cell + layout.turns + k, packed & 3);
             packed = (packed & 0xffff) >> 2;
         }
         disk += 8;
@@ -340,9 +346,10 @@ std::uint32_t LevelGen::serialize_buffer(std::uint32_t out) {
 // that theme (the list index first, then the theme's piece tables are set up and the references are translated).
 void LevelGen::translate_references(std::uint32_t theme) {
     const std::int32_t cells = global_int(m_, kGridD) * global_int(m_, kGridW);
+    const park_extended::CellLayout layout = park_extended::cell_layout();
     std::uint32_t cell = word_at(m_, global_word(m_, kRows));
-    for (std::int32_t c = 0; c < cells; ++c, cell += 0x10) {
-        for (std::uint32_t k = 0; k < byte_at(m_, cell + 0xf); ++k) {
+    for (std::int32_t c = 0; c < cells; ++c, cell += layout.stride) {
+        for (std::uint32_t k = 0; k < byte_at(m_, cell + layout.used); ++k) {
             const std::uint32_t at = cell + 2 * k;
             if (half_at(m_, at) != 0xffff) {
                 set_half_at(m_, at, g_.piece_list_index(static_cast<std::uint32_t>(short_at(m_, at))));
@@ -351,8 +358,8 @@ void LevelGen::translate_references(std::uint32_t theme) {
     }
     g_.pieces_setup(theme);
     cell = word_at(m_, global_word(m_, kRows));
-    for (std::int32_t c = 0; c < cells; ++c, cell += 0x10) {
-        for (std::uint32_t k = 0; k < byte_at(m_, cell + 0xf); ++k) {
+    for (std::int32_t c = 0; c < cells; ++c, cell += layout.stride) {
+        for (std::uint32_t k = 0; k < byte_at(m_, cell + layout.used); ++k) {
             const std::uint32_t at = cell + 2 * k;
             if (half_at(m_, at) != 0xffff) {
                 set_half_at(m_, at, static_cast<std::uint32_t>(g_.piece_translate(static_cast<std::uint32_t>(short_at(m_, at)))));

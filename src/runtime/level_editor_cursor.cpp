@@ -345,7 +345,7 @@ void LevelEditor::cursor_update(std::uint32_t self) {
             const std::int32_t zz = static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()) + j;
             s_.check(zz >= 0 && zz < gd, kMsgGridZ);
             const std::uint32_t row = word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(zz) * 4);
-            const std::int32_t layers = static_cast<std::int32_t>(byte_at(m_, row + (level_editor_cursor_cursor_at(m_, self).field_258() + static_cast<std::uint32_t>(i)) * 0x10 + 0xf)) - 1;
+            const std::int32_t layers = static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(row, level_editor_cursor_cursor_at(m_, self).field_258() + static_cast<std::uint32_t>(i)))) - 1;
             if (layers > top) {
                 top = layers;
             }
@@ -432,11 +432,11 @@ std::uint32_t LevelEditor::top_piece(std::uint32_t self) {
     const std::uint32_t z = word_at(m_, self + 0x260);
     const std::uint32_t x = word_at(m_, self + 0x258);
     const std::uint32_t row = word_at(m_, global_word(m_, kRows) + z * 4);
-    std::int32_t layer = static_cast<std::int32_t>(byte_at(m_, row + x * 0x10 + 0xf)) - 1;
+    std::int32_t layer = static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(row, x))) - 1;
     if (layer < 0) {
         return 0;
     }
-    std::uint32_t at = word_at(m_, word_at(m_, word_at(m_, self + 0x2dc) + kOutMap) + z * 4) + (static_cast<std::uint32_t>(layer) + x * 5) * 4;
+    std::uint32_t at = park_extended::map_at(word_at(m_, word_at(m_, word_at(m_, self + 0x2dc) + kOutMap) + z * 4), x, static_cast<std::uint32_t>(layer));
     while (word_at(m_, at) == 0) {
         --layer;
         at -= 4;
@@ -614,22 +614,22 @@ bool LevelEditor::cursor_place(std::uint32_t self) {
     s_.check(static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()) >= 0 && static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()) < gd, kMsgGridZ);
     const std::int32_t x0 = static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_258());
     const std::int32_t z0 = static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260());
-    const std::int32_t floor_layer = static_cast<std::int32_t>(byte_at(m_, word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z0) * 4) + static_cast<std::uint32_t>(x0) * 0x10 + 0xf)) - 1;
+    const std::int32_t floor_layer = static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z0) * 4), static_cast<std::uint32_t>(x0)))) - 1;
     const std::uint32_t model = level_editor_cursor_cursor_at(m_, self).field_4c();
     const std::uint32_t flags = byte_at(m_, park + model * kInModelBytes + 0x21);
     const std::int32_t reach = (flags & 0x10) != 0 ? int_at(m_, self + 0x7c) + floor_layer : floor_layer;
-    if (reach >= 5) {
+    if (reach >= static_cast<std::int32_t>(park_extended::layers())) {
         return false;
     }
     for (std::int32_t z = z0; z < z0 + static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_26c()); ++z) {
         for (std::int32_t x = static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_258()); x < static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_258()) + static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_264()); ++x) {
             s_.check(z >= 0 && z < gd, kMsgGridZ);
             const std::uint32_t row = word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4);
-            if (static_cast<std::int32_t>(byte_at(m_, row + static_cast<std::uint32_t>(x) * 0x10 + 0xf)) - 1 != floor_layer) {
+            if (static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(row, static_cast<std::uint32_t>(x)))) - 1 != floor_layer) {
                 return false;
             }
             const std::uint32_t map = word_at(m_, word_at(m_, park + kOutMap) + static_cast<std::uint32_t>(z) * 4);
-            if (word_at(m_, map + (static_cast<std::uint32_t>(floor_layer) + static_cast<std::uint32_t>(x) * 5) * 4) != 0) {
+            if (word_at(m_, park_extended::map_at(map, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(floor_layer))) != 0) {
                 return false;
             }
         }
@@ -650,32 +650,32 @@ bool LevelEditor::cursor_place(std::uint32_t self) {
     };
     const std::uint32_t slot = static_cast<std::uint32_t>(layer);
     if (x0 > 0) {
-        const std::uint32_t piece = word_at(m_, word_at(m_, map + static_cast<std::uint32_t>(z0) * 4) + (slot + static_cast<std::uint32_t>(x0) * 5) * 4 - 0x14);
+        const std::uint32_t piece = word_at(m_, park_extended::map_at(word_at(m_, map + static_cast<std::uint32_t>(z0) * 4), static_cast<std::uint32_t>(x0 - 1), slot));
         if (piece != 0 && !neighbour(piece, 2, 0)) {
             return false;
         }
     }
     if (fw + x0 < gw) {
-        const std::uint32_t piece = word_at(m_, word_at(m_, map + static_cast<std::uint32_t>(z0) * 4) + (slot + static_cast<std::uint32_t>(fw + x0) * 5) * 4);
+        const std::uint32_t piece = word_at(m_, park_extended::map_at(word_at(m_, map + static_cast<std::uint32_t>(z0) * 4), static_cast<std::uint32_t>(fw + x0), slot));
         if (piece != 0 && !neighbour(piece, 0, 2)) {
             return false;
         }
     }
     if (z0 > 0) {
-        const std::uint32_t piece = word_at(m_, word_at(m_, map + static_cast<std::uint32_t>(z0 - 1) * 4) + (slot + static_cast<std::uint32_t>(x0) * 5) * 4);
+        const std::uint32_t piece = word_at(m_, park_extended::map_at(word_at(m_, map + static_cast<std::uint32_t>(z0 - 1) * 4), static_cast<std::uint32_t>(x0), slot));
         if (piece != 0 && !neighbour(piece, 1, 3)) {
             return false;
         }
     }
     if (z0 + fd < gd) {
-        const std::uint32_t piece = word_at(m_, word_at(m_, map + static_cast<std::uint32_t>(z0 + fd) * 4) + (slot + static_cast<std::uint32_t>(x0) * 5) * 4);
+        const std::uint32_t piece = word_at(m_, park_extended::map_at(word_at(m_, map + static_cast<std::uint32_t>(z0 + fd) * 4), static_cast<std::uint32_t>(x0), slot));
         if (piece != 0 && !neighbour(piece, 3, 1)) {
             return false;
         }
     }
     engine(0x0043c770, {park, static_cast<std::uint32_t>(x0), static_cast<std::uint32_t>(z0), slot, turn, model});
     s_.check(static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()) >= 0 && static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()) < gd, kMsgGridZ);
-    const std::uint32_t cell = word_at(m_, global_word(m_, kRows) + level_editor_cursor_cursor_at(m_, self).field_260() * 4) + level_editor_cursor_cursor_at(m_, self).field_258() * 0x10 + 0xf;
+    const std::uint32_t cell = park_extended::used_at(word_at(m_, global_word(m_, kRows) + level_editor_cursor_cursor_at(m_, self).field_260() * 4), level_editor_cursor_cursor_at(m_, self).field_258());
     if (layer >= static_cast<std::int32_t>(byte_at(m_, cell))) {
         set_byte_at(m_, cell, byte_at(m_, self + 0x7c) + slot);
     }
@@ -683,10 +683,10 @@ bool LevelEditor::cursor_place(std::uint32_t self) {
         for (std::int32_t z = static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()); z < static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_260()) + static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_26c()); ++z) {
             for (std::int32_t x = static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_258()); x < static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_258()) + static_cast<std::int32_t>(level_editor_cursor_cursor_at(m_, self).field_264()); ++x) {
                 const std::uint32_t row = word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4);
-                set_byte_at(m_, row + static_cast<std::uint32_t>(x) * 0x10 + 0xf, slot + byte_at(m_, self + 0x7c) + 1);
+                set_byte_at(m_, park_extended::used_at(row, static_cast<std::uint32_t>(x)), slot + byte_at(m_, self + 0x7c) + 1);
                 // the layers above the piece in the cell are emptied (as many as the model is tall)
                 for (std::int32_t k = 0; k < int_at(m_, self + 0x7c); ++k) {
-                    set_half_at(m_, row + (slot + static_cast<std::uint32_t>(x) * 8) * 2 + 2 + 2 * static_cast<std::uint32_t>(k), 0xffff);
+                    set_half_at(m_, park_extended::ref_at(row, static_cast<std::uint32_t>(x), slot + 1 + static_cast<std::uint32_t>(k)), 0xffff);
                 }
             }
         }
@@ -708,7 +708,7 @@ void LevelEditor::flag_pieces(std::uint32_t self, std::uint32_t on) {
     for (std::int32_t z = z0; z < z1; ++z) {
         for (std::int32_t x = x0; x < x1; ++x) {
             s_.check(z >= 0 && z < gd, kMsgGridZ);
-            const std::int32_t layers = static_cast<std::int32_t>(byte_at(m_, word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4) + static_cast<std::uint32_t>(x) * 0x10 + 0xf)) - 1;
+            const std::int32_t layers = static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4), static_cast<std::uint32_t>(x)))) - 1;
             if (layers > tallest) {
                 tallest = layers;
             }
@@ -718,7 +718,7 @@ void LevelEditor::flag_pieces(std::uint32_t self, std::uint32_t on) {
     for (std::int32_t layer = 0; layer < tallest + 1; ++layer) {
         for (std::int32_t z = z0; z < z1; ++z) {
             for (std::int32_t x = x0; x < x1; ++x) {
-                const std::uint32_t piece = word_at(m_, word_at(m_, word_at(m_, park + kOutMap) + static_cast<std::uint32_t>(z) * 4) + (static_cast<std::uint32_t>(layer) + static_cast<std::uint32_t>(x) * 5) * 4);
+                const std::uint32_t piece = word_at(m_, park_extended::map_at(word_at(m_, word_at(m_, park + kOutMap) + static_cast<std::uint32_t>(z) * 4), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(layer)));
                 if (piece != 0 && (byte_at(m_, word_at(m_, piece + 0x224) + 9) & 0x10) == 0) {
                     engine(0x0043f1b0, {park, piece, on});
                     const std::uint32_t fog = word_at(m_, piece + 0x228);
@@ -780,7 +780,7 @@ void LevelEditor::indicator(std::uint32_t self) {
     for (std::int32_t z = int_at(m_, self + 0x260); z < int_at(m_, self + 0x26c) + int_at(m_, self + 0x260); ++z) {
         for (std::int32_t x = int_at(m_, self + 0x258); x < int_at(m_, self + 0x264) + int_at(m_, self + 0x258); ++x) {
             s_.check(z >= 0 && z < global_int(m_, kGridD), kMsgGridZ);
-            const std::int32_t layers = static_cast<std::int32_t>(byte_at(m_, word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4) + static_cast<std::uint32_t>(x) * 0x10 + 0xf)) - 1;
+            const std::int32_t layers = static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4), static_cast<std::uint32_t>(x)))) - 1;
             if (layers > tallest) {
                 tallest = layers;
             }
@@ -789,7 +789,7 @@ void LevelEditor::indicator(std::uint32_t self) {
     for (std::int32_t z = int_at(m_, self + 0x260); z < int_at(m_, self + 0x26c) + int_at(m_, self + 0x260); ++z) {
         for (std::int32_t x = int_at(m_, self + 0x258); x < int_at(m_, self + 0x264) + int_at(m_, self + 0x258); ++x) {
             s_.check(z >= 0 && z < global_int(m_, kGridD), kMsgGridZ);
-            if (static_cast<std::int32_t>(byte_at(m_, word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4) + static_cast<std::uint32_t>(x) * 0x10 + 0xf)) - 1 == tallest) {
+            if (static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(word_at(m_, global_word(m_, kRows) + static_cast<std::uint32_t>(z) * 4), static_cast<std::uint32_t>(x)))) - 1 == tallest) {
                 const std::uint32_t record = self + 0x2f5 + static_cast<std::uint32_t>((z - int_at(m_, self + 0x260)) * 8 - int_at(m_, self + 0x258) + x) * kRecord;
                 set_byte_at(m_, record, byte_at(m_, record) | 0x10);
             }

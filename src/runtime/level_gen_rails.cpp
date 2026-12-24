@@ -133,8 +133,9 @@ void LevelGen::build_nodes(std::uint32_t self) {
             std::uint32_t layer_top = 5;
             const std::int32_t z = global_int(m_, kGridD) >> 1;
             const std::int32_t x = (global_int(m_, kGridW) >> 1) + static_cast<std::int32_t>(e) * 2;
-            std::uint32_t at = word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z)) + 0x10 + static_cast<std::uint32_t>(x) * 0x14;
-            for (std::int32_t k = 4; k >= 0; --k, at -= 4) {
+            const std::int32_t last = static_cast<std::int32_t>(park_extended::layers()) - 1;
+            std::uint32_t at = park_extended::map_at(word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z)), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(last));
+            for (std::int32_t k = last; k >= 0; --k, at -= 4) {
                 const std::uint32_t piece = word_at(m_, at);
                 if (piece != 0) {
                     const std::uint32_t type = byte_at(m_, word_at(m_, piece + 0x224) + 8);

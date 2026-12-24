@@ -17,32 +17,35 @@ constexpr std::uint32_t kModelBytes = 0x24;
 void LevelGen::build_floor_table(std::uint32_t self) {
     const auto dst_row = [&](std::int32_t z) { return word_at(m_, level_gen_pieces_build_at(m_, self).field_0() + 4 * static_cast<std::uint32_t>(z)); };
     const auto src_row = [&](std::int32_t z) { return word_at(m_, global_word(m_, kRows) + 4 * static_cast<std::uint32_t>(z)); };
-    for (std::uint32_t y = 0; y < 5; ++y) {
+    const auto ref = [](std::uint32_t row, std::int32_t x, std::int32_t layer) { return park_extended::ref_at(row, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(layer)); };
+    const auto fill_id = [](std::uint32_t table, std::int32_t layer) { return table + 4 * park_extended::fill_row(static_cast<std::uint32_t>(layer)); };
+    const std::int32_t all_layers = static_cast<std::int32_t>(park_extended::layers());
+    for (std::int32_t y = 0; y < all_layers; ++y) {
         for (std::int32_t z = 0; z < global_int(m_, kGridD); ++z) {
             for (std::int32_t x = 0; x < global_int(m_, kGridW); ++x) {
-                const std::uint32_t dst = dst_row(z) + 0x10 * static_cast<std::uint32_t>(x);
-                set_half_at(m_, dst + 2 * y, 0xffff);
-                set_byte_at(m_, dst + 0xa + y, 0);
-                if (y < byte_at(m_, src_row(z) + 0x10 * static_cast<std::uint32_t>(x) + 0xf)) {
-                    set_half_at(m_, dst + 2 * y, half_at(m_, kSpecialA + 4 * y));
+                const std::uint32_t dst = ref(dst_row(z), x, y);
+                set_half_at(m_, dst, 0xffff);
+                set_byte_at(m_, park_extended::turn_at(dst_row(z), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y)), 0);
+                if (y < static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(src_row(z), static_cast<std::uint32_t>(x))))) {
+                    set_half_at(m_, dst, half_at(m_, fill_id(kSpecialA, y)));
                 }
             }
         }
     }
     std::int32_t w = 0;       // (a rotation outside 0..3 leaves the sizes of the cell before)
     std::int32_t d = 0;
-    for (std::int32_t y = 0; y < 5; ++y) {
+    for (std::int32_t y = 0; y < all_layers; ++y) {
         for (std::int32_t z = 0; z < global_int(m_, kGridD); ++z) {
             for (std::int32_t x = 0; x < global_int(m_, kGridW); ++x) {
-                const std::uint32_t cell = src_row(z) + 0x10 * static_cast<std::uint32_t>(x);
-                if (y >= static_cast<std::int32_t>(byte_at(m_, cell + 0xf))) {
+                const std::uint32_t row = src_row(z);
+                if (y >= static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(row, static_cast<std::uint32_t>(x))))) {
                     continue;
                 }
-                const std::int32_t model = short_at(m_, cell + 2 * static_cast<std::uint32_t>(y));
+                const std::int32_t model = short_at(m_, ref(row, x, y));
                 if (model == -1) {
                     continue;
                 }
-                const std::uint32_t rotation = byte_at(m_, cell + 0xa + static_cast<std::uint32_t>(y));
+                const std::uint32_t rotation = byte_at(m_, park_extended::turn_at(row, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y)));
                 const std::uint32_t in = self + kModels + static_cast<std::uint32_t>(model) * kModelBytes;
                 switch (rotation) {
                 case 0:
@@ -65,10 +68,11 @@ void LevelGen::build_floor_table(std::uint32_t self) {
                 s_.check(z_end >= 0 && z_end <= global_int(m_, kGridD), kMsgFloorZ);
                 if ((kind & 0x10) != 0) {
                     const std::int32_t first = y <= 0 ? 1 : 0;
+                    const std::int32_t clear = park_extended::clip_height(y, height);
                     for (std::int32_t zz = z; zz < z_end; ++zz) {
                         for (std::int32_t xx = x; xx < x + w; ++xx) {
-                            for (std::int32_t j = 0; j < height - first; ++j) {
-                                set_half_at(m_, dst_row(zz) + 2 * static_cast<std::uint32_t>(first + 8 * xx + y + j), 0xffff);
+                            for (std::int32_t j = 0; j < clear - first; ++j) {
+                                set_half_at(m_, ref(dst_row(zz), xx, first + y + j), 0xffff);
                             }
                         }
                     }
@@ -76,32 +80,33 @@ void LevelGen::build_floor_table(std::uint32_t self) {
                 if ((kind & 2) != 0) {
                     for (std::int32_t zz = z; zz < z_end; ++zz) {
                         for (std::int32_t xx = x; xx < x + w; ++xx) {
-                            set_half_at(m_, dst_row(zz) + 2 * static_cast<std::uint32_t>(y) + 0x10 * static_cast<std::uint32_t>(xx), 0xffff);
+                            set_half_at(m_, ref(dst_row(zz), xx, y), 0xffff);
                         }
                     }
                 }
                 if (level_gen_pieces_build_at(m_, self).field_3744() != 0 && (kind & 4) != 0 && y > 0) {
                     for (std::int32_t zz = z; zz < z_end; ++zz) {
                         for (std::int32_t xx = x; xx < x + w; ++xx) {
-                            set_half_at(m_, dst_row(zz) + 2 * static_cast<std::uint32_t>(y) + 0x10 * static_cast<std::uint32_t>(xx), 0xffff);
+                            set_half_at(m_, ref(dst_row(zz), xx, y), 0xffff);
                         }
                     }
                 }
             }
         }
     }
-    const std::int32_t layers = level_gen_pieces_build_at(m_, self).field_3744() != 0 ? 5 : 1;
+    const std::uint32_t next = park_extended::cell_layout().stride;      // the cell to the right
+    const std::int32_t layers = level_gen_pieces_build_at(m_, self).field_3744() != 0 ? all_layers : 1;
     for (std::int32_t a = 0; a < layers; ++a) {
         for (std::int32_t zi = 0; zi < global_int(m_, kGridD); zi += 2) {
             for (std::int32_t xi = 0; xi < global_int(m_, kGridW); xi += 2) {
-                const std::uint32_t offset = 2 * static_cast<std::uint32_t>(a) + 0x10 * static_cast<std::uint32_t>(xi);
-                const std::int32_t fill = int_at(m_, kSpecialA + 4 * static_cast<std::uint32_t>(a));
-                if (short_at(m_, dst_row(zi) + offset) == fill && short_at(m_, dst_row(zi) + offset + 0x10) == fill && short_at(m_, dst_row(zi + 1) + offset) == fill &&
-                    short_at(m_, dst_row(zi + 1) + offset + 0x10) == fill) {
-                    set_half_at(m_, dst_row(zi) + offset, half_at(m_, kSpecialC + 4 * static_cast<std::uint32_t>(a)));
-                    set_half_at(m_, dst_row(zi) + offset + 0x10, 0xffff);
+                const std::uint32_t offset = ref(0, xi, a);
+                const std::int32_t fill = int_at(m_, fill_id(kSpecialA, a));
+                if (short_at(m_, dst_row(zi) + offset) == fill && short_at(m_, dst_row(zi) + offset + next) == fill && short_at(m_, dst_row(zi + 1) + offset) == fill &&
+                    short_at(m_, dst_row(zi + 1) + offset + next) == fill) {
+                    set_half_at(m_, dst_row(zi) + offset, half_at(m_, fill_id(kSpecialC, a)));
+                    set_half_at(m_, dst_row(zi) + offset + next, 0xffff);
                     set_half_at(m_, dst_row(zi + 1) + offset, 0xffff);
-                    set_half_at(m_, dst_row(zi + 1) + offset + 0x10, 0xffff);
+                    set_half_at(m_, dst_row(zi + 1) + offset + next, 0xffff);
                 }
             }
         }
@@ -109,16 +114,16 @@ void LevelGen::build_floor_table(std::uint32_t self) {
     for (std::int32_t a = 0; a < layers; ++a) {
         for (std::int32_t zi = 0; zi < global_int(m_, kGridD); ++zi) {
             for (std::int32_t xi = 0; xi < global_int(m_, kGridW); ++xi) {
-                const std::uint32_t offset = 2 * static_cast<std::uint32_t>(a) + 0x10 * static_cast<std::uint32_t>(xi);
-                const std::int32_t fill = int_at(m_, kSpecialA + 4 * static_cast<std::uint32_t>(a));
-                if (xi < global_int(m_, kGridW) - 1 && short_at(m_, dst_row(zi) + offset) == fill && short_at(m_, dst_row(zi) + offset + 0x10) == fill) {
-                    set_half_at(m_, dst_row(zi) + offset, half_at(m_, kSpecialB + 4 * static_cast<std::uint32_t>(a)));
-                    set_half_at(m_, dst_row(zi) + offset + 0x10, 0xffff);
-                    set_byte_at(m_, dst_row(zi) + 0x10 * static_cast<std::uint32_t>(xi) + 0xa + static_cast<std::uint32_t>(a), 0);
+                const std::uint32_t offset = ref(0, xi, a);
+                const std::int32_t fill = int_at(m_, fill_id(kSpecialA, a));
+                if (xi < global_int(m_, kGridW) - 1 && short_at(m_, dst_row(zi) + offset) == fill && short_at(m_, dst_row(zi) + offset + next) == fill) {
+                    set_half_at(m_, dst_row(zi) + offset, half_at(m_, fill_id(kSpecialB, a)));
+                    set_half_at(m_, dst_row(zi) + offset + next, 0xffff);
+                    set_byte_at(m_, park_extended::turn_at(dst_row(zi), static_cast<std::uint32_t>(xi), static_cast<std::uint32_t>(a)), 0);
                 } else if (zi < global_int(m_, kGridD) - 1 && short_at(m_, dst_row(zi) + offset) == fill && short_at(m_, dst_row(zi + 1) + offset) == fill) {
-                    set_half_at(m_, dst_row(zi) + offset, half_at(m_, kSpecialB + 4 * static_cast<std::uint32_t>(a)));
+                    set_half_at(m_, dst_row(zi) + offset, half_at(m_, fill_id(kSpecialB, a)));
                     set_half_at(m_, dst_row(zi + 1) + offset, 0xffff);
-                    set_byte_at(m_, dst_row(zi) + 0x10 * static_cast<std::uint32_t>(xi) + 0xa + static_cast<std::uint32_t>(a), 3);
+                    set_byte_at(m_, park_extended::turn_at(dst_row(zi), static_cast<std::uint32_t>(xi), static_cast<std::uint32_t>(a)), 3);
                 }
             }
         }
@@ -171,7 +176,7 @@ void LevelGen::build_pieces(std::uint32_t self, bool park) {
         for (std::int32_t z = 0; z < global_int(m_, kGridD); ++z) {
             std::uint32_t offset = 0;
             for (std::int32_t x = 0; x < global_int(m_, kGridW); ++x) {
-                for (std::uint32_t k = 0; k < 5; ++k) {
+                for (std::uint32_t k = 0; k < park_extended::layers(); ++k) {
                     set_word_at(m_, word_at(m_, word_at(m_, self + map) + 4 * static_cast<std::uint32_t>(z)) + offset, 0);
                     offset += 4;
                 }
@@ -188,15 +193,16 @@ void LevelGen::build_pieces(std::uint32_t self, bool park) {
         std::int32_t x_offset = -(global_int(m_, kGridW) * cell_x) >> 1;
         for (std::int32_t x = 0; x < global_int(m_, kGridW); ++x) {
             std::int32_t y_offset = 0;
-            for (std::int32_t k = 0; k < 5; ++k) {
+            for (std::int32_t k = 0; k < static_cast<std::int32_t>(park_extended::layers()); ++k) {
                 const std::uint32_t rows = park ? global_word(m_, kRows) : level_gen_pieces_build_at(m_, self).field_0();
-                const std::uint32_t cell = word_at(m_, rows + 4 * static_cast<std::uint32_t>(z)) + 0x10 * static_cast<std::uint32_t>(x);
-                const bool present = half_at(m_, cell + 2 * static_cast<std::uint32_t>(k)) != 0xffff && (!park || k < static_cast<std::int32_t>(byte_at(m_, cell + 0xf)));
+                const std::uint32_t cells = word_at(m_, rows + 4 * static_cast<std::uint32_t>(z));
+                const std::uint32_t ref = park_extended::ref_at(cells, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(k));
+                const bool present = half_at(m_, ref) != 0xffff && (!park || k < static_cast<std::int32_t>(byte_at(m_, park_extended::used_at(cells, static_cast<std::uint32_t>(x)))));
                 if (present) {
-                    const std::uint32_t in = self + kModels + static_cast<std::uint32_t>(short_at(m_, cell + 2 * static_cast<std::uint32_t>(k))) * kModelBytes;
+                    const std::uint32_t in = self + kModels + static_cast<std::uint32_t>(short_at(m_, ref)) * kModelBytes;
                     const std::uint32_t block = g_.new_zeroed(0x238);
                     const std::uint32_t piece = block != 0 ? g_.out_construct(block, in) : 0;
-                    const std::uint32_t rotation = byte_at(m_, cell + 0xa + static_cast<std::uint32_t>(k));
+                    const std::uint32_t rotation = byte_at(m_, park_extended::turn_at(cells, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(k)));
                     turn_piece(piece, in, rotation, offset_a, offset_b);
                     set_byte_at(m_, piece + 9, byte_at(m_, in + 0xb));
                     set_half_at(m_, piece + 0x21c, static_cast<std::uint32_t>(offset_a + x_offset));
@@ -207,16 +213,16 @@ void LevelGen::build_pieces(std::uint32_t self, bool park) {
                     set_byte_at(m_, piece + 7, static_cast<std::uint32_t>(z));
                     set_byte_at(m_, piece + 0xc, rotation);
                     for (std::int32_t zz = z; zz < sbyte_at(m_, piece + 0xa) + z; ++zz) {
-                        std::uint32_t slot = (static_cast<std::uint32_t>(k) + 5 * static_cast<std::uint32_t>(x)) * 4;
+                        std::uint32_t slot = park_extended::map_at(0, static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(k));
                         for (std::int32_t xx = x; xx < sbyte_at(m_, piece + 8) + x; ++xx) {
                             // (the park's pieces take every layer they span; a floor piece only the one it stands on)
-                            for (std::int32_t layer = 0; layer < (park ? sbyte_at(m_, piece + 9) : 1); ++layer) {
+                            for (std::int32_t layer = 0; layer < (park ? park_extended::clip_height(k, sbyte_at(m_, piece + 9)) : 1); ++layer) {
                                 s_.check(zz >= 0 && zz < global_int(m_, kGridD) && xx >= 0 && xx < global_int(m_, kGridW), kMsgOutOfBounds);
                                 const std::uint32_t row = word_at(m_, word_at(m_, self + map) + 4 * static_cast<std::uint32_t>(zz));
                                 s_.check(word_at(m_, row + slot + 4 * static_cast<std::uint32_t>(layer)) == 0, park ? kMsgOverlap3 : kMsgOverlap);
                                 set_word_at(m_, row + slot + 4 * static_cast<std::uint32_t>(layer), piece);
                             }
-                            slot += 0x14;
+                            slot += park_extended::map_stride();
                         }
                     }
                     if (park) {
@@ -294,9 +300,12 @@ void LevelGen::compute_neighbours(std::uint32_t self) {
         const std::int32_t x0 = byte_at(m_, piece + 5);
         const std::int32_t x_end = sbyte_at(m_, piece + 8) + x0;
         const auto consider = [&](std::int32_t z, std::int32_t x, std::uint32_t k, bool first_pass) {
+            if (park_extended::on() && byte_at(m_, piece + 3) >= 0x7f) {
+                return;       // (a piece has room for 0x80, which five layers cannot reach and ten can: the rest are left out, and hidden faces stay)
+            }
             s_.check(byte_at(m_, piece + 3) < 0x80, kMsgNeighbours);
             const std::uint32_t row = word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z));
-            const std::uint32_t other = word_at(m_, row + (5 * static_cast<std::uint32_t>(x) + k) * 4);
+            const std::uint32_t other = word_at(m_, park_extended::map_at(row, static_cast<std::uint32_t>(x), k));
             if (other == 0) {
                 return;
             }
@@ -319,7 +328,7 @@ void LevelGen::compute_neighbours(std::uint32_t self) {
         };
         if (z_end < global_int(m_, kGridD) && x0 < x_end) {
             for (std::int32_t x = x0; x < x_end && x < global_int(m_, kGridW); ++x) {
-                for (std::uint32_t k = 0; k < 5; ++k) {
+                for (std::uint32_t k = 0; k < park_extended::layers(); ++k) {
                     consider(z_end, x, k, true);
                 }
             }
@@ -327,7 +336,7 @@ void LevelGen::compute_neighbours(std::uint32_t self) {
         const std::int32_t z0 = byte_at(m_, piece + 7);
         if (x_end < global_int(m_, kGridW) && z0 < z_end) {
             for (std::int32_t z = z0; z < z_end && z < global_int(m_, kGridD); ++z) {
-                for (std::uint32_t k = 0; k < 5; ++k) {
+                for (std::uint32_t k = 0; k < park_extended::layers(); ++k) {
                     consider(z, x_end, k, false);
                 }
             }
@@ -360,7 +369,7 @@ void LevelGen::set_cell_flags(std::uint32_t self, std::uint32_t piece, std::uint
         if (x0 >= x_end) {
             continue;
         }
-        std::uint32_t offset = (layer + 5 * static_cast<std::uint32_t>(x0)) * 4;
+        std::uint32_t offset = park_extended::map_at(0, static_cast<std::uint32_t>(x0), layer);
         for (std::int32_t x = x0; x < x_end; ++x) {
             s_.check(z >= 0 && z < global_int(m_, kGridD), kMsgFloorModelZ);
             const std::uint32_t other = word_at(m_, word_at(m_, word_at(m_, self + 0x2350) + 4 * static_cast<std::uint32_t>(z)) + offset);
@@ -374,7 +383,7 @@ void LevelGen::set_cell_flags(std::uint32_t self, std::uint32_t piece, std::uint
                     set_half_at(m_, word_at(m_, other + 0x228), half_at(m_, word_at(m_, other + 0x228)) & 0xfffd);
                 }
             }
-            offset += 0x14;
+            offset += park_extended::map_stride();
         }
     }
 }
@@ -404,7 +413,7 @@ void LevelGen::mark_gaps(std::uint32_t self, std::uint32_t piece) {
     }
 }
 
-// 0x0043f1b0: the faces of the neighbours that look at a piece (four sides, five layers) are marked for it.
+// 0x0043f1b0: the faces of the neighbours that look at a piece (four sides, every layer) are marked for it.
 void LevelGen::mark_edges(std::uint32_t self, std::uint32_t piece, std::uint32_t mode) {
     s_.check(piece != 0, kMsgNoModel);
     const std::uint32_t in = word_at(m_, piece + 0x224);
@@ -417,12 +426,12 @@ void LevelGen::mark_edges(std::uint32_t self, std::uint32_t piece, std::uint32_t
     const std::int32_t z1 = sbyte_at(m_, piece + 0xa) + z0;
     const std::int32_t base = byte_at(m_, piece + 6);
     const auto look = [&](std::int32_t z, std::int32_t x, std::int32_t layer, std::uint32_t direction) {
-        const std::uint32_t other = word_at(m_, word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z)) + static_cast<std::uint32_t>(layer + 5 * x) * 4);
+        const std::uint32_t other = word_at(m_, park_extended::map_at(word_at(m_, word_at(m_, self + 0x2348) + 4 * static_cast<std::uint32_t>(z)), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(layer)));
         if (other != 0 && base < sbyte_at(m_, other + 0xb) + static_cast<std::int32_t>(byte_at(m_, other + 6))) {
             g_.out_mark_faces(other, mode, piece, direction);
         }
     };
-    for (std::int32_t layer = 0; layer < 5; ++layer) {
+    for (std::int32_t layer = 0; layer < static_cast<std::int32_t>(park_extended::layers()); ++layer) {
         if (x0 - 1 >= 0 && z0 < z1) {
             for (std::int32_t z = z0; z < z1; ++z) {
                 look(z, x0 - 1, layer, 0);
@@ -470,7 +479,7 @@ void LevelGen::build_gap_objects(std::uint32_t self) {
             s_.check(x >= 0 && x < global_int(m_, kGridW), kMsgGapX);
             s_.check(z >= 0 && z < global_int(m_, kGridD), kMsgGapZ);
             const std::uint32_t piece =
-                word_at(m_, word_at(m_, level_gen_pieces_build_at(m_, self).field_2348() + 4 * static_cast<std::uint32_t>(z)) + (static_cast<std::uint32_t>(layer) + 5 * static_cast<std::uint32_t>(x)) * 4);
+                word_at(m_, park_extended::map_at(word_at(m_, level_gen_pieces_build_at(m_, self).field_2348() + 4 * static_cast<std::uint32_t>(z)), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(layer)));
             s_.check(piece != 0, kMsgNoGapModel);
             if (piece == 0) {
                 return;
