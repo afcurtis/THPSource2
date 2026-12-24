@@ -1,4 +1,4 @@
-// THPS1's levels, cars and skaters from its Dreamcast disc (plans dreamcastTHPS1.md D4, D5; runtime/imported_assets.hpp dreamcast::): whether this run plays them, and from which folder.
+// THPS1's levels, cars, skaters and pick-ups from its Dreamcast disc (plans dreamcastTHPS1.md D4, D5, D7; runtime/imported_assets.hpp dreamcast::): whether this run plays them, and from which folder.
 // Header only: the file backend (standalone_files.cpp, through level_set_dreamcast) and the video DLL, which adds the folders' pictures to the texture pack, ask the same question.
 #pragma once
 
@@ -52,6 +52,11 @@ inline const std::string& folder() {
 }
 inline const std::string& skaters() {
     static const std::string found = folder_of(runtime::imported::kSkaters);
+    return found;
+}
+// The letters and medals (standalone_pictures.cpp level_items)
+inline const std::string& items() {
+    static const std::string found = folder_of(runtime::imported::kItems);
     return found;
 }
 

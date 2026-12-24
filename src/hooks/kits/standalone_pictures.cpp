@@ -2,6 +2,7 @@
 // name ("skmedals.psx"), as the game asks for them by it, and are taken back at the next level that has none of its own.
 #include "standalone_pictures.hpp"
 
+#include "dreamcast_files.hpp"
 #include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_userdata.hpp"
@@ -153,7 +154,8 @@ std::uint32_t level_items(std::int32_t level, char (&name)[16]) {
     const int game = level_game(level, row);
     // the medals: THPS1's and THPS3's differ from the game's (THPS4's contests keep the game's)
     std::vector<std::uint8_t> medals;
-    if (game == 1 || game == 3) {
+    const bool dreamcast = game == 1 && !dreamcast_files::items().empty();   // (not with Texture set on PSX: the game's own then)
+    if (dreamcast || game == 3) {
         medals = import_asset(game, "items", "skmedals.psx");
     }
     const bool own_medals = !medals.empty();
@@ -162,7 +164,7 @@ std::uint32_t level_items(std::int32_t level, char (&name)[16]) {
     // and, as its stat points and decks, the money bags
     constexpr std::uint32_t kLetters = 1u << 4 | 1u << 5 | 1u << 6 | 1u << 10 | 1u << 0xf;
     std::uint32_t kinds = 0;
-    if (game == 1) {
+    if (dreamcast) {
         if (std::vector<std::uint8_t> items = import_asset(1, "items", "items.psx"); !items.empty()) {
             provide_file("sk1items.psx", std::move(items));
             std::snprintf(name, sizeof name, "sk1items");

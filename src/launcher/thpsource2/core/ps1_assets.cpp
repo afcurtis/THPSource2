@@ -563,7 +563,25 @@ int read_pictures(const Ps1Disc& disc, Writer& out, std::string& why) {
     return count;
 }
 
+// THPS1's from its Dreamcast disc: converted, each texture's picture beside them (a texture pack, as levels\ is)
+int read_dreamcast_items(const Ps1Disc& disc, Writer& out, std::string& why) {
+    std::set<std::uint64_t> written;
+    int count = 0;
+    for (const char* name : {"items.psx", "skmedals.psx"}) {
+        if (psx6::Converted made; convert(disc, name, made, why)) {
+            put_pictures(out, made, written);
+            count += out.put(name, made.file) ? 1 : 0;
+        }
+    }
+    if (count != 0) {
+        why.clear();   // (the game's own is played for the other)
+    }
+    return count;
+}
 int read_items(const Ps1Disc& disc, Writer& out, std::string& why) {
+    if (disc.set == ls::kThps1) {
+        return read_dreamcast_items(disc, out, why);
+    }
     int count = 0;
     for (const char* name : {"items.psx", "sk4items.psx", "skmedals.psx"}) {
         count += copy(disc, out, name) ? 1 : 0;

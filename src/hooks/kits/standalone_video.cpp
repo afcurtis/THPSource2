@@ -1092,8 +1092,10 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
             options.sharp_2d = std::strcmp(hud, "sharp") == 0 ? 1 : 0;
         }
         std::string dreamcast = opentony::kitdll::dreamcast_files::folder();   // its converted levels' own pictures, whatever the texture options (glass is solid without)
-        if (const std::string& skaters = opentony::kitdll::dreamcast_files::skaters(); !skaters.empty()) {   // and its skaters'
-            dreamcast += (dreamcast.empty() ? "" : "|") + skaters;
+        for (const std::string& more : {opentony::kitdll::dreamcast_files::skaters(), opentony::kitdll::dreamcast_files::items()}) {   // and its skaters', letters' and medals'
+            if (!more.empty()) {
+                dreamcast += (dreamcast.empty() ? "" : "|") + more;
+            }
         }
         if (const char* pack = std::getenv("OT_TEXTURE_PACK"); (pack != nullptr && *pack != '\0') || !dreamcast.empty()) {
             // as UTF-8, which SDL_LoadPNG takes a file name in (the narrow getenv gives the ANSI code page's bytes: a folder named outside ASCII loaded nothing)

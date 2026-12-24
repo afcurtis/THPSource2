@@ -205,6 +205,8 @@ Disc make_disc(std::uint32_t lba5, std::uint32_t base = 45000, int version = 6, 
     d.files["BURNQ.PSX"] = made_skater6(false);   // (HAWK.PSX above does not convert, and LASEK.PSX is no skater)
     d.files["MUSKA.PSX"] = made_skater6(true);
     d.files["LASEK.PSX"] = made_psx6(98);
+    d.files["ITEMS.PSX"] = made_psx6(97);
+    d.files["SKMEDALS.PSX"] = body("SKMEDALS.PSX", 900, std::string("\6\0\2\0", 4));   // (does not hold together: the game's own medals stay)
     d.files["B1HAWK01.BMP"] = art();
     d.files["B1ACTI01.BMP"] = art();   // (not in the program, no board)
     d.files["B1LOCK01.BMP"] = art();
@@ -628,6 +630,10 @@ void test_assets(const fs::path& top) {
     CHECK(skater_model_file(top / "pc", root, 1, 0, "thps1:burnq", true) == one / "skaters" / "burnq.psx" && skater_model_file(top / "pc", root, 1, 0, "thps1:burnq") == top / "pc" / "BURNQ.PSX");
     CHECK(skater_model_file(top / "pc", root, 0, 0, "thps1:hawk", true) == top / "pc" / "HAWK.PSX");
 
+    // the pick-ups: converted, each file on its own, with their textures' pictures
+    CHECK(states[im::kItems].count == 1 && text(one / "items" / "items.psx").rfind(std::string("\4\0\2\0", 4), 0) == 0 && !fs::exists(one / "items" / "skmedals.psx"));
+    CHECK(std::distance(fs::directory_iterator(one / "items"), fs::directory_iterator{}) == 3);   // (its own texture and the glass)
+
     // the decks: names, owner; the board in two sizes
     const auto rows = im::parse_decks(text(one / "decks" / im::kDecksFile));
     CHECK(rows.size() == 2 && rows[0].file == "b1hawk01.bmp" && rows[0].name == "Deck 0" && rows[0].owner == "Some One" && rows[0].slot == 0 && rows[1].file == "b1acti01.bmp" && rows[1].name.empty());
@@ -999,7 +1005,7 @@ void test_real(const fs::path& scratch) {
             SfdInfo info;
             CHECK(film.name != film.path.stem().string() && sfd_info(film.path, info) && info.pictures > 20);
         }
-        CHECK(all - movies < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9 && ps1_assets(scratch / "dc_import", 1)[im::kSkaters].count == 12);
+        CHECK(all - movies < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9 && ps1_assets(scratch / "dc_import", 1)[im::kSkaters].count == 12 && ps1_assets(scratch / "dc_import", 1)[im::kItems].count == 2);
         for (const char* car : im::dreamcast::kCarFiles) CHECK(fs::exists(one / "levels" / car));
         std::ifstream table(one / "music" / im::kSongsFile, std::ios::binary);
         for (const im::Song& song : im::parse_songs(std::string(std::istreambuf_iterator<char>(table), {}))) {

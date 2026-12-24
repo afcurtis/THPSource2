@@ -15,7 +15,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 | `kMusic` | `music\` | a file a song, only its own sectors: THPS3/4 `song<NN>.xa` (NN = the length table's entry; THPS3's 0 to 8 are ambience, `is_song`), THPS1 by film (`dk.adx`: CRI ADX as in the film); `songs.tsv`: index, file, sectors, rate, channels; `music.txt`, `credits.txt` |
 | `kTricks` (not THPS1) | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh`, `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs. Used by the merged trick list (`launcher/trick-sets.md`, "Imported tricks") |
 | `kPictures` | `pictures\` | loading pictures, level pictures, the balance meters |
-| `kItems` (THPS1 not yet) | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
+| `kItems` | `items\` | `items.psx`, `skmedals.psx` (THPS1's converted, with `<key>.png`: a texture pack as `levels\` is), THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
 | `kFilms` | `films\` | every `.STR`, lower case; THPS1: every `.SFD` without its stuffing ("THPS1's Dreamcast films" below) |
 | `kLevels` (THPS1 only) | `levels\` | the Dreamcast's level and car files as version 4 ones (`imported::dreamcast`, "Version 6" below), and `<key>.png`, each texture in full colour: the folder is a texture pack |
 
@@ -130,9 +130,10 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 - **The checklist over THPS3's and THPS4's (2026-12-23; was dark on a picture washed out to 35 %).** The picture in its own colours, the lines in light over a see-through dark panel, the strike-out bright red
   (`HostOptions::checklist_light`, set by `loading_picture`; `runtime/checklist_panel.hpp`). The goal font's ink is its palette and the strike-out a picture, so `light_checklist_files` makes both again from the game's own
   (`otgoal.fnt`, `otscrib.bmp`). The panel is two of the game's half-and-half rectangles, drawn after the lines and before the picture. THPS2's checklist (its own paper) and THPS1's pictures are as they were.
-- **Pick-ups.** `items.psx` of THPS1 has only the letters (not imported until the version 6 files are converted: plans dreamcastTHPS1.md D7); THPS3's has letters, tape (THPS2's, the same), cash and, as its stat points and decks, the money bags (the B3 seam: `sk3items.psx`). THPS4's rows keep
+- **Pick-ups.** `items.psx` of THPS1 has only the letters (from its Dreamcast disc, version 6 converted; `dreamcast_files::items()`, off as its levels are: with Texture set on PSX the letters and medals are the game's own); THPS3's has letters, tape (THPS2's, the same), cash and, as its stat points and decks, the money bags (the B3 seam: `sk3items.psx`). THPS4's rows keep
   THPS2's outside its career (its `items.psx` is THPS3's; the career has `sk4items`). `powerup_construct` swaps region and model only: kind, place and reach are untouched.
-- **Medals.** THPS1's and THPS3's `skmedals.psx` differ from the PC game's: on their levels they are provided under that name (taken back at the next level). Not seen on a podium.
+- **Medals.** THPS1's and THPS3's `skmedals.psx` differ from the PC game's: on their levels they are provided under that name (taken back at the next level). THPS1's gold seen after a contest ("YOU WIN THE GOLD!"), the game's own with Texture set on PSX.
+- **Not taken from the Dreamcast disc:** `ripple.pvr`, `bodyshadow.pvr` and the wheel pictures `w_*`, `wt*`: THPS2 draws no water rings, its skater's shadow is his own outline, and no wheels can be chosen.
 - **Launcher.** No level pictures there: no launcher card has a picture. `levsel*`, `s3lv*`, `s3mv*` are imported and unused.
 - **Looking.** Loading screens: `OT_SCREENSHOTS=<dir> OT_SCREENSHOT_AT=3..8` with `OT_QUICK_WAIT=1`. A pick-up: `career4.py` `to:` / `ride:` in front of it (`OT_THPS4_CAREER=0 OT_QUICK_MODE=speedrun`).
 
@@ -186,7 +187,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
   PC `.psh` by model checksum: the same for eleven but where that list is wrong itself (Hawk, Rowley). The shorter skaters keep their own hang points and are stretched to THPS2's joints by the animation.
 - **The board's underside is mirrored on the disc's models** against THPS2's (v the other way, u the same, pictures the same way up): the import turns v for faces of the board's own texture, so any deck put on it reads right.
 - **In play:** `standalone_style.cpp` `read_dreamcast` through `dreamcast_files::skaters()` (off as the levels are: Texture set on PSX, no `OT_PARK_UNLIMITED`, 32-bit); run.txt says `style: thps1:hawk from the Dreamcast disc`. A style is still listed by the PC game's own file.
-  `skaters\` is one more folder of the texture pack (six now, 4096 characters: `g_pack_dir`).
+  `skaters\` and `items\` are two more folders of the texture pack (all six it takes are in use, 4096 characters: `g_pack_dir`).
 - **The launcher's picture:** `skater_model.cpp` reads the 16-bit coordinates; `skater_model_file(..., dreamcast)`.
 - `Part %d not found` (trickdb.cpp 1335) with Muska: his one part for both wheel pairs, on the PC's files too.
 

@@ -27,7 +27,8 @@ Writes build/play/thps34/career4/NAME/{run.txt,NN_tag.png}; prints the thps4: li
 skater's address, then the steps. DIR (the folder holding THPS4/): default build/thps4-import.
 OT_THPS4_GOT=8020 (hex bits) has rows 5 and 15 got from the start, for goals behind others.
 OT_THPS4_TOTAL=100[,1]: so many goals got on the other levels [and a pro's among them], for the pros' rows; OT_THPS4_ITEMS=1f (hex bits): the level's items taken.
-OT_LEVEL_SET=thps3 OT_THPS4_CAREER=0: THPS3's level K (kind:1a:N its stat points, kind:18 its deck).
+OT_LEVEL_SET=thps3 OT_THPS4_CAREER=0: THPS3's level K (kind:1a:N its stat points, kind:18 its deck). OT_LEVEL_SET=thps1: THPS1's (OT_QUICK_MODE=speedrun
+OT_PARK_UNLIMITED=1 --import build/dc/imported/America: its Dreamcast disc's letters; with OT_PSX_TEXTURES=1 the game's own).
 A big `to:` right after a goal's start may be undone by the level (a wall between, the goal's area): wait, or go in two steps.
 """
 from __future__ import annotations
@@ -51,6 +52,7 @@ from tony.hal import video
 sb.set_arch("64")
 SKATER = 0x0056A960
 BASES3 = ["aafoun", "aala", "aario", "aaburb", "aaair", "aaskil", "aacana", "aajap", "aadnhl"]
+BASES1 = ["SKWARE", "SKSCHL", "SKMALL", "SKVANS", "SKDOWN", "SKJAM", "SKBURN", "SKSF", "SKROS"]
 BASES = ["a1col", "a2sfp", "a3alc", "a5und", "a6shp", "a7kon", "a8lon", "a9xxx"]   # level_set.cpp's rows
 ICONS = (0x11, 0x15, 0x16, 0x17)
 TRACED = (0x8, 0xC, 0x10, 0x4C, 0x50, 0x54, 0x30B8, 0x2858, 0x306C)
@@ -116,7 +118,7 @@ def main() -> int:
         print("no skater\n" + "\n".join(line for line in first.splitlines() if re.search(r"level set|FATAL|CRASH|thps4|ASSERT|options:", line)))
         return 1
     start, skater = live[-1]
-    level = Level(imported / (f"THPS3/{BASES3[row]}_t.trg" if env["OT_LEVEL_SET"] == "thps3" else f"THPS4/{BASES[row]}_t.trg"))
+    level = Level(ROOT / f"build/assets/all-pkr/files/data/{BASES1[row]}_T.TRG" if env["OT_LEVEL_SET"] == "thps1" else imported / (f"THPS3/{BASES3[row]}_t.trg" if env["OT_LEVEL_SET"] == "thps3" else f"THPS4/{BASES[row]}_t.trg"))
     powerups = [(n.index, *level.powerup(n.index)) for n in level.nodes if n.node_type == 5]
     at, pokes, keys, shots, traced = start + 60, [], [], [], 0
 
