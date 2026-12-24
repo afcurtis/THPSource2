@@ -1,6 +1,6 @@
 # Trophies
 
-187 trophies in five sets (Skater, THPS1, THPS2, THPS3, THPS4), each set with a platinum of its own. The launcher's Trophies page shows them; the game earns them live, with a card
+184 trophies in five sets (Skater, THPS1, THPS2, THPS3, THPS4), each set with a platinum of its own. The launcher's Trophies page shows them; the game earns them live, with a card
 and a chime. Plan: `plans\trophies.md` (the person's plans folder: the lists as tables, why each number is what it is). What holds everywhere:
 
 - **One table, one evaluator**, `src/launcher/trophies.hpp`, for the launcher and the game: no trophy logic in `main.cpp` or in the video DLL.
@@ -15,7 +15,7 @@ bits, a skater or a range of them, a number (a goal, a gap id, an hour), a `Stat
 
 **To add or change one:**
 
-1. A row in `kRows` with a new id. **An id is for ever**: the player's log names it. A name, words, number or place may change; an id never does, and a dropped one is not used again.
+1. A row in `kRows` with a new id. **An id is for ever**: the player's log names it. A name, words, number or place may change; an id never does, and a dropped one is not used again (dropped 2026-12-24, too easy: `sk.everything_bagel`, `sk.steady_hands`, `sk.hang_time`).
 2. A fact nothing records yet: a `Stat` with its key in `stats.tsv` (`docs/launcher/stats.md`; `kLineKeys` for the most in one line), written by `Collector::fill`. A new `Kind`: `World::apply`, and `missing` if it asks for several things.
 3. Show that it can be earned: `scripts/play/qs/trophy_kinds.py`, or a record there is. A gap must open to a THPS2 skater; no platinum hangs on a doubtful one.
 4. `test_trophies` in `launcher_core_test.cpp` (the counts a set and grade, every gap name known, each rule by the files and as the visit in play).

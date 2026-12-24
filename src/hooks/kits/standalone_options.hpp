@@ -161,7 +161,6 @@ bool competition_result(int& run_medal, int& best, int& cash, int& opened, bool&
 void progress_skaters(std::vector<int>& skaters, int& start);
 void progress_skater_lines(int skater, int index, int count, std::vector<runtime::HostOptions::ArcadeText>& out);
 std::uint32_t quick_front_mode();   // the shell's game mode for the quick start's mode: 1 career, 2 free skate, 3 single session
-std::uint32_t arcade_park_answer(int level);   // the level select's answer for a quick start level: a pre-made park (Arcade's PARKS, THPS3+4.md L9) loaded, 0xd
 bool speed_run_level(int level);    // the level has goals a speed run can finish: Hangar, School II, New York City, Venice Beach, Philadelphia
 // the cash speed runs earned and gave back (never kept in the career record, so it adds to no career's cash) for that character since the game started: the
 // stats add it to the record's all-cash-earned word, so the launcher's stats and progress still count it

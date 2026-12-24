@@ -231,7 +231,7 @@ def contest(game: str, imported: Path) -> bool:
 def held() -> bool:
     folder, seed = folder_of("held"), Seed()
     seed.write(folder)
-    keys = [{"poll": 760, "key": "down", "hold": 3}, {"poll": 780, "key": "down", "hold": 3}, {"poll": 820, "key": "enter", "hold": 3}, {"poll": 920, "key": "enter", "hold": 3}]
+    keys = [{"poll": 760, "key": "down", "hold": 3}, {"poll": 775, "key": "down", "hold": 3}, {"poll": 790, "key": "down", "hold": 3}, {"poll": 820, "key": "enter", "hold": 3}, {"poll": 920, "key": "enter", "hold": 3}]
     boot = {"OT_ARCADE": "1", "OT_INITIALS": "TST"}
     text = run("kinds-held-a", 1800, keys, {**boot, "OT_WATCH_WORDS": f"{PLAYER:08x}"})
     live = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", text) if int(v, 16) != 0]

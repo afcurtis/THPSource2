@@ -292,10 +292,6 @@ struct HostOptions {
     // THPS4's own career (plans THPS4career.md): the import has goals4.bin and the item models (one made before F2 has neither: the disc is asked for again)
     bool career_thps4 = false;
     bool thps4_moves_missing = false;   // the Moveset chosen leaves out a move THPS4's goals ask for (standalone_moves.cpp): its CAREER page says so
-    // Arcade's PARKS page (plans THPS3+4.md L9): the 50 pre-made parks' names (CDPARKS.TXT, read by the host at the first level select; empty: "PARK n"), and the
-    // park in play (its index, -1 none): the host loaded it for the game's level 0xd, so the lists, scores and stats name it kParkFirst + index
-    std::vector<std::string> park_names;
-    int arcade_park = -1;
     // The quick start's Competition Session (OT_QUICK_MODE=competition), on any level (the host marks the level a contest for the session):
     //   judge_level   the level whose judging Competition::judge_score uses (its three score thresholds and its deduction rule), -1 the level in play: 7, The Bullring.
     //                 Set, GoalScreens::loading_start gives a contest that is not one of the three the plain loading picture (retail leaves its lines unset there)

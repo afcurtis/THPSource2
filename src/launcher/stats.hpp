@@ -766,7 +766,7 @@ struct BestRecord {
     std::string skater_name;
 };
 
-// A park's visit (level 13: a custom park, or one of the game's pre-made parks from Arcade's PARKS page; plans THPS3+4.md L9) counts in the totals (time, distance,
+// A park's visit (level 13: a custom park, or a pre-made park played while Arcade had a PARKS page, 2026-12-21 to 2026-12-24) counts in the totals (time, distance,
 // tricks) and sets no record, names no home turf or nemesis, and has no card (the person, 2026-12-21)
 inline bool park_visit(const Visit& v) { return v.level == opentony::scores::kCustomParkLevel; }
 

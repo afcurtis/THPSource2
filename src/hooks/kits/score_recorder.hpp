@@ -223,7 +223,7 @@ public:
             }
             return;
         }
-        const int level = run.table == static_cast<std::uint32_t>(sc::kCustomParkLevel) && !sc::is_park(run.level) ? sc::kCustomParkLevel : run.level;   // (a pre-made park: its id)
+        const int level = run.table == static_cast<std::uint32_t>(sc::kCustomParkLevel) ? sc::kCustomParkLevel : run.level;
         sc::Record record = sc::make_record(run.kind(), level, run.skater, run.initials, run.score, now);
         record.time_ms = run.gaps ? run.time_ms : -1;
         record.tricks = run.gaps ? run.found : -1;

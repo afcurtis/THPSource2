@@ -101,7 +101,7 @@ def main() -> int:
         moves = rng.choice(["thps1", "thps2", "thps3", "thps4", "match"])
         rate = rng.choice([30, 60, 60, 120, 144, 165])
         kart = rng.random() < 0.15
-        mode = 4 if kart else rng.choice([0, 0, 0, 1, 2, 3, 4])   # CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE
+        mode = 4 if kart else rng.choice([0, 0, 0, 1, 2, 3, 4])   # CAREER, SPEED RUN, GAP ATTACK, SINGLE SESSION, FREE SKATE
         page, line = rng.randrange(0, 4), rng.randrange(0, 9)
         gone = rng.random() < 0.1
         new = skater if isinstance(skater, str) else ""

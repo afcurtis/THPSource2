@@ -63,7 +63,7 @@ int main() {
         CHECK(ar::start_line(free, -1, 17) == 14 && ar::start_line(free, -1, 3) == 4);
         CHECK(ar::level_id(3, true) == 17 && ar::level_id(3, false) == 3 && ar::level_id(10, true) == 10);
         CHECK(ar::level_id(3, ar::kThps3Set) == 26 && ar::level_id(7, ar::kThps4Set) == 39 && ar::level_id(8, ar::kThps4Set) == 8);
-        // FREE SKATE's and SINGLE SESSION's pages (THPS3+4.md L5b, L9): THPS1 | THPS2 | THPS3 | THPS4 | PARKS; the levels' RANDOM on line 10 of every level page
+        // FREE SKATE's and SINGLE SESSION's pages (THPS3+4.md L5b): THPS1 | THPS2 | THPS3 | THPS4; the levels' RANDOM on line 10 of every level page
         CHECK(ar::paged(ar::kFreeSkate, true) && ar::paged(ar::kSingle, true) && !ar::paged(ar::kSpeedRun, false) && !ar::paged(ar::kSingle, false));
         const int D = ar::kDivider;
         const int R = ar::kRandom;
@@ -71,16 +71,12 @@ int main() {
         CHECK((ar::page_list(0) == std::vector<int>{14, 15, 16, 17, 18, 19, 20, 21, 22, D, R}));
         CHECK((ar::page_list(3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38, 39, D, D, R}));
         CHECK(ar::page_list(2).size() == 11 && ar::page_list(2)[0] == 23 && ar::page_list(2)[ar::kPageRandomLine] == R);
-        const std::vector<int> parks = ar::page_list(ar::kParksPage);
-        CHECK(parks.size() == 51 && std::find(parks.begin(), parks.end(), ar::kParkFirst + 9) == parks.end() && parks[0] == ar::kRandomPark && parks[1] == D && parks[2] == ar::kParkFirst && parks.back() == ar::kParkFirst + 49);
         CHECK(ar::page_of(3) == 1 && ar::page_of(12) == 0 && ar::page_of(20) == 0 && ar::page_of(23) == 2 && ar::page_of(39) == 3 && ar::page_of(-1) == 1);
-        CHECK(ar::page_of(ar::kParkFirst) == ar::kParksPage && ar::page_of(ar::kParkFirst + 49) == ar::kParksPage && ar::page_of(ar::kParkFirst + 50) == 1);
-        CHECK(ar::page_step(0, -1) == ar::kParksPage && ar::page_step(ar::kParksPage, 1) == 0 && ar::page_step(1, 1) == 2);
-        CHECK(ar::set_of(ar::kParkFirst + 3) == ar::kThps2Set && ar::park_level(ar::kParkFirst) && !ar::park_level(ar::kParkFirst - 1) && !ar::park_level(13));
-        // the levels' RANDOM: THPS1's and THPS2's 19 levels, the imported games' added, never a park
+        CHECK(ar::kPages == 4 && ar::page_step(0, -1) == 3 && ar::page_step(3, 1) == 0 && ar::page_step(1, 1) == 2);
+        // the levels' RANDOM: THPS1's and THPS2's 19 levels, the imported games' added
         CHECK(ar::random_pool(0).size() == 19 && ar::random_pool(1u << ar::kThps3Set).size() == 28 && ar::random_pool(0xc).size() == 36);
         for (int level : ar::random_pool(0xc)) {
-            CHECK(level >= 0 && !ar::park_level(level));
+            CHECK(level >= 0);
         }
         CHECK(ar::set_of(31) == ar::kThps3Set && ar::set_of(32) == ar::kThps4Set && ar::set_of(40) == ar::kThps2Set && ar::set_first(ar::kThps4Set) == 32);
         // SPEED RUN's pages (THPS3goals.md G5): CAREER's three
@@ -93,9 +89,9 @@ int main() {
         CHECK((ar::level_list(ar::kCareer) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK((ar::level_list(ar::kCareer, true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));
         CHECK(ar::kCareer == 4 && ar::kBoardModes == 4);
-        // GAP ATTACK: the four level pages with their RANDOM, no PARKS
-        CHECK(ar::kGapAttack == 5 && ar::paged(ar::kGapAttack, true) && ar::page_count(ar::kGapAttack) == ar::kParksPage && !ar::chain_pages(ar::kGapAttack));
-        // its pages (THPS3goals.md G4): THPS1 | THPS2 | THPS3 | THPS4 (THPS4career.md F6), no PARKS, no RANDOM
+        // GAP ATTACK: the four level pages with their RANDOM
+        CHECK(ar::kGapAttack == 5 && ar::paged(ar::kGapAttack, true) && ar::page_count(ar::kGapAttack) == 4 && !ar::chain_pages(ar::kGapAttack));
+        // its pages (THPS3goals.md G4): THPS1 | THPS2 | THPS3 | THPS4 (THPS4career.md F6), no RANDOM
         CHECK(ar::paged(ar::kCareer, true) && !ar::paged(ar::kCareer, false) && ar::page_count(ar::kCareer) == 4 && ar::page_count(ar::kSingle) == ar::kPages);
         CHECK((ar::career_page(0) == std::vector<int>{14, 15, 16, 18, 19, 21}) && (ar::career_page(1) == std::vector<int>{0, 1, 3, 4, 6}));
         CHECK((ar::career_page(2) == std::vector<int>{23, 24, 26, 27, 29}));

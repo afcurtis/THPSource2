@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arcade Mode's flow headless (plans ArcadeMode.md, A3): bash scripts/play/qs/arcade_flow.sh [NAME]
-# OT_ARCADE=1 boots New York under the Arcade menu (CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE); the skater is held still under it with Left held 300 polls; then SINGLE SESSION -> NY City (a mode change through
+# OT_ARCADE=1 boots New York under the Arcade menu (CAREER, SPEED RUN, GAP ATTACK, SINGLE SESSION, FREE SKATE); the skater is held still under it with Left held 300 polls; then SINGLE SESSION -> NY City (a mode change through
 # the shell), pause (CONTINUE, RETRY, SOUND LEVELS, END RUN: 2026-12-13) -> END RUN -> the results -> the end menu (RETRY, CHANGE LEVEL, QUIT) -> CHANGE LEVEL home
 # (New York reloaded, the home opening in SINGLE SESSION's list on NY City) -> Back (the menu on SINGLE SESSION) -> its list -> Venice Beach, pause -> END RUN -> the end
 # menu's QUIT home (on CAREER) -> down to SPEED RUN -> NY City (the level on screen). Checks the lines each step logs, that the skater did not move under the menu, and that the abandoned runs wrote no score. Output: build/play/qs/NAME/run.txt
@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")/../../.."
 name="${1:-arcade-flow}"
 timeout 2400 .tools/venv/bin/python scripts/play/qs/run.py "$name" 3 free 7800 \
-    450:left:300 740:down:2 755:down:2 785:enter:2 820:enter:2 1500:esc:2 1520:down:2 1540:down:2 1560:down:2 1580:enter:2 1800:enter:2 1900:down:2 1930:enter:2 2150:esc:2 2180:enter:2 2215:down:2 2245:enter:2 \
+    450:left:300 740:down:2 755:down:2 770:down:2 790:enter:2 820:enter:2 1500:esc:2 1520:down:2 1540:down:2 1560:down:2 1580:enter:2 1800:enter:2 1900:down:2 1930:enter:2 2150:esc:2 2180:enter:2 2215:down:2 2245:enter:2 \
     2700:esc:2 2720:down:2 2740:down:2 2760:down:2 2780:enter:2 3000:enter:2 3100:down:2 3120:down:2 3140:enter:2 \
     3720:down:2 3840:enter:2 3890:enter:2 OT_ARCADE=1 >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"

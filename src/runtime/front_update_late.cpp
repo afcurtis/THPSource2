@@ -55,10 +55,10 @@ constexpr std::uint32_t kQuickLevelNameBytes = 0x20;
 // levels, the Competition list's OPEN heading: at most 15) take the quick level names' slots, a list at a time (both are held in kMenuRestart).
 constexpr std::uint32_t kArcadeNames = 0x7ff0fe00;
 constexpr std::uint32_t kArcadeNameBytes = 0x20;
-// (the person's order, 2026-12-18, GAP ATTACK after SINGLE SESSION since 2026-12-23, without COMPETITION since 2026-12-22: its contests are CAREER's, ClassicCareer.md C4; a line's mode is kLineMode's)
-enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeSpeedRun, kArcadeSingle, kArcadeGapAttack, kArcadeFreeSkate, kArcadeSettings, kArcadeProgress, kArcadeQuit, kArcadeLines };
+// (the person's order, 2026-12-18, GAP ATTACK before SINGLE SESSION since 2026-12-24, without COMPETITION since 2026-12-22: its contests are CAREER's, ClassicCareer.md C4; a line's mode is kLineMode's)
+enum ArcadeLine : std::uint32_t { kArcadeCareer, kArcadeSpeedRun, kArcadeGapAttack, kArcadeSingle, kArcadeFreeSkate, kArcadeSettings, kArcadeProgress, kArcadeQuit, kArcadeLines };
 static_assert(kArcadeSettings == front::kArcadeSettingsLine);
-constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kSpeedRun, arcade::kSingle, arcade::kGapAttack, arcade::kFreeSkate};
+constexpr int kLineMode[kArcadeSettings] = {arcade::kCareer, arcade::kSpeedRun, arcade::kGapAttack, arcade::kSingle, arcade::kFreeSkate};
 constexpr std::uint32_t mode_line(int mode) {
     for (std::uint32_t line = 0; line < kArcadeSettings; ++line) {
         if (kLineMode[line] == mode) {
@@ -67,7 +67,7 @@ constexpr std::uint32_t mode_line(int mode) {
     }
     return 0;
 }
-constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SPEED RUN", "SINGLE SESSION", "GAP ATTACK", "FREE SKATE", "SETTINGS", "PROGRESS", "QUIT GAME"};
+constexpr const char* kArcadeText[kArcadeLines] = {"CAREER", "SPEED RUN", "GAP ATTACK", "SINGLE SESSION", "FREE SKATE", "SETTINGS", "PROGRESS", "QUIT GAME"};
 constexpr bool kArcadeWired[kArcadeLines] = {true, true, true, true, true, true, true, true};   // CAREER, SETTINGS and PROGRESS (HIGH SCORES before 2026-12-20) only with the host's side (arcade_wired)
 constexpr std::uint32_t kArcadeChangeLevel = front::kArcadeChangeLevelText;
 constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit cell (kQuit) points here in Arcade: the in-run menus' QUIT goes to the Arcade menu (A10)
@@ -87,7 +87,7 @@ constexpr std::int32_t kArcadePageTitleY = 0x1a;                // a level list'
 constexpr std::int32_t kArcadePageTop = 0x2e;                   // its first line's y (measured: CMenu draws the first line about here)
 constexpr std::int32_t kArcadePageArrowLeftX = static_cast<std::int32_t>(kArcadeMenuX) - 0x60;
 constexpr std::int32_t kArcadePageArrowRightX = static_cast<std::int32_t>(kArcadeMenuX) + 0x60;
-constexpr int kArcadePageVisible = 11;                     // a page's lines on screen (the PARKS page scrolls): to y 0xce, the levels' RANDOM's line
+constexpr int kArcadePageVisible = 11;                     // a page's lines on screen: to y 0xce, the levels' RANDOM's line
 constexpr int kArcadeVisible = 13;                         // a longer list shows this many lines at a time and scrolls            // kQuickLevelNames' slots a level list uses (to 0x7ff0fde0)
 // the level list on screen: the level of each line (arcade::kRandom, arcade::kDivider), its mode, and the level last played in each mode (the cursor starts there)
 struct ArcadeLists {
@@ -132,15 +132,9 @@ std::uint32_t menu_time() {
 }
 
 static_assert(arcade::kThps1First == opentony::scores::kThps1First && arcade::kThps1Levels == opentony::scores::kThps1Count);
-static_assert(arcade::kParkFirst == opentony::scores::kParkFirst && arcade::kParks == opentony::scores::kParkCount);
 
 // the level in play as the lists name it (THPS1's ids in the THPS1 set)
-// (a pre-made park the host loaded: its own id, THPS3+4.md L9)
 int current_level_id(std::int32_t row) {
-    const int park = host_options().arcade_park;
-    if (row == arcade::kParkLevel && park >= 0) {
-        return arcade::kParkFirst + park;
-    }
     return arcade::level_id(row, host_options().level_set);
 }
 
@@ -1113,7 +1107,7 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
         const int last = g_arcade.last[mode];
         g_arcade.page = arcade::page_of(last >= 0 ? last : current_level_id(global_int(m_, front::kCurrentLevel)));
         if (g_arcade.page >= arcade::page_count(mode)) {
-            g_arcade.page = 1;   // SPEED RUN's three pages: a THPS4 level or a park in play opens on THPS2's
+            g_arcade.page = 1;   // SPEED RUN's three pages: a THPS4 level in play opens on THPS2's
         }
         if (mode == arcade::kCareer) {
             g_arcade.page = arcade::career_start_page(last, [](int level) {
@@ -1172,14 +1166,9 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
     set_word_at(m_, list + 0x14, paged ? 0x10 : count > 14 ? 0xd : count > 10 ? 0xe : 0x14);   // 15 lines at 13 apart leave the bottom for the TO BEAT line (A1: 17 is too many); a page's 9..11 at 16, under its title
     for (std::uint32_t k = 0; k < count && k < kArcadeLevelSlots; ++k) {
         const int level = g_arcade.lines[static_cast<std::size_t>(g_arcade.top) + k];
-        const std::vector<std::string>& parks = host_options().park_names;
-        std::string name = level == arcade::kRandom       ? "RANDOM"
-                           : level == arcade::kRandomPark ? "RANDOM PARK"
-                           : level == arcade::kDivider    ? (paged ? "" : "OPEN")
-                           : arcade::park_level(level)
-                               ? (static_cast<std::size_t>(level - arcade::kParkFirst) < parks.size() ? parks[static_cast<std::size_t>(level - arcade::kParkFirst)]
-                                                                                                    : "PARK " + std::to_string(level - arcade::kParkFirst + 1))
-                               : opentony::scores::level_name(level);
+        std::string name = level == arcade::kRandom    ? "RANDOM"
+                           : level == arcade::kDivider ? (paged ? "" : "OPEN")
+                                                       : opentony::scores::level_name(level);
         for (char& c : name) {
             c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         }
@@ -1197,13 +1186,6 @@ void FrontScreens::arcade_levels_open(int mode, int cursor) {
             }
         } else if (level == arcade::kDivider) {
             cmenu_disable(list, text);
-        }
-        if (paged && g_arcade.page == arcade::kParksPage) {
-            // (PARKS, L9: its long names, "THE MILVE RACEWAY", fit the left third so, highlighted too)
-            // three quarters of the menu's size, as Settings' rows
-            const std::uint32_t entry = list + 0x18 * k;
-            set_half_at(m_, entry + 0x20, static_cast<std::uint16_t>(half_at(m_, entry + 0x20) * 3 / 4));
-            set_half_at(m_, entry + 0x22, static_cast<std::uint16_t>(half_at(m_, entry + 0x22) * 3 / 4));
         }
     }
     cmenu_centre_y(list);
@@ -1327,12 +1309,10 @@ void FrontScreens::arcade_levels_update(const Buttons& buttons, bool& leave) {
         }
         return;   // a locked CAREER level
     }
-    if (level == arcade::kRandom || level == arcade::kRandomPark) {
+    if (level == arcade::kRandom) {
         static std::mt19937 roll{std::random_device{}()};
         std::vector<int> pool;
-        if (level == arcade::kRandomPark) {
-            pool = arcade::page_levels(arcade::kParksPage);
-        } else if (paged) {
+        if (paged) {
             pool = arcade::random_pool(host_options().imported_sets);   // the pages' one RANDOM: any level of the four games the player has (L9)
         } else {
             for (int l : g_arcade.lines) {

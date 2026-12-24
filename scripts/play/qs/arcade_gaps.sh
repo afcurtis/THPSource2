@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arcade's GAP ATTACK headless (plans gapattack.md, G2): bash scripts/play/qs/arcade_gaps.sh [NAME]
-# OT_ARCADE=1 boots the home (CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, ...); GAP ATTACK -> NY City. OT_GAP_TEST=14 gives the level's first 14 gaps after a second;
+# OT_ARCADE=1 boots the home (CAREER, SPEED RUN, GAP ATTACK, SINGLE SESSION, ...); GAP ATTACK -> NY City. OT_GAP_TEST=14 gives the level's first 14 gaps after a second;
 # pause -> END RUN: the results (an entry, #1), Up and Enter: the gaps page, Down scrolls, Enter: the end menu, RETRY: a run from 0 with the same again, END RUN, QUIT home (on
 # CAREER), down to GAP ATTACK: its list has the score to beat. The score file has the two lines, mode "gaps", and nothing for another board; the stats file no points from it.
 # Output: build/play/qs/NAME/run.txt, frame_*.png
@@ -11,10 +11,10 @@ mkdir -p "build/play/qs/$name"
 rm -f "build/play/qs/$name/stats.tsv" "build/play/qs/$name/highscores.tsv"
 wine() { local path="$PWD/$1"; echo "Z:${path//\//\\}"; }
 timeout 2400 .tools/venv/bin/python scripts/play/qs/shots.py "$name" 3 free 9400 "${SHOTS:-780,900,1500,1600,1700,1900,2050,2100,2150,2250,4000,4100,4200,4300,4400,4500}" \
-    740:down:2 755:down:2 770:down:2 800:enter:2 850:enter:2 \
+    740:down:2 755:down:2 800:enter:2 850:enter:2 \
     1600:esc:2 1620:down:2 1640:down:2 1660:down:2 1680:enter:2 1900:up:2 2000:enter:2 2100:down:2 2200:enter:2 2400:enter:2 \
     3100:esc:2 3120:down:2 3140:down:2 3160:down:2 3180:enter:2 3400:enter:2 3500:enter:2 3600:down:2 3620:down:2 3640:enter:2 \
-    4250:down:2 4265:down:2 4280:down:2 4310:enter:2 \
+    4250:down:2 4265:down:2 4310:enter:2 \
     OT_ARCADE=1 OT_GAP_TEST=14 OT_INITIALS=TST "OT_SCORES_FILE=$(wine "build/play/qs/$name/highscores.tsv")" "OT_STATS_FILE=$(wine "build/play/qs/$name/stats.tsv")" >/dev/null 2>&1
 run="build/play/qs/$name/run.txt"
 fail=0

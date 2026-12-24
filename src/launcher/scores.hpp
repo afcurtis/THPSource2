@@ -87,8 +87,8 @@ inline constexpr std::array<const char*, kThps1Count> kThps1Names = {"Warehouse"
 inline constexpr std::array<const char*, kThps3Count> kThps3Names = {"Foundry", "Los Angeles", "Rio", "Suburbia", "Airport", "Skater Island", "Canada", "Tokyo", "Downhill"};
 inline constexpr std::array<const char*, kThps4Count> kThps4Names = {"College", "San Francisco", "Alcatraz", "The Sewers", "Shipyard", "Kona", "London",
                                                                      "Little Big World"};
-// The game's 50 pre-made parks played from Arcade's PARKS page (plans THPS3+4.md L9; runtime/arcade_lists.hpp kParkFirst): each its own board in the file (set
-// word "park", the level its index), for the game's end-of-run board only: the launcher shows none of them, as it shows no custom park (load_scores)
+// The game's 50 pre-made parks in Arcade's PARKS page (2026-12-21 to 2026-12-24, removed): a file from those days may hold their runs (set
+// word "park", the level its index). They stay in the file; the launcher shows none of them, as it shows no custom park (load_scores)
 inline constexpr int kParkFirst = 64;
 inline constexpr int kParkCount = 50;
 inline constexpr bool is_park(int level) { return level >= kParkFirst && level < kParkFirst + kParkCount; }

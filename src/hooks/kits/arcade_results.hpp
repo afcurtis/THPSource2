@@ -52,7 +52,6 @@ struct Highlights {
 
 struct Input {
     sc::Record run;            // as it is (or would be) written; for the card, the combo
-    std::string level_title;   // the title's level name when not the file's (a pre-made park's own name, THPS3+4.md L9); empty: sc::level_name
     bool recorded = true;      // false: it is not written (a cheat, a score of 0, no combo)
     bool cheat = false;
     bool card = false;         // the free skate card
@@ -365,7 +364,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     }
     run.order = house_order(run.order);
     const sc::Board board = sc::board_of(run);
-    out.title = std::string(mode_title(in)) + "  " + upper(in.level_title.empty() ? std::string(sc::level_name(run.level)) : in.level_title);
+    out.title = std::string(mode_title(in)) + "  " + upper(std::string(sc::level_name(run.level)));
     const bool has_value = !(in.card && run.score <= 0);
     if (in.card) {
         out.result = has_value ? "BEST COMBO " + sc::thousands(run.score) + (run.tricks > 0 ? "  " + std::to_string(run.tricks) + " TRICKS" : "") : "NO COMBO";

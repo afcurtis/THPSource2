@@ -71,7 +71,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 ### Launcher
 
 - Progress tracking: completion per level and skater, records, top tricks, gaps found and career goals
-- Trophies: 187 to earn across five sets, with a card and a chime in the game, and what you have already done counted
+- Trophies: 184 to earn across five sets, with a card and a chime in the game, and what you have already done counted
 - Leaderboard: scores, combos, speed-run times and competition medals for each level
 - Native controller support (Xbox, PlayStation and others) with full button and key rebinding, and your controller's buttons shown in the game
 - Configurable hotkeys

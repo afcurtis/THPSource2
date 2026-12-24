@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arcade Mode's results screen headless (plans ArcadeMode.md, A6): bash scripts/play/qs/arcade_results.sh [NAME]
-# OT_ARCADE=1 boots the home (on CAREER; the menu is CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE); SPEED RUN -> NY City (the cursor's level), PLAY; OT_SPEED_RUN_TEST gives every goal after 1 s, the run ends, the results screen comes up
+# OT_ARCADE=1 boots the home (on CAREER; the menu is CAREER, SPEED RUN, GAP ATTACK, SINGLE SESSION, FREE SKATE); SPEED RUN -> NY City (the cursor's level), PLAY; OT_SPEED_RUN_TEST gives every goal after 1 s, the run ends, the results screen comes up
 # (status 0x44) with an initials entry (#1); Up twice steps the first letter (TST -> VST), Right, Down (VRT), Enter closes it, the run is written with VRT, the end menu follows. Then the free skate card (OT_STATS_FILE, 30 s skated, pause -> END RUN, the end menu's QUIT: the card, then home).
 # The speed run's test switch also sets the goals-got count and adds $1000 as a real goal would: no level goals screen, the cash taken back
 # from the career record but counted in the stats file (OT_STATS_FILE) as cash=1000.

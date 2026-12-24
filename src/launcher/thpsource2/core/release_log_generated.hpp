@@ -59,7 +59,7 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 
 ## 🏆 Trophies
 
-- 187 to earn, with what you have already done counted
+- 184 to earn, with what you have already done counted
 
 ## 👥 Split Screen
 

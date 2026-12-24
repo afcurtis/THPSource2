@@ -190,7 +190,7 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
     No run saw a gap land (seeded riding): the lookup is THPS1's, unchanged.
   - Step 4: `stats.hpp` `set_imported_gap_names(set, rows)` fills levels 23..39's names (cut to 35, as the game's list) from gaps.bin; main.cpp `load_stats` reads them. No gaps.bin: 0 gaps, the card as before.
 
-- **L9 step 2 facts (2026-12-21): a pre-made park from Arcade.**
+- **L9 step 2 facts (2026-12-21): a pre-made park from Arcade (the page was removed 2026-12-24, `docs/ARCADE_MODE.md` "Parks page").**
   - The 50 parks: `PARK0.PRK`..`PARK49.PRK` in ALL.PKR `data/`, names in `CDPARKS.TXT` (`N<TAB>$Name`, CRLF; the game's own list, LevelEditor::load_labels).
     All retail current format (magic 0x4e25), 10 gap records, 8 score rows. Sizes: 16x16 (10), 24x24 (25), 30x30 (2), 30x18 (5), 60x6 (8). Odd ones:
     PARK9 "Montana" 30x30 holds 7 pieces (near empty floor: look at it in play before listing it); PARK40 "Moat" carries a junk score row ("333", 0x33333333).

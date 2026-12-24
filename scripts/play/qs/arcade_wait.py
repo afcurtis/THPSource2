@@ -16,13 +16,12 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from tony.hooks import _wine_z_path
 
-# the menu's line (CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE): a kart opens on FREE SKATE, the pages right of THPS2's (THPS3's, THPS4's; left: THPS1's, the parks), lines down its level list, more variables
+# the menu's line (CAREER, SPEED RUN, GAP ATTACK, SINGLE SESSION, FREE SKATE): a kart opens on FREE SKATE, the pages right of THPS2's (THPS3's, THPS4's; left: THPS1's), lines down its level list, more variables
 CASES: dict[str, tuple[int, int, int, list[str]]] = {
     "free": (4, 0, 0, []),
     "kart": (0, 0, 0, ["OT_RIDE=kart"]),
-    "single": (2, 0, 0, []),
-    "gaps": (3, 0, 0, []),
-    "park": (4, -2, 0, []),
+    "single": (3, 0, 0, []),
+    "gaps": (2, 0, 0, []),
     "career2": (0, 0, 0, []),
     "contest": (0, 1, 1, []),   # THPS3's Rio, opened by the file
     "career3": (0, 1, 0, []),

@@ -5,7 +5,7 @@ names (A1..A11) are the plan's own. Player-facing behaviour is in `docs/launcher
 
 Sections are milestones and later asks: `grep -n '^## ' docs/ARCADE_MODE.md`, then read only the sections the task needs. By topic:
 menus, pause and end: A2, A3, A10, "Pause and end menus"; results, entry, recording: A6; boards and PROGRESS: A8, "Progress"; splits and speed runs: A7, "Speed run",
-"Unfinished speed run"; career: A11, "CAREER pages", "New York subway"; level pages and parks: "Level pages", "Parks page"; competition: A10, "Competition ladder (retired)"; Arcade Settings: A4, A4b, "Deck and trucks";
+"Unfinished speed run"; career: A11, "CAREER pages", "New York subway"; level pages: "Level pages"; competition: A10, "Competition ladder (retired)"; Arcade Settings: A4, A4b, "Deck and trucks";
 the launcher: A5, "Stats editor"; sky, camera, sounds: A3, A3b, "After the plan", "Menu camera"; what is ridden, the golf cart: "Kart".
 
 
@@ -142,7 +142,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 ## A11: Arcade CAREER
 
 - **A11 (2026-12-12).**
-  - **Menu.** `ArcadeLine` order CAREER, SPEED RUN, SINGLE SESSION, GAP ATTACK, FREE SKATE, SETTINGS (`front::kArcadeSettingsLine` 5), PROGRESS, QUIT GAME (COMPETITION, the second line, went 2026-12-22: ClassicCareer.md C4); `kLineMode` gives a line's `arcade::Mode` (CAREER = 4 = `QuickMode::Career`), `mode_line` the reverse. High Scores keeps four modes (`arcade::kBoardModes`). The boot cursor is on CAREER.
+  - **Menu.** `ArcadeLine` order CAREER, SPEED RUN, GAP ATTACK, SINGLE SESSION, FREE SKATE, SETTINGS (`front::kArcadeSettingsLine` 5), PROGRESS, QUIT GAME (COMPETITION, the second line, went 2026-12-22: ClassicCareer.md C4); `kLineMode` gives a line's `arcade::Mode` (CAREER = 4 = `QuickMode::Career`), `mode_line` the reverse. High Scores keeps four modes (`arcade::kBoardModes`). The boot cursor is on CAREER.
   - **List.** `arcade::level_list(kCareer, thps1)`: RANDOM, 0 1 3 4 6, then 14 15 16 18 19 21. `host_options().arcade_career_state(level)` (0 locked, 1 open, 2 complete; null in the 32-bit build, CAREER greyed) greys locked lines (since 2026-12-24 dimmed, not disabled, on every page, a page not imported too: the cursor and the pointer stand on them and the LOCKED text shows; Enter plays the refusal sound). Cursor: last played while open, else first open not complete, else first open. RANDOM picks among open levels.
   - **Run.** Front mode 1 with the retail clock (`quick_front_mode`), waits on its goals screen (`player_starts_run`). `standalone_challenge.cpp`: `challenge_prepare_level` sets the level id; the video-masks call (every run's object set-up, Retry too) writes the record's goal word and both cash words from the progress (overwrite, not OR: a competition earlier set every goal there), snapshots the goals before; `career_poll` (status 0) merges goal word & 0x3ff and the cash words into the progress, saving when changed. `OT_CAREER_TEST=polls[:mask]`.
   - **File.** `Saves\arcade_career.tsv` beside `OT_SCORES_FILE` (`scores_folder()`): `# THPSource2 arcade career v1`, `level goals cash0 cash1`, decimal; whole-file write through `.tmp` + rename; a file that is there and cannot be read is never written over (2026-12-24). Model `kits/arcade_career.hpp` (ctest `opentony_arcade_career_test`): THPS2 counts bits 0-9 (10), THPS1 bits 0-5 (6; bit 5 is THPS1's "100% Goals", given with the other five since 2026-12-13: `career.cpp` `check_clear` takes 5 not 9 on a THPS1 row of the set); needed = half rounded up (3 of 6 as of 5).
@@ -174,7 +174,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Menu camera, PLAY alone, VIEW GOALS (2026-12-13, the person's asks).**
   - **Camera.** While `arcade_menu_view` (every home menu: main, level lists, Settings, High Scores) `CoreKit` case 0 of the viewport set-up (`core_display.cpp`) frames the game's second, far camera (0x182, 0x1e, -0xa0) whatever the player's camera (`OT_CAMERA`, the five views, the view button); the freelook distance and the shift still go on top. Play keeps the player's camera. Headless: the home with `OT_CAMERA_VIEWS=1 OT_CAMERA=3` is the same picture as with the default.
   - **Loading screens.** The career loading screen (`Career_LoadingScreen` 0x00415b30, a CAREER and speed run's) and the level 8/9 pictures go through `prompts()` too: mode 2, PLAY alone at x 0xea (centred), under Arcade and `quick_wait_play`. Not caught by headless shots (the load's frames are not numbered with the level's).
-  - **Every run waits for PLAY (2026-12-23, the person's ask).** `player_starts_run` (`standalone_options.cpp`): under Arcade every run picked from a level list stays on its loading screen until PLAY (all modes, parks, contests,
+  - **Every run waits for PLAY (2026-12-23, the person's ask).** `player_starts_run` (`standalone_options.cpp`): under Arcade every run picked from a level list stays on its loading screen until PLAY (all modes, contests,
     THPS4's career, the kart); the home (`arcade_home`: boot, QUIT, Settings' reload) does not, and a Retry has no such screen. Logged: `options: arcade: the loading screen waits for PLAY` / `is gone, the run plays`.
     `goals_run` reads the pads several times a frame and looked at the press after one of them: under Arcade every read's press is kept (`keep_press`), or about one Enter in three was lost.
     Headless: `tony/standalone_boot.py` sets `OT_ARCADE_TEST_PLAY=1` (only a speed run and a goals career wait, as before), so scripts' polls hold; `OT_ARCADE_TEST_PLAY=0` waits as a player's game does (`qs/arcade_wait.py`, every mode).
@@ -251,16 +251,16 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 
 ## Level pages (THPS3+4.md L5b)
 
-- **Level pages (2026-12-21, the person's ask; order and RANDOM from L9).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show five pages, left
+- **Level pages (2026-12-21, the person's ask; order and RANDOM from L9).** FREE SKATE and SINGLE SESSION (64-bit, `thps1_levels`) show four pages, left
   and right (the pads' latches 0x0056b079/0x0056b1e5/0x0056b089/0x0056b1f5, or a click on PREV/NEXT or the extended font's arrows; L1/L2 and R1/R2 too, here and in PROGRESS: `Buttons::page`, taken in `poll_buttons` before it clears those latches) round them: THPS1
-  (14..22), THPS2 (0..9), THPS3 (23..31), THPS4 (32..39), PARKS ("Parks page" below). `arcade_lists.hpp` `paged`, `page_levels`,
+  (14..22), THPS2 (0..9), THPS3 (23..31), THPS4 (32..39). `arcade_lists.hpp` `paged`, `page_levels`,
   `page_list`, `page_of`, `page_step`, `kPageTitles`, `kPageSets`; `front_update_late.cpp` `g_arcade.page`, `arcade_page_title_display` (title at y 0x1a,
   arrows at the menu's x -/+ 0x60), the page's lines from y 0x2e at 16 apart, `kArcadePageVisible` = 11 on screen (to y 0xce). The list opens on the page of
   the level last played in the mode (else the level in play: New York's THPS2 at the boot); a page turn puts the cursor on its first level. Speed run,
   career and speed run have pages of their own ("CAREER pages", "SPEED RUN pages").
 - **One RANDOM for the levels (L9).** No RANDOM at the top of a level page: `page_list` pads a page with `kDivider` lines (blank, disabled: CMenu's cursor
   passes over them) to `kPageRandomLine` = 10 and puts `kRandom` there, so RANDOM is on the same line (y 0xce, right under THPS2's tenth level) on all four
-  pages. It picks from `random_pool(imported_sets)`: every level of THPS1, THPS2 and the imported THPS3/THPS4, never a park.
+  pages. It picks from `random_pool(imported_sets)`: every level of THPS1, THPS2 and the imported THPS3/THPS4.
 - **A page not imported** (`host_options().imported_sets`, bit 1 << set, from `level_set_imported` at the Arcade start: every level file in the import
   folder): the level lines disabled (CMenu's half brightness), the cursor on RANDOM (the page's live line: CMenu loops forever when every line is disabled;
   before L9 a NOT IMPORTED first line), Enter on a level does nothing, RANDOM picks as on any page; under RANDOM at y 0xe0/0xec "IMPORT YOUR THPS3 PSX DISC" /
@@ -341,7 +341,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 ## SPEED RUN pages (THPS3goals.md G5)
 
 - **CAREER's three pages** (2026-12-21): SPEED RUN shows THPS1 | THPS2 | THPS3, each the game's goal levels = its career chain (`arcade::chain_pages`, `career_page`),
-  no RANDOM (the old list's RANDOM is gone). It opens on the page of the level last played in it, else of the level in play (a THPS4 level or a park: THPS2's).
+  no RANDOM (the old list's RANDOM is gone). It opens on the page of the level last played in it, else of the level in play (a THPS4 level: THPS2's).
   THPS3's page is greyed without goals.bin (`career_thps3`, as CAREER: the import hint, "AGAIN" for an import with no goals).
 - **The run:** a THPS3 row takes THPS2's set-up (`g.thps1` is THPS1's set only): goals.bin gives each goal level ten typed rows, so the target is every goal and
   the cash (mask 1023, the speedrun_cash board; THPS3's 100% is THPS2's rule, G3a). Splits, the unfinished screen and the board use `scores::set_level`: ids 23..31.
@@ -351,7 +351,7 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 ## GAP ATTACK (gapattack.md, 2026-12-23)
 
 - **What.** Mode 5 (`arcade_lists` `kGapAttack`, `QuickMode::GapAttack`; `OT_QUICK_MODE=gaps`): a single session (game mode 3, two minutes, its pause and end menus) whose score is the points of the
-  different gaps landed, each its own once, no multiplier (the count until later on 2026-12-23). 64-bit only (the gates are). Its list has the four games' pages, RANDOM, no PARKS. TO BEAT: `HIGH SCORE n`.
+  different gaps landed, each its own once, no multiplier (the count until later on 2026-12-23). 64-bit only (the gates are). Its list has the four games' pages, RANDOM. TO BEAT: `HIGH SCORE n`.
 - **Where gaps are.** Only type-6 TRG nodes carry the gap command 0xc9 (always the script's first: no condition on any level). A command point's key is a level model's name checksum: crossing
   that invisible trigger face runs it. A gap starts on the opener's own face and ends on the one whose checksum it opens. THPS2's lip gaps have no end face: the checksum is a trick
   object's, on a rail. THPS4's lip gaps (kind 0x800) open on a face and a landed lip trick completes them.
@@ -369,27 +369,11 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
 - **Launcher.** The Leaderboard's Gap Attack tab (`sc::Board::Gaps`) and its new bests; `--page gaps`.
 - **Checks.** `OT_GAP_TEST=N`, `qs/arcade_gaps.sh`, `qs/gap_landed.py` (a gap landed, one bailed, one in Gap Hunt), `shots/gaps.py` (all levels: add `OT_QUICK_MODE=gaps`).
 
-## Parks page (THPS3+4.md L9)
+## Parks page (removed 2026-12-24)
 
-- **What it lists.** The game's 50 pre-made parks: `PARK0.PRK`..`PARK49.PRK` in ALL.PKR `data/` (all retail format 0x4e25), named by `CDPARKS.TXT`
-  (`N<TAB>$Name`, the game's own labels; LevelEditor::load_labels). Ids `arcade::kParkFirst` (64) + index (`park_level`, `scores::is_park`). Page lines:
-  RANDOM PARK (`kRandomPark` -3: one of the 50), a blank `kDivider`, the parks; 11 on screen, scrolled with `window_top`; names at 3/4 of the menu's size
-  (COMPETITION's scaling) so "THE MILVE RACEWAY" fits highlighted. Not the player's saved parks.
-  PARK9 "Montana" is left out (`kLeftOutPark`: a near-empty lot; the person, 2026-12-21): 49 on the page and in RANDOM PARK.
-- **Names.** The host reads `CDParks.txt` at the first level select (`standalone_options.cpp` `park_names_load`; the editor's block is free then) into
-  `host_options().park_names`; none read: "PARK n".
-- **Boot.** Retail's Pre-made parks route, done by the host at the skipped level select (`arcade_park_answer`, from `options_before_call`): the file name at
-  0x7ff0ffc0, FileIO_OpenResource 0x00449030 / LoadResource 0x00449230 / SyncResource 0x00449660 into the park editor's block `*(*0x005614cc)` (made by the
-  front shell's `alloc_maps`), map state 0x005614bc = 3 (LevelEditor::load_buffer parses it at the load and sets 2; Retry builds from the parsed cells), the
-  custom-park byte 0x005614c4 = 1 (score table 13, the HUD, the end menus), 0x00561450 = 0, the name at 0x0053d7b4; the answer is level 0xd.
-  `host_options().arcade_park` holds the index; the next level select first puts 0x005614c4 back to 0 and `arcade_park` to -1. A park pick goes through
-  `options_each_poll`'s set swap as THPS2's (`set_of` of a park id is THPS2's set). `current_level_id(0xd)` is the park's id while `arcade_park` is set.
-- **Scores.** `on_run_end` and the combo card name a park run's level `kParkFirst + index`; the score file writes it with set word `park` and the index in the
-  level column (`scores.hpp` `format_line`/`parse_line`). The game's end-of-run board (results screen, card) is the park's own, titled with its name
-  (`arcade_results::Input::level_title`); house rows as on any level. The launcher drops those rows (`load_scores`: `is_park`), as it drops custom park runs.
-- **Stats.** A park visit is level 13, as a custom park's (`standalone_stats.cpp`). The launcher keeps level-13 visits (before L9 it dropped them): they
-  count in the lifetime totals (time, distance, tricks) and set no record, name no home turf or nemesis, have no card (`stats.hpp` `park_visit`).
-- Checked by `scripts/play/thps34/parks.py [DOWNS]` (FREE SKATE, left twice, DOWNS, Enter: park DOWNS). Facts: `docs/THPS34_LEVELS.md` "L9 step 2 facts".
+FREE SKATE and SINGLE SESSION had a fifth page, PARKS, with the game's pre-made parks from 2026-12-21 until the person had it taken out on 2026-12-24 (not in a release). The code: commit 81981bb;
+how a park boots from the host: `docs/THPS34_LEVELS.md` "L9 step 2 facts". What stays: a score file from those days may hold park rows (set word `park`, ids `scores::kParkFirst` 64 + index), kept in the
+file and shown nowhere (`load_scores`: `is_park`), and level-13 visits, which count in the lifetime totals only (`stats.hpp` `park_visit`).
 
 ## Kart
 
