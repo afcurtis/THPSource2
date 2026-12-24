@@ -95,6 +95,8 @@ void test_presets() {
     CHECK(resolve(Choice::custom, parse_switches("manual,balance_meter"), 4) == Rules{});   // an older file's balance meter: Display > HUD's now
     CHECK(resolve(Choice::custom, kRevert, 1).tag == "custom" && resolve(Choice::custom, kRevert, 1).game == 4);
     CHECK(resolve(Choice::custom, kRevert, 1, 4).tag == "thps4" && resolve(Choice::thps2, 0, 1, 4).bits == preset(4));   // forced
+    CHECK(resolve(Choice::thps4, 0, 1, kLevelsGame) == resolve(Choice::thps1, 0, 1) && resolve(Choice::custom, kRevert, 3, kLevelsGame).tag == "thps3" &&
+          resolve(Choice::thps1, 0, 2, kLevelsGame) == Rules{});   // CAREER: the level's game, a custom mix too
     CHECK(parse_switches("manual,junk,level_out") == (kManual | kLevelOut) && format_switches(kManual | kLevelOut) == "manual,level_out");
     CHECK(parse_choice("match") == Choice::match && parse_choice("junk") == Choice::thps2 && tag_name("") == "THPS2 moveset" && tag_name("thps3") == "THPS3 moveset");
 }

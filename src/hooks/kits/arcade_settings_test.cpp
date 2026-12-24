@@ -210,7 +210,7 @@ int main() {
         to_ini(ini, d);
         CHECK(ini.get_string("Game", "Moves") == "match" && ini.get_string("Game", "MovesCustom") == "revert" && ini.get_string("Arcade", "Decks") == "3" &&
               ini.get_string("Arcade", "Trucks") == "2" && ini.get_int("Skater thps3:bam", "Deck", -1) == 4 && ini.get_int("Skater thps3:bam", "Trucks", -1) == 0);
-        CHECK(from_ini(IniFile::parse("")).moves == opentony::runtime::moves::Choice::thps2);
+        CHECK(from_ini(IniFile::parse("")).moves == opentony::runtime::moves::Choice::match);
     }
 
     {   // a level pick: another level changes the Shuffle skater and style, the same one keeps them (2026-12-23)

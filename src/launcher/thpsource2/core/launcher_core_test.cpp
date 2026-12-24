@@ -4035,10 +4035,12 @@ void test_trick_sets(const char* tricks_bin) {
     IniFile stored;
     write_settings(stored, quick);
     CHECK(read_settings(stored).quick_trick_set == "Mine" && stored.get_string("Game", "QuickTrickSet") == "Mine");
-    CHECK(read_settings(stored).quick_trick_game == 2);
+    CHECK(read_settings(stored).quick_trick_game == 0 && read_settings(IniFile::parse("")).moves == "match");   // Match the level's game
     stored.set("Game", "QuickTrickGame", "4");
     CHECK(read_settings(stored).quick_trick_game == 4);
     stored.set("Game", "QuickTrickGame", "7");
+    CHECK(read_settings(stored).quick_trick_game == 0);
+    stored.set("Game", "QuickTrickGame", "2");
     CHECK(read_settings(stored).quick_trick_game == 2);
     quick.quick_tricks = std::string(106, 'f');
     const auto tricks_env = [](const Settings& s) {
@@ -4271,6 +4273,14 @@ void test_imported_tricks(const char* tricks_bin, const char* imported) {
         const std::vector<int> bam = all->skater_games(20);
         CHECK(bam == (std::vector<int>{3, 4}) && all->tricks_game(20, 4) == 4 && all->tricks_game(20, 2) == 3 && all->tricks_game(20, 1) == 3);
         CHECK(all->default_tricks_text({20}, 2).find(";20:" + trick_block_hex(all->block(all->skater_set(20, 3)))) == 8);
+    }
+    {   // Match the level's game: each game's of the skater beside his own; a new skater's first is what the other games' levels get
+        const std::string text = all->default_tricks_text({0, 1, 19, 20}, TrickCatalog::kMatchLevel);
+        const auto entry = [&](int skater, int game) { return std::to_string(skater) + "@" + std::to_string(game) + ":" + trick_block_hex(all->block(all->skater_set(skater, game))); };
+        CHECK(text.find(";" + entry(0, 1) + "," + entry(0, 3) + "," + entry(0, 4) + "," + entry(1, 1) + "," + entry(1, 4) + ",20:") == 8);
+        CHECK(text.ends_with(",20:" + trick_block_hex(all->block(all->skater_set(20, 3))) + "," + entry(20, 4)) && text.find("@2:") == std::string::npos && text.find("19") != 0);
+        CHECK(all->tricks_game(0, TrickCatalog::kMatchLevel) == 2 && all->tricks_game(20, TrickCatalog::kMatchLevel) == 3);
+        CHECK(base->default_tricks_text({0, 1, 19}, TrickCatalog::kMatchLevel).empty());
     }
     std::vector<std::string> notes;
     CHECK(all->skater_set(6, 3, &notes).specials[0] == (TrickSet::Special{"Right,Down+Flip", "misty flip"}) && notes.size() == 1);
@@ -5079,6 +5089,7 @@ void test_split_screen() {
     r.split_shuffle_weather = true;
     r.split_players[0] = SplitPlayer{2, 1, "Mine", -3};
     r.split_players[1] = SplitPlayer{19, 3, "", -7};
+    r.split_players[1].match_tricks = false;
     r.player_one_device = 2;
     r.player_two_device = 2;
     r.player_two_keys = keys;
@@ -5090,6 +5101,7 @@ void test_split_screen() {
     CHECK(back.split_time_of_day == 4 && back.split_weather == 2 && back.split_shuffle_weather && !back.split_shuffle_time_of_day && back.time_of_day == 0);
     CHECK(back.split_players[0].skater == 2 && back.split_players[0].look == 1 && back.split_players[0].trick_set == "Mine" && back.split_players[0].handicap == -3);
     CHECK(back.split_players[1].skater == 19 && back.split_players[1].look == 3 && back.split_players[1].handicap == -7);
+    CHECK(back.split_players[0].match_tricks && !back.split_players[1].match_tricks);
     CHECK(back.player_one_device == 2 && back.player_two_device == 2 && back.player_two_keys == keys && !back.split_start);
     // out of range values fall back: a custom skater, a handicap past either end (stats start at max: never above 0), a mode past the list
     ini.set_int("SplitScreen", "P2Skater", 14);

@@ -6,6 +6,7 @@
 #include "standalone_pictures.hpp"
 #include "standalone_trick_list.hpp"
 #include "../../launcher/scores.hpp"
+#include "../../runtime/front.hpp"
 #include "../../runtime/host_options.hpp"
 
 #include <cstdio>
@@ -48,10 +49,19 @@ moves::Rules rules_on(int level_game) {
     return s.installed ? moves::resolve(s.choice, s.custom, level_game, s.forced) : moves::Rules{};
 }
 
+// Arcade's CAREER is always played with the moves of the level's game (the person, 2026-12-24)
+bool career_chosen() { return runtime::host_options().arcade && game_options().quick_mode == QuickMode::Career; }
+bool career_in_run() {
+    constexpr std::uint32_t kStatus = 0x00561bfc;   // GStatus (standalone_challenge.cpp)
+    return career_chosen() && !runtime::frontend::front::arcade_status(*arena::host<const std::uint32_t>(kStatus));
+}
+
 // HostOptions::before_animations
 void before_animations() {
     if (thps4_active()) {
         moves_force(4);
+    } else if (career_chosen()) {
+        moves_force(moves::kLevelsGame);
     }
     const int game = game_in_play();
     pivot_animations((rules_on(game).bits & moves::kPivot) != 0);
@@ -82,7 +92,7 @@ void moves_each_poll() {
     if (!setting().installed) {
         return;
     }
-    moves_force(thps4_in_run() ? 4 : 0);   // THPS4's CAREER, till its run is left for the menus
+    moves_force(thps4_in_run() ? 4 : career_in_run() ? moves::kLevelsGame : 0);   // CAREER, till its run is left for the menus
     static int said = -1;
     static std::uint32_t said_bits = 0;
     static int said_physics = 0;

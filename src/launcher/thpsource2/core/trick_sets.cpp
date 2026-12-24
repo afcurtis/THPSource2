@@ -508,11 +508,20 @@ int TrickCatalog::tricks_game(int skater, int chosen) const {
 
 std::string TrickCatalog::default_tricks_text(const std::vector<int>& skaters, int chosen) const {
     std::string list, text;
+    const auto add = [&](int skater, int game, const std::string& on) {
+        const auto tricks = block(skater_set(skater, game));
+        list = list.empty() ? list_id(tricks) : list;
+        text += (text.empty() ? "" : ",") + std::to_string(skater) + on + ":" + trick_block_hex(tricks);
+    };
     for (const int skater : skaters) {
-        if (const int game = tricks_game(skater, chosen); game != 2 || rt::new_skaters::is_new(skater)) {
-            const auto tricks = block(skater_set(skater, game));
-            list = list.empty() ? list_id(tricks) : list;
-            text += (text.empty() ? "" : ",") + std::to_string(skater) + ":" + trick_block_hex(tricks);
+        const int own = tricks_game(skater, chosen);   // (kMatchLevel: THPS2's, or a new skater's first)
+        if (own != 2 || rt::new_skaters::is_new(skater)) {
+            add(skater, own, "");
+        }
+        for (const int game : chosen == kMatchLevel ? skater_games(skater) : std::vector<int>{}) {
+            if (game != own) {
+                add(skater, game, "@" + std::to_string(game));
+            }
         }
     }
     return text.empty() ? text : list + ";" + text;

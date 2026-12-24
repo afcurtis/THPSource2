@@ -84,10 +84,15 @@ away: the game plays what THPS2 has until it is back. Both of THPS1's discs have
 
 Settings > Player > **Moveset** says which game's moves, speed and jump the skaters have, in Arcade Mode and Split Screen. Classic Mode always has THPS2's.
 
-- **THPS2** is the default: the game as it was.
+- **Match the level's game** is the default: the moves of the game the level is from.
+- **THPS2** is the game as it was, on every level.
 - **THPS1** has no manuals. **THPS3** adds the revert: press the switch button as you land from a ramp, and the combo goes on.
 - **THPS4** adds spine transfers and levelling out (a shoulder button in the air), pivots in a manual, grind and lip extensions, and double and triple flips off a ramp (tap Flip again).
-- **Match the level** takes the moves of the game the level is from. **Custom** lets you tick each one.
+- **Custom** lets you tick each one.
+
+Arcade Mode's Career always has the moveset of its game, whatever you choose here: THPS1's career has no manuals.
+
+**Tricks** works the same way: **Match level's game** gives your skater the tricks they had in the game the level is from, or their THPS2 ones if they weren't in it. You can also pick one game's tricks for every level, or a set of your own. Split Screen has the same choice for each player.
 
 Scores made with another choice say so on the leaderboard. The grind balance meter is a HUD option: Settings > Display > HUD.
 

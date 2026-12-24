@@ -1481,12 +1481,12 @@ void FrontScreens::arcade_to_beat_display() {
             mess_scale(0x100);
             return;
         }
-        // THPS4's career always has THPS4's moves and numbers, whatever Settings > Player > Moves says (PSXAssets A10): said over the pair of lines
-        if (career && arcade::kPageSets[g_arcade.page] == arcade::kThps4Set) {
+        // a career always has its game's moves and numbers, whatever Settings > Player > Moveset says: said over the pair of lines
+        if (career) {
             mess_scale(0xa0);
             mess_justify(1);
             mess_rgb(0x80, 0x80, 0x80);
-            arcade_low_line((arcade_hints() ? kArcadeLowLineOverHints : 0xe2) - 2 * kArcadeCareerCashGap, "ALWAYS WITH THE MOVES OF THPS4");
+            arcade_low_line((arcade_hints() ? kArcadeLowLineOverHints : 0xe2) - 2 * kArcadeCareerCashGap, std::string("ALWAYS ") + arcade::kPageTitles[g_arcade.page] + " MOVESET");
             mess_justify(0);
             mess_scale(0x100);
         }

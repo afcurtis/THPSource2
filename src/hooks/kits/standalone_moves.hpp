@@ -13,7 +13,7 @@ namespace opentony::kitdll {
 void moves_install();
 // Arcade's Settings: the choice from now on
 void moves_choose(runtime::moves::Choice choice, std::uint32_t custom);
-// A mode that is always played with one game's moves whatever the setting says (1..4; 0 none): THPS4's CAREER (plans PSXAssets.md A10)
+// A mode that is always played with one game's moves whatever the setting says (1..4; moves::kLevelsGame the level's; 0 none): Arcade's CAREER
 void moves_force(int game);
 // The level in play's rules put in the runtime's options; every poll
 void moves_each_poll();

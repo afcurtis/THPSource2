@@ -114,7 +114,8 @@ public:
     // The game whose tricks a skater plays when `chosen` is asked of everyone: that one if it has the skater, else THPS2, else (a new skater) their first
     int tricks_game(int skater, int chosen) const;
     // OT_NEW_SKATERS (standalone_new_skaters.cpp): the merged list's hash, then the tricks of each of `skaters` in tricks_game(skater, chosen); a THPS2 skater with
-    // THPS2's is left out (the game has those). Empty for none
+    // THPS2's is left out (the game has those). kMatchLevel: also each game's of the skater, as `skater@game`, for that game's levels. Empty for none
+    static constexpr int kMatchLevel = 0;   // `chosen`: the tricks of the level's game
     std::string default_tricks_text(const std::vector<int>& skaters, int chosen) const;
     // The editor's Shuffle, one page at a time. An ordinary page: each row that has a trick gets another of the page's own kind (a flip trick on the Flip page, a grab
     // on the Grab page, a lip trick, a grind), none twice on the page and, where the list allows, not the one it had. The Specials: each slot keeps its buttons and

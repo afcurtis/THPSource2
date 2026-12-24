@@ -4,7 +4,7 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 
 ## The setting
 
-`[Game] Moves` = `thps1|thps2|thps3|thps4|match|custom`, default `thps2`; `MovesCustom` the switches of Custom. One setting for Arcade and Split Screen (both players); Classic Mode never has it.
+`[Game] Moves` = `thps1|thps2|thps3|thps4|match|custom`, default `match` (2026-12-24; `thps2` before, never released); `MovesCustom` the switches of Custom. One setting for Arcade and Split Screen (both players); Classic Mode never has it.
 
 | Preset | Moves |
 |---|---|
@@ -18,7 +18,7 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 - **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`, `OT_MOVES_CUSTOM`; Arcade and quick starts), `moves_choose` (Arcade's boot, from the settings file), `moves_each_poll` (writes `host_options().move_bits` and
   `moves_game`, `physics_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump), numbers of THPS4, speed and jump of THPS4`.
 - **A mode with fixed moves** calls `moves_force(4)` as it starts and `moves_force(0)` as it ends: that preset and its tag, whatever the setting says. THPS4's career does, on every poll
-  (`thps4_in_run()`), so leaving the run by any way ends it (`THPS4_CAREER.md` "Its own goals").
+  (`thps4_in_run()`), and Arcade's other CAREERs with `moves::kLevelsGame` (the level's game; `career_in_run()`, 2026-12-24), so leaving the run by any way ends it. The CAREER pages say "ALWAYS THPSn MOVESET" (`THPS4_CAREER.md` "Its own goals").
 - **A new move**: a bit, a `kMoves` row, code that asks `moves::on(bit)`. The launcher's switches, `MovesCustom`, the presets and the log follow the table. No row before the move works. An older file's
   `MovesCustom` leaves the new move off.
 

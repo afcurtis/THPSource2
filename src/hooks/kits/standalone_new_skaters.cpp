@@ -53,14 +53,15 @@ std::string import_file(int game, const std::string& file) {
     return bytes;
 }
 
-// OT_NEW_SKATERS=<the merged list's hash or nothing>;<number>:<106 hex digits>,... : the tricks each starts with, as the launcher's trick page has them. A THPS2 skater
+// OT_NEW_SKATERS=<the merged list's hash or nothing>;<number>[@<game>]:<106 hex digits>,... : the tricks each starts with, as the launcher's trick page has them; with
+// a game, on that game's levels only and before the plain one (Tricks: Match the level's game). A THPS2 skater
 // is there only when Settings > Player asks for his tricks of another game
 struct Tricks {
     bool given = false;
     std::uint32_t list = 0;
     std::uint8_t block[kBlock] = {};
 };
-Tricks tricks_of(int skater) {
+Tricks tricks_named(const std::string& key) {
     Tricks out;
     const char* text = std::getenv("OT_NEW_SKATERS");
     const char* at = text != nullptr ? std::strchr(text, ';') : nullptr;
@@ -68,7 +69,6 @@ Tricks tricks_of(int skater) {
         return out;
     }
     out.list = static_cast<std::uint32_t>(std::strtoul(text, nullptr, 16));
-    const std::string key = std::to_string(skater) + ":";
     for (++at; *at != '\0';) {
         const char* end = std::strchr(at, ',');
         const std::string item(at, end != nullptr ? static_cast<std::size_t>(end - at) : std::strlen(at));
@@ -82,6 +82,11 @@ Tricks tricks_of(int skater) {
         at = end != nullptr ? end + 1 : at + item.size();
     }
     return out;
+}
+Tricks tricks_of(int skater, int game) {
+    const std::string number = std::to_string(skater);
+    const Tricks matched = tricks_named(number + "@" + std::to_string(game) + ":");
+    return matched.given ? matched : tricks_named(number + ":");
 }
 
 // Player one's THPS2 skater with his own tricks of another game: written over his record's, whose own come back at the next level select
@@ -174,19 +179,19 @@ int new_skater_or_tony(int skater) {
     return skater < ns::kSlots ? skater : -1;
 }
 
-void new_skaters_host(int first, int second, const bool (&sets)[2]) {
+void new_skaters_host(int first, int second, const bool (&sets)[2], int game) {
     const int skaters[2] = {first, second};
     Tricks tricks[2];
     std::uint32_t wanted = 0;
     take_back();
-    const Tricks other = second < 0 && !sets[0] && first >= 0 && first < ns::kFirst ? tricks_of(first) : Tricks{};
+    const Tricks other = second < 0 && !sets[0] && first >= 0 && first < ns::kFirst ? tricks_of(first, game) : Tricks{};
     if (other.given && past_thps2(other.block)) {
         wanted = other.list;
     }
     for (int p = 0; p < 2; ++p) {
         g_hosted[p] = ns::there(skaters[p]) ? skaters[p] : 0;
         if (g_hosted[p] != 0) {
-            tricks[p] = sets[p] ? Tricks{} : tricks_of(g_hosted[p]);
+            tricks[p] = sets[p] ? Tricks{} : tricks_of(g_hosted[p], game);
             wanted = tricks[p].given && past_thps2(tricks[p].block) ? tricks[p].list : wanted;
         }
     }
