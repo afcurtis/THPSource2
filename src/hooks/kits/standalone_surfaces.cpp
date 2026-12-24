@@ -1,6 +1,7 @@
 // Phase 5.4a, continued (7b): the DirectDraw surfaces of the texture layer (src/runtime/texture_kit.*) in a standalone program. The store itself
 // (src/runtime/surface_store.*) is portable and unit-tested; this is its host: the pixels of a surface are a block of the guest heap (11b), so the address a Lock answers
 // is a guest address the Kits write through.
+#include "button_art.hpp"
 #include "draw_kit.hpp"
 #include "guest_arena.hpp"
 #include "hal_texture_cache.hpp"
@@ -10,7 +11,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
+#include <utility>
 
 namespace opentony::kitdll {
 namespace {
@@ -104,6 +107,30 @@ bool draw_texture_solid(std::uint32_t surface) {
     return g_store_memory != nullptr && hal_texture_for(*g_store_memory, surface) != OT_HAL_INVALID_HANDLE && g_textures && g_textures->solid(surface);
 }
 
+// Button prompts: a button's picture at the height it is drawn at (drawkit::Output::button_texture; button_art.hpp), made once a size
+std::map<std::pair<int, int>, std::pair<std::uint32_t, int>> g_buttons;   // (picture, height) -> (HAL texture, width)
+
+std::uint32_t button_texture(int picture, int height, int* width) {
+    if (g_video == nullptr || picture < 0 || picture >= runtime::prompts::kPictureCount || height > 1024) {
+        return OT_HAL_INVALID_HANDLE;
+    }
+    const auto found = g_buttons.find({picture, height});
+    if (found != g_buttons.end()) {
+        *width = found->second.second;
+        return found->second.first;
+    }
+    const runtime::prompts::art::Picture art = runtime::prompts::art::picture(picture, height);
+    const OtHalTextureDesc desc{art.width, art.height, OT_HAL_PIXEL_ARGB8888, OT_HAL_INVALID_HANDLE};
+    const std::uint32_t texture = g_video->texture_create(&desc);
+    if (texture != OT_HAL_INVALID_HANDLE) {
+        const OtHalRect area{0, 0, art.width, art.height};
+        g_video->texture_update(texture, &area, art.argb.data(), art.width * 4);
+    }
+    g_buttons[{picture, height}] = {texture, art.width};
+    *width = art.width;
+    return texture;
+}
+
 }  // namespace
 
 // The surface services of the texture layer (ddraw_*), and the one a draw handler asks: ddraw_hal_texture_for(surface) answers the HAL texture to draw the surface
@@ -137,10 +164,12 @@ runtime::drawkit::Output g_draw_output;   // what the draw path (src/runtime/dra
 // old one).
 extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_video_hal(const OtHalVideoBackend* video) {
     opentony::kitdll::g_textures.reset();
+    opentony::kitdll::g_buttons.clear();
     opentony::kitdll::g_video = video;
     opentony::kitdll::g_draw_output.video = video;
     opentony::kitdll::g_draw_output.movie_texture = &opentony::kitdll::movie_overlay_texture;   // the level select's video box
     opentony::kitdll::g_draw_output.texture_for = &opentony::kitdll::draw_texture_for;
+    opentony::kitdll::g_draw_output.button_texture = &opentony::kitdll::button_texture;   // button prompts
     opentony::kitdll::g_draw_output.texture_solid = &opentony::kitdll::draw_texture_solid;
     opentony::runtime::drawkit::set_output(opentony::kitdll::g_draw_output);
 }

@@ -870,6 +870,12 @@ bool page_shown() { return g.career.phase() == t4::Phase::kJudged || g.career.ph
 // The grab button (the console's circle) as this player has it: the pad's button, or the keyboard's first key when the keyboard was used last or there is no pad. The keyboard's entry for
 // it is named KICK: the game reads GRAB's keys as the flip and KICK's as the grab (PadInput::build_action_mask, slots 2 and 3); the pad's names are right
 std::string select_name() {
+    if (runtime::host_options().prompt_token != nullptr) {   // the button prompts (standalone_prompts.cpp): its picture
+        const std::string shown = runtime::host_options().prompt_token(runtime::prompts::Action::kCircle, 0);
+        if (g.pad && !shown.empty()) {
+            return shown;
+        }
+    }
     std::string key = "GRAB";
     for (std::uint32_t pair = kPairs; retail<std::uint32_t>(pair) != 0; pair += 8) {
         if (std::strncmp(arena::host<const char>(retail<std::uint32_t>(pair)), "KICK", 5) == 0) {
@@ -883,7 +889,7 @@ std::string select_name() {
     }
     std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     if (!g.pad) {
-        return key;
+        return runtime::host_options().prompt_token != nullptr ? runtime::prompts::key_words(key) : key;
     }
     const std::string button = thpsource2::pad_button_name(retail<std::int32_t>(kJoyGrab));
     return button.substr(0, button.find(" /"));
@@ -1084,12 +1090,13 @@ int goal_page(int top, bool after, std::vector<Text>& out) {
             put(out, std::string(kMedalNames[medal]) + " MEDAL", 0x100, y, 0xb0, true);
         }
         if (g.cheat) {
-            line("A CHEAT WAS ON: NOTHING IS KEPT", 0x100, 0xc6, 0xb0, 0x80, 0);
+            line("A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT", 0x100, 0xc6, 0xb0, 0x80, 0);
         } else {
             const int fresh = t4::goal_points(got & ~g.lent) - t4::goal_points(g.before & ~g.lent);
             put(out, (fresh > 0 ? "+" + std::to_string(fresh) + "   " : std::string()) + c4::points_text(p.balance()) + " TO SPEND", 0x100, 0xc4, 0xb0, true);
             if (const int row = p.for_sale(goals); row >= 0) {
-                line("ENOUGH FOR A NEW LEVEL", 0x100, 0xd4, 0xa0, 0x9a, 0);
+                line("ENOUGH FOR A NEW LEVEL", 0x100, runtime::host_options().prompt_token != nullptr ? 0xd1 : 0xd4,   // (the line under it stands higher over the line of buttons)
+                      0xa0, 0x9a, 0);
             }
         }
     }
@@ -1236,7 +1243,8 @@ std::string thps4_career_text(int row, bool second) {
     const c4::Progress& p = saved().of(loaded_skater());
     const bool asking = runtime::host_options().arcade_career_asking == c4::kFirstId + row;
     const bool extended = runtime::host_options().extended_font_characters;
-    return second ? p.second_text(level_set_thps4_goals(), row, asking, extended) : p.text(level_set_thps4_goals(), row, asking, extended);
+    return second ? p.second_text(level_set_thps4_goals(), row, asking, extended) : p.text(level_set_thps4_goals(), row, asking, extended,
+                                                                                             runtime::host_options().prompt_token != nullptr ? runtime::host_options().prompt_token(runtime::prompts::Action::kAccept, 0) : std::string());
 }
 
 int thps4_career_buy(int id, bool confirmed) {

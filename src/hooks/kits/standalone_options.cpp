@@ -8,6 +8,7 @@
 #include "standalone_style.hpp"
 #include "standalone_moves.hpp"
 #include "standalone_pictures.hpp"
+#include "standalone_prompts.hpp"
 #include "standalone_ride.hpp"
 #include "standalone_gaps.hpp"
 #include "standalone_split.hpp"
@@ -467,6 +468,7 @@ void read_options() {
     runtime::host_options().hide_traffic_sky_legs = o.fog_scale > 0.0f;   // a car's road where it leaves the level above it, not drawn: New York's trains flew back through the sky
     runtime::host_options().item_reach_scale = o.fog_scale;   // cash, letters and goal items shown out to the pushed far plane, not popping in at the level's own fog distance (School II)
     runtime::host_options().retail_fixes = flag("OT_RETAIL_FIXES");   // the retail game's own mistakes corrected (host_options.hpp); the launcher always sets it
+    prompts_install();   // OT_BUTTON_ICONS (standalone_prompts.hpp)
     runtime::host_options().park_unlimited = flag("OT_PARK_UNLIMITED");   // the park editor without its piece limit (host_options.hpp); the launcher always sets it
     // the polygon arena those options fill: OT_POLY_BUFFER=N (1 retail .. 16), or 4 times retail's when one of them is on (runtime/host_options.hpp); read here, once per run.
     // The retail fixes take the enlarged arena too: at retail's size several writers test only that the cursor is not past the end and then write up to 0xc0 bytes (past the

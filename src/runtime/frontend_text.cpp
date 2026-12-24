@@ -1,10 +1,12 @@
 #include "auto_views.hpp"
+#include "button_prompts.hpp"
 #include "font_extension_codes.hpp"
 #include "frontend_text.hpp"
 #include "host_options.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -177,6 +179,100 @@ std::int32_t FontTools::char_advance(std::uint32_t font, std::uint32_t c) {
     return mul(add(static_cast<std::int32_t>(advance), int_at(m_, font + kFontSpacing)), int_at(m_, font + kFontScale)) >> 12;
 }
 
+// ---- button prompts (HostOptions::prompt_line) ----
+std::uint32_t FontTools::prompted(std::uint32_t text) const {
+    if (host_options().prompt_line == nullptr || text == kPromptLine) {
+        return text;
+    }
+    std::string line = m_.cstring(text, 0x1000);
+    if (line.size() >= kMaxDrawChars || !host_options().prompt_line(line) || line.size() >= kMaxDrawChars) {
+        return text;
+    }
+    for (std::uint32_t i = 0; i <= line.size(); ++i) {
+        set_byte_at(m_, kPromptLine + i, i < line.size() ? static_cast<std::uint8_t>(line[i]) : 0u);
+    }
+    return kPromptLine;
+}
+
+int FontTools::button_at(std::uint32_t font, std::uint32_t c) const {
+    if (host_options().prompt_line == nullptr) {
+        return -1;
+    }
+    if (prompts::is_code(c)) {
+        return prompts::picture_of(c);
+    }
+    // the trick screens' symbol fonts (LTISYMBOL, S2SYMBOL) are the only ones with 13 glyphs
+    return int_at(m_, font + kFontGlyphCount) == kSymbolGlyphs && host_options().prompt_symbol != nullptr ? host_options().prompt_symbol(c) : -1;
+}
+
+std::uint32_t FontTools::button_level_glyph(std::uint32_t font) const {
+    const std::uint32_t capital = byte_at(m_, font + kFontMap + 'N');
+    return static_cast<std::int32_t>(capital) < int_at(m_, font + kFontGlyphCount) ? capital : 0;
+}
+
+// A picture's height in the font's rows: half as tall again as a capital, no taller than two lines of a page leave it (the replay's are 10 apart). In a symbol font it
+// takes the place of a glyph and keeps to its size
+float FontTools::button_rows(std::uint32_t font) const {
+    const std::uint32_t entry = word_at(m_, font + kFontGlyphs) + button_level_glyph(font) * kGlyphStride;
+    const float rows = static_cast<float>(byte_at(m_, entry + kGlyphBottom));
+    if (int_at(m_, font + kFontGlyphCount) == kSymbolGlyphs) {
+        return rows * 1.1f;
+    }
+    const float scale = static_cast<float>(int_at(m_, font + kFontScale)) / 4096.0f;
+    return std::max(rows * 1.1f, scale > 0.0f ? std::min(rows * 1.5f, 10.5f / scale) : rows * 1.5f);
+}
+
+// A picture 1.6 times as wide in the 2D layer's columns as in its lines (512 x 240 on a 4:3 picture)
+std::int32_t FontTools::button_advance(std::uint32_t font, int picture) const {
+    const std::uint32_t entry = word_at(m_, font + kFontGlyphs) + button_level_glyph(font) * kGlyphStride;
+    if (int_at(m_, font + kFontGlyphCount) == kSymbolGlyphs) {
+        return add(byte_at(m_, entry + kGlyphAdvance), int_at(m_, font + kFontSpacing));
+    }
+    const float width = button_rows(font) * 1.6f * prompts::aspect(picture);
+    return add(static_cast<std::int32_t>(width + 0.999f) + 2, int_at(m_, font + kFontSpacing));
+}
+
+void FontTools::draw_button(std::uint32_t font, int picture, std::int32_t x, std::int32_t y, std::uint32_t sprite, std::uint32_t far_end) {
+    constexpr std::uint32_t kPacketCursor = 0x00560fd0, kPacketLimit = 0x00568628, kCurrentTable = 0x00560fd4, kScreenAcross = 0x029da394, kScreenDown = 0x029da398;
+    const std::uint32_t packet = global_word(m_, kPacketCursor);
+    if (packet > global_word(m_, kPacketLimit)) {
+        return;
+    }
+    const std::uint32_t entry = word_at(m_, font + kFontGlyphs) + button_level_glyph(font) * kGlyphStride;
+    const float scale = static_cast<float>(int_at(m_, font + kFontScale)) / 4096.0f;
+    const float rows = static_cast<float>(byte_at(m_, entry + kGlyphBottom)) * scale;
+    const float height = button_rows(font) * scale, width = height * 1.6f * prompts::aspect(picture);
+    const float centre_x = static_cast<float>(x) / 4096.0f + static_cast<float>(button_advance(font, picture) - int_at(m_, font + kFontSpacing)) * scale * 0.5f;
+    const float centre_y = static_cast<float>(y) / 4096.0f + rows * 0.5f;
+    const float to_x = static_cast<float>(global_int(m_, kScreenAcross)) / 512.0f, to_y = static_cast<float>(global_int(m_, kScreenDown)) / 240.0f;
+    // the buttons keep their own colours; a text that is fading (its colour goes to black) takes them along
+    const std::uint32_t light = std::max({byte_at(m_, sprite + kSpriteRed), byte_at(m_, sprite + kSpriteGreen), byte_at(m_, sprite + kSpriteBlue)});
+    const std::uint32_t colour = std::min<std::uint32_t>(light * 255u / 0x50u, 255u) << 24 | 0x00ffffffu;
+    // a polygon of the PC's own (0xb0, as the movie window's: audio_movie.cpp); DrawKit::button_polygon knows it by its texture record
+    set_global_word(m_, kPacketCursor, packet + 0xc0);
+    m_.fill(packet, 0, 0xc0);
+    m_.fill(kButtonRecord, 0, 0x20);
+    set_byte_at(m_, packet + 7, 0xb0);
+    set_word_at(m_, packet + 0xc, 0xbf800000);
+    set_word_at(m_, packet + 0x10, kButtonRecord);
+    set_word_at(m_, packet + 0x14, 4);
+    for (std::uint32_t corner = 0; corner < 4; ++corner) {
+        const bool right = corner == 1 || corner == 2, low = corner >= 2;
+        const std::uint32_t at = packet + 0x18 + corner * 0x1c;
+        set_word_at(m_, at, std::bit_cast<std::uint32_t>((centre_x + (right ? width : -width) * 0.5f) * to_x));
+        set_word_at(m_, at + 4, std::bit_cast<std::uint32_t>((centre_y + (low ? height : -height) * 0.5f) * to_y));
+        set_word_at(m_, at + 8, 0x3f000000);
+        set_word_at(m_, at + 12, 0x3f800000);
+        set_word_at(m_, at + 16, colour);
+        set_word_at(m_, at + 20, right ? 0x3f800000u : 0u);
+        set_word_at(m_, at + 24, low ? 0x3f800000u : 0u);
+    }
+    set_word_at(m_, packet + kButtonPacketPicture, static_cast<std::uint32_t>(picture));
+    const std::uint32_t table = word_at(m_, global_word(m_, kCurrentTable) + 0x84) + (far_end != 0 ? 0x7ff8u : 0u);   // as the glyphs' own (RenderKit::link_primitive)
+    set_word_at(m_, packet, word_at(m_, table));
+    set_word_at(m_, table, packet);
+}
+
 std::int32_t FontTools::text_width_of(std::uint32_t font, const std::string& text) const {
     const std::uint32_t glyphs = word_at(m_, font + kFontGlyphs);
     std::int32_t sum = 0;
@@ -184,6 +280,10 @@ std::int32_t FontTools::text_width_of(std::uint32_t font, const std::string& tex
         const std::uint32_t c = static_cast<std::uint8_t>(ch);
         if (c == 0) {
             break;
+        }
+        if (const int button = button_at(font, c); button >= 0) {
+            sum = add(sum, button_advance(font, button));
+            continue;
         }
         const std::uint32_t g = byte_at(m_, font + kFontMap + c);
         if (g == 0xff) {
@@ -228,10 +328,15 @@ void FontTools::ellipsize_text(std::uint32_t font, std::string& text, std::int32
 }
 
 std::int32_t FontTools::text_width(std::uint32_t font, std::uint32_t text) const {
+    text = prompted(text);
     const std::uint32_t glyphs = word_at(m_, font + kFontGlyphs);
     std::int32_t sum = 0;
     for (std::uint32_t p = text; byte_at(m_, p) != 0; ++p) {
         const std::uint32_t c = byte_at(m_, p);
+        if (const int button = button_at(font, c); button >= 0) {
+            sum = add(sum, button_advance(font, button));
+            continue;
+        }
         const std::uint32_t g = byte_at(m_, font + kFontMap + c);
         if (g == 0xff) {
             if (escape_class(c) == 0) {
@@ -245,10 +350,11 @@ std::int32_t FontTools::text_width(std::uint32_t font, std::uint32_t text) const
 }
 
 std::int32_t FontTools::text_top(std::uint32_t font, std::uint32_t text) const {
+    text = prompted(text);
     const std::uint32_t glyphs = word_at(m_, font + kFontGlyphs);
     std::int32_t best = 0;
     for (std::uint32_t p = text; byte_at(m_, p) != 0; ++p) {
-        const std::uint32_t g = byte_at(m_, font + kFontMap + byte_at(m_, p));
+        const std::uint32_t g = button_at(font, byte_at(m_, p)) >= 0 ? button_level_glyph(font) : byte_at(m_, font + kFontMap + byte_at(m_, p));
         if (g != 0xff) {
             best = std::max<std::int32_t>(best, byte_at(m_, glyphs + g * kGlyphStride + kGlyphTop));
         }
@@ -257,10 +363,11 @@ std::int32_t FontTools::text_top(std::uint32_t font, std::uint32_t text) const {
 }
 
 std::int32_t FontTools::text_height(std::uint32_t font, std::uint32_t text) const {
+    text = prompted(text);
     const std::uint32_t glyphs = word_at(m_, font + kFontGlyphs);
     std::int32_t best = 0;
     for (std::uint32_t p = text; byte_at(m_, p) != 0; ++p) {
-        const std::uint32_t g = byte_at(m_, font + kFontMap + byte_at(m_, p));
+        const std::uint32_t g = button_at(font, byte_at(m_, p)) >= 0 ? button_level_glyph(font) : byte_at(m_, font + kFontMap + byte_at(m_, p));
         if (g != 0xff) {
             const std::int32_t h = static_cast<std::int32_t>(byte_at(m_, glyphs + g * kGlyphStride + kGlyphBottom)) -
                                    static_cast<std::int32_t>(byte_at(m_, glyphs + g * kGlyphStride + kGlyphTop));
@@ -372,6 +479,7 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
     if (scale == 0 && word_at(m_, font + kFontMono) == 0) {
         return;
     }
+    text = prompted(text);
     const std::uint32_t glyphs = word_at(m_, font + kFontGlyphs);
     const std::uint32_t effect = word_at(m_, font + kFontEffect);
     // per-glyph positions (12-bit fixed point): x, y, and the effect's copies of y and x before it ran. The
@@ -387,7 +495,8 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
             throw MemoryFault("Font::draw: a string of more than 64 characters runs the original's position arrays into each other");
         }
         const std::uint32_t c = byte_at(m_, text + i);
-        const std::uint32_t g = byte_at(m_, font + kFontMap + c);
+        const int button = button_at(font, c);
+        const std::uint32_t g = button >= 0 ? button_level_glyph(font) : byte_at(m_, font + kFontMap + c);
         ++count;
         if (g == 0xff) {
             if (escape_class(c) == 0) {
@@ -428,7 +537,9 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
                 ys[i] = s_.value(kEffectPos);
             }
         }
-        if (word_at(m_, font + kFontMono) == 0) {
+        if (button >= 0) {
+            x_acc = add(x_acc, mul(button_advance(font, button), scale));
+        } else if (word_at(m_, font + kFontMono) == 0) {
             x_acc = add(x_acc, mul(add(byte_at(m_, entry + kGlyphAdvance), int_at(m_, font + kFontSpacing)), scale));
         } else {
             const std::int32_t step = char_advance(font, c);
@@ -472,7 +583,8 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
     const std::int32_t shadow_y = mul(int_at(m_, font + kFontShadowY), scale);
     for (std::uint32_t i = 0; i < count; ++i) {
         const std::uint32_t c = byte_at(m_, text + i);
-        const std::uint32_t g = byte_at(m_, font + kFontMap + c);
+        const int button = button_at(font, c);
+        const std::uint32_t g = button >= 0 ? button_level_glyph(font) : byte_at(m_, font + kFontMap + c);
         if (g == 0xff) {
             if (escape_class(c) != 0) {
                 apply_escape(font, c);
@@ -504,9 +616,13 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
                 set_byte_at(m_, sprite + kSpriteBlue, static_cast<std::uint32_t>(s_.value(kEffectCol)));
             }
         }
-        s_.note(kSpriteDraw,
-                {sprite, static_cast<std::uint32_t>(add(xs[i], x_start) >> 12), static_cast<std::uint32_t>(add(ys[i], y_start) >> 12), arg});
-        if (byte_at(m_, font + kFontShadow) != 0) {
+        if (button >= 0) {
+            draw_button(font, button, add(xs[i], x_start), add(ys[i], y_start), sprite, arg);
+        } else {
+            s_.note(kSpriteDraw,
+                    {sprite, static_cast<std::uint32_t>(add(xs[i], x_start) >> 12), static_cast<std::uint32_t>(add(ys[i], y_start) >> 12), arg});
+        }
+        if (button < 0 && byte_at(m_, font + kFontShadow) != 0) {
             set_byte_at(m_, sprite + kSpriteShadow, 1);
             set_byte_at(m_, sprite + kSpriteMode, 2);
             set_byte_at(m_, sprite + kSpriteRed, 0xff);

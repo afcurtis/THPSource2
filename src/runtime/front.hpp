@@ -209,6 +209,9 @@ private:
     void arcade_medals_load();                        // the medal pictures, THPS4's contests' (front_update_late.cpp)
     void arcade_medal_at(int medal, std::int32_t x, std::int32_t y, std::int32_t scale);
     void arcade_low_line(std::int32_t y, const std::string& words);   // the TO BEAT row's x and height
+    [[nodiscard]] bool arcade_hints() const;   // Arcade's line of buttons is on (HostOptions::prompt_token): the lines low on a page make room for it
+    void display_page();         // 0x00451740's body
+    void arcade_hints_display();
     void arcade_settings_open(std::uint32_t line);
     void arcade_settings_update(const Buttons& buttons);
     bool arcade_line_chosen(std::uint32_t menu);

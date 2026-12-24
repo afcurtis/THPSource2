@@ -119,6 +119,8 @@ inline PerSkater<std::array<int, 10>> arcade_max_stats() {
     return t;
 }
 
+inline constexpr std::array<const char*, 5> kButtonIconKeys = {"off", "auto", "xbox", "playstation", "nintendo"};   // OT_BUTTON_ICONS (runtime/button_prompts.hpp kIconsKeys)
+
 struct Settings {
     // [Window] (PARTYMOD). ResolutionX/Y 0 = automatic: the largest whole multiple of 640 x 480 for a window, the desktop's size for fullscreen.
     int resolution_x = 0;
@@ -180,6 +182,11 @@ struct Settings {
 
     // [Gamepad] (PARTYMOD)
     MovementStick movement_stick = MovementStick::Left;
+    // Button icons ([Gamepad] ButtonIcons, an index of kButtonIconKeys): the game's texts name the button of the device used last, a controller's as a picture, and
+    // Arcade's menus have a line of buttons (standalone_prompts.cpp, OT_BUTTON_ICONS). 0 Off, every text as in the original; 1 Automatic, by the controller; 2 Xbox,
+    // 3 PlayStation, 4 Nintendo. A preset option: Enhanced Automatic, Original PC Off, Original PSX PlayStation. A file without the key: the value of the built-in
+    // preset the rest of it is on, else Automatic
+    int button_icons = 1;
     // the camera stick: the stick that does not move the skater swings the camera round the skater and springs back (src/runtime/free_look.hpp)
     bool camera_stick = true;      // on for a file without the key: the stick did nothing before
     int camera_mode = 0;           // 0 spring back, 1 stay (not offered until the game has it)

@@ -3,6 +3,7 @@
 #include "weather_guest.hpp"
 #include "frame_pacing.hpp"
 #include "draw_kit.hpp"
+#include "frontend_text.hpp"
 
 #include "kart_play.hpp"
 #include "gap_gates.hpp"
@@ -1487,8 +1488,50 @@ void DrawKit::walk(std::uint32_t list) {
     }
 }
 
+// A controller button in a line of text (FontTools::draw_button): its picture as many pixels tall as the polygon, on whole pixels, so it is as sharp as it was drawn
+void DrawKit::button_polygon(std::uint32_t packet) {
+    for (std::uint32_t k = 0; k < 4; ++k) {
+        const std::uint32_t source = packet + 0x18 + k * 28u;
+        fan_[k] = OtHalVertex{};
+        fan_[k].x = f32(source);
+        fan_[k].y = f32(source + 4);
+        fan_[k].z = f32(source + 8);
+        fan_[k].rhw = f32(source + 12);
+        fan_[k].color = word_at(m_, source + 16);
+        fan_[k].specular = 0xff000000u;
+        fan_[k].u = f32(source + 20);
+        fan_[k].v = f32(source + 24);
+    }
+    fit_flat(4);
+    const int height = std::max(4, static_cast<int>(std::lround(fan_[2].y - fan_[0].y)));
+    int width = 0;
+    const std::uint32_t texture = g_output.button_texture != nullptr ? g_output.button_texture(static_cast<int>(word_at(m_, packet + frontend::kButtonPacketPicture)), height, &width) : 0;
+    if (texture == 0) {
+        flat_next_ = false;
+        return;
+    }
+    // a 2D layer stretched with the screen stretches the buttons as it does the letters
+    const float across = fan_[1].x - fan_[0].x;
+    const float wide = std::fabs(across - static_cast<float>(width)) < static_cast<float>(width) * 0.08f ? static_cast<float>(width) : std::round(across);
+    const float left = std::round((fan_[0].x + fan_[1].x - wide) * 0.5f), top = std::round((fan_[0].y + fan_[2].y - static_cast<float>(height)) * 0.5f);
+    fan_[0].x = fan_[3].x = left;
+    fan_[1].x = fan_[2].x = left + wide;
+    fan_[0].y = fan_[1].y = top;
+    fan_[2].y = fan_[3].y = top + static_cast<float>(height);
+    OtHalDrawState state{};
+    colour_blend(state, 1);
+    state.texture = texture;
+    texture_is_hal_ = true;
+    state.flags |= OT_HAL_DRAW_MODULATE | OT_HAL_DRAW_FILTER;
+    emit(state, OT_HAL_TRIANGLE_FAN, 4);
+}
+
 // 0xB0: a PC polygon of pre-transformed vertices (D3D_DrawGeneralPolygon, 0x004d68b0)
 void DrawKit::general_polygon(std::uint32_t packet) {
+    if (word_at(m_, packet + 0x10) == frontend::kButtonRecord) {
+        button_polygon(packet);
+        return;
+    }
     const std::uint32_t flags = word_at(m_, packet + 8);
     if ((flags & 0x30000000u) != 0) {
         general_outline(packet);   // 0x004d68d5 / 0x004d68e9: the outline first; mode 1 is the outline alone (the park editor's piece under the cursor)

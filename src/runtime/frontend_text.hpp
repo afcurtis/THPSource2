@@ -70,6 +70,10 @@ constexpr std::uint32_t kFontSlots = 8;
 constexpr std::uint32_t kFontNameSize = 0x10;
 
 constexpr std::uint32_t kEffectCells = 0x7ff0fa00;     // live: the two words an effect's position method writes through (scratch window, 10g s23)
+constexpr std::uint32_t kPromptLine = 0x7ff0ef00;     // a line with its buttons put in (button prompts; scratch window, kMaxDrawChars bytes)
+constexpr std::uint32_t kButtonRecord = 0x7ff0ef80;   // the texture record a button's polygon names (all zero: nothing but DrawKit::button_polygon draws it)
+constexpr std::uint32_t kButtonPacketPicture = 0x88;  // ... whose picture's number is after its four corners
+constexpr std::int32_t kSymbolGlyphs = 13;            // the trick screens' symbol fonts
 constexpr std::uint32_t kMaxDrawChars = 0x40;         // Font::draw keeps per-glyph positions for 64 characters
 
 // Names of the services the font code reaches (RetailServices).
@@ -127,6 +131,15 @@ public:
     void clear_table();
 
 private:
+    // Button prompts (HostOptions::prompt_line; none of it runs without): the line as the device in use names its keys (`text` itself when nothing changes), a character
+    // that is a button's picture (its number, -1 none), the capital it stands level with, its advance in the font's units, and its drawing
+    [[nodiscard]] std::uint32_t prompted(std::uint32_t text) const;
+    [[nodiscard]] int button_at(std::uint32_t font, std::uint32_t c) const;
+    [[nodiscard]] std::uint32_t button_level_glyph(std::uint32_t font) const;
+    [[nodiscard]] float button_rows(std::uint32_t font) const;
+    [[nodiscard]] std::int32_t button_advance(std::uint32_t font, int picture) const;
+    void draw_button(std::uint32_t font, int picture, std::int32_t x, std::int32_t y, std::uint32_t sprite, std::uint32_t far_end);
+
     RetailMemory& m_;
     RetailServices& s_;
 };

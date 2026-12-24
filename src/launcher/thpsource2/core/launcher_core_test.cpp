@@ -247,7 +247,7 @@ void test_settings() {
     CHECK(!frame_rate_judders(120, 0, 144.0f) && !frame_rate_judders(120, 1, 120.0f) && !frame_rate_judders(120, 1, 119.88f) && !frame_rate_judders(120, 1, 240.0f));
     CHECK(!frame_rate_judders(60, 1, 120.0f) && frame_rate_judders(30, 1, 144.0f) && !frame_rate_judders(30, 1, 60.0f) && !frame_rate_judders(120, 1, 0.0f));
     CHECK(launch_environment(fresh, "").size() > 0);
-    CHECK(value("OT_PAD_STICK") == "right");
+    CHECK(value("OT_PAD_STICK") == "right" && value("OT_BUTTON_ICONS") == "auto");
     {   // the camera stick: on by default (also for a file without the key), the stick that does not move the skater, sensitivity and invert
         const Settings blank = read_settings(IniFile{});
         CHECK(blank.camera_stick && blank.camera_mode == 0 && blank.camera_sensitivity == 5 && !blank.camera_invert_x && !blank.camera_invert_y);
@@ -995,6 +995,30 @@ void test_settings() {
         apply_preset(preset, 0);
         CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1 && preset.remember_camera);
         CHECK(preset_of(default_settings(), false) == 0);
+        // Button icons: Enhanced Automatic, Original PC Off, Original PSX PlayStation; a file from before the option stays on its preset, and one on none has Automatic
+        CHECK(preset.button_icons == 1 && default_settings().button_icons == 1);
+        const auto without = [](const IniFile& file) {   // the file as an older launcher left it
+            std::string text = file.text();
+            const std::size_t at = text.find("ButtonIcons=");
+            text.erase(at, text.find('\n', at) + 1 - at);
+            return read_settings(IniFile::parse(text));
+        };
+        for (int which = 0; which < kPresetCount; ++which) {
+            for (const bool upscaled : {false, true}) {
+                Settings on = default_settings();
+                apply_preset(on, which, upscaled);
+                IniFile file;
+                write_settings(file, on);
+                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 ? 1 : which == 1 ? 0 : 3));
+                CHECK(preset_of(without(file), upscaled) == which && without(file).button_icons == on.button_icons);
+                file.set("Gamepad", "ButtonIcons", "4");
+                CHECK(preset_of(read_settings(file), upscaled) == -1 && read_settings(file).button_icons == 4);
+                on.frame_rate = 144;
+                write_settings(file, on);
+                CHECK(without(file).button_icons == 1);
+            }
+        }
+        CHECK(read_settings(IniFile::parse("[Gamepad]\nButtonIcons=9\n")).button_icons == 4);
         {   // a player's preset keeps the box; one saved before it reads it from its views (as THPSource2.ini does)
             Settings mine = preset;
             mine.remember_camera = false;

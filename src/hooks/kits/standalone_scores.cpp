@@ -232,7 +232,7 @@ std::string arcade_to_beat(int mode, int level) {
     if (said != mode * 100 + level) {
         said = mode * 100 + level;
         std::string what = mode == 4 && level >= 0 ? ": " + career_text(level) + ", " + career_total_text(level) : "";
-        std::printf("scores: arcade TO BEAT for mode %d, level %d%s\n", mode, level, what.c_str());
+        std::printf("scores: arcade TO BEAT for mode %d, level %d%s\n", mode, level, runtime::prompts::plain(what).c_str());
         std::fflush(stdout);
     }
     if (mode == 4) {
@@ -376,7 +376,7 @@ void arcade_results_lines(std::vector<runtime::HostOptions::ArcadeText>& out) {
         return;
     }
     const bool extended = runtime::host_options().extended_font_characters;
-    for (const arcade_results::Text& t : arcade_results::lines(*g_screen, extended)) {
+    for (const arcade_results::Text& t : arcade_results::lines(*g_screen, extended, runtime::host_options().prompt_token != nullptr)) {
         runtime::HostOptions::ArcadeText a;
         a.text = arcade_results::extended_count_text(t.text, extended);
         a.x = t.x;

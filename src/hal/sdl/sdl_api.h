@@ -85,6 +85,7 @@
     X(SDL_CloseGamepad)          \
     X(SDL_GetGamepadID)          \
     X(SDL_GetGamepadName)        \
+    X(SDL_GetGamepadType)        \
     X(SDL_GetGamepadButton)      \
     X(SDL_GetGamepadAxis)        \
     X(SDL_RumbleGamepad)         \

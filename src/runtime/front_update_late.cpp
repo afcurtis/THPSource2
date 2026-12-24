@@ -74,6 +74,7 @@ constexpr std::uint32_t kArcadeQuitText = 0x7ff0ff20;      // "QUIT": the Quit c
 constexpr std::uint32_t kArcadeMenuX = 0x98;   // the lines' centre on the 512-wide layer: the left third, the skater beside them
 constexpr std::uint32_t kArcadeSettingsX = 0x14;
 constexpr std::uint32_t kArcadeToBeatX = 0x20;      // the TO BEAT line's left edge, every mode   // the Settings rows' left edge (A4: centred at kArcadeMenuX, a long row ran off the left)
+constexpr std::int32_t kArcadeLowLineOverHints = 0xda;   // ... and its row with the line of buttons under it (arcade_hints_display)
 constexpr std::int32_t kArcadeCareerCashGap = 0xe;   // CAREER: its GOALS line this far above the CASH line, which takes the TO BEAT row
 constexpr std::int32_t kBoardArrowY = 0x36;        // PROGRESS's arrows (kits/arcade_results.hpp kBoardArrow*: the host draws them there)
 constexpr std::int32_t kBoardArrowLeftX = 0x50;
@@ -1464,8 +1465,16 @@ void FrontScreens::arcade_to_beat_display() {
             mess_scale(0xa0);
             mess_justify(1);
             mess_rgb(0xb6, 0x84, 0x24);
+            const bool again = arcade::chain_pages(g_arcade.mode) && (host_options().imported_sets & (1u << arcade::kPageSets[g_arcade.page])) != 0;
+            if (arcade_hints()) {   // one line, over the line of buttons
+                mess_scale(0x90);
+                arcade_low_line(0xda, std::string("IMPORT YOUR ") + game + " PSX DISC" + (again ? " AGAIN" : "") + " IN THE LAUNCHER: SETTINGS, SYSTEM");
+                mess_justify(0);
+                mess_scale(0x100);
+                return;
+            }
             // (under the levels' RANDOM on line 10, L9: the two lines closer and lower than CAREER's pair)
-            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (arcade::chain_pages(g_arcade.mode) && (host_options().imported_sets & (1u << arcade::kPageSets[g_arcade.page])) != 0 ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
+            arcade_low_line(0xe0, std::string("IMPORT YOUR ") + game + " PSX DISC" + (again ? " AGAIN" : ""));   // (AGAIN: an import with no goals)
             mess_rgb(0x80, 0x80, 0x80);
             arcade_low_line(0xec, "LAUNCHER: SETTINGS, SYSTEM");
             mess_justify(0);
@@ -1477,7 +1486,7 @@ void FrontScreens::arcade_to_beat_display() {
             mess_scale(0xa0);
             mess_justify(1);
             mess_rgb(0x80, 0x80, 0x80);
-            arcade_low_line(0xe2 - 2 * kArcadeCareerCashGap, "ALWAYS WITH THE MOVES OF THPS4");
+            arcade_low_line((arcade_hints() ? kArcadeLowLineOverHints : 0xe2) - 2 * kArcadeCareerCashGap, "ALWAYS WITH THE MOVES OF THPS4");
             mess_justify(0);
             mess_scale(0x100);
         }
@@ -1495,14 +1504,15 @@ void FrontScreens::arcade_to_beat_display() {
     mess_scale(0xa0);
     mess_justify(1);   // left-aligned at one x in every mode: a longer or shorter score does not move the line's start (2026-12-11; centred, it shifted)
     const auto draw = [&](std::int32_t y, const std::string& words) { arcade_low_line(y, words); };   // one height whatever the text
-    const std::int32_t y = second.empty() ? 0xe2 : 0xe2 - kArcadeCareerCashGap;
+    const std::int32_t lowest = arcade_hints() ? kArcadeLowLineOverHints : 0xe2;
+    const std::int32_t y = second.empty() ? lowest : lowest - kArcadeCareerCashGap;
     if (!first.empty()) {
         mess_rgb(0xb6, 0x84, 0x24);
         draw(y, first);
     }
     if (!second.empty()) {
         mess_rgb(0x80, 0x80, 0x80);
-        draw(0xe2, second);
+        draw(lowest, second);
     }
 }
 
@@ -1616,6 +1626,108 @@ void FrontScreens::arcade_results_update(const Buttons& buttons) {
     engine(0x004dc020, {1});
 }
 
+// ---- the line of buttons (button prompts) ----
+bool FrontScreens::arcade_hints() const { return host_options().arcade && host_options().prompt_token != nullptr; }
+
+// What the buttons do on this page of Arcade's, at most four, centred at the bottom of the 2D layer; the pad's as pictures, the keys' names in the menus' yellow. Only what
+// works here (arcade_menu_update and the other updates): the main menu's Back only moves to QUIT GAME, so it is not said. The goals screen (0xb) has its own line.
+void FrontScreens::arcade_hints_display() {
+    using prompts::Action;
+    const std::uint32_t status = global_word(m_, front::kStatus);
+    std::vector<std::pair<Action, const char*>> hints;
+    const auto say = [&](Action action, const char* words) { hints.emplace_back(action, words); };
+    const bool ready = s(global_word(m_, kWaitTicks)) > ((global_int(m_, front::kAnimScale) * 10) >> 8);
+    switch (status) {
+    case 1:
+        say(Action::kAccept, "SELECT");
+        say(Action::kMenuBack, "CONTINUE");
+        break;
+    case 0xe:
+    case 0x19:
+        if (!ready || (status == 0xe && global_byte(m_, 0x00561bf0) != 0)) {
+            return;
+        }
+        say(Action::kAccept, "SELECT");
+        break;
+    case 0x2f:
+        say(Action::kLeftRight, "CHANGE");
+        say(Action::kMenuBack, "BACK");
+        break;
+    case front::kStatusArcade:
+        say(Action::kAccept, "SELECT");
+        if (g_arcade.modes_only) {
+            say(Action::kMenuBack, "BACK");
+        }
+        break;
+    case front::kStatusArcadeLevels:
+        if (!g_arcade.page_closed) {
+            say(Action::kAccept, "SELECT");
+        }
+        say(Action::kMenuBack, "BACK");
+        if (arcade::paged(g_arcade.mode, host_options().thps1_levels)) {
+            say(Action::kPages, "PAGE");
+        }
+        break;
+    case front::kStatusArcadeSettings: {
+        const std::uint32_t list = word_at(m_, front::kMenuRestart);
+        const auto setting = host_options().arcade_setting;
+        const bool apply = list != 0 && setting != nullptr && host_options().arcade_settings_skater != nullptr && host_options().arcade_settings_skater() &&
+                           setting(byte_at(m_, list + 6) + 1, 0).empty();
+        if (apply) {
+            say(Action::kAccept, "APPLY");
+        } else {
+            say(Action::kLeftRight, "CHANGE");
+        }
+        say(Action::kMenuBack, "BACK");
+        break;
+    }
+    case front::kStatusArcadeProgress:
+        say(Action::kPages, "SKATER");
+        say(Action::kMenuBack, "BACK");
+        break;
+    case front::kStatusArcadeGoals:
+        say(g_arcade.goals_after ? Action::kAccept : Action::kMenuBack, g_arcade.goals_after ? "CONTINUE" : "BACK");
+        if (g_arcade.goals_last > 0) {
+            say(Action::kUpDown, "MORE");
+        }
+        break;
+    case front::kStatusArcadeGaps:
+        say(Action::kAccept, "CONTINUE");
+        if (g_arcade.gaps_last > 0) {
+            say(Action::kUpDown, "MORE");
+        }
+        break;
+    case front::kStatusArcadeResults:
+        if (host_options().arcade_results_entry != nullptr && host_options().arcade_results_entry()) {
+            say(Action::kUpDown, "LETTER");
+            say(Action::kLeftRight, "MOVE");
+            say(Action::kAccept, "DONE");
+        } else {
+            say(Action::kAccept, "CONTINUE");
+        }
+        break;
+    default:
+        return;
+    }
+    std::string line;
+    for (const auto& [action, words] : hints) {
+        std::string button = host_options().prompt_token(action, -1);
+        if (button.empty()) {
+            continue;   // no button of the player's does it
+        }
+        if (!prompts::is_code(static_cast<std::uint8_t>(button[0]))) {
+            // a key. Esc is Back in every one of these but the sound page, whatever the player's keys are (menu_mouse, the host's poll)
+            button = "{" + (action == Action::kMenuBack && status != 0x2f ? std::string("ESC") : button) + "]";
+        }
+        line += (line.empty() ? "" : "   ") + button + " " + words;
+    }
+    mess_justify(0);
+    mess_scale(0x90);
+    mess_rgb(0xb0, 0xb0, 0xb0);
+    mess_line(0x100, 0xe8, line);
+    mess_scale(0x100);
+}
+
 void FrontScreens::arcade_results_display() { host_texts_display(host_options().arcade_results_lines); }
 
 void FrontScreens::host_texts_display(void (*lines)(std::vector<HostOptions::ArcadeText>& out)) {
@@ -1624,6 +1736,7 @@ void FrontScreens::host_texts_display(void (*lines)(std::vector<HostOptions::Arc
     }
     static std::vector<HostOptions::ArcadeText> texts;
     lines(texts);
+    const bool lifted = arcade_hints() && global_word(m_, front::kStatus) != 0;   // a page's lowest line makes room for the line of buttons
     // a pulsing line goes between the menu's orange and a bright gold, about twice a second
     const std::int32_t frame = global_int(m_, 0x0056a8d4);
     const std::int32_t phase = frame % 32 < 16 ? frame % 16 : 16 - frame % 16;
@@ -1637,7 +1750,7 @@ void FrontScreens::host_texts_display(void (*lines)(std::vector<HostOptions::Arc
         mess_scale(t.grow ? t.scale + 0x40 * u(phase) / 16 : t.scale);
         mess_rgb(r, g, bl);
         mess_justify(t.justify);
-        mess_line(t.x, t.y, t.text);
+        mess_line(t.x, t.y > 0xdc && lifted ? t.y - 8 : t.y, t.text);
         if (t.medal >= 1 && t.medal <= 3 && thps4::hooks() != nullptr) {   // a THPS4 career contest's medal (plans THPS4career.md F5), before its line
             arcade_medals_load();
             constexpr std::int32_t kSize = 0x1a0, kLeft = 122;

@@ -556,7 +556,8 @@ constexpr std::int32_t kSplitDeltaX = 0x1f4;
 constexpr std::int32_t kSplitTop = 0x5c;
 constexpr std::int32_t kSplitStep = 0x0b;
 
-inline std::vector<Text> lines(const Screen& s, bool extended_font_characters = false) {
+// `button_line`: the front end says the entry's keys itself, at the bottom (FrontScreens::arcade_hints_display)
+inline std::vector<Text> lines(const Screen& s, bool extended_font_characters = false, bool button_line = false) {
     std::vector<Text> out;
     const std::int32_t shift = s.splits.empty() ? 0 : kSplitShift;
     out.push_back(text(s.title, 0x100, 0x1c, 0xc0, 0x96, 0x64, 0x19));
@@ -633,7 +634,7 @@ inline std::vector<Text> lines(const Screen& s, bool extended_font_characters = 
         out.push_back(text(h, 0x100 - shift, y, 0x98, 0x7a, 0x7a, 0x7a));
         y += 0x0c;
     }
-    if (s.entry) {
+    if (s.entry && !button_line) {
         namespace fx = opentony::runtime::font_extensions;
         const std::string hint = extended_font_characters ? std::string{static_cast<char>(fx::kUpArrowCode), static_cast<char>(fx::kDownArrowCode)} + " LETTER   " +
                                                                 std::string{static_cast<char>(fx::kLeftArrowCode), static_cast<char>(fx::kRightArrowCode)} + " MOVE   ACCEPT DONE"

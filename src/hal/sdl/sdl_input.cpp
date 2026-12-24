@@ -11,6 +11,7 @@ namespace {
 struct Pad {
     SDL_Gamepad *handle;
     SDL_JoystickID id;
+    uint16_t kind; // OtHalGamepadState::kind
 };
 
 Pad g_pads[OT_HAL_MAX_GAMEPADS];
@@ -43,6 +44,26 @@ const SDL_GamepadAxis kAxes[OT_GAMEPAD_AXIS_COUNT] = {
     SDL_GAMEPAD_AXIS_RIGHTY,       SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,
 };
 
+// OtHalGamepadState::kind; the launcher tells the kinds apart the same way (app/main.cpp pad_type)
+uint16_t pad_kind(SDL_GamepadType type) {
+    switch (type) {
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE:
+        return 1;
+    case SDL_GAMEPAD_TYPE_PS3:
+    case SDL_GAMEPAD_TYPE_PS4:
+    case SDL_GAMEPAD_TYPE_PS5:
+        return 2;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+        return 3;
+    default:
+        return 0;
+    }
+}
+
 void open_pad(SDL_JoystickID id) {
     uint32_t index;
     for (index = 0; index < OT_HAL_MAX_GAMEPADS; ++index) {
@@ -55,6 +76,7 @@ void open_pad(SDL_JoystickID id) {
             g_pads[index].handle = OT_SDL(SDL_OpenGamepad)(id);
             if (g_pads[index].handle != 0) {
                 g_pads[index].id = id;
+                g_pads[index].kind = pad_kind(OT_SDL(SDL_GetGamepadType)(g_pads[index].handle));
                 ++ot_hal_sdl_stats_mutable()->pads_opened;
             }
             return;
@@ -142,6 +164,7 @@ void OT_HAL_CALL input_poll(OtHalInputState *state) {
         }
         OtHalGamepadState &out = state->pads[index];
         out.connected = 1;
+        out.kind = g_pads[index].kind;
         for (const auto &button : kButtons) {
             if (OT_SDL(SDL_GetGamepadButton)(pad, button.sdl)) {
                 out.buttons |= button.hal;

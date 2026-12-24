@@ -696,7 +696,7 @@ const char* career_notice() {
 
 // The goals screen's line after a CAREER run in which a cheat was on
 const char* career_run_note() {
-    return g_career_run.cheat && g_career_run.ended && game_options().quick_mode == QuickMode::Career ? "A CHEAT WAS ON: NOTHING IS KEPT" : nullptr;
+    return g_career_run.cheat && g_career_run.ended && game_options().quick_mode == QuickMode::Career ? "A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT" : nullptr;
 }
 
 bool career_result(int& got, int& total, int& fresh, int& opened) {

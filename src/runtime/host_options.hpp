@@ -2,6 +2,7 @@
 // standalone does from the player's options, standalone_options.cpp). Gates and scenarios never set one.
 #pragma once
 
+#include "button_prompts.hpp"
 #include "moves_presets.hpp"
 
 #include <cstdint>
@@ -38,6 +39,14 @@ struct HostOptions {
     // Remember last used camera (OT_REMEMBER_CAMERA): told the camera the player chose with the view button in single-screen play (camera_choice.hpp chosen, which
     // also makes it default_camera); the host writes it for the launcher's next launch. Null: the game's own, each level on default_camera
     void (*camera_chosen)(int camera) = nullptr;
+    // Button prompts (OT_BUTTON_ICONS, standalone_prompts.cpp; names and pictures: button_prompts.hpp). Null, as in every gate: each text is retail's and Arcade's menus
+    // have no line of buttons.
+    //   prompt_line   a line about to be measured or drawn, with the keys it names put for the device in use; true when it changed (FontTools)
+    //   prompt_token  what does `action` for a player (0, 1; -1 whoever pressed last): a picture's character, a key's name, or nothing when no button does
+    //   prompt_symbol the picture for a letter of the trick screens' symbol fonts (trick_menu.cpp trick_button_glyphs), -1 to leave the glyph
+    bool (*prompt_line)(std::string& text) = nullptr;
+    std::string (*prompt_token)(prompts::Action action, int player) = nullptr;
+    int (*prompt_symbol)(std::uint32_t character) = nullptr;
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
     //   1 pause: puts up the pause menu as the Start button does, for both pads (a riding player's controller went away: standalone_platform.cpp)
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own

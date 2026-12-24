@@ -197,6 +197,13 @@ void FrontScreens::gap_labels_display() {
 
 // 0x0044ca60: the front end's draw: whatever the status calls for (a menu, a statistics table, the high scores, a message)
 void FrontScreens::display() {
+    display_page();
+    if (arcade_hints()) {
+        arcade_hints_display();   // Not retail (button prompts): what the buttons do here, along the bottom of Arcade's menus
+    }
+}
+
+void FrontScreens::display_page() {
     if (global_word(m_, 0x0056a8f0) != 0) {
         engine(0x0048b620, {0x13, 0xbe, 0xc2, 0x2a, 0, 0, 0, 0});
     }
@@ -284,7 +291,7 @@ void FrontScreens::display() {
                     mess_scale(0xa0);
                     mess_justify(1);
                     mess_rgb(0xb6, 0x84, 0x24);
-                    arcade_low_line(0xe0, notice);
+                    arcade_low_line(arcade_hints() ? 0xda : 0xe0, notice);
                     mess_justify(0);
                     mess_scale(0x100);
                 }

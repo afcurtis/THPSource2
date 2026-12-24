@@ -215,6 +215,12 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_features(opentony_trophy_art_test PRIVATE cxx_std_20)
     target_compile_options(opentony_trophy_art_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_trophy_art_test COMMAND opentony_trophy_art_test)
+    add_executable(opentony_button_prompts_test src/runtime/button_prompts_test.cpp src/launcher/thpsource2/core/png.cpp)
+    target_include_directories(opentony_button_prompts_test PRIVATE src src/launcher/thpsource2/core)
+    target_link_libraries(opentony_button_prompts_test PRIVATE ZLIB::ZLIB)
+    target_compile_features(opentony_button_prompts_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_button_prompts_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_button_prompts_test COMMAND opentony_button_prompts_test)
 
     # The card and the chime of a trophy earned in play (plans trophies.md T7): which is next, its few seconds, its picture, the sound. --sounds DIR writes the WAVs
     add_executable(opentony_trophy_card_test src/hooks/kits/trophy_card_test.cpp)

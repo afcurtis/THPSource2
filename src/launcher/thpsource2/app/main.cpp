@@ -4606,6 +4606,9 @@ private:
             settings.movement_stick = static_cast<MovementStick>(stick - 1);
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
+        static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Nintendo"};
+        combo_row("Button icons", "Shows your controller's buttons in the game's messages and Arcade's menus. Automatic picks them for your controller. Off keeps the original messages.",
+                  settings.button_icons, kButtonIcons, 5);
         combo_row("Vibration", "Use in-game option follows the game's own vibration setting.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
         check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. Can slow startup by up to 20 seconds. Restart to apply.", settings.directinput_pads);
 
@@ -4676,7 +4679,7 @@ private:
     }
     // A controller button's name in a sentence, as the last controller has it ("X", "Square")
     const char* pad_word(SDL_GamepadButton button) const {
-        switch (SDL_GetGamepadButtonLabelForType(pad_type, button)) {
+        switch (SDL_GetGamepadButtonLabelForType(shown_pad_type(), button)) {
         case SDL_GAMEPAD_BUTTON_LABEL_A: return "A";
         case SDL_GAMEPAD_BUTTON_LABEL_B: return "B";
         case SDL_GAMEPAD_BUTTON_LABEL_X: return "X";
@@ -11333,6 +11336,16 @@ private:
         const char* what = "";
     };
 
+    // The controller whose buttons are shown: the last one used, or the set chosen in Button icons (Off is the game's alone)
+    SDL_GamepadType shown_pad_type() const {
+        switch (settings.button_icons) {
+        case 2: return SDL_GAMEPAD_TYPE_XBOXONE;
+        case 3: return SDL_GAMEPAD_TYPE_PS5;
+        case 4: return SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
+        default: return pad_type;
+        }
+    }
+
     // One button drawn at `at` (its left, the line's middle `mid`), `d` high; returns its width
     float draw_glyph(ImDrawList* draw, float at, float mid, float d, const Hint& hint) {
         const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);
@@ -11347,6 +11360,7 @@ private:
         if (!pad_input || hint.pad < 0) {
             return label(hint.key != nullptr ? hint.key : "?", d);
         }
+        const SDL_GamepadType pad_type = shown_pad_type();
         const bool ps = pad_type == SDL_GAMEPAD_TYPE_PS3 || pad_type == SDL_GAMEPAD_TYPE_PS4 || pad_type == SDL_GAMEPAD_TYPE_PS5;
         const bool nintendo = pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
                               pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT || pad_type == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR;

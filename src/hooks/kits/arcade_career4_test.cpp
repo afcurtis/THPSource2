@@ -108,6 +108,7 @@ int main() {
         CHECK(p.merge(0, t4::kSilverBit, 1) && p.balance() == 7 && p.goals() == 5 && p.medals() == 1);
         CHECK(p.text(goals, 0, false, true) == "GOALS 5/16   NEXT: " + c4::name_of(1) + ", 6 POINTS");
         CHECK(p.for_sale(goals) == 1 && p.text(goals, 5) == "LOCKED   PRESS TO BUY, 6 POINTS" && p.text(goals, 5, true) == "PRESS AGAIN TO BUY, 6 POINTS");
+        CHECK(p.text(goals, 5, false, false, "ENTER") == "LOCKED   PRESS ENTER TO BUY, 6 POINTS" && p.text(goals, 5, true, false, "ENTER") == "PRESS ENTER AGAIN TO BUY, 6 POINTS");
         CHECK(p.second_text(goals, 5, true) == "YOU HAVE 7 POINTS   THIS CANNOT BE UNDONE");
         CHECK(p.buy(goals, 5) && p.open(5) && p.balance() == 1 && p.difficulty(5) == 1 && !p.buy(goals, 5) && p.level(5).paid == 6);
         CHECK(p.second_text(goals, 5, false, true) == "TOTAL  GOALS 5/112  GOLD 0/" + contests + "   1 POINT");

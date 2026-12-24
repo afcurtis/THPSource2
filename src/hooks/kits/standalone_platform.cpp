@@ -17,6 +17,7 @@
 //     <poll> pad down|up <button>          pad 0's button, numbered as the play log's `pad button` lines (SDL's: 0 south .. 14 d-pad right; OtHalGamepadButton bit N)
 //     <poll> pad axis <n> <value>          pad 0's axis n (OtHalGamepadAxis: 0..3 sticks, 4 and 5 triggers), -32768..32767; any pad line makes the pad connected
 //     <poll> pad remove                    pad 0 is unplugged; the next pad line plugs it in again
+//     <poll> pad kind <n>                  what the pad's buttons look like: 1 Xbox, 2 PlayStation, 3 Nintendo (OtHalGamepadState::kind)
 //     <poll> pad2 ...                      the same for the second pad (a Split Screen's player two)
 // (scripts/input_log_to_script.py turns a play log, input.txt, into this.) A scripted key counts as held whatever the window's focus is. OT_INPUT_TRACE=1 prints each poll that changed the key set, and each that changed the pad (buttons, the six axes, and the joystick x y words the game reads).
 // Values hold until changed, like keys; names are the SDL numbers above (axes 0 lx, 1 ly, 2 rx, 3 ry, 4 lt, 5 rt; buttons: 0 south, 1 east, 2 west, 3 north, 4 back, 6 start, 7 l3, 8 r3, 9 l1, 10 r1, 11..14 d-pad up down left right).
@@ -25,6 +26,7 @@
 // follows the wall clock and delivers the multimedia timer's ticks as they fall due.
 #include "kit_bridge.hpp"
 #include "pad_watch.hpp"
+#include "standalone_prompts.hpp"
 #include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_ride.hpp"
@@ -106,6 +108,7 @@ bool g_script_mouse = false;
 std::int32_t g_script_x = 0, g_script_y = 0;
 std::uint32_t g_script_buttons = 0;
 bool g_script_pad[OT_HAL_MAX_GAMEPADS] = {};
+std::uint16_t g_script_pad_kind[OT_HAL_MAX_GAMEPADS] = {};
 std::uint32_t g_script_pad_buttons[OT_HAL_MAX_GAMEPADS] = {};
 std::int16_t g_script_pad_axes[OT_HAL_MAX_GAMEPADS][OT_GAMEPAD_AXIS_COUNT];
 bool g_script_loaded = false;
@@ -146,7 +149,10 @@ void load_script() {
             event.pad = what == "pad2" ? 1 : 0;
             std::string direction, first, second;
             words >> direction >> first;
-            if (direction == "axis") {
+            if (direction == "kind") {   // what its buttons look like (OtHalGamepadState::kind)
+                event.kind = 'K';
+                event.a = static_cast<std::uint32_t>(std::strtoul(first.c_str(), nullptr, 10));
+            } else if (direction == "axis") {
                 words >> second;
                 event.kind = 'a';
                 event.a = static_cast<std::uint32_t>(std::strtoul(first.c_str(), nullptr, 10));
@@ -193,6 +199,9 @@ bool apply_script(OtHalInputState& state) {
             g_script_pad[event.pad] = true;
             std::uint32_t& held = g_script_pad_buttons[event.pad];
             held = event.kind == 'P' ? (held | (1u << event.a)) : (held & ~(1u << event.a));
+        } else if (event.kind == 'K') {
+            g_script_pad[event.pad] = true;
+            g_script_pad_kind[event.pad] = static_cast<std::uint16_t>(event.a);
         } else if (event.kind == 'a') {
             g_script_pad[event.pad] = true;
             g_script_pad_axes[event.pad][event.a] = static_cast<std::int16_t>(static_cast<std::int32_t>(event.b));
@@ -216,6 +225,7 @@ bool apply_script(OtHalInputState& state) {
     for (std::uint32_t pad = 0; pad < OT_HAL_MAX_GAMEPADS; ++pad) {
         if (g_script_pad[pad]) {   // a scripted pad is the pad: connected, with the scripted buttons and axes (nothing a real one reports is merged in)
             state.pads[pad].connected = 1;
+            state.pads[pad].kind = g_script_pad_kind[pad];
             state.pads[pad].buttons = g_script_pad_buttons[pad];
             for (std::uint32_t axis = 0; axis < OT_GAMEPAD_AXIS_COUNT; ++axis) {
                 state.pads[pad].axes[axis] = g_script_pad_axes[pad][axis];
@@ -599,6 +609,7 @@ void poll_devices() {
     const OtHalGamepadState& pad_one = p1_pad >= 0 && static_cast<std::uint32_t>(p1_pad) < OT_HAL_MAX_GAMEPADS ? state.pads[p1_pad] : kNoPad;
     const bool pad_in_use = pad_one.connected != 0 && !keyboard_used_last(state, pad_one);
     thps4_pad(pad_in_use);
+    prompts_each_poll(state, p1_pad, split_p2_pad(), pad_in_use);   // the button prompts' device; nothing without OT_BUTTON_ICONS
     pause_without_pad(state, pad_one, pad_in_use);
     // the free look's sticks (standalone_freelook.cpp); nothing unless OT_FREELOOK. Each camera's player has their own controller's stick (split_rumble_pad: in Horse
     // the one camera is the player's whose turn it is)

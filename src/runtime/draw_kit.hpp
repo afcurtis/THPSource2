@@ -96,6 +96,8 @@ struct Output {
     // The HAL texture of a game surface, asked once a textured draw: the program's surface layer answers it directly (the same answer as the service
     // `ddraw_hal_texture_for`, without the named call's strings and copies). Null: the draw asks the service (a test's host, a program that sets none).
     std::uint32_t (*texture_for)(std::uint32_t surface) = nullptr;
+    // Button prompts: the HAL texture of a controller button's picture (button_prompts.hpp) drawn `height` pixels tall, and its width. Null or 0: nothing is drawn
+    std::uint32_t (*button_texture)(int picture, int height, int* width) = nullptr;
     // retail_fixes: whether a game surface's semi-transparent polygons are drawn solid (HalTextureCache::solid). Null: never
     bool (*texture_solid)(std::uint32_t surface) = nullptr;
     // enhancedlights.md: a HAL texture's lamp kind from the video's lit list (0 not lit, else 1 + the kind; rgb_reach: the light's colour and its pool's reach). Null: none
@@ -160,6 +162,7 @@ public:
 private:
     void walk(std::uint32_t list);
     void general_polygon(std::uint32_t packet);
+    void button_polygon(std::uint32_t packet);
     void psx_polygon(std::uint32_t layout, std::uint32_t packet, bool raw, std::uint32_t alpha, int colour_mode, int depth_mode);
     void psx_tile(std::uint32_t packet, std::int32_t size, std::uint32_t alpha, int colour_mode, int depth_mode);
     void viewport(std::uint32_t packet);

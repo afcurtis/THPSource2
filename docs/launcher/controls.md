@@ -8,6 +8,14 @@ Part of the launcher's doc; the index, the install folder and where each area is
   skater's controls do not change. With the movement stick on the right, the left stick looks; with the left or none, the right one. The look stands down where the
   game owns the camera (end-of-run swing, replays, level intros, bails). Plan and facts: THPS2 `docs/plans/camera.md`.
 
+- **Button icons (LaunchFixes M4c).** The game's texts that name a key name the button that does it on the device used last, a pad's as a picture, and Arcade's menus have a line of buttons (`docs/ARCADE_MODE.md`,
+  "The line of buttons"). The one answer to "the prompt for this action on this device" is `standalone_prompts.cpp` (`token`): the action's chord in the control mode in force (`kSlots`) or its `[JOYPAD]` button, so the
+  player's mapping counts; the pad's kind is `OtHalGamepadState::kind`; in a Split Screen the player who pressed last. Names, sets, picture numbers and retail's lines are in `src/runtime/button_prompts.hpp`, the
+  drawings in `button_art.hpp` (code, no files; look at them with `scripts/play/shots/button_sheet.sh`). A picture is one character of a text (0x90 on): `FontTools` swaps a line as it measures or draws it
+  (`prompted`) and queues a 0xb0 polygon for a picture; `DrawKit::button_polygon` draws it at its exact size in pixels, in its own colours, fading with its text. The trick screens' symbol fonts (13 glyphs) take pictures for
+  their four button letters. A line whose action has no button on the pad stays as retail wrote it, whole. The shell's and the park editor's keys are fixed, so a keyboard always reads retail's words there. Off: no
+  hook is set, every text is retail's. The launcher's hint bar shows the chosen set (Off: the controller's own).
+
 - **Hotkeys.** Watched at every input poll by the host, never by the game's own bindings: a key (with its modifiers) or a set of pad buttons, either fires; a hold time makes a press too short do
   nothing (Quit defaults to L3 + R3 held one second). Screenshot: the video takes the press at the next present. Fullscreen: `SDL_SetWindowFullscreen` (the desktop's size, not an exclusive
   mode). Quit: the game ends with exit code 0, so the launcher comes back with "ended normally". Retry: sets `HostOptions::request` = 2; the front end's update, in a level, puts the pause menu up

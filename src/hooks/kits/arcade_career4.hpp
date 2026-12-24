@@ -187,11 +187,12 @@ public:
         return -1;
     }
 
-    // the two lines under the list, laid out as the other games' (arcade_career.hpp text, total_text); `asking`: the level was pressed once, a second press buys it
-    [[nodiscard]] std::string text(const t4::Goals& goals, int row, bool asking = false, bool extended_font_characters = false) const {
+    // the two lines under the list, laid out as the other games' (arcade_career.hpp text, total_text); `asking`: the level was pressed once, a second press buys it;
+    // `button`: what buys it, as the button prompts name it (empty: without them)
+    [[nodiscard]] std::string text(const t4::Goals& goals, int row, bool asking = false, bool extended_font_characters = false, const std::string& button = {}) const {
         const std::string cost = points_short(price(goals, row));
         switch (sale(goals, row)) {
-        case Sale::kReady: return (asking ? "PRESS AGAIN TO BUY, " : "LOCKED   PRESS TO BUY, ") + cost;
+        case Sale::kReady: return (asking ? "PRESS " + (button.empty() ? "" : button + " ") + "AGAIN TO BUY, " : "LOCKED   PRESS " + (button.empty() ? "" : button + " ") + "TO BUY, ") + cost;
         case Sale::kPoints: return "LOCKED   NEEDS " + cost;
         case Sale::kLevels: return row == kLondon ? "LOCKED   NEEDS 2 OF SAN FRANCISCO, ALCATRAZ, KONA" : "LOCKED   NEEDS EVERY OTHER LEVEL, " + cost;
         case Sale::kOpen: break;

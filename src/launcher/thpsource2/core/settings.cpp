@@ -740,6 +740,7 @@ void copy_preset_options(const Settings& from, Settings& to) {
     to.camera_views = from.camera_views;
     to.remember_camera = from.remember_camera;
     to.play_movies = from.play_movies;
+    to.button_icons = from.button_icons;
 }
 
 namespace {
@@ -748,7 +749,7 @@ auto preset_options(const Settings& s) {
     return std::make_tuple(s.aspect, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
                            fog_option_index(s.fog_distance), s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
-                           s.autokick, s.vibration, s.camera_views, s.remember_camera, s.play_movies);
+                           s.autokick, s.vibration, s.camera_views, s.remember_camera, s.play_movies, s.button_icons);
 }
 
 // The keys of THPSource2.ini that hold the preset options, with their sections: a custom preset in Config\Presets.ini keeps these under its own section
@@ -762,7 +763,7 @@ constexpr PresetKey kPresetKeys[] = {
     {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
     {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "CameraViews"},     {kGame, "RememberCamera"},
-    {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},
+    {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},         {kGamepad, "ButtonIcons"},
 };
 
 // The extras of a player's preset (CustomPreset::extras, in this order): what a built-in preset leaves alone. Each is a field of Settings with its THPSource2.ini key
@@ -853,6 +854,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all five (Extended)
     s.remember_camera = enhanced;        // the originals start every run on the game's first camera, as retail
     s.play_movies = true;
+    s.button_icons = enhanced ? 1 : psx ? 3 : 0;   // Original PC's texts name the keys, as it did; the PlayStation's its buttons
     // The originals are vanilla: no FPS counter, no new gap message or trophy card, none of the added picture effects, the level's own time of day and weather
     if (!enhanced) {
         s.show_fps = false;
@@ -1195,6 +1197,21 @@ Settings read_settings(const IniFile& ini) {
     if (ini.get_int(kLauncher, "SettingsVersion", 0) == 2 && (preset_of(s, false) == 0 || preset_of(s, true) == 0)) {
         s.night_lights = true;
     }
+    if (ini.get(kGamepad, "ButtonIcons")) {
+        s.button_icons = std::clamp(ini.get_int(kGamepad, "ButtonIcons", d.button_icons), 0, static_cast<int>(kButtonIconKeys.size()) - 1);
+    } else {   // from before the option: as the built-in preset the rest is on has it, so the file stays on it
+        for (int preset = 0; preset < kPresetCount; ++preset) {
+            for (const bool upscaled : {false, true}) {
+                Settings on = s;
+                apply_preset(on, preset, upscaled);
+                Settings with = s;
+                with.button_icons = on.button_icons;
+                if (same_preset_options(on, with)) {
+                    s.button_icons = on.button_icons;
+                }
+            }
+        }
+    }
     return s;
 }
 
@@ -1272,6 +1289,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_int(kGraphics, "GroundMistStrength", s.ground_mist_strength);
     ini.set_int(kGraphics, "AmbientOcclusion", s.ambient_occlusion);
     ini.set_int(kGraphics, "InternalResolution", s.internal_resolution);
+    ini.set_int(kGamepad, "ButtonIcons", s.button_icons);
     ini.set_int(kGamepad, "MovementStick", static_cast<int>(s.movement_stick));
     ini.set_bool(kGamepad, "DirectInput", s.directinput_pads);
     ini.set_bool(kGamepad, "CameraStick", s.camera_stick);
@@ -1430,6 +1448,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_VSYNC", s.vsync != 0 ? "1" : "0");
     env.emplace_back("OT_FRAME_RATE", s.frame_rate != 30 && supported_frame_rate(s.frame_rate) ? std::to_string(s.frame_rate) : "");
     env.emplace_back("OT_WINDOW_TITLE", "THPSource2");
+    env.emplace_back("OT_BUTTON_ICONS", kButtonIconKeys[static_cast<std::size_t>(std::clamp(s.button_icons, 0, static_cast<int>(kButtonIconKeys.size()) - 1))]);
     env.emplace_back("OT_PAD_STICK", s.movement_stick == MovementStick::Right ? "right" : s.movement_stick == MovementStick::None ? "none" : "left");
     // the free look (standalone_freelook.cpp): the stick that does not move the skater; empty variables are unset
     env.emplace_back("OT_FREELOOK", !s.camera_stick ? "" : s.camera_mode == 1 ? "stay" : "spring");
