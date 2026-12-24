@@ -253,7 +253,8 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
         const fs::path unpack = folder / "unpack";
         fs::create_directories(unpack, ec);
         std::string run_error;
-        const long code = run_process(tar, {"-xf", utf8_of(zip), "-C", utf8_of(unpack)}, folder, {}, nullptr, nullptr, run_error);
+        // names in the working folder, not full paths: Windows' tar.exe cannot open a path with letters outside the system's code page
+        const long code = run_process(tar, {"-xf", utf8_of(zip.filename()), "-C", utf8_of(unpack.filename())}, folder, {}, nullptr, nullptr, run_error);
         const fs::path release_root = unpack / update::kPackageFolder;
 #ifdef _WIN32
         const char* const needed[] = {"THPSource2.exe", "Build/opentony.exe", "Build/SDL3.dll"};

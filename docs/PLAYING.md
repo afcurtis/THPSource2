@@ -23,7 +23,7 @@ Run **THPSource2.exe**, then drop your game onto the window or press **Choose a 
 - a `.zip` of any of these
 
 **Choose a folder...** searches a folder (an installed game, a disc, your downloads) and picks the best copy it finds; the others are listed under **From**.
-The first run unpacks the game's files (about 200 MB). Then press **PLAY**. `THPSource2.exe --play` skips the launcher.
+The first run unpacks the game's files (about 200 MB). Then pick **Arcade Mode** or **Classic Mode**. `THPSource2.exe --play` skips the launcher and starts Classic Mode.
 
 On Linux the programs have no `.exe`. It needs glibc 2.39 or later (Ubuntu 24.04, Debian 13, Fedora 40, SteamOS 3.6) and OpenGL 3.3.
 
@@ -59,7 +59,7 @@ about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's 
 
 A disc brings more than levels:
 
-- **Decks.** About 500 in all, for any skater: Settings > Player > Deck, and each player in Split Screen.
+- **Decks.** About 450 more with all three, for any skater: Settings > Player > Deck, and each player in Split Screen.
 - **Outfits.** Styles a skater wore in the other games, for that skater only. THPS1's need no disc.
 - **New skaters.** Bam Margera and Wolverine from THPS3; the clown and the chef (and Bam) from THPS4.
 - **Tricks.** THPS3's and THPS4's, in **Edit Tricks...** beside THPS2's. THPS1's need no disc.

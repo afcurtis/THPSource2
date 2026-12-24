@@ -54,7 +54,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 
 - Arcade Mode: straight into a level from an in-game menu; Career (each game's levels and contests in its own order, opened as the original opened them: cash in THPS2, goals in THPS1 and THPS3, a medal after a contest; THPS4's is its own free-roam career, below), Single Session, Gap Attack, Free Skate and Goals Speed Run, everything unlocked,
   a results screen with your rank, splits and initials, and an in-game Progress menu: every level's best runs and medal, and each skater's cash
-- Gap Attack: two minutes to land as many different gaps as you can, with every gap glowing where it starts and ends (also in Split Screen's Gap Hunt)
+- Gap Attack: two minutes to score from gaps alone, each different gap paying its own points once, with every gap glowing where it starts and ends (also in Split Screen's Gap Hunt)
 - Classic Mode: the original THPS2 game, with its menus, career and saves, with every new setting applied
 - THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen
 - THPS3's and THPS4's levels, from your own PlayStation discs
@@ -113,7 +113,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux), and drop your game onto the window (or **Choose a file...** / **Choose a folder...**):
    `THawk2.exe` in an installed copy, a disc image (`.iso`, `.bin`, `.cue`), an installer, a `.zip` of any of these, or just the folder you downloaded
    them to: the launcher looks through it and picks the best copy.
-3. Press **PLAY**.
+3. Pick **Arcade Mode** or **Classic Mode** on the launcher's home page.
 
 **Which copy of the game?** The English PC version of Tony Hawk's Pro Skater 2: the Activision Value re-release or the original 2000 release, as an
 installed game, a disc, a disc image or a download of either. The German and Korean releases are not supported yet. The player's guide,
@@ -123,7 +123,6 @@ installed game, a disc, a disc image or a download of either. The German and Kor
 
 - **Network Play**: two players on two PCs, over LAN and then the internet
 - **More levels**, and **custom levels**
-- **Later-series mechanics**, such as keeping a combo going through a revert
 - **Android build**
 
 ## Something wrong? or a good idea?

@@ -274,7 +274,9 @@ bool zip_folder(const fs::path& folder, const fs::path& zip_file, std::string& e
         return false;
     }
     std::string output;
-    const long code = run_process(tar, {"-a", "-c", "-f", utf8_of(zip_file), "-C", utf8_of(folder.parent_path()), utf8_of(folder.filename())}, folder.parent_path(), {},
+    // paths from the zip's folder, not full ones: tar.exe cannot open a path with letters outside the system's code page
+    const fs::path here = zip_file.parent_path();
+    const long code = run_process(tar, {"-a", "-c", "-f", utf8_of(zip_file.filename()), "-C", utf8_of(folder.parent_path().lexically_proximate(here)), utf8_of(folder.filename())}, here, {},
                                   [&output](const std::string& line) { output += line + "\n"; }, nullptr, error);
     if (code != 0 || !fs::is_regular_file(zip_file, ec)) {
         if (error.empty()) {

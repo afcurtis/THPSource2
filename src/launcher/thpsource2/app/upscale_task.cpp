@@ -88,7 +88,8 @@ bool download_all(const opentony::layout::Layout& where, const upscale::Options&
             fs::remove_all(unpack, ec);
             fs::create_directories(unpack, ec);
 #ifdef _WIN32
-            const long unzip = run_process(tar, {"-xf", utf8_of(fetch.to), "-C", utf8_of(unpack)}, folder, {}, nullptr, nullptr, run_error);
+            // paths from the working folder: Windows' tar.exe cannot open one with letters outside the system's code page
+            const long unzip = run_process(tar, {"-xf", utf8_of(fetch.to.lexically_proximate(folder)), "-C", utf8_of(unpack.filename())}, folder, {}, nullptr, nullptr, run_error);
 #else
             const std::vector<std::string> unzip_arguments = use_unzip ? std::vector<std::string>{"-q", "-o", utf8_of(fetch.to), "-d", utf8_of(unpack)}
                                                                        : std::vector<std::string>{"-xf", utf8_of(fetch.to), "-C", utf8_of(unpack)};
