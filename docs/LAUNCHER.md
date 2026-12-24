@@ -39,6 +39,10 @@ The launcher itself sits in the root while `SDL3.dll` is in `Build\`: `SDL3.dll`
 session's settings, trick sets or presets and says so); the INI and career files are written to a temporary and renamed over the old one after a flush; an append to `highscores.tsv`, `stats.tsv` or
 `trophies.tsv` that fails puts the file back to its length (`scores.hpp` `take_back`). Checked in `test_files_kept` with a file size limit as the full disk.
 
+**One older good copy** (`src/launcher/spare_copy.hpp`, `NAME.bak` beside the file): `arcade_career.tsv`, `arcade_career4.tsv` and `THPSource2.ini` (`IniFile::save(path, true)`). A file that is there and
+damaged (empty, zeros, a career file cut off) is replaced from it as it is loaded, by the game or the launcher; one that cannot be read is left alone; one that is missing was taken away on purpose and starts
+new, its copy removed at the next save. The copy is a hard link to the file being replaced, taken only when that is a minute old (two writes seconds apart can both be lost in a power cut). "Reset all" removes the settings' copy.
+
 ## What the launcher does
 
 1. **Finding the game files**: `docs/launcher/setup.md`.

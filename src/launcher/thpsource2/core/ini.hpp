@@ -15,6 +15,7 @@ public:
     static IniFile parse(std::string_view text);
     // An empty file when there is none. One that is there and cannot be read (another program holds it: tried for a fifth of a second) is empty too, and unreadable():
     // save() refuses then, so what could not be seen is never written over
+    // A damaged one (empty, or zeros) is replaced from its spare copy when it has one (launcher/spare_copy.hpp)
     static IniFile load(const std::filesystem::path& path);
     bool unreadable() const { return unreadable_; }
 
@@ -32,8 +33,8 @@ public:
     std::vector<std::string> sections() const;
 
     std::string text() const;
-    // written next to the target and renamed over it, so a failed save leaves the old file
-    bool save(const std::filesystem::path& path) const;
+    // written next to the target and renamed over it, so a failed save leaves the old file. `spare`: the settings file, which keeps an older good copy beside it
+    bool save(const std::filesystem::path& path, bool spare = false) const;
 
 private:
     bool unreadable_ = false;

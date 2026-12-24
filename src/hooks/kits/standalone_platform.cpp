@@ -16,6 +16,7 @@
 //     <poll> mouse <x> <y> [buttons]       the pointer, in the 640 x 480 display; buttons is a bit mask (1 = left)
 //     <poll> pad down|up <button>          pad 0's button, numbered as the play log's `pad button` lines (SDL's: 0 south .. 14 d-pad right; OtHalGamepadButton bit N)
 //     <poll> pad axis <n> <value>          pad 0's axis n (OtHalGamepadAxis: 0..3 sticks, 4 and 5 triggers), -32768..32767; any pad line makes the pad connected
+//     <poll> pad remove                    pad 0 is unplugged; the next pad line plugs it in again
 //     <poll> pad2 ...                      the same for the second pad (a Split Screen's player two)
 // (scripts/input_log_to_script.py turns a play log, input.txt, into this.) A scripted key counts as held whatever the window's focus is. OT_INPUT_TRACE=1 prints each poll that changed the key set, and each that changed the pad (buttons, the six axes, and the joystick x y words the game reads).
 // Values hold until changed, like keys; names are the SDL numbers above (axes 0 lx, 1 ly, 2 rx, 3 ry, 4 lt, 5 rt; buttons: 0 south, 1 east, 2 west, 3 north, 4 back, 6 start, 7 l3, 8 r3, 9 l1, 10 r1, 11..14 d-pad up down left right).
@@ -23,6 +24,7 @@
 // The clock (OT_PACING=lockstep|realtime, set by the program): lockstep, the default, moves 1/60 s a Game_FrameTick, so a run is the same on every machine; realtime
 // follows the wall clock and delivers the multimedia timer's ticks as they fall due.
 #include "kit_bridge.hpp"
+#include "pad_watch.hpp"
 #include "standalone_files.hpp"
 #include "standalone_options.hpp"
 #include "standalone_ride.hpp"
@@ -152,6 +154,8 @@ void load_script() {
                 if (event.a >= OT_GAMEPAD_AXIS_COUNT) {
                     event.kind = 0;
                 }
+            } else if (direction == "remove") {
+                event.kind = 'r';
             } else {
                 event.kind = direction == "down" ? 'P' : direction == "up" ? 'Q' : 0;
                 event.a = static_cast<std::uint32_t>(std::strtoul(first.c_str(), nullptr, 10));
@@ -181,6 +185,10 @@ bool apply_script(OtHalInputState& state) {
             g_script_x = static_cast<std::int32_t>(event.a);
             g_script_y = static_cast<std::int32_t>(event.b);
             g_script_buttons = event.c;
+        } else if (event.kind == 'r') {
+            g_script_pad[event.pad] = false;
+            g_script_pad_buttons[event.pad] = 0;
+            std::fill(std::begin(g_script_pad_axes[event.pad]), std::end(g_script_pad_axes[event.pad]), std::int16_t{0});
         } else if (event.kind == 'P' || event.kind == 'Q') {
             g_script_pad[event.pad] = true;
             std::uint32_t& held = g_script_pad_buttons[event.pad];
@@ -543,6 +551,24 @@ void pointer_follows_device(const OtHalInputState& state) {
     }
 }
 
+// A riding player's controller went away (a flat battery, the cable): the pause menu, in Arcade, Split Screen and Classic (pad_watch.hpp). Not in a menu, a load, a replay, a
+// demo or a net game, nor for a recorded scenario; nothing when it comes back
+void pause_without_pad(const OtHalInputState& state, const OtHalGamepadState& pad_one, bool pad_one_in_use) {
+    static PadWatch watches[2];
+    constexpr std::uint32_t kStatus = 0x00561bfc, kLoopExit = 0x0056a8d0, kSkaters = 0x0056a858, kControlMode = 0x006a6964, kReplay = 0x0056e5d8, kDemo = 0x00561990, kNet = 0x006a3b21;
+    const bool riding = !scenario_active() && retail<std::uint32_t>(kStatus) == 0 && retail<std::uint32_t>(kLoopExit) == 0 && retail<std::uint32_t>(kSkaters) != 0 &&
+                        retail<std::uint32_t>(kControlMode) == 0 && retail<std::uint32_t>(kReplay) != 2 && retail<std::uint8_t>(kDemo) == 0 && retail<std::uint8_t>(kNet) == 0;
+    // player one's keyboard counts only where it is theirs (a Split Screen can give it to player two)
+    bool gone = watches[0].poll(pad_one.connected != 0, !pad_one_in_use && split_p1_keyboard(), riding);
+    const int second = split_p2_pad();
+    gone = watches[1].poll(second >= 0 && static_cast<std::uint32_t>(second) < OT_HAL_MAX_GAMEPADS && state.pads[second].connected != 0, false, riding) || gone;
+    if (gone && opentony::runtime::host_options().request == 0) {
+        opentony::runtime::host_options().request = 1;   // answered by the front end's next frame (FrontScreens::update)
+        std::printf("options: a controller went away in play: paused\n");
+        std::fflush(stdout);
+    }
+}
+
 void poll_devices() {
     if (!g_script_loaded) {
         load_script();
@@ -571,7 +597,9 @@ void poll_devices() {
     const int p1_pad = split_p1_pad();
     static const OtHalGamepadState kNoPad{};
     const OtHalGamepadState& pad_one = p1_pad >= 0 && static_cast<std::uint32_t>(p1_pad) < OT_HAL_MAX_GAMEPADS ? state.pads[p1_pad] : kNoPad;
-    thps4_pad(pad_one.connected != 0 && !keyboard_used_last(state, pad_one));
+    const bool pad_in_use = pad_one.connected != 0 && !keyboard_used_last(state, pad_one);
+    thps4_pad(pad_in_use);
+    pause_without_pad(state, pad_one, pad_in_use);
     // the free look's sticks (standalone_freelook.cpp); nothing unless OT_FREELOOK. Each camera's player has their own controller's stick (split_rumble_pad: in Horse
     // the one camera is the player's whose turn it is)
     for (std::uint32_t player = 0; player < 2; ++player) {

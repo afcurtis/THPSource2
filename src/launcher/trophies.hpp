@@ -42,9 +42,7 @@ inline Sources load_sources(const std::filesystem::path& saves) {
     Sources out;
     out.visits = st::load(saves / st::kFileName).visits;
     out.runs = sc::load(saves / sc::kFileName).records;
-    if (std::ifstream in(saves / "arcade_career.tsv", std::ios::binary); in) {
-        out.career.read(in);
-    }
+    (void)out.career.load(saves / "arcade_career.tsv");
     (void)out.career4.load(saves / opentony::kitdll::arcade_career4::kFileName);
     out.saved = st::load_career_saves(saves);
     return out;
@@ -73,14 +71,14 @@ inline World build_world(Import import, const Sources& from) {
         }
     }
     // The saves hold a goal got with a cheat on like any other. stats.tsv marks the visit it was got in, once (a goal the career has is not got again): such a goal
-    // counts only when a visit without a cheat has it too
+    // counts only when a visit without a cheat has it too. A checked career file holds none (arcade_career.hpp): all of it counts
     const auto honest = [cheated = st::cheat_only_goals(from.visits)](int skater, int level, std::uint32_t goals) { return st::honest_goals(cheated, skater, level, goals); };
     // the saves: who and where, not when
     for (int skater = opentony::kitdll::arcade_career::kShared; skater < kSkaters; ++skater) {   // (kShared: a file from before each skater had a career of their own)
         if (const auto* own = from.career.find(skater)) {
             for (const auto& [level, at] : own->all()) {
                 if (level >= 0 && level < sc::kThps4First) {
-                    world.add(World::career_facts(skater, level, static_cast<std::uint16_t>(honest(skater, level, at.goals))));
+                    world.add(World::career_facts(skater, level, static_cast<std::uint16_t>(from.career.checked() ? at.goals : honest(skater, level, at.goals))));
                 }
             }
         }

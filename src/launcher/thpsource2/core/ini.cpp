@@ -1,11 +1,12 @@
 #include "ini.hpp"
 
+#include "../../spare_copy.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
-#include <sstream>
 #include <system_error>
 #include <thread>
 
@@ -69,19 +70,9 @@ IniFile IniFile::parse(std::string_view text) {
 
 IniFile IniFile::load(const std::filesystem::path& path) {
     for (int k = 0; k < 10; ++k) {
-        std::ifstream in(path, std::ios::binary);
-        std::error_code ec;
-        if (!in && !std::filesystem::exists(path, ec) && !ec) {
-            return {};
-        }
-        if (in) {
-            std::ostringstream text;
-            if (in.peek() != std::ifstream::traits_type::eof()) {
-                text << in.rdbuf();
-            }
-            if (!in.bad() && std::filesystem::is_regular_file(path, ec)) {
-                return parse(text.str());
-            }
+        const opentony::spare::File file = opentony::spare::load(path, opentony::spare::good_settings);
+        if (file.state != opentony::spare::State::Unreadable) {
+            return file.state == opentony::spare::State::Missing ? IniFile{} : parse(file.text);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
@@ -172,7 +163,7 @@ std::string IniFile::text() const {
     return out;
 }
 
-bool IniFile::save(const std::filesystem::path& path) const {
+bool IniFile::save(const std::filesystem::path& path, bool spare) const {
     if (unreadable_) {
         return false;
     }
@@ -190,6 +181,9 @@ bool IniFile::save(const std::filesystem::path& path) const {
         if (!out) {
             return false;
         }
+    }
+    if (spare) {
+        opentony::spare::keep(path, opentony::spare::good_settings);
     }
     std::filesystem::rename(temporary, path, ec);
     if (ec) {

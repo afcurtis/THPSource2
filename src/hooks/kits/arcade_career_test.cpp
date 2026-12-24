@@ -1,9 +1,14 @@
 // Arcade Mode's CAREER progress (arcade_career.hpp; plans ArcadeMode.md A11, ClassicCareer.md C3): the orders, what opens a level, medals and purses, the lines under the list, the file.
 
 #include "arcade_career.hpp"
+#include "arcade_career4.hpp"
+#include "career_store.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 
@@ -18,7 +23,85 @@ static int g_failures = 0;
 
 namespace ac = opentony::kitdll::arcade_career;
 
+namespace {
+
+namespace fs = std::filesystem;
+
+std::string slurp(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+void put(const fs::path& path, const std::string& text) { std::ofstream(path, std::ios::binary | std::ios::trunc) << text; }
+void age(const fs::path& path) { fs::last_write_time(path, fs::file_time_type::clock::now() - std::chrono::minutes(5)); }
+
+// the spare copy (launcher/spare_copy.hpp), as each career file uses it
+template <class Career, class Got, class Count>
+void test_spare(const char* name, const Got& got, const Count& count) {
+    const fs::path dir = fs::temp_directory_path() / (std::string("opentony_spare_") + name);
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const fs::path file = dir / "career.tsv", spare = opentony::spare::path_of(file);
+    Career c;
+    got(c, 1);
+    CHECK(c.save(file) && !fs::exists(spare));
+    age(file);
+    const std::string first = slurp(file);
+    got(c, 2);
+    CHECK(c.save(file) && slurp(spare) == first && slurp(file) != first);
+    got(c, 4);
+    CHECK(c.save(file) && slurp(spare) == first);   // seconds later: the older copy, already on the disk, stays
+    const std::string last = slurp(file);
+    for (const std::string& damaged : {std::string(), std::string(200, '\0'), last.substr(0, last.size() - 3), last + std::string(40, '\0')}) {
+        put(file, damaged);
+        Career back;
+        CHECK(back.load(file) && count(back) == 1 && slurp(file) == first && slurp(spare) == first);
+    }
+    put(file, last);
+    fs::remove(spare);
+    fs::create_directory(spare);   // a damaged file whose spare cannot be read: left alone
+    put(file, "");
+    Career closed;
+    CHECK(!closed.load(file) && slurp(file).empty());
+    fs::remove(spare);
+    CHECK(closed.load(file) && count(closed) == 0);   // no spare: as an empty file always was
+    put(spare, first);
+    fs::remove(file);
+    fs::create_directory(file);   // a file that cannot be read is not replaced
+    CHECK(!closed.load(file) && !closed.save(file) && fs::is_directory(file) && slurp(spare) == first);
+    fs::remove(file);
+    Career reset;   // the file taken away on purpose: nothing comes back, then or later
+    CHECK(reset.load(file) && count(reset) == 0 && !fs::exists(file));
+    CHECK(reset.save(file) && !fs::exists(spare));
+    put(file, "");
+    CHECK(reset.load(file) && count(reset) == 0);
+    // the file in play: not read, then read again; not written, then written again
+    fs::remove(file);
+    fs::create_directory(file);
+    opentony::kitdll::CareerStore<Career> store;
+    CHECK(store.write() && store.kept() && !store.open(file) && !store.kept());
+    got(store.career, 2);
+    CHECK(!store.write() && !store.retry() && fs::is_directory(file));
+    fs::remove(file);
+    put(file, first);
+    CHECK(store.retry() && store.kept() && count(store.career) == 2);
+    Career joined;
+    CHECK(joined.load(file) && count(joined) == 2);
+    fs::create_directory(file.string() + ".tmp");
+    got(store.career, 4);
+    CHECK(!store.write() && !store.kept() && !store.retry());
+    fs::remove(file.string() + ".tmp");
+    CHECK(store.retry() && store.kept() && joined.load(file) && count(joined) == 3);
+    fs::remove_all(dir);
+}
+
+}  // namespace
+
 int main() {
+    test_spare<ac::Career>("c2", [](ac::Career& c, int bit) { c.own(0).merge(0, static_cast<std::uint16_t>(bit), 0, 0); },
+                           [](const ac::Career& c) { return c.find(0) != nullptr ? c.find(0)->got(0) : 0; });
+    namespace c4 = opentony::kitdll::arcade_career4;
+    test_spare<c4::Career>("c4", [](c4::Career& c, int bit) { c.of(0).merge(0, static_cast<std::uint32_t>(bit), 0); },
+                           [](const c4::Career& c) { return c.find(0) != nullptr ? ac::popcount16(static_cast<std::uint16_t>(c.find(0)->level(0).got)) : 0; });
     {   // the orders (ClassicCareer.md C3): each game's career with its contests; each game's first level open, the rest locked
         CHECK((ac::levels(true) == std::vector<int>{0, 1, 3, 4, 6, 14, 15, 16, 18, 19, 21}));   // the goal levels
         CHECK((ac::levels(false) == std::vector<int>{0, 1, 3, 4, 6}));

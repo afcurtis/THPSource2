@@ -1,5 +1,5 @@
 // Arcade Mode's CAREER file (Saves\arcade_career.tsv, hooks/kits/arcade_career.hpp) as the launcher's Progress takes it: a SavedCareer of its own, for THPS2's, THPS1's
-// and THPS3's levels, that load_stats joins to the original game's saves; and the other way, what the game joins to its CAREER at the start. Nothing here writes. THPS4's career is a file of its own (thps4_progress.hpp).
+// and THPS3's levels, that load_stats joins to the original game's saves; and the other way, what the game joins to its CAREER at the start. Nothing here writes but a spare copy put back (spare_copy.hpp). THPS4's career is a file of its own (thps4_progress.hpp).
 #pragma once
 
 #include "hooks/kits/arcade_career.hpp"
@@ -18,7 +18,7 @@ namespace opentony::stats {
 inline SavedCareer arcade_career_goals(const opentony::kitdll::arcade_career::Career& career, const std::vector<Visit>& visits) {
     namespace ac = opentony::kitdll::arcade_career;
     SavedCareer out;
-    const CheatGoals cheated = cheat_only_goals(visits);
+    const CheatGoals cheated = career.checked() ? CheatGoals{} : cheat_only_goals(visits);   // (a checked file holds none)
     for (int skater = 0; skater < kCareerSkaters; ++skater) {
         const ac::Progress* own = career.find(skater);
         if (own == nullptr) {
@@ -36,9 +36,7 @@ inline SavedCareer arcade_career_goals(const opentony::kitdll::arcade_career::Ca
 // empty without the file
 inline SavedCareer load_arcade_career(const std::filesystem::path& saves, const std::vector<Visit>& visits) {
     opentony::kitdll::arcade_career::Career career;
-    if (std::ifstream in(saves / "arcade_career.tsv", std::ios::binary); in) {
-        career.read(in);
-    }
+    (void)career.load(saves / "arcade_career.tsv");   // (none, or one that cannot be read: nobody has any)
     return arcade_career_goals(career, visits);
 }
 
@@ -82,18 +80,21 @@ inline bool join_careers(opentony::kitdll::arcade_career::Career& career, const 
     return fresh;
 }
 
-// A skater's career as it is counted (PROGRESS, CAREER's TOTAL): without the goals got only with a cheat on. The levels they opened stay open
-inline opentony::kitdll::arcade_career::Progress honest_progress(const opentony::kitdll::arcade_career::Progress& career, int skater, const CheatGoals& cheated) {
+// The goals an older build kept though they were got only with a cheat on (cheat_only_goals): taken out of the career, once a file, so they can be got again and count then.
+// The levels they opened stay open. True when the file is to be written
+inline bool drop_cheat_goals(opentony::kitdll::arcade_career::Career& career, const CheatGoals& cheated) {
     namespace ac = opentony::kitdll::arcade_career;
-    ac::Progress out = career;
-    for (const auto& [level, at] : career.all()) {
-        if (!ac::contest(level)) {
-            ac::Level honest = at;
-            honest.goals = static_cast<std::uint16_t>(honest_goals(cheated, skater, level, at.goals));
-            out.set(level, honest);
+    if (career.checked()) {
+        return false;
+    }
+    for (const auto& [at, goals] : cheated) {
+        const auto [skater, level] = at;
+        if (const ac::Progress* own = career.find(skater); own != nullptr && !ac::contest(level) && (own->level(level).goals & goals) != 0) {
+            career.own(skater).take_out(level, static_cast<std::uint16_t>(goals & ac::countable(level)));
         }
     }
-    return out;
+    career.set_checked();
+    return true;
 }
 
 }  // namespace opentony::stats

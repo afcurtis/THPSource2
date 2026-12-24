@@ -101,6 +101,7 @@ void thps4_pad(bool in_use);   // player one's pad is plugged in and was used la
 // CAREER's THPS4 page and PROGRESS (F6; kits/arcade_career4.hpp), for the loaded skater, `row` 0..7: 0 locked, 1 open, 2 complete; the two lines under the list; a
 // purchase (host_options.hpp arcade_career_buy, an Arcade level id); a skater's totals, and a level's "6 OF 28" (empty: no goals there or no import)
 int thps4_career_state(int row);
+bool thps4_career_kept(bool again);   // its file is read and written; `again`: tried once more when it was not
 std::string thps4_career_text(int row, bool second);
 int thps4_career_buy(int id, bool confirmed);
 struct Thps4Totals {
@@ -144,6 +145,8 @@ void challenge_shutdown();
 // Arcade's CAREER (ArcadeMode.md A11; kits/arcade_career.hpp): a level's state in its chain (0 locked, 1 open, 2 complete), the line under CAREER's list, and the
 // run just ended (the level's goals now, of how many, how many the run added, the level it opened or -1): false when the last run was not a CAREER run
 int career_state(int level);
+const char* career_notice();     // the Arcade menu's line while a career file cannot be read or written (host_options.hpp arcade_notice)
+const char* career_run_note();   // the goals screen's line after a run with a cheat on (arcade_run_note)
 int career_import_start();   // Arcade starts with THPS3 imported: its goals' and pickups' cash, needs and purses read (goals.bin, the TRGs); 2 all, 1 no judges, 0 no goals
 std::string career_text(int level);
 std::string career_total_text(int level);   // CAREER's second line: this skater's totals in the level's game (arcade_career.hpp total_text)

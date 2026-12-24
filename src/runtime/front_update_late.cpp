@@ -303,6 +303,12 @@ void FrontScreens::update_late(const Buttons& b, bool& leave, std::uint32_t& sou
         sprintf_to(0x00561b90, retail_format(m_.cstring(0x005252c4, 0x10), {}, {total}));
         mess_justify(2);
         mess_text(0x1e2, total_y, 0x00561b90);
+        if (const char* note = host_options().arcade && host_options().arcade_run_note != nullptr ? host_options().arcade_run_note() : nullptr) {
+            mess_scale(0xa0);   // not retail: an Arcade CAREER run with a cheat on
+            mess_justify(0);
+            mess_rgb(0xb6, 0x84, 0x24);
+            mess_line(0x100, total_y - 0xc, note);
+        }
         std::uint32_t accept = b.accept;
         if (global_word(m_, front::kSimTick) - global_word(m_, 0x005616dc) > 0x140) {
             hint_text(str(kContinue), 0);

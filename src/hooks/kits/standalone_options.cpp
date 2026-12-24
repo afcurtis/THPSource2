@@ -308,7 +308,7 @@ void arcade_settings_close() {
     }
     thpsource2::IniFile ini = thpsource2::IniFile::load(a.path);   // read again: only Arcade's keys change, whatever else is in the file now
     arcade::to_ini(ini, a.choice);
-    const bool saved = ini.save(a.path);
+    const bool saved = ini.save(a.path, true);
     if (saved) {
         a.written = a.choice;
     }
@@ -402,6 +402,8 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_career_buy = thps4_career_buy;   // its THPS4 page (THPS4career.md F6; standalone_thps4.cpp)
     runtime::host_options().arcade_progress_skaters = progress_skaters;     // PROGRESS (standalone_challenge.cpp)
     runtime::host_options().arcade_skater_lines = progress_skater_lines;
+    runtime::host_options().arcade_notice = career_notice;
+    runtime::host_options().arcade_run_note = career_run_note;
 }
 
 // Remember last used camera (docs/launcher/settings.md): with OT_REMEMBER_CAMERA=1 (single-screen launches with the launcher's box ticked), the camera the player
@@ -412,7 +414,7 @@ std::string g_camera_settings;
 void camera_chosen(int camera) {
     thpsource2::IniFile ini = thpsource2::IniFile::load(g_camera_settings);   // read again: only this key changes, whatever else is in the file now
     ini.set_int("Game", "LastCamera", camera);
-    if (!ini.save(g_camera_settings)) {
+    if (!ini.save(g_camera_settings, true)) {
         std::printf("options: remember camera: could not write %s\n", g_camera_settings.c_str());
         std::fflush(stdout);
     }
@@ -810,7 +812,7 @@ void initials_entered(const std::string& letters) {
     }
     thpsource2::IniFile ini = thpsource2::IniFile::load(path);   // read again: only this key changes
     ini.set("Game", "Initials", "\"" + letters + "\"");          // quoted as the launcher writes it (a trailing space survives)
-    if (!ini.save(path)) {
+    if (!ini.save(path, true)) {
         std::printf("options: initials: could not write %s\n", path);
         std::fflush(stdout);
     }
@@ -1085,7 +1087,7 @@ void sound_levels_sync() {
     if (sfx_new) {
         ini.set_int("Sound", "SfxLevel", slider(sfx));
     }
-    const bool saved = ini.save(path);
+    const bool saved = ini.save(path, true);
     if (music_new) {
         g_music_written = music;
     }

@@ -366,6 +366,16 @@ int split_p1_pad() {
     return s.options.active ? s.p1.pad : 0;
 }
 
+bool split_p1_keyboard() {
+    const State& s = state();
+    return !s.options.active || s.p1.keyboard;
+}
+
+int split_p2_pad() {
+    const State& s = state();
+    return s.options.active ? s.p2.pad : -1;
+}
+
 void split_before_bindings() {
     State& s = state();
     s.hidden = false;

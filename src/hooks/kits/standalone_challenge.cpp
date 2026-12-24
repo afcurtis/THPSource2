@@ -27,6 +27,7 @@
 // to the same board, with the medal of the place: a medal won before (the save's bits) does not change what this one is. Nothing of the game is written for them.
 #include "arcade_career.hpp"
 #include "arcade_progress.hpp"
+#include "career_store.hpp"
 #include "score_recorder.hpp"
 #include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
@@ -459,18 +460,16 @@ namespace {
 // OT_CAREER_TEST=<polls>:<mask> (a test switch, docs/HOOKS.md) gives those goals that many polls into a run, where a headless run cannot get them.
 namespace ac = arcade_career;
 struct CareerRun {
-    ac::Career career;            // every skater's progress (the file)
+    CareerStore<ac::Career> store;   // every skater's progress (the file)
     // the progress of the skater in play (the first player's Select Player row)
     ac::Progress& progress();
-    bool loaded = false;
-    std::filesystem::path path;
     int id = -1;                  // the level's id (the score file's: THPS1's 14..22, THPS3's 23..31)
     int before = 0;               // its goals as the run started
     bool next_open_before = false;
     bool ended = false;           // a run of it has started (the results ask for it)
     int polls = 0;                // polls in play since the run started (OT_CAREER_TEST)
     bool test_given = false;
-    opentony::stats::CheatGoals cheated;   // the goals got only with a cheat on (stats.tsv): not counted in PROGRESS and TOTAL, as in the launcher
+    bool cheat = false;           // a cheat was on in this run: nothing got from then on is kept, as THPS4's career has it
     bool seeded = false;          // this run's record holds the stored goals (before_call): until then the record is another run's or another skater's
 } g_career_run;
 
@@ -479,44 +478,47 @@ int loaded_skater() {
     return skater < 20 ? skater_of_row(static_cast<int>(skater)) : 0;
 }
 
-ac::Progress& CareerRun::progress() { return career.of(loaded_skater()); }
+ac::Progress& CareerRun::progress() { return store.career.of(loaded_skater()); }
 
 std::filesystem::path career_saves_folder(const std::filesystem::path& scores) {
     const std::filesystem::path folder = game_saves_folder();
     return folder.empty() ? scores : folder;
 }
 
-void career_read_cheats(const std::filesystem::path& folder) {
-    g_career_run.cheated = opentony::stats::cheat_only_goals(opentony::stats::load(folder / opentony::stats::kFileName).visits);
+void career_write() {
+    if (!g_career_run.store.write()) {
+        say("career: the progress file could not be written");
+    }
 }
 
 // One career (ArcadePolishDec23.md M3d): what Classic Mode's saves hold (goals, medals, cash pickups) and the medals of the scores file's older contests are joined to
 // the skaters' Arcade careers, once a start; the saves are only read, and nothing goes back into them
 void career_join(const std::filesystem::path& folder) {
     CareerRun& c = g_career_run;
-    career_read_cheats(folder);
+    const auto visits = opentony::stats::load(folder / opentony::stats::kFileName);
+    const auto cheated = opentony::stats::cheat_only_goals(visits.visits);
     (void)c.progress();   // (a v1 file's shared career goes to the skater in play, as before, not past them)
-    const auto saves = opentony::stats::honest_saves(opentony::stats::load_career_saves(career_saves_folder(folder)), c.cheated);
-    const bool fresh = opentony::stats::join_careers(c.career, saves, opentony::scores::load(folder / opentony::scores::kFileName).records);
+    const auto saves = opentony::stats::honest_saves(opentony::stats::load_career_saves(career_saves_folder(folder)), cheated);
+    std::error_code ec;
+    if (!(visits.missing && std::filesystem::exists(folder / opentony::stats::kFileName, ec)) && opentony::stats::drop_cheat_goals(c.store.career, cheated)) {   // (not by a file that cannot be read)
+        say("career: the progress file is checked for goals got only with a cheat on (" + std::to_string(cheated.size()) + " levels had some)");
+    }
+    const bool fresh = opentony::stats::join_careers(c.store.career, saves, opentony::scores::load(folder / opentony::scores::kFileName).records);
     say(std::string("career: Classic Mode's saves and the older contests ") + (fresh ? "add to it" : "have nothing new"));
-    if (fresh && !c.path.empty() && !c.career.save(c.path)) {
-        say("career: the progress file could not be written");
+    if (fresh || std::filesystem::exists(c.store.path, ec)) {   // (written unchanged too: a file that cannot be written is known before a goal is got)
+        career_write();
     }
 }
 
 void career_load() {
     CareerRun& c = g_career_run;
-    if (c.loaded) {
+    if (c.store.loaded) {
         return;
     }
-    c.loaded = true;
+    c.store.loaded = true;
     if (const std::filesystem::path folder = scores_folder(); !folder.empty()) {
-        c.path = folder / "arcade_career.tsv";
-        const bool good = c.career.load(c.path);
+        const bool good = c.store.open(folder / "arcade_career.tsv");
         say(good ? "career: progress read" : "career: the progress file cannot be read: this session's is not kept");
-        if (!good) {
-            c.path.clear();
-        }
         if (runtime::host_options().arcade) {
             career_join(folder);
         }
@@ -527,6 +529,10 @@ int career_id(int row) { return runtime::arcade::level_id(row, runtime::host_opt
 
 void career_poll(std::uint32_t player, std::uint32_t status) {
     CareerRun& c = g_career_run;
+    if ((status == 0 || status == 1) && c.seeded && !c.cheat && scores_cheat_on()) {
+        c.cheat = true;
+        say("career: a cheat is on: nothing more of this run is kept");
+    }
     if (status != 0 || !c.seeded) {
         return;
     }
@@ -554,11 +560,9 @@ void career_poll(std::uint32_t player, std::uint32_t status) {
         say("career: the test gives goal mask " + std::to_string(test.second));
     }
     const std::uint16_t goals = static_cast<std::uint16_t>(retail<std::uint16_t>(level_mask(record)) & kAllGoals);
-    if (c.progress().merge(c.id, goals, retail<std::uint32_t>(money_masks(record)), retail<std::uint32_t>(money_masks(record) + 4))) {
+    if (!c.cheat && c.progress().merge(c.id, goals, retail<std::uint32_t>(money_masks(record)), retail<std::uint32_t>(money_masks(record) + 4))) {
         say("career: level " + std::to_string(c.id) + " has " + std::to_string(c.progress().got(c.id)) + " of " + std::to_string(ac::total(c.id)) + " goals");
-        if (!c.path.empty() && !c.career.save(c.path)) {
-            say("career: the progress file could not be written");
-        }
+        career_write();
     }
 }
 
@@ -591,8 +595,8 @@ void career_award(int row, const char* medal_name, bool cheat) {
     say("career: contest " + std::to_string(id) + (cheat ? " (cheats on: no medal)" : "") + ", medal " + std::to_string(medal) + ", best " + std::to_string(l.best) +
         ", cash +" + std::to_string(l.cash) + " (" + std::to_string(p.game_cash(ac::game_of(id))) + " the game's)" +
         (l.opened >= 0 ? ", opens " + std::to_string(l.opened) : "") + (l.hint.empty() ? "" : ", " + l.hint));
-    if (l.improved && !c.path.empty() && !c.career.save(c.path)) {
-        say("career: the progress file could not be written");
+    if (l.improved) {
+        career_write();
     }
 }
 
@@ -663,7 +667,36 @@ std::string career_total_text(int level) {
         return thps4_career_text(level - runtime::arcade::kThps4First, true);
     }
     career_load();
-    return opentony::stats::honest_progress(g_career_run.progress(), loaded_skater(), g_career_run.cheated).total_text(level >= 0 ? ac::game_of(level) : 2, runtime::host_options().extended_font_characters);
+    return g_career_run.progress().total_text(level >= 0 ? ac::game_of(level) : 2, runtime::host_options().extended_font_characters);
+}
+
+// The Arcade menu's line while a career's progress is not being kept, null when it is. Tried again every two seconds of the menu
+const char* career_notice() {
+    career_load();
+    CareerStore<ac::Career>& store = g_career_run.store;
+    static int frames = 0;
+    const bool again = ++frames % 120 == 0;
+    if (again && !store.kept()) {
+        const bool unread = store.unread;
+        if (store.retry()) {
+            say("career: progress is kept again");
+            if (unread) {
+                career_join(scores_folder());   // what the file could not be asked at the start
+            }
+        }
+    }
+    const bool kept = thps4_career_kept(again) && store.kept();
+    static bool said = false;
+    if (said == kept) {
+        said = !kept;
+        say(kept ? "career: the menu's notice is gone" : "career: the menu says that progress is not being saved");
+    }
+    return kept ? nullptr : "YOUR PROGRESS IS NOT BEING SAVED";
+}
+
+// The goals screen's line after a CAREER run in which a cheat was on
+const char* career_run_note() {
+    return g_career_run.cheat && g_career_run.ended && game_options().quick_mode == QuickMode::Career ? "A CHEAT WAS ON: NOTHING IS KEPT" : nullptr;
 }
 
 bool career_result(int& got, int& total, int& fresh, int& opened) {
@@ -700,8 +733,8 @@ namespace ap = arcade_progress;
 // (Career::find, never of(): paging gives no skater the v1 file's shared career)
 std::vector<ap::Game> progress_games(int skater) {
     career_load();
-    const ac::Progress* own = g_career_run.career.find(skater);
-    const ac::Progress counted = own != nullptr ? opentony::stats::honest_progress(*own, skater, g_career_run.cheated) : ac::Progress{};
+    const ac::Progress* own = g_career_run.store.career.find(skater);
+    const ac::Progress counted = own != nullptr ? *own : ac::Progress{};
     std::vector<ap::Game> games = ap::games(&counted, runtime::host_options().thps1_levels);
     if (const Thps4Totals own = thps4_totals(skater); own.in) {
         games.push_back({"THPS4", own.goals, own.goals_of, own.gold, own.contests, true});
@@ -723,9 +756,6 @@ std::vector<int> progress_skater_list() {
 
 void progress_skaters(std::vector<int>& skaters, int& start) {
     career_load();
-    if (const std::filesystem::path folder = scores_folder(); !folder.empty()) {
-        career_read_cheats(folder);   // (a visit of this session may be new in the file)
-    }
     skaters = progress_skater_list();
     const auto at = std::find(skaters.begin(), skaters.end(), loaded_skater());
     start = at == skaters.end() ? 0 : static_cast<int>(at - skaters.begin());
@@ -816,6 +846,7 @@ void challenge_prepare_level() {
         career_load();
         g_career_run.id = career_id(g.level);
         g_career_run.seeded = false;
+        g_career_run.cheat = false;
         g.contest = host.arcade && ac::contest(g_career_run.id) && retail<std::uint8_t>(level_row(g.level) + kLevelContest) != 0;
         if (!g.contest) {
             say("career: a CAREER run on level " + std::to_string(g_career_run.id) + " (" + std::to_string(g_career_run.progress().got(g_career_run.id)) + " of " +
@@ -887,6 +918,7 @@ void challenge_before_call(std::uint32_t) {
         c.polls = 0;
         c.test_given = false;
         c.seeded = true;
+        c.cheat = scores_cheat_on();
         say("career: a run starts with " + std::to_string(c.before) + " goals got (goal mask " + std::to_string(stored.goals) + ")");
         return;
     }

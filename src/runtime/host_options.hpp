@@ -39,7 +39,7 @@ struct HostOptions {
     // also makes it default_camera); the host writes it for the launcher's next launch. Null: the game's own, each level on default_camera
     void (*camera_chosen)(int camera) = nullptr;
     // What the host asks of the level in play, answered by the front end's update (FrontScreens::update) at its next frame; the game's own behaviour with none:
-    //   1 pause: puts up the pause menu as the Start button does (the window lost its focus)
+    //   1 pause: puts up the pause menu as the Start button does, for both pads (a riding player's controller went away: standalone_platform.cpp)
     //   2 retry: pause, then take the pause menu's Retry choice on its first frame (the retry hotkey), so the pause set-up and tear-down are retail's own
     //   3 retry, menu up (set by the update itself)
     int request = 0;
@@ -184,6 +184,9 @@ struct HostOptions {
     // among them; a skater's page, the skater `index` of `count`. Null (the 32-bit build): PROGRESS greyed
     void (*arcade_progress_skaters)(std::vector<int>& skaters, int& start) = nullptr;
     void (*arcade_skater_lines)(int skater, int index, int count, std::vector<ArcadeText>& out) = nullptr;
+    // Arcade's menu says a career's progress is not being saved; the goals screen after a CAREER run says a cheat kept it from counting. Null, or a null text: nothing
+    const char* (*arcade_notice)() = nullptr;
+    const char* (*arcade_run_note)() = nullptr;
     // The pointer for the in-level menus (FrontScreens::menu_mouse), filled by the host's poll in Arcade Mode: where it is on the 512 x 240 menu layer, whether it moved, and
     // the presses since the last frame (the front end clears them as it reads them; back is a right click or Esc). seen is false until the mouse is used, and while a pad was last used.
     struct MenuMouse {

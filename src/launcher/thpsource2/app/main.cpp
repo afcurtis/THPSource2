@@ -12,6 +12,7 @@
 #include "launcher/music_library.hpp"
 #include "launcher/scores.hpp"
 #include "launcher/arcade_saves.hpp"
+#include "launcher/spare_copy.hpp"
 #include "launcher/stats.hpp"
 #include "launcher/thps4_progress.hpp"
 #include "launcher/split_rounds.hpp"
@@ -1341,7 +1342,7 @@ private:
         }
         std::error_code ec;
         fs::create_directories(where.config(), ec);
-        if (!config.save(where.ini())) {
+        if (!config.save(where.ini(), true)) {
             set_status("Cannot write " + utf8_of(where.ini()), true);
             return false;
         }
@@ -10857,6 +10858,10 @@ private:
         }
         refresh_display_modes();   // the resolution is Auto again
         set_status("", false);
+        if (save(true)) {   // now, and the spare copy of the settings before the reset goes
+            std::error_code ec;
+            fs::remove(opentony::spare::path_of(where.ini()), ec);
+        }
     }
 
     void reset_all_popup() {

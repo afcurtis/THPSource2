@@ -57,6 +57,8 @@ std::uint8_t split_two_player_byte();   // the shell's two-player byte (0x00561c
 // the bindings the keys that are not player one's are hidden from the game's chords while a player skates; after them port 1's mask is player two's (Horse: port 0
 // is the mask of the player whose turn it is), and the keys come back for everything else that reads them.
 int split_p1_pad();
+bool split_p1_keyboard();   // the keyboard is (also) player one's: always so without a Split Screen
+int split_p2_pad();         // player two's controller, -1 none or no Split Screen
 void split_before_bindings();
 void split_after_bindings(const OtHalInputState& state);
 int split_rumble_pad(std::uint32_t port);

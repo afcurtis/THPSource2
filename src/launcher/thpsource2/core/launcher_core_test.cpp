@@ -114,6 +114,20 @@ void test_files_kept(const fs::path& scratch) {
     file = IniFile::load(ini);
     file.set("Game", "LastCamera", "1");
     CHECK(!file.unreadable() && file.save(ini) && IniFile::load(ini).get_int("Game", "LastCamera", 0) == 1);
+    {   // the settings file's spare copy (launcher/spare_copy.hpp); a file saved without one keeps none
+        const fs::path spare = opentony::spare::path_of(ini);
+        CHECK(!fs::exists(spare) && file.save(ini) && !fs::exists(spare));
+        file.set("Game", "LastCamera", "2");
+        CHECK(file.save(ini, true) && IniFile::load(spare).get_int("Game", "LastCamera", 0) == 1);
+        for (const std::string& damaged : {std::string(), std::string("\r\n"), std::string(64, '\0')}) {
+            std::ofstream(ini, std::ios::binary | std::ios::trunc) << damaged;
+            CHECK(IniFile::load(ini).get_int("Game", "LastCamera", 0) == 1 && fs::file_size(ini) == fs::file_size(spare));
+        }
+        fs::remove(ini);   // taken away: the defaults, and the old settings do not come back
+        CHECK(!IniFile::load(ini).get("Game", "LastCamera") && file.save(ini, true) && !fs::exists(spare));
+        file.set("Game", "LastCamera", "1");
+        CHECK(file.save(ini));
+    }
 #ifndef _WIN32
     const fs::path scores = scratch / "kept_scores.tsv", stats = scratch / "kept_stats.tsv", trophies = scratch / "kept_trophies.tsv";
     opentony::scores::Record run;
@@ -2952,10 +2966,11 @@ void test_stats(const fs::path& scratch) {
                 for (int skater = 0; skater < 8; ++skater) {
                     before.push_back(launcher_share(skater));
                 }
+                CHECK(st::drop_cheat_goals(file, cheated) == (start == 0));
                 CHECK(st::join_careers(file, st::honest_saves(st::load_career_saves(own), cheated), runs) == (start == 0));
                 for (int skater = 0; skater < 8; ++skater) {
                     const ac::Progress* p = file.find(skater);
-                    const ac::Progress counted = p != nullptr ? st::honest_progress(*p, skater, cheated) : ac::Progress{};
+                    const ac::Progress counted = p != nullptr ? *p : ac::Progress{};
                     int got = 0, of = 0;
                     for (const ap::Game& g : ap::games(&counted, true)) {
                         got += g.goals + g.gold, of += g.goals_of + g.gold_of;
@@ -2964,9 +2979,18 @@ void test_stats(const fs::path& scratch) {
                 }
             }
             CHECK(launcher_share(0).first == 9 + 6 + 6 + 1 && read_file(own / "TONY.SAV") == std::string(classic.begin(), classic.end()));
-            ac::Progress with_cheat;
-            with_cheat.merge(0, 0x3ff, 0, 0);
-            CHECK(st::honest_progress(with_cheat, 0, cheated).got(0) == 9 && st::honest_progress(with_cheat, 1, cheated).got(0) == 10 && with_cheat.got(0) == 10);
+            // an older build kept the goal: taken out once, the levels it opened stay open, and got again without a cheat it counts, for the launcher too
+            ac::Career kept;
+            kept.own(0).merge(0, 0x3ff, 0, 0);
+            kept.own(1).merge(0, 0x3ff, 0, 0);
+            const int counter = kept.own(0).counter(2);
+            CHECK(kept.save(own / "arcade_career.tsv") && !st::load_arcade_career(own, {cheat}).goal(0, 0, 3));
+            CHECK(st::drop_cheat_goals(kept, cheated) && !st::drop_cheat_goals(kept, cheated));
+            CHECK(kept.own(0).got(0) == 9 && kept.own(1).got(0) == 10 && kept.own(0).counter(2) == counter && kept.own(0).game_cash(2) < counter);
+            CHECK(kept.save(own / "arcade_career.tsv"));
+            ac::Career again;
+            CHECK(again.load(own / "arcade_career.tsv") && again.checked() && again.own(0).got(0) == 9 && again.own(0).counter(2) == counter);
+            CHECK(again.own(0).merge(0, 1u << 3, 0, 0) && again.save(own / "arcade_career.tsv") && st::load_arcade_career(own, {cheat}).goal(0, 0, 3));
         }
         // the Hangar's bit 0 is the first of its gaps in the game's table; the visits' gap is another
         const auto gaps = st::level_gaps({v}, 0, all);
@@ -4510,6 +4534,10 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         tr::Sources again;
         again.career.of(0).merge(0, 1u << 4, 0, 0);
         again.visits = {with_goals(0, 0, {4}), cheat};
+        CHECK(value("t2.barrel_of_laughs", again).met);
+        again.visits = {cheat};   // a checked career file (no goal in it was got with a cheat on): got again, it counts
+        CHECK(!value("t2.barrel_of_laughs", again).met);
+        again.career.set_checked();
         CHECK(value("t2.barrel_of_laughs", again).met);
     }
     {   // tricks: the name with its marks, stance and short forms; whose, where; a special is not the ordinary trick of its name

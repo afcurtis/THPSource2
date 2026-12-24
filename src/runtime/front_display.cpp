@@ -279,6 +279,16 @@ void FrontScreens::display() {
             if (global_word(m_, front::kStatus) == front::kStatusArcadeLevels) {
                 arcade_to_beat_display();
             }
+            if (global_word(m_, front::kStatus) == front::kStatusArcade && host_options().arcade_notice != nullptr) {
+                if (const char* notice = host_options().arcade_notice()) {
+                    mess_scale(0xa0);
+                    mess_justify(1);
+                    mess_rgb(0xb6, 0x84, 0x24);
+                    arcade_low_line(0xe0, notice);
+                    mess_justify(0);
+                    mess_scale(0x100);
+                }
+            }
         }
         return;
     case front::kStatusArcadeProgress:   // Arcade's PROGRESS (FrontScreens::arcade_progress_update)

@@ -200,6 +200,7 @@ void FrontScreens::update() {
         const bool by_service = (engine_value(0x004de0a0, {1, b.select}) & 0xff) != 0;
         int& host_request = host_options().request;
         const bool by_host = host_request == 1 || host_request == 2;
+        const bool pad_gone = host_request == 1;
         if (host_request == 1) {
             host_request = 0;
         } else if (host_request == 2) {
@@ -207,7 +208,7 @@ void FrontScreens::update() {
         }
         if (by_host && b.select == 0) {
             set_global_word(m_, 0x005618d4, 1);   // the pause is the first pad's Start (poll_buttons' latch): the menu is its own, and the check below has a pad to name
-            set_global_word(m_, 0x005618d0, 0);
+            set_global_word(m_, 0x005618d0, pad_gone ? 1 : 0);   // (a controller went away: both pads', so whoever still has one can go on)
         }
         const bool pause = by_host || by_service || b.select != 0 || global_word(m_, 0x0056b144) == 0 ||
                            (global_word(m_, front::kPlayerCount) == 2 && global_word(m_, 0x0056b2b0) == 0 && global_byte(m_, 0x00561990) == 0 && global_word(m_, kLevelEventLatch) != 1);

@@ -29,8 +29,8 @@ unchanged: the visit in play. Never `add` a visit still open: sums would count t
 
 - **What counts:** single player visits, any game's moves, any skater where the rule names none. Not the custom park, replays, demos or Split Screen.
 - **Cheats:** a visit with a cheat on counts for nothing from the moment it is on; what was earned before in that visit stays. Max stats is no cheat. The saves do not know about cheats, so `build_world` takes a goal
-  out of `arcade_career.tsv` or a `*.SAV` when `stats.tsv` shows that skater got it on that level in a cheat visit and in no clean one. Left open: with `stats.tsv` deleted such a goal counts again, a gap a
-  `*.SAV` holds from a cheat visit counts, and that skater cannot get the cheated goal again in CAREER.
+  out of `arcade_career.tsv` or a `*.SAV` when `stats.tsv` shows that skater got it on that level in a cheat visit and in no clean one. A career file marked `# cheats checked`
+  is trusted whole: Arcade keeps nothing got with a cheat on since 2026-12-24 (docs/ARCADE_MODE.md "One career"). Left open: with `stats.tsv` deleted a `*.SAV`'s cheated goal counts again, and a gap a `*.SAV` holds from a cheat visit counts.
 - **An imported set is there** only with its gaps and its goals (`Import::there`: `gaps.bin` with `goals.bin`, or `goals4.bin`). Otherwise nothing mentions it; its log lines stay.
 - **THPS4:** gap ids below 1000 (the goals' own) and `0x1000` kinds (spine transfers) are not counted (`stats::counted_gap_level`). HORSE and contests go by the goal's type, not its row; a pro's own goal has `skater >= 0`.
 

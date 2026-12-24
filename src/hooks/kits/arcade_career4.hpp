@@ -161,6 +161,22 @@ public:
         at.items |= items;
         return fresh;
     }
+    // another file's or session's progress of the same skater: what it got, and the levels it bought that this one has not
+    void join(const Progress& other) {
+        int last = 0;
+        for (std::size_t row = 0; row < levels_.size(); ++row) {
+            merge(static_cast<int>(row), other.levels_[row].got, other.levels_[row].items);
+            last = std::max(last, levels_[row].bought);
+        }
+        for (int order = 1; order <= kLevels; ++order) {
+            for (std::size_t row = 0; row < levels_.size(); ++row) {
+                if (other.levels_[row].bought == order && levels_[row].bought == 0) {
+                    levels_[row].bought = ++last;
+                    levels_[row].paid = other.levels_[row].paid;
+                }
+            }
+        }
+    }
     // the first level that could be bought now, -1 none
     [[nodiscard]] int for_sale(const t4::Goals& goals) const {
         for (int row = 1; row < kLevels; ++row) {
@@ -290,6 +306,11 @@ public:
         return it == skaters_.end() ? nullptr : &it->second;
     }
     Progress& of(int skater) { return skaters_[skater]; }
+    void join(const Career& other) {
+        for (const auto& [skater, progress] : other.skaters_) {
+            skaters_[skater].join(progress);
+        }
+    }
     void read(std::istream& in) {
         skaters_.clear();
         kept_.clear();
@@ -337,13 +358,10 @@ public:
     bool load(const std::filesystem::path& path) {
         skaters_.clear();
         kept_.clear();
-        std::ifstream in(path, std::ios::binary);
-        if (!in) {
-            std::error_code error;
-            return !std::filesystem::exists(path, error) && !error;
-        }
+        const opentony::spare::File file = opentony::spare::load(path, opentony::spare::good_career);   // (a damaged one is replaced from its spare copy)
+        std::istringstream in(file.text);
         read(in);
-        return !in.bad();
+        return file.state != opentony::spare::State::Unreadable;
     }
     bool save(const std::filesystem::path& path) const {
         std::filesystem::path temporary = path;
@@ -358,6 +376,7 @@ public:
                 return false;
             }
         }
+        opentony::spare::keep(path, opentony::spare::good_career);
         std::error_code error;
         std::filesystem::rename(temporary, path, error);
         return !error;

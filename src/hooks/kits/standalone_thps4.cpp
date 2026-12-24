@@ -16,6 +16,7 @@
 // OT_THPS4_GOT=BITS (hex): these rows count as got when a level is entered, for the probes to reach goals behind others.
 // OT_THPS4_TOTAL=N[,1] adds N goals (and a pro's goal) got on other levels, for the pros' rows; OT_THPS4_ITEMS=BITS (hex) has the level's items taken.
 #include "arcade_career4.hpp"
+#include "career_store.hpp"
 #include "standalone_moves.hpp"
 #include "standalone_new_skaters.hpp"
 #include "standalone_options.hpp"
@@ -144,27 +145,24 @@ void say(const std::string& line) {
 }
 
 namespace c4 = arcade_career4;
-struct Saved {
-    c4::Career career;
-    bool loaded = false;
-    std::filesystem::path path;   // empty: kept for the session only
-} g_saved;
+CareerStore<c4::Career> g_saved;
 
 c4::Career& saved() {
     if (!g_saved.loaded) {
         g_saved.loaded = true;
         if (const std::filesystem::path folder = scores_folder(); !folder.empty() && runtime::host_options().arcade) {
             const std::filesystem::path path = folder / c4::kFileName;
-            const bool good = g_saved.career.load(path);
-            g_saved.path = good ? path : std::filesystem::path();
-            say(good ? "career progress read" : "the career's progress file cannot be read: this session's is not kept");
+            say(g_saved.open(path) ? "career progress read" : "the career's progress file cannot be read: this session's is not kept");
+            if (std::error_code ec; g_saved.kept() && std::filesystem::exists(path, ec)) {
+                (void)g_saved.write();   // (a file that cannot be written is known before a goal is got)
+            }
         }
     }
     return g_saved.career;
 }
 
 void save() {
-    if (!g_saved.path.empty() && !g_saved.career.save(g_saved.path)) {
+    if (!g_saved.write()) {
         say("the career's progress file could not be written");
     }
 }
@@ -1213,6 +1211,14 @@ void thps4_run_begins() {
     g.career.seed(static_cast<std::uint32_t>(retail<std::int32_t>(kAnimationClock)) ^ 0x5a17u);
     say("free roam on level " + std::to_string(g.level) + ", " + std::to_string(powerups.size()) + " power-up nodes, goals got " + std::to_string(g.career.got()) + ", difficulty " +
         std::to_string(difficulty) + ", skater " + std::to_string(g.skater));
+}
+
+bool thps4_career_kept(bool again) {
+    if (!runtime::host_options().career_thps4) {
+        return true;
+    }
+    (void)saved();
+    return g_saved.kept() || (again && g_saved.retry());
 }
 
 int thps4_career_state(int row) {

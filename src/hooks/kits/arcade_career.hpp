@@ -16,10 +16,13 @@
 //
 // The file (Saves\arcade_career.tsv, beside highscores.tsv): a version line, a header, then one line a skater's level: skater (the Select Player row), id, the goal
 // word, the two cash words (decimal). Read whole, written whole (a temporary file renamed over it). A line that does not read is skipped; an unknown id is kept as it is.
+// "# cheats checked" says no goal in it was got with a cheat on: a run keeps nothing from the moment one is on, and the goals an older build kept are taken out once, by
+// stats.tsv (stats::drop_cheat_goals), and can be got again. "# opened" lines (skater, id, goals) are those, for the levels they opened stay open. An older build skips both.
 // A v1 file's lines (no skater) are the shared progress of 2026-12-12: the first skater who has none takes them.
 #pragma once
 
 #include "../../launcher/scores.hpp"
+#include "../../launcher/spare_copy.hpp"
 #include "arcade_career_cash_generated.hpp"
 
 #include <array>
@@ -49,6 +52,8 @@ constexpr int kThps1First = 14;
 constexpr int kThps3First = 23;
 constexpr const char* kVersionLine = "# THPSource2 arcade career v2";
 constexpr const char* kHeaderLine = "skater\tlevel\tgoals\tcash0\tcash1";
+constexpr const char* kCheckedLine = "# cheats checked";
+constexpr const char* kOpenedWord = "# opened\t";
 constexpr int kShared = -1;   // a v1 line's owner: no skater yet
 
 enum Medal : int { kNone, kBronze, kSilver, kGold };
@@ -197,6 +202,7 @@ inline bool set_thps3(Thps3 data) {
 struct Level {
     std::uint16_t goals = 0;
     std::uint32_t cash[2] = {0, 0};
+    std::uint16_t opened = 0;   // goals taken out for a cheat: not got, and counted only for the levels they had opened (Progress::counter)
 };
 
 // a contest's best medal in its goal word
@@ -316,11 +322,13 @@ public:
     [[nodiscard]] int medal(int id) const { return contest(id) ? medal_of_word(level(id).goals) : kNone; }
     // a goal level with every goal, a contest with gold
     [[nodiscard]] bool complete(int id) const { return contest(id) ? medal(id) >= kGold : got(id) >= total(id); }
-    // the game's counter: THPS2 its cash, THPS1 its tapes, THPS3 its goals
+    // the game's counter, for what is open: THPS2 its cash, THPS1 its tapes, THPS3 its goals
     [[nodiscard]] int counter(int game) const {
         int sum = 0;
         for (const int id : order(game)) {
-            sum += game == 2 ? cash(id, level(id)) : contest(id) ? 0 : popcount16(static_cast<std::uint16_t>(level(id).goals & (game == 1 ? 0x1f : 0x3ff)));
+            Level at = level(id);
+            at.goals = static_cast<std::uint16_t>(at.goals | at.opened);
+            sum += game == 2 ? cash(id, at) : contest(id) ? 0 : popcount16(static_cast<std::uint16_t>(at.goals & (game == 1 ? 0x1f : 0x3ff)));
         }
         return sum;
     }
@@ -358,6 +366,19 @@ public:
         at.cash[0] |= cash0;
         at.cash[1] |= cash1;
         return at.goals != was.goals || at.cash[0] != was.cash[0] || at.cash[1] != was.cash[1];
+    }
+    // goals got only with a cheat on: to be got again
+    void take_out(int id, std::uint16_t goals) {
+        Level& at = levels_[id];
+        at.opened = static_cast<std::uint16_t>(at.opened | (at.goals & goals));
+        at.goals = static_cast<std::uint16_t>(at.goals & ~goals);
+    }
+    // another file's or session's progress of the same skater
+    void join(const Progress& other) {
+        for (const auto& [id, at] : other.levels_) {
+            merge(id, at.goals, at.cash[0], at.cash[1]);
+            levels_[id].opened = static_cast<std::uint16_t>(levels_[id].opened | at.opened);
+        }
     }
     // a contest ended with this medal: kept when better (its bit merged); returns the purse it adds (0: no better medal)
     int award(int id, int got_medal) {
@@ -461,6 +482,15 @@ public:
     }
     // this skater's own, made when there is none; never the v1 file's (stats::join_careers)
     Progress& own(int skater) { return skaters_[skater]; }
+    // no goal of it was got with a cheat on (kCheckedLine)
+    [[nodiscard]] bool checked() const { return checked_; }
+    void set_checked() { checked_ = true; }
+    [[nodiscard]] const std::map<int, Progress>& all() const { return skaters_; }
+    void join(const Career& other) {
+        for (const auto& [skater, progress] : other.skaters_) {
+            skaters_[skater].join(progress);
+        }
+    }
     // this skater's progress; a skater with none takes the v1 file's shared progress
     Progress& of(int skater) {
         auto it = skaters_.find(skater);
@@ -477,10 +507,17 @@ public:
     }
     void read(std::istream& in) {
         skaters_.clear();
+        checked_ = false;
+        std::vector<std::array<int, 3>> opened;
         std::string line;
         while (std::getline(in, line)) {
             if (!line.empty() && line.back() == '\r') {
                 line.pop_back();
+            }
+            checked_ = checked_ || line == kCheckedLine;
+            if (std::array<int, 3> at{}; line.rfind(kOpenedWord, 0) == 0 && std::sscanf(line.c_str() + std::string(kOpenedWord).size(), "%d\t%d\t%d", &at[0], &at[1], &at[2]) == 3 &&
+                                         at[0] >= 0 && at[0] <= 63 && at[1] >= 0 && at[1] <= 63 && at[2] >= 0 && at[2] <= 0x3ff) {
+                opened.push_back(at);
             }
             if (line.empty() || line[0] == '#' || line.rfind("level\t", 0) == 0 || line.rfind("skater\t", 0) == 0) {
                 continue;
@@ -515,9 +552,25 @@ public:
             level.cash[1] = static_cast<std::uint32_t>(f[k + 3]);
             skaters_[skater].set(static_cast<int>(f[k]), level);
         }
+        for (const auto& [skater, id, goals] : opened) {
+            Level level = skaters_[skater].level(id);
+            level.opened = static_cast<std::uint16_t>(goals);
+            skaters_[skater].set(id, level);
+        }
     }
     void write(std::ostream& out) const {
-        out << kVersionLine << '\n' << kHeaderLine << '\n';
+        out << kVersionLine << '\n';
+        if (checked_) {
+            out << kCheckedLine << '\n';
+        }
+        for (const auto& [skater, progress] : skaters_) {
+            for (const auto& [id, at] : progress.all()) {
+                if (at.opened != 0) {
+                    out << kOpenedWord << skater << '\t' << id << '\t' << at.opened << '\n';
+                }
+            }
+        }
+        out << kHeaderLine << '\n';
         for (const auto& [skater, progress] : skaters_) {
             for (const auto& [id, at] : progress.all()) {
                 out << skater << '\t' << id << '\t' << at.goals << '\t' << at.cash[0] << '\t' << at.cash[1] << '\n';
@@ -527,13 +580,10 @@ public:
     // false: there is a file and it cannot be read (it must not be written over)
     bool load(const std::filesystem::path& path) {
         skaters_.clear();
-        std::ifstream in(path, std::ios::binary);
-        if (!in) {
-            std::error_code error;
-            return !std::filesystem::exists(path, error) && !error;
-        }
+        const opentony::spare::File file = opentony::spare::load(path, opentony::spare::good_career);   // (a damaged one is replaced from its spare copy)
+        std::istringstream in(file.text);
         read(in);
-        return !in.bad();
+        return file.state != opentony::spare::State::Unreadable;
     }
     // written whole to a temporary beside it, then renamed over it: a run cut off leaves the old file or the new, never half of one
     bool save(const std::filesystem::path& path) const {
@@ -550,6 +600,7 @@ public:
                 return false;
             }
         }
+        opentony::spare::keep(path, opentony::spare::good_career);
         std::error_code error;
         std::filesystem::rename(temporary, path, error);
         return !error;
@@ -557,6 +608,7 @@ public:
 
 private:
     std::map<int, Progress> skaters_;
+    bool checked_ = false;
 };
 
 }  // namespace opentony::kitdll::arcade_career
