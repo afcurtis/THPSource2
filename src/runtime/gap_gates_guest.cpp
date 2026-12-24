@@ -241,11 +241,11 @@ const Level* current(RetailMemory& m) {
     if (!host_options().gap_gates || host_options().arcade_menu_view || word(m, kPlayers) == 0) {
         return nullptr;
     }
-    using Key = std::tuple<Word, Word, Word, Word, Word, Word, Word>;
+    using Key = std::tuple<Word, Word, Word, Word, Word, Word, Word, int>;
     static Key held{};
     static Level level;
     const Word number = word(m, kLevelNumber);
-    const Key key{word(m, kCommandPoints), word(m, kEnvironmentList), word(m, kEnvSlots), word(m, kEnvSlots + 4), word(m, kRecords), word(m, kGapTable), number};
+    const Key key{word(m, kCommandPoints), word(m, kEnvironmentList), word(m, kEnvSlots), word(m, kEnvSlots + 4), word(m, kRecords), word(m, kGapTable), number, host_options().level_set};
     if (key != held) {
         held = key;
         level = {};
