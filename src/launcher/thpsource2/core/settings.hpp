@@ -187,6 +187,9 @@ struct Settings {
     // 3 PlayStation, 4 Original PSX. A preset option: Enhanced Automatic, Original PC Off, Original PSX 4. A file without the key: the value of the built-in
     // preset the rest of it is on, else Automatic
     int button_icons = 1;
+    // [Gamepad] ClassicButtonIcons (0; no control in the launcher; the person, 2026-12-24): 1 lets Button icons change the texts of Classic Mode and Split Screen too.
+    // 0: Button icons is Arcade Mode's alone, and the others keep the original's texts
+    bool classic_button_icons = false;
     // Menu Back button ([Gamepad] MenuBack): B / circle goes back in the game's menus as Y / triangle does (0, also for a file without the key), or Y / triangle alone, the
     // original's (1). What a button does, not a look: no preset has it (OT_MENU_BACK, src/hooks/kits/menu_back.hpp)
     int menu_back = 0;

@@ -8,7 +8,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
   skater's controls do not change. With the movement stick on the right, the left stick looks; with the left or none, the right one. The look stands down where the
   game owns the camera (end-of-run swing, replays, level intros, bails). Plan and facts: THPS2 `docs/plans/camera.md`.
 
-- **Button icons (LaunchFixes M4c).** The game's texts that name a key name the button that does it on the device used last, a pad's as a picture, and Arcade's menus have a line of buttons (`docs/ARCADE_MODE.md`,
+- **Button icons (LaunchFixes M4c).** Arcade Mode's alone since 2026-12-24 (the person: no button swaps in Classic Mode for now): `launch_environment` sends `OT_BUTTON_ICONS=off` to every other launch unless the file has `[Gamepad] ClassicButtonIcons=1` (written as 0, no control in the launcher). The game's texts that name a key name the button that does it on the device used last, a pad's as a picture, and Arcade's menus have a line of buttons (`docs/ARCADE_MODE.md`,
   "The line of buttons"). The one answer to "the prompt for this action on this device" is `standalone_prompts.cpp` (`token`): the action's chord in the control mode in force (`kSlots`) or its `[JOYPAD]` button, so the
   player's mapping counts; the pad's kind is `OtHalGamepadState::kind`; in a Split Screen the player who pressed last. Names, sets, picture numbers and retail's lines are in `src/runtime/button_prompts.hpp`, the
   drawings in `button_art.hpp` (code, no files; look at them with `scripts/play/shots/button_sheet.sh`). A picture is one character of a text (0x90 on): `FontTools` swaps a line as it measures or draws it

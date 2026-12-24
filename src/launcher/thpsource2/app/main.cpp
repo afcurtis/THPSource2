@@ -1239,6 +1239,7 @@ private:
     opentony::stats::SavedCareer saved_career;   // the goals, medals and gaps of the career files (Saves\*.SAV and Arcade's Saves\arcade_career.tsv, joined), read with it
     opentony::thps4_progress::Progress thps4;   // THPS4's own career (Saves\arcade_career4.tsv over the import's goals), read with them
     bool stat_loaded = false;
+    opentony::stats::SkaterGaps skater_gaps;   // who landed which gaps (load_stats)
     std::optional<opentony::stats::Completion> overall;   // every level's completion together (overall_completion), worked out again when either file is read
     TrophiesPage trophies;   // the Trophies page (app/trophies_page.hpp): read when it opens
     int stats_sub = 0;              // its sub-page (kStatsPages, the Levels first): back to the Levels grid each time the page is opened (open_stats)
@@ -4649,7 +4650,7 @@ private:
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
         static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Original PSX"};
-        combo_row("Button icons", "Shows your controller's buttons in the game's messages and Arcade's menus. Automatic picks them for your controller. Original PSX is the button pictures of the PlayStation game. Off keeps the original messages.",
+        combo_row("Button icons", "Shows your controller's buttons in Arcade Mode's menus and messages. Classic Mode and Split Screen keep the original messages. Automatic picks them for your controller. Original PSX is the button pictures of the PlayStation game. Off keeps the original messages.",
                   settings.button_icons, kButtonIcons, 5);
         static const char* const kMenuBack[] = {"B / circle", "Y / triangle (original)"};
         combo_row("Menu Back button", "The button that goes back in the game's menus. With B / circle, Y / triangle still works too. While you skate, both do their usual moves.", settings.menu_back, kMenuBack, 2);
@@ -5429,6 +5430,7 @@ private:
 
     void load_stats() {
         stat_file = opentony::stats::load(where.stats());
+        skater_gaps = opentony::stats::gaps_by_skater(stat_file.visits);
         // a park's visits (a custom park, Arcade's pre-made parks: level 13) count in the totals and set no record, have no card and name no home turf
         // (stats.hpp park_visit; plans THPS3+4.md L9, the person 2026-12-21; before, they were dropped whole)
         // THPS3's and THPS4's gap names, from the import's gaps.bin (none without one): their cards count gaps as THPS2's do (plans THPS3+4.md L8)
@@ -5538,6 +5540,21 @@ private:
     opentony::stats::Career skater_career(int skater) const {
         return opentony::stats::skater_career(stat_file.visits, skater, board.records, saved_career, thps3_career());
     }
+    // a skater's gaps in a game (1..4); none for a game that is not a row of the game's own PROGRESS
+    opentony::stats::GapShare skater_game_gaps(int skater, int game) const {
+        if ((game == 3 && !thps3_career()) || (game == 4 && thps4.empty())) {
+            return {};
+        }
+        return opentony::stats::game_gaps(skater_gaps, skater, game);
+    }
+    opentony::stats::GapShare skater_all_gaps(int skater) const {
+        opentony::stats::GapShare sum;
+        for (int game = 1; game <= 4; ++game) {
+            const opentony::stats::GapShare g = skater_game_gaps(skater, game);
+            sum.found += g.found, sum.total += g.total;
+        }
+        return sum;
+    }
     // every career goal got, a goal once a skater, THPS4's too (Lifetime)
     std::int64_t career_goals() const {
         std::int64_t n = opentony::stats::goals_got(stat_file.visits, saved_career);
@@ -5546,7 +5563,7 @@ private:
         }
         return n;
     }
-    // a card's completion: got and total, a level's gaps, goals and golds or a skater's career
+    // a card's completion: got and total, a level's gaps, goals and golds or a skater's career and gaps (the game's COMPLETE %)
     std::pair<int, int> place_completion(bool level, int id) const {
         if (level) {
             const opentony::stats::Completion c = level_completion(id);
@@ -5554,7 +5571,8 @@ private:
         }
         const opentony::stats::Career career = skater_career(id);
         const auto own = thps4.totals(id);
-        return {career.got + own.goals, career.total + own.goals_of};
+        const opentony::stats::GapShare gaps = skater_all_gaps(id);
+        return {career.got + own.goals + gaps.found, career.total + own.goals_of + gaps.total};
     }
     // Everything on the Levels grid together, each goal and gold with each skater (skater_total) as on the cards; THPS3 and THPS4 when their cards are there
     const opentony::stats::Completion& overall_completion() {
@@ -6213,7 +6231,7 @@ private:
                     completion_seal(ImVec2(std::floor(name_max.x + px(8.0f) + r) + 0.5f, std::floor((name_min.y + name_max.y) * 0.5f) + 0.5f), r);
                     if (ImGui::IsMouseHoveringRect(ImVec2(name_max.x, name_min.y), ImVec2(name_max.x + px(8.0f) + r * 2.0f, name_max.y))) {
                         ImGui::SetTooltip("%s", levels ? ("Level complete: every gap, and every goal and gold with each of the " + std::to_string(st::skater_total()) + " skaters.").c_str()
-                                                       : "Career complete: every goal and gold.");
+                                                       : "Complete: every goal, gold and gap.");
                     }
                 }
                 if (game_tag != nullptr) {
@@ -6420,11 +6438,18 @@ private:
         } else {
             const st::Career career = skater_career(id);
             const auto own = thps4.totals(id);
-            done = career.got + own.goals;
-            of = career.total + own.goals_of;
+            const st::GapShare gaps = skater_all_gaps(id);
+            done = career.got + own.goals + gaps.found;
+            of = career.total + own.goals_of + gaps.total;
             done_tip = "Career goals and contest golds: " + std::to_string(career.got) + " / " + std::to_string(career.total);
             if (own.goals_of > 0) {
                 done_tip += "\nTHPS4 career goals: " + std::to_string(own.goals) + " / " + std::to_string(own.goals_of);
+            }
+            done_tip += "\nGaps: " + std::to_string(gaps.found) + " / " + std::to_string(gaps.total);
+            for (int game = 1; game <= 4; ++game) {
+                if (const st::GapShare g = skater_game_gaps(id, game); g.total > 0) {
+                    done_tip += "\n  THPS" + std::to_string(game) + ": " + std::to_string(g.found) + " / " + std::to_string(g.total);
+                }
             }
         }
         if (ImGui::BeginTable("##placenumbers", (of > 0 ? 1 : 0) + (level ? 5 : 4), ImGuiTableFlags_SizingStretchSame)) {
@@ -6627,9 +6652,14 @@ private:
         return names;
     }
 
+    static constexpr int kThps4CareerEnd = opentony::scores::kThps4First + opentony::runtime::arcade::kThps4CareerLevels;   // past THPS4's last career level
+
     // A THPS4 level's page: every goal of its career with the skaters who have it (the game's own save: the visits do not hold these), and who has opened the level
     void stats_thps4_goals(int level) {
         namespace st = opentony::stats;
+        if (level >= kThps4CareerEnd) {
+            return;   // Little Big World: no goals, no career level
+        }
         if (thps4.empty()) {
             stats_heading("Career goals");
             dim_wrapped(no_thps4_goals().c_str());
@@ -6690,7 +6720,7 @@ private:
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%s", "Goals from the THPS4 page of Arcade Mode's Career. Each skater has their own.\nGoal points buy levels there.");
         }
-        ImGui::TextColored(kDim, "%d goal %s to spend \xc2\xb7 %d / %d levels open \xc2\xb7 %d %s", t.points, t.points == 1 ? "point" : "points", t.open, sc::kThps4Count,
+        ImGui::TextColored(kDim, "%d goal %s to spend \xc2\xb7 %d / %d levels open \xc2\xb7 %d %s", t.points, t.points == 1 ? "point" : "points", t.open, kThps4CareerEnd - sc::kThps4First,
                            t.medals(), t.medals() == 1 ? "medal" : "medals");
         if (t.medals() > 0 && ImGui::IsItemHovered()) {
             ImGui::SetTooltip("%d gold, %d silver, %d bronze", t.gold, t.silver, t.bronze);
@@ -6703,7 +6733,7 @@ private:
         ImGui::TableSetupColumn("##done", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
         int chosen = -1;
-        for (int level = sc::kThps4First; level < sc::kThps4First + sc::kThps4Count; ++level) {
+        for (int level = sc::kThps4First; level < kThps4CareerEnd; ++level) {
             const int got = thps4.goals_got(skater, level), all = thps4.goals_of(level), medal = thps4.medal(skater, level);
             const bool open = thps4.open(skater, level);
             ImGui::TableNextRow();
@@ -6725,7 +6755,7 @@ private:
                 static constexpr const char* kMedals[] = {"", "\nContest: bronze. Gold gets the goal.", "\nContest: silver. Gold gets the goal.", "\nContest: gold."};
                 std::string tip = open ? "" : "Not open yet: costs " + std::to_string(thps4.price(level)) + " goal points.\n";
                 const std::vector<std::string> missing = thps4.missing(skater, level);
-                tip += all == 0 ? "No goals here, just free roam." : missing.empty() ? "All " + std::to_string(all) + " goals." : "Still to get:";
+                tip += missing.empty() ? "All " + std::to_string(all) + " goals." : "Still to get:";
                 for (std::size_t k = 0; k < missing.size(); ++k) {   // two a line: up to 28
                     tip += (k % 2 == 0 ? "\n  " : ", ") + missing[k];
                 }
@@ -6735,8 +6765,6 @@ private:
             ImGui::TableNextColumn();
             if (!open && got == 0) {
                 ImGui::TextColored(kDim, "%d goal points", thps4.price(level));
-            } else if (all == 0) {
-                ImGui::TextColored(kDim, "%s", "Free roam");
             } else {
                 stats_goal_bar(got, all, gold, medal == 3 ? 1 : 0);
             }

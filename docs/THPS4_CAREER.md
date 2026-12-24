@@ -47,8 +47,8 @@ See "Its own goals (A10)".
 
 - F6: levels are **bought** with goal points, in any order, for the disc's prices (0, 10, 10, 30, 30, 10, 20, 100). Enter on a locked line asks, a second Enter buys (not
   within 10 frames of the first); Back or moving off drops the question. The number of levels bought before one is its difficulty (`Career::begin`).
-- F6: **Little Big World is for sale only once the other seven are open.** All points there are (210) equal all prices exactly, so bought sooner it could leave a skater
-  stuck for good. It takes no step of difficulty. It needs every point: the pros' goals and gold in every contest. This is our rule, not THPS4's.
+- **Little Big World is no career level** (the person, 2026-12-24: levels without goals are in no career; until then it was sold last, for the 100 points left). `kCareerLevels` 7
+  (`arcade::kThps4CareerLevels`). Its row in the file is read and written back; the points an older build took for it count as in hand. All 210 points still buy the other seven.
 - F6: progress is per skater (THPS4 shares it), in a file of its own, `Saves\arcade_career4.tsv`: older builds do not know it and leave it alone. Written as a goal,
   medal or item is got and as a level is bought. A run in which a cheat was on keeps nothing, and its last page says so.
 - F6: leaving a run shows a page of its new goals and points, then RETRY / CHANGE LEVEL / QUIT. THPS4 career runs go on no score board (the score words are zeroed).

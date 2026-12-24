@@ -1329,7 +1329,7 @@ std::string thps4_career_text(int row, bool second) {
 
 int thps4_career_buy(int id, bool confirmed) {
     const int row = id - c4::kFirstId;
-    if (!runtime::host_options().career_thps4 || row < 0 || row >= c4::kLevels) {
+    if (!runtime::host_options().career_thps4 || row < 0 || row >= c4::kCareerLevels) {
         return 0;
     }
     const t4::Goals& goals = level_set_thps4_goals();

@@ -93,7 +93,7 @@ prefix, a list word cut short with a full stop ("impos.") being the start of the
 `bail_trend`, `record_timeline`, `session_rows`), tested in `test_stats`.
 
 **What counts as a career goal** (2026-12-23, ArcadePolishDec23 M3d): only what a career file has: `arcade_career.tsv`, `arcade_career4.tsv` and the `*.SAV`. The visits' goals count nowhere (a speed
-run's are among them, unmarked, and it has no clock); they give a got goal its fastest time. So a skater's Completion is the game's COMPLETE % (THPS3 counts only with its goals imported, `thps3_career`).
+run's are among them, unmarked, and it has no clock); they give a got goal its fastest time. Since 2026-12-24 the gaps the skater landed count too (`game_gaps`, `App::skater_all_gaps`; by game in the Completion's tooltip). So a skater's Completion is the game's COMPLETE % (THPS3 counts only with its goals imported, `thps3_career`).
 Medals: the career files and the scores file. Lifetime's "Career goals completed" is the career files' count, THPS4's with it. Where a paragraph below says a goal is joined with the visits', this holds.
 
 **The original game's saves** (2026-12-22, FixBatchDec22 B2; `src/launcher/career_saves.hpp`, checked in `launcher_core_test`). The collector counts a goal only when it sees it given, and a goal

@@ -828,18 +828,13 @@ struct GapFound {
 
 // A gap is a `gap` record (S5: a kind 2 entry) or a trick line whose name is in square brackets (the game pushes some gaps as ordinary entries); the name is
 // shown without the brackets
-inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
-    std::map<std::pair<int, std::string>, GapFound> found;
-    const auto add = [&found](int level, const std::string& name, std::int64_t times) {
-        const std::string shown = gap_case(name);
-        if (shown.empty()) {
-            return;
+// each gap landed in a visit with no cheat mark: take(visit, name as shown, times)
+template <typename Take>
+void each_gap(const std::vector<Visit>& visits, Take take) {
+    const auto add = [&take](const Visit& v, const std::string& name, std::int64_t times) {
+        if (const std::string shown = gap_case(name); !shown.empty()) {
+            take(v, shown, std::max<std::int64_t>(times, 0));
         }
-        GapFound& g = found[{level, detail::lower(shown)}];
-        if (g.name.empty()) {
-            g = GapFound{level, shown, 0, false};
-        }
-        g.times += std::max<std::int64_t>(times, 0);
     };
     for (const Visit& v : visits) {
         if (v.cheat) {
@@ -847,15 +842,25 @@ inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
         }
         for (const Record& r : v.records) {
             if (r.key == kGapKey && !r.text.empty()) {
-                add(v.level, r.text, r.value);
+                add(v, r.text, r.value);
             }
         }
         for (const Trick& t : v.tricks) {
             if (is_gap_name(t.name) && t.landed > 0) {
-                add(v.level, t.name, t.landed);
+                add(v, t.name, t.landed);
             }
         }
     }
+}
+inline std::vector<GapFound> gaps_found(const std::vector<Visit>& visits) {
+    std::map<std::pair<int, std::string>, GapFound> found;
+    each_gap(visits, [&found](const Visit& v, const std::string& shown, std::int64_t times) {
+        GapFound& g = found[{v.level, detail::lower(shown)}];
+        if (g.name.empty()) {
+            g = GapFound{v.level, shown, 0, false};
+        }
+        g.times += times;
+    });
     std::vector<GapFound> out;
     for (auto& [key, g] : found) {
         out.push_back(std::move(g));
@@ -942,6 +947,44 @@ inline std::vector<GapFound> level_gaps(const std::vector<Visit>& visits, int le
     if (level >= 0 && level < kSavedLevels) {
         for (int bit = 0; bit < kGapBitCounts[level]; ++bit) {
             out[kGapBitNames[level][bit]].saved |= saved.gap(level, bit);
+        }
+    }
+    return out;
+}
+
+// Who landed which gaps, in any mode: by skater, then level and name without case. Not the original game's saves' gaps: those are nobody's in particular
+using SkaterGaps = std::map<int, std::set<std::pair<int, std::string>>>;
+inline SkaterGaps gaps_by_skater(const std::vector<Visit>& visits) {
+    SkaterGaps out;
+    each_gap(visits, [&out](const Visit& v, const std::string& shown, std::int64_t times) {
+        if (times > 0) {
+            out[v.skater].emplace(v.level, detail::lower(shown));
+        }
+    });
+    return out;
+}
+struct GapShare {
+    int found = 0, total = 0;
+};
+// A skater's gaps in a game (1..4: THPS1..THPS4) of all its levels have, career levels or not: the GAPS of the game's PROGRESS and part of a skater's Completion here
+inline GapShare game_gaps(const SkaterGaps& gaps, int skater, int game) {
+    namespace ar = opentony::runtime::arcade;
+    constexpr int kSets[] = {ar::kThps1Set, ar::kThps2Set, ar::kThps3Set, ar::kThps4Set};
+    GapShare out;
+    if (game < 1 || game > 4) {
+        return out;
+    }
+    const auto mine = gaps.find(skater);
+    for (int level = 0; level < opentony::scores::kBoardLevelCount; ++level) {
+        if (ar::set_of(level) != kSets[game - 1]) {
+            continue;
+        }
+        const int total = level_gap_total(level);
+        out.total += total;
+        for (int n = 0; n < total && mine != gaps.end(); ++n) {
+            const std::string name = level < opentony::scores::kThps3First ? std::string(kGapNames[level][n])
+                                                                           : imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)][static_cast<std::size_t>(n)];
+            out.found += mine->second.count({level, detail::lower(gap_case(name))}) != 0 ? 1 : 0;
         }
     }
     return out;

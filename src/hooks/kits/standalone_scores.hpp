@@ -33,7 +33,6 @@ bool speed_run_unfinished(SessionResult& out, int& goals_total);
 // A visit's biggest combo, when the visit closes with no cheat on (standalone_stats.cpp, the collector's combo sink): a `combo` line, the remembered initials
 void scores_combo(int level, int skater, std::int64_t points, int tricks);
 bool scores_cheat_on();     // a cheat that keeps a run off the board is on now
-std::string scores_gap_line(int skater);   // PROGRESS's line of a skater's GAP ATTACK runs, empty without one
 bool scores_recording();
 std::filesystem::path scores_folder();   // OT_SCORES_FILE's folder (Saves\), read wide; empty without the variable
 std::filesystem::path game_saves_folder();   // OPENTONY_SAVES_DIR, where the *.SAV are; empty when not set

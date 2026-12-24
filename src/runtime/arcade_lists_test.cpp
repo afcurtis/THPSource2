@@ -101,7 +101,7 @@ int main() {
         CHECK((ar::career_page(2) == std::vector<int>{23, 24, 26, 27, 29}));
         CHECK((ar::career_page(1, true) == std::vector<int>{0, 1, 2, 3, 4, 5, 6, 7}) && ar::career_page(0, true).size() == 9 && ar::career_page(2, true).size() == 8);
         CHECK((ar::chain_page(ar::kCareer, 2) == std::vector<int>{23, 24, 25, 26, 27, 28, 29, 30}) && (ar::chain_page(ar::kSpeedRun, 1) == std::vector<int>{0, 1, 3, 4, 6}));
-        CHECK((ar::chain_page(ar::kCareer, 3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38, 39}));
+        CHECK((ar::chain_page(ar::kCareer, 3) == std::vector<int>{32, 33, 34, 35, 36, 37, 38}));
         CHECK(ar::page_step(0, -1, 4) == 3 && ar::page_step(3, 1, 4) == 0 && ar::page_step(0, -1, 3) == 2);
         CHECK(ar::career_start_page(33, [](int level) { return level == 33 ? 1 : 0; }) == 3 && ar::career_start_page(-1, [](int level) { return level < 32 ? 2 : level == 32 ? 1 : 0; }) == 3);
         // the page it opens on

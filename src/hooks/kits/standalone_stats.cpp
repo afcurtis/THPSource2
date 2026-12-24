@@ -117,6 +117,7 @@ std::filesystem::path g_stats_path;
 std::uintmax_t g_gaps_size = static_cast<std::uintmax_t>(-1);
 std::filesystem::file_time_type g_gaps_time{};
 std::set<std::pair<int, std::string>> g_gaps;
+stats::SkaterGaps g_skater_gaps;   // the same, by who landed them (PROGRESS)
 
 std::set<std::pair<int, std::string>> g_gaps_now;   // landed in this run, before the file has them (a visit is written at its checkpoints)
 
@@ -147,11 +148,27 @@ void read_gaps() {
         g_gaps_size = size;
         g_gaps_time = time;
         g_gaps.clear();
-        for (const stats::GapFound& g : stats::gaps_found(stats::load(g_stats_path).visits)) {
+        const std::vector<stats::Visit> visits = stats::load(g_stats_path).visits;
+        for (const stats::GapFound& g : stats::gaps_found(visits)) {
             g_gaps.emplace(g.level, stats::detail::lower(g.name));
         }
+        g_skater_gaps = stats::gaps_by_skater(visits);
     }
 }
+
+}  // namespace
+
+std::pair<int, int> stats_game_gaps(int skater, int game) {
+    if (g_stats_path.empty()) {
+        return {0, 0};
+    }
+    level_set_gap_names();
+    read_gaps();
+    const stats::GapShare share = stats::game_gaps(g_skater_gaps, skater, game);
+    return {share.found, share.total};
+}
+
+namespace {
 
 bool gap_found(std::int32_t level, const char* name) {
     read_gaps();

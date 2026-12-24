@@ -53,7 +53,7 @@ is not recorded, and the other modes need Ride on Skater.
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
 The game pauses when a controller in use is unplugged.
 
-**Buttons on screen:** the game's messages show the buttons of the controller you are using, and Arcade's menus say what each one does. **Controls > Button icons** has Automatic, Xbox, PlayStation,
+**Buttons on screen:** in Arcade Mode the messages show the buttons of the controller you are using, and the menus say what each one does. Classic Mode and Split Screen keep the original messages. **Controls > Button icons** has Automatic, Xbox, PlayStation,
 Original PSX (the PlayStation game's own pictures; no disc needed) and Off, the original messages.
 
 **Going back in menus:** `B` (Xbox) or circle (PlayStation), and `Y` / triangle still works. A few screens that use `B` / circle for something else (Classic Mode's career level list, the skate shop, the created
@@ -98,7 +98,7 @@ it names to start its goal. Each goal has its own time limit, and the pause menu
 
 - **Goal points open levels.** Every goal pays one point, and a contest up to three (gold). On the THPS4 page, choose a locked level and press Enter (or your controller's button) twice to buy it. You pick the order; levels
   bought later ask for higher scores.
-- **Little Big World comes last.** It is for sale once the other seven levels are open, and it costs every point left: you need every goal, the pros' goals and gold in every contest too.
+- **Little Big World** has no goals, so it is not in the career. Skate it in Free Skate, Single Session or Gap Attack.
 - **The pros' goals** appear once a skater has 100 goals. Any skater can do them.
 - **Progress is per skater**, and saved as you get each goal. A run with a cheat on keeps nothing.
 - **Decks, music tracks and stat points** lying in the levels only count toward a level's 100%.

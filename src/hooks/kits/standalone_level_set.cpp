@@ -19,6 +19,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace opentony::kitdll {
@@ -160,6 +161,18 @@ const runtime::thps4::Goals& level_set_thps4_goals() {
         return read;
     }();
     return goals;
+}
+
+void level_set_gap_names() {
+    static bool read = false;
+    if (std::exchange(read, true)) {
+        return;
+    }
+    for (const int set : {ls::kThps3, ls::kThps4}) {
+        if (imported_files_present(set)) {
+            opentony::stats::set_imported_gap_names(set, ls::parse_imported_gaps(read_file(level_set_import_dir(set) + "/" + ls::kGapsFile)));
+        }
+    }
 }
 
 bool level_set_apply(int set) {

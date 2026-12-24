@@ -54,6 +54,14 @@ int main() {
         const auto lines = ap::page_lines("Bob Burnquist", all, 4, 20, true);
         CHECK(has(lines, "THPS4") && has(lines, "5/196") && has(lines, "2/6") && has(lines, "13/50") && has(lines, "COMPLETE 8%"));
     }
+    {   // the gaps count too, on every level of the game; the headings' order GOALS, GOLD, GAPS, no line under COMPLETE
+        std::vector<ap::Game> all{{"THPS1", 36, 36, 3, 3, false, 10, 40}, {"THPS4", 0, 196, 0, 6, true, 5, 285}};
+        CHECK(ap::percent(all) == (39 + 10 + 5) * 100 / (39 + 40 + 196 + 285));
+        const auto lines = ap::page_lines("Tony Hawk", all, 0, 1, true);
+        CHECK(has(lines, "GAPS") && has(lines, "10/40") && has(lines, "5/285") && lines.back().text == "COMPLETE 9%");
+        all[0].gaps = 40, all[1] = {"THPS4", 196, 196, 6, 6, true, 284, 285};
+        CHECK(ap::percent(all) == 99);
+    }
     {   // all four games: the rows clear of COMPLETE; 100% only with everything
         std::vector<ap::Game> all{{"THPS1", 36, 36, 3, 3}, {"THPS2", 50, 50, 3, 3}, {"THPS3", 50, 50, 3, 3}, {"THPS4", 196, 196, 6, 6, true}};
         CHECK(ap::percent(all) == 100);
