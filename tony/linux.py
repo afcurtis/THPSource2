@@ -204,7 +204,8 @@ def ffmpeg_libraries() -> list[Path]:
 
 
 def ensure_ffmpeg() -> Path:
-    if ffmpeg_libraries() and (ffmpeg_dir() / "include/libavcodec/avcodec.h").is_file():
+    options = ffmpeg.spec()["configure"]
+    if ffmpeg_libraries() and (ffmpeg_dir() / "include/libavcodec/avcodec.h").is_file() and ffmpeg.built_with(ffmpeg_dir(), options):
         return ffmpeg_dir()
     root = ensure_sysroot()
     source = ffmpeg._extract(ffmpeg._download())
@@ -232,6 +233,7 @@ def ensure_ffmpeg() -> Path:
     subprocess.run(["make", "install", f"DESTDIR={prefix.parent}"], cwd=build, check=True)
     if not ffmpeg_libraries():
         raise LinuxError(f"the FFmpeg build did not produce its libraries in {prefix / 'lib'}")
+    ffmpeg.write_stamp(prefix, options)
     return prefix
 
 

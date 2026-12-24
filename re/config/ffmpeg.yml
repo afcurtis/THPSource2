@@ -2,8 +2,11 @@
 #
 # `tony setup ffmpeg` downloads the release source, checks its size and SHA-256, and cross-builds a decode-only
 # 32-bit FFmpeg with the llvm-mingw toolchain of re/config/llvm_mingw.yml: shared libraries, the Bink demuxer and the
-# three Bink decoders and nothing else. The source's detached signature was checked against the FFmpeg release
-# signing key (fingerprint below) when this pin was made; `signature` and `signing_key` record it.
+# three Bink decoders, what THPS1's Dreamcast films (.sfd, the launcher's Movies page) need, and nothing else. Those are
+# an MPEG program stream with MPEG-1 video and ADX sound; the program stream's reader knows the video by the mpegvideo
+# demuxer's probe and calls it MPEG-2 until its decoder has read some, so both are on. An install made with another
+# `configure` list is built again (tony/ffmpeg.py `installed`). The source's detached signature was checked against the
+# FFmpeg release signing key (fingerprint below) when this pin was made; `signature` and `signing_key` record it.
 #
 # Licence: LGPL 2.1 or later. The build is configured without --enable-gpl, --enable-nonfree and --enable-version3
 # and with no external library, so no GPL code is compiled in (`tony setup ffmpeg` refuses a build whose config.h has
@@ -52,8 +55,9 @@ ffmpeg:
     - --disable-nonfree
     - --disable-version3
     - --disable-swresample
-    - --enable-demuxer=bink
-    - --enable-decoder=bink,binkaudio_dct,binkaudio_rdft
+    - --enable-demuxer=bink,mpegps,mpegvideo
+    - --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,mpeg1video,mpeg2video,adpcm_adx
+    - --enable-parser=mpegvideo,adx
     - --enable-protocol=file
   # Milestone 11b: the same build for the 64-bit standalone (`tony setup ffmpeg --arch 64`). The options above are shared; `configure_target` replaces
   # the flags that name the target.

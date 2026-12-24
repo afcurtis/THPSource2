@@ -16,7 +16,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 | `kTricks` (not THPS1) | `tricks\` | `tricks.bin`, `sk2anim.psx/.psh`, `anims_fe.psx/.psh`, `exe.bin`: the boot file whole (load 0x80010000 at +0x800), for tables a later kind needs. Used by the merged trick list (`launcher/trick-sets.md`, "Imported tricks") |
 | `kPictures` | `pictures\` | loading pictures, level pictures, the balance meters |
 | `kItems` (THPS1 not yet) | `items\` | `items.psx`, `skmedals.psx`, THPS4's `sk4items.psx`, under the disc's names (the game's own copies, `sk3items.psx` / `sk4medal.psx`, stay in the set's folder) |
-| `kFilms` (THPS1 not yet) | `films\` | every `.STR`, lower case |
+| `kFilms` | `films\` | every `.STR`, lower case; THPS1: every `.SFD` without its stuffing ("THPS1's Dreamcast films" below) |
 | `kLevels` (THPS1 only) | `levels\` | the Dreamcast's level and car files as version 4 ones (`imported::dreamcast`, "Version 6" below), and `<key>.png`, each texture in full colour: the folder is a texture pack |
 
 - **Sectors.** `.xa` and `.str` files are 2336-byte sectors (`kSectorBytes`): subheader twice (file, channel, submode, coding: 8 bytes), then 2328. Audio: submode bit 0x04, 2304 bytes of XA ADPCM
@@ -32,7 +32,7 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 - **THPS1's PSX disc**, read only to refuse it by name: its `CD.HED` has names (NUL-ended, padded to 4), u32 offset, u32 size, 0xff at the end; known by that and `hawk.psx` + `b1hawk01.bmp`, any region.
 - **THPS1's Dreamcast disc.** Program `1ST_READ.BIN`, loaded at 0x8c010000 from its first byte (`exe_base`), the same tables on both discs. 130 decks (96 named: the eights of its ten skaters, Private Carrera and Officer Dick), 33 pictures
-  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. An import is 112 MB, 63 of it songs, 32 the levels.
+  (no `loading.bmp`: nothing asks for it), ten songs: seven on both discs, AIM, AQUASKY and GRAND (these three mono) on the European, EVENRUDE, SPEED and VANDALS on the American. 29 films. An import is 449 MB (American) or 436 MB, 341 and 337 of it films, 63 songs, 32 the levels; 35 s from a `.chd`.
 - **Its songs** are in the `.SFD` films named for the bands (60 MB each, picture stuffing): an MPEG-1 program stream, stream 0xC0 is one ADX file (`core/sfd_audio.hpp` takes it out as it is). `runtime/adx_audio.hpp` (`adx::Song`: length, sound, jump) is read by
   the game (`xa_source.cpp`) and the launcher's player. Checked against the PSX's `dk.xa` and `evenrude.xa`: the same recordings, correlation 0.98 and 0.9995 at lag 0. Their names in lists stay `dk.xa` (`disc_music.hpp` `song_key`).
 - **Exe tables are found by shape** (`ps1_exe_roster`, `ps1_exe_decks`, `ps1_exe_songs`), so every region works. Roster: eight deck pictures 0x20 apart, name before them (THPS1 -60, models -108; THPS3/4 -8, model pairs from -40).
@@ -148,17 +148,21 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 ## Films (A13)
 
-- **Pictures.** `core/psx_film.hpp` (`psx::Film`, `decode_picture`): a picture is 4 to 12 sectors, each 32 bytes of header (0x0160, 0x8001, chunk, chunks, picture, bytes, width, height) and 2016 of
+- **Pictures** (THPS3's and THPS4's, `.str`). `core/psx_film.hpp` (`psx::Film`, `decode_picture`): a picture is 4 to 12 sectors, each 32 bytes of header (0x0160, 0x8001, chunk, chunks, picture, bytes, width, height) and 2016 of
   bitstream version 2 (all 66 films): MPEG-1's AC codes, 10-bit DC, blocks Cr Cb Y1..Y4, macroblocks down the columns, full-range 4:2:0. Every picture is whole, so a jump costs nothing. Version 3 is refused.
-- **Time is the sector's place:** 150 sectors a second for picture and sound (15 pictures a second, THPS1's music films 30, its Neversoft logo 20). Sound is one stream a film. A few empty sectors end most files.
+- **Time is the sector's place:** 150 sectors a second for picture and sound (15 pictures a second). Sound is one stream a film. A few empty sectors end most files.
 - **Untrusted:** sizes, counts and codes are checked, a damaged picture or sector is left out; `test_films` damages made-up films at random (also run once under address and undefined sanitizers).
+- **THPS1's Dreamcast films** (`.sfd`; plans dreamcastTHPS1.md D6): CRI Sofdec, an MPEG-1 program stream with MPEG-1 video (0xE0, one slice a picture, 29.97 or 30 a second) and ADX sound (0xC0). 320x240, the song films 96x64.
+  They are filled up to a steady rate with zeros behind each picture and padding packets; the import (`core/sfd_film.hpp` `SfdStrip`) leaves that out: 904 MB become 341, a song film 63 become 16 (6 of it sound, which `music\` has too).
+  FFmpeg plays them (`hal/ffmpeg/movie_source`; the parts switched on: `re/config/ffmpeg.yml`), forward only like Bink; it only estimates their length, so `sfd_info` counts the pictures (the whole file once, at opening), and a jump back opens the file again.
+  `ATVILOGO.SFD` is no program stream and no film of the game's (23 pictures, "Max Steel, skipping briefing movie"): not taken. The European intro is `INTROPAL.SFD`.
 - **THPS2's** are Bink through `hal/ffmpeg/movie_source` (unchanged; the launcher links it, the DLLs are the game's in `Build\`). It only reads forward: a jump back starts again and reads on, a few ms a frame
   (`FilmReader::jump_step`). `Rowley.dat` has 2 of 615 pictures FFmpeg cannot decode (as in the game): left out.
-- **Shape.** Shown as stored but for THPS1's music films (96x64, by its PSX disc) and THPS2's level films (176x48), which are shown 4:3 (by eye).
+- **Shape.** Shown as stored but for THPS1's music films (96x64) and THPS2's level films (176x48), which are shown 4:3 (by eye).
 - **Names and kinds:** `core/film_library.cpp`, by file name; who is in THPS2's `ms`, `od`, `pc`, `sm` and what `411`, `aaron`, `shaba`, `kona`, `bob` are is by looking. A disc's film it does not know shows
   under its file's name.
-- **Page:** `docs/launcher/home.md` "Movies". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, at most 2 of 255 off, sound the same) and `play`
-  (all 100 through the launcher's player on SDL's dummy devices).
+- **Page:** `docs/launcher/home.md` "Movies". **Check:** `scripts/play/films/check.sh`: `compare` (every picture and sample against an FFmpeg with `psxstr`: 66 films, THPS1's PSX ones among them, at most 2 of 255 off, sound the same) and `play`
+  (all of them through the launcher's player on SDL's dummy devices); `sofdec`: THPS1's as imported and played here against another FFmpeg on the disc's own files: both discs, every picture and sample the same.
 
 ## Version 6: THPS1's Dreamcast models and levels, converted
 

@@ -11,6 +11,7 @@
 #include "runtime/style_models.hpp"
 #include "runtime/ps1_text.hpp"
 #include "sfd_audio.hpp"
+#include "sfd_film.hpp"
 
 #include <algorithm>
 #include <array>
@@ -362,10 +363,30 @@ struct SongFile {
 };
 bool audio_sector(const std::uint8_t* sector) { return (sector[2] & 0x04) != 0; }
 
+// A file of the disc in parts, `part(bytes)` for each. False: stopped, or it cannot be read (`why`)
+template <typename Part>
+bool read_parts(const Ps1Disc& disc, const DiscImage::Entry& entry, Writer& out, std::string& why, Part&& part) {
+    constexpr std::uint32_t kPart = 256;   // sectors read at a time
+    std::vector<std::uint8_t> bytes;
+    for (std::uint32_t k = 0; k < sectors_of(entry); k += kPart) {
+        DiscImage::Entry piece = entry;
+        piece.extent += k;
+        piece.size = std::min(kPart * 2048, entry.size - k * 2048);
+        if (!disc.image.read(piece, bytes, kPart * 2048)) {
+            why = "cannot read " + entry.name + " from the image" + disc.image.read_error();
+            return false;
+        }
+        part(bytes);
+        if (!out.step(piece.size)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // THPS1's: the .adx in each song film (sfd_audio.hpp), a tenth of it
 int read_film_songs(const Ps1Disc& disc, Writer& out, std::string& why) {
     namespace adx = opentony::runtime::adx;
-    constexpr std::uint32_t kPart = 256;   // sectors read at a time
     std::vector<im::Song> songs;
     int index = 0;
     for (const char* film : kSongFilms) {
@@ -378,24 +399,17 @@ int read_film_songs(const Ps1Disc& disc, Writer& out, std::string& why) {
         }
         std::ofstream file = out.open(song.file);
         SfdAudio sound;
-        std::vector<std::uint8_t> bytes, head;
+        std::vector<std::uint8_t> head;
         std::uint64_t written = 0;
-        for (std::uint32_t k = 0; k < sectors_of(*entry); k += kPart) {
-            DiscImage::Entry part = *entry;
-            part.extent += k;
-            part.size = std::min(kPart * 2048, entry->size - k * 2048);
-            if (!disc.image.read(part, bytes, kPart * 2048)) {
-                why = "cannot read " + std::string(film) + ".SFD from the image" + disc.image.read_error();
-                return 0;
-            }
+        const bool whole = read_parts(disc, *entry, out, why, [&](const std::vector<std::uint8_t>& bytes) {
             std::vector<std::uint8_t> got;
             sound.feed(bytes.data(), bytes.size(), got);
             head.insert(head.end(), got.begin(), got.begin() + static_cast<std::ptrdiff_t>(std::min(got.size(), adx::kHeadBytes - std::min(head.size(), adx::kHeadBytes))));
             file.write(reinterpret_cast<const char*>(got.data()), static_cast<std::streamsize>(got.size()));
             written += got.size();
-            if (!out.step(part.size)) {
-                return 0;
-            }
+        });
+        if (!whole) {
+            return 0;
         }
         adx::Format format;
         if (head.size() < adx::kHeadBytes || !adx::parse(head.data(), format) || written < format.data + format.frame_bytes()) {
@@ -558,7 +572,48 @@ int read_items(const Ps1Disc& disc, Writer& out, std::string& why) {
     return count;
 }
 
+// THPS1's Dreamcast films, without their stuffing (sfd_film.hpp)
+int read_sfd_films(const Ps1Disc& disc, Writer& out, std::string& why) {
+    int count = 0;
+    for (const std::string& path : ps1_asset_disc_files(disc.image, disc.set, im::bit(im::kFilms))) {
+        const auto entry = disc.image.find(path);
+        const std::string name = lower(path);
+        if (!entry || !plain_name(name) || out.names().count(name) != 0) {
+            continue;
+        }
+        std::ofstream file = out.open(name);
+        SfdStrip strip;
+        std::vector<std::uint8_t> got;
+        std::uint64_t written = 0;
+        const auto write = [&] {
+            file.write(reinterpret_cast<const char*>(got.data()), static_cast<std::streamsize>(got.size()));
+            written += got.size();
+            got.clear();
+        };
+        if (!read_parts(disc, *entry, out, why, [&](const std::vector<std::uint8_t>& bytes) {
+                strip.feed(bytes.data(), bytes.size(), got);
+                write();
+            })) {
+            return 0;
+        }
+        strip.finish(got);
+        write();
+        if (!strip.pictures().good()) {   // not a film (ATVILOGO.SFD: a bare video stream, 23 pictures saying "Max Steel, skipping briefing movie"): the others are taken
+            file.close();
+            out.drop(name);
+            continue;
+        }
+        out.close(name, file, written);
+        ++count;
+    }
+    why = count == 0 ? "the disc has no movies" : "";
+    return count;
+}
+
 int read_films(const Ps1Disc& disc, Writer& out, std::string& why) {
+    if (disc.set == ls::kThps1) {
+        return read_sfd_films(disc, out, why);
+    }
     if (!disc.image.has_raw()) {
         why = kNoRaw;
         return 0;
@@ -676,9 +731,10 @@ std::vector<std::string> ps1_asset_disc_files(DiscImage& image, int set, unsigne
         }
     }
     if (kinds & im::bit(im::kFilms) && im::offers(set, im::kFilms)) {
+        const char* const extension = set == ls::kThps1 ? ".sfd" : ".str";
         const auto films = [&](const DiscImage::Entry& folder, const std::string& prefix) {
             for (const DiscImage::Entry& e : image.list(folder)) {
-                if (!e.directory && e.name.size() > 4 && lower(e.name.substr(e.name.size() - 4)) == ".str") {
+                if (!e.directory && e.name.size() > 4 && lower(e.name.substr(e.name.size() - 4)) == extension) {
                     files.push_back(prefix + e.name);
                 }
             }

@@ -40,7 +40,7 @@ the main menu's CAREER line (2026-12-13); only the main menu has QUIT GAME. The 
 `films_page`, `film_stage`, `film_keys` in `main.cpp`. THPS2's films are there with nothing imported; the discs' come with every import (System) and are left out while a disc is being added (an open file would stop
 the import, which is also why `film_release` runs before an import and Remove). Nothing about films in Arcade or the game's menus.
 - **Player:** `app/film_player.cpp`: `FilmPlayer` (window's thread, a little each frame; the sound leads, else the clock; no sound device: silent), `FilmTiles` (a thread of its own; of four moments the picture with
-  the most contrast). `app/film_reader.cpp` reads either kind of file (`docs/PSX_ASSETS.md` "Films"). Volume is `[Launcher] FilmVolume` (default 80), for films only.
+  the most contrast). `app/film_reader.cpp` reads each kind of file (`docs/PSX_ASSETS.md` "Films"). Volume is `[Launcher] FilmVolume` (default 80), for films only.
 - **Keys / controller:** Space or A pause, Left / Right 5 seconds, Up / Down volume, P / N or LB / RB previous and next, F, Y or a double click full screen, Esc or B back (from full screen to the page, then to
   the tiles). ImGui's own moves are off while a film is open. At its end: the next with Autoplay next (`[Launcher] MoviesAutoplay`), else the tiles.
 - **Looking:** `--page movies` (or `films`); `--page film:3:hawk:6` (game, file name, the second to wait for), `filmfull:...` over the whole window.

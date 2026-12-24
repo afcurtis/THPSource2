@@ -7,6 +7,7 @@
 #include "hal/video.h"
 #include "platform.hpp"
 #include "psx_film.hpp"
+#include "sfd_film.hpp"
 
 namespace fs = std::filesystem;
 
@@ -78,14 +79,28 @@ private:
     std::size_t picture_ = 0, sector_ = 0, skip_ = 0;
 };
 
+// Bink, and THPS1's Dreamcast films (.sfd): both through FFmpeg, which reads forward only
 class BinkReader final : public FilmReader {
 public:
     bool init(const fs::path& path, std::string& error) {
+        path_ = path;
         source_ = opentony::hal::MovieSource::open(utf8_of(path), true, true, error);
         if (!source_) {
             return false;
         }
-        const opentony::hal::MovieInfo& info = source_->info();
+        opentony::hal::MovieInfo info = source_->info();
+        const auto extension = path.extension().native();
+        sofdec_ = extension.size() == 4 && (extension[1] | 0x20) == 's' && (extension[2] | 0x20) == 'f' && (extension[3] | 0x20) == 'd';
+        if (sofdec_) {   // FFmpeg only estimates its length
+            SfdInfo film;
+            if (!sfd_info(path, film)) {
+                error = "there is no picture in the movie's file";
+                return false;
+            }
+            info.frames = static_cast<std::int32_t>(std::min<std::size_t>(film.pictures, 1u << 24));
+            info.fps_num = film.rate_num;
+            info.fps_den = film.rate_den;
+        }
         if (!info.has_video || info.width <= 0 || info.height <= 0 || info.width > 4096 || info.height > 4096 || info.fps_num <= 0 || info.fps_den <= 0) {
             error = "there is no picture in the movie's file";
             return false;
@@ -133,7 +148,14 @@ public:
         }
         sample_to_ = rate != 0 ? static_cast<std::size_t>(std::max(0.0, to) * rate) : 0;
         if (picture_to_ < picture_ || sample_to_ < sample_) {
-            source_->rewind();
+            if (sofdec_) {   // (its packets cannot be sought to the first one: opened again)
+                std::string error;
+                if (auto again = opentony::hal::MovieSource::open(utf8_of(path_), true, true, error)) {
+                    source_ = std::move(again);
+                }
+            } else {
+                source_->rewind();
+            }
             picture_ = 0;
             sample_ = 0;
         }
@@ -165,6 +187,8 @@ public:
 
 private:
     std::unique_ptr<opentony::hal::MovieSource> source_;
+    fs::path path_;
+    bool sofdec_ = false;
     double each_ = 1.0;
     std::size_t picture_ = 0, sample_ = 0, picture_to_ = 0, sample_to_ = 0;
     std::vector<std::int16_t> scratch_;

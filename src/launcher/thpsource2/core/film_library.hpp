@@ -1,5 +1,5 @@
-// The Films page's list (plans PSXAssets.md A13): THPS2's films (the PC game's med\Movies, Bink) and those of the imported THPS1, THPS3 and THPS4 discs
-// (films\*.str, psx_film.hpp), with their names and kinds. Portable, tested in launcher_core_test.cpp.
+// The Films page's list (plans PSXAssets.md A13): THPS2's films (the PC game's med\Movies, Bink) and those of the imported discs (THPS1's Dreamcast
+// one: films\*.sfd, sfd_film.hpp; THPS3's and THPS4's: films\*.str, psx_film.hpp), with their names and kinds. Portable, tested in launcher_core_test.cpp.
 #pragma once
 
 #include <filesystem>
@@ -16,7 +16,7 @@ struct FilmEntry {
     FilmKind kind = FilmKind::Intros;
     std::string name;             // "Tony Hawk", "Goldfinger - Superman"
     std::filesystem::path path;
-    [[nodiscard]] bool psx() const { return game != 2; }
+    [[nodiscard]] bool psx() const { return game == 3 || game == 4; }   // a .str; the others are FFmpeg's
 };
 
 // What is there, by game, each game's intro first and its publisher's and studios' logos last. `game_folder`: the PC game's; `imported`: Data\Imported

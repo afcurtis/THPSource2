@@ -1956,7 +1956,7 @@ private:
                     cells(name, kDim, "Not added", setup ? (set == ls::kThps1 ? "Dreamcast disc, optional" : "PlayStation disc, optional") : "", 0, "");
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels and skaters, songs, decks and pictures from your Dreamcast disc, American or European."
+                    if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels and skaters, songs, decks, movies and pictures from your Dreamcast disc, American or European."
                                                            : "Adds levels, career, skaters, songs, decks and movies from your PlayStation disc image.", button_width)) {
                         open_dialog(Pick::Ps1Disc);
                     }
@@ -2018,7 +2018,7 @@ private:
         } else if (!levels_message.empty() && !message_first) {
             message();
         } else {
-            dim_wrapped(setup ? "THPS1 adds songs, decks and loading pictures. THPS3 and THPS4 add levels, skaters, songs, decks and movies. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
+            dim_wrapped(setup ? "THPS1 adds sharper levels and skaters, songs, decks and movies. THPS3 and THPS4 add levels, skaters, songs, decks and movies. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
         }
         remove_disc_popup();
     }
@@ -9829,7 +9829,7 @@ private:
         }
     }
 
-    // How wide a film is for its height. Two kinds are stored narrower or flatter than they are shown: THPS1's music videos and THPS2's level films fill a 4:3 picture
+    // How wide a film is for its height (a Dreamcast film of 320x240 is 4:3 as it is). Two kinds are stored narrower or flatter than they are shown: THPS1's music videos and THPS2's level films fill a 4:3 picture
     static float film_shape(int width, int height) {
         const bool squeezed = (width == 96 && height == 64) || (width == 176 && height == 48);
         return squeezed || height <= 0 ? 4.0f / 3.0f : static_cast<float>(width) / static_cast<float>(height);

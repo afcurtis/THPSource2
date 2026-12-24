@@ -27,13 +27,14 @@ WINE = os.environ.get("OPENTONY_WINE_TESTS") == "1"
 # ---- no Wine ----------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_pin_is_a_decode_only_lgpl_build_with_the_bink_components_only():
+def test_the_pin_is_a_decode_only_lgpl_build_with_the_components_the_movies_need_only():
     spec = ffmpeg.spec()
     flags = spec["configure"]
     assert re.fullmatch(r"[0-9a-f]{64}", spec["sha256"]) and spec["url"].endswith(f"ffmpeg-{spec['release']}.tar.xz")
     assert {"--disable-everything", "--enable-shared", "--disable-static", "--disable-gpl", "--disable-nonfree", "--disable-version3"} <= set(flags)
     assert not [flag for flag in flags if flag in ("--enable-gpl", "--enable-nonfree", "--enable-version3") or flag.startswith("--enable-lib")]
-    assert "--enable-demuxer=bink" in flags and "--enable-decoder=bink,binkaudio_dct,binkaudio_rdft" in flags
+    assert "--enable-demuxer=bink,mpegps,mpegvideo" in flags and "--enable-parser=mpegvideo,adx" in flags   # (Bink; THPS1's Dreamcast films)
+    assert "--enable-decoder=bink,binkaudio_dct,binkaudio_rdft,mpeg1video,mpeg2video,adpcm_adx" in flags
     assert not any(flag.startswith(("--enable-encoder", "--enable-muxer", "--enable-filter")) for flag in flags)
     assert spec["libraries"] == ["avutil", "avcodec", "avformat"]
 
@@ -61,6 +62,12 @@ def test_the_notice_names_the_pinned_release_and_its_hash():
     notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text()
     spec = ffmpeg.spec()
     assert f"FFmpeg {spec['release']}" in notices and spec["sha256"] in notices and "LGPL" in notices
+
+
+def test_an_install_made_with_other_options_is_built_again(tmp_path):
+    assert not ffmpeg.built_with(tmp_path, ["--a", "--b"])
+    ffmpeg.write_stamp(tmp_path, ["--a", "--b"])
+    assert ffmpeg.built_with(tmp_path, ["--a", "--b"]) and not ffmpeg.built_with(tmp_path, ["--a"])
 
 
 def test_ffmpeg_is_linked_into_the_standalone_and_the_tools_never_the_hooked_dll():

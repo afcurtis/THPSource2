@@ -1,5 +1,5 @@
-// One film of the Films page (plans PSXAssets.md A13), whichever kind of file: a PSX disc's .str (core/psx_film.hpp) or the PC game's Bink .dat (FFmpeg through
-// src/hal/ffmpeg/movie_source.h). Pictures as RGBA and sound as 16-bit samples, both in order from the start or from the last jump. No SDL.
+// One film of the Films page (plans PSXAssets.md A13), whichever kind of file: a PSX disc's .str (core/psx_film.hpp) or the PC game's Bink .dat
+// and THPS1's Dreamcast .sfd (FFmpeg through src/hal/ffmpeg/movie_source.h). Pictures as RGBA and sound as 16-bit samples, both in order from the start or from the last jump. No SDL.
 #pragma once
 
 #include <cstddef>

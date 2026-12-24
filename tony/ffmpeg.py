@@ -67,8 +67,23 @@ def dll_paths(arch: str = "i686") -> list[Path]:
     return found
 
 
+STAMP = "configure.txt"   # in an install: the options it was built with
+
+
+def built_with(prefix: Path, options: list[str]) -> bool:
+    """The install was built with these options: a changed pin is built again instead of leaving DLLs that lack a decoder."""
+
+    stamp = prefix / STAMP
+    return stamp.is_file() and stamp.read_text() == "\n".join(options) + "\n"
+
+
+def write_stamp(prefix: Path, options: list[str]) -> None:
+    (prefix / STAMP).write_text("\n".join(options) + "\n")
+
+
 def installed(arch: str = "i686") -> bool:
-    return bool(dll_paths(arch)) and (include_dir(arch) / "libavcodec" / "avcodec.h").is_file()
+    return (bool(dll_paths(arch)) and (include_dir(arch) / "libavcodec" / "avcodec.h").is_file()
+            and built_with(install_dir(arch), spec(arch)["configure"]))
 
 
 def _download() -> Path:
@@ -167,6 +182,7 @@ def ensure(arch: str = "i686") -> Path:
                 raise FfmpegError("not an LGPL build: " + "; ".join(problems))
         else:
             subprocess.run(command, cwd=build, env=env, check=True)
+    write_stamp(prefix, item["configure"])
     if not installed(arch):
         raise FfmpegError(f"the build did not produce {', '.join(item['libraries'])} in {prefix / 'bin'}")
     return prefix

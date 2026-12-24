@@ -31,8 +31,10 @@ constexpr int k1 = 1 << 1, k2 = 1 << 2, k3 = 1 << 3, k4 = 1 << 4;
 constexpr const char* kMusicHere = "*";
 constexpr Known kKnown[] = {
     {k1 | k2 | k3 | k4, "intro", "Intro", FilmKind::Intros},
+    {k1, "intropal", "Intro", FilmKind::Intros},   // the European disc's
     {k4, "bob", "Bob Burnquist", FilmKind::Skaters},
-    {k1 | k2, "burnquis", "Bob Burnquist", FilmKind::Skaters},
+    {k1, "burnquist", "Bob Burnquist", FilmKind::Skaters},
+    {k2, "burnquis", "Bob Burnquist", FilmKind::Skaters},
     {k2 | k3 | k4, "caballer", "Steve Caballero", FilmKind::Skaters},
     {k1 | k2 | k3 | k4, "campbell", "Kareem Campbell", FilmKind::Skaters},
     {k1 | k2 | k3 | k4, "glifberg", "Rune Glifberg", FilmKind::Skaters},
@@ -57,12 +59,17 @@ constexpr Known kKnown[] = {
     {k2 | k3 | k4, "bails01", "Bails 1", FilmKind::Bails},
     {k2 | k3 | k4, "bails02", "Bails 2", FilmKind::Bails},
     {k1, kMusicHere, "", FilmKind::Music},
-    {k1 | k3 | k4, "logo", "Neversoft logo", FilmKind::Intros},
+    {k1, "never", "Neversoft logo", FilmKind::Intros},
+    {k3 | k4, "logo", "Neversoft logo", FilmKind::Intros},
     {k2, "nslogo", "Neversoft logo", FilmKind::Intros},
     {k2, "graymat", "Gray Matter logo", FilmKind::Intros},
     {k3, "shaba", "Shaba Games logo", FilmKind::Intros},
     {k4, "vvlogo", "Vicarious Visions logo", FilmKind::Intros},
-    {k1 | k2, "atvilogo", "Activision logo", FilmKind::Intros},
+    {k1, "treyarch", "Treyarch logo", FilmKind::Intros},
+    {k1, "crave", "Crave logo", FilmKind::Intros},
+    {k1, "activision", "Activision logo", FilmKind::Intros},
+    {k1, "sofdec", "Sofdec logo", FilmKind::Intros},
+    {k2, "atvilogo", "Activision logo", FilmKind::Intros},
     {k3 | k4, "activ", "Activision logo", FilmKind::Intros},
 };
 
@@ -138,8 +145,10 @@ std::vector<FilmEntry> list_films(const fs::path& game_folder, const fs::path& i
     namespace ls = opentony::runtime::level_set;
     namespace im = opentony::runtime::imported;
     std::vector<FilmEntry> out;
-    const auto disc = [&](int game, int set) { add_game(game, files_of(imported / im::set_folder(set) / im::kKinds[im::kFilms].folder, ".str"), out); };
-    {   // (THPS1's PlayStation disc is no longer taken; the Dreamcast one's films: plans dreamcastTHPS1.md D6)
+    const auto disc = [&](int game, int set) {
+        add_game(game, files_of(imported / im::set_folder(set) / im::kKinds[im::kFilms].folder, set == ls::kThps1 ? ".sfd" : ".str"), out);
+    };
+    {   // (THPS1's PlayStation disc is no longer taken)
         std::ifstream manifest(imported / im::set_folder(ls::kThps1) / "manifest.ini", std::ios::binary);
         if (!im::retired(std::string(std::istreambuf_iterator<char>(manifest), {}))) {
             disc(1, ls::kThps1);

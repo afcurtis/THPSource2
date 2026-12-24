@@ -5703,11 +5703,11 @@ void test_films(const fs::path& scratch) {
     const std::vector<FilmEntry> own = list_films(game, imported);   // no disc: the PC game's alone
     CHECK(own.size() == 4 && own[0].name == "Intro" && own[1].name == "Tony Hawk" && own[2].name == "McSqueeb" && own[3].name == "Activision logo");   // (ny: a level's clip, left out)
     CHECK(own[0].game == 2 && !own[0].psx() && own[3].kind == FilmKind::Intros);
-    for (const char* name : {"THPS1/films/goldfing.str", "THPS1/films/hawk.str", "THPS1/films/logo.str", "THPS1/films/bails.str", "THPS4/films/kona.str", "THPS4/films/new.str"}) {
+    for (const char* name : {"THPS1/films/goldfing.sfd", "THPS1/films/hawk.sfd", "THPS1/films/never.sfd", "THPS1/films/bails.sfd", "THPS1/films/thomas.str", "THPS4/films/kona.str", "THPS4/films/new.str"}) {
         write_film(imported / name, {1});
     }
     const std::vector<FilmEntry> all = list_films(game, imported);
-    CHECK(all.size() == 10 && all[0].name == "Tony Hawk" && all[0].psx() && all[1].name == "Bails" && all[2].name == "Goldfinger - Superman" && all[3].name == "Neversoft logo");
+    CHECK(all.size() == 10 && all[0].name == "Tony Hawk" && !all[0].psx() && all[8].psx() && all[1].name == "Bails" && all[2].name == "Goldfinger - Superman" && all[3].name == "Neversoft logo");
     CHECK(all[4].game == 2 && all[8].name == "Kona Skatepark" && all[9].name == "new" && all[9].game == 4);
     CHECK(filter_films(all, 0, 0).size() == 10 && filter_films(all, 1, 0).size() == 4 && filter_films(all, 3, 0).empty());
     CHECK((filter_films(all, 0, static_cast<int>(FilmKind::Music) + 1) == std::vector<int>{2}) && filter_films(all, 2, static_cast<int>(FilmKind::Skaters) + 1).size() == 2);

@@ -961,7 +961,7 @@ std::uint64_t ps1_import_room(const fs::path& path, int set) {
     }
     if (set == ls::kThps1) {
         DreamcastDisc disc;
-        return open_dreamcast(path, disc, ignored) == 1 ? 140ull << 20 : 0;   // (ten songs of 6 MB, levels 32, skaters 10, decks 9, pictures 5)
+        return open_dreamcast(path, disc, ignored) == 1 ? 490ull << 20 : 0;   // (movies 341 MB, ten songs of 6, levels 32, skaters 10, decks 9, pictures 5)
     }
     fs::path track;
     if (!image_track(path, track, ignored)) {

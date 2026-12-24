@@ -9,10 +9,12 @@
 
 namespace thpsource2 {
 
-class SfdAudio {
+// The packets of a program stream that comes in parts
+class SfdPackets {
 public:
-    // Appends the sound of what `data` completes to `out`
-    void feed(const std::uint8_t* data, std::size_t size, std::vector<std::uint8_t>& out) {
+    // packet(code, data, size) for each that `data` completes: 0xbb and up, what is behind its length
+    template <typename Packet>
+    void feed(const std::uint8_t* data, std::size_t size, Packet&& packet) {
         held_.insert(held_.end(), data, data + size);
         std::size_t at = 0;
         while (!ended_ && held_.size() - at >= 6) {
@@ -34,9 +36,7 @@ public:
                 if (there < 6 + length) {
                     break;
                 }
-                if (p[3] == 0xc0) {
-                    payload(p + 6, length, out);
-                }
+                packet(static_cast<int>(p[3]), p + 6, length);
                 at += 6 + length;
             }
         }
@@ -44,20 +44,34 @@ public:
     }
 
 private:
-    // behind stuffing (0xff), a buffer size (01......, 2 bytes) and the times (0010.... 5 bytes, 0011.... 10, or one byte for none)
-    static void payload(const std::uint8_t* p, std::size_t size, std::vector<std::uint8_t>& out) {
-        std::size_t k = 0;
-        while (k < size && p[k] == 0xff) {
-            ++k;
-        }
-        k += k < size && p[k] >> 6 == 1 ? 2 : 0;
-        k += k >= size ? 0 : p[k] >> 4 == 2 ? 5 : p[k] >> 4 == 3 ? 10 : 1;
-        if (k < size) {
-            out.insert(out.end(), p + k, p + size);
-        }
-    }
     std::vector<std::uint8_t> held_;
     bool ended_ = false;
+};
+
+// Where a stream packet's own bytes start: behind stuffing (0xff), a buffer size (01......, 2 bytes) and the times (0010.... 5 bytes, 0011.... 10, or one byte for none)
+inline std::size_t sfd_payload(const std::uint8_t* p, std::size_t size) {
+    std::size_t k = 0;
+    while (k < size && p[k] == 0xff) {
+        ++k;
+    }
+    k += k < size && p[k] >> 6 == 1 ? 2 : 0;
+    k += k >= size ? 0 : p[k] >> 4 == 2 ? 5 : p[k] >> 4 == 3 ? 10 : 1;
+    return std::min(k, size);
+}
+
+class SfdAudio {
+public:
+    // Appends the sound of what `data` completes to `out`
+    void feed(const std::uint8_t* data, std::size_t size, std::vector<std::uint8_t>& out) {
+        packets_.feed(data, size, [&out](int code, const std::uint8_t* p, std::size_t length) {
+            if (code == 0xc0) {
+                out.insert(out.end(), p + sfd_payload(p, length), p + length);
+            }
+        });
+    }
+
+private:
+    SfdPackets packets_;
 };
 
 }  // namespace thpsource2

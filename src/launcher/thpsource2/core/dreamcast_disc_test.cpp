@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,7 @@
 #include "runtime/adx_audio.hpp"
 #include "runtime/imported_assets.hpp"
 #include "sfd_audio.hpp"
+#include "sfd_film.hpp"
 #include "skater_model.hpp"
 #include "song_library.hpp"
 
@@ -126,6 +128,16 @@ Bytes song(int channels, int blocks) {
     b.resize(b.size() + 34, 0);
     return b;
 }
+// A film's pictures alone: 96x64, 30 a second, three of them with a run of zeros behind each
+Bytes video(std::size_t zeros) {
+    Bytes b{0, 0, 1, 0xb3, 0x06, 0x00, 0x40, 0x15, 0, 0, 7, 9, 9, 9};
+    for (std::uint8_t k = 0; k < 3; ++k) {
+        b.insert(b.end(), {0, 0, 1, 0, 5, k, 0, 0, 1, 1, 9, 0, 0, 3, k, 0x80});
+        b.insert(b.end(), k == 2 ? 0 : zeros, 0);
+    }
+    b.insert(b.end(), {0, 0, 1, 0xb7});
+    return b;
+}
 // It in a film: a system head, padding, picture packets with start codes in them, the sound in uneven pieces behind each kind of packet head
 Bytes film(const Bytes& sound) {
     Bytes b;
@@ -139,6 +151,11 @@ Bytes film(const Bytes& sound) {
     packet(0xbb, {}, Bytes(12, 0x80));
     packet(0xbe, {}, Bytes(2000, 0xff));
     const Bytes heads[] = {{0xff, 0xff, 0x40, 0x20, 0x21, 0, 1, 0, 1}, {0x0f}, {0x31, 0, 1, 0, 1, 0x11, 0, 1, 0, 1}, {0xff, 0x0f}};
+    const Bytes pictures = video(5000);
+    for (std::size_t at = 0; at < pictures.size(); at += 700) {
+        packet(0xe0, at == 0 ? Bytes{0xff, 0x60, 0x2e, 0x31, 0, 1, 0, 1, 0x11, 0, 1, 0, 1} : Bytes{0xff, 0x0f},
+               Bytes(pictures.begin() + static_cast<std::ptrdiff_t>(at), pictures.begin() + static_cast<std::ptrdiff_t>(std::min(at + 700, pictures.size()))));
+    }
     std::size_t k = 0;
     for (std::size_t at = 0; at < sound.size(); ++k) {
         packet(0xe0, {0x0f}, {0, 0, 1, 0xc0, 0, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9});
@@ -194,6 +211,8 @@ Disc make_disc(std::uint32_t lba5, std::uint32_t base = 45000, int version = 6, 
     d.files["B_HAWK01.PVR"] = board();
     d.files["DK.SFD"] = film(song(2, 40));
     d.files["AIM.SFD"] = film(song(1, 33));
+    d.files["ATVILOGO.SFD"] = video(300);   // (bare, as on the disc: not taken)
+    d.files["NEVER.SFD"] = body("NEVER.SFD", 5000, "no film");
     d.files["MUSIC.TXT"] = {'"', 'A', '"'};
     for (int k = 0; k < 50; ++k) {   // (a list of two sectors)
         d.files[name_of("LOAD_", k)] = body(name_of("LOAD_", k), 100 + static_cast<std::size_t>(k) * 97, "BM");
@@ -576,8 +595,8 @@ void test_assets(const fs::path& top) {
     std::string error;
     std::uint64_t seen = 0, all = 0;
     CHECK(import_ps1_levels(top / "gdi", root, result, [&](std::uint64_t a, std::uint64_t b) { seen = a, all = b; return true; }, error, im::kAllKinds & ~im::bit(im::kDecks)));
-    CHECK(seen == all && all == film(song(2, 40)).size() + film(song(1, 33)).size());
-    CHECK(!fs::exists(one / "films") && !fs::exists(one / "decks") && !fs::exists(one / "music" / "dk.xa"));   // (nothing taken over)
+    CHECK(seen == all && all == 2 * (film(song(2, 40)).size() + film(song(1, 33)).size()) + video(300).size() + 5000);   // (songs, then movies)
+    CHECK(!fs::exists(one / "films" / "hawk.str") && !fs::exists(one / "decks") && !fs::exists(one / "music" / "dk.xa"));   // (nothing taken over)
     CHECK(import_ps1_levels(top / "gdi", root, result, {}, error, im::bit(im::kDecks)));
     const im::States states = ps1_assets(root, 1);
     for (int k = 0; k < im::kKindCount; ++k) {
@@ -629,6 +648,43 @@ void test_assets(const fs::path& top) {
     std::sort(many.pixels.begin(), many.pixels.end());
     const auto kinds = std::unique(many.pixels.begin(), many.pixels.end()) - many.pixels.begin();
     CHECK(kinds > 200 && kinds <= 256);
+
+    // the movies: whole but for the stuffing, pictures counted, the one that is none left out
+    CHECK(states[im::kFilms].count == 2 && !fs::exists(one / "films" / "never.sfd") && !fs::exists(one / "films" / "atvilogo.sfd"));
+    for (const auto& [name, sound] : {std::pair<const char*, Bytes>{"dk.sfd", song(2, 40)}, {"aim.sfd", song(1, 33)}}) {
+        const std::string s = text(one / "films" / name);
+        const Bytes bytes(s.begin(), s.end());
+        SfdInfo info;
+        CHECK(sfd_info(one / "films" / name, info) && info.width == 96 && info.height == 64 && info.rate_num == 30 && info.rate_den == 1 && info.pictures == 3);
+        Bytes heard, seen_video;
+        SfdAudio().feed(bytes.data(), bytes.size(), heard);
+        SfdPackets().feed(bytes.data(), bytes.size(), [&](int code, const std::uint8_t* p, std::size_t length) {
+            if (code == 0xe0) seen_video.insert(seen_video.end(), p + sfd_payload(p, length), p + length);
+        });
+        const Bytes tight = video(1);   // (with the two of the next start code: three)
+        CHECK(heard == sound && seen_video.size() >= tight.size() && std::equal(tight.begin(), tight.end(), seen_video.begin()) && bytes.size() < 8000);
+    }
+    const std::vector<FilmEntry> films = list_films({}, root);
+    CHECK(films.size() == 2 && films[0].name == "AIM - Ain't Got Time to Waste" && films[1].kind == FilmKind::Music && !films[0].psx());
+    {   // damaged ones: never past the end, whatever the parts' size
+        std::uint32_t r = 5;
+        for (int round = 0; round < 300; ++round) {
+            Bytes b = film(song(2, 40)), out;
+            for (int n = 0; n < 40; ++n) {
+                r = r * 1103515245u + 12345u;
+                b[(r >> 8) % b.size()] = static_cast<std::uint8_t>(r >> 24);
+            }
+            b.resize(b.size() - (r >> 16) % 4000);
+            SfdStrip strip;
+            const std::size_t each = 1 + (r >> 12) % 3000;
+            for (std::size_t at = 0; at < b.size(); at += each) strip.feed(b.data() + at, std::min(each, b.size() - at), out);
+            strip.finish(out);
+            write(top / "damaged.sfd", out);
+            SfdInfo info;
+            (void)sfd_info(top / "damaged.sfd", info);
+            CHECK(out.size() < b.size() + 5000 && info.pictures < 3000);
+        }
+    }
 
     // the songs: known by the names they had on the PSX disc, their length, and a jump that lands on the same sound
     const auto songs = im::parse_songs(text(one / "music" / im::kSongsFile));
@@ -926,7 +982,9 @@ void test_real(const fs::path& scratch) {
         disc.image.reset();
         fs::remove_all(scratch / "dc_real");
         LevelImport result;
+        const auto begun = std::chrono::steady_clock::now();
         CHECK(import_ps1_levels(image, scratch / "dc_import", result, {}, error));
+        std::printf("launcher_core_test: imported in %.0f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count());
         namespace im = opentony::runtime::imported;
         std::printf("launcher_core_test: %d pictures, %d decks, %d songs imported, %llu MB of room asked for %s\n", result.assets[im::kPictures].count, result.assets[im::kDecks].count,
                     result.assets[im::kMusic].count, static_cast<unsigned long long>(ps1_import_room(image, set) >> 20), error.c_str());
@@ -934,7 +992,14 @@ void test_real(const fs::path& scratch) {
         const fs::path one = scratch / "dc_import" / "THPS1";
         std::uint64_t all = 0;
         for (const auto& e : fs::recursive_directory_iterator(one)) all += e.is_regular_file() ? e.file_size() : 0;
-        CHECK(all < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9 && ps1_assets(scratch / "dc_import", 1)[im::kSkaters].count == 12);
+        const std::uint64_t movies = result.assets[im::kFilms].bytes;
+        std::printf("launcher_core_test: %d movies, %llu MB; the import %llu MB\n", result.assets[im::kFilms].count, static_cast<unsigned long long>(movies >> 20), static_cast<unsigned long long>(all >> 20));
+        CHECK(result.assets[im::kFilms].count == 29 && all < ps1_import_room(image, set) - (10ull << 20));
+        for (const FilmEntry& film : list_films({}, scratch / "dc_import")) {
+            SfdInfo info;
+            CHECK(film.name != film.path.stem().string() && sfd_info(film.path, info) && info.pictures > 20);
+        }
+        CHECK(all - movies < 150ull << 20 && ps1_assets(scratch / "dc_import", 1)[im::kLevels].count == 9 && ps1_assets(scratch / "dc_import", 1)[im::kSkaters].count == 12);
         for (const char* car : im::dreamcast::kCarFiles) CHECK(fs::exists(one / "levels" / car));
         std::ifstream table(one / "music" / im::kSongsFile, std::ios::binary);
         for (const im::Song& song : im::parse_songs(std::string(std::istreambuf_iterator<char>(table), {}))) {

@@ -249,7 +249,7 @@ public:
                                                                            : parameters->ch_layout.nb_channels;
             // Bink plays the sound for as long as the picture lasts (frames / frame rate) and no longer: the last audio block
             // usually runs past that, and binkw32.dll leaves the excess out (measured: its output is silent from exactly there)
-            if (info_.frames > 0 && info_.fps_num > 0) {
+            if (info_.frames > 0 && info_.fps_num > 0 && std::strcmp(format_->iformat->name, "bink") == 0) {
                 audio_limit_ = static_cast<std::int64_t>(info_.frames) * info_.audio_rate * info_.fps_den / info_.fps_num;
             }
         }
@@ -390,7 +390,8 @@ private:
         video_queue_.push_back(std::move(stored));
     }
 
-    // Bink audio decodes to float: planar for the DCT variant, interleaved for the RDFT one. The HAL's streams take 16-bit PCM.
+    // Bink audio decodes to float: planar for the DCT variant, interleaved for the RDFT one; ADX (THPS1's Dreamcast films) to planar 16 bits. The HAL's streams take
+    // 16-bit PCM.
     void store_audio(const AVFrame& frame) {
         const int channels = std::max(info_.audio_channels, 1);
         const std::size_t base = audio_queue_.size();
@@ -399,6 +400,14 @@ private:
         for (int channel = 0; channel < channels; ++channel) {
             const float* plane = reinterpret_cast<const float*>(frame.extended_data[interleaved ? 0 : channel]);
             if (plane == nullptr) continue;
+            if (frame.format == AV_SAMPLE_FMT_S16P) {
+                const std::int16_t* values = reinterpret_cast<const std::int16_t*>(plane);
+                for (int sample = 0; sample < frame.nb_samples; ++sample) {
+                    audio_queue_[base + static_cast<std::size_t>(sample) * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)] =
+                        static_cast<float>(values[sample]) / 32768.0f;
+                }
+                continue;
+            }
             for (int sample = 0; sample < frame.nb_samples; ++sample) {
                 const float value = interleaved ? plane[static_cast<std::size_t>(sample) * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel)]
                                                 : plane[sample];

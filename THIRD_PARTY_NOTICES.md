@@ -113,7 +113,8 @@ packages' copyright file ships in a Linux release as `Licenses/libstdc++-copyrig
 ## FFmpeg (movie and music decoding)
 
 The game's movies and music are Bink files (`Movies/*.dat`, `Music/LTIX*.dat`, magic `BIKi`). The HAL's movie and music backend
-(`src/hal/ffmpeg/`, Phase 5.3b, docs/HAL.md "Movie") decodes them with **FFmpeg 8.1.3** instead of RAD's `binkw32.dll`.
+(`src/hal/ffmpeg/`, Phase 5.3b, docs/HAL.md "Movie") decodes them with **FFmpeg 8.1.3** instead of RAD's `binkw32.dll`; the launcher's Movies
+page plays THPS1's Dreamcast movies with it too.
 
 This software uses libraries from the FFmpeg project under the **LGPLv2.1 or later**. FFmpeg's source is
 https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz (SHA-256 `7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3`,
@@ -121,8 +122,9 @@ signed with the FFmpeg release key `FCF9 86EA 15E6 E293 A564  4F10 B432 2F04 D67
 distributed with THPSource2 is that tarball, **unmodified**.
 
 - **What is built** (`re/config/ffmpeg.yml`, `tony setup ffmpeg`): a decode-only, shared build (32-bit and x86-64) by the llvm-mingw toolchain with
-  `--disable-everything` and then only the Bink demuxer, the three Bink decoders (`bink`, `binkaudio_dct`, `binkaudio_rdft`) and
-  the `file` protocol; no encoders, no filters, no network, no assembly. It is configured **without** `--enable-gpl`,
+  `--disable-everything` and then only the Bink demuxer, the three Bink decoders (`bink`, `binkaudio_dct`, `binkaudio_rdft`), for the movies of
+  a player's own THPS1 Dreamcast disc the `mpegps` and `mpegvideo` demuxers, the `mpeg1video`, `mpeg2video` and `adpcm_adx` decoders and the `mpegvideo`
+  and `adx` parsers (all LGPL), and the `file` protocol; no encoders, no filters, no network, no assembly. It is configured **without** `--enable-gpl`,
   `--enable-nonfree` and `--enable-version3` and with no external library, so no GPL or non-free code is compiled in; `tony setup
   ffmpeg` refuses a build whose `config.h` turns one of them on.
 - **The Linux build** (`tony setup linux`): the same source and options, built by clang for x86-64 Linux into `libavutil.so.60`,

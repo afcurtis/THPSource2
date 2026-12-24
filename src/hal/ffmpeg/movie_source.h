@@ -4,7 +4,9 @@
 // The movie and music decoder of the HAL (Phase 5.3b, docs/HAL.md "Movie"): the game's Bink files (`Movies/*.dat`,
 // `Music/LTIX*.dat`, magic "BIKi") decoded by FFmpeg instead of binkw32.dll.
 //
-// FFmpeg is the pinned, decode-only, LGPL build of re/config/ffmpeg.yml (the Bink demuxer and the three Bink decoders). It is
+// The launcher's Movies page also reads THPS1's Dreamcast films with it (.sfd: MPEG program stream, MPEG-1 video, ADX sound; their `frames` is an estimate).
+//
+// FFmpeg is the pinned, decode-only, LGPL build of re/config/ffmpeg.yml (the demuxers and decoders of those two). It is
 // loaded at run time from DLLs (avutil, avcodec, avformat: `OPENTONY_FFMPEG_DIR`, else the directory of the module that holds
 // this code, else the default search path), so a player can swap in a build of their own with the same major versions, and a
 // program that never opens a movie never needs them. `available()` says whether they load.

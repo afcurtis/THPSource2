@@ -56,7 +56,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 
 ## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
-**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for levels, skaters, decks, songs and pictures: `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
+**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for levels, skaters, decks, songs, pictures and films: `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
 
 **The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
 films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed). A disc is *Incomplete* when `disc_lacks`
@@ -64,7 +64,7 @@ finds something (an older import's kind version, or a kind that could not be rea
 older import did not read, the home page has a line with the same button (`disc_notice`; Not now hides it until the next start). **Remove** asks first (`remove_disc_popup`). The
 import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
 games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message.
-**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 130 MB; a zip: what is unpacked + 640 MB),
+**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 490 MB; a zip: what is unpacked + 640 MB),
 `import_room` (THPS2: the files not there yet; a zipped image or installer unpacked on top) + 210 MB for `--prepare`. Too little: "Not enough free space to add THPS3. It needs 649 MB and 289 MB is free."
 On the setup screen the discs' messages are over the list; under 560 points of height (`setup_low`) the drop area and the words shrink so all four games show. Pictures: `--page system`, `remove`, `credits`.
 

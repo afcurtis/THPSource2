@@ -673,7 +673,8 @@ implements the Bink seams on it (below).
 
 - **FFmpeg** is the pinned (`re/config/ffmpeg.yml`, `tony setup ffmpeg`),
   decode-only, LGPL 2.1+ 8.1.3 build: the Bink demuxer, `bink`,
-  `binkaudio_dct` and `binkaudio_rdft` and the file protocol, shared 32-bit
+  `binkaudio_dct` and `binkaudio_rdft`, what THPS1's Dreamcast films need (the
+  launcher only: docs/PSX_ASSETS.md "Films") and the file protocol, shared 32-bit
   DLLs built by llvm-mingw; `THIRD_PARTY_NOTICES.md` has the notice. The DLLs
   are loaded at run time (`OPENTONY_FFMPEG_DIR`, else beside the program),
   so a player can swap in their own build of the same major versions; only

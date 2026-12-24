@@ -238,7 +238,7 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 
 | Script | Does |
 |---|---|
-| `films/check.sh build \| play IMPORTED MOVIES \| compare IMPORTED FFMPEG` | after `tony linux build`: `play` runs every film's start, middle and end through the launcher's player on SDL's dummy screen and sound (`check.cpp`; 45 s), `compare` holds every picture and sample of the discs' films against an FFmpeg with the `psxstr` demuxer (`raw_sectors.py` makes the sectors it reads; 20 s) |
+| `films/check.sh build \| play IMPORTED MOVIES \| compare IMPORTED FFMPEG \| sofdec IMPORTED FFMPEG FILES` | after `tony linux build`: `play` runs every film's start, middle and end through the launcher's player on SDL's dummy screen and sound (`check.cpp`; 45 s), `compare` holds every picture and sample of the discs' films against an FFmpeg with the `psxstr` demuxer (`raw_sectors.py` makes the sectors it reads; 20 s), `sofdec` THPS1's Dreamcast films as imported against another FFmpeg on the disc's own files (`dc/list_disc.py --unpack`) |
 
 ## songs/: the launcher's music player (plans LauncherMusic.md M2)
 
