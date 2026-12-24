@@ -824,15 +824,22 @@ void platform_set_cursor(std::int32_t x, std::int32_t y) {
                                  static_cast<std::int32_t>(shown.top + g_mouse_y * shown.height / d.height));
 }
 
-// Retail's Game_FrameTick and its wait loops pump the thread's Windows messages themselves (PeekMessage / TranslateMessage / DispatchMessage), so the window is never
-// "not responding". SDL's own pump (below) did not keep Windows' five-second hang timer reset in this process: IsHungAppWindow was true for the idle window from about five
-// seconds after the start (the player's 12 s4 run on Windows reported an application hang in the menu); with this loop it stays false. The messages go to SDL's window
-// procedure, which makes them SDL events.
+// Retail's Game_FrameTick and its wait loops pump the thread's Windows messages themselves (PeekMessage / TranslateMessage / DispatchMessage), and so does this. The messages
+// go to SDL's window procedure, which makes them SDL events. Pumping an empty queue is not enough: measured on Windows, IsHungAppWindow was true about five seconds after the
+// last message although this loop ran 60 times a second, and a player who came back from Alt+Tab got the "Not Responding" window, whose close button ends the
+// program with 0xCFFFFFFF (GitHub issue #26). A message taken from the queue does reset the timer, so the window is posted an empty one (WM_NULL) every second.
 void platform_drain_messages() {
     if (g_platform.window == nullptr) {
         return;
     }
 #ifdef _WIN32
+    static DWORD posted = GetTickCount() - 1000;
+    if (GetTickCount() - posted >= 1000) {
+        posted = GetTickCount();
+        if (HWND window = static_cast<HWND>(g_platform.window->native_handle())) {
+            PostMessageA(window, WM_NULL, 0, 0);
+        }
+    }
     MSG message;
     while (PeekMessageA(&message, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&message);
