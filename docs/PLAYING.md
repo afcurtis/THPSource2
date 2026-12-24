@@ -90,7 +90,7 @@ Settings > Player > **Moveset** says which game's moves, speed and jump the skat
 - **THPS4** adds spine transfers and levelling out (a shoulder button in the air), pivots in a manual, grind and lip extensions, and double and triple flips off a ramp (tap Flip again).
 - **Custom** lets you tick each one.
 
-Arcade Mode's Career always has the moveset of its game, whatever you choose here: THPS1's career has no manuals.
+This goes for Arcade Mode's Career too: by default THPS1's career has no manuals, and you can choose another moveset to have them. Some of THPS4's goals need THPS4's moves, and its Career page says so when your choice leaves any out.
 
 **Tricks** works the same way: **Match level's game** gives your skater the tricks they had in the game the level is from, or their THPS2 ones if they weren't in it. You can also pick one game's tricks for every level, or a set of your own. Split Screen has the same choice for each player.
 
@@ -107,7 +107,7 @@ it names to start its goal. Each goal has its own time limit, and the pause menu
 - **The pros' goals** appear once a skater has 100 goals. Any skater can do them.
 - **Progress is per skater**, and saved as you get each goal. A run with a cheat on keeps nothing.
 - **Decks, music tracks and stat points** lying in the levels only count toward a level's 100%.
-- **It is played with THPS4's moves and tricks,** whatever Moveset says. If a goal needs a special your skater doesn't have, it is lent for that goal, and the briefing shows its buttons.
+- **Some goals need THPS4's moves:** keep Moveset on Match the level's game or THPS4. If a goal needs a special your skater doesn't have, it is lent for that goal, and the briefing shows its buttons.
 - **Twelve goals are easier than on the disc** (a nearer line, more time, a smaller spin), because THPS2's skaters don't get as far. Their text says what to do.
 
 The launcher's **Progress** page shows each skater's THPS4 goals, medals and points, and every level's goals with who has them.

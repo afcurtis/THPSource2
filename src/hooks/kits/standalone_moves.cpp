@@ -6,7 +6,6 @@
 #include "standalone_pictures.hpp"
 #include "standalone_trick_list.hpp"
 #include "../../launcher/scores.hpp"
-#include "../../runtime/front.hpp"
 #include "../../runtime/host_options.hpp"
 
 #include <cstdio>
@@ -23,7 +22,6 @@ struct Setting {
     bool installed = false;
     moves::Choice choice = moves::Choice::thps2;
     std::uint32_t custom = moves::kThps2;
-    int forced = 0;
 };
 Setting& setting() {
     static Setting s;
@@ -46,23 +44,11 @@ std::uint32_t moves_text(const char* text) {
 
 moves::Rules rules_on(int level_game) {
     const Setting& s = setting();
-    return s.installed ? moves::resolve(s.choice, s.custom, level_game, s.forced) : moves::Rules{};
-}
-
-// Arcade's CAREER is always played with the moves of the level's game (the person, 2026-12-24)
-bool career_chosen() { return runtime::host_options().arcade && game_options().quick_mode == QuickMode::Career; }
-bool career_in_run() {
-    constexpr std::uint32_t kStatus = 0x00561bfc;   // GStatus (standalone_challenge.cpp)
-    return career_chosen() && !runtime::frontend::front::arcade_status(*arena::host<const std::uint32_t>(kStatus));
+    return s.installed ? moves::resolve(s.choice, s.custom, level_game) : moves::Rules{};
 }
 
 // HostOptions::before_animations
 void before_animations() {
-    if (thps4_active()) {
-        moves_force(4);
-    } else if (career_chosen()) {
-        moves_force(moves::kLevelsGame);
-    }
     const int game = game_in_play();
     pivot_animations((rules_on(game).bits & moves::kPivot) != 0);
 }
@@ -86,13 +72,12 @@ void moves_choose(moves::Choice choice, std::uint32_t custom) {
     setting().custom = custom;
 }
 
-void moves_force(int game) { setting().forced = game; }
-
 void moves_each_poll() {
     if (!setting().installed) {
         return;
     }
-    moves_force(thps4_in_run() ? 4 : career_in_run() ? moves::kLevelsGame : 0);   // CAREER, till its run is left for the menus
+    constexpr std::uint32_t kThps4Moves = moves::preset(4) & ~moves::kPhysics;
+    runtime::host_options().thps4_moves_missing = (rules_on(4).bits & kThps4Moves) != kThps4Moves;
     static int said = -1;
     static std::uint32_t said_bits = 0;
     static int said_physics = 0;

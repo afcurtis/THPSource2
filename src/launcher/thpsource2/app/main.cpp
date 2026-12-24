@@ -9302,7 +9302,7 @@ private:
     // choice is in grey under it; Custom: a box a move, side by side
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
-        static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards. Arcade's Career always has the moveset of its game.";
+        static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards. Some goals in THPS4's Career need the THPS4 moves.";
         row("Moveset", kTip);
         ImGui::SetNextItemWidth(control_width());
         int choice = static_cast<int>(moves::parse_choice(settings.moves));
