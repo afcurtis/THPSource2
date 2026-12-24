@@ -31,6 +31,7 @@
 #include "game_files.hpp"
 #include "ini.hpp"
 #include "neversoft_wad.hpp"
+#include "dreamcast_disc.hpp"
 #include "runtime/level_set.hpp"
 #include "runtime/moves_presets.hpp"
 #include "platform.hpp"
@@ -529,6 +530,7 @@ public:
     struct Drop {
         fs::path path;
         int batch;   // which drop it came with
+        bool game = false;   // a folder whose THPS1 disc was added: what is left is to look for THPS2 in it
     };
     std::deque<Drop> drops;
     int drop_batch = 0;        // the drop files come with now
@@ -545,20 +547,23 @@ public:
         ++drop_batch;
         dragging(false);
     }
-    std::vector<Drop> drop_sheets;   // that one's .cue files
+    std::vector<std::pair<fs::path, std::string>> drop_sheets;   // that one's .cue and .gdi files, with their text
+    fs::path drop_track;             // the Dreamcast track taken last: its fellows are the same disc
     static std::string lower_text(std::string text) {
         std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return text;
     }
-    // A .cue dropped with its tracks: the .cue alone stands for the disc
+    // A .cue or .gdi dropped with its tracks: the sheet alone stands for the disc
     bool drop_has_sheet(const Drop& drop) const {
         const std::string file = lower_text(utf8_of(drop.path.filename()));
-        if (lower_text(utf8_of(drop.path.extension())) != ".bin") {
+        const std::string kind = lower_text(utf8_of(drop.path.extension()));
+        if (kind != ".bin" && kind != ".raw" && kind != ".iso" && kind != ".img") {
             return false;
         }
-        return std::any_of(drop_sheets.begin(), drop_sheets.end(), [&](const Drop& sheet) {
-            const std::string stem = lower_text(utf8_of(sheet.path.stem()));   // "game.bin", "game (track 1).bin"
-            return sheet.path.parent_path() == drop.path.parent_path() && (file == stem + ".bin" || file.rfind(stem + " (track ", 0) == 0);
+        return std::any_of(drop_sheets.begin(), drop_sheets.end(), [&](const auto& sheet) {
+            const std::string stem = lower_text(utf8_of(sheet.first.stem()));   // "game.bin", "game (track 1).bin"
+            return sheet.first.parent_path() == drop.path.parent_path() &&
+                   (file == stem + ".bin" || file.rfind(stem + " (track ", 0) == 0 || sheet.second.find(file) != std::string::npos);
         });
     }
     void take_drops() {
@@ -571,17 +576,27 @@ public:
                 levels_message.clear();
                 drop_sheets.clear();
                 for (const Drop& each : drops) {
-                    if (each.batch == drop.batch && lower_text(utf8_of(each.path.extension())) == ".cue") {
-                        drop_sheets.push_back(each);
+                    const std::string kind = lower_text(utf8_of(each.path.extension()));
+                    if (each.batch == drop.batch && (kind == ".cue" || kind == ".gdi")) {
+                        std::string text(1u << 16, '\0');
+                        std::ifstream in(each.path, std::ios::binary);
+                        in.read(text.data(), static_cast<std::streamsize>(text.size()));
+                        text.resize(static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0)));
+                        drop_sheets.emplace_back(each.path, lower_text(text));
                     }
                 }
+                drop_track.clear();
             }
             drops.pop_front();
-            if (drop_has_sheet(drop)) {
+            if (drop_has_sheet(drop) || (!drop_track.empty() && same_track_set(drop_track, drop.path))) {
                 continue;
             }
             const bool main = screen == Screen::Main;
-            if ((main || screen == Screen::Setup) && use_level_disc(drop.path, true)) {
+            if (!drop.game && (main || screen == Screen::Setup) && use_level_disc(drop.path, true)) {
+                if (importing_levels() && level_import_set == opentony::runtime::level_set::kThps1) {
+                    drop_track = drop.path;
+                }
+                look_for_game_too(drop.path, drop.batch);
                 if (main && first) {   // a PSX disc: it is added, as Settings > System's button does
                     view = View::Settings;
                     settings_tab_request = kSettingsTabs - 1;
@@ -594,6 +609,13 @@ public:
             drop_game = true;
             screen = Screen::Setup;
             use_pick(drop.path);
+        }
+    }
+    // On the setup screen, before THPS2 is found: a folder that gave a disc of THPS1 may hold THPS2 as well
+    void look_for_game_too(const fs::path& path, int batch) {
+        std::error_code ec;
+        if (screen == Screen::Setup && !check.usable() && fs::is_directory(path, ec) && !fs::exists(path / "HAWK.PSX", ec)) {
+            drops.push_front({path, batch, true});
         }
     }
     void dragging(bool over) { drag_seen_at = over ? SDL_GetTicks() : 0; }
@@ -1454,10 +1476,10 @@ private:
         }
         if (purpose == Pick::GameFiles) {
             static const SDL_DialogFileFilter filters[] = {
-                {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;chd;zip;pkr"}, {"All files", "*"}};
+                {"Game files (THawk2.exe, disc images, installers, zips)", "exe;iso;bin;cue;img;mdf;nrg;chd;gdi;raw;cdi;zip;pkr"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else if (purpose == Pick::Ps1Disc) {
-            static const SDL_DialogFileFilter filters[] = {{"PSX disc images (.chd, .cue, .bin, .iso, .zip)", "chd;cue;bin;iso;img;zip"}, {"All files", "*"}};
+            static const SDL_DialogFileFilter filters[] = {{"Disc images (.chd, .gdi, .cue, .bin, .iso, .cdi, .zip)", "chd;gdi;cue;bin;raw;iso;img;cdi;zip"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
@@ -1488,13 +1510,23 @@ private:
             }
             [[fallthrough]];
         case Pick::GameFolder:
+            if (purpose == Pick::GameFolder && use_level_disc(chosen)) {   // THPS1's Dreamcast disc, in tracks or in files
+                last_pick_folder = chosen;
+                drop_taken = drop_batch + 1;   // (the disc's message stays)
+                drop_game = false;
+                drop_sheets.clear();
+                look_for_game_too(chosen, drop_batch++);
+                break;
+            }
             screen = Screen::Setup;
             use_pick(chosen);
             break;
         case Pick::Ps1Disc:
             last_pick_folder = chosen.parent_path();
             if (!use_level_disc(chosen)) {
-                levels_message = utf8_of(chosen.filename()) + " isn't a PlayStation disc image, or a zip of one.";
+                const std::string kind = lower_text(utf8_of(chosen.extension()));
+                levels_message = kind == ".7z" || kind == ".rar" ? utf8_of(chosen.filename()) + " is an archive this launcher can't open: unpack it first (7-Zip does both), then pick what is inside."
+                                                                 : utf8_of(chosen.filename()) + " isn't a PlayStation or Dreamcast disc image, or a zip of one.";
                 levels_message_bad = true;
             }
             break;
@@ -1614,7 +1646,7 @@ private:
     }
 
     // `more`: one of several files dropped together, the messages of those before it stay
-    // A PlayStation disc image: THPS1's, THPS3's or THPS4's disc, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
+    // A disc image: THPS1's (Dreamcast, in any form of core/dreamcast_disc.hpp, a folder too; or PlayStation), THPS3's or THPS4's, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
     // import_ps1_levels), any other is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
     bool use_level_disc(const fs::path& path, bool more = false) {
         if (importing_levels()) {

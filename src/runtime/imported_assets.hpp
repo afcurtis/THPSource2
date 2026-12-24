@@ -35,6 +35,9 @@ constexpr std::array<KindInfo, kKindCount> kKinds{{
 }};
 constexpr unsigned kAllKinds = (1u << kKindCount) - 1;
 constexpr unsigned bit(Kind kind) noexcept { return 1u << kind; }
+// What the import reads of THPS1's Dreamcast disc so far: those whose files are as the readers know them (plans dreamcastTHPS1.md D2 adds the others). The rest stays
+// as an import before had it
+constexpr unsigned kDreamcastKinds = bit(kPictures);
 
 // The set's folder: THPS1's disc too, which level_set.hpp imported_folder does not name (its levels are the PC game's)
 [[nodiscard]] inline const char* set_folder(int set) noexcept { return set == level_set::kThps1 ? "THPS1" : level_set::imported_folder(set); }

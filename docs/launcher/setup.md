@@ -76,6 +76,14 @@ to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` nam
 ctest `opentony_launcher_core_test` builds a THPS4 disc as a CHD and a `.bin`/`.cue`; `OPENTONY_PS1_DISCS` (a folder with the two USA `.chd`s)
 adds the real discs, and compares every other `.chd` / `.zip` of them there with the USA import. (Two runs at once need a `TMPDIR` each.)
 
+**THPS1's Dreamcast disc** (`core/dreamcast_disc.cpp`; plans dreamcastTHPS1.md). `open_dreamcast(path)` gives a `DiscImage` over the disc's own sectors from a `.gdi`, `.cue`, GD-ROM `.chd`, any one track, `.iso`,
+`.cdi`, or a folder of these (one level down too) or of the unpacked files; `dreamcast_in_zip` / `open_dreamcast_zip` the same from a `.zip`, unpacking only the tracks with files (into `disc.part\`).
+`ps1_image_level_set` and `import_ps1_levels` try it where a PSX disc is not found; the kinds it reads: `kDreamcastKinds`. The manifest's `[disc]` has `disc = dreamcast`, `region`, `product`.
+- **Where a track goes:** the sheet's or the CHD's table; a `.cue`'s or loose raw track by its sectors' own addresses; a loose 2048-byte last track by the disc's end (549150). The root folder names its own address, which puts
+  right a volume whose track is given at another place (`.iso`, `.cdi`: `DiscImage::open_tracks`).
+- **Whole or not:** a `.gdi`, `.chd` or set of tracks that lacks a file is refused with the track's name; an `.iso`, `.cdi` or folder is taken, `DreamcastDisc::missing` names the files.
+- **Drops:** a sheet stands for the tracks it names, one loose track for its fellows; a folder on the setup screen is searched for THPS2 after its disc is added (`look_for_game_too`).
+
 **Cut off or damaged.** `tidy_imports` (at the launcher's start) puts a `<set>.old` back when its `<set>` is missing and deletes `*.part` and `disc.part.*` left an hour or longer ago; Remove deletes
 `manifest.ini` first. A disc whose `CD.HED` points past `CD.WAD` is said to be damaged. An uncompressed CHD (`chdman -c none`) has no CRCs in its map (type 8).
 

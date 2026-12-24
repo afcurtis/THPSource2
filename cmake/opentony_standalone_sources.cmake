@@ -110,6 +110,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/bindings.cpp"
     "${_launcher}/core/iso9660.cpp"
     "${_launcher}/core/chd.cpp"
+    "${_launcher}/core/dreamcast_disc.cpp"
     "${_launcher}/core/neversoft_wad.cpp"
     "${_launcher}/core/deck_library.cpp"
     "${_launcher}/core/skater_model.cpp"

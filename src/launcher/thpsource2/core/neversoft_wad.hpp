@@ -33,6 +33,8 @@ public:
     };
     // CD.HED and CD.WAD of the image's root
     static std::unique_ptr<NeversoftWad> open(DiscImage& image, std::string& error);
+    // The files of the image's root as if they were in one: THPS1's Dreamcast disc has no CD.WAD (core/dreamcast_disc.hpp)
+    static std::unique_ptr<NeversoftWad> of_files(DiscImage& image);
     const std::vector<Entry>& entries() const { return entries_; }
     bool named() const { return !entries_.empty() && !entries_.front().name.empty(); }   // THPS1's
     std::optional<Entry> find(std::string_view name) const;
@@ -49,14 +51,15 @@ private:
 // THPS4 PSX disc (SLES_...)"); `boot` gets SYSTEM.CNF's boot file when there is one
 int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error);
 
-// The same for a file (a .cue stands for its data track): -1 when it is no PlayStation disc image at all (no image, no SYSTEM.CNF: the PC game's files
-// go on to the setup's own reading), 0 a PSX disc refused with `error`, else the set; kPs1Zipped for a zip with a PSX image in it (which one, the import says)
+// The same for a file (a .cue stands for its data track), and for THPS1's Dreamcast disc in any form, a folder too (core/dreamcast_disc.hpp): -1 when it is no PlayStation disc image at all (no image, no SYSTEM.CNF: the PC game's files
+// go on to the setup's own reading), 0 a PSX disc refused with `error`, else the set; kPs1Zipped for a zip with a PSX or Dreamcast image in it (which one, the import says)
 constexpr int kPs1Zipped = 100;
 int ps1_image_level_set(const std::filesystem::path& path, std::string& error);
 struct LevelImport {
     int set = 0;                       // kThps1 / kThps3 / kThps4
     std::string folder;                // "THPS1" / "THPS3" / "THPS4"
-    std::string boot;                  // "SLUS_014.19"
+    std::string boot;                  // "SLUS_014.19"; the Dreamcast disc's "1ST_READ.BIN"
+    std::string region;                // the Dreamcast disc's, "Europe" ("" for a PSX disc); in the manifest too, with `disc = dreamcast` and its product number
     std::vector<std::string> files;    // written, lower case
     std::uint64_t bytes = 0;           // the levels' files
     int sound_files = 0;               // the levels' own sound (plans THPS3+4.md L6): the WAVs and .sfx written (0: the levels play with THPS2's banks)

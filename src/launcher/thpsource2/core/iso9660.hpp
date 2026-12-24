@@ -30,6 +30,23 @@ public:
     ~DiscImage();
     static std::unique_ptr<DiscImage> open(const std::filesystem::path& path, std::string& error);
 
+    // A disc in pieces (a GD-ROM: core/dreamcast_disc.cpp): data tracks, each a run of sectors in one of `files` or in the CHD, at its place on the disc
+    struct Track {
+        std::size_t file = 0;         // in `files`; unused with a CHD
+        std::uint64_t offset = 0;     // of the first sector's 2048 bytes
+        std::uint32_t stride = 2048;  // from a sector to the next
+        std::uint32_t lba = 0, sectors = 0;
+    };
+    // The volume is in the first track, at its sector 16. The files' addresses may count from elsewhere than the track's place says (an .iso, a home-made copy):
+    // the root folder, which names its own address, tells, and the track is moved there. nullptr with `error` when there is no volume
+    static std::unique_ptr<DiscImage> open_tracks(std::vector<std::filesystem::path> files, std::unique_ptr<ChdFile> chd, std::vector<Track> tracks, std::string& error);
+    // The files of a folder as a disc's root (no subfolders)
+    static std::unique_ptr<DiscImage> open_folder(const std::filesystem::path& folder, std::string& error);
+    // every sector of the file is there
+    bool holds(const Entry& file) const;
+    bool read_sector(std::uint32_t lba, std::uint8_t* out);   // 2048 bytes
+    const std::vector<Track>& tracks() const { return tracks_; }
+
     const Entry& root() const { return root_; }
     std::vector<Entry> list(const Entry& directory);
     // the image file's bytes up to the end of `file` (not of a CHD): how much of an image must be there to read it
@@ -48,13 +65,18 @@ public:
 
 private:
     static std::unique_ptr<DiscImage> open_volume(std::unique_ptr<DiscImage> image, const std::filesystem::path& path, std::string& error);
-    bool read_sector(std::uint32_t lba, std::uint8_t* out);
+    const Track* track_of(std::uint32_t lba) const;
     std::ifstream file_;
     std::unique_ptr<ChdFile> chd_;   // set: the sectors are the CHD's frames
     std::uint32_t sector_size_ = 2048;
     std::uint32_t data_offset_ = 0;
     bool joliet_ = false;
     bool raw_ = false;   // data_offset_ - 8 is a Mode 2 sector's subheader
+    std::vector<Track> tracks_;   // by lba; empty: one image
+    std::vector<std::filesystem::path> files_;
+    std::size_t open_file_ = static_cast<std::size_t>(-1);   // the one file_ has open (a folder has more files than a program may)
+    bool folder_ = false;
+    std::vector<Entry> folder_files_;
     Entry root_;
 };
 

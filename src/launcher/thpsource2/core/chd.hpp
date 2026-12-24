@@ -1,7 +1,7 @@
 // THPSource2 launcher: read-only CHD v5 (MAME's compressed disc image), for importing the THPS3 / THPS4 levels from the player's PSX disc
-// (plans THPS3+4.md L4). The compressed hunk map, hunks stored plain, as a copy of another hunk, or packed with zlib/deflate, LZMA, or the CD codecs
-// cdzl/cdlz (the 2352-byte sector data and the 96-byte subcode packed apart; only the sector data is unpacked, the subcode reads as zeros). No
-// parent images, no FLAC (cdfl): such a hunk fails with the reason. Written from the format as libchdr (BSD-3) reads it; nothing from MAME's source.
+// (plans THPS3+4.md L4) and THPS1's from the Dreamcast one (dreamcastTHPS1.md D1). The compressed hunk map, hunks stored plain, as a copy of another hunk, or packed with zlib/deflate, LZMA, or the CD codecs
+// cdzl/cdlz (the 2352-byte sector data and the 96-byte subcode packed apart; only the sector data is unpacked, the subcode reads as zeros) and
+// cdfl (the sectors as FLAC sound). A GD-ROM's track table. No parent images: such a hunk fails with the reason. Written from the format as libchdr (BSD-3) reads it; nothing from MAME's source.
 #pragma once
 
 #include <cstdint>
@@ -23,9 +23,20 @@ public:
     std::uint32_t unit_bytes() const { return unit_bytes_; }   // a CD's frame: 2448 (2352 sector + 96 subcode)
     std::uint32_t hunk_count() const { return static_cast<std::uint32_t>(map_.size()); }
 
+    // A GD-ROM's tracks (its CHGD records); empty for any other disc
+    struct Track {
+        bool data = false;
+        std::uint32_t lba = 0;       // its first sector on the disc
+        std::uint32_t frame = 0;     // the same in the CHD, where each track is rounded up to four frames
+        std::uint32_t sectors = 0;   // up to the next track
+        std::uint32_t data_offset = 0;   // the 2048 bytes in a frame
+    };
+    const std::vector<Track>& gd_tracks() const { return gd_tracks_; }
+
     // `size` bytes from logical offset `at` (hunks unpacked as needed; the last one is kept); false with error() set when a hunk cannot be read
     bool read(std::uint64_t at, std::uint8_t* out, std::size_t size);
     bool read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out);
+    bool is_flac(std::uint32_t hunk) const;   // packed as sound (cdfl)
     const std::string& error() const { return error_; }
 
     // CRC-16/CCITT (poly 0x1021, start 0xffff), the map's and each hunk's check
@@ -39,6 +50,7 @@ private:
         std::uint16_t crc = 0;
     };
     bool decode_map(std::uint64_t map_offset);
+    void read_gd_tracks(std::uint64_t at);
     bool unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, std::vector<std::uint8_t>& out);
 
     std::ifstream file_;
@@ -46,6 +58,7 @@ private:
     std::uint64_t logical_bytes_ = 0;
     std::uint32_t hunk_bytes_ = 0, unit_bytes_ = 0;
     std::vector<MapEntry> map_;
+    std::vector<Track> gd_tracks_;
     std::vector<std::uint8_t> cache_;
     std::uint32_t cached_ = 0xffffffffu;
     std::string error_;

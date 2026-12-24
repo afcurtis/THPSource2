@@ -1,10 +1,12 @@
 #include "chd.hpp"
 
+#include "flac_frames.hpp"
 #include "lzma.hpp"
 
 #include <zlib.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace thpsource2 {
@@ -15,7 +17,7 @@ constexpr std::uint32_t tag(const char (&s)[5]) {
     return (static_cast<std::uint32_t>(static_cast<std::uint8_t>(s[0])) << 24) | (static_cast<std::uint8_t>(s[1]) << 16) |
            (static_cast<std::uint8_t>(s[2]) << 8) | static_cast<std::uint8_t>(s[3]);
 }
-constexpr std::uint32_t kZlib = tag("zlib"), kLzma = tag("lzma"), kCdzl = tag("cdzl"), kCdlz = tag("cdlz");
+constexpr std::uint32_t kZlib = tag("zlib"), kLzma = tag("lzma"), kCdzl = tag("cdzl"), kCdlz = tag("cdlz"), kCdfl = tag("cdfl");
 constexpr std::uint32_t kFrame = 2448, kSectorData = 2352;   // a frame: the sector, then 96 bytes of subcode
 
 std::uint64_t be(const std::uint8_t* p, int bytes) {
@@ -242,7 +244,50 @@ std::unique_ptr<ChdFile> ChdFile::open(const std::filesystem::path& path, std::s
         error = name + ": " + chd->error_;
         return nullptr;
     }
+    chd->read_gd_tracks(be(h + 48, 8));
     return chd;
+}
+
+// The metadata: a chain of {tag, flags, 24-bit size, the next one's place}, a text a GD-ROM's track: "TRACK:3 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:19350 PAD:150 ..."
+void ChdFile::read_gd_tracks(std::uint64_t at) {
+    std::uint64_t lba = 0, frame = 0;
+    for (int guard = 0; at != 0 && guard < 200; ++guard) {
+        std::uint8_t head[16];
+        file_.clear();
+        file_.seekg(static_cast<std::streamoff>(at));
+        file_.read(reinterpret_cast<char*>(head), sizeof head);
+        if (!file_) {
+            break;
+        }
+        const auto size = static_cast<std::size_t>(be(head + 5, 3));
+        at = be(head + 8, 8);
+        if (be(head, 4) != tag("CHGD") || size > 1024) {
+            continue;
+        }
+        std::string text(size, '\0');
+        file_.read(text.data(), static_cast<std::streamsize>(size));
+        const auto value = [&](const char* key) {
+            const std::size_t from = (" " + text).find(std::string(" ") + key + ":");
+            const std::size_t begin = from == std::string::npos ? text.size() : from + std::strlen(key) + 1;
+            return text.substr(begin, text.find_first_of(std::string(" \0", 2), begin) - begin);
+        };
+        const std::string type = value("TYPE");
+        const std::uint64_t sectors = std::strtoull(value("FRAMES").c_str(), nullptr, 10);
+        if (!file_ || type.empty() || sectors == 0 || sectors > (1u << 20) || lba + sectors > (1u << 20)) {   // (a GD-ROM ends at 549150)
+            gd_tracks_.clear();
+            break;
+        }
+        Track track;
+        track.data = type != "AUDIO";
+        track.lba = static_cast<std::uint32_t>(lba);
+        track.frame = static_cast<std::uint32_t>(frame);
+        track.sectors = static_cast<std::uint32_t>(sectors);
+        track.data_offset = type == "MODE1_RAW" ? 16 : type == "MODE2_RAW" ? 24 : 0;
+        gd_tracks_.push_back(track);
+        lba += sectors;
+        frame += (sectors + 3) / 4 * 4;
+    }
+    file_.clear();
 }
 
 bool ChdFile::decode_map(std::uint64_t map_offset) {
@@ -389,6 +434,21 @@ bool ChdFile::unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, s
     if (codec == kLzma) {
         return lzma_raw(in.data(), in.size(), out.data(), size);
     }
+    if (codec == kCdfl) {   // {the sector data as big-endian 16-bit stereo, FLAC frames with no header}{subcode, deflate}; no ECC bits
+        const std::uint32_t frames = hunk_bytes_ / kFrame;
+        std::vector<std::uint8_t> sectors(static_cast<std::size_t>(frames) * kSectorData), subcode(static_cast<std::size_t>(frames) * (kFrame - kSectorData));
+        std::size_t used = 0;
+        if (frames == 0 || size % kFrame != 0 || !flac::decode(in.data(), in.size(), sectors.data(), sectors.size() / 4, used) ||
+            !inflate_raw(in.data() + used, in.size() - used, subcode.data(), subcode.size())) {
+            return false;
+        }
+        for (std::uint32_t f = 0; f < frames; ++f) {
+            std::uint8_t* to = out.data() + static_cast<std::size_t>(f) * kFrame;
+            std::memcpy(to, sectors.data() + static_cast<std::size_t>(f) * kSectorData, kSectorData);
+            std::memcpy(to + kSectorData, subcode.data() + static_cast<std::size_t>(f) * (kFrame - kSectorData), kFrame - kSectorData);
+        }
+        return true;
+    }
     if (codec != kCdzl && codec != kCdlz) {
         error_ = "a hunk is packed with " + codec_name(codec) + ", which this launcher cannot read (make the CHD again with chdman's default "
                  "codecs, or use the .bin/.cue: chdman extractcd)";
@@ -423,7 +483,10 @@ bool ChdFile::unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, s
     return true;
 }
 
+bool ChdFile::is_flac(std::uint32_t hunk) const { return hunk < map_.size() && map_[hunk].type < 4 && codecs_[map_[hunk].type] == kCdfl; }
+
 bool ChdFile::read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out) {
+    error_.clear();   // (a damaged hunk fails the file it is in, not those after it)
     if (hunk >= map_.size()) {
         error_ = "a read past the CHD's end";
         return false;

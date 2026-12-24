@@ -1,5 +1,6 @@
 #include "neversoft_wad.hpp"
 
+#include "dreamcast_disc.hpp"
 #include "game_files.hpp"
 #include "iso9660.hpp"
 #include "ps1_assets.hpp"
@@ -128,6 +129,20 @@ std::unique_ptr<NeversoftWad> NeversoftWad::open(DiscImage& image, std::string& 
     if (archive->entries_.empty()) {
         error = "CD.HED is empty";
         return nullptr;
+    }
+    return archive;
+}
+
+std::unique_ptr<NeversoftWad> NeversoftWad::of_files(DiscImage& image) {
+    auto archive = std::unique_ptr<NeversoftWad>(new NeversoftWad(image));   // (a disc is under 4 GB: a file's place fits the 32 bits of an offset)
+    for (const DiscImage::Entry& e : image.list(image.root())) {
+        if (e.directory || e.extent >= (1u << 21)) {
+            continue;
+        }
+        std::string name = e.name;
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const std::uint32_t hash = neversoft_name_hash(name);
+        archive->entries_.push_back({hash, e.extent * 2048u, e.size, std::move(name)});
     }
     return archive;
 }
@@ -322,24 +337,59 @@ bool unpack_image(ZipArchive& zip, const ZipArchive::Entry& entry, const fs::pat
     error.clear();
     return true;
 }
+
+// A folder's zips: the first with a Dreamcast disc in it
+fs::path dreamcast_zip_in(const fs::path& folder) {
+    std::vector<fs::path> zips;
+    std::error_code ec;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code skip;
+        if (lower_extension(it->path().filename().string()) == ".zip" && it->is_regular_file(skip)) {
+            zips.push_back(it->path());
+        }
+    }
+    std::sort(zips.begin(), zips.end());
+    const auto found = std::find_if(zips.begin(), zips.end(), [](const fs::path& zip) { return !dreamcast_in_zip(zip).items.empty(); });
+    return found == zips.end() ? fs::path() : *found;
+}
+
+int dreamcast_level_set(const fs::path& path, std::string& error) {
+    DreamcastDisc disc;
+    std::string why;
+    const int result = open_dreamcast(path, disc, why);
+    if (result >= 0) {
+        error = why;
+    }
+    return result == 1 ? ls::kThps1 : result;
+}
 }  // namespace
 
 int ps1_image_level_set(const fs::path& path, std::string& error) {
     fs::path track;
     std::error_code ec;
+    if (fs::is_directory(path, ec)) {
+        const int set = dreamcast_level_set(path, error);
+        return set <= 0 && !dreamcast_zip_in(path).empty() ? kPs1Zipped : set;
+    }
     if (!fs::is_regular_file(path, ec)) {
         return -1;
     }
     if (ZipArchive::is_zip(path)) {
         auto zip = ZipArchive::open(path, error);
-        return zip && !zipped_ps1_images(*zip).empty() ? kPs1Zipped : -1;
+        if (zip && !zipped_ps1_images(*zip).empty()) {
+            return kPs1Zipped;
+        }
+        const DreamcastZip dreamcast = dreamcast_in_zip(path);
+        if (dreamcast.items.empty() && !dreamcast.error.empty()) {
+            error = dreamcast.error;
+            return 0;
+        }
+        return dreamcast.items.empty() ? -1 : kPs1Zipped;
     }
-    if (!image_track(path, track, error)) {
-        return -1;
-    }
-    auto image = DiscImage::open(track, error);
+    auto image = image_track(path, track, error) ? DiscImage::open(track, error) : nullptr;
     if (!image || !image->find("SYSTEM.CNF")) {
-        return -1;
+        image.reset();
+        return dreamcast_level_set(path, error);
     }
     std::string boot;
     return ps1_disc_level_set(*image, boot, error);
@@ -542,19 +592,26 @@ std::vector<ls::GapRow> ps1_overlay_gaps(const std::vector<std::uint8_t>& overla
 }
 
 namespace {
-// import_ps1_levels of an image on the disk; `named` is the file the player picked (the image, its .cue or the zip it was in), for the manifest
-bool import_image(const fs::path& track, const fs::path& named, const fs::path& imported_root, LevelImport& result,
+// import_ps1_levels of an image on the disk, or of `dreamcast`; `named` is the file the player picked (the image, its .cue or the zip it was in), for the manifest
+bool import_image(const fs::path& track, DreamcastDisc* dreamcast, const fs::path& named, const fs::path& imported_root, LevelImport& result,
                   const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error, unsigned kinds) {
     result = {};
-    auto image = DiscImage::open(track, error);
+    auto image = dreamcast != nullptr ? std::move(dreamcast->image) : DiscImage::open(track, error);
     if (!image) {
         return false;
     }
-    result.set = ps1_disc_level_set(*image, result.boot, error);
+    if (dreamcast != nullptr) {
+        result.set = ls::kThps1;
+        result.boot = "1ST_READ.BIN";
+        result.region = dreamcast->region;
+        kinds &= im::kDreamcastKinds;
+    } else {
+        result.set = ps1_disc_level_set(*image, result.boot, error);
+    }
     if (result.set == 0) {
         return false;
     }
-    auto wad = NeversoftWad::open(*image, error);
+    auto wad = dreamcast != nullptr ? NeversoftWad::of_files(*image) : NeversoftWad::open(*image, error);
     if (!wad) {
         return false;
     }
@@ -605,8 +662,12 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
         error = "cannot make " + work.string() + ": " + ec.message();
         return false;
     }
-    std::string manifest = "; THPSource2: the levels and other assets imported from the player's PSX disc (docs/PSX_ASSETS.md); the launcher writes this file\n[disc]\n";
-    manifest += "game = " + result.folder + "\nboot = " + result.boot + "\nimage = " + named.filename().string() + "\n\n[files]\n";
+    std::string manifest = "; THPSource2: the levels and other assets imported from the player's disc (docs/PSX_ASSETS.md); the launcher writes this file\n[disc]\n";
+    manifest += "game = " + result.folder + "\nboot = " + result.boot + "\nimage = " + named.filename().string() + "\n";
+    if (dreamcast != nullptr) {
+        manifest += "disc = dreamcast\nregion = " + dreamcast->region + "\nproduct = " + dreamcast->product + "\n";
+    }
+    manifest += "\n[files]\n";
     std::uint64_t done = 0;
     std::vector<std::uint8_t> bytes;
     for (const Item& item : items) {
@@ -826,25 +887,56 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
 bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root, LevelImport& result,
                        const std::function<bool(std::uint64_t, std::uint64_t)>& progress, std::string& error, unsigned kinds) {
     result = {};
-    if (!ZipArchive::is_zip(image_path)) {
+    std::error_code ec;
+    DreamcastDisc dreamcast;
+    const bool folder = fs::is_directory(image_path, ec);
+    if (folder || !ZipArchive::is_zip(image_path)) {
+        std::string why;
+        const int found = open_dreamcast(image_path, dreamcast, why);
+        if (found == 1) {
+            return import_image({}, &dreamcast, image_path, imported_root, result, progress, error, kinds);
+        }
+        if (folder) {
+            if (const fs::path zip = dreamcast_zip_in(image_path); !zip.empty()) {
+                return import_ps1_levels(zip, imported_root, result, progress, error, kinds);
+            }
+            error = why.empty() ? "no disc of THPS1 in " + image_path.filename().string() : why;
+            return false;
+        }
         fs::path track;
-        return image_track(image_path, track, error) && import_image(track, image_path, imported_root, result, progress, error, kinds);
+        if (found == 0) {
+            error = why;
+        }
+        return found != 0 && image_track(image_path, track, error) && import_image(track, nullptr, image_path, imported_root, result, progress, error, kinds);
     }
     auto zip = ZipArchive::open(image_path, error);
     if (!zip) {
         return false;
     }
     const std::vector<ZipArchive::Entry> images = zipped_ps1_images(*zip);
-    if (images.empty()) {
-        error = "no PlayStation disc image in " + image_path.filename().string();
-        return false;
-    }
-    std::error_code ec;
     fs::create_directories(imported_root, ec);
+    if (images.empty()) {
+        const DreamcastZip plan = dreamcast_in_zip(image_path);
+        if (plan.empty()) {
+            error = "no PlayStation or Dreamcast disc image in " + image_path.filename().string();
+            return false;
+        }
+        const fs::path unpacked = imported_root / "disc.part";
+        const bool added = open_dreamcast_zip(image_path, plan, unpacked, dreamcast, [&] { return !progress || progress(0, 0); }, error) &&
+                           import_image({}, &dreamcast, image_path, imported_root, result, progress, error, kinds);
+        dreamcast.image.reset();
+        fs::remove_all(unpacked, ec);
+        return added;
+    }
     bool done = false;
     for (const ZipArchive::Entry& entry : images) {   // (a zip of several discs: the first that is THPS1's, THPS3's or THPS4's)
         const fs::path unpacked = imported_root / ("disc.part" + lower_extension(entry.name));
-        done = unpack_image(*zip, entry, unpacked, kinds, progress, error) && import_image(unpacked, image_path, imported_root, result, progress, error, kinds);
+        done = unpack_image(*zip, entry, unpacked, kinds, progress, error);
+        if (done) {
+            const int found = open_dreamcast(unpacked, dreamcast, error);
+            done = found != 0 && import_image(unpacked, found == 1 ? &dreamcast : nullptr, image_path, imported_root, result, progress, error, kinds);
+        }
+        dreamcast.image.reset();
         fs::remove(unpacked, ec);
         if (done || error == "stopped") {
             break;
@@ -862,7 +954,16 @@ std::uint64_t ps1_import_room(const fs::path& path, int set) {
                 largest = std::max(largest, entry.size);
             }
         }
+        std::error_code ec;
+        const fs::path zip = fs::is_directory(path, ec) ? dreamcast_zip_in(path) : path;
+        largest = largest != 0 || zip.empty() ? largest : dreamcast_in_zip(zip).bytes;
         return largest == 0 ? 0 : largest + (640ull << 20);
+    }
+    if (set == ls::kThps1) {
+        DreamcastDisc disc;
+        if (open_dreamcast(path, disc, ignored) == 1) {
+            return 60ull << 20;
+        }
     }
     fs::path track;
     if (!image_track(path, track, ignored)) {

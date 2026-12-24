@@ -172,7 +172,126 @@ std::unique_ptr<DiscImage> DiscImage::open_volume(std::unique_ptr<DiscImage> ima
     return image;
 }
 
+std::unique_ptr<DiscImage> DiscImage::open_tracks(std::vector<std::filesystem::path> files, std::unique_ptr<ChdFile> chd, std::vector<Track> tracks, std::string& error) {
+    if (tracks.empty()) {
+        error = "it has no data track";
+        return nullptr;
+    }
+    auto image = std::unique_ptr<DiscImage>(new DiscImage());
+    image->files_ = std::move(files);
+    image->chd_ = std::move(chd);
+    image->tracks_ = {tracks.front()};
+    std::uint8_t sector[kSector];
+    const std::uint32_t first = tracks.front().lba;
+    if (!image->read_sector(first + 16, sector) || sector[0] != 1 || std::memcmp(sector + 1, "CD001", 5) != 0) {
+        error = "no volume descriptor (CD001) in its data track" + image->read_error();
+        return nullptr;
+    }
+    const Entry root = entry_of(sector + 156, false);
+    const auto is_root = [&](std::uint32_t lba) {   // a folder's first record is itself
+        return image->read_sector(lba, sector) && sector[0] >= 34 && le32(sector + 2) == root.extent && (sector[25] & 0x02) != 0 && sector[32] == 1 && sector[33] == 0;
+    };
+    if (!is_root(root.extent)) {
+        constexpr std::uint32_t kSearch = 4096;
+        std::uint32_t at = 17;
+        while (at < kSearch && !is_root(first + at)) {
+            ++at;
+        }
+        if (at == kSearch || root.extent < at) {
+            error = "its list of files is not where the disc says";
+            return nullptr;
+        }
+        tracks.front().lba = root.extent - at;
+    }
+    std::sort(tracks.begin(), tracks.end(), [](const Track& a, const Track& b) { return a.lba < b.lba; });
+    image->tracks_ = std::move(tracks);
+    image->root_ = root;
+    image->root_.name.clear();
+    return image;
+}
+
+std::unique_ptr<DiscImage> DiscImage::open_folder(const std::filesystem::path& folder, std::string& error) {
+    auto image = std::unique_ptr<DiscImage>(new DiscImage());
+    image->folder_ = true;
+    image->root_.directory = true;
+    std::error_code ec;
+    std::uint64_t lba = 16;
+    for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code skip;
+        const std::uint64_t size = it->is_regular_file(skip) ? it->file_size(skip) : 0;
+        if (skip || !it->is_regular_file(skip)) {
+            continue;
+        }
+        const std::uint64_t sectors = (size + kSector - 1) / kSector;
+        if (size > 0xffffffffu || lba + sectors > (1u << 20) || image->files_.size() >= 4096) {   // (2 GB: no disc's)
+            error = folder.string() + " holds more than a disc does";
+            return nullptr;
+        }
+        Entry e;
+        e.name = it->path().filename().string();
+        e.extent = static_cast<std::uint32_t>(lba);
+        e.size = static_cast<std::uint32_t>(size);
+        if (sectors != 0) {   // (a disc has empty files too)
+            image->tracks_.push_back({image->files_.size(), 0, kSector, e.extent, static_cast<std::uint32_t>(sectors)});
+        }
+        image->files_.push_back(it->path());
+        image->folder_files_.push_back(std::move(e));
+        lba += sectors;
+    }
+    if (image->files_.empty()) {
+        error = folder.string() + " has no files";
+        return nullptr;
+    }
+    return image;
+}
+
+const DiscImage::Track* DiscImage::track_of(std::uint32_t lba) const {
+    auto after = std::upper_bound(tracks_.begin(), tracks_.end(), lba, [](std::uint32_t v, const Track& t) { return v < t.lba; });
+    if (after == tracks_.begin() || lba - (after - 1)->lba >= (after - 1)->sectors) {
+        return nullptr;
+    }
+    return &*(after - 1);
+}
+
+bool DiscImage::holds(const Entry& file) const {
+    for (std::uint64_t lba = file.extent, end = lba + (static_cast<std::uint64_t>(file.size) + kSector - 1) / kSector; !tracks_.empty() && lba < end;) {
+        const Track* track = lba > 0xffffffffu ? nullptr : track_of(static_cast<std::uint32_t>(lba));
+        if (track == nullptr) {
+            return false;
+        }
+        lba = static_cast<std::uint64_t>(track->lba) + track->sectors;
+    }
+    return true;
+}
+
 bool DiscImage::read_sector(std::uint32_t lba, std::uint8_t* out) {
+    if (!tracks_.empty()) {
+        const Track* track = track_of(lba);
+        if (track == nullptr) {
+            return false;
+        }
+        const std::uint64_t at = track->offset + static_cast<std::uint64_t>(lba - track->lba) * track->stride;
+        if (chd_) {
+            return at + kSector <= chd_->logical_bytes() && chd_->read(at, out, kSector);
+        }
+        if (open_file_ != track->file) {
+            file_.close();
+            file_.clear();
+            file_.open(files_[track->file], std::ios::binary);
+            open_file_ = track->file;
+        }
+        if (!file_ || static_cast<std::uint64_t>(file_.tellg()) != at) {
+            file_.clear();
+            file_.seekg(static_cast<std::streamoff>(at));
+        }
+        file_.read(reinterpret_cast<char*>(out), kSector);
+        const auto got = static_cast<std::size_t>(std::max<std::streamsize>(file_.gcount(), 0));
+        if (folder_ && got > 0 && got < kSector) {   // a file's last sector
+            std::memset(out + got, 0, kSector - got);
+            return true;
+        }
+        return got == kSector;
+    }
     if (chd_) {
         const std::uint64_t at = static_cast<std::uint64_t>(lba) * sector_size_ + data_offset_;
         return at + kSector <= chd_->logical_bytes() && chd_->read(at, out, kSector);
@@ -203,9 +322,12 @@ bool DiscImage::read_raw(std::uint32_t lba, std::uint8_t* out) {
 std::string DiscImage::read_error() const { return chd_ && !chd_->error().empty() ? ": " + chd_->error() : std::string(); }
 
 std::vector<DiscImage::Entry> DiscImage::list(const Entry& directory) {
+    if (folder_) {
+        return directory.extent == root_.extent ? folder_files_ : std::vector<Entry>{};
+    }
     std::vector<Entry> entries;
     std::uint8_t sector[kSector];
-    const std::uint32_t sectors = (directory.size + kSector - 1) / kSector;
+    const std::uint32_t sectors = std::min<std::uint32_t>(directory.size, 16u << 20) / kSector + (directory.size % kSector != 0 ? 1 : 0);   // (a damaged size is no reason to read on for ever)
     for (std::uint32_t s = 0; s < sectors; ++s) {
         if (!read_sector(directory.extent + s, sector)) {
             break;
@@ -213,7 +335,7 @@ std::vector<DiscImage::Entry> DiscImage::list(const Entry& directory) {
         std::uint32_t at = 0;
         while (at < kSector) {
             const std::uint8_t length = sector[at];
-            if (length == 0 || at + length > kSector || length < 34) {
+            if (length == 0 || at + length > kSector || length < 34 || 33u + sector[at + 32] > length) {
                 break;   // the records of a sector never cross into the next; a zero length ends this one
             }
             const std::uint8_t name_length = sector[at + 32];

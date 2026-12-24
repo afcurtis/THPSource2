@@ -67,6 +67,8 @@
 using namespace thpsource2;
 namespace fs = std::filesystem;
 
+int test_dreamcast(const fs::path& scratch);   // dreamcast_disc_test.cpp: its failures
+
 namespace {
 
 int g_failures = 0;
@@ -6143,7 +6145,7 @@ void test_ps1_levels(const fs::path& scratch) {
         }
         write_zip(scratch / "plain.zip", {{"plain.iso", read_file(scratch / "plain.iso"), true}});
         CHECK(ps1_image_level_set(scratch / "plain.zip", error) == -1 && ps1_image_level_set(scratch / "game.zip", error) == -1);
-        CHECK(!import_ps1_levels(scratch / "plain.zip", scratch / "ImportedNoZip", result, {}, error) && error.find("no PlayStation disc image") != std::string::npos);
+        CHECK(!import_ps1_levels(scratch / "plain.zip", scratch / "ImportedNoZip", result, {}, error) && error.find("no PlayStation or Dreamcast disc image") != std::string::npos);
         write_zip(scratch / "thps2ps1.zip", {{"d.iso", [&] { write_image(scratch / "d.iso", build_ps1_iso("SLUS_010.66", files), 2048, 0); return read_file(scratch / "d.iso"); }(), true}});
         CHECK(!import_ps1_levels(scratch / "thps2ps1.zip", scratch / "ImportedNoZip", result, {}, error) && error.find("THPS2's PSX disc") != std::string::npos);
         CHECK(!import_ps1_levels(scratch / "long.zip", scratch / "ImportedNoZip", result, [](std::uint64_t, std::uint64_t) { return false; }, error) && error == "stopped");
@@ -6898,6 +6900,7 @@ int main(int argc, char** argv) {
     test_real_disc(scratch);
     test_ps1_levels(scratch);
     test_disk_room(scratch);
+    g_failures += test_dreamcast(scratch);
     test_ps1_assets(scratch);
     test_deck_library(scratch);
     test_new_skaters(scratch);

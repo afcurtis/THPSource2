@@ -226,6 +226,12 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 | `thps34/paint.py PREFIX ...` | each THPS3/THPS4 level's paint gain (`LevelInfo.paint`) against THPS2's open levels, from skies.py's `hour=own` rides (the indoor ones too) |
 | `thps34/parks.py [DOWNS] [DELIVERIES]` | Arcade's PARKS page (L9): FREE SKATE, left twice, DOWNS, Enter: that pre-made park's free skate; frames of the pages and the park; `build/play/qs/thps34-parks-DOWNS/` |
 
+## dc/: THPS1's Dreamcast disc (plans dreamcastTHPS1.md)
+
+| Script | Does |
+|---|---|
+| `dc/list_disc.py DISC.gdi\|DISC.chd OUT.sha256 [--unpack FOLDER]` | every file of the disc with its size and SHA-256, read without the launcher's code; ctest `opentony_launcher_core_test` compares with it: `OPENTONY_DC_DISCS="IMAGE=OUT.sha256\|IMAGE=..."`, an image in any form the launcher takes |
+
 ## films/: the launcher's Movies page (plans PSXAssets.md A13)
 
 | Script | Does |
