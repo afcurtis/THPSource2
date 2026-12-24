@@ -72,6 +72,9 @@ to `<set>.part\`, then `manifest.ini` (`[disc]` game, boot, image; `[files]` nam
 ctest `opentony_launcher_core_test` builds a THPS4 disc as a CHD and a `.bin`/`.cue`; `OPENTONY_PS1_DISCS` (a folder with the two USA `.chd`s)
 adds the real discs, and compares every other `.chd` / `.zip` of them there with the USA import. (Two runs at once need a `TMPDIR` each.)
 
+**Cut off or damaged.** `tidy_imports` (at the launcher's start) puts a `<set>.old` back when its `<set>` is missing and deletes `*.part` and `disc.part.*` left an hour or longer ago; Remove deletes
+`manifest.ini` first. A disc whose `CD.HED` points past `CD.WAD` is said to be damaged. An uncompressed CHD (`chdman -c none`) has no CRCs in its map (type 8).
+
 **Regions.** USA (`SLUS_014.19` / `SLUS_014.85`), Europe (`SLES_036.45` / `039.54`), France (`036.46` / `039.56`), Germany (`036.47` / `039.55`): levels, models,
 textures, TRGs and sounds are the same bytes on all four; only menus, fonts, overlays and the exe differ. The gap names are English on all. The goal and gap tables are
 elsewhere in each: THPS3's are found by their shape, THPS4's by `thps4_goals.cpp` `kLayouts` (an unknown release gives its levels without goals). The French and German

@@ -451,6 +451,8 @@ inline bool append(const std::filesystem::path& path, const Visit& visit, std::s
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.flush();
     if (!out) {
+        out.close();
+        opentony::scores::detail::take_back(path, size);
         if (error != nullptr) {
             *error = "the write failed";
         }

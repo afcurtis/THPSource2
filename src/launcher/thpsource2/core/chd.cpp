@@ -257,7 +257,7 @@ bool ChdFile::decode_map(std::uint64_t map_offset) {
         }
         for (std::size_t k = 0; k < hunks; ++k) {
             const std::uint64_t at = be(raw.data() + 4 * k, 4);
-            map_[k].type = at == 0 ? 7 : 4;   // 7: zeros
+            map_[k].type = at == 0 ? 7 : 8;   // (its map has no CRCs)
             map_[k].offset = at * hunk_bytes_;
             map_[k].length = hunk_bytes_;
         }
@@ -452,6 +452,10 @@ bool ChdFile::read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out) {
     if (!file_) {
         error_ = "the CHD is cut short";
         return false;
+    }
+    if (e.type == 8) {
+        out = std::move(packed);
+        return true;
     }
     if (e.type == 4) {
         out = std::move(packed);

@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -56,6 +57,11 @@
 #include <vector>
 
 #include <zlib.h>
+
+#ifndef _WIN32
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
@@ -94,6 +100,51 @@ const char* const kPartyModIni =
     "[Miscellaneous]\nDebug=0\t; enables debug output\n\n[Keybinds]\nOllie=90\nGrab=94\nFlip=92\nGrind=96\n"
     "SpinLeft=89\nSpinRight=91\nNollie=95\nSwitch=97\nPause=19\nUp=26\nDown=22\nLeft=4\nRight=7\nCameraUp=12\nViewToggle=18\n\n[Gamepad]\nPause=6\nViewToggle=4\n"
     "Grind=3\nGrab=1\nOllie=0\nFlip=2\nSpinLeft=9\nSpinRight=10\nNollie=22\nSwitch=21\nUp=11\nDown=12\nRight=14\nLeft=13\nMovementStick=0\n";
+
+std::string read_file(const fs::path& path);   // (below)
+
+// A disk with no room left, and a file another program holds: what was in the file stays (the other files' own tests: arcade_career_test.cpp)
+void test_files_kept(const fs::path& scratch) {
+    const fs::path ini = scratch / "kept.ini";
+    fs::create_directory(ini);   // there, and not to be read
+    IniFile file = IniFile::load(ini);
+    file.set("Game", "LastCamera", "1");
+    CHECK(file.unreadable() && !file.save(ini) && fs::is_directory(ini));
+    fs::remove(ini);
+    file = IniFile::load(ini);
+    file.set("Game", "LastCamera", "1");
+    CHECK(!file.unreadable() && file.save(ini) && IniFile::load(ini).get_int("Game", "LastCamera", 0) == 1);
+#ifndef _WIN32
+    const fs::path scores = scratch / "kept_scores.tsv", stats = scratch / "kept_stats.tsv", trophies = scratch / "kept_trophies.tsv";
+    opentony::scores::Record run;
+    run.level_name = "Hangar", run.skater_name = "Tony Hawk", run.initials = "AAA", run.date = "2026-12-24 01:00:00", run.score = 123456;
+    opentony::stats::Visit visit;
+    visit.date = run.date, visit.id = 7, visit.mode = "single", visit.level_name = "Hangar", visit.skater_name = "Tony Hawk", visit.millis = 60'000;
+    const std::vector<opentony::trophies::Entry> earned{{0, run.date, opentony::trophies::How::Play, 1, 1}};
+    CHECK(opentony::scores::append(scores, run) && opentony::stats::append(stats, visit) && opentony::trophies::append_log(trophies, earned));
+    const std::string before[] = {read_file(scores), read_file(stats), read_file(trophies), read_file(ini)};
+    for (const std::size_t room : {std::size_t{0}, std::size_t{9}}) {   // so many bytes more, then "file too large", as a full disk stops a write
+        rlimit was{};
+        getrlimit(RLIMIT_FSIZE, &was);
+        const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+        const auto with = [&](std::size_t bytes, const auto& write) {
+            const rlimit now{bytes, was.rlim_max};
+            setrlimit(RLIMIT_FSIZE, &now);
+            const bool wrote = write();
+            setrlimit(RLIMIT_FSIZE, &was);
+            return wrote;
+        };
+        const bool a = with(before[0].size() + room, [&] { return opentony::scores::append(scores, run); });
+        const bool b = with(before[1].size() + room, [&] { return opentony::stats::append(stats, visit); });
+        const bool c = with(before[2].size() + room, [&] { return opentony::trophies::append_log(trophies, earned); });
+        const bool d = with(room, [&] { return file.save(ini); });
+        std::signal(SIGXFSZ, handler);
+        CHECK(!a && !b && !c && !d);
+        CHECK(read_file(scores) == before[0] && read_file(stats) == before[1] && read_file(trophies) == before[2] && read_file(ini) == before[3]);
+    }
+    CHECK(opentony::scores::append(scores, run) && opentony::scores::load(scores).records.size() == 2);
+#endif
+}
 
 void test_settings() {
     const Settings partymod = read_settings(IniFile::parse(kPartyModIni));
@@ -5946,6 +5997,44 @@ void test_ps1_levels(const fs::path& scratch) {
     std::ofstream(scratch / "thps4.cue") << "FILE \"thps4.bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n";
     CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && result.files.size() == 32);
     CHECK(read_file(scratch / "Imported2" / "THPS4" / "a9xxx_t.trg") == files[31].second);
+    // the same as an uncompressed CHD (chdman -c none: a map of offsets, no CRCs)
+    {
+        constexpr std::uint32_t kHunk = 2448 * 8;
+        const std::size_t hunks = (disc.size() + 7) / 8 + 1;
+        const auto put = [](std::string& to, std::size_t at, std::uint64_t value, int bytes) {
+            for (int b = 0; b < bytes; ++b) to[at + static_cast<std::size_t>(b)] = static_cast<char>(value >> (8 * (bytes - 1 - b)));
+        };
+        std::string file((124 + hunks * 4 + kHunk - 1) / kHunk * kHunk, '\0');
+        const std::size_t first = file.size() / kHunk;
+        std::memcpy(file.data(), "MComprHD", 8);
+        put(file, 8, 124, 4), put(file, 12, 5, 4), put(file, 32, static_cast<std::uint64_t>(hunks) * kHunk, 8), put(file, 40, 124, 8), put(file, 56, kHunk, 4), put(file, 60, 2448, 4);
+        for (std::size_t h = 0; h + 1 < hunks; ++h) put(file, 124 + 4 * h, first + h, 4);   // (the last: zeros)
+        for (const auto& sector : disc) {
+            file.append(24, '\0').append(reinterpret_cast<const char*>(sector.data()), 2048).append(2448 - 24 - 2048, '\0');
+        }
+        file.resize((first + hunks - 1) * kHunk, '\0');
+        std::ofstream(scratch / "plain.chd", std::ios::binary) << file;
+        CHECK(import_ps1_levels(scratch / "plain.chd", scratch / "ImportedPlain", result, {}, error) && result.files.size() == 32);
+        CHECK(read_file(scratch / "ImportedPlain" / "THPS4" / "a9xxx_t.trg") == files[31].second);
+    }
+    // what a crash in the middle of an import leaves: the old import comes back, a half-made one goes once it is old
+    {
+        const fs::path at = scratch / "ImportedCrash";
+        fs::create_directories(at / "THPS4.old");
+        fs::create_directories(at / "THPS3.old");
+        fs::create_directories(at / "THPS3");
+        fs::create_directories(at / "THPS4.part");
+        fs::create_directories(at / "THPS1.part");
+        std::ofstream(at / "THPS4.old" / "manifest.ini") << "x";
+        std::ofstream(at / "disc.part.bin") << "x";
+        const auto old = fs::file_time_type::clock::now() - std::chrono::hours(2);
+        fs::last_write_time(at / "THPS4.part", old);
+        fs::last_write_time(at / "disc.part.bin", old);
+        tidy_imports(at);
+        CHECK(ps1_levels_imported(at, ls::kThps4) && !fs::exists(at / "THPS4.old") && !fs::exists(at / "THPS3.old") && fs::exists(at / "THPS3"));
+        CHECK(!fs::exists(at / "THPS4.part") && !fs::exists(at / "disc.part.bin") && fs::exists(at / "THPS1.part"));
+        tidy_imports(scratch / "no such folder");
+    }
     // again over it: the old folder steps aside whole and is gone afterwards
     std::ofstream(scratch / "Imported2" / "THPS4" / "stale.bin") << "x";
     CHECK(import_ps1_levels(scratch / "thps4.cue", scratch / "Imported2", result, {}, error) && !fs::exists(scratch / "Imported2" / "THPS4" / "stale.bin") &&
@@ -5973,6 +6062,17 @@ void test_ps1_levels(const fs::path& scratch) {
         CHECK(!import_ps1_levels(scratch / "thps2ps1.zip", scratch / "ImportedNoZip", result, {}, error) && error.find("THPS2's PSX disc") != std::string::npos);
         CHECK(!import_ps1_levels(scratch / "long.zip", scratch / "ImportedNoZip", result, [](std::uint64_t, std::uint64_t) { return false; }, error) && error == "stopped");
         CHECK(fs::is_empty(scratch / "ImportedNoZip"));
+    }
+
+    {   // a file list that points past the disc's end: said to be damaged, not to be another game
+        std::string broken = read_file(scratch / "sound.iso");
+        const std::uint32_t hash = neversoft_name_hash(files[0].first);
+        const char want[4] = {static_cast<char>(hash), static_cast<char>(hash >> 8), static_cast<char>(hash >> 16), static_cast<char>(hash >> 24)};
+        const std::size_t at = broken.find(std::string(want, 4));
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) broken[at + 7] = '\x7f';
+        std::ofstream(scratch / "broken.iso", std::ios::binary) << broken;
+        CHECK(ps1_image_level_set(scratch / "broken.iso", error) == 0 && error.find("damaged") != std::string::npos);
     }
 
     // another region is the same disc by its files
@@ -6656,6 +6756,7 @@ int main(int argc, char** argv) {
     fs::create_directories(scratch);
     test_ini();
     test_settings();
+    test_files_kept(scratch);
     test_split_screen();
     test_split_rounds();
     test_update_check();

@@ -7,7 +7,7 @@ run logs and the hang watchdog (docs/RUN_LOGS.md):
 
 The root holds the launcher and `README.md`; everything else is in a folder of its own (`src/launcher/layout.hpp` is the one place that names them,
 shared by the launcher and `opentony.exe`; `tony release install` makes the folder, docs/BUILDING.md). It can be anywhere, also under a path with letters outside
-the system's code page (`C:\Users\Дмитрий\...` on a Western Windows): `opentony.exe` and the x86-64 `opentony_spike.exe` run with the UTF-8 code page
+the system's code page (`C:\Users\Дмитрий\...` on a Western Windows): `THPSource2.exe`, `opentony.exe` and the x86-64 `opentony_spike.exe` run with the UTF-8 code page
 (`src/hooks/kits/utf8.manifest`, Windows 10 1903 and later), and the paths the game hands to FFmpeg and SDL are UTF-8:
 
 | Folder | Holds | Read or written by |
@@ -34,6 +34,10 @@ answers for exactly those names (`*.SAV`, `*.PRK`, `TH2_OPT.CFG` of the working 
 
 The launcher itself sits in the root while `SDL3.dll` is in `Build\`: `SDL3.dll` is delay-loaded (`-Wl,--delayload=SDL3.dll`), `main()` points the DLL search at
 `Build\` before the first SDL call, and `SDL_MAIN_HANDLED` keeps SDL's own `WinMain` (which would call `SDL3.dll` first) out.
+
+**What is there is never written over unread or half.** `IniFile::load` of a file that is there and cannot be read gives `unreadable()` and `save` then refuses (the launcher keeps nothing of that
+session's settings, trick sets or presets and says so); the INI and career files are written to a temporary and renamed over the old one after a flush; an append to `highscores.tsv`, `stats.tsv` or
+`trophies.tsv` that fails puts the file back to its length (`scores.hpp` `take_back`). Checked in `test_files_kept` with a file size limit as the full disk.
 
 ## What the launcher does
 

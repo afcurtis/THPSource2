@@ -23,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -202,6 +203,8 @@ inline bool append_log(const std::filesystem::path& path, const std::vector<Entr
         return true;
     }
     std::string text;
+    std::error_code ec;
+    const std::uintmax_t before = std::filesystem::exists(path, ec) ? std::filesystem::file_size(path, ec) : 0;
     {
         std::ifstream in(path, std::ios::binary | std::ios::ate);
         const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : 0;
@@ -218,7 +221,14 @@ inline bool append_log(const std::filesystem::path& path, const std::vector<Entr
     std::ofstream out(path, std::ios::binary | std::ios::app);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.flush();
-    return static_cast<bool>(out);
+    if (out) {
+        return true;
+    }
+    if (out.is_open() && !ec) {
+        out.close();
+        sc::detail::take_back(path, before);
+    }
+    return false;
 }
 
 // ---- what is earned ----

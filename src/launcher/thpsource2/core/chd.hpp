@@ -33,7 +33,7 @@ public:
 
 private:
     struct MapEntry {
-        std::uint8_t type = 0;      // 0..3 the header's codec k, 4 plain, 5 a copy of hunk `offset`, 6 the parent's (unsupported)
+        std::uint8_t type = 0;      // 0..3 the header's codec k, 4 plain, 5 a copy of hunk `offset`, 6 the parent's (unsupported), 7 zeros, 8 plain with no CRC (an uncompressed CHD)
         std::uint32_t length = 0;   // bytes in the file
         std::uint64_t offset = 0;
         std::uint16_t crc = 0;

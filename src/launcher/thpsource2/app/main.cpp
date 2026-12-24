@@ -410,6 +410,8 @@ public:
         std::error_code ini_ec;
         const bool had_settings = fs::is_regular_file(where.ini(), ini_ec);
         config = IniFile::load(where.ini());
+        settings_unread = config.unreadable();
+        tidy_imports(imported_root());
         find_new_skaters(imported_root());
         settings = read_settings(config);
         if (!config.get("Launcher", "StatsUnits").has_value()) {
@@ -441,9 +443,12 @@ public:
             whats_new_after = settings.last_version;
             settings.last_version = kVersion;   // written by the next autosave
         }
-        trick_sets = read_trick_sets(IniFile::load(trick_sets_file()));
+        const IniFile sets_file = IniFile::load(trick_sets_file()), own_presets = IniFile::load(presets_file());
+        trick_sets_unread = sets_file.unreadable();
+        presets_unread = own_presets.unreadable();
+        trick_sets = read_trick_sets(sets_file);
         saved_trick_sets = trick_sets;
-        presets = read_presets(IniFile::load(presets_file()));
+        presets = read_presets(own_presets);
         refresh_display_modes();
         if (!settings.game_dir.empty()) {
             load_game(path_from_utf8(settings.game_dir));
@@ -1316,7 +1321,17 @@ private:
 
     std::vector<Conflict> conflicts() const { return tables ? find_conflicts(bindings, *tables) : std::vector<Conflict>{}; }
 
+    // A file that could not be read when the launcher opened: what is shown for it is not what it holds, so nothing is written over it
+    bool settings_unread = false, trick_sets_unread = false, presets_unread = false;
+    bool not_written(const fs::path& file) {
+        set_status(utf8_of(file) + " couldn't be read, so changes aren't saved. Restart the launcher to try again.", true);
+        return false;
+    }
+
     bool save_config() {
+        if (settings_unread) {
+            return not_written(where.ini());
+        }
         std::error_code ec;
         fs::create_directories(where.config(), ec);
         if (!config.save(where.ini())) {
@@ -1349,6 +1364,10 @@ private:
             }
         }
         if (tricks_dirty()) {
+            if (trick_sets_unread) {
+                saved_trick_sets = trick_sets;
+                return not_written(trick_sets_file());
+            }
             if (!write_trick_sets(trick_sets).save(trick_sets_file())) {
                 set_status("Cannot write " + utf8_of(trick_sets_file()), true);
                 saved_trick_sets = trick_sets;   // not tried again every frame: the next change tries again
@@ -1377,6 +1396,9 @@ private:
     }
 
     bool write_presets_file() {
+        if (presets_unread) {
+            return not_written(presets_file());
+        }
         std::error_code ec;
         fs::create_directories(where.config(), ec);
         if (!write_presets(presets).save(presets_file())) {
@@ -1591,10 +1613,15 @@ private:
         level_import_set = set == kPs1Zipped ? 0 : set;
         level_import = std::async(std::launch::async, [this, path, root] {
             LevelImportDone done;
-            done.ok = import_ps1_levels(path, root, done.result, [this](std::uint64_t at, std::uint64_t all) {
-                level_import_percent = all == 0 ? 0 : static_cast<int>(at * 100 / all);
-                return !level_import_stop.load();   // (the launcher is closing)
-            }, done.error);
+            try {
+                done.ok = import_ps1_levels(path, root, done.result, [this](std::uint64_t at, std::uint64_t all) {
+                    level_import_percent = all == 0 ? 0 : static_cast<int>(at * 100 / all);
+                    return !level_import_stop.load();   // (the launcher is closing)
+                }, done.error);
+            } catch (const std::exception& problem) {   // (no memory left, say: a message, never a launcher that closes)
+                done.ok = false;
+                done.error = problem.what();
+            }
             return done;
         });
         return true;
@@ -2407,7 +2434,8 @@ private:
             focus_home = true;          // Console mode: the way it was started has the focus again, so A starts it again
             // Arcade's own Settings may have changed the skater, time and weather in the settings file: taken again before anything saves (a save writes every key)
             {
-                const Settings fresh = read_settings(IniFile::load(where.ini()));
+                const IniFile file = IniFile::load(where.ini());
+                const Settings fresh = file.unreadable() ? saved_settings : read_settings(file);
                 copy_arcade_keys(settings, fresh);
                 copy_arcade_keys(saved_settings, fresh);
                 // the game's Options > Sound levels and the pause menu's SOUND LEVELS write the two levels back as they change (standalone_options.cpp sound_levels_sync)

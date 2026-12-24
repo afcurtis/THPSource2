@@ -274,6 +274,11 @@ inline std::optional<std::int64_t> number(std::string_view text) {
     return negative ? -value : value;
 }
 
+// after a write that failed (a full disk): the file as it was, so no half line is ever read as a line
+inline void take_back(const std::filesystem::path& path, std::uintmax_t size) {
+    std::error_code ec;
+    std::filesystem::resize_file(path, size, ec);
+}
 }  // namespace detail
 
 // "3:2450;0:5120": the splits column
@@ -580,6 +585,8 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.flush();
     if (!out) {
+        out.close();
+        detail::take_back(path, size);
         if (error != nullptr) {
             *error = "the write failed";
         }

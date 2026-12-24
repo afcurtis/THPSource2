@@ -179,6 +179,9 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
         return ls::kThps3;
     } else if (wad && wad->find("a1col_g.psx")) {
         return ls::kThps4;
+    } else if (!wad && ignored.find("a damaged image") != std::string::npos) {
+        error = "this disc image is damaged: its list of files doesn't read";
+        return 0;
     } else {
         error = "not a THPS1, THPS3 or THPS4 PSX disc (" + (boot.empty() ? std::string("no boot name") : boot) + ")";
     }
@@ -186,6 +189,8 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
 }
 
 namespace {
+std::string cannot_write(const fs::path& path) { return "cannot write " + path.string() + " (is the disk full?)"; }
+
 // the image file itself: a .cue sheet's data track
 bool image_track(const fs::path& image_path, fs::path& track, std::string& error) {
     track = image_path;
@@ -249,7 +254,7 @@ bool unpack_image(ZipArchive& zip, const ZipArchive::Entry& entry, const fs::pat
                   std::string& error) {
     std::ofstream out(to, std::ios::binary | std::ios::trunc);
     if (!out) {
-        error = "cannot write " + to.string();
+        error = cannot_write(to);
         return false;
     }
     constexpr std::uint64_t kStep = 4u << 20;
@@ -307,7 +312,7 @@ bool unpack_image(ZipArchive& zip, const ZipArchive::Entry& entry, const fs::pat
         return false;
     }
     if (!out) {
-        error = "cannot write " + to.string();
+        error = cannot_write(to);
         return false;
     }
     if (!all && !enough) {
@@ -614,7 +619,7 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         out.close();
         if (!out) {
-            error = "cannot write " + (work / item.name).string();
+            error = cannot_write((work / item.name));
             fs::remove_all(work, ec);
             return false;
         }
@@ -658,7 +663,7 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         out.close();
         if (!out) {
-            error = "cannot write " + (work / name).string();
+            error = cannot_write((work / name));
             fs::remove_all(work, ec);
             return false;
         }
@@ -690,7 +695,7 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
             out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
             out.close();
             if (!out) {
-                error = "cannot write " + (work / ls::kGapsFile).string();
+                error = cannot_write((work / ls::kGapsFile));
                 fs::remove_all(work, ec);
                 return false;
             }
@@ -714,7 +719,7 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
             out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
             out.close();
             if (!out) {
-                error = "cannot write " + (work / ls::kGoalsFile).string();
+                error = cannot_write((work / ls::kGoalsFile));
                 fs::remove_all(work, ec);
                 return false;
             }
@@ -728,7 +733,7 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
             out.write(reinterpret_cast<const char*>(model.data()), static_cast<std::streamsize>(model.size()));
             out.close();
             if (!out) {
-                error = "cannot write " + (work / ls::kThps3Items.file).string();
+                error = cannot_write((work / ls::kThps3Items.file));
                 fs::remove_all(work, ec);
                 return false;
             }
@@ -768,7 +773,7 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
             out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
             out.close();
             if (!out) {
-                error = "cannot write " + (work / name).string();
+                error = cannot_write((work / name));
                 fs::remove_all(work, ec);
                 return false;
             }
@@ -801,8 +806,9 @@ bool import_image(const fs::path& track, const fs::path& named, const fs::path& 
     {
         std::ofstream out(work / "manifest.ini", std::ios::binary | std::ios::trunc);
         out << manifest;
+        out.flush();   // (a full disk shows here, not before)
         if (!out) {
-            error = "cannot write the manifest";
+            error = cannot_write(work / "manifest.ini");
             fs::remove_all(work, ec);
             return false;
         }
@@ -906,6 +912,34 @@ bool ps1_levels_items(const fs::path& imported_root, int set) {
     return set != ls::kThps3 || fs::is_regular_file(imported_root / ls::imported_folder(set) / ls::kThps3Items.file, ec);
 }
 
+void tidy_imports(const fs::path& imported_root) {
+    std::error_code ec;
+    for (const int set : {ls::kThps1, ls::kThps3, ls::kThps4}) {
+        const fs::path final_dir = imported_root / im::set_folder(set);
+        fs::path aside = final_dir;
+        aside += ".old";
+        if (fs::is_directory(aside, ec)) {
+            if (fs::exists(final_dir, ec)) {
+                fs::remove_all(aside, ec);
+            } else {
+                fs::rename(aside, final_dir, ec);
+            }
+        }
+    }
+    std::vector<fs::path> left;
+    for (fs::directory_iterator it(imported_root, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        std::error_code skip;
+        const auto age = fs::file_time_type::clock::now() - it->last_write_time(skip);
+        if (!skip && age > std::chrono::hours(1) && (name.rfind("disc.part", 0) == 0 || (name.size() > 5 && name.compare(name.size() - 5, 5, ".part") == 0))) {
+            left.push_back(it->path());
+        }
+    }
+    for (const fs::path& path : left) {
+        fs::remove_all(path, ec);
+    }
+}
+
 bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& error) {
     const char* folder = im::set_folder(set);
     if (folder == nullptr || *folder == '\0') {
@@ -913,7 +947,10 @@ bool remove_ps1_levels(const fs::path& imported_root, int set, std::string& erro
         return false;
     }
     std::error_code ec;
-    fs::remove_all(imported_root / folder, ec);
+    fs::remove(imported_root / folder / "manifest.ini", ec);   // first: a removal that stops half-way (a file in use) is then no import, never one that lacks files
+    if (!ec) {
+        fs::remove_all(imported_root / folder, ec);
+    }
     if (ec) {
         error = "cannot delete " + (imported_root / folder).string() + ": " + ec.message();
         return false;

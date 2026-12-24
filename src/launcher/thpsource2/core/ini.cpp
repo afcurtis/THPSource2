@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
-#include <iterator>
+#include <sstream>
 #include <system_error>
+#include <thread>
 
 namespace thpsource2 {
 
@@ -66,12 +68,26 @@ IniFile IniFile::parse(std::string_view text) {
 }
 
 IniFile IniFile::load(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        return {};
+    for (int k = 0; k < 10; ++k) {
+        std::ifstream in(path, std::ios::binary);
+        std::error_code ec;
+        if (!in && !std::filesystem::exists(path, ec) && !ec) {
+            return {};
+        }
+        if (in) {
+            std::ostringstream text;
+            if (in.peek() != std::ifstream::traits_type::eof()) {
+                text << in.rdbuf();
+            }
+            if (!in.bad() && std::filesystem::is_regular_file(path, ec)) {
+                return parse(text.str());
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
-    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-    return parse(text);
+    IniFile file;
+    file.unreadable_ = true;
+    return file;
 }
 
 std::optional<std::string> IniFile::get(std::string_view section, std::string_view key) const {
@@ -157,6 +173,9 @@ std::string IniFile::text() const {
 }
 
 bool IniFile::save(const std::filesystem::path& path) const {
+    if (unreadable_) {
+        return false;
+    }
     std::error_code ec;
     if (path.has_parent_path()) {
         std::filesystem::create_directories(path.parent_path(), ec);

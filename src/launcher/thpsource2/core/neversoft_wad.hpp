@@ -99,6 +99,9 @@ bool ps1_levels_gaps(const std::filesystem::path& imported_root, int set);
 bool ps1_levels_goals(const std::filesystem::path& imported_root, int set);
 // The import has the models of the levels' stat points and decks (THPS3's sk3items.psx; an import made before FixBatchDec22 B3 has none). THPS4's come with its goals
 bool ps1_levels_items(const std::filesystem::path& imported_root, int set);
+// What an import cut off by a crash or a power cut left in the folder: the old import back in its place when the new one never got there, the half-made one and the
+// unpacked image deleted (an hour old: a second launcher may be importing now)
+void tidy_imports(const std::filesystem::path& imported_root);
 // Deletes the set's folder (the launcher's Settings > Remove)
 bool remove_ps1_levels(const std::filesystem::path& imported_root, int set, std::string& error);
 }  // namespace thpsource2

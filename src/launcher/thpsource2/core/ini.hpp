@@ -13,7 +13,10 @@ namespace thpsource2 {
 class IniFile {
 public:
     static IniFile parse(std::string_view text);
-    static IniFile load(const std::filesystem::path& path);   // an empty file when it cannot be read
+    // An empty file when there is none. One that is there and cannot be read (another program holds it: tried for a fifth of a second) is empty too, and unreadable():
+    // save() refuses then, so what could not be seen is never written over
+    static IniFile load(const std::filesystem::path& path);
+    bool unreadable() const { return unreadable_; }
 
     std::optional<std::string> get(std::string_view section, std::string_view key) const;
     std::string get_string(std::string_view section, std::string_view key, std::string_view fallback = {}) const;
@@ -33,6 +36,7 @@ public:
     bool save(const std::filesystem::path& path) const;
 
 private:
+    bool unreadable_ = false;
     struct Line {
         std::string raw;       // the line as read (or as written by set)
         std::string section;   // the section the line belongs to
