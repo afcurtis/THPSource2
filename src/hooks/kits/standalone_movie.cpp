@@ -473,6 +473,7 @@ bool call_movie_seam(std::uint32_t address, const Args& args, const std::string&
 bool call_movie_service(const std::string& name, const Args& args, std::uint32_t& result) {
     result = 0;
     if (name == "win32_BinkWait") {
+        platform_pump_window();   // no frame tick runs while the startup movies do: the window's X ends the program here
         result = wait(true);
     } else if (name == "win32_BinkService") {
         service();

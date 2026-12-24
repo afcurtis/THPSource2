@@ -170,6 +170,40 @@ bool ours(SDL_WindowID id) {
     return g_window != 0 && OT_SDL(SDL_GetWindowID)(g_window) == id;
 }
 
+// The desktop's refresh rate now. SDL's can be wrong (3.4.16 said 60 for a desktop at 144, 2026-12-24), so Windows is asked
+float desktop_rate(SDL_DisplayID display) {
+    const SDL_DisplayMode *desktop = OT_SDL(SDL_GetDesktopDisplayMode)(display);
+    float rate = desktop != 0 ? desktop->refresh_rate : 0.0f;
+#if defined(_WIN32) && defined(MONITOR_DEFAULTTONEAREST) /* not in the VC6 headers of the 32-bit harness */
+    HWND window = (HWND)OT_SDL(SDL_GetPointerProperty)(OT_SDL(SDL_GetWindowProperties)(g_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0);
+    MONITORINFOEXA monitor;
+    DEVMODEA now;
+    memset(&monitor, 0, sizeof(monitor));
+    memset(&now, 0, sizeof(now));
+    monitor.cbSize = sizeof(monitor);
+    now.dmSize = sizeof(now);
+    if (window != 0 && GetMonitorInfoA(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&monitor) &&
+        EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &now) && now.dmDisplayFrequency > 1) {
+        rate = (float)now.dmDisplayFrequency;
+    }
+#endif
+    return rate;
+}
+
+// `mode`'s size at the highest rate the display has for it, up to the desktop's own (59.94 is Windows' 59: up to 1 Hz over)
+void keep_refresh_rate(SDL_DisplayID display, SDL_DisplayMode *mode) {
+    const float limit = desktop_rate(display) + 1.0f;
+    int count = 0;
+    SDL_DisplayMode **modes = OT_SDL(SDL_GetFullscreenDisplayModes)(display, &count);
+    for (int k = 0; modes != 0 && k < count; ++k) {
+        if (modes[k]->w == mode->w && modes[k]->h == mode->h && modes[k]->pixel_density == mode->pixel_density &&
+            modes[k]->refresh_rate > mode->refresh_rate && modes[k]->refresh_rate < limit) {
+            *mode = *modes[k];
+        }
+    }
+    OT_SDL(SDL_free)(modes);
+}
+
 int OT_HAL_CALL window_create(const OtHalWindowDesc *desc) {
     if (g_window != 0) {
         return 0;
@@ -200,7 +234,9 @@ int OT_HAL_CALL window_create(const OtHalWindowDesc *desc) {
     // SDL's fullscreen is the desktop's size; an exclusive one changes the display to the mode closest to the size asked for
     if (g_window != 0 && (desc->flags & OT_HAL_WINDOW_FULLSCREEN) != 0 && (desc->flags & OT_HAL_WINDOW_EXCLUSIVE) != 0) {
         SDL_DisplayMode mode;
-        if (OT_SDL(SDL_GetClosestFullscreenDisplayMode)(OT_SDL(SDL_GetDisplayForWindow)(g_window), desc->width, desc->height, 0.0f, true, &mode)) {
+        const SDL_DisplayID display = OT_SDL(SDL_GetDisplayForWindow)(g_window);
+        if (OT_SDL(SDL_GetClosestFullscreenDisplayMode)(display, desc->width, desc->height, 0.0f, true, &mode)) {
+            keep_refresh_rate(display, &mode);
             OT_SDL(SDL_SetWindowFullscreenMode)(g_window, &mode);
         }
     }

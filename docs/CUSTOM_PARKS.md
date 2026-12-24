@@ -92,6 +92,7 @@ Retail's own files still hold 5 layers.
 - Test: `park_layers_test.cpp`.
 
 **32 gaps.** Built (2026-12-24): `park_extended::item_records()` (32, retail 10) is every reader's count; never write 10. Retail's own files hold ten.
+For a park made by a script: a cell's `used` is its solid layers + 1; a gap record's last word is turn A, turn B << 2, type << 4 (0x17); turns (A, B) are X+ (0, 2), X- (2, 0), Z+ (3, 1), Z- (1, 3).
 Test Play's gap list is `gap_rows()`: retail's 0x005283d0 has 16 rows, so the extended one is at `kGapRows` 0x7ff09000 (32 rows and an end, ids
 `kFirstGapId` + item); code that takes a name's address for a string of the image asks `in_gap_rows` too.
 

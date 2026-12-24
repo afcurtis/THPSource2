@@ -65,6 +65,7 @@
     X(SDL_SetWindowFullscreen)   \
     X(SDL_GetDisplayForWindow)   \
     X(SDL_GetClosestFullscreenDisplayMode) \
+    X(SDL_GetFullscreenDisplayModes) \
     X(SDL_SetWindowFullscreenMode) \
     X(SDL_ShowCursor)            \
     X(SDL_HideCursor)            \

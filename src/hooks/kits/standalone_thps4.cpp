@@ -968,6 +968,13 @@ t4::Buttons goal_buttons(const std::string& text) {
     };
 }
 
+// The running goal's trick and its buttons, as the texts above name them: the player's own with the button prompts, the actions' names without
+std::string lent_line() {
+    const t4::Buttons name = goal_buttons("^^|A^^|");
+    const std::string buttons = name ? name("A") : std::string();
+    return buttons.empty() ? g.lent_trick : g.lent_trick.substr(0, g.lent_trick.find(": ") + 2) + buttons;
+}
+
 void put(std::vector<Text>& out, const std::string& text, std::int32_t x, std::int32_t y, std::uint32_t scale, bool bright, bool pulse = false) {
     Text t;
     t.text = text;
@@ -1001,7 +1008,7 @@ void lines(std::vector<Text>& out) {
         put(out, c.goal(row).name, kMiddle, 0x54, 0xe0, true);
         std::int32_t y = block(c.lines(row, c.goal(row).briefing, goal_buttons(c.goal(row).briefing)), 0x68, 0xb0, false);
         if (!g.lent_trick.empty()) {
-            put(out, g.lent_trick, kMiddle, y + 4, 0xa0, true);
+            put(out, lent_line(), kMiddle, y + 4, 0xa0, true);
             put(out, std::string(g.lent_own ? "" : "LENT FOR THIS GOAL") + (!g.lent_own && g.lent_special ? "  " : "") + (g.lent_special ? "NEEDS A FULL SPECIAL METER" : ""), kMiddle, y + 16, 0x90, false);
             y += 30;
         }
@@ -1015,7 +1022,7 @@ void lines(std::vector<Text>& out) {
                 put(out, progress, kMiddle, y, 0xa0, true);
             }
             if (!g.lent_trick.empty()) {
-                put(out, g.lent_trick, kMiddle, y, 0x90, false);
+                put(out, lent_line(), kMiddle, y, 0x90, false);
             }
         } else {   // S-K-A-T-E and C-O-M-B-O: the letters, the ones got bright, in place of the text's first line (the word itself)
             if (c.goal(c.active()).type == t4::kHorse) {

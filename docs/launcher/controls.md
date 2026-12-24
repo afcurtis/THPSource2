@@ -26,7 +26,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
   hold the same bytes (all but `s2prmpt6`), so no disc and no import kind. L3, R3 and the stick pictures were never drawn: `button_art.hpp`'s in as coarse texels, as for any file that is missing. Whole texels with
   blended edges at any size; on a 512 x 240 target (the Original PSX preset) texel for pixel. The set has its own d-pad numbers (`kPsxShared`).
 - **THPS4's goal texts (M4c2).** With prompts on, the disc's `^^|F D^^|` groups and `L1 L2 R1 R2` show the player's own buttons (`goal_buttons`, `standalone_thps4.cpp`; a keyboard's key names); a goal whose trick is
-  lent or on other buttons shows those. Off: left out, as before.
+  lent or on other buttons shows those, the second line under it too (`lent_line`). Off: left out, as before.
 
 - **Hotkeys.** Watched at every input poll by the host, never by the game's own bindings: a key (with its modifiers) or a set of pad buttons, either fires; a hold time makes a press too short do
   nothing (Quit defaults to L3 + R3 held one second). Screenshot: the video takes the press at the next present. Fullscreen: `SDL_SetWindowFullscreen` (the desktop's size, not an exclusive
