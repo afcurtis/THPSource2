@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "frame_pacing.hpp"
 #include "pad_input.hpp"
 #include "seam_addresses_generated.hpp"
 
@@ -127,9 +128,11 @@ void PadInput::actuator_off(std::uint32_t port, std::uint32_t motor) {
     set_half_at(m_, 0x0056b150 + ((motor & 0xff) + (port & 0xff) * 0xb6) * 2, 0);
 }
 
-// 0x00489930: one action record for a frame: held byte, latch on the press, and the counters (+4 frames held, +8 frames released, +0xc since the latch)
+// 0x00489930: one action record for a frame: held byte, latch on the press, and the counters (+4 frames held, +8 frames released, +0xc since the latch). Above 30 fps they count 30 Hz
+// frames: a wall ride takes a grind let go under 20 of them before the wall (skater_air_physics.cpp), 0.67 s in retail and 0.14 s when frames were counted at 144 fps
 void PadInput::advance_action_state(std::uint32_t record, std::uint32_t pressed) {
-    set_word_at(m_, record + 0xc, word_at(m_, record + 0xc) + 1);
+    const std::uint32_t step = framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); });
+    set_word_at(m_, record + 0xc, word_at(m_, record + 0xc) + step);
     bool released = false;
     if (byte_at(m_, record) == 0) {
         if (pressed == 0) {
@@ -148,10 +151,10 @@ void PadInput::advance_action_state(std::uint32_t record, std::uint32_t pressed)
     }
     if (byte_at(m_, record) != 0) {
         set_word_at(m_, record + 8, 0);
-        set_word_at(m_, record + 4, word_at(m_, record + 4) + 1);
+        set_word_at(m_, record + 4, word_at(m_, record + 4) + step);
     } else {
         set_word_at(m_, record + 4, 0);
-        set_word_at(m_, record + 8, word_at(m_, record + 8) + 1);
+        set_word_at(m_, record + 8, word_at(m_, record + 8) + step);
     }
 }
 

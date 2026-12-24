@@ -10,6 +10,10 @@ Part of the launcher's doc; the index, the install folder and where each area is
   before it (`OPENTONY_KEEP_LOGS` has no say) and the newest three crashed ones, `sessions.txt` holds the last run's line only, and there is no `notes.txt`, `crashes.txt` or texture dump. Both modes
   write `run.txt`, `opentony.log`, `input.txt`, `build.txt`, `result.txt` and, on a hang, `watchdog.txt` and `hang.dmp` (`hang.txt` on Linux, docs/LINUX.md) to the run's folder. A variable already set in the environment (`OT_TEXTURE_DUMP`) still wins.
 
+- **Tricks that did not come** (always on, at most 200 lines a run, `src/runtime/trick_trace.hpp`): `trick input: grab pressed in the air, no trick in 0.5 s: ...` with the direction, the state and the
+  pad history as the matcher saw it, and `trick: NAME over after N ticks without points` for a trick whose animation started and that ended before its points (a special manual left inside its first 0.6 s, as in
+  retail). In `run.txt`; the keys themselves are in `input.txt`. For a player's "nothing happens" or "no points": ask for both files.
+
 ## Diagnostics
 
 With Debug mode on, `opentony.exe` sets `OT_DIAG=1` and the game writes what a performance or troubleshooting question needs into the run's folder, so one played

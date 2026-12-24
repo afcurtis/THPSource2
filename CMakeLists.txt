@@ -1660,6 +1660,14 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_kart_model_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_kart_model_test COMMAND opentony_kart_model_test)
 
+    add_executable(opentony_pad_counters_test
+        src/runtime/pad_counters_test.cpp
+    )
+    target_link_libraries(opentony_pad_counters_test PRIVATE opentony_runtime)
+    target_compile_features(opentony_pad_counters_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_pad_counters_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_pad_counters_test COMMAND opentony_pad_counters_test)
+
     add_executable(opentony_moves_test
         src/runtime/moves_test.cpp
     )

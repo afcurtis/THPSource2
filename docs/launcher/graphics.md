@@ -55,7 +55,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
   `0x0056865c` = the last three frames' ticks x 256 / 6, 128 at 60) keeps speeds the same. In realtime `deliver_tick` then does what the timer callback does with the
   wall clock's elapsed time as the step (both accumulators, the tick words truncated), since 0.96 tick a call would show a 32 ms frame every 0.4 s, and raises the Windows
   timer resolution to 1 ms for `Sleep(1)`. A counter the game keeps in frames must count 30 Hz frames, not frames: `framepacing::frame_count_step` adds
-  `0x0056a940` (the game's own "30 Hz frames this frame is worth", 0 or 1 at 60) in place of 1; so far the ollie's charge (`+0x2de8`). The point timer credits
+  `0x0056a940` (the game's own "30 Hz frames this frame is worth", 0 or 1 at 60) in place of 1; the ollie's charge (`+0x2de8`), and the pad records' counters (`PadInput::advance_action_state`: a wall ride takes a grind let go under 20 frames before the wall, 0.67 s; up to v1.2.1 that was 0.33 s at 60 and 0.14 s at 144). The point timer credits
   `(step x share) >> 12` a call, so at 60 a share of 1 (a manual's point a frame) was shifted away: `framepacing::point_credit` carries the half points, and the trick script's
   rate points (command `0x17`) leave out the scale the step already applies. Skater physics (F1.5C): the ground brake no longer scales its acceleration a second time
   (`acceleration_term`), the turn accumulator's per-frame decay keeps its rate a second (`decay_amount`), `scale x N >> 8` clock windows keep N (`clock_threshold`), and a per-frame ease or

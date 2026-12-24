@@ -1,6 +1,9 @@
 #include "frame_pacing.hpp"
 #include "moves.hpp"
 #include "skater_views.hpp"
+#include "trick_trace.hpp"
+
+#include <cstdio>
 
 // Milestone 10g: the trick recognition of physics.cpp on retail memory, written from the machine code and the Phase 4 model (trick_recognition.cpp, which replays 3,363 retail updates word for word over
 // a byte image): the pad history (a ring of 32 records of 8 bytes at +0x2a14: the button, whether it went down, the clock; the write index +0x2b14 and the latches +0x2b18), its refresh from the pad profile
@@ -432,7 +435,12 @@ void SkaterKit::select_trick_sequence(Word self) {
 
 // 0x00492ea0 (thiscall)
 void SkaterKit::trick_script_update(Word self) {
+    const Word ring = skater_at(m_, self).field_2b14();
     thiscall(kRefreshHistory, self);
+    tricktrace::Trace* const trace = s_.live() ? &tricktrace::of(self) : nullptr;   // Not retail: the log's lines for tricks that did not come (trick_trace.hpp)
+    if (trace != nullptr) {
+        tricktrace::pressed(*trace, m_, self, ring, derive_trick_pattern(self), global_word(m_, kClock));
+    }
     if (moves::air_triggers()) {   // Not retail: the revert, the level out and the spine transfer (moves.hpp)
         moves_input(self);
     }
@@ -444,6 +452,13 @@ void SkaterKit::trick_script_update(Word self) {
     thiscall(kStartPending, self);
     if (skater_at(m_, self).field_29c8() != 0) {
         thiscall(kScriptExecute, self);
+    }
+    static int lines = 0;
+    if (trace != nullptr && lines < tricktrace::kMostLines) {
+        if (const std::string line = tricktrace::ended(*trace, m_, self, global_word(m_, kClock)); !line.empty()) {
+            ++lines;
+            std::printf("%s\n", line.c_str());
+        }
     }
 }
 
