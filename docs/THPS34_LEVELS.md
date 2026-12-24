@@ -25,8 +25,11 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
   0x2000 `M3d_OTPushback` (trigger command 0xa6), 0x4000 `M3d_OTPushback2` (0xa9), 0x6000 a third; a level object's bytes +0x1c..+0x1e x 32 replace them. THPS4's restarts
   set 300 / -30 (some of College's 1024 / 128), THPS3's 128 / 384 or 1024 / 128. The PC game drops them on a depth buffer (THPS2's own levels have the per-model table
   0x005808ac instead), so the faces z-fought. `level_set::ordered_reciprocal` puts only their order into the depth (`RenderKit::model_classify_depth`), on imported rows'
-  level objects only. Faces in one plane with the *same* offset stay unordered (none seen flickering; candidates: San Francisco 418/530, Downhill's backdrops 283/439,
-  Rio 471/630). Measured with `scripts/play/thps34/coplanar.py` on a real GPU: llvmpipe hides most of it.
+  level objects only. Faces in one plane with the
+  *same* offset stay unordered. San Francisco, Downhill and Rio were searched for them and filmed near and far (LaunchFixes M4, 2026-12-24): only San Francisco's pier house
+  windows and door (model 130 on walls 195 and 517) and two lamp posts' shadows (237, 238 on 435) flickered; `level_set::lies_on_top` puts those in front. The spots suspected
+  before are ordered already and steady: San Francisco 418/530 and Rio 471/630 by their objects' bytes, Downhill's backdrops (283/439, 265/437 and the like) by those or because
+  one of the two is see-through and drawn at a depth scale of its own. Measured with `scripts/play/thps34/coplanar.py` on a real GPU: llvmpipe hides most of it.
 - **Progress card order (L7).** THPS3 in its career order by row id (Foundry 23, Canada 29, Rio 25, Suburbia 26, Airport 27, Skater Island 28, LA 24, Tokyo 30, Downhill 31). THPS4's PSX menu order was not checked: rows 32..39 as named.
 
 - **CD.HED** (both games): 12-byte entries `{u32 name hash, u32 offset, u32 size}`, little-endian, then a u32 0. Offsets in `CD.WAD` ascending,

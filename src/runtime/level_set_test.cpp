@@ -63,6 +63,17 @@ int main() {
         expect(near_face > far_face && near_face - far_face > 8.0f / 16777216.0f, "THPS3: 128 before 384");
     }
     expect(ordered_reciprocal(1.0e-7f, 1024.0f) > 0.0f, "never behind everything");
+    // San Francisco's windows and lamp shadows, which the level gives no order: on top there, nowhere else
+    {
+        const int set = host_options().level_set;
+        host_options().level_set = kThps4;
+        expect(lies_on_top(1, 130) == 4.0f && lies_on_top(1, 237) == 0.0f && lies_on_top(1, 238) == 0.0f, "San Francisco: in front");
+        expect(lies_on_top(1, 195) < 0.0f && lies_on_top(1, 435) < 0.0f && lies_on_top(0, 130) < 0.0f, "what they lie on, and College: as they were");
+        host_options().level_set = kThps3;
+        expect(lies_on_top(1, 130) < 0.0f, "THPS3's Los Angeles: as it was");
+        host_options().level_set = set;
+        expect(lies_on_top(1, 130) < 0.0f, "THPS2: as it was");
+    }
 
     // THPS2 (the default): retail's rule and the level itself everywhere
     expect(!thps1(), "the default set is THPS2");

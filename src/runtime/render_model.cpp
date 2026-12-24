@@ -816,8 +816,11 @@ Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, 
         const float near_depth = float_at(kNearDepth);
         const bool pull_capped = mode == 2 && global_word(m_, kNumberOfPlayers) == 2 && !host_options().retail_two_player_levels;
         // a THPS3 or THPS4 level's own faces (the environment list, 0x800): the order the level gives faces in one plane (level_set.hpp)
-        const bool ordered = offset != 0.0f && (flags & 0x800) != 0 && mode != 2 && mode != 4 && texture_mode_word == 0 &&
-                             level_set::imported_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)));
+        const auto row = static_cast<std::int32_t>(global_word(m_, kCurrentLevel));
+        const bool own_face = (flags & 0x800) != 0 && mode != 2 && mode != 4 && texture_mode_word == 0 && level_set::imported_row(row);
+        const float lift = own_face && offset == 0.0f ? level_set::lies_on_top(row, global_word(m_, kModelId)) : -1.0f;
+        const float order = lift >= 0.0f ? level_set::kOnTopOffset : offset;
+        const bool ordered = own_face && order != 0.0f;
         for (std::int32_t k = 0; k < count; ++k) {
             const Word z = polygon + 0x18 + stride * static_cast<Word>(k) + 8;
             const float raw = addf(adjust, float_at(z));
@@ -833,8 +836,11 @@ Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, 
                 set_word_at(m_, z, float_bits(near_depth));
             }
             float reciprocal = divf(near_depth, float_at(z));
+            if (lift > 0.0f && raw - lift > near_depth) {
+                reciprocal = divf(near_depth, mulf(raw - lift, scale));
+            }
             if (ordered) {
-                reciprocal = level_set::ordered_reciprocal(reciprocal, offset);
+                reciprocal = level_set::ordered_reciprocal(reciprocal, order);
             }
             set_word_at(m_, z, float_bits(reciprocal));
             if (!c0_or_c3(reciprocal, float_from(kReciprocalCap))) {

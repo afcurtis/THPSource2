@@ -759,7 +759,7 @@ void CoreKit::game_gameplay_update() {
             if (gate && object_frame) {   // where the update left each
                 auto& motion = framepacing::motion_state();
                 motion.updated = motion.clock;
-                motion.evened = framepacing::even_beat(motion.evened, motion.clock);
+                motion.evened = framepacing::even_beat(motion.evened, motion.clock, frame_scale);
                 for_each_smoothed([&](Word object, bool platform) { motion.tracks[object].add(read_snap(object, platform), platform ? motion.evened : motion.updated); });
             }
             if (gate) {

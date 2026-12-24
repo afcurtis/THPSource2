@@ -454,10 +454,11 @@ struct MotionState {
     std::unordered_map<std::uint32_t, MotionSnap> drawn;     // the point written for the draw: the real state goes back only while the words still hold it (nothing else moved the object)
 };
 
-// The time of a gated update on an even beat: a retail frame after the last one's, kept within a frame of the clock. (Above 30 fps an update comes on the first frame past a 30 Hz beat,
-// at most a frame late: 53 at 144.)
-inline std::uint64_t even_beat(std::uint64_t last, std::uint64_t clock) {
-    return std::clamp<std::uint64_t>(last + 256, clock - 64, clock);
+// The time of a gated update on an even beat: a retail frame after the last one's, kept within this frame (`scale`) of the clock. (Above 30 fps an update comes on the first frame past a
+// 30 Hz beat, at most a frame late: 53 at 144.) A beat further behind than the frame would run out before the next update came: the frame just before it, drawn a retail frame behind,
+// would find nothing newer, stand still for the rest and hurry in the next one (Roswell's platforms at 144, with a limit of 64: 13 % slow, then 13 % fast, six times a second).
+inline std::uint64_t even_beat(std::uint64_t last, std::uint64_t clock, std::uint64_t scale) {
+    return std::clamp<std::uint64_t>(last + 256, clock - std::min<std::uint64_t>(scale, 64), clock);
 }
 
 inline MotionState& motion_state() {

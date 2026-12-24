@@ -123,6 +123,19 @@ constexpr float kFaceOrderFloor = 1.0f / 2097152.0f;   // eight steps of a 24-bi
     return moved > 0.0f ? moved : reciprocal;
 }
 
+// Models that lie in the very plane of a wall or the ground with no offset of their own, so nothing above orders them, and that were seen to flicker on a real GPU
+// (docs/THPS34_LEVELS.md "Faces in one plane"): the THPS4 San Francisco's lamp posts' shadows over the pavement (237 and 238 on 435) and the windows and door of a pier house
+// (130 on 195; the next wall, 517, stands up to a unit and a half in front of the door). They go a step in front (kOnTopOffset), and the result is how many units nearer
+// besides; -1: any other model. `model` is the number in the level's own world file.
+constexpr float kOnTopOffset = -64.0f;   // one step of ordered_reciprocal
+[[nodiscard]] inline float lies_on_top(std::int32_t row, std::uint32_t model) noexcept {
+    constexpr std::int32_t kSanFrancisco = 1;
+    if (host_options().level_set != kThps4 || row != kSanFrancisco) {
+        return -1.0f;
+    }
+    return model == 130 ? 4.0f : model == 237 || model == 238 ? 0.0f : -1.0f;
+}
+
 // The engine's "first-game level" test: retail's `level >= 10 && level != 13`, and rows 0..8 in the THPS1 set
 [[nodiscard]] inline bool thps1_row(std::int32_t level) noexcept {
     return (level >= 10 && level != 13) || (thps1() && level >= 0 && level < kThps1Levels);

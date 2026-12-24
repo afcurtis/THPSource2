@@ -166,10 +166,37 @@ int main() {
         std::uint64_t now = 4096;
         for (int step = 0; step < 40; ++step) {
             now = 4096 + (static_cast<std::uint64_t>(step) * 256 + 53) / 54 * 54;   // the first frame past each 30 Hz beat
-            const std::uint64_t next = fp::even_beat(beat, now);
-            CHECK(next <= now && next + 64 >= now && (step < 30 || next == beat + 256));
+            const std::uint64_t next = fp::even_beat(beat, now, 54);
+            CHECK(next <= now && next + 54 >= now && (step < 30 || next == beat + 256));
             beat = next;
         }
+        // the same platform drawn at 144 fps after a slow start (a beat 64 behind, as Roswell's begins): the same way every frame, never a stop short of the next update
+        fp::MotionTrack level;
+        std::uint64_t time = 4096;
+        beat = 4096 - 256 - 64;
+        std::uint32_t place = 0;
+        std::int64_t before = 0;
+        double due = 0.0;
+        bool steady = true;
+        for (int frame = 0; frame < 300; ++frame) {
+            const std::uint64_t scale = frame % 3 == 2 ? 54 : 53;
+            time += scale;
+            due += 60.0 / 144.0;
+            if (due >= 2.0) {   // (whole ticks: the update comes on the first frame past them)
+                due -= 2.0;
+                beat = fp::even_beat(beat, time, scale);
+                fp::MotionSnap now_at;
+                now_at.pos[0] = place += 256 * 100;
+                now_at.platform = true;
+                level.add(now_at, beat);
+            }
+            if (level.count > 0) {
+                const auto at = static_cast<std::int64_t>(fp::drawn_motion(level, time).pos[0]);
+                steady = steady && (frame < 60 || std::abs(at - before - static_cast<std::int64_t>(scale) * 100) <= 200);
+                before = at;
+            }
+        }
+        CHECK(steady);
         // put back at the start of its road: there at once, neither slid along any axis nor turned on the way; and the clock standing still draws the same point
         fp::MotionSnap start;
         start.pos[0] = track.snap[track.count - 1].pos[0] - 0x1000;
