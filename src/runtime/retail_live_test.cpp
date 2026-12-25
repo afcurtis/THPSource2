@@ -37,10 +37,27 @@ struct Host final : ServiceHost {
     }
 };
 
+// a host that takes its calls by address, as the standalone's does
+struct AddressHost final : ServiceHost {
+    std::vector<std::uint32_t> calls;
+    std::vector<std::string> names;
+    std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>&, const std::string&) override {
+        names.push_back(name);
+        return 1;
+    }
+    bool call_address(std::uint32_t address, std::vector<std::uint32_t>& args, const std::string&, bool virtual_call, std::uint32_t& result) override {
+        calls.push_back(address + (virtual_call ? 1 : 0));
+        result = args.empty() ? 0 : args.back() * 3;
+        return true;
+    }
+};
+
 // a Kit-shaped user of the protected PcKit helpers
 struct Probe final : opentony::runtime::pcplatform::PcKit {
     using PcKit::PcKit;
     std::uint32_t value_of(std::uint32_t address, std::uint32_t arg) { return engine_value(address, {arg}); }
+    void make(std::uint32_t address, std::uint32_t arg) { engine(address, {arg}); }
+    std::uint32_t method(std::uint32_t object, std::uint32_t slot, std::uint32_t arg) { return virtual_call(object, slot, {arg}); }
     std::uint32_t answer(std::uint32_t address) { return engine_answer(address, {}, 7); }
 };
 
@@ -159,6 +176,37 @@ int main() {
     CHECK(kit.value_of(0x00400030, 5) == 10);
     CHECK(host.calls.back() == "engine_00400030");
     CHECK(throws_service_fault([&] { (void)kit.answer(0x00400040); }));
+
+    // calls by address: no name is made, and a value asked for by the call's name is still that call's, once
+    AddressHost direct;
+    RetailServices by_address;
+    by_address.attach(&direct);
+    Probe quick(kit_memory, by_address);
+    CHECK(quick.value_of(0x00400050, 5) == 15);
+    CHECK(throws_service_fault([&] { (void)by_address.value("engine_00400050"); }));
+    quick.make(0x00400060, 7);
+    CHECK(throws_service_fault([&] { (void)by_address.value("vcall_00400060"); }));
+    CHECK(by_address.value("engine_00400060") == 21);
+    kit_memory.set32(kPage + 0x100, kPage + 0x200);   // an object, its vtable and slot 2
+    kit_memory.set32(kPage + 0x208, 0x00400070);
+    CHECK(quick.method(kPage + 0x100, 2, 4) == 12);
+    quick.make(0x00400080, 1);
+    by_address.rename_pending("slot_name");
+    CHECK(by_address.value("slot_name") == 3);
+    by_address.note("named", {});
+    CHECK(by_address.value("named") == 1 && direct.names.size() == 1);
+    CHECK((direct.calls == std::vector<std::uint32_t>{0x00400050, 0x00400060, 0x00400071, 0x00400080}));
+
+    // copy, overlapping as well, fill and read
+    for (std::uint32_t k = 0; k < 16; ++k) {
+        kit_memory.set8(kPage + 0x300 + k, k);
+    }
+    kit_memory.copy(kPage + 0x304, kPage + 0x300, 12);
+    CHECK(kit_memory.u32(kPage + 0x304) == 0x03020100 && kit_memory.u32(kPage + 0x30c) == 0x0b0a0908);
+    kit_memory.fill(kPage + 0x300, 0xaa, 4);
+    std::uint8_t held[8];
+    kit_memory.read(kPage + 0x300, held);
+    CHECK(held[0] == 0xaa && held[3] == 0xaa && held[4] == 0 && held[7] == 3);
 
     // the model form of the same helpers still scripts values
     RetailServices replay;

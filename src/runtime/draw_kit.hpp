@@ -181,7 +181,18 @@ private:
     void depth_mode(std::uint32_t mode);                                // D3D_SetTextureBlendMode's cache
     [[nodiscard]] std::uint32_t level(std::uint32_t colour) const;
     [[nodiscard]] std::uint32_t packet_colour(std::uint32_t packet, std::uint32_t offset, std::uint32_t alpha) const;
-    [[nodiscard]] int fog_level(float rhw) const;
+    // the fog's numbers, the same for every vertex of a polygon
+    struct FogScale {
+        bool on = false;
+        float threshold = 0.0f;
+        float unit = 0.0f;
+        float far_edge = 0.0f;
+        float reach = 0.0f;    // span x yon
+        float fade = 0.0f;     // unit - threshold
+    };
+    [[nodiscard]] FogScale fog_scale() const;
+    [[nodiscard]] static int fog_level(const FogScale& scale, float rhw);
+    [[nodiscard]] int fog_level(float rhw) const { return fog_level(fog_scale(), rhw); }
     [[nodiscard]] std::uint32_t fogged(std::uint32_t colour, std::uint32_t alpha, int fog) const;
     [[nodiscard]] float f32(std::uint32_t address) const;
     [[nodiscard]] std::uint32_t hal_texture(std::uint32_t surface);

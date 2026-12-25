@@ -164,6 +164,14 @@ public:
         }
         return {p, p + size};
     }
+    // The same bytes into the caller's buffer: no heap block (the per-face code of a frame)
+    __attribute__((always_inline)) void read(std::uint32_t address, std::span<std::uint8_t> out) const {
+        const auto* p = find(address, out.size());
+        if (__builtin_expect(p == nullptr, 0)) {
+            fault("read", address, out.size());
+        }
+        std::memcpy(out.data(), p, out.size());
+    }
     void write(std::uint32_t address, std::span<const std::uint8_t> data) {
         auto* p = find(address, data.size());
         if (p == nullptr) {
@@ -171,10 +179,23 @@ public:
         }
         std::memcpy(p, data.data(), data.size());
     }
-    // memmove semantics are not needed: retail's Mem_CopyBytes callers never overlap.
-    void copy(std::uint32_t to, std::uint32_t from, std::size_t size) { write(to, bytes(from, size)); }
+    __attribute__((always_inline)) void copy(std::uint32_t to, std::uint32_t from, std::size_t size) {
+        const auto* source = static_cast<const RetailMemory*>(this)->find(from, size);
+        if (__builtin_expect(source == nullptr, 0)) {
+            fault("read", from, size);
+        }
+        auto* p = find(to, size);
+        if (__builtin_expect(p == nullptr, 0)) {
+            fault("write", to, size);
+        }
+        std::memmove(p, source, size);
+    }
     void fill(std::uint32_t address, std::uint8_t value, std::size_t size) {
-        write(address, std::vector<std::uint8_t>(size, value));
+        auto* p = find(address, size);
+        if (p == nullptr) {
+            throw MemoryFault(describe("write", address, size));
+        }
+        std::memset(p, value, size);
     }
 
     // A NUL-terminated string, at most `limit` bytes (no terminator is a fault).

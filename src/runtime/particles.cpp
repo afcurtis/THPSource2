@@ -109,6 +109,24 @@ bool to_screen(const weather::Camera& cam, float dx, float dy, float dz, float& 
     return sx >= -8.0f && sx <= cam.width + 8.0f && sy >= -8.0f && sy <= cam.height + 8.0f;
 }
 
+// True only when `to_screen` is false for every offset within `slack` units of (dx, dy, dz) (the rotation is orthonormal, so the view's numbers move by no more than that)
+bool surely_off_screen(const weather::Camera& cam, float dx, float dy, float dz, float slack) {
+    const float depth = cam.rot[6] * dx + cam.rot[7] * dy + cam.rot[8] * dz;
+    const float near_end = depth - slack;
+    const float far_end = depth + slack;
+    if (far_end <= 40.0f) {
+        return true;
+    }
+    // past an edge at `edge` pixels from the centre: focal * across / depth beyond it, at both ends of the depth (linear between them)
+    const auto beyond = [&](float across, float low, float high) {
+        const float right = across - slack;
+        const float left = across + slack;
+        return (cam.focal * right > high * near_end && cam.focal * right > high * far_end) || (cam.focal * left < low * near_end && cam.focal * left < low * far_end);
+    };
+    return beyond(cam.rot[0] * dx + cam.rot[1] * dy + cam.rot[2] * dz, -9.0f - cam.cx - cam.shift, cam.width + 9.0f - cam.cx - cam.shift) ||
+           beyond(cam.rot[3] * dx + cam.rot[4] * dy + cam.rot[5] * dz, -9.0f - cam.cy, cam.height + 9.0f - cam.cy);
+}
+
 // The brightest beam a mote at (sx, sy, depth) is inside: on the screen inside its triangle, and in depth from a little before its face to some way behind it (a card or a
 // volume's front face alike). Its colour goes to `rgb`.
 float beam_light(const weather::Camera& cam, const Beams& beams, float sx, float sy, float depth, float rgb[3]) {
@@ -197,6 +215,19 @@ void open_dust(const Dust& dust, const weather::Camera& cam, std::vector<OtHalVe
         const float vx = (draw_of(n, 3) - 0.5f) * 16.0f;
         const float vy = 2.0f + 6.0f * draw_of(n, 4);   // down is +y: dust settles
         const float vz = (draw_of(n, 5) - 0.5f) * 16.0f;
+        // Most motes of the box are behind the camera or beside the picture, and the swirl moves one 22, 10 and 22 units at most (33 in all): one that is out by more than that is
+        // left before the swirl's sines are worked out. Not where the swirl could carry it over the box's edge to the other side.
+        {
+            const auto wrapped = [](float a, float m) { return a - m * std::floor(a / m); };   // positive_mod to well within a unit, without fmod
+            const float px = wrapped(draw_of(n, 0) * width + vx * t - cam.position[0] + box.half_width, width);
+            const float py = wrapped(draw_of(n, 1) * height + vy * t - cam.position[1] + box.half_height, height);
+            const float pz = wrapped(draw_of(n, 2) * width + vz * t - cam.position[2] + box.half_width, width);
+            constexpr float kEdge = 26.0f;
+            if (px > kEdge && px < width - kEdge && py > kEdge && py < height - kEdge && pz > kEdge && pz < width - kEdge &&
+                surely_off_screen(cam, px - box.half_width, py - box.half_height, pz - box.half_width, 40.0f)) {
+                continue;
+            }
+        }
         const float swirl = 6.2831853f * (t * (0.05f + 0.08f * draw_of(n, 6)) + draw_of(n, 7));
         const float bx = draw_of(n, 0) * width + vx * t + 22.0f * std::sin(swirl);
         const float by = draw_of(n, 1) * height + vy * t + 10.0f * std::sin(swirl * 1.7f);

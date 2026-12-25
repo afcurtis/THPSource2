@@ -42,9 +42,15 @@ public:
 protected:
     void check(bool condition, std::uint32_t message) { s_.check(condition, message); }
     void engine(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return;
+        }
         s_.note(engine_name(address), std::move(args), std::move(text));
     }
     std::uint32_t engine_value(std::uint32_t address, std::vector<std::uint32_t> args = {}, std::string text = {}) {
+        if (s_.call_address(address, args, text, false)) {
+            return s_.take_result();
+        }
         engine(address, std::move(args), std::move(text));
         return static_cast<std::uint32_t>(s_.value(engine_name(address)));
     }
@@ -63,6 +69,9 @@ protected:
         args.insert(args.begin(), object);
         if (s_.live()) {
             // any class's method can sit in the slot, so the live host calls the address the vtable holds (a thiscall with the object in ECX) instead of looking up a service
+            if (s_.call_address(target, args, text, true)) {
+                return s_.take_result();
+            }
             char name[24];
             std::snprintf(name, sizeof name, "vcall_%08x", target);
             s_.note(name, std::move(args), std::move(text));

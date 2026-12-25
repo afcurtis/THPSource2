@@ -1130,26 +1130,37 @@ std::uint32_t DrawKit::packet_colour(std::uint32_t packet, std::uint32_t offset,
            word_at(m_, kColorLevelRed + 4 * byte_at(m_, packet + offset)) | alpha;
 }
 
-// The depth-cue level of a vertex, or -1: retail's x87 sequence at 0x004d6a89..0x004d6b17 at the walk's single precision
-int DrawKit::fog_level(float rhw) const {
-    const float threshold = f32(kFogThreshold);
-    const float unit = f32(kUnitScale);
-    if (!(threshold < unit)) {
+// The depth-cue level of a vertex, or -1: retail's x87 sequence at 0x004d6a89..0x004d6b17 at the walk's single precision. Every operand is a binary32 value and every result was
+// rounded to binary32, which is what the float operations below do
+DrawKit::FogScale DrawKit::fog_scale() const {
+    FogScale scale;
+    scale.threshold = f32(kFogThreshold);
+    scale.unit = f32(kUnitScale);
+    scale.on = scale.threshold < scale.unit;
+    if (scale.on) {
+        const std::uint32_t edges = global_word(m_, kViewportEdges);
+        scale.far_edge = static_cast<float>(half_at(m_, edges + 0xe));
+        scale.reach = static_cast<float>(half_at(m_, edges + 0xa)) * f32(kFogYonScale);
+        scale.fade = scale.unit - scale.threshold;
+    }
+    return scale;
+}
+
+int DrawKit::fog_level(const FogScale& scale, float rhw) {
+    if (!scale.on) {
         return -1;
     }
-    const std::uint32_t edges = global_word(m_, kViewportEdges);
-    const auto far_edge = static_cast<long double>(half_at(m_, edges + 0xe));
-    const auto span = static_cast<long double>(half_at(m_, edges + 0xa));
-    const long double yon = f32(kFogYonScale);
-    const long double distance = round_to(Precision::k24, round_to(Precision::k24, far_edge / rhw) / round_to(Precision::k24, span * yon));
+    const float threshold = scale.threshold;
+    const float unit = scale.unit;
+    const float distance = scale.far_edge / rhw / scale.reach;
     if (distance < threshold || distance != distance) {
         return -1;
     }
-    long double fade = round_to(Precision::k24, round_to(Precision::k24, distance - threshold) / round_to(Precision::k24, static_cast<long double>(unit) - threshold));
+    float fade = (distance - threshold) / scale.fade;
     if (fade > unit) {   // fcom; test ah, 0x41: below, equal and unordered keep the value
         fade = unit;
     }
-    const long double scaled = round_to(Precision::k24, fade * 255.0L);
+    const float scaled = fade * 255.0f;
     if (scaled != scaled) {
         return 0;   // fistp of a NaN stores the integer indefinite, whose low dword (what retail keeps) is 0
     }
@@ -1581,6 +1592,7 @@ void DrawKit::general_polygon(std::uint32_t packet) {
         return;
     }
     const std::uint32_t stride = texture_record != 0 ? 28u : 20u;
+    const FogScale fog_numbers = (flags & 0x80000000u) == 0 ? fog_scale() : FogScale{};
     bool all_clear = true;
     bool flat = true;   // every reciprocal depth exactly 1: a rectangle of the 2D layer laid out in screen pixels (D3D_BuildSpriteQuad, 0x004d7990), not a projected face
     for (std::uint32_t k = 0; k < count; ++k) {
@@ -1595,7 +1607,7 @@ void DrawKit::general_polygon(std::uint32_t packet) {
         const std::uint32_t unfogged = colour;
         int fog_used = 0;
         if ((flags & 0x80000000u) == 0) {
-            const int fog = fog_level(vertex.rhw);
+            const int fog = fog_level(fog_numbers, vertex.rhw);
             if (fog >= 0) {
                 colour = fogged(colour, alpha, fog);
                 fog_used = fog;

@@ -118,7 +118,13 @@ float divf(double a, double b) { return static_cast<float>(a / b); }
 bool c0(float st0, float src) { return !(st0 >= src); }
 bool c0_or_c3(float st0, float src) { return !(st0 > src); }
 
-std::int32_t ftol(float value) { return mathkit::x87::ftol(value); }
+// mathkit::x87::ftol of a float, without the x87
+std::int32_t ftol(float value) {
+    if (!(std::fabs(value) < 9223372036854775808.0f)) {
+        return 0;
+    }
+    return static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::uint64_t>(static_cast<std::int64_t>(value))));
+}
 
 // (c >> 16 & 0xff) | (c & 0xff00) | ((c | 0xffffff00) << 16): red and blue swapped, the top byte 0xff
 Word swap_red_blue(Word c) { return ((c >> 16) & 0xffu) | (c & 0xff00u) | ((c | 0xffffff00u) << 16); }
@@ -254,8 +260,17 @@ void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
     const Word flags = global_word(m_, kModelFlags);
     const float near_depth = float_at(kNearDepth);
     const float yon = float_at(kYon);
+    // the numbers every vertex uses, read once: the loop writes only the vertex records and the secondary heap
+    const Edges e = edges(m_);
+    std::array<float, 9> matrix{};
+    for (Word k = 0; k < 9; ++k) {
+        matrix[k] = float_at(kMatrix + 4 * k);
+    }
+    const std::array<float, 3> translation{float_at(kTranslation), float_at(kTranslation + 4), float_at(kTranslation + 8)};
+    const float depth_scale = float_at(kDepthScale);
+    const float centre_x = float_at(kCentreX);
+    const float centre_y = float_at(kCentreY);
     for (std::int32_t i = 0; i < count; ++i) {
-        const Edges e = edges(m_);
         const Word source = vertices + 8 * static_cast<Word>(i);
         const Word record = kVertexHeap + kRecordSize * static_cast<Word>(i);
         const std::uint16_t source_flags = half_at(m_, source + 6);
@@ -296,16 +311,16 @@ void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
             set_word_at(m_, record + 0x18, kSecondaryHeap + static_cast<Word>(int_at(m_, source) >> 3) * kRecordSize);
             continue;
         }
-        const double x = short_at(m_, source);
-        const double y = short_at(m_, source + 2);
-        const double z = short_at(m_, source + 4);
-        const auto row = [&](Word base, Word bias) {
-            const float sum = addf(mulf(float_at(kMatrix + 4 * (base + 2)), z), mulf(float_at(kMatrix + 4 * (base + 1)), y));
-            return addf(addf(sum, mulf(float_at(kMatrix + 4 * base), x)), float_at(bias));
+        const float x = static_cast<float>(short_at(m_, source));
+        const float y = static_cast<float>(short_at(m_, source + 2));
+        const float z = static_cast<float>(short_at(m_, source + 4));
+        const auto row = [&](std::size_t base, float bias) __attribute__((always_inline)) {
+            const float sum = addf(mulf(matrix[base + 2], z), mulf(matrix[base + 1], y));
+            return addf(addf(sum, mulf(matrix[base], x)), bias);
         };
-        set_word_at(m_, record, float_bits(row(0, kTranslation)));
-        set_word_at(m_, record + 4, float_bits(row(3, kTranslation + 4)));
-        set_word_at(m_, record + 8, float_bits(row(6, kTranslation + 8)));
+        set_word_at(m_, record, float_bits(row(0, translation[0])));
+        set_word_at(m_, record + 4, float_bits(row(3, translation[1])));
+        set_word_at(m_, record + 8, float_bits(row(6, translation[2])));
         bool back = false;
         if ((flags & 0x40) != 0) {
             const float lhs = addf(mulf(float_at(kBackVector + 8), float_at(record + 8)), mulf(float_at(kBackVector), float_at(record)));
@@ -314,14 +329,14 @@ void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
             back = !c0_or_c3(addf(dot, bias), float_at(kWindingThreshold));
         }
         const float depth = float_at(record + 8);
-        const float scale = divf(float_at(kDepthScale), depth);
+        const float scale = divf(depth_scale, depth);
         if ((flags & 0x10) != 0) {
             set_word_at(m_, record + 4, float_bits(mulf(float_at(kYScale), float_at(record + 4))));
         }
         set_word_at(m_, record + 0x18, 0);
-        const float sx = addf(mulf(scale, float_at(record)), float_at(kCentreX));
+        const float sx = addf(mulf(scale, float_at(record)), centre_x);
         set_word_at(m_, record, float_bits(sx));
-        const float sy = addf(mulf(scale, float_at(record + 4)), float_at(kCentreY));
+        const float sy = addf(mulf(scale, float_at(record + 4)), centre_y);
         set_word_at(m_, record + 4, float_bits(sy));
         set_word_at(m_, record + 0xc, float_bits(scale));
         Word clip = edge_flags(e, sx, sy, true);
@@ -556,7 +571,8 @@ void RenderKit::model_build_polygon(Word face) {
         return;
     }
     if (textured && int_at(m_, slot + 0x14) == 4 && (software == 0 || software > 1)) {
-        const std::vector<std::uint8_t> original = m_.bytes(slot, kSlotSize);
+        std::array<std::uint8_t, kSlotSize> original;
+        m_.read(slot, original);
         m_.copy(slot + 0x50, slot + 0x6c, 0x1c);
         set_word_at(m_, slot + 0x14, 3);
         model_clip_and_bucket(slot, face, any);

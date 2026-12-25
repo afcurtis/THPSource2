@@ -487,6 +487,25 @@ void M3dKit::cull_objects_to_view(Word objects, Word mask) {
         const Word used = global_word(m_, 0x00560fd0) - (global_word(m_, 0x00568628) - capacity);
         box_room = used < capacity / 4 * 3;
     }
+    // the planes, the same for every object: each normal in units (rounded as each product was) and the first two planes' offsets
+    long double normals[6][3];
+    for (Word plane = 0; plane < 6; ++plane) {
+        const RuntimeShortVector3View normal(m_, plane < 3 ? kPlanesA + 6 * plane : kPlanesB + 6 * (plane - 3));
+        for (Word k = 0; k < 3; ++k) {
+            normals[plane][k] = static_cast<long double>(static_cast<float>(component(normal, k))) * step;
+        }
+    }
+    const long double near_offset = round(static_cast<long double>(global_short(m_, kNearOffset)) * as_float(kOffsetScale));
+    const long double far_offset = static_cast<long double>(global_short(m_, kFarOffset));
+    // at 24 bits (the game's own while it draws) the sphere's sums are float operations: binary32 operands, each result rounded to binary32
+    const bool single = precision == mathkit::x87::Precision::k24;
+    float normals_single[6][3];
+    for (Word plane = 0; plane < 6; ++plane) {
+        for (Word k = 0; k < 3; ++k) {
+            normals_single[plane][k] = to_float(normals[plane][k]);
+        }
+    }
+    const float offsets_single[2] = {to_float(near_offset), to_float(far_offset)};
     for (Word at = objects; at != 0; at = RuntimeCollisionObjectView(m_, at).collision_next().address) {
         const RuntimeCollisionObjectView object(m_, at);
         object.set_flags(static_cast<std::uint16_t>(object.flags() & 0x7fff));
@@ -521,25 +540,28 @@ void M3dKit::cull_objects_to_view(Word objects, Word mask) {
                 if ((flags & 2) != 0) {
                     radius = to_float(round(static_cast<long double>(radius) * as_float(kSphereScale)));
                 }
-                const auto plane_shorts = [this](Word plane, std::int32_t out[3]) {
-                    const RuntimeShortVector3View normal(m_, plane < 3 ? kPlanesA + 6 * plane : kPlanesB + 6 * (plane - 3));
-                    for (Word k = 0; k < 3; ++k) {
-                        out[k] = component(normal, k);
-                    }
-                };
                 // the sphere against the planes
                 for (Word plane = 0; plane < 6 && !outside; ++plane) {
                     if (plane == 0 && (flags & 0x2000) != 0) {
                         continue;
                     }
-                    std::int32_t n[3];
-                    plane_shorts(plane, n);
-                    long double sum = round(round(round(static_cast<long double>(static_cast<float>(n[2])) * step) * rel[2]) + round(round(static_cast<long double>(static_cast<float>(n[1])) * step) * rel[1]));
-                    sum = round(sum + round(round(static_cast<long double>(static_cast<float>(n[0])) * step) * rel[0]));
+                    if (single) {
+                        const float* n = normals_single[plane];
+                        float sum = n[2] * rel[2] + n[1] * rel[1];
+                        sum = sum + n[0] * rel[0];
+                        if (plane < 2) {
+                            sum = sum + offsets_single[plane];
+                        }
+                        outside = sum < -radius;
+                        continue;
+                    }
+                    const long double* n = normals[plane];
+                    long double sum = round(round(round(n[2]) * rel[2]) + round(round(n[1]) * rel[1]));
+                    sum = round(sum + round(round(n[0]) * rel[0]));
                     if (plane == 0) {
-                        sum = round(sum + round(static_cast<long double>(global_short(m_, kNearOffset)) * as_float(kOffsetScale)));
+                        sum = round(sum + near_offset);
                     } else if (plane == 1) {
-                        sum = round(sum + static_cast<long double>(global_short(m_, kFarOffset)));
+                        sum = round(sum + far_offset);
                     }
                     if (sum < -static_cast<long double>(radius)) {
                         outside = true;
@@ -557,16 +579,14 @@ void M3dKit::cull_objects_to_view(Word objects, Word mask) {
                         if (plane == 0 && (flags & 0x2000) != 0) {
                             continue;
                         }
-                        std::int32_t n[3];
-                        plane_shorts(plane, n);
-                        const long double nx = static_cast<long double>(static_cast<float>(n[0])) * step;
-                        const long double ny = static_cast<long double>(static_cast<float>(n[1])) * step;
-                        const long double nz = static_cast<long double>(static_cast<float>(n[2])) * step;
+                        const long double nx = normals[plane][0];
+                        const long double ny = normals[plane][1];
+                        const long double nz = normals[plane][2];
                         long double offset = static_cast<long double>(as_float(kDefaultOffset));
                         if (plane == 0) {
-                            offset = round(static_cast<long double>(global_short(m_, kNearOffset)) * as_float(kOffsetScale));
+                            offset = near_offset;
                         } else if (plane == 1) {
-                            offset = static_cast<long double>(global_short(m_, kFarOffset));
+                            offset = far_offset;
                         }
                         bool all_beyond = true;
                         for (Word corner = 0; corner < 8 && all_beyond; ++corner) {

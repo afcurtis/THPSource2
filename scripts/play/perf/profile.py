@@ -8,6 +8,7 @@ outside them (a wait in ntdll, the GL driver) are totalled apart as `elsewhere`.
 import argparse
 import bisect
 import os
+import re
 import shutil
 import subprocess
 from collections import Counter
@@ -17,10 +18,11 @@ ap.add_argument("samples")
 ap.add_argument("--dir", default=os.path.expanduser("~/THPSource2/build/hooks/kits64"))
 ap.add_argument("--top", type=int, default=40)
 ap.add_argument("--from", dest="first", type=int, default=0, help="first sample to count")
-ap.add_argument("--callers", help="instead: the callers (parent, grandparent) of samples whose leaf name contains this text")
+ap.add_argument("--callers", help="instead: the callers (six of them) of samples whose leaf name contains this text")
 ap.add_argument("--to", dest="last", type=int, default=10**9)
 ap.add_argument("--scene", help="a light profile: only the scenes whose `# scene` line holds this text (a level's name, or the scene's number)")
 ap.add_argument("--frames", help="a raw profile (OT_PROFILE): only the samples of frames A:B (inclusive, numbered as the diagnostics' slow-frame lines), from its `# frame N` lines")
+ap.add_argument("--charge", action="store_true", help="count a sample outside the game's DLLs (the heap, printf, the driver) for the nearest function of ours, marked with the module; waits (Sleep) included")
 ap.add_argument("--scenes", action="store_true", help="a light profile: list its scenes and stop")
 args = ap.parse_args()
 nm = shutil.which("llvm-nm") or shutil.which("llvm-nm-18") or shutil.which("nm")
@@ -103,14 +105,19 @@ with open(args.samples) as f:
             if not frames:
                 continue
         total += weight
-        if frames[0].rpartition("+")[0] not in OURS:
-            elsewhere[frames[0].rpartition("+")[0]] += weight
-            continue
+        module = frames[0].rpartition("+")[0]
+        outside = module not in OURS
+        if outside:
+            elsewhere[module] += weight
+            while args.charge and frames and frames[0].rpartition("+")[0] not in OURS:
+                frames = frames[1:]
+            if not args.charge or not frames:
+                continue
         ours += weight
         names = [name(t) if t.rpartition("+")[0] in OURS else None for t in frames]
         if args.callers and names[0] and args.callers in names[0]:
-            callers[" <- ".join(x[:70] for x in names[:3] if x)] += weight
-        self_t[names[0]] += weight
+            callers[" <- ".join(re.sub(r"opentony::(runtime|kitdll)::|\(anonymous namespace\)::|\(.*", "", x)[:60] for x in names[:7] if x)] += weight
+        self_t[f"[{module}] {names[0]}" if outside else names[0]] += weight
         seen = set()
         for nm_ in names:
             if nm_ and nm_ not in seen:

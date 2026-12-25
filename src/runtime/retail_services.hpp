@@ -23,6 +23,9 @@ public:
 class ServiceHost {
 public:
     virtual std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>& args, const std::string& text) = 0;
+    // The same call by its address, without the name (`engine_<address>`, or `vcall_<address>` for a virtual call): thousands a frame, so no text is made and parsed for each.
+    // False: this host wants the name (`args` is then untouched); true: the call is made, its result in `result`.
+    virtual bool call_address(std::uint32_t, std::vector<std::uint32_t>&, const std::string&, bool /*virtual_call*/, std::uint32_t& /*result*/) { return false; }
 
 protected:
     ~ServiceHost() = default;
@@ -32,9 +35,19 @@ namespace detail {
 
 // the last live call and its result, per thread (a streaming thread may run a native too)
 struct PendingServiceCall {
-    std::string name;
+    std::string name;               // empty for a call made by address: `named` makes it when somebody asks
     std::uint32_t result = 0;
     bool valid = false;
+    std::uint32_t address = 0;      // the call was made by address (0: by name)
+    bool virtual_call = false;
+    [[nodiscard]] bool named(const std::string& asked) const {
+        if (address == 0) {
+            return name == asked;
+        }
+        char text[24];
+        std::snprintf(text, sizeof text, virtual_call ? "vcall_%08x" : "engine_%08x", address);
+        return asked == text;
+    }
 };
 
 }  // namespace detail
@@ -68,6 +81,22 @@ public:
         }
         calls_.push_back({std::move(name), std::move(args), std::move(text)});
     }
+    // Live: the call by its address when the host takes it so (`note` with the name otherwise); its result is `take_result`, or `value` under the call's name.
+    [[nodiscard]] bool call_address(std::uint32_t address, std::vector<std::uint32_t>& args, const std::string& text, bool virtual_call) {
+        std::uint32_t result = 0;
+        if (host_ == nullptr || !host_->call_address(address, args, text, virtual_call, result)) {
+            return false;
+        }
+        pending_.result = result;
+        pending_.valid = true;
+        pending_.address = address;
+        pending_.virtual_call = virtual_call;
+        return true;
+    }
+    [[nodiscard]] std::uint32_t take_result() noexcept {
+        pending_.valid = false;
+        return pending_.result;
+    }
     // M3dUtils_InBetween(false, message): retail logs "ASSERT" and carries on; `message` is the
     // address of the format string (it names the assertion).
     void assert_failed(std::uint32_t message) { note("assert", {message}); }
@@ -82,12 +111,13 @@ public:
     void rename_pending(const std::string& name) {
         if (host_ != nullptr && pending_.valid) {
             pending_.name = name;
+            pending_.address = 0;
         }
     }
     // The next scripted value for `name`; `fallback` when the script has run out.
     [[nodiscard]] std::int32_t value(const std::string& name, std::int32_t fallback = 0) {
         if (host_ != nullptr) {
-            if (!pending_.valid || pending_.name != name) {
+            if (!pending_.valid || !pending_.named(name)) {
                 // OT_SERVICE_AUDIT=1 (a measurement mode, like OT_RESOLVER_LENIENT): list every such read and answer 0, so one run finds all of a screen's
                 static const bool audit = std::getenv("OT_SERVICE_AUDIT") != nullptr;
                 if (audit) {

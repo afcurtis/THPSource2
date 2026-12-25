@@ -302,10 +302,38 @@ LiveHost g_live_host;
 // standalone_seams.cpp. A call that is neither stops the process with the address, which is how the work still to be
 // done shows itself.
 
+// kNatives by address: an open hash table made once (every call the Kits make looks its target up)
+class NativeIndex {
+public:
+    NativeIndex() {
+        while (slots_.size() < 4 * static_cast<std::size_t>(kNativeCount)) {
+            slots_.resize(slots_.empty() ? 1024 : 2 * slots_.size());
+        }
+        for (std::size_t k = 0; k < static_cast<std::size_t>(kNativeCount); ++k) {
+            std::size_t at = slot_of(kNatives[k].address);
+            while (slots_[at] != nullptr) {
+                at = (at + 1) & (slots_.size() - 1);
+            }
+            slots_[at] = &kNatives[k];
+        }
+    }
+    [[nodiscard]] const NativeEntry* find(std::uint32_t address) const noexcept {
+        for (std::size_t at = slot_of(address); slots_[at] != nullptr; at = (at + 1) & (slots_.size() - 1)) {
+            if (slots_[at]->address == address) {
+                return slots_[at];
+            }
+        }
+        return nullptr;
+    }
+
+private:
+    [[nodiscard]] std::size_t slot_of(std::uint32_t address) const noexcept { return ((address * 2654435761u) >> 12) & (slots_.size() - 1); }
+    std::vector<const NativeEntry*> slots_;
+};
+
 const NativeEntry* find_native(std::uint32_t address) {
-    const NativeEntry* end = kNatives + kNativeCount;
-    const NativeEntry* at = std::lower_bound(kNatives, end, address, [](const NativeEntry& entry, std::uint32_t value) { return entry.address < value; });
-    return at != end && at->address == address ? at : nullptr;
+    static const NativeIndex index;
+    return index.find(address);
 }
 
 bool parse_address(const std::string& name, std::uint32_t& address) {
@@ -335,7 +363,14 @@ std::string hex_address(std::uint32_t address) {
 struct CallWhat {
     const char* text = "";
     const std::string* service = nullptr;   // a named service: "service '<name>'"
-    [[nodiscard]] std::string str() const { return service != nullptr ? "service '" + *service + "'" : std::string(text); }
+    std::uint32_t address = 0;              // a call by address (StandaloneHost::call_address): the name it stands for
+    bool virtual_call = false;
+    [[nodiscard]] std::string str() const {
+        if (address != 0) {
+            return std::string(virtual_call ? "service 'vcall_" : "service 'engine_") + hex_address(address) + "'";
+        }
+        return service != nullptr ? "service '" + *service + "'" : std::string(text);
+    }
 };
 
 CallWhat service_what(const std::string& name) { return {"", &name}; }
@@ -474,6 +509,17 @@ bool lenient() {
 
 class StandaloneHost final : public runtime::ServiceHost {
 public:
+    bool call_address(std::uint32_t address, std::vector<std::uint32_t>& args, const std::string& text, bool virtual_call, std::uint32_t& result) override {
+        static const bool by_name = std::getenv("OT_RESOLVER_TRACE") != nullptr || std::getenv("OT_RESOLVER_LENIENT") != nullptr;   // `call` traces and forgives by name
+        if (by_name) {
+            return false;
+        }
+        CallWhat what;
+        what.address = address;
+        what.virtual_call = virtual_call;
+        result = resolve_and_call(address, std::move(args), text, what, virtual_call);
+        return true;
+    }
     std::uint32_t call(const std::string& name, const std::vector<std::uint32_t>& args, const std::string& text) override {
         // OT_RESOLVER_TRACE=1: each service name the first time it is asked for, with the native it was asked from (a measurement mode)
         static const bool trace = std::getenv("OT_RESOLVER_TRACE") != nullptr;
