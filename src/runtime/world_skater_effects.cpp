@@ -434,7 +434,7 @@ void WorldKit::skater_update(Word self) {
         skater_view(m_, self).set_field_31ec(0);
     }
     if (skater_view(m_, self).field_305c() != 0) {
-        skater_view(m_, self).set_field_305c(static_cast<std::uint8_t>(skater_view(m_, self).field_305c() - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); })));
+        skater_view(m_, self).set_field_305c(static_cast<std::uint8_t>(framepacing::count_down(skater_view(m_, self).field_305c(), [&] { return global_word(m_, 0x0056a940); })));
     }
     // the two sphere tests along the skater's last move (from +0xbc to the position), with the same local vector (zeroed once; the first test may leave something in it)
     for (Word k = 0; k < 3; ++k) {

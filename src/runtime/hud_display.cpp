@@ -258,7 +258,7 @@ void Panel::display_tapes() {
         if (timer < 10) {
             put(kTapeSlideA, 0x20a - timer * 4);
         }
-        timer -= static_cast<std::int32_t>(framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }));   // F1.5E: a count of 30 Hz frames
+        timer = static_cast<std::int32_t>(framepacing::count_down(static_cast<std::uint32_t>(timer), [&] { return global_word(m_, 0x0056a940); }));   // F1.5E: a count of 30 Hz frames
         put(kTapeTimerA, timer);
         const std::uint32_t time = global_word(m_, kSimulationTime);
         s_.note(kSvcMessRgb, {(time / 20 & 0xffff0000u) | ((time % 20) * 12), 100, 100, 0});
@@ -284,7 +284,7 @@ void Panel::display_tapes() {
     if (second <= 10) {
         put(kTapeSlideB, 0x1ff - second * 4);
     }
-    put(kTapeTimerB, second - static_cast<std::int32_t>(framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); })));
+    put(kTapeTimerB, static_cast<std::int32_t>(framepacing::count_down(static_cast<std::uint32_t>(second), [&] { return global_word(m_, 0x0056a940); })));
 }
 
 void Panel::graffiti_color(std::uint32_t skater) {

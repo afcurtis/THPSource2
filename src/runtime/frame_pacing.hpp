@@ -226,6 +226,14 @@ inline std::uint32_t frame_count_step(Frames&& frames_this_frame) {   // lazy: r
     return pacing().count_30hz ? static_cast<std::uint32_t>(std::max(static_cast<std::int32_t>(frames_this_frame()), 0)) : 1u;
 }
 
+// A count of 30 Hz frames that runs down to 0 and is tested for 0 (or for not 0). A frame of a slow PC is worth two (24 to 28 fps with a frame rate of 60 or more set), and a count of 1
+// less 2 passed 0 and never ended: the push went on, the camera flew off (the person's Bullring, 2026-12-25). The last step stops on 0; a step of 1, retail's, is the plain subtraction.
+template <typename Frames>
+inline std::uint32_t count_down(std::uint32_t left, Frames&& frames_this_frame) {
+    const std::uint32_t step = frame_count_step(frames_this_frame);
+    return static_cast<std::int32_t>(left) > 0 && left < step ? 0u : left - step;
+}
+
 // F1.5B: the point timer. TrickScore_AdvancePointTimer credits (step x share) >> 12 points a call, step being this frame's ticks << 11 (0x1000 at 30 fps, 0x800 at 60) and share the points
 // the caller worked out for a retail frame. A frame half as long credits half of it, and the shift throws the half point away (a share of 1 earned nothing at 60). With the flag the part
 // below a point is carried to the next call, per skater and host-side; a step of 0x1000 adds no fraction, so a whole 30 Hz frame credits what retail does. `product` is retail's step x share.

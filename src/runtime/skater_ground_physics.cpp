@@ -166,7 +166,7 @@ void SkaterKit::do_ground_physics(Word self) {
     sk.set_field_2c08(0);
     const bool skating = state() == 2;
     if (sk.field_2c60() != 0) {
-        sk.set_field_2c60(sk.field_2c60() - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }));
+        sk.set_field_2c60(framepacing::count_down(sk.field_2c60(), [&] { return global_word(m_, 0x0056a940); }));
     }
     if ((s(global_word(m_, kFrameClock) - sk.field_2d98()) > framepacing::clock_threshold(global_int(m_, kTimeScale), 20) && global_word(m_, kManualLock) != 1) ||
         moves::combo_open(self)) {   // Not retail: a manual out of a revert, after the time is up too (moves.hpp)
@@ -1223,13 +1223,13 @@ void SkaterKit::landing_cleanup(Word self) {
         sk.set_field_2e30(0);
     }
     if (sk.field_2ec4() != 0) {
-        sk.set_field_2ec4(sk.field_2ec4() - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); }));
+        sk.set_field_2ec4(framepacing::count_down(sk.field_2ec4(), [&] { return global_word(m_, 0x0056a940); }));
     }
     const std::int32_t count = sk.field_2ec0();
     const auto stop = [&] { sk.set_field_2e94(0); };
     if (count > 0) {
         sk.set_field_2e90(0);
-        sk.set_field_2ec0(static_cast<std::int32_t>(u(count - static_cast<std::int32_t>(framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); })))));
+        sk.set_field_2ec0(static_cast<std::int32_t>(framepacing::count_down(u(count), [&] { return global_word(m_, 0x0056a940); })));
         stop();
         return;
     }

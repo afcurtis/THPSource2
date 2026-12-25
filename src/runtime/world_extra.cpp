@@ -474,7 +474,7 @@ void WorldKit::tips_display() {
         const std::int32_t step = s(engine_value(kGetScale, {text, 0}) * 20u) / 220;
         engine(kDraw, {x, u(step * s(row) + 100), text, 0});
     }
-    const Word left = global_word(m_, kTimer) - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); });   // F1.5E: 30 Hz frames
+    const Word left = framepacing::count_down(global_word(m_, kTimer), [&] { return global_word(m_, 0x0056a940); });   // F1.5E: 30 Hz frames
     set_global_word(m_, kTimer, left);
     if (left == 0) {
         set_global_word(m_, kTitle + 12, 0);

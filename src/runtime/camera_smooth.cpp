@@ -316,7 +316,9 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
                 cam_at(m_, self).set_smoothing_counter_d(0);
             }
             const std::int32_t squared = phase * phase;
-            cam_at(m_, self).set_smoothing_counter_b(static_cast<std::int32_t>(static_cast<Word>(cam_at(m_, self).smoothing_counter_b()) - frames_worth));
+            // (the phase is this count less 1 and ends at 0: a frame worth two stops on it, 1 here; past it the phase went on below 0 and its square threw the camera out of the level)
+            const std::int32_t left = cam_at(m_, self).smoothing_counter_b() - static_cast<std::int32_t>(frames_worth);
+            cam_at(m_, self).set_smoothing_counter_b(std::max(left, reset ? 0 : 1));
             const std::int32_t push = s(u(s(u(cam_at(m_, self).smoothing_counter_c()) * u(squared)) * 8000u)) / 30;
             set_global_word(m_, kShake + 4, global_word(m_, kShake + 4) + u(push));
             const std::int32_t drop = s(u(s(u(cam_at(m_, self).smoothing_counter_c()) * u(squared)) * 18000u)) / 30;
@@ -349,7 +351,9 @@ void CameraKit::smooth_and_validate(Word self, Word step) {
         }
         const std::int32_t factor = freelook::snapping() ? 0 : freelook::slerp_factor(freelook::SlerpSite::follow, self, 222, s(global_word(m_, kTimeScale)));   // retail: scale x 222 >> 8 (F2G)
         slerp(copy_quaternion(self + 0x46c), copy_quaternion(target), factor, render);
-        cam_at(m_, self).set_smoothing_counter_a(static_cast<std::int32_t>(static_cast<Word>(cam_at(m_, self).smoothing_counter_a()) + frames_worth));
+        const std::int32_t before = cam_at(m_, self).smoothing_counter_a();
+        const std::int32_t after = static_cast<std::int32_t>(u(before) + frames_worth);
+        cam_at(m_, self).set_smoothing_counter_a(before < 0 ? std::min(after, 0) : after);   // (-1 ends the push: a frame worth two must not start it again)
     }
     if (cam_at(m_, self).update_tick() < 0xc) {
         for (Word k = 0; k < 4; ++k) {

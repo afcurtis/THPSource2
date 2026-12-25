@@ -236,7 +236,7 @@ void SkaterKit::physics_frame(Word self) {
             set_word_at(m_, self + 0x5c, u(int_at(m_, self + 0x5c) + int_at(m_, self + 0x50) / unit));
             set_word_at(m_, self + 0x60, u(int_at(m_, self + 0x60) + int_at(m_, self + 0x54) / unit));
         }
-        skater_at(m_, self).set_field_2dcc(static_cast<Word>(skater_at(m_, self).field_2dcc() - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); })));
+        skater_at(m_, self).set_field_2dcc(static_cast<Word>(framepacing::count_down(static_cast<Word>(skater_at(m_, self).field_2dcc()), [&] { return global_word(m_, 0x0056a940); })));
     }
     engine(kFloorRecovery, {self, word_at(m_, self + 0x08), word_at(m_, self + 0x0c), word_at(m_, self + 0x10), 0x00536f24});
     for (Word k = 0; k < 12; k += 4) {

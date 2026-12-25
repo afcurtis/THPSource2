@@ -296,7 +296,16 @@ preferred backend, OpenGL 3.3 the fallback.
   that draws, reads the target, changes a texture or a scene's look, or a
   scissor that changes, flushes first; so do a paletted re-upload and a mip
   build. `OT_GL_BATCH=0` draws each draw in its own call at once (the A/B for
-  a picture check: `scripts/play/perf/same_frames.py`). The FPS log's first
+  a picture check: `scripts/play/perf/same_frames.py`).
+
+  Depth first (2026-12-25, `depth_first`): the game draws far to near, so a
+  flush first draws the depth of its solid faces alone and the replay then
+  shades only what is seen (Bullring at night: 14.1 to 7.6 ms on an Intel UHD
+  770). Solid is content, not state: the game blends its walls by an alpha
+  that is 1 at every texel (`Texture::solid`, set at each upload) and vertex.
+  A triangle that an earlier cut-out may hide stays out of the pre-pass, or
+  the cut-out's soft edge loses what it is blended over.
+  `OT_GL_DEPTH_FIRST=0` turns it off (0 pixels differ). The FPS log's first
   line shows the game's draws and the GL calls they became. What still
   breaks most runs is the texture: in a New York replay about four in five
   breaks are a texture change, so a long view's GL calls are about half its

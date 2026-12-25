@@ -52,7 +52,7 @@ void SkaterKit::update_acceleration(Word self) {
         return;
     }
     if (static_cast<std::int32_t>(skater_at(m_, self).field_2f2c()) > 0) {
-        skater_at(m_, self).set_field_2f2c(static_cast<Word>(skater_at(m_, self).field_2f2c() - framepacing::frame_count_step([&] { return global_word(m_, 0x0056a940); })));
+        skater_at(m_, self).set_field_2f2c(static_cast<Word>(framepacing::count_down(static_cast<Word>(skater_at(m_, self).field_2f2c()), [&] { return global_word(m_, 0x0056a940); })));
     }
     const Word velocity = self + 0x4c;
     const auto speed = [&]() { return mul(integer_sqrt(math_.dot_q12(velocity, velocity)), 0x40); };

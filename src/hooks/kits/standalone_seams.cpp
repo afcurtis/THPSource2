@@ -122,6 +122,26 @@ std::uint32_t g_dump_base = 0;
 std::uint32_t g_dump_size = 0;
 std::uint32_t g_ticks = 0;
 
+// OT_LOCKSTEP_TICKS=<n>[,<n>...]: lockstep on whole ticks only, a test's switch: the ticks (1 to 4) a delivery brings, item k at input poll k, the last one kept. A slow PC's uneven
+// frames (2 and 3 ticks at 25 fps with OT_FRAME_RATE=60), the same on every run (scripts/play/replay/slow.py makes the list from a player's input.txt). Unset: 1.
+std::uint64_t lockstep_ticks(std::uint32_t poll) {
+    static const std::vector<std::uint8_t> list = [] {
+        std::vector<std::uint8_t> out;
+        const char* text = std::getenv("OT_LOCKSTEP_TICKS");
+        while (text != nullptr && *text != '\0') {
+            char* next = nullptr;
+            const long value = std::strtol(text, &next, 10);
+            if (next == text) {
+                break;
+            }
+            out.push_back(static_cast<std::uint8_t>(std::clamp(value, 1L, 4L)));
+            text = *next == ',' ? next + 1 : next;
+        }
+        return out;
+    }();
+    return list.empty() ? 1 : list[std::min<std::size_t>(poll, list.size() - 1)];
+}
+
 // The clock moves a game tick and the multimedia timer's due tick is delivered; the answer is SimulationPublicTick. Game_FrameTick does this after its message pump and
 // WINMAIN_Sleep (8c) does it alone: a wait loop that reads the tick back (PcSystem::begin_scene, the frame limiters) ends when the timer has run.
 std::uint32_t deliver_tick(const char* site) {
@@ -319,6 +339,10 @@ std::uint32_t deliver_tick(const char* site) {
             }
         }
         const std::uint16_t caller = t_caller_x87;
+        if (!realtime) {
+            ticks = lockstep_ticks(platform_input_polls());
+            g_clock_micros += (ticks - 1) * (1000000 / 60);
+        }
         t_caller_x87 = kTimerThreadControl;
         for (std::uint64_t k = 0; k < ticks; ++k) {
             call_native_or_seam(kTimerCallback, {0, 0, kTimerState, 0, 0});

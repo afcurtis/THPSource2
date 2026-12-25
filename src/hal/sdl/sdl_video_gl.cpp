@@ -57,7 +57,7 @@ namespace {
     X(glFramebufferTexture2D) X(glUniform2f)                                                                       \
     X(glGenerateMipmap) X(glGetFloatv) X(glGetStringi) X(glGenSamplers) X(glDeleteSamplers) X(glBindSampler)      \
     X(glSamplerParameteri) X(glSamplerParameterf) X(glGetTexImage) X(glTexImage2DMultisample) X(glDrawBuffer) X(glReadBuffer) X(glUniform2i) X(glUniform4fv) \
-    X(glDrawBuffers) X(glClearBufferfv)
+    X(glDrawBuffers) X(glClearBufferfv) X(glColorMask) X(glMultiDrawArrays) X(glDepthRange)
 
 struct GlApi {
 #define OT_GL_POINTER(name) decltype(&::name) name;
@@ -71,6 +71,7 @@ const char *kVertexShader =
     "layout(location = 0) in vec4 a_position;\n" // x, y, z, rhw
     "layout(location = 1) in vec4 a_color;\n"
     "layout(location = 2) in vec2 a_uv;\n"
+    "invariant gl_Position;\n"  // the depth pre-pass (kDepthOnlyFragmentShader) draws the same triangles to the same depths, bit for bit
     "uniform vec4 u_target;\n" // width, height, perspective (0/1)
     "out vec4 v_color;\n"
     "flat out vec4 v_flat_color;\n"
@@ -84,6 +85,11 @@ const char *kVertexShader =
     "    v_flat_color = a_color;\n"
     "    v_uv = a_uv;\n"
     "}\n";
+
+// The depth pre-pass (depth_first): kVertexShader with nothing to colour
+const char *kDepthOnlyFragmentShader =
+    "#version 330 core\n"
+    "void main() {}\n";
 
 const char *kFragmentShader =
     "#version 330 core\n"
@@ -129,6 +135,7 @@ const char *kAtmosphereVertexShader =
     "layout(location = 1) in vec4 a_color;\n"
     "layout(location = 2) in vec2 a_uv;\n"
     "layout(location = 3) in vec4 a_specular;\n" // alpha: 255 minus the fog amount
+    "invariant gl_Position;\n"
     "uniform vec4 u_target;\n"
     "out vec4 v_color;\n"
     "flat out vec4 v_flat_color;\n"
@@ -169,10 +176,11 @@ const char *kAtmosphereFragmentShader =
     "uniform vec4 u_screen;\n"   // the game's picture size, the render target's size
     "uniform int u_lamps;\n"     // lamps lighting what is near them (0: none)
     "uniform float u_lamp_gain;\n" // how much of it this draw takes (the skater a little less than the world) x the night's strength
-    // enhancedlights.md L3: every lamp of the level. u_lamp_data (unit 4): 2 texels a lamp in one row, (pos, reach) and (colour, 0). u_lamp_grid (unit 5): an x/z grid,
-    // kLampCellTexels RGBA32F texels a cell side by side: the count, then up to 24 lamp indices (floats); u_lamp_at: the grid's corner x, z, 1 / cell
-    "uniform sampler2D u_lamp_data;\n"
-    "uniform sampler2D u_lamp_grid;\n"
+    // enhancedlights.md L3: every lamp of the level. u_lamp_data (unit 4): a texel a lamp in one row (lamp_pack: the place's three floats, then the colour and the reach
+    // in one word: one read a lamp, 2026-12-25; it was two, and one more for its index). u_lamp_grid (unit 5): an x/z grid, kLampCellTexels texels of four 16-bit numbers a
+    // cell side by side: the count, then up to 24 lamp indices; u_lamp_at: the grid's corner x, z, 1 / cell
+    "uniform usampler2D u_lamp_data;\n"
+    "uniform usampler2D u_lamp_grid;\n"
     "uniform vec4 u_lamp_at;\n"
     "uniform int u_sky_on;\n"    // a sky model of a level whose sky class is only sky models (W3 follow-up): recolour it and (1; not 2) fade its band's edges into the sky behind
     "uniform vec4 u_sky_h;\n"    // the sky behind: rgb at the horizon
@@ -225,6 +233,8 @@ const char *kAtmosphereFragmentShader =
     "    }\n"
     "    return r;\n"
     "}\n"
+    // lamp_pack's colour (its top two bits are the reach: kLampReach, kBulbReach, kFloodReach)
+    "vec3 lamp_colour(uint word) { return vec3(float(word & 1023u), float((word >> 10) & 1023u), float((word >> 20) & 1023u)) * (2.5 / 1023.0); }\n"
     "void main() {\n"
     "    vec4 color = u_flat != 0 ? v_flat_color : v_color;\n"
     "    vec3 light = color.rgb;\n"
@@ -254,17 +264,30 @@ const char *kAtmosphereFragmentShader =
     "        ivec2 cell = ivec2(floor((p.xz - u_lamp_at.xy) * u_lamp_at.z));\n"
     "        ivec2 cells = textureSize(u_lamp_grid, 0);\n"
     "        cells.x /= 7;\n"
-    "        int count = 0;\n"
-    "        if (cell.x >= 0 && cell.y >= 0 && cell.x < cells.x && cell.y < cells.y) count = int(texelFetch(u_lamp_grid, ivec2(cell.x * 7, cell.y), 0).x);\n"
+    "        uvec4 four = uvec4(0u);\n"
+    "        if (cell.x >= 0 && cell.y >= 0 && cell.x < cells.x && cell.y < cells.y) four = texelFetch(u_lamp_grid, ivec2(cell.x * 7, cell.y), 0);\n"
+    "        int count = int(four.x);\n"
+    // the lamps of one kind (colour and reach: a level has a few) lie together in a cell's list, so the colour is worked out once a kind and only the strengths are summed
+    "        uint kind = 0u;\n"
+    "        float per_reach = 0.0;\n"
+    "        float sum = 0.0;\n"
     "        for (int k = 1; k <= count; ++k) {\n"
-    "            int i = int(texelFetch(u_lamp_grid, ivec2(cell.x * 7 + (k >> 2), cell.y), 0)[k & 3]);\n"
-    "            vec4 at = texelFetch(u_lamp_data, ivec2(i * 2, 0), 0);\n"
-    "            vec3 d = at.xyz - p;\n"
-    "            float dist = length(d);\n"
-    "            float f = clamp(1.0 - dist / at.w, 0.0, 1.0);\n"
-    "            float facing = nl > 0.0 ? smoothstep(-0.2, 0.4, dot(n, d / max(dist, 1.0))) : 0.5;\n"
-    "            lamp += texelFetch(u_lamp_data, ivec2(i * 2 + 1, 0), 0).rgb * (f * f * facing);\n"
+    "            if ((k & 3) == 0) four = texelFetch(u_lamp_grid, ivec2(cell.x * 7 + (k >> 2), cell.y), 0);\n"
+    "            uvec4 at = texelFetch(u_lamp_data, ivec2(int(four[k & 3]), 0), 0);\n"
+    "            if (at.w != kind) {\n"
+    "                lamp += lamp_colour(kind) * sum;\n"
+    "                sum = 0.0;\n"
+    "                kind = at.w;\n"
+    "                per_reach = 1.0 / ((kind >> 30) == 0u ? 650.0 : (kind >> 30) == 1u ? 1900.0 : 4200.0);\n"
+    "            }\n"
+    "            vec3 d = uintBitsToFloat(at.xyz) - p;\n"
+    "            float dd = dot(d, d);\n"
+    "            float per = inversesqrt(max(dd, 1.0));\n"
+    "            float f = max(1.0 - dd * per * per_reach, 0.0);\n"
+    "            float t = clamp(dot(n, d) * per * (1.0 / 0.6) + (0.2 / 0.6), 0.0, 1.0);\n"
+    "            sum += f * f * (nl > 0.0 ? t * t * (3.0 - 2.0 * t) : 0.5);\n"
     "        }\n"
+    "        lamp += lamp_colour(kind) * sum;\n"
     "        lamp *= u_lamp_gain * (u_mode == 3 ? 0.5 : 1.0);\n"
     "        light += lamp;\n"
     "    }\n"
@@ -926,6 +949,7 @@ struct Texture {
     uint8_t *indices;         // indexed textures: texels kept for palette changes
     uint8_t mips_dirty;       // level 0 changed since the mip chain was built (or it never was)
     uint8_t cutout;           // 0 not looked at since level 0 changed, 1 a cut-out (alpha only 0 or 255, some of each), 2 not
+    uint8_t solid;            // 1: every texel of level 0 (the pack's picture, when it has one) is known to have alpha 255, so an alpha-blended draw of it covers (run_covers)
     // texture pack (g_options.texture_pack): width and height stay what the game thinks (its sprite rectangles, the 2D layer); the GL texture has the real size
     int32_t real_width;
     int32_t real_height;
@@ -1104,7 +1128,7 @@ int g_lamps_shown = 0;               // the confirmed lamps lighting this scene 
 // enhancedlights.md L3: every confirmed lamp lights, through two textures made again when the confirmed set changes (g_lamp_grid_dirty): the lamps (unit 4) and an x/z grid
 // of cells, each listing the lamps whose reach covers it (unit 5); the program loops only its pixel's cell
 const int kLampCellLamps = 24;       // at most this many lamps a cell; past that the strongest at the cell's centre are kept
-const int kLampCellTexels = 7;       // RGBA32F texels a cell: the count, then the indices (1 + 24 = 25 floats)
+const int kLampCellTexels = 7;       // RGBA16UI texels a cell: the count, then the indices (1 + 24 = 25 numbers)
 const int kLampGridMax = 128;        // cells a side at most
 GLuint g_lamp_data_texture = 0;
 GLuint g_lamp_grid_texture = 0;
@@ -1300,7 +1324,7 @@ struct GpuQueryApi {
     decltype(&::glGetQueryObjectui64v) get_u64;
 };
 GpuQueryApi g_gpu_api = {0, 0, 0, 0};
-const int kGpuSlots = 4;
+const int kGpuSlots = 8;
 const int kGpuAoPairs = 4;
 struct GpuSlot {
     GLuint query[3 + 2 * kGpuAoPairs]; // 0 the frame's start, 1 the present's start, 2 before the swap, then the occlusion passes' start and end
@@ -1357,6 +1381,8 @@ struct DrawRun {
     bool atmosphere;       // in the atmosphere's program
     bool open;             // a later draw with the same state may join
     float glow[2];         // E4, u_glow: the whole draw's light weight, a lit texture's (0 0 without the glow)
+    bool opaque;           // every vertex so far has alpha 255
+    bool solid;            // run_covers, asked at the flush (its texture is settled by then)
     float soft;            // E9, u_soft: the soft fade of a draw with OT_HAL_DRAW_SOFT (0 none)
     uint32_t first;        // its vertices in the queue
     uint32_t count;
@@ -1368,6 +1394,14 @@ OtHalVertex *g_queue = 0;      // their vertices, uploaded at the flush in one b
 uint32_t g_queued = 0;
 uint32_t g_queue_room = 0;
 int g_batching = 1;            // OT_GL_BATCH=0 turns it off (read at video_init)
+int g_depth_first = 1;         // OT_GL_DEPTH_FIRST=0 turns the depth pre-pass off (depth_first; read at video_init)
+GLuint g_depth_program = 0;    // made at the first flush that wants it; g_depth_tried: it could not be
+bool g_depth_tried = false;
+GLint g_depth_u_target = -1;
+int32_t g_depth_cleared[4] = {0, 0, 0, 0};   // the rectangle whose depth was cleared to 0 (the far end) with nothing written to it since; w 0: none
+GLint *g_depth_firsts = 0;     // the pre-pass's ranges of the queue
+GLsizei *g_depth_counts = 0;
+uint32_t g_depth_room = 0;
 void flush_draws();
 
 // the plain program current again after a run of atmosphere draws
@@ -3297,6 +3331,11 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
         if (g_batching == 0) {
             printf("video: draws not batched (OT_GL_BATCH=0)\n");
         }
+        const char *first = getenv("OT_GL_DEPTH_FIRST");
+        g_depth_first = (first != 0 && strcmp(first, "0") == 0) ? 0 : 1;
+        if (g_depth_first == 0) {
+            printf("video: no depth pre-pass (OT_GL_DEPTH_FIRST=0)\n");
+        }
     }
     gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -3462,6 +3501,11 @@ void OT_HAL_CALL video_shutdown(void) {
         gl.glDeleteProgram(g_atmo_program);
         g_atmo_program = 0;
     }
+    if (g_depth_program != 0) {
+        gl.glDeleteProgram(g_depth_program);
+        g_depth_program = 0;
+    }
+    g_depth_tried = false;
     g_atmo_tried = false;
     g_atmo_look_valid = false;
     if (g_present_program != 0) {
@@ -3698,6 +3742,20 @@ uint8_t original_cutout(uint32_t format, const void *pixels, int32_t width, int3
     return (clear != 0 && solid != 0 && clear + solid == texels) ? 1 : 2;
 }
 
+// Whether every texel of an upload has the full alpha (Texture::solid)
+bool all_opaque(uint32_t format, const void *pixels, int32_t width, int32_t height, int32_t pitch) {
+    const uint8_t *row = static_cast<const uint8_t *>(pixels);
+    for (int32_t y = 0; y < height; ++y, row += pitch) {
+        for (int32_t x = 0; x < width; ++x) {
+            if ((format == OT_HAL_PIXEL_ARGB1555 && !(row[2 * x + 1] & 0x80u)) || (format == OT_HAL_PIXEL_ARGB4444 && (row[2 * x + 1] >> 4) != 15) ||
+                (format == OT_HAL_PIXEL_ARGB8888 && row[4 * x + 3] != 255)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 uint64_t pack_gpu_bytes(int32_t width, int32_t height) {
     const uint64_t level0 = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4u;
     return g_options.anisotropy > 0 ? level0 + level0 / 3u : level0;
@@ -3718,6 +3776,7 @@ void pack_release(Texture &texture, bool respecify) {
         gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, texture.width, texture.height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
         texture.mips_dirty = 1;
         texture.cutout = 0;
+        texture.solid = 0;   // the texels that follow set it
     }
 }
 
@@ -3753,6 +3812,7 @@ struct PackPicture {
     int32_t height;
     uint8_t cutout;       // of the game's texels (original_cutout); 2 once the picture turns out see-through
     uint8_t mips;         // a mip chain is wanted
+    uint8_t solid;        // the picture's every texel has alpha 255
     int variant;          // recolour it: pack_recolour's variant + 1 (on the game's thread only)
     SDL_Surface *picture; // 0: no such file, or not the texture's shape
     uint32_t *chain;      // cutout_chain's answer: 0 leaves the chain to the driver
@@ -3794,6 +3854,7 @@ void pack_prepare(PackPicture &made, const char *path, const char *unscaled) {
     if (made.cutout == 1 && see_through(made.width, made.height, picture)) {
         made.cutout = 2;
     }
+    made.solid = all_opaque(OT_HAL_PIXEL_ARGB8888, picture->pixels, picture->w, picture->h, picture->pitch) ? 1 : 0;
     if (made.mips && picture->pitch == picture->w * 4) {
         made.chain = cutout_chain(static_cast<const uint32_t *>(picture->pixels), picture->w, picture->h, made.cutout == 1);
     }
@@ -3815,6 +3876,7 @@ bool pack_apply(Texture &texture, PackPicture &made) {
     texture.real_height = picture->h;
     texture.replaced = 1;
     texture.cutout = made.cutout;
+    texture.solid = made.solid;
     texture.mips_dirty = 1;
     if (made.mips && picture->pitch == picture->w * 4) {
         // the chain now, from the picture in hand: made at the texture's first world draw it read the texture back (the driver's thread must have caught up for that),
@@ -4237,6 +4299,7 @@ OtHalHandle OT_HAL_CALL video_texture_create(const OtHalTextureDesc *desc) {
         texture.palette_version = 0;
         texture.mips_dirty = 1;
         texture.cutout = 0;
+        texture.solid = 0;
         texture.lit = 0;
         texture.lit_offset = 0;
         texture.water = 0;
@@ -4263,9 +4326,12 @@ void upload_indexed(Texture &texture) {
     if (converted == 0) {
         return;
     }
+    uint32_t common = 0xff000000u;
     for (uint32_t index = 0; index < texels; ++index) {
         converted[index] = palette.colors[texture.indices[index] & 0xffu];
+        common &= converted[index];
     }
+    texture.solid = common == 0xff000000u ? 1 : 0;
     gl.glBindTexture(GL_TEXTURE_2D, texture.name);
     gl.glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, texture.width, texture.height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV,
         converted);
@@ -4469,6 +4535,8 @@ void OT_HAL_CALL video_texture_update(OtHalHandle handle, const OtHalRect *area,
     }
     texture.mips_dirty = 1;
     texture.cutout = 0;
+    const bool whole = area->x == 0 && area->y == 0 && area->w == texture.width && area->h == texture.height;
+    texture.solid = (whole || texture.solid != 0) && all_opaque(texture.format, pixels, area->w, area->h, pitch) ? 1 : 0;   // a part's texels: the rest stay what they were
 }
 
 void OT_HAL_CALL video_texture_destroy(OtHalHandle handle) {
@@ -4566,6 +4634,10 @@ void OT_HAL_CALL video_clear(uint32_t flags, uint32_t color, float depth, const 
         gl.glClearDepth(depth);
         gl.glDepthMask(GL_TRUE);
         mask |= GL_DEPTH_BUFFER_BIT;
+        g_depth_cleared[0] = g_scissor[0];
+        g_depth_cleared[1] = g_scissor[1];
+        g_depth_cleared[2] = depth == 0.0f ? g_scissor[2] : 0;
+        g_depth_cleared[3] = g_scissor[3];
     }
     if (mask != 0) {
         if ((g_mask_buffer != 0 || g_mask_texture != 0) && (mask & GL_COLOR_BUFFER_BIT)) {
@@ -5140,6 +5212,195 @@ bool grow(T *&items, uint32_t &room, uint32_t used, uint32_t more) {
     return true;
 }
 
+// 2026-12-19: a lit face (a window) laid on a wall in the same plane wins the depth test, so its glow does not flicker with the wall's (a New York window)
+float run_depth_offset(const DrawRun &run) {
+    const OtHalDrawState *state = &run.state;
+    if (run.atmosphere && g_lit_watch && (state->flags & OT_HAL_DRAW_DEPTH_TEST) && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures &&
+        g_textures[state->texture].lit &&
+        static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT) == OT_HAL_ATMOSPHERE_WORLD) {
+        return (state->flags & OT_HAL_DRAW_DEPTH_GREATER) ? 1.0f : -1.0f;
+    }
+    return 0.0f;
+}
+
+// The depth pre-pass (2026-12-25). The game draws its world far to near, so a pixel is shaded once for each face behind it (4.9 times over the Bullring's floor, each
+// time through the floodlights' loop: 30 ms a frame on a laptop's Intel graphics). Before the queue is replayed, the depth of its solid faces is drawn alone, in as few
+// calls as their vertices are ranges; the replay's own depth test then drops the hidden pixels before they are shaded. The picture cannot change: the test passes at equal
+// depth, so the last solid face at the nearest depth still wins, and what another draw (a blended one, an untested one) puts on a pixel that a solid face covers later was
+// always lost under it. That holds only if the solid face is really drawn there, so a triangle that a cut-out drawn before it may hide stays out: the cut-out's soft edge
+// is blended over what came before it, which must then be there (a fence before a wall that comes later in the game's order; the first version lost some of those pixels).
+// A run with the other depth test ends the stretch.
+// Whether every pixel a run draws replaces what is there. The game's walls are blended by their alpha like everything else: they cover when that alpha is 1 at every texel
+// and every vertex.
+bool run_covers(const DrawRun &run) {
+    const uint32_t flags = run.state.flags;
+    if (run.topology != OT_HAL_TRIANGLES || run.coverage || run.soft != 0.0f) {
+        return false;
+    }
+    const bool alpha_one = (run.opaque || run.mode == 1) && (!run.textured || g_textures[run.state.texture].solid != 0);
+    if ((flags & OT_HAL_DRAW_ALPHA_TEST) && !(alpha_one && run.state.alpha_ref < 255u)) {
+        return false;
+    }
+    if (flags & OT_HAL_DRAW_BLEND) {
+        const bool replaces = run.state.src_factor == OT_HAL_FACTOR_ONE && run.state.dst_factor == OT_HAL_FACTOR_ZERO;
+        const bool covers = alpha_one && run.state.src_factor == OT_HAL_FACTOR_SRC_ALPHA && run.state.dst_factor == OT_HAL_FACTOR_INV_SRC_ALPHA;
+        return run.state.blend_op == OT_HAL_BLEND_OP_ADD && (replaces || covers);
+    }
+    return true;
+}
+
+bool grow_ranges() {
+    const uint32_t room = g_depth_room == 0 ? 1024u : g_depth_room * 2u;
+    GLint *firsts = static_cast<GLint *>(OT_SDL(SDL_malloc)(room * sizeof(GLint)));
+    GLsizei *counts = static_cast<GLsizei *>(OT_SDL(SDL_malloc)(room * sizeof(GLsizei)));
+    if (firsts == 0 || counts == 0) {
+        OT_SDL(SDL_free)(firsts);
+        OT_SDL(SDL_free)(counts);
+        return false;
+    }
+    if (g_depth_room != 0) {
+        memcpy(firsts, g_depth_firsts, g_depth_room * sizeof(GLint));
+        memcpy(counts, g_depth_counts, g_depth_room * sizeof(GLsizei));
+    }
+    OT_SDL(SDL_free)(g_depth_firsts);
+    OT_SDL(SDL_free)(g_depth_counts);
+    g_depth_firsts = firsts;
+    g_depth_counts = counts;
+    g_depth_room = room;
+    return true;
+}
+
+// The nearest depth a cut-out drawn so far has in each tile of the picture (depth_first)
+const int kCutoutTiles = 32;
+struct CutoutTiles {
+    float nearest[kCutoutTiles][kCutoutTiles];
+    bool any;
+};
+
+// The tiles a triangle's box touches, and its farthest and nearest depth (reversed: the farthest is the smallest)
+void triangle_tiles(const OtHalVertex *v, int box[4], float *farthest, float *nearest) {
+    float lo[2] = {v[0].x, v[0].y}, hi[2] = {v[0].x, v[0].y};
+    *farthest = *nearest = v[0].z;
+    for (int k = 1; k < 3; ++k) {
+        lo[0] = v[k].x < lo[0] ? v[k].x : lo[0];
+        lo[1] = v[k].y < lo[1] ? v[k].y : lo[1];
+        hi[0] = v[k].x > hi[0] ? v[k].x : hi[0];
+        hi[1] = v[k].y > hi[1] ? v[k].y : hi[1];
+        *farthest = v[k].z < *farthest ? v[k].z : *farthest;
+        *nearest = v[k].z > *nearest ? v[k].z : *nearest;
+    }
+    const float size[2] = {static_cast<float>(g_mode.width), static_cast<float>(g_mode.height)};
+    for (int axis = 0; axis < 2; ++axis) {   // a pixel wider each way: the vertices sit at the pixels' corners
+        const float from = (lo[axis] - 1.0f) / size[axis] * kCutoutTiles, to = (hi[axis] + 2.0f) / size[axis] * kCutoutTiles;
+        box[axis] = !(from > 0.0f) ? 0 : from >= kCutoutTiles ? kCutoutTiles : static_cast<int>(from);
+        box[2 + axis] = !(to > 0.0f) ? -1 : to >= kCutoutTiles ? kCutoutTiles - 1 : static_cast<int>(to);
+    }
+}
+
+// Draws it; false when there was nothing to draw first
+bool depth_first(uint32_t runs) {
+    if (runs < 2) {
+        return false;
+    }
+    static CutoutTiles tiles;
+    if (tiles.any) {
+        memset(&tiles, 0, sizeof(tiles));
+    }
+    uint32_t ranges = 0, solid = 0;
+    const uint32_t needed = OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_WRITE | OT_HAL_DRAW_DEPTH_GREATER | OT_HAL_DRAW_PERSPECTIVE;
+    for (uint32_t index = 0; index < runs; ++index) {
+        const DrawRun &run = g_runs[index];
+        const uint32_t flags = run.state.flags;
+        if ((flags & OT_HAL_DRAW_DEPTH_TEST) && !(flags & OT_HAL_DRAW_DEPTH_GREATER)) {
+            break;
+        }
+        if (!(flags & OT_HAL_DRAW_DEPTH_TEST) || !(flags & OT_HAL_DRAW_DEPTH_WRITE)) {
+            continue;   // it hides nothing that comes after it
+        }
+        if (!run.solid) {
+            for (uint32_t k = run.first; k < run.first + run.count; k += 3) {
+                int box[4];
+                float farthest, nearest;
+                if (run.topology == OT_HAL_TRIANGLES) {
+                    triangle_tiles(g_queue + k, box, &farthest, &nearest);
+                } else {   // a strip or lines: anywhere, at any depth
+                    box[0] = box[1] = 0;
+                    box[2] = box[3] = kCutoutTiles - 1;
+                    nearest = 2.0f;
+                    k = run.first + run.count;
+                }
+                for (int y = box[1]; y <= box[3]; ++y) {
+                    for (int x = box[0]; x <= box[2]; ++x) {
+                        tiles.nearest[y][x] = nearest > tiles.nearest[y][x] ? nearest : tiles.nearest[y][x];
+                    }
+                }
+                tiles.any = true;
+            }
+            continue;
+        }
+        if ((flags & needed) != needed || run_depth_offset(run) != 0.0f) {
+            continue;   // it covers, but not at the depth the pre-pass would give it
+        }
+        for (uint32_t k = run.first; k + 2 < run.first + run.count; k += 3) {
+            if (tiles.any) {
+                int box[4];
+                float farthest, nearest;
+                triangle_tiles(g_queue + k, box, &farthest, &nearest);
+                bool hidden = false;
+                for (int y = box[1]; y <= box[3] && !hidden; ++y) {
+                    for (int x = box[0]; x <= box[2] && !hidden; ++x) {
+                        hidden = tiles.nearest[y][x] >= farthest && tiles.nearest[y][x] > 0.0f;
+                    }
+                }
+                if (hidden) {
+                    continue;
+                }
+            }
+            ++solid;
+            if (ranges != 0 && static_cast<uint32_t>(g_depth_firsts[ranges - 1]) + static_cast<uint32_t>(g_depth_counts[ranges - 1]) == k) {
+                g_depth_counts[ranges - 1] += 3;
+                continue;
+            }
+            if (ranges == g_depth_room && !grow_ranges()) {
+                return false;
+            }
+            g_depth_firsts[ranges] = static_cast<GLint>(k);
+            g_depth_counts[ranges++] = 3;
+        }
+    }
+    if (solid < 2) {
+        return false;
+    }
+    if (g_depth_program == 0) {
+        if (g_depth_tried) {
+            return false;
+        }
+        g_depth_tried = true;
+        g_depth_program = make_program(kVertexShader, kDepthOnlyFragmentShader);
+        if (g_depth_program == 0) {
+            printf("video: no depth pre-pass: %s\n", g_error);
+            return false;
+        }
+        g_depth_u_target = gl.glGetUniformLocation(g_depth_program, "u_target");
+    }
+    gl.glUseProgram(g_depth_program);
+    gl.glUniform4f(g_depth_u_target, static_cast<float>(g_mode.width), static_cast<float>(g_mode.height), 1.0f, 0.0f);
+    if (g_coverage_state == 1) {   // it would take the alpha of a colour that is not written
+        g_coverage_state = 0;
+        gl.glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    }
+    gl.glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    gl.glDisable(GL_BLEND);
+    gl.glDisable(GL_POLYGON_OFFSET_FILL);
+    gl.glEnable(GL_DEPTH_TEST);
+    gl.glDepthFunc(GL_GEQUAL);
+    gl.glDepthMask(GL_TRUE);
+    gl.glMultiDrawArrays(GL_TRIANGLES, g_depth_firsts, g_depth_counts, static_cast<GLsizei>(ranges));
+    gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl.glUseProgram(g_atmo_current ? g_atmo_program : g_program);   // the replay sets every other state again (replay_reset)
+    return true;
+}
+
 // One queued run's GL state, set where it differs from what the replay set last (the calls draw_impl made for every draw before the runs)
 void apply_run(const DrawRun &run, ReplayState &c) {
     const OtHalDrawState *state = &run.state;
@@ -5228,7 +5489,7 @@ void apply_run(const DrawRun &run, ReplayState &c) {
             gl.glUniform1i(g_uniform_coverage, g_plain_coverage);
         }
     }
-    if ((state->flags & OT_HAL_DRAW_BLEND) && !run.coverage) {
+    if ((state->flags & OT_HAL_DRAW_BLEND) && !run.coverage && !run.solid) {   // a run that covers replaces what is there: no blend to read it for
         if (c.blend != 1) {
             c.blend = 1;
             gl.glEnable(GL_BLEND);
@@ -5270,13 +5531,7 @@ void apply_run(const DrawRun &run, ReplayState &c) {
         c.depth_mask = depth_mask;
         gl.glDepthMask(depth_mask ? GL_TRUE : GL_FALSE);
     }
-    // 2026-12-19: a lit face (a window) laid on a wall in the same plane wins the depth test, so its glow does not flicker with the wall's (a New York window)
-    float depth_offset = 0.0f;
-    if (run.atmosphere && g_lit_watch && (state->flags & OT_HAL_DRAW_DEPTH_TEST) && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures &&
-        g_textures[state->texture].lit &&
-        static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT) == OT_HAL_ATMOSPHERE_WORLD) {
-        depth_offset = (state->flags & OT_HAL_DRAW_DEPTH_GREATER) ? 1.0f : -1.0f;
-    }
+    const float depth_offset = run_depth_offset(run);
     if (c.depth_offset != depth_offset) {
         c.depth_offset = depth_offset;
         if (depth_offset == 0.0f) {
@@ -5329,14 +5584,41 @@ void flush_draws() {
     gl.glBindBuffer(GL_ARRAY_BUFFER, g_vertex_buffer);
     gl.glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(g_queued * sizeof(OtHalVertex)), g_queue, GL_STREAM_DRAW);
     g_queued = 0;
+    bool behind = false;   // the sky, drawn first and untested over a depth just cleared, need not be shaded where the pre-pass has put a wall
+    if (g_depth_first != 0) {
+        for (uint32_t index = 0; index < runs; ++index) {
+            g_runs[index].solid = run_covers(g_runs[index]);
+        }
+        const bool clean = g_depth_cleared[2] > 0 && g_scissor[0] >= g_depth_cleared[0] && g_scissor[1] >= g_depth_cleared[1] &&
+                           g_scissor[0] + g_scissor[2] <= g_depth_cleared[0] + g_depth_cleared[2] && g_scissor[1] + g_scissor[3] <= g_depth_cleared[1] + g_depth_cleared[3];
+        behind = depth_first(runs) && clean;
+    }
+    bool wrote = behind;
     ReplayState c;
     replay_reset(c);
     for (uint32_t index = 0; index < runs; ++index) {
         const DrawRun &run = g_runs[index];
         apply_run(run, c);
+        wrote = wrote || (run.state.flags & OT_HAL_DRAW_DEPTH_WRITE) != 0;
+        if (behind) {
+            if (run.state.flags & (OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_WRITE)) {
+                behind = false;
+                gl.glDepthRange(0.0, 1.0);
+            } else {   // drawn at the far end: it passes where the depth is still the clear's
+                gl.glEnable(GL_DEPTH_TEST);
+                gl.glDepthFunc(GL_GEQUAL);
+                gl.glDepthRange(0.0, 0.0);
+                c.depth_test = 1;
+                c.depth_func = GL_GEQUAL;
+            }
+        }
         gl.glDrawArrays(gl_topology(run.topology), static_cast<GLint>(run.first), static_cast<GLsizei>(run.count));
         ++g_stats.gl_draws;
     }
+    if (behind) {
+        gl.glDepthRange(0.0, 1.0);
+    }
+    g_depth_cleared[2] = wrote ? 0 : g_depth_cleared[2];
 }
 
 // A draw of the game: its CPU side now (the occlusion's bookkeeping, a paletted re-upload, a mip chain, the sky band, the lamps), its GL state worked out, and its vertices
@@ -5561,6 +5843,10 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     const uint32_t queued = !listed                      ? count
                             : topology == OT_HAL_TRIANGLES ? count - count % 3u
                                                            : (count >= 3u ? (count - 2u) * 3u : 0u);
+    run.opaque = true;
+    for (uint32_t k = 0; k < count && run.opaque; ++k) {
+        run.opaque = (vertices[k].color >> 24) == 0xffu;
+    }
     if (queued == 0) {
         return;   // a fan of fewer than three vertices draws nothing
     }
@@ -5586,6 +5872,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     }
     if (join) {
         g_runs[g_run_count - 1].count += queued;
+        g_runs[g_run_count - 1].opaque = g_runs[g_run_count - 1].opaque && run.opaque;
     } else {
         run.first = g_queued;
         run.count = queued;
@@ -6002,6 +6289,15 @@ extern "C" const OtHalVideoBackend ot_hal_sdl_video_gl = {
 // kLampGridMax a side and at least 64 units; a cell lists every lamp whose reach (a sphere, so its x/z circle) touches the cell, the 24 strongest at its centre when more do.
 // A lamp's colour is baked here: the light the texture's bright texels have, a third of the way to white, warmed, with its kind's gain; the night's strength is the
 // program's u_lamp_gain. Unit 0 stays the active one.
+// A lamp's colour (up to 2.5: a bulb's gain) in 10 bits a channel and which of the three reaches it has in the top two
+uint32_t lamp_pack(const float rgb[3], float reach) {
+    uint32_t word = reach > kBulbReach ? 2u : reach > kLampReach ? 1u : 0u;
+    for (int c = 2; c >= 0; --c) {
+        const float level = rgb[c] < 0.0f ? 0.0f : rgb[c] > 2.5f ? 2.5f : rgb[c];
+        word = (word << 10) | static_cast<uint32_t>(level * (1023.0f / 2.5f) + 0.5f);
+    }
+    return word;
+}
 inline float lamp_min(float a, float b) { return a < b ? a : b; }   // the VC6 headers of the 32-bit build have no fminf
 inline float lamp_max(float a, float b) { return a > b ? a : b; }
 void lamp_grid_upload() {
@@ -6029,19 +6325,34 @@ void lamp_grid_upload() {
     cell = cell < 64.0f ? 64.0f : cell * 1.001f;
     const int gw = static_cast<int>((hi[0] - lo[0]) / cell) + 1, gh = static_cast<int>((hi[1] - lo[1]) / cell) + 1;
     const float warm[3] = {1.0f, 0.88f, 0.7f};
-    static float data[kMaxLamps * 8];
+    static uint32_t data[kMaxLamps * 4];
+    static float strength[kMaxLamps];
+    static uint32_t word[kMaxLamps];   // each lamp's kind, in the order of `index`: a cell's list is in that order, so lamps of one kind follow each other
     for (int i = 0; i < count; ++i) {
         const Lamp &lamp = g_lamps[index[i]];
         const float gain = lamp.reach > kBulbReach ? 1.5f : lamp.reach > kLampReach ? 2.4f : 1.0f;   // a floodlight, a bulb: brighter than a window
+        float rgb[3];
         for (int c = 0; c < 3; ++c) {
-            data[i * 8 + c] = lamp.pos[c];
-            data[i * 8 + 4 + c] = (lamp.rgb[c] * 0.7f + 0.27f) * warm[c] * gain;
+            rgb[c] = (lamp.rgb[c] * 0.7f + 0.27f) * warm[c] * gain;
         }
-        data[i * 8 + 3] = lamp.reach;
-        data[i * 8 + 7] = 0.0f;
+        const uint32_t kind = lamp_pack(rgb, lamp.reach);
+        const int from = index[i];
+        int at = i;
+        for (; at > 0 && word[at - 1] > kind; --at) {
+            word[at] = word[at - 1];
+            strength[at] = strength[at - 1];
+            index[at] = index[at - 1];
+        }
+        word[at] = kind;
+        strength[at] = rgb[0] + rgb[1] + rgb[2];
+        index[at] = from;
+    }
+    for (int i = 0; i < count; ++i) {
+        memcpy(&data[i * 4], g_lamps[index[i]].pos, 3 * sizeof(float));
+        data[i * 4 + 3] = word[i];
     }
     const size_t cells = static_cast<size_t>(gw) * static_cast<size_t>(gh);
-    float *grid = static_cast<float *>(calloc(cells * kLampCellTexels * 4, sizeof(float)));
+    uint16_t *grid = static_cast<uint16_t *>(calloc(cells * kLampCellTexels * 4, sizeof(uint16_t)));
     float *score = static_cast<float *>(malloc(cells * kLampCellLamps * sizeof(float)));
     if (grid == nullptr || score == nullptr) {
         free(grid);
@@ -6052,7 +6363,7 @@ void lamp_grid_upload() {
     for (int i = 0; i < count; ++i) {
         const Lamp &lamp = g_lamps[index[i]];
         const float x = lamp.pos[0], z = lamp.pos[2], r = lamp.reach;
-        const float bright = data[i * 8 + 4] + data[i * 8 + 5] + data[i * 8 + 6];
+        const float bright = strength[i];
         const int x0 = static_cast<int>((x - r - lo[0]) / cell), x1 = static_cast<int>((x + r - lo[0]) / cell);
         const int z0 = static_cast<int>((z - r - lo[1]) / cell), z1 = static_cast<int>((z + r - lo[1]) / cell);
         for (int cz = z0 < 0 ? 0 : z0; cz <= z1 && cz < gh; ++cz) {
@@ -6068,7 +6379,7 @@ void lamp_grid_upload() {
                 f = f < 0.0f ? 0.0f : f;
                 const float s = bright * (f * f + 0.01f);
                 const size_t c = static_cast<size_t>(cz) * gw + cx;
-                float *list = grid + c * kLampCellTexels * 4;
+                uint16_t *list = grid + c * kLampCellTexels * 4;
                 float *scores = score + c * kLampCellLamps;
                 int n = static_cast<int>(list[0]);
                 int slot = n;
@@ -6082,10 +6393,10 @@ void lamp_grid_upload() {
                         continue;
                     }
                 } else {
-                    list[0] = static_cast<float>(++n);
+                    list[0] = static_cast<uint16_t>(++n);
                     most = n > most ? n : most;
                 }
-                list[1 + slot] = static_cast<float>(i);
+                list[1 + slot] = static_cast<uint16_t>(i);
                 scores[slot] = s;
             }
         }
@@ -6101,9 +6412,9 @@ void lamp_grid_upload() {
         gl.glActiveTexture(t == 0 ? GL_TEXTURE4 : GL_TEXTURE5);
         gl.glBindTexture(GL_TEXTURE_2D, textures[t]);
         if (t == 0) {
-            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, count * 2, 1, 0, GL_RGBA, GL_FLOAT, data);
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32UI, count, 1, 0, GL_RGBA_INTEGER, GL_UNSIGNED_INT, data);
         } else {
-            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, gw * kLampCellTexels, gh, 0, GL_RGBA, GL_FLOAT, grid);
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16UI, gw * kLampCellTexels, gh, 0, GL_RGBA_INTEGER, GL_UNSIGNED_SHORT, grid);
         }
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);

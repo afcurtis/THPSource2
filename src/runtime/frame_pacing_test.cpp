@@ -406,6 +406,14 @@ int main() {
         CHECK(fp::whole_tick_due(40.3, 40, 2) == 42.0 && fp::whole_tick_due(42.0, 40, 2) == 0.0);   // its deadline: two ticks after the last scene
         CHECK(fp::pacing_for(60).period_ticks == 1.0 && !fp::pacing_for(60).sub_tick && !fp::pacing_for(60).carry_fraction);
         CHECK(fp::pacing_for(100).limiter_ticks == 2 && !fp::supported_frame_rate(100));
+        // a count that runs down to 0 stops on it when the frame is worth two (24 to 28 fps with 60 set); past it, and at 30, it is retail's subtraction
+        fp::set_pacing(fp::pacing_for(60));
+        const auto worth = [](std::int32_t frames) { return [frames] { return frames; }; };
+        CHECK(fp::count_down(1, worth(2)) == 0 && fp::count_down(2, worth(2)) == 0 && fp::count_down(3, worth(2)) == 1);
+        CHECK(fp::count_down(1, worth(1)) == 0 && fp::count_down(5, worth(0)) == 5 && fp::count_down(0, worth(0)) == 0);
+        CHECK(fp::count_down(0, worth(2)) == 0xfffffffeu);
+        fp::set_pacing(fp::pacing_for(30));
+        CHECK(fp::count_down(1, worth(2)) == 0 && fp::count_down(0, worth(2)) == 0xffffffffu && fp::count_down(9, worth(2)) == 8);
         // a value within a millionth of a whole number carries nothing
         double carry = 0.0;
         CHECK(fp::carried_round(64.0000000001, carry) == 64 && carry == 0.0);
