@@ -92,24 +92,84 @@ std::uint32_t guest(const void* pointer) {
     return static_cast<std::uint32_t>(offset);
 }
 
+namespace {
+
+// A stretch of committed, readable host memory found before. Asking Windows walks every page from the address to the end of its region: 0.1 to 1 ms in the game's image, and a
+// level's load formats hundreds of texts. Pages of the 64-bit arena are committed and never given back, so what was readable stays so; in a 32-bit process (kFlat) the addresses
+// are anybody's and each one is asked about.
+struct ReadableSpan {
+    std::uintptr_t begin = 0;
+    std::uintptr_t end = 0;
+};
+constexpr std::size_t kReadableSpans = 8;
+thread_local ReadableSpan t_readable[kReadableSpans];
+thread_local std::size_t t_readable_next = 0;
+
+std::uintptr_t known_readable_end(std::uintptr_t at) {
+    for (const ReadableSpan& span : t_readable) {
+        if (at >= span.begin && at < span.end) {
+            return span.end;
+        }
+    }
+    return 0;
+}
+
+void remember_readable(std::uintptr_t begin, std::uintptr_t end) {
+    if (kFlat) {
+        return;
+    }
+    for (ReadableSpan& span : t_readable) {
+        if (span.end != 0 && begin <= span.end && end >= span.begin) {   // it touches one that is known (a heap that grew)
+            span.begin = std::min(span.begin, begin);
+            span.end = std::max(span.end, end);
+            return;
+        }
+    }
+    t_readable[t_readable_next++ % kReadableSpans] = {begin, end};
+}
+
+// The end of the readable stretch `at` is in, asked from the system and remembered, or 0 when it is not readable
+std::uintptr_t ask_readable_end(std::uintptr_t at) {
+#ifdef _WIN32
+    constexpr std::uintptr_t kStep = 0x100000;
+    for (const std::uintptr_t from : {at & ~(kStep - 1), at}) {   // from a little before first: the texts below this one are then known too
+        MEMORY_BASIC_INFORMATION info;
+        if (VirtualQuery(reinterpret_cast<const void*>(from), &info, sizeof info) != sizeof info || info.State != MEM_COMMIT ||
+            (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0) {
+            continue;
+        }
+        const std::uintptr_t begin = reinterpret_cast<std::uintptr_t>(info.BaseAddress);
+        const std::uintptr_t end = begin + info.RegionSize;
+        if (at >= begin && at < end) {
+            remember_readable(begin, end);
+            return end;
+        }
+    }
+    return 0;
+#else
+    std::uintptr_t begin = 0, end = 0;
+    if (!os::accessible(reinterpret_cast<const void*>(at), 1, false, &begin, &end) || end <= at) {
+        return 0;
+    }
+    remember_readable(begin, end);
+    return end;
+#endif
+}
+
+}  // namespace
+
 const char* readable_text(std::uint32_t address) {
     const char* start = text(address);
     auto at = reinterpret_cast<std::uintptr_t>(start);
     constexpr std::size_t kLimit = 0x10000;
     for (std::size_t scanned = 0; scanned < kLimit;) {
-#ifdef _WIN32
-        MEMORY_BASIC_INFORMATION info;
-        if (VirtualQuery(reinterpret_cast<const void*>(at), &info, sizeof info) != sizeof info || info.State != MEM_COMMIT ||
-            (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0) {
-            return nullptr;
+        std::uintptr_t end = known_readable_end(at);
+        if (end == 0) {
+            end = ask_readable_end(at);
+            if (end == 0) {
+                return nullptr;
+            }
         }
-        const std::uintptr_t end = reinterpret_cast<std::uintptr_t>(info.BaseAddress) + info.RegionSize;
-#else
-        std::uintptr_t span_begin = 0, end = 0;
-        if (!os::accessible(reinterpret_cast<const void*>(at), 1, false, &span_begin, &end) || end <= at) {
-            return nullptr;
-        }
-#endif
         const std::size_t span = std::min<std::size_t>(end - at, kLimit - scanned);
         if (std::memchr(reinterpret_cast<const void*>(at), 0, span) != nullptr) {
             return start;

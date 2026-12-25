@@ -4,6 +4,8 @@
 # OT_SPIKE_FRAMES, each run's folder copied to RIG/keep/<label> (opentony.exe without Debug mode keeps two).
 #
 #   bash scripts/play/perf/windows_rig.sh setup                 copy the test install's Build\ and Config\ into the rig (again after each install)
+#   bash scripts/play/perf/windows_rig.sh setup --repo          the rig's Build\ from the repository's last 64-bit build instead (tony hooks build --arch 64 first); the
+#                                                               test install is not touched
 #   bash scripts/play/perf/windows_rig.sh run LABEL [VAR=value ...]   one run (default School II, 9000 frames: about 75 s at 120 fps); e.g. A1 OT_FPS=log, B1 OT_FPS=log OT_DIAG=1
 #   python scripts/play/perf/windows_compare.py LABEL ...       the busy part of a frame (the frame less the limiter's wait and the swap) of each kept run
 #
@@ -16,7 +18,20 @@ win() { wslpath -w "$1"; }
 case "${1:-}" in
 setup)
     mkdir -p "$rig/Saves" "$rig/Mods" "$rig/Logs" "$rig/Screenshots" "$rig/keep"
-    rm -rf "$rig/Build" && cp -r "$install/Build" "$rig/Build"
+    if [ "${2:-}" = --repo ]; then
+        root="$(cd "$(dirname "$0")/../../.." && pwd)"
+        rm -rf "$rig/Build"
+        (cd "$root" && .tools/venv/bin/python -c '
+import shutil, sys
+from pathlib import Path
+from tony.release import layout_files
+for name, source in layout_files(64).items():
+    if name.startswith("Build/"):
+        (Path(sys.argv[1]) / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, Path(sys.argv[1]) / name)' "$rig") || exit 1
+    else
+        rm -rf "$rig/Build" && cp -r "$install/Build" "$rig/Build"
+    fi
     [ -d "$rig/Config" ] || cp -r "$install/Config" "$rig/Config"
     if [ ! -e "$rig/Data" ]; then
         cmd.exe /c mklink /J "$(win "$rig")\\Data" "$(win "$install")\\Data" | tr -d '\r'
@@ -54,7 +69,7 @@ run)
     echo "$label: $last"
     ;;
 *)
-    sed -n 2,14p "$0"
+    sed -n 2,16p "$0"
     exit 2
     ;;
 esac

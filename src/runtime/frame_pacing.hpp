@@ -193,11 +193,13 @@ inline bool supported_frame_rate(int rate) { return rate == 30 || rate == 60 || 
 // scaled values carried (F2B) from 120 up.
 inline Pacing pacing_for(int rate) {
     Pacing value;
+    // Played in real time, 30 fps waits for its two ticks to the microsecond too: on the timer callback's 0.96 of a tick a call and Sleep(1) one frame in eight came out three ticks
+    // long (50 ms). Everything counted stays retail's, and so does lockstep, which has no use for the flag.
+    value.exact_clock = true;
     if (rate == 30 || !supported_frame_rate(rate)) {
         return value;
     }
     value.limiter_ticks = 1;
-    value.exact_clock = true;
     value.count_30hz = true;
     value.period_ticks = 60.0 / static_cast<double>(rate);
     value.sub_tick = rate > 60;

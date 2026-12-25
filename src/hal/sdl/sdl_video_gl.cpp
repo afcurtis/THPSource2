@@ -934,6 +934,9 @@ struct Texture {
     uint8_t logged;           // texture_pack_log: bit 0 a 2D draw of this upload was logged, bit 1 a world draw
     uint64_t key;
     uint32_t serial;          // which upload (or creation) of this texture it is now, from g_pack_serial: a picture decoded for an earlier one is not used
+    uint32_t pending;         // the job (its slot + 1) decoding this upload's picture, which a draw waits for (pack_settle); 0 none, or none that is waited for
+    uint8_t pending_plain;    // that picture cannot change how a draw is set up (not a cut-out): the draw is queued, the flush waits
+    uint32_t queued_in;       // g_flushes when a draw of it was last queued: equal to it now, the queue may hold one
     // lit textures (weather.md, W4; only with the atmosphere's list on): a whole upload whose key is on the list is a light source
     uint8_t lit;
     uint8_t lit_offset;       // 0..255 from the key: this texture's lights come on a little before or after the rest at dusk
@@ -955,6 +958,8 @@ struct Palette {
 };
 
 Texture g_textures[kMaxTextures];
+uint32_t g_flushes = 1;            // flush_draws so far, and one
+bool g_queued_pending = false;    // a queued draw has a texture whose picture is still being decoded
 Palette g_palettes[kMaxPalettes];
 SDL_GLContext g_context = 0;
 // Texture names made ahead. glGenTextures returns a value, so with NVIDIA's threaded driver it waits for the driver's thread, which is 50-120 ms behind just after a level's
@@ -2597,32 +2602,40 @@ void ensure_samplers() {
 // texels past the cut-off (one half) is the base level's. `base` is level 0 as BGRA. False when there is nothing to preserve (opaque, or alpha that is not a cut-out):
 // the caller lets the driver build the chain. `smooth`: level 0 is a picture from the texture pack of a texture that is a cut-out, whose alpha an upscaler made smooth;
 // it counts as a cut-out all the same, its coverage being the texels at one half or more (for alpha of 0 and 255 only, the same count as without).
+// The answer is levels 1 and up one after the other (upload_chain; SDL_free it), or 0. Touches no GL and no state of ours: the workers run it too.
 struct MipTexel {
     float r, g, b, a; // colour 0..255, alpha 0..1 (the true average, which the next level is made from)
 };
 
-bool build_cutout_mips(const uint32_t *base, int32_t width, int32_t height, bool smooth) {
+uint32_t *cutout_chain(const uint32_t *base, int32_t width, int32_t height, bool smooth) {
     const uint32_t texels = static_cast<uint32_t>(width) * static_cast<uint32_t>(height);
     uint32_t covered = 0;
     for (uint32_t index = 0; index < texels; ++index) {
         const uint32_t alpha = base[index] >> 24;
         if (!smooth && alpha != 0 && alpha != 255) {
-            return false;
+            return 0;
         }
         covered += alpha >= 128 ? 1u : 0u;
     }
     if (covered == 0 || covered == texels || width * height < 2) {
-        return false;
+        return 0;
     }
     const float target = static_cast<float>(covered) / static_cast<float>(texels);
     MipTexel *previous = static_cast<MipTexel *>(OT_SDL(SDL_malloc)(sizeof(MipTexel) * texels));
     MipTexel *current = static_cast<MipTexel *>(OT_SDL(SDL_malloc)(sizeof(MipTexel) * texels));
-    uint32_t *bytes = static_cast<uint32_t *>(OT_SDL(SDL_malloc)(sizeof(uint32_t) * texels));
-    if (previous == 0 || current == 0 || bytes == 0) {
+    uint32_t total = 0;
+    for (int32_t w = width, h = height; w > 1 || h > 1;) {
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+        total += static_cast<uint32_t>(w) * static_cast<uint32_t>(h);
+    }
+    uint32_t *chain = static_cast<uint32_t *>(OT_SDL(SDL_malloc)(sizeof(uint32_t) * total));
+    uint32_t *bytes = chain;
+    if (previous == 0 || current == 0 || chain == 0) {
         OT_SDL(SDL_free)(previous);
         OT_SDL(SDL_free)(current);
-        OT_SDL(SDL_free)(bytes);
-        return false;
+        OT_SDL(SDL_free)(chain);
+        return 0;
     }
     for (uint32_t index = 0; index < texels; ++index) {
         previous[index].r = static_cast<float>((base[index] >> 16) & 0xffu);
@@ -2632,7 +2645,7 @@ bool build_cutout_mips(const uint32_t *base, int32_t width, int32_t height, bool
     }
     int32_t source_width = width;
     int32_t source_height = height;
-    for (int32_t level = 1; source_width > 1 || source_height > 1; ++level) {
+    while (source_width > 1 || source_height > 1) {
         const int32_t level_width = source_width > 1 ? source_width / 2 : 1;
         const int32_t level_height = source_height > 1 ? source_height / 2 : 1;
         const uint32_t count = static_cast<uint32_t>(level_width) * static_cast<uint32_t>(level_height);
@@ -2687,7 +2700,7 @@ bool build_cutout_mips(const uint32_t *base, int32_t width, int32_t height, bool
             bytes[index] = (a8 << 24) | (static_cast<uint32_t>(current[index].r + 0.5f) << 16) | (static_cast<uint32_t>(current[index].g + 0.5f) << 8) |
                            static_cast<uint32_t>(current[index].b + 0.5f);
         }
-        gl.glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, level_width, level_height, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, bytes);
+        bytes += count;
         MipTexel *swap = previous;
         previous = current;
         current = swap;
@@ -2696,32 +2709,44 @@ bool build_cutout_mips(const uint32_t *base, int32_t width, int32_t height, bool
     }
     OT_SDL(SDL_free)(previous);
     OT_SDL(SDL_free)(current);
-    OT_SDL(SDL_free)(bytes);
-    return true;
+    return chain;
 }
 
-// The mip chain of the bound texture, from its level 0 as it is now: `known` is that level (BGRA, as the texture holds it), or 0 to read it back from the texture
-void build_mips(Texture &texture, const uint32_t *known = 0) {
-    uint32_t *read = 0;
-    if (known == 0) {
-        read = static_cast<uint32_t *>(OT_SDL(SDL_malloc)(static_cast<size_t>(texture.real_width) * texture.real_height * 4u));
-        if (read != 0) {
-            gl.glGetTexImage(GL_TEXTURE_2D, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, read);   // the driver's thread must have caught up with everything queued before this
-        }
+// The levels of cutout_chain into the bound texture; frees them
+void upload_chain(uint32_t *chain, int32_t width, int32_t height) {
+    const uint32_t *bytes = chain;
+    for (int32_t level = 1; width > 1 || height > 1; ++level) {
+        width = width > 1 ? width / 2 : 1;
+        height = height > 1 ? height / 2 : 1;
+        gl.glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, bytes);
+        bytes += static_cast<uint32_t>(width) * static_cast<uint32_t>(height);
     }
-    const uint32_t *base = known != 0 ? known : read;
-    bool built = false;
-    if (base != 0) {
-        built = build_cutout_mips(base, texture.real_width, texture.real_height, texture.replaced && texture.cutout == 1);
-        g_stats.mip_cutouts += built ? 1u : 0u;
-        if (!texture.replaced) {
-            texture.cutout = built ? 1 : 2; // a replaced texture's class is its original's: an upscaled alpha is smooth, which would drop it out of the cut-out path
-        }
-        OT_SDL(SDL_free)(read);
-    }
-    if (!built) {
+    OT_SDL(SDL_free)(chain);
+}
+
+// The bound texture's levels 1 and up: `chain` (a cut-out's), or the driver's own when it is 0
+void finish_mips(uint32_t *chain, int32_t width, int32_t height) {
+    if (chain != 0) {
+        ++g_stats.mip_cutouts;
+        upload_chain(chain, width, height);
+    } else {
         gl.glGenerateMipmap(GL_TEXTURE_2D);
     }
+}
+
+// The mip chain of the bound texture, from its level 0 read back from it (a picture from the pack brings its own: pack_apply)
+void build_mips(Texture &texture) {
+    uint32_t *base = static_cast<uint32_t *>(OT_SDL(SDL_malloc)(static_cast<size_t>(texture.real_width) * texture.real_height * 4u));
+    uint32_t *chain = 0;
+    if (base != 0) {
+        gl.glGetTexImage(GL_TEXTURE_2D, 0, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, base);   // the driver's thread must have caught up with everything queued before this
+        chain = cutout_chain(base, texture.real_width, texture.real_height, texture.replaced && texture.cutout == 1);
+        if (!texture.replaced) {
+            texture.cutout = chain != 0 ? 1 : 2; // a replaced texture's class is its original's: an upscaled alpha is smooth, which would drop it out of the cut-out path
+        }
+        OT_SDL(SDL_free)(base);
+    }
+    finish_mips(chain, texture.real_width, texture.real_height);
 }
 
 // Whether the bound texture is a cut-out (every texel's alpha 0 or 255, some of each), looked at once after its texels change (build_mips settles it too)
@@ -3566,7 +3591,7 @@ void pack_scan() {
         }
         char path[1024];
         memcpy(path, start, length);
-        path[length] = ' ';
+        path[length] = '\0';
         int count = 0;
         char **names = OT_SDL(SDL_GlobDirectory)(path, 0, 0, &count);
         if (names == 0 || count <= 0) {
@@ -3675,9 +3700,9 @@ SDL_Surface *pack_decode(const char *path) {
 
 // A picture that is see-through by its own alpha (glass, a light beam, a shadow of THPS1's Dreamcast textures: core/psx6_convert.cpp), although the game's 1-bit copy of it looks like a
 // cut-out: an eighth or more of its texels are neither clear nor solid. Drawn as a cut-out its alpha would be sharpened away. Only a picture of the texture's own size is asked: an
-// upscaled cut-out has soft edges too, so for an upscaled picture pack_replace_timed asks the unscaled one, in the last of the folders.
-bool see_through(const Texture &texture, const SDL_Surface *picture) {
-    if (picture->w != texture.width || picture->h != texture.height) {
+// upscaled cut-out has soft edges too, so for an upscaled picture pack_prepare asks the unscaled one, in the last of the folders.
+bool see_through(int32_t width, int32_t height, const SDL_Surface *picture) {
+    if (picture->w != width || picture->h != height) {
         return false;
     }
     uint32_t between = 0;
@@ -3691,17 +3716,64 @@ bool see_through(const Texture &texture, const SDL_Surface *picture) {
     return between * 8 >= static_cast<uint32_t>(picture->w) * static_cast<uint32_t>(picture->h);
 }
 
-// Make the texture's level 0 the picture (and its mip chain, from the picture in hand). Takes the picture: false, and it is freed, when it is not the texture's shape.
-bool pack_apply(Texture &texture, SDL_Surface *picture, uint8_t cutout) {
+// A picture on its way to a texture: what the upload settled (width, height, cutout, mips, variant), then what the decoding made of it
+struct PackPicture {
+    int32_t width;        // the texture's own size
+    int32_t height;
+    uint8_t cutout;       // of the game's texels (original_cutout); 2 once the picture turns out see-through
+    uint8_t mips;         // a mip chain is wanted
+    int variant;          // recolour it: pack_recolour's variant + 1 (on the game's thread only)
+    SDL_Surface *picture; // 0: no such file, or not the texture's shape
+    uint32_t *chain;      // cutout_chain's answer: 0 leaves the chain to the driver
+};
+
+uint32_t pack_picture_bytes(const PackPicture &made) { return made.picture != 0 ? static_cast<uint32_t>(made.picture->pitch) * static_cast<uint32_t>(made.picture->h) : 0u; }
+
+void pack_drop(PackPicture &made) {
+    OT_SDL(SDL_DestroySurface)(made.picture);
+    OT_SDL(SDL_free)(made.chain);
+    made.picture = 0;
+    made.chain = 0;
+}
+
+// Everything about a picture that needs no GL: decode it, check its shape, look at its alpha, make a cut-out's mip chain. `unscaled`: the file to ask whether it is see-through
+// (see_through), or "". The workers run it.
+void pack_prepare(PackPicture &made, const char *path, const char *unscaled) {
+    made.picture = pack_decode(path);
+    made.chain = 0;
+    SDL_Surface *picture = made.picture;
     // the same shape, never smaller, not past the cap: anything else is a file made for another texture
-    if (picture == 0 || picture->pixels == 0 || picture->w < texture.width || picture->h < texture.height || picture->w > kPackMaxSide || picture->h > kPackMaxSide ||
-        static_cast<int64_t>(picture->w) * texture.height != static_cast<int64_t>(picture->h) * texture.width || picture->pitch < picture->w * 4) {
-        OT_SDL(SDL_DestroySurface)(picture);
+    if (picture == 0 || picture->pixels == 0 || picture->w < made.width || picture->h < made.height || picture->w > kPackMaxSide || picture->h > kPackMaxSide ||
+        static_cast<int64_t>(picture->w) * made.height != static_cast<int64_t>(picture->h) * made.width || picture->pitch < picture->w * 4) {
+        pack_drop(made);
+        return;
+    }
+    if (made.variant > 0) {
+        for (int row = 0; row < picture->h; ++row) {
+            g_options.pack_recolour(made.variant - 1, reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(picture->pixels) + static_cast<size_t>(row) * picture->pitch), static_cast<size_t>(picture->w));
+        }
+    }
+    if (made.cutout == 1 && unscaled[0] != '\0') {
+        SDL_Surface *own = pack_decode(unscaled);
+        if (own != 0 && own->pixels != 0 && see_through(made.width, made.height, own)) {
+            made.cutout = 2;
+        }
+        OT_SDL(SDL_DestroySurface)(own);
+    }
+    if (made.cutout == 1 && see_through(made.width, made.height, picture)) {
+        made.cutout = 2;
+    }
+    if (made.mips && picture->pitch == picture->w * 4) {
+        made.chain = cutout_chain(static_cast<const uint32_t *>(picture->pixels), picture->w, picture->h, made.cutout == 1);
+    }
+}
+
+// Make the texture's level 0 the picture, and its mip chain. Takes what pack_prepare made: false when there was no picture for it.
+bool pack_apply(Texture &texture, PackPicture &made) {
+    SDL_Surface *picture = made.picture;
+    if (picture == 0) {
         ++g_stats.pack_rejected;
         return false;
-    }
-    if (cutout == 1 && see_through(texture, picture)) {
-        cutout = 2;
     }
     pack_release(texture, false);
     gl.glBindTexture(GL_TEXTURE_2D, texture.name);
@@ -3711,13 +3783,14 @@ bool pack_apply(Texture &texture, SDL_Surface *picture, uint8_t cutout) {
     texture.real_width = picture->w;
     texture.real_height = picture->h;
     texture.replaced = 1;
-    texture.cutout = cutout;
+    texture.cutout = made.cutout;
     texture.mips_dirty = 1;
-    if (g_options.anisotropy > 0 && picture->pitch == picture->w * 4) {
+    if (made.mips && picture->pitch == picture->w * 4) {
         // the chain now, from the picture in hand: made at the texture's first world draw it read the texture back (the driver's thread must have caught up for that),
         // 130 times in the frame a level loads in, and the work behind it came due in the frame after (80-120 ms of nothing)
         const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
-        build_mips(texture, static_cast<const uint32_t *>(picture->pixels));
+        finish_mips(made.chain, picture->w, picture->h);
+        made.chain = 0;
         texture.mips_dirty = 0;
         ++g_stats.mip_builds;
         g_mip_ticks += OT_SDL(SDL_GetPerformanceCounter)() - start;
@@ -3726,21 +3799,23 @@ bool pack_apply(Texture &texture, SDL_Surface *picture, uint8_t cutout) {
     ++g_stats.pack_hits;
     ++g_stats.pack_live;
     g_stats.pack_bytes += pack_gpu_bytes(picture->w, picture->h);
-    OT_SDL(SDL_DestroySurface)(picture);
+    pack_drop(made);
     return true;
 }
 
 // ---- Pictures decoded off the game's thread ----
-// Decoding a picture takes 5-40 ms. At a level's load that is hidden by the loading screen (and the frame is 800 ms anyway), but a texture the game uploads later (a
-// frame in the level; 6 of them cost a 50 ms frame, one big one 22 ms) was a hitch. So once a load's burst of uploads is over, an upload whose picture is in the pack
-// goes up as the game's own texels at once and its picture is decoded by a worker thread; the next frames take the finished ones (at most two a frame) and make them
-// level 0, as the upload would have. A texture uploaded or destroyed in between is not touched (the job's `serial` is no longer its own).
+// Decoding a picture takes 5-40 ms, and a level uploads 150 to 190 of them in the frame it loads in. An upload whose picture is in the pack sends the game's own texels up at
+// once and its picture to a few worker threads. In a load's burst of uploads the texture's first draw waits for its picture (pack_settle; the game's thread decodes it itself when
+// no worker has begun it), so nothing is drawn with the game's small texels; a picture no draw has asked for comes with the next frames (pack_take). Once the burst is over nothing
+// waits: the next frames take the finished ones (at most two a frame) and make them level 0. A texture uploaded or destroyed in between is not touched (the job's `serial` is no
+// longer its own).
 const uint32_t kPackBurst = 8;          // uploads of pack textures in one frame that make it a load's
-const uint32_t kPackSettle = 60;        // frames after the last burst before pictures are decoded off the thread
+const uint32_t kPackSettle = 60;        // frames after the last burst before pictures are no longer waited for
 const int kPackTakenPerFrame = 2;
+const uint32_t kPackReadyBytes = 128u << 20;   // decoded pictures waiting to go up: past this the workers rest
 
-// A fixed table of jobs, one lock, one semaphore counting the queued ones (plain Win32: this file builds with no C++ library)
-enum { kPackJobs = 32 };
+// A fixed table of jobs, one lock, a semaphore that wakes the workers (plain Win32: this file builds with no C++ library)
+enum { kPackJobs = 512, kPackThreads = 6 };
 enum { kJobFree = 0, kJobQueued = 1, kJobDecoding = 2, kJobDone = 3 };
 
 struct PackJob {
@@ -3748,20 +3823,23 @@ struct PackJob {
     uint32_t order;      // FIFO: the lowest queued is decoded first, the lowest finished is taken first
     uint32_t handle;
     uint32_t serial;
-    uint8_t cutout;
-    SDL_Surface *picture;
+    PackPicture made;
     char path[1100];
+    char unscaled[1100];
 };
 
 struct PackWorker {
     bool started;
     bool stop;
     uint32_t next_order;
+    uint32_t ready_bytes; // of the finished pictures in the table
     PackJob jobs[kPackJobs];
 #ifdef _WIN32
     CRITICAL_SECTION lock;
-    HANDLE queued;       // a semaphore: one count per queued job
-    HANDLE thread;
+    HANDLE queued;       // a semaphore: a count wakes a worker, which then takes jobs until there are none (a count too many is harmless)
+    HANDLE finished;     // an event: a worker has finished a job
+    HANDLE threads[kPackThreads];
+    int thread_count;
 #endif
 };
 
@@ -3780,29 +3858,39 @@ int pack_pick(int wanted) {
     return best;
 }
 
+// Decode a job that is this thread's (kJobDecoding: nobody else touches it until it is done)
+void pack_run(PackJob &job) {
+    pack_prepare(job.made, job.path, job.unscaled);
+    EnterCriticalSection(&g_pack_worker.lock);
+    g_pack_worker.ready_bytes += pack_picture_bytes(job.made);
+    job.state = kJobDone;
+    LeaveCriticalSection(&g_pack_worker.lock);
+}
+
 DWORD WINAPI pack_worker_main(LPVOID) {
     for (;;) {
         WaitForSingleObject(g_pack_worker.queued, INFINITE);
-        EnterCriticalSection(&g_pack_worker.lock);
-        const int index = g_pack_worker.stop ? -1 : pack_pick(kJobQueued);
-        if (index < 0) {
+        for (;;) {
+            EnterCriticalSection(&g_pack_worker.lock);
+            const bool stop = g_pack_worker.stop;
+            const int index = stop || g_pack_worker.ready_bytes > kPackReadyBytes ? -1 : pack_pick(kJobQueued);
+            if (index >= 0) {
+                g_pack_worker.jobs[index].state = kJobDecoding;
+            }
             LeaveCriticalSection(&g_pack_worker.lock);
-            return 0;
+            if (stop) {
+                return 0;
+            }
+            if (index < 0) {
+                break;
+            }
+            pack_run(g_pack_worker.jobs[index]);
+            SetEvent(g_pack_worker.finished);
         }
-        PackJob &job = g_pack_worker.jobs[index];
-        job.state = kJobDecoding;
-        char path[sizeof(job.path)];
-        memcpy(path, job.path, sizeof(path));
-        LeaveCriticalSection(&g_pack_worker.lock);
-        SDL_Surface *picture = pack_decode(path);
-        EnterCriticalSection(&g_pack_worker.lock);
-        job.picture = picture;
-        job.state = kJobDone;
-        LeaveCriticalSection(&g_pack_worker.lock);
     }
 }
 
-// Joins the decoding thread and drops what it had not delivered.
+// Joins the decoding threads and drops what they had not delivered.
 void pack_worker_stop() {
     if (!g_pack_worker.started) {
         return;
@@ -3810,35 +3898,78 @@ void pack_worker_stop() {
     EnterCriticalSection(&g_pack_worker.lock);
     g_pack_worker.stop = true;
     LeaveCriticalSection(&g_pack_worker.lock);
-    ReleaseSemaphore(g_pack_worker.queued, 1, 0);
-    WaitForSingleObject(g_pack_worker.thread, INFINITE);
-    CloseHandle(g_pack_worker.thread);
+    ReleaseSemaphore(g_pack_worker.queued, g_pack_worker.thread_count, 0);
+    int index;
+    for (index = 0; index < g_pack_worker.thread_count; ++index) {
+        WaitForSingleObject(g_pack_worker.threads[index], INFINITE);
+        CloseHandle(g_pack_worker.threads[index]);
+    }
     CloseHandle(g_pack_worker.queued);
-    for (int index = 0; index < kPackJobs; ++index) {
-        if (g_pack_worker.jobs[index].picture != 0) {
-            OT_SDL(SDL_DestroySurface)(g_pack_worker.jobs[index].picture);
-        }
+    CloseHandle(g_pack_worker.finished);
+    for (index = 0; index < kPackJobs; ++index) {
+        pack_drop(g_pack_worker.jobs[index].made);
     }
     DeleteCriticalSection(&g_pack_worker.lock);
     memset(&g_pack_worker, 0, sizeof(g_pack_worker));
 }
 
-// Hand a picture to the worker; false when the table is full (the upload then decodes at once).
-bool pack_queue(uint32_t handle, const Texture &texture, uint8_t cutout, const char *path) {
-    if (!g_pack_worker.started) {
-        memset(&g_pack_worker, 0, sizeof(g_pack_worker));
-        InitializeCriticalSection(&g_pack_worker.lock);
-        g_pack_worker.queued = CreateSemaphoreA(0, 0, kPackJobs, 0);
-        g_pack_worker.thread = g_pack_worker.queued != 0 ? CreateThread(0, 0, pack_worker_main, 0, 0, 0) : 0;
-        if (g_pack_worker.thread == 0) {
-            if (g_pack_worker.queued != 0) {
-                CloseHandle(g_pack_worker.queued);
-            }
-            DeleteCriticalSection(&g_pack_worker.lock);
-            memset(&g_pack_worker, 0, sizeof(g_pack_worker));
-            return false;
+// One thread fewer than the CPU threads the program may use (the game's own thread decodes too while it waits), 1 to kPackThreads
+int pack_thread_count() {
+#ifdef _WIN64
+    typedef DWORD_PTR AffinityMask;
+#else
+    typedef DWORD AffinityMask;   // the VC6 SDK has no DWORD_PTR
+#endif
+    AffinityMask ours = 0;
+    AffinityMask all = 0;
+    int count = 0;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &ours, &all)) {
+        for (; ours != 0; ours &= ours - 1) {
+            ++count;
         }
-        g_pack_worker.started = true;
+    }
+    --count;
+    return count < 1 ? 1 : count > kPackThreads ? static_cast<int>(kPackThreads) : count;
+}
+
+bool pack_worker_start() {
+    if (g_pack_worker.started) {
+        return true;
+    }
+    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
+    g_pack_worker.queued = CreateSemaphoreA(0, 0, 0x7fffffff, 0);
+    g_pack_worker.finished = CreateEventA(0, FALSE, FALSE, 0);
+    if (g_pack_worker.queued != 0 && g_pack_worker.finished != 0) {
+        InitializeCriticalSection(&g_pack_worker.lock);
+        const int wanted = pack_thread_count();
+        while (g_pack_worker.thread_count < wanted) {
+            const HANDLE thread = CreateThread(0, 0, pack_worker_main, 0, 0, 0);
+            if (thread == 0) {
+                break;
+            }
+            SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);   // what is left of a load's pictures must not take time from the level's first frames
+            g_pack_worker.threads[g_pack_worker.thread_count++] = thread;
+        }
+        if (g_pack_worker.thread_count > 0) {
+            g_pack_worker.started = true;
+            return true;
+        }
+        DeleteCriticalSection(&g_pack_worker.lock);
+    }
+    if (g_pack_worker.queued != 0) {
+        CloseHandle(g_pack_worker.queued);
+    }
+    if (g_pack_worker.finished != 0) {
+        CloseHandle(g_pack_worker.finished);
+    }
+    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
+    return false;
+}
+
+// Hand a picture to the workers; `waited`: the texture's first draw waits for it. False when the table is full (the upload then decodes at once).
+bool pack_queue(uint32_t handle, Texture &texture, const PackPicture &wanted, const char *path, const char *unscaled, bool waited) {
+    if (!pack_worker_start()) {
+        return false;
     }
     EnterCriticalSection(&g_pack_worker.lock);
     int slot = -1;
@@ -3850,17 +3981,98 @@ bool pack_queue(uint32_t handle, const Texture &texture, uint8_t cutout, const c
         job.order = g_pack_worker.next_order++;
         job.handle = handle;
         job.serial = texture.serial;
-        job.cutout = cutout;
-        job.picture = 0;
+        job.made = wanted;
         strcpy(job.path, path);
+        strcpy(job.unscaled, unscaled);
         job.state = kJobQueued;
     }
     LeaveCriticalSection(&g_pack_worker.lock);
     if (slot < 0) {
         return false;
     }
+    texture.pending = waited ? static_cast<uint32_t>(slot) + 1 : 0;
+    texture.pending_plain = wanted.cutout == 1 ? 0 : 1;
     ReleaseSemaphore(g_pack_worker.queued, 1, 0);
     return true;
+}
+
+// The texture's texels change or it goes: a picture not begun yet is not decoded for nothing (one that is begun is dropped by its serial)
+void pack_forget(Texture &texture) {
+    if (texture.pending != 0 && g_pack_worker.started) {
+        PackJob &job = g_pack_worker.jobs[texture.pending - 1];
+        EnterCriticalSection(&g_pack_worker.lock);
+        if (job.state == kJobQueued && job.serial == texture.serial) {
+            job.state = kJobFree;
+        }
+        LeaveCriticalSection(&g_pack_worker.lock);
+    }
+    texture.pending = 0;
+}
+
+// Take the finished picture that has waited longest (or that of `slot`) to its texture. False when there is none.
+bool pack_deliver(int slot) {
+    EnterCriticalSection(&g_pack_worker.lock);
+    const int index = slot >= 0 ? slot : pack_pick(kJobDone);
+    if (index < 0) {
+        LeaveCriticalSection(&g_pack_worker.lock);
+        return false;
+    }
+    PackJob &job = g_pack_worker.jobs[index];
+    PackPicture made = job.made;
+    const uint32_t handle = job.handle;
+    const uint32_t serial = job.serial;
+    g_pack_worker.ready_bytes -= pack_picture_bytes(made);
+    job.made.picture = 0;
+    job.made.chain = 0;
+    job.state = kJobFree;
+    LeaveCriticalSection(&g_pack_worker.lock);
+    ReleaseSemaphore(g_pack_worker.queued, 1, 0);   // a worker that rested (kPackReadyBytes) may go on
+    Texture &texture = g_textures[handle];
+    if (texture.name != 0 && texture.serial == serial) {
+        texture.pending = 0;
+        if (pack_apply(texture, made)) {
+            texture.logged = 0;   // texture_pack_log: its draws so far were logged "missed" (the game's texels until now); the next one is logged "replaced"
+        }
+    } else {
+        pack_drop(made);
+    }
+    return true;
+}
+
+// A draw wants a texture whose picture is still a job: have it now.
+void pack_settle(uint32_t handle, Texture &texture) {
+    const int slot = static_cast<int>(texture.pending) - 1;
+    texture.pending = 0;
+    if (!g_pack_worker.started) {
+        return;
+    }
+    gl.glActiveTexture(GL_TEXTURE0);   // the queued draws need no flush: they want the picture too, and a flush binds everything anew
+    const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
+    PackJob &job = g_pack_worker.jobs[slot];
+    for (;;) {
+        EnterCriticalSection(&g_pack_worker.lock);
+        const bool ours = job.state != kJobFree && job.handle == handle && job.serial == texture.serial;
+        const int state = job.state;
+        const bool full = g_pack_worker.ready_bytes > kPackReadyBytes / 2;
+        if (ours && state == kJobQueued) {
+            job.state = kJobDecoding;
+        }
+        LeaveCriticalSection(&g_pack_worker.lock);
+        if (!ours) {
+            break;
+        }
+        if (state == kJobDone) {
+            pack_deliver(slot);
+            break;
+        }
+        if (state == kJobQueued) {
+            pack_run(job);
+        } else if (!full || !pack_deliver(-1)) {   // the workers are nearly at their limit: make room instead of only waiting
+            WaitForSingleObject(g_pack_worker.finished, 10);
+        }
+    }
+    g_pack_ticks += OT_SDL(SDL_GetPerformanceCounter)() - start;
+    g_stats.pack_us = g_pack_ticks * 1000000u / OT_SDL(SDL_GetPerformanceFrequency)();
 }
 
 // Between frames: take the finished pictures (the queued draws are flushed).
@@ -3869,38 +4081,20 @@ void pack_take() {
         return;
     }
     const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
-    bool any = false;
-    for (int taken = 0; taken < kPackTakenPerFrame; ++taken) {
-        EnterCriticalSection(&g_pack_worker.lock);
-        const int index = pack_pick(kJobDone);
-        PackJob job;
-        if (index >= 0) {
-            job = g_pack_worker.jobs[index];
-            g_pack_worker.jobs[index].state = kJobFree;
-            g_pack_worker.jobs[index].picture = 0;
-        }
-        LeaveCriticalSection(&g_pack_worker.lock);
-        if (index < 0) {
-            break;
-        }
-        any = true;
-        Texture &texture = g_textures[job.handle];
-        if (texture.name != 0 && texture.serial == job.serial) {
-            if (pack_apply(texture, job.picture, job.cutout)) {
-                texture.logged = 0;   // texture_pack_log: its draws so far were logged "missed" (the game's texels until now); the next one is logged "replaced"
-            }
-        } else {
-            OT_SDL(SDL_DestroySurface)(job.picture);
-        }
+    int taken = 0;
+    while (taken < kPackTakenPerFrame && pack_deliver(-1)) {
+        ++taken;
     }
-    if (any) {
+    if (taken > 0) {
         g_pack_ticks += OT_SDL(SDL_GetPerformanceCounter)() - start;
         g_stats.pack_us = g_pack_ticks * 1000000u / OT_SDL(SDL_GetPerformanceFrequency)();
     }
 }
 #else
 void pack_worker_stop() {}
-bool pack_queue(uint32_t, const Texture &, uint8_t, const char *) { return false; }
+bool pack_queue(uint32_t, Texture &, const PackPicture &, const char *, const char *, bool) { return false; }
+void pack_forget(Texture &) {}
+void pack_settle(uint32_t, Texture &) {}
 void pack_take() {}
 #endif
 
@@ -3967,32 +4161,31 @@ bool pack_replace_timed(OtHalHandle handle, Texture &texture, const OtHalRect *a
     if (!pack_path(found->dir, file_key, path)) {
         return false;
     }
+    PackPicture wanted;
+    memset(&wanted, 0, sizeof(wanted));
+    wanted.width = texture.width;
+    wanted.height = texture.height;
+    wanted.cutout = original_cutout(texture.format, pixels, texture.width, texture.height);
+    wanted.mips = g_options.anisotropy > 0 ? 1 : 0;
     if (variant >= 0) {
-        SDL_Surface *picture = pack_decode(path);
-        if (picture != 0 && picture->pixels != 0) {
-            for (int row = 0; row < picture->h; ++row) {
-                g_options.pack_recolour(variant, reinterpret_cast<uint32_t *>(static_cast<uint8_t *>(picture->pixels) + static_cast<size_t>(row) * picture->pitch), static_cast<size_t>(picture->w));
-            }
-        }
-        return pack_apply(texture, picture, original_cutout(texture.format, pixels, texture.width, texture.height));
+        wanted.variant = variant + 1;
+        pack_prepare(wanted, path, "");
+        return pack_apply(texture, wanted);
     }
-    uint8_t cutout = original_cutout(texture.format, pixels, texture.width, texture.height);
     char unscaled[1100];
-    if (cutout == 1 && found->last != found->dir && pack_path(found->last, file_key, unscaled)) {
-        SDL_Surface *own = pack_decode(unscaled);
-        if (own != 0 && own->pixels != 0 && see_through(texture, own)) {
-            cutout = 2;
-        }
-        OT_SDL(SDL_DestroySurface)(own);
+    if (wanted.cutout != 1 || found->last == found->dir || !pack_path(found->last, file_key, unscaled)) {
+        unscaled[0] = '\0';
     }
-    if (g_pack_burst_seen && g_stats.frames - g_pack_burst_frame >= kPackSettle && pack_queue(handle, texture, cutout, path)) {
-        return false;   // the game's own texels now, the picture when it is decoded
+    // The game's own texels go up now and the picture when it is decoded: before its first draw in a load's burst, else whenever a later frame finds it ready
+    const bool settled = g_pack_burst_seen && g_stats.frames - g_pack_burst_frame >= kPackSettle;
+    if (pack_queue(handle, texture, wanted, path, unscaled, !settled)) {
+        return false;
     }
-    return pack_apply(texture, pack_decode(path), cutout);
+    pack_prepare(wanted, path, unscaled);
+    return pack_apply(texture, wanted);
 }
 
 OtHalHandle OT_HAL_CALL video_texture_create(const OtHalTextureDesc *desc) {
-    flush_draws();   // the texture bound below
     for (uint32_t index = 1; index < kMaxTextures; ++index) {
         Texture &texture = g_textures[index];
         if (texture.name != 0) {
@@ -4002,6 +4195,7 @@ OtHalHandle OT_HAL_CALL video_texture_create(const OtHalTextureDesc *desc) {
         gl.glBindTexture(GL_TEXTURE_2D, texture.name);
         gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, desc->width, desc->height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
         texture.serial = ++g_pack_serial;
+        texture.pending = 0;
         texture.width = desc->width;
         texture.height = desc->height;
         texture.real_width = desc->width;
@@ -4196,8 +4390,12 @@ void OT_HAL_CALL video_texture_update(OtHalHandle handle, const OtHalRect *area,
     if (handle == 0 || handle >= kMaxTextures || g_textures[handle].name == 0) {
         return;
     }
-    flush_draws();   // the queued draws are of the texels before this
     Texture &texture = g_textures[handle];
+    if (texture.queued_in == g_flushes) {
+        flush_draws();   // the queued draws of it are of the texels before this. Others stay queued: a level's first frame uploads and draws in turn, and its pictures are
+                         // decoded side by side only while no flush waits for them
+    }
+    pack_forget(texture);
     texture.serial = ++g_pack_serial;   // a picture being decoded for the texels before this is not for these
     if (g_lit_watch && area->x == 0 && area->y == 0 && area->w == texture.width && area->h == texture.height) {
         lit_classify(texture, pixels, pitch);
@@ -4247,6 +4445,7 @@ void OT_HAL_CALL video_texture_destroy(OtHalHandle handle) {
         return;
     }
     flush_draws();
+    pack_forget(g_textures[handle]);
     pack_release(g_textures[handle], false);
     gl.glDeleteTextures(1, &g_textures[handle].name);
     if (g_textures[handle].indices != 0) {
@@ -5076,6 +5275,22 @@ void flush_draws() {
     if (g_run_count == 0) {
         return;
     }
+    if (g_queued_pending) {
+        g_queued_pending = false;
+        for (uint32_t index = 0; index < g_run_count; ++index) {
+            if (g_runs[index].textured && g_textures[g_runs[index].state.texture].pending != 0) {
+                Texture &texture = g_textures[g_runs[index].state.texture];
+                pack_settle(g_runs[index].state.texture, texture);
+                if (g_options.anisotropy > 0 && texture.mips_dirty) {   // the pack's file was not for it: its own texels need their chain
+                    gl.glBindTexture(GL_TEXTURE_2D, texture.name);
+                    build_mips(texture);
+                    texture.mips_dirty = 0;
+                    ++g_stats.mip_builds;
+                }
+            }
+        }
+    }
+    ++g_flushes;
     const uint32_t runs = g_run_count;
     g_run_count = 0;
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
@@ -5160,6 +5375,21 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures &&
         g_textures[state->texture].name != 0) {
         Texture &texture = g_textures[state->texture];
+        if (texture.pending != 0) {
+            // a load's picture still being decoded: never drawn without it
+            bool plain = texture.pending_plain && !g_options.texture_pack_log;
+            if (plain && g_options.sharp_2d) {
+                plain = false;   // a sharp 2D draw needs the picture's size
+                for (uint32_t k = 0; k < count && !plain; ++k) {
+                    plain = vertices[k].rhw != 1.0f;
+                }
+            }
+            if (plain) {
+                texture.cutout = 2;
+            } else {
+                pack_settle(state->texture, texture);
+            }
+        }
         run.textured = true;
         if (texture.indices != 0 && texture.palette < kMaxPalettes &&
             g_palettes[texture.palette].version != texture.palette_version) {
@@ -5167,13 +5397,14 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
             upload_indexed(texture);
             ++g_stats.indexed_uploads;
         }
-        if (texture.replaced || (g_options.texture_pack_log && texture.hashed)) {
+        const bool picture = texture.replaced || texture.pending != 0;
+        if (picture || (g_options.texture_pack_log && texture.hashed)) {
             // a 2D draw (every reciprocal depth exactly 1) that uses a picture from the pack: the HUD and the menus are meant to stay original, so the stats line counts these
             bool flat = true;
             for (uint32_t k = 0; k < count && flat; ++k) {
                 flat = vertices[k].rhw == 1.0f;
             }
-            g_stats.pack_flat_draws += (texture.replaced && flat) ? 1u : 0u;
+            g_stats.pack_flat_draws += (picture && flat) ? 1u : 0u;
             // texture_pack_log: how each hashed texture is used, once per upload and kind of draw, the play-time census (keys as the dump names them)
             const uint8_t bit = flat ? 1u : 2u;
             if (g_options.texture_pack_log && texture.hashed && !(texture.logged & bit)) {
@@ -5201,8 +5432,10 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
             }
             ensure_samplers();
             const bool mipped = world && filter == GL_LINEAR;
-            if (mipped && texture.mips_dirty) {
-                flush_draws();   // the queued draws of this texture sample its old chain
+            if (mipped && texture.mips_dirty && texture.pending == 0) {
+                if (texture.queued_in == g_flushes) {
+                    flush_draws();   // the queued draws of this texture sample its old chain
+                }
                 gl.glActiveTexture(GL_TEXTURE0);
                 gl.glBindTexture(GL_TEXTURE_2D, texture.name);   // build_mips works on the bound texture
                 const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
@@ -5315,6 +5548,10 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
         }
     } else {
         memcpy(out, vertices, static_cast<size_t>(queued) * sizeof(OtHalVertex));
+    }
+    if (run.textured) {
+        g_textures[state->texture].queued_in = g_flushes;
+        g_queued_pending = g_queued_pending || g_textures[state->texture].pending != 0;
     }
     if (join) {
         g_runs[g_run_count - 1].count += queued;

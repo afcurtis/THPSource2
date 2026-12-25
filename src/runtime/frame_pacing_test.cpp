@@ -402,6 +402,8 @@ int main() {
         }
         // the pacing of each rate: 30 is retail's; 60 the whole-tick clock; unknown rates are 30
         CHECK(fp::pacing_for(30).limiter_ticks == 2 && !fp::pacing_for(30).count_30hz);
+        CHECK(fp::pacing_for(30).exact_clock && !fp::pacing_for(30).sub_tick && !fp::pacing_for(30).carry_fraction && fp::pacing_for(30).period_ticks == 2.0);
+        CHECK(fp::whole_tick_due(40.3, 40, 2) == 42.0 && fp::whole_tick_due(42.0, 40, 2) == 0.0);   // its deadline: two ticks after the last scene
         CHECK(fp::pacing_for(60).period_ticks == 1.0 && !fp::pacing_for(60).sub_tick && !fp::pacing_for(60).carry_fraction);
         CHECK(fp::pacing_for(100).limiter_ticks == 2 && !fp::supported_frame_rate(100));
         // a value within a millionth of a whole number carries nothing
