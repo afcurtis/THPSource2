@@ -38,7 +38,8 @@ The home page has four doors:
   THPS4's career works its own way: see **THPS4's career**.
   **Gap Attack** is two minutes to score as many points as you can from gaps alone. Each different gap pays its own points once. Every gap glows where it starts and ends, and near one an arc shows where it leads, with its
   name and points. A gap counts when you land the line it is in, once; bail and it is gone. The count of gaps is shown over your score. The results list the gaps you got and missed.
-- **Classic Mode** is the original THPS2 game, with its menus, career and saves, using your settings.
+- **Classic Mode** is the original THPS2 game, with its menus, career and saves, using your settings. A career you load also has the THPS2 goals, medals and cash that skater got in Arcade Mode;
+  the save itself changes only when you save.
 - **Split Screen** is two players on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt. Each player picks a skater, style, tricks, handicap and a controller or the second key set.
   Gap Hunt's **Show the gaps** (on to begin with) gives each half of the screen the glow of the gaps that player still needs.
 - **Network Play** is coming.
@@ -47,7 +48,7 @@ The home page has four doors:
 Progress adds up Classic Mode (its own saves too), Arcade Mode and, where it counts, Split Screen; runs with cheats on do not count.
 
 **Golf cart:** in Arcade Mode's Settings, set **Ride** to Kart, choose a paint and Apply. Free Skate on any level is then a drive (Xbox / PlayStation): `RT` / `R2` accelerates, `LT` / `L2` brakes and reverses, `A` / cross is the handbrake,
-`RB` / `R1` boosts, `B` / circle hops, `X` / square is the horn, `Y` / triangle puts it back on its wheels, View / Select changes the view. On the keyboard the direction keys drive. In the air the left stick flips and spins it. A drive has no score and
+`RB` / `R1` boosts, `B` / circle hops (hold it for a higher hop), `X` / square is the horn, `Y` / triangle puts it back on its wheels, View / Select changes the view. On the keyboard the direction keys drive. In the air the left stick flips and spins it. A drive has no score and
 is not recorded, and the other modes need Ride on Skater.
 
 A controller (Xbox or anything SDL supports) works without setup. Keys: `F8` screenshot, `N` next song, `[` `]` hour of day, `/` weather. All can be changed in **Controls**.
@@ -65,7 +66,7 @@ pieces off. Only risers can be built on. A park with more than 10 gaps does not 
 ## Your THPS1, THPS3 and THPS4 discs
 
 Drop your own disc image on the launcher's window, or use Settings > System > **Add game files...**: THPS1 on **Dreamcast** (American or European: `.chd`, `.gdi` or `.cue` with its tracks, `.iso`, `.cdi`, or a folder of the
-disc's files), THPS3 or THPS4 on **PlayStation** (`.chd`, `.cue`/`.bin`, `.iso`, from any region), or a `.zip` of one. THPS1's PlayStation disc is not used. It takes about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's levels are then in Arcade Mode and Split Screen, and Career gets that game's page. (THPS1's levels are always there: they come from THPS2. With its Dreamcast disc they and the skaters' THPS1 styles are that disc's sharper ones; Settings > Graphics > **Texture set** on PSX plays THPS2's.)
+disc's files), THPS3 or THPS4 on **PlayStation** (`.chd`, `.cue`/`.bin`, `.iso`, from any region), or a `.zip` of one. THPS1's PlayStation disc is not used. It takes about half a minute, and the image isn't needed afterwards. THPS3's and THPS4's levels are then in Arcade Mode and Split Screen, and Career gets that game's page. THPS4's teleports work in every mode. (THPS1's levels are always there: they come from THPS2. With its Dreamcast disc they and the skaters' THPS1 styles are that disc's sharper ones; Settings > Graphics > **Texture set** on PSX plays THPS2's.)
 
 A disc brings more than levels:
 
@@ -77,7 +78,7 @@ A disc brings more than levels:
 - **Movies.** The **Movies** page plays each disc's, and THPS2's too. They are most of a disc's size (300 to 600 MB). The page's **Music** side plays every game's songs and your own packs, and goes on while you use the other pages: its small player at the top pauses, skips and opens it again.
 - **Loading pictures** of each game on its own levels, and THPS1's, THPS3's and THPS4's pick-ups.
 
-Settings > System lists each game's files, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; its line says what is missing. Nothing you chose is lost while a disc is
+When you add a game, **Movies and music too** says whether its songs and movies come with it (untick it to save space). Settings > System lists each game's files, with the space they take under **Storage**, and **Remove** deletes a disc's. If a disc says **Incomplete**, use **Update...** or drop it again; its line says what is missing. Nothing you chose is lost while a disc is
 away: the game plays what THPS2 has until it is back. Both of THPS1's discs have ten songs, seven of them the same; adding the other disc puts its songs in place of the first's.
 
 ## Moveset
