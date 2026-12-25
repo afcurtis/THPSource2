@@ -29372,6 +29372,34 @@ std::uint32_t __fastcall ot_native_Animation_Start(std::uint32_t self, std::uint
     });
 }
 
+std::uint32_t __cdecl ot_native_Math_NormalizeFixed12(std::uint32_t a0) {
+    const std::uint32_t a[] = {a0};
+    return run("Math_NormalizeFixed12", [&](Precision precision) -> std::uint32_t {
+        g_kits->set_precision(precision);
+        auto& kit = g_kits->skater;
+        kit.normalize_fixed12(a[0]);
+        return 0;
+    });
+}
+
+std::uint32_t __cdecl ot_native_Math_Vector3Length(std::uint32_t a0) {
+    const std::uint32_t a[] = {a0};
+    return run("Math_Vector3Length", [&](Precision precision) -> std::uint32_t {
+        g_kits->set_precision(precision);
+        auto& kit = g_kits->skater;
+        return U(kit.vector_length(a[0]));
+    });
+}
+
+std::uint32_t __fastcall ot_native_Effect_Kill(std::uint32_t self, std::uint32_t /*edx*/) {
+    return run("Effect_Kill", [&](Precision precision) -> std::uint32_t {
+        g_kits->set_precision(precision);
+        auto& kit = g_kits->screens;
+        kit.shell_helpers.effect_kill(self);
+        return 0;
+    });
+}
+
 }  // namespace
 
 Kits* make_kits(RetailMemory& memory, RetailServices& services) {
@@ -32255,6 +32283,7 @@ const NativeEntry kNatives[] = {
     {0x00465300u, "M3D_BuildPose", Convention::Cdecl, 1, reinterpret_cast<void*>(&ot_kit_M3D_BuildPose)},
     {0x004657c0u, "M3D_MatrixAngles", Convention::Cdecl, 2, reinterpret_cast<void*>(&ot_kit_M3D_MatrixAngles)},
     {0x00465830u, "M3D_SegmentDistance", Convention::Cdecl, 8, reinterpret_cast<void*>(&ot_kit_M3D_SegmentDistance)},
+    {0x00465f60u, "Math_NormalizeFixed12", Convention::Cdecl, 1, reinterpret_cast<void*>(&ot_native_Math_NormalizeFixed12)},
     {0x00466030u, "Blockmap_ClearRuntimeGrid", Convention::Cdecl, 1, reinterpret_cast<void*>(&ot_kit_Blockmap_ClearRuntimeGrid)},
     {0x00466080u, "Blockmap_ClearGrid0", Convention::Cdecl, 0, reinterpret_cast<void*>(&ot_native_Blockmap_ClearGrid0)},
     {0x00466090u, "M3D_QueryZoneCollision", Convention::Cdecl, 2, reinterpret_cast<void*>(&ot_native_M3D_QueryZoneCollision)},
@@ -33364,6 +33393,7 @@ const NativeEntry kNatives[] = {
     {0x004b8fc0u, "Tape_Construct", Convention::Thiscall, 8, reinterpret_cast<void*>(&ot_native_Tape_Construct)},
     {0x004b9320u, "Effect_Delete", Convention::Thiscall, 1, reinterpret_cast<void*>(&ot_native_Effect_Delete)},
     {0x004b9340u, "Effect_Destruct", Convention::Thiscall, 0, reinterpret_cast<void*>(&ot_native_Effect_Destruct)},
+    {0x004b93a0u, "Effect_Kill", Convention::Thiscall, 0, reinterpret_cast<void*>(&ot_native_Effect_Kill)},
     {0x004b93b0u, "Effect_SetExtra", Convention::Thiscall, 2, reinterpret_cast<void*>(&ot_native_Effect_SetExtra)},
     {0x004b93d0u, "Effects_SetBusy", Convention::Cdecl, 0, reinterpret_cast<void*>(&ot_native_Effects_SetBusy)},
     {0x004b93e0u, "Effect_FreeChild", Convention::Thiscall, 0, reinterpret_cast<void*>(&ot_native_Effect_FreeChild)},
@@ -33595,6 +33625,7 @@ const NativeEntry kNatives[] = {
     {0x004ca690u, "Utils_CalculateSpatialAttenuation", Convention::Cdecl, 3, reinterpret_cast<void*>(&ot_kit_Utils_CalculateSpatialAttenuation)},
     {0x004ca890u, "Utils_Pulse", Convention::Cdecl, 3, reinterpret_cast<void*>(&ot_kit_Utils_Pulse)},
     {0x004ca8d0u, "Utils_LimitRange", Convention::Cdecl, 3, reinterpret_cast<void*>(&ot_kit_Utils_LimitRange)},
+    {0x004ca8f0u, "Math_Vector3Length", Convention::Cdecl, 1, reinterpret_cast<void*>(&ot_native_Math_Vector3Length)},
     {0x004ca940u, "Math_Vector3SquaredLength", Convention::Thiscall, 0, reinterpret_cast<void*>(&ot_kit_Math_Vector3SquaredLength)},
     {0x004ca980u, "Math_Vector3Normalize", Convention::Thiscall, 0, reinterpret_cast<void*>(&ot_native_Math_Vector3Normalize)},
     {0x004ca9b0u, "Math_Vector3DeadZone", Convention::Thiscall, 0, reinterpret_cast<void*>(&ot_kit_Math_Vector3DeadZone)},
@@ -34108,6 +34139,6 @@ const NativeEntry kNatives[] = {
     {0x004f7d80u, "WINMAIN_Nothing", Convention::Cdecl, 0, reinterpret_cast<void*>(&ot_kit_WINMAIN_Nothing)},
     {0x004f86f0u, "WINMAIN_ShutDown", Convention::Cdecl, 0, reinterpret_cast<void*>(&ot_native_WINMAIN_ShutDown)},
 };
-const std::size_t kNativeCount = 3194;
+const std::size_t kNativeCount = 3197;
 
 }  // namespace opentony::kitdll

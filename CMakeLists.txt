@@ -157,6 +157,16 @@ if(OPENTONY_BUILD_TESTS)
     ot_add_test(NAME opentony_launcher_core_test COMMAND opentony_launcher_core_test ${CMAKE_SOURCE_DIR}/build/assets/all-pkr/files/data/TRICKS.BIN
         ${CMAKE_SOURCE_DIR}/build/psx-assets/imported)
 
+    # The player's files damaged at random, read as the launcher and the game read them
+    get_target_property(launcher_core_sources opentony_launcher_core_test SOURCES)
+    list(FILTER launcher_core_sources EXCLUDE REGEX "_test\\.cpp$")
+    add_executable(opentony_damaged_files_test src/launcher/thpsource2/core/damaged_files_test.cpp ${launcher_core_sources})
+    target_include_directories(opentony_damaged_files_test PRIVATE src src/launcher/thpsource2/core)
+    target_link_libraries(opentony_damaged_files_test PRIVATE opentony_hal ZLIB::ZLIB)
+    target_compile_features(opentony_damaged_files_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_damaged_files_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_damaged_files_test COMMAND opentony_damaged_files_test)
+
     # The launcher's texture upscaler pipeline and PNG codec (texture-upscaling plan T4), with a stub model: no GPU, no tool
     add_executable(opentony_upscale_test
         src/launcher/thpsource2/core/upscale_test.cpp

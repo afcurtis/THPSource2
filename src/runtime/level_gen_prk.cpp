@@ -1,3 +1,4 @@
+#include "host_options.hpp"
 #include "auto_views.hpp"
 #include "level_gen.hpp"
 #include "park_extended.hpp"
@@ -213,6 +214,14 @@ void LevelGen::parse_buffer(std::uint32_t buffer, std::uint32_t out) {
     }
     const std::uint32_t base = word_at(m_, global_word(m_, kRows));
     const std::uint32_t magic = word_at(m_, buffer);
+    if (s_.live() && host_options().retail_fixes && ((magic != kMagicOld && magic != kMagicCurrent) || word_at(m_, buffer + 4) >= 5)) {
+        // retail_fixes: not a park, or a size retail's table of five does not have (retail reads past the table): the park is emptied, not left as the file's bytes
+        init_statics(1);
+        log(kMsgBadFile);
+        set_word_at(m_, out, global_word(m_, kVersion));
+        set_word_at(m_, out + 4, global_word(m_, kTheme));
+        return;
+    }
     if (magic != kMagicOld && magic != kMagicCurrent) {
         log(kMsgBadFile);
         log(kMsgCurrentVersion);

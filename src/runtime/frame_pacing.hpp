@@ -219,7 +219,10 @@ inline std::int32_t retail_step_offset(std::int32_t pull, std::int32_t scale) {
 }
 
 template <typename Frames>
-inline std::uint32_t frame_count_step(Frames&& frames_this_frame) { return pacing().count_30hz ? static_cast<std::uint32_t>(frames_this_frame()) : 1u; }   // lazy: retail's path reads nothing new
+inline std::uint32_t frame_count_step(Frames&& frames_this_frame) {   // lazy: retail's path reads nothing new
+    // (never below 0: loops count up to it, and a clock set back would make it four billion)
+    return pacing().count_30hz ? static_cast<std::uint32_t>(std::max(static_cast<std::int32_t>(frames_this_frame()), 0)) : 1u;
+}
 
 // F1.5B: the point timer. TrickScore_AdvancePointTimer credits (step x share) >> 12 points a call, step being this frame's ticks << 11 (0x1000 at 30 fps, 0x800 at 60) and share the points
 // the caller worked out for a retail frame. A frame half as long credits half of it, and the shift throws the half point away (a share of 1 earned nothing at 60). With the flag the part

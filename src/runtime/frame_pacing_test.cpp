@@ -41,6 +41,7 @@ int main() {
     CHECK(!fp::drops_passing_diagonal(4, 1, 100, 101, 2) && !fp::drops_passing_diagonal(8, 1, 100, 101, 8) && !fp::drops_passing_diagonal(9, 1, 100, 101, 2));
     // the 30 Hz frames of a 60 fps frame alternate 0 and 1 (the game's carry): the sum over two frames is the retail 1
     CHECK(fp::frame_count_step([] { return 1u; }) == 1u && fp::frame_count_step([] { return 0u; }) == 0u);
+    CHECK(fp::frame_count_step([] { return 0xfffffff4u; }) == 0u);   // a clock set back: no four billion frames
     // retail's scale (256) and anything above it: no offset; at 60 fps (128) the offset is -A / 8, and for two such frames the Euler error of one retail frame, -A / 4 in all
     CHECK(fp::retail_step_offset(13000, 256) == 0);
     CHECK(fp::retail_step_offset(13000, 128) == -13000 / 8);

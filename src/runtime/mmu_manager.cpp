@@ -1,5 +1,7 @@
 #include "mmu_views.hpp"
 #include "seam_addresses_generated.hpp"
+#include "host_options.hpp"
+#include "save_check.hpp"
 
 // Phase 4.14b: the memory-card manager (mmu.cpp 0x00473d20..0x00476200): the record table of the `*.SAV` files, the save file names and codes, the directory scan, and the save and load of a file.
 // The record layout, the vtable and the services are described in mmu_kit.hpp.
@@ -416,14 +418,33 @@ std::int32_t MmuKit::scan_save_files(Word self, std::int32_t type) {
         }
     }
     card.set_file_count(static_cast<std::int32_t>(static_cast<Word>(kept)));
+    const bool judged = s_.live() && host_options().retail_fixes;   // retail stops at an unreadable file (those after it nameless) and copies a name with no end over the records
     for (std::int32_t i = 0; i < kept; ++i) {
         refresh_card_state();
-        if (!read_file(0, record(self, i), kScratchHeader, 0, 0x200)) {
+        if (judged) {
+            m_.fill(kScratchHeader, 0, 0x200);
+        }
+        const bool read = read_file(0, record(self, i), kScratchHeader, 0, 0x200);
+        if (judged && (!read || byte_at(m_, kScratchHeader) != 'S' || byte_at(m_, kScratchHeader + 1) != 'C')) {
+            refresh_card_state();
+            set_string(display_name_at(m_, self, i), "DAMAGED FILE");
+            continue;
+        }
+        if (!read) {
             return -1;
         }
         refresh_card_state();
         type_label(kScratchLabel, file_type_at(m_, self, static_cast<Word>(i)));
         const Word length = static_cast<Word>(str(kScratchLabel).size());
+        if (judged) {   // the record has room for 32 characters
+            const Word name = kScratchHeader + length + 4;
+            set_byte_at(m_, name + 32, 0);
+            for (Word k = 0; byte_at(m_, name + k) != 0; ++k) {
+                if (byte_at(m_, name + k) < 0x20 || byte_at(m_, name + k) > 0x7e) {
+                    set_byte_at(m_, name + k, ' ');
+                }
+            }
+        }
         copy_string(kScratchHeader + length + 4, display_name_at(m_, self, i));
     }
     return 0;
@@ -626,7 +647,14 @@ bool MmuKit::load_file(Word self, std::int32_t index, std::int32_t type) {
         const Word size = save_buffer_size_at(m_, self, k);
         check(multiple_of(size, 128), kMsgLoadAlign);
         check(multiple_of(offset, 128), kMsgLoadOffsetAlign);
+        const bool judged = type == 1 && k == 0 && s_.live() && host_options().retail_fixes && size >= save_check::kImageBytes;
+        if (judged) {
+            m_.fill(buffer, save_check::kUnread, size);
+        }
         if (!read_file(0, record(self, index), buffer, offset, size)) {
+            return false;
+        }
+        if (judged && !save_check::career_usable(m_.bytes(buffer, size))) {
             return false;
         }
         copy_string(record(self, index), globals::kLoadedFileName);

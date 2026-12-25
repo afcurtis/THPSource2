@@ -52,16 +52,49 @@ bool file_present(const std::string& path) {
     return true;
 }
 
-// a THPS3 or THPS4 set is taken only with every file of every level: a level whose file is missing never finishes loading (L1: "PClseek failed" and a loop)
+// the bytes the import wrote of each file: manifest.ini's [files] rows, "name = size sha256"
+std::map<std::string, long> import_sizes(const std::string& folder) {
+    std::map<std::string, long> sizes;
+    std::FILE* file = host_fopen(folder + "/manifest.ini", "rb");
+    if (file == nullptr) {
+        return sizes;
+    }
+    char line[512], name[128];
+    long size = 0;
+    for (bool files = false; std::fgets(line, sizeof line, file) != nullptr;) {
+        if (line[0] == '[') {
+            files = std::strncmp(line, "[files]", 7) == 0;
+        } else if (files && std::sscanf(line, "%127s = %ld", name, &size) == 2) {
+            sizes[name] = size;
+        }
+    }
+    std::fclose(file);
+    return sizes;
+}
+
+bool file_whole(const std::string& path, long size) {
+    std::FILE* file = host_fopen(path, "rb");
+    if (file == nullptr) {
+        return false;
+    }
+    const bool whole = std::fseek(file, 0, SEEK_END) == 0 && std::ftell(file) == size;
+    std::fclose(file);
+    return whole;
+}
+
+// a THPS3 or THPS4 set is taken only with every file of every level: a level whose file is missing never finishes loading (L1: "PClseek failed" and a loop), one
+// whose file was cut short stops the game (a full disk, a copy broken off)
 bool imported_files_present(int set, bool quiet = false) {
     const std::string folder = level_set_import_dir(set);
     std::string missing;
     int missing_count = 0;
     int count = 0;
     const ls::ImportedLevel* levels = ls::imported_levels(set, &count);
+    const std::map<std::string, long> sizes = import_sizes(folder);
     for (int k = 0; k < count; ++k) {
         for (const std::string& name : ls::imported_files(set, levels[k])) {
-            if (!file_present(folder + "/" + name)) {
+            const auto size = sizes.find(name);
+            if (size != sizes.end() ? !file_whole(folder + "/" + name, size->second) : !file_present(folder + "/" + name)) {
                 if (++missing_count <= 6) {
                     missing += (missing.empty() ? "" : ", ") + name;
                 }
@@ -71,7 +104,7 @@ bool imported_files_present(int set, bool quiet = false) {
     if (missing_count == 0 || quiet) {
         return missing_count == 0;
     }
-    std::printf("level set: %s refused: %s lacks %d of its levels' files (%s%s)\n", set_name(set), folder.c_str(), missing_count, missing.c_str(),
+    std::printf("level set: %s refused: %s lacks %d of its levels' files, or their end (%s%s)\n", set_name(set), folder.c_str(), missing_count, missing.c_str(),
                 missing_count > 6 ? ", ..." : "");
     std::fflush(stdout);
     return false;

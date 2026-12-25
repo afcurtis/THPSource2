@@ -56,10 +56,10 @@ void GoalScreens::tag_check_caught() {
     if (word_at(m_, it + 0x2f64) != 0) {
         return;
     }
-    // Vector3_Subtract(out, Player + 8, the other + 8): the three words come back as scripted values
+    // Vector3_Subtract(out, Player + 8, the other + 8): live the callee writes the three words, in a replay they come back as scripted values
     scratch_line("");
     engine(0x004cabf0, {kScratchLine, global_word(m_, kPlayerOne) + 8, global_word(m_, kPlayerTwo) + 8});
-    for (std::uint32_t k = 0; k < 3; ++k) {
+    for (std::uint32_t k = 0; k < 3 && !s_.live(); ++k) {
         set_word_at(m_, kScratchLine + 4 * k, u(s_.value(engine_name(0x004cabf0))));
     }
     std::int32_t score = int_at(m_, global_word(m_, kItSkater) + 0x16c);
@@ -141,7 +141,7 @@ void GoalScreens::tag_pointer_to_skater(std::uint32_t skater, std::uint32_t othe
         scratch_line("");
         engine(0x004cabf0, {kScratchLine, a, b});
         for (int k = 0; k < 3; ++k) {
-            out[k] = s(u(s_.value(engine_name(0x004cabf0))));
+            out[k] = s(s_.live() ? word_at(m_, kScratchLine + 4 * u(k)) : u(s_.value(engine_name(0x004cabf0))));
         }
     };
     auto normalize = [&](std::int32_t x, std::int32_t z, std::int32_t out[3]) {
@@ -155,7 +155,7 @@ void GoalScreens::tag_pointer_to_skater(std::uint32_t skater, std::uint32_t othe
         }
         engine(0x00465f60, {kScratchLine}, vector);
         for (int k = 0; k < 3; ++k) {
-            out[k] = s(u(s_.value(engine_name(0x00465f60))));
+            out[k] = s(s_.live() ? word_at(m_, kScratchLine + 4 * u(k)) : u(s_.value(engine_name(0x00465f60))));
         }
     };
     std::int32_t difference[3], first[3], second[3];

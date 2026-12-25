@@ -540,8 +540,13 @@ void VideoKit::apply_frame(Word skater, std::int32_t mode) {
     if (mode == 1 && global_word(m_, kSimulationTime) < due) {
         do {
             engine(kSleep, {0});
-            // (the clock moves while the game sleeps: the host's answer is the new time)
-            set_global_word(m_, kSimulationTime, static_cast<Word>(s_.value(pcplatform::engine_name(kSleep), global_int(m_, kSimulationTime))));
+            // The timer moves the clock while the game sleeps; a replay of the calls scripts the new time. Live the sleep answers with the other clock, the one that runs in a pause too:
+            // written here it put the game's clock ahead by every pause of the run, and the next pause set it back (a negative frame, and the level started from there froze).
+            if (!s_.live()) {
+                set_global_word(m_, kSimulationTime, static_cast<Word>(s_.value(pcplatform::engine_name(kSleep), global_int(m_, kSimulationTime))));
+            } else if (global_word(m_, 0x00561c04) != 0 || global_word(m_, 0x0056a8e0) != 0) {
+                break;   // (paused: the clock stands still)
+            }
         } while (global_word(m_, kSimulationTime) < word_at(m_, block + kPlayTime));
     }
     // a sound command

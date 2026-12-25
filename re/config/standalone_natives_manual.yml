@@ -160,3 +160,7 @@ natives:
   # milestone 10e: the per-frame object loop (the first frame of the Hangar); native_hooks.yml keeps it as a hooked engine service
   - {name: Ob_AI, address: 0x00480ff0, kit: world, call: "object_ai_frame(a[0])", returns: false, convention: cdecl, stack_args: 1}
   - {name: Animation_Start, address: 0x00480730, kit: world, call: "animation_start(self, a[0], static_cast<std::int32_t>(a[1]), static_cast<std::int32_t>(a[2]), a[3])", returns: false, convention: thiscall, stack_args: 4}
+  # release polish M4: called by Split Screen's Tag (its arrow, who is caught) and by a power-up made with nothing to show; no hook row makes one
+  - {name: Math_NormalizeFixed12, address: 0x00465f60, kit: skater, call: "normalize_fixed12(a[0])", returns: false, convention: cdecl, stack_args: 1}
+  - {name: Math_Vector3Length, address: 0x004ca8f0, kit: skater, call: "vector_length(a[0])", returns: true, convention: cdecl, stack_args: 1}
+  - {name: Effect_Kill, address: 0x004b93a0, kit: screens, call: "shell_helpers.effect_kill(self)", returns: false, convention: thiscall, stack_args: 0, unchecked: "tail-jumps to its virtual method 1 (no ret of its own)"}

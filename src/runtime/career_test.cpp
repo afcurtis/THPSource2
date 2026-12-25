@@ -1,6 +1,7 @@
 // Hand-built checks of the career and skater-manager ports (Phase 4.8) on a synthetic memory
 // image: the static tables from the executable and zeroed mutable regions. The retail replay test
 // (career_retail_calls_test.cpp) is the evidence; these pin the rules in readable scenarios.
+#include "save_check.hpp"
 #include "career.hpp"
 #include "career_tables.hpp"
 #include "host_options.hpp"
@@ -366,6 +367,38 @@ void test_buying_a_trick_spends_cash_and_marks_it_purchased() {
 
 }  // namespace
 
+// a save cut short or damaged is refused, an ordinary one is not (save_check.hpp)
+void test_damaged_saves_are_refused() {
+    std::vector<std::uint8_t> save(0x1e00);
+    const auto word = [&](std::size_t at, std::uint32_t v) {
+        for (int k = 0; k < 4; ++k) {
+            save[at + static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(v >> (8 * k));
+        }
+    };
+    CHECK(!save_check::career_usable(save));
+    word(0, 0x101500);
+    save[0x1870] = 19;
+    save[0x1c20] = 19;
+    for (std::size_t slot = 0; slot < 4; ++slot) {
+        word(0x1a20 + slot * 0x80 + 0x64, 0xffffffffu);
+    }
+    CHECK(save_check::career_usable(save));
+    const auto refused = [&](std::size_t at, std::uint8_t value) {
+        const std::uint8_t was = save[at];
+        save[at] = value;
+        const bool answer = !save_check::career_usable(save);
+        save[at] = was;
+        return answer;
+    };
+    CHECK(refused(1, 0) && refused(0x1870, 200) && refused(0x1872, 90) && refused(0x1a0c, 60) && refused(4 + 0x104 + 0xfc, 77) && refused(0x1a20 + 0x26, 5) && refused(0x1a20 + 0x66, 9));
+    CHECK(!refused(4 + 8, 200) && !refused(0x1454, 255));   // cash and scores are the player's
+    std::fill(save.begin() + 0x1a30, save.begin() + 0x1a40, std::uint8_t{'x'});
+    CHECK(!save_check::career_usable(save));   // a home town with no end
+    std::fill(save.begin() + 0x1a30, save.begin() + 0x1a40, std::uint8_t{0});
+    std::fill(save.begin() + 0x1200, save.end(), save_check::kUnread);
+    CHECK(!save_check::career_usable(save));   // cut short
+}
+
 int main() {
     test_level_table_and_goal_lookup();
     test_giving_a_tape_awards_cash_and_reports_it();
@@ -378,6 +411,7 @@ int main() {
     test_cheats_hand_over_the_skater();
     test_skater_manager_selects_characters_and_costumes();
     test_save_image_round_trip();
+    test_damaged_saves_are_refused();
     test_trick_unlock_state_on_retail_memory();
     test_buying_a_trick_spends_cash_and_marks_it_purchased();
     if (failures != 0) {

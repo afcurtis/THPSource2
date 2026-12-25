@@ -343,7 +343,7 @@ void ShellHelpers::clut_set_semi_transparent(std::uint32_t x, std::uint32_t y) {
     s_.note(kAllocBuffer, {0x200, 1, 1, 0});
     const std::uint32_t buffer = u(s_.value(kAllocBuffer));
     engine(0x004e8750, {kScratchLine, buffer}, rect_text(x, y, 0x100, 1));
-    for (std::uint32_t k = 0; k < 0x200; k += 4) {
+    for (std::uint32_t k = 0; k < 0x200 && !s_.live(); k += 4) {
         set_word_at(m_, buffer + k, u(s_.value(engine_name(0x004e8750))));      // (the read fills the buffer: scripted dwords)
     }
     for (std::uint32_t k = 0; k < 0x100; ++k) {

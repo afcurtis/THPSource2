@@ -102,6 +102,8 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `fuzz/hangar.py [FIRST_SEED [COUNT [FRAMES]]]` | random Hangar riding (`LEVEL=N` another level; `EXTRA=camera,switch,pause,menu\|all`), resolver trace on: `build/play/fuzz/sSEED/` |
 | `fuzz/career.py [FIRST_SEED [COUNT [POLLS]]]` | random keys through the career's real menus |
 | `fuzz/mixes.py [FIRST_SEED [COUNT [POLLS]]]` | random keys through Arcade's real menus, each seed another mix of skater, moves, styles, ride, frame rate and missing discs (`OT_NEW_SKATERS` as in the install's `env.txt`; one `OPENTONY_WORKER` a process) |
+| `fuzz/soak.py KIND [FIRST_SEED [COUNT [POLLS]]] [--gl]` | random play over all a launch can be: KIND quick (four games' levels, modes, First person, cart, 30 to 240 fps, trophy cards), split, classic, park, quit; a run that stops or hangs is said with its exit code; `--gl` draws (software: minutes a seed) |
+| `fuzz/damaged.py WHOLE_SAVES [FIRST_SEED [COUNT]] [--only WAY]` | a copy of a saves folder damaged file by file (missing, empty, cut, zeros, noise, huge, a folder in its place, read-only), then random keys through Saved Data, the Park Editor, Arcade or a quick start |
 | `fuzz/levels.sh`, `fuzz/wide.sh "LEVELS" TAG ...` | `fuzz/hangar.py` over many levels -> `build/play/fuzz/wide_TAG.txt` |
 | `fuzz/rerun.sh LEVEL SEED [FRAMES]` (`fuzz/rerun_seed.py`), `fuzz/wide_redo.sh` | rerun one seed with its exit code, or every run a wineserver kill ended early |
 | `fuzz/compare.sh SEED...` (`fuzz/to_yml.py`) | a fuzz seed against retail (untracked scenario files, removed after) |

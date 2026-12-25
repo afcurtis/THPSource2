@@ -206,6 +206,8 @@ public:
     void trick_script_initialize();                                                    // 0x00492de0 TrickScript_Initialize (cdecl)
     std::uint32_t trick_script_command_size(std::uint32_t command);                    // 0x004bf6c0 TrickScript_CommandSize (cdecl)
     std::uint32_t trick_script_read_word(std::uint32_t cursor);                        // 0x004be3c0 TrickScript_ReadWord (cdecl)
+    void normalize_fixed12(std::uint32_t vector);                                      // 0x00465f60 Math_NormalizeFixed12 (in place, through the GTE)
+    std::int32_t vector_length(std::uint32_t vector);                                  // 0x004ca8f0 Math_Vector3Length
 
     // ---- the stats of a skater (physics.cpp, 0x0048f090..0x0048f590) ----
     std::uint32_t deck_record(std::uint32_t set, std::uint32_t deck);                  // 0x0048f090 (cdecl): the record of a deck of a skater's set (the standard decks, or the extra ones the set allows)
@@ -309,8 +311,6 @@ private:
     }
     void unit_vector(std::uint32_t out, std::uint32_t in);                             // 0x004c9470 Utils_CalcUnit (through the GTE)
     void vector_normalize(std::uint32_t vector);                                       // 0x004ca980 Math_Vector3Normalize
-    void normalize_fixed12(std::uint32_t vector);                                      // 0x00465f60 Math_NormalizeFixed12 (in place, through the GTE)
-    std::int32_t vector_length(std::uint32_t vector);                                  // 0x004ca8f0 Math_Vector3Length
     void trick_script_start(std::uint32_t self, std::uint32_t script);                 // 0x00491b80 (the retail-memory copy of the 4.7a function)
     std::uint32_t trick_history_clear(std::uint32_t self);                             // 0x004924f0 (thiscall): 1 unless the history holds a newer release of the selected button
     std::int32_t trick_resolve_frame(std::uint32_t self, std::int32_t operand);        // 0x004be3e0 (thiscall, one argument): a script's frame number in the animation's range
