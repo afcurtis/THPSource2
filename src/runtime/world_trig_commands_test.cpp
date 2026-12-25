@@ -6,6 +6,7 @@
 
 #include "host_options.hpp"
 #include "level_set.hpp"
+#include "thps4_hooks.hpp"
 #include "trg_runtime.hpp"
 
 #include <cstddef>
@@ -488,8 +489,47 @@ void test_imported_count_goals() {
     expect_calls(w.services, {{"engine_00414650", {4}, ""}, {"engine_004cde70", {}, ""}, {"engine_0048d8a0", {1}, ""}}, "THPS2's row: the retail path");
 }
 
+// THPS4's teleport (0x12c) asks for its place in every mode, for the skater that crossed the trigger; its doors (0xcd) are open outside its own career
+void test_teleport() {
+    static std::vector<std::uint32_t> asked;
+    asked.clear();
+    static constexpr thps4::Teleports kTeleports{[](std::uint32_t skater, const std::int32_t*, const std::int32_t*) { asked.push_back(skater); }, [](std::uint32_t) { return false; }};
+    World w;
+    const std::uint32_t stream = kHeap + 0x9000, skater = kHeap + 0xa000;
+    w.type(3, 6);
+    w.memory.set16(w.record(3) + 2, 2);   // its links: the place and the one to face
+    w.memory.set16(w.record(3) + 4, 4);
+    w.memory.set16(w.record(3) + 6, 5);
+    w.type(4, 3);
+    w.type(5, 3);
+    w.memory.set16(stream, 0x12c);
+    w.memory.set16(stream + 2, 0xffff);
+    const auto run = [&] { w.kit.trg_interpret_command_stream(stream, 3, 0); };
+    namespace ls = level_set;
+    host_options().level_set = ls::kThps4;
+    w.memory.set32(kOwner, skater);
+    run();
+    expect_eq(static_cast<std::uint32_t>(asked.size()), 0, "teleport: no host, stepped over");
+    thps4::teleports() = &kTeleports;
+    run();
+    expect_eq(static_cast<std::uint32_t>(asked.size()), 1, "teleport: asked once");
+    expect_eq(asked.empty() ? 0 : asked[0], skater, "teleport: for the owner of the trigger");
+    w.memory.set32(kOwner, 0);
+    run();
+    expect_eq(static_cast<std::uint32_t>(asked.size()), 1, "teleport: nobody's trigger");
+    expect_eq(thps4::doors_open(6) ? 1 : 0, 1, "doors: open on a THPS4 level");
+    static thps4::Hooks career{};
+    thps4::hooks() = &career;
+    expect_eq(thps4::doors_open(6) ? 1 : 0, 0, "doors: the career's own to say");
+    thps4::hooks() = nullptr;
+    host_options().level_set = ls::kThps2;
+    expect_eq(thps4::doors_open(6) ? 1 : 0, 0, "doors: THPS2's level");
+    thps4::teleports() = nullptr;
+}
+
 int main() {
     try {
+        test_teleport();
         test_imported_count_goals();
         test_stamp();
         test_pulse();

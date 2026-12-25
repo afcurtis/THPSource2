@@ -89,6 +89,7 @@ constexpr std::uint32_t kSkaterSlot = 0x0056c584, kSkaterNames = 0x0053a3b8 + 0x
 constexpr std::uint32_t kSkaterCount = 20, kCustomSkaters = 13;   // the four Create Skaters' rows stay out of the computer's riders
 constexpr std::int32_t kBannerTicks = 180;
 constexpr std::int32_t kFreeRoamTicks = 300;
+constexpr std::int32_t kFreeScoreTicks = 150;
 
 struct Play {
     int level = -1;
@@ -102,8 +103,7 @@ struct Play {
     bool cheat = false;                     // a cheat was on in this run: nothing of it is kept
     std::uint32_t lent = 0, lent_items = 0; // OT_THPS4_GOT's and OT_THPS4_ITEMS's: never kept
     std::vector<t4::Event> later;           // to be done at the next frame
-    bool teleporting = false;               // and the place a 0x12c asked for
-    std::int32_t to[3]{}, look[3]{}, speed[3]{};
+    std::int32_t free_points = 0, free_until = 0;   // the last combo landed outside a goal, shown for a moment and counted nowhere
     bool has_icons = false;
     bool fresh = true;                      // the run's first frame is still to come
     std::int32_t clock = 0;
@@ -132,6 +132,13 @@ struct Play {
     std::map<std::uint32_t, std::array<std::int32_t, 3>> moved;   // the trigger objects put elsewhere, and where
 };
 Play g;
+
+// the place a 0x12c asked for, a skater each
+struct Teleport {
+    std::uint32_t skater = 0;
+    std::int32_t from[3]{}, to[3]{}, look[3]{}, speed[3]{};
+};
+Teleport g_teleports[2];
 
 bool switched_on() {
     static const bool on = [] {
@@ -410,14 +417,33 @@ void go(std::uint32_t skater, const std::int32_t (&to)[3], const std::int32_t (&
 
 // (the ground physics the trigger came from writes the old orientation back after it: done at the next frame, with the speed from before any wall behind the trigger)
 void teleport(std::uint32_t skater, const std::int32_t to[3], const std::int32_t look[3]) {
-    if (skater == retail<std::uint32_t>(0x0056a858)) {
-        std::copy_n(to, 3, g.to);
-        std::copy_n(look, 3, g.look);
-        for (std::uint32_t k = 0; k < 3; ++k) {
-            g.speed[k] = retail<std::int32_t>(skater + kVelocity + 4 * k);
-        }
-        g.teleporting = true;
+    Teleport& t = g_teleports[skater == retail<std::uint32_t>(kPlayer) ? 0 : 1];
+    t.skater = skater;
+    std::copy_n(to, 3, t.to);
+    std::copy_n(look, 3, t.look);
+    for (std::uint32_t k = 0; k < 3; ++k) {
+        t.from[k] = retail<std::int32_t>(skater + kPosition + 4 * k);
+        t.speed[k] = retail<std::int32_t>(skater + kVelocity + 4 * k);
     }
+}
+bool teleport_frame(std::uint32_t skater) {
+    for (Teleport& t : g_teleports) {
+        if (t.skater != skater || skater == 0) {
+            continue;
+        }
+        t.skater = 0;
+        for (std::uint32_t k = 0; k < 3; ++k) {   // (put elsewhere since: the run ended on the trigger and a new one began)
+            if (std::abs((retail<std::int32_t>(skater + kPosition + 4 * k) >> 12) - (t.from[k] >> 12)) > 500) {
+                return false;
+            }
+        }
+        for (std::uint32_t k = 0; k < 3; ++k) {
+            retail<std::int32_t>(skater + kVelocity + 4 * k) = t.speed[k];
+        }
+        go(skater, t.to, t.look);
+        return true;
+    }
+    return false;
 }
 
 // a goal's noun without the spin it asks for: "360 ROCKET AIR" is ROCKET AIR, "540" nothing
@@ -669,13 +695,6 @@ bool frame(std::uint32_t skater) {
         g.clock = now;
         g.opening_until = g.old_import ? now + kFreeRoamTicks : now;   // (the disc's own opening text is not shown: the person, 2026-12-23)
     }
-    if (g.teleporting) {
-        g.teleporting = false;
-        for (std::uint32_t k = 0; k < 3; ++k) {
-            retail<std::int32_t>(skater + kVelocity + 4 * k) = g.speed[k];
-        }
-        go(skater, g.to, g.look);
-    }
     t4::Tick t;
     t.ticks = std::clamp(now - g.clock, 0, 60);
     g.clock = now;
@@ -832,7 +851,23 @@ bool gap_crossed(std::uint32_t id, std::uint32_t kind) {
     return true;
 }
 
-void landed(const std::vector<std::string>& tricks) {
+// (the score word itself stays 0 outside a goal, so nothing that reads it knows of this)
+std::int32_t free_score() {
+    if (!g.career.in_play() || g.career.phase() != t4::Phase::kFreeRoam) {
+        return -1;
+    }
+    const bool over = retail<std::int32_t>(kAnimationClock) >= g.free_until || retail<std::int32_t>(retail<std::uint32_t>(kPlayer) + kStackCount) > 0;
+    if (over) {
+        g.free_until = 0;
+    }
+    return over ? 0 : g.free_points;
+}
+
+void landed(const std::vector<std::string>& tricks, std::int32_t points) {
+    if (g.career.phase() == t4::Phase::kFreeRoam) {
+        g.free_points = std::max(points, 0);
+        g.free_until = retail<std::int32_t>(kAnimationClock) + kFreeScoreTicks;
+    }
     std::string line;
     for (const std::string& trick : tricks) {
         line += (line.empty() ? "" : " + ") + trick;
@@ -1216,6 +1251,8 @@ void retry() {
 bool thps4_career_switch() { return switched_on() && !level_set_thps4_goals().empty(); }
 
 void thps4_prepare(int level, bool career) {
+    static constexpr t4::Teleports kTeleports{teleport, teleport_frame};
+    t4::teleports() = &kTeleports;   // (every mode's; only THPS4's levels have the command)
     t4::hooks() = nullptr;
     g.career.clear();
     g.level = -1;
@@ -1241,12 +1278,12 @@ void thps4_prepare(int level, bool career) {
     g.hooks.powerup_taken = powerup_taken;
     g.hooks.left_area = left_area;
     g.hooks.out_of_bounds = out_of_bounds;
-    g.hooks.teleport = teleport;
     g.hooks.counted = counted;
     g.hooks.goal_got = goal_got;
     g.hooks.gap_done = gap_done;
     g.hooks.gap_crossed = gap_crossed;
     g.hooks.landed = landed;
+    g.hooks.free_score = free_score;
     g.hooks.clock_shown = clock_shown;
     g.hooks.page_shown = page_shown;
     g.hooks.lines = lines;
@@ -1276,7 +1313,7 @@ void thps4_run_begins() {
     const std::vector<t4::Powerup> powerups = t4::trg_powerups(trg);
     g.icons.clear();
     g.later.clear();
-    g.teleporting = false;
+    g.free_until = 0;
     g.hidden.clear();
     g.shown.clear();
     g.has_icons = std::any_of(powerups.begin(), powerups.end(), [](const t4::Powerup& p) { return t4::icon_kind(p.kind); });

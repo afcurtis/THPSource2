@@ -6,6 +6,7 @@
 #include "model_subunit.hpp"
 #include "host_options.hpp"
 #include "ride.hpp"
+#include "thps4_hooks.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -356,8 +357,14 @@ void KartPlay::frame(Word self) {
     p.cart.advance(steps, input, [this](const Vec& from, const Vec& to, Hit& hit) { return query(from, to, hit); });
     carry(self);
     engine(kCheckTriggers, {self});
-    if (moved()) {   // a trigger took him somewhere
+    const thps4::Teleports* const teleports = thps4::teleports();
+    const bool teleported = teleports != nullptr && teleports->frame(self);
+    if (teleported || moved()) {   // a trigger took him somewhere
         place_at_skater(self);
+        if (teleported) {   // (THPS4's keep the speed, turned the way he now faces)
+            const Vec speed = vec_at(m_, self + kSpeed) * 30.0;
+            p.cart.shove({speed.x, 0.0, speed.z}, p.cart.body().centre);
+        }
         carry(self);
     }
     const double seconds = steps / kStepsPerSecond;

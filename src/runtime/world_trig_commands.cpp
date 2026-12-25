@@ -1142,6 +1142,10 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
                 }
                 break;
             }
+            if (thps4::doors_open(global_word(m_, kCurrentLevel))) {
+                ++depth;
+                break;
+            }
             trig_stamp(0x9a4);
             check(goal <= 10, 0x00524338);
             const Word config = engine_value(kTrickConfigFind, {word_at(m_, global_word(m_, kPlayer) + 0x2cc0)});
@@ -1155,20 +1159,21 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
         }
         default:
             if (const int operands = level_set::imported_opcode_operands(opcode); operands >= 0) {
-                if (const thps4::Hooks* career = thps4::hooks()) {   // Not retail: THPS4's own career plays them (plans THPS4career.md F3)
-                    if (opcode == 0x12c) {   // to the first link, facing the second
-                        const Word links = trg_get_node_links(index);
+                if (opcode == 0x12c) {   // Not retail: to the first link, facing the second, in every mode
+                    const Word links = trg_get_node_links(index);
+                    const Word owner = global_word(m_, kOwner);
+                    if (const thps4::Teleports* teleports = thps4::teleports(); teleports != nullptr && links != 0 && half_at(m_, links) >= 2 && owner != 0) {
                         std::int32_t places[2][3] = {};
-                        for (Word n = 0; n < 2 && half_at(m_, links) >= 2; ++n) {
+                        for (Word n = 0; n < 2; ++n) {
                             engine(kDecodeNodePosition, {kLocalPosition, half_at(m_, links + 2 + 2 * n)});
                             for (Word k = 0; k < 3; ++k) {
                                 places[n][k] = s(global_word(m_, kLocalPosition + 4 * k));
                             }
                         }
-                        if (half_at(m_, links) >= 2 && global_word(m_, kOwner) != 0) {
-                            career->teleport(global_word(m_, kOwner), places[0], places[1]);
-                        }
-                    } else if (opcode == 0x12d) {
+                        teleports->asked(owner, places[0], places[1]);
+                    }
+                } else if (const thps4::Hooks* career = thps4::hooks()) {   // THPS4's own career plays these two (plans THPS4career.md F3)
+                    if (opcode == 0x12d) {
                         career->left_area(half_at(m_, at));
                     } else if (opcode == 0x12e) {   // its kill of the linked nodes: THPS2's, and the power-ups, which THPS2's leaves
                         const Word owner = global_word(m_, kOwner);

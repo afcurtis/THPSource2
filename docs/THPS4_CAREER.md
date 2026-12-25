@@ -16,7 +16,7 @@ See "Its own goals (A10)".
 
 - F3: Retry puts the skater back and starts the goal again **in place**, without a run restart, as THPS4 does. Icons of goals that cannot be played yet (types 2,
   3, 4, 5, 10, 12..15) and pro rows stay hidden: `thps4::playable` (`thps4_career.hpp`) opens a type once it works. Every level is at difficulty 0 until F6.
-  In free roam the score words are zeroed each frame. The pause menu's own RETRY and SKIP TO RESTART are off in such a run. The switch turns Arcade's FREE SKATE
+  In free roam the score words are zeroed each frame. What is shown there since 2026-12-25: a landed combo's points for 150 ticks or till the next trick (`Hooks::free_score`, read only by `Panel::display_score`; the words stay 0). The pause menu's own RETRY and SKIP TO RESTART are off in such a run. The switch turns Arcade's FREE SKATE
   picks of THPS4's levels into career runs, and Arcade still calls the mode free skate (`arcade_mode` 0), so no results or scores of CAREER are touched yet.
 - F3: the texts are drawn in the game's own font without the disc's colours, and with its button glyphs only while Button icons is on (`plain_lines`, `goal_buttons`; A triangle, B circle, C cross, D square, E left, F right, G up, H down, I up-right, J up-left, K down-left, L down-right, M plus); the prompt names the player's own key and pad button.
 
@@ -275,6 +275,11 @@ move up or down freely, but across only inside its blockmap cell (London 2294 un
 Rocket Air is on Hawk's and Caballero's buttons only (as in THPS3goals), 360 flip on 16 of 20 skaters', nosegrab 16, melon 18: the briefing's line covers the rest.
 **Vert here**: speed 322000 is the cap of a full speed stat ((stat + 390) x 45 / 280 x 4096), 283000 of a 4. Coping over 940 units of air at 260000 with an ollie.
 **Trick flags** (TrickRecord::flags as the game sets them): flip 0x200, grind 0x800, manual 0x2000, lip 0x4000 (`trick_sets.cpp`), not as `trick_database.hpp` names them.
+**Teleports** (0x12c, every mode, each player, the kart; 2026-12-25). `thps4::teleports()` (`thps4_hooks.hpp`) is set at every quick start's level select; the interpreter asks for the
+trigger's owner, and `SkaterKit::handle_timer` (the kart: `KartPlay::frame`) does it. Before, only a career run had them; elsewhere the skater went on into the wall behind (College's
+clock tower: 196 units). `doors_open`: outside the career 0xcd answers "got" on THPS4's levels (it read THPS2's goals of that row): London's two in the street (1114, 1116), Alcatraz's
+cells, Shipyard's 857 are open there; in the career London's two still wait for goal 3. All 14 ridden: `teleports4.py`. THPS3 has none: only 0x98, back to a restart (Suburbia 1,
+Canada 3, Downhill 3, Foundry 4, Los Angeles 2).
 **Rides that work** (career4.py; `trace` prints the skater, `hold:` a key under other steps; spin = numpad 7, 0x47): in the message of commit 281b648; helpers `pk.sh`, `v.sh`, `faces.py K X0,Z0,X1,Z1`, `rails.py K` in `thps4-career/`.
 
 **F5's code.** `Career`: phases `kJudged`, `kStandings`; events `kBeaten`, `kLetter`, `kHeat`; `elsewhere(goals, pro)`, `taken(bits)`, `item(node)`, `items()`, `end_heat()`, `seed()`,

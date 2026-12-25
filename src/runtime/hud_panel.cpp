@@ -238,7 +238,7 @@ void Panel::commit_landed_stack(std::uint32_t panel) {
                 const std::int32_t halves = chain_value_if_first(panel, i);
                 tricks.push_back((halves != 0 ? std::to_string(halves * 180) + " " : std::string()) + m_.cstring(word_at(m_, entry(panel, i) + kEntName)));
             }
-            career->landed(tricks);
+            career->landed(tricks, value);
         }
         const std::uint32_t gap = word_at(m_, skater + kSkGapRecord);
         if (gap != 0) {

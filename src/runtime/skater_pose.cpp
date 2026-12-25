@@ -203,6 +203,9 @@ void SkaterKit::handle_flips(Word self) {
 // 0x0049e480: the run's clock. In the modes other than 2 and 4 the time left (or, with no time limit, a fixed 100) less the animation clock decides whether the run has ended; when it has, the
 // end is announced (a sound in the career, the versus modes check the leader first) and the netgame layer is asked whether the pause is agreed before the level event is dispatched
 void SkaterKit::handle_timer(Word self) {
+    if (const thps4::Teleports* teleports = thps4::teleports()) {   // Not retail: THPS4's teleports (thps4_hooks.hpp)
+        (void)teleports->frame(self);
+    }
     if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && career->frame(self)) {
         return;   // Not retail: a THPS4 career run has no clock of its own, only its goals' (plans THPS4career.md F3)
     }

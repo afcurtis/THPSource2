@@ -20,12 +20,12 @@ struct Hooks {
     bool (*powerup_taken)(std::uint32_t kind, std::uint32_t node, std::uint32_t skater);   // WorldKit::powerup_take_effect; true: the power-up goes
     void (*left_area)(std::uint32_t row);                                         // trigger command 0x12d
     void (*out_of_bounds)();                                                      // trigger command 0x98, KILLBRUCE
-    void (*teleport)(std::uint32_t skater, const std::int32_t to[3], const std::int32_t look[3]);   // 0x12c: to its first link, facing the second (Q12)
     void (*counted)();                                                            // script command 0x42c0
     bool (*goal_got)(std::uint32_t row);                                          // 0xcd and 0x4123, "if goal N is got"
     void (*gap_done)(std::uint32_t id);                                           // Career::complete_gap
     bool (*gap_crossed)(std::uint32_t id, std::uint32_t kind);                    // command 0xc9 opens a gap; true: it has counted already, none is opened
-    void (*landed)(const std::vector<std::string>& tricks);                       // Panel::commit_landed_stack: the combo's tricks, "360 Kickflip"
+    void (*landed)(const std::vector<std::string>& tricks, std::int32_t points);  // Panel::commit_landed_stack: the combo's tricks, "360 Kickflip", and its points
+    std::int32_t (*free_score)();                                                 // Panel::display_score, outside goals: what to show, the last combo's points for a moment; -1: the score
     bool (*clock_shown)();                                                        // Panel::display_holding
     bool (*page_shown)();                                                         // Panel::display: a contest's judges or standings are up, without the HUD under them
     void (*lines)(std::vector<HostOptions::ArcadeText>& out);                      // FrontScreens::display in play: the prompt, the briefing, the goal's text
@@ -49,6 +49,22 @@ constexpr bool gap_named(std::uint32_t id) noexcept { return id >= 1000; }
 inline Hooks*& hooks() noexcept {
     static Hooks* current = nullptr;
     return current;
+}
+
+// THPS4's teleports (trigger command 0x12c), in every mode on its levels. `asked`: the skater goes to `to`, facing `look` (Q12), at the start of its next frame;
+// `frame`, there (SkaterKit::handle_timer, KartPlay::frame): true when it was taken. Null until the host sets it, and the command is then stepped over
+struct Teleports {
+    void (*asked)(std::uint32_t skater, const std::int32_t to[3], const std::int32_t look[3]);
+    bool (*frame)(std::uint32_t skater);
+};
+inline const Teleports*& teleports() noexcept {
+    static const Teleports* current = nullptr;
+    return current;
+}
+// THPS4's doors ask with trigger command 0xcd whether a goal of its career is got (Alcatraz's cells, Shipyard's yard, two of London's teleports). In its other modes there
+// is no such goal, and THPS2's own goals of that row were read in its place: the doors are open there
+inline bool doors_open(std::uint32_t level) {
+    return hooks() == nullptr && host_options().level_set == level_set::kThps4 && level_set::imported_row(static_cast<std::int32_t>(level));
 }
 
 // The level in play (`level()`, the game's row) goes by THPS4's gap bits: a row of the THPS4 set in every mode. THPS2's dispatcher dropped the gaps between kickers

@@ -419,6 +419,10 @@ void Panel::display_score(std::uint32_t skater, std::uint32_t x, std::uint32_t y
         const std::uint32_t font = skater + 0x564;
         vcall(kSvcFontRgb, font, {0x80, 0x80, 0x80});
         std::int32_t value = get(skater + 0x16c);
+        if (const thps4::Hooks* career = thps4::hooks(); career != nullptr && career->free_score != nullptr) {   // Not retail: THPS4's free skating
+            const std::int32_t shown = career->free_score();
+            value = shown >= 0 ? shown : value;
+        }
         if (get(kGameMode) == 8) {
             value = get(skater + 0x2cdc);
             graffiti_color(skater);

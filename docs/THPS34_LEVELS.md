@@ -92,7 +92,7 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
   back before any set's writes, so THPS1 -> THPS3 leaves no THPS1 bank), `standalone_files.cpp` `read_game_file` (a file whose lower-case leaf is
   `<base>.` or `<base>_` of the set: from the import folder, a mod still in front). On imported rows: thps1_row false (THPS2 rail layout),
   render_row 14, atmosphere_row 0 (Hangar's), no D3DLevelName (no `newtex/`), the window's empty gap list and no gap counted, every power-up
-  hidden without the assert (as retail's rows 10..12), opcodes 0x12c/0x12e (0 bytes) and 0x12d (2) stepped over in the dispatcher and the skip
+  hidden without the assert (as retail's rows 10..12), opcodes 0x12c (since 2026-12-25 a teleport in every mode, `docs/THPS4_CAREER.md` "Teleports")/0x12e (0 bytes) and 0x12d (2) stepped over in the dispatcher and the skip
   walker, New York's open subway rule off. Kind 0x21 reads goal index -1 = the row's +0xa4 (intro z, 0): kind 4's model, then hidden.
 - **Banks picked** (`level_set.cpp`; since L6 only for an import without sound): Foundry hangar, LA ny, Rio ss, Suburbia venice, Airport hangar, Skater Island ss, Canada philly, Tokyo
   bullring, Downhill JAM; College school2, SF venice, Alcatraz philly, a5und hangar, Shipyard ware, Kona ss, London ny, a9xxx hangar.
