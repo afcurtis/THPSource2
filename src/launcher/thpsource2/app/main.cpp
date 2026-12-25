@@ -444,6 +444,7 @@ public:
         }
         fs::remove(where.old_split_rounds(), old_camera_ec);   // the last Split Screen's rounds moved to Logs\ (2026-12-20): not a save
         saved_settings = settings;
+        take_old_reminders(config, settings, today_text());   // (after saved_settings: the next autosave writes the day)
         if (update_check_allowed) {   // the first start after an update says what is new, once (whats_new_banner); not in a --screenshot
             whats_new = update::was_updated(settings.last_version, kVersion, had_settings);
             whats_new_after = settings.last_version;
@@ -2371,7 +2372,7 @@ private:
         plan.reset();
         show_setup_message("", false);
         if (!first_setup || (here(ls::kThps1) && here(ls::kThps3) && here(ls::kThps4))) {
-            settings.discs_prompt_dismissed = settings.discs_prompt_dismissed || first_setup;
+            discs_offered = discs_offered || first_setup;
             first_setup = false;
             screen = Screen::Main;
         }
@@ -2632,9 +2633,15 @@ private:
         const bool pack = fs::is_regular_file(where.upscaled() / "stamp.txt", pack_ec);   // a set the pipeline made
         std::error_code colour_ec;
         const bool colour = true_colour_usable(launch) && fs::is_directory(where.package_data() / "newtex", colour_ec);   // made below when it is missing or old
-        // the vector fonts are made by Graphics > Upscale fonts... (start_fonts), never here: a set made at another resolution is used as it is
+        // the vector fonts are made below when there is no set; one made at another resolution is used as it is (Graphics > Update fonts... draws it again)
         const fs::path fonts_out = where.data() / "VectorFonts";
-        const bool fonts = launch.vector_fonts && fs::is_regular_file(fonts_out / "stamp.txt", colour_ec);
+        const bool fonts_have = fs::is_regular_file(fonts_out / "stamp.txt", colour_ec);
+        const bool fonts_make = launch.vector_fonts && !fonts_have && !fonts_failed && fs::is_directory(fonts_source(), colour_ec);
+        const bool fonts = launch.vector_fonts && (fonts_have || fonts_make);
+        const fs::path fonts_from = fonts_make ? fonts_source() : fs::path();
+        const int fonts_size = fonts_scale();
+        task.fonts.done = 0;
+        task.fonts.total = 0;
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
@@ -2655,15 +2662,38 @@ private:
                 }
             }
         }
-        task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out] {
+        task.thread = std::thread([this, exe, game, arguments, environment, colour_source, colour_out, fonts_from, fonts_out, fonts_size]() mutable {
             std::error_code ec;
+            task.preparing = !fonts_from.empty();
             if (!colour_source.empty() && !true_colour::is_current(colour_source, colour_out)) {
                 // seconds, once: the unpacked bitmaps again in all 24 bits (a new import or a new version makes it again)
                 task.add("Preparing true-color textures...");
                 task.preparing = true;
                 const true_colour::Result made = true_colour::build(colour_source, colour_out);
-                task.preparing = false;
+                task.preparing = !fonts_from.empty();   // (the window stays up for the fonts)
                 task.add("True-color textures: " + std::to_string(made.written) + " written, " + std::to_string(made.failed) + " failed.");
+            }
+            if (!fonts_from.empty()) {   // seconds, once
+                task.add("Drawing the vector fonts...");
+                std::string why;
+                try {
+                    const vector_font::Result made = vector_font::build(fonts_from, fonts_out, fonts_size, &task.fonts);
+                    why = made.error;
+                    task.add("Vector fonts: " + std::to_string(made.written) + " letters at " + std::to_string(fonts_size) + "x.");
+                } catch (const std::exception& problem) {
+                    why = problem.what();
+                }
+                if (!fs::is_regular_file(fonts_out / "stamp.txt", ec)) {   // the game starts with its own; not tried again until the launcher is
+                    fonts_failed = true;
+                    task.add("Drawing the vector fonts failed: " + why);
+                    const std::string folder = utf8_of(fonts_out);
+                    for (auto& [name, value] : environment) {
+                        if (name == "OT_TEXTURE_PACK" && value.rfind(folder, 0) == 0) {
+                            value.erase(0, std::min(value.size(), folder.size() + 1));
+                        }
+                    }
+                }
+                task.preparing = false;
             }
             if (!fs::is_regular_file(exe, ec)) {
                 task.error = "The game program is missing from " + utf8_of(exe.parent_path()) + ". Reinstall THPSource2.";
@@ -2718,6 +2748,7 @@ private:
             }
             break;
         case Task::Kind::Play: {
+            fonts_state_valid = false;   // PLAY may have made the set
             if (game_title_font.texture == nullptr) {
                 game_title_font.attempted = false;
                 game_title_font.error.clear();
@@ -3575,7 +3606,7 @@ private:
             ImGui::Spacing();
             ImGui::Spacing();
             if (button(first_setup ? "Continue" : "Back", nullptr, px(140.0f))) {
-                settings.discs_prompt_dismissed = settings.discs_prompt_dismissed || first_setup;   // this page has just offered them
+                discs_offered = discs_offered || first_setup;   // this page has just offered them
                 first_setup = false;
                 screen = Screen::Main;
             }
@@ -4122,13 +4153,14 @@ private:
         return true;
     }
 
-    // The home page's line for a player from before the disc imports (v1.2.1 and older), whose setup page never offered them: shown until answered, once
-    // ([Launcher] DiscsPromptDismissed). Add discs... opens System with the missing games' rows glowing
+    // The home page's reminder of the discs not added yet. Not now hides it for a week (`reminder_hidden`), System's Show reminders for good; it goes by itself once
+    // they are there. A new install, whose setup page has just offered them, sees it from the next start on. Add discs... opens System with the missing games' rows glowing
+    bool discs_offered = false;   // by the setup page, in this run of the launcher
     bool glow_discs = false;   // until System is left
     int glow_frame = -1;       // the last frame System was drawn with it
     bool new_discs_notice() {   // true while it is shown
         namespace ls = opentony::runtime::level_set;
-        if (settings.discs_prompt_dismissed || !home_shown() || importing_levels() || task.running) {
+        if (!settings.show_reminders || discs_offered || reminder_hidden(settings.discs_reminder_off, today_text()) || !home_shown() || importing_levels() || task.running) {
             return false;
         }
         std::vector<std::string> missing;
@@ -4141,10 +4173,10 @@ private:
             return false;
         }
         const bool levels = missing.size() > 1 || missing[0] != "THPS1";   // (THPS1's levels are THPS2's already)
-        const std::string text = "New: add your " + listed(missing) + (missing.size() == 1 ? " disc" : " discs") + " for more " + (levels ? "levels, " : "") + "songs and decks.";
-        const int pressed = home_notice("newdiscs", text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "You can add discs any time in Settings > System.");
-        if (pressed != 0) {
-            settings.discs_prompt_dismissed = true;
+        const std::string text = "Add your " + listed(missing) + (missing.size() == 1 ? " disc" : " discs") + " for more " + (levels ? "levels, " : "") + "songs and decks.";
+        const int pressed = home_notice("newdiscs", text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "Hides this for a week. You can add discs any time in Settings > System.");
+        if (pressed == 2) {
+            settings.discs_reminder_off = today_text();
         }
         if (pressed == 1) {
             page = "system";
@@ -4154,27 +4186,21 @@ private:
         return true;
     }
 
-    // The home page's notice, once a game has been played, while the vector fonts or the upscaled textures have not been made. Upscale now opens Graphics at its
-    // Textures section, where both buttons are; Not now is remembered ([Launcher] UpscalePromptDismissed). It goes by itself once both sets exist.
+    // The home page's reminder to upscale the textures, once a game has been played and until a set exists. Upscale now opens Graphics at its Textures section; Not now
+    // hides it for a week, System's Show reminders for good
     bool scroll_to_textures = false;   // graphics_tab scrolls its Textures section into view once
     void upscale_banner() {
-        if (settings.upscale_prompt_dismissed || !home_shown() || last_run.empty()) {
+        if (!settings.show_reminders || reminder_hidden(settings.upscale_reminder_off, today_text()) || !home_shown() || last_run.empty() ||
+            upscale_setup::set_exists(upscale_state())) {
             return;
         }
-        const bool fonts = !fonts_state().have;
-        const bool textures = !upscale_setup::set_exists(upscale_state());
-        if (!fonts && !textures) {
-            return;
-        }
-        const char* text = fonts && textures ? "Upscale the fonts and textures for a sharper picture."
-                           : fonts            ? "New: vector fonts, for sharp lettering at your resolution."
-                                              : "Upscale the textures for sharper surfaces.";
-        const int pressed = home_notice("upscale", text, "Upscale now", "Opens Graphics > Textures.", "Not now", "You can also do this in Settings > Graphics.");
+        const int pressed = home_notice("upscale", "Upscale the textures for a sharper picture.", "Upscale now", "Opens Graphics > Textures.", "Not now",
+                                        "Hides this for a week. You can also do this in Settings > Graphics.");
         if (pressed == 1) {
             page = "graphics";
             scroll_to_textures = true;
         } else if (pressed == 2) {
-            settings.upscale_prompt_dismissed = true;
+            settings.upscale_reminder_off = today_text();
         }
     }
 
@@ -4184,7 +4210,8 @@ private:
         }
         update_banner();
         whats_new_banner();
-        if (!disc_notice() && !new_discs_notice()) {   // one at a time: the smallest window keeps its cards
+        const bool discs = disc_notice() || new_discs_notice();   // one line about discs at a time
+        if (!discs || ImGui::GetMainViewport()->WorkSize.y >= px(600.0f)) {   // the smallest window keeps its cards: one line there
             upscale_banner();
         }
         // --page: the old tab names still open the page that holds them
@@ -5436,6 +5463,7 @@ private:
     };
     FontsState fonts_state_cached;
     bool fonts_state_valid = false;
+    std::atomic<bool> fonts_failed{false};   // PLAY could not make the set in this run of the launcher
 
     fs::path fonts_source() const { return where.package_data() / "data"; }
     int fonts_scale() const {
@@ -5476,10 +5504,10 @@ private:
 
     void fonts_rows() {
         const FontsState& st = fonts_state();
-        ImGui::BeginDisabled(!st.have);
+        ImGui::BeginDisabled(!st.have && !st.source);
         check_row("Vector fonts",
                   st.have ? "Sharp lettering at your resolution, for the chrome font (park editor, gap messages, Arcade screens)."
-                          : "Generate fonts first with Upscale fonts...",
+                          : "Sharp lettering at your resolution. Made the next time you play.",
                   settings.vector_fonts);
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -5501,7 +5529,7 @@ private:
         if (!st.source) {
             ImGui::TextColored(kNote, "%s", "Requires imported game files");
         } else if (!st.have) {
-            ImGui::TextColored(kNote, "%s", "Not generated");
+            ImGui::TextColored(kNote, "%s", settings.vector_fonts ? "Made the next time you play" : "Not generated");
         } else if (!st.current) {
             ImGui::TextColored(kNote, "%s", "Update available: new resolution or version");
         } else {
@@ -6244,6 +6272,19 @@ private:
 
     // ------------------------------------------------------------ the Stats sub-pages S8 to S13 (docs/LAUNCHER.md, "Stats")
 
+    // Today as a date ("2026-12-25", local), for the home page's reminders
+    static std::string today_text() {
+        const std::time_t now = std::time(nullptr);
+        std::tm parts{};
+#ifdef _WIN32
+        localtime_s(&parts, &now);
+#else
+        localtime_r(&now, &parts);
+#endif
+        char text[16];
+        std::strftime(text, sizeof text, "%Y-%m-%d", &parts);
+        return text;
+    }
     // Today as a day number (the local date), for "standing for N days" and the streaks
     static std::int64_t today_number() {
         const std::time_t now = std::time(nullptr);
@@ -8540,9 +8581,9 @@ private:
             shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater.");
         }
         player_deck_row();
-        moves_rows();
-        trick_set_row();
         stats_row();
+        trick_set_row();
+        moves_rows();
         // each skater's own; with the skater shuffled the row sets every skater's
         row("Trucks", "Tight turns slowest, Loose fastest.");
         if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
@@ -9572,7 +9613,7 @@ private:
     }
 
     // The Moveset row (plans PSXAssets.md A7; runtime/moves_presets.hpp; [Game] Moves): Settings > Player and the Split Screen page, one setting for both. What the
-    // choice is in grey under it; Custom: a box a move, side by side
+    // choice is in grey under it; Custom: a box a move, in two columns
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
         static constexpr const char* kTip = "Moves, speed and jump in Arcade Mode and Split Screen. Each has its own leaderboards. Some THPS4 Career goals need the THPS4 moves.";
@@ -9591,20 +9632,21 @@ private:
             return;
         }
         std::uint32_t bits = moves::parse_switches(settings.moves_custom);
-        float widest = 0.0f;
-        for (const moves::Move& m : moves::kMoves) {
-            widest = std::max(widest, ImGui::CalcTextSize(m.label).x);
+        // two columns, each as broad as its own longest line; with too little room beside the player's pictures the block starts further left, under the label
+        constexpr int columns = 2;
+        std::array<float, columns> broad{};
+        for (std::size_t k = 0; k < moves::kMoves.size(); ++k) {
+            broad[k % columns] = std::max(broad[k % columns], ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(moves::kMoves[k].label).x);
         }
-        const float cell = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + widest + px(18.0f);
-        indent_to_control();
-        const float left = ImGui::GetCursorPosX();
-        const int columns = std::clamp(static_cast<int>((ImGui::GetContentRegionAvail().x + px(18.0f)) / cell), 1, 3);
+        const float second = broad[0] + px(18.0f);
+        const float row_left = ImGui::GetCursorPosX(), room = ImGui::GetContentRegionAvail().x;
+        const float left = row_left + std::clamp(room - second - broad[1], 0.0f, label_width());
         int at = 0;
         for (const moves::Move& m : moves::kMoves) {
             if (at % columns != 0) {
                 ImGui::SameLine();
             }
-            ImGui::SetCursorPosX(left + cell * static_cast<float>(at % columns));
+            ImGui::SetCursorPosX(left + second * static_cast<float>(at % columns));
             bool on = (bits & m.bit) != 0;
             if (ImGui::Checkbox(m.label, &on)) {
                 bits = on ? bits | m.bit : bits & ~m.bit;
@@ -11493,7 +11535,8 @@ private:
         fresh.quick_trick_game = settings.quick_trick_game;
         fresh.initials = settings.initials;
         fresh.last_camera = settings.last_camera;         // written by the game, not a setting
-        fresh.discs_prompt_dismissed = settings.discs_prompt_dismissed;   // said once, not a setting
+        fresh.discs_reminder_off = settings.discs_reminder_off;   // said, not a setting
+        fresh.upscale_reminder_off = settings.upscale_reminder_off;
         // the Split Screen page's choices are kept like the Quick Start's; the devices and player two's keys are controls, and go back to their defaults
         fresh.split_mode = settings.split_mode;
         fresh.split_level = settings.split_level;
@@ -11610,6 +11653,7 @@ private:
             settings.stats_imperial = imperial == 1;
         }
         check_row("Start in fullscreen", "Switch any time with F11, Alt+Enter or by holding View.", settings.start_in_console);
+        check_row("Show reminders", "On the home page: discs you haven't added, and upscaling the textures.", settings.show_reminders);
 
         section("Updates and support");
         row("Version", nullptr);
@@ -12288,7 +12332,7 @@ private:
                                   opentony::scores::thousands(static_cast<std::int64_t>(all));
                     }
                     ImGui::ProgressBar(static_cast<float>(std::min(1.0, static_cast<double>(done) / static_cast<double>(all))), ImVec2(-FLT_MIN, 0), overlay.c_str());
-                } else if (task.kind == Task::Kind::Fonts && task.fonts.total != 0) {
+                } else if ((task.kind == Task::Kind::Fonts || task.kind == Task::Kind::Play) && task.fonts.total != 0) {
                     const int done = std::min(task.fonts.done.load(), task.fonts.total.load()), all = task.fonts.total;
                     const std::string overlay = "Drawing vector fonts: " + std::to_string(done) + " of " + std::to_string(all) + " letters";
                     ImGui::ProgressBar(static_cast<float>(done) / static_cast<float>(all), ImVec2(-FLT_MIN, 0), overlay.c_str());

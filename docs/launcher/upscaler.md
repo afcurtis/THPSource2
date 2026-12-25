@@ -113,7 +113,5 @@ C++ library). `pack_prepare`, which touches no GL, does all but the upload there
 - At most 128 MB of decoded pictures wait to go up (`kPackReadyBytes`): past it the workers rest. A full table (512) or a recoloured picture (the golf cart's paint,
   `pack_recolour`) decodes at once, as everything does on Linux (the workers are `#ifdef _WIN32`).
 
-**The upscale banner** (v1.2.0, `upscale_banner` in `main.cpp`): a slim notice on the home page only, once a game has been played (`last_run`), while `Data\VectorFonts` has no set or the
-upscaled set does not exist. Not under the crash panel, nor while a disc notice (`disc_notice`, `new_discs_notice`, `setup.md`) is up. Its line
-names what is missing (both, the fonts as new, or the textures). **Upscale now** opens Settings > Graphics scrolled to Textures (`scroll_to_textures`), where both
-buttons are; **Not now** sets `[Launcher] UpscalePromptDismissed=1` for good. It goes by itself once both sets exist.
+**The upscale banner** (`upscale_banner` in `main.cpp`): a reminder on the home page (`docs/launcher/home.md` "The two reminders"), once a game has been played (`last_run`), while
+no upscaled set exists. **Upscale now** opens Settings > Graphics scrolled to Textures (`scroll_to_textures`).

@@ -627,7 +627,7 @@ void test_settings() {
             CHECK(stale.arcade_shuffle_style && stale.quick_skater == 5 && stale.arcade_time_of_day == 2 && stale.time_of_day == 4);
             CHECK(stale.arcade_ride == "bmx" && stale.arcade_kart_paint == "pink" && read_settings(IniFile{}).arcade_ride == "skater" && read_settings(IniFile{}).arcade_kart_paint == "cream");
             CHECK(back.arcade_decks == a.arcade_decks && back.arcade_trucks == a.arcade_trucks && stale.arcade_decks[14] == 12 && stale.arcade_trucks[5] == 2);
-            CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && !Settings{}.upscale_prompt_dismissed);   // a new file: Real Time, Clear, as the game's default
+            CHECK(Settings{}.arcade_time_of_day == kRealTimeOfDay && Settings{}.arcade_weather == 4 && Settings{}.show_reminders && Settings{}.upscale_reminder_off.empty());   // a new file: Real Time, Clear, as the game's default
         }
         {
             Settings s = default_settings();
@@ -3889,10 +3889,11 @@ void test_scores(const fs::path& scratch) {
     tc.true_colour = true;
     apply_preset(tc, 2);
     CHECK(!tc.true_colour);
-    // Vector fonts (fonts.md F3): off by default, first in the pack when on and made, nothing when off; round trip
+    // Vector fonts (fonts.md F3): on by default, first in the pack when on and made, nothing when off; round trip
     Settings vf = up;
     vf.true_colour = true;
-    CHECK(!default_settings().vector_fonts);
+    CHECK(default_settings().vector_fonts && read_settings(IniFile{}).vector_fonts);
+    vf.vector_fonts = false;
     CHECK(default_settings().extended_font_characters);   // always on: an old file's 0 is ignored
     CHECK(value(launch_environment(vf, "", 0, "", "", "", ""), "OT_EXTENDED_FONT_CHARACTERS") == "1");
     CHECK(value(launch_environment(vf, "", 0, "", "", "C:\\x\\Data\\Upscaled", "C:\\x\\Data\\TrueColour", "", "", "C:\\x\\Data\\VectorFonts"), "OT_TEXTURE_PACK") ==
@@ -3905,6 +3906,58 @@ void test_scores(const fs::path& scratch) {
     IniFile vf_ini;
     write_settings(vf_ini, vf);
     CHECK(read_settings(vf_ini).vector_fonts && vf_ini.get_string("Graphics", "VectorFonts") == "1");
+    {   // the presets, and a file from before they set it (SettingsVersion 3)
+        Settings p = default_settings();
+        CHECK(preset_of(p) == 0);
+        for (const int original : {1, 2}) {
+            apply_preset(p, original);
+            CHECK(!p.vector_fonts && preset_of(p) == original);
+            IniFile file;
+            write_settings(file, p);
+            CHECK(!read_settings(file).vector_fonts);
+            file.set_int("Launcher", "SettingsVersion", 3);
+            CHECK(!read_settings(file).vector_fonts);   // not on Enhanced: its own value
+            file.set("Graphics", "VectorFonts", "1");
+            CHECK(read_settings(file).vector_fonts);
+        }
+        for (const bool upscaled : {false, true}) {
+            apply_preset(p, 0, upscaled);
+            CHECK(p.vector_fonts);
+            p.vector_fonts = false;
+            IniFile file;
+            write_settings(file, p);
+            CHECK(!read_settings(file).vector_fonts);   // unticked since: stays
+            file.set_int("Launcher", "SettingsVersion", 3);
+            CHECK(read_settings(file).vector_fonts);
+            p.fog_distance = 100;   // Enhanced but for one option
+            write_settings(file, p);
+            file.set_int("Launcher", "SettingsVersion", 3);
+            CHECK(!read_settings(file).vector_fonts);
+        }
+        CHECK(!read_settings(IniFile::parse("[Launcher]\nSettingsVersion=3\n[Window]\nFrameRate=30\n")).vector_fonts);   // no key, not on Enhanced
+        const std::vector<CustomPreset> own = read_presets(IniFile::parse("[Old]\nCameraViews=0\n"));   // an own preset from before leaves them alone
+        Settings kept = default_settings();
+        kept.vector_fonts = false;
+        apply_custom_preset(kept, own[0]);
+        CHECK(!kept.vector_fonts && custom_preset_matches(own[0], kept));
+    }
+    {   // the home page's reminders: Not now for 7 days
+        CHECK(!reminder_hidden("", "2026-12-25") && !reminder_hidden("soon", "2026-12-25"));
+        CHECK(reminder_hidden("2026-12-25", "2026-12-25") && reminder_hidden("2026-12-25", "2026-12-31") && !reminder_hidden("2026-12-25", "2027-01-01") &&
+              !reminder_hidden("2026-12-25", "2027-12-25"));
+        CHECK(reminder_hidden("2026-12-25", "2026-12-20") && !reminder_hidden("2099-01-01", "2026-12-25"));   // the clock set back: a few days, and years
+        const IniFile old = IniFile::parse("[Launcher]\nSettingsVersion=3\nDiscsPromptDismissed=1\nUpscalePromptDismissed=0\n");
+        Settings s = read_settings(old);
+        CHECK(s.show_reminders && s.discs_reminder_off.empty());
+        take_old_reminders(old, s, "2026-12-25");
+        CHECK(s.discs_reminder_off == "2026-12-25" && s.upscale_reminder_off.empty());
+        s.show_reminders = false;
+        IniFile file = old;
+        write_settings(file, s);
+        Settings again = read_settings(file);
+        take_old_reminders(file, again, "2027-02-01");   // said once: the old key counts no more
+        CHECK(!again.show_reminders && again.discs_reminder_off == "2026-12-25" && again.upscale_reminder_off.empty());
+    }
     IniFile efc_off;
     efc_off.set_bool("Graphics", "ExtendedFontCharacters", false);
     CHECK(read_settings(efc_off).extended_font_characters);
@@ -3982,7 +4035,7 @@ void test_scores(const fs::path& scratch) {
             old.night_lights = false;
             IniFile v2;
             write_settings(v2, old);
-            CHECK(v2.get_int("Launcher", "SettingsVersion", 0) == 3 && !read_settings(v2).night_lights);
+            CHECK(v2.get_int("Launcher", "SettingsVersion", 0) == 4 && !read_settings(v2).night_lights);
             v2.set_int("Launcher", "SettingsVersion", 2);
             CHECK(read_settings(v2).night_lights);
             apply_preset(old, 1);

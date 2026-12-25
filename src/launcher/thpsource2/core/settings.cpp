@@ -3,6 +3,7 @@
 #include "../../speed_run_levels.hpp"
 #include "deck_names_generated.hpp"
 #include "launcher/disc_music.hpp"
+#include "launcher/stats.hpp"
 #include "runtime/deck_pictures.hpp"
 #include "runtime/level_set.hpp"
 #include "runtime/moves_presets.hpp"
@@ -810,6 +811,7 @@ constexpr PresetExtra kPresetExtras[kPresetExtraCount] = {
     extra<&Settings::disc_music_shuffle>(kSound, "DiscMusicShuffle"),
     extra<&Settings::disc_music_original>(kSound, "DiscMusicOriginal"),
     extra<&Settings::music_by_level>(kSound, "MusicByLevel"),
+    extra<&Settings::vector_fonts>(kGraphics, "VectorFonts"),   // the built-in presets set it, as the effects; an extra, so an own preset from before leaves it alone
 };
 }  // namespace
 
@@ -841,6 +843,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.psx_dither = psx;
     s.ambient_occlusion = enhanced ? 2 : 0;
     s.true_colour = enhanced;
+    s.vector_fonts = enhanced;   // no part of the match (kPresetExtras)
     s.upscaled_textures = enhanced && upscaled_available;
     // Gameplay: neither original had the camera stick; Enhanced autokick on until a brake stops the skater, the originals plain on; every preset plays the intro movies
     s.camera_stick = enhanced;
@@ -1177,8 +1180,9 @@ Settings read_settings(const IniFile& ini) {
     s.skipped_update = ini.get_string(kLauncher, "SkippedUpdate", d.skipped_update);
     s.last_version = ini.get_string(kLauncher, "LastVersion", d.last_version);
     s.trophies_seen = std::max(ini.get_int(kLauncher, "TrophiesSeen", d.trophies_seen), 0);
-    s.discs_prompt_dismissed = ini.get_bool(kLauncher, "DiscsPromptDismissed", d.discs_prompt_dismissed);
-    s.upscale_prompt_dismissed = ini.get_bool(kLauncher, "UpscalePromptDismissed", d.upscale_prompt_dismissed);
+    s.show_reminders = ini.get_bool(kLauncher, "ShowReminders", d.show_reminders);
+    s.discs_reminder_off = ini.get_string(kLauncher, "DiscsReminderOff", d.discs_reminder_off);
+    s.upscale_reminder_off = ini.get_string(kLauncher, "UpscaleReminderOff", d.upscale_reminder_off);
     s.console_mode = ini.get_bool(kLauncher, "ConsoleMode", d.console_mode);
     s.start_in_console = ini.get_bool(kLauncher, "StartInConsole", d.start_in_console);
     s.stats_imperial = ini.get_string(kLauncher, "StatsUnits", d.stats_imperial ? "imperial" : "metric") == "imperial";
@@ -1206,7 +1210,29 @@ Settings read_settings(const IniFile& ini) {
             }
         }
     }
+    // SettingsVersion 4: the vector fonts joined the Enhanced preset. An older file on Enhanced gets them on, once; any other keeps its value, and one without the key has them off
+    if (ini.get_int(kLauncher, "SettingsVersion", 0) < 4) {
+        if (preset_of(s, false) == 0 || preset_of(s, true) == 0) {
+            s.vector_fonts = true;
+        } else if (!ini.get(kGraphics, "VectorFonts")) {
+            s.vector_fonts = false;
+        }
+    }
     return s;
+}
+
+bool reminder_hidden(const std::string& off, const std::string& today) {
+    const auto said = opentony::stats::day_number(off), now = opentony::stats::day_number(today);
+    return said && now && *now - *said < kReminderDays && *said - *now < kReminderDays;
+}
+
+void take_old_reminders(const IniFile& ini, Settings& settings, const std::string& today) {
+    if (!ini.get(kLauncher, "DiscsReminderOff") && ini.get_bool(kLauncher, "DiscsPromptDismissed", false)) {
+        settings.discs_reminder_off = today;
+    }
+    if (!ini.get(kLauncher, "UpscaleReminderOff") && ini.get_bool(kLauncher, "UpscalePromptDismissed", false)) {
+        settings.upscale_reminder_off = today;
+    }
 }
 
 std::string normalize_initials(std::string_view text) {
@@ -1395,7 +1421,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
         ini.set_int(kHotkeysSection, (name + "Pad").c_str(), static_cast<int>(s.hotkeys[k].pad));
         ini.set_int(kHotkeysSection, (name + "Hold").c_str(), s.hotkeys[k].hold_ms);
     }
-    ini.set_int(kLauncher, "SettingsVersion", 3);   // 3 from v1.2.0 (read_settings: the night lights of a version 2 file on Enhanced)
+    ini.set_int(kLauncher, "SettingsVersion", 4);   // 3 from v1.2.0 (read_settings: the night lights of a version 2 file on Enhanced), 4: the vector fonts of an older one
     ini.set(kLauncher, "GameDir", s.game_dir);
     ini.set_bool(kLauncher, "PlayMovies", s.play_movies);
     ini.set_bool(kLauncher, "DebugMode", s.debug_mode);
@@ -1403,8 +1429,9 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set(kLauncher, "SkippedUpdate", s.skipped_update);
     ini.set(kLauncher, "LastVersion", s.last_version);
     ini.set_int(kLauncher, "TrophiesSeen", s.trophies_seen);
-    ini.set_bool(kLauncher, "DiscsPromptDismissed", s.discs_prompt_dismissed);
-    ini.set_bool(kLauncher, "UpscalePromptDismissed", s.upscale_prompt_dismissed);
+    ini.set_bool(kLauncher, "ShowReminders", s.show_reminders);
+    ini.set(kLauncher, "DiscsReminderOff", s.discs_reminder_off);
+    ini.set(kLauncher, "UpscaleReminderOff", s.upscale_reminder_off);
     ini.set(kLauncher, "StatsUnits", s.stats_imperial ? "imperial" : "metric");
     ini.set_bool(kLauncher, "ConsoleMode", s.console_mode);
     ini.set_bool(kLauncher, "StartInConsole", s.start_in_console);

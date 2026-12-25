@@ -5,11 +5,12 @@ Part of the launcher documentation; the index: `docs/LAUNCHER.md`.
 ## The set
 
 "Vector fonts" in Graphics reads the player's unpacked `.FNT` files and matching screen-pack `*.PRE` copies, redraws the fonts that have repository
-hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. The set is built only by the "Upscale fonts..." button beside the checkbox
-(above Upscaled textures; `Task::Kind::Fonts`), never at PLAY (2026-12-18); the checkbox is disabled until a set exists, the row shows its letters and
+hints, and writes `Data\VectorFonts\<texture key>.png` plus `stamp.txt`. On in Enhanced and a new file, off in both originals (2026-12-25). The set is built by PLAY when the setting is on and
+there is none (after the true-color textures, in the same "Preparing" window; a failure is logged, the game starts without the set, and it is not tried again in that run of the launcher), or by the
+"Upscale fonts..." button beside the checkbox (above Upscaled textures; `Task::Kind::Fonts`); before the first set the row says "Made the next time you play", after it its letters and
 size, or "Update available" when the stamp is not current (another resolution or version). The button follows the stamp (2026-12-19): "Fonts up to
 date" and disabled when it is current (a redraw would make the same set), "Update fonts..." when not. So **every change to what the set draws (glyphs,
-hints, medals, PAUSED, a new picture) raises `kVersion`** (`vector_font.hpp`), or the button stays disabled and players keep the old set. PLAY uses whatever set exists. `OT_TEXTURE_PACK` puts
+hints, medals, PAUSED, a new picture) raises `kVersion`** (`vector_font.hpp`), or the button stays disabled and players keep the old set. PLAY uses whatever set exists, also one of another resolution or version. `OT_TEXTURE_PACK` puts
 this folder first, so redrawn glyphs replace the same texture keys while the game's shadow, colour, scale and effects remain.
 
 The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. TIME and SCORE

@@ -149,7 +149,7 @@ struct Settings {
     int anisotropy = 16;           // texture detail for the 3D world's smooth textures: 0 off, 1 mip maps (trilinear), 2, 4, 8 or 16 taps; unused with sharp textures
     bool sharp_hud = true;         // always on from 2026-12-19 (no box; [Graphics] SharpHud ignored and not written): with smooth textures: menus, fonts and the HUD keep whole texels instead of being blurred when magnified; unused with sharp textures
     bool true_colour = true;       // the PC port's 24-bit bitmaps are drawn in all 24 bits, not cut to 15 (Data\TrueColour, made from the unpacked game files); unused with PSX textures
-    bool vector_fonts = false;     // the game's fonts drawn from vector glyphs at the screen's size (Data\VectorFonts, made at PLAY from the unpacked .FNT files; plans fonts.md F3)
+    bool vector_fonts = true;      // the game's fonts drawn from vector glyphs at the screen's size (Data\VectorFonts, made at the first PLAY from the unpacked .FNT files; plans fonts.md F3)
     bool extended_font_characters = true;    // always on from 2026-12-19 (no box; [Graphics] ExtendedFontCharacters ignored): adds the missing punctuation and arrows to 64-bit standalone fonts (plans fonts.md F8)
     bool upscaled_textures = false; // the upscaled set (Data\Upscaled, made by "Upscale textures...") is drawn; needs smooth textures with texture detail (mip maps)
     int internal_resolution = 2;   // 0 PSX (512 x 240), 1 PC (640 x 480), 2 match the window (a file from before the list was cut to three, with 3 or 4, reads as 2)
@@ -342,8 +342,9 @@ struct Settings {
     std::string skipped_update;    // [Launcher] SkippedUpdate: the release tag ("v0.8") whose notice the player dismissed; a newer release shows its notice again
     std::string last_version;      // [Launcher] LastVersion: the launcher that last ran here ("v1.2.2"); a newer one shows "What's new" once (update::was_updated)
     int trophies_seen = 0;         // [Launcher] TrophiesSeen: how many trophies Saves\trophies.tsv had when the Trophies page was last opened; those after them are new
-    bool discs_prompt_dismissed = false;     // [Launcher] DiscsPromptDismissed: the home page's one-time line about the other games' discs was answered, or a new install's setup page offered them
-    bool upscale_prompt_dismissed = false;   // [Launcher] UpscalePromptDismissed: the player closed the banner asking to upscale the fonts and textures (v1.2.0); it also goes once both sets are made
+    bool show_reminders = true;    // [Launcher] ShowReminders (System): the home page's two reminders, to add the missing discs and to upscale the textures
+    std::string discs_reminder_off;     // [Launcher] DiscsReminderOff: the day "Not now" was pressed on it ("2026-12-25"): hidden for kReminderDays (reminder_hidden); empty: never
+    std::string upscale_reminder_off;   // [Launcher] UpscaleReminderOff: the same for the textures'
     bool console_mode = false;      // [Launcher] ConsoleMode: the launcher was last left in Console mode (full screen, sized for a TV, led by a controller); it opens in it again
     bool start_in_console = false;  // [Launcher] StartInConsole: the launcher always opens in Console mode (System > Appearance), whatever it was left in
     bool stats_imperial = false;   // [Launcher] StatsUnits: the Stats page's distances and speeds in feet, miles and mph ("imperial"); else metres, km and km/h ("metric")
@@ -377,7 +378,7 @@ bool same_preset_options(const Settings& a, const Settings& b);
 // the "extras" a built-in leaves alone: the FPS counter and the HUD ticks, the time of day and weather with their Shuffle boxes, the Graphical Enhancements with their
 // strengths, the sound levels and the custom soundtrack (kPresetExtraCount keys). `extras` says which of them the section had: a key it lacks leaves that setting alone when
 // the preset is applied and is not compared when the options are matched. A preset made in the launcher holds all of them.
-constexpr std::size_t kPresetExtraCount = 36;
+constexpr std::size_t kPresetExtraCount = 37;
 struct CustomPreset {
     std::string name;
     Settings values;
@@ -555,6 +556,12 @@ int start_camera(const Settings& settings);
 // "Upscaled textures" takes effect: ticked, with smooth textures and texture detail on (mip maps)
 // "True-colour textures" takes effect: ticked, and the PC port's bitmaps are the ones in use (the PlayStation textures are 15-bit at source)
 inline bool true_colour_usable(const Settings& s) { return s.true_colour && !s.use_psx_textures; }
+
+// The home page's reminders: "Not now" on day `off` hides one for kReminderDays. A clock set back a little keeps it hidden; a day further ahead than that is no answer
+constexpr int kReminderDays = 7;
+bool reminder_hidden(const std::string& off, const std::string& today);
+// A file from before the 7 days holds DiscsPromptDismissed=1 / UpscalePromptDismissed=1: taken once as said `today`
+void take_old_reminders(const IniFile& ini, Settings& settings, const std::string& today);
 
 inline bool upscaled_textures_usable(const Settings& s) { return s.upscaled_textures && s.texture_filter == 1 && s.anisotropy != 0; }
 

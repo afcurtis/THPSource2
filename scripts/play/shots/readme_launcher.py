@@ -61,7 +61,7 @@ def made_up(folder: Path) -> None:
         scores += [f"{date}\tsingle\t{who}\t{combo * 2 + rng.randint(5000, 160000)}\t\t\t\t\t\t{game}", f"{date}\tcombo\t{who}\t{combo}\t\t\t\t{rng.randint(5, 24)}\t\t{game}"]
     (folder / "stats.tsv").write_text("\n".join(stats) + "\n", encoding="utf-8")
     (folder / "scores.tsv").write_text("\n".join(scores) + "\n", encoding="utf-8")
-    (folder / "player.ini").write_text('[Game]\nInitials="SK8"\nQuickLevel=3\nQuickSkater=0\n\n[Launcher]\nTheme=dark\nUpscalePromptDismissed=1\n', encoding="utf-8")
+    (folder / "player.ini").write_text('[Game]\nInitials="SK8"\nQuickLevel=3\nQuickSkater=0\n\n[Launcher]\nTheme=dark\nShowReminders=0\n', encoding="utf-8")
 
 
 def picture(item: tuple[str, str]) -> str:
