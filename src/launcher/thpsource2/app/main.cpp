@@ -1100,7 +1100,7 @@ private:
     std::vector<std::string> last_card_trophies;   // the names of those earned in that session
     std::vector<opentony::scores::Record> last_card_runs;
     std::vector<opentony::scores::Record> last_card_bests;   // which of them are now the best on their level
-    std::string last_card_played;                            // "played 3 min 12 s", from the run's sessions.txt line
+    std::string last_card_played;                            // "played 3 min", from the run's sessions.txt line
     std::vector<opentony::splitrounds::Round> last_card_rounds;   // a Split Screen's rounds (Saves\\splitscreen.txt, split_rounds.hpp), the card's lines then
     // the form helpers' widths, narrowed for the home page's left column (0: the settings pages' own)
     float form_label = 0.0f;
@@ -1532,7 +1532,7 @@ private:
             last_pick_folder = chosen.parent_path();
             if (!use_level_disc(chosen)) {
                 const std::string kind = lower_text(utf8_of(chosen.extension()));
-                levels_message = kind == ".7z" || kind == ".rar" ? utf8_of(chosen.filename()) + " is an archive this launcher can't open: unpack it first (7-Zip does both), then pick what is inside."
+                levels_message = kind == ".7z" || kind == ".rar" ? utf8_of(chosen.filename()) + " can't be opened here. Extract it with 7-Zip first."
                                                                  : utf8_of(chosen.filename()) + " isn't a PlayStation or Dreamcast disc image, or a zip of one.";
                 levels_message_bad = true;
             }
@@ -1739,7 +1739,7 @@ private:
             lacks(im::kKinds[static_cast<std::size_t>(k)].lacking, done.result.assets[static_cast<std::size_t>(k)].error);
         }
         if (!failed.empty()) {
-            levels_problem(done.result.folder + " was added, but some of it couldn't be read: " + failed + ".");
+            levels_problem(done.result.folder + " was added, but parts of it couldn't be read: " + failed + ".");
         }
     }
 
@@ -1886,7 +1886,7 @@ private:
             const ImVec2 low = ImGui::GetCursorScreenPos();   // (the heading's line stops short of the button)
             ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(low.x - px(10.0f), low.y), ImVec2(low.x + width, low.y + ImGui::GetFrameHeight()), ImGui::GetColorU32(ImGuiCol_WindowBg));
             ImGui::BeginDisabled(busy);
-            if (button(label, "Choose a disc image, zip or installer of any of the four games. The launcher tells which it is.")) {
+            if (button(label, "Add a disc image, zip or installer of any of the four games.")) {
                 open_dialog(Pick::GameFiles);
             }
             ImGui::EndDisabled();
@@ -1975,10 +1975,10 @@ private:
                     last_button();
                     ImGui::BeginDisabled(busy);
                     if (setup) {
-                        if (button("Add...##THPS2", "Choose your PC copy: a disc image, zip, installer, or THawk2.exe in an installed game.", button_width)) {
+                        if (button("Add...##THPS2", "A disc image, zip, installer, or an installed game's THawk2.exe.", button_width)) {
                             open_dialog(Pick::GameFiles);
                         }
-                    } else if (button("Change...##THPS2", "Chooses a different game folder, disc or disc image.", button_width)) {
+                    } else if (button("Change...##THPS2", "Use a different copy of the game.", button_width)) {
                         screen = Screen::Setup;
                     }
                     ImGui::EndDisabled();
@@ -2007,8 +2007,8 @@ private:
                     }
                     last_button();
                     ImGui::BeginDisabled(busy);
-                    if (button("Add...", set == ls::kThps1 ? "Adds sharper THPS1 levels and skaters, songs, decks, movies and pictures from your Dreamcast disc, American or European."
-                                                           : "Adds levels, career, skaters, songs, decks and movies from your PlayStation disc image.", button_width)) {
+                    if (button("Add...", set == ls::kThps1 ? "From your Dreamcast disc (US or European): sharper levels and skaters, songs, decks and movies."
+                                                           : "From your PlayStation disc: levels, career, skaters, songs, decks and movies.", button_width)) {
                         open_dialog(Pick::Ps1Disc);
                     }
                     ImGui::EndDisabled();
@@ -2051,7 +2051,7 @@ private:
                     }
                     ImGui::SameLine();
                 }
-                if (button("Remove", "Deletes this disc's files from Data\\Imported.", button_width)) {
+                if (button("Remove", "Deletes this game's files. Asks first.", button_width)) {
                     remove_disc_request = set;
                 }
                 ImGui::EndDisabled();
@@ -2083,7 +2083,7 @@ private:
         } else if (!levels_message.empty() && !message_first) {
             message();
         } else {
-            dim_wrapped(setup ? "THPS1 adds sharper levels and skaters, songs, decks and movies. THPS3 and THPS4 add levels, skaters, songs, decks and movies. You can also add them later in Settings > System." : "Or drop a disc image, zip or game folder on this window.");
+            dim_wrapped(setup ? "THPS1 adds sharper levels and skaters. THPS3 and THPS4 add new ones. All add songs, decks and movies." : "Or drop a disc image, zip or game folder on this window.");
         }
         remove_disc_popup();
     }
@@ -2108,7 +2108,7 @@ private:
         const std::string name = im::set_folder(remove_disc);
         ImGui::PushTextWrapPos(px(420.0f));
         ImGui::TextWrapped("Remove %s and free %llu MB?", name.c_str(), static_cast<unsigned long long>((disc_state(remove_disc).bytes + (1u << 19)) >> 20));
-        ImGui::TextColored(kDim, "Your saves and scores are kept. To add it again you need the disc image.");
+        ImGui::TextColored(kDim, "Saves and scores are kept. You need the disc image to add it again.");
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         const float width = px(140.0f);
@@ -2181,7 +2181,7 @@ private:
         for (int k = 0; k < static_cast<int>(thpsource2::Media::Count); ++k) {
             const bool movies = k == static_cast<int>(thpsource2::Media::Movies);
             const std::uint64_t bytes = storage ? storage->media[static_cast<std::size_t>(k)] : 0;
-            row(movies ? "Movies" : "Music", movies ? "Every movie from the games you've added." : "Every song from the games you've added. Your own songs in Mods\\Music aren't counted.");
+            row(movies ? "Movies" : "Music", movies ? "" : "Your own songs aren't counted.");
             const float left = ImGui::GetCursorPosX();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(!storage ? "..." : bytes == 0 ? "None" : thpsource2::room_text(bytes, true).c_str());
@@ -2208,13 +2208,13 @@ private:
         if (storage) {
             const std::uint64_t bytes = storage->media[static_cast<std::size_t>(deleting_media)];
             ImGui::PushTextWrapPos(px(440.0f));
-            ImGui::TextWrapped("This deletes %s of %s from all the games you've added.", thpsource2::room_text(bytes, true).c_str(), kMediaNames[deleting_media]);
+            ImGui::TextWrapped("This deletes %s of %s from all your games.", thpsource2::room_text(bytes, true).c_str(), kMediaNames[deleting_media]);
             ImGui::Spacing();
             ImGui::TextWrapped("Install size: %s now, %s after.", thpsource2::room_text(storage->install, true).c_str(),
                                thpsource2::room_text(storage->install - std::min(bytes, storage->install), true).c_str());
             ImGui::Spacing();
-            ImGui::TextColored(kDim, "%s", movies ? "To get them back, you'll need to import your game files again."
-                                                  : "To get it back, you'll need to import your game files again. Your own songs in Mods\\Music are kept.");
+            ImGui::TextColored(kDim, "%s", movies ? "To get them back, add your game files again."
+                                                  : "To get it back, add your game files again. Your own songs are kept.");
             ImGui::PopTextWrapPos();
         }
         ImGui::Spacing();
@@ -2268,18 +2268,16 @@ private:
         if (!scan.refused.empty()) {
             text = "Found " + utf8_of(scan.refused.front().path.filename()) + " in " + where_name + ", but it can't be used. " + scan.refused.front().problem + ".";
         } else if (fs::equivalent(scanning_folder, where.root, ec)) {
-            text = "That's THPSource2's own folder. Choose the folder that contains your copy of the game, either where it's installed or where you downloaded it.";
+            text = "That's THPSource2's own folder. Choose the one with your copy of the game.";
         } else {
-            text = "Couldn't find Tony Hawk's Pro Skater 2 in " + where_name + ". THPSource2 looks for an installed game, a disc, a disc image, "
-                   "a zip or an installer.";
+            text = "Couldn't find Tony Hawk's Pro Skater 2 in " + where_name + ". Choose a folder with an installed game, a disc image, a zip or an installer.";
         }
         if (!scan.skipped.empty()) {
             std::string names;
             for (const std::string& name : scan.skipped) {
                 names += (names.empty() ? "" : ", ") + name;
             }
-            text += " " + names + (scan.skipped.size() == 1 ? " is" : " are") + " in a format THPSource2 can't open. Extract it with 7-Zip, then "
-                    "choose or drop the extracted folder here.";
+            text += " " + names + (scan.skipped.size() == 1 ? " is" : " are") + " in a format THPSource2 can't open. Extract with 7-Zip first.";
         }
         show_setup_message(text, true);
     }
@@ -2301,7 +2299,7 @@ private:
         const std::string name = utf8_of(chosen.path.filename());
         const std::string release = chosen.release.empty() ? "" : " (the " + chosen.release + ")";
         const std::string text = found_sources.size() == 1 ? "Game found: " + name + release + "."
-                                 : k == 0 ? "Found " + std::to_string(found_sources.size()) + " copies of the game. Using the best match: " + name + release + "."
+                                 : k == 0 ? "Found " + std::to_string(found_sources.size()) + " copies of the game. Using the best: " + name + release + "."
                                           : "Using " + name + release + ".";
         prepare_import(chosen.path, text);
     }
@@ -3232,7 +3230,7 @@ private:
                 ImGui::PopStyleColor();
             }
             face(draw_bars, stats_in, "Progress");
-            tooltip("Progress: your career totals, records and trick history.");
+            tooltip("Progress: career totals, records and tricks.");
             if (stats_pressed && !on_stats) {
                 open_stats();
             }
@@ -3246,7 +3244,7 @@ private:
                 ImGui::PopStyleColor();
             }
             face(draw_cup, trophies_in, "Trophies");
-            tooltip(trophy_dot ? "Trophies: new trophies since you last looked." : "Trophies: what you have earned, and what is left to earn.");
+            tooltip(trophy_dot ? "Trophies: new since you last looked." : "Trophies: earned, and still to earn.");
             if (trophy_dot) {
                 dot();
             }
@@ -3263,7 +3261,7 @@ private:
                 ImGui::PopStyleColor();
             }
             face(draw_podium, scores_in, "Leaderboard");
-            tooltip(score_dot ? "Leaderboard: new personal best. Top scores, speed runs, contests and combos."
+            tooltip(score_dot ? "Leaderboard: new personal best."
                               : "Leaderboard: top scores, speed runs, contests and combos.");
             if (score_dot) {
                 dot();
@@ -3295,7 +3293,7 @@ private:
                 tooltip(("Now playing: " + now.title + (now.band.empty() ? "" : ", " + now.band) + ". Opens the music player.").c_str());
             } else {
                 draw_film(ImGui::GetWindowDrawList(), middle, height, ImGui::GetColorU32(ImGuiCol_Text));
-                tooltip("The movies and music of THPS1 to THPS4.");
+                tooltip("Movies and music.");
             }
             if (pressed) {
                 film_music = film_music || playing;
@@ -3313,13 +3311,13 @@ private:
             const ImVec2 c((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
             if (console) {   // back to the desktop window at once; quitting stays on Escape (pad_actions)
                 draw_fullscreen(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.0f), true);
-                tooltip("Switch to the windowed launcher. F11, Alt+Enter or hold View.");
+                tooltip("Back to the window. F11, Alt+Enter or hold View.");
                 if (pressed) {
                     set_console(false);
                 }
             } else {
                 draw_fullscreen(ImGui::GetWindowDrawList(), c, height, ImGui::GetColorU32(ImGuiCol_Text), px(2.0f));
-                tooltip("Fullscreen mode: a big-screen layout for TVs and controllers. F11, Alt+Enter or hold View.");
+                tooltip("Fullscreen, for TVs and controllers. F11, Alt+Enter or hold View.");
                 if (pressed) {
                     set_console(true);
                 }
@@ -3471,12 +3469,12 @@ private:
         const float spacing = ImGui::GetStyle().ItemSpacing.x;
         ImGui::SetCursorScreenPos(ImVec2(origin.x + std::max(0.0f, (width - 2.0f * button_width - spacing) * 0.5f), ImGui::GetCursorScreenPos().y));
         ImGui::BeginDisabled(busy);
-        if (button("Choose a file...", "A disc image (.iso, .bin, .img, .cue), a .zip, an installer (Setup.exe), or THawk2.exe in an installed game.",
+        if (button("Choose a file...", "A disc image, zip, installer, or an installed game's THawk2.exe.",
                    button_width)) {
             open_dialog(Pick::GameFiles);
         }
         ImGui::SameLine();
-        if (button("Choose a folder...", "The folder you downloaded the game to, the folder it is installed in, or the disc's drive.", button_width)) {
+        if (button("Choose a folder...", "Where the game is installed or downloaded, or the disc's drive.", button_width)) {
             open_dialog(Pick::GameFolder);
         }
         ImGui::EndDisabled();
@@ -3492,15 +3490,15 @@ private:
         ImGui::TextUnformatted(more ? "THPS2 is ready" : "Find your game files");
         ImGui::PopFont();
         const bool low = setup_low();   // (one line for the two)
-        dim_wrapped(more ? "Have THPS1 on Dreamcast, or THPS3 or THPS4 on PlayStation? Add your disc images now, or continue and add them any time."
+        dim_wrapped(more ? "Have THPS1 on Dreamcast, or THPS3 or THPS4 on PlayStation? Add your disc images now, or later in Settings > System."
                     : low ? "Use your own English PC copy (US or European) of Tony Hawk's Pro Skater 2."
-                         : "THPSource2 plays from your own copy of Tony Hawk's Pro Skater 2 for PC. Discs of the other games (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.");
+                         : "THPSource2 needs your own copy of Tony Hawk's Pro Skater 2 for PC. THPS1 on Dreamcast, and THPS3 and THPS4 on PlayStation, are optional.");
         ImGui::Spacing();
         const bool busy = task.running || searching();
         drop_zone(busy);
         if (more || !low) {
-            dim_wrapped(more ? "Takes a .chd, .gdi, .cue/.bin, .iso or .cdi disc image, a folder of its tracks, or a .zip. PlayStation discs of any region, THPS1 American or European."
-                             : "Supports the English PC release (US or European), including the Activision Value re-release.");
+            dim_wrapped(more ? "Takes .chd, .gdi, .cue/.bin, .iso, .cdi and .zip. PlayStation discs of any region, THPS1 US or European."
+                             : "The English PC release, US or European. The Activision Value one works too.");
         }
 
         if (!setup_message.empty()) {
@@ -3517,7 +3515,7 @@ private:
                 music += item.target.rfind("Music/", 0) == 0 ? 1 : 0;
                 movies += item.target.rfind("med/Movies/", 0) == 0 ? 1 : 0;
             }
-            row("From", found_sources.size() > 1 ? "Every copy of the game found in the folder, the best to import from first." : nullptr);
+            row("From", found_sources.size() > 1 ? "Every copy found, the best first." : nullptr);
             if (found_sources.size() > 1) {
                 ImGui::BeginDisabled(busy);
                 ImGui::SetNextItemWidth(std::max(control_width() * 1.4f, ImGui::GetContentRegionAvail().x - px(8.0f)));
@@ -3694,19 +3692,19 @@ private:
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHover);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentActive);
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-        const bool report = button("Report on GitHub", "Bundles the logs and your note into a zip and opens a bug report on GitHub.");
+        const bool report = button("Report on GitHub", "Zips the logs and your note, and opens a bug report on GitHub.");
         ImGui::PopStyleColor(4);
         if (report) {
             report_on_github();
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(!have_folder);
-        if (button("Show crash zip", "Bundles the logs and your note into a zip and shows it in its folder.")) {
+        if (button("Show crash zip", "Zips the logs and your note, and shows the file.")) {
             make_report(true);
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (button("Dismiss", "Closes this panel. Your note is saved.")) {
+        if (button("Dismiss", "Your note is kept.")) {
             if (crash.description[0] != '\0' && have_folder) {
                 make_report(false);
             }
@@ -3900,11 +3898,11 @@ private:
         ImGui::TextColored(kAccent, "What's new in %s", kVersion);
         ImGui::SameLine(0.0f, ImGui::GetFontSize());
         const std::size_t count = whats_new_after.empty() ? 1 : update::releases_between(log, whats_new_after, kVersion);
-        if (button(count > 1 ? ("See all " + std::to_string(count) + " updates##whatsnew").c_str() : "View change log##whatsnew", "Shows what changed in each release.")) {
+        if (button(count > 1 ? ("See all " + std::to_string(count) + " updates##whatsnew").c_str() : "View change log##whatsnew", "")) {
             open_change_log(whats_new_after);
         }
         ImGui::SameLine();
-        if (button("Dismiss##whatsnew", "Hides this message. The change log stays in Settings > System > Updates.")) {
+        if (button("Dismiss##whatsnew", "The change log stays in Settings > System.")) {
             whats_new = false;
         }
         ImGui::BeginChild("##whatsnewnotes", ImVec2(0, px(130.0f)), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -3930,7 +3928,7 @@ private:
             ImGui::TextColored(kDim, "Details are in Logs/update.txt. Your settings, saves and game files are unchanged.");
 #endif
             ImGui::SameLine(0.0f, ImGui::GetFontSize());
-            if (button("OK##updatefailed", "Hides this message.")) {
+            if (button("OK##updatefailed", "")) {
                 std::error_code ec;
                 fs::remove(UpdateInstall::staging(where.root) / "failed.txt", ec);
                 UpdateInstall::discard(where.root);
@@ -3957,13 +3955,13 @@ private:
         if (!install || phase == UpdateInstall::State::Failed) {
             ImGui::SameLine(0.0f, ImGui::GetFontSize());
             if (can_self_update()) {
-                if (button(install ? "Try again" : "Update now", "Downloads and verifies this update. It installs when you restart.")) {
+                if (button(install ? "Try again" : "Update now", "Downloads now, installs when you restart.")) {
                     start_update_install();
                 }
                 ImGui::SameLine();
             }
             if (const std::size_t missed = update::releases_between(releases(), running_version, latest); missed > 1) {
-                if (button(("See all " + std::to_string(missed) + " updates##update").c_str(), "Shows what changed in each release since yours.")) {
+                if (button(("See all " + std::to_string(missed) + " updates##update").c_str(), "")) {
                     open_change_log(running_version);
                 }
                 ImGui::SameLine();
@@ -3972,7 +3970,7 @@ private:
                 SDL_OpenURL(kLatestReleaseUrl);
             }
             ImGui::SameLine();
-            if (button(install ? "Close##update" : "Dismiss", install ? nullptr : "Hides this notice until the next release.")) {
+            if (button(install ? "Close##update" : "Dismiss", install ? nullptr : "Hides this until the next release.")) {
                 if (install) {
                     install.reset();
                     UpdateInstall::discard(where.root);
@@ -3996,7 +3994,7 @@ private:
             ImGui::ProgressBar(all != 0 ? static_cast<float>(std::min(1.0, static_cast<double>(done) / static_cast<double>(all))) : -1.0f * static_cast<float>(ImGui::GetTime()),
                                ImVec2(px(360.0f), 0), overlay);
             ImGui::SameLine();
-            if (button("Cancel##update", "Cancels the download.")) {
+            if (button("Cancel##update", "")) {
                 install->cancel();
             }
         } else if (phase == UpdateInstall::State::Unpacking) {
@@ -4004,8 +4002,8 @@ private:
         } else {
             ImGui::TextColored(kGood, "%s is ready to install.", latest.c_str());
             ImGui::SameLine();
-            ImGui::TextColored(kDim, "The launcher restarts to finish. Your settings, saves and game files are kept.");
-            if (button("Restart and install", "Restarts the launcher and installs the update.")) {
+            ImGui::TextColored(kDim, "Your settings, saves and game files are kept.");
+            if (button("Restart and install", "")) {
                 apply_update();
             }
             ImGui::SameLine();
@@ -4110,7 +4108,7 @@ private:
         const std::string text = !damaged.empty() ? "Your " + listed(damaged) + " level files are damaged. Add the " + (damaged.size() == 1 ? "disc" : "discs") + " again to play them."
                                  : discs.size() == 1 ? "Your " + discs[0] + " disc has more to add: " + listed(more) + "."
                                                      : "Your " + listed(discs) + " discs have more to add.";
-        const int pressed = home_notice("disc", text.c_str(), "Update...", "Choose the disc image again to add what's missing.", "Not now", "Hides this message. Settings > System has the same button.");
+        const int pressed = home_notice("disc", text.c_str(), "Update...", "Choose the disc image again to add what's missing.", "Not now", "You can also do this in Settings > System.");
         if (pressed == 1) {   // System's own Update, on its page
             page = "system";
             open_dialog(Pick::Ps1Disc);
@@ -4140,7 +4138,7 @@ private:
         }
         const bool levels = missing.size() > 1 || missing[0] != "THPS1";   // (THPS1's levels are THPS2's already)
         const std::string text = "New: add your " + listed(missing) + (missing.size() == 1 ? " disc" : " discs") + " for more " + (levels ? "levels, " : "") + "songs and decks.";
-        const int pressed = home_notice("newdiscs", text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "Hides this message. You can add discs any time in Settings > System.");
+        const int pressed = home_notice("newdiscs", text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "You can add discs any time in Settings > System.");
         if (pressed != 0) {
             settings.discs_prompt_dismissed = true;
         }
@@ -4165,9 +4163,9 @@ private:
             return;
         }
         const char* text = fonts && textures ? "Upscale the fonts and textures for a sharper picture."
-                           : fonts            ? "New: vector fonts. Upscale the fonts for sharp lettering at your resolution."
+                           : fonts            ? "New: vector fonts, for sharp lettering at your resolution."
                                               : "Upscale the textures for sharper surfaces.";
-        const int pressed = home_notice("upscale", text, "Upscale now", "Opens Graphics > Textures.", "Not now", "Hides this message. Both buttons stay in Graphics > Textures.");
+        const int pressed = home_notice("upscale", text, "Upscale now", "Opens Graphics > Textures.", "Not now", "You can also do this in Settings > Graphics.");
         if (pressed == 1) {
             page = "graphics";
             scroll_to_textures = true;
@@ -4353,7 +4351,7 @@ private:
             whats_new_after = "v1.0.0";
             page = "system";
         } else if (page == "crash") {   // --page crash: the crash panel, as after a crashed run with no log folder left (the screenshot mode of the tests)
-            note_crash("2026-01-01 12:00:00 | CRASH (3221225477) | played 12 s | folder runs\\2026-01-01_12-00-00_CRASH-3221225477 | build 2026-01-01 | "
+            note_crash("2026-01-01 12:00:00 | CRASH (3221225477) | played 12s | folder runs\\2026-01-01_12-00-00_CRASH-3221225477 | build 2026-01-01 | "
                        "Access violation reading 0x00000010");
             crash.message.clear();
             crash.kept = true;
@@ -4371,13 +4369,13 @@ private:
             load_scores();
             board_before_play = board.records.empty() ? 0 : board.records.back().order;   // the file's numbering (load_scores drops the custom park's)
             trophies_before_play = 0;   // and every trophy the log has as earned in play as the session's
-            note_last_card("2026-01-01 12:00:00 | OK | played 3 min 12 s | folder runs\\x");
+            note_last_card("2026-01-01 12:00:00 | OK | played 192s | folder runs\\x");
             page.clear();
         }
         if (page == "lastsplit") {   // --page lastsplit: the Last run card after a Split Screen, from Saves\\splitscreen.txt as it is (the screenshot mode of the tests)
             board_before_play = opentony::scores::load(where.scores()).records.size();
             last_mode = kLastModeSplit;
-            note_last_card("2026-01-01 12:00:00 | OK | played 4 min 5 s | folder runs\\x");
+            note_last_card("2026-01-01 12:00:00 | OK | played 245s | folder runs\\x");
             page.clear();
         }
         for (const auto& [old_name, name] : kAliases) {
@@ -4452,7 +4450,7 @@ private:
             return;
         }
         if (view == View::Tricks) {   // the Tricks row's Edit Tricks: the trick sets' editor, a page of its own
-            page_title("Edit Tricks", "Custom trick sets for Arcade Mode and Split Screen. Classic Mode uses each skater's own tricks.");
+            page_title("Edit Tricks", "For Arcade Mode and Split Screen. Classic Mode uses each skater's own tricks.");
             page_area("##trickspage", &App::tricks_page);
             if (back_pressed()) {
                 go_home();
@@ -4486,7 +4484,7 @@ private:
             return;
         }
         if (view == View::ArcadeStats) {   // Settings > Player's Stats row: Arcade's stats, a page of its own like Edit Tricks
-            page_title("Edit Stats", "Arcade Mode's stats, the same for every skater. Classic Mode uses your career's stats.");
+            page_title("Edit Stats", "For every skater in Arcade Mode. Classic Mode uses your career's stats.");
             page_area("##statspage", &App::arcade_stats_page);
             if (back_pressed()) {
                 go_home();
@@ -4559,7 +4557,7 @@ private:
         }
         const char* tip = mode == WindowMode::Windowed     ? "Auto: the largest window that fits your desktop."
                           : mode == WindowMode::Fullscreen ? "Fullscreen takes over the display. Desktop keeps your current resolution."
-                                                           : "Borderless: a frameless window at desktop resolution.";
+                                                           : "A frameless window at desktop resolution.";
         row("Resolution", tip);
         if (ImGui::BeginCombo("##resolution", current.c_str())) {
             if (ImGui::Selectable(automatic, !custom_resolution && settings.resolution_x == 0)) {
@@ -4631,18 +4629,18 @@ private:
             ImGui::SameLine();
             ImGui::TextColored(kNote, "Uneven at %.0f Hz", refresh);
             char tip[256];
-            std::snprintf(tip, sizeof tip, "Your display runs at %.0f Hz, which doesn't divide evenly by %d fps, so motion may stutter. Turn off V-Sync, set your display to a multiple of %d Hz, or use G-Sync or FreeSync.", refresh, settings.frame_rate, settings.frame_rate);
+            std::snprintf(tip, sizeof tip, "Your display's %.0f Hz isn't a multiple of %d fps, so motion may stutter. Turn off V-Sync, use G-Sync or FreeSync, or set the display to a multiple of %d Hz.", refresh, settings.frame_rate, settings.frame_rate);
             tooltip(tip);
         }
         static const char* const kVsync[] = {"Off", "On"};
         int vsync = settings.vsync != 0 ? 1 : 0;
-        if (combo_row("V-Sync", "Syncs frames to your display to prevent tearing.", vsync, kVsync, 2)) {
+        if (combo_row("V-Sync", "Prevents tearing.", vsync, kVsync, 2)) {
             settings.vsync = vsync;
         }
 
         section("HUD");
         bool show_hud = !settings.hide_hud;
-        if (check_row("Show HUD", "Turn off for a clean picture when taking screenshots or recording. Hides all the HUD options below.", show_hud)) {
+        if (check_row("Show HUD", "Off hides everything below, for screenshots and video.", show_hud)) {
             settings.hide_hud = !show_hud;
         }
         // the elements below keep their ticks while the master switch is off: turning the HUD back on brings back the same mix
@@ -4650,7 +4648,7 @@ private:
         {
             const SDL_DisplayMode* display = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
             const int height = settings.resolution_y > 0 ? settings.resolution_y : display != nullptr ? display->h : 0;
-            const char* tip = "Auto keeps the original size up to 1080p and scales it down above that.";
+            const char* tip = "Auto is the original size up to 1080p, smaller above.";
             row("HUD scale", tip);
             bool automatic = settings.hud_size == 0;
             if (ImGui::Checkbox("Auto##hud", &automatic)) {
@@ -4669,22 +4667,22 @@ private:
         }
         // the elements as two columns of ticks under a small heading each, not one long form: what is always on screen, and what comes and goes
         const Tick on_screen[] = {
-            {"Score and special meter", "Shows your score and the special meter, top left.", &settings.hud_score},
-            {"Timer", "Shows the session clock.", &settings.hud_clock},
-            {"Trick string", "Shows the names and points of the tricks in your current combo.", &settings.hud_trick_string},
-            {"Switch / fakie icon", "Shows when you're riding switch or fakie.", &settings.hud_switch_icon},
+            {"Score and special meter", "", &settings.hud_score},
+            {"Timer", "", &settings.hud_clock},
+            {"Trick string", "The tricks and points of your current combo.", &settings.hud_trick_string},
+            {"Switch / fakie icon", "", &settings.hud_switch_icon},
         };
         const Tick pop_ups[] = {
-            {"Manual balance meter", "Shows the balance bar while you hold a manual.", &settings.hud_manual_meter},
-            {"Grind balance meter", "Shows the PlayStation version's grind balance bar, which the PC version never had.", &settings.grind_meter},
-            {"Trick tips", "Shows the game's tips as you skate.", &settings.trick_tips},
+            {"Manual balance meter", "", &settings.hud_manual_meter},
+            {"Grind balance meter", "From the PlayStation version. The PC version never had it.", &settings.grind_meter},
+            {"Trick tips", "", &settings.trick_tips},
         };
         const Tick enhancements[] = {   // none of them in the original game
-            {"Song title", "Shows the artist and title when a new song starts.", &settings.music_now_playing},
-            {"New gaps", "The first time you land a gap, shows its name and how many gaps you've found in the level.",
+            {"Song title", "Artist and title when a song starts.", &settings.music_now_playing},
+            {"New gaps", "Each new gap's name, and how many you've found in the level.",
              &settings.new_gap_message},
-            {"Trophies", "Shows a card when you earn a trophy.", &settings.trophy_popups},
-            {"FPS counter", "Shows frames per second, top right.", &settings.show_fps},
+            {"Trophies", "A card when you earn one.", &settings.trophy_popups},
+            {"FPS counter", "", &settings.show_fps},
         };
         tick_columns("##hudticks", "On screen", on_screen, std::size(on_screen), "Meters and pop-ups", pop_ups, std::size(pop_ups), "Enhancements",
                      enhancements, std::size(enhancements));
@@ -4693,21 +4691,21 @@ private:
 
     void graphics_tab() {
         section("Resolution and output");
-        combo_row("Render resolution", "How sharp the game draws. Native uses your window's full resolution.", settings.internal_resolution, kInternalResolutionOptions.data(),
+        combo_row("Render resolution", "Native is your window's full resolution.", settings.internal_resolution, kInternalResolutionOptions.data(),
                   kInternalResolutionOptions.size());
         // the output looks scale a picture smaller than the window, so they exist at the two original sizes only: at Native the target is the window's own (or a
         // supersampled one that comes down through its own filter) and the look is always Clean. The stored choice is kept for the PSX and PC sizes. The Output and the
         // PSX dither rows are shown only at those sizes
         const bool native = settings.internal_resolution >= 2;
         if (!native) {
-            combo_row("Output", "How the image is scaled to the window. CRT adds scanlines and a phosphor mask.", settings.scaling, kScalingOptions.data(),
+            combo_row("Output", "CRT adds scanlines and a phosphor mask.", settings.scaling, kScalingOptions.data(),
                       kScalingOptions.size());
         }
         check_row("Curved screen",
-                  "Curves the image like a CRT screen.", settings.crt_curve);
+                  "", settings.crt_curve);
         if (!native) {
             ImGui::BeginDisabled(settings.internal_resolution != 0);
-            check_row("PSX dither", "Recreates the PSX's dithered 15-bit color. Needs the PSX render resolution.", settings.psx_dither);
+            check_row("PSX dither", "The PSX's dithered 15-bit color. Needs the PSX render resolution.", settings.psx_dither);
             ImGui::EndDisabled();
             note_if(settings.internal_resolution != 0, "Needs the PSX render resolution");
         }
@@ -4715,7 +4713,7 @@ private:
         section("Quality");
         ImGui::BeginDisabled(!native);
         int supersample = supersample_option_index(settings.supersample);
-        if (combo_row("Supersampling", "Draws above your display's resolution for the cleanest image. Needs a powerful graphics card, and is lowered automatically if the game struggles. Needs the Native render resolution.",
+        if (combo_row("Supersampling", "The cleanest image, for powerful graphics cards. Lowers itself if the game struggles. Needs the Native render resolution.",
                       supersample, kSupersampleOptions.data(), kSupersampleOptions.size())) {
             settings.supersample = kSupersampleValues[static_cast<std::size_t>(supersample)];
         }
@@ -4727,11 +4725,11 @@ private:
             settings.msaa = msaa == 0 ? 0 : 2 << (msaa - 1);
         }
         ImGui::BeginDisabled(settings.msaa == 0);
-        check_row("Transparency anti-aliasing", "Also smooths fences, foliage and other cut-out textures. Needs anti-aliasing.", settings.smooth_cutouts);
+        check_row("Transparency anti-aliasing", "Smooths fences and foliage too. Needs anti-aliasing.", settings.smooth_cutouts);
         ImGui::EndDisabled();
         note_if(settings.msaa == 0, "Needs anti-aliasing");
         combo_row("Ambient occlusion",
-                  "Adds soft shadows where surfaces meet, for extra depth.",
+                  "Soft shadows where surfaces meet.",
                   settings.ambient_occlusion, kAmbientOcclusionOptions.data(), kAmbientOcclusionOptions.size());
         static const auto fog_names = [] {
             std::array<const char*, std::tuple_size_v<std::remove_cvref_t<decltype(kFogOptions)>>> names{};
@@ -4741,7 +4739,7 @@ private:
             return names;
         }();
         int fog = fog_option_index(settings.fog_distance);
-        if (combo_row("Draw distance", "How far you can see before the fog. PSX and PC keep the original object pop-in. Farther settings draw every object in full detail.",
+        if (combo_row("Draw distance", "How far you see before the fog. PSX and PC keep the original object pop-in.",
                       fog, fog_names.data(), fog_names.size())) {
             settings.fog_distance = kFogOptions[static_cast<std::size_t>(fog)].distance;
         }
@@ -4753,10 +4751,10 @@ private:
         }
         namespace im = opentony::runtime::imported;
         const bool dc_levels = dreamcast_has(im::kLevels), dc_skaters = dreamcast_has(im::kSkaters), dreamcast = dc_levels || dc_skaters;
-        const std::string texture_help = !dreamcast ? "PC textures are higher resolution. PSX uses the console's originals."
-                                                    : std::string("PC textures are higher resolution, and THPS1's ") +
+        const std::string texture_help = !dreamcast ? ""
+                                                    : std::string("On PC, THPS1's ") +
                                                           (dc_levels && dc_skaters ? "levels and skaters" : dc_levels ? "levels" : "skaters") +
-                                                          " come from your Dreamcast disc. PSX uses the console's originals.";
+                                                          " come from your Dreamcast disc.";
         const char* const texture_sets[] = {dreamcast ? "PC + Dreamcast (higher resolution)" : "PC (higher resolution)", "PSX (original console)"};
         int texture_set = settings.use_psx_textures ? 1 : 0;
         if (combo_row("Texture set", texture_help.c_str(), texture_set, texture_sets, 2)) {
@@ -4764,18 +4762,18 @@ private:
         }
         static const char* const kColours[] = {"PC (lighter)", "PSX (richer color)"};
         int colour = settings.psx_colour ? 1 : 0;
-        if (combo_row("Color balance", "PC is brighter. PSX is deeper and darker.", colour, kColours, 2)) {
+        if (combo_row("Color balance", "", colour, kColours, 2)) {
             settings.psx_colour = colour == 1;
         }
         ImGui::BeginDisabled(settings.use_psx_textures);
         check_row("True-color textures",
-                  "Shows PC textures in full 24-bit color, which removes banding. The first launch after changing this takes a few seconds longer.",
+                  "PC textures without color banding. The next launch takes a few seconds longer.",
                   settings.true_colour);
         ImGui::EndDisabled();
         note_if(settings.use_psx_textures, "Not available with PSX textures");
         int filtering = texture_filtering_index(settings);
         if (combo_row("Texture filtering",
-                      "Original keeps the pixelated look. Bilinear and Trilinear smooth textures; Anisotropic also keeps distant ground sharp.",
+                      "Original is pixelated, the others smooth. Anisotropic also keeps distant ground sharp.",
                       filtering, kTextureFilteringOptions.data(), kTextureFilteringOptions.size())) {
             set_texture_filtering(settings, filtering);
         }
@@ -4785,15 +4783,15 @@ private:
         // enhancedgraphics.md: one box per effect at a fixed strength; your own presets keep them, the built-in ones leave them
         section("Graphical Enhancements");
         const Tick atmosphere[] = {
-            {"Distance haze", "Adds soft haze over distant scenery.", &settings.haze},
-            {"Mist and dust", "Adds low mist over open ground at dawn and in rain (with weather), and dust drifting in light beams indoors.", &settings.ground_mist,
+            {"Distance haze", "", &settings.haze},
+            {"Mist and dust", "Low mist at dawn and in rain, and dust in light beams indoors.", &settings.ground_mist,
              &settings.ambient_effects},
         };
         const Tick light[] = {
-            {"Glow and sun rays", "Makes lights, sparks and the sun glow softly. With a chosen time of day, adds rays from the sun.", &settings.glow, &settings.sun_shafts},
-            {"Enhanced night lighting", "Windows, lamps and signs light up at night and light what is near them. Only with a chosen time of day. Off: the game's own lights.",
+            {"Glow and sun rays", "Soft glow on lights, sparks and the sun. Sun rays need a chosen time of day.", &settings.glow, &settings.sun_shafts},
+            {"Enhanced night lighting", "Windows, lamps and signs light up at night. Needs a chosen time of day.",
              &settings.night_lights},
-            {"Film grain", "Adds fine moving grain and slightly darkened corners, as on film.", &settings.film_grain},
+            {"Film grain", "Fine grain and slightly darker corners.", &settings.film_grain},
         };
         tick_columns("##enhancements", "Atmosphere", atmosphere, std::size(atmosphere), "Light and lens", light, std::size(light));
     }
@@ -4862,7 +4860,7 @@ private:
         int count = 0;
         SDL_JoystickID* pads = SDL_GetGamepads(&count);
         const char* name = count > 0 ? SDL_GetGamepadNameForID(pads[0]) : nullptr;
-        dim_wrapped("These settings apply to every controller, for both players. Choose who uses which controller in Players.");
+        dim_wrapped("For every controller, both players. Choose who uses which in Players.");
         section("Controller");
         row("Connected", "Xbox, PlayStation and most other controllers are supported.");
         if (count == 0) {
@@ -4880,12 +4878,12 @@ private:
         }
         note_if(settings.movement_stick == MovementStick::Right, "The left stick controls the camera");
         static const char* const kButtonIcons[] = {"Off", "Automatic", "Xbox", "PlayStation", "Original PSX"};
-        combo_row("Button icons", "Shows your controller's buttons in Arcade Mode's menus and messages. Classic Mode and Split Screen keep the original messages. Automatic picks them for your controller. Original PSX is the button pictures of the PlayStation game. Off keeps the original messages.",
+        combo_row("Button icons", "The buttons shown in Arcade Mode's menus and messages. Automatic matches your controller. Original PSX uses the PlayStation game's pictures. Off keeps the original messages.",
                   settings.button_icons, kButtonIcons, 5);
         static const char* const kMenuBack[] = {"B / circle", "Y / triangle (original)"};
-        combo_row("Menu Back button", "The button that goes back in the game's menus. With B / circle, Y / triangle still works too. While you skate, both do their usual moves.", settings.menu_back, kMenuBack, 2);
+        combo_row("Menu Back button", "Goes back in the game's menus. With B / circle, Y / triangle still works too.", settings.menu_back, kMenuBack, 2);
         combo_row("Vibration", "Use in-game option follows the game's own vibration setting.", settings.vibration, kSwitchOptions.data(), kSwitchOptions.size());
-        check_row("DirectInput support (slow)", "For older controllers that aren't detected otherwise. Can slow startup by up to 20 seconds. Restart to apply.", settings.directinput_pads);
+        check_row("DirectInput support (slow)", "For older controllers that aren't detected. Can slow startup by up to 20 seconds. Restart to apply.", settings.directinput_pads);
 
         section("Camera stick");
         check_row("Free camera", "Uses the other stick to look around the skater.", settings.camera_stick);
@@ -4931,7 +4929,7 @@ private:
             ImGui::EndTable();
         }
         ImGui::Spacing();
-        if (button("Reset buttons", "Restores the default buttons.")) {
+        if (button("Reset buttons", "")) {
             bindings.pad = tables->default_pad;
         }
         binding_problems_box();
@@ -5081,7 +5079,7 @@ private:
             ImGui::EndTable();
         }
         ImGui::Spacing();
-        if (button("Reset hotkeys", "Restores the default hotkeys.")) {
+        if (button("Reset hotkeys", "")) {
             for (std::size_t h = 0; h < kHotkeyCount; ++h) {
                 settings.hotkeys[h] = default_hotkey(static_cast<Hotkey>(h));
             }
@@ -5090,11 +5088,11 @@ private:
 
     void audio_tab() {
         section("Volume");
-        slider_row("Music", "Music volume at launch. Can also be changed in-game.", settings.music_level, 0, 10);
-        slider_row("Sound effects", "Sound effects volume at launch. Can also be changed in-game.", settings.sfx_level, 0, 10);
+        slider_row("Music", "At launch. Can also be changed in the game.", settings.music_level, 0, 10);
+        slider_row("Sound effects", "At launch. Can also be changed in the game.", settings.sfx_level, 0, 10);
 
         ImGui::BeginDisabled(!settings.trophy_popups);
-        check_row("Trophy sound", "Plays a chime when you earn a trophy. Needs Trophies on in Display > HUD.", settings.trophy_sound);
+        check_row("Trophy sound", "A chime with each trophy. Needs Trophies on in Display > HUD.", settings.trophy_sound);
         ImGui::EndDisabled();
 
         if (!music_index.started()) {
@@ -5133,7 +5131,7 @@ private:
             songs += on ? good : 0;
             if (folder.missing) {
                 ImGui::TextColored(kNote, "Not found");
-                tooltip("Its songs are back when the folder is.");
+                tooltip("Its songs come back when the folder does.");
             } else {
                 if (good != 0 || bad == 0) {
                     ImGui::TextColored(kDim, "%zu song%s", good, good == 1 ? "" : "s");
@@ -5150,7 +5148,7 @@ private:
             if (folder.name.rfind(opentony::music::kAddedPrefix, 0) == 0) {
                 ImGui::SameLine();
                 removed = button("Remove");
-                tooltip("Takes the folder off this list. Your files stay where they are.");
+                tooltip("Your files stay where they are.");
             }
             ImGui::PopID();
             return removed;
@@ -5179,14 +5177,14 @@ private:
         if (button("Add folder")) {
             open_dialog(Pick::MusicFolder);
         }
-        tooltip("Pick a folder of music. Its songs play from where they are.");
+        tooltip("Pick any folder of music. Nothing is copied.");
         ImGui::SameLine();
         if (button("Open folder")) {
             std::error_code ec;
             fs::create_directories(music_root(), ec);
             open_in_explorer(music_root());
         }
-        tooltip("Opens Mods\\Music. Songs and music packs you put there are found too.");
+        tooltip("Opens Mods\\Music. Songs and music packs in it play too.");
         ImGui::SameLine();
         if (button("Rescan")) {
             rescan_music();
@@ -5240,10 +5238,10 @@ private:
         section("Soundtracks");
         if (discs) {
             bool shuffle = settings.custom_music ? settings.music_shuffle : settings.disc_music_shuffle;
-            if (check_row("Shuffle", "Plays the songs in a random order.", shuffle)) {
+            if (check_row("Shuffle", "", shuffle)) {
                 settings.music_shuffle = settings.disc_music_shuffle = shuffle;
             }
-            check_row("Match songs to levels", "On: THPS1's songs play on THPS1's levels, THPS2's on THPS2's, and so on. Off: every song plays everywhere.", settings.music_by_level);
+            check_row("Match songs to levels", "THPS1's songs on THPS1's levels, THPS2's on THPS2's, and so on.", settings.music_by_level);
         }
         const auto turn = [&](const std::string& name, bool on) {
             off.erase(std::remove(off.begin(), off.end(), name), off.end());
@@ -5375,13 +5373,13 @@ private:
     void gameplay_tab() {
         section("Skating");
         static const char* const kAutokick[] = {"Off", "On", "On until stopped"};   // in Settings::autokick's order
-        combo_row("Autokick", "Keeps the skater rolling without pushing. \"On until stopped\" pauses it when you brake to a stop, until you push forward, ollie or do a trick.",
+        combo_row("Autokick", "Keeps the skater rolling. \"On until stopped\" pauses when you brake to a stop, until you push, ollie or do a trick.",
                   settings.autokick, kAutokick, 3);
         static const char* const kViews[] = {"Classic (2 views)", "Extended (6 views)"};
-        combo_row("Camera views", "The cameras the in-game camera button switches between.", settings.camera_views, kViews, 2);
+        combo_row("Camera views", "The views the camera button goes through.", settings.camera_views, kViews, 2);
 
         section("THPS2 Classic Mode");
-        check_row("Intro movies", "Plays the intro movies at startup.", settings.play_movies);
+        check_row("Intro movies", "Play at startup.", settings.play_movies);
         check_row("All cheats unlocked", "Your save isn't changed.", settings.unlock_cheats);
         check_row("All movies unlocked", "Your save isn't changed.", settings.unlock_movies);
     }
@@ -5463,8 +5461,7 @@ private:
         const FontsState& st = fonts_state();
         ImGui::BeginDisabled(!st.have);
         check_row("Vector fonts",
-                  st.have ? "Draws the game's lettering redrawn as clean outlines in its own style, sharp at your resolution. So far the chrome font "
-                            "(park editor menus, gap messages, Arcade screens); the other fonts look as they always have."
+                  st.have ? "Sharp lettering at your resolution, for the chrome font (park editor, gap messages, Arcade screens)."
                           : "Generate fonts first with Upscale fonts...",
                   settings.vector_fonts);
         ImGui::EndDisabled();
@@ -5474,8 +5471,8 @@ private:
         const bool up_to_date = st.have && st.current;
         ImGui::BeginDisabled(task.running || !st.source || up_to_date);
         const char* label = up_to_date ? "Fonts up to date" : st.have ? "Update fonts..." : "Upscale fonts...";
-        const char* tip = up_to_date ? "The fonts are already drawn for this resolution by this version. A new resolution or a newer version enables this again."
-                                     : "Redraws the game's fonts as sharp outlines at your resolution. Takes a few seconds.";
+        const char* tip = up_to_date ? "Already drawn for this resolution."
+                                     : "Draws the fonts for your resolution. Takes a few seconds.";
         const bool pressed = ImGui::Button(label);
         tooltip(tip, ImGuiHoveredFlags_AllowWhenDisabled);
         if (pressed) {
@@ -5523,12 +5520,12 @@ private:
         const bool detail = settings.texture_filter == 1 && settings.anisotropy != 0;
         const char* tip = !have    ? "Generate textures first with Upscale textures..."
                           : !detail ? "Needs Smooth texture filtering and anisotropic filtering."
-                                    : "Uses the high-resolution texture set. At 4x it needs about 190 MB of extra video memory.";
+                                    : "4x needs about 190 MB more video memory.";
         ImGui::BeginDisabled(!have || !detail);
         check_row("Upscaled textures", tip, settings.upscaled_textures);
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (button("Upscale textures...", "Generates, updates or deletes high-resolution textures.")) {
+        if (button("Upscale textures...", "Make, update or delete high-resolution textures.")) {
             open_upscale();
         }
         ImGui::SameLine();
@@ -5575,9 +5572,9 @@ private:
         const std::vector<us::Fetch> plan = us::download_plan(where.upscaler(), options);
         const bool have = us::set_exists(st);
         ImGui::PushTextWrapPos(width - ImGui::GetStyle().WindowPadding.x);
-        ImGui::TextWrapped("Creates high-resolution textures on this PC. An AI model upscales the world textures. HUD and menu art are scaled pixel for pixel.");
+        ImGui::TextWrapped("An AI model on this PC redraws the world's textures. HUD and menu art are only enlarged.");
         ImGui::Spacing();
-        ImGui::TextColored(kDim, "%s", "Needs a Vulkan-capable graphics card. Takes about 10 to 15 minutes, and you can cancel and resume later.");
+        ImGui::TextColored(kDim, "%s", "Needs a Vulkan graphics card. Takes 10 to 15 minutes. You can cancel and resume later.");
 
         section("Status");
         const auto status_row = [this](const char* label, const std::string& value) {
@@ -5625,7 +5622,7 @@ private:
         if (plan.empty()) {
             ImGui::TextColored(kDim, "%s", "Both are installed.");
         } else {
-            ImGui::TextColored(kDim, "Downloads from GitHub when you start (%.0f MB) and is verified. Not included with THPSource2.",
+            ImGui::TextColored(kDim, "Downloaded from GitHub when you start (%.0f MB).",
                                static_cast<double>(us::download_bytes(plan)) / 1048576.0);
         }
         ImGui::PopTextWrapPos();
@@ -5636,20 +5633,19 @@ private:
         if (have && st.census_new > 0) {
             ImGui::PushTextWrapPos(width - ImGui::GetStyle().WindowPadding.x);
             ImGui::PushStyleColor(ImGuiCol_Text, kNote);
-            ImGui::TextWrapped("%s", "New levels' or skaters' textures can now be upscaled. Update scans and upscales only those (a few minutes); "
-                                     "the textures you already have are kept.");
+            ImGui::TextWrapped("%s", "You have new levels or skaters to upscale. Update does only those, in a few minutes.");
             ImGui::PopStyleColor();
             ImGui::PopTextWrapPos();
             ImGui::Spacing();
         }
         ImGui::BeginDisabled(task.running || !check.usable());
-        if (button(have ? "Update" : "Start", "Downloads what's needed, scans the game's textures and upscales them. Progress is saved.",
+        if (button(have ? "Update" : "Start", "Progress is saved.",
                    px(120.0f))) {
             start_upscale();
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(st.upscaled == 0);
-        if (button("Delete", "Deletes the upscaled textures. The upscaler is kept, so you can regenerate them without downloading again.")) {
+        if (button("Delete", "The upscaler is kept, so you can make them again without a download.")) {
             std::error_code ec;
             fs::remove_all(where.upscaled(), ec);
             settings.upscaled_textures = false;
@@ -5689,7 +5685,7 @@ private:
     // the launcher's score initials (OT_INITIALS): on the Gameplay tab, its one place
     void initials_row() {
         {
-            const char* tip = "Default initials for new high scores, in every mode. Leave empty to use the game's own.";
+            const char* tip = "For new high scores in every mode. Empty uses the game's own.";
             if (console) {
                 arcade_initials(tip);
                 return;
@@ -7901,7 +7897,7 @@ private:
                 }
                 ImGui::EndCombo();
             }
-            tooltip("The Moveset (Settings > Player) the runs were played with. New bests count within one moveset.");
+            tooltip("The Moveset the runs were played with. Each has its own bests.");
         }
         const sc::Board kind = board_of_kind(board_kind);
         if (kind == sc::Board::Competitions && board_level != kAllLevels && !opentony::stats::is_board_contest(board_level)) {   // a level of another board
@@ -8503,7 +8499,7 @@ private:
                 }
             }
             ImGui::PopID();
-            shuffle_box("skater", settings.shuffle_skater, "A different skater every time you change level in Arcade. Restarting a level keeps the skater.");
+            shuffle_box("skater", settings.shuffle_skater, "A different skater on each level. Restarting keeps the skater.");
             if (!settings.shuffle_skater) {
                 absent_skater_line(settings.new_skater);
             }
@@ -8523,14 +8519,14 @@ private:
                 ImGui::EndCombo();
             }
             ImGui::EndDisabled();
-            shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater. Off: the style you chose for them, or their first.");
+            shuffle_box("style", settings.arcade_shuffle_style, "A random style for each skater.");
         }
         player_deck_row();
         moves_rows();
         trick_set_row();
         stats_row();
         // each skater's own; with the skater shuffled the row sets every skater's
-        row("Trucks", "How quickly you turn on the ground: Tight is slowest, Loose is fastest.");
+        row("Trucks", "Tight turns slowest, Loose fastest.");
         if (combo("##trucks", settings.arcade_trucks[k], kTruckNames.data(), kTruckNames.size()) && settings.shuffle_skater) {
             settings.arcade_trucks.fill(settings.arcade_trucks[k]);
         }
@@ -8544,8 +8540,8 @@ private:
 
         section("Time and weather");
         {
-            static constexpr const char* kTimeTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
-            static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
+            static constexpr const char* kTimeTip = "Fast Cycle is a whole day in two minutes. Real Time follows your PC's clock.";
+            static constexpr const char* kWeatherTip = "Outdoor levels only.";
             // a column a mode; on a narrow window the labels give up room first
             const float gap = px(24.0f);
             const float room = ImGui::GetContentRegionAvail().x;
@@ -8788,7 +8784,7 @@ private:
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate, chosen in the game. Every level and skater is unlocked and every stat is at 10. Your save isn't affected.");
+        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate. Every skater is unlocked and every stat is at 10. Your save isn't affected.");
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
@@ -8823,6 +8819,11 @@ private:
             const std::size_t from = at + 2;
             const std::size_t end = line.find(" |", from);
             last_card_played = line.substr(from, end == std::string::npos ? std::string::npos : end - from);
+            if (const long seconds = std::strtol(last_card_played.c_str() + 7, nullptr, 10); seconds > 0) {   // ("played 534s")
+                last_card_played = "played " + (seconds < 60 ? std::to_string(seconds) + " s"
+                                                : seconds < 3600 ? std::to_string(seconds / 60) + " min"
+                                                                 : std::to_string(seconds / 3600) + " h " + std::to_string(seconds / 60 % 60) + " min");
+            }
         }
         last_card_rounds.clear();
         if (last_mode == kLastModeSplit) {
@@ -9140,9 +9141,9 @@ private:
         static constexpr const char* kModeTips[kSplitModeCount] = {
             "Skate together. No timer, no score.",
             "The most points in the time limit wins.",
-            "Trick on objects to tag them with your color. Beat a tag with a bigger trick. Most tags wins.",
+            "Trick on objects to tag them in your color. A bigger trick takes a tag. Most tags wins.",
             "Tag the other player to pass it on. Least time as it wins.",
-            "Take turns setting a score in 10 seconds. Fail to beat it and earn a letter. Spell the word and you lose.",
+            "Take turns to beat a score in 10 seconds. Fail and you get a letter. Spell the word and you lose.",
             "Biggest single combo wins. A bail only costs the current combo.",
             "Most unique gaps landed wins. Repeats and bails don't count."};
         const int mode = std::clamp(settings.split_mode, 0, static_cast<int>(kSplitModeCount) - 1);
@@ -9154,10 +9155,10 @@ private:
         ImGui::TextColored(kDim, "%s", kModeTips[mode]);
         ImGui::PopTextWrapPos();
         if (mode == kSplitGapHunt) {
-            check_row("Show the gaps", "Every gap glows where it starts and ends. Each player sees which ones they still need.", settings.split_show_gaps);
+            check_row("Show the gaps", "Gaps glow at both ends. Each player sees the ones they still need.", settings.split_show_gaps);
         }
         if (split_mode_timed(mode)) {
-            combo_row("Time limit", "Length of each round. Replays are only available for rounds of two minutes or less.",
+            combo_row("Time limit", "Replays need rounds of two minutes or less.",
                       settings.split_time, kSplitTimeNames.data(), kSplitTimeNames.size());
         }
         if (horse) {
@@ -9187,8 +9188,8 @@ private:
         shuffle_box("splitlevel", settings.split_shuffle_level, "Random level each start.");
         note_if(horse, "Horse is played full screen, one turn at a time");
         {   // the page's own time of day and weather
-            static constexpr const char* kWeatherTip = "Overcast, rain, snow or clear skies. Indoor levels are unaffected.";
-            static constexpr const char* kTip = "The lighting and sky. Fast Cycle runs a whole day in two minutes; Real Time follows your PC's clock.";
+            static constexpr const char* kWeatherTip = "Outdoor levels only.";
+            static constexpr const char* kTip = "Fast Cycle is a whole day in two minutes. Real Time follows your PC's clock.";
             row("Time of day", kTip);
             shuffle_combo("splittime", settings.split_time_of_day, kTimeOfDayNames.data(), kTimeOfDayNames.size(), settings.split_shuffle_time_of_day, kTip);
             shuffle_box("splittime", settings.split_shuffle_time_of_day, "A random time of day each start.");
@@ -9225,7 +9226,7 @@ private:
                 player.style = style_ref_for(who, player.style);   // the skater before's
                 style_row(who, player.look, player.style, player.shuffle_style, false);
             }
-            static constexpr const char* kTricksTip = "The skater's tricks from the game the level is from, the skater's own, or a set of yours. If both players pick the same skater, they share player 1's set.";
+            static constexpr const char* kTricksTip = "The tricks of the level's game, the skater's own, or a set of yours. Two of the same skater share player 1's set.";
             row("Tricks", kTricksTip);
             {
                 const float edit_width = ImGui::CalcTextSize("Edit tricks...").x + style.FramePadding.x * 2.0f + px(8.0f);
@@ -9234,13 +9235,13 @@ private:
                 tooltip(kTricksTip);
                 ImGui::SameLine();
                 ImGui::BeginDisabled(tricks_catalog() == nullptr);
-                if (button("Edit tricks...", "Creates and edits this player's trick set.", edit_width)) {
+                if (button("Edit tricks...", "", edit_width)) {
                     open_split_trick_editor(p);
                 }
                 ImGui::EndDisabled();
             }
             deck_row(p);
-            static constexpr const char* kHandicapTip = "Every stat starts at max. A handicap lowers all of this skater's stats, down to -7.";
+            static constexpr const char* kHandicapTip = "Lowers all of this skater's stats.";
             slider_row("Handicap", kHandicapTip, player.handicap, kHandicapMin, 0, player.handicap == 0 ? "Max" : "%d");
             row("Plays with", "Change in Settings > Controls.");
             ImGui::AlignTextToFramePadding();
@@ -9260,7 +9261,7 @@ private:
         form_control = saved_control;
         ImGui::Spacing();
         if (settings.player_two_device == kPlayerTwoKeyboard && settings.player_one_device != 2 && settings.player_one_device != 3) {
-            dim_wrapped("Both players are on the keyboard. Set player 2's keys in Settings > Controls > Players. Some keyboards can't register many keys pressed at once.");
+            dim_wrapped("Both players are on the keyboard. Set player 2's keys in Settings > Controls > Players. Some keyboards miss keys when many are pressed.");
         }
         if (const int one = chosen_skater(settings.split_players[0]); one == chosen_skater(settings.split_players[1]) && !opentony::runtime::new_skaters::is_new(one) && settings.split_players[0].trick_set != settings.split_players[1].trick_set) {
             dim_wrapped("Same skater for both players: they share player 1's tricks.");
@@ -9339,7 +9340,7 @@ private:
         } else {
             combo("##p2device", settings.player_two_device, kPlayerTwoDevices.data(), kPlayerTwoDevices.size());
         }
-        tooltip(p == 0 ? "Player 1's input device in Split Screen." : "Player 2's input device in Split Screen. With the keyboard, player 2 uses the second key set below.");
+        tooltip(p == 0 ? "For Split Screen." : "For Split Screen. On the keyboard, player 2 uses the second key set below.");
         const int pad = player_controller(p);
         if (pad >= 0) {
             if (!pads[static_cast<std::size_t>(pad)].empty()) {
@@ -9473,18 +9474,18 @@ private:
             ImGui::EndTable();
         }
         ImGui::Spacing();
-        if (button("Reset player 1's keys", "Restores player 1's default keys.")) {
+        if (button("Reset player 1's keys", "")) {
             bindings.keys = tables->default_keys;
         }
         ImGui::SameLine();
-        if (button("Reset player 2's keys", "Restores player 2's default keys.")) {
+        if (button("Reset player 2's keys", "")) {
             settings.player_two_keys = default_player_two_keys();
         }
         binding_problems_box();
     }
 
     void trick_set_row() {
-        static constexpr const char* kTip = "The tricks in Arcade Mode: the skater's own from the level's game or one you choose, or a set of yours. A skater without tricks in that game uses their THPS2 ones. Classic Mode uses each skater's own.";
+        static constexpr const char* kTip = "For Arcade Mode: the skater's own, from the level's game or one you choose, or a set of yours.";
         const TrickCatalog* catalog = tricks_catalog();
         // the games the skater has tricks of their own in; a shuffled one can be anybody
         std::vector<int> games{2};
@@ -9535,7 +9536,7 @@ private:
         }
         tooltip(kTip);
         ImGui::SameLine();
-        const bool edit = button("Edit tricks...", "Creates and edits trick sets.",
+        const bool edit = button("Edit tricks...", "",
                                  edit_width);
         if (nav_row >= 0) {
             nav_spot(0, nav_row, true);
@@ -9556,7 +9557,7 @@ private:
     // choice is in grey under it; Custom: a box a move, side by side
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
-        static constexpr const char* kTip = "The moves, speed and jump of Arcade Mode and Split Screen. Each choice has its own leaderboards. Some goals in THPS4's Career need the THPS4 moves.";
+        static constexpr const char* kTip = "Moves, speed and jump in Arcade Mode and Split Screen. Each has its own leaderboards. Some THPS4 Career goals need the THPS4 moves.";
         row("Moveset", kTip);
         ImGui::SetNextItemWidth(control_width());
         int choice = static_cast<int>(moves::parse_choice(settings.moves));
@@ -9598,9 +9599,9 @@ private:
 
     // Settings > Player's Stats row: Arcade's stats (one table for every skater) and the button to the Edit Stats page
     void stats_row() {
-        static constexpr const char* kTip = "Arcade Mode's stats, the same for every skater. All at 10 by default.";
+        static constexpr const char* kTip = "For Arcade Mode, the same for every skater.";
         row("Stats", kTip);
-        text_and_button(arcade_stats_summary(settings), "Edit stats...", "Sets the ten stats every skater plays in Arcade Mode.", false, [this] { view = View::ArcadeStats; });
+        text_and_button(arcade_stats_summary(settings), "Edit stats...", "", false, [this] { view = View::ArcadeStats; });
     }
 
     // The Edit Stats page (2026-12-19, simplified): one table of ten stats (0..10) for every skater, the deck bonus, and Default. The file keeps its 20 rows
@@ -9611,7 +9612,7 @@ private:
     void arcade_stats_page() {
         static constexpr std::array<int, 10> kDeckBonus = {20, 20, 20, 20, 0, 20, 0, 0, 0, 0};          // tenths, before the cap
         static constexpr std::array<int, 10> kStatLimit = {100, 100, 130, 110, 100, 130, 100, 130, 130, 130};   // tenths
-        static constexpr const char* kDeckTip = "The best deck's bonus from the Skate Shop, as with every deck bought. At 10: Ollie +2, Speed +1, Landing +2. "
+        static constexpr const char* kDeckTip = "The best Skate Shop deck's bonus. At 10: Ollie +2, Speed +1, Landing +2. "
                                                 "Lower stats also get up to +2 on Air and Hangtime.";
         if (settings.arcade_vanilla_stats != PerSkater<int>{}) {
             settings.arcade_vanilla_stats.fill(0);   // an older file's Original stats: this page has no such choice
@@ -9777,7 +9778,7 @@ private:
                 gone = false;
             }
         }
-        row("Style", "This skater's looks from each game. THPS3's and THPS4's need their disc imported.");
+        row("Style", "Looks from each game. THPS3's and THPS4's need their disc.");
         ImGui::SetNextItemWidth(control_width() - shuffle_box_width() - ImGui::GetStyle().ItemSpacing.x);
         ImGui::BeginDisabled(shuffle);
         const std::string shown = shuffle ? std::string(per_level ? "Random each level" : "Random each start") : worn != nullptr ? name_of(*worn) : own_name(look);
@@ -9822,7 +9823,7 @@ private:
             ImGui::EndCombo();
         }
         ImGui::EndDisabled();
-        shuffle_box("style", shuffle, per_level ? "A different style every time you change level in Arcade. Restarting a level keeps the style." : "A random style of this skater each start.");
+        shuffle_box("style", shuffle, per_level ? "A different style on each level. Restarting keeps the style." : "A random style of this skater each start.");
         if (gone && !shuffle) {
             indent_to_control();
             ImGui::TextColored(kDim, "%s", "The chosen style's disc isn't imported.");
@@ -9867,12 +9868,12 @@ private:
     std::string deck_show_skater;
     // Settings > Player's Deck row: the name and the button on one line; the picture is beside the skater (player_pictures)
     void player_deck_row() {
-        static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
+        static constexpr const char* kTip = "Looks only. Any skater can ride any deck.";
         const bool each_own = settings.shuffle_skater && !settings.arcade_shuffle_deck;   // a shuffled skater rides his own deck: none to choose here
         const DeckShown shown = deck_shown(-1);
         row("Deck", kTip);
         const std::string name = each_own ? "Each skater's own" : shown.shuffled ? "Random each start" : shown.deck.ref ? shown.deck.name : "Default deck";
-        text_and_button(name, "Choose deck...", each_own ? "Turn off the skater's Shuffle to choose a deck." : "Every deck of THPS2 and of the imported discs, with pictures.", each_own,
+        text_and_button(name, "Choose deck...", each_own ? "Turn off the skater's Shuffle to choose a deck." : "Every deck, with pictures.", each_own,
                         [this] { open_deck_page(-1); });
         if (shown.gone && !each_own) {
             indent_to_control();
@@ -9906,7 +9907,7 @@ private:
     }
 
     void deck_row(int target) {
-        static constexpr const char* kTip = "The deck on the board. Any skater rides any deck; the stats stay the same. Looks only.";
+        static constexpr const char* kTip = "Looks only. Any skater can ride any deck.";
         row("Deck", kTip);
         const auto [shown, shuffled, gone] = deck_shown(target);
         const float height = ImGui::GetFrameHeight() * 2.6f, width = height * 0.25f;
@@ -9930,7 +9931,7 @@ private:
         }
         ImGui::PopTextWrapPos();
         ImGui::PushID(target);
-        if (button("Choose deck...", "Every deck of THPS2 and of the imported discs, with pictures.", std::min(room, px(150.0f)))) {
+        if (button("Choose deck...", "Every deck, with pictures.", std::min(room, px(150.0f)))) {
             open_deck_page(target);
         }
         ImGui::PopID();
@@ -9991,10 +9992,10 @@ private:
             settings.deck_filter_skater = deck_show_skater;
         }
         const std::vector<int> shown = filter_decks(deck_list, deck_show_game, skater_filter, mine);
-        tooltip(("A random deck each start, from the " + std::to_string(shown.size()) + " shown here. Looks only: the stats stay the same.").c_str());
+        tooltip(("A random deck each start, from the " + std::to_string(shown.size()) + " shown here.").c_str());
         if (deck_target >= 0) {
             ImGui::SameLine();
-            if (button("Default", "Back to the deck the Split Screen gives this player on its own.")) {
+            if (button("Default", "Back to this player's usual deck.")) {
                 settings.split_players[static_cast<std::size_t>(deck_target)].deck.clear();
                 deck_shuffled(deck_target) = false;
             }
@@ -10274,7 +10275,7 @@ private:
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::Checkbox("Autoplay next", &settings.film_autoplay);
-        tooltip("Goes on to the next movie at the end.");
+        tooltip("");
         const float full_width = px(140.0f), volume_width = px(130.0f);
         const float word = ImGui::CalcTextSize("Volume").x;
         ImGui::SameLine();
@@ -10819,7 +10820,7 @@ private:
         if (ImGui::SliderInt("##songvolume", &settings.song_volume, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput)) {
             song.set_volume(settings.song_volume);
         }
-        tooltip("Volume, for this player only. The game has its own in Settings > Audio.");
+        tooltip("Volume here. The game's is in Settings > Audio.");
         ImGui::SetCursorScreenPos(ImVec2(lo.x, hi.y));
         ImGui::Dummy(ImVec2(0.0f, 0.0f));
     }
@@ -10911,7 +10912,7 @@ private:
         if (missing) {
             ImGui::PopStyleColor();
             if (!list_open) {
-                tooltip("This trick comes from a disc that isn't added. Add the disc again in Settings to use it. Until then you play without it.");
+                tooltip("From a disc that isn't added. Until you add it again, you play without this trick.");
             }
         }
         if (list_open) {
@@ -11106,7 +11107,7 @@ private:
             ImGui::TextColored(kDim, "No sets. Click New to create one.");
             return;
         }
-        row("Start from", "Choose a skater to replace this set's tricks with theirs. Locked tricks are kept.");
+        row("Start from", "Replaces this set's tricks with a skater's. Locked tricks are kept.");
         const float game_width = px(90.0f), gap = ImGui::GetStyle().ItemSpacing.x;
         int from_skater = -1, from_game = 2;   // picked now
         const std::vector<int> games = catalog->skater_games(trick_start_skater);   // THPS2 alone for a skater no other game (THPS1, an added disc) has
@@ -11121,7 +11122,7 @@ private:
             }
             ImGui::EndCombo();
         }
-        tooltip("Choose a skater to replace this set's tricks with theirs. Locked tricks are kept.");
+        tooltip("Replaces this set's tricks with a skater's. Locked tricks are kept.");
         if (games.size() > 1) {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(game_width);
@@ -11201,7 +11202,7 @@ private:
         static constexpr const char* kTips[kTrickPageCount] = {
             "Swaps each trick on this page for a random flip trick.", "Swaps each trick on this page for a random grab trick.",
             "Swaps each lip trick for a random one.", "",
-            "Swaps each special for a random one of the same kind: air stays air, grind stays grind, manual stays manual. The buttons stay. Locked specials are kept."};
+            "Swaps each special for a random one of the same kind. The buttons stay. Locked specials are kept."};
         ImGui::AlignTextToFramePadding();
         if (button("Shuffle", kTips[static_cast<std::size_t>(page)])) {
             catalog.shuffle(set, page, std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS()));
@@ -11266,7 +11267,7 @@ private:
             locked = !locked;
         }
         const bool hovered = ImGui::IsItemHovered();
-        tooltip(locked ? "Locked: Shuffle and Clear keep this trick, and it can't be changed. Click to unlock." : "Locks this trick so Shuffle and Clear keep it.");
+        tooltip(locked ? "Locked. Click to unlock." : "Locks this trick so Shuffle and Clear keep it.");
         ImDrawList* draw = ImGui::GetWindowDrawList();
         if (hovered) {
             draw->AddRectFilled(at, ImVec2(at.x + size, at.y + size), ImGui::GetColorU32(ImGuiCol_FrameBgHovered), ImGui::GetStyle().FrameRounding);
@@ -11527,7 +11528,7 @@ private:
             return;
         }
         ImGui::PushTextWrapPos(px(460.0f));
-        ImGui::TextWrapped("Restores every setting and binding to its default.");
+        ImGui::TextWrapped("Asks first.");
         ImGui::Spacing();
         ImGui::TextColored(kDim, "Your game location, initials, Player choices, Split Screen setup, trick sets, saves and high scores are kept.");
         ImGui::TextColored(kDim, "This can't be undone.");
@@ -11582,12 +11583,12 @@ private:
         section("Launcher");
         static const char* const kThemes[] = {"Dark", "Light", "Follow system"};
         int theme = static_cast<int>(settings.theme);
-        if (combo_row("Theme", "The launcher's color theme.", theme, kThemes, 3)) {
+        if (combo_row("Theme", "", theme, kThemes, 3)) {
             settings.theme = static_cast<Theme>(theme);
         }
         static const char* const kUnits[] = {"Metric", "Imperial"};
         int imperial = settings.stats_imperial ? 1 : 0;
-        if (combo_row("Units", "Distances and speeds on the Progress page, and the golf cart's speedometer.", imperial, kUnits, 2)) {
+        if (combo_row("Units", "For the Progress page and the golf cart's speedometer.", imperial, kUnits, 2)) {
             settings.stats_imperial = imperial == 1;
         }
         check_row("Start in fullscreen", "Switch any time with F11, Alt+Enter or by holding View.", settings.start_in_console);
@@ -11601,7 +11602,7 @@ private:
         ImGui::SameLine(0.0f, px(14.0f));
         if (update && update->state() == UpdateCheck::State::Newer) {
             if (can_self_update() && !install) {
-                if (button("Update now##system", "Downloads and verifies this update. It installs when you restart.")) {
+                if (button("Update now##system", "Downloads now, installs when you restart.")) {
                     start_update_install();
                     settings.skipped_update.clear();   // the notice above shows the progress
                 }
@@ -11618,21 +11619,21 @@ private:
             ImGui::EndDisabled();
         }
         ImGui::SameLine();
-        if (button("Change log", "Shows what changed in each release.")) {
+        if (button("Change log", "")) {
             open_change_log({});
         }
-        if (check_row("Check at startup", "Checks for updates when the launcher starts.", settings.check_updates) && settings.check_updates) {
+        if (check_row("Check at startup", "", settings.check_updates) && settings.check_updates) {
             start_update_check();
         }
-        check_row("Detailed logging", "Saves extra files for each session. Turn it on only when troubleshooting: it can slow the game slightly.", settings.debug_mode);
+        check_row("Detailed logging", "For troubleshooting. Can slow the game slightly.", settings.debug_mode);
         row("Support", nullptr);
-        if (button("Open logs", last_run.empty() ? "Opens the logs folder." : ("Opens the logs folder.\n\nLast session: " + last_run).c_str())) {
+        if (button("Open logs", last_run.empty() ? "" : ("Last session: " + last_run).c_str())) {
             std::error_code ec;
             fs::create_directories(where.logs(), ec);
             open_in_explorer(where.logs());
         }
         ImGui::SameLine();
-        if (button("Report a problem", "Opens a bug report on GitHub. Turn on Detailed logging, reproduce the problem, then attach the newest folder from Logs\\runs.")) {
+        if (button("Report a problem", "Opens GitHub. First turn on Detailed logging and make it happen again, then attach the newest folder from Logs\\runs.")) {
             SDL_OpenURL(kIssueUrl);
         }
 
@@ -11650,7 +11651,7 @@ private:
         ImGui::SameLine();
         ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(reset).x - ImGui::GetStyle().FramePadding.x * 2.0f));
         ImGui::BeginDisabled(defaults);
-        if (button(reset, defaults ? "All settings are already at their defaults." : "Restores every setting and binding to its default.") || reset_dialog_request) {
+        if (button(reset, defaults ? "All settings are already at their defaults." : "Asks first.") || reset_dialog_request) {
             reset_dialog_request = false;
             ImGui::OpenPopup("Reset all settings?");
         }
@@ -11663,11 +11664,11 @@ private:
     // the look and feel, not the window, controls or unlocks; a preset of the person's also holds the FPS counter, HUD ticks, time of day and weather, effects and sound), and like every change it is saved at once. The list shows the preset the options match, or
     // "Custom (unsaved)". Save as... names the options as a preset of the person's own (or replaces one of that name); Delete removes the own preset shown.
     void presets_bar() {
-        static constexpr const char* kTip = "Applies display, graphics and gameplay settings at once. Window mode, V-Sync, controls and unlocks aren't changed. Presets you save also include HUD options, time of day, weather, effects and sound.";
+        static constexpr const char* kTip = "Sets display, graphics and gameplay at once. Window mode, V-Sync, controls and unlocks stay. Your own presets also hold the HUD, weather, effects and sound.";
         static constexpr const char* kBuiltInTips[kPresetCount] = {
-            "The modern look: widescreen, 60 fps, anti-aliasing, no fog, maximum detail and a free camera. Supersampling stays off. Turn it on if your PC can handle it.",
-            "The original PC release: 640 x 480, 4:3, 30 fps and no added effects, HUD extras or weather.",
-            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither, and no added effects, HUD extras or weather."};
+            "The modern look: widescreen, 60 fps, anti-aliasing, no fog, maximum detail and a free camera.",
+            "The original PC release: 640 x 480, 4:3, 30 fps, nothing added.",
+            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither, nothing added."};
         const bool upscaled = upscale_setup::set_exists(upscale_state());
         const int built_in = preset_of(settings, upscaled);
         int own = -1;
@@ -11703,14 +11704,14 @@ private:
         }
         tooltip(kTip);
         ImGui::SameLine();
-        if (button("Save as...", "Saves the current settings as a custom preset.")) {
+        if (button("Save as...", "")) {
             std::snprintf(preset_name_edit, sizeof preset_name_edit, "%s", own >= 0 ? presets[static_cast<std::size_t>(own)].name.c_str() : "");
             preset_name_error.clear();
             ImGui::OpenPopup("Save preset");
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(own < 0);
-        if (button("Delete...", own >= 0 ? "Deletes this custom preset. Your current settings are kept." : "Only custom presets can be deleted.")) {
+        if (button("Delete...", own >= 0 ? "Your current settings are kept." : "Only custom presets can be deleted.")) {
             preset_delete_name = presets[static_cast<std::size_t>(own)].name;
             ImGui::OpenPopup("Delete preset?");
         }

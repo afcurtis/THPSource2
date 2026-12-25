@@ -117,7 +117,7 @@ The launcher's **Progress** page shows each skater's THPS4 goals, medals and poi
 **Trophies**, at the top of the launcher, has a set for your skating, one for THPS1 and one for THPS2, and one each for THPS3 and THPS4 once their disc is in. Every set has bronze, silver and
 gold trophies, and a platinum for earning all the others. Press a trophy to see what is still to go.
 
-In the game a card slides in at the top right when you earn one, with a chime. Settings > Display > **HUD** turns off the sound, or both; you still earn the trophy. What you did before
+In the game a card slides in at the top right when you earn one, with a chime. Settings > Display > **HUD** turns off the card, and Settings > Audio the chime; you still earn the trophy. What you did before
 trophies came counts too. Runs with a cheat on, custom parks and Split Screen don't.
 
 ## Settings
@@ -128,7 +128,7 @@ Every change is saved as you make it. Hover over an option to see what it does.
 - **Graphics:** supersampling, anti-aliasing, ambient occlusion and more.
 - **Audio:** volume, the games' soundtracks, your own soundtrack.
 - **Controls:** controller, button icons, keyboard, hotkeys.
-- **Gameplay:** autokick, camera, unlocks.
+- **Gameplay:** autokick, camera views (**Extended** adds first person and three more; the camera button goes through them), THPS2 Classic Mode's intro movies and unlocks.
 - **Player:** your initials, skater, style, deck, tricks, moves, and the time of day and weather.
 
 **Presets** (bottom left): **Enhanced** is the default: widescreen, 60 fps, 2x anti-aliasing and no fog. If your PC can take more, raise the frame rate or turn on

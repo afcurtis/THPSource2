@@ -57,4 +57,33 @@ inline constexpr std::uint8_t kUnread = 0xcd;   // the load buffer's bytes befor
     return true;
 }
 
+// A saved replay: the 0x200-byte card header, then a stream or two. Retail plays what is there. Its first 0x40 bytes must name what the game has; a replay saved by this program also has
+// a sum of the streams in the card header's reserved bytes, so any damage to it shows. (The game's own replays have none and are judged by the header alone.)
+inline constexpr std::uint32_t kReplaySumAt = 0x44, kReplaySumMark = 0x31525454;   // the mark, the streams' bytes, the sum
+inline constexpr std::uint32_t kReplayStreamBytes = 0x7fe00;
+
+[[nodiscard]] inline bool replay_usable(std::span<const std::uint8_t> stream) {
+    if (stream.size() < 0x40) {
+        return false;
+    }
+    const auto half = [&](std::size_t at) { return static_cast<std::uint32_t>(stream[at] | stream[at + 1] << 8); };
+    const std::uint32_t frames = half(0) | half(2) << 16, players = half(0x2c);
+    if (frames == 0 || frames > 0x100000 || players < 1 || players > 2 || half(0x32) > 12 || half(0x34) > 0x20) {   // the level, the mode
+        return false;
+    }
+    for (std::size_t player = 0; player < players; ++player) {
+        if (stream[0x2e + player] > 20 || stream[0x30 + player] > 7) {   // the skater, his clothes
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] inline std::uint32_t replay_sum(std::uint32_t sum, std::span<const std::uint8_t> bytes) {
+    for (const std::uint8_t byte : bytes) {
+        sum = (sum ^ byte) * 0x01000193u;
+    }
+    return sum;
+}
+
 }  // namespace opentony::runtime::save_check

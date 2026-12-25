@@ -161,9 +161,9 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
         const fs::path tar = system_program("tar.exe");
         if (!fs::is_regular_file(curl, ec) || !fs::is_regular_file(tar, ec)) {
 #ifdef _WIN32
-            install->finish(State::Failed, "curl.exe or tar.exe is missing from Windows (both come with Windows 10 1803 and later).");
+            install->finish(State::Failed, "Updating needs Windows 10 version 1803 or later. Download the release instead.");
 #else
-            install->finish(State::Failed, "The update needs curl and tar: install them with your package manager, or download the release.");
+            install->finish(State::Failed, "Updating needs curl and tar. Install them, or download the release.");
 #endif
             return;
         }
@@ -189,7 +189,7 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
             std::string said, run_error;
             const long code = run_process(curl, arguments, folder, {}, [&said](const std::string& line) { said = line; }, nullptr, run_error);
             if (code != 0) {
-                fail("This release has no checksum file to check the download against" + (said.empty() ? std::string() : " (" + said + ")") + ".");
+                fail("Couldn't get the release's checksum. Try again, or download it from the release page" + (said.empty() ? std::string() : " (" + said + ")") + ".");
                 return;
             }
         }
@@ -245,7 +245,7 @@ std::shared_ptr<UpdateInstall> UpdateInstall::start(const std::string& repositor
             return;
         }
         if (sha256_file(zip) != expected) {
-            fail("The download does not match the release's checksum, so it was thrown away. Try again, or download it from the release page.");
+            fail("The download was damaged and has been deleted. Try again, or download it from the release page.");
             return;
         }
         // 3. unpack: a package holds one folder (thpsource2-win64, thpsource2-linux-x86_64) with the launcher, Build and Licenses in it

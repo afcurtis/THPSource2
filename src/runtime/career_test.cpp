@@ -397,6 +397,19 @@ void test_damaged_saves_are_refused() {
     std::fill(save.begin() + 0x1a30, save.begin() + 0x1a40, std::uint8_t{0});
     std::fill(save.begin() + 0x1200, save.end(), save_check::kUnread);
     CHECK(!save_check::career_usable(save));   // cut short
+
+    std::vector<std::uint8_t> replay(0x280);   // DEMOA.REC's: 843 frames, one player, skater 12, level 1, mode 3
+    replay[0] = 0x4b, replay[1] = 3, replay[0x2c] = 1, replay[0x2e] = 12, replay[0x30] = 1, replay[0x32] = 1, replay[0x34] = 3;
+    CHECK(save_check::replay_usable(replay));
+    for (const std::size_t at : {std::size_t{3}, std::size_t{0x2c}, std::size_t{0x2d}, std::size_t{0x2e}, std::size_t{0x30}, std::size_t{0x32}, std::size_t{0x35}}) {
+        const std::uint8_t was = replay[at];
+        replay[at] = 0x77;
+        CHECK(!save_check::replay_usable(replay));
+        replay[at] = was;
+    }
+    const std::uint32_t sum = save_check::replay_sum(0, replay);
+    replay[0x200] ^= 1;
+    CHECK(save_check::replay_sum(0, replay) != sum);
 }
 
 int main() {

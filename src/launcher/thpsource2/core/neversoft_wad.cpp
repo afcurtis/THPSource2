@@ -190,7 +190,7 @@ int ps1_disc_level_set(DiscImage& image, std::string& boot, std::string& error) 
     // any region: the disc is known by its first level's file (the USA, European, French and German discs hold the same level and sound files)
     std::string ignored;
     if (const auto wad = NeversoftWad::open(image, ignored); wad && wad->named() && wad->find("hawk.psx") && wad->find("b1hawk01.bmp")) {
-        error = "THPS1 now comes from the Dreamcast disc";   // (USA SLUS-00860, Europe SLES-02055, Japan SLPM-86429)
+        error = "this is the PlayStation disc of THPS1; add the Dreamcast one";   // (USA SLUS-00860, Europe SLES-02055, Japan SLPM-86429)
         return 0;
     } else if (wad && wad->find("aafoun.psx")) {
         return ls::kThps3;

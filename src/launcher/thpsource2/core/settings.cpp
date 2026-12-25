@@ -37,14 +37,14 @@ constexpr const char* kPlayer2 = "Player2";           // player two's device and
 }  // namespace
 
 const std::array<HotkeyInfo, kHotkeyCount> kHotkeys = {{
-    {"Screenshot", "Screenshot", "SCREENSHOT", "Save a screenshot to the Screenshots folder."},
+    {"Screenshot", "Screenshot", "SCREENSHOT", "Saved in the Screenshots folder."},
     {"Retry", "Retry", "RETRY", "Restart the current run."},
     {"Quit to launcher", "Quit", "QUIT", "Quit to the launcher."},
     {"Toggle fullscreen", "Fullscreen", "FULLSCREEN", "Toggle fullscreen."},
-    {"Hour back", "HourBack", "HOUR_BACK", "Move the time of day back. With a time of day or weather chosen."},
-    {"Hour forward", "HourForward", "HOUR_FORWARD", "Move the time of day forward. With a time of day or weather chosen."},
-    {"Next weather", "Weather", "WEATHER", "Cycle the weather. With a time of day or weather chosen."},
-    {"Next track", "NextTrack", "NEXT_TRACK", "Skip to the next music track."},
+    {"Hour back", "HourBack", "HOUR_BACK", "Needs a chosen time of day or weather."},
+    {"Hour forward", "HourForward", "HOUR_FORWARD", "Needs a chosen time of day or weather."},
+    {"Next weather", "Weather", "WEATHER", "Needs a chosen time of day or weather."},
+    {"Next track", "NextTrack", "NEXT_TRACK", "Skip to the next song."},
 }};
 
 HotkeyBinding default_hotkey(Hotkey which) {

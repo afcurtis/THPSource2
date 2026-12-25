@@ -599,6 +599,17 @@ bool MmuKit::save_file(Word self, Word name, std::int32_t index, std::int32_t ty
         check(byte_at(m_, kScratchHeader + k + 0x44) == 0, kMsgReserve);
     }
     check(file != 0, kMsgWhatFilename);
+    if (type == 2 && s_.live() && host_options().retail_fixes) {   // the streams' sum (save_check.hpp)
+        Word bytes = 0, sum = 0;
+        for (Word k = 0; static_cast<std::int32_t>(k) < card.save_buffer_count(); ++k) {
+            const Word size = save_buffer_size_at(m_, self, k);
+            sum = save_check::replay_sum(sum, m_.bytes(save_buffer_pointer_at(m_, self, k), size));
+            bytes += size;
+        }
+        set_word_at(m_, kScratchHeader + save_check::kReplaySumAt, save_check::kReplaySumMark);
+        set_word_at(m_, kScratchHeader + save_check::kReplaySumAt + 4, bytes);
+        set_word_at(m_, kScratchHeader + save_check::kReplaySumAt + 8, sum);
+    }
     Word offset = 0;
     bool written = write_file(0, file, kScratchHeader, 0, 0x200);
     offset += 0x200;
@@ -634,6 +645,27 @@ bool MmuKit::save_file(Word self, Word name, std::int32_t index, std::int32_t ty
     return flag == 0;
 }
 
+// retail_fixes: whether a replay with a sum (save_file) still has what was saved; one without is not known to be damaged
+bool MmuKit::replay_whole(Word file) {
+    const auto header = [&](Word at) { return word_at(m_, kScratchHeader + save_check::kReplaySumAt + at); };
+    if (!read_file(0, file, kScratchHeader, 0, 0x200) || header(0) != save_check::kReplaySumMark) {
+        return true;
+    }
+    const Word bytes = header(4), wanted = header(8);
+    if (bytes != save_check::kReplayStreamBytes && bytes != 2 * save_check::kReplayStreamBytes) {
+        return false;
+    }
+    Word sum = 0;
+    for (Word at = 0; at < bytes; at += 0x200) {
+        m_.fill(kScratchHeader, save_check::kUnread, 0x200);
+        if (!read_file(0, file, kScratchHeader, static_cast<std::int32_t>(0x200 + at), 0x200)) {
+            return false;
+        }
+        sum = save_check::replay_sum(sum, m_.bytes(kScratchHeader, 0x200));
+    }
+    return sum == wanted;
+}
+
 // 0x00476200: read the registered buffers from a file, after its header
 bool MmuKit::load_file(Word self, std::int32_t index, std::int32_t type) {
     engine(kQuitComboReset);
@@ -655,6 +687,9 @@ bool MmuKit::load_file(Word self, std::int32_t index, std::int32_t type) {
             return false;
         }
         if (judged && !save_check::career_usable(m_.bytes(buffer, size))) {
+            return false;
+        }
+        if (type == 2 && k == 0 && s_.live() && host_options().retail_fixes && (!save_check::replay_usable(m_.bytes(buffer, size)) || !replay_whole(record(self, index)))) {
             return false;
         }
         copy_string(record(self, index), globals::kLoadedFileName);

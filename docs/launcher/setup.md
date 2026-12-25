@@ -88,7 +88,7 @@ adds the real discs, and compares every other `.chd` / `.zip` of them there with
 - **Whole or not:** a `.gdi`, `.chd` or set of tracks that lacks a file is refused with the track's name; an `.iso`, `.cdi` or folder is taken, `DreamcastDisc::missing` names the files.
 - **Drops:** a sheet stands for the tracks it names, one loose track for its fellows; a folder on the setup screen is searched for THPS2 after its disc is added (`look_for_game_too`).
 
-- **THPS1's PlayStation disc** is refused ("THPS1 now comes from the Dreamcast disc", `ps1_disc_level_set`). An import of it (development builds; `imported::retired`: no `disc = dreamcast`) counts as not there in the
+- **THPS1's PlayStation disc** is refused ("this is the PlayStation disc of THPS1; add the Dreamcast one", `ps1_disc_level_set`). An import of it (development builds; `imported::retired`: no `disc = dreamcast`) counts as not there in the
   launcher and the game; the next import replaces its folder and takes nothing over.
 
 **Cut off or damaged.** `tidy_imports` (at the launcher's start) puts a `<set>.old` back when its `<set>` is missing and deletes `*.part` and `disc.part.*` left an hour or longer ago; Remove deletes

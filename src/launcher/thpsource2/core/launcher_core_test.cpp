@@ -6057,7 +6057,7 @@ void test_ps1_assets(const fs::path& scratch) {
     for (const char* name : {"thps1.bin", "thps1.iso", "thps1.zip"}) {
         error.clear();
         CHECK(ps1_image_level_set(scratch / name, error) == (std::string(name) == "thps1.zip" ? kPs1Zipped : 0));
-        CHECK(!import_ps1_levels(scratch / name, root, result, {}, error) && error == "THPS1 now comes from the Dreamcast disc" && !fs::exists(root / "THPS1") && !fs::exists(root / "disc.part.bin"));
+        CHECK(!import_ps1_levels(scratch / name, root, result, {}, error) && error == "this is the PlayStation disc of THPS1; add the Dreamcast one" && !fs::exists(root / "THPS1") && !fs::exists(root / "disc.part.bin"));
     }
 
     // THPS4: hashed names, the roster in the program, songs interleaved by eight channels; the levels as ever

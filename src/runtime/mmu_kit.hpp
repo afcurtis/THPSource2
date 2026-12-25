@@ -112,6 +112,7 @@ public:
     void add_save_buffer(std::uint32_t self, std::uint32_t buffer, std::uint32_t size);              // 0x00475840 Mmu_AddSaveBuffer
     bool save_file(std::uint32_t self, std::uint32_t name, std::int32_t index, std::int32_t type);   // 0x004758e0 Mmu_SaveFile
     bool load_file(std::uint32_t self, std::int32_t index, std::int32_t type);                       // 0x00476200 Mmu_LoadFile
+    bool replay_whole(std::uint32_t file);                                                            // a saved replay against its own sum (save_check.hpp)
 
     // ---- the manager's flags, the registration and the set-up for each kind of save ----
     bool flag_8(std::uint32_t self);                                                                 // 0x00479f20

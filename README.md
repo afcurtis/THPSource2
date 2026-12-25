@@ -65,7 +65,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 - Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
 - Time of day: dawn, midday, sunset, night, or Day to Night
 - Weather: Clear, Overcast, Rainy or Snowy, with matching sound
-- Free camera on the right stick
+- Six camera views, first person among them, and a free camera on the right stick
 - Park Editor: parks up to 100x100, stacks up to 10 high, 32 gaps, undo, and a change of size that keeps your park
 
 ### Launcher

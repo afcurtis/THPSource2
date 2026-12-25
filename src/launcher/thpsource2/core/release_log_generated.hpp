@@ -49,6 +49,11 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 - B (Xbox) or circle (PlayStation) goes back in the game's menus, and Y / triangle still does. A few screens that use B / circle for something else keep Y / triangle. Settings > Controls > Menu Back button has the original
 - The game pauses when your controller is unplugged
 
+## 🎥 Camera
+
+- First person: ride, flip and bail through the skater's own eyes. Settings > Gameplay > Camera views > Extended (6 views), then press the camera button in the game
+- The game always starts on the camera you used last
+
 ## 🏗️ Park Editor
 
 - Stacks up to 10 high, and up to 32 gaps in a park
@@ -60,6 +65,7 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 ## 🏆 Trophies
 
 - 184 to earn, with what you have already done counted
+- The card you get in the game has THPS2's own lettering
 
 ## 👥 Split Screen
 
@@ -67,6 +73,7 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 
 ## 🎵 Launcher
 
+- Custom soundtrack: add any folder of music in Settings > Audio. MP3, M4A, FLAC, OGG, WAV, WMA and more, named by their tags
 - Movies and Music pages: watch the games' movies, play every soundtrack
 - Your skater and deck shown on the Player page
 - Leaderboard: Contests and Gap Attack boards, All movesets, and levels grouped by game
@@ -80,6 +87,9 @@ THPS1, 2, 3 and 4 in one game. No game files are included. You still need your o
 - Wall rides at high frame rates: the grind button had less time to start one at 60 fps and above than at 30
 - Taxis, other traffic and moving platforms move smoothly at high frame rates
 - A full disk or a busy file no longer costs you your career, scores or settings, and the game says when your progress is not being saved
+- Split Screen Tag: the chase starts, and ending the run no longer crashes
+- Damaged saves, replays and parks, and mod files cut short, no longer crash the game
+- A freeze after watching a replay
 - Closing the window during the intro ends the game
 - Original parks with a long gap name can be saved in the Park Editor
 - The launcher starts, and updates, from folders with letters such as Russian or Greek

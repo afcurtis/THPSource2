@@ -2,6 +2,7 @@
 
 #include "tests/test_check.hpp"
 
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,24 @@ int main() {
     bmp[12] = 0;
     bmp.pop_back();
     CHECK(!whole("x.bmp") && !ot_overlay_whole("x.bmp", bmp.data(), 20) && !ot_overlay_whole("skhan.psx", bmp.data(), 0));
+    // A model file with one 8 x 2 texture of 16 colours: whole, and refused at every shorter length; a script file with a record past its end is refused
+    std::vector<unsigned char> psx;
+    const auto put = [&](std::initializer_list<unsigned> words) {
+        for (const unsigned word : words) {
+            for (int shift = 0; shift < 32; shift += 8) {
+                psx.push_back(static_cast<unsigned char>(word >> shift));
+            }
+        }
+    };
+    put({0x00020004u, 16, 0, 0, 0xffffffffu, 1, 0x1234, 1, 0x77});
+    psx.resize(psx.size() + 32);
+    put({0, 1, 80, 0, 16, 0x77, 0x1234, 0x00020008u, 0, 0});
+    CHECK(ot_overlay_whole("skhan_l.psx", psx.data(), static_cast<unsigned>(psx.size())));
+    for (unsigned size = 0; size < psx.size(); ++size) {
+        CHECK(size == 16 || !ot_overlay_whole("skhan_l.psx", psx.data(), size));
+    }
+    unsigned char script[20] = {'_', 'T', 'R', 'G', 2, 0, 0, 0, 1, 0, 0, 0, 16};
+    CHECK(ot_overlay_whole("skhan_t.trg", script, 20) && !ot_overlay_whole("skhan_t.trg", script, 16) && !ot_overlay_whole("skhan_t.trg", script, 14));
     CHECK(ot_overlay_too_early("lti/mcursor.bmp") && ot_overlay_too_early("lti/mcursor2.bmp") && !ot_overlay_too_early("newbmp/mcursor.bmp"));
     return 0;
 }

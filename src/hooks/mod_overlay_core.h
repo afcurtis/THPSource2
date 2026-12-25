@@ -159,14 +159,102 @@ static inline unsigned ot_overlay_u32(const unsigned char *at) {
     return (unsigned)at[0] | (unsigned)at[1] << 8 | (unsigned)at[2] << 16 | (unsigned)at[3] << 24;
 }
 
-/* Whether a mod's file can stand in for the game's: not empty, and a bitmap has
+/* A model or level file (.psx) from its header to its last texture: the tables and textures it names are inside it (a file cut short loses the end). */
+static inline int ot_overlay_psx_whole(const unsigned char *bytes, unsigned size) {
+    unsigned objects, models, at, table, count, i, k;
+    if (size < 16 || ot_overlay_u32(bytes) != 0x00020004u) {
+        return 0;
+    }
+    objects = ot_overlay_u32(bytes + 8);
+    if (objects > (size - 16) / 36) {
+        return 0;
+    }
+    table = 12 + 36 * objects;
+    models = ot_overlay_u32(bytes + table);
+    if (models > (size - table - 4) / 4) {
+        return 0;
+    }
+    if (size == 16) { /* nothing in it (SKBUL_O2.PSX) */
+        return 1;
+    }
+    for (i = 0; i < models; ++i) {
+        if (ot_overlay_u32(bytes + table + 4 + 4 * i) >= size) {
+            return 0;
+        }
+    }
+    /* the tags, each with its size, up to -1; then the models' names */
+    for (at = ot_overlay_u32(bytes + 4);; at += 8 + count) {
+        if (at > size - 4) {
+            return 0;
+        }
+        if (ot_overlay_u32(bytes + at) == 0xffffffffu) {
+            break;
+        }
+        if (size - at < 12 || (count = ot_overlay_u32(bytes + at + 4)) > size - at - 12) {
+            return 0;
+        }
+    }
+    at += 4;
+    if (models > (size - at) / 4) {
+        return 0;
+    }
+    at += 4 * models;
+    /* the textures' names, the palettes of 16 and of 256 colours */
+    for (k = 0; k < 3; ++k) {
+        const unsigned each = k == 0 ? 4u : k == 1 ? 36u : 516u;
+        if (size - at < 4 || (count = ot_overlay_u32(bytes + at)) > (size - at - 4) / each) {
+            return 0;
+        }
+        at += 4 + count * each;
+    }
+    if (size - at < 4 || (count = ot_overlay_u32(bytes + at)) > (size - at - 4) / 4) {
+        return 0;
+    }
+    for (i = 0; i < count; ++i) {
+        const unsigned head = ot_overlay_u32(bytes + at + 4 + 4 * i);
+        unsigned colours, width, height;
+        if (head > size || size - head < 20) {
+            return 0;
+        }
+        colours = ot_overlay_u32(bytes + head + 4);
+        width = ot_overlay_u32(bytes + head + 16) & 0xffffu;
+        height = ot_overlay_u32(bytes + head + 16) >> 16;
+        if ((colours != 16 && colours != 256) || height * (colours == 16 ? ((width + 3) & ~3u) / 2 : (width + 1) & ~1u) > size - head - 20) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* A level's script file (.trg): every record it lists begins inside it. */
+static inline int ot_overlay_trg_whole(const unsigned char *bytes, unsigned size) {
+    unsigned count, i;
+    if (size < 12 || memcmp(bytes, "_TRG", 4) != 0 || (count = ot_overlay_u32(bytes + 8)) > (size - 12) / 4) {
+        return 0;
+    }
+    for (i = 0; i < count; ++i) {
+        if (ot_overlay_u32(bytes + 12 + 4 * i) >= size) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Whether a mod's file can stand in for the game's: not empty, a bitmap has
  * all the pixels its header promises (the game's loader believes the header and
- * writes over its own memory). The game's own bitmaps all pass. */
+ * writes over its own memory), and a level or model file was not cut short.
+ * The game's own files and the imported games' all pass. */
 static inline int ot_overlay_whole(const char *key, const unsigned char *bytes, unsigned size) {
     const unsigned length = (unsigned)strlen(key);
     unsigned offset, width, height, bits, line;
     if (size == 0) {
         return 0;
+    }
+    if (length >= 4 && strcmp(key + length - 4, ".psx") == 0) {
+        return ot_overlay_psx_whole(bytes, size);
+    }
+    if (length >= 4 && strcmp(key + length - 4, ".trg") == 0) {
+        return ot_overlay_trg_whole(bytes, size);
     }
     if (length < 4 || strcmp(key + length - 4, ".bmp") != 0) {
         return 1;
