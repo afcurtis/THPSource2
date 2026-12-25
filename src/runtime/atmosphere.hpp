@@ -27,7 +27,7 @@ struct State {
     bool passing = false;     // Day to Night: the hour passes from morning to night over the run (OT_ATMOSPHERE pass=day; day_progress, pass_hour)
     float day_seconds = 600.0f;   // its morning to night where the run has no clock that counts down (free skate, a speed run): OT_ATMOSPHERE day=<seconds>
     float mist = 0.0f;        // E9 (enhancedgraphics.md): the player's ground mist, 0..1 (OT_ATMOSPHERE mist=; 0 none)
-    bool clock = false;       // Real Time: the hour follows the PC's local clock (OT_ATMOSPHERE hour=clock; follow_clock), the hour keys' nudge kept over it
+    bool clock = false;       // Real Time: the hour follows the PC's local clock (OT_ATMOSPHERE hour=clock; follow_clock), until an hour key is pressed
     float hour_offset = 0.0f; // the hour keys' nudge while it passes (step_hour), kept over the run's own hour
     std::uint32_t revision = 0;   // incremented by every change: a look is worked out again when it differs
 };
@@ -39,10 +39,10 @@ bool parse(const char* text, State& out);
 
 // The setters the live hour keys and the mod menu call. They clamp, and bump the revision.
 void set_hour(float hour);          // wraps into 0..24; a negative value is "the level's own"
-void step_hour(float delta);        // from the level's own hour, steps from the clock's noon
+void step_hour(float delta);        // from the level's own hour, steps from the clock's noon; ends Real Time
 void set_weather(int weather);
 float local_clock_hour();   // the PC's local time, 0..24
-void follow_clock();        // Real Time: the hour to the clock (with the hour keys' nudge); nothing when not following it
+void follow_clock();        // Real Time: the hour to the clock; nothing when not following it
 
 // ---- Day to Night: the hour that passes ------------------------------------------------------------------------------------------------------------------------------
 // A run that counts down (a single session's two minutes, the competition's heats) goes from the morning stop to the night stop over its clock; a run without one (free

@@ -59,7 +59,7 @@ std::vector<tc::Card> cards_of(std::deque<int> queue) {
 }
 
 void test_queue() {
-    const int bronze = row("sk.dropping_in"), silver = row("sk.six_figures"), platinum = row("t2.thps2_platinum");
+    const int bronze = row("sk.linked_up"), silver = row("sk.six_figures"), platinum = row("t2.thps2_platinum");
     CHECK(cards_of({}).empty());
     const auto one = cards_of({silver});
     CHECK(one.size() == 1 && one[0].several == 0 && one[0].title() == "Six Figures" && one[0].foot() == "Silver" && one[0].head() == "TROPHY EARNED" && !one[0].big());
@@ -229,7 +229,7 @@ void write_cards(const char* file, const std::string& dir) {
     }
     for (const float scale : {1.15f, 1.5f, 2.25f, 4.5f}) {
         int n = 0;
-        for (const char* id : {"sk.dropping_in", "sk.six_figures", "sk.never_ending", "t2.thps2_platinum", "sk.spider_sense", "several"}) {
+        for (const char* id : {"sk.linked_up", "sk.six_figures", "sk.never_ending", "t2.thps2_platinum", "sk.spider_sense", "several"}) {
             tc::Card card;
             if (std::strcmp(id, "several") == 0) {
                 card.trophy = row("t2.thps2_platinum");

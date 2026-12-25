@@ -88,13 +88,13 @@ def main() -> int:
     keys, pokes = keys + bail_keys, pokes + bail_pokes
     combo = {"OT_QUICK_TRICKS": block, "OT_POKE_AT_POLL": ",".join(pokes)}
     earned, log = play("first", "saves", 1200, keys, combo)
-    check("the first level and the first combo", earned == ["sk.dropping_in", "sk.linked_up"])
-    check("logged once each, as played", [entry.split("\t")[0::2] for entry in log[1:]] == [["sk.dropping_in", "play", "0"], ["sk.linked_up", "play", "0"]])
+    check("the first combo", earned == ["sk.linked_up"])
+    check("logged once each, as played", [entry.split("\t")[0::2] for entry in log[1:]] == [["sk.linked_up", "play", "0"]])
     print("\n".join(entry for entry in (out / "saves/stats.tsv").read_text().splitlines() if re.search(r"\tline_|bailed_line|best_combo|longest_line", entry)))
     earned, again = play("second", "saves", 1200, keys, combo)
     check("nothing twice", not earned and again == log)
     earned, log = play("speedrun", "saves", 1500, [], {"OT_QUICK_MODE": "speedrun", "OT_SPEED_RUN_TEST": "60"})
-    check("a speed run", "sk.against_the_clock" in earned and len(log) == 3 + len(earned))
+    check("a speed run", "sk.against_the_clock" in earned and len(log) == 2 + len(earned))
     run_end = {"OT_QUICK_MODE": "single", "OT_POKE_AT_POLL": f"3000:{SKATER + 0x16C:08x}={60_000:#x}"}
     before = len(log)
     earned, log = play("closing", "saves", 4300, [], run_end)

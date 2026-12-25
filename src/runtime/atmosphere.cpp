@@ -221,7 +221,8 @@ void set_hour(float hour) {
 
 void step_hour(float delta) {
     State& s = state();
-    if (s.passing || s.clock) {
+    s.clock = false;   // Real Time: the player's own hour from here on, until the time of day is set again
+    if (s.passing) {
         s.hour_offset = std::fmod(s.hour_offset + delta, 24.0f);   // the next scene's pass_hour keeps it; the step shows at once too
     }
     const float from = s.hour < 0.0f ? 12.0f : s.hour;
@@ -280,8 +281,7 @@ void follow_clock() {
     if (!s.clock) {
         return;
     }
-    float hour = std::fmod(local_clock_hour() + s.hour_offset, 24.0f);
-    hour = hour < 0.0f ? hour + 24.0f : hour;
+    const float hour = local_clock_hour();
     if (std::fabs(hour - s.hour) > 0.01f) {
         s.hour = hour;
         ++s.revision;

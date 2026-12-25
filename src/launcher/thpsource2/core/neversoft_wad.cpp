@@ -987,10 +987,16 @@ std::uint64_t ps1_media_bytes(const fs::path& path, int set, bool& about) {
             return 0;
         }
         const std::uint64_t bytes = media_bytes(*image, set, im::kMediaKinds);
+        if (set == ls::kThps1) {   // the films are written without their stuffing (sfd_film.hpp), which only reading them whole would measure: 863 MB become 342
+            constexpr std::uint64_t ten = 10ull << 20;
+            const std::uint64_t films = ps1_asset_disc_bytes(*image, set, im::bit(im::kFilms));
+            about = films != 0;
+            return about ? std::max(ten, (bytes - films + films * 2 / 5 + ten / 2) / ten * ten) : bytes;
+        }
         // THPS3's and THPS4's songs are shorter than the file they are interleaved in: by the lengths in the disc's program
         std::string boot, ignored;
         std::vector<std::uint8_t> exe;
-        const std::uint64_t file = set == ls::kThps1 ? 0 : ps1_asset_disc_bytes(*image, set, im::bit(im::kMusic));
+        const std::uint64_t file = ps1_asset_disc_bytes(*image, set, im::bit(im::kMusic));
         if (file != 0 && ps1_disc_level_set(*image, boot, ignored) == set) {
             if (const auto entry = image->find(boot); entry && image->read(*entry, exe, 4u << 20)) {
                 std::uint64_t sectors = 0;
@@ -1005,7 +1011,7 @@ std::uint64_t ps1_media_bytes(const fs::path& path, int set, bool& about) {
     std::error_code ec;
     const fs::path zip = fs::is_directory(path, ec) ? dreamcast_zip_in(path) : path;
     if (!zip.empty() && !dreamcast_in_zip(zip).empty()) {
-        return 620ull << 20;
+        return 400ull << 20;
     }
     std::string names, ignored;   // as they were measured, of the American discs
     const fs::path file = path.filename();

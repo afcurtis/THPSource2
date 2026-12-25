@@ -203,8 +203,6 @@ constexpr Rule pro_goals(int n) { return make(Kind::ProGoals, n, kThps4Career); 
 
 inline constexpr Trophy kRows[] = {
     // Skater
-    {"sk.dropping_in", Set::Skater, Grade::Bronze, "Dropping In", "Skate a level for the first time.", Emblem::Board,
-     visits(1)},
     {"sk.linked_up", Set::Skater, Grade::Bronze, "Linked Up", "Land a 10,000 point combo.", Emblem::Flame,
      combo(10'000)},
     {"sk.combination_lock", Set::Skater, Grade::Bronze, "Combination Lock", "Land a 50,000 point combo.", Emblem::Flame,

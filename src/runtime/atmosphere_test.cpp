@@ -94,6 +94,19 @@ int main() {
         CHECK(std::fabs(atmo::state().hour - 14.25f) < 1e-5f);
         atmo::pass_hour(1.0f);
         CHECK(std::fabs(atmo::state().hour - 23.0f) < 1e-5f);
+        // Real Time follows the clock until an hour key is pressed; the player's hour then stays
+        atmo::state() = atmo::State{};
+        atmo::state().clock = true;
+        atmo::state().hour = -1.0f;
+        atmo::follow_clock();
+        CHECK(atmo::state().hour >= 0.0f);
+        const float before = atmo::state().hour;
+        atmo::step_hour(0.5f);
+        atmo::step_hour(0.5f);
+        const float chosen = atmo::state().hour;
+        CHECK(!atmo::state().clock && std::fabs(chosen - std::fmod(before + 1.0f, 24.0f)) < 1e-3f);
+        atmo::follow_clock();
+        CHECK(atmo::state().hour == chosen);
         atmo::state() = atmo::State{};
     }
 

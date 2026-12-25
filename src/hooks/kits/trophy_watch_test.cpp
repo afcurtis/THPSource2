@@ -157,7 +157,7 @@ void test_earned_once() {
         g.play(2);
         CHECK(g.earned.empty());   // under five seconds with nothing done is no visit
         g.play(4);
-        CHECK(g.count("sk.dropping_in") == 1 && g.earned.size() == 1);
+        CHECK(g.earned.empty());
         g.line(kLine, 9'999);
         CHECK(g.count("sk.linked_up") == 0);
         g.line(kLine, 12'000);
@@ -170,7 +170,7 @@ void test_earned_once() {
         g.play(10);
         g.line(kLine, 20'000);
         g.shell();
-        CHECK(g.earned.size() == 2 && g.in_log("sk.linked_up") == 1 && g.in_log("sk.dropping_in") == 1);
+        CHECK(g.earned.size() == 1 && g.in_log("sk.linked_up") == 1);
         CHECK(g.watch.world()->progress(static_cast<std::size_t>(tr::find("sk.linked_up"))).value == 20'000);
     }
     {   // the next start of the game
@@ -195,9 +195,9 @@ void test_past_play_is_silent() {
         CHECK(g.earned.empty() && !fs::exists(folder / tr::kLogName));
     }
     Game g(folder, kStart + 3600);
-    CHECK(g.load() == 3 && g.earned.empty());   // Dropping In, the 10,000 and the 50,000
+    CHECK(g.load() == 2 && g.earned.empty());   // the 10,000 and the 50,000
     const tr::Log log = tr::load_log(folder / tr::kLogName);
-    CHECK(log.entries.size() == 3 && log.entries[0].how == tr::How::Past && log.entries[0].date == col::local_date(kStart));
+    CHECK(log.entries.size() == 2 && log.entries[0].how == tr::How::Past && log.entries[0].date == col::local_date(kStart));
     fs::remove_all(folder);
 }
 
@@ -235,7 +235,8 @@ void test_what_does_not_count() {
     // a cheat turned on in the middle: what was earned before it stays, nothing after it counts, and the visit adds nothing
     g.level(2);
     g.play(10);
-    CHECK(g.count("sk.dropping_in") == 1);
+    g.line(kLine, 12'000);
+    CHECK(g.count("sk.linked_up") == 1);
     g.s.cheat = true;
     big();
     g.s.cheat = false;   // turned off again: the visit stays marked
@@ -283,7 +284,7 @@ void test_the_world_comes_late() {
     (void)g.load();
     g.play(1);
     // (the run was in the file by then, so it is past play's; the visits are this start's)
-    CHECK(g.in_log("sk.on_the_board") == 1 && g.count("sk.dropping_in") == 1 && g.count("sk.road_rash") == 0);
+    CHECK(g.in_log("sk.on_the_board") == 1 && g.count("sk.road_rash") == 0);
     g.bail(1);
     CHECK(g.count("sk.road_rash") == 1);
     fs::remove_all(folder);

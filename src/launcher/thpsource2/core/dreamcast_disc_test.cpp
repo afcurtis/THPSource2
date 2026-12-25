@@ -1001,6 +1001,9 @@ void test_real(const fs::path& scratch) {
         const std::uint64_t movies = result.assets[im::kFilms].bytes;
         std::printf("launcher_core_test: %d movies, %llu MB; the import %llu MB\n", result.assets[im::kFilms].count, static_cast<unsigned long long>(movies >> 20), static_cast<unsigned long long>(all >> 20));
         CHECK(result.assets[im::kFilms].count == 29 && all < ps1_import_room(image, set) - (10ull << 20));
+        bool about = false;   // what the launcher says the movies and music take, against what they took
+        const double said = static_cast<double>(ps1_media_bytes(image, set, about)), took = static_cast<double>(movies + result.assets[im::kMusic].bytes);
+        CHECK(about && std::abs(said - took) < 0.08 * took);
         for (const FilmEntry& film : list_films({}, scratch / "dc_import")) {
             SfdInfo info;
             CHECK(film.name != film.path.stem().string() && sfd_info(film.path, info) && info.pictures > 20);

@@ -2159,8 +2159,8 @@ private:
             import_progress();
         } else if (!levels_message.empty() && !message_first) {
             message();
-        } else {
-            dim_wrapped(setup ? "THPS1 adds sharper levels and skaters. THPS3 and THPS4 add new ones. All add songs, decks and movies." : "Or drop a disc image, zip or game folder on this window.");
+        } else if (!setup) {
+            dim_wrapped("Or drop a disc image, zip or game folder on this window.");
         }
         remove_disc_popup();
     }
@@ -4367,7 +4367,7 @@ private:
                     *target = std::atoi(page.c_str() + std::strlen(prefix));
                 }
             }
-            // stats-skater-0:g4,l33 (THPS4's section open, level 33's in it), stats-level-0:goals,gaps,golds
+            // stats-skater-0:g4,l33 (THPS4's section open, level 33's in it); a level's are always open
             const std::size_t colon = page.find(':');
             std::stringstream keys(colon == std::string::npos ? std::string() : page.substr(colon + 1));
             page.clear();
@@ -7110,18 +7110,18 @@ private:
 
     // A section that opens and closes: a line with a chevron and its name, `right` drawing what stands at its right end (given that end and the line's top).
     // The whole line is the button, for the mouse, the arrow keys and a controller. `key` is remembered in `open` while it is open. True: draw what is in it.
-    // `inner`: a section inside another, without the frame
+    // `inner`: a section inside another, without the frame. `fixed`: always open, a heading without the chevron (a controller still stops on it, which scrolls the page)
     bool progress_section(std::set<std::string>& open, const std::string& key, const std::string& name, const std::function<void(float, float)>& right, const char* tip = nullptr,
-                          bool inner = false, bool dim = false) {
+                          bool inner = false, bool fixed = false) {
         const float pad = px(8.0f), line = ImGui::GetTextLineHeight(), h = line + px(inner ? 6.0f : 12.0f);
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float w = std::max(ImGui::GetContentRegionAvail().x, px(40.0f));
-        if (ImGui::InvisibleButton(("##section" + key).c_str(), ImVec2(w, h), ImGuiButtonFlags_EnableNav)) {
+        if (ImGui::InvisibleButton(("##section" + key).c_str(), ImVec2(w, h), ImGuiButtonFlags_EnableNav) && !fixed) {
             if (open.erase(key) == 0) {
                 open.insert(key);
             }
         }
-        const bool hovered = ImGui::IsItemHovered(), is_open = open.count(key) != 0;
+        const bool hovered = ImGui::IsItemHovered() && !fixed, is_open = fixed || open.count(key) != 0;
         if (hovered) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
@@ -7135,10 +7135,12 @@ private:
         const float r = line * 0.22f, thick = std::max(px(1.8f), 1.0f);
         const ImVec2 closed[] = {ImVec2(c.x - r * 0.5f, c.y - r), ImVec2(c.x + r * 0.5f, c.y), ImVec2(c.x - r * 0.5f, c.y + r)};
         const ImVec2 opened[] = {ImVec2(c.x - r, c.y - r * 0.5f), ImVec2(c.x, c.y + r * 0.5f), ImVec2(c.x + r, c.y - r * 0.5f)};
-        draw->AddPolyline(is_open ? opened : closed, 3, ImGui::GetColorU32(kDim), thick);
+        if (!fixed) {
+            draw->AddPolyline(is_open ? opened : closed, 3, ImGui::GetColorU32(kDim), thick);
+        }
         ImFont* face = !inner && g_heading_font != nullptr ? g_heading_font : ImGui::GetFont();
         const float top = at.y + (h - line) * 0.5f;
-        draw->AddText(face, ImGui::GetFontSize(), ImVec2(at.x + pad + line * 0.75f, top), ImGui::GetColorU32(dim ? kDim : ImGui::GetStyleColorVec4(ImGuiCol_Text)), name.c_str());
+        draw->AddText(face, ImGui::GetFontSize(), ImVec2(at.x + pad + (fixed ? 0.0f : line * 0.75f), top), ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
         if (right) {
             right(at.x + w - pad, top);
         }
@@ -7219,7 +7221,7 @@ private:
         }
     }
 
-    // One level in it: its goals (or its contest's medal) and gaps counted on the line, by name inside
+    // One level in it: its goals (a contest's gold is one) and gaps counted on the line, by name inside
     void skater_level_section(int skater, int level, const opentony::stats::Career& career, const std::vector<opentony::stats::Visit>& mine) {
         namespace st = opentony::stats;
         namespace sc = opentony::scores;
@@ -7227,13 +7229,11 @@ private:
         const st::GapShare gaps = st::skater_level_gaps(skater_gaps, skater, level);
         const auto row = std::find_if(career.rows.begin(), career.rows.end(), [level](const st::CareerRow& r) { return r.level == level; });
         const bool contest = row != career.rows.end() && row->contest;
-        const int goals = thps4_level ? thps4.goals_got(skater, level) : row != career.rows.end() ? row->goals : 0;
-        const int goals_of = thps4_level ? thps4.goals_of(level) : row != career.rows.end() && !contest ? row->total : 0;
-        if (goals_of + gaps.total == 0 && !contest) {
+        const int goals = thps4_level ? thps4.goals_got(skater, level) : contest ? (row->medal == "gold" ? 1 : 0) : row != career.rows.end() ? row->goals : 0;
+        const int goals_of = thps4_level ? thps4.goals_of(level) : contest ? 1 : row != career.rows.end() ? row->total : 0;
+        if (goals_of + gaps.total == 0) {
             return;
         }
-        const bool locked = thps4_level && !thps4.open(skater, level);
-        const std::string medal = !contest ? std::string() : row->medal.empty() ? std::string("No medal") : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(row->medal[0])))) + row->medal.substr(1);
         const auto right = [&](float end, float top) {
             ImDrawList* draw = ImGui::GetWindowDrawList();
             const ImVec4 gold = light() ? ImVec4(0.60f, 0.42f, 0.02f, 1.0f) : kGold;
@@ -7242,15 +7242,11 @@ private:
             if (gaps.total > 0) {
                 draw->AddText(ImVec2(gaps_x, top), ink(gaps.found, gaps.total), ("Gaps " + std::to_string(gaps.found) + " / " + std::to_string(gaps.total)).c_str());
             }
-            if (contest) {
-                draw->AddText(ImVec2(goals_x, top), row->medal == "gold" ? ImGui::GetColorU32(gold) : ink(row->medal.empty() ? 0 : 1, 2), medal.c_str());
-            } else if (locked && goals == 0) {
-                draw->AddText(ImVec2(goals_x, top), ImGui::GetColorU32(kDim), "Locked");
-            } else if (goals_of > 0) {
+            if (goals_of > 0) {
                 draw->AddText(ImVec2(goals_x, top), ink(goals, goals_of), ("Goals " + std::to_string(goals) + " / " + std::to_string(goals_of)).c_str());
             }
         };
-        if (!progress_section(stats_open, "l" + std::to_string(level), sc::level_name(level), right, nullptr, true, locked)) {
+        if (!progress_section(stats_open, "l" + std::to_string(level), sc::level_name(level), right, nullptr, true)) {
             return;
         }
         ImGui::Indent(px(22.0f));
@@ -7262,9 +7258,6 @@ private:
             ImGui::PopTextWrapPos();
         };
         if (thps4_level) {
-            if (locked) {
-                ImGui::TextColored(kDim, "Locked. Costs %d goal points.", thps4.price(level));
-            }
             for (const opentony::thps4_progress::Row& g : thps4.rows(level)) {
                 const auto has = [skater](const std::vector<int>& who) { return std::find(who.begin(), who.end(), skater) != who.end(); };
                 goal(has(g.skaters), g.name, has(g.silver) ? " (best: silver)" : has(g.bronze) ? " (best: bronze)" : "");
@@ -7284,7 +7277,7 @@ private:
         ImGui::Unindent(px(22.0f));
     }
 
-    // A level's page, its right column: goals, golds and gaps, a section each, over every skater
+    // A level's page, its right column: goals, golds and gaps, a section each and always open, over every skater
     void level_sections(int level, const std::vector<opentony::stats::Visit>& mine, const opentony::stats::Completion& share) {
         namespace st = opentony::stats;
         namespace sc = opentony::scores;
@@ -7294,11 +7287,10 @@ private:
                 return;
             }
             section_focus();
-            if (progress_section(stats_open, key, name, section_share(got, total), tip.c_str())) {
-                ImGui::Indent(px(14.0f));
-                body();
-                ImGui::Unindent(px(14.0f));
-            }
+            progress_section(stats_open, key, name, section_share(got, total), tip.c_str(), false, true);
+            ImGui::Indent(px(14.0f));
+            body();
+            ImGui::Unindent(px(14.0f));
             ImGui::Spacing();
         };
         section("goals", "Goals", share.goals, share.goals_total,
@@ -9734,7 +9726,7 @@ private:
     }
 
     // The Moveset row (plans PSXAssets.md A7; runtime/moves_presets.hpp; [Game] Moves): Settings > Player and the Split Screen page, one setting for both. What the
-    // choice is in grey under it; Custom: a box a move, in two columns
+    // choice is heads its tooltip; Custom: a box a move, in two columns
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
         static constexpr const char* kTip = "Moves, speed and jump in Arcade Mode and Split Screen. Each has its own leaderboards. Some THPS4 Career goals need the THPS4 moves.";
@@ -9744,11 +9736,7 @@ private:
         if (combo("##moves", choice, moves::kChoiceNames.data(), moves::kChoiceNames.size())) {
             settings.moves = moves::kChoiceKeys[static_cast<std::size_t>(choice)];
         }
-        tooltip(kTip);
-        indent_to_control();
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(control_width(), std::min(ImGui::GetContentRegionAvail().x, px(620.0f))));
-        ImGui::TextColored(kDim, "%s", moves::kChoiceTexts[static_cast<std::size_t>(choice)]);
-        ImGui::PopTextWrapPos();
+        tooltip((std::string(moves::kChoiceNames[static_cast<std::size_t>(choice)]) + ": " + moves::kChoiceTexts[static_cast<std::size_t>(choice)] + "\n" + kTip).c_str());
         if (settings.moves != "custom") {
             return;
         }

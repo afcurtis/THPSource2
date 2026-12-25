@@ -4801,8 +4801,8 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
             CHECK(id.find('\t') == std::string::npos && id.rfind(t.set == tr::Set::Skater ? "sk." : t.set == tr::Set::Thps1 ? "t1." : t.set == tr::Set::Thps2 ? "t2." : t.set == tr::Set::Thps3 ? "t3." : "t4.", 0) == 0);
             CHECK((t.grade == tr::Grade::Platinum) == (t.rule.kind == tr::Kind::WholeSet) && t.rule.target > 0 && std::string(t.words).back() == '.');
         }
-        CHECK(tr::kCount == 184 && ids.size() == tr::kCount && names.size() == tr::kCount && tr::find("sk.nothing") == -1);
-        CHECK(tr::grade_counts(tr::Set::Skater) == (std::array{31, 26, 5, 1}) && tr::grade_counts(tr::Set::Thps1) == (std::array{12, 12, 3, 1}));
+        CHECK(tr::kCount == 183 && ids.size() == tr::kCount && names.size() == tr::kCount && tr::find("sk.nothing") == -1);
+        CHECK(tr::grade_counts(tr::Set::Skater) == (std::array{30, 26, 5, 1}) && tr::grade_counts(tr::Set::Thps1) == (std::array{12, 12, 3, 1}));
         CHECK(tr::grade_counts(tr::Set::Thps2) == (std::array{12, 17, 3, 1}) && tr::grade_counts(tr::Set::Thps3) == (std::array{12, 12, 3, 1}));
         CHECK(tr::grade_counts(tr::Set::Thps4) == (std::array{14, 14, 3, 1}));
         const tr::World world;
@@ -4916,7 +4916,6 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
     };
 
     {   // visits, sums, records
-        by_visits("sk.dropping_in", {}, {visit(0, 0)});
         by_visits("sk.textbook", {with_count(0, 0, "perfect", 600), with_count(1, 0, "perfect", 399)}, {with_count(0, 0, "perfect", 600), with_count(1, 0, "perfect", 400)});
         by_visits("sk.both_ways", {with_count(0, 1, "switch", 99), with_count(0, 0, "switch", 500)}, {with_count(0, 1, "switch", 101)});
         for (const auto& [id, key, target] : {std::tuple{"sk.run_on", "longest_line", 10}, {"sk.show_off", "line_specials", 2}, {"sk.connect_four", "line_gaps", 4}, {"sk.no_repeats", "line_distinct", 12},
@@ -5100,8 +5099,7 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         from.visits = {visit(3, 5, "2026-12-09 10:00:00"), visit(1, 2, "2026-12-03 10:00:00"), visit(0, 0, "")};
         from.runs = {run(sc::Mode::Combo, 6, 7, 260000, "2026-12-08 10:00:00"), run(sc::Mode::Combo, 4, 8, 120000, "2026-12-04 10:00:00")};
         const tr::World world = tr::build_world(discs, from);
-        const tr::Progress first = world.progress(at("sk.dropping_in")), six = world.progress(at("sk.six_figures")), quarter = world.progress(at("sk.quarter_pounder"));
-        CHECK(first.met && first.date == "2026-12-03 10:00:00" && first.level == 1 && first.skater == 2 && first.value == 3);
+        const tr::Progress six = world.progress(at("sk.six_figures")), quarter = world.progress(at("sk.quarter_pounder"));
         CHECK(six.date == "2026-12-04 10:00:00" && six.level == 4 && six.skater == 8 && six.value == 260000 && quarter.date == "2026-12-08 10:00:00" && quarter.share() == 1.0);
         CHECK(!world.progress(at("sk.one_breath")).met && world.progress(at("sk.one_breath")).share() == 0.52 && world.progress(at("sk.one_breath")).date.empty());
 
@@ -5110,15 +5108,15 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         fs::remove(file);
         CHECK(tr::load_log(file).missing);
         const std::vector<tr::Entry> given = tr::reconcile(world, tr::load_log(file));
-        CHECK(given.size() == 5 && given[0].trophy == tr::find("sk.dropping_in") && given[0].how == tr::How::Past && tr::append_log(file, given));
-        CHECK(read_file(file).rfind("# THPSource2 trophies v1\nsk.dropping_in\t2026-12-03 10:00:00\tpast\t1\t2\nsk.linked_up\t2026-12-04 10:00:00\tpast\t4\t8\n", 0) == 0);
+        CHECK(given.size() == 4 && given[0].trophy == tr::find("sk.linked_up") && given[0].how == tr::How::Past && tr::append_log(file, given));
+        CHECK(read_file(file).rfind("# THPSource2 trophies v1\nsk.linked_up\t2026-12-04 10:00:00\tpast\t4\t8\n", 0) == 0);
         const tr::Log log = tr::load_log(file);
-        CHECK(log.entries.size() == 5 && log.passed_over == 0 && tr::reconcile(world, log).empty() && tr::append_log(file, {}));
+        CHECK(log.entries.size() == 4 && log.passed_over == 0 && tr::reconcile(world, log).empty() && tr::append_log(file, {}));
         // a line cut short, an id of a later version, a second line of an id: passed over and kept; a last line with no end gets one
         std::ofstream(file, std::ios::binary | std::ios::app) << "zz.later\t2027-01-01 10:00:00\tplay\t1\t2\nrubbish\nsk.six_figures\t2030-01-01 10:00:00\tplay\t1\t2\r\nsk.run_on\t\tplay\t\t";
         CHECK(tr::append_log(file, {{tr::find("sk.regular"), "2026-12-20 10:00:00", tr::How::Play, -1, 24}}));
         const tr::Log again = tr::load_log(file);
-        CHECK(again.entries.size() == 7 && again.passed_over == 2 && again.find(at("sk.six_figures"))->level == 4 && again.find(at("sk.run_on"))->date.empty() && again.find(at("sk.run_on"))->level == -1);
+        CHECK(again.entries.size() == 6 && again.passed_over == 2 && again.find(at("sk.six_figures"))->level == 4 && again.find(at("sk.run_on"))->date.empty() && again.find(at("sk.run_on"))->level == -1);
         CHECK(again.entries.back().skater == 24 && again.entries.back().how == tr::How::Play && read_file(file).find("zz.later") != std::string::npos);
     }
     {   // the platinum: with every other trophy of its set in the log, once; the sets that are not there give nothing
@@ -5143,7 +5141,7 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
             from.visits.push_back(visit(level, 0, "2026-12-07 10:00:00"));
         }
         const std::vector<tr::Entry> both = tr::reconcile(tr::build_world(discs, from), log);
-        CHECK(both.size() == 3 && both.back().trophy == tr::find("t3.thps3_platinum") && both.back().date == "2026-12-07 10:00:00");   // (and Dropping In)
+        CHECK(both.size() == 2 && both.back().trophy == tr::find("t3.thps3_platinum") && both.back().date == "2026-12-07 10:00:00");
         CHECK(world.there(tr::Set::Thps3) && world.there(tr::Set::Thps4) && !bare.there(tr::Set::Thps3) && !bare.there(tr::Set::Thps4) && bare.there(tr::Set::Thps1));
         for (const tr::Entry& e : tr::reconcile(tr::build_world({}, from), {})) {
             CHECK(tr::kRows[static_cast<std::size_t>(e.trophy)].set == tr::Set::Skater);
@@ -5237,30 +5235,30 @@ void test_trophy_board() {
     world.add(*world.facts(v));
     tr::Log log;
     log.entries = {{static_cast<int>(at("sk.linked_up")), "2026-12-01 10:00:00", tr::How::Past, 4, 0},
-                   {static_cast<int>(at("sk.dropping_in")), "", tr::How::Past, -1, -1},
+                   {static_cast<int>(at("sk.combination_lock")), "", tr::How::Past, -1, -1},
                    {static_cast<int>(at("sk.one_breath")), "2026-12-02 10:00:00", tr::How::Play, 0, 0},
                    {static_cast<int>(at("t3.timber")), "2026-12-03 10:00:00", tr::How::Past, 29, 0}};   // its disc is not there
     const tr::Board board(world, log, 1);
 
     CHECK(board.there(tr::Set::Thps2) && !board.there(tr::Set::Thps3));
-    CHECK(board.count(tr::Set::Skater).got == 3 && board.count(tr::Set::Skater).of == 63 && board.count().got == 3 && board.count().of == 124);
+    CHECK(board.count(tr::Set::Skater).got == 3 && board.count(tr::Set::Skater).of == 62 && board.count().got == 3 && board.count().of == 123);
     CHECK(board.count(tr::Grade::Bronze).got == 2 && board.count(tr::Grade::Gold).got == 1 && board.count(tr::Grade::Platinum).of == 3);
-    CHECK(!board[at("sk.linked_up")].fresh && board[at("sk.dropping_in")].fresh && board.fresh([](const auto&, const auto&) { return true; }) == 2);
+    CHECK(!board[at("sk.linked_up")].fresh && board[at("sk.combination_lock")].fresh && board.fresh([](const auto&, const auto&) { return true; }) == 2);
     CHECK(board.fresh_past(tr::Grade::Bronze) == 1 && board.fresh_past(tr::Grade::Gold) == 0);
     CHECK(tr::Board::platinum(tr::Set::Thps2) == at("t2.thps2_platinum") && board[at("sk.skater_platinum")].progress.value == 3);
 
     // the platinum is not a row; earned by the records alone is not earned until it is logged
     const auto all = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::List);
-    CHECK(all.size() == 62 && all.front() == at("sk.dropping_in"));
-    CHECK(board.rows(tr::Set::Skater, tr::Show::Earned, tr::Order::List).size() == 3 && board.rows(tr::Set::Skater, tr::Show::ToEarn, tr::Order::List).size() == 59);
+    CHECK(all.size() == 61 && all.front() == at("sk.linked_up"));
+    CHECK(board.rows(tr::Set::Skater, tr::Show::Earned, tr::Order::List).size() == 3 && board.rows(tr::Set::Skater, tr::Show::ToEarn, tr::Order::List).size() == 58);
     CHECK(board.rows(tr::Set::Thps1, tr::Show::Earned, tr::Order::List).empty());
     const auto newest = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Newest);
-    CHECK(newest[0] == at("sk.one_breath") && newest[1] == at("sk.linked_up") && newest[2] == at("sk.dropping_in") && newest[3] == at("sk.combination_lock"));
+    CHECK(newest[0] == at("sk.one_breath") && newest[1] == at("sk.linked_up") && newest[2] == at("sk.combination_lock") && newest[3] == at("sk.six_figures"));
     const auto grades = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Grade);
     CHECK(tr::kRows[grades[0]].grade == tr::Grade::Gold && grades[0] == at("sk.one_breath") && tr::kRows[grades.back()].grade == tr::Grade::Bronze);
     const auto closest = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Closest);
     CHECK(place(closest, at("sk.filibuster")) < place(closest, at("sk.road_rash")) && place(closest, at("sk.road_rash")) < place(closest, at("sk.textbook")) &&
-          place(closest, at("sk.linked_up")) >= 59);
+          place(closest, at("sk.linked_up")) >= 58);
     const auto near = board.nearly(tr::Set::Skater);   // 19 / 20 and what the visit met, but 499 / 1,000 is under half
     CHECK(near.size() == 3 && place(near, at("sk.textbook")) == 3 && board.nearly(tr::Set::Thps2).empty());
 

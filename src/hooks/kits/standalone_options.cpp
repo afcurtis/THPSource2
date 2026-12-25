@@ -335,20 +335,15 @@ bool arcade_pick(int level) {
     return !(a.next == a.loaded);
 }
 
-float clock_hour() {
-    const std::time_t now = std::time(nullptr);
-    const std::tm* local = std::localtime(&now);
-    return local != nullptr ? static_cast<float>(local->tm_hour) + static_cast<float>(local->tm_min) / 60.0f : 12.0f;
-}
-
-// The sky from the Settings, the home's and a run's alike: an hour (Level default the level's own, Real Time the PC's clock: arcade_each_poll keeps it), the
+// The sky from the Settings, the home's and a run's alike: an hour (Level default the level's own, Real Time the PC's clock: arcade_each_poll keeps it until an hour key is pressed), the
 // weather, and the Fast Cycle's passing hour (morning to night in two minutes, then round)
 void arcade_apply_sky(const arcade::Run& run) {
     runtime::atmosphere::State& sky = runtime::atmosphere::state();
     sky.passing = run.time_of_day == arcade::kFastCycle;
     sky.day_seconds = arcade::kFastCycleSeconds;
     sky.hour_offset = 0.0f;
-    runtime::atmosphere::set_hour(run.time_of_day == arcade::kRealTime ? clock_hour() : thpsource2::time_of_day_hour(run.time_of_day));
+    sky.clock = run.time_of_day == arcade::kRealTime;
+    runtime::atmosphere::set_hour(sky.clock ? runtime::atmosphere::local_clock_hour() : thpsource2::time_of_day_hour(run.time_of_day));
     runtime::atmosphere::set_weather(std::clamp(run.weather, 0, runtime::atmosphere::kWeatherCount - 1));
 }
 
@@ -1272,12 +1267,7 @@ static void arcade_each_poll() {
         sky_set = true;
         arcade_apply_sky(g_arcade_settings.loaded);
     }
-    if (g_arcade_settings.loaded.time_of_day == arcade::kRealTime) {
-        const float clock = clock_hour();
-        if (std::abs(runtime::atmosphere::state().hour - clock) > 0.01f) {
-            runtime::atmosphere::set_hour(clock);
-        }
-    }
+    runtime::atmosphere::follow_clock();
 }
 
 // Autokick "on until stopped" (OT_AUTOKICK=2): on, until the player brakes (physics state 7, skater_brake.cpp) down to a standstill on the ground; then off (the

@@ -107,7 +107,7 @@ std::map<std::string, std::string> made_up(const fs::path& work) {
     }
     out["highscores.tsv"] = read(scores);
     out["stats.tsv"] = read(stats);
-    out["trophies.tsv"] = "# trophies\nsk.dropping_in\t2026-12-01 10:00:00\tplay\t0\t1\n";
+    out["trophies.tsv"] = "# trophies\nsk.linked_up\t2026-12-01 10:00:00\tplay\t0\t1\n";
     opentony::kitdll::arcade_career::Career career;
     career.own(3).merge(0, 0x3ff, 7, 0);
     career.own(22).merge(23, 0x1f, 1, 0);
