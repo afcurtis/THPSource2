@@ -133,6 +133,43 @@ def classic(rng: random.Random, polls: int) -> tuple[Script, str]:
     return script, "classic"
 
 
+INI = "[Game]\r\nLastCamera=5\r\n[Arcade]\r\nTimeOfDay=3\r\n"
+
+
+def draw(rng: random.Random, kind: str, polls: int) -> tuple[int, dict[str, str], Script, str]:
+    """What a seed plays: the frame rate, the options (no paths), the input and a word on it. perf/windows_soak.py plays the same draws on Windows."""
+    rate = rng.choice([30, 60, 144, 144, 165, 240])
+    cards = f"{rng.randrange(40, polls)}:{card_ids(rng)}"
+    env = {"OT_FRAME_RATE": "" if rate == 30 else str(rate), "OT_INITIALS": "TST",
+           "OT_SCORES_IN_GAME": "1", "OT_EXTENDED_FONT_CHARACTERS": "1", "OT_ASPECT": rng.choice(["4:3", "16:9", "21:9"]), "OT_HUD_ANCHOR": "1", "OT_NEW_GAP": "1",
+           "OT_TROPHY_POPUPS": "1", "OT_TROPHY_SOUND": "1", "OT_TROPHY_PREVIEW": cards, "OT_AUTOKICK": "2", "OT_RETAIL_FIXES": "1", "OT_PARK_UNLIMITED": "1", "OT_VEHICLE_SOUND_FIX": "1",
+           "OT_FOG_DISTANCE": rng.choice(["off", "200", "100"]), "OT_DETAIL_DISTANCE": rng.choice(["max", "100"]), "OT_CAMERA_VIEWS": "6", "OT_CAMERA": rng.choice(["6", "6", "6", "", "4"]),
+           "OT_REMEMBER_CAMERA": "1", "OT_FREELOOK": rng.choice(["spring", "stay", ""]), "OT_FREELOOK_STICK": "right", "OT_FREELOOK_SENS": "9", "OT_GRIND_METER": "1", "OT_FPS": "1",
+           "OT_HOTKEY_RETRY": "63,0,0,0", "OT_HOTKEY_HOUR_FORWARD": "27,0,0,0", "OT_HOTKEY_WEATHER": "53,0,0,0", "OT_PACING": "lockstep",
+           "OT_ATMOSPHERE": f"hour={rng.choice(['own', '7.0', '12.5', '18.5', '23.5'])},weather={rng.choice(['clear', 'overcast', 'rain', 'snow', 'sunny'])},intensity=0.4,wind=0.0,wet=0.6,cover=0.6"}
+    if kind in ("quick", "quit", "split"):
+        chosen = rng.choice(["", "thps1", "thps3", "thps4"])
+        row, skater = rng.randrange(SETS[chosen]), rng.choice([*range(20), 14, 20, 21, 22, 23])
+        env |= {"OT_LEVEL_SET": chosen, "OT_QUICK_START": f"{row},{skater}", "OT_QUICK_LOOK": str(rng.randrange(4)), "OT_MAX_STATS": "1"}
+        if kind == "split":
+            mode = rng.choice(SPLIT)
+            env["OT_SPLIT_SCREEN"] = f"mode={mode},layout=side,p2={rng.randrange(24)}:{rng.randrange(4)},hcap=0:-3,time=1,word=SKATE{',gates=1' if mode == 'gaps' else ''}"
+            env |= {"OT_P1_INPUT": "keyboard", "OT_P2_INPUT": "pad2"}
+            said = f"{mode} {chosen or 'thps2'} {row} skaters {skater}, {env['OT_SPLIT_SCREEN'].split('p2=')[1].split(',')[0]}"
+        else:
+            mode = rng.choice(["", "single", "speedrun", "gaps", "competition"])
+            if mode == "competition" and row not in CONTESTS[chosen]:
+                chosen, row = "thps3" if chosen == "thps4" else chosen, rng.choice(CONTESTS["thps3" if chosen == "thps4" else chosen])
+                env |= {"OT_LEVEL_SET": chosen, "OT_QUICK_START": f"{row},{skater}"}
+            kart = mode == "" and rng.random() < 0.4
+            env |= {"OT_QUICK_MODE": mode, "OT_MOVES": rng.choice(["", "thps3", "thps4", "match"])} | ({"OT_RIDE": "kart"} if kart else {})
+            said = f"{mode or 'free'}{' kart' if kart else ''} {chosen or 'thps2'} {row} skater {skater} moves {env['OT_MOVES'] or 'thps2'}"
+        script = play(rng, polls, 30 if kind == "quit" else rng.randrange(60, 400), kind == "split", kind == "quit")
+    else:
+        script, said = park(rng, polls) if kind == "park" else classic(rng, polls)
+    return rate, env, script, said
+
+
 def main() -> int:
     words = sys.argv[1:]
     kind = words.pop(0)
@@ -165,39 +202,12 @@ def main() -> int:
         (out / "saves").mkdir(parents=True, exist_ok=True)
         for old in [*out.glob("saves/*"), *out.glob("frame_*")]:
             old.unlink()
-        rate = rng.choice([30, 60, 144, 144, 165, 240])
+        rate, env, script, said = draw(rng, kind, polls)
         z = sw._wine_z_path
         ini = out / "THPSource2.ini"
-        ini.write_text("[Game]\r\nLastCamera=5\r\n[Arcade]\r\nTimeOfDay=3\r\n")
-        cards = f"{rng.randrange(40, polls)}:{card_ids(rng)}"
-        env = {"OPENTONY_SETTINGS": z(ini), "OPENTONY_SAVES_DIR": z(out / "saves"), "OT_FRAME_RATE": "" if rate == 30 else str(rate), "OT_INITIALS": "TST",
-               "OT_SCORES_FILE": z(out / "saves/highscores.tsv"), "OT_SCORES_IN_GAME": "1", "OT_STATS_FILE": z(out / "saves/stats.tsv"), "OT_TROPHIES": z(out / "saves/trophies.tsv"),
-               "OT_IMPORT_DIR": z(Path(install) / "Data/Imported"), "OT_EXTENDED_FONT_CHARACTERS": "1", "OT_ASPECT": rng.choice(["4:3", "16:9", "21:9"]), "OT_HUD_ANCHOR": "1", "OT_NEW_GAP": "1",
-               "OT_TROPHY_POPUPS": "1", "OT_TROPHY_SOUND": "1", "OT_TROPHY_PREVIEW": cards, "OT_AUTOKICK": "2", "OT_RETAIL_FIXES": "1", "OT_PARK_UNLIMITED": "1", "OT_VEHICLE_SOUND_FIX": "1",
-               "OT_FOG_DISTANCE": rng.choice(["off", "200", "100"]), "OT_DETAIL_DISTANCE": rng.choice(["max", "100"]), "OT_CAMERA_VIEWS": "6", "OT_CAMERA": rng.choice(["6", "6", "6", "", "4"]),
-               "OT_REMEMBER_CAMERA": "1", "OT_FREELOOK": rng.choice(["spring", "stay", ""]), "OT_FREELOOK_STICK": "right", "OT_FREELOOK_SENS": "9", "OT_GRIND_METER": "1", "OT_FPS": "1",
-               "OT_HOTKEY_RETRY": "63,0,0,0", "OT_HOTKEY_HOUR_FORWARD": "27,0,0,0", "OT_HOTKEY_WEATHER": "53,0,0,0", "OT_PACING": "lockstep",
-               "OT_ATMOSPHERE": f"hour={rng.choice(['own', '7.0', '12.5', '18.5', '23.5'])},weather={rng.choice(['clear', 'overcast', 'rain', 'snow', 'sunny'])},intensity=0.4,wind=0.0,wet=0.6,cover=0.6"}
-        if kind in ("quick", "quit", "split"):
-            chosen = rng.choice(["", "thps1", "thps3", "thps4"])
-            row, skater = rng.randrange(SETS[chosen]), rng.choice([*range(20), 14, 20, 21, 22, 23])
-            env |= {"OT_LEVEL_SET": chosen, "OT_QUICK_START": f"{row},{skater}", "OT_QUICK_LOOK": str(rng.randrange(4)), "OT_MAX_STATS": "1"}
-            if kind == "split":
-                mode = rng.choice(SPLIT)
-                env["OT_SPLIT_SCREEN"] = f"mode={mode},layout=side,p2={rng.randrange(24)}:{rng.randrange(4)},hcap=0:-3,time=1,word=SKATE{',gates=1' if mode == 'gaps' else ''}"
-                env |= {"OT_P1_INPUT": "keyboard", "OT_P2_INPUT": "pad2"}
-                said = f"{mode} {chosen or 'thps2'} {row} skaters {skater}, {env['OT_SPLIT_SCREEN'].split('p2=')[1].split(',')[0]}"
-            else:
-                mode = rng.choice(["", "single", "speedrun", "gaps", "competition"])
-                if mode == "competition" and row not in CONTESTS[chosen]:
-                    chosen, row = "thps3" if chosen == "thps4" else chosen, rng.choice(CONTESTS["thps3" if chosen == "thps4" else chosen])
-                    env |= {"OT_LEVEL_SET": chosen, "OT_QUICK_START": f"{row},{skater}"}
-                kart = mode == "" and rng.random() < 0.4
-                env |= {"OT_QUICK_MODE": mode, "OT_MOVES": rng.choice(["", "thps3", "thps4", "match"])} | ({"OT_RIDE": "kart"} if kart else {})
-                said = f"{mode or 'free'}{' kart' if kart else ''} {chosen or 'thps2'} {row} skater {skater} moves {env['OT_MOVES'] or 'thps2'}"
-            script = play(rng, polls, 30 if kind == "quit" else rng.randrange(60, 400), kind == "split", kind == "quit")
-        else:
-            script, said = park(rng, polls) if kind == "park" else classic(rng, polls)
+        ini.write_text(INI)
+        env |= {"OPENTONY_SETTINGS": z(ini), "OPENTONY_SAVES_DIR": z(out / "saves"), "OT_SCORES_FILE": z(out / "saves/highscores.tsv"), "OT_STATS_FILE": z(out / "saves/stats.tsv"),
+                "OT_TROPHIES": z(out / "saves/trophies.tsv"), "OT_IMPORT_DIR": z(Path(install) / "Data/Imported")}
         (out / "input.txt").write_text(script.text())
         env["OT_INPUT_LOG"] = z(out / "input.txt")
         if gl:
