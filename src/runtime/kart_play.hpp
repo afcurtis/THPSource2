@@ -28,6 +28,10 @@ public:
 
 private:
     [[nodiscard]] bool viewing() const;
+    // query() for one line as the game has it; `face` the one it met. `lips` false: the invisible walls over the lips are passed
+    [[nodiscard]] bool first_face(const Vec& from, const Vec& to, bool lips, Hit& hit, std::uint32_t& face);
+    // Whether there is ground to land on past the invisible wall of a lip
+    [[nodiscard]] bool open_beyond(const Hit& lip);
     // the vertical query's hit, still in the record: the ground's brightness onto the skater, whose light the cart is drawn in
     void shade(std::uint32_t self);
     void feel_shadow();

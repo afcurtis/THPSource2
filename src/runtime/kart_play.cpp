@@ -22,7 +22,7 @@ namespace {
 constexpr Word kTimeScale = 0x0056865c;           // 256: a 30 Hz frame
 constexpr Word kFrames30 = 0x0056a940;            // the 30 Hz frames this frame is worth
 constexpr Word kPhysicsActive = 0x00567c78;       // set: the lines of the player's own physics (faces with 0x200000 count)
-constexpr Word kQueryOwner = 0x00567c7c;
+constexpr Word kQueryOwner = 0x00567c7c;          // set: a line passes the lips' faces
 constexpr Word kCheckTriggers = 0x0049d740;       // CBruce__CheckForTriggers
 constexpr Word kSetGeometryState = 0x00461b10;    // M3D_SetGeometryState(model, flags)
 constexpr Word kSkaterShade = 0x0046d2e0;         // Skater_Shade(face, object, x, z) (thiscall)
@@ -44,6 +44,10 @@ constexpr Word kLastFacing = 0x2e38;
 constexpr Word kLastGood = 0x2e0c;
 constexpr Word kHitCar = 0x29b8;                  // the car that hit him last: not hit by it again while it is set
 constexpr double kSkaterHeight = 30.0;            // his position above the ground he stands on
+constexpr Word kLipFace = 0x40;                   // a face's surface flags: over a lip (the skater's own physics turns him back into the pipe there, or lets him over)
+constexpr Word kDrawnFace = 0x80;                 // a face's first flags in memory (the file has the opposite, psx_env_kit.cpp): drawn
+constexpr double kPastLip = 330.0;                // the room the cart needs past a lip: its length and some
+constexpr double kDropPastLip = 1500.0;
 
 struct Playing {
     Kart cart;
@@ -117,7 +121,8 @@ double shown_boost() { return playing().cart.boost_left(); }
 
 // The game tests a line whose ends are cut to whole units, so the line asked is on whole units already and the surface it finds is then cut with the exact line: a cart at rest does not
 // feel the rounding
-bool KartPlay::query(const Vec& from, const Vec& to, Hit& hit) {
+bool KartPlay::first_face(const Vec& from, const Vec& to, bool lips, Hit& hit, Word& met) {
+    set_global_word(m_, kQueryOwner, lips ? 0 : 1);
     const Vec ends[2] = {from, to};
     for (Word e = 0; e < 2; ++e) {
         const double c[3] = {ends[e].x, ends[e].y, ends[e].z};
@@ -128,6 +133,7 @@ bool KartPlay::query(const Vec& from, const Vec& to, Hit& hit) {
     ++playing().lines;
     init_collision_query(collision::kInfoScratch);
     zone_collision_broadphase(collision::kInfoScratch, 1);
+    set_global_word(m_, kQueryOwner, 0);
     if (word_at(m_, collision::kInfoScratch + collision::line::kHitBody) == 0) {
         return false;
     }
@@ -145,6 +151,50 @@ bool KartPlay::query(const Vec& from, const Vec& to, Hit& hit) {
     hit.normal = normal;
     const Word face = word_at(m_, collision::kInfoScratch + 0x80);
     hit.surface = face != 0 ? (word_at(m_, face + 0xc) >> 25) & 0xf : 0;   // the kind of ground (read_surface_flags)
+    met = face;
+    return true;
+}
+
+// The levels stand an invisible, one-sided wall on the lip of every pipe. A half pipe in the open has one on each side facing in: the cart came over the first from behind and hit the second
+// (Hangar's middle, z -4178 and -2805). The skater in the air goes through every one of them (a second line with the lips' faces off, skater_air_physics.cpp). The cart passes one where it has
+// room and ground past it (qs/lip_walls.py lists them from the level files); at the edge of a level, where there is none, it holds
+bool KartPlay::query(const Vec& from, const Vec& to, Hit& hit) {
+    Vec start = from;
+    for (int passed = 0;; ++passed) {
+        Word face = 0;
+        if (!first_face(start, to, true, hit, face)) {
+            return false;
+        }
+        if (passed == 3 || face == 0 || ((word_at(m_, face + 0xc) >> 16) & kLipFace) == 0 || (half_at(m_, face) & kDrawnFace) != 0 || !open_beyond(hit)) {
+            return true;
+        }
+        // on from behind it: whole units are what the game tests, so two past
+        const Vec way = unit(to - start);
+        const Vec on = hit.point + way * (2.0 / std::max(-dot(way, hit.normal), 0.05));
+        if (dot(to - on, way) <= 0.0) {
+            return false;
+        }
+        start = on;
+    }
+}
+
+bool KartPlay::open_beyond(const Hit& lip) {
+    const Vec out = unit({-lip.normal.x, 0.0, -lip.normal.z});
+    if (dot(out, out) < 0.5) {
+        return false;
+    }
+    Hit hit;
+    Word face = 0;
+    // no wall within the cart's length, neither at the lip itself nor another lip past it
+    if (first_face(lip.point - out * 4.0, lip.point + out * kPastLip, false, hit, face) || first_face(lip.point + out * 4.0, lip.point + out * kPastLip, true, hit, face)) {
+        return false;
+    }
+    for (const double at : {0.4 * kPastLip, kPastLip}) {
+        const Vec above = lip.point + out * at;
+        if (!first_face(above, above + Vec{0, kDropPastLip, 0}, true, hit, face) || hit.normal.y > -0.5) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -354,6 +404,10 @@ void KartPlay::frame(Word self) {
     input.boost = c.r1;
     input.hop = c.circle;
     input.reset = c.triangle;
+    if (ride::state().menu_came) {
+        ride::state().menu_came = false;
+        p.cart.drop_hop();
+    }
     p.cart.advance(steps, input, [this](const Vec& from, const Vec& to, Hit& hit) { return query(from, to, hit); });
     carry(self);
     engine(kCheckTriggers, {self});

@@ -37,7 +37,7 @@ def main() -> int:
     row = int(args.pop(0))
     mode = args.pop(0) if args and not args[0].isdigit() else "free"
     nodes = [int(a) for a in args] or list(RIDES[row])
-    level = Level(ROOT / f"build/thps4-import/THPS4/{BASES[row]}_t.trg")
+    level = Level(ROOT / "build/thps4-import" / "THPS4" / f"{BASES[row]}_t.trg")
 
     def place(node: int) -> tuple[int, ...]:
         n = level.nodes[node]

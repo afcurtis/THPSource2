@@ -285,6 +285,85 @@ World jump() {
     w.slope(400, -6000, 0, -6520, -300);
     return w;
 }
+// The hop's button: let go of it hops, the higher the longer it was held on the wheels
+void hops() {
+    const World f = flat();
+    // held for `held` seconds, then let go: how high it goes over where it stands, how far it sank first, how long until it is in the air
+    double sank = 0.0, late = 0.0;
+    const auto hop = [&](double held, double after = 2.0) {
+        Kart k = standing();
+        run(k, f, {}, 0.5);
+        Input in;
+        in.hop = true;
+        double up = 0.0;
+        const double stood = k.now().place.y;
+        sank = 0.0;
+        run(k, f, in, held, [&](double) {
+            up = std::max(up, -kRestHeight - k.now().place.y);
+            sank = std::max(sank, k.now().place.y - stood);
+        });
+        expect(up < 2.0, "held it stays on the ground", up);
+        late = -1.0;
+        run(k, f, {}, after, [&](double t) {
+            up = std::max(up, -kRestHeight - k.now().place.y);
+            late = late < 0.0 && k.wheels_down() == 0 ? t : late;
+        });
+        expect(k.wheels_down() == 4 && std::fabs(k.now().place.y + kRestHeight) < 1.5, "and lands on its wheels", k.now().place.y);
+        return up;
+    };
+    const double tap = hop(0.07);
+    expect(tap > 83.0 && tap < 93.0, "a tap hops as high as it always has", tap);
+    expect(sank > 0.3, "it sinks at once", sank);
+    expect(late < 0.06, "and is off the ground at once when let go", late);
+    const double long_tap = hop(0.12);
+    expect(std::fabs(long_tap - tap) < 5.0, "a slow tap the same", long_tap);
+    const double half = hop(0.36);
+    const double full = hop(0.6);
+    expect(half > 1.5 * tap && half < 2.0 * tap, "half held it goes higher", half);
+    expect(sank > 8.0, "and sinks further", sank);
+    expect(full > 2.2 * tap && full < 2.8 * tap, "held in full higher still", full);
+    const double more = hop(3.0);
+    expect(std::fabs(more - full) < 3.0, "and no higher than that", more);
+    // pressed in the air and let go there: nothing. Pressed in the air and held onto the ground: the hold counts from the wheels
+    for (const bool kept : {false, true}) {
+        Kart k = standing(-600.0);
+        run(k, f, {}, 0.1);
+        Input in;
+        in.hop = true;
+        double fell = 0.0;
+        while (k.wheels_down() == 0 && fell < 3.0) {
+            run(k, f, in, 1.0 / kStepsPerSecond);
+            fell += 1.0 / kStepsPerSecond;
+            in.hop = kept || fell < 0.3;
+        }
+        expect(fell > 0.4, "it was in the air", fell);
+        double up = -1000.0;
+        run(k, f, in, 0.05, [&](double) {});
+        in.hop = false;
+        run(k, f, in, 0.3, [&](double) {});
+        run(k, f, in, 1.5, [&](double) { up = std::max(up, -kRestHeight - k.now().place.y); });
+        expect(kept ? up > 10.0 && up < 110.0 : up < 10.0, kept ? "a hold begun in the air hops as a tap on the ground" : "a press in the air does nothing", up);
+    }
+    // held as a menu opens: nothing
+    Kart paused = standing();
+    Input held;
+    held.hop = true;
+    run(paused, f, {}, 0.5);
+    run(paused, f, held, 0.4);
+    paused.drop_hop();
+    double rose = 0.0;
+    run(paused, f, {}, 1.0, [&](double) { rose = std::max(rose, -kRestHeight - paused.now().place.y); });
+    expect(rose < 6.0, "a menu while it is held is no hop", rose);
+    // held as it is placed: not a press
+    Kart placed = standing();
+    Input in;
+    in.hop = true;
+    run(placed, f, in, 0.5);
+    double up = 0.0;
+    run(placed, f, {}, 1.0, [&](double) { up = std::max(up, -kRestHeight - placed.now().place.y); });
+    expect(up < 2.0, "held since before it was placed it does nothing", up);
+}
+
 void jumps() {
     const World w = jump();
     const auto drive = [&](double pitch, bool roll, bool boost, double& turned, double& air, double& worst) {
@@ -341,15 +420,7 @@ void jumps() {
     run(k, kerb, in, 6.0, [&](double) { least = std::min(least, upness(k)); });
     expect(k.now().place.z < -4000.0, "it goes up a kerb", k.now().place.z);
     expect(least > 0.85, "and does not flip off it", least);
-    // a hop
-    const World f = flat();
-    Kart h = standing();
-    run(h, f, {}, 0.5);
-    Input hop;
-    hop.hop = true;
-    double up = 0.0;
-    run(h, f, hop, 2.0, [&](double) { up = std::max(up, -kRestHeight - h.now().place.y); });
-    expect(up > 78.0 && up < 95.0 && h.wheels_down() == 4, "it hops, once a press", up);
+    hops();
 }
 
 void walls() {

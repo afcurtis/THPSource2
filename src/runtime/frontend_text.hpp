@@ -59,6 +59,7 @@ constexpr std::uint32_t kSpriteRed = 0x07;
 constexpr std::uint32_t kSpriteGreen = 0x08;
 constexpr std::uint32_t kSpriteBlue = 0x09;
 constexpr std::uint32_t kSpriteScale = 0x0c;
+constexpr std::uint32_t kSpriteRows = 0x42;    // short: the picture's height, drawn (rows * scale) >> 12 lines tall
 
 constexpr std::uint32_t kEffectPosition = 0x14;
 constexpr std::uint32_t kEffectColour = 0x18;

@@ -42,6 +42,7 @@ struct State {
     const char* (*model_file)(Ride) = nullptr;   // the ride's model, made ready under a name of its own (no extension), or null: the skater stays
     std::uint32_t region = 0xff;                 // the model's region in this level, 0xff for none (front_load.cpp)
     Controls controls;
+    bool menu_came = false;                // a menu took the buttons: what was held is not let go of by the player (the ride clears it)
     Sounds sounds;
     // the texture pack's questions about the ride's recoloured textures (OtHalSdlVideoOptions pack_original, pack_recolour)
     int (*pack_original)(std::int32_t width, std::int32_t height, const void* pixels, void* original) = nullptr;

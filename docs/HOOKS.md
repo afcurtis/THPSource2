@@ -536,7 +536,7 @@ while a pad is the last device used: a pad button, or a stick or trigger pushed 
 pad in a scenario, so the gates see retail's pointer). In a realtime run with no input script the desktop pointer is the arrow
 (`HostOptions::os_pointer`, `pointer_present`): `MENUPC_DrawMouseCursor` draws nothing and sets `pointer_drawn`, and at each shown present the
 host shows the system pointer with the picture of the bitmap the game loaded for it (`lti\mcursor.bmp`, a mod's included; magenta transparent;
-one bitmap pixel to a display pixel as the game draws it, then scaled to the window; hot spot top left) when the frame drew the arrow, hides it when not. The menus run at
+one bitmap pixel to a display pixel as the game draws it, then scaled to the window: the retail bitmap is drawn from its shape at that size with smooth edges, `runtime/pointer_arrow.hpp`, a mod's pixel by pixel; hot spot top left) when the frame drew the arrow, hides it when not. The menus run at
 30 fps, so the drawn arrow trailed the mouse by a frame or two (the park editor, at the level's rate, felt better); the system pointer has no
 lag. Position and hit tests are retail's. `OT_POINTER=game` (or `OT_SHOW_CURSOR`, or a bitmap other than 24/32-bit) keeps the drawn arrow;
 F12 shots no longer show the arrow. `Game_FrameTick` pumps the window: closing it

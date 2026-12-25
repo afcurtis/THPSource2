@@ -58,7 +58,7 @@ struct Input {
     double pitch = 0.0;        // -1 the stick up (nose down) .. 1 the stick down (nose up); the air only
     bool handbrake = false;
     bool boost = false;
-    bool hop = false;          // acts on the press
+    bool hop = false;          // acts as it is let go: a tap hops, held it crouches and hops higher
     bool reset = false;        // acts on the press: back on its wheels
 };
 
@@ -135,8 +135,16 @@ struct Tuning {
     double pipe_hold = 70.0;            // ... towards lying on it (1/s²): met slowly, a quarter pipe rolled it over backwards, and a steep drop-in over its nose
     double pipe_calm = 7.0;             // 1/s
     // the hop, and putting it back on its wheels
-    double hop_speed = 537.0;            // (about 85 high)
+    double hop_speed = 537.0;            // a tap's (about 85 high)
     double hop_recharge = 0.7;
+    double hop_tap = 0.12;              // held no longer than this it is a tap; from there it grows...
+    double hop_full = 0.6;              // ...to its most, held this long on the wheels
+    double hop_most = 1.6;              // the most, in a tap's speed (about 2.5 times as high)
+    double hop_late = 0.1;              // let go on fewer than three wheels it still hops if they are down again within this
+    double crouch = 4.0;                // how far it sinks on its springs as the button goes down, and held to the most
+    double crouch_full = 12.0;
+    double crouch_in = 90.0;            // units a second down, and up again
+    double crouch_out = 30.0;
     double right_after = 2.0;           // seconds at rest off its wheels
     double right_lift = 25.0;           // how far above its standing height it is put
     double nook_seconds = 4.0;          // driven this long and no further than nook_size from one spot: the button takes it back to the way it came, out of a niche it cannot turn in
@@ -209,6 +217,8 @@ public:
     // sideways. The stick turns it in the air as ever
     bool smash(Vec car, double swerve);
 
+    // The button that was held is no longer the player's (a menu): no hop comes of it
+    void drop_hop() { hop_hold_ = -1.0; }
     [[nodiscard]] Pose pose() const;                      // between the last two steps
     [[nodiscard]] Pose now() const { return pose_of(b_); }
     [[nodiscard]] const Body& body() const { return b_; }
@@ -247,6 +257,7 @@ private:
 
     void step(const Input& input, const Line& line);
     void find_wheels(const Axes& a, const Line& line);
+    void hop(const Axes& a, const Input& input);
     void tyres(const Axes& a, const Input& input);
     void air_control(const Axes& a, const Input& input, const Line& line);
     void steady(const Axes& a);
@@ -276,6 +287,10 @@ private:
     double charge_ = 1.0;
     bool boosting_ = false, boost_held_ = false, hop_held_ = false, reset_held_ = false;
     double hop_wait_ = 0.0;
+    double hop_hold_ = -1.0;   // seconds the button has been held on the wheels; negative: not held, or held since before it was placed
+    double hop_due_ = 0.0;     // the speed of a hop let go of, and how long it still waits for the wheels
+    double hop_late_ = 0.0;
+    double crouch_ = 0.0;
     double air_ = 0.0;
     double tumble_ = 0.0;      // seconds left of a smash's free tumble
     bool thrown_ = false;      // by a smash, not down yet

@@ -597,9 +597,17 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
             // (centred text: Mess lines, valign 1) a glyph a row shorter than its neighbours (INGAME1's 1 4 6 9 are 11 rows, the other digits 12) can
             // start a line lower and so end a line lower: "388,391" at scale 0xa8 had its 3 at line 99 and its 9 and 1 at 100, all 7 lines tall (one
             // line is 9 pixels at 2160). Cut the glyph's bottom instead and hang it from there: every glyph ends on the baseline's line.
-            const std::int32_t rows_scaled = mul(static_cast<std::int32_t>(byte_at(m_, glyphs + g * kGlyphStride + kGlyphBottom)), scale);
+            // A glyph with rows under the baseline hangs from the baseline.
+            const std::int32_t rows = std::min<std::int32_t>(byte_at(m_, glyphs + g * kGlyphStride + kGlyphBottom), byte_at(m_, glyphs + g * kGlyphStride + kGlyphTop));
+            const std::int32_t rows_scaled = mul(rows, scale);
             const std::int32_t bottom = add(add(ys[i], y_start), rows_scaled) >> 12;
             ys[i] = sub(shl12(bottom - (rows_scaled >> 12)), y_start);
+        }
+        // A K ends on its baseline: S2TRICKS's has an empty row under it, which at half scale left it a line low (the cart's "KMH") or a little short
+        const std::uint32_t rows_kept = half_at(m_, sprite + kSpriteRows);
+        const bool cut = host_options().retail_fixes && c == 'K' && button < 0 && byte_at(m_, glyphs + g * kGlyphStride + kGlyphBottom) > byte_at(m_, glyphs + g * kGlyphStride + kGlyphTop);
+        if (cut) {
+            set_half_at(m_, sprite + kSpriteRows, byte_at(m_, glyphs + g * kGlyphStride + kGlyphTop));
         }
         set_word_at(m_, sprite + kSpriteScale, static_cast<std::uint32_t>(scale));
         set_byte_at(m_, sprite + kSpriteShadow, 0);
@@ -630,6 +638,9 @@ void FontTools::draw(std::uint32_t font, std::int32_t x, std::int32_t y, std::ui
             set_byte_at(m_, sprite + kSpriteBlue, 0xff);
             s_.note(kSpriteDraw, {sprite, static_cast<std::uint32_t>(add(add(xs[i], shadow_x), x_start) >> 12),
                                   static_cast<std::uint32_t>(add(add(ys[i], shadow_y), y_start) >> 12), arg});
+        }
+        if (cut) {
+            set_half_at(m_, sprite + kSpriteRows, rows_kept);
         }
         if (effect != 0) {
             s_.note(kEffectGlyphDone, {effect, static_cast<std::uint32_t>(add(xs_before[i], x_start)),

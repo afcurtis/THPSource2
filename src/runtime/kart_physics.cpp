@@ -197,6 +197,39 @@ void Kart::find_wheels(const Axes& a, const Line& line) {
     }
 }
 
+// The button held: it sinks on its springs at once, and the hop comes as it is let go, the higher the longer it was held on its wheels (in the air the hold does not grow)
+void Kart::hop(const Axes& a, const Input& input) {
+    if (input.hop && !hop_held_) {
+        hop_hold_ = 0.0;
+        hop_due_ = 0.0;
+    }
+    const bool standing = down_ >= 3;
+    double sink = 0.0;
+    if (hop_hold_ >= 0.0) {
+        const double grown = clamp((hop_hold_ - t_.hop_tap) / (t_.hop_full - t_.hop_tap), 0.0, 1.0);
+        if (!input.hop) {
+            hop_due_ = t_.hop_speed * (1.0 + grown * (t_.hop_most - 1.0));
+            hop_late_ = hop_hold_ > 0.0 ? t_.hop_late : 0.0;   // (never on its wheels since the press: only where it stands now)
+            hop_hold_ = -1.0;
+        } else if (standing) {
+            hop_hold_ += kDt;
+            sink = t_.crouch + grown * (t_.crouch_full - t_.crouch);
+        }
+    }
+    hop_held_ = input.hop;
+    crouch_ += clamp(sink - crouch_, -t_.crouch_out * kDt, t_.crouch_in * kDt);
+    if (hop_due_ > 0.0) {
+        if (standing && hop_wait_ == 0.0) {
+            const double sinking = clamp(-dot(b_.speed, a.up()), 0.0, 60.0);   // (into its springs: not taken from the hop)
+            b_.speed += a.up() * (hop_due_ + sinking);
+            hop_wait_ = t_.hop_recharge;
+            hop_due_ = 0.0;
+        } else if ((hop_late_ -= kDt) <= 0.0) {
+            hop_due_ = 0.0;
+        }
+    }
+}
+
 void Kart::tyres(const Axes& a, const Input& input) {
     const double forward = dot(b_.speed, a.front());
     const double pace = std::fabs(forward);
@@ -217,7 +250,7 @@ void Kart::tyres(const Axes& a, const Input& input) {
         arms[static_cast<std::size_t>(i)] = w.point - b_.centre;
         const double closing = -dot(speed_at(arms[static_cast<std::size_t>(i)]), w.normal);   // (all four before any pushes)
         const double past = std::max(0.0, w.travel - t_.droop - 0.5 * t_.bump);
-        double load = stiffness * (w.travel + past * past * 0.12) + (closing > 0.0 ? t_.damping_in : t_.damping_out) * closing + t_.anti_roll * (w.travel - other.travel);
+        double load = stiffness * (w.travel - crouch_ + past * past * 0.12) + (closing > 0.0 ? t_.damping_in : t_.damping_out) * closing + t_.anti_roll * (w.travel - other.travel);
         load = clamp(load, 0.0, 2.2 * t_.gravity);
         w.load = load;
         total += load;
@@ -724,21 +757,16 @@ void Kart::step(const Input& raw, const Line& line) {
         air_ = touching_ == 0 ? air_ + kDt : 0.0;
     }
 
-    const bool hop = input.hop && !hop_held_;
-    hop_held_ = input.hop;
     hop_wait_ = std::max(0.0, hop_wait_ - kDt);
     b_.speed.y += t_.gravity * kDt;
     tumble_ = std::max(0.0, tumble_ - kDt);
     if (down_ > 0) {
         tyres(a_, input);
-        if (hop && down_ >= 3 && hop_wait_ == 0.0) {
-            b_.speed += a_.up() * t_.hop_speed;
-            hop_wait_ = t_.hop_recharge;
-        }
         steady(a_);
     } else {
         air_control(a_, input, line);
     }
+    hop(a_, input);
     bodywork(a_, line);
     move(line);
     a_ = axes_of(b_.turn);

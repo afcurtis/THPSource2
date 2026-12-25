@@ -1697,6 +1697,10 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_features(opentony_kart_physics_test PRIVATE cxx_std_20)
     target_compile_options(opentony_kart_physics_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_kart_physics_test COMMAND opentony_kart_physics_test)
+    add_executable(opentony_pointer_arrow_test src/runtime/pointer_arrow_test.cpp)
+    target_compile_features(opentony_pointer_arrow_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_pointer_arrow_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_pointer_arrow_test COMMAND opentony_pointer_arrow_test)
 
     add_executable(opentony_kart_model_test
         src/runtime/kart_model_test.cpp

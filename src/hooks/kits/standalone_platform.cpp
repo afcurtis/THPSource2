@@ -39,6 +39,7 @@
 #include "seam_addresses_generated.hpp"
 #include "../../runtime/atmosphere.hpp"
 #include "../../runtime/host_options.hpp"
+#include "../../runtime/pointer_arrow.hpp"
 
 #include "input.h"
 #include "window.h"
@@ -971,8 +972,10 @@ void pointer_present() {
         const std::int32_t width = (std::max)(static_cast<std::int32_t>(arrow.width * scale_x + 0.5), 1);
         const std::int32_t height = (std::max)(static_cast<std::int32_t>(arrow.height * scale_y + 0.5), 1);
         if (width != built_width || height != built_height) {
-            std::vector<std::uint32_t> scaled(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
-            for (std::int32_t y = 0; y < height; ++y) {
+            // the game's own arrow is drawn from its shape at this size, smooth; at its own size, and any other picture (a mod's), pixel by pixel
+            const bool own = (width != arrow.width || height != arrow.height) && opentony::runtime::pointer_arrow::is_retail(arrow.pixels, arrow.width, arrow.height);
+            std::vector<std::uint32_t> scaled = own ? opentony::runtime::pointer_arrow::draw(width, height) : std::vector<std::uint32_t>(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+            for (std::int32_t y = 0; !own && y < height; ++y) {
                 const std::int32_t from_y = (std::min)(static_cast<std::int32_t>(y / scale_y), arrow.height - 1);
                 for (std::int32_t x = 0; x < width; ++x) {
                     const std::int32_t from_x = (std::min)(static_cast<std::int32_t>(x / scale_x), arrow.width - 1);
@@ -989,7 +992,7 @@ void pointer_present() {
             built_width = width;
             built_height = height;
             if (!failed) {
-                std::printf("platform: the desktop pointer is the menus' arrow, %dx%d from %s\n", static_cast<int>(width), static_cast<int>(height), cursor_bitmap_path().c_str());
+                std::printf("platform: the desktop pointer is the menus' arrow, %dx%d%s from %s\n", static_cast<int>(width), static_cast<int>(height), own ? " redrawn" : "", cursor_bitmap_path().c_str());
                 std::fflush(stdout);
             }
         }

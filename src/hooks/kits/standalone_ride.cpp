@@ -147,6 +147,7 @@ void ride_each_poll(std::uint32_t mask, const OtHalGamepadState& pad) {
     if (*arena::host<const volatile std::uint32_t>(kPaused) != 0 || host.arcade_pad_kept) {
         wait_release = true;
         state.controls = {};
+        state.menu_came = true;
         ride_sounds(true);
         return;
     }

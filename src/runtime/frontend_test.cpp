@@ -258,6 +258,29 @@ void test_glyph_baseline() {
             CHECK(fixes ? ys[0] == 100 && ys[2] == 100 : ys[0] == 99 && ys[2] == 100);
         }
     }
+    // the cart's "KMH": S2TRICKS's K has a row under its baseline (15 rows, the baseline at 14), M 15 and 15, H 14 and 14
+    for (bool fixes : {false, true}) {
+        World w;
+        w.make_font(kFont, kGlyphs, kSprites, 0x31, 8, 0);
+        w.mem.set32(kFont + kFontScale, 0x800);
+        w.mem.set32(kFont + kFontVAlign, 1);
+        for (const auto& [c, rows, top] : {std::tuple{'K', 15u, 14u}, std::tuple{'M', 15u, 15u}, std::tuple{'H', 14u, 14u}}) {
+            const std::uint32_t g = w.fonts.glyph_index(kFont, c);
+            w.mem.set8(kGlyphs + g * kGlyphStride + kGlyphBottom, rows);
+            w.mem.set8(kGlyphs + g * kGlyphStride + kGlyphTop, top);
+        }
+        w.put(kText, "KMH");
+        host_options().retail_fixes = fixes;
+        w.fonts.draw(kFont, 100, 100, kText, 0);
+        host_options().retail_fixes = false;
+        std::vector<std::uint32_t> ys;
+        for (const auto& call : w.svc.calls()) {
+            if (call.name == std::string(kSpriteDraw)) {
+                ys.push_back(call.args[2]);
+            }
+        }
+        CHECK(ys.size() == 3 && (!fixes || (ys[0] == ys[1] && ys[1] == ys[2])));
+    }
 }
 
 void test_window_base() {
