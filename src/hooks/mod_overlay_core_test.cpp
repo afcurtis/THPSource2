@@ -3,6 +3,7 @@
 #include "tests/test_check.hpp"
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -88,5 +89,21 @@ int main() {
 
     ot_overlay_free(&index);
     CHECK(index.count == 0 && index.entries == nullptr);
+
+    // A bitmap that is empty, cut short or promises more than it holds is the game's own instead; other files only have to hold something.
+    std::vector<unsigned char> bmp(54 + 16 + 8 * 3);   // 6 x 3 at 8 bits: lines of 8 bytes
+    bmp[0] = 'B', bmp[1] = 'M', bmp[10] = 70, bmp[18] = 6, bmp[22] = 3, bmp[28] = 8;
+    const auto whole = [&](const char* name) { return ot_overlay_whole(name, bmp.data(), static_cast<unsigned>(bmp.size())); };
+    CHECK(whole("lti/x.bmp"));
+    bmp[22] = 0xfd, bmp[23] = bmp[24] = bmp[25] = 0xff;   // -3: top row first
+    CHECK(whole("x.bmp"));
+    bmp[19] = 0xf2;   // wider than any
+    CHECK(!whole("x.bmp") && whole("x.wav"));
+    bmp[19] = 0, bmp[12] = 0xf2;   // the pixels past the file's end
+    CHECK(!whole("x.bmp"));
+    bmp[12] = 0;
+    bmp.pop_back();
+    CHECK(!whole("x.bmp") && !ot_overlay_whole("x.bmp", bmp.data(), 20) && !ot_overlay_whole("skhan.psx", bmp.data(), 0));
+    CHECK(ot_overlay_too_early("lti/mcursor.bmp") && ot_overlay_too_early("lti/mcursor2.bmp") && !ot_overlay_too_early("newbmp/mcursor.bmp"));
     return 0;
 }

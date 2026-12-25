@@ -169,3 +169,6 @@ Numbers of the day they were measured; the sections above win where they differ.
   not designed (S2FONT2 45 heart, 48 underscore) are `exact`. Stamp kVersion 8.
 - **F6 (2026-12-17):** family.py frames (stands on, top-base, width, slant): MAINF 18, 1-15, x1.325, -0.200 (core 13); S2FONT1 22, 1-19, x1.450, -0.225 (core 13);
   S2TRICKS 14, 0-12, x1.250, -0.200 (core 12). Rim style, no `glow` (`"rim": True` in FONTS). S2MENU1 (core 10, x0.55) mean IoU 0.50, S2BIO 0.41: not drawn. Stamp kVersion 9.
+
+**The launcher's own letters.** Segoe UI (or the fallback) has no Japanese, Korean or Chinese: `App::letters_tick` merges the system's font for a script (`ui_fonts.hpp letters_font`) into the launcher's fonts once a song's title or
+band needs it (`letters_in`).

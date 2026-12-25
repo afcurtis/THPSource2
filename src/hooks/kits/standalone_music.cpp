@@ -158,6 +158,7 @@ struct State {
     bool skipped = false;
     std::string pending_band;
     std::string pending_title;
+    std::string pending_file;   // the song's file name, less its extension
     std::uint32_t text[2] = {0, 0};
     std::uint32_t program = 0;
     std::uint32_t program_at_once = 0;   // the same pop from its settled size: hold, shrink away
@@ -352,7 +353,7 @@ int game_track_index(const std::string& name) {
 }
 
 // What the message layer's font can draw (FontTools::glyph_index): letters (lower case draws as upper), digits, a space and a few marks. An accented Latin letter
-// becomes its plain one, '&' "AND", anything else is dropped; a line longer than fits ends in "...".
+// becomes its plain one, a Russian one its sound's, '&' "AND", anything else is dropped; a line longer than fits ends in "...".
 std::string font_text(const std::string& text) {
     static const char* const kLatin1 = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";   // U+00C0..U+00FF
     std::string out;
@@ -377,6 +378,14 @@ std::string font_text(const std::string& text) {
             const unsigned char mark = static_cast<unsigned char>(text[k + 2]);
             out += mark >= 0x90 && mark <= 0x95 ? "-" : mark >= 0x98 && mark <= 0x9f ? "'" : "";
             k += 2;
+            continue;
+        }
+        if ((c == 0xd0 || c == 0xd1) && k + 1 < text.size()) {   // U+0410..U+044F, and U+0401 and U+0451
+            static const char* const kRussian[] = {"A", "B", "V", "G", "D", "E", "ZH", "Z", "I", "Y", "K", "L", "M", "N", "O", "P",
+                                                   "R", "S", "T", "U", "F", "KH", "TS", "CH", "SH", "SHCH", "", "Y", "", "E", "YU", "YA"};
+            const unsigned at = (static_cast<unsigned>(c - 0xd0) << 6) + (static_cast<unsigned char>(text[k + 1]) & 0x3fu);
+            out += at >= 0x10 && at < 0x50 ? kRussian[(at - 0x10) % 32] : at == 0x01 || at == 0x51 ? "YO" : "";
+            ++k;
             continue;
         }
         if (c >= 0x80) {
@@ -409,6 +418,19 @@ std::string font_text(const std::string& text) {
         collapsed += "...";
     }
     return collapsed;
+}
+
+// Most of `text` is in letters the font lacks (Japanese ...): what font_text leaves of it, a number or a bracket, is no name
+bool undrawable(const std::string& text) {
+    int lacking = 0, letters = 0;
+    for (const char c : text) {
+        const unsigned char byte = static_cast<unsigned char>(c);
+        lacking += byte >= 0xc6 && byte != 0xd0 && byte != 0xd1 && byte != 0xe2 ? 1 : 0;   // (a character's first byte)
+    }
+    for (const char c : font_text(text)) {
+        letters += std::isalpha(static_cast<unsigned char>(c)) ? 1 : 0;
+    }
+    return lacking > letters;
 }
 
 void put16(volatile std::uint8_t* at, std::uint32_t offset, std::uint16_t value) {
@@ -484,8 +506,9 @@ void show_name() {
     // the last name, if it is still up, goes first (the layer finds a message by its text's address)
     call_native_or_seam(kMessDeleteByText, {g.text[0]});
     call_native_or_seam(kMessDeleteByText, {g.text[1]});
-    const std::string band = font_text(g.pending_band);
-    const std::string title = font_text(g.pending_title);
+    // a name the font has no letters for: the file's own, often plain, else that it is one of the player's
+    const std::string band = undrawable(g.pending_band) ? std::string() : font_text(g.pending_band);
+    const std::string title = !undrawable(g.pending_title) ? font_text(g.pending_title) : !undrawable(g.pending_file) ? font_text(g.pending_file) : "CUSTOM SONG";
     const std::uint32_t program = g.pending_at_once ? g.program_at_once : g.program;
     g.pending = false;
     if (title.empty() && band.empty()) {
@@ -505,7 +528,7 @@ void show_name() {
     std::fflush(stdout);
 }
 
-void announce(const std::string& band, const std::string& title) {
+void announce(const std::string& band, const std::string& title, const std::string& file = {}) {
     g.pending = true;
     g.pending_poll = platform_input_polls();
     // a song the hotkey asked for (the front end opens it within a few frames of the press): shown at once
@@ -513,6 +536,7 @@ void announce(const std::string& band, const std::string& title) {
     g.skipped = false;
     g.pending_band = band;
     g.pending_title = title;
+    g.pending_file = file.empty() ? title : file;
 }
 
 // The game plays its own song `track` (the custom soundtrack is off, or has nothing to play): its name comes up when it is another song than the last of this level
@@ -610,7 +634,7 @@ MusicChoice music_choice(const std::string& name) {
         // the game's own songs have no names in their files: theirs come from music::kGameSongs
         const music::GameSong* own = item.disc >= 0 ? music::game_song(item.disc) : nullptr;
         if (item.disc < 0) {
-            announce(item.band, item.title);
+            announce(item.band, item.title, music::utf8(music::path_of(item.path).stem()));
         } else if (own != nullptr) {
             announce(own->band, own->title);
         }

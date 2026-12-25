@@ -22,6 +22,7 @@
 #endif
 
 #include <cstdint>
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -144,6 +145,16 @@ std::string lower_leaf(const std::string& path) {
     return leaf;
 }
 
+// All of an open file, which it closes
+bool read_whole(std::FILE* file, std::vector<std::uint8_t>& bytes) {
+    std::fseek(file, 0, SEEK_END);
+    bytes.resize(static_cast<std::size_t>((std::max)(0L, std::ftell(file))));
+    std::fseek(file, 0, SEEK_SET);
+    const bool whole = bytes.empty() || std::fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
+    std::fclose(file);
+    return whole;
+}
+
 // The bytes of a game file `path` (normalised: '/', no drive): a mod's file in front, else the data folder's. `full` names where they came from.
 bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, std::string& full) {
     // the mod overlay of 5.2 answers before the data does (docs/HOOKS.md, "Mods"): the same keys, the same folders, the same trace as the hooked build
@@ -155,17 +166,27 @@ bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, s
     configure_overlay();
     char key[OT_OVERLAY_KEY_MAX];
     const OtOverlayEntry* replacement = ot_overlay_lookup(path.c_str(), key, sizeof key);
+    if (replacement != nullptr && ot_overlay_too_early(key)) {
+        replacement = nullptr;
+    }
     full = data_root() + "/" + path;
     std::FILE* file = nullptr;
     if (replacement != nullptr) {
         file = host_fopen(replacement->path, "rb");
-        if (file != nullptr) {
+        if (file == nullptr) {
+            ot_log("mods: cannot read %s for %s; the game's own file is used", replacement->path, key);
+        } else if (!read_whole(file, bytes) || !ot_overlay_whole(key, bytes.data(), static_cast<unsigned>(bytes.size()))) {
+            ot_log("mods: %s is damaged; the game's own %s is used", replacement->path, key);
+            file = nullptr;   // (closed)
+        } else {
             full = replacement->path;
             if (ot_overlay_trace() != 0) {
                 ot_log("mods: replaced %s <- %s", key, replacement->path);
             }
-        } else {
-            ot_log("mods: cannot read %s for %s; the game's own file is used", replacement->path, key);
+            if (log_files()) {
+                std::fprintf(stderr, "files: open %s -> ok (errno 0)\n", full.c_str());
+            }
+            return true;
         }
     } else if (ot_overlay_trace() >= 2 && key[0] != 0) {
         ot_log("mods: open %s (not replaced)", key);
@@ -202,15 +223,7 @@ bool read_game_file(const std::string& path, std::vector<std::uint8_t>& bytes, s
     if (file == nullptr) {
         return false;
     }
-    std::fseek(file, 0, SEEK_END);
-    bytes.resize(static_cast<std::size_t>(std::ftell(file)));
-    std::fseek(file, 0, SEEK_SET);
-    if (!bytes.empty() && std::fread(bytes.data(), 1, bytes.size(), file) != bytes.size()) {
-        std::fclose(file);
-        return false;
-    }
-    std::fclose(file);
-    return true;
+    return read_whole(file, bytes);
 }
 
 }  // namespace

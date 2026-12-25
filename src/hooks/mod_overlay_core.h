@@ -148,4 +148,44 @@ static inline const OtOverlayEntry *ot_overlay_find(const OtOverlayIndex *index,
     return 0;
 }
 
+/* A name the game asks for before its memory is set up, which it never has: it
+ * goes on without, and takes NEWBMP/mcursor.bmp later. A mod's copy of the
+ * folder must not answer it, or the game stops at the start. */
+static inline int ot_overlay_too_early(const char *key) {
+    return strcmp(key, "lti/mcursor.bmp") == 0 || strcmp(key, "lti/mcursor2.bmp") == 0;
+}
+
+static inline unsigned ot_overlay_u32(const unsigned char *at) {
+    return (unsigned)at[0] | (unsigned)at[1] << 8 | (unsigned)at[2] << 16 | (unsigned)at[3] << 24;
+}
+
+/* Whether a mod's file can stand in for the game's: not empty, and a bitmap has
+ * all the pixels its header promises (the game's loader believes the header and
+ * writes over its own memory). The game's own bitmaps all pass. */
+static inline int ot_overlay_whole(const char *key, const unsigned char *bytes, unsigned size) {
+    const unsigned length = (unsigned)strlen(key);
+    unsigned offset, width, height, bits, line;
+    if (size == 0) {
+        return 0;
+    }
+    if (length < 4 || strcmp(key + length - 4, ".bmp") != 0) {
+        return 1;
+    }
+    if (size < 54 || bytes[0] != 'B' || bytes[1] != 'M') {
+        return 0;
+    }
+    offset = ot_overlay_u32(bytes + 10);
+    width = ot_overlay_u32(bytes + 18);
+    height = ot_overlay_u32(bytes + 22);
+    bits = (unsigned)bytes[28] | (unsigned)bytes[29] << 8;
+    if ((int)height < 0) { /* top row first */
+        height = 0u - height;
+    }
+    if (width == 0 || width > 4096 || height == 0 || height > 4096 || bits == 0 || bits > 32 || offset > size) {
+        return 0;
+    }
+    line = (width * bits + 31) / 32 * 4;
+    return (size - offset) / line >= height;
+}
+
 #endif /* OPENTONY_HOOKS_MOD_OVERLAY_CORE_H */

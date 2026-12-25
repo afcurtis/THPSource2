@@ -43,7 +43,7 @@ Multiplayer goes to the network lobby, which stays as it is). The plan and the f
   select's flag `0x00568618` set, so the in-level time select (GStatus `0x33`) is not shown; Horse's word to `0x0056a478`, `0x0055fccc` and the two lengths with
   `0x0056a8c0` set, so the word entry (`0x2b`) is not. Over Two Minutes the end menu has no Watch replay, as the time select would have made it.
 - **The round's end.** Trick Attack and Graffiti show the game's GAME OVER (player one's and two's scores, the winner); Enter there goes to the end-of-run menu
-  (`front_update_late.cpp` case 0xd: retail leaves for the shell, which a quick play never reaches) with the time select's flag set again. Tag goes to the end menu
+  (`front_update_late.cpp` case 0xd: retail leaves for the shell, which a quick play never reaches) with the time select's flag set again. Tag runs its chase here (`tag_versus_update`: retail starts it by a network message; 600 ticks in, the one with fewer points is "it", and more time left wins). It goes to the end menu
   as the game does. Horse's results are its own, between turns. On the end menu Retry plays again (same mode, rules, skaters and level) and Quit comes back to the
   launcher's page; Level Select and Main Menu are greyed (the quick start's level list is not offered there).
 - **The new modes** (`mode=combo`, `mode=gaps` in `OT_SPLIT_SCREEN`; `split_each_poll` in `standalone_split.cpp`; the plan's SS5 and SS6) are Trick Attack (the

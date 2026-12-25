@@ -8788,7 +8788,7 @@ private:
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Career, Speed Run, Single Session and Free Skate, chosen in the game. Every level and skater is unlocked and every stat is at 10. Your save isn't affected.");
+        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate, chosen in the game. Every level and skater is unlocked and every stat is at 10. Your save isn't affected.");
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();

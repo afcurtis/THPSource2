@@ -194,6 +194,8 @@ through), `default: "off"` in the manifest and **turned on by the runtime when a
   of a file in other directories (`NEWBMP\s2bgd0.bmp` beside `s2bgd0.bmp`), and a match by file name would stand in for
   them. A file the package does not have is added (`FileIO_Exists` finds it too). Files must have the formats of the
   files they replace (`.bmp` 8-bit at the same size, PCM `.wav`, `.trg`, `.psx`).
+- **Damaged files** (the standalone game, `ot_overlay_whole`): an empty file, or a `.bmp` with fewer pixels than its header says, is logged and the game's own is used.
+  `lti/mcursor.bmp` and `lti/mcursor2.bmp` are never replaced: the game asks for them before its heap exists and does not have them.
 - **Not replaceable by name:** a file the game reads from inside a `.pre` archive (short names without `bmp`, the PRE
   path of `FileIO_OpenResource`). Replace the whole `.pre` instead.
 - **Trace.** `OPENTONY_MOD_TRACE=1` (or `[mods] trace = 1`) logs every replaced file in `opentony.log`
