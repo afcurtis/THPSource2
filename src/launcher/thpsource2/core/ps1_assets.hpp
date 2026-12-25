@@ -29,7 +29,7 @@ std::vector<std::string> ps1_asset_disc_files(DiscImage& image, int set, unsigne
 std::uint64_t ps1_asset_disc_bytes(DiscImage& image, int set, unsigned kinds);
 
 // Reads every kind of `kinds` (bit(Kind)) the disc offers into `work`/<kind folder>, one after the other, and gives their manifest sections. A kind that fails, or
-// is not asked for, is taken over from the import before it (`old`, "" for none) when that has it. `progress` gets the bytes of the disc files
+// is not asked for, is taken over from the import before it (`old`, "" for none) when that has it; songs and films not asked for and not there are "left_out". `progress` gets the bytes of the disc files
 // done so far; false stops: the function answers false
 bool import_ps1_assets(const Ps1Disc& disc, unsigned kinds, const std::filesystem::path& work, const std::filesystem::path& old,
                        const std::function<bool(std::uint64_t)>& progress, std::string& manifest);

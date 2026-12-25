@@ -32,6 +32,8 @@ FolderAdded add_song_folder(const std::filesystem::path& chosen, const std::file
 // THPS1 to THPS4 as far as they are there. The songs switched off in Audio > Soundtracks too: those ticks are the game's. `game_folder`: the PC game's; `imported`: Data\Imported
 // (empty: no discs)
 std::vector<Album> game_albums(const std::filesystem::path& game_folder, const std::filesystem::path& imported);
+// The PC game's songs that are there, by track (16 to 30)
+std::vector<int> game_song_tracks(const std::filesystem::path& game_folder);
 // `games`, then the player's own folders with songs in them (music_index.hpp), and in front of them "All songs" when there are several
 std::vector<Album> with_packs(std::vector<Album> games, const std::vector<opentony::music::Folder>& packs);
 

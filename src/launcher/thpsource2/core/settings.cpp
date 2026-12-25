@@ -1462,7 +1462,7 @@ int start_camera(const Settings& s) {
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
                                                                   const std::string& music_dir, const std::string& scores_file, const std::string& texture_pack_dir,
                                                                   const std::string& true_colour_dir, const std::string& lit_textures_file, const std::string& stats_file,
-                                                                  const std::string& vector_fonts_dir, bool disc_music, const std::string& trophies_file) {
+                                                                  const std::string& vector_fonts_dir, bool disc_music, const std::string& trophies_file, bool game_songs) {
     Settings s = settings;
     clamp_resolution(s);
     std::vector<std::pair<std::string, std::string>> env;
@@ -1568,10 +1568,10 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     // the imported discs' songs join whatever plays: the player's packs, or the game's own songs
     env.emplace_back("OT_DISC_MUSIC", disc_music ? "1" : "");
     // with neither, a song of the game's own switched off is a playlist too: the rest of them, in the game's order
-    const bool picked = opentony::music::any_game_song_off(opentony::music::split_list(s.music_folders_off));
+    const bool picked = game_songs && opentony::music::any_game_song_off(opentony::music::split_list(s.music_folders_off));
     env.emplace_back("OT_MUSIC_FOLDERS_OFF", custom || disc_music || picked ? s.music_folders_off : "");
     env.emplace_back("OT_MUSIC_SHUFFLE", (custom ? s.music_shuffle : disc_music && s.disc_music_shuffle) ? "1" : "");
-    env.emplace_back("OT_MUSIC_DEFAULT", (custom ? s.music_include_default : (disc_music || picked) && s.disc_music_original) ? "1" : "");
+    env.emplace_back("OT_MUSIC_DEFAULT", game_songs && (custom ? s.music_include_default : (disc_music || picked) && s.disc_music_original) ? "1" : "");
     env.emplace_back("OT_MUSIC_BY_LEVEL", disc_music && s.music_by_level ? "1" : "");
     env.emplace_back("OT_SPEED_UNITS", s.stats_imperial ? "" : "metric");   // the golf cart's speed; unset: mph
     env.emplace_back("OT_MUSIC_NOW_PLAYING", s.music_now_playing ? "1" : "");   // not tied to the custom soundtrack: the game's own songs are named too

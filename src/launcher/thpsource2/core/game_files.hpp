@@ -61,6 +61,7 @@ struct ImportItem {
     std::string target;          // relative, '/' separated
     std::uint64_t size = 0;
     bool required = false;
+    bool media = false;          // a movie or a song of those Storage counts (core/media_files.hpp): left out without ImportPlan::media
 };
 enum class ImportSource { Folder, DiscImage, Installer, Zip };
 struct ImportPlan {
@@ -72,8 +73,11 @@ struct ImportPlan {
     std::vector<std::string> unpack;
     std::string inner;
     std::uint64_t unpack_bytes = 0;
+    bool media = true;              // the movies and the songs too; false: everything else, and what is in the destination already stays
     std::string note;               // what the source turned out to be, for the player (empty for a plain folder or disc image)
-    std::uint64_t total_bytes() const;
+    std::uint64_t total_bytes() const;   // of what is copied
+    std::uint64_t media_bytes() const;   // the movies and the songs; 0 while they are inside something to unpack
+    bool copies(const ImportItem& item) const { return media || !item.media; }
     std::string error;              // why there is no plan
 };
 // A folder: an installed game (THawk2.exe beside ALL.PKR, movies in med\Movies or Movies) or a disc (SETUP\data). A file: a disc image, an Inno Setup

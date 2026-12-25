@@ -816,6 +816,8 @@ bool import_ps1_assets(const Ps1Disc& disc, unsigned kinds, const fs::path& work
             manifest += "\n" + section;
         } else if (!why.empty()) {
             manifest += "\n" + im::section_name(kind) + "\nversion = 0\nerror = " + why + "\n";
+        } else if ((im::kMediaKinds & ~kinds & im::bit(kind)) != 0) {
+            manifest += "\n" + im::section_name(kind) + "\nversion = 0\nleft_out = 1\n";
         }
     }
     return true;

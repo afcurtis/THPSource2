@@ -36,6 +36,7 @@ constexpr std::array<KindInfo, kKindCount> kKinds{{
 }};
 constexpr unsigned kAllKinds = (1u << kKindCount) - 1;
 constexpr unsigned bit(Kind kind) noexcept { return 1u << kind; }
+constexpr unsigned kMediaKinds = bit(kMusic) | bit(kFilms);   // what an import may leave out ("Movies and music too")
 // What the import takes of THPS1's Dreamcast disc. A kind added here is missing from the imports made before, which then ask for the disc again. Not here:
 // tricks (THPS1's are in the PC game's data)
 constexpr unsigned kDreamcastKinds = bit(kSkaters) | bit(kDecks) | bit(kMusic) | bit(kPictures) | bit(kItems) | bit(kFilms) | bit(kLevels);
@@ -53,7 +54,8 @@ struct KindState {
     int count = 0;            // the songs, styles, decks ...
     std::uint64_t bytes = 0;
     std::string error;        // why the disc gave none
-    bool deleted = false;     // the player deleted it (core/media_files.hpp)
+    bool deleted = false;     // not wanted: the player deleted it (core/media_files.hpp) or left it out
+    bool left_out = false;    // the latter: added without its movies and music
 };
 using States = std::array<KindState, kKindCount>;
 
@@ -94,7 +96,8 @@ using States = std::array<KindState, kKindCount>;
     state.count = std::atoi(value("count").c_str());
     state.bytes = std::strtoull(value("bytes").c_str(), nullptr, 10);
     state.error = value("error");
-    state.deleted = value("deleted") == "1";
+    state.left_out = value("left_out") == "1";
+    state.deleted = state.left_out || value("deleted") == "1";
     return state;
 }
 

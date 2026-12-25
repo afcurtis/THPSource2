@@ -1,8 +1,10 @@
 #include "game_files.hpp"
 
+#include "film_library.hpp"
 #include "ini.hpp"
 #include "inno_setup.hpp"
 #include "iso9660.hpp"
+#include "launcher/disc_music.hpp"
 #include "launcher/static_image.hpp"
 #include "zip_archive.hpp"
 
@@ -279,7 +281,15 @@ std::uint64_t ImportPlan::total_bytes() const {
     }
     std::uint64_t total = 0;
     for (const ImportItem& item : items) {
-        total += item.size;
+        total += copies(item) ? item.size : 0;
+    }
+    return total;
+}
+
+std::uint64_t ImportPlan::media_bytes() const {
+    std::uint64_t total = 0;
+    for (const ImportItem& item : items) {
+        total += item.media ? item.size : 0;
     }
     return total;
 }
@@ -670,7 +680,31 @@ PickedSource resolve_pick(const fs::path& picked) {
     return out;
 }
 
+namespace {
+// Music/LTIX16.dat to LTIX30.dat and the movies the Movies page lists; the menus' and levels' sounds and the levels' clips are none of them
+bool is_media(const std::string& target) {
+    const std::string name = lower(target);
+    if (name.size() == 16 && name.rfind("music/ltix", 0) == 0 && name.substr(12) == ".dat") {
+        return opentony::music::game_song(std::atoi(name.substr(10, 2).c_str())) != nullptr;
+    }
+    constexpr std::string_view kMovies = "med/movies/";
+    return name.size() > kMovies.size() + 4 && name.rfind(kMovies, 0) == 0 && name.substr(name.size() - 4) == ".dat" &&
+           is_game_film(name.substr(kMovies.size(), name.size() - kMovies.size() - 4));
+}
+
+ImportPlan plan_source(const fs::path& source);
+}  // namespace
+
 ImportPlan plan_import(const fs::path& source) {
+    ImportPlan plan = plan_source(source);
+    for (ImportItem& item : plan.items) {
+        item.media = is_media(item.target);
+    }
+    return plan;
+}
+
+namespace {
+ImportPlan plan_source(const fs::path& source) {
     ImportPlan plan;
     plan.source = source;
     std::error_code ec;
@@ -745,8 +779,6 @@ ImportPlan plan_import(const fs::path& source) {
     }
     return plan;
 }
-
-namespace {
 
 // THawk2.exe of a planned import, read where that is quick: a folder, a disc image, a zip holding the game's files (not an installer: its files are in
 // compressed chunks; nor a disc image inside a zip, which would have to be unpacked). Empty when it was not read.
@@ -913,6 +945,9 @@ std::uint64_t import_room(const ImportPlan& plan, const fs::path& destination) {
     for (const ImportItem& item : plan.items) {
         std::error_code ec;
         const fs::path target = destination / fs::path(item.target);
+        if (!plan.copies(item)) {
+            continue;
+        }
         need += fs::is_regular_file(target, ec) && fs::file_size(target, ec) == item.size ? 0 : item.size;
     }
     return need;
@@ -954,7 +989,8 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
             }
         }
         if (ok) {
-            const ImportPlan inner = plan_import(temporary / fs::path(plan.inner));
+            ImportPlan inner = plan_import(temporary / fs::path(plan.inner));
+            inner.media = plan.media;
             if (!inner.error.empty()) {
                 error = inner.error;
                 ok = false;
@@ -993,6 +1029,9 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
         std::vector<std::pair<std::size_t, fs::path>> exe, rest;
         for (const ImportItem& item : plan.items) {
             const fs::path target = destination / fs::path(item.target);
+            if (!plan.copies(item)) {
+                continue;
+            }
             if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == item.size) {
                 progress.done += item.size;
                 continue;
@@ -1034,6 +1073,9 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
     }
     for (const ImportItem& item : plan.items) {
         const fs::path target = destination / fs::path(item.target);
+        if (!plan.copies(item)) {
+            continue;
+        }
         if (fs::is_regular_file(target, ec) && fs::file_size(target, ec) == item.size) {
             progress.done += item.size;   // already there (an earlier import, or the same folder)
         } else if (image) {

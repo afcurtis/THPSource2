@@ -110,6 +110,15 @@ std::uint64_t folder_bytes(const fs::path& folder) {
     return bytes;
 }
 
+StorageSizes storage_sizes(const fs::path& install, const fs::path& own_game, const fs::path& imported, const fs::path& own_songs) {
+    StorageSizes out;
+    out.movies = files_bytes(media_files(Media::Movies, own_game, imported));
+    out.music = files_bytes(media_files(Media::Music, own_game, imported));
+    const std::uint64_t all = folder_bytes(install), rest = out.movies + out.music + folder_bytes(own_songs);
+    out.game = all > rest ? all - rest : 0;
+    return out;
+}
+
 bool delete_media(Media media, const fs::path& own_game, const fs::path& imported, std::string& error) {
     error.clear();
     const std::vector<fs::path> files = media_files(media, own_game, imported);

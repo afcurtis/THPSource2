@@ -173,6 +173,7 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/upscale.cpp
         src/launcher/thpsource2/core/upscale_setup.cpp
         src/launcher/thpsource2/core/game_files.cpp
+        src/launcher/thpsource2/core/film_library.cpp
         src/launcher/thpsource2/core/inno_setup.cpp
         src/launcher/thpsource2/core/zip_archive.cpp
         src/launcher/thpsource2/core/lzma.cpp
@@ -182,6 +183,8 @@ if(OPENTONY_BUILD_TESTS)
         src/launcher/thpsource2/core/ini.cpp
         src/launcher/thpsource2/core/png.cpp
         src/launcher/thpsource2/core/true_colour.cpp
+        src/runtime/level_set.cpp
+        src/runtime/thps1_data.cpp
     )
     target_include_directories(opentony_upscale_test PRIVATE src src/launcher/thpsource2/core)
     target_link_libraries(opentony_upscale_test PRIVATE ZLIB::ZLIB)

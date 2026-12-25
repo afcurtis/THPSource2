@@ -50,7 +50,7 @@ the import, which is also why `film_release` runs before an import and Remove). 
 - **Looking:** `--page movies` (or `films`); `--page film:3:hawk:6` (game, file name, the second to wait for), `filmfull:...` over the whole window.
 
 **Music** (plans LauncherMusic.md M2, M3): the Movies page's other side, `music_page`, `song_deck`, `song_*` in `main.cpp`. Albums at the left (`core/song_library.cpp` `game_albums`, `with_packs`; the player's own songs come from `core/music_index.hpp`, a thread of its own, and fill in while the page is up: All songs, THPS1 to THPS4 as far as they are there,
-each pack of `Mods\Music`; songs unticked in Audio > Soundtracks too: those ticks are the game's), the album's songs at the right, the player under them.
+each pack of `Mods\Music`; songs unticked in Audio > Soundtracks too: those ticks are the game's), the album's songs at the right, the player under them. No songs at all: two buttons instead, **Add a disc...** (System, rows glowing) and **Custom soundtrack...** (Audio).
 - **Player:** `app/song_player.cpp` (`SongPlayer`, a stream and device of its own per song, 8 seconds of sound ahead because dragging the window holds the main loop on Windows). Readers: `core/xa_song.hpp` for a disc's
   .xa, FFmpeg's sound alone for Bink (`want_video` false; a song file's picture is 4x4 and empty, and its header's length is the sound's: `song_seconds`). `song_tick` runs in the main loop on every page and while minimised.
 - **What plays next:** `SongQueue`; `song_list` is a copy of the album started, so the albums can be read again under it. A file that can't be opened is passed over.

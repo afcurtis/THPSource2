@@ -545,7 +545,7 @@ public:
             drops.push_back({path_from_utf8(path), drop_batch});
         }
     }
-    bool adding_drops() const { return !drops.empty() || (drop_batch != 0 && importing_levels()); }
+    bool adding_drops() const { return (!drops.empty() && !disc_asked) || importing_levels(); }   // (a --screenshot waits)
     void drop_complete() {
         ++drop_batch;
         dragging(false);
@@ -569,13 +569,15 @@ public:
                    (file == stem + ".bin" || file.rfind(stem + " (track ", 0) == 0 || sheet.second.find(file) != std::string::npos);
         });
     }
+    bool drop_unasked = false;   // --drop: a disc is added whole, no question
     void take_drops() {
-        while (!drops.empty() && !task.running && !task.finished && !searching() && !importing_levels()) {
+        while (!drops.empty() && !task.running && !task.finished && !searching() && !importing_levels() && !disc_asked) {
             const Drop drop = drops.front();
             const bool first = drop_taken != drop.batch + 1;
             if (first) {   // the drop is whole: this is the frame after it, or later
                 drop_taken = drop.batch + 1;
                 drop_game = false;
+                disc_answered = false;
                 levels_message.clear();
                 drop_sheets.clear();
                 for (const Drop& each : drops) {
@@ -596,7 +598,7 @@ public:
             }
             const bool main = screen == Screen::Main;
             if (!drop.game && (main || screen == Screen::Setup) && use_level_disc(drop.path, true)) {
-                if (importing_levels() && level_import_set == opentony::runtime::level_set::kThps1) {
+                if (disc_asked ? disc_asked->set == opentony::runtime::level_set::kThps1 : importing_levels() && level_import_set == opentony::runtime::level_set::kThps1) {
                     drop_track = drop.path;
                 }
                 look_for_game_too(drop.path, drop.batch);
@@ -962,6 +964,7 @@ public:
         if (screen != Screen::Setup) {
             upscale_popup();
         }
+        add_disc_popup();
         change_log_popup();
         capture_popup();
         ImGui::EndChild();
@@ -1075,6 +1078,13 @@ private:
     static constexpr int kLastModeArcade = 5;   // the Arcade tile (its nav spot is side 1's 6)
     bool focus_home = false;      // focus last_mode's button at the next home page
     static constexpr int kSettingsTabs = 7;   // Player, Display, Graphics, Audio, Controls, Gameplay, System
+    static constexpr int kAudioTab = 3;
+    void open_system_discs() {   // System with the missing games' rows glowing
+        view = View::Settings;
+        settings_tab_request = kSettingsTabs - 1;
+        glow_discs = true;
+        glow_frame = -1;
+    }
     int settings_tab = 0;         // the settings' tab shown, and one to show (the bumpers), once
     int settings_tab_request = -1;
     bool quit_request = false;
@@ -1325,6 +1335,7 @@ private:
         check = check_game_folder(folder, where.unpacked());
         game_bytes.reset();
         game_contents.reset();
+        game_songs_read.reset();
         storage_changed();
         tables = load_retail_tables(folder, where.static_image(), tables_error);
         binding_problems.clear();
@@ -1514,6 +1525,7 @@ private:
             return;   // cancelled
         }
         const fs::path chosen = path_from_utf8(path);
+        disc_answered = false;
         switch (purpose) {
         case Pick::GameFiles:   // any of the four games, as a drop: a PSX disc is added, anything else is THPS2's
             if (use_level_disc(chosen)) {
@@ -1672,7 +1684,7 @@ private:
     // A disc image: THPS1's (Dreamcast, in any form of core/dreamcast_disc.hpp, a folder too), THPS3's or THPS4's, of any region or in a zip, is read on another thread into Data\Imported (core/neversoft_wad.hpp
     // import_ps1_levels), any other is refused with the reason. False when it is no PSX disc image (the PC game's files: the setup reads them)
     bool use_level_disc(const fs::path& path, bool more = false) {
-        if (importing_levels()) {
+        if (importing_levels() || disc_asked) {
             return true;
         }
         if (!more) {
@@ -1687,30 +1699,90 @@ private:
             levels_problem(utf8_of(path.filename()) + ": " + error + ".");
             return true;
         }
+        DiscAsked asked{path, set};
+        asked.media = ps1_media_bytes(path, set, asked.about);
+        if (asked.media == 0 || disc_answered || drop_unasked) {   // nothing to leave out, or answered with the disc before it
+            add_level_disc(path, set, asked.media == 0 || drop_unasked || media_too);
+        } else {
+            media_too = true;
+            disc_asked = asked;
+        }
+        return true;
+    }
+
+    // "Movies and music too": one tick for the disc being added (add_disc_popup) and for THPS2's files (setup_screen). On each time, but for the rest of one drop
+    bool media_too = true;
+    struct DiscAsked {
+        fs::path path;
+        int set = 0;
+        std::uint64_t media = 0;
+        bool about = false;
+    };
+    std::optional<DiscAsked> disc_asked;   // waits for the player's Add
+    bool disc_answered = false;            // for the drop its file came with
+    static std::string media_label(std::uint64_t bytes, bool about) {
+        return "Movies and music too (" + std::string(about ? "about " : "") + std::to_string((bytes + (1u << 19)) >> 20) + " MB)";
+    }
+    void add_disc_popup() {
+        if (!disc_asked) {
+            return;
+        }
+        const std::string title = "Add " + (disc_asked->set == kPs1Zipped ? utf8_of(disc_asked->path.filename()) : std::string(opentony::runtime::imported::set_folder(disc_asked->set))) + "?###adddisc";
+        if (!ImGui::IsPopupOpen("###adddisc")) {
+            ImGui::OpenPopup("###adddisc");
+        }
+        if (!ImGui::BeginPopupModal(title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            return;
+        }
+        ImGui::Checkbox((media_label(disc_asked->media, disc_asked->about) + "###media").c_str(), &media_too);
+        ImGui::TextColored(kDim, "%s", media_too ? "New songs for the game, and movies to watch here." : "To get them later, add the disc again.");
+        const bool others = drop_taken != 0 && std::any_of(drops.begin(), drops.end(), [this](const Drop& each) { return each.batch + 1 == drop_taken && !each.game && !drop_has_sheet(each); });
+        if (others) {
+            ImGui::TextColored(kDim, "The same goes for the other files you dropped.");
+        }
+        ImGui::Spacing();
+        const float width = px(140.0f);
+        const bool add = ImGui::Button("Add", ImVec2(width, 0));
+        ImGui::SetItemDefaultFocus();
+        ImGui::SameLine();
+        const bool cancel = ImGui::Button("Cancel", ImVec2(width, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
+        if (add || cancel) {
+            const DiscAsked asked = *std::exchange(disc_asked, std::nullopt);
+            ImGui::CloseCurrentPopup();
+            if (add) {
+                disc_answered = others;
+                add_level_disc(asked.path, asked.set, media_too);
+            }
+        }
+        ImGui::EndPopup();
+    }
+
+    void add_level_disc(const fs::path& path, int set, bool media) {
+        namespace im = opentony::runtime::imported;
+        const unsigned kinds = media ? im::kAllKinds : im::kAllKinds & ~im::kMediaKinds;
         const fs::path root = imported_root();
-        const std::string what = set == kPs1Zipped ? utf8_of(path.filename()) : opentony::runtime::imported::set_folder(set);
-        if (const std::string problem = room_problem(what, ps1_import_room(path, set), free_room(root)); !problem.empty()) {
+        const std::string what = set == kPs1Zipped ? utf8_of(path.filename()) : im::set_folder(set);
+        if (const std::string problem = room_problem(what, ps1_import_room(path, set, kinds), free_room(root)); !problem.empty()) {
             levels_problem(problem);
-            return true;
+            return;
         }
         film_release();
         levels_from = utf8_of(path.filename());
         level_import_percent = 0;
         level_import_set = set == kPs1Zipped ? 0 : set;
-        level_import = std::async(std::launch::async, [this, path, root] {
+        level_import = std::async(std::launch::async, [this, path, root, kinds] {
             LevelImportDone done;
             try {
                 done.ok = import_ps1_levels(path, root, done.result, [this](std::uint64_t at, std::uint64_t all) {
                     level_import_percent = all == 0 ? 0 : static_cast<int>(at * 100 / all);
                     return !level_import_stop.load();   // (the launcher is closing)
-                }, done.error);
+                }, done.error, kinds);
             } catch (const std::exception& problem) {   // (no memory left, say: a message, never a launcher that closes)
                 done.ok = false;
                 done.error = problem.what();
             }
             return done;
         });
-        return true;
     }
     void poll_level_import() {
         if (!level_import.valid() || level_import.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
@@ -1820,7 +1892,7 @@ private:
     // What an imported disc lacks: made by an older version (`why` empty), or not readable from that image
     struct Lack {
         std::string what, why;
-        bool deleted = false;   // by the player (Storage): the disc is still Ready
+        bool deleted = false;   // by the player (Storage), or left out: the disc is still Ready
     };
     std::vector<Lack> disc_lacks(int set, const DiscState& state) const {
         namespace im = opentony::runtime::imported;
@@ -1841,7 +1913,7 @@ private:
             const auto kind = static_cast<im::Kind>(k);
             const im::KindState& kept = state.assets[static_cast<std::size_t>(k)];
             if (im::offers(set, kind) && !im::has(state.assets, kind)) {
-                out.push_back({im::kKinds[static_cast<std::size_t>(k)].lacking, kept.deleted ? "deleted" : kept.error, kept.deleted});
+                out.push_back({im::kKinds[static_cast<std::size_t>(k)].lacking, kept.left_out ? "left out" : kept.deleted ? "deleted" : kept.error, kept.deleted});
             }
         }
         return out;
@@ -2140,12 +2212,8 @@ private:
     }
 
     // ---- Storage: what the movies and the songs take, and their deletion (core/media_files.hpp) ----
-    struct Storage {
-        std::array<std::uint64_t, static_cast<std::size_t>(thpsource2::Media::Count)> media{};
-        std::uint64_t install = 0;   // the whole install folder
-    };
-    std::optional<Storage> storage;
-    std::future<Storage> storage_scan;   // on another thread: an install holds thousands of textures
+    std::optional<thpsource2::StorageSizes> storage;
+    std::future<thpsource2::StorageSizes> storage_scan;   // on another thread: an install holds thousands of textures
     bool storage_stale = false;          // changed while it was being read
     int delete_media_request = -1;       // the Media whose Delete was pressed: delete_media_popup asks first
     int deleting_media = 0;
@@ -2161,19 +2229,14 @@ private:
     }
     void poll_storage() {
         if (storage_scan.valid() && storage_scan.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            const Storage read = storage_scan.get();
+            const thpsource2::StorageSizes read = storage_scan.get();
             if (!std::exchange(storage_stale, false)) {
                 storage = read;
             }
         }
         if (!storage && !storage_scan.valid() && !importing_levels() && !task.running) {
-            storage_scan = std::async(std::launch::async, [game = own_game(), discs = imported_root(), root = where.root] {
-                Storage out;
-                for (std::size_t k = 0; k < out.media.size(); ++k) {
-                    out.media[k] = thpsource2::files_bytes(thpsource2::media_files(static_cast<thpsource2::Media>(k), game, discs));
-                }
-                out.install = thpsource2::folder_bytes(root);
-                return out;
+            storage_scan = std::async(std::launch::async, [game = own_game(), discs = imported_root(), root = where.root, own = music_root()] {
+                return thpsource2::storage_sizes(root, game, discs, own);
             });
         }
     }
@@ -2183,13 +2246,21 @@ private:
         poll_storage();
         section("Storage");
         const bool busy = importing_levels() || task.running;
+        std::uint64_t total = 0;   // of the MB as shown, so the rows add up
+        const auto size = [&](std::uint64_t bytes) {
+            const std::uint64_t mb = bytes == 0 ? 0 : std::max<std::uint64_t>(1, (bytes + (1u << 19)) >> 20);
+            total += mb;
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(!storage ? "..." : mb == 0 ? "None" : (std::to_string(mb) + " MB").c_str());
+        };
+        row("Game", "Everything but the movies and music.");
+        size(storage ? storage->game : 0);
         for (int k = 0; k < static_cast<int>(thpsource2::Media::Count); ++k) {
             const bool movies = k == static_cast<int>(thpsource2::Media::Movies);
-            const std::uint64_t bytes = storage ? storage->media[static_cast<std::size_t>(k)] : 0;
+            const std::uint64_t bytes = !storage ? 0 : movies ? storage->movies : storage->music;
             row(movies ? "Movies" : "Music", movies ? "" : "Your own songs aren't counted.");
             const float left = ImGui::GetCursorPosX();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(!storage ? "..." : bytes == 0 ? "None" : thpsource2::room_text(bytes, true).c_str());
+            size(bytes);
             ImGui::SameLine();
             ImGui::SetCursorPosX(left + ImGui::CalcTextSize("0000 MB").x + px(14.0f));
             ImGui::BeginDisabled(busy || bytes == 0);
@@ -2198,6 +2269,9 @@ private:
             }
             ImGui::EndDisabled();
         }
+        row("Total", "Your own songs aren't counted.");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(!storage ? "..." : (std::to_string(total) + " MB").c_str());
         delete_media_popup();
     }
 
@@ -2211,12 +2285,12 @@ private:
             return;
         }
         if (storage) {
-            const std::uint64_t bytes = storage->media[static_cast<std::size_t>(deleting_media)];
+            const std::uint64_t bytes = movies ? storage->movies : storage->music;
             ImGui::PushTextWrapPos(px(440.0f));
             ImGui::TextWrapped("This deletes %s of %s from all your games.", thpsource2::room_text(bytes, true).c_str(), kMediaNames[deleting_media]);
             ImGui::Spacing();
-            ImGui::TextWrapped("Install size: %s now, %s after.", thpsource2::room_text(storage->install, true).c_str(),
-                               thpsource2::room_text(storage->install - std::min(bytes, storage->install), true).c_str());
+            ImGui::TextWrapped("Install size: %s now, %s after.", thpsource2::room_text(storage->whole(), true).c_str(),
+                               thpsource2::room_text(storage->whole() - bytes, true).c_str());
             ImGui::Spacing();
             ImGui::TextColored(kDim, "%s", movies ? "To get them back, add your game files again."
                                                   : "To get it back, add your game files again. Your own songs are kept.");
@@ -2239,6 +2313,7 @@ private:
             disc_music.clear();
             game_bytes.reset();
             game_contents.reset();
+            game_songs_read.reset();
             storage_changed();
             ImGui::CloseCurrentPopup();
         }
@@ -2356,6 +2431,7 @@ private:
             return;
         }
         show_setup_message(checked_message, false);
+        media_too = media_too || !disc_answered;   // (a drop's discs were asked about first)
         plan = std::move(p);
     }
 
@@ -2459,6 +2535,7 @@ private:
         if (!plan) {
             return;
         }
+        plan->media = media_too;
         if (const std::string problem = game_room_problem(*plan, path_from_utf8(destination)); !problem.empty()) {   // (the plan may have waited)
             show_setup_message(problem, true);
             return;
@@ -2645,7 +2722,7 @@ private:
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
-                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string(), has_disc_music(), utf8_of(where.trophies()));
+                                              utf8_of(where.stats()), fonts ? utf8_of(fonts_out) : std::string(), has_disc_music(), utf8_of(where.trophies()), !game_songs().empty());
         {   // a Split Screen's rounds go to a file of their own, emptied now (every other launch sets the variable empty, so nothing leaks into the next run)
             std::error_code rounds_ec;
             if (split) {
@@ -3517,6 +3594,7 @@ private:
         ImGui::Dummy(ImVec2(width, ImGui::GetStyle().ItemSpacing.y));
     }
 
+    static constexpr std::uint64_t kGameMedia = 340ull << 20;   // THPS2's movies and songs
     void setup_screen() {
         ImGui::Separator();
         ImGui::Spacing();
@@ -3545,10 +3623,11 @@ private:
 
         if (plan) {
             section("Import");
+            plan->media = media_too;
             std::size_t music = 0, movies = 0;
             for (const ImportItem& item : plan->items) {
-                music += item.target.rfind("Music/", 0) == 0 ? 1 : 0;
-                movies += item.target.rfind("med/Movies/", 0) == 0 ? 1 : 0;
+                music += item.media && item.target.rfind("Music/", 0) == 0 ? 1 : 0;
+                movies += item.media && item.target.rfind("med/Movies/", 0) == 0 ? 1 : 0;
             }
             row("From", found_sources.size() > 1 ? "Every copy found, the best first." : nullptr);
             if (found_sources.size() > 1) {
@@ -3574,8 +3653,18 @@ private:
             row("Contents", nullptr);
             if (!plan->unpack.empty()) {
                 ImGui::TextUnformatted("Read after unpacking (see below)");
+            } else if (plan->media && music + movies > 0) {
+                ImGui::Text("Game, %zu songs, %zu movies (%.0f MB)", music, movies, static_cast<double>(plan->total_bytes()) / 1048576.0);
             } else {
-                ImGui::Text("Game, %zu music tracks, %zu movies (%.0f MB)", music, movies, static_cast<double>(plan->total_bytes()) / 1048576.0);
+                ImGui::Text("Game (%.0f MB)", static_cast<double>(plan->total_bytes()) / 1048576.0);
+            }
+            const bool unknown = !plan->unpack.empty();   // (what is inside it: as the discs were measured)
+            if (unknown || music + movies > 0) {
+                indent_to_control();
+                ImGui::BeginDisabled(busy);
+                ImGui::Checkbox((media_label(unknown ? kGameMedia : plan->media_bytes(), unknown) + "###media").c_str(), &media_too);
+                ImGui::EndDisabled();
+                tooltip("Songs for the game, and movies to watch in the launcher. To get them later, import the game again.");
             }
             if (!plan->note.empty()) {
                 indent_to_control();
@@ -4220,6 +4309,9 @@ private:
         if (page == "upscale") {   // --page upscale: the Graphics page with the upscaled textures' panel open
             page = "graphics";
             open_upscale();
+        } else if (page.rfind("adddisc:", 0) == 0) {   // --page adddisc:PATH: System with the question asked of that disc image
+            (void)use_level_disc(path_from_utf8(page.substr(8)));
+            page = "system";
         } else if (page == "newdiscs") {   // --page newdiscs: System as the home page's Add discs... opens it
             page = "system";
             glow_discs = true;
@@ -5131,20 +5223,32 @@ private:
     }
 
     void audio_tab() {
+        if (!music_index.started()) {
+            rescan_music();
+        }
+        const bool discs = has_disc_music(), any_game = discs || !game_songs().empty();
         section("Volume");
-        slider_row("Music", "At launch. Can also be changed in the game.", settings.music_level, 0, 10);
+        ImGui::BeginDisabled(!any_game && !has_own_songs());
+        slider_row("Music", any_game || has_own_songs() ? "At launch. Can also be changed in the game." : "No songs to play.", settings.music_level, 0, 10);
+        ImGui::EndDisabled();
         slider_row("Sound effects", "At launch. Can also be changed in the game.", settings.sfx_level, 0, 10);
 
         ImGui::BeginDisabled(!settings.trophy_popups);
         check_row("Trophy sound", "A chime with each trophy. Needs Trophies on in Display > HUD.", settings.trophy_sound);
         ImGui::EndDisabled();
 
-        if (!music_index.started()) {
-            rescan_music();
-        }
         std::vector<std::string> off = opentony::music::split_list(settings.music_folders_off);
-        const bool discs = has_disc_music();
-        soundtracks(off, discs);
+        if (any_game) {
+            soundtracks(off, discs);
+        } else {
+            section("Soundtracks");
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "Your games have no songs here. Add your discs with their music to get them.");
+            ImGui::SameLine();
+            if (button("Add discs...", "Opens Settings > System.")) {
+                open_system_discs();
+            }
+        }
 
         section("Custom soundtrack");
         if (check_row("Enabled", "Plays your own songs in levels: MP3, M4A, FLAC, OGG, WAV, WMA and more.", settings.custom_music) && settings.custom_music) {
@@ -5215,7 +5319,7 @@ private:
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(kDim, "No songs yet. Add a folder of music.");
         } else if (songs == 0 && !discs) {
-            ImGui::TextColored(kNote, "No songs selected. The game's original soundtrack will play instead.");
+            ImGui::TextColored(kNote, "%s", any_game ? "No songs selected. The game's original soundtrack will play instead." : "No songs selected.");
         }
         ImGui::EndDisabled();
         if (button("Add folder")) {
@@ -5333,6 +5437,9 @@ private:
             ImGui::Unindent();
         };
         const auto original = [&] {
+            if (game_songs().empty()) {
+                return;
+            }
             ImGui::PushID("original");
             bool on = settings.custom_music ? settings.music_include_default : settings.disc_music_original;
             if (ImGui::Checkbox("THPS2", &on)) {
@@ -5340,7 +5447,7 @@ private:
             }
             tooltip("The game's original soundtrack.");
             std::vector<Song> songs;
-            for (int track = mu::kFirstNamedSong; track <= mu::kLastNamedSong; ++track) {
+            for (const int track : game_songs()) {
                 songs.push_back({mu::game_song_name(track), mu::game_song(track)->title, mu::game_song(track)->band});
             }
             pick_songs(songs, on, original_songs_open);
@@ -5370,7 +5477,7 @@ private:
             ImGui::PopID();
         }
         if (playing == 0 && !settings.custom_music) {
-            ImGui::TextColored(kNote, "No songs selected. The game's original soundtrack will play instead.");
+            ImGui::TextColored(kNote, "%s", game_songs().empty() ? "No songs selected. Levels will have no music." : "No songs selected. The game's original soundtrack will play instead.");
         }
         ImGui::EndGroup();
     }
@@ -5379,6 +5486,20 @@ private:
     std::vector<opentony::music::Folder> disc_music;
     std::array<bool, std::size(opentony::music::kDiscSets)> disc_songs_open{};
     bool original_songs_open = false;
+    // THPS2's songs that are there (Storage can delete them, an import leave them out), by track
+    std::optional<std::vector<int>> game_songs_read;
+    const std::vector<int>& game_songs() {
+        if (!game_songs_read) {
+            game_songs_read = thpsource2::game_song_tracks(game_dir);
+        }
+        return *game_songs_read;
+    }
+    bool has_own_songs() const {   // the player's, on or off; yes while they are being looked for
+        const auto any = [](const std::vector<opentony::music::Folder>& folders) {
+            return std::any_of(folders.begin(), folders.end(), [](const opentony::music::Folder& folder) { return !folder.tracks.empty(); });
+        };
+        return music_shown.listing || any(music_shown.packs) || any(music_shown.added);
+    }
     bool has_disc_music() {
         if (disc_music.empty()) {
             for (const int set : opentony::music::kDiscSets) {
@@ -10428,8 +10549,7 @@ private:
                                                    : "Not here: the movies of %s. They come with your own disc.", missing.c_str());
                 ImGui::SameLine();
                 if (button("Add a disc...", "Opens Settings > System.")) {
-                    view = View::Settings;
-                    settings_tab_request = kSettingsTabs - 1;
+                    open_system_discs();
                 }
             }
         }
@@ -10624,6 +10744,23 @@ private:
         const ImGuiStyle& style = ImGui::GetStyle();
         if (importing_levels()) {
             dim_wrapped("A disc is being added. The discs' songs are back here when it's done.");
+        }
+        if (song_albums.empty() && !music_shown.listing) {
+            if (!importing_levels()) {
+                ImGui::Spacing();
+                ImGui::TextUnformatted("No songs yet.");
+                dim_wrapped("Add a game disc with its music, or a folder of your own songs.");
+                ImGui::Spacing();
+                if (button("Add a disc...", "Opens Settings > System.")) {
+                    open_system_discs();
+                }
+                ImGui::SameLine();
+                if (button("Custom soundtrack...", "Opens Settings > Audio.")) {
+                    view = View::Settings;
+                    settings_tab_request = kAudioTab;
+                }
+            }
+            return;
         }
         const float space = ImGui::GetContentRegionAvail().y;
         const float bar = px(space < px(330.0f) ? kDeckLow : kDeckHeight);
@@ -12653,6 +12790,7 @@ int main(int argc, char** argv) {
         app.dropped(path.c_str());
     }
     if (!drop.empty()) {
+        app.drop_unasked = true;
         app.drop_complete();
     }
 

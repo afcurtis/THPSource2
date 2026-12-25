@@ -93,7 +93,9 @@ bool import_ps1_levels(const std::filesystem::path& image, const std::filesystem
 
 // The free room import_ps1_levels needs at its fullest, of an image ps1_image_level_set knows (`set` its answer): the set beside the one it replaces, and for a zip the
 // image unpacked. 0 when the image cannot be read (the import says why)
-std::uint64_t ps1_import_room(const std::filesystem::path& image, int set);
+std::uint64_t ps1_import_room(const std::filesystem::path& image, int set, unsigned kinds = opentony::runtime::imported::kAllKinds);
+// What the image's movies and songs take once imported; 0 when it has none that can be read. `about`: of a zip, by the game its name says (it is not unpacked for this)
+std::uint64_t ps1_media_bytes(const std::filesystem::path& image, int set, bool& about);
 
 // The set's import is whole (`imported_root`/<THPS1|THPS3|THPS4>/manifest.ini, written last), and the image it came from ("" if none)
 bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, std::string* image = nullptr);

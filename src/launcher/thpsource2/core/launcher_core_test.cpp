@@ -1612,6 +1612,38 @@ void test_folder_import(const fs::path& scratch) {
     const ImportPlan copy = plan_import(repack);
     CHECK(copy.error.empty() && copy.items.size() == 4 &&
           std::any_of(copy.items.begin(), copy.items.end(), [](const ImportItem& i) { return i.target == "med/Movies/Intro.dat"; }));
+
+    // "Movies and music too": what is left out without the tick is what Storage counts; the menus' sounds and the levels' clips come either way
+    std::ofstream(repack / "Music" / "ltix16.DAT") << "a song";
+    std::ofstream(repack / "Movies" / "ny.dat") << "clip";
+    ImportPlan part = plan_import(repack);
+    CHECK(part.media && part.media_bytes() == 11 && part.total_bytes() == 3 + 4 + 5 + 5 + 6 + 4 && import_room(part, scratch / "part") == part.total_bytes());
+    part.media = false;
+    CHECK(part.total_bytes() == 3 + 4 + 5 + 4 && import_room(part, scratch / "part") == part.total_bytes());
+    std::vector<std::string> kept;
+    for (const ImportItem& item : part.items) {
+        if (part.copies(item)) {
+            kept.push_back(item.target);
+        }
+    }
+    std::sort(kept.begin(), kept.end());
+    CHECK((kept == std::vector<std::string>{"ALL.PKR", "Music/LTIX00.dat", "THawk2.exe", "med/Movies/ny.dat"}));
+    // the copy itself, with a THawk2.exe of the right build where the disc is extracted
+    std::error_code ec;
+    if (const fs::path exe = fs::path(__FILE__).parent_path() / "../../../../build/disc/files/SETUP/data/THawk2.exe"; fs::is_regular_file(exe, ec)) {
+        fs::copy_file(exe, repack / "THawk2.exe", fs::copy_options::overwrite_existing);
+        ImportProgress progress;
+        std::string error;
+        part = plan_import(repack);
+        part.media = false;
+        const fs::path to = scratch / "part";
+        CHECK(run_import(part, to, progress, error) && progress.done == part.total_bytes() && fs::exists(to / "Music" / "LTIX00.dat") && fs::exists(to / "med" / "Movies" / "ny.dat"));
+        CHECK(media_files(Media::Movies, to, {}).empty() && media_files(Media::Music, to, {}).empty());
+        part.media = true;   // again with the tick: only they are missing
+        CHECK(import_room(part, to) == 11 && run_import(part, to, progress, error) && media_files(Media::Movies, to, {}).size() == 1 && game_song_tracks(to) == std::vector<int>{16});
+        part.media = false;   // and without it: they stay
+        CHECK(run_import(part, to, progress, error) && game_song_tracks(to).size() == 1);
+    }
 }
 
 // A zip of `files` (name, bytes, deflated or stored)
@@ -2264,6 +2296,8 @@ void test_music(const fs::path& scratch) {
     Settings songs_off = default_settings();
     CHECK(value(launch_environment(songs_off, ""), "OT_MUSIC_DEFAULT").empty());
     songs_off.music_folders_off = music::game_song_name(16) + "|disc:THPS3/song16.xa";
+    const auto no_game_songs = launch_environment(songs_off, "", 0, "", "", "", "", "", "", "", true, "", false);   // THPS2's songs deleted: a disc's play alone
+    CHECK(value(no_game_songs, "OT_DISC_MUSIC") == "1" && value(no_game_songs, "OT_MUSIC_DEFAULT").empty());
     CHECK(value(launch_environment(songs_off, ""), "OT_MUSIC_DEFAULT") == "1" && value(launch_environment(songs_off, ""), "OT_MUSIC_SHUFFLE").empty() &&
           value(launch_environment(songs_off, ""), "OT_MUSIC_FOLDERS_OFF") == songs_off.music_folders_off);
     CHECK(!music::game_song_on(music::split_list(songs_off.music_folders_off), 16) && music::game_song_on(music::split_list(songs_off.music_folders_off), 17));
@@ -5986,6 +6020,19 @@ void test_films(const fs::path& scratch) {
     CHECK(files_bytes(media_files(Media::Music, game, imported)) == 7 && files_bytes(media_files(Media::Music, {}, imported)) == 3);
     const std::size_t films = media_files(Media::Movies, game, imported).size(), discs = media_files(Media::Movies, {}, imported).size();
     CHECK(films == discs + 4 && media_files(Media::Movies, {}, {}).empty());
+    {   // its rows add up to the install, less the player's own songs
+        const fs::path install = scratch / "StorageInstall";
+        fs::create_directories(install / "Data");
+        fs::copy(game, install / "Data" / "Game", fs::copy_options::recursive);
+        fs::copy(imported, install / "Data" / "Imported", fs::copy_options::recursive);
+        const std::uint64_t before_own = folder_bytes(install);
+        write_film(install / "Mods" / "Music" / "Pack" / "mine.mp3", std::vector<std::uint8_t>(1000));
+        const StorageSizes sizes = storage_sizes(install, install / "Data" / "Game", install / "Data" / "Imported", install / "Mods" / "Music");
+        CHECK(sizes.movies == films && sizes.music == 7 && sizes.game > 0 && sizes.whole() == before_own && folder_bytes(install) == before_own + 1000);
+        const StorageSizes elsewhere = storage_sizes(install, {}, install / "Data" / "Imported", install / "Mods" / "Music");   // a game elsewhere: its movies are not counted as such
+        CHECK(elsewhere.movies == discs && elsewhere.music == 3 && elsewhere.whole() == before_own);
+    }
+    CHECK((game_song_tracks(game) == std::vector<int>{16, 30}));
     const std::uint64_t whole = folder_bytes(game);
     error.clear();
     CHECK(delete_media(Media::Movies, {}, imported, error) && media_files(Media::Movies, game, imported).size() == 4 && folder_bytes(game) == whole);   // a game elsewhere: not touched
@@ -5993,7 +6040,7 @@ void test_films(const fs::path& scratch) {
     CHECK(fs::exists(game / "MED/Movies/ny.dat") && fs::exists(game / "MED/Movies/Hawk.txt") && !fs::exists(game / "MED/Movies/Hawk.dat") && !fs::exists(imported / "THPS4" / "films"));
     im::States left = im::parse_manifest(read_file(imported / "THPS4" / "manifest.ini"));
     CHECK(!im::has(left, im::kFilms) && left[im::kFilms].deleted && im::has(left, im::kMusic) && im::has(left, im::kDecks) && !left[im::kMusic].deleted);
-    CHECK(delete_media(Media::Music, game, imported, error) && fs::exists(game / "MUSIC/LTIX05.dat") && !fs::exists(game / "MUSIC/ltix16.dat") && !fs::exists(game / "MUSIC/ltix30.DAT"));
+    CHECK(delete_media(Media::Music, game, imported, error) && game_song_tracks(game).empty() && fs::exists(game / "MUSIC/LTIX05.dat") && !fs::exists(game / "MUSIC/ltix16.dat") && !fs::exists(game / "MUSIC/ltix30.DAT"));
     left = im::parse_manifest(read_file(imported / "THPS4" / "manifest.ini"));
     CHECK(!im::has(left, im::kMusic) && left[im::kMusic].deleted && left[im::kFilms].deleted && im::has(left, im::kDecks) && fs::exists(imported / "THPS4/decks/one.bmp"));
     CHECK(read_file(imported / "THPS4" / "manifest.ini").rfind("[disc]\ngame = THPS4\n", 0) == 0 && delete_media(Media::Music, game, imported, error));
@@ -6203,6 +6250,29 @@ void test_ps1_assets(const fs::path& scratch) {
     CHECK(remove_ps1_levels(root, ls::kThps4, error) && !fs::exists(set));
     CHECK(import_ps1_levels(scratch / "thps4b.iso", root, result, {}, error) && result.assets[im::kMusic].version == 0 && result.assets[im::kMusic].error.find(".iso") != std::string::npos &&
           result.assets[im::kFilms].version == 0 && im::has(result.assets, im::kDecks));   // a kind that fails leaves the others
+
+    // "Movies and music too" unticked: neither is written and both are "left out", which is nothing the disc lacks; from a zip too. With the tick they come, and a later
+    // import without it leaves them
+    bool about = false;
+    CHECK(ps1_media_bytes(scratch / "thps4b.bin", ls::kThps4, about) == (4501 + 3) * 2336 && !about && ps1_media_bytes(scratch / "thps4b.iso", ls::kThps4, about) == 0);
+    CHECK(ps1_import_room(scratch / "thps4b.bin", ls::kThps4) == (4808 + 3) * 2336 + (60u << 20) && ps1_import_room(scratch / "thps4b.bin", ls::kThps4, im::kAllKinds & ~im::kMediaKinds) == 60u << 20);
+    write_zip(scratch / "Tony Hawk's Pro Skater 4.zip", {{"disc.bin", read_file(scratch / "thps4b.bin"), true}});
+    CHECK(ps1_media_bytes(scratch / "Tony Hawk's Pro Skater 4.zip", kPs1Zipped, about) == 550u << 20 && about);
+    for (const char* name : {"thps4b.bin", "Tony Hawk's Pro Skater 4.zip"}) {
+        CHECK(remove_ps1_levels(root, ls::kThps4, error));
+        CHECK(import_ps1_levels(scratch / name, root, result, [&](std::uint64_t a, std::uint64_t b) { seen = a; all = b; return true; }, error, im::kAllKinds & ~im::kMediaKinds) && seen == all);
+        got = ps1_assets(root, ls::kThps4);
+        CHECK(result.files.size() == 32 && im::has(got, im::kDecks) && im::has(got, im::kSkaters) && !fs::exists(set / "music") && !fs::exists(set / "films"));
+        for (const im::Kind kind : {im::kMusic, im::kFilms}) {
+            CHECK(!im::has(got, kind) && got[kind].left_out && got[kind].deleted && got[kind].error.empty());
+        }
+        CHECK(!got[im::kDecks].left_out && read_file(set / "manifest.ini").find("[asset.films]\nversion = 0\nleft_out = 1\n") != std::string::npos);
+    }
+    CHECK(import_ps1_levels(scratch / "thps4b.bin", root, result, {}, error) && result.assets[im::kMusic].count == 14 && result.assets[im::kFilms].count == 1 && !result.assets[im::kFilms].deleted);
+    CHECK(import_ps1_levels(scratch / "thps4b.bin", root, result, {}, error, im::kAllKinds & ~im::kMediaKinds) && result.assets[im::kMusic].count == 14 && result.assets[im::kFilms].count == 1 &&
+          fs::exists(set / "films" / "hawk.str"));
+    CHECK(delete_media(Media::Movies, {}, root, error) && import_ps1_levels(scratch / "thps4b.bin", root, result, {}, error, im::kAllKinds & ~im::kMediaKinds) && result.assets[im::kFilms].deleted &&
+          im::has(result.assets, im::kMusic));   // deleted, then added without: still not asked for
 
     // a zip, unpacked as far as the last film
     write_zip(scratch / "thps4b.zip", {{"thps4b.bin", read_file(scratch / "thps4b.bin"), true}});
@@ -7144,7 +7214,7 @@ void test_disk_room(const fs::path& scratch) {
     // in a zip: the image unpacked is on top of it
     const std::string bytes = read_file(chd);
     write_zip(scratch / "room.zip", {{"readme.txt", "hi", true}, {"disc/thps4.chd", bytes, true}});
-    CHECK(ps1_image_level_set(scratch / "room.zip", error) == kPs1Zipped && ps1_import_room(scratch / "room.zip", kPs1Zipped) == bytes.size() + 640 * kMb);
+    CHECK(ps1_image_level_set(scratch / "room.zip", error) == kPs1Zipped && ps1_import_room(scratch / "room.zip", kPs1Zipped) == bytes.size() + 700 * kMb);
     CHECK(ps1_import_room(scratch / "nothing.zip", kPs1Zipped) == 0 && ps1_import_room(scratch / "none.chd", set) == 0);
     // THPS2: a zip of its files, less what is there already; a zipped disc image is there twice for a moment; a zipped installer unpacks to the whole game
     ImportPlan plan = plan_import(scratch / "game.zip");

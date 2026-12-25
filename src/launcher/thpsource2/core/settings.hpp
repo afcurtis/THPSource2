@@ -533,6 +533,7 @@ bool frame_rate_judders(int frame_rate, int vsync, float refresh_hz);
 //  (lines, 0 unknown) is the primary display's: the picture's height when the settings do not give a window size, for the HUD's Auto size.
 // music_dir: <install>\Mods\Music, passed on when the custom soundtrack is on
 // disc_music: an imported PSX disc has songs (OT_DISC_MUSIC); without it nothing of theirs is passed on
+// game_songs: the PC game's songs are there (Storage can delete them): without them they are in no playlist
 // scores_file: <install>\Saves\highscores.tsv (src/launcher/scores.hpp), where the game appends every finished run; empty records nothing
 // texture_pack_dir: <install>\Data\Upscaled when a set exists there (empty otherwise); OT_TEXTURE_PACK is it when "Upscaled textures" is on and usable
 // true_colour_dir: <install>\Data\TrueColour when its set exists (empty otherwise); named after the upscaled folder in OT_TEXTURE_PACK ('|' between) when "True colour" is usable
@@ -545,7 +546,7 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
                                                                   const std::string& texture_pack_dir = "", const std::string& true_colour_dir = "",
                                                                   const std::string& lit_textures_file = "", const std::string& stats_file = "",
                                                                   const std::string& vector_fonts_dir = "", bool disc_music = false,
-                                                                  const std::string& trophies_file = "");
+                                                                  const std::string& trophies_file = "", bool game_songs = true);
 
 // The old Saves\camera.txt (until 2026-12-13) as the game wrote it (the camera's id 0..4 and a line end): the id, or 0 (Default close) for anything else, an empty or missing file too
 int parse_camera_file(std::string_view text);

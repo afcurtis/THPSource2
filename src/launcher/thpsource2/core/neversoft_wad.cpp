@@ -946,9 +946,24 @@ bool import_ps1_levels(const fs::path& image_path, const fs::path& imported_root
     return done;
 }
 
-std::uint64_t ps1_import_room(const fs::path& path, int set) {
+// The movies and songs of an open disc as the import writes them: THPS1's songs are a tenth of the films they come out of
+static std::uint64_t media_bytes(DiscImage& image, int set, unsigned kinds) {
+    return ps1_asset_disc_bytes(image, set, kinds & im::bit(im::kFilms)) + ps1_asset_disc_bytes(image, set, kinds & im::bit(im::kMusic)) / (set == ls::kThps1 ? 10 : 1);
+}
+// An image that is not in a zip, opened
+static std::unique_ptr<DiscImage> open_disc(const fs::path& path, int set) {
     std::string ignored;
-    if (set == kPs1Zipped) {   // which game it is shows once it is unpacked: THPS4's 570 MB are the most
+    if (set == ls::kThps1) {
+        DreamcastDisc disc;
+        return open_dreamcast(path, disc, ignored) == 1 ? std::move(disc.image) : nullptr;
+    }
+    fs::path track;
+    return image_track(path, track, ignored) ? DiscImage::open(track, ignored) : nullptr;
+}
+
+std::uint64_t ps1_import_room(const fs::path& path, int set, unsigned kinds) {
+    std::string ignored;
+    if (set == kPs1Zipped) {   // which game it is shows once it is unpacked: THPS1's 625 MB of movies and songs are the most
         std::uint64_t largest = 0;
         if (auto zip = ZipArchive::open(path, ignored)) {
             for (const ZipArchive::Entry& entry : zipped_ps1_images(*zip)) {
@@ -958,18 +973,55 @@ std::uint64_t ps1_import_room(const fs::path& path, int set) {
         std::error_code ec;
         const fs::path zip = fs::is_directory(path, ec) ? dreamcast_zip_in(path) : path;
         largest = largest != 0 || zip.empty() ? largest : dreamcast_in_zip(zip).bytes;
-        return largest == 0 ? 0 : largest + (640ull << 20);
+        return largest == 0 ? 0 : largest + ((kinds & im::kMediaKinds) != 0 ? 700ull << 20 : 60ull << 20);
     }
-    if (set == ls::kThps1) {
-        DreamcastDisc disc;
-        return open_dreamcast(path, disc, ignored) == 1 ? 490ull << 20 : 0;   // (movies 341 MB, ten songs of 6, levels 32, skaters 10, decks 9, pictures 5)
+    const auto image = open_disc(path, set);
+    return image ? media_bytes(*image, set, kinds) + (60ull << 20) : 0;   // the songs and movies, then the rest: THPS1's 56 MB is the most
+}
+
+std::uint64_t ps1_media_bytes(const fs::path& path, int set, bool& about) {
+    about = set == kPs1Zipped;
+    if (!about) {
+        const auto image = open_disc(path, set);
+        if (!image) {
+            return 0;
+        }
+        const std::uint64_t bytes = media_bytes(*image, set, im::kMediaKinds);
+        // THPS3's and THPS4's songs are shorter than the file they are interleaved in: by the lengths in the disc's program
+        std::string boot, ignored;
+        std::vector<std::uint8_t> exe;
+        const std::uint64_t file = set == ls::kThps1 ? 0 : ps1_asset_disc_bytes(*image, set, im::bit(im::kMusic));
+        if (file != 0 && ps1_disc_level_set(*image, boot, ignored) == set) {
+            if (const auto entry = image->find(boot); entry && image->read(*entry, exe, 4u << 20)) {
+                std::uint64_t sectors = 0;
+                for (const std::int32_t length : ps1_exe_songs(exe, static_cast<std::uint32_t>(file / im::kSectorBytes / 8))) {
+                    sectors += length > 0 ? static_cast<std::uint64_t>(length) : 0;
+                }
+                return sectors == 0 ? bytes : bytes - file + std::min(file, sectors * im::kSectorBytes);
+            }
+        }
+        return bytes;
     }
-    fs::path track;
-    if (!image_track(path, track, ignored)) {
-        return 0;
+    std::error_code ec;
+    const fs::path zip = fs::is_directory(path, ec) ? dreamcast_zip_in(path) : path;
+    if (!zip.empty() && !dreamcast_in_zip(zip).empty()) {
+        return 620ull << 20;
     }
-    const auto image = DiscImage::open(track, ignored);
-    return image ? ps1_asset_disc_bytes(*image, set, im::kAllKinds) + (60ull << 20) : 0;   // the songs and movies, then the rest: THPS3's 50 MB is the most
+    std::string names, ignored;   // as they were measured, of the American discs
+    const fs::path file = path.filename();
+    for (const auto c : file.native()) {
+        names += c > 0 && c < 0x7f ? static_cast<char>(std::tolower(static_cast<int>(c))) : '?';
+    }
+    if (auto opened = ZipArchive::open(path, ignored)) {
+        for (const ZipArchive::Entry& entry : zipped_ps1_images(*opened)) {
+            names += "\n" + entry.name;
+        }
+    }
+    std::transform(names.begin(), names.end(), names.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto named = [&names](const char* number) {
+        return names.find(std::string("skater ") + number) != std::string::npos || names.find(std::string("thps") + number) != std::string::npos;
+    };
+    return (named("3") ? 460ull : named("4") ? 550ull : 500ull) << 20;
 }
 
 bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* image) {

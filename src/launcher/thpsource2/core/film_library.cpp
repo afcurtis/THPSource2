@@ -141,6 +141,11 @@ void add_game(int game, std::map<std::string, fs::path> files, std::vector<FilmE
 
 }  // namespace
 
+bool is_game_film(std::string stem) {
+    stem = lower(std::move(stem));
+    return std::any_of(std::begin(kKnown), std::end(kKnown), [&](const Known& known) { return (known.games & k2) != 0 && stem == known.stem; });
+}
+
 std::vector<FilmEntry> list_films(const fs::path& game_folder, const fs::path& imported) {
     namespace ls = opentony::runtime::level_set;
     namespace im = opentony::runtime::imported;

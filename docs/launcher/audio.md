@@ -35,6 +35,8 @@ Part of the launcher's doc; the index, the install folder and where each area is
   them. With the custom soundtrack on the older two count, so a player who plays only his packs keeps that, plus the disc's songs. The page sets both together.
   **By level** (`OT_MUSIC_BY_LEVEL`): a playlist a game, each keeping its place; the game is the level set's, and THPS1 for rows 10 to 12 of THPS2's table; the player's own packs play everywhere, and a game with
   no song switched on plays them all.
+- **No songs** (deleted in Storage, or left out of the import). THPS2 is on the Soundtracks list only with songs of its own there (`App::game_songs`, `song_library.hpp` `game_song_tracks`), and `launch_environment`'s `game_songs`
+  keeps them out of `OT_MUSIC_DEFAULT`. No game has any: one line with **Add discs...** (System, its rows glowing: `open_system_discs`); nor has the player: the Music slider is greyed. The game plays without: each `LTIX` that is not there fails to open and it goes on.
 - **Vehicle sounds.** Retail's emitters of one looping sound share its voice (`Audio_PlaySound` plays a slot on its first buffer). A car out of range asks `Audio_SetVoiceVolume`
   for silence, which stops the voice and clears its "playing" flag; the next car in range sees the flag clear and starts it again from sample 0, so two cars repeat the first
   slice of the sound every frame. PARTYMOD's fix (`sfx.c`) lets only the nearest emitter move the sound. Here the host's voice layer does it without knowing the emitters: per

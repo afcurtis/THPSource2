@@ -21,8 +21,7 @@ namespace thpsource2 {
 namespace {
 
 // The game's own songs: Music\ltix16.dat to ltix30.dat, any case
-Album game_album(const fs::path& game_folder) {
-    Album album{"THPS2", {}};
+std::map<int, fs::path> game_songs(const fs::path& game_folder) {
     std::map<int, fs::path> files;
     std::error_code ec;
     for (fs::directory_iterator top(game_folder, ec), end; !game_folder.empty() && !ec && top != end; top.increment(ec)) {
@@ -33,11 +32,18 @@ Album game_album(const fs::path& game_folder) {
         for (fs::directory_iterator it(top->path(), inner); !inner && it != end; it.increment(inner)) {
             const std::string name = mu::lower(mu::utf8(it->path().filename()));
             if (name.size() == 10 && name.rfind("ltix", 0) == 0 && name.substr(6) == ".dat") {
-                files.emplace(std::atoi(name.substr(4, 2).c_str()), it->path());
+                if (const int track = std::atoi(name.substr(4, 2).c_str()); mu::game_song(track) != nullptr) {
+                    files.emplace(track, it->path());
+                }
             }
         }
     }
-    for (const auto& [track, path] : files) {
+    return files;
+}
+
+Album game_album(const fs::path& game_folder) {
+    Album album{"THPS2", {}};
+    for (const auto& [track, path] : game_songs(game_folder)) {
         if (const mu::GameSong* song = mu::game_song(track)) {
             album.songs.push_back({song->title, song->band, path, false, song_seconds(path, false)});
         }
@@ -56,6 +62,14 @@ Album folder_album(std::string name, const mu::Folder& folder, bool xa) {
 }
 
 }  // namespace
+
+std::vector<int> game_song_tracks(const fs::path& game_folder) {
+    std::vector<int> tracks;
+    for (const auto& [track, path] : game_songs(game_folder)) {
+        tracks.push_back(track);
+    }
+    return tracks;
+}
 
 std::vector<Album> game_albums(const fs::path& game_folder, const fs::path& imported) {
     namespace ls = opentony::runtime::level_set;

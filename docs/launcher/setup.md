@@ -8,7 +8,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 1. **Finding the game files.** The setup screen is a drop zone (a dashed box that lights up while a file is dragged over the window:
    `SDL_EVENT_DROP_BEGIN`/`POSITION`) with two buttons of the same size in it: **Choose a file...** opens a file dialog for anything the game can come
    from, **Choose a folder...** a folder dialog; a file or folder dropped on the window (`SDL_EVENT_DROP_FILE`) counts the same. The dialogs open in the
-   folder of the last pick, else the game folder, else Downloads. `--drop PATH` acts as a drop at start (with `--page setup --screenshot`, the
+   folder of the last pick, else the game folder, else Downloads. `--drop PATH` acts as a drop at start (a disc is added whole, without the question; with `--page setup --screenshot`, the
    picture waits for the folder search). `resolve_pick`
    (`core/game_files.hpp`) turns the pick into a folder or a file, and says what it did:
    - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`; movies in `med\Movies` or `Movies`), copied in as a disc is (2026-12-24, so the install folder is portable; used where it was before, and a `GameDir` an older setup stored still is: `own_game_folder`), or the disc as a drive letter or a
@@ -56,7 +56,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 
 ## THPS3 / THPS4 levels from a PSX disc (disc facts: `docs/THPS34_LEVELS.md`)
 
-**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for levels, skaters, decks, songs, pictures, pick-ups and films: `docs/PSX_ASSETS.md`.** Films are always imported; there is no option to leave them out.
+**The same import also takes the discs' songs, decks, skaters, tricks, pictures, pick-ups and films, and THPS1's Dreamcast disc for levels, skaters, decks, songs, pictures, pick-ups and films: `docs/PSX_ASSETS.md`.** **Movies and music too** (one tick, `media_too`, on each time): a disc asks first (`add_disc_popup`; the rest of one drop goes by the same answer; a disc with none to read and `--drop` are added without asking; `--page adddisc:PATH` shows it), THPS2's files have it on the setup screen (`ImportPlan::media`). The size is the source's (`ps1_media_bytes`, `ImportPlan::media_bytes`), for a zip "about". Unticked, a disc's two kinds are `left_out = 1` in the manifest (`KindState::left_out`, and `deleted`, so nothing asks for them), what an import before had stays, and THPS2's level clips and LTIX00 to 09 still come.
 
 **The Game files list** (`game_files_list`; Settings > System, and the setup screen without **Add game files...** and THPS2's **Change...**): a line a game: state, contents (levels, songs, decks,
 films), size (`App::disc_state`, `game_size`: cached, not read each frame), buttons. THPS2 has only **Change...** (the person's choice: never removed); its row counts THPS1's nine levels, "(9 from THPS1)", only while the Dreamcast disc's are not there. A disc is *Incomplete* when `disc_lacks`
@@ -65,10 +65,10 @@ older import did not read, the home page has a line with the same button (`disc_
 import's progress is in the game's row, or under the list for a zip (which game it is is not known until it is unpacked). **Add game files...** (`Pick::GameFiles`) takes any of the four
 games, as a drop does: a PSX disc is added, anything else opens the setup screen. After an import only what could not be read gets a message.
 **Damaged level files** (`ps1_levels_whole`: one missing, or not the length the manifest says): the row is *Incomplete*, the home page asks for the disc again, and `App::levels_in` offers none of the set's levels.
-**Storage** (`storage_section`, `core/media_files.hpp`; under the list): what all movies and all songs take, each with a **Delete all...** that asks first (install size now and after; `--page deletemovies`, `deletemusic`).
+**Storage** (`storage_section`, `core/media_files.hpp`; under the list): Game (the install without them), Movies, Music and Total (`storage_sizes`; the total is of the MB shown, `Mods\Music` is in none), the movies and the songs each with a **Delete all...** that asks first (install size now and after; `--page deletemovies`, `deletemusic`).
 Sizes are read on a thread each time System is opened. A disc's `films\` or `music\` goes whole and its manifest section becomes `version = 0`, `deleted = 1`: `KindState::deleted`, so the row stays *Ready*, with **Update...** to get it back,
 and the home page does not ask. THPS2's only in `Data\Game` (never an installed game elsewhere), and only what the pages list: the level clips and LTIX00 to 09 stay, as does `Mods\Music`.
-**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them + 60 MB; THPS1: 490 MB; a zip: what is unpacked + 640 MB),
+**Free room** (`core/disk_room.hpp`) is checked before anything is written: `ps1_import_room` (songs and movies as the disc lists them, unless left out, + 60 MB; a zip: what is unpacked + 700 MB),
 `import_room` (THPS2: the files not there yet; a zipped image or installer unpacked on top) + 210 MB for `--prepare`. Too little: "Not enough free space to add THPS3. It needs 649 MB and 289 MB is free."
 On the setup screen the discs' messages are over the list; under 560 points of height (`setup_low`) the drop area and the words shrink so all four games show. Pictures: `--page system`, `remove`, `credits`.
 
