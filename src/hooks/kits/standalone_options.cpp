@@ -409,7 +409,7 @@ void arcade_settings_boot(GameOptions& o) {
 }
 
 // Remember last used camera (docs/launcher/settings.md): with OT_REMEMBER_CAMERA=1 (single-screen launches with the launcher's box ticked), the camera the player
-// chooses with the view button is written at once to the settings file (OPENTONY_SETTINGS, Config\THPSource2.ini) as [Game] LastCamera, its id (0..4,
+// chooses with the view button is written at once to the settings file (OPENTONY_SETTINGS, Config\THPSource2.ini) as [Game] LastCamera, its id (0..5,
 // camera_choice.hpp); the launcher reads it for the next launch's OT_CAMERA. Unset: nothing is written and every level starts on OT_CAMERA's camera, the game's first without it
 std::string g_camera_settings;
 
@@ -564,7 +564,7 @@ void read_options() {
         }
     }
     if (const char* camera = std::getenv("OT_CAMERA")) {
-        o.camera = static_cast<int>((std::clamp)(std::strtol(camera, nullptr, 10), 1L, 5L));   // 1 the first camera .. 5 (2 the game's far one)
+        o.camera = static_cast<int>((std::clamp)(std::strtol(camera, nullptr, 10), 1L, 6L));   // 1 the first camera .. 6 (2 the game's far one)
     }
     const auto level = [](const char* name) {
         const char* text = std::getenv(name);
@@ -576,8 +576,8 @@ void read_options() {
     runtime::host_options().disable_controls = flag("OT_DISABLE_CONTROLS_MENU");
     runtime::host_options().disable_multiplayer = flag("OT_DISABLE_MULTIPLAYER_MENU");
     runtime::host_options().disable_display = flag("OT_DISABLE_DISPLAY_MENU");
-    runtime::host_options().camera_views = flag("OT_CAMERA_VIEWS") ? 5 : 2;
-    // the first level's camera: one the views do not have (High, Low or Wide with the game's two) is the game's first (camera_choice.hpp start)
+    runtime::host_options().camera_views = flag("OT_CAMERA_VIEWS") ? 6 : 2;
+    // the first level's camera: one the views do not have (High, Low, Wide or First person with the game's two) is the game's first (camera_choice.hpp start)
     runtime::host_options().default_camera = runtime::camera_choice::start(o.camera - 1, runtime::host_options().camera_views);
     remember_camera_boot();
     runtime::host_options().retail_two_player_levels = flag("OT_RETAIL_2P_LEVELS");   // retail's cut-down two-player levels (host_options.hpp); not in the launcher

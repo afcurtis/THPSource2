@@ -23,10 +23,11 @@ public:
     // The camera, into the view's record before the view begins, and how wide it sees into the viewport's (CoreKit::render_stage). end_view puts the width back
     void begin_view(std::uint32_t view, std::uint32_t edges);
     void end_view(std::uint32_t edges);
+    // The level's first surface on a line, one-sided (First person asks too)
+    [[nodiscard]] bool query(const Vec& from, const Vec& to, Hit& hit);
 
 private:
     [[nodiscard]] bool viewing() const;
-    [[nodiscard]] bool query(const Vec& from, const Vec& to, Hit& hit);
     // the vertical query's hit, still in the record: the ground's brightness onto the skater, whose light the cart is drawn in
     void shade(std::uint32_t self);
     void feel_shadow();
@@ -47,6 +48,9 @@ private:
     void sounds_and_rumble(std::uint32_t self, double seconds);
     void trace(std::uint32_t self);
 };
+
+// A camera of the host's own into the view's record: its place and its unit axes
+void put_view(RetailMemory& memory, std::uint32_t view, const Vec& at, const Vec& right, const Vec& down, const Vec& forward);
 
 // A new level's model is loaded: the cart starts where the level puts the skater
 void forget();

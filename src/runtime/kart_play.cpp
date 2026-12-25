@@ -559,24 +559,27 @@ bool KartPlay::viewing() const {
 namespace {
 int g_kept_width = -1;
 }
+void put_view(RetailMemory& m, Word view, const Vec& at, const Vec& right, const Vec& down, const Vec& forward) {
+    const Vec towards = at + forward * 400.0;
+    const double place[3] = {at.x, at.y, at.z}, target[3] = {towards.x, towards.y, towards.z};
+    const Vec columns[3] = {right, down, forward};
+    for (Word k = 0; k < 3; ++k) {
+        const Word whole = static_cast<Word>(static_cast<std::int32_t>(std::lround(place[k])));
+        set_word_at(m, view + 4 + 4 * k, whole);
+        set_word_at(m, view + 0x14 + 4 * k, static_cast<Word>(static_cast<std::int32_t>(std::lround(target[k]))));
+        set_word_at(m, view + 0x34 + 0x14 + 4 * k, whole);
+        const double rows[3] = {columns[k].x, columns[k].y, columns[k].z};
+        for (Word r = 0; r < 3; ++r) {
+            set_half_at(m, view + 0x34 + 2 * (3 * r + k), static_cast<Word>(static_cast<std::int32_t>(std::lround(rows[r] * kQ12))));
+        }
+    }
+}
 void KartPlay::begin_view(Word view, Word edges) {
     if (!viewing()) {
         return;
     }
     const Camera& camera = playing().camera;
-    const Vec at = camera.place(), towards = at + camera.forward() * 400.0;
-    const double place[3] = {at.x, at.y, at.z}, target[3] = {towards.x, towards.y, towards.z};
-    const Vec columns[3] = {camera.right(), camera.down(), camera.forward()};
-    for (Word k = 0; k < 3; ++k) {
-        const Word whole = static_cast<Word>(static_cast<std::int32_t>(std::lround(place[k])));
-        set_word_at(m_, view + 4 + 4 * k, whole);
-        set_word_at(m_, view + 0x14 + 4 * k, static_cast<Word>(static_cast<std::int32_t>(std::lround(target[k]))));
-        set_word_at(m_, view + 0x34 + 0x14 + 4 * k, whole);
-        const double rows[3] = {columns[k].x, columns[k].y, columns[k].z};
-        for (Word r = 0; r < 3; ++r) {
-            set_half_at(m_, view + 0x34 + 2 * (3 * r + k), static_cast<Word>(static_cast<std::int32_t>(std::lround(rows[r] * kQ12))));
-        }
-    }
+    put_view(m_, view, camera.place(), camera.right(), camera.down(), camera.forward());
     g_kept_width = half_at(m_, edges + 0xc);
     set_half_at(m_, edges + 0xc, static_cast<Word>(std::lround(g_kept_width * camera.wide())));
 }

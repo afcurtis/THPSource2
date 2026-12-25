@@ -623,6 +623,25 @@ Rgb even(Rgb c) {
     return {v, v, v};
 }
 
+// The driver's head, cap and brim, less long from front to back: the disc's head is a third longer than it is wide, and longer again by the brim (the person's ask, 2026-12-25). Where it
+// meets the neck it stays, so nothing opens there; the widths and textures stay too.
+void shorten_head(Face& f) {
+    std::array<Vec, 4> was;
+    bool moved = false;
+    for (std::size_t k = 0; k < 4; ++k) {
+        was[k] = f.k[k].p;
+        f.k[k].p = head_vertex(was[k]);
+        moved = moved || length(f.k[k].p - was[k]) > 0.0;
+    }
+    if (!moved) {
+        return;
+    }
+    const Vec before = cross(was[1] - was[0], was[2] - was[0]), after = cross(f.k[1].p - f.k[0].p, f.k[2].p - f.k[0].p);
+    if (length(after) > 1e-6) {   // (the file's own way round, whichever that is)
+        f.normal = unit(after) * (dot(before, f.normal) < 0.0 ? -1.0 : 1.0);
+    }
+}
+
 }  // namespace
 
 Rgb painted(Rgb colour, Paint paint) {
@@ -704,6 +723,7 @@ Made make(const std::vector<std::uint8_t>& disc, Paint paint) {
             continue;
         }
         if (one_of(name, kDriverParts, std::size(kDriverParts))) {
+            shorten_head(f);
             parts[kDriver].push_back(f);
             continue;
         }
@@ -879,6 +899,22 @@ void recolour_picture(const Recoloured& how, Paint paint, std::uint32_t* pixels,
         }
         pixels[k] = alpha | static_cast<std::uint32_t>(now.r) << 16 | static_cast<std::uint32_t>(now.g) << 8 | now.b;
     }
+}
+
+Vec head_vertex(const Vec& p) {
+    constexpr double kNeck = -32.5, kHead = -38.0;       // from here up it is shortened, wholly from there
+    constexpr double kMiddle = 30.0, kKept = 0.80, kBrow = 16.6, kBrimKept = 0.66;
+    if (p.y > kNeck) {
+        return p;
+    }
+    const double share = std::clamp((kNeck - p.y) / (kNeck - kHead), 0.0, 1.0);
+    double z = kMiddle + (p.z - kMiddle) * kKept;
+    if (z < kBrow && p.y < -55.0) {   // the brim, out from the brow
+        z = kBrow + (z - kBrow) * kBrimKept / kKept;
+    }
+    // the cap sits level enough that its back edge does not draw the head out down to the neck
+    const double up = p.y > -45.0 && p.z > 37.0 ? 3.6 : 0.0;
+    return {p.x, p.y - up, p.z + (z - p.z) * share};
 }
 
 Vec driver_vertex(const Vec& rest, const Lean& lean) {

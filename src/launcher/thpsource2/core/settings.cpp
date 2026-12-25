@@ -846,7 +846,7 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.camera_stick = enhanced;
     s.autokick = enhanced ? 2 : 1;
     s.vibration = enhanced ? 1 : 2;
-    s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all five (Extended)
+    s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all six (Extended)
     s.play_movies = true;
     s.button_icons = enhanced ? 1 : psx ? 4 : 0;   // Original PC's texts name the keys, as it did; the PlayStation's its own button pictures
     // The originals are vanilla: no FPS counter, no new gap message or trophy card, none of the added picture effects, the level's own time of day and weather
@@ -1056,7 +1056,7 @@ Settings read_settings(const IniFile& ini) {
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
     s.camera_views = std::clamp(ini.get_int(kGame, "CameraViews", d.camera_views), 0, 1);
     // (RememberCamera, a box until 2026-12-25, and DefaultCamera before it are not read: the last camera is always remembered)
-    s.last_camera = std::clamp(ini.get_int(kGame, "LastCamera", 0), 0, 4);
+    s.last_camera = std::clamp(ini.get_int(kGame, "LastCamera", 0), 0, 5);
     s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
     s.new_gap_message = ini.get_bool(kGame, "NewGapMessage", d.new_gap_message);
     s.trophy_popups = ini.get_bool(kGame, "TrophyPopups", d.trophy_popups);
@@ -1428,8 +1428,8 @@ int start_camera(const Settings& s) {
     if (s.split_start) {
         return 0;
     }
-    const int camera = std::clamp(s.last_camera, 0, 4);
-    return s.camera_views == 1 || camera <= 1 ? camera : 0;   // Classic has the game's two only: High, Low or Wide is Default close
+    const int camera = std::clamp(s.last_camera, 0, 5);
+    return s.camera_views == 1 || camera <= 1 ? camera : 0;   // Classic has the game's two only: any other is Default close
 }
 
 std::vector<std::pair<std::string, std::string>> launch_environment(const Settings& settings, const std::string& screenshots_dir, int display_height,
@@ -1520,12 +1520,12 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
         }
     }
     env.emplace_back("OT_UNLOCK", unlock);
-    env.emplace_back("OT_CAMERA_VIEWS", s.camera_views == 1 ? "5" : "");   // the view button goes round the five cameras (runtime/core_display.cpp); unset: the game's two
+    env.emplace_back("OT_CAMERA_VIEWS", s.camera_views == 1 ? "6" : "");   // the view button goes round the six cameras (runtime/core_display.cpp); unset: the game's two
     {
         // a single-screen launch (Classic Mode, a Quick Start, Arcade) starts on the camera the game last wrote and writes the player's choices; a Split Screen starts
         // on the game's first camera, nothing written
         const int start = start_camera(s);
-        env.emplace_back("OT_CAMERA", start == 0 ? "" : std::to_string(start + 1));   // 2 the far camera, 3..5 the new ones
+        env.emplace_back("OT_CAMERA", start == 0 ? "" : std::to_string(start + 1));   // 2 the far camera, 3..6 the new ones
         env.emplace_back("OT_REMEMBER_CAMERA", !s.split_start ? "1" : "");   // the game writes [Game] LastCamera of OPENTONY_SETTINGS
     }
     // the game's own Options > Sound levels (0..10) start at these every launch (standalone_options.cpp); the movies follow the music

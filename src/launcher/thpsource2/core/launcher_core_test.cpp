@@ -433,7 +433,7 @@ void test_settings() {
         CHECK(back.trophy_popups == popups && back.trophy_sound == !popups);
     }
     CHECK(default_settings().trophy_popups && default_settings().trophy_sound);
-    CHECK(gvalue("OT_CAMERA_VIEWS") == "5");   // the five cameras by default
+    CHECK(gvalue("OT_CAMERA_VIEWS") == "6");   // the six cameras by default
     CHECK(gvalue("OT_REMEMBER_CAMERA") == "1");   // the game writes [Game] LastCamera 
     {
         // a single-screen launch starts on the camera last used and has the game write the next; Classic turns High, Low and Wide into Default close; a Split Screen
@@ -449,25 +449,29 @@ void test_settings() {
         };
         Settings one = game;
         one.last_camera = 3;   // Low
-        CHECK(camera_env(one) == "4|1|5");
+        CHECK(camera_env(one) == "4|1|6");
+        one.last_camera = 5;   // First person
+        CHECK(camera_env(one) == "6|1|6");
         one.last_camera = 0;
-        CHECK(camera_env(one) == "|1|5");
+        CHECK(camera_env(one) == "|1|6");
         one.camera_views = 0;   // Classic: High, Low, Wide start on Default close; far is kept
         one.last_camera = 2;
         CHECK(camera_env(one) == "|1|" && start_camera(one) == 0);
         one.last_camera = 4;
+        CHECK(start_camera(one) == 0);
+        one.last_camera = 5;
         CHECK(start_camera(one) == 0);
         one.last_camera = 1;
         CHECK(camera_env(one) == "2|1|");
         Settings split = game;
         split.last_camera = 4;
         split.split_start = true;   // a Split Screen keeps its own cameras
-        CHECK(camera_env(split) == "||5" && start_camera(split) == 0);
+        CHECK(camera_env(split) == "||6" && start_camera(split) == 0);
         Settings arcade = game;
         arcade.last_camera = 4;
         arcade.quick_start = false;
         arcade.arcade_start = true;   // Arcade is single-screen
-        CHECK(camera_env(arcade) == "5|1|5");
+        CHECK(camera_env(arcade) == "5|1|6");
         // the old Saves\camera.txt as the game wrote it (taken once into LastCamera); anything else is Default close
         CHECK(parse_camera_file("3\r\n") == 3 && parse_camera_file("4") == 4 && parse_camera_file(" 1 \n") == 1 && parse_camera_file("0\r\n") == 0);
         CHECK(parse_camera_file("") == 0 && parse_camera_file("5\r\n") == 0 && parse_camera_file("-1") == 0 && parse_camera_file("12") == 0 && parse_camera_file("x") == 0);
@@ -476,7 +480,7 @@ void test_settings() {
         CHECK(camera_env(read_settings(remember_file)) == "2|1|");
         write_settings(remember_file, one);
         CHECK(read_settings(remember_file).last_camera == 1 && remember_file.get_int("Game", "LastCamera", -1) == 1);   // the camera as the game writes it
-        CHECK(read_settings(IniFile::parse("[Game]\nLastCamera=4\n")).last_camera == 4 && read_settings(IniFile::parse("[Game]\nLastCamera=9\n")).last_camera == 4);
+        CHECK(read_settings(IniFile::parse("[Game]\nLastCamera=4\n")).last_camera == 4 && read_settings(IniFile::parse("[Game]\nLastCamera=9\n")).last_camera == 5);
         CHECK(read_settings(IniFile::parse("[Game]\n")).last_camera == 0);
         {
             Settings two = game;

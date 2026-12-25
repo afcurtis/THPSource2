@@ -24,31 +24,31 @@ static void record(int camera) {
 }
 
 int main() {
-    {   // Extended (five views): every camera starts as it is
-        for (int camera = 0; camera < 5; ++camera) {
-            CHECK(cc::start(camera, 5) == camera);
+    {   // Extended (six views): every camera starts as it is
+        for (int camera = 0; camera < 6; ++camera) {
+            CHECK(cc::start(camera, 6) == camera);
         }
     }
-    {   // Classic (the game's two): close and far as they are, High, Low and Wide are Default close
+    {   // Classic (the game's two): close and far as they are, High, Low, Wide and First person are Default close
         CHECK(cc::start(0, 2) == 0 && cc::start(1, 2) == 1);
-        CHECK(cc::start(2, 2) == 0 && cc::start(3, 2) == 0 && cc::start(4, 2) == 0);
+        CHECK(cc::start(2, 2) == 0 && cc::start(3, 2) == 0 && cc::start(4, 2) == 0 && cc::start(5, 2) == 0);
     }
     {   // out of range (no OT_CAMERA: -1, a bad file): Default close
-        CHECK(cc::start(-1, 5) == 0 && cc::start(5, 5) == 0 && cc::start(-1, 2) == 0 && cc::start(99, 2) == 0);
+        CHECK(cc::start(-1, 6) == 0 && cc::start(6, 6) == 0 && cc::start(-1, 2) == 0 && cc::start(99, 2) == 0);
     }
     {   // remember off (no callback, the game's own): the choice changes nothing, every level starts on the default
         opentony::runtime::HostOptions host;
-        host.camera_views = 5;
+        host.camera_views = 6;
         host.default_camera = 1;
         cc::chosen(host, 4);
         CHECK(host.default_camera == 1 && g_writes == 0);
     }
     {   // remember on: the choice is the next level's camera and the host is told it
         opentony::runtime::HostOptions host;
-        host.camera_views = 5;
+        host.camera_views = 6;
         host.camera_chosen = record;
-        cc::chosen(host, 3);
-        CHECK(host.default_camera == 3 && g_written == 3 && g_writes == 1);
+        cc::chosen(host, 5);
+        CHECK(host.default_camera == 5 && g_written == 5 && g_writes == 1);
         cc::chosen(host, 0);
         CHECK(host.default_camera == 0 && g_written == 0 && g_writes == 2);
     }

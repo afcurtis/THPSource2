@@ -1,4 +1,5 @@
 #include "camera_choice.hpp"
+#include "first_person.hpp"
 #include "core_views.hpp"
 #include "host_options.hpp"
 #include "hud_element_scope.hpp"
@@ -22,11 +23,12 @@ namespace {
 
 using Word = std::uint32_t;
 
-// not retail: the order the five cameras are cycled in, close to far by the framing's distance (kExtraCameras and the game's two): Low 0x100, the game's close 0x122,
-// its far 0x182, High 0x1a0, Wide 0x230. The ids are the launcher's (0 close, 1 far, 2 High, 3 Low, 4 Wide).
-constexpr int kCameraCycle[5] = {3, 0, 1, 2, 4};
+// not retail: the order the six cameras are cycled in, close to far by the framing's distance (kExtraCameras and the game's two): First person, Low 0x100, the game's close
+// 0x122, its far 0x182, High 0x1a0, Wide 0x230. The ids are the launcher's (0 close, 1 far, 2 High, 3 Low, 4 Wide, 5 First person: first_person.hpp).
+constexpr int kCameras = 6;
+constexpr int kCameraCycle[kCameras] = {first_person::kView, 3, 0, 1, 2, 4};
 int camera_cycle_position(int camera) {
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < kCameras; ++i) {
         if (kCameraCycle[i] == camera) return i;
     }
     return 0;
@@ -86,8 +88,8 @@ void CoreKit::display() {
                 if (ride::drives()) {   // not retail: a ride has cameras of its own (plans golfcart.md)
                     kart::next_view();
                 } else if (global_word(m_, globals::kNumberOfPlayers) != 2 || mode == 7 || mode == 10) {
-                    if (host_options().camera_views > 2) {   // the launcher's five cameras: round them all; the game's word stays 1 on the far one alone
-                        camera_view_ = kCameraCycle[(camera_cycle_position(camera_view_) + 1) % 5];
+                    if (host_options().camera_views > 2) {   // the launcher's six cameras: round them all; the game's word stays 1 on the far one alone
+                        camera_view_ = kCameraCycle[(camera_cycle_position(camera_view_) + 1) % kCameras];
                         set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
                     } else {
                         set_global_word(m_, 0x0056a860, global_word(m_, 0x0056a860) ^ 1);
@@ -270,6 +272,8 @@ void CoreKit::render_stage(Word viewport, Word index) {
     if (ridden) {
         kart::KartPlay(m_, s_).begin_view(globals::kViews + index * globals::kViewStride, viewport);
     }
+    // not retail: First person (first_person.hpp); its view stands in for the game's, the skater's head left out until the skater is drawn
+    const bool from_his_eyes = !ridden && host_options().camera_views > 2 && camera_view_ == first_person::kView && first_person::Play(m_, s_).begin_view(globals::kViews + index * globals::kViewStride, index);
     engine(0x0045e8e0, {globals::kViews + index * globals::kViewStride, viewport, render_state(m_).viewport_table() + shifted});
     if (ridden) {
         kart::KartPlay(m_, s_).end_view(viewport);
@@ -330,8 +334,11 @@ void CoreKit::render_stage(Word viewport, Word index) {
     }
     object_at(m_, global_word(m_, globals::kPlayerRecord)).set_next(GuestPtr<guest::RuntimeListObject>{next_of_owner});
     skater_at(m_, global_word(m_, kPlayer0)).set_draw_in_front(static_cast<std::uint8_t>(flag));
-    if (global_word(m_, globals::kNumberOfPlayers) == 1 && flag != 0 && !ridden) {
+    if (global_word(m_, globals::kNumberOfPlayers) == 1 && flag != 0 && !ridden && !from_his_eyes) {
         draw_player_in_front();
+    }
+    if (from_his_eyes) {
+        first_person::Play(m_, s_).end_view(index);
     }
     set_global_word(m_, 0x005685e4, 0);
     engine(0x0048f590, {global_word(m_, kPlayer0)});
@@ -611,6 +618,7 @@ void CoreKit::launch_game(Word level) {
                 set_global_byte(m_, 0x0056b194, 1);
                 set_global_byte(m_, 0x0056b195, 0);
                 camera_counter_until_ = {};
+                first_person::forget();
                 camera_view_ = host_options().default_camera;   // the level's camera: the first position unless the host asks for another
                 set_global_word(m_, 0x0056a860, camera_view_ == 1 ? 1u : 0u);
                 set_global_word(m_, kViewportMode, 0);

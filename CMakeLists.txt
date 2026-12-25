@@ -1671,6 +1671,12 @@ if(OPENTONY_BUILD_TESTS)
     target_compile_options(opentony_create_screens_test PRIVATE -Wall -Wextra -Wpedantic)
     ot_add_test(NAME opentony_create_screens_test COMMAND opentony_create_screens_test)
 
+    add_executable(opentony_first_person_test src/runtime/first_person_test.cpp)
+    target_link_libraries(opentony_first_person_test PRIVATE opentony_runtime)
+    target_compile_features(opentony_first_person_test PRIVATE cxx_std_20)
+    target_compile_options(opentony_first_person_test PRIVATE -Wall -Wextra -Wpedantic)
+    ot_add_test(NAME opentony_first_person_test COMMAND opentony_first_person_test)
+
     add_executable(opentony_kart_physics_test
         src/runtime/kart_physics_test.cpp
     )

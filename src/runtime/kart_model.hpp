@@ -66,6 +66,8 @@ struct Lean {
     double pitch = 0.0;           // his head forward
     double wheel = 0.0;           // the steering wheel, clockwise as he sees it
 };
+// Where a corner of the disc's driver goes in the made cart: his head and cap less long from front to back
+[[nodiscard]] Vec head_vertex(const Vec& disc);
 [[nodiscard]] Vec driver_vertex(const Vec& rest, const Lean& lean);
 
 }  // namespace opentony::runtime::kart::model

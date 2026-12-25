@@ -70,13 +70,21 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
 ## How each one works
 
 - **Starting camera (the last one used).** The in-level camera choice (`0x0056a860`, flipped by the view button in `CoreKit::display`; with Extended views
-  also `camera_view_`, 0..4) is reset as a level starts to `host_options().default_camera`, which `OT_CAMERA` (1..5) sets: the game's first position (0) without it.
-  The launcher turns `[Game] LastCamera` of `Config\THPSource2.ini` (the id 0..4) into `OT_CAMERA` for each single-screen launch (a
-  Classic launch turns High, Low and Wide into Default close: `start_camera`; the key is left as it is, and the next press of the view button rewrites it) and sets
+  also `camera_view_`, 0..5) is reset as a level starts to `host_options().default_camera`, which `OT_CAMERA` (1..6) sets: the game's first position (0) without it.
+  The launcher turns `[Game] LastCamera` of `Config\THPSource2.ini` (the id 0..5) into `OT_CAMERA` for each single-screen launch (a
+  Classic launch turns High, Low, Wide and First person into Default close: `start_camera`; the key is left as it is, and the next press of the view button rewrites it) and sets
   `OT_REMEMBER_CAMERA=1`; each press of the view button then calls `camera_choice::chosen`, which makes the new camera the next level's `default_camera` and calls the
   host's `camera_chosen`, which writes the key into `OPENTONY_SETTINGS` at once (`standalone_options.cpp`); the launcher takes it back after the run with the sound
   levels. A Split Screen gets neither, so its cameras are the game's own. Until 2026-12-13 the camera was `Saves\camera.txt`: the launcher takes it once into the key
   at start-up (`parse_camera_file`) and deletes the file.
+- **First person** (2026-12-25; `runtime/first_person.*`, camera id 5, the nearest of the view button's round). `CoreKit::render_stage` asks `Play::begin_view`, which puts the
+  eyes' view in the view's record (`kart::put_view`, as the cart's cameras) while the game's follow camera runs on unseen (framed as Default close; steering and sounds ask it).
+  The eyes are at one place in the head's bone (15 of `sk2anim`; the part is found by the skater's part order `+0x150`), read from the pose he is drawn in
+  (`Skater_TempTransform`, the pose, the saved pose put back). The head's part is not drawn: its bit in the mask `+0x148` for the length of the stage (its corners are still
+  worked out, as the neck shares them). What the head does by itself counts a third while small (a crouch looks 40 to 60 degrees down), whole past about 115 degrees and in a bail;
+  then softened. A line from his middle and five short ones keep the eyes out of walls and the ground. The free look turns the head. The game's view stays for: the level's own shots
+  and a drowning (camera modes 0x17, 0x18), the turn round him at a run's end and the results after it, the free camera, Arcade's menus, two viewports. Replays show it.
+  Pictures: `scripts/play/qs/first_person.py`.
 - **Quick start.** The scenario bootstrap's calls (`standalone_scenario.cpp`), with the free skate's mode (2; the single session's is 3, the timed one), the skater's slot, the
   skater's look (the slot's costume and the remembered one, 0 to 3: only a style the row has and has unlocked) and the rules screen's PLAY pressed. The main menu's answer (`0x26`, straight to the level select) sets the mode itself; set only at the level select it was read too late and every quick start was a single session. It watches calls only until the level has launched. Just before the level loads it also starts the CD music on a random level track (the group
   and track words are set to the one before it, as the next-track step moves on from them) and writes 10 into the ten stat bytes of every character's career record (`+0x38`; `SkaterKit::profile_value` reads those, the skater rows' base stats are only the career's starting point).

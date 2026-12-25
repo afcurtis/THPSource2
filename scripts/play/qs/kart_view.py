@@ -1,6 +1,6 @@
-"""The made golf cart (src/runtime/kart_model.cpp) without the game: python scripts/play/qs/kart_view.py [PAINT ...] [--steer RADIANS]
+"""The made golf cart (src/runtime/kart_model.cpp) without the game: python scripts/play/qs/kart_view.py [PAINT ...] [--steer RADIANS] [--head]
 
-One paint: six views (behind, side, from behind above, from the front, below, on its roof); several (or `all`): one view of each. Makes the file with opentony_kart_model_test --make from the
+--head: the driver alone from six sides (behind, side, half from behind, half from the front, front, above), close up. One paint: six views (behind, side, from behind above, from the front, below, on its roof); several (or `all`): one view of each. Makes the file with opentony_kart_model_test --make from the
 extracted C_KART.PSX and draws it with its faces' own sides, so a hole or a face turned the wrong way shows. Writes build/play/qs/kart_view.png."""
 
 import math
@@ -24,7 +24,7 @@ def turn_y(a):
     return np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
 
 
-def load(paint, steer):
+def load(paint, steer, only=None):
     out = ROOT / "build/play/qs/kart_view.psx"
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([ROOT / "build/native/opentony_kart_model_test", "--make", ROOT / "build/assets/all-pkr/files/data/C_KART.PSX", paint, out], check=True)
@@ -48,6 +48,8 @@ def load(paint, steer):
             places = [(np.eye(3), np.array([32.4, -5.8, -35.05]))]
         elif number == 3:
             continue
+        if only is not None and number != only:
+            continue
         vertices = np.array(m.vertices, float) / 16
         colour_at = m.offset + 28 + 8 * (len(m.vertices) + len(m.normals))
         for f in m.faces:
@@ -59,14 +61,14 @@ def load(paint, steer):
     return faces
 
 
-def view(faces, yaw, pitch):
+def view(faces, yaw, pitch, wide=290, middle=(0, 16, 0)):
     a, b = math.radians(yaw), math.radians(pitch)
     r = np.array([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]]) @ turn_y(a)
-    s = W / 290
+    s = W / wide
     im = np.full((W, W, 3), (150, 90, 160), np.uint8)
     depth = np.full((W, W), 1e9)
     for corners, uv, colours, three, picture in faces:
-        p = (corners - np.array([0, 16, 0])) @ r.T
+        p = (corners - np.array(middle)) @ r.T
         for tri in ((0, 1, 2),) if three else ((0, 1, 2), (1, 3, 2)):
             q = p[list(tri)]
             x, y = W / 2 + q[:, 0] * s, W / 2 + q[:, 1] * s
@@ -96,8 +98,13 @@ if "--steer" in args:
     at = args.index("--steer")
     steer = float(args[at + 1])
     del args[at : at + 2]
+head = "--head" in args
+args = [a for a in args if a != "--head"]
 paints = PAINTS if args == ["all"] else args or ["cream"]
-if len(paints) == 1:
+if head:
+    made = load(paints[0], steer, only=2)
+    tiles = [view(made, *v, wide=75, middle=(33, -40, 20)) for v in ((0, 0), (90, 0), (35, 15), (215, 15), (180, 0), (0, -80))]
+elif len(paints) == 1:
     made = load(paints[0], steer)
     tiles = [view(made, *v) for v in ((0, 0), (90, 0), (35, 20), (215, 20), (35, -35), (150, -55))]
 else:

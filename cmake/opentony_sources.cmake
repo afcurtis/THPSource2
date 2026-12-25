@@ -246,6 +246,7 @@ set(OPENTONY_RUNTIME_SOURCES
     src/runtime/kart_model.cpp
     src/runtime/kart_physics.cpp
     src/runtime/kart_play.cpp
+    src/runtime/first_person.cpp
     src/runtime/skater_rail_physics.cpp
     src/runtime/skater_swept.cpp
     src/runtime/skater_ollie.cpp

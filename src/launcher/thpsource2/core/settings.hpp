@@ -210,9 +210,9 @@ struct Settings {
     // (every level and skater has no switch: a quick start opens them itself and cannot write the save, so PLAY keeps the career as it was earned)
     bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)
     bool unlock_movies = false;    // every movie of the Options > Movies list playable
-    int camera_views = 1;          // the cameras the view button goes round: 0 Classic, the game's two; 1 Extended, all five ([Game] CameraViews)
+    int camera_views = 1;          // the cameras the view button goes round: 0 Classic, the game's two; 1 Extended, all six ([Game] CameraViews)
     // a single-screen launch starts on the camera last chosen with the view button (the game writes it to [Game] LastCamera of this file, OT_REMEMBER_CAMERA)
-    int last_camera = 0;           // [Game] LastCamera, written by the game (0 Default close, 1 Default far, 2 High, 3 Low, 4 Wide); Saves\camera.txt until 2026-12-13, taken once
+    int last_camera = 0;           // [Game] LastCamera, written by the game (0 Default close, 1 Default far, 2 High, 3 Low, 4 Wide, 5 First person); Saves\camera.txt until 2026-12-13, taken once
     bool arcade_start = false;     // never stored: the home page's Arcade tile sets it for one launch (OT_ARCADE=1; the game reads [Game] and [Arcade] itself)
     // [Arcade] (plans ArcadeMode.md A4b): Arcade's own time of day and weather, written by the game's Settings too (the launcher re-reads them after a run)
     // Presets set them (v1.2.0): Enhanced Real Time and Clear, the originals Level default for both, each with its Shuffle box off; not part of a built-in's match

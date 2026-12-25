@@ -5372,7 +5372,7 @@ private:
         static const char* const kAutokick[] = {"Off", "On", "On until stopped"};   // in Settings::autokick's order
         combo_row("Autokick", "Keeps the skater rolling without pushing. \"On until stopped\" pauses it when you brake to a stop, until you push forward, ollie or do a trick.",
                   settings.autokick, kAutokick, 3);
-        static const char* const kViews[] = {"Classic (2 views)", "Extended (5 views)"};
+        static const char* const kViews[] = {"Classic (2 views)", "Extended (6 views)"};
         combo_row("Camera views", "The cameras the in-game camera button switches between.", settings.camera_views, kViews, 2);
 
         section("THPS2 Classic Mode");

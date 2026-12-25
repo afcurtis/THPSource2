@@ -284,6 +284,23 @@ void test_paint() {
     expect(model::paint_named("pink") == model::Paint::kPink && model::paint_named("mauve") == model::Paint::kCream && model::paint_named(nullptr) == model::Paint::kCream, "paints by name");
 }
 
+void test_head() {
+    // the disc's: brim, brow, nose, crown, the cap's back, the back of the head, the jaw and the neck
+    const Vec brim{22.3, -58.25, -2.0}, brow{22.3, -52.3, 13.3}, nose{33.0, -38.3, 10.5}, crown{33.0, -61.1, 24.6}, back{24.9, -39.25, 39.4}, jaw{27.25, -30.06, 24.9}, neck{29.0, -32.06, 36.1};
+    const double wide = 43.7 - 22.3, deep = model::head_vertex(back).z - model::head_vertex(nose).z;
+    expect(deep > wide && deep < wide * 1.2, "his head is a little deeper than wide");
+    const double out = model::head_vertex(brow).z - model::head_vertex(brim).z;
+    expect(out > 6.0 && out < 12.0, "the brim stands out, not far");
+    expect(length(model::head_vertex(jaw) - jaw) == 0.0 && length(model::head_vertex(neck) - neck) == 0.0, "his neck is where it was");
+    for (const Vec& p : {brim, brow, nose, crown, back}) {
+        const Vec q = model::head_vertex(p);
+        expect(q.x == p.x && (q.y == p.y || (p.z == back.z && q.y > crown.y)), "as wide and as high as it was, the cap's back edge a little up");
+        expect(q.y < -9.0, "the seat view still finds it");
+    }
+    const Vec hand{51.2, -3.2, -34.8};
+    expect(length(model::head_vertex(hand) - hand) == 0.0, "his arms stay");
+}
+
 void test_driver() {
     const Vec hand{51.2, -3.2, -34.8}, seat{54.1, 35.1, 41.4}, knee{50.0, 22.2, -17.0}, head{33.0, -61.1, 24.6};
     for (const double wheel : {-1.8, -0.3, 0.0, 0.5, 1.8}) {
@@ -372,6 +389,7 @@ int main(int argc, char** argv) {
     }
     test_file();
     test_paint();
+    test_head();
     test_driver();
     test_marks();
     std::printf(failures == 0 ? "kart_model_test passed\n" : "kart_model_test: %d failed\n", failures);

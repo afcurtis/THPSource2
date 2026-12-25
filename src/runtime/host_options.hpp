@@ -30,12 +30,13 @@ struct HostOptions {
     // pad (MainMenu::poll_to, wheel_update). The network game does not work; the launcher has the Split Screen.
     bool disable_multiplayer = false;
     bool disable_display = false;   // Options > Display Options (trick tips, score display) is greyed and answers with the error sound: the launcher's HUD options have them
-    // The cameras the view toggle goes round: 2, the game's close and far; 5 (OT_CAMERA_VIEWS), those and three more framings (core_display.cpp, kExtraCameras).
+    // The cameras the view toggle goes round: 2, the game's close and far; 6 (OT_CAMERA_VIEWS), those, three more framings (core_display.cpp,
+    // kExtraCameras) and First person (first_person.hpp).
     int camera_views = 2;
     // The camera drawn this frame, 1..camera_views (0: none, a menu or split screen), set by the level's viewport set-up (core_display.cpp) and read and cleared
     // by the video layer's Debug mode counter (standalone_options.cpp ot_standalone_camera_shown)
     int camera_shown = 0;
-    int default_camera = 0;       // the in-level camera the game starts each level on: 0 its first position, 1 the second (the one the pad's view toggle switches to), 2..4 the extra ones
+    int default_camera = 0;       // the in-level camera the game starts each level on: 0 its first position, 1 the second (the one the pad's view toggle switches to), 2..5 the extra ones
     // Remember last used camera (OT_REMEMBER_CAMERA): told the camera the player chose with the view button in single-screen play (camera_choice.hpp chosen, which
     // also makes it default_camera); the host writes it for the launcher's next launch. Null: the game's own, each level on default_camera
     void (*camera_chosen)(int camera) = nullptr;
