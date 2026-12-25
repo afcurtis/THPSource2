@@ -238,7 +238,14 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
   - **Equal to the launcher's Completion of a skater** (`stats.hpp skater_career` + THPS4's + `game_gaps`; checked in `launcher_core_test`) since "One career" below.
   - **One career (2026-12-23, ArcadePolishDec23 M3d).** `career_load` (once a start, Arcade only) joins to every skater's `arcade_career.tsv` lines what Classic Mode's `Saves\*.SAV` hold (goals, best
     medals, cash pickups) and the best medal of each contest in `highscores.tsv` (`launcher/arcade_saves.hpp` `join_careers`), then writes the file if anything was new. A set, so levels open by it and
-    cash is paid once; the `.SAV` is only read and nothing goes back into Classic. Goals got only with a cheat on (`stats.tsv`) are not joined.
+    cash is paid once; the `.SAV` is only read. Goals got only with a cheat on (`stats.tsv`) are not joined.
+  - **And back, as Classic loads a career (2026-12-25, PolishList3 M6).** After `Career_ApplyLoadedSave` (0x004165d0: the boot's newest save, Load Career, Options' Load Game; `kit_dll.cpp`), `classic_career_join`
+    adds what `arcade_career.tsv` has on THPS2's rows 0..7 to the career in memory (`arcade_saves.hpp` `join_into_image`, on the 0x1dc4-byte image): each skater of the save their own, what the record
+    lacks only, goals and cash icons with their cash (earned and to spend), a better medal with its steps of the purse, the record's goal and gold counts (the unlocks read those). Nine goals and every icon
+    only together: the tenth, "100% Goals and Cash", comes too (the game would never give it again). The `.SAV` is written only by the player's save. New Career (`Career_ResetSaveImage`) never comes there.
+    Not in a quick start, Arcade, a Split Screen, a scenario or without `OT_SCORES_FILE`; a career file (or, before `# cheats checked`, a `stats.tsv`) that cannot be read, or is damaged with no spare: nothing
+    is added. The file also holds what Arcade took from every other `.SAV`, so a loaded career gets that too. Log: `classic: Arcade's THPS2 progress is added to the loaded career: 22 goals, 1 medals, $14800
+    (2 skaters)`, `classic: the loaded career has all of ...`, `classic: ... cannot be read ...`. Checked by `launcher_core_test`.
   - **Cheats (2026-12-24).** From the poll a cheat is on, a CAREER run keeps nothing (`CareerRun::cheat`, as THPS4's); what it got before stays. The goals screen says "A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT"
     (`arcade_run_note`). Goals an older build kept are taken out once (`drop_cheat_goals`, then the file says `# cheats checked`) and can be got again; the levels they opened stay open (`# opened` lines).
   - **Not kept.** `kits/career_store.hpp`: a career file that cannot be read or written makes the Arcade menu say "YOUR PROGRESS IS NOT BEING SAVED" (`arcade_notice`); tried again every two seconds of the

@@ -145,6 +145,10 @@ bool challenge_watches(std::uint32_t address);
 void challenge_before_call(std::uint32_t address);
 void challenge_each_poll();
 void challenge_shutdown();
+// Career_ApplyLoadedSave: before it, whether it is Classic Mode loading a career; after it, Arcade's THPS2 progress added to the career in memory
+constexpr bool is_career_loaded(std::uint32_t address) { return address == 0x004165d0; }
+bool classic_career_loads();
+void classic_career_join();
 // Arcade's CAREER (ArcadeMode.md A11; kits/arcade_career.hpp): a level's state in its chain (0 locked, 1 open, 2 complete), the line under CAREER's list, and the
 // run just ended (the level's goals now, of how many, how many the run added, the level it opened or -1): false when the last run was not a CAREER run
 int career_state(int level);

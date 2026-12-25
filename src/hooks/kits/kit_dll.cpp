@@ -475,7 +475,11 @@ std::uint32_t resolve_and_call(std::uint32_t address, std::vector<std::uint32_t>
     const MusicLevelScope music_level(address);   // the custom soundtrack replaces songs only while a level runs (standalone_music.cpp)
     if (!scenario_active()) {
         if (is_options_reset(address)) {
+            const bool classic = is_career_loaded(address) && classic_career_loads();
             const std::uint32_t result = resolve_and_call_raw(address, std::move(args), text, what, virtual_call);
+            if (classic) {
+                classic_career_join();
+            }
             options_after_options_reset();   // retail's defaults and a save bring their own levels and trick tips: the launcher's go back
             return result;
         }

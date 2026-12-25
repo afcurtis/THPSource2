@@ -51,6 +51,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -76,6 +77,7 @@ constexpr std::uint32_t kTimeCountsUp = 0x029da3a4;        // byte (skater_kit.h
 constexpr std::uint32_t kStatus = 0x00561bfc;              // GStatus: 0 playing, 1 the pause menu, ...
 constexpr std::uint32_t kSkaterSlot = 0x0056c584;          // the first player's slot: the character
 constexpr std::uint32_t kCareerRecords = 0x00568a6c;       // 0x104 bytes a character (career.hpp)
+constexpr std::uint32_t kCareerImage = 0x00568a68;         // the bytes a career save holds (career_saves.hpp)
 constexpr std::uint32_t kRecordStride = 0x104;
 constexpr std::uint32_t kRecLevelMasks = 0x0c;             // u16 a level: goals 0-9, 0x400 gold, 0x800 silver, 0x1000 bronze
 constexpr std::uint32_t kPlayerGoalsGot = 0x31e4;          // u32 goals (tapes) got this run (career.hpp kPlayerTapes)
@@ -494,7 +496,7 @@ void career_write() {
 }
 
 // One career (ArcadePolishDec23.md M3d): what Classic Mode's saves hold (goals, medals, cash pickups) and the medals of the scores file's older contests are joined to
-// the skaters' Arcade careers, once a start; the saves are only read, and nothing goes back into them
+// the skaters' Arcade careers, once a start; the saves are only read (the way back: classic_career_join, as Classic loads one)
 void career_join(const std::filesystem::path& folder) {
     CareerRun& c = g_career_run;
     const auto visits = opentony::stats::load(folder / opentony::stats::kFileName);
@@ -603,6 +605,44 @@ void career_award(int row, const char* medal_name, bool cheat) {
 }
 
 }  // namespace
+
+// The way back (PolishList3.md M6): Classic Mode has loaded a saved career (Career_ApplyLoadedSave: the boot's newest save, Load Career, Options' Load Game), so what its
+// skaters got on THPS2's levels in Arcade is added to the career in memory. Both files are only read; the .SAV has it once the player saves. A New Career never comes
+// here. Only with the score file (the launcher's start: no gate, no scenario) and never in a quick start, Arcade's or a Split Screen, whose career is not the save's
+bool classic_career_loads() {
+    const runtime::HostOptions& host = runtime::host_options();
+    return !host.quick_play && !host.arcade && host.level_set == 0 && !scores_folder().empty() &&
+           opentony::stats::career_image_usable({arena::host<const std::uint8_t>(kCareerImage), opentony::stats::save_image::kSize});   // (one it refuses becomes a new career)
+}
+
+void classic_career_join() {
+    const std::filesystem::path folder = scores_folder(), file = folder / "arcade_career.tsv";
+    const opentony::spare::File text = opentony::spare::load(file, opentony::spare::good_career);   // (a damaged one from its spare copy, as Arcade reads it)
+    if (text.state == opentony::spare::State::Missing) {
+        return;
+    }
+    if (text.state != opentony::spare::State::Good) {   // (nor half of a damaged one: this goes into the player's save)
+        say("classic: Arcade's progress file cannot be read: nothing of it is added to the loaded career");
+        return;
+    }
+    ac::Career career;   // read again at each load: never this session's store, which is Arcade's
+    std::istringstream lines(text.text);
+    career.read(lines);
+    opentony::stats::CheatGoals cheated;
+    std::error_code ec;
+    if (!career.checked()) {   // an older build's file, not yet cleared of goals got only with a cheat on
+        const auto visits = opentony::stats::load(folder / opentony::stats::kFileName);
+        if (visits.missing && std::filesystem::exists(folder / opentony::stats::kFileName, ec)) {
+            say("classic: the stats file cannot be read, so Arcade's goals cannot be checked for cheats: nothing is added to the loaded career");
+            return;
+        }
+        cheated = opentony::stats::cheat_only_goals(visits.visits);
+    }
+    const auto added = opentony::stats::join_into_image({arena::host<std::uint8_t>(kCareerImage), opentony::stats::save_image::kSize}, career, cheated);
+    say(added.any() ? "classic: Arcade's THPS2 progress is added to the loaded career: " + std::to_string(added.goals) + " goals, " + std::to_string(added.medals) + " medals, $" +
+                          std::to_string(added.cash) + " (" + std::to_string(added.skaters) + " skaters)"
+                    : std::string("classic: the loaded career has all of Arcade's THPS2 progress"));
+}
 
 // THPS3's career levels (THPS3goals.md G4, ClassicCareer.md C3): what their goals pay, each row's need and the contests' purse steps, from the
 // player's import (never shipped). 2: all in; 1: the goal levels only (an import from before C3: no judges, SPEED RUN's page); 0: none

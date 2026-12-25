@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <span>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -24,6 +25,16 @@ inline constexpr int kSavedLevels = 10;   // rows 0..9: 10..12 have no goals in 
 // a SavedCareer has room for Arcade's CAREER file too (arcade_saves.hpp): THPS1's and THPS3's levels (14..31), the new skaters (20 on)
 inline constexpr int kCareerSkaters = 64;
 inline constexpr int kCareerLevels = 32;
+
+// the career image (offsets into its 0x1dc4 bytes; the record's: runtime/career.hpp)
+namespace save_image {
+inline constexpr std::size_t kSize = 0x1dc4, kRecords = 4, kStride = 0x104, kGoalCount = 0x00, kGoldCount = 0x03, kCashEarned = 0x04, kCashToSpend = 0x08, kMasks = 0x0c, kCash = 0x44, kGaps = 0x17d4;
+inline constexpr std::size_t kCustomValid = 0x1a46;   // the first created skater's valid byte: 0 or 1 in a save the game loads (Career_ApplyLoadedSave)
+}  // namespace save_image
+// one the game takes: its magic, 0x101500, and that byte
+inline bool career_image_usable(std::span<const std::uint8_t> image) {
+    return image.size() >= save_image::kSize && image[0] == 0x00 && image[1] == 0x15 && image[2] == 0x10 && image[3] == 0x00 && image[save_image::kCustomValid] <= 1;
+}
 
 struct SavedCareer {
     std::array<std::array<std::uint16_t, kCareerLevels>, kCareerSkaters> masks{};   // by skater, then level: the game's goal word
@@ -69,14 +80,14 @@ private:
 
 // A save file's bytes; nothing for a replay, a park, a damaged file or one of another program
 inline std::optional<SavedCareer> parse_career_save(const std::vector<std::uint8_t>& bytes) {
-    constexpr std::size_t kImage = 0x200, kImageSize = 0x1dc4, kRecords = 4, kStride = 0x104, kMasks = 0x0c, kCash = 0x44, kGaps = 0x17d4;
-    constexpr std::size_t kCustomValid = 0x1a46;   // the first created skater's valid byte: 0 or 1 in a save the game loads (Career_ApplyLoadedSave)
-    if (bytes.size() < kImage + kImageSize || bytes[0] != 'S' || bytes[1] != 'C') {
+    using namespace save_image;
+    constexpr std::size_t kImage = 0x200;
+    if (bytes.size() < kImage + kSize || bytes[0] != 'S' || bytes[1] != 'C') {
         return std::nullopt;
     }
     const auto u16 = [&bytes](std::size_t at) { return static_cast<std::uint16_t>(bytes[kImage + at] | bytes[kImage + at + 1] << 8); };
     const auto u32 = [&u16](std::size_t at) { return static_cast<std::uint32_t>(u16(at)) | static_cast<std::uint32_t>(u16(at + 2)) << 16; };
-    if (u32(0) != 0x101500 || bytes[kImage + kCustomValid] > 1) {
+    if (!career_image_usable(std::span(bytes).subspan(kImage))) {
         return std::nullopt;
     }
     SavedCareer out;
@@ -105,7 +116,7 @@ inline SavedCareer load_career_saves(const std::filesystem::path& folder) {
             continue;
         }
         std::ifstream in(it->path(), std::ios::binary);
-        std::vector<std::uint8_t> bytes(0x200 + 0x1dc4);
+        std::vector<std::uint8_t> bytes(0x200 + save_image::kSize);
         if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
             continue;
         }
