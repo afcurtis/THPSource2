@@ -1613,16 +1613,17 @@ private:
         opentony::runtime::imported::States assets;
         std::uint64_t bytes = 0;   // the whole folder
         std::string image;         // the file it came from
-        bool gaps = false, goals = false, sound = false, items = false;
+        bool gaps = false, goals = false, sound = false, items = false, whole = false;
     };
-    std::map<int, DiscState> disc_states;
+    mutable std::map<int, DiscState> disc_states;
 
     fs::path imported_root() const { return where.data() / "Imported"; }
     bool importing_levels() const { return level_import.valid(); }
-    bool levels_in(int set) const { return ps1_levels_imported(imported_root(), set); }
+    // the levels can be played: a set with a file missing or cut short is refused by the game, so it is not offered (Settings > System asks for the disc again)
+    bool levels_in(int set) const { return ps1_levels_imported(imported_root(), set) && disc_state(set).whole; }
     SplitLevelList split_levels() const { return split_level_list(levels_in(opentony::runtime::level_set::kThps3), levels_in(opentony::runtime::level_set::kThps4)); }
 
-    const DiscState& disc_state(int set) {
+    const DiscState& disc_state(int set) const {
         const auto [at, fresh] = disc_states.try_emplace(set);
         if (fresh) {
             at->second.assets = ps1_assets(imported_root(), set);
@@ -1631,6 +1632,7 @@ private:
             at->second.goals = ps1_levels_goals(imported_root(), set);
             at->second.sound = ps1_levels_sound(imported_root(), set);
             at->second.items = ps1_levels_items(imported_root(), set);
+            at->second.whole = ps1_levels_whole(imported_root(), set);
             std::error_code ec;
             for (fs::recursive_directory_iterator it(imported_root() / opentony::runtime::imported::set_folder(set), ec), end; !ec && it != end; it.increment(ec)) {
                 std::error_code file;
@@ -1824,6 +1826,7 @@ private:
             }
         };
         if (set != opentony::runtime::level_set::kThps1) {
+            lacks(!state.whole, "level files", "missing or damaged, so its levels can't be played");
             lacks(!state.gaps, "gaps");
             lacks(!state.goals, "career goals");   // THPS3goals G2, THPS4career F2
             lacks(!state.sound, "level sounds");
@@ -4079,9 +4082,13 @@ private:
         if (disc_notice_hidden || !home_shown() || importing_levels() || task.running) {
             return false;
         }
-        std::vector<std::string> discs, more;
+        std::vector<std::string> discs, more, damaged;
         for (const int set : {ls::kThps1, ls::kThps3, ls::kThps4}) {
-            if (!levels_in(set)) {
+            if (!ps1_levels_imported(imported_root(), set)) {
+                continue;
+            }
+            if (!disc_state(set).whole) {
+                damaged.emplace_back(opentony::runtime::imported::set_folder(set));
                 continue;
             }
             bool any = false;
@@ -4097,11 +4104,12 @@ private:
                 discs.emplace_back(opentony::runtime::imported::set_folder(set));
             }
         }
-        if (discs.empty()) {
+        if (discs.empty() && damaged.empty()) {
             return false;
         }
-        const std::string text = discs.size() == 1 ? "Your " + discs[0] + " disc has more to add: " + listed(more) + "."
-                                                   : "Your " + listed(discs) + " discs have more to add.";
+        const std::string text = !damaged.empty() ? "Your " + listed(damaged) + " level files are damaged. Add the " + (damaged.size() == 1 ? "disc" : "discs") + " again to play them."
+                                 : discs.size() == 1 ? "Your " + discs[0] + " disc has more to add: " + listed(more) + "."
+                                                     : "Your " + listed(discs) + " discs have more to add.";
         const int pressed = home_notice("disc", text.c_str(), "Update...", "Choose the disc image again to add what's missing.", "Not now", "Hides this message. Settings > System has the same button.");
         if (pressed == 1) {   // System's own Update, on its page
             page = "system";
@@ -5205,33 +5213,19 @@ private:
     // Add folder's pick (Audio > Custom soundtrack): on the list, and the custom soundtrack is on
     void add_music_folder(const fs::path& chosen) {
         namespace mu = opentony::music;
-        std::string path = mu::utf8(chosen.lexically_normal());
-        while (path.size() > 1 && path.back() == '/' && path[path.size() - 2] != ':') {   // (D:/ is the drive)
-            path.pop_back();
-        }
-        std::vector<std::string> dirs = mu::split_list(settings.music_dirs);
-        const auto inside = [&](const fs::path& folder) {   // `chosen` is that folder or one below it
-            std::error_code ec;
-            for (fs::path at = mu::path_of(path); !at.empty(); at = at.parent_path()) {
-                if (fs::equivalent(at, folder, ec)) {
-                    return true;
-                }
-                if (at == at.parent_path()) {
-                    break;
-                }
-            }
-            return false;
-        };
-        if (path.find('|') != std::string::npos) {   // (the list's own mark; Windows has no such names)
+        std::vector<std::string> dirs = mu::split_list(settings.music_dirs), off = mu::split_list(settings.music_folders_off);
+        switch (thpsource2::add_song_folder(chosen, music_root(), dirs, off)) {
+        case thpsource2::FolderAdded::BadName:   // (Windows has no such names)
             set_status("A folder with | in its name can't be added.", true);
             return;
-        }
-        if (inside(music_root()) || std::any_of(dirs.begin(), dirs.end(), [&](const std::string& dir) { return inside(mu::path_of(dir)); })) {
+        case thpsource2::FolderAdded::Already:
             set_status("That folder's songs are in the list already.", false);
             return;
+        case thpsource2::FolderAdded::Yes:
+            break;
         }
-        dirs.push_back(path);
         settings.music_dirs = mu::join_list(dirs);
+        settings.music_folders_off = mu::join_list(off);
         if (!settings.custom_music) {
             custom_music_on();
         }
@@ -5362,8 +5356,19 @@ private:
     }
     // Once a frame: what the index has found since
     void music_tick() {
-        if (music_index.take(music_shown) && songs_read) {
+        if (!music_index.take(music_shown)) {
+            return;
+        }
+        if (songs_read) {
             fill_albums();
+        }
+        for (const std::vector<opentony::music::Folder>* list : {&music_shown.packs, &music_shown.added}) {
+            for (const opentony::music::Folder& folder : *list) {
+                letters_wanted |= opentony::letters_in(folder.name) | opentony::letters_in(folder.pack_name);
+                for (const opentony::music::Track& track : folder.tracks) {
+                    letters_wanted |= opentony::letters_in(track.title) | opentony::letters_in(track.band);
+                }
+            }
         }
     }
 
@@ -10504,6 +10509,34 @@ private:
     }
 
 public:
+    // Japanese, Korean and Chinese titles: the system's fonts for them join the launcher's own when the first such title comes in. Between two frames
+    unsigned letters_wanted = 0, letters_loaded = 0;   // LettersBit
+    void letters_tick() {
+        const unsigned missing = letters_wanted & ~letters_loaded;
+        if (missing == 0) {
+            return;
+        }
+        letters_loaded |= missing;
+        ImFontAtlas* fonts = ImGui::GetIO().Fonts;
+        for (const opentony::LettersBit script : {opentony::kJapanese, opentony::kKorean, opentony::kChinese}) {   // (kana first: its font has the Japanese shapes of the characters they share)
+            if ((missing & script) == 0) {
+                continue;
+            }
+            const fs::path file = opentony::letters_font(script);
+            if (file.empty()) {
+                continue;
+            }
+            for (ImFont* font : {fonts->Fonts[0], g_heading_font}) {
+                if (font != nullptr) {
+                    ImFontConfig more;
+                    more.MergeMode = true;
+                    more.DstFont = font;
+                    fonts->AddFontFromFileTTF(utf8_of(file).c_str(), font->LegacySize, &more);
+                }
+            }
+        }
+    }
+
     // Each time round the main loop, also while the window is minimised
     void song_tick() {
         music_tick();
@@ -12614,6 +12647,7 @@ int main(int argc, char** argv) {
             continue;
         }
         app.update_tick();
+        app.letters_tick();
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         if (hover_x >= 0.0f) {

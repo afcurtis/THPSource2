@@ -1,5 +1,6 @@
 #include "auto_views.hpp"
 #include "goals.hpp"
+#include "host_options.hpp"
 
 namespace opentony::runtime::frontend {
 
@@ -13,6 +14,8 @@ std::int32_t s(std::uint32_t v) { return static_cast<std::int32_t>(v); }
 constexpr std::uint32_t kItSkater = 0x0056db5c;          // the skater who is "it" in the tag game
 constexpr std::uint32_t kRunner = 0x0056db60;            // the one who runs away
 constexpr std::uint32_t kVersusState = 0x0056db64;
+constexpr std::uint32_t kNetFlag = 0x006a3b21;           // byte: a network game runs
+constexpr std::uint32_t kWinner = 0x006a3d48;            // byte: the results' winner, 0 player one
 constexpr std::uint32_t kPlayerOne = 0x0056a858;
 constexpr std::uint32_t kPlayerTwo = 0x0056a85c;
 constexpr std::uint32_t kScreenW = 0x029da394;
@@ -201,15 +204,28 @@ void GoalScreens::tag_versus_update() {
     const std::uint32_t player = global_word(m_, kPlayerOne);
     const std::uint32_t other = global_word(m_, kPlayerTwo);
     const std::uint32_t state = global_word(m_, kVersusState);
+    // Not retail: the launcher's Split Screen. Retail's Tag is a network mode: the two machines' handshake starts the opening ten seconds, the host picks who is it, and the
+    // DirectPlay message handler (0x004de830) keeps the winner: the one with more time left (before the chase, the one ahead on points, who would run)
+    const bool local = host_options().split_screen && global_byte(m_, kNetFlag) == 0;
+    if (local && player != 0 && other != 0) {
+        const std::int32_t clock = global_int(m_, 0x005685f4);
+        const std::int32_t mine = int_at(m_, player + 0x2cc8);
+        const std::int32_t theirs = int_at(m_, other + 0x2cc8);
+        if (state != 2) {
+            set_global_byte(m_, kWinner, int_at(m_, other + 0x2a8) + int_at(m_, other + 0x16c) > int_at(m_, player + 0x2a8) + int_at(m_, player + 0x16c) ? 1 : 0);
+        } else if (mine >= clock && theirs >= clock && mine != theirs) {
+            set_global_byte(m_, kWinner, theirs > mine ? 1 : 0);
+        }
+    }
     if (state == 0) {
-        if (global_int(m_, 0x006a3a90) > 0x11 && global_int(m_, 0x006a18b0) > 0x10) {
+        if (local || (global_int(m_, 0x006a3a90) > 0x11 && global_int(m_, 0x006a18b0) > 0x10)) {
             engine(0x004b83b0, {player, global_word(m_, 0x0052e478)}, m_.cstring(global_word(m_, 0x0052e478), 0x100));
             engine(0x004b83b0, {other, global_word(m_, 0x0052e478)}, m_.cstring(global_word(m_, 0x0052e478), 0x100));
             set_global_word(m_, kVersusState, 1);
         }
     } else if (state == 1) {
         set_word_at(m_, global_word(m_, kRunner) + 0x2cc8, word_at(m_, global_word(m_, kItSkater) + 0x2cc8));
-        if ((engine_value(0x004de040) & 0xff) != 0) {
+        if (local || (engine_value(0x004de040) & 0xff) != 0) {
             const std::int32_t mine = int_at(m_, player + 0x2a8) + int_at(m_, player + 0x16c);
             const std::int32_t theirs = int_at(m_, other + 0x2a8) + int_at(m_, other + 0x16c);
             if (global_int(m_, 0x005685f4) > 0x258) {

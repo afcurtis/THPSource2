@@ -78,9 +78,46 @@ std::vector<Album> game_albums(const fs::path& game_folder, const fs::path& impo
     return albums;
 }
 
+FolderAdded add_song_folder(const fs::path& chosen, const fs::path& music_root, std::vector<std::string>& dirs, std::vector<std::string>& off) {
+    std::string path = mu::utf8(chosen.lexically_normal());
+    while (path.size() > 1 && path.back() == '/' && path[path.size() - 2] != ':') {   // (D:/ is the drive)
+        path.pop_back();
+    }
+    if (path.empty() || path.find('|') != std::string::npos) {   // (the list's own mark)
+        return FolderAdded::BadName;
+    }
+    const auto below = [](const std::string& one, const fs::path& folder) {   // `one` is that folder or one below it
+        std::error_code ec;
+        for (fs::path at = mu::path_of(one); !at.empty(); at = at.parent_path()) {
+            if (fs::equivalent(at, folder, ec)) {
+                return true;
+            }
+            if (at == at.parent_path()) {
+                break;
+            }
+        }
+        return false;
+    };
+    if (below(path, music_root) || std::any_of(dirs.begin(), dirs.end(), [&](const std::string& dir) { return dir == path || below(path, mu::path_of(dir)); })) {
+        return FolderAdded::Already;
+    }
+    // folders on the list that the new one holds are part of it now: else their songs would be listed twice, and an unticked one's play all the same
+    std::erase_if(dirs, [&](const std::string& dir) {
+        const bool held = below(dir, mu::path_of(path));
+        if (held) {
+            std::erase(off, mu::kAddedPrefix + dir);
+        }
+        return held;
+    });
+    dirs.push_back(path);
+    return FolderAdded::Yes;
+}
 std::vector<Album> with_packs(std::vector<Album> albums, const std::vector<mu::Folder>& packs) {
     for (const mu::Folder& pack : packs) {
         if (Album album = folder_album(!pack.pack_name.empty() ? pack.pack_name : pack.name == "." ? "Mods\\Music" : pack.name, pack, false); !album.songs.empty()) {
+            if (std::any_of(albums.begin(), albums.end(), [&](const Album& other) { return other.name == album.name; })) {   // two folders called "Music": the later one by its path
+                album.name = pack.name.rfind(mu::kAddedPrefix, 0) == 0 ? pack.name.substr(std::string(mu::kAddedPrefix).size()) : pack.name;
+            }
             albums.push_back(std::move(album));
         }
     }

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace opentony {
@@ -61,6 +62,49 @@ inline UiFonts find_ui_fonts() {
     }
 #endif
     return fonts;
+}
+
+// The scripts the launcher's own font lacks and a song's title may be in, each with the system's font for it: big files (10 to 20 MB), read only once such a title is there
+enum LettersBit : unsigned { kJapanese = 1, kKorean = 2, kChinese = 4 };
+
+inline unsigned letters_in(std::string_view utf8) {
+    unsigned found = 0;
+    for (std::size_t k = 0; k + 2 < utf8.size(); ++k) {
+        const auto a = static_cast<unsigned char>(utf8[k]), b = static_cast<unsigned char>(utf8[k + 1]), c = static_cast<unsigned char>(utf8[k + 2]);
+        if ((a & 0xf0u) != 0xe0u) {
+            continue;   // (all of them are of three bytes)
+        }
+        const unsigned code = (a & 0x0fu) << 12 | (b & 0x3fu) << 6 | (c & 0x3fu);
+        found |= (code >= 0x3040 && code <= 0x30ff) || (code >= 0xff66 && code <= 0xff9f) ? kJapanese
+                 : (code >= 0xac00 && code <= 0xd7a3) || (code >= 0x1100 && code <= 0x11ff) || (code >= 0x3130 && code <= 0x318f) ? kKorean
+                 : (code >= 0x3400 && code <= 0x9fff) || (code >= 0xf900 && code <= 0xfaff) ? kChinese : 0u;
+    }
+    return found;
+}
+
+// The first font there is for one of them; empty: none
+inline std::filesystem::path letters_font(LettersBit script) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+#ifdef _WIN32
+    const char* windows = std::getenv("WINDIR");
+    const fs::path folder = fs::path(windows != nullptr ? windows : "C:\\Windows") / "Fonts";
+    static constexpr const char* kFonts[][4] = {{"YuGothM.ttc", "meiryo.ttc", "msgothic.ttc", "msyh.ttc"}, {"malgun.ttf", "gulim.ttc", "", ""}, {"msyh.ttc", "simsun.ttc", "msjh.ttc", "YuGothM.ttc"}};
+    for (const char* name : kFonts[script == kJapanese ? 0 : script == kKorean ? 1 : 2]) {
+        if (*name != '\0' && fs::is_regular_file(folder / name, ec)) {
+            return folder / name;
+        }
+    }
+#else
+    (void)script;   // (one font has all three)
+    for (const char* path : {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+                             "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf"}) {
+        if (fs::is_regular_file(path, ec)) {
+            return path;
+        }
+    }
+#endif
+    return {};
 }
 
 }  // namespace opentony

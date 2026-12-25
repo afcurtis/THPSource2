@@ -24,6 +24,11 @@ struct Album {
     std::vector<Song> songs;
 };
 
+// Audio > Custom soundtrack > Add folder: `chosen` onto the list of added folders (`dirs`; `off`: the folders not ticked). One that is there, or inside one that is or inside
+// Mods\Music, is not added; those on the list that it holds go
+enum class FolderAdded { Yes, Already, BadName };
+FolderAdded add_song_folder(const std::filesystem::path& chosen, const std::filesystem::path& music_root, std::vector<std::string>& dirs, std::vector<std::string>& off);
+
 // THPS1 to THPS4 as far as they are there. The songs switched off in Audio > Soundtracks too: those ticks are the game's. `game_folder`: the PC game's; `imported`: Data\Imported
 // (empty: no discs)
 std::vector<Album> game_albums(const std::filesystem::path& game_folder, const std::filesystem::path& imported);

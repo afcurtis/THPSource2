@@ -2061,6 +2061,28 @@ void test_music_files(const fs::path& scratch) {
     CHECK(asked == 9);
     const std::vector<Album> albums = with_packs({}, shown.added);
     CHECK(albums.size() == 1 && albums[0].name == "M\xc3\xbasic library" && albums[0].songs.size() == 3 && albums[0].songs[0].seconds == 61.5);
+    {   // two folders of the same name are two albums that can be told apart (the page finds the album shown by its name)
+        std::vector<music::Folder> twins = {shown.added[0], shown.added[0]};
+        twins[1].name = "dir:E:/M\xc3\xbasic library";
+        const std::vector<Album> two = with_packs({}, twins);
+        CHECK(two.size() == 3 && two[1].name == "M\xc3\xbasic library" && two[2].name == "E:/M\xc3\xbasic library");
+    }
+
+    {   // Add folder: the same one twice, one inside another, one that holds others
+        for (const char* folder : {"Lib/Rock/Live", "Lib/Jazz", "Lib2"}) {
+            fs::create_directories(scratch / folder);
+        }
+        const auto at = [&](const char* folder) { return music::utf8(scratch / folder); };
+        std::vector<std::string> dirs, off;
+        const auto add = [&](const fs::path& folder) { return add_song_folder(folder, root, dirs, off); };
+        fs::create_directories(root / "Pack");
+        CHECK(add(scratch / "Lib/Rock") == FolderAdded::Yes && add(scratch / "Lib/Rock/") == FolderAdded::Already && add(scratch / "Lib/Rock/Live") == FolderAdded::Already);
+        CHECK(add(root) == FolderAdded::Already && add(root / "Pack") == FolderAdded::Already && add(scratch / "a|b") == FolderAdded::BadName);
+        CHECK(add(scratch / "Lib2") == FolderAdded::Yes && add(scratch / "Lib/Jazz") == FolderAdded::Yes && dirs.size() == 3);
+        off = {"dir:" + at("Lib/Jazz"), "dir:" + at("Lib2")};
+        CHECK(add(scratch / "Lib") == FolderAdded::Yes);
+        CHECK((dirs == std::vector<std::string>{at("Lib2"), at("Lib")}) && (off == std::vector<std::string>{"dir:" + at("Lib2")}));
+    }
 
     {   // a library of 5,000
         for (int k = 0; k < 5000; ++k) {
@@ -6377,6 +6399,17 @@ void test_ps1_levels(const fs::path& scratch) {
     CHECK(ps1_image_level_set(scratch / "plain.iso", error) == -1 && ps1_image_level_set(scratch, error) == -1);
     std::string from;
     CHECK(ps1_levels_imported(root, 3, &from) && from == chd.filename().string() && !ps1_levels_imported(root, 2) && !ps1_levels_imported(none, 3));
+    // a level file cut short, changed in length or gone: the game refuses the set, so the launcher must not offer it
+    const fs::path level = root / "THPS4" / ls::imported_files(ls::kThps4, levels[3])[1];
+    CHECK(ps1_levels_whole(root, 3) && ps1_levels_whole(root, ls::kThps1) && !ps1_levels_whole(none, 3));
+    const auto size = fs::file_size(level);
+    fs::resize_file(level, size / 2);
+    CHECK(!ps1_levels_whole(root, 3) && ps1_levels_imported(root, 3));
+    fs::resize_file(level, size);
+    CHECK(ps1_levels_whole(root, 3));
+    fs::rename(level, scratch / "away.psx");
+    CHECK(!ps1_levels_whole(root, 3));
+    fs::rename(scratch / "away.psx", level);
     CHECK(remove_ps1_levels(scratch / "Imported2", 3, error) && !ps1_levels_imported(scratch / "Imported2", 3) && !fs::exists(scratch / "Imported2" / "THPS4"));
 }
 

@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <system_error>
 #include <thread>
 
@@ -988,6 +989,33 @@ bool ps1_levels_imported(const fs::path& imported_root, int set, std::string* im
             *image = line.substr(8);
             while (!image->empty() && (image->back() == '\r' || image->back() == '\n')) {
                 image->pop_back();
+            }
+        }
+    }
+    return true;
+}
+
+bool ps1_levels_whole(const fs::path& imported_root, int set) {
+    const fs::path folder = imported_root / im::set_folder(set);
+    std::map<std::string, std::uint64_t> sizes;
+    std::ifstream in(folder / "manifest.ini", std::ios::binary);
+    std::string line;
+    for (bool files = false; std::getline(in, line);) {
+        if (!line.empty() && line[0] == '[') {
+            files = line.rfind("[files]", 0) == 0;
+        } else if (const std::size_t equals = line.find(" = "); files && equals != std::string::npos) {
+            sizes[line.substr(0, equals)] = std::strtoull(line.c_str() + equals + 3, nullptr, 10);
+        }
+    }
+    int count = 0;
+    const ls::ImportedLevel* levels = ls::imported_levels(set, &count);
+    for (int k = 0; k < count; ++k) {
+        for (const std::string& name : ls::imported_files(set, levels[k])) {
+            std::error_code ec;
+            const std::uintmax_t size = fs::file_size(folder / name, ec);
+            const auto wrote = sizes.find(name);
+            if (ec || (wrote != sizes.end() && wrote->second != size)) {
+                return false;
             }
         }
     }

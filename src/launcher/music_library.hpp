@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -52,12 +53,24 @@ inline std::string trim(const std::string& text) {
     return text.substr(first, last - first + 1);
 }
 
+// "" for a name Windows allows but Unicode does not (half a surrogate pair), a path of none for text that is not UTF-8 (settings edited by hand): on Windows the
+// library throws for both, and the scans run on threads
 inline std::string utf8(const std::filesystem::path& path) {
-    const std::u8string text = path.generic_u8string();
-    return std::string(text.begin(), text.end());
+    try {
+        const std::u8string text = path.generic_u8string();
+        return std::string(text.begin(), text.end());
+    } catch (const std::exception&) {
+        return {};
+    }
 }
 
-inline std::filesystem::path path_of(const std::string& utf8_text) { return std::filesystem::path(std::u8string(utf8_text.begin(), utf8_text.end())); }
+inline std::filesystem::path path_of(const std::string& utf8_text) {
+    try {
+        return std::filesystem::path(std::u8string(utf8_text.begin(), utf8_text.end()));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
 
 // pack.ini as section -> key -> value, the section names and keys lower case (a pack's stems and its sections need not agree on case)
 inline std::map<std::string, std::map<std::string, std::string>> read_pack_ini(const std::filesystem::path& file) {
@@ -188,7 +201,7 @@ inline std::vector<std::filesystem::path> walk_tracks(const std::filesystem::pat
                 if (depth < kDeepest) {
                     left.emplace_back(it->path(), depth + 1);
                 }
-            } else if (is_track_file(it->path()) && it->is_regular_file(file_ec)) {
+            } else if (is_track_file(it->path()) && it->is_regular_file(file_ec) && !utf8(it->path()).empty()) {
                 found.push_back(it->path());
             }
         }

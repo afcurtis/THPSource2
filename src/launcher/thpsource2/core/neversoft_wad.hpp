@@ -97,6 +97,9 @@ std::uint64_t ps1_import_room(const std::filesystem::path& image, int set);
 
 // The set's import is whole (`imported_root`/<THPS1|THPS3|THPS4>/manifest.ini, written last), and the image it came from ("" if none)
 bool ps1_levels_imported(const std::filesystem::path& imported_root, int set, std::string* image = nullptr);
+// Every level's files are there and as long as the import wrote them (manifest.ini's [files]); THPS1's set has no level files. The game refuses a set that is not
+// (standalone_level_set.cpp imported_files_present), and plays THPS2's level of the same row
+bool ps1_levels_whole(const std::filesystem::path& imported_root, int set);
 // The import has the levels' own sound (every bank's .sfx; an import made before L6 has none)
 bool ps1_levels_sound(const std::filesystem::path& imported_root, int set);
 // The import has the gaps (gaps.bin; an import made before L8 has none)
