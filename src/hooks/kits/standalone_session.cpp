@@ -36,6 +36,8 @@
 #include <vector>
 #include "guest_arena.hpp"
 
+#include "standalone_exit.hpp"
+
 namespace opentony::kitdll {
 namespace {
 
@@ -324,7 +326,7 @@ void session_stop() {
         std::fclose(done);
     }
     std::fflush(stdout);
-    ExitProcess(0);
+    opentony::kitdll::leave_process(0);
 }
 
 }  // namespace opentony::kitdll

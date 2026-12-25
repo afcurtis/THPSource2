@@ -18,6 +18,7 @@
 #include <psapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -62,7 +63,7 @@ struct Sampler {
     DWORD interval_ms = 1;
     HANDLE game = nullptr;
     HANDLE thread = nullptr;
-    volatile bool stop = false;
+    std::atomic<bool> stop{false};
     // raw
     static constexpr std::size_t kCapacity = 400000;
     std::vector<Stack> samples;
@@ -211,14 +212,15 @@ DWORD WINAPI sampler_thread(void*) {
     Stack sample;
     while (!g_sampler.stop) {
         Sleep(g_sampler.interval_ms);
+        const bool stopping = g_sampler.stop;   // the process is ending: no more samples (standalone_exit.hpp), only what waits to be written
         if (!g_sampler.light) {
-            if (g_sampler.count < g_sampler.samples.size() && take_sample(g_sampler.samples[g_sampler.count])) {
+            if (!stopping && g_sampler.count < g_sampler.samples.size() && take_sample(g_sampler.samples[g_sampler.count])) {
                 ++g_sampler.count;
             }
             continue;
         }
         std::int64_t held = 0;
-        if (take_sample(sample, &held)) {   // the game's thread runs again before anything is allocated
+        if (!stopping && take_sample(sample, &held)) {   // the game's thread runs again before anything is allocated
             EnterCriticalSection(&g_sampler.lock);
             g_sampler.held_ticks += held;
             std::pair<int, std::vector<std::uint64_t>> key(g_sampler.scene, std::vector<std::uint64_t>(sample.at, sample.at + sample.depth));
@@ -570,6 +572,13 @@ void at_exit() {
 
 }  // namespace
 
+void sampler_stop() {
+    g_sampler.stop = true;
+    if (g_sampler.thread != nullptr) {
+        WaitForSingleObject(g_sampler.thread, 2000);   // at most one interval and a scene's stacks being written; past `stop` it holds the game's thread no more
+    }
+}
+
 const char* call_name(Call call) {
     static const char* const kNames[kCallCount] = {"none", "begin_frame", "clear", "set_viewport", "set_scissor", "draw", "draw_sprite", "texture_create",
                                                    "texture_update", "texture_destroy", "palette_update"};
@@ -680,3 +689,8 @@ void profile_present() {
 }
 
 }  // namespace opentony::kitdll::diag
+
+// standalone_exit.hpp: called on the game's thread before it ends the process
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_stop_sampler() {
+    opentony::kitdll::diag::sampler_stop();
+}

@@ -62,6 +62,8 @@
 #include <vector>
 #include "guest_arena.hpp"
 
+#include "standalone_exit.hpp"
+
 namespace opentony::kitdll {
 namespace {
 
@@ -125,7 +127,7 @@ void load_script() {
     if (!file) {
         std::fprintf(stderr, "input: cannot read OT_INPUT_LOG %s\n", path);
         std::fflush(stderr);
-        ExitProcess(66);
+        opentony::kitdll::leave_process(66);
     }
     std::string line;
     unsigned number = 0;
@@ -175,7 +177,7 @@ void load_script() {
         if (event.kind == 0) {
             std::fprintf(stderr, "input: %s:%u: not an input event: %s\n", path, number, line.c_str());
             std::fflush(stderr);
-            ExitProcess(66);
+            opentony::kitdll::leave_process(66);
         }
         g_script.push_back(event);
     }
@@ -328,7 +330,7 @@ void run_hotkey(int id) {
         std::fflush(stdout);
         scores_shutdown();
         stats_shutdown();
-        ExitProcess(0);
+        opentony::kitdll::leave_process(0);
     case kHotFullscreen:
         if (g_platform.window != nullptr && g_platform.window->set_fullscreen != nullptr && g_platform.window->set_fullscreen(g_fullscreen ? 0 : 1) != 0) {
             g_fullscreen = !g_fullscreen;
@@ -862,7 +864,7 @@ void platform_pump_window() {
             std::fflush(stdout);
             scores_shutdown();   // a run held for its initials entry is written with the letters it started from
             stats_shutdown();    // a visit still open is written
-            ExitProcess(0);
+            opentony::kitdll::leave_process(0);
         }
     }
 }

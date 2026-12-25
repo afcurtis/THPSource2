@@ -43,6 +43,8 @@
 #include "guest_arena.hpp"
 #include "standalone_options.hpp"
 
+#include "standalone_exit.hpp"
+
 namespace opentony::kitdll {
 namespace {
 
@@ -130,7 +132,7 @@ void say(const std::string& text) {
 [[noreturn]] void stop_with(int code, const std::string& text) {
     say(text);
     std::fflush(stdout);
-    ExitProcess(static_cast<UINT>(code));
+    opentony::kitdll::leave_process(static_cast<UINT>(code));
 }
 
 CaptureHeader* header() { return reinterpret_cast<CaptureHeader*>(g_scenario.buffer.mapping); }

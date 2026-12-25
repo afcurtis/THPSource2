@@ -11,6 +11,8 @@ bigpark (a full 100x100 park: loaded in the editor, then Test Play; the label st
   --label NAME      the run's folder, diagtest/soak/NAME (default KIND-SEED); --sound: the real sound device
   --report NAME ... only sum up runs that are there
 VAR=value goes to the game last. Saves, settings and scores are the run's own. One verdict line a run (ended, crash, hang, slow), then a line a level; exit code: crashes and hangs.
+Pictures of two builds on the real card: OT_PACING=lockstep OT_FILM_GRAIN= OT_VIDEO_DIR=<folder> OT_VIDEO_SHOTS=100,200,... OT_SPIKE_FRAMES=N (a run writes its draw stream there
+too, .otvh: delete it); the grain's seed is the clock, and one build differs from itself by one step of 255 in a few pixels.
 Refuses to start while any opentony.exe runs. Needs OT_TEST_INSTALL and the rig (windows_rig.sh setup); the graphics card's own times are in the lines (`GPU`)."""
 from __future__ import annotations
 

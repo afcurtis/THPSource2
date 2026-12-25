@@ -49,6 +49,8 @@ void ot_log(const char* format, ...) {
     va_end(list);
 }
 
+#include "standalone_exit.hpp"
+
 namespace opentony::kitdll {
 namespace {
 
@@ -106,7 +108,7 @@ std::uint32_t crt_exit(const Args& args, const std::string&) {
     std::fflush(nullptr);
     scores_shutdown();   // the score file (standalone_scores.cpp): a run held for its initials entry
     stats_shutdown();    // the stats file (standalone_stats.cpp): a visit still open
-    ExitProcess(args.empty() ? 0 : args[0]);
+    opentony::kitdll::leave_process(args.empty() ? 0 : args[0]);
     return 0;
 }
 

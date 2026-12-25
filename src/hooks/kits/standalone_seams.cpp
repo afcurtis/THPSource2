@@ -27,6 +27,8 @@
 #include <utility>
 #include <vector>
 
+#include "standalone_exit.hpp"
+
 namespace opentony::kitdll {
 namespace {
 
@@ -337,7 +339,7 @@ std::uint32_t game_frame_tick(const Args&, const std::string&) {
         std::printf("frame limit: %u frames of Game_FrameTick, sim tick %u, %u input polls\n", static_cast<unsigned>(limit),
                     static_cast<unsigned>(arena::at<std::uint32_t>(kSimTick)), static_cast<unsigned>(platform_input_polls()));
         std::fflush(stdout);
-        ExitProcess(0);
+        opentony::kitdll::leave_process(0);
     }
     // retail: the Windows message pump (PeekMessage / TranslateMessage / DispatchMessage; 0x75 when the queue is empty, the quit code
     // after WM_QUIT). The Kits store the result in SimulationPublicTick, which retail's timer callback and Timer_UpdateFrameClock
@@ -361,7 +363,7 @@ std::uint32_t game_frame_tick(const Args&, const std::string&) {
         std::printf("dump: %u bytes from %08x after %u ticks to %s\n", static_cast<unsigned>(g_dump_size), static_cast<unsigned>(g_dump_base),
                     static_cast<unsigned>(g_ticks), g_dump_path.c_str());
         std::fflush(stdout);
-        ExitProcess(0);
+        opentony::kitdll::leave_process(0);
     }
     return arena::at<std::uint32_t>(kSimTick);
 }

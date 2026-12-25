@@ -43,6 +43,8 @@
 #include <vector>
 #include "guest_arena.hpp"
 
+#include "standalone_exit.hpp"
+
 namespace arena = opentony::kitdll::arena;
 
 
@@ -91,7 +93,7 @@ public:
     explicit Guest(std::size_t size) : address_(g_guest_alloc(static_cast<std::uint32_t>(size))) {
         if (address_ == 0) {
             std::fprintf(stderr, "the guest heap cannot hold a block of %zu bytes\n", size);
-            ExitProcess(10);
+            opentony::kitdll::leave_process(10);
         }
         std::memset(data(), 0, size);
     }
@@ -170,7 +172,7 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS* info) {
         }
     }
     std::fflush(stdout);
-    ExitProcess(0xc0);
+    opentony::kitdll::leave_process(0xc0);
 }
 
 // OT_HANG_DUMP=SECONDS: after that long the main thread is stopped and reported like a crash (where it is, and the standalone's functions on its stack): a
@@ -792,6 +794,7 @@ int main(int argc, char** argv) {
                     return 5;
                 }
                 std::printf("boot: main returned %08x\n", static_cast<unsigned>(boot()));
+                opentony::kitdll::stop_sampler();   // main returns from here on, which ends the other threads as ExitProcess does
                 std::fflush(stdout);
                 booted = true;   // the game ended by itself (the main menu's Exit): a normal end, whatever main answered
                 at += at[4] == ',' ? 5 : 4;

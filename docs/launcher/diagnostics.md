@@ -46,6 +46,8 @@ session answers it without a second run with a timer added (`src/hooks/kits/stan
   scene it was taken in, and written to `profile.txt` in the run's folder as each scene ends (by the sampler's own thread), with a `profile:` line in run.txt giving
   the time the sampling held the game's thread (its own cost) and the leaf's share by module (the game's DLL, the GL driver, ntdll). `scripts/play/perf/profile.py <run>\profile.txt --dir <the Build folder of the same build> --scene "School II"`
   names the functions (the shipped DLLs keep their symbols). `OT_PROFILE=<file>` (every sample, 1 ms apart) replaces it.
+  The sampler suspends the game's thread, so code on that thread ends the process with `leave_process` (`standalone_exit.hpp`), never `ExitProcess`: a sampler ended
+  in mid-sample left a windowless process that taskkill could not end.
 - **Which build.** `tony hooks build` writes `build_info.txt` beside the programs (the commit, how many tracked files had changes, the time); the release ships it in
   `Build\`, and `opentony.exe` copies it into every run's `build.txt`, followed by the game's environment: every `OT_`, `OPENTONY_` and `XTR_` variable it ran with,
   the user's profile folder written as `%USERPROFILE%` (on Linux the home folder, as `~`).

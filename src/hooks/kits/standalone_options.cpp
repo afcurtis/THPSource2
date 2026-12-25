@@ -48,6 +48,8 @@
 #include <string>
 #include <vector>
 
+#include "standalone_exit.hpp"
+
 namespace opentony::kitdll {
 
 const OtHalInputBackend* platform_input();   // standalone_platform.cpp: the HAL's input service, or null
@@ -1329,7 +1331,7 @@ void options_each_poll() {
         challenge_shutdown();
         scores_shutdown();
         stats_shutdown();
-        ExitProcess(0);
+        opentony::kitdll::leave_process(0);
     }
     if (int& next = runtime::host_options().quick_next_level; next >= 0) {
         // the end-of-run menu's level list chose a level (FrontScreens::update_late): the game leaves the level for the shell's level select, which the quick start
