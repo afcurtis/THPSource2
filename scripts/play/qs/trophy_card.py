@@ -38,7 +38,7 @@ def main() -> int:
     sb.set_arch("64")
     env = {"OT_QUICK_START": "0,0", "OT_QUICK_MODE": "single", "OPENTONY_SAVES_DIR": sw._wine_z_path(out / "saves"), "OT_STATS_FILE": sw._wine_z_path(out / "saves/stats.tsv"),
            "OT_TROPHIES": sw._wine_z_path(out / "saves/trophies.tsv"), "OT_TROPHY_POPUPS": "1", "OT_TROPHY_SOUND": "1", "OT_TROPHY_SHOTS": sw._wine_z_path(out),
-           "OT_TROPHY_PREVIEW": f"{extra.pop('POLL', '60')}:{ids}", "OT_TROPHY_FONTS": sw._wine_z_path(Path("/mnt/c/Windows/Fonts")),
+           "OT_TROPHY_PREVIEW": f"{extra.pop('POLL', '60')}:{ids}",
            "OT_VIDEO_SDL": sw._wine_z_path(sdl3.dll_path("x64").parent) + "\\", "OT_VIDEO_SHOW": "1", "OT_WINDOW_MODE": "borderless", "OT_WINDOW_SIZE": size,
            "OT_ASPECT": "window", "OT_INTERNAL_RESOLUTION": "window", "OT_HUD_ANCHOR": "1", "OT_AUDIO": "dummy", "OT_VSYNC": "0", **extra}
     run = sb.subprocess.run

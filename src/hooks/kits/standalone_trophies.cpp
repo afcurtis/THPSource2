@@ -7,8 +7,10 @@
 #include "standalone_trophies.hpp"
 
 #include "kit_bridge.hpp"
+#include "standalone_files.hpp"
 #include "standalone_options.hpp"   // level_set_import_dir
 #include "standalone_stats.hpp"     // message_in_play
+#include "trophy_card_font.hpp"   // pack_entry
 #include "trophy_cards.hpp"
 #include "trophy_chime.hpp"
 #include "trophy_watch.hpp"
@@ -79,7 +81,7 @@ struct Trophies {
     std::vector<tr::Entry> to_write;
 };
 Trophies* g = nullptr;   // never freed: the worker waits on it until the process is gone
-bool g_as_messages = false;   // the video has no font for a card (ot_standalone_trophies_as_messages)
+bool g_as_messages = false;   // the video has no letters for a card (ot_standalone_trophies_as_messages)
 
 constexpr std::uint32_t kLoopExit = 0x0056a8d0;    // 7 while a level loads (standalone_stats.cpp)
 constexpr std::uint32_t kFadeA = 0x00561604;       // the fade's strength, 16.16 (file_loader.hpp)
@@ -187,7 +189,7 @@ void chime(bool big) {
     say(std::string(big ? "the big chime" : "the small chime") + (played > 0 ? "" : played == 0 ? ": no voice free" : ": the effects are muted"));
 }
 
-// no font for the card: the message a new gap has, in the game's letters, one at a time
+// no letters for the card: the message a new gap has, in the game's letters, one at a time
 void messages() {
     const auto now = std::chrono::steady_clock::now();
     if (g->to_show.empty() || now < g->next_message || held() || !message_in_play_possible()) {
@@ -326,5 +328,22 @@ extern "C" __declspec(dllexport) void __cdecl ot_standalone_trophy_chime(int big
     if (opentony::kitdll::g != nullptr) {
         opentony::kitdll::chime(big != 0);
     }
+}
+// The letters of the game's messages, as the level has them (PANEL.PRE's INGAME1.FNT, else the loose one): how many bytes, 0 without; kept until the next call. On the game's thread
+extern "C" __declspec(dllexport) int __cdecl ot_standalone_trophy_font(const std::uint8_t** bytes) {
+    using namespace opentony::kitdll;
+    static std::vector<std::uint8_t> font;
+    font.clear();
+    if (const char* test = std::getenv("OT_TROPHY_FONT"); test != nullptr && std::string(test) == "none") {
+        return 0;
+    }
+    if (std::vector<std::uint8_t> pack; read_data_file("data/panel.pre", pack)) {
+        font = trophycards::pack_entry(pack, "ingame1.fnt");
+    }
+    if (font.empty() && !read_data_file("data/ingame1.fnt", font)) {
+        return 0;
+    }
+    *bytes = font.data();
+    return static_cast<int>(font.size());
 }
 extern "C" __declspec(dllexport) void __cdecl ot_standalone_trophies_as_messages() { opentony::kitdll::g_as_messages = true; }

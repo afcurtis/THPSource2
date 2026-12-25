@@ -48,7 +48,10 @@ those complete; the launcher does it in `load_trophies` (at the start, before an
   Its queue has no lock: the present is on the thread that polls the input (checked at each hand-over).
 - **The card**: `standalone_trophy_card.cpp` in the video DLL, which has the trophies from the runtime DLL's `ot_standalone_trophy_*` exports (the DLLs share no variables). `trophy_cards.hpp` says which is next and
   where it is: slide 0.25 s, hold 4 s, wall-clock; two in a row have a card each, what waits then has one together. `trophy_card_picture.hpp` draws it on a worker thread, uploaded once, and it goes over the
-  finished window (`docs/HAL.md`, "A picture over the window"): never in F8's files. Held back in a load, a movie and a black screen. No system font: the NEW GAP! message's letters.
+  finished window (`docs/HAL.md`, "A picture over the window"): never in F8's files. Held back in a load, a movie and a black screen.
+- **Its look (2026-12-25, THPS2 of 2000):** a square see-through panel, the grade's cup at 26 x 26 pixels without its emblem (`low_cup`; the page's `trophy_art.hpp` is not touched), a name too long for a line on two.
+  The letters are NEW GAP!'s (`trophy_card_font.hpp`): INGAME1.FNT from PANEL.PRE, else the loose file, handed over by `ot_standalone_trophy_font` when the first trophy waits; each glyph's `<key>.png`
+  from the texture pack's folders (Vector fonts, Upscaled textures) in its place; `OT_HUD_FILTER=sharp` keeps whole texels. No such file: the game's messages say it (`message_in_play`).
 - **The chime**: `trophy_chime.hpp`, made at the start, played by `audio_chime` as a host's sound at the game's effects volume: no voice of the game's is cut.
 - Settings: `docs/launcher/settings.md` ("Trophies earned in play", "Trophy card and chime", "Trophies looked at").
 
@@ -69,12 +72,12 @@ line is `trophies_line` in `main.cpp`.
 | What | With |
 |---|---|
 | The table, rules, log, page logic | ctest `opentony_launcher_core_test` |
-| Earning, the card's order and picture, the art | ctest `opentony_trophy_watch_test`, `opentony_trophy_card_test` (`--sounds DIR` writes the chimes), `opentony_trophy_art_test` |
+| Earning, the card's order and picture, the art | ctest `opentony_trophy_watch_test`, `opentony_trophy_card_test` (`--sounds DIR` writes the chimes, `--cards FNT DIR` cards of each kind as PPMs, no game needed), `opentony_trophy_art_test` |
 | Earned live, logged once | `scripts/play/qs/trophies.py` (~90 s) |
 | One of each kind of rule, THPS3 and THPS4 too | `scripts/play/qs/trophy_kinds.py [CASE...] [--import DIR]` (~12 min for all) |
 | The card over the game | `scripts/play/qs/trophy_card.py NAME IDS [WxH]` (~25 s) |
 | The page | `scripts/play/shots/launcher_page.sh` with `trophies`, `trophies-thps4`, `trophies-open-ID`; `TROPHIES=`, `SCORES=`, `INI=`, `IMPORTED=` |
 | The cups | `scripts/play/shots/trophy_sheet.sh` |
 
-Tests' variables: `OT_TROPHY_PREVIEW=POLL[:id,...]` (shown, not logged), `OT_TROPHY_FONTS=DIR` (Wine has no Segoe UI), `OT_TROPHY_SHOTS=DIR` (the window with each card). The card's clock is the wall's and the polls are
+Tests' variables: `OT_TROPHY_PREVIEW=POLL[:id,...]` (shown, not logged), `OT_TROPHY_FONT=none` (as if the font file were not there: the messages), `OT_TROPHY_SHOTS=DIR` (the window with each card). The card's clock is the wall's and the polls are
 not: `OT_PACING=lockstep` for a card at a given poll. The chimes are in `OT_AUDIO_TAP`.

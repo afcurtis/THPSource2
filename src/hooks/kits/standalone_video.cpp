@@ -300,6 +300,7 @@ void OT_HAL_CALL rec_draw_sprite(const OtHalDrawState* state, const OtHalRect* s
 }
 // ---- the frame counter and the screenshot key (the player's options) ------------------------------------------------------------------------------
 bool g_show_fps = false;
+std::string g_pack_utf8;   // the texture pack's folders
 bool g_log_fps = false;   // OT_FPS=log: the counter also goes to the log, once a half second
 std::string g_screenshots;          // the directory; empty = no screenshot key
 std::int32_t g_picture_width = 640;   // the mode: the size the game draws in
@@ -1099,18 +1100,17 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         }
         if (const char* pack = std::getenv("OT_TEXTURE_PACK"); (pack != nullptr && *pack != '\0') || !dreamcast.empty()) {
             // as UTF-8, which SDL_LoadPNG takes a file name in (the narrow getenv gives the ANSI code page's bytes: a folder named outside ASCII loaded nothing)
-            static std::string pack_utf8;
             wchar_t wide[1024] = {};   // two folders can be named, joined by '|'
             const DWORD length = GetEnvironmentVariableW(L"OT_TEXTURE_PACK", wide, 1024);
             const int bytes = length != 0 && length < 1024 ? WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), nullptr, 0, nullptr, nullptr) : 0;
             if (bytes > 0) {
-                pack_utf8.assign(static_cast<std::size_t>(bytes), '\0');
-                WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), pack_utf8.data(), bytes, nullptr, nullptr);
+                g_pack_utf8.assign(static_cast<std::size_t>(bytes), '\0');
+                WideCharToMultiByte(CP_UTF8, 0, wide, static_cast<int>(length), g_pack_utf8.data(), bytes, nullptr, nullptr);
             } else {
-                pack_utf8 = pack != nullptr ? pack : "";
+                g_pack_utf8 = pack != nullptr ? pack : "";
             }
             if (!dreamcast.empty()) {   // last: an upscaled picture of the same key wins
-                pack_utf8 += (pack_utf8.empty() ? "" : "|") + dreamcast;
+                g_pack_utf8 += (g_pack_utf8.empty() ? "" : "|") + dreamcast;
                 std::printf("video: texture pack, the Dreamcast disc's pictures: %s\n", dreamcast.c_str());
             }
             options.pack_original = [](std::int32_t width, std::int32_t height, const void* pixels, void* original) {   // the golf cart's paints (standalone_ride.cpp)
@@ -1118,7 +1118,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
                 return ask != nullptr ? ask(width, height, pixels, original) : -1;
             };
             options.pack_recolour = [](int which, std::uint32_t* pixels, std::size_t count) { opentony::runtime::ride::state().pack_recolour(which, pixels, count); };
-            options.texture_pack = pack_utf8.c_str();   // copied by the backend
+            options.texture_pack = g_pack_utf8.c_str();   // copied by the backend
             options.texture_pack_log = std::getenv("OT_TEXTURE_PACK_LOG") != nullptr && std::atoi(std::getenv("OT_TEXTURE_PACK_LOG")) != 0 ? 1 : 0;
         }
         if (const char* scaling = std::getenv("OT_SCALING")) {
@@ -1222,7 +1222,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     }
     texdump::start(kits);
     if (g_inner != nullptr) {
-        trophycard::start(kits, g_show_fps);
+        trophycard::start(kits, g_show_fps, g_pack_utf8);
     }
     set_video(&kRecording);
     // OT_VIDEO_NORECORD=1 (with OT_VIDEO_DIR, which a headless run needs to start the SDL video): no frame stream is kept, as in the player's run (perf/run.py times the game with it)

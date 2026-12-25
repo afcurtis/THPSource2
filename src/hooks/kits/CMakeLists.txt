@@ -112,7 +112,7 @@ set(OPENTONY_HAL_DIR "${OPENTONY_ROOT}/src/hal")
 add_library(opentony_spike_video SHARED ${OPENTONY_SPIKE_VIDEO_MAIN} ${OPENTONY_SPIKE_VIDEO_DIAG_WINDOWS} ${OPENTONY_SPIKE_VIDEO_SOURCES})
 set_target_properties(opentony_spike_video PROPERTIES PREFIX "" OUTPUT_NAME opentony_spike_video)
 target_include_directories(opentony_spike_video PRIVATE "${OPENTONY_ROOT}/src")
-target_include_directories(opentony_spike_video SYSTEM PRIVATE "${OPENTONY_SDL3_INCLUDE}" "${OPENTONY_IMGUI_SOURCE}")   # Dear ImGui: imstb_truetype.h only
+target_include_directories(opentony_spike_video SYSTEM PRIVATE "${OPENTONY_SDL3_INCLUDE}")
 target_compile_definitions(opentony_spike_video PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(opentony_spike_video PRIVATE -Wall -Wextra)
 set_source_files_properties("${OPENTONY_ROOT}/src/hooks/kits/standalone_trophy_card.cpp" PROPERTIES COMPILE_OPTIONS -std=gnu++20)   # the trophies' headers

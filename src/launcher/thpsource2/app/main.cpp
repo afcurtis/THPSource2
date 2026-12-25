@@ -12506,7 +12506,7 @@ int main(int argc, char** argv) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     style_ui(scale);
     std::error_code ec;
-    const auto& [font, semibold, symbols] = opentony::find_ui_fonts();   // ui_fonts.hpp: the game's trophy card has the same
+    const auto& [font, semibold, symbols] = opentony::find_ui_fonts();
     float font_px = 18.0f;
     if (fs::is_regular_file(font, ec)) {
         io.Fonts->AddFontFromFileTTF(utf8_of(font).c_str(), 18.0f * scale);
