@@ -117,6 +117,7 @@ set(OPENTONY_LAUNCHER_SOURCES
     "${_launcher}/core/film_library.cpp"
     "${_launcher}/core/media_files.cpp"
     "${_launcher}/core/song_library.cpp"
+    "${_launcher}/core/music_index.cpp"
     "${_launcher}/core/psx_film.cpp"
     "${_launcher}/core/ps1_assets.cpp"
     "${_launcher}/core/psx6_convert.cpp"

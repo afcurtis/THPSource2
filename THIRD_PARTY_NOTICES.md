@@ -124,12 +124,13 @@ distributed with THPSource2 is that tarball, **unmodified**.
 - **What is built** (`re/config/ffmpeg.yml`, `tony setup ffmpeg`): a decode-only, shared build (32-bit and x86-64) by the llvm-mingw toolchain with
   `--disable-everything` and then only the Bink demuxer, the three Bink decoders (`bink`, `binkaudio_dct`, `binkaudio_rdft`), for the movies of
   a player's own THPS1 Dreamcast disc the `mpegps` and `mpegvideo` demuxers, the `mpeg1video`, `mpeg2video` and `adpcm_adx` decoders and the `mpegvideo`
-  and `adx` parsers (all LGPL), and the `file` protocol; no encoders, no filters, no network, no assembly. It is configured **without** `--enable-gpl`,
+  and `adx` parsers, and for the player's own songs (MP3, M4A/AAC, FLAC, Ogg Vorbis, Opus, WAV, WMA, AIFF) FFmpeg's own demuxers, decoders and parsers of
+  those formats (all LGPL), and the `file` protocol; no encoders, no filters, no network, no assembly. It is configured **without** `--enable-gpl`,
   `--enable-nonfree` and `--enable-version3` and with no external library, so no GPL or non-free code is compiled in; `tony setup
   ffmpeg` refuses a build whose `config.h` turns one of them on.
 - **The Linux build** (`tony setup linux`): the same source and options, built by clang for x86-64 Linux into `libavutil.so.60`,
-  `libavcodec.so.62` and `libavformat.so.62`, shipped in the release's `Build/` and loaded the same way.
-- **How it is linked**: dynamically. `avutil-60.dll`, `avcodec-62.dll` and `avformat-62.dll` keep FFmpeg's own names and are loaded at
+  `libswresample.so.6`, `libavcodec.so.62` and `libavformat.so.62`, shipped in the release's `Build/` and loaded the same way.
+- **How it is linked**: dynamically. `avutil-60.dll`, `swresample-6.dll`, `avcodec-62.dll` and `avformat-62.dll` keep FFmpeg's own names and are loaded at
   run time by `movie_source.cpp` (`OPENTONY_FFMPEG_DIR`, else beside the program); a player may replace them with their own build of
   the same major versions. THPSource2's code is not linked into them.
 - **Obligations for a distribution** (met by `tony release package`, milestone 12): the release folder ships these DLLs with FFmpeg's

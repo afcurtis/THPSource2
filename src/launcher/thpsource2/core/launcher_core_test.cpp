@@ -28,6 +28,7 @@
 #include "film_library.hpp"
 #include "media_files.hpp"
 #include "level_bars.hpp"
+#include "music_index.hpp"
 #include "song_library.hpp"
 #include "xa_song.hpp"
 #include "psx_film.hpp"
@@ -45,6 +46,7 @@
 #include <array>
 #include <bit>
 #include <chrono>
+#include <thread>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -340,7 +342,7 @@ void test_settings() {
     game.autokick = 2;
     game.vibration = 0;
     game.unlock_cheats = game.unlock_movies = true;
-    game.last_camera = 1;   // [Game] LastCamera's Default far (remember on by default)
+    game.last_camera = 1;   // [Game] LastCamera's Default far 
     game.music_level = 3;
     game.quick_start = true;
     game.quick_level = 12;
@@ -432,11 +434,10 @@ void test_settings() {
     }
     CHECK(default_settings().trophy_popups && default_settings().trophy_sound);
     CHECK(gvalue("OT_CAMERA_VIEWS") == "5");   // the five cameras by default
-    CHECK(gvalue("OT_REMEMBER_CAMERA") == "1");   // the game writes [Game] LastCamera (remember on by default)
+    CHECK(gvalue("OT_REMEMBER_CAMERA") == "1");   // the game writes [Game] LastCamera 
     {
-        // Remember last used camera: on by default; a single-screen launch starts on the remembered camera and names the file; Classic turns High, Low and Wide
-        // into Default close; off, or a Split Screen, the game's first camera and no file
-        CHECK(default_settings().remember_camera);
+        // a single-screen launch starts on the camera last used and has the game write the next; Classic turns High, Low and Wide into Default close; a Split Screen
+        // the game's first camera and nothing written
         auto camera_env = [](const Settings& s) {
             std::string camera = "<absent>", file = "<absent>", views = "<absent>";
             for (const auto& [key, value] : launch_environment(s, "")) {
@@ -458,8 +459,6 @@ void test_settings() {
         CHECK(start_camera(one) == 0);
         one.last_camera = 1;
         CHECK(camera_env(one) == "2|1|");
-        one.remember_camera = false;   // off: the game's first camera, nothing written
-        CHECK(camera_env(one) == "||" && start_camera(one) == 0);
         Settings split = game;
         split.last_camera = 4;
         split.split_start = true;   // a Split Screen keeps its own cameras
@@ -472,19 +471,13 @@ void test_settings() {
         // the old Saves\camera.txt as the game wrote it (taken once into LastCamera); anything else is Default close
         CHECK(parse_camera_file("3\r\n") == 3 && parse_camera_file("4") == 4 && parse_camera_file(" 1 \n") == 1 && parse_camera_file("0\r\n") == 0);
         CHECK(parse_camera_file("") == 0 && parse_camera_file("5\r\n") == 0 && parse_camera_file("-1") == 0 && parse_camera_file("12") == 0 && parse_camera_file("x") == 0);
-        // the box round-trips; the old Starting camera (DefaultCamera) is ignored; a file without the box has it on with Extended, off with Classic
-        IniFile remember_file;
+        // an old file's box, off or on, is not read, and goes nowhere
+        IniFile remember_file = IniFile::parse("[Game]\nRememberCamera=0\nCameraViews=0\nLastCamera=1\n");
+        CHECK(camera_env(read_settings(remember_file)) == "2|1|");
         write_settings(remember_file, one);
-        CHECK(!read_settings(remember_file).remember_camera && !remember_file.get("Game", "DefaultCamera"));
-        one.remember_camera = true;
-        write_settings(remember_file, one);
-        CHECK(read_settings(remember_file).remember_camera);
         CHECK(read_settings(remember_file).last_camera == 1 && remember_file.get_int("Game", "LastCamera", -1) == 1);   // the camera as the game writes it
         CHECK(read_settings(IniFile::parse("[Game]\nLastCamera=4\n")).last_camera == 4 && read_settings(IniFile::parse("[Game]\nLastCamera=9\n")).last_camera == 4);
         CHECK(read_settings(IniFile::parse("[Game]\n")).last_camera == 0);
-        CHECK(read_settings(IniFile::parse("[Game]\nDefaultCamera=3\nCameraViews=1\n")).remember_camera);
-        CHECK(!read_settings(IniFile::parse("[Game]\nDefaultCamera=3\nCameraViews=0\n")).remember_camera);
-        CHECK(read_settings(IniFile::parse("[Game]\n")).remember_camera);
         {
             Settings two = game;
             two.camera_views = 0;
@@ -896,7 +889,7 @@ void test_settings() {
         CHECK(read_settings(IniFile::parse("[Game]\nInitials=AFC\n")).initials == "AFC" && read_settings(IniFile::parse("[Game]\nInitials=XXXXX\n")).initials.empty() &&
               read_settings(IniFile::parse("[Game]\n")).initials.empty());
     }
-    CHECK(reloaded.unlock_movies && reloaded.remember_camera && reloaded.music_level == 3 && reloaded.sfx_level == 10);
+    CHECK(reloaded.unlock_movies && reloaded.music_level == 3 && reloaded.sfx_level == 10);
     CHECK(reloaded.internal_resolution == 1 && reloaded.fog_distance == kFogOffDistance);
     const Settings placeholder = read_settings(IniFile::parse("[Graphics]\nUsePSXTextures=1\nFogDistance=150\nTextureFilter=0\nInternalResolution=0\n"));
     CHECK(!placeholder.use_psx_textures && placeholder.texture_filter == 1 && placeholder.internal_resolution == 2);   // the old placeholders' values were not choices
@@ -1026,17 +1019,22 @@ void test_settings() {
         Settings preset = enhanced;
         preset.supersample = 300;
         apply_preset(preset, 1);
-        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0 && !preset.remember_camera);
+        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0);
         apply_preset(preset, 2);
-        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0 && !preset.remember_camera);
+        CHECK(preset.supersample == 100 && !preset.smooth_cutouts && preset.camera_views == 0);
         CHECK(preset_of(preset, false) == 2);
         preset.camera_views = 1;   // the cameras are a preset option: Extended is no longer Original PSX
         CHECK(preset_of(preset, false) == -1);
         preset.camera_views = 0;
-        preset.remember_camera = true;   // so is the box: remembering is no longer Original PSX (the originals are vanilla)
-        CHECK(preset_of(preset, false) == -1);
+        CHECK(preset_of(preset, false) == 2);
+        for (const char* box : {"0", "1"}) {   // a file or a saved preset from when remembering the camera was a preset option still matches, whatever it said
+            IniFile old;
+            write_settings(old, preset);
+            old.set("Game", "RememberCamera", box);
+            CHECK(preset_of(read_settings(old), false) == 2);
+        }
         apply_preset(preset, 0);
-        CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1 && preset.remember_camera);
+        CHECK(preset.supersample == 100 && preset.smooth_cutouts && preset.camera_views == 1);
         CHECK(preset_of(default_settings(), false) == 0);
         // Button icons: Enhanced Automatic, Original PC Off, Original PSX its own; a file from before the option stays on its preset, and one on none has Automatic
         CHECK(preset.button_icons == 1 && default_settings().button_icons == 1);
@@ -1072,13 +1070,10 @@ void test_settings() {
             }
             CHECK(found);
         }
-        {   // a player's preset keeps the box; one saved before it reads it from its views (as THPSource2.ini does)
-            Settings mine = preset;
-            mine.remember_camera = false;
-            const std::vector<CustomPreset> back = read_presets(write_presets({CustomPreset{"Mine", mine}}));
-            CHECK(back.size() == 1 && !back[0].values.remember_camera && back[0].values.camera_views == 1);
-            const std::vector<CustomPreset> old = read_presets(IniFile::parse("[Old classic]\nCameraViews=0\nDefaultCamera=1\n[Old extended]\nCameraViews=1\n"));
-            CHECK(old.size() == 2 && !old[0].values.remember_camera && old[1].values.remember_camera);
+        {   // a player's preset saved while remembering the camera was a box: read without it, and it matches the settings made from it
+            const std::vector<CustomPreset> old = read_presets(IniFile::parse("[Old classic]\nCameraViews=0\nDefaultCamera=1\n[Old extended]\nCameraViews=1\nRememberCamera=0\n"));
+            CHECK(old.size() == 2 && old[0].values.camera_views == 0 && old[1].values.camera_views == 1);
+            CHECK(write_presets(old).text().find("RememberCamera") == std::string::npos);
         }
         // the originals are vanilla: no FPS counter, new gap message or added effects, the level's own time of day and weather; Enhanced leaves them
         Settings extras = enhanced;
@@ -1992,6 +1987,119 @@ void test_real_disc(const fs::path& scratch) {
     std::printf("launcher_core_test: disc image %s: %zu files, %llu bytes to import\n", path, plan.items.size(), static_cast<unsigned long long>(plan.total_bytes()));
 }
 
+// The player's own sound files: names, tags, added folders and the background index (core/music_index.hpp)
+void test_music_files(const fs::path& scratch) {
+    namespace music = opentony::music;
+    const auto named = [](const char* stem) {
+        music::Track track;
+        music::name_from_file(track, stem);
+        return track.band + "|" + track.title;
+    };
+    CHECK(named("Motorhead - Ace of Spades") == "Motorhead|Ace of Spades" && named("Loose Song") == "|Loose Song" && named("03 - AFI - The Boy") == "AFI|The Boy");
+    CHECK(named("03. The Boy") == "|The Boy" && named("03 The Boy") == "|The Boy" && named("12 - Title") == "|Title" && named("04) X") == "|X");
+    CHECK(named("311 - Down") == "311|Down" && named("99 Luftballons") == "|99 Luftballons" && named("50 Cent - In Da Club") == "50 Cent|In Da Club" && named("1979") == "|1979");
+    CHECK(named("24.7 Spyz - Jungle Boogie") == "24.7 Spyz|Jungle Boogie" && named("07") == "|07" && named("- odd") == "|- odd" && named("A - ") == "|A -");
+    CHECK(music::clean_tag(" Bj\xc3\xb6rk\n") == "Bj\xc3\xb6rk" && music::clean_tag("Bj\xf6rk") == "Bj\xc3\xb6rk" && music::clean_tag("a\tb") == "a b" && music::clean_tag("\xe6\x9d") == "\xc3\xa6\xc2\x9d");
+    CHECK(music::clean_tag(std::string(199, 'a') + "\xc3\xb6") == std::string(199, 'a'));
+    for (const char* good : {"a.mp3", "a.MP3", "a.m4a", "a.aac", "a.flac", "a.ogg", "a.opus", "a.wav", "a.wma", "a.aiff", "a.aif", "a.bik"}) {
+        CHECK(music::is_track_file(good));
+    }
+    CHECK(!music::is_track_file("cover.jpg") && !music::is_track_file("._a.mp3") && !music::is_track_file("list.m3u") && !music::is_track_file("mp3"));
+
+    const fs::path root = scratch / "OwnMusic", added = scratch / "M\u00fasic library", away = scratch / "away";
+    const auto write = [](const fs::path& file, const std::string& text) {
+        fs::create_directories(file.parent_path());
+        std::ofstream(file, std::ios::binary) << text;
+    };
+    write(root / "loose.mp3", "x");
+    write(added / "B" / "02 second.mp3", "x");
+    write(added / "B" / "01 first.flac", "x");
+    write(added / "a.ogg", "x");
+    write(added / "broken.wma", "bad");
+    write(added / "cover.jpg", "x");
+    const std::string path = music::utf8(added), gone = music::utf8(away);
+    const music::Folder folder = music::scan_added(path);
+    CHECK(folder.name == "dir:" + path && folder.pack_name == "M\xc3\xbasic library" && !folder.missing && folder.tracks.size() == 4);
+    CHECK(folder.tracks.size() == 4 && folder.tracks[0].title == "a" && folder.tracks[1].title == "first" && folder.tracks[2].title == "second" && folder.tracks[3].title == "broken");
+    CHECK(music::scan_added(gone).missing && music::scan_added(gone).tracks.empty());
+
+    int asked = 0;
+    const SoundReader reader = [&asked](const fs::path& file) -> std::optional<SoundInfo> {
+        ++asked;
+        if (file.extension() == ".wma") {
+            return SoundInfo{"", "", 0.0, false};
+        }
+        return SoundInfo{file.extension() == ".ogg" ? "" : "T " + file.stem().string(), "Band\xf6", 61.5, true};
+    };
+    const fs::path cache = scratch / "songs.tsv";
+    MusicIndex index;
+    MusicIndex::Shown shown;
+    const auto all = [&] {
+        index.start(root, {path, gone}, cache, reader);
+        index.wait(20.0);
+        CHECK(index.take(shown) && !shown.listing && !shown.reading && shown.packs.size() == 1 && shown.added.size() == 2 && shown.added[1].missing);
+        CHECK(shown.added[0].tracks[0].title == "a" && shown.added[0].tracks[0].band == "Band\xc3\xb6" && shown.added[0].tracks[1].title == "T 01 first" && shown.added[0].tracks[1].seconds == 61.5);
+        CHECK(shown.added[0].tracks[3].bad && !index.take(shown));
+    };
+    all();
+    CHECK(asked == 5);
+    all();   // from the cache, but for the one that would not play
+    CHECK(asked == 6);
+    write(added / "a.ogg", "another song");
+    all();   // a changed file is read again
+    CHECK(asked == 8);
+    fs::rename(added, scratch / "unplugged");   // the drive is away: its songs' tags are kept
+    index.start(root, {path}, cache, reader);
+    index.wait(20.0);
+    CHECK(index.take(shown) && shown.added.size() == 1 && shown.added[0].missing && asked == 8);
+    fs::rename(scratch / "unplugged", added);
+    all();
+    CHECK(asked == 9);
+    const std::vector<Album> albums = with_packs({}, shown.added);
+    CHECK(albums.size() == 1 && albums[0].name == "M\xc3\xbasic library" && albums[0].songs.size() == 3 && albums[0].songs[0].seconds == 61.5);
+
+    {   // a library of 5,000
+        for (int k = 0; k < 5000; ++k) {
+            write(scratch / "Big" / std::to_string(k / 100) / (std::to_string(k) + ".mp3"), "x");
+        }
+        const auto from = std::chrono::steady_clock::now();
+        index.start(root, {music::utf8(scratch / "Big")}, scratch / "big.tsv", reader);
+        CHECK(std::chrono::steady_clock::now() - from < std::chrono::milliseconds(200));   // the window's thread does not wait
+        index.wait(30.0);
+        CHECK(index.take(shown) && shown.added[0].tracks.size() == 5000 && shown.added[0].tracks[4999].seconds == 61.5);
+        index.start(root, {music::utf8(scratch / "Big")}, scratch / "none.tsv", [](const fs::path&) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); return std::optional<SoundInfo>(); });
+        index.wait(10.0, false);
+        const auto stopping = std::chrono::steady_clock::now();
+        index.stop();
+        CHECK(std::chrono::steady_clock::now() - stopping < std::chrono::milliseconds(900));   // closing the launcher does not wait for the rest
+    }
+
+    // the settings: kept, and only the ticked folders reach the game
+    Settings s = default_settings();
+    CHECK(s.music_dirs.empty());
+    s.music_dirs = path + "|D:/Songs";
+    s.music_folders_off = "dir:D:/Songs|.";
+    IniFile ini;
+    write_settings(ini, s);
+    s = read_settings(IniFile::parse(ini.text()));
+    const auto dirs = [](const Settings& of) {
+        for (const auto& [key, text] : launch_environment(of, "", 0, "C:\\Mods\\Music")) {
+            if (key == "OT_MUSIC_DIRS") {
+                return text;
+            }
+        }
+        return std::string("<absent>");
+    };
+    CHECK(s.music_dirs == path + "|D:/Songs" && dirs(s).empty());
+    s.custom_music = true;
+    CHECK(dirs(s) == path);
+
+    std::mt19937 random(3);
+    music::Playlist longer(6, false, random);
+    longer.continue_after(2);   // the list grew while its third song played
+    CHECK(longer.request(20, [](int from, int by) { return from + by; }, random) == 3);
+}
+
 // The custom soundtrack: the folder scan (src/launcher/music_library.hpp, the game's playlist reads the same), its settings and what reaches the game
 void test_music(const fs::path& scratch) {
     namespace music = opentony::music;
@@ -2022,6 +2130,7 @@ void test_music(const fs::path& scratch) {
         CHECK(folders[2].name == "Mine/Deeper" && folders[2].tracks.size() == 2 && folders[2].tracks[0].title == "A" && folders[2].tracks[1].title == "b");
     }
     CHECK(music::scan(scratch / "no such folder").empty());
+    test_music_files(scratch);
     CHECK(music::split_list(" Mine/Deeper | . ||") == std::vector<std::string>({"Mine/Deeper", "."}) && music::join_list({"a", "b c"}) == "a|b c");
     CHECK(music::is_off(music::split_list("a|."), ".") && !music::is_off(music::split_list("a|."), "b"));
 
@@ -5848,12 +5957,19 @@ void test_songs(const fs::path& scratch) {
         write(path, bink);
     }
     CHECK(song_seconds(packs / "loose.bik", false) == 20.0 && song_seconds(file, false) == 0.0);
-    CHECK(list_albums({}, {}, {}).empty());
-    std::vector<Album> albums = list_albums(game, {}, {});
+    CHECK(game_albums({}, {}).empty());
+    std::vector<Album> albums = game_albums(game, {});
     CHECK(albums.size() == 1 && albums[0].name == "THPS2" && albums[0].songs.size() == 2 && albums[0].songs[0].band == "Papa Roach" && albums[0].songs[1].seconds == 20.0 && !albums[0].songs[0].xa);
     std::ofstream(imported / "THPS3" / "music" / im::kSongsFile, std::ios::binary) << im::write_songs({{16, "song16.xa", 20, 37800, 2}});
     std::ofstream(imported / "THPS3" / "manifest.ini", std::ios::binary) << "[asset.music]\nversion = " << im::kKinds[im::kMusic].version << "\ncount = 1\n";
-    albums = list_albums(game, imported, packs);
+    {
+        MusicIndex index;
+        MusicIndex::Shown shown;
+        index.start(packs, {}, root / "songs.tsv", {});
+        index.wait(20.0);
+        CHECK(index.take(shown) && !fs::exists(root / "songs.tsv"));
+        albums = with_packs(game_albums(game, imported), shown.packs);
+    }
     CHECK(albums.size() == 5 && albums[0].name == "All songs" && albums[0].songs.size() == 5 && albums[1].name == "THPS2" && albums[2].name == "THPS3" && albums[2].songs[0].xa &&
           albums[2].songs[0].band == "Ramones" && albums[2].songs[0].seconds > 1.0 && albums[3].name == "Mods\\Music" && albums[4].name == "Mine");
 

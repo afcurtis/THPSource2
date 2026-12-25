@@ -17,28 +17,37 @@ inline constexpr float kPi = 3.14159265f;
 
 inline ImVec4 mix(const ImVec4& a, const ImVec4& b, float t) { return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t); }
 
-// A ring from `r0` to `r1` with a colour for each angle (radians) and place between its edges (0..1), smooth between them
+// A ring from `r0` to `r1` with a colour for each angle (radians) and place between its edges (0..1), smooth between them. Both edges fade out over a pixel, as ImGui's own shapes do
 template <typename Colour>
 void ring(ImDrawList* draw, ImVec2 c, float r0, float r1, int around, int across, Colour colour) {
     const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
-    draw->PrimReserve(around * across * 6, (around + 1) * (across + 1));
+    const float fade = std::min(0.5f, (r1 - r0) * 0.25f);
+    const int rows = across + 3;   // the places across, with a clear one outside each edge
+    draw->PrimReserve(around * (rows - 1) * 6, (around + 1) * rows);
     const unsigned int first = draw->_VtxCurrentIdx;
     for (int a = 0; a <= around; ++a) {
         const float angle = 2.0f * kPi * static_cast<float>(a) / static_cast<float>(around), x = std::cos(angle), y = std::sin(angle);
-        for (int k = 0; k <= across; ++k) {
-            const float t = static_cast<float>(k) / static_cast<float>(across), r = r0 + (r1 - r0) * t;
-            draw->PrimWriteVtx(ImVec2(c.x + x * r, c.y + y * r), uv, ImGui::ColorConvertFloat4ToU32(colour(angle, t)));
+        for (int k = 0; k < rows; ++k) {
+            const bool clear = k == 0 || k == rows - 1;
+            const float t = static_cast<float>(std::clamp(k - 1, 0, across)) / static_cast<float>(across);
+            const float r = k == 0 ? r0 - fade : k == rows - 1 ? r1 + fade : r0 + fade + (r1 - r0 - 2.0f * fade) * t;
+            ImVec4 shade = colour(angle, t);
+            shade.w *= clear ? 0.0f : 1.0f;
+            draw->PrimWriteVtx(ImVec2(c.x + x * r, c.y + y * r), uv, ImGui::ColorConvertFloat4ToU32(shade));
         }
     }
     for (int a = 0; a < around; ++a) {
-        for (int k = 0; k < across; ++k) {
-            const unsigned int at = first + static_cast<unsigned int>(a * (across + 1) + k), over = at + static_cast<unsigned int>(across + 1);
+        for (int k = 0; k + 1 < rows; ++k) {
+            const unsigned int at = first + static_cast<unsigned int>(a * rows + k), over = at + static_cast<unsigned int>(rows);
             for (const unsigned int v : {at, at + 1, over + 1, at, over + 1, over}) {
                 draw->PrimWriteIdx(static_cast<ImDrawIdx>(v));
             }
         }
     }
 }
+
+// Straight pieces enough for a circle of radius `r` pixels to look round: none is a twentieth of a pixel off it
+inline int round_pieces(float r) { return std::clamp(static_cast<int>(std::ceil(kPi / std::acos(1.0f - std::min(0.05f / std::max(r, 1.0f), 0.5f)))), 48, 512); }
 
 // The next UTF-8 character's bytes at `at`
 inline std::size_t character(const std::string& text, std::size_t at) {
@@ -92,7 +101,7 @@ inline void disc(ImDrawList* draw, ImVec2 c, float r, float turn, const std::str
         hash = (hash ^ static_cast<unsigned char>(ch)) * 16777619u;
     }
     const ImVec4 label = kLabels[hash % std::size(kLabels)];
-    const int around = small ? 48 : 128;
+    const int around = round_pieces(r);
     // the light stays where it is as the disc turns, but for a small sway: two bright fans across from each other, the colours on both sides of them
     const float light = -0.95f + 0.10f * std::sin(turn);
     ring(draw, c, r * 0.30f, r, around, small ? 2 : 6, [&](float angle, float t) {
@@ -106,7 +115,7 @@ inline void disc(ImDrawList* draw, ImVec2 c, float r, float turn, const std::str
         return mix(silver, ImVec4(red, green, blue, 1.0f), colours * 0.62f);
     });
     const float line = std::max(1.0f, r * 0.012f);
-    draw->AddCircle(c, r - line * 0.5f, IM_COL32(120, 124, 134, 255), around, line);
+    draw->AddCircle(c, r - line * 0.5f, IM_COL32(120, 124, 134, 255), around, line);   // (its outer edge is the disc's: both fade over the same pixel)
     draw->AddCircleFilled(c, r * 0.64f, ImGui::ColorConvertFloat4ToU32(label), around);
     ring(draw, c, r * 0.30f, r * 0.64f, around, 1, [&](float angle, float) {   // the same light on the print, fainter
         const float off = std::remainder(angle - light, kPi);
@@ -130,11 +139,11 @@ inline void disc(ImDrawList* draw, ImVec2 c, float r, float turn, const std::str
     draw->AddCircleFilled(c, r * 0.30f, IM_COL32(196, 200, 208, 255), around);   // the clear middle, and the hole on its spindle
     draw->AddCircle(c, r * 0.30f, IM_COL32(110, 114, 124, 255), around, line);
     if (!small) {
-        draw->AddCircle(c, r * 0.235f, IM_COL32(150, 154, 164, 255), 64, line);
-        draw->AddCircle(c, r * 0.22f, IM_COL32(236, 238, 242, 255), 64, line);
+        draw->AddCircle(c, r * 0.235f, IM_COL32(150, 154, 164, 255), around, line);
+        draw->AddCircle(c, r * 0.22f, IM_COL32(236, 238, 242, 255), around, line);
     }
-    draw->AddCircleFilled(c, r * 0.12f, IM_COL32(40, 42, 48, 255), 32);
-    draw->AddCircleFilled(ImVec2(c.x - r * 0.02f, c.y - r * 0.02f), r * 0.075f, IM_COL32(126, 130, 140, 255), 32);
+    draw->AddCircleFilled(c, r * 0.12f, IM_COL32(40, 42, 48, 255), around);
+    draw->AddCircleFilled(ImVec2(c.x - r * 0.02f, c.y - r * 0.02f), r * 0.075f, IM_COL32(126, 130, 140, 255), around);
 }
 
 // A brushed metal plate: a line of its own shade for each row of pixels, inside rounded corners

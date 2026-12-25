@@ -212,22 +212,28 @@ std::uint32_t start_movie(const Args& args, const std::string& text) {
     const bool startup = args.size() > 2 && (args[2] & 0xff) != 0;
     std::lock_guard<std::mutex> lock(g_lock);
     close_locked();
-    // the custom soundtrack (standalone_music.cpp): a level song may be the player's file, or another of the game's
-    const MusicChoice custom = music ? music_choice(name) : MusicChoice();
-    const std::string path = !custom.replaced ? media_path(name, music) : custom.disc ? media_path(custom.file, true) : custom.file;
-    std::string error;
-    // a music file is read for its sound; a movie for its picture and its sound
-    const std::uint64_t open_from = clock_us();
-    std::unique_ptr<hal::MovieSource> source =
-        custom.replaced && !custom.disc && is_disc_song(path) ? open_disc_song(path, error) : hal::MovieSource::open(path, !music, true, error);
-    const double open_ms = static_cast<double>(clock_us() - open_from) / 1000.0;
-    if (source == nullptr) {
-        std::fprintf(stderr, "game: StartBinkMovie(%s): %s\n", name.c_str(), error.c_str());
-        if (custom.replaced && !custom.disc) {
-            music_open_failed(custom.file);   // the player's song: passed over from now on (the game asks for its next track)
+    std::string error, path;
+    std::unique_ptr<hal::MovieSource> source;
+    double open_ms = 0.0;
+    // the custom soundtrack (standalone_music.cpp): a level song may be the player's file, or another of the game's. One that cannot be played is passed over for the
+    // next at once, a few at a time (after them the game asks again, for its next track)
+    for (int tries = 0; tries < 16 && source == nullptr; ++tries) {
+        const MusicChoice custom = music ? music_choice(name) : MusicChoice();
+        const bool own = custom.replaced && !custom.disc;
+        path = !custom.replaced ? media_path(name, music) : custom.disc ? media_path(custom.file, true) : custom.file;
+        // a music file is read for its sound; a movie for its picture and its sound
+        const std::uint64_t open_from = clock_us();
+        source = own && is_disc_song(path) ? open_disc_song(path, error) : hal::MovieSource::open(path, !music, true, error);
+        open_ms = static_cast<double>(clock_us() - open_from) / 1000.0;
+        if (source != nullptr) {
+            if (own) music_opened(custom.file, source->info().artist, source->info().title);
+            break;
         }
-        return 0;
+        std::fprintf(stderr, "game: StartBinkMovie(%s): %s\n", name.c_str(), error.c_str());
+        if (!own) break;
+        music_open_failed(custom.file);
     }
+    if (source == nullptr) return 0;
     g_player.source = std::move(source);
     g_player.music = music;
     g_player.startup = startup;

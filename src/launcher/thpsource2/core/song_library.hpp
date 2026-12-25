@@ -7,12 +7,16 @@
 #include <string>
 #include <vector>
 
+namespace opentony::music {
+struct Folder;
+}
+
 namespace thpsource2 {
 
 struct Song {
     std::string title, band;   // the band may be empty (a pack without a pack.ini)
     std::filesystem::path path;
-    bool xa = false;           // a disc's .xa (xa_song.hpp) or .adx (runtime/adx_audio.hpp), else a Bink file
+    bool xa = false;           // a disc's .xa (xa_song.hpp) or .adx (runtime/adx_audio.hpp), else a file FFmpeg reads (Bink, or the player's MP3 and the like)
     double seconds = 0.0;      // 0: not known
 };
 struct Album {
@@ -20,9 +24,11 @@ struct Album {
     std::vector<Song> songs;
 };
 
-// THPS1 to THPS4 as far as they are there, then each pack of `packs` (Mods\Music), and in front of them "All songs" when there are several. The songs switched off in Audio > Soundtracks
-// too: those ticks are the game's. `game_folder`: the PC game's; `imported`: Data\Imported (empty: no discs)
-std::vector<Album> list_albums(const std::filesystem::path& game_folder, const std::filesystem::path& imported, const std::filesystem::path& packs);
+// THPS1 to THPS4 as far as they are there. The songs switched off in Audio > Soundtracks too: those ticks are the game's. `game_folder`: the PC game's; `imported`: Data\Imported
+// (empty: no discs)
+std::vector<Album> game_albums(const std::filesystem::path& game_folder, const std::filesystem::path& imported);
+// `games`, then the player's own folders with songs in them (music_index.hpp), and in front of them "All songs" when there are several
+std::vector<Album> with_packs(std::vector<Album> games, const std::vector<opentony::music::Folder>& packs);
 
 [[nodiscard]] bool is_adx(const std::filesystem::path& path);   // which of the two a disc's song is
 // A song's length without decoding it; 0 when the file does not say

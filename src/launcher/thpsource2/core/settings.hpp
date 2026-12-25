@@ -211,9 +211,7 @@ struct Settings {
     bool unlock_cheats = false;    // every cheat listed as earned (switch them on in Options > Cheats)
     bool unlock_movies = false;    // every movie of the Options > Movies list playable
     int camera_views = 1;          // the cameras the view button goes round: 0 Classic, the game's two; 1 Extended, all five ([Game] CameraViews)
-    // Remember last used camera ([Game] RememberCamera): a single-screen launch starts on the camera last chosen with the view button (the game writes it to
-    // [Game] LastCamera of this file, OT_REMEMBER_CAMERA); off, the game's first camera (Default close), as retail. A preset option: Enhanced on, the originals off
-    bool remember_camera = true;
+    // a single-screen launch starts on the camera last chosen with the view button (the game writes it to [Game] LastCamera of this file, OT_REMEMBER_CAMERA)
     int last_camera = 0;           // [Game] LastCamera, written by the game (0 Default close, 1 Default far, 2 High, 3 Low, 4 Wide); Saves\camera.txt until 2026-12-13, taken once
     bool arcade_start = false;     // never stored: the home page's Arcade tile sets it for one launch (OT_ARCADE=1; the game reads [Game] and [Arcade] itself)
     // [Arcade] (plans ArcadeMode.md A4b): Arcade's own time of day and weather, written by the game's Settings too (the launcher re-reads them after a run)
@@ -318,11 +316,12 @@ struct Settings {
     // [Sound] (THPSource2): the game's own Options > Sound levels, 0..10 as it shows them; the game starts with these every launch, whatever it was left at
     int music_level = 5;           // the game's stock music level
     int sfx_level = 10;            // and its stock effects level
-    // the custom soundtrack (src/hooks/kits/standalone_music.cpp): the player's own Bink files in <install>\Mods\Music play in levels in place of the game's songs
+    // the custom soundtrack (src/hooks/kits/standalone_music.cpp): the player's own sound files, in <install>\Mods\Music and in music_dirs, play in levels in place of the game's songs
     bool custom_music = false;
     bool music_shuffle = false;           // a random order, a new one each time round; off: the folders and files in name order
     bool music_include_default = false;   // the game's own songs are in the playlist too
     std::string music_folders_off;        // the packs switched off: folder names relative to Mods\Music ("." its own files), '|' between them
+    std::string music_dirs;               // [Sound] MusicDirs: the folders the player added, whole paths, '|' between them; one switched off is "dir:" and its path in the list above
     // the imported PSX discs' soundtracks (launcher/disc_music.hpp): in the playlist from the import on, with the game's own songs, shuffled; what is switched off is in
     // music_folders_off ("disc:THPS3", "disc:THPS3/song16.xa"). The next two stand for music_shuffle and music_include_default while custom_music is off: those were
     // no choice then, and an old settings file has them off

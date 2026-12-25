@@ -2,7 +2,8 @@
 //
 // The player's switches, from the launcher's Sound tab:
 //   OT_CUSTOM_MUSIC=1          on
-//   OT_MUSIC_DIR=<dir>         the music root, <install>\Mods\Music (src/launcher/music_library.hpp: every folder under it with a .bik is a pack)
+//   OT_MUSIC_DIR=<dir>         the music root, <install>\Mods\Music (src/launcher/music_library.hpp: every folder under it with a song is a pack)
+//   OT_MUSIC_DIRS=a|b          folders the player added, each with all below it. A song's own tags name it, read as it is opened (music_opened)
 //   OT_DISC_MUSIC=1            the soundtracks of the imported discs are in the playlist (src/launcher/disc_music.hpp), with or without OT_CUSTOM_MUSIC; nothing
 //                              imported: as if unset. The folder is OT_IMPORT_DIR, else Data\Imported
 //   OT_MUSIC_FOLDERS_OFF=a|b   packs switched off, by their names relative to the root ("." the root's own files); "disc:THPS3" a disc's, "disc:THPS3/song16.xa" a song
@@ -32,14 +33,20 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <random>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace opentony::kitdll {
@@ -113,6 +120,16 @@ struct List {
 };
 constexpr int kEverySong = -1;   // the key of the list of all items
 
+// The player's songs, listed on a thread of its own from the first music the game asks for (its menus'): a library of thousands, or a drive that has to spin up, holds nothing up
+struct Scan {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::vector<Item> found;     // under `mutex`, as `packs` and `done`: a folder's songs at a time
+    std::size_t packs = 0;
+    bool done = false;
+};
+constexpr std::chrono::milliseconds kScanWait{1500};   // how long a level's first song waits for the list
+
 struct State {
     bool read = false;
     bool on = false;
@@ -122,8 +139,12 @@ struct State {
     bool by_level = false;
     bool now_playing = true;
     std::string root;
+    std::vector<std::string> dirs;
     std::vector<std::string> off;
+    std::shared_ptr<Scan> scan;
     bool built = false;
+    bool waited = false;
+    bool partial = false;    // built from what the scan had found: built again when it is done
     std::vector<Item> items;
     std::vector<music::Folder> discs;   // the imported soundtracks, by kDiscSets
     std::map<int, List> lists;
@@ -152,6 +173,42 @@ std::filesystem::path imported_root() {
     return data.empty() ? std::filesystem::path("Data") / "Imported" : music::path_of(data) / ".." / ".." / "Imported";
 }
 
+void start_scan() {
+    g.scan = std::make_shared<Scan>();
+    std::thread([scan = g.scan, root = g.root, dirs = g.dirs, off = g.off] {
+        std::set<std::string> seen;   // a folder added beside one that holds it: each song once
+        const auto add = [&](const music::Folder& folder) {
+            if (folder.missing) {
+                std::printf("music: %s is not there; its songs are left out\n", folder.name.c_str());
+                std::fflush(stdout);
+            }
+            if (folder.tracks.empty() || music::is_off(off, folder.name)) {
+                return;
+            }
+            const std::lock_guard<std::mutex> lock(scan->mutex);
+            ++scan->packs;
+            for (const music::Track& track : folder.tracks) {
+                if (seen.insert(music::utf8(track.file)).second) {
+                    scan->found.push_back(Item{-1, -1, music::utf8(track.file), track.band, track.title});
+                }
+            }
+        };
+        for (const music::Folder& folder : music::scan(music::path_of(root))) {
+            add(folder);
+        }
+        const char* slow = std::getenv("OT_MUSIC_SCAN_TEST");   // a test switch: this many milliseconds between two added folders, as a slow drive's
+        for (const std::string& dir : dirs) {
+            add(music::scan_added(dir));
+            if (slow != nullptr) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(slow)));
+            }
+        }
+        const std::lock_guard<std::mutex> lock(scan->mutex);
+        scan->done = true;
+        scan->changed.notify_all();
+    }).detach();
+}
+
 void read_switches() {
     g.read = true;
     g.now_playing = flag("OT_MUSIC_NOW_PLAYING", false);   // (the song's name does not need the custom soundtrack)
@@ -165,6 +222,7 @@ void read_switches() {
     }
     g.by_level = flag("OT_MUSIC_BY_LEVEL", false);
     g.root = environment_utf8(L"OT_MUSIC_DIR");
+    g.dirs = music::split_list(environment_utf8(L"OT_MUSIC_DIRS"));
     g.off = music::split_list(environment_utf8(L"OT_MUSIC_FOLDERS_OFF"));   // (names of the scan's folders: UTF-8 too)
     g.shuffle = flag("OT_MUSIC_SHUFFLE", false);
     g.include_default = flag("OT_MUSIC_DEFAULT", false);
@@ -176,6 +234,9 @@ void read_switches() {
         std::fflush(stdout);
     }
     g.on = g.on || picked;
+    if (g.custom) {
+        start_scan();
+    }
     runtime::host_options().custom_soundtrack = g.on;   // the pause menu's TRACK line reads just SKIP TRACK: its number would name the disc track a song replaced
 }
 
@@ -193,20 +254,30 @@ int game_step(int from, int direction) {
     return -1;
 }
 
-void build_playlist() {
-    g.built = true;
+bool scan_done() {
+    const std::lock_guard<std::mutex> lock(g.scan->mutex);
+    return g.scan->done;
+}
+
+// False: the player's songs are still being looked for and there is none yet (the game's own song plays, and the next one asks again)
+bool build_playlist() {
     std::size_t packs = 0;
     std::size_t own = 0;
-    for (const music::Folder& folder : g.custom ? music::scan(music::path_of(g.root)) : std::vector<music::Folder>()) {
-        if (music::is_off(g.off, folder.name)) {
-            continue;
+    g.partial = false;
+    if (g.scan != nullptr) {
+        std::unique_lock<std::mutex> lock(g.scan->mutex);
+        g.partial = !g.scan->changed.wait_for(lock, g.waited ? std::chrono::milliseconds(0) : kScanWait, [] { return g.scan->done; });
+        g.waited = true;
+        if (g.partial && g.scan->found.empty()) {
+            std::printf("music: still looking for the custom soundtrack's songs\n");
+            std::fflush(stdout);
+            return false;
         }
-        ++packs;
-        for (const music::Track& track : folder.tracks) {
-            g.items.push_back(Item{-1, -1, music::utf8(track.file), track.band, track.title});
-            ++own;
-        }
+        g.items = g.scan->found;
+        packs = g.scan->packs;
+        own = g.items.size();
     }
+    g.built = true;
     for (std::size_t d = 0; d < g.discs.size(); ++d) {
         const int set = music::kDiscSets[d];
         const std::size_t before = own;
@@ -233,10 +304,11 @@ void build_playlist() {
         runtime::host_options().custom_soundtrack = false;   // the game's own music: TRACK shows its number again
         std::printf("music: no songs switched on (%s); the game's own music plays\n", g.root.c_str());
         std::fflush(stdout);
-        return;
+        return true;
     }
-    std::printf("music: custom soundtrack: %zu songs from %zu folders, %zu of the game's; %s\n", own, packs, disc, g.shuffle ? "shuffled" : "in order");
+    std::printf("music: custom soundtrack: %zu songs from %zu folders, %zu of the game's; %s%s\n", own, packs, disc, g.shuffle ? "shuffled" : "in order", g.partial ? " (more to come)" : "");
     std::fflush(stdout);
+    return true;
 }
 
 // The game whose level is played, as level_set.hpp numbers it (a song's Item::set)
@@ -256,6 +328,9 @@ List& list_of(int game) {
             }
         }
         list.order = std::make_unique<music::Playlist>(list.items.size(), g.shuffle, g.random);
+        if (const auto at = std::find(list.items.begin(), list.items.end(), g.last_entry); at != list.items.end()) {   // (a list built again)
+            list.order->continue_after(static_cast<std::size_t>(at - list.items.begin()));
+        }
     }
     return list;
 }
@@ -290,6 +365,19 @@ std::string font_text(const std::string& text) {
                 ++k;
                 continue;
             }
+        }
+        if ((c == 0xc4 || c == 0xc5) && k + 1 < text.size()) {   // U+0100..U+017F
+            static const char* const kLatinA = "AaAaAaCcCcCcCcDdDdEeEeEeEeEeGgGgGgGgHhHhIiIiIiIiIiIiJjKkkLlLlLlLlLlNnNnNnnNnOoOoOoOoRrRrRrSsSsSsSsTtTtTtUuUuUuUuUuUuWwYyYZzZzZzs";
+            const std::size_t at = (static_cast<std::size_t>(c - 0xc4) << 6) + (static_cast<unsigned char>(text[k + 1]) & 0x3fu);
+            out += kLatinA[at];
+            ++k;
+            continue;
+        }
+        if (c == 0xe2 && k + 2 < text.size() && static_cast<unsigned char>(text[k + 1]) == 0x80) {   // the quotes and dashes of U+2010..U+201F
+            const unsigned char mark = static_cast<unsigned char>(text[k + 2]);
+            out += mark >= 0x90 && mark <= 0x95 ? "-" : mark >= 0x98 && mark <= 0x9f ? "'" : "";
+            k += 2;
+            continue;
         }
         if (c >= 0x80) {
             continue;   // other non-ASCII bytes
@@ -470,11 +558,31 @@ MusicChoice music_choice(const std::string& name) {
     if (!g.on) {
         return game_plays(index);
     }
-    if (!g.built) {
-        build_playlist();
-        if (!g.on) {
-            return game_plays(index);
+    if (g.partial && scan_done()) {   // the whole list in place of its first part: on from the song that played last
+        const std::string last = g.last_entry < g.items.size() ? g.items[g.last_entry].path : std::string();
+        const std::vector<Item> before = std::move(g.items);
+        g.items.clear();
+        g.lists.clear();
+        g.last_entry = static_cast<std::size_t>(-1);
+        (void)build_playlist();
+        for (std::size_t k = 0; k < g.items.size() && !last.empty(); ++k) {
+            if (g.items[k].path == last) {
+                g.last_entry = k;
+            }
         }
+        for (const Item& item : before) {
+            if (item.bad) {
+                for (Item& now : g.items) {
+                    now.bad = now.bad || (now.disc < 0 && now.path == item.path);
+                }
+            }
+        }
+    }
+    if (!g.built && !build_playlist()) {
+        return game_plays(index);
+    }
+    if (!g.on) {
+        return game_plays(index);
     }
     const int key = list_key();
     List& list = list_of(key);
@@ -518,6 +626,20 @@ MusicChoice music_choice(const std::string& name) {
         choice.file = item.path;
     }
     return choice;
+}
+
+void music_opened(const std::string& file, const std::string& artist, const std::string& title) {
+    if (!g.on || g.last_entry >= g.items.size() || g.items[g.last_entry].path != file || (artist.empty() && title.empty())) {
+        return;
+    }
+    music::Track named;
+    named.band = g.items[g.last_entry].band;
+    named.title = g.items[g.last_entry].title;
+    music::apply_tags(named, music::clean_tag(artist), music::clean_tag(title));
+    if (g.pending) {
+        g.pending_band = named.band;
+        g.pending_title = named.title;
+    }
 }
 
 void music_open_failed(const std::string& file) {

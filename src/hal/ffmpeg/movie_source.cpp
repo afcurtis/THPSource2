@@ -6,8 +6,11 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/dict.h>
 #include <libavutil/frame.h>
 #include <libavutil/log.h>
+#include <libavutil/replaygain.h>
+#include <libswresample/version_major.h>
 }
 
 #ifdef _WIN32
@@ -19,8 +22,10 @@ extern "C" {
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <mutex>
 #include <vector>
 
 namespace opentony::hal {
@@ -41,6 +46,8 @@ struct Api {
     void (*frame_free)(AVFrame**) = nullptr;
     void (*frame_unref)(AVFrame*) = nullptr;
     void (*log_set_level)(int) = nullptr;
+    AVDictionaryEntry* (*dict_get)(const AVDictionary*, const char*, const AVDictionaryEntry*, int) = nullptr;
+    enum AVChannel (*channel_of)(const AVChannelLayout*, unsigned int) = nullptr;
     // avcodec
     const AVCodec* (*find_decoder)(enum AVCodecID) = nullptr;
     AVCodecContext* (*alloc_context)(const AVCodec*) = nullptr;
@@ -62,6 +69,7 @@ struct Api {
 };
 
 Api g_api;
+std::mutex g_load;   // the launcher opens files on several threads
 bool g_tried = false;
 std::string g_detail;
 
@@ -124,17 +132,21 @@ bool bind(HMODULE module, const char* name, T& target, std::string& missing) {
 }
 
 bool load_api() {
+    const std::lock_guard<std::mutex> lock(g_load);
     if (g_tried) return g_api.format != nullptr;
     g_tried = true;
     std::string tried;
     // the file names carry the major versions of the headers this was built with: a build of another major is refused here
 #ifdef _WIN32
     g_api.util = load_library("", "avutil-" OT_STR(LIBAVUTIL_VERSION_MAJOR) ".dll", tried);
+    // (avcodec's Opus decoder imports swresample: a build without it does not need the file)
+    if (std::string unused; g_api.util != nullptr) load_library("", "swresample-" OT_STR(LIBSWRESAMPLE_VERSION_MAJOR) ".dll", unused);
     g_api.codec = g_api.util != nullptr ? load_library("", "avcodec-" OT_STR(LIBAVCODEC_VERSION_MAJOR) ".dll", tried) : nullptr;
     g_api.format = g_api.codec != nullptr ? load_library("", "avformat-" OT_STR(LIBAVFORMAT_VERSION_MAJOR) ".dll", tried) : nullptr;
 #else
     // the shared objects' sonames carry the same major versions (the system's FFmpeg, or one in OPENTONY_FFMPEG_DIR or beside this module)
     g_api.util = load_library("", "libavutil.so." OT_STR(LIBAVUTIL_VERSION_MAJOR), tried);
+    if (std::string unused; g_api.util != nullptr) load_library("", "libswresample.so." OT_STR(LIBSWRESAMPLE_VERSION_MAJOR), unused);
     g_api.codec = g_api.util != nullptr ? load_library("", "libavcodec.so." OT_STR(LIBAVCODEC_VERSION_MAJOR), tried) : nullptr;
     g_api.format = g_api.codec != nullptr ? load_library("", "libavformat.so." OT_STR(LIBAVFORMAT_VERSION_MAJOR), tried) : nullptr;
 #endif
@@ -149,6 +161,8 @@ bool load_api() {
     ok &= bind(g_api.util, "av_frame_free", g_api.frame_free, missing);
     ok &= bind(g_api.util, "av_frame_unref", g_api.frame_unref, missing);
     ok &= bind(g_api.util, "av_log_set_level", g_api.log_set_level, missing);
+    ok &= bind(g_api.util, "av_dict_get", g_api.dict_get, missing);
+    ok &= bind(g_api.util, "av_channel_layout_channel_from_index", g_api.channel_of, missing);
     ok &= bind(g_api.codec, "avcodec_find_decoder", g_api.find_decoder, missing);
     ok &= bind(g_api.codec, "avcodec_alloc_context3", g_api.alloc_context, missing);
     ok &= bind(g_api.codec, "avcodec_parameters_to_context", g_api.parameters_to_context, missing);
@@ -182,6 +196,8 @@ std::int16_t to_pcm16(float value) {
 
 // ---- the source ------------------------------------------------------------------------------------------------------
 
+constexpr double kSongLevel = 4.0;   // dB (FfmpegSource::tagged_gain): the game's songs are at -12 to -15 dBFS RMS, ReplayGain's level is about -18
+
 struct StoredFrame {
     std::int32_t width = 0;
     std::int32_t height = 0;
@@ -200,6 +216,7 @@ public:
     }
 
     bool init(const std::string& path, bool want_video, bool want_audio, std::string& error) {
+        path_ = path;
         if (g_api.open_input(&format_, path.c_str(), nullptr, nullptr) < 0) {
             error = "cannot open " + path;
             return false;
@@ -208,6 +225,8 @@ public:
             error = "no stream information in " + path;
             return false;
         }
+        song_ = !want_video && std::strcmp(format_->iformat->name, "bink") != 0;
+        if (song_) return init_song(error, true);
         int picture_stream = -1;  // the video stream, whether or not it is decoded: its length is the length of the sound
         for (unsigned index = 0; index < format_->nb_streams; ++index) {
             const AVCodecParameters* parameters = format_->streams[index]->codecpar;
@@ -302,6 +321,7 @@ public:
     }
 
     bool rewind() override {
+        if (song_) return seek(0.0);
         if (g_api.seek_frame(format_, -1, 0, AVSEEK_FLAG_BACKWARD) < 0) return false;
         if (video_context_) g_api.flush_buffers(video_context_);
         if (audio_context_) g_api.flush_buffers(audio_context_);
@@ -312,7 +332,247 @@ public:
         return true;
     }
 
+    bool seek(double seconds) override {
+        if (!song_) return false;
+        const double to = std::max(0.0, seconds);
+        const AVStream* stream = format_->streams[audio_stream_];
+        const std::int64_t start = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
+        const double unit = static_cast<double>(stream->time_base.num) / stream->time_base.den;
+        // a little early: MP3 and Opus need the packets before for the first sound to be right
+        const std::int64_t target = start + static_cast<std::int64_t>(std::max(0.0, to - 0.2) / unit);
+        if (g_api.seek_frame(format_, audio_stream_, target, AVSEEK_FLAG_BACKWARD) >= 0) {
+            g_api.flush_buffers(audio_context_);
+        } else if (std::string error; !reopen(error)) {
+            ended_ = true;
+            audio_queue_.clear();
+            return false;
+        }
+        audio_queue_.clear();
+        ended_ = false;
+        errors_ = 0;
+        resample_at_ = 0.0;
+        skip_ = 0;
+        skip_to_ = to > 0.0 ? to : -1.0;
+        return true;
+    }
+
+    double measure_seconds() override {
+        if (!song_ || !info_.seconds_estimated) return info_.seconds;
+        const AVStream* stream = format_->streams[audio_stream_];
+        std::int64_t total = 0;
+        seek(0.0);
+        while (g_api.read_frame(format_, packet_) >= 0) {
+            if (packet_->stream_index == audio_stream_) total += packet_->duration;
+            g_api.packet_unref(packet_);
+        }
+        if (total > 0) info_.seconds = static_cast<double>(total) * stream->time_base.num / stream->time_base.den;
+        info_.seconds_estimated = false;
+        seek(0.0);
+        return info_.seconds;
+    }
+
 private:
+    // ---- a sound file of the player's
+
+    std::string tag(const char* name) const {
+        for (const AVDictionary* tags : {static_cast<const AVDictionary*>(format_->metadata), static_cast<const AVDictionary*>(format_->streams[audio_stream_]->metadata)}) {
+            if (const AVDictionaryEntry* entry = g_api.dict_get(tags, name, nullptr, 0); entry != nullptr && entry->value != nullptr && *entry->value != '\0') {
+                return entry->value;
+            }
+        }
+        return {};
+    }
+
+    // The ReplayGain of the file's tags (a number of dB), Opus's own (256ths of a dB, to a level 5 dB lower) or an MP3 encoder's, as a factor; the peak keeps it from
+    // clipping. The songs of the game are louder than ReplayGain's level: kSongLevel brings a tagged song to theirs
+    float tagged_gain() const {
+        double decibels = 0.0, peak = 0.0;
+        bool found = false;
+        if (const std::string text = tag("REPLAYGAIN_TRACK_GAIN"); !text.empty()) {
+            char* end = nullptr;
+            decibels = std::strtod(text.c_str(), &end);
+            found = end != text.c_str();
+            peak = std::strtod(tag("REPLAYGAIN_TRACK_PEAK").c_str(), nullptr);
+        } else if (const std::string opus = tag("R128_TRACK_GAIN"); !opus.empty()) {
+            char* end = nullptr;
+            decibels = std::strtod(opus.c_str(), &end) / 256.0 + 5.0;
+            found = end != opus.c_str();
+        } else {
+            const AVCodecParameters* parameters = format_->streams[audio_stream_]->codecpar;
+            for (int k = 0; k < parameters->nb_coded_side_data; ++k) {
+                const AVPacketSideData& side = parameters->coded_side_data[k];
+                if (side.type != AV_PKT_DATA_REPLAYGAIN || side.size < sizeof(AVReplayGain)) continue;
+                AVReplayGain gain;
+                std::memcpy(&gain, side.data, sizeof gain);
+                if (gain.track_gain == INT32_MIN) continue;
+                decibels = gain.track_gain / 100000.0;
+                peak = gain.track_peak / 100000.0;
+                found = true;
+            }
+        }
+        if (!found || !std::isfinite(decibels)) return 1.0f;
+        double factor = std::pow(10.0, std::clamp(decibels + kSongLevel, -24.0, 12.0) / 20.0);
+        if (std::isfinite(peak) && peak > 0.05) factor = std::min(factor, std::max(1.0 / peak, std::min(factor, 1.0)));
+        return static_cast<float>(factor);
+    }
+
+    bool init_song(std::string& error, bool probe) {
+        for (unsigned index = 0; index < format_->nb_streams && audio_stream_ < 0; ++index) {   // (a picture stream is the album's)
+            if (format_->streams[index]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) audio_stream_ = static_cast<int>(index);
+        }
+        if (audio_stream_ < 0) {
+            error = "there is no sound in the file";
+            return false;
+        }
+        if (!open_decoder(audio_stream_, audio_context_, error)) return false;
+        const AVStream* stream = format_->streams[audio_stream_];
+        for (unsigned index = 0; index < format_->nb_streams; ++index) {
+            if (static_cast<int>(index) != audio_stream_) format_->streams[index]->discard = AVDISCARD_ALL;
+        }
+        info_.has_audio = true;
+        info_.title = tag("title");
+        info_.artist = tag("artist");
+        if (info_.artist.empty()) info_.artist = tag("album_artist");
+        info_.seconds_estimated = format_->duration_estimation_method == AVFMT_DURATION_FROM_BITRATE;
+        if (stream->duration > 0 && stream->duration != AV_NOPTS_VALUE) {
+            info_.seconds = static_cast<double>(stream->duration) * stream->time_base.num / stream->time_base.den;
+        } else if (format_->duration > 0) {
+            info_.seconds = static_cast<double>(format_->duration) / AV_TIME_BASE;
+        }
+        gain_ = tagged_gain();
+        if (packet_ == nullptr) packet_ = g_api.packet_alloc();
+        if (frame_ == nullptr) frame_ = g_api.frame_alloc();
+        if (packet_ == nullptr || frame_ == nullptr) return false;
+        if (!probe) return true;
+        // the first sound names the rate and the channels (HE-AAC's are twice its header's), and a file with none is no song
+        while (audio_queue_.empty() && packets_ < 2000 && pump()) {
+        }
+        if (audio_queue_.empty()) {
+            error = "no sound could be read from the file (damaged or copy-protected)";
+            return false;
+        }
+        return true;
+    }
+
+    // From the start again, for a file that cannot seek
+    bool reopen(std::string& error) {
+        g_api.free_context(&audio_context_);
+        g_api.close_input(&format_);
+        audio_stream_ = -1;
+        audio_queue_.clear();
+        ended_ = false;
+        packets_ = 0;
+        errors_ = 0;
+        skip_ = 0;
+        skip_to_ = -1.0;
+        if (g_api.open_input(&format_, path_.c_str(), nullptr, nullptr) < 0 || g_api.find_stream_info(format_, nullptr) < 0) {
+            error = "cannot open " + path_;
+            return false;
+        }
+        const MovieInfo kept = info_;
+        const bool ok = init_song(error, false);
+        info_ = kept;
+        return ok;
+    }
+
+    template <typename T>
+    static float sample_of(const std::uint8_t* data, std::size_t at, float scale) {
+        T value;
+        std::memcpy(&value, data + at * sizeof(T), sizeof(T));
+        return static_cast<float>(value) * scale;
+    }
+    static float frame_sample(const AVFrame& frame, int channels, int channel, int sample) {
+        const bool planar = frame.format >= AV_SAMPLE_FMT_U8P && frame.format != AV_SAMPLE_FMT_S64;
+        const std::uint8_t* data = frame.extended_data[planar ? channel : 0];
+        if (data == nullptr) return 0.0f;
+        const std::size_t at = planar ? static_cast<std::size_t>(sample) : static_cast<std::size_t>(sample) * static_cast<std::size_t>(channels) + static_cast<std::size_t>(channel);
+        float value = 0.0f;
+        switch (frame.format) {
+        case AV_SAMPLE_FMT_U8: case AV_SAMPLE_FMT_U8P: value = (static_cast<float>(data[at]) - 128.0f) / 128.0f; break;
+        case AV_SAMPLE_FMT_S16: case AV_SAMPLE_FMT_S16P: value = sample_of<std::int16_t>(data, at, 1.0f / 32768.0f); break;
+        case AV_SAMPLE_FMT_S32: case AV_SAMPLE_FMT_S32P: value = sample_of<std::int32_t>(data, at, 1.0f / 2147483648.0f); break;
+        case AV_SAMPLE_FMT_FLT: case AV_SAMPLE_FMT_FLTP: value = sample_of<float>(data, at, 1.0f); break;
+        case AV_SAMPLE_FMT_DBL: case AV_SAMPLE_FMT_DBLP: value = sample_of<double>(data, at, 1.0f); break;
+        default: break;
+        }
+        return std::isfinite(value) ? value : 0.0f;
+    }
+
+    // One or two channels at the song's rate, whatever the file changes to on the way
+    void store_song(const AVFrame& frame) {
+        const int channels = frame.ch_layout.nb_channels;
+        if (channels <= 0 || frame.nb_samples <= 0 || frame.sample_rate <= 0) return;
+        if (info_.audio_rate == 0) {
+            info_.audio_rate = frame.sample_rate;
+            info_.audio_channels = std::min(channels, 2);
+        }
+        if (skip_to_ >= 0.0) {   // the first sound after a seek: where it is, and so how much of it comes before the moment asked for
+            const AVStream* stream = format_->streams[audio_stream_];
+            const std::int64_t start = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
+            const std::int64_t stamp = frame.pts != AV_NOPTS_VALUE ? frame.pts : frame.best_effort_timestamp;
+            const double at = stamp != AV_NOPTS_VALUE ? static_cast<double>(stamp - start) * stream->time_base.num / stream->time_base.den : 0.0;
+            skip_ = static_cast<std::int64_t>(std::max(0.0, skip_to_ - at) * frame.sample_rate);
+            skip_to_ = -1.0;
+        }
+        int first = 0;
+        if (skip_ > 0) {
+            first = static_cast<int>(std::min<std::int64_t>(skip_, frame.nb_samples));
+            skip_ -= first;
+        }
+        // each channel's share of the left and the right
+        std::vector<std::pair<float, float>> share(static_cast<std::size_t>(channels), {0.0f, 0.0f});
+        if (channels == 1) {
+            share[0] = {1.0f, 1.0f};
+        } else if (channels == 2) {
+            share[0] = {1.0f, 0.0f};
+            share[1] = {0.0f, 1.0f};
+        } else {
+            float left = 0.0f, right = 0.0f;
+            for (int k = 0; k < channels; ++k) {
+                auto& [l, r] = share[static_cast<std::size_t>(k)];
+                switch (g_api.channel_of(&frame.ch_layout, static_cast<unsigned int>(k))) {
+                case AV_CHAN_FRONT_LEFT: l = 1.0f; break;
+                case AV_CHAN_FRONT_RIGHT: r = 1.0f; break;
+                case AV_CHAN_FRONT_CENTER: case AV_CHAN_BACK_CENTER: l = r = 0.7071f; break;
+                case AV_CHAN_BACK_LEFT: case AV_CHAN_SIDE_LEFT: l = 0.7071f; break;
+                case AV_CHAN_BACK_RIGHT: case AV_CHAN_SIDE_RIGHT: r = 0.7071f; break;
+                case AV_CHAN_LOW_FREQUENCY: break;
+                default: (k == 0 ? l : r) = k < 2 ? 1.0f : 0.0f; break;   // an unnamed layout: its first two
+                }
+                left += l;
+                right += r;
+            }
+            for (auto& [l, r] : share) {
+                l /= std::max(left, 1.0f);
+                r /= std::max(right, 1.0f);
+            }
+        }
+        const auto put = [&](int sample) {
+            float left = 0.0f, right = 0.0f;
+            for (int k = 0; k < channels; ++k) {
+                const auto& [l, r] = share[static_cast<std::size_t>(k)];
+                if (l == 0.0f && r == 0.0f) continue;
+                const float value = frame_sample(frame, channels, k, sample);
+                left += value * l;
+                right += value * r;
+            }
+            if (info_.audio_channels == 1) {
+                audio_queue_.push_back((channels == 1 ? left : (left + right) * 0.5f) * gain_);
+            } else {
+                audio_queue_.push_back(left * gain_);
+                audio_queue_.push_back(right * gain_);
+            }
+        };
+        if (frame.sample_rate == info_.audio_rate) {
+            for (int sample = first; sample < frame.nb_samples; ++sample) put(sample);
+        } else {   // (a stream that changes its rate on the way: the nearest sample keeps its speed right)
+            const double step = static_cast<double>(frame.sample_rate) / info_.audio_rate;
+            double at = first + resample_at_;
+            for (; at < frame.nb_samples; at += step) put(static_cast<int>(at));
+            resample_at_ = at - frame.nb_samples;
+        }
+    }
+
     bool open_decoder(int stream, AVCodecContext*& context, std::string& error) {
         const AVCodecParameters* parameters = format_->streams[stream]->codecpar;
         const AVCodec* codec = g_api.find_decoder(parameters->codec_id);
@@ -321,6 +581,7 @@ private:
             return false;
         }
         context = g_api.alloc_context(codec);
+        if (context != nullptr && song_) context->pkt_timebase = format_->streams[stream]->time_base;   // (the padding of an MP3 or Opus file is left out by it)
         if (context == nullptr || g_api.parameters_to_context(context, parameters) < 0 ||
             g_api.open_codec(context, codec, nullptr) < 0) {
             error = "cannot open the stream's decoder";
@@ -333,6 +594,8 @@ private:
     bool pump() {
         if (ended_) return false;
         const int read = g_api.read_frame(format_, packet_);
+        if (read < 0 && song_ && read != AVERROR_EOF && ++errors_ < 50) return true;   // a damaged piece: on to what follows it
+        ++packets_;
         if (read < 0) {
             ended_ = true;
             if (video_context_) g_api.send_packet(video_context_, nullptr);
@@ -393,6 +656,10 @@ private:
     // Bink audio decodes to float: planar for the DCT variant, interleaved for the RDFT one; ADX (THPS1's Dreamcast films) to planar 16 bits. The HAL's streams take
     // 16-bit PCM.
     void store_audio(const AVFrame& frame) {
+        if (song_) {
+            store_song(frame);
+            return;
+        }
         const int channels = std::max(info_.audio_channels, 1);
         const std::size_t base = audio_queue_.size();
         audio_queue_.resize(base + static_cast<std::size_t>(frame.nb_samples) * static_cast<std::size_t>(channels));
@@ -426,6 +693,13 @@ private:
     bool ended_ = false;
     std::int64_t audio_limit_ = -1;      // sample frames Bink plays; -1: no limit
     std::int64_t audio_delivered_ = 0;
+    bool song_ = false;             // a sound file of the player's (init_song)
+    std::string path_;
+    float gain_ = 1.0f;
+    double skip_to_ = -1.0;         // the moment a seek asked for, until its first sound
+    std::int64_t skip_ = 0;         // samples to drop before it
+    double resample_at_ = 0.0;
+    int packets_ = 0, errors_ = 0;
     MovieInfo info_;
     std::deque<StoredFrame> video_queue_;
     StoredFrame current_;

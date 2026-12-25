@@ -79,7 +79,7 @@ Other docs cite this file by a section or paragraph name (`docs/LAUNCHER.md`, "U
 |---|---|---|
 | Setup and import | `docs/launcher/setup.md` | Finding the game files |
 | Every setting, its INI key and env var | `docs/launcher/settings.md` | the settings table, defaults of a new file, Presets, Original PSX, the launcher's tabs |
-| The home page and Arcade Mode | `docs/launcher/home.md` | Writing the launcher's text, The home page (the four doors, Settings > Player, Arcade Mode in the game), Movies (the films), Music (the music player), Controller moves on the home page, Starting camera (Remember last used camera), Quick start, Goals Speed Run and Competition, Quick play keeps the save file safe, Level Select in a quick start |
+| The home page and Arcade Mode | `docs/launcher/home.md` | Writing the launcher's text, The home page (the four doors, Settings > Player, Arcade Mode in the game), Movies (the films), Music (the music player), Controller moves on the home page, Starting camera, Quick start, Goals Speed Run and Competition, Quick play keeps the save file safe, Level Select in a quick start |
 | Graphics | `docs/launcher/graphics.md` | Supersampling and the downsample, The picture's shape, The 2D layer, The in-level HUD's layout, The render target, PSX colour, PSX textures, Fog, Unlocks, All movies, Frame rate |
 | Controls | `docs/launcher/controls.md` | Camera stick, Hotkeys, Rumble, The binding rules |
 | Audio | `docs/launcher/audio.md` | Volume, Custom soundtrack, Vehicle sounds |

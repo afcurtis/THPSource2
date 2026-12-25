@@ -349,7 +349,7 @@ struct Task {
 
 // GameFiles: one file dialog for anything the game can come from (THawk2.exe, a disc image, an installer, a zip); GameFolder: a folder dialog (a drive
 // letter, a copied disc, an installed game)
-enum class Pick { None, GameFiles, GameFolder, Ps1Disc };   // Ps1Disc: a THPS3 / THPS4 PSX disc image for its levels (plans THPS3+4.md L5)
+enum class Pick { None, GameFiles, GameFolder, Ps1Disc, MusicFolder };   // Ps1Disc: a THPS3 / THPS4 PSX disc image for its levels (plans THPS3+4.md L5)
 
 struct DialogSlot {
     std::mutex mutex;
@@ -1171,7 +1171,7 @@ private:
     bool deck_focus = false;
     // the Movies page's Music side: the albums, and the song playing (plans LauncherMusic.md M2). It plays on with any page shown
     bool film_music = false;                              // the side shown
-    std::vector<thpsource2::Album> song_albums;
+    std::vector<thpsource2::Album> song_games, song_albums;   // the games' alone; and with the player's own
     bool songs_read = false;                              // read when the side is first shown, and again after an import
     int song_album = 0;                                   // the album shown
     thpsource2::SongPlayer song;
@@ -1485,6 +1485,9 @@ private:
         } else if (purpose == Pick::Ps1Disc) {
             static const SDL_DialogFileFilter filters[] = {{"Disc images (.chd, .gdi, .cue, .bin, .iso, .cdi, .zip)", "chd;gdi;cue;bin;raw;iso;img;cdi;zip"}, {"All files", "*"}};
             SDL_ShowOpenFileDialog(on_dialog, userdata, window, filters, 2, start.c_str(), false);
+        } else if (purpose == Pick::MusicFolder) {
+            const char* music = SDL_GetUserFolder(SDL_FOLDER_MUSIC);
+            SDL_ShowOpenFolderDialog(on_dialog, userdata, window, music != nullptr ? music : start.c_str(), false);
         } else {
             SDL_ShowOpenFolderDialog(on_dialog, userdata, window, start.c_str(), false);
         }
@@ -1533,6 +1536,9 @@ private:
                                                                  : utf8_of(chosen.filename()) + " isn't a PlayStation or Dreamcast disc image, or a zip of one.";
                 levels_message_bad = true;
             }
+            break;
+        case Pick::MusicFolder:
+            add_music_folder(chosen);
             break;
         case Pick::None:
             break;
@@ -2217,6 +2223,7 @@ private:
             song_queue.clear();
             song_list.clear();
             song_albums.clear();
+            songs_read = false;
             std::string error;
             const bool ok = thpsource2::delete_media(static_cast<thpsource2::Media>(deleting_media), own_game(), imported_root(), error);
             set_status(ok ? (movies ? "All movies deleted." : "All music deleted.") : std::string("Couldn't delete all the ") + kMediaNames[deleting_media] + ": " + error + ".", !ok);
@@ -4272,6 +4279,8 @@ private:
             film_music = true;
             open_films();
             read_songs();
+            music_index.wait(10.0);
+            music_tick();
             if (at[0] >= 0 && at[0] < static_cast<int>(song_albums.size())) {
                 song_album = at[0];
                 if (at[1] >= 0 && at[1] < static_cast<int>(song_albums[static_cast<std::size_t>(song_album)].songs.size())) {
@@ -5080,7 +5089,7 @@ private:
         check_row("Trophy sound", "Plays a chime when you earn a trophy. Needs Trophies on in Display > HUD.", settings.trophy_sound);
         ImGui::EndDisabled();
 
-        if (!music_scanned) {
+        if (!music_index.started()) {
             rescan_music();
         }
         std::vector<std::string> off = opentony::music::split_list(settings.music_folders_off);
@@ -5088,25 +5097,21 @@ private:
         soundtracks(off, discs);
 
         section("Custom soundtrack");
-        if (check_row("Enabled", "Plays your own .bik songs and music packs from the Mods\\Music folder.", settings.custom_music) && settings.custom_music) {   // the ticks above stay as they are shown
-            settings.music_shuffle = discs ? settings.disc_music_shuffle : settings.music_shuffle;
-            settings.music_include_default = settings.disc_music_original;
+        if (check_row("Enabled", "Plays your own songs in levels: MP3, M4A, FLAC, OGG, WAV, WMA and more.", settings.custom_music) && settings.custom_music) {
+            custom_music_on();
         }
-        const bool none = std::all_of(music_folders.begin(), music_folders.end(), [](const opentony::music::Folder& folder) { return folder.tracks.empty(); });
-        note_if(none, "No songs in the folder yet");
         ImGui::BeginDisabled(!settings.custom_music);
         if (!discs) {   // (else they are above)
             check_row("Shuffle", nullptr, settings.music_shuffle);
         }
         std::size_t songs = 0;
-        row("Folders", "Untick a music pack to leave it out.");
+        row("Folders", "Untick a folder to leave it out.");
         ImGui::BeginGroup();
-        for (const opentony::music::Folder& folder : music_folders) {
+        // one folder's tick, how many songs it has and, for an added one, Remove; true when that was pressed
+        const auto folder_line = [&](const opentony::music::Folder& folder, const std::string& name, const std::string& place) {
+            ImGui::PushID(folder.name.c_str());
             bool on = !opentony::music::is_off(off, folder.name);
-            std::string place = folder.name == "." ? std::string("Mods\\Music") : "Mods\\Music\\" + folder.name;
-            std::replace(place.begin(), place.end(), '/', '\\');
-            const std::string label = (folder.pack_name.empty() ? place : folder.pack_name) + "##music:" + folder.name;
-            if (ImGui::Checkbox(label.c_str(), &on)) {
+            if (ImGui::Checkbox(name.c_str(), &on)) {
                 off.erase(std::remove(off.begin(), off.end(), folder.name), off.end());
                 if (!on) {
                     off.push_back(folder.name);
@@ -5115,26 +5120,123 @@ private:
             }
             tooltip(place.c_str());
             ImGui::SameLine();
-            ImGui::TextColored(kDim, "%zu song%s", folder.tracks.size(), folder.tracks.size() == 1 ? "" : "s");
-            songs += on ? folder.tracks.size() : 0;
+            const auto bad = static_cast<std::size_t>(std::count_if(folder.tracks.begin(), folder.tracks.end(), [](const opentony::music::Track& track) { return track.bad; }));
+            const std::size_t good = folder.tracks.size() - bad;
+            songs += on ? good : 0;
+            if (folder.missing) {
+                ImGui::TextColored(kNote, "Not found");
+                tooltip("Its songs are back when the folder is.");
+            } else {
+                if (good != 0 || bad == 0) {
+                    ImGui::TextColored(kDim, "%zu song%s", good, good == 1 ? "" : "s");
+                }
+                if (bad != 0) {
+                    if (good != 0) {
+                        ImGui::SameLine();
+                    }
+                    ImGui::TextColored(kNote, "%zu can't be played", bad);
+                    tooltip("Damaged or copy-protected files. The game skips them.");
+                }
+            }
+            bool removed = false;
+            if (folder.name.rfind(opentony::music::kAddedPrefix, 0) == 0) {
+                ImGui::SameLine();
+                removed = button("Remove");
+                tooltip("Takes the folder off this list. Your files stay where they are.");
+            }
+            ImGui::PopID();
+            return removed;
+        };
+        for (const opentony::music::Folder& folder : music_shown.packs) {
+            std::string place = folder.name == "." ? std::string("Mods\\Music") : "Mods\\Music\\" + folder.name;
+            std::replace(place.begin(), place.end(), '/', '\\');
+            (void)folder_line(folder, folder.pack_name.empty() ? place : folder.pack_name, place);
         }
-        if (none) {
+        std::string removed;
+        for (const opentony::music::Folder& folder : music_shown.added) {
+            if (folder_line(folder, folder.pack_name, folder.name.substr(std::string(opentony::music::kAddedPrefix).size()))) {
+                removed = folder.name;
+            }
+        }
+        if (music_shown.listing) {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "Add .bik songs or music packs, then Rescan.");
+            ImGui::TextColored(kDim, "Looking for songs...");
+        } else if (music_shown.packs.empty() && music_shown.added.empty()) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "No songs yet. Add a folder of music.");
         } else if (songs == 0 && !discs) {
             ImGui::TextColored(kNote, "No songs selected. The game's original soundtrack will play instead.");
         }
+        ImGui::EndDisabled();
+        if (button("Add folder")) {
+            open_dialog(Pick::MusicFolder);
+        }
+        tooltip("Pick a folder of music. Its songs play from where they are.");
+        ImGui::SameLine();
         if (button("Open folder")) {
             std::error_code ec;
             fs::create_directories(music_root(), ec);
             open_in_explorer(music_root());
         }
+        tooltip("Opens Mods\\Music. Songs and music packs you put there are found too.");
         ImGui::SameLine();
         if (button("Rescan")) {
             rescan_music();
         }
         ImGui::EndGroup();
-        ImGui::EndDisabled();
+        if (!removed.empty()) {
+            std::vector<std::string> dirs = opentony::music::split_list(settings.music_dirs);
+            std::erase(dirs, removed.substr(std::string(opentony::music::kAddedPrefix).size()));
+            settings.music_dirs = opentony::music::join_list(dirs);
+            std::erase(off, removed);
+            settings.music_folders_off = opentony::music::join_list(off);
+            rescan_music();
+        }
+    }
+
+    // The custom soundtrack switched on: the ticks above it stay as they are shown
+    void custom_music_on() {
+        const bool discs = has_disc_music();
+        settings.custom_music = true;
+        settings.music_shuffle = discs ? settings.disc_music_shuffle : settings.music_shuffle;
+        settings.music_include_default = settings.disc_music_original;
+    }
+
+    // Add folder's pick (Audio > Custom soundtrack): on the list, and the custom soundtrack is on
+    void add_music_folder(const fs::path& chosen) {
+        namespace mu = opentony::music;
+        std::string path = mu::utf8(chosen.lexically_normal());
+        while (path.size() > 1 && path.back() == '/' && path[path.size() - 2] != ':') {   // (D:/ is the drive)
+            path.pop_back();
+        }
+        std::vector<std::string> dirs = mu::split_list(settings.music_dirs);
+        const auto inside = [&](const fs::path& folder) {   // `chosen` is that folder or one below it
+            std::error_code ec;
+            for (fs::path at = mu::path_of(path); !at.empty(); at = at.parent_path()) {
+                if (fs::equivalent(at, folder, ec)) {
+                    return true;
+                }
+                if (at == at.parent_path()) {
+                    break;
+                }
+            }
+            return false;
+        };
+        if (path.find('|') != std::string::npos) {   // (the list's own mark; Windows has no such names)
+            set_status("A folder with | in its name can't be added.", true);
+            return;
+        }
+        if (inside(music_root()) || std::any_of(dirs.begin(), dirs.end(), [&](const std::string& dir) { return inside(mu::path_of(dir)); })) {
+            set_status("That folder's songs are in the list already.", false);
+            return;
+        }
+        dirs.push_back(path);
+        settings.music_dirs = mu::join_list(dirs);
+        if (!settings.custom_music) {
+            custom_music_on();
+        }
+        set_status("", false);
+        rescan_music();
     }
 
     // Audio > Soundtracks: the original game's and each imported PSX disc's, a tick a soundtrack and a song. The two settings that stand for Shuffle and the original songs
@@ -5250,33 +5352,33 @@ private:
         return std::any_of(disc_music.begin(), disc_music.end(), [](const opentony::music::Folder& disc) { return !disc.tracks.empty(); });
     }
 
-    // the custom soundtrack's folders (src/launcher/music_library.hpp), read when the Audio tab is first shown and on Rescan
-    std::vector<opentony::music::Folder> music_folders;
-    bool music_scanned = false;
+    // the player's own songs (core/music_index.hpp), read in the background from when the Audio tab or the Music page is first shown, and on Rescan
+    thpsource2::MusicIndex music_index;
+    thpsource2::MusicIndex::Shown music_shown;
     fs::path music_root() const { return where.mods() / "Music"; }
     void rescan_music() {
-        music_folders = opentony::music::scan(music_root());
-        music_scanned = true;
+        music_index.start(music_root(), opentony::music::split_list(settings.music_dirs), where.data() / "SongTags.tsv", thpsource2::read_sound);
+        music_shown.listing = music_shown.reading = true;
+    }
+    // Once a frame: what the index has found since
+    void music_tick() {
+        if (music_index.take(music_shown) && songs_read) {
+            fill_albums();
+        }
     }
 
     void gameplay_tab() {
-        const float saved_label = form_label;
-        form_label = px(280.0f);   // "THPS2 Classic Mode intro movies" is wider than the usual label column
         section("Skating");
         static const char* const kAutokick[] = {"Off", "On", "On until stopped"};   // in Settings::autokick's order
         combo_row("Autokick", "Keeps the skater rolling without pushing. \"On until stopped\" pauses it when you brake to a stop, until you push forward, ollie or do a trick.",
                   settings.autokick, kAutokick, 3);
         static const char* const kViews[] = {"Classic (2 views)", "Extended (5 views)"};
         combo_row("Camera views", "The cameras the in-game camera button switches between.", settings.camera_views, kViews, 2);
-        check_row("Remember last used camera", "Starts each run on the camera you last used.", settings.remember_camera);
 
-        section("Game");
-        check_row("THPS2 Classic Mode intro movies", "Plays the intro movies at startup.", settings.play_movies);
-
-        section("THPS2 Classic Mode unlocks");
-        check_row("All cheats", "Unlocks every cheat in Options > Cheats without changing your save.", settings.unlock_cheats);
-        check_row("All movies", "Unlocks every movie in Options > Movies without changing your save.", settings.unlock_movies);
-        form_label = saved_label;
+        section("THPS2 Classic Mode");
+        check_row("Intro movies", "Plays the intro movies at startup.", settings.play_movies);
+        check_row("All cheats unlocked", "Your save isn't changed.", settings.unlock_cheats);
+        check_row("All movies unlocked", "Your save isn't changed.", settings.unlock_movies);
     }
 
     // ------------------------------------------------------------ upscaled textures (docs/LAUNCHER.md, "Upscaled textures")
@@ -10327,9 +10429,20 @@ private:
     }
     static std::uint32_t song_seed() { return std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicksNS()); }
     void read_songs() {   // (the discs' songs are left alone while one is being added, as its films are)
-        song_albums = thpsource2::list_albums(game_dir, importing_levels() ? fs::path() : imported_root(), music_root());
-        song_album = std::clamp(song_album, 0, std::max(0, static_cast<int>(song_albums.size()) - 1));
+        song_games = thpsource2::game_albums(game_dir, importing_levels() ? fs::path() : imported_root());
+        if (!music_index.started()) {
+            rescan_music();
+        }
+        fill_albums();
         songs_read = true;
+    }
+    void fill_albums() {   // the album shown stays shown when others come in before it
+        const std::string shown = song_album < static_cast<int>(song_albums.size()) ? song_albums[static_cast<std::size_t>(song_album)].name : std::string();
+        std::vector<opentony::music::Folder> packs = music_shown.packs;
+        packs.insert(packs.end(), music_shown.added.begin(), music_shown.added.end());
+        song_albums = thpsource2::with_packs(song_games, packs);
+        const auto at = std::find_if(song_albums.begin(), song_albums.end(), [&](const thpsource2::Album& album) { return album.name == shown; });
+        song_album = at != song_albums.end() ? static_cast<int>(at - song_albums.begin()) : std::clamp(song_album, 0, std::max(0, static_cast<int>(song_albums.size()) - 1));
     }
 
     // Opens the queue's song; one that can't be opened (its file is gone) is passed over, `way` on, but for a song the player picked (way 0)
@@ -10393,6 +10506,7 @@ private:
 public:
     // Each time round the main loop, also while the window is minimised
     void song_tick() {
+        music_tick();
         song.tick();
         if (song.ended() && !song_seek_held) {
             if (song_queue.step(1, true, static_cast<thpsource2::SongRepeat>(settings.song_repeat))) {
@@ -10420,7 +10534,7 @@ private:
         const float space = ImGui::GetContentRegionAvail().y;
         const float bar = px(space < px(330.0f) ? kDeckLow : kDeckHeight);
         const float height = std::max(px(80.0f), space - bar - style.ItemSpacing.y * 2.0f);
-        const std::string playing = song_queue.empty() ? std::string() : utf8_of(song_list[song_queue.current()].path);
+        const fs::path playing = song_queue.empty() ? fs::path() : song_list[song_queue.current()].path;
 
         ImGui::BeginChild("##albums", ImVec2(px(250.0f), height), ImGuiChildFlags_NavFlattened);
         for (std::size_t k = 0; k < song_albums.size(); ++k) {
@@ -10458,26 +10572,35 @@ private:
             ImGui::TableSetupColumn("Band", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, ImGui::CalcTextSize("Length").x);
             ImGui::TableHeadersRow();
-            const auto at = std::find_if(album.songs.begin(), album.songs.end(), [&](const thpsource2::Song& each) { return !playing.empty() && playing == utf8_of(each.path); });
-            const std::size_t focus = at == album.songs.end() ? 0 : static_cast<std::size_t>(at - album.songs.begin());
-            for (std::size_t k = 0; k < album.songs.size(); ++k) {
-                const thpsource2::Song& each = album.songs[k];
-                const bool now = !playing.empty() && playing == utf8_of(each.path);
-                ImGui::PushID(static_cast<int>(k));
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                if (film_focus >= 0 && k == focus) {   // the page just opened: the song playing, else the album's first
-                    film_focus = -1;
-                    ImGui::SetKeyboardFocusHere();
+            ImGuiListClipper rows;   // (a library may have thousands)
+            rows.Begin(static_cast<int>(album.songs.size()));
+            int focus = -1;
+            if (film_focus >= 0 && !album.songs.empty()) {   // the page just opened: the song playing, else the album's first
+                const auto at = std::find_if(album.songs.begin(), album.songs.end(), [&](const thpsource2::Song& each) { return !playing.empty() && playing == each.path; });
+                focus = at == album.songs.end() ? 0 : static_cast<int>(at - album.songs.begin());
+                rows.IncludeItemByIndex(focus);
+            }
+            while (rows.Step()) {
+                for (int k = rows.DisplayStart; k < rows.DisplayEnd; ++k) {
+                    const thpsource2::Song& each = album.songs[static_cast<std::size_t>(k)];
+                    ImGui::PushID(k);
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    if (film_focus >= 0 && k == focus) {
+                        film_focus = -1;
+                        ImGui::SetKeyboardFocusHere();
+                    }
+                    if (ImGui::Selectable("##song", !playing.empty() && playing == each.path, ImGuiSelectableFlags_SpanAllColumns)) {
+                        start = k;
+                    }
+                    ImGui::SameLine(0.0f, 0.0f);
+                    ImGui::TextUnformatted(each.title.c_str());   // (a title may have ## in it)
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(each.band.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextColored(kDim, "%s", each.seconds > 0.0 ? film_time(each.seconds).c_str() : "");
+                    ImGui::PopID();
                 }
-                if (ImGui::Selectable(each.title.c_str(), now, ImGuiSelectableFlags_SpanAllColumns)) {
-                    start = static_cast<int>(k);
-                }
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(each.band.c_str());
-                ImGui::TableNextColumn();
-                ImGui::TextColored(kDim, "%s", each.seconds > 0.0 ? film_time(each.seconds).c_str() : "");
-                ImGui::PopID();
             }
             pad_scroll();
             ImGui::EndTable();

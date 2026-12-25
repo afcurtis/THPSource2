@@ -734,7 +734,6 @@ void copy_preset_options(const Settings& from, Settings& to) {
     to.autokick = from.autokick;
     to.vibration = from.vibration;
     to.camera_views = from.camera_views;
-    to.remember_camera = from.remember_camera;
     to.play_movies = from.play_movies;
     to.button_icons = from.button_icons;
 }
@@ -745,7 +744,7 @@ auto preset_options(const Settings& s) {
     return std::make_tuple(s.aspect, s.hud_size, s.grind_meter, s.music_now_playing, s.frame_rate, s.internal_resolution, s.msaa,
                            s.smooth_cutouts, s.supersample, s.texture_filter, s.anisotropy, s.sharp_hud, s.scaling, s.crt_curve, s.psx_colour, s.use_psx_textures,
                            fog_option_index(s.fog_distance), s.psx_dither, s.ambient_occlusion, s.true_colour, s.upscaled_textures, s.camera_stick,
-                           s.autokick, s.vibration, s.camera_views, s.remember_camera, s.play_movies, s.button_icons);
+                           s.autokick, s.vibration, s.camera_views, s.play_movies, s.button_icons);
 }
 
 // The keys of THPSource2.ini that hold the preset options, with their sections: a custom preset in Config\Presets.ini keeps these under its own section
@@ -758,7 +757,7 @@ constexpr PresetKey kPresetKeys[] = {
     {kGraphics, "PSXColor"},         {kGraphics, "MSAA"},           {kGraphics, "SmoothCutouts"},    {kGraphics, "Supersample"},   {kGraphics, "Scaling"},         {kGraphics, "CrtCurve"},
     {kGraphics, "UsePSXTextures"},   {kGraphics, "FogDistance"},    {kGraphics, "TextureFilter"}, {kGraphics, "Anisotropy"},
     {kGraphics, "SharpHud"},         {kGraphics, "UpscaledTextures"}, {kGraphics, "TrueColour"},     {kGraphics, "PSXDither"},     {kGraphics, "AmbientOcclusion"},
-    {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "CameraViews"},     {kGame, "RememberCamera"},
+    {kGraphics, "InternalResolution"}, {kGamepad, "CameraStick"},   {kGame, "Autokick"},             {kGame, "Vibration"},         {kGame, "CameraViews"},
     {kGame, "GrindMeter"},           {kSound, "MusicNowPlaying"},   {kLauncher, "PlayMovies"},         {kGamepad, "ButtonIcons"},
 };
 
@@ -848,7 +847,6 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.autokick = enhanced ? 2 : 1;
     s.vibration = enhanced ? 1 : 2;
     s.camera_views = enhanced ? 1 : 0;   // the originals the game's two cameras (Classic), Enhanced all five (Extended)
-    s.remember_camera = enhanced;        // the originals start every run on the game's first camera, as retail
     s.play_movies = true;
     s.button_icons = enhanced ? 1 : psx ? 4 : 0;   // Original PC's texts name the keys, as it did; the PlayStation's its own button pictures
     // The originals are vanilla: no FPS counter, no new gap message or trophy card, none of the added picture effects, the level's own time of day and weather
@@ -939,9 +937,6 @@ std::vector<CustomPreset> read_presets(const IniFile& ini) {
                 file.set(kPresetExtras[k].section, kPresetExtras[k].key, *value);
                 held.set(k);
             }
-        }
-        if (!ini.get(section, "RememberCamera")) {   // a preset saved before the box: as read_settings has it, on with Extended views, off with Classic
-            file.set(kGame, "RememberCamera", file.get_int(kGame, "CameraViews", 1) == 1 ? "1" : "0");
         }
         presets.push_back(CustomPreset{section, read_settings(file), held});
     }
@@ -1060,9 +1055,7 @@ Settings read_settings(const IniFile& ini) {
     s.unlock_cheats = ini.get_bool(kGame, "UnlockCheats", d.unlock_cheats);
     s.unlock_movies = ini.get_bool(kGame, "UnlockMovies", d.unlock_movies);
     s.camera_views = std::clamp(ini.get_int(kGame, "CameraViews", d.camera_views), 0, 1);
-    // a file from before the box (2026-12-13; its DefaultCamera, the old Starting camera, is ignored): on with Extended, off with Classic, so a file on a
-    // preset still matches it (Enhanced has both on, the originals both off)
-    s.remember_camera = ini.get_bool(kGame, "RememberCamera", s.camera_views == 1);
+    // (RememberCamera, a box until 2026-12-25, and DefaultCamera before it are not read: the last camera is always remembered)
     s.last_camera = std::clamp(ini.get_int(kGame, "LastCamera", 0), 0, 4);
     s.trick_tips = ini.get_bool(kGame, "TrickTips", d.trick_tips);
     s.new_gap_message = ini.get_bool(kGame, "NewGapMessage", d.new_gap_message);
@@ -1075,6 +1068,7 @@ Settings read_settings(const IniFile& ini) {
     s.music_include_default = ini.get_bool(kSound, "MusicIncludeDefault", d.music_include_default);
     s.music_now_playing = ini.get_bool(kSound, "MusicNowPlaying", d.music_now_playing);
     s.music_folders_off = ini.get(kSound, "MusicFoldersOff").value_or(d.music_folders_off);
+    s.music_dirs = ini.get(kSound, "MusicDirs").value_or(d.music_dirs);
     s.disc_music_shuffle = ini.get_bool(kSound, "DiscMusicShuffle", d.disc_music_shuffle);
     s.disc_music_original = ini.get_bool(kSound, "DiscMusicOriginal", d.disc_music_original);
     s.music_by_level = ini.get_bool(kSound, "MusicByLevel", d.music_by_level);
@@ -1304,7 +1298,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kGame, "UnlockCheats", s.unlock_cheats);
     ini.set_bool(kGame, "UnlockMovies", s.unlock_movies);
     ini.set_int(kGame, "CameraViews", s.camera_views);
-    ini.set_bool(kGame, "RememberCamera", s.remember_camera);
     ini.set_int(kGame, "LastCamera", s.last_camera);
     ini.set_bool(kGame, "TrickTips", s.trick_tips);
     ini.set_bool(kGame, "NewGapMessage", s.new_gap_message);
@@ -1317,6 +1310,7 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set_bool(kSound, "MusicIncludeDefault", s.music_include_default);
     ini.set_bool(kSound, "MusicNowPlaying", s.music_now_playing);
     ini.set(kSound, "MusicFoldersOff", s.music_folders_off);
+    ini.set(kSound, "MusicDirs", s.music_dirs);
     ini.set_bool(kSound, "DiscMusicShuffle", s.disc_music_shuffle);
     ini.set_bool(kSound, "DiscMusicOriginal", s.disc_music_original);
     ini.set_bool(kSound, "MusicByLevel", s.music_by_level);
@@ -1431,7 +1425,7 @@ int parse_camera_file(std::string_view text) {
 }
 
 int start_camera(const Settings& s) {
-    if (!s.remember_camera || s.split_start) {
+    if (s.split_start) {
         return 0;
     }
     const int camera = std::clamp(s.last_camera, 0, 4);
@@ -1528,11 +1522,11 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_UNLOCK", unlock);
     env.emplace_back("OT_CAMERA_VIEWS", s.camera_views == 1 ? "5" : "");   // the view button goes round the five cameras (runtime/core_display.cpp); unset: the game's two
     {
-        // Remember last used camera: a single-screen launch (Classic Mode, a Quick Start, Arcade) starts on the camera the game last wrote and writes the player's
-        // choices; off, and every Split Screen, the game's first camera and nothing written
+        // a single-screen launch (Classic Mode, a Quick Start, Arcade) starts on the camera the game last wrote and writes the player's choices; a Split Screen starts
+        // on the game's first camera, nothing written
         const int start = start_camera(s);
         env.emplace_back("OT_CAMERA", start == 0 ? "" : std::to_string(start + 1));   // 2 the far camera, 3..5 the new ones
-        env.emplace_back("OT_REMEMBER_CAMERA", s.remember_camera && !s.split_start ? "1" : "");   // the game writes [Game] LastCamera of OPENTONY_SETTINGS
+        env.emplace_back("OT_REMEMBER_CAMERA", !s.split_start ? "1" : "");   // the game writes [Game] LastCamera of OPENTONY_SETTINGS
     }
     // the game's own Options > Sound levels (0..10) start at these every launch (standalone_options.cpp); the movies follow the music
     env.emplace_back("OT_MUSIC_LEVEL", std::to_string(std::clamp(s.music_level, 0, 10)));
@@ -1541,6 +1535,9 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     const bool custom = s.custom_music && !music_dir.empty();
     env.emplace_back("OT_CUSTOM_MUSIC", custom ? "1" : "");
     env.emplace_back("OT_MUSIC_DIR", custom ? music_dir : "");
+    std::vector<std::string> dirs = opentony::music::split_list(s.music_dirs);   // the added folders that are ticked
+    std::erase_if(dirs, [off = opentony::music::split_list(s.music_folders_off)](const std::string& dir) { return opentony::music::is_off(off, opentony::music::kAddedPrefix + dir); });
+    env.emplace_back("OT_MUSIC_DIRS", custom ? opentony::music::join_list(dirs) : "");
     // the imported discs' songs join whatever plays: the player's packs, or the game's own songs
     env.emplace_back("OT_DISC_MUSIC", disc_music ? "1" : "");
     // with neither, a song of the game's own switched off is a playlist too: the rest of them, in the game's order

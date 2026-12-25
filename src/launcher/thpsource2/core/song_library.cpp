@@ -48,14 +48,16 @@ Album game_album(const fs::path& game_folder) {
 Album folder_album(std::string name, const mu::Folder& folder, bool xa) {
     Album album{std::move(name), {}};
     for (const mu::Track& track : folder.tracks) {
-        album.songs.push_back({track.title, track.band, track.file, xa, song_seconds(track.file, xa)});
+        if (!track.bad) {
+            album.songs.push_back({track.title, track.band, track.file, xa, xa ? song_seconds(track.file, xa) : track.seconds});
+        }
     }
     return album;
 }
 
 }  // namespace
 
-std::vector<Album> list_albums(const fs::path& game_folder, const fs::path& imported, const fs::path& packs) {
+std::vector<Album> game_albums(const fs::path& game_folder, const fs::path& imported) {
     namespace ls = opentony::runtime::level_set;
     std::vector<Album> albums;
     const auto add = [&albums](Album album) {
@@ -73,8 +75,14 @@ std::vector<Album> list_albums(const fs::path& game_folder, const fs::path& impo
     add(game_album(game_folder));
     disc(ls::kThps3);
     disc(ls::kThps4);
-    for (const mu::Folder& pack : mu::scan(packs)) {
-        add(folder_album(!pack.pack_name.empty() ? pack.pack_name : pack.name == "." ? "Mods\\Music" : pack.name, pack, false));
+    return albums;
+}
+
+std::vector<Album> with_packs(std::vector<Album> albums, const std::vector<mu::Folder>& packs) {
+    for (const mu::Folder& pack : packs) {
+        if (Album album = folder_album(!pack.pack_name.empty() ? pack.pack_name : pack.name == "." ? "Mods\\Music" : pack.name, pack, false); !album.songs.empty()) {
+            albums.push_back(std::move(album));
+        }
     }
     if (albums.size() > 1) {
         Album all{"All songs", {}};

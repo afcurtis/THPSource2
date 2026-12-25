@@ -33,10 +33,11 @@ def test_the_pin_is_a_decode_only_lgpl_build_with_the_components_the_movies_need
     assert re.fullmatch(r"[0-9a-f]{64}", spec["sha256"]) and spec["url"].endswith(f"ffmpeg-{spec['release']}.tar.xz")
     assert {"--disable-everything", "--enable-shared", "--disable-static", "--disable-gpl", "--disable-nonfree", "--disable-version3"} <= set(flags)
     assert not [flag for flag in flags if flag in ("--enable-gpl", "--enable-nonfree", "--enable-version3") or flag.startswith("--enable-lib")]
-    assert "--enable-demuxer=bink,mpegps,mpegvideo" in flags and "--enable-parser=mpegvideo,adx" in flags   # (Bink; THPS1's Dreamcast films)
+    assert "--enable-demuxer=bink,mpegps,mpegvideo,mp3,mov,aac,flac,ogg,wav,aiff,asf" in flags   # (Bink; THPS1's Dreamcast films; the player's own songs)
+    assert "--enable-parser=mpegvideo,adx,mpegaudio,aac,flac,opus,vorbis" in flags
     assert "--enable-decoder=bink,binkaudio_dct,binkaudio_rdft,mpeg1video,mpeg2video,adpcm_adx" in flags
     assert not any(flag.startswith(("--enable-encoder", "--enable-muxer", "--enable-filter")) for flag in flags)
-    assert spec["libraries"] == ["avutil", "avcodec", "avformat"]
+    assert spec["libraries"] == ["avutil", "swresample", "avcodec", "avformat"]
 
 
 def test_the_x86_64_pin_is_the_same_build_for_the_other_target():

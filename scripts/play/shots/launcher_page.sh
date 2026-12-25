@@ -16,7 +16,7 @@ mkdir -p $d/Build $d/Saves $d/Data
 [ -e $d/Data/Unpacked ] || ln -sfn "${OT_TEST_INSTALL:-/mnt/c/VSCode/THPS2/THPSource2-test}/Data/Unpacked" $d/Data/Unpacked   # the trick list (TRICKS.BIN) for the Tricks page
 cp build/hooks/kits64/THPSource2.exe $d/
 cp build/release/thpsource2-win64/Build/SDL3.dll $d/Build/
-cp .tools/ffmpeg/x86_64/bin/av*.dll $d/Build/   # FFmpeg, for the films of THPS2 and THPS1 (Movies)
+cp .tools/ffmpeg/x86_64/bin/*.dll $d/Build/   # FFmpeg, for the films of THPS2 and THPS1 (Movies)
 rm -f $d/Saves/trophies.tsv $d/Saves/TEST.SAV $d/Saves/stats.tsv $d/Saves/arcade_career4.tsv $d/Saves/arcade_career.tsv $d/Data/Imported $d/shot.bmp
 [ -z "$IMPORTED" ] || ln -sfn "$(realpath "$IMPORTED")" $d/Data/Imported
 [ -z "$CAREER4" ] || cp "$CAREER4" $d/Saves/arcade_career4.tsv

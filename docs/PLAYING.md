@@ -137,7 +137,7 @@ Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is 
 **Upscaled textures:** Graphics > **Upscale textures...** downloads an AI upscaler (about 36 MB), and makes sharper textures on your PC. It needs a graphics card with Vulkan and takes
 15 to 30 minutes once. Then tick **Upscaled textures**.
 
-**Your own soundtrack:** put `.bik` songs in `Mods\Music\` and switch it on in Audio. The pause menu's SOUND LEVELS > SKIP TRACK, or `N`, skips a song.
+**Your own soundtrack:** in Settings > Audio, press Add folder and pick a folder of music (MP3, M4A, FLAC, OGG, WAV, WMA and more). Songs and music packs in `Mods\Music\` are found too. The pause menu's SOUND LEVELS > SKIP TRACK, or `N`, skips a song.
 
 **Mods:** loose files in `Mods\` replace the game's files of the same name.
 
@@ -175,5 +175,5 @@ Free software under the MIT license, based on **OpenTony** by Joao Matos (https:
 Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
 
 It uses SDL3 (zlib), zlib, Dear ImGui and PARTYMOD's settings layout (MIT), the llvm-mingw runtime, and unmodified FFmpeg 8.1.3 (LGPL 2.1 or later) as the shared DLLs
-`avutil-60.dll`, `avcodec-62.dll` and `avformat-62.dll` in `Build\`, which you may replace with your own build of the same major versions. License texts and
+`avutil-60.dll`, `swresample-6.dll`, `avcodec-62.dll` and `avformat-62.dll` in `Build\`, which you may replace with your own build of the same major versions. License texts and
 `THIRD_PARTY_NOTICES.md` are in `Licenses\`.

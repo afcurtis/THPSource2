@@ -244,6 +244,9 @@ A `.chd` becomes a `.bin` through chdman unpacked from Ubuntu's `mame-tools` deb
 
 | Script | Does |
 |---|---|
+| `songs/enc.sh`, `songs/samples.py` | the custom soundtrack's test files, every format and some damaged ones, in `build/play/songs/samples` (`enc.sh` once: the encoders) |
+| `songs/files.sh [win]` | those files through the build's decoder (length, pitch, jumps, tags), the Linux build's or the Windows one's under Wine; `damaged middle.mp3` is the one LOOK |
+| `songs/game.sh NAME DIRS SHOTS DELIVERIES [VAR=value ...]` | a headless Hangar run that plays them (`OT_TEST_INSTALL` set): the music lines, pictures with the songs' names |
 | `songs/check.sh INSTALL` | after `tony linux build`: every song (disc, game, packs) read whole against its listed length, then its start, jumps, pause and end through the launcher's player on SDL's dummy sound (`check.cpp`; about a minute) |
 
 ## fonts/: the game's fonts (plans fonts.md)

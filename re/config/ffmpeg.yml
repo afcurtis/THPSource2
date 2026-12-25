@@ -4,7 +4,8 @@
 # 32-bit FFmpeg with the llvm-mingw toolchain of re/config/llvm_mingw.yml: shared libraries, the Bink demuxer and the
 # three Bink decoders, what THPS1's Dreamcast films (.sfd, the launcher's Movies page) need, and nothing else. Those are
 # an MPEG program stream with MPEG-1 video and ADX sound; the program stream's reader knows the video by the mpegvideo
-# demuxer's probe and calls it MPEG-2 until its decoder has read some, so both are on. An install made with another
+# demuxer's probe and calls it MPEG-2 until its decoder has read some, so both are on. The rest is the custom soundtrack's
+# (docs/launcher/audio.md): the player's MP3, M4A/AAC, FLAC, Ogg, Opus, WAV, WMA and AIFF files; Opus needs swresample. An install made with another
 # `configure` list is built again (tony/ffmpeg.py `installed`). The source's detached signature was checked against the
 # FFmpeg release signing key (fingerprint below) when this pin was made; `signature` and `signing_key` record it.
 #
@@ -27,7 +28,7 @@ ffmpeg:
   build_dir: .tools/ffmpeg/build-i686
   install_dir: .tools/ffmpeg/i686
   # the DLLs that the build produces and `tony hooks stage` copies next to the game (names carry the major versions)
-  libraries: [avutil, avcodec, avformat]
+  libraries: [avutil, swresample, avcodec, avformat]
   configure:
     - --arch=x86
     - --target-os=mingw32
@@ -54,10 +55,12 @@ ffmpeg:
     - --disable-gpl
     - --disable-nonfree
     - --disable-version3
-    - --disable-swresample
-    - --enable-demuxer=bink,mpegps,mpegvideo
+    - --enable-swresample
+    - --enable-demuxer=bink,mpegps,mpegvideo,mp3,mov,aac,flac,ogg,wav,aiff,asf
     - --enable-decoder=bink,binkaudio_dct,binkaudio_rdft,mpeg1video,mpeg2video,adpcm_adx
-    - --enable-parser=mpegvideo,adx
+    - --enable-decoder=mp3float,aac,alac,flac,vorbis,opus,wmav1,wmav2,wmapro,wmalossless,adpcm_ms,adpcm_ima_wav
+    - --enable-decoder=pcm_u8,pcm_s8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_f64le,pcm_f64be,pcm_alaw,pcm_mulaw
+    - --enable-parser=mpegvideo,adx,mpegaudio,aac,flac,opus,vorbis
     - --enable-protocol=file
   # Milestone 11b: the same build for the 64-bit standalone (`tony setup ffmpeg --arch 64`). The options above are shared; `configure_target` replaces
   # the flags that name the target.

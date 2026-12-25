@@ -19,7 +19,10 @@ struct MusicChoice {
 // StartBinkMovie(name, music = 1, ...): what to open instead of the game's music file `name` (standalone_movie.cpp)
 MusicChoice music_choice(const std::string& name);
 
-// The player's file music_choice gave last could not be opened or decoded (not a Bink file FFmpeg reads: a damaged file, Bink 2): it is passed over from now on,
+// The file music_choice gave last is open: its own tags name it from now on (either may be empty: pack.ini's or the file's name stays)
+void music_opened(const std::string& file, const std::string& artist, const std::string& title);
+
+// The player's file music_choice gave last could not be opened or decoded (a damaged or copy-protected file, Bink 2): it is passed over from now on,
 // and with every one of the player's songs failed the game's own music plays (standalone_movie.cpp, when the open fails)
 void music_open_failed(const std::string& file);
 

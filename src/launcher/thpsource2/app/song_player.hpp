@@ -1,4 +1,4 @@
-// The launcher's music player (plans LauncherMusic.md M2; docs/launcher/home.md "Music"): one song at a time, a disc's .xa (core/xa_song.hpp) or a Bink file (FFmpeg, its sound alone),
+// The launcher's music player (plans LauncherMusic.md M2; docs/launcher/home.md "Music"): one song at a time, a disc's .xa (core/xa_song.hpp) or a file FFmpeg reads (Bink, or the player's own MP3 and the like),
 // on SDL's sound. On the window's thread: tick() each time round the main loop, also while the window is minimised. What plays next is main.cpp's (SongQueue).
 #pragma once
 
@@ -10,7 +10,11 @@
 #include <string>
 #include <vector>
 
+#include "music_index.hpp"
+
 namespace thpsource2 {
+
+std::optional<SoundInfo> read_sound(const std::filesystem::path& path);   // a sound file's tags and length (MusicIndex's reader, on its thread)
 
 class SongReader {
 public:

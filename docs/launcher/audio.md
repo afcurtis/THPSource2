@@ -6,7 +6,16 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 - **Volume.** Attenuation in millibels added to what the game asks of the HAL: effect voices get master x effects (`params_of`), the CD music master x music and a
   movie's sound master x movies (one Bink stream, `BinkSetVolume`). The game's own Options > Sound levels (`0x0055fb3c` / `0x0055fb40`, 0..12) and their mixer words (`0x0052be44` / `0x0052be48`) are set to the maximum once, after the options are read, so a player who never opens the menu hears the launcher's levels; the menu's sliders still move them and multiply with these.
-- **Custom soundtrack.** Every folder under `Mods\Music` (and the folder itself) that holds a `.bik` file is a pack with a tick box; a RETHAWED music pack works as it
+- **Custom soundtrack: the files.** `.mp3 .m4a .aac .flac .ogg .oga .opus .wav .wma .aif .aiff` and `.bik` (`music_library.hpp` `is_track_file`), from `Mods\Music` and from folders the player adds
+  (Add folder; `[Sound] MusicDirs`, `OT_MUSIC_DIRS`; one entry a folder with all below it, played where they are, nothing copied). A folder that is away (an unplugged drive) stays on the list as Not found.
+  **Decoding** is `src/hal/ffmpeg/movie_source.cpp`'s song path (`init_song`), for the game and the launcher's player alike: anything opened for its sound alone that is not Bink. Album pictures are left alone, the
+  sound comes out in one or two channels at the file's rate (the first decoded frame's: HE-AAC's header has half), padding is cut, `seek` jumps, `measure_seconds` reads the packets where the header gives no length (a VBR MP3
+  without its index, raw AAC). A file no sound can be decoded from fails to open, so a damaged or copy-protected one is passed over: `start_movie` tries the next, 16 a request. The FFmpeg build has the decoders (`re/config/ffmpeg.yml`; Opus needs `swresample-6.dll`).
+  **Loudness:** a ReplayGain tag (`REPLAYGAIN_TRACK_GAIN`, `R128_TRACK_GAIN`, LAME's) is applied, plus 4 dB (`kSongLevel`: the game's songs measure -12 to -15 dBFS RMS), held under the tagged peak. No tag: as it is, nothing is analysed.
+  **Names:** the file's tags, else `pack.ini`, else the file's name (`name_from_file`: "03 - Band - Title"). The game reads the tags as it opens a song (`music_opened`); the launcher's index reads them all in the background
+  (`core/music_index.cpp`) and keeps them in `Data\SongTags.tsv` by path, size and time. The game's own list is made on a thread from the first music it asks for; a level's first song waits 1.5 s for it, then plays from what is there
+  and the list is built again when it is whole (`Scan`, `OT_MUSIC_SCAN_TEST=ms` slows it for a test). Tests: `scripts/play/songs/` (`samples.py`, `files.sh`, `game.sh`).
+- **Custom soundtrack: how it plays.** Every folder under `Mods\Music` (and the folder itself) that holds a song is a pack with a tick box; a RETHAWED music pack works as it
   comes (its `pack.ini` names each file's band and title, `[PackInfo] Name` the pack). The game chooses its tracks as it always does (`redbook_next`, `0x004abcb0`, at a song's
   end, a level's start and on the pause menu's Sound > TRACK line). When it asks the music seam for a level song (`LTIX16`..`LTIX31`) while the level loop
   (`0x0046a3a0`, marked by the resolver) runs, the seam opens the playlist's song in its place: the game's fades, volume and pause apply, and the end of the file is the end of

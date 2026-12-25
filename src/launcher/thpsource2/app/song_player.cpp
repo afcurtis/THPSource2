@@ -36,7 +36,7 @@ private:
     DiscSong song_;
 };
 
-class BinkSongReader final : public SongReader {
+class FileSongReader final : public SongReader {
 public:
     bool init(const fs::path& path, std::string& error) {
         source_ = opentony::hal::MovieSource::open(utf8_of(path), false, true, error);
@@ -50,12 +50,16 @@ public:
         }
         rate = info.audio_rate;
         channels = info.audio_channels;
-        seconds = info.fps_num > 0 ? static_cast<double>(std::max(info.frames, 0)) * info.fps_den / info.fps_num : 0.0;
+        seconds = info.fps_num > 0 ? static_cast<double>(std::max(info.frames, 0)) * info.fps_den / info.fps_num : source_->measure_seconds();
         return true;
     }
     bool next(std::vector<std::int16_t>& out) override { return read(out, static_cast<std::size_t>(std::max(rate / 10, 1))) != 0; }
     void jump(double to) override {
         to_ = static_cast<std::size_t>(std::max(0.0, to) * rate);
+        if (source_->seek(to)) {
+            at_ = to_;
+            return;
+        }
         if (to_ < at_) {
             source_->rewind();
             at_ = 0;
@@ -82,12 +86,25 @@ private:
 
 }  // namespace
 
+std::optional<SoundInfo> read_sound(const fs::path& path) {
+    std::string error;
+    if (!opentony::hal::MovieSource::available(error)) {
+        return std::nullopt;
+    }
+    const auto source = opentony::hal::MovieSource::open(utf8_of(path), false, true, error);
+    if (!source) {
+        return SoundInfo{"", "", 0.0, false};
+    }
+    const double seconds = source->measure_seconds();
+    return SoundInfo{source->info().title, source->info().artist, seconds, true};
+}
+
 std::unique_ptr<SongReader> SongReader::open(const fs::path& path, bool xa, std::string& error) {
     const auto disc = [&](auto reader) -> std::unique_ptr<SongReader> { return reader->init(path, error) ? std::move(reader) : nullptr; };
     if (xa) {
         return is_adx(path) ? disc(std::make_unique<DiscReader<opentony::runtime::adx::Song>>()) : disc(std::make_unique<DiscReader<XaSong>>());
     }
-    auto reader = std::make_unique<BinkSongReader>();
+    auto reader = std::make_unique<FileSongReader>();
     return reader->init(path, error) ? std::move(reader) : nullptr;
 }
 

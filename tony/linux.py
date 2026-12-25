@@ -219,7 +219,7 @@ def ensure_ffmpeg() -> Path:
     prefix = ffmpeg_dir()
     configure = [str(source / "configure"), f"--prefix=/{prefix.name}", *item["configure_target"], *shared,
                  "--cc=clang", f"--extra-cflags={flags}",
-                 # no rpath: the game loads avutil, then avcodec, then avformat by full path (movie_source.cpp), and the loader matches each one's
+                 # no rpath: the game loads avutil, swresample, avcodec and avformat by full path (movie_source.cpp), and the loader matches each one's
                  # DT_NEEDED against the sonames already loaded
                  f"--extra-ldflags={flags} -fuse-ld=lld"]
     result = subprocess.run(configure, cwd=build, check=False)

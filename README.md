@@ -79,7 +79,7 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 ### Music
 
 - The soundtracks of THPS1, THPS3 and THPS4, from your own discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation), for any level or each on its own game's levels
-- Custom soundtrack: drop in `.bik` songs; RETHAWED music packs work as-is
+- Custom soundtrack: add any folder of music (MP3, M4A, FLAC, OGG, WAV, WMA and more); RETHAWED music packs work as-is
 - Now-playing titles with an optional music visualiser
 
 ### Fixes to the original game

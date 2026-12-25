@@ -45,7 +45,7 @@ the import, which is also why `film_release` runs before an import and Remove). 
   the tiles). ImGui's own moves are off while a film is open. At its end: the next with Autoplay next (`[Launcher] MoviesAutoplay`), else the tiles.
 - **Looking:** `--page movies` (or `films`); `--page film:3:hawk:6` (game, file name, the second to wait for), `filmfull:...` over the whole window.
 
-**Music** (plans LauncherMusic.md M2, M3): the Movies page's other side, `music_page`, `song_deck`, `song_*` in `main.cpp`. Albums at the left (`core/song_library.cpp` `list_albums`: All songs, THPS1 to THPS4 as far as they are there,
+**Music** (plans LauncherMusic.md M2, M3): the Movies page's other side, `music_page`, `song_deck`, `song_*` in `main.cpp`. Albums at the left (`core/song_library.cpp` `game_albums`, `with_packs`; the player's own songs come from `core/music_index.hpp`, a thread of its own, and fill in while the page is up: All songs, THPS1 to THPS4 as far as they are there,
 each pack of `Mods\Music`; songs unticked in Audio > Soundtracks too: those ticks are the game's), the album's songs at the right, the player under them.
 - **Player:** `app/song_player.cpp` (`SongPlayer`, a stream and device of its own per song, 8 seconds of sound ahead because dragging the window holds the main loop on Windows). Readers: `core/xa_song.hpp` for a disc's
   .xa, FFmpeg's sound alone for Bink (`want_video` false; a song file's picture is 4x4 and empty, and its header's length is the sound's: `song_seconds`). `song_tick` runs in the main loop on every page and while minimised.
@@ -69,9 +69,9 @@ for the game and comes back when it ends (the old `[Launcher] CloseOnPlay` is ig
 
 ## How each one works
 
-- **Starting camera (Remember last used camera).** The in-level camera choice (`0x0056a860`, flipped by the view button in `CoreKit::display`; with Extended views
+- **Starting camera (the last one used).** The in-level camera choice (`0x0056a860`, flipped by the view button in `CoreKit::display`; with Extended views
   also `camera_view_`, 0..4) is reset as a level starts to `host_options().default_camera`, which `OT_CAMERA` (1..5) sets: the game's first position (0) without it.
-  With Remember last used camera the launcher turns `[Game] LastCamera` of `Config\THPSource2.ini` (the id 0..4) into `OT_CAMERA` for each single-screen launch (a
+  The launcher turns `[Game] LastCamera` of `Config\THPSource2.ini` (the id 0..4) into `OT_CAMERA` for each single-screen launch (a
   Classic launch turns High, Low and Wide into Default close: `start_camera`; the key is left as it is, and the next press of the view button rewrites it) and sets
   `OT_REMEMBER_CAMERA=1`; each press of the view button then calls `camera_choice::chosen`, which makes the new camera the next level's `default_camera` and calls the
   host's `camera_chosen`, which writes the key into `OPENTONY_SETTINGS` at once (`standalone_options.cpp`); the launcher takes it back after the run with the sound

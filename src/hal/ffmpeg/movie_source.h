@@ -7,9 +7,12 @@
 // The launcher's Movies page also reads THPS1's Dreamcast films with it (.sfd: MPEG program stream, MPEG-1 video, ADX sound; their `frames` is an estimate).
 //
 // FFmpeg is the pinned, decode-only, LGPL build of re/config/ffmpeg.yml (the demuxers and decoders of those two). It is
-// loaded at run time from DLLs (avutil, avcodec, avformat: `OPENTONY_FFMPEG_DIR`, else the directory of the module that holds
+// loaded at run time from DLLs (avutil, swresample, avcodec, avformat: `OPENTONY_FFMPEG_DIR`, else the directory of the module that holds
 // this code, else the default search path), so a player can swap in a build of their own with the same major versions, and a
 // program that never opens a movie never needs them. `available()` says whether they load.
+//
+// The custom soundtrack's files (MP3, M4A, FLAC, Ogg, Opus, WAV, WMA, AIFF: docs/launcher/audio.md) are opened for their sound alone, which makes them
+// one or two channels, applies a ReplayGain tag, and refuses a file no sound can be decoded from (damaged, copy-protected).
 //
 // A source produces what the HAL movie service (src/hal/movie.h) consumes: planar YUV frames that `convert_to_pixels` turns
 // into the frame target's format, and interleaved signed 16-bit PCM for an audio stream (src/hal/audio.h).
@@ -31,6 +34,10 @@ struct MovieInfo {
     std::int32_t fps_den = 1;
     std::int32_t audio_rate = 0;
     std::int32_t audio_channels = 0;
+    // A sound file of the player's (not Bink) opened for its sound alone; the texts are the file's own tags, not checked to be UTF-8
+    double seconds = 0.0;             // 0: the file does not say
+    bool seconds_estimated = false;   // from the bit rate: measure_seconds() reads the file through
+    std::string title, artist;
 };
 
 // One decoded picture, planar 4:2:0 (the format Bink decodes to). `alpha` is null unless the file carries one.
@@ -71,6 +78,12 @@ public:
 
     // Back to the first frame and sample (a looping clip or track).
     virtual bool rewind() = 0;
+
+    // On to a moment of a sound file; false for a Bink file and the discs' songs, which are only read forward.
+    virtual bool seek(double /*seconds*/) { return false; }
+
+    // The length of a sound file whose header does not give it, by reading its packets (no decoding), and back to the start.
+    virtual double measure_seconds() { return info().seconds; }
 };
 
 // Writes `frame` into `pixels` (`pitch` bytes per row, `frame.height` rows) as an OtHalPixelFormat (src/hal/video.h):

@@ -68,7 +68,7 @@ std::vector<fs::path> media_files(Media media, const fs::path& own_game, const f
                 out.push_back(film.path);
             }
         } else {
-            for (const Album& album : list_albums(own_game, {}, {})) {
+            for (const Album& album : game_albums(own_game, {})) {
                 for (const Song& song : album.songs) {
                     out.push_back(song.path);
                 }
