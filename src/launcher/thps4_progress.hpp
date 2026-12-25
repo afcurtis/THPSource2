@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -63,6 +64,24 @@ public:
             }
         }
         return m;
+    }
+    // a skater's goals and golds, the golds shared: each is one of the goals (stats.hpp Completion)
+    [[nodiscard]] opentony::stats::Completion share(int skater) const {
+        const c4::Totals t = totals(skater);
+        opentony::stats::Completion out;
+        out.goals = t.goals, out.goals_total = t.goals_of;
+        out.golds = out.shared = t.gold;
+        out.golds_total = out.shared_total = t.contests;
+        return out;
+    }
+    // the skaters with the gold of a level's contest; none: no contest there
+    [[nodiscard]] std::optional<std::vector<int>> gold_skaters(int level) const {
+        for (const Row& r : rows(level)) {
+            if (r.contest) {
+                return r.skaters;
+            }
+        }
+        return std::nullopt;
     }
     // got and all, over every skater the launcher counts (stats.hpp is_counted_skater), as the other levels' goals are
     [[nodiscard]] std::pair<int, int> level_completion(int level) const {

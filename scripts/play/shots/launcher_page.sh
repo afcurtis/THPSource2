@@ -6,7 +6,8 @@
 # SAVE=FILE: that file as Saves/TEST.SAV, a career save of the original game for the Progress page (none without it).
 # TROPHIES=FILE: that file as Saves/trophies.tsv; TROPHIES=none: no such file (without the variable too: then the page logs what the stats and scores prove). SCORES=FILE or none: as
 # Saves/highscores.tsv. INI=FILE: that file as Config/THPSource2.ini (else what the last picture left: "[Launcher] Theme=light", "TrophiesSeen=N").
-# HOVER=X,Y: the pointer there (window pixels), for a tooltip.
+# HOVER=X,Y: the pointer there (window pixels), for a tooltip. KEYS=dds: pressed one after another first (u d l r arrows, s Space, e Enter, x Esc; U D L R A B a controller's).
+# Side by side: an INST=DIR and a WINEPREFIX (.tools/wineprefix-head-w00..w05) each; two in one prefix share its X display and all but one fail.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 cd ~/THPSource2
@@ -27,6 +28,6 @@ rm -f $d/Saves/trophies.tsv $d/Saves/TEST.SAV $d/Saves/stats.tsv $d/Saves/arcade
 [ -z "$SCORES" ] || [ "$SCORES" = none ] || cp "$SCORES" $d/Saves/highscores.tsv
 [ -z "$INI" ] || { mkdir -p $d/Config; cp "$INI" $d/Config/THPSource2.ini; }
 [ "$1" = none ] || cp "$1" $d/Saves/stats.tsv
-WINEDEBUG=-all timeout 60 xvfb-run -a -s "-screen 0 ${XVFB_SCREEN:-1600x1200x24}" wine $d/THPSource2.exe --size "${4:-1280,800}" --page "$2" ${HOVER:+--hover "$HOVER"} \
+WINEDEBUG=-all timeout 60 xvfb-run -a -s "-screen 0 ${XVFB_SCREEN:-1600x1200x24}" wine $d/THPSource2.exe --size "${4:-1280,800}" --page "$2" ${HOVER:+--hover "$HOVER"} ${KEYS:+--keys "$KEYS"} \
     --screenshot "$(winepath -w $d/shot.bmp 2>/dev/null)" > $d/shot.log 2>&1 || true
 .tools/venv/bin/python "$here/bmp2png.py" $d/shot.bmp "$3" && echo "saved $3"

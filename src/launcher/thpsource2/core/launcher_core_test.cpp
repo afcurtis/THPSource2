@@ -3129,6 +3129,15 @@ void test_stats(const fs::path& scratch) {
                   joined[5].time.best == -1 && joined[5].time.skaters == std::vector<std::string>{"Tony Hawk"} && !joined[6].got && joined[0].time.skater_ids == std::vector<int>{22});
             const st::Career with = st::skater_career({v}, 0, {gold}, both);
             CHECK(with.rows[0].got == 3 && with.rows[2].medal == "gold" && with.got == 5 && with.total == tony.total);
+            {   // by game: goals and golds apart, together the career
+                const st::Completion two = st::career_share(with, 2), one = st::career_share(with, 1), three = st::career_share(with, 3);
+                CHECK(two.goals == 3 && two.goals_total == 50 && two.golds == 2 && two.golds_total == 3 && one.goals_total == 36 && one.golds_total == 3 && one.got() == 0);
+                CHECK(three.golds_total == 3 && st::career_share(with, 4).total() == 0);
+                st::Completion sum = one;
+                sum += two;
+                sum += three;
+                CHECK(sum.got() == with.got && sum.total() == with.total && !sum.complete() && !st::Completion{}.complete());
+            }
             CHECK(st::skater_medals({gold}, 0, both).golds == 2 && st::contest_golds({gold}, 7, both).golds == 1 && st::contest_golds({}, 2, both).skaters == std::vector<int>{0});
             // with no stats file: the file alone; THPS1's six goals of a word of ten bits, a silver, a new skater's own page
             const st::Career bob = st::skater_career({}, 1, {}, arcade);
@@ -3288,6 +3297,10 @@ void test_stats(const fs::path& scratch) {
                 (level >= 14 ? thps1 : thps2) += st::level_gap_total(level);
             }
             CHECK(st::game_gaps({}, 0, 1).total == thps1 && st::game_gaps({}, 0, 2).total == thps2 && thps1 > 0 && thps2 > 0);
+            // a level's alone, and the levels by game
+            CHECK(st::skater_level_gaps(gaps, 0, foundry).found == 2 && st::skater_level_gaps(gaps, 0, foundry).total == 2 && st::skater_level_gaps(gaps, 1, la).found == 1 &&
+                  st::skater_level_gaps(gaps, 0, 8).found == 1 && st::skater_level_gaps(gaps, 3, 8).found == 0 && st::skater_level_gaps(gaps, 0, 13).total == 0);
+            CHECK(st::game_of_level(0) == 2 && st::game_of_level(9) == 2 && st::game_of_level(14) == 1 && st::game_of_level(foundry) == 3 && st::game_of_level(39) == 4);
         }
         CHECK(done.gaps == 2 && done.gaps_total == 2 && st::level_gaps({v}, foundry).front().name == "Foundry One");
         // the NEW GAP! message's rule: an imported level counts its own list's names only (marks and case aside); THPS2's and THPS1's count any
@@ -3705,6 +3718,7 @@ void test_scores(const fs::path& scratch) {
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         CHECK(text.find("\tset\trules\n") != std::string::npos && text.find("\tset\trules\n") == text.rfind("\tset\trules\n"));
         CHECK((sc::rules_of(both.records) == std::vector<std::string>{"", "thps4"}) && sc::with_rules(both.records, "").size() == 1);
+        CHECK((sc::moves_offered(both.records) == std::vector<std::string>{"thps1", "", "thps3", "thps4", "custom"}) && sc::moves_offered({}) == sc::moves_offered(both.records));
         // both games' bests are new bests, and a placing counts only its own moves
         CHECK(sc::new_bests(both.records, 0).size() == 2 && sc::placing(both.records, both.records[0]).rank == 1 && sc::placing(both.records, both.records[2]).rank == 2 &&
               sc::placing(both.records, both.records[2]).of == 2);
@@ -6273,6 +6287,15 @@ void test_ps1_levels(const fs::path& scratch) {
                 won.load(set / t4::kFile, golds, true);
                 const auto with = won.with_medals(others, 0);
                 CHECK(with.golds == 3 && with.silvers == 1 && with.gold_levels == (std::vector<int>{2, 5, 33}));
+                // a level's contest is one of its goals: its gold shown as both, counted once
+                t4::Goals judged = t4::parse_goals({goals.begin(), goals.end()});
+                judged.levels[1].goals[0].type = t4::kContest;
+                const std::vector<std::uint8_t> bytes = t4::write_goals(judged);
+                std::ofstream(golds / "judged.bin", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                won.load(golds / "judged.bin", golds, true);
+                const auto share = won.share(0);
+                CHECK(share.golds == 1 && share.golds_total == 1 && share.goals == won.totals(0).goals && share.goals > 1 && share.got() == share.goals && share.total() == 7 * 28);
+                CHECK(won.gold_skaters(33) == std::vector<int>{0} && !won.gold_skaters(32) && !won.gold_skaters(39) && !won.gold_skaters(2) && won.share(5).golds == 0);
             }
             CHECK(p.goals_got(0, 32) == 3 && p.medal(0, 32) == 2 && p.open(0, 33) && !p.open(3, 33) && p.opened_by(33) == std::vector<int>{0} && p.missing(0, 32).size() == 25);
             CHECK(p.level_completion(32) == std::pair(4, 28 * 19) && p.rows(32)[0].skaters == (std::vector<int>{0, 3}));   // (16, the skater the game never offers, is not counted)

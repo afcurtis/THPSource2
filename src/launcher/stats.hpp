@@ -966,6 +966,23 @@ inline SkaterGaps gaps_by_skater(const std::vector<Visit>& visits) {
 struct GapShare {
     int found = 0, total = 0;
 };
+// A level's game: 1..4 for THPS1..THPS4
+inline int game_of_level(int level) {
+    const int set = opentony::scores::level_set_of(level);
+    return set == 0 ? 2 : set == 1 ? 1 : set + 1;
+}
+// A skater's gaps on a level, of those it has
+inline GapShare skater_level_gaps(const SkaterGaps& gaps, int skater, int level) {
+    GapShare out;
+    out.total = level_gap_total(level);
+    const auto mine = gaps.find(skater);
+    for (int n = 0; n < out.total && mine != gaps.end(); ++n) {
+        const std::string name = level < opentony::scores::kThps3First ? std::string(kGapNames[level][n])
+                                                                       : imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)][static_cast<std::size_t>(n)];
+        out.found += mine->second.count({level, detail::lower(gap_case(name))}) != 0 ? 1 : 0;
+    }
+    return out;
+}
 // A skater's gaps in a game (1..4: THPS1..THPS4) of all its levels have, career levels or not: the GAPS of the game's PROGRESS and part of a skater's Completion here
 inline GapShare game_gaps(const SkaterGaps& gaps, int skater, int game) {
     namespace ar = opentony::runtime::arcade;
@@ -974,17 +991,10 @@ inline GapShare game_gaps(const SkaterGaps& gaps, int skater, int game) {
     if (game < 1 || game > 4) {
         return out;
     }
-    const auto mine = gaps.find(skater);
     for (int level = 0; level < opentony::scores::kBoardLevelCount; ++level) {
-        if (ar::set_of(level) != kSets[game - 1]) {
-            continue;
-        }
-        const int total = level_gap_total(level);
-        out.total += total;
-        for (int n = 0; n < total && mine != gaps.end(); ++n) {
-            const std::string name = level < opentony::scores::kThps3First ? std::string(kGapNames[level][n])
-                                                                           : imported_gap_names()[static_cast<std::size_t>(level - opentony::scores::kThps3First)][static_cast<std::size_t>(n)];
-            out.found += mine->second.count({level, detail::lower(gap_case(name))}) != 0 ? 1 : 0;
+        if (ar::set_of(level) == kSets[game - 1]) {
+            const GapShare here = skater_level_gaps(gaps, skater, level);
+            out.found += here.found, out.total += here.total;
         }
     }
     return out;
@@ -2742,9 +2752,27 @@ struct Completion {
     int gaps = 0, gaps_total = 0;
     int goals = 0, goals_total = 0;   // goal-skater pairs: 10 goals x skater_total() on a goal level
     int golds = 0, golds_total = 0;   // skaters with a gold: of skater_total() on a contest
-    int got() const { return gaps + goals + golds; }
-    int total() const { return gaps_total + goals_total + golds_total; }
+    int shared = 0, shared_total = 0;   // golds that are among the goals already (THPS4's contests are goals of its career): counted once
+    int got() const { return gaps + goals + golds - shared; }
+    int total() const { return gaps_total + goals_total + golds_total - shared_total; }
+    bool complete() const { return total() > 0 && got() >= total(); }
+    Completion& operator+=(const Completion& o) {
+        gaps += o.gaps, gaps_total += o.gaps_total, goals += o.goals, goals_total += o.goals_total;
+        golds += o.golds, golds_total += o.golds_total, shared += o.shared, shared_total += o.shared_total;
+        return *this;
+    }
 };
+// A skater's goals and contest golds in one game (1..4) from their career (THPS4's come from its own: thps4_progress.hpp share)
+inline Completion career_share(const Career& career, int game) {
+    Completion out;
+    for (const CareerRow& r : career.rows) {
+        if (game_of_level(r.level) == game) {
+            (r.contest ? out.golds : out.goals) += r.got;
+            (r.contest ? out.golds_total : out.goals_total) += r.total;
+        }
+    }
+    return out;
+}
 inline Completion level_completion(const std::vector<Visit>& visits, const std::vector<opentony::scores::Record>& runs, int level, const SavedCareer& saved = {}) {
     Completion out;
     std::vector<Visit> here;

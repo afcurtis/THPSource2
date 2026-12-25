@@ -647,6 +647,17 @@ inline std::vector<std::string> rules_of(const std::vector<Record>& records) {
     return out;
 }
 
+// What the Leaderboard's Moveset list offers, whatever runs there are: THPS1, THPS2, THPS3, THPS4, Custom; then any other the file has
+inline std::vector<std::string> moves_offered(const std::vector<Record>& records) {
+    std::vector<std::string> out{"thps1", "", "thps3", "thps4", "custom"};
+    for (const std::string& rules : rules_of(records)) {
+        if (std::find(out.begin(), out.end(), rules) == out.end()) {
+            out.push_back(rules);
+        }
+    }
+    return out;
+}
+
 // The best `count` runs of one level on a board, best first
 inline std::vector<Record> best(const std::vector<Record>& records, int level, Board board, std::size_t count) {
     std::vector<Record> out;
