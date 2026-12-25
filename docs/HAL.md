@@ -502,8 +502,19 @@ preferred backend, OpenGL 3.3 the fallback.
   scenery (THPS4's Alcatraz at night: 11 ms in place of 6 on an Intel UHD 620, 2026-12-25).
   `OT_FPS=log` prints the check: `1.00 occlusion passes (0.00 late)`; its "ambient occlusion"
   time is all of these passes, not the occlusion alone.
-- **The passes' copies.** The glow and the shafts read the target's colour and light mask as
-  textures; only a multisampled target is copied (resolved) for them first.
+- **The passes' copies** (2026-12-26). A single-sampled target's colour is always a texture
+  (`g_color_texture`): the glow, the shafts and the present read it where it is, and the passes
+  draw through `g_pass_fbo` (that colour alone) so that they can read the target's own depth.
+  Only a multisampled target is copied (resolved) for them. `copy_depth` makes the depth copy the
+  soft draws test against once per change of the depth. The light mask is one channel (`GL_R8`).
+  On an Intel UHD 770 the passes went from 2.1 to 1.4 ms, the present from 0.57 to 0.25.
+  Tried and left out: haze, glow, shafts, grain and vignette in one pass from the colour texture
+  into a second target: 5% slower than the separate blends there (three rounds, Marseille).
+- **A program for each kind of draw** (2026-12-26). The atmosphere's shader text is built four
+  times (`AtmoKind`): nothing extra, lamps, the sky's band, everything (rain and snow). On Intel
+  graphics the parts a draw does not use still cost it registers: about 6% of a Bullring frame.
+  `OT_GL_KINDS=0` uses the whole one for every draw. A new part of the shader goes behind an
+  `OT_*` macro of `atmosphere_source` and into `atmosphere_use`.
 - **The sky behind the sky models** (W3 follow-up, same option and conditions). Right after
   the clear, `DrawKit::backdrop_pass` draws one opaque grid of untextured triangles (no
   depth test or write, not in the recorded stream) coloured by each corner's view ray:

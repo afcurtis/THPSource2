@@ -251,40 +251,58 @@ void note_draw(Handle& info, std::uint8_t use, const OtHalDrawState* state) {
     }
 }
 
+// A walk of the store in progress. In play it takes kWalkMs of a frame and goes on in the next: a level's walk in one frame was a stop of 100 to 660 ms on a laptop
+// (2026-12-26), and Debug mode is what a player sends logs with. Without the real clock (the tools) it is done in one go.
+struct Walk {
+    bool on = false;
+    std::uint32_t with_format = 0, known = 0, found_new = 0, skipped = 0, oversize = 0, frames = 0;
+    std::int64_t ticks = 0;
+    std::map<std::uint32_t, std::uint32_t> by_caps;
+    std::set<std::uint64_t> keys;
+};
+Walk g_walk;
+bool g_walk_whole = true;
+constexpr double kWalkMs = 1.0;
+
 // every surface of the store with a texture format that no draw uploaded: the textures the camera has not seen yet
 void walk() {
     if (g_list == nullptr || g_texels == nullptr) {
+        g_walk = Walk{};
         return;
     }
+    ++g_walk.frames;
     LARGE_INTEGER walk_start{};
     QueryPerformanceCounter(&walk_start);
     const std::uint32_t count = g_list(nullptr, nullptr, nullptr, 0);
     std::vector<std::uint32_t> handles(count), versions(count), caps(count);
     g_list(handles.data(), versions.data(), caps.data(), count);
-    std::map<std::uint32_t, std::uint32_t> by_caps;
-    std::uint32_t with_format = 0, known = 0, found_new = 0, skipped = 0, oversize = 0;
-    std::vector<unsigned char> pixels(1u << 20);
-    std::set<std::uint64_t> keys_walked;
+    static std::vector<unsigned char> pixels(1u << 20);
     for (std::uint32_t index = 0; index < count; ++index) {
         std::uint32_t width = 0, height = 0, format = 0;
         const auto before = g_walked.find(handles[index]);
         if (before != g_walked.end() && before->second == versions[index]) {
             continue;   // walked at this version already
         }
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        if (!g_walk_whole && ms(now.QuadPart - walk_start.QuadPart) >= kWalkMs) {
+            g_walk.ticks += now.QuadPart - walk_start.QuadPart;
+            return;   // the rest in the next frame
+        }
         g_walked[handles[index]] = versions[index];
         if (g_texels(handles[index], &width, &height, &format, pixels.data(), static_cast<std::uint32_t>(pixels.size())) == 0 || format == 0 || width == 0 || height == 0) {
-            ++skipped;
+            ++g_walk.skipped;
             continue;
         }
         if (width > 256 || height > 256) {   // a screen or an offscreen surface, not a texture (the device's own limit is 256)
-            ++oversize;
+            ++g_walk.oversize;
             continue;
         }
-        ++with_format;
-        ++by_caps[caps[index]];
+        ++g_walk.with_format;
+        ++g_walk.by_caps[caps[index]];
         const std::size_t size = static_cast<std::size_t>(width) * height * tex::bytes_per_texel(format);
         const std::uint64_t key = tex::key(static_cast<std::int32_t>(width), static_cast<std::int32_t>(height), format, pixels.data(), size);
-        if (!keys_walked.insert(key).second) {
+        if (!g_walk.keys.insert(key).second) {
             continue;
         }
         const bool was_known = g_rows.count(key) != 0;
@@ -293,16 +311,16 @@ void walk() {
             continue;
         }
         if (row->drawn_now) {
-            ++known;
+            ++g_walk.known;
         } else {
             note_seen(key, 1);
             if (!was_known) {
-                ++found_new;
+                ++g_walk.found_new;
             }
         }
     }
     std::string by;
-    for (const auto& [flags, n] : by_caps) {
+    for (const auto& [flags, n] : g_walk.by_caps) {
         char cell[48];
         std::snprintf(cell, sizeof cell, " 0x%x x%u", static_cast<unsigned>(flags), static_cast<unsigned>(n));
         by += cell;
@@ -310,11 +328,12 @@ void walk() {
     LARGE_INTEGER walk_end{};
     QueryPerformanceCounter(&walk_end);
     std::printf("texdump: walk at present %u: %u surfaces in the store, %u with a texture format (caps:%s), %u distinct keys already drawn, %u only walked (%u new to the index), "
-                "%u skipped, %u over 256; %.0f ms\n",
-                static_cast<unsigned>(g_presents), static_cast<unsigned>(count), static_cast<unsigned>(with_format), by.c_str(), static_cast<unsigned>(known),
-                static_cast<unsigned>(keys_walked.size() - known), static_cast<unsigned>(found_new), static_cast<unsigned>(skipped), static_cast<unsigned>(oversize),
-                ms(walk_end.QuadPart - walk_start.QuadPart));
+                "%u skipped, %u over 256; %.0f ms in %u frames\n",
+                static_cast<unsigned>(g_presents), static_cast<unsigned>(count), static_cast<unsigned>(g_walk.with_format), by.c_str(), static_cast<unsigned>(g_walk.known),
+                static_cast<unsigned>(g_walk.keys.size() - g_walk.known), static_cast<unsigned>(g_walk.found_new), static_cast<unsigned>(g_walk.skipped), static_cast<unsigned>(g_walk.oversize),
+                ms(g_walk.ticks + walk_end.QuadPart - walk_start.QuadPart), static_cast<unsigned>(g_walk.frames));
     std::fflush(stdout);
+    g_walk = Walk{};
     flush();
 }
 
@@ -344,6 +363,8 @@ bool start(HMODULE kits) {
     }
     g_list = reinterpret_cast<decltype(g_list)>(GetProcAddress(kits, "ot_standalone_surface_list"));
     g_texels = reinterpret_cast<decltype(g_texels)>(GetProcAddress(kits, "ot_standalone_surface_texels"));
+    const char* pacing = std::getenv("OT_PACING");
+    g_walk_whole = pacing == nullptr || std::strcmp(pacing, "realtime") != 0;
     load_index();
     QueryPerformanceFrequency(&g_frequency);
     g_on = true;
@@ -471,6 +492,9 @@ void on_present() {
     g_frame = 0;
     const Spend spend;
     ++g_presents;
+    if (g_walk.on) {
+        walk();
+    }
     if (g_presents % 60 != 0) {
         return;
     }
@@ -480,7 +504,10 @@ void on_present() {
         g_last_count = count;
         if (g_stable >= g_walk_after && count != g_walked_count) {
             g_walked_count = count;
-            walk();
+            if (!g_walk.on) {
+                g_walk.on = true;
+                walk();
+            }
         }
     }
     flush();

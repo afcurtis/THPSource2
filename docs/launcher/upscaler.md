@@ -102,8 +102,8 @@ the import's, always named last.
 ## Decoding during play
 
 A pack picture takes 5-40 ms of PNG, and a level uploads 150 to 190 of them in the frame it loads in. `pack_replace_timed` sends the game's own texels up at once and
-queues the picture (`pack_queue`) to a few worker threads (one fewer than the CPU threads the program may use, 1 to 6; plain Win32: the HAL builds with the VC6 SDK, no
-C++ library). `pack_prepare`, which touches no GL, does all but the upload there: decode, shape check, see-through check, a cut-out's mip chain (`cutout_chain`).
+queues the picture (`pack_queue`) to a few worker threads (one fewer than the CPU threads the program may use, 1 to 6; plain Win32, or POSIX threads on Linux since
+2026-12-26: the HAL builds with the VC6 SDK, no C++ library). `pack_prepare`, which touches no GL, does all but the upload there: decode, shape check, see-through check, a cut-out's mip chain (`cutout_chain`).
 
 - **A load's burst** (8 uploads of pack textures in one frame, and 60 frames after): `texture.pending` names the job, and the texture's first draw waits for it
   (`pack_settle`; a job no worker has begun is done by the game's thread itself), so nothing is drawn with the small texels. A level's first frame uploads and draws
@@ -111,7 +111,7 @@ C++ library). `pack_prepare`, which touches no GL, does all but the upload there
   side. Hence an upload flushes only when the queue holds a draw of that texture (`queued_in`). Pictures no draw has asked for yet come with the next frames.
 - **After that** nothing waits: `pack_take` (start of a frame, 2 a frame) makes the finished ones level 0 if the texture's `serial` is unchanged.
 - At most 128 MB of decoded pictures wait to go up (`kPackReadyBytes`): past it the workers rest. A full table (512) or a recoloured picture (the golf cart's paint,
-  `pack_recolour`) decodes at once, as everything does on Linux (the workers are `#ifdef _WIN32`).
+  `pack_recolour`) decodes at once.
 
 **The upscale banner** (`upscale_banner` in `main.cpp`): a reminder on the home page (`docs/launcher/home.md` "The two reminders"), once a game has been played (`last_run`), while
 no upscaled set exists. **Upscale now** opens Settings > Graphics scrolled to Textures (`scroll_to_textures`).

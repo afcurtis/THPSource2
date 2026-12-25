@@ -14,6 +14,15 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <pthread.h>
+#include <sched.h>
+#include <semaphore.h>
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
 #endif
 
 #ifndef GL_TEXTURE_MAX_ANISOTROPY_EXT
@@ -152,6 +161,7 @@ const char *kAtmosphereVertexShader =
     "    v_fog = a_specular.a;\n"
     "}\n";
 
+// The text has no OT_LAMPS, OT_SURF or OT_SKY of its own: atmosphere_source puts them after its #version line, a set for each kind of draw (AtmoKind).
 const char *kAtmosphereFragmentShader =
     "#version 330 core\n"
     "in vec4 v_color;\n"
@@ -238,7 +248,7 @@ const char *kAtmosphereFragmentShader =
     "void main() {\n"
     "    vec4 color = u_flat != 0 ? v_flat_color : v_color;\n"
     "    vec3 light = color.rgb;\n"
-    "    if (u_sky_on != 0) light = mix(light, vec3(dot(light, vec3(0.299, 0.587, 0.114))), u_sky_z.w);\n"
+    "    if (OT_SKY != 0) light = mix(light, vec3(dot(light, vec3(0.299, 0.587, 0.114))), u_sky_z.w);\n"
     "    if (u_grade.w != 1.0) light = pow(max(light, vec3(0.0)), vec3(u_grade.w));\n"
     "    light *= u_grade.rgb;\n"
     "    if (u_tone.x != 1.0) light = mix(vec3(dot(light, vec3(0.299, 0.587, 0.114))), light, u_tone.x);\n"
@@ -249,7 +259,7 @@ const char *kAtmosphereFragmentShader =
     "    vec3 n = vec3(0.0, -1.0, 0.0);\n"
     "    float nl = 0.0;\n"
     "    vec3 lamp = vec3(0.0);\n"
-    "    if (u_lamps > 0 || u_surf != 0) {\n"
+    "    if (OT_LAMPS || OT_SURF) {\n"
     "        vec2 px = vec2(gl_FragCoord.x / u_screen.z * u_screen.x, (1.0 - gl_FragCoord.y / u_screen.w) * u_screen.y) - vec2(0.5);\n"
     "        vec3 v = vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x) / gl_FragCoord.w;\n"
     "        p = u_view_pos.xyz + vec3(dot(u_view_inv[0].xyz, v), dot(u_view_inv[1].xyz, v), dot(u_view_inv[2].xyz, v));\n"
@@ -260,7 +270,7 @@ const char *kAtmosphereFragmentShader =
     "    }\n"
     // 2026-12-19: not on a lit face (a window, a lamp): it glows already, and its own lamp sits 16 units off it, where the derivative normal's noise far away
     // turned its pool on and off from frame to frame (a New York window flickered)
-    "    if (u_lamps > 0 && (u_lit.w < 0.5 || u_lit.w > 2.5)) {\n"
+    "    if (OT_LAMPS && (u_lit.w < 0.5 || u_lit.w > 2.5)) {\n"
     "        ivec2 cell = ivec2(floor((p.xz - u_lamp_at.xy) * u_lamp_at.z));\n"
     "        ivec2 cells = textureSize(u_lamp_grid, 0);\n"
     "        cells.x /= 7;\n"
@@ -300,7 +310,7 @@ const char *kAtmosphereFragmentShader =
     "    vec4 result = lit;\n"
     "    vec4 tex = vec4(1.0);\n"
     "    if (u_mode >= 1) tex = texture(u_texture, v_uv);\n"
-    "    if (u_sky_on != 0) tex.rgb = mix(tex.rgb, vec3(dot(tex.rgb, vec3(0.299, 0.587, 0.114))), u_sky_z.w);\n"
+    "    if (OT_SKY != 0) tex.rgb = mix(tex.rgb, vec3(dot(tex.rgb, vec3(0.299, 0.587, 0.114))), u_sky_z.w);\n"
     // W6: the ground answers the weather. Where the sky is open over a pixel (the cover map) the paint darkens and deepens when wet (walls less than the ground), and on flat
     // ground a slow noise picks puddles, darker still; snow lies on faces that point up, through a noise edge that grows from patches to a blanket with the cover, never on a
     // face steeper than about 40 degrees, and capped so the paint underneath shows a little
@@ -310,7 +320,7 @@ const char *kAtmosphereFragmentShader =
     "    float upness = 0.0;\n"
     "    float nearby = 0.0;\n"
     "    float paint = dot(tex.rgb, vec3(0.299, 0.587, 0.114));\n"
-    "    if (u_surf != 0 && u_mode >= 2) {\n"
+    "    if (OT_SURF && u_mode >= 2) {\n"
     "        float open = cover_open(p);\n"
     "        upness = nl > 0.0 ? -n.y : 0.0;\n"
     "        nearby = 1.0 - smoothstep(2200.0, 4200.0, length(p - u_view_pos.xyz));\n"
@@ -346,7 +356,7 @@ const char *kAtmosphereFragmentShader =
     "    }\n"
     // W6: the snow, lit as the ground is and fogged as a texture is (the paint shows faintly through it); then the wet ground's sheen: the sky's colour (and the lamps' light)
     // at grazing angles (Schlick's curve), stronger on the puddles, with the rings of the rain on them near the camera
-    "    if (u_surf != 0 && u_mode >= 2) {\n"
+    "    if (OT_SURF && u_mode >= 2) {\n"
     "        if (snow > 0.0) {\n"
     "            float scale = u_mode == 3 ? 2.0 : 1.0;\n"
     "            vec3 lit_snow = mix(graded * (u_mode == 3 ? 0.85 : 1.45), u_fog.rgb, fog) * scale;\n"
@@ -364,7 +374,7 @@ const char *kAtmosphereFragmentShader =
     "    }\n"
     // the sky model's band: the pixel's view ray (W1's formula without the depth), its elevation and azimuth; near the band's lowest and highest elevation at that azimuth
     // (interpolated between the bins) the model fades into the sky behind it, which the host drew with the same gradient
-    "    if (u_sky_on == 1) {\n"
+    "    if (OT_SKY == 1) {\n"
     "        vec2 px = vec2(gl_FragCoord.x / u_screen.z * u_screen.x, (1.0 - gl_FragCoord.y / u_screen.w) * u_screen.y) - vec2(0.5);\n"
     "        vec3 v = vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x);\n"
     "        vec3 d = normalize(vec3(dot(u_view_inv[0].xyz, v), dot(u_view_inv[1].xyz, v), dot(u_view_inv[2].xyz, v)));\n"
@@ -1004,8 +1014,8 @@ GLuint g_program = 0;
 GLuint g_vertex_array = 0;
 GLuint g_vertex_buffer = 0;
 GLuint g_framebuffer = 0;
-GLuint g_color_buffer = 0;
-GLuint g_color_texture = 0;       // single-sampled with the glow or the shafts: the target's colour is this texture (and g_color_buffer 0), read by them without a copy
+GLuint g_color_buffer = 0;          // multisampled only
+GLuint g_color_texture = 0;       // single-sampled: the target's colour is this texture (and g_color_buffer 0), read by the glow, the shafts and the present without a copy
 GLuint g_depth_buffer = 0;
 GLint g_uniform_target = -1;
 GLint g_uniform_mode = -1;
@@ -1017,7 +1027,7 @@ OtHalSdlVideoOptions g_options = {};
 int32_t g_target_width = 0;  // the render target in pixels (the mode's size unless the options say otherwise)
 int32_t g_target_height = 0;
 int32_t g_samples = 0;       // of the target; 0 = not multisampled
-GLuint g_resolve_framebuffer = 0; // a single-sample copy of the target, when it is multisampled or the present samples it
+GLuint g_resolve_framebuffer = 0; // a single-sample copy of a multisampled target
 GLuint g_resolve_texture = 0;
 GLuint g_present_program = 0;
 GLuint g_present_array = 0;
@@ -1041,26 +1051,36 @@ GLint g_downsample_taps = -1;
 GLint g_uniform_coverage = -1;
 GLint g_uniform_sharp = -1;
 // The atmosphere program (built at the first grade the host hands over; never otherwise) and its uniforms
-GLuint g_atmo_program = 0;
-GLint g_atmo_target = -1, g_atmo_mode = -1, g_atmo_flat = -1, g_atmo_alpha_test = -1, g_atmo_alpha_ref = -1, g_atmo_coverage = -1;
-GLint g_atmo_grade = -1, g_atmo_tone = -1, g_atmo_fog = -1, g_atmo_distance = -1;
+// The atmosphere's shader is built once for each kind of draw (2026-12-26): a pixel of a plain wall does not carry the lamps' loop, the weather's ground and the sky's
+// table (on Intel graphics unused code costs registers). kAtmoFull asks its uniforms for everything; the others are the same text with the rest left out.
+enum AtmoKind { kAtmoPlain, kAtmoLamps, kAtmoSky, kAtmoFull, kAtmoKinds };
+struct AtmoProgram {
+    GLuint name;
+    GLint target, mode, flat, alpha_test, alpha_ref, coverage, grade, tone, fog, distance;
+    GLint sky_on, sky_h, sky_z, sky_band, surf, surface, reflect, cover_at;
+    GLint lit_kind, lamp_gain, lit, view_pos, view_inv, proj, screen, lamps, lamp_at, glow;
+    // what the program holds: the look (its serial, ~0u: none) its grade, camera, lamp grid and surface came from, the class whose grade it has (-1: none)
+    uint32_t look_sent, view_sent, lamps_sent, surface_sent;
+    int32_t view_sent_target[2];
+    int class_set;
+    // the uniforms this replay has set (see ReplayState)
+    int known_mode, known_perspective, known_flat, known_alpha_test, known_coverage, known_lamps, known_sky, known_surf;
+    float known_alpha_ref, known_lamp_gain, known_lit[4], known_glow[2], known_lit_kind[2];
+};
+AtmoProgram g_atmo_programs[kAtmoKinds] = {};
+AtmoProgram *g_atmo = g_atmo_programs;   // the one in use, or last used
+bool g_atmo_built = false;
+int g_atmo_kinds = 1;                    // OT_GL_KINDS=0: kAtmoFull for every draw (read at video_init)
 OtHalAtmosphere g_atmo_look;       // the grade of the scene being drawn
 bool g_atmo_look_valid = false;
-bool g_atmo_look_dirty = false;    // the program does not have g_atmo_look's fog and distance yet
 // The atmosphere's program stays current over a run of its draws (a level's world is thousands in a row: switching to it and back for each one doubled the GPU's frame,
 // 2026-11-25); leave_atmosphere() makes the plain program current again before a plain draw and before any other work that uses a program or the plain one's uniforms.
 bool g_atmo_current = false;
 // The camera and the lamp lists change only with a scene's look (ot_hal_sdl_video_gl_atmosphere): sent to the program once a look, not with every draw
 uint32_t g_atmo_scene_serial = 0;
-uint32_t g_atmo_view_sent = ~0u;   // the look whose camera the program has (~0u: none)
-int32_t g_atmo_view_sent_target[2] = {0, 0};
-uint32_t g_atmo_lamps_sent = ~0u;  // the look whose lamp lists the program has
 int32_t g_plain_coverage = -1;     // u_coverage as last set in the plain program (-1 not set): an atmosphere draw changes the coverage state without it
-int g_atmo_class_set = -1;         // the class whose grade the program holds (-1: none)
 bool g_atmo_tried = false;
-GLint g_atmo_sky_on = -1, g_atmo_sky_h = -1, g_atmo_sky_z = -1, g_atmo_sky_band = -1;
 // W6: the level's cover map (ot_hal_sdl_video_gl_cover) as a float texture on unit 2, which nothing else binds; the surface uniforms are sent once a look
-GLint g_atmo_surf = -1, g_atmo_surface = -1, g_atmo_reflect = -1, g_atmo_cover_at = -1;
 GLuint g_cover_texture = 0;
 // 1 x 1 white, bound where a program declares a sampler that has nothing to read: unit 0 under an untextured run when what is bound there is not known (a deleted texture
 // leaves 0), unit 2 (u_cover) before a level's cover map is made. A draw never reads it (u_mode 0, u_surf 0), but the driver reports "texture object (0) bound to texture image
@@ -1082,15 +1102,12 @@ GLuint blank_texture() {
 }
 int32_t g_cover_level = -1;
 float g_cover_at[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-uint32_t g_atmo_surface_sent = ~0u;   // the look whose surface uniforms the program has
 const float kCoverRoof = 240.0f;      // a surface this far above a pixel (world units; the skater is about 164 tall) keeps it dry
 // The sky models' band (W3 follow-up): per level, the lowest and highest elevation the sky class covers in each of 128 bins of azimuth, from the draws seen (they are placed by
 // the camera's rotation alone, so the band stays put in the directions); a new level forgets the last one's
 const int kSkyBins = 128;
 float g_sky_band[kSkyBins * 2];
 int32_t g_sky_level = -2;
-GLint g_atmo_lit_kind = -1;   // E4b
-GLint g_atmo_lamp_gain = -1, g_atmo_lit = -1, g_atmo_view_pos = -1, g_atmo_view_inv = -1, g_atmo_proj = -1, g_atmo_screen = -1, g_atmo_lamps = -1, g_atmo_lamp_at = -1;
 // The lit textures and the lamps the lit faces make (W4). The list is the file's (lit_textures.h) with the player's `+` / `-` lines on it; off until the host asks for it.
 const int kMaxLitOverrides = 512;
 const int kMaxLamps = 768;
@@ -1169,6 +1186,9 @@ float g_sharp_height = 0.0f;
 GLuint g_depth_texture = 0;       // the target's depth when it is a texture (multisampled with the target); else 0 and g_depth_buffer is a renderbuffer
 GLuint g_world_depth = 0;         // a single-sample copy of it, made when the passes run
 GLuint g_world_depth_fbo = 0;
+bool g_world_depth_fresh = false; // the copy is what the target's depth is now
+GLuint g_pass_fbo = 0;            // the colour alone of a single-sampled target: the passes draw through it and read the depth where it is, without the copy (0: multisampled)
+bool g_target_dither = false;     // psx_dither when the target was made
 bool g_soft_ready = false;        // E9: the depth copy for the soft draws exists (g_soft_programs)
 bool g_world_ready = false;       // the depth copy and at least one pass exist for the current target
 // The debug view (g_options.world_debug, OT_WORLD_DEBUG): 1 colours each world pixel by fract(distance / 4096), distance from the depth and the atmosphere's projection
@@ -1206,7 +1226,6 @@ GLuint g_glow_streak = 0, g_glow_streak_fbo = 0, g_glow_streak_program = 0;   //
 GLint g_glow_u_streak_texel = -1, g_glow_u_gain = -1, g_glow_u_wet = -1, g_glow_u_look = -1;
 bool g_glow_programs = false;        // the draw programs were built with o_mask and u_glow (g_options.glow at video_init)
 GLint g_uniform_glow = -1;           // u_glow of the plain program
-GLint g_atmo_glow = -1;              // of the atmosphere program
 GLuint g_mask_buffer = 0;            // the target's second colour attachment (multisampled with it)
 GLuint g_mask_texture = 0;           // the same when it is single-sampled (g_mask_buffer 0)
 GLuint g_glow_copy[2] = {0, 0};      // single-sample copies of the colour and the mask (only of a multisampled target)
@@ -1309,7 +1328,7 @@ uint32_t g_pack_upload_frame = 0;
 uint32_t g_pack_frame_uploads = 0;
 uint32_t g_pack_burst_frame = 0;
 bool g_pack_burst_seen = false;
-void pack_worker_stop();   // joins the decoding thread, drops what it had not delivered
+void pack_worker_stop();   // joins the decoding threads, drops what it had not delivered
 uint64_t g_draw_ticks = 0; // time_draws: ticks inside video_draw
 uint64_t g_swap_ticks = 0; // time_draws: ticks inside SDL_GL_SwapWindow
 uint64_t g_present_ticks = 0; // time_draws: ticks inside video_present before the swap
@@ -1753,6 +1772,9 @@ GLenum gl_topology(uint32_t topology) {
 void release_target() {
     if (g_framebuffer != 0) {
         gl.glDeleteFramebuffers(1, &g_framebuffer);
+        gl.glDeleteFramebuffers(1, &g_pass_fbo);   // 0 (none) is ignored
+        g_pass_fbo = 0;
+        g_world_depth_fresh = false;
         if (g_color_texture != 0) {
             gl.glDeleteTextures(1, &g_color_texture);
             g_color_texture = 0;
@@ -1799,11 +1821,6 @@ void release_target() {
         g_resolve_framebuffer = 0;
         g_resolve_texture = 0;
     }
-}
-
-// Whether the target has a single-sample copy: it is multisampled, the present samples it, or the picture is larger than the mode (the downsample reads it)
-bool wants_resolve(int32_t width, int32_t height) {
-    return g_options.samples >= 2 || g_options.present_filter == OT_HAL_SDL_PRESENT_SHARP || g_options.present_filter == OT_HAL_SDL_PRESENT_CRT || g_options.crt_curve != 0 || g_options.psx_dither != 0 || width > g_mode.width || height > g_mode.height;
 }
 
 // A present fragment shader with the curved screen's code after its #version line (a shader too long for the buffer is cut, and fails to compile)
@@ -2057,11 +2074,11 @@ bool ensure_glow_programs() {
 }
 
 // A single-sample RGBA8 texture read with linear filtering: the target's colour and mask, or their copies
-GLuint make_colour_texture(int32_t width, int32_t height) {
+GLuint make_colour_texture(int32_t width, int32_t height, GLenum kind = GL_RGBA8) {
     GLuint name = 0;
     gl.glGenTextures(1, &name);
     gl.glBindTexture(GL_TEXTURE_2D, name);
-    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
+    gl.glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(kind), width, height, 0, kind == GL_R8 ? GL_RED : GL_BGRA, GL_UNSIGNED_BYTE, 0);
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2077,7 +2094,7 @@ bool create_glow_buffers(int32_t width, int32_t height) {
         gl.glGenFramebuffers(2, g_glow_copy_fbo);
     }
     for (int k = 0; k < copies; ++k) {
-        g_glow_copy[k] = make_colour_texture(width, height);
+        g_glow_copy[k] = make_colour_texture(width, height, k == 0 ? GL_RGBA8 : GL_R8);
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_copy_fbo[k]);
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_glow_copy[k], 0);
         complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
@@ -2352,16 +2369,12 @@ bool create_target(int32_t width, int32_t height) {
     const bool shafts_on = g_options.sun_shafts != 0 && ensure_shaft_programs();
     const bool occlusion = ao_on || debug_on || haze_on || lens_on || glow_on || shafts_on || g_soft_programs;   // the depth is a texture (E9: the soft draws read its copy)
     gl.glGenFramebuffers(1, &g_framebuffer);
-    if (g_samples == 0 && (glow_on || shafts_on)) {
+    if (g_samples == 0) {
         g_color_texture = make_colour_texture(width, height);
     } else {
         gl.glGenRenderbuffers(1, &g_color_buffer);
         gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
-        if (g_samples != 0) {
-            gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
-        } else {
-            gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
-        }
+        gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
     }
     if (occlusion) {
         const GLenum kind = g_samples != 0 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
@@ -2394,10 +2407,10 @@ bool create_target(int32_t width, int32_t height) {
         if (g_samples != 0) {
             gl.glGenRenderbuffers(1, &g_mask_buffer);
             gl.glBindRenderbuffer(GL_RENDERBUFFER, g_mask_buffer);
-            gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
+            gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_R8, width, height);
             gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, g_mask_buffer);
         } else {
-            g_mask_texture = make_colour_texture(width, height);
+            g_mask_texture = make_colour_texture(width, height, GL_R8);   // the light's weight: one number
             gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, g_mask_texture, 0);
         }
         const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
@@ -2411,6 +2424,16 @@ bool create_target(int32_t width, int32_t height) {
     if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         set_error("incomplete framebuffer");
         return false;
+    }
+    if (occlusion && g_color_texture != 0) {
+        gl.glGenFramebuffers(1, &g_pass_fbo);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_pass_fbo);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_color_texture, 0);
+        if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            gl.glDeleteFramebuffers(1, &g_pass_fbo);
+            g_pass_fbo = 0;
+        }
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     }
     if (occlusion) {
         g_world_ready = create_world_buffers(width, height, ao_on);
@@ -2437,7 +2460,7 @@ bool create_target(int32_t width, int32_t height) {
             printf("video: ambient occlusion unavailable: incomplete buffers\n");
         }
     }
-    if (g_samples != 0 || wants_resolve(width, height)) {
+    if (g_samples != 0) {   // a single-sampled colour is a texture: the present reads it where it is
         gl.glGenFramebuffers(1, &g_resolve_framebuffer);
         gl.glGenTextures(1, &g_resolve_texture);
         gl.glBindTexture(GL_TEXTURE_2D, g_resolve_texture);
@@ -2454,7 +2477,8 @@ bool create_target(int32_t width, int32_t height) {
         }
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     }
-    if (g_options.psx_dither != 0 && g_resolve_texture != 0 && ensure_dither_program()) {
+    g_target_dither = g_options.psx_dither != 0;
+    if (g_target_dither && ensure_dither_program()) {
         // the dithered copy of the picture: the present reads it instead of the resolved target
         gl.glGenFramebuffers(1, &g_dither_fbo);
         gl.glGenTextures(1, &g_dither_texture);
@@ -2868,6 +2892,23 @@ GLuint resolved_target() {
     return g_resolve_framebuffer;
 }
 
+// Where the passes draw, and the depth they read: the target's own when it is single-sampled, else its copy
+GLuint pass_target() { return g_pass_fbo != 0 ? g_pass_fbo : g_framebuffer; }
+GLuint pass_depth() { return g_pass_fbo != 0 ? g_depth_texture : g_world_depth; }
+
+// The target's depth into the single-sample copy (a multisampled one is resolved by taking a sample), unless it has not changed since the last
+void copy_depth() {
+    if (g_world_depth_fresh) {
+        return;
+    }
+    gl.glDisable(GL_SCISSOR_TEST);
+    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_world_depth_fbo);
+    gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    g_world_depth_fresh = true;
+}
+
 // The ambient occlusion: from the depth copy, at half resolution, blurred, then multiplied onto the colour inside the part of the frame the world covered. Called by
 // world_pass_apply with the present's vertex array bound, unit 0 active, blending, depth and scissor off; leaves blending off and the target bound.
 void ao_pass(int32_t half_width, int32_t half_height) {
@@ -2878,7 +2919,7 @@ void ao_pass(int32_t half_width, int32_t half_height) {
     gl.glUniform4f(g_ao_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), 0.0f, 0.0f);
     gl.glUniform4f(g_ao_u_params, kAoRadius, kAoStrength, kAoTan, kAoBias);
     gl.glUniform1i(g_ao_u_taps, g_options.ambient_occlusion >= 2 ? 12 : 8);
-    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glBindTexture(GL_TEXTURE_2D, pass_depth());
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     // 2: the blur, across and then down (the result is in the first buffer again)
     gl.glUseProgram(g_ao_blur_program);
@@ -2891,7 +2932,7 @@ void ao_pass(int32_t half_width, int32_t half_height) {
     gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[1]);
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     // 3: multiplied onto the colour, inside the part of the frame the world covered
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, pass_target());
     gl.glViewport(0, 0, g_target_width, g_target_height);
     scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
     gl.glEnable(GL_SCISSOR_TEST);
@@ -2903,7 +2944,7 @@ void ao_pass(int32_t half_width, int32_t half_height) {
     gl.glActiveTexture(GL_TEXTURE1);
     gl.glBindTexture(GL_TEXTURE_2D, g_ao_texture[0]);
     gl.glActiveTexture(GL_TEXTURE0);
-    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glBindTexture(GL_TEXTURE_2D, pass_depth());
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     gl.glDisable(GL_BLEND);
 }
@@ -2914,7 +2955,7 @@ void haze_pass() {
     if (!g_look_valid || g_look.level < 0 || !(g_look.haze[3] > 0.0f) || !(g_look.projection[0] > 0.0f) || !(g_look.projection[3] > 0.0f) || !(g_look.haze_shape[1] > 0.0f)) {
         return;
     }
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, pass_target());
     gl.glViewport(0, 0, g_target_width, g_target_height);
     scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
     gl.glEnable(GL_SCISSOR_TEST);
@@ -2929,7 +2970,7 @@ void haze_pass() {
     gl.glUniform4f(g_haze_u_haze, g_look.haze[0], g_look.haze[1], g_look.haze[2], g_look.haze[3] * kHazeMost);
     gl.glUniform4f(g_haze_u_shape, g_look.haze_shape[0], g_look.haze_shape[1], g_look.haze_shape[2] > 1.0f ? g_look.haze_shape[2] : 1.0f, g_look.haze_shape[3]);
     gl.glUniform4fv(g_haze_u_sun, 1, g_look.sun);
-    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glBindTexture(GL_TEXTURE_2D, pass_depth());
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     gl.glDisable(GL_BLEND);
 }
@@ -2939,7 +2980,7 @@ void lens_pass() {
     if (!g_look_valid || g_look.level < 0 || g_world_rect[2] <= g_world_rect[0] || g_world_rect[3] <= g_world_rect[1]) {
         return;
     }
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, pass_target());
     gl.glViewport(0, 0, g_target_width, g_target_height);
     scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
     gl.glEnable(GL_SCISSOR_TEST);
@@ -2994,7 +3035,7 @@ void glow_pass() {
     const float spread = told && g_look.glow[2] > 0.0f ? g_look.glow[2] : 1.0f;
     gl.glUniform4f(g_glow_u_look, g_look.glow[0], told ? g_look.glow[1] : 1.0f, spread, g_look.glow[3]);
     gl.glActiveTexture(GL_TEXTURE3);
-    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glBindTexture(GL_TEXTURE_2D, pass_depth());
     gl.glActiveTexture(GL_TEXTURE1);
     gl.glBindTexture(GL_TEXTURE_2D, g_mask_texture != 0 ? g_mask_texture : g_glow_copy[1]);
     gl.glActiveTexture(GL_TEXTURE0);
@@ -3033,7 +3074,7 @@ void glow_pass() {
         gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     }
     // over the view's world
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, pass_target());
     gl.glViewport(0, 0, g_target_width, g_target_height);
     scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
     gl.glEnable(GL_SCISSOR_TEST);
@@ -3090,7 +3131,7 @@ void shaft_pass() {
     gl.glUniform4fv(g_shaft_u_proj, 1, g_look.projection);
     gl.glUniform4fv(g_shaft_u_sun, 1, g_look.sun);
     gl.glActiveTexture(GL_TEXTURE1);
-    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glBindTexture(GL_TEXTURE_2D, pass_depth());
     gl.glActiveTexture(GL_TEXTURE0);
     gl.glBindTexture(GL_TEXTURE_2D, g_color_texture != 0 ? g_color_texture : g_shaft_copy);
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -3102,7 +3143,7 @@ void shaft_pass() {
     gl.glBindTexture(GL_TEXTURE_2D, g_shaft_tex[0]);
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     // over the view's world, warmer low in the sky (the look's glow[0])
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, pass_target());
     gl.glViewport(0, 0, g_target_width, g_target_height);
     scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
     gl.glEnable(GL_SCISSOR_TEST);
@@ -3119,7 +3160,7 @@ void shaft_pass() {
 }
 
 void debug_pass() {
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, pass_target());
     gl.glViewport(0, 0, g_target_width, g_target_height);
     scissor_mode(g_world_rect[0], g_world_rect[1], g_world_rect[2] - g_world_rect[0], g_world_rect[3] - g_world_rect[1]);
     gl.glEnable(GL_SCISSOR_TEST);
@@ -3127,7 +3168,7 @@ void debug_pass() {
     gl.glUniform4f(g_debug_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), static_cast<float>(g_mode.width), static_cast<float>(g_mode.height));
     const bool placed = g_atmo_look_valid && g_atmo_look.projection[0] > 0.0f;
     gl.glUniform4f(g_debug_u_proj, placed ? g_atmo_look.projection[0] : 0.0f, placed ? g_atmo_look.projection[1] : 0.0f, placed ? g_atmo_look.projection[2] : 0.0f, g_near_over_focal);
-    gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
+    gl.glBindTexture(GL_TEXTURE_2D, pass_depth());
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
@@ -3163,14 +3204,14 @@ void world_pass_apply() {
     gl.glDisable(GL_BLEND);
     gl.glDisable(GL_DEPTH_TEST);
     gl.glDepthMask(GL_FALSE);
-    // a single-sample copy of the depth (the multisampled one is resolved by taking a sample)
-    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
-    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_world_depth_fbo);
-    gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (g_pass_fbo == 0) {
+        copy_depth();
+    }
     gl.glBindVertexArray(g_present_array);
     gl.glActiveTexture(GL_TEXTURE0);
     const GLenum colour_only = GL_COLOR_ATTACHMENT0;
-    if (g_mask_buffer != 0 || g_mask_texture != 0) {   // the passes write the colour alone: the mask keeps the draws' lights until the glow has read it
+    const bool cut = g_pass_fbo == 0 && (g_mask_buffer != 0 || g_mask_texture != 0);
+    if (cut) {   // the passes write the colour alone: the mask keeps the draws' lights until the glow has read it
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         gl.glDrawBuffers(1, &colour_only);
     }
@@ -3192,7 +3233,16 @@ void world_pass_apply() {
     if (g_debug_ready) {
         debug_pass();
     }
-    if (g_mask_buffer != 0 || g_mask_texture != 0) {
+    if (g_pass_fbo != 0) {
+        // the draws that follow write the depth and the colour the passes read: neither stays bound
+        const GLenum read[3] = {GL_TEXTURE3, GL_TEXTURE1, GL_TEXTURE0};
+        for (const GLenum unit : read) {
+            gl.glActiveTexture(unit);
+            gl.glBindTexture(GL_TEXTURE_2D, blank_texture());
+        }
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+    }
+    if (cut) {
         const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         gl.glDrawBuffers(2, both);
@@ -3336,6 +3386,8 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
         if (g_depth_first == 0) {
             printf("video: no depth pre-pass (OT_GL_DEPTH_FIRST=0)\n");
         }
+        const char *kinds = getenv("OT_GL_KINDS");
+        g_atmo_kinds = (kinds != 0 && strcmp(kinds, "0") == 0) ? 0 : 1;
     }
     gl.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     gl.glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -3497,9 +3549,12 @@ void OT_HAL_CALL video_shutdown(void) {
         gl.glDeleteTextures(1, &g_blank_texture);
         g_blank_texture = 0;
     }
-    if (g_atmo_program != 0) {
-        gl.glDeleteProgram(g_atmo_program);
-        g_atmo_program = 0;
+    if (g_atmo_built) {
+        for (AtmoProgram &program : g_atmo_programs) {
+            gl.glDeleteProgram(program.name);   // 0 (a kind not built) is ignored
+            program.name = 0;
+        }
+        g_atmo_built = false;
     }
     if (g_depth_program != 0) {
         gl.glDeleteProgram(g_depth_program);
@@ -3907,7 +3962,7 @@ const uint32_t kPackSettle = 60;        // frames after the last burst before pi
 const int kPackTakenPerFrame = 2;
 const uint32_t kPackReadyBytes = 128u << 20;   // decoded pictures waiting to go up: past this the workers rest
 
-// A fixed table of jobs, one lock, a semaphore that wakes the workers (plain Win32: this file builds with no C++ library)
+// A fixed table of jobs, one lock, a semaphore that wakes the workers (plain Win32 or POSIX threads: this file builds with no C++ library)
 enum { kPackJobs = 512, kPackThreads = 6 };
 enum { kJobFree = 0, kJobQueued = 1, kJobDecoding = 2, kJobDone = 3 };
 
@@ -3932,78 +3987,41 @@ struct PackWorker {
     HANDLE queued;       // a semaphore: a count wakes a worker, which then takes jobs until there are none (a count too many is harmless)
     HANDLE finished;     // an event: a worker has finished a job
     HANDLE threads[kPackThreads];
-    int thread_count;
+#else
+    pthread_mutex_t lock;
+    sem_t queued;
+    sem_t finished;
+    pthread_t threads[kPackThreads];
 #endif
+    int thread_count;
 };
 
 PackWorker g_pack_worker;
 
+int pack_worker_loop();
+
+// The operating system's half: the lock, the wake-ups, the threads
 #ifdef _WIN32
-// The job in `wanted` state with the lowest order, or -1. The lock is held.
-int pack_pick(int wanted) {
-    int best = -1;
-    for (int index = 0; index < kPackJobs; ++index) {
-        const PackJob &job = g_pack_worker.jobs[index];
-        if (job.state == wanted && (best < 0 || static_cast<int32_t>(job.order - g_pack_worker.jobs[best].order) < 0)) {
-            best = index;
-        }
-    }
-    return best;
-}
-
-// Decode a job that is this thread's (kJobDecoding: nobody else touches it until it is done)
-void pack_run(PackJob &job) {
-    pack_prepare(job.made, job.path, job.unscaled);
-    EnterCriticalSection(&g_pack_worker.lock);
-    g_pack_worker.ready_bytes += pack_picture_bytes(job.made);
-    job.state = kJobDone;
-    LeaveCriticalSection(&g_pack_worker.lock);
-}
-
+void pack_lock() { EnterCriticalSection(&g_pack_worker.lock); }
+void pack_unlock() { LeaveCriticalSection(&g_pack_worker.lock); }
+void pack_wake(int count) { ReleaseSemaphore(g_pack_worker.queued, count, 0); }
+void pack_wait_queued() { WaitForSingleObject(g_pack_worker.queued, INFINITE); }
+void pack_tell_finished() { SetEvent(g_pack_worker.finished); }
+void pack_wait_finished() { WaitForSingleObject(g_pack_worker.finished, 10); }
 DWORD WINAPI pack_worker_main(LPVOID) {
-    for (;;) {
-        WaitForSingleObject(g_pack_worker.queued, INFINITE);
-        for (;;) {
-            EnterCriticalSection(&g_pack_worker.lock);
-            const bool stop = g_pack_worker.stop;
-            const int index = stop || g_pack_worker.ready_bytes > kPackReadyBytes ? -1 : pack_pick(kJobQueued);
-            if (index >= 0) {
-                g_pack_worker.jobs[index].state = kJobDecoding;
-            }
-            LeaveCriticalSection(&g_pack_worker.lock);
-            if (stop) {
-                return 0;
-            }
-            if (index < 0) {
-                break;
-            }
-            pack_run(g_pack_worker.jobs[index]);
-            SetEvent(g_pack_worker.finished);
-        }
-    }
+    pack_worker_loop();
+    return 0;
 }
 
-// Joins the decoding threads and drops what they had not delivered.
-void pack_worker_stop() {
-    if (!g_pack_worker.started) {
-        return;
-    }
-    EnterCriticalSection(&g_pack_worker.lock);
-    g_pack_worker.stop = true;
-    LeaveCriticalSection(&g_pack_worker.lock);
-    ReleaseSemaphore(g_pack_worker.queued, g_pack_worker.thread_count, 0);
-    int index;
-    for (index = 0; index < g_pack_worker.thread_count; ++index) {
+// Waits for the threads (told to stop) and lets go of what they used
+void pack_threads_end() {
+    for (int index = 0; index < g_pack_worker.thread_count; ++index) {
         WaitForSingleObject(g_pack_worker.threads[index], INFINITE);
         CloseHandle(g_pack_worker.threads[index]);
     }
     CloseHandle(g_pack_worker.queued);
     CloseHandle(g_pack_worker.finished);
-    for (index = 0; index < kPackJobs; ++index) {
-        pack_drop(g_pack_worker.jobs[index].made);
-    }
     DeleteCriticalSection(&g_pack_worker.lock);
-    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
 }
 
 // One thread fewer than the CPU threads the program may use (the game's own thread decodes too while it waits), 1 to kPackThreads
@@ -4025,11 +4043,7 @@ int pack_thread_count() {
     return count < 1 ? 1 : count > kPackThreads ? static_cast<int>(kPackThreads) : count;
 }
 
-bool pack_worker_start() {
-    if (g_pack_worker.started) {
-        return true;
-    }
-    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
+bool pack_threads_start() {
     g_pack_worker.queued = CreateSemaphoreA(0, 0, 0x7fffffff, 0);
     g_pack_worker.finished = CreateEventA(0, FALSE, FALSE, 0);
     if (g_pack_worker.queued != 0 && g_pack_worker.finished != 0) {
@@ -4044,7 +4058,6 @@ bool pack_worker_start() {
             g_pack_worker.threads[g_pack_worker.thread_count++] = thread;
         }
         if (g_pack_worker.thread_count > 0) {
-            g_pack_worker.started = true;
             return true;
         }
         DeleteCriticalSection(&g_pack_worker.lock);
@@ -4055,8 +4068,159 @@ bool pack_worker_start() {
     if (g_pack_worker.finished != 0) {
         CloseHandle(g_pack_worker.finished);
     }
-    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
     return false;
+}
+#else
+void pack_lock() { pthread_mutex_lock(&g_pack_worker.lock); }
+void pack_unlock() { pthread_mutex_unlock(&g_pack_worker.lock); }
+void pack_wake(int count) {
+    for (; count > 0; --count) {
+        sem_post(&g_pack_worker.queued);
+    }
+}
+void pack_wait_queued() {
+    while (sem_wait(&g_pack_worker.queued) != 0) {   // a signal: again
+    }
+}
+void pack_tell_finished() {
+    int waiting = 0;
+    if (sem_getvalue(&g_pack_worker.finished, &waiting) == 0 && waiting <= 0) {   // as an event: told once is enough
+        sem_post(&g_pack_worker.finished);
+    }
+}
+void pack_wait_finished() {
+    timespec until;
+    clock_gettime(CLOCK_REALTIME, &until);
+    until.tv_nsec += 10000000;
+    if (until.tv_nsec >= 1000000000) {
+        until.tv_nsec -= 1000000000;
+        ++until.tv_sec;
+    }
+    sem_timedwait(&g_pack_worker.finished, &until);
+}
+
+void *pack_worker_main(void *) {
+    setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 5);   // Linux: of this thread alone; what is left of a load's pictures must not take time from play
+    pack_worker_loop();
+    return 0;
+}
+
+void pack_threads_end() {
+    for (int index = 0; index < g_pack_worker.thread_count; ++index) {
+        pthread_join(g_pack_worker.threads[index], 0);
+    }
+    sem_destroy(&g_pack_worker.queued);
+    sem_destroy(&g_pack_worker.finished);
+    pthread_mutex_destroy(&g_pack_worker.lock);
+}
+
+int pack_thread_count() {
+    cpu_set_t ours;
+    CPU_ZERO(&ours);
+    const int count = sched_getaffinity(0, sizeof(ours), &ours) == 0 ? CPU_COUNT(&ours) - 1 : 1;
+    return count < 1 ? 1 : count > kPackThreads ? static_cast<int>(kPackThreads) : count;
+}
+
+bool pack_threads_start() {
+    if (sem_init(&g_pack_worker.queued, 0, 0) != 0) {
+        return false;
+    }
+    if (sem_init(&g_pack_worker.finished, 0, 0) != 0 || pthread_mutex_init(&g_pack_worker.lock, 0) != 0) {
+        sem_destroy(&g_pack_worker.queued);
+        return false;
+    }
+    // the game's signals (the hang report's) are for its own thread
+    sigset_t all, before;
+    sigfillset(&all);
+    const int crashes[5] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};   // these belong to the thread that made them: blocked, a crash here would leave no report
+    for (const int number : crashes) {
+        sigdelset(&all, number);
+    }
+    pthread_sigmask(SIG_SETMASK, &all, &before);
+    const int wanted = pack_thread_count();
+    while (g_pack_worker.thread_count < wanted && pthread_create(&g_pack_worker.threads[g_pack_worker.thread_count], 0, pack_worker_main, 0) == 0) {
+        ++g_pack_worker.thread_count;
+    }
+    pthread_sigmask(SIG_SETMASK, &before, 0);
+    if (g_pack_worker.thread_count > 0) {
+        return true;
+    }
+    pack_threads_end();
+    return false;
+}
+#endif
+
+// The job in `wanted` state with the lowest order, or -1. The lock is held.
+int pack_pick(int wanted) {
+    int best = -1;
+    for (int index = 0; index < kPackJobs; ++index) {
+        const PackJob &job = g_pack_worker.jobs[index];
+        if (job.state == wanted && (best < 0 || static_cast<int32_t>(job.order - g_pack_worker.jobs[best].order) < 0)) {
+            best = index;
+        }
+    }
+    return best;
+}
+
+// Decode a job that is this thread's (kJobDecoding: nobody else touches it until it is done)
+void pack_run(PackJob &job) {
+    pack_prepare(job.made, job.path, job.unscaled);
+    pack_lock();
+    g_pack_worker.ready_bytes += pack_picture_bytes(job.made);
+    job.state = kJobDone;
+    pack_unlock();
+}
+
+// A worker thread's life: 0 when it is told to stop
+int pack_worker_loop() {
+    for (;;) {
+        pack_wait_queued();
+        for (;;) {
+            pack_lock();
+            const bool stop = g_pack_worker.stop;
+            const int index = stop || g_pack_worker.ready_bytes > kPackReadyBytes ? -1 : pack_pick(kJobQueued);
+            if (index >= 0) {
+                g_pack_worker.jobs[index].state = kJobDecoding;
+            }
+            pack_unlock();
+            if (stop) {
+                return 0;
+            }
+            if (index < 0) {
+                break;
+            }
+            pack_run(g_pack_worker.jobs[index]);
+            pack_tell_finished();
+        }
+    }
+}
+
+// Joins the decoding threads and drops what they had not delivered.
+void pack_worker_stop() {
+    if (!g_pack_worker.started) {
+        return;
+    }
+    pack_lock();
+    g_pack_worker.stop = true;
+    pack_unlock();
+    pack_wake(g_pack_worker.thread_count);
+    pack_threads_end();
+    for (int index = 0; index < kPackJobs; ++index) {
+        pack_drop(g_pack_worker.jobs[index].made);
+    }
+    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
+}
+
+bool pack_worker_start() {
+    if (g_pack_worker.started) {
+        return true;
+    }
+    memset(&g_pack_worker, 0, sizeof(g_pack_worker));
+    g_pack_worker.started = pack_threads_start();
+    if (!g_pack_worker.started) {
+        memset(&g_pack_worker, 0, sizeof(g_pack_worker));
+    }
+    return g_pack_worker.started;
 }
 
 // Hand a picture to the workers; `waited`: the texture's first draw waits for it. False when the table is full (the upload then decodes at once).
@@ -4064,7 +4228,7 @@ bool pack_queue(uint32_t handle, Texture &texture, const PackPicture &wanted, co
     if (!pack_worker_start()) {
         return false;
     }
-    EnterCriticalSection(&g_pack_worker.lock);
+    pack_lock();
     int slot = -1;
     for (int index = 0; index < kPackJobs && slot < 0; ++index) {
         slot = g_pack_worker.jobs[index].state == kJobFree ? index : -1;
@@ -4079,13 +4243,13 @@ bool pack_queue(uint32_t handle, Texture &texture, const PackPicture &wanted, co
         strcpy(job.unscaled, unscaled);
         job.state = kJobQueued;
     }
-    LeaveCriticalSection(&g_pack_worker.lock);
+    pack_unlock();
     if (slot < 0) {
         return false;
     }
     texture.pending = waited ? static_cast<uint32_t>(slot) + 1 : 0;
     texture.pending_plain = wanted.cutout == 1 ? 0 : 1;
-    ReleaseSemaphore(g_pack_worker.queued, 1, 0);
+    pack_wake(1);
     return true;
 }
 
@@ -4093,21 +4257,21 @@ bool pack_queue(uint32_t handle, Texture &texture, const PackPicture &wanted, co
 void pack_forget(Texture &texture) {
     if (texture.pending != 0 && g_pack_worker.started) {
         PackJob &job = g_pack_worker.jobs[texture.pending - 1];
-        EnterCriticalSection(&g_pack_worker.lock);
+        pack_lock();
         if (job.state == kJobQueued && job.serial == texture.serial) {
             job.state = kJobFree;
         }
-        LeaveCriticalSection(&g_pack_worker.lock);
+        pack_unlock();
     }
     texture.pending = 0;
 }
 
 // Take the finished picture that has waited longest (or that of `slot`) to its texture. False when there is none.
 bool pack_deliver(int slot) {
-    EnterCriticalSection(&g_pack_worker.lock);
+    pack_lock();
     const int index = slot >= 0 ? slot : pack_pick(kJobDone);
     if (index < 0) {
-        LeaveCriticalSection(&g_pack_worker.lock);
+        pack_unlock();
         return false;
     }
     PackJob &job = g_pack_worker.jobs[index];
@@ -4118,8 +4282,8 @@ bool pack_deliver(int slot) {
     job.made.picture = 0;
     job.made.chain = 0;
     job.state = kJobFree;
-    LeaveCriticalSection(&g_pack_worker.lock);
-    ReleaseSemaphore(g_pack_worker.queued, 1, 0);   // a worker that rested (kPackReadyBytes) may go on
+    pack_unlock();
+    pack_wake(1);   // a worker that rested (kPackReadyBytes) may go on
     Texture &texture = g_textures[handle];
     if (texture.name != 0 && texture.serial == serial) {
         texture.pending = 0;
@@ -4143,14 +4307,14 @@ void pack_settle(uint32_t handle, Texture &texture) {
     const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
     PackJob &job = g_pack_worker.jobs[slot];
     for (;;) {
-        EnterCriticalSection(&g_pack_worker.lock);
+        pack_lock();
         const bool ours = job.state != kJobFree && job.handle == handle && job.serial == texture.serial;
         const int state = job.state;
         const bool full = g_pack_worker.ready_bytes > kPackReadyBytes / 2;
         if (ours && state == kJobQueued) {
             job.state = kJobDecoding;
         }
-        LeaveCriticalSection(&g_pack_worker.lock);
+        pack_unlock();
         if (!ours) {
             break;
         }
@@ -4161,7 +4325,7 @@ void pack_settle(uint32_t handle, Texture &texture) {
         if (state == kJobQueued) {
             pack_run(job);
         } else if (!full || !pack_deliver(-1)) {   // the workers are nearly at their limit: make room instead of only waiting
-            WaitForSingleObject(g_pack_worker.finished, 10);
+            pack_wait_finished();
         }
     }
     g_pack_ticks += OT_SDL(SDL_GetPerformanceCounter)() - start;
@@ -4183,13 +4347,6 @@ void pack_take() {
         g_stats.pack_us = g_pack_ticks * 1000000u / OT_SDL(SDL_GetPerformanceFrequency)();
     }
 }
-#else
-void pack_worker_stop() {}
-bool pack_queue(uint32_t, Texture &, const PackPicture &, const char *, const char *, bool) { return false; }
-void pack_forget(Texture &) {}
-void pack_settle(uint32_t, Texture &) {}
-void pack_take() {}
-#endif
 
 const int32_t kPackVariantTexels = 128 * 64;   // the largest texture asked about (pack_original)
 
@@ -4592,9 +4749,8 @@ void OT_HAL_CALL video_begin_frame(void) {
     int32_t height = 0;
     wanted_target(&width, &height);
     const int32_t samples = g_options.samples < 2 ? 0 : g_options.samples;
-    const bool resolve = samples != 0 || wants_resolve(width, height);
-    if (width != g_target_width || height != g_target_height || (samples == 0) != (g_samples == 0) || resolve != (g_resolve_framebuffer != 0) ||
-        world_pass_wanted() != g_target_world) {
+    if (width != g_target_width || height != g_target_height || (samples == 0) != (g_samples == 0) ||
+        world_pass_wanted() != g_target_world || (g_options.psx_dither != 0) != g_target_dither) {
         if (!create_target(width, height)) {
             create_target(g_mode.width, g_mode.height);
         }
@@ -4634,6 +4790,7 @@ void OT_HAL_CALL video_clear(uint32_t flags, uint32_t color, float depth, const 
         gl.glClearDepth(depth);
         gl.glDepthMask(GL_TRUE);
         mask |= GL_DEPTH_BUFFER_BIT;
+        g_world_depth_fresh = false;
         g_depth_cleared[0] = g_scissor[0];
         g_depth_cleared[1] = g_scissor[1];
         g_depth_cleared[2] = depth == 0.0f ? g_scissor[2] : 0;
@@ -4723,73 +4880,94 @@ uint32_t widen_lines(uint32_t topology, const OtHalVertex *vertices, uint32_t co
     return out;
 }
 
-// The atmosphere program (kAtmosphereFragmentShader): built once, on the first grade; false when it could not be (the draws then use the plain program)
+// The atmosphere's fragment shader for one kind of draw: OT_LAMPS (lamps light it), OT_SURF (the ground answers the weather) and OT_SKY (0 none, else as u_sky_on)
+const char *atmosphere_source(int kind) {
+    static char text[32768];
+    static char with_glow[32768];
+    const char *defines = kind == kAtmoPlain   ? "#define OT_LAMPS false\n#define OT_SURF false\n#define OT_SKY 0\n"
+                          : kind == kAtmoLamps ? "#define OT_LAMPS true\n#define OT_SURF false\n#define OT_SKY 0\n"
+                          : kind == kAtmoSky   ? "#define OT_LAMPS false\n#define OT_SURF false\n#define OT_SKY u_sky_on\n"
+                                               : "#define OT_LAMPS (u_lamps > 0)\n#define OT_SURF (u_surf != 0)\n#define OT_SKY u_sky_on\n";
+    const char *body = strchr(kAtmosphereFragmentShader, '\n') + 1;   // past the #version line
+    const size_t head = static_cast<size_t>(body - kAtmosphereFragmentShader);
+    if (strlen(kAtmosphereFragmentShader) + strlen(defines) + 1 > sizeof(text)) {
+        return kAtmosphereFragmentShader;   // too long: it does not compile without the defines, and the draws use the plain program
+    }
+    memcpy(text, kAtmosphereFragmentShader, head);
+    strcpy(text + head, defines);
+    strcat(text, body);
+    return g_glow_programs ? glow_variant(text, kGlowMaskAtmosphere, with_glow, sizeof(with_glow)) : text;
+}
+
+bool build_atmosphere_kind(int kind) {
+    AtmoProgram &made = g_atmo_programs[kind];
+    made = AtmoProgram();
+    made.name = make_program(kAtmosphereVertexShader, atmosphere_source(kind));
+    if (made.name == 0) {
+        fprintf(stderr, "video: atmosphere program %d: %s\n", kind, g_error);
+        return false;
+    }
+    gl.glUseProgram(made.name);
+    made.target = gl.glGetUniformLocation(made.name, "u_target");
+    made.mode = gl.glGetUniformLocation(made.name, "u_mode");
+    made.flat = gl.glGetUniformLocation(made.name, "u_flat");
+    made.alpha_test = gl.glGetUniformLocation(made.name, "u_alpha_test");
+    made.alpha_ref = gl.glGetUniformLocation(made.name, "u_alpha_ref");
+    made.coverage = gl.glGetUniformLocation(made.name, "u_coverage");
+    made.grade = gl.glGetUniformLocation(made.name, "u_grade");
+    made.tone = gl.glGetUniformLocation(made.name, "u_tone");
+    made.fog = gl.glGetUniformLocation(made.name, "u_fog");
+    made.distance = gl.glGetUniformLocation(made.name, "u_distance");
+    made.sky_on = gl.glGetUniformLocation(made.name, "u_sky_on");
+    made.sky_h = gl.glGetUniformLocation(made.name, "u_sky_h");
+    made.sky_z = gl.glGetUniformLocation(made.name, "u_sky_z");
+    made.sky_band = gl.glGetUniformLocation(made.name, "u_sky_band");
+    made.surf = gl.glGetUniformLocation(made.name, "u_surf");
+    made.surface = gl.glGetUniformLocation(made.name, "u_surface");
+    made.reflect = gl.glGetUniformLocation(made.name, "u_reflect");
+    made.cover_at = gl.glGetUniformLocation(made.name, "u_cover_at");
+    made.lit_kind = gl.glGetUniformLocation(made.name, "u_lit_kind");
+    made.lamp_gain = gl.glGetUniformLocation(made.name, "u_lamp_gain");
+    made.lit = gl.glGetUniformLocation(made.name, "u_lit");
+    made.view_pos = gl.glGetUniformLocation(made.name, "u_view_pos");
+    made.view_inv = gl.glGetUniformLocation(made.name, "u_view_inv");
+    made.proj = gl.glGetUniformLocation(made.name, "u_proj");
+    made.screen = gl.glGetUniformLocation(made.name, "u_screen");
+    made.lamps = gl.glGetUniformLocation(made.name, "u_lamps");
+    made.lamp_at = gl.glGetUniformLocation(made.name, "u_lamp_at");
+    made.glow = gl.glGetUniformLocation(made.name, "u_glow");
+    if (g_glow_programs) {
+        gl.glUniform4f(made.glow, 0.0f, 0.0f, 0.0f, 0.0f);
+    }
+    gl.glUniform1i(gl.glGetUniformLocation(made.name, "u_texture"), 0);
+    gl.glUniform1i(gl.glGetUniformLocation(made.name, "u_cover"), 2);
+    gl.glUniform1i(gl.glGetUniformLocation(made.name, "u_lamp_data"), 4);
+    gl.glUniform1i(gl.glGetUniformLocation(made.name, "u_lamp_grid"), 5);
+    gl.glUniform1i(made.surf, 0);
+    made.look_sent = made.view_sent = made.lamps_sent = made.surface_sent = ~0u;
+    made.class_set = -1;
+    return true;
+}
+
+// The atmosphere's programs (kAtmosphereFragmentShader): built once, on the first grade; false when they could not be (the draws then use the plain program)
 bool build_atmosphere_program() {
-    if (g_atmo_program != 0) {
+    if (g_atmo_built) {
         return true;
     }
     if (g_atmo_tried || g_program == 0) {
         return false;
     }
     g_atmo_tried = true;
-    GLuint vertex = compile(GL_VERTEX_SHADER, kAtmosphereVertexShader);
-    GLuint fragment = compile(GL_FRAGMENT_SHADER, g_glow_programs ? glow_variant(kAtmosphereFragmentShader, kGlowMaskAtmosphere, g_glow_source, sizeof(g_glow_source))
-                                                                  : kAtmosphereFragmentShader);
-    if (vertex == 0 || fragment == 0) {
-        fprintf(stderr, "video: atmosphere shader: %s\n", g_error);
+    if (!build_atmosphere_kind(kAtmoFull)) {
+        gl.glUseProgram(g_program);
         return false;
     }
-    g_atmo_program = gl.glCreateProgram();
-    gl.glAttachShader(g_atmo_program, vertex);
-    gl.glAttachShader(g_atmo_program, fragment);
-    gl.glLinkProgram(g_atmo_program);
-    GLint linked = 0;
-    gl.glGetProgramiv(g_atmo_program, GL_LINK_STATUS, &linked);
-    gl.glDeleteShader(vertex);
-    gl.glDeleteShader(fragment);
-    if (!linked) {
-        gl.glGetProgramInfoLog(g_atmo_program, sizeof(g_error), 0, g_error);
-        fprintf(stderr, "video: atmosphere program: %s\n", g_error);
-        gl.glDeleteProgram(g_atmo_program);
-        g_atmo_program = 0;
-        return false;
+    for (int kind = 0; kind < kAtmoFull && g_atmo_kinds != 0; ++kind) {
+        if (!build_atmosphere_kind(kind)) {
+            g_atmo_kinds = 0;
+        }
     }
-    gl.glUseProgram(g_atmo_program);
-    g_atmo_target = gl.glGetUniformLocation(g_atmo_program, "u_target");
-    g_atmo_mode = gl.glGetUniformLocation(g_atmo_program, "u_mode");
-    g_atmo_flat = gl.glGetUniformLocation(g_atmo_program, "u_flat");
-    g_atmo_alpha_test = gl.glGetUniformLocation(g_atmo_program, "u_alpha_test");
-    g_atmo_alpha_ref = gl.glGetUniformLocation(g_atmo_program, "u_alpha_ref");
-    g_atmo_coverage = gl.glGetUniformLocation(g_atmo_program, "u_coverage");
-    g_atmo_grade = gl.glGetUniformLocation(g_atmo_program, "u_grade");
-    g_atmo_tone = gl.glGetUniformLocation(g_atmo_program, "u_tone");
-    g_atmo_fog = gl.glGetUniformLocation(g_atmo_program, "u_fog");
-    g_atmo_distance = gl.glGetUniformLocation(g_atmo_program, "u_distance");
-    g_atmo_lit = gl.glGetUniformLocation(g_atmo_program, "u_lit");
-    g_atmo_lit_kind = gl.glGetUniformLocation(g_atmo_program, "u_lit_kind");
-    g_atmo_view_pos = gl.glGetUniformLocation(g_atmo_program, "u_view_pos");
-    g_atmo_view_inv = gl.glGetUniformLocation(g_atmo_program, "u_view_inv");
-    g_atmo_proj = gl.glGetUniformLocation(g_atmo_program, "u_proj");
-    g_atmo_screen = gl.glGetUniformLocation(g_atmo_program, "u_screen");
-    g_atmo_lamps = gl.glGetUniformLocation(g_atmo_program, "u_lamps");
-    g_atmo_lamp_gain = gl.glGetUniformLocation(g_atmo_program, "u_lamp_gain");
-    g_atmo_sky_on = gl.glGetUniformLocation(g_atmo_program, "u_sky_on");
-    g_atmo_sky_h = gl.glGetUniformLocation(g_atmo_program, "u_sky_h");
-    g_atmo_sky_z = gl.glGetUniformLocation(g_atmo_program, "u_sky_z");
-    g_atmo_sky_band = gl.glGetUniformLocation(g_atmo_program, "u_sky_band");
-    g_atmo_lamp_at = gl.glGetUniformLocation(g_atmo_program, "u_lamp_at");
-    g_atmo_surf = gl.glGetUniformLocation(g_atmo_program, "u_surf");
-    g_atmo_surface = gl.glGetUniformLocation(g_atmo_program, "u_surface");
-    g_atmo_reflect = gl.glGetUniformLocation(g_atmo_program, "u_reflect");
-    g_atmo_cover_at = gl.glGetUniformLocation(g_atmo_program, "u_cover_at");
-    g_atmo_glow = g_glow_programs ? gl.glGetUniformLocation(g_atmo_program, "u_glow") : -1;
-    if (g_glow_programs) {
-        gl.glUniform4f(g_atmo_glow, 0.0f, 0.0f, 0.0f, 0.0f);
-    }
-    gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_texture"), 0);
-    gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_cover"), 2);
-    gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_lamp_data"), 4);
-    gl.glUniform1i(gl.glGetUniformLocation(g_atmo_program, "u_lamp_grid"), 5);
+    g_atmo_built = true;
     if (g_lamp_data_texture == 0) {   // until the first lamp textures are made (lamp_grid_upload)
         gl.glActiveTexture(GL_TEXTURE4);
         gl.glBindTexture(GL_TEXTURE_2D, blank_texture());
@@ -4802,12 +4980,8 @@ bool build_atmosphere_program() {
         gl.glBindTexture(GL_TEXTURE_2D, blank_texture());
         gl.glActiveTexture(GL_TEXTURE0);
     }
-    gl.glUniform1i(g_atmo_surf, 0);
     gl.glUseProgram(g_program);
     g_atmo_current = false;
-    g_atmo_view_sent = ~0u;
-    g_atmo_lamps_sent = ~0u;
-    g_atmo_surface_sent = ~0u;
     // the specular word's alpha is the fourth attribute (the vertex array is the one every draw uses)
     gl.glBindVertexArray(g_vertex_array);
     gl.glBindBuffer(GL_ARRAY_BUFFER, g_vertex_buffer);
@@ -4830,11 +5004,7 @@ struct ReplayState {
     float depth_offset;   // 2026-12-19: a lit face's pull toward the camera (0 none)
     int plain_mode, plain_perspective, plain_flat, plain_alpha_test;   // the plain program's uniforms
     float plain_alpha_ref;
-    int atmo_mode, atmo_perspective, atmo_flat, atmo_alpha_test, atmo_coverage, atmo_lamps, atmo_sky, atmo_surf;   // the atmosphere program's
-    float atmo_alpha_ref, atmo_lamp_gain;
-    float atmo_lit[4];
-    float plain_glow[2], atmo_glow[2];   // E4's u_glow in each program
-    float atmo_lit_kind[2];              // E4b's u_lit_kind
+    float plain_glow[2];   // E4's u_glow; the atmosphere's programs keep theirs (AtmoProgram::known_*)
 };
 
 void replay_reset(ReplayState &c) {
@@ -4847,13 +5017,15 @@ void replay_reset(ReplayState &c) {
     c.depth_offset = 2.0f;   // unknown: the first run sets it
     c.plain_mode = c.plain_perspective = c.plain_flat = c.plain_alpha_test = -1;
     c.plain_alpha_ref = kUnset;
-    c.atmo_mode = c.atmo_perspective = c.atmo_flat = c.atmo_alpha_test = c.atmo_coverage = c.atmo_lamps = c.atmo_sky = c.atmo_surf = -1;
-    c.atmo_alpha_ref = c.atmo_lamp_gain = kUnset;
-    for (float &value : c.atmo_lit) {
-        value = kUnset;
+    c.plain_glow[0] = c.plain_glow[1] = kUnset;
+    for (AtmoProgram &p : g_atmo_programs) {
+        p.known_mode = p.known_perspective = p.known_flat = p.known_alpha_test = p.known_coverage = p.known_lamps = p.known_sky = p.known_surf = -1;
+        p.known_alpha_ref = p.known_lamp_gain = kUnset;
+        for (float &value : p.known_lit) {
+            value = kUnset;
+        }
+        p.known_glow[0] = p.known_glow[1] = p.known_lit_kind[0] = p.known_lit_kind[1] = kUnset;
     }
-    c.plain_glow[0] = c.plain_glow[1] = c.atmo_glow[0] = c.atmo_glow[1] = kUnset;
-    c.atmo_lit_kind[0] = c.atmo_lit_kind[1] = kUnset;
 }
 
 // a uniform of the current program, set when it differs from what the replay last gave it
@@ -4871,9 +5043,30 @@ void uniform_float(GLint location, float value, float &known) {
     }
 }
 
+// Which of the shader's parts a draw uses: lamps lighting it (how many), the sky model's band (u_sky_on), the ground answering the weather
+struct AtmoUse {
+    int lamps, sky, surf;
+};
+AtmoUse atmosphere_use(const OtHalDrawState *state) {
+    const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
+    const int lamps = (cls != OT_HAL_ATMOSPHERE_SKY && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && g_atmo_look.projection[0] > 0.0f) ? g_lamps_shown : 0;
+    const int sky = (cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f) ? (g_atmo_look.sky_horizon[3] > 1.5f ? 2 : 1) : 0;
+    // W6: the ground answers the weather on a projected world draw that is not additive or subtractive (retail blends everything: opaque is ONE, ZERO, and a cut-out or the
+    // paint's alpha bit is SRC_ALPHA, INV_SRC_ALPHA), with this level's cover map
+    const bool glow = (state->flags & OT_HAL_DRAW_BLEND) && (state->dst_factor == OT_HAL_FACTOR_ONE || state->src_factor == OT_HAL_FACTOR_ZERO ||
+                                                            state->dst_factor == OT_HAL_FACTOR_INV_SRC_COLOR || state->blend_op != OT_HAL_BLEND_OP_ADD);
+    // snow does not settle on the sea (kWaterKeys); rain's look on it is the ground's
+    const bool snowed_water = g_atmo_look.surface[1] > 0.0f && g_atmo_look.surface[0] <= 0.0f && state->texture != OT_HAL_INVALID_HANDLE &&
+                              state->texture < kMaxTextures && g_textures[state->texture].water != 0;
+    const int surf = (cls == OT_HAL_ATMOSPHERE_WORLD && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && !glow && !snowed_water && g_atmo_look.projection[0] > 0.0f &&
+                      g_cover_texture != 0 && g_cover_level == g_atmo_look.level && (g_atmo_look.surface[0] > 0.0f || g_atmo_look.surface[1] > 0.0f)) ? 1 : 0;
+    AtmoUse use = {lamps, sky, surf};
+    return use;
+}
+
 // The lit texture of this run and the lamps (W4). A lit texture is one on the list, drawn as a world draw of a level; its lights come on by the scene's `on` with a stagger from
 // its key; the lamps are given to the world and the skater, and only to a draw that is projected (a pixel's place in the world needs its depth).
-void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
+void set_atmosphere_lights(const OtHalDrawState *state, const AtmoUse &use) {
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
     float lit[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     float kind[2] = {0.0f, 0.45f};
@@ -4899,10 +5092,10 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
         kind[0] = texture.lit_kind == 1 || texture.lit_kind == 3 ? 1.0f : 0.0f;
         kind[1] = texture.lit_kind == 1 ? 0.85f : texture.lit_kind == 3 ? 0.0f : 0.45f;   // a bulb keeps its paint by day (a lamp's glass goes dark)
     }
-    if (kind[0] != c.atmo_lit_kind[0] || kind[1] != c.atmo_lit_kind[1]) {
-        c.atmo_lit_kind[0] = kind[0];
-        c.atmo_lit_kind[1] = kind[1];
-        gl.glUniform4f(g_atmo_lit_kind, kind[0], kind[1], 0.0f, 0.0f);
+    if (kind[0] != g_atmo->known_lit_kind[0] || kind[1] != g_atmo->known_lit_kind[1]) {
+        g_atmo->known_lit_kind[0] = kind[0];
+        g_atmo->known_lit_kind[1] = kind[1];
+        gl.glUniform4f(g_atmo->lit_kind, kind[0], kind[1], 0.0f, 0.0f);
     }
     // daylight indoors (2026-12-05): an additive world draw of a beam texture, or with the level's sun shafts any untextured one, fades out by the night
     if (cls == OT_HAL_ATMOSPHERE_WORLD && g_atmo_look.daylight[0] > 0.0f && (state->flags & OT_HAL_DRAW_BLEND) && state->dst_factor == OT_HAL_FACTOR_ONE &&
@@ -4915,24 +5108,14 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
             lit[3] = 3.0f;
         }
     }
-    if (lit[0] != c.atmo_lit[0] || lit[1] != c.atmo_lit[1] || lit[2] != c.atmo_lit[2] || lit[3] != c.atmo_lit[3]) {
-        memcpy(c.atmo_lit, lit, sizeof(lit));
-        gl.glUniform4f(g_atmo_lit, lit[0], lit[1], lit[2], lit[3]);
+    if (lit[0] != g_atmo->known_lit[0] || lit[1] != g_atmo->known_lit[1] || lit[2] != g_atmo->known_lit[2] || lit[3] != g_atmo->known_lit[3]) {
+        memcpy(g_atmo->known_lit, lit, sizeof(lit));
+        gl.glUniform4f(g_atmo->lit, lit[0], lit[1], lit[2], lit[3]);
     }
-    const int lamps = (cls != OT_HAL_ATMOSPHERE_SKY && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && g_atmo_look.projection[0] > 0.0f) ? g_lamps_shown : 0;
-    const int sky = (cls == OT_HAL_ATMOSPHERE_SKY && g_atmo_look.sky_horizon[3] > 0.5f && g_atmo_look.projection[0] > 0.0f) ? (g_atmo_look.sky_horizon[3] > 1.5f ? 2 : 1) : 0;
-    // W6: the ground answers the weather on a projected world draw that is not additive or subtractive (retail blends everything: opaque is ONE, ZERO, and a cut-out or the
-    // paint's alpha bit is SRC_ALPHA, INV_SRC_ALPHA), with this level's cover map
-    const bool glow = (state->flags & OT_HAL_DRAW_BLEND) && (state->dst_factor == OT_HAL_FACTOR_ONE || state->src_factor == OT_HAL_FACTOR_ZERO ||
-                                                            state->dst_factor == OT_HAL_FACTOR_INV_SRC_COLOR || state->blend_op != OT_HAL_BLEND_OP_ADD);
-    // snow does not settle on the sea (kWaterKeys); rain's look on it is the ground's
-    const bool snowed_water = g_atmo_look.surface[1] > 0.0f && g_atmo_look.surface[0] <= 0.0f && state->texture != OT_HAL_INVALID_HANDLE &&
-                              state->texture < kMaxTextures && g_textures[state->texture].water != 0;
-    const int surf = (cls == OT_HAL_ATMOSPHERE_WORLD && (state->flags & OT_HAL_DRAW_PERSPECTIVE) && !glow && !snowed_water && g_atmo_look.projection[0] > 0.0f &&
-                      g_cover_texture != 0 && g_cover_level == g_atmo_look.level && (g_atmo_look.surface[0] > 0.0f || g_atmo_look.surface[1] > 0.0f)) ? 1 : 0;
-    uniform_int(g_atmo_lamps, lamps, c.atmo_lamps);
-    uniform_int(g_atmo_sky_on, sky, c.atmo_sky);
-    uniform_int(g_atmo_surf, surf, c.atmo_surf);
+    const int lamps = use.lamps, sky = use.sky, surf = use.surf;
+    uniform_int(g_atmo->lamps, lamps, g_atmo->known_lamps);
+    uniform_int(g_atmo->sky_on, sky, g_atmo->known_sky);
+    uniform_int(g_atmo->surf, surf, g_atmo->known_surf);
     g_stats.atmo_surface_draws += surf != 0 ? 1u : 0u;
     g_stats.atmo_lamp_draws += lamps > 0 ? 1u : 0u;
     g_stats.atmo_sky_draws += sky != 0 ? 1u : 0u;
@@ -4940,66 +5123,66 @@ void set_atmosphere_lights(const OtHalDrawState *state, ReplayState &c) {
     g_stats.lamps_shown = static_cast<uint32_t>(g_lamps_shown);
     const int32_t target_w = g_target_width != 0 ? g_target_width : g_mode.width;
     const int32_t target_h = g_target_height != 0 ? g_target_height : g_mode.height;
-    if ((lamps > 0 || sky || surf) && (g_atmo_view_sent != g_atmo_scene_serial || g_atmo_view_sent_target[0] != target_w || g_atmo_view_sent_target[1] != target_h)) {
-        g_atmo_view_sent = g_atmo_scene_serial;
-        g_atmo_view_sent_target[0] = target_w;
-        g_atmo_view_sent_target[1] = target_h;
-        gl.glUniform4f(g_atmo_view_pos, g_atmo_look.view_pos[0], g_atmo_look.view_pos[1], g_atmo_look.view_pos[2], 0.0f);
-        gl.glUniform4fv(g_atmo_view_inv, 3, &g_atmo_look.view_inv[0][0]);
-        gl.glUniform4f(g_atmo_proj, g_atmo_look.projection[0], g_atmo_look.projection[1], g_atmo_look.projection[2], g_atmo_look.projection[3]);
-        gl.glUniform4f(g_atmo_screen, static_cast<float>(g_mode.width), static_cast<float>(g_mode.height), static_cast<float>(target_w), static_cast<float>(target_h));
+    if ((lamps > 0 || sky || surf) && (g_atmo->view_sent != g_atmo_scene_serial || g_atmo->view_sent_target[0] != target_w || g_atmo->view_sent_target[1] != target_h)) {
+        g_atmo->view_sent = g_atmo_scene_serial;
+        g_atmo->view_sent_target[0] = target_w;
+        g_atmo->view_sent_target[1] = target_h;
+        gl.glUniform4f(g_atmo->view_pos, g_atmo_look.view_pos[0], g_atmo_look.view_pos[1], g_atmo_look.view_pos[2], 0.0f);
+        gl.glUniform4fv(g_atmo->view_inv, 3, &g_atmo_look.view_inv[0][0]);
+        gl.glUniform4f(g_atmo->proj, g_atmo_look.projection[0], g_atmo_look.projection[1], g_atmo_look.projection[2], g_atmo_look.projection[3]);
+        gl.glUniform4f(g_atmo->screen, static_cast<float>(g_mode.width), static_cast<float>(g_mode.height), static_cast<float>(target_w), static_cast<float>(target_h));
     }
     if (sky) {   // a sky draw is a run of its own, and the band has grown since the last one
-        gl.glUniform4fv(g_atmo_sky_h, 1, g_atmo_look.sky_horizon);
-        gl.glUniform4fv(g_atmo_sky_z, 1, g_atmo_look.sky_zenith);
-        gl.glUniform4fv(g_atmo_sky_band, kSkyBins / 2, g_sky_band);
+        gl.glUniform4fv(g_atmo->sky_h, 1, g_atmo_look.sky_horizon);
+        gl.glUniform4fv(g_atmo->sky_z, 1, g_atmo_look.sky_zenith);
+        gl.glUniform4fv(g_atmo->sky_band, kSkyBins / 2, g_sky_band);
     }
-    if (surf && g_atmo_surface_sent != g_atmo_scene_serial) {
-        g_atmo_surface_sent = g_atmo_scene_serial;
-        gl.glUniform4fv(g_atmo_surface, 1, g_atmo_look.surface);
-        gl.glUniform4fv(g_atmo_reflect, 1, g_atmo_look.reflect);
-        gl.glUniform4fv(g_atmo_cover_at, 1, g_cover_at);
+    if (surf && g_atmo->surface_sent != g_atmo_scene_serial) {
+        g_atmo->surface_sent = g_atmo_scene_serial;
+        gl.glUniform4fv(g_atmo->surface, 1, g_atmo_look.surface);
+        gl.glUniform4fv(g_atmo->reflect, 1, g_atmo_look.reflect);
+        gl.glUniform4fv(g_atmo->cover_at, 1, g_cover_at);
     }
     if (lamps > 0) {
         // the night's strength (a lamp's colour in the texture is without it)
-        uniform_float(g_atmo_lamp_gain, 0.4f * g_atmo_look.lit[3] * (cls == OT_HAL_ATMOSPHERE_SKATER ? 0.6f : 1.0f), c.atmo_lamp_gain);
-        if (g_atmo_lamps_sent != g_atmo_scene_serial) {
-            g_atmo_lamps_sent = g_atmo_scene_serial;
-            gl.glUniform4fv(g_atmo_lamp_at, 1, g_lamp_at);
+        uniform_float(g_atmo->lamp_gain, 0.4f * g_atmo_look.lit[3] * (cls == OT_HAL_ATMOSPHERE_SKATER ? 0.6f : 1.0f), g_atmo->known_lamp_gain);
+        if (g_atmo->lamps_sent != g_atmo_scene_serial) {
+            g_atmo->lamps_sent = g_atmo_scene_serial;
+            gl.glUniform4fv(g_atmo->lamp_at, 1, g_lamp_at);
         }
     }
 }
 
 // The run's state in the atmosphere program, which the caller made current. The grade and the fog are held by the program between draws and set again only when the
 // scene's grade changed or the class did.
-void set_atmosphere_uniforms(const OtHalDrawState *state, int mode, bool coverage, ReplayState &c) {
-    uniform_int(g_atmo_mode, mode, c.atmo_mode);
-    set_atmosphere_lights(state, c);
+void set_atmosphere_uniforms(const OtHalDrawState *state, int mode, bool coverage, const AtmoUse &use) {
+    uniform_int(g_atmo->mode, mode, g_atmo->known_mode);
+    set_atmosphere_lights(state, use);
     const int perspective = (state->flags & OT_HAL_DRAW_PERSPECTIVE) ? 1 : 0;
-    if (c.atmo_perspective != perspective) {
-        c.atmo_perspective = perspective;
-        gl.glUniform4f(g_atmo_target, static_cast<float>(g_mode.width), static_cast<float>(g_mode.height), perspective ? 1.0f : 0.0f, 0.0f);
+    if (g_atmo->known_perspective != perspective) {
+        g_atmo->known_perspective = perspective;
+        gl.glUniform4f(g_atmo->target, static_cast<float>(g_mode.width), static_cast<float>(g_mode.height), perspective ? 1.0f : 0.0f, 0.0f);
     }
-    uniform_int(g_atmo_flat, (state->flags & OT_HAL_DRAW_FLAT) ? 1 : 0, c.atmo_flat);
-    uniform_int(g_atmo_alpha_test, (state->flags & OT_HAL_DRAW_ALPHA_TEST) ? 1 : 0, c.atmo_alpha_test);
-    uniform_float(g_atmo_alpha_ref, state->alpha_ref / 255.0f, c.atmo_alpha_ref);
-    uniform_int(g_atmo_coverage, coverage ? 1 : 0, c.atmo_coverage);
+    uniform_int(g_atmo->flat, (state->flags & OT_HAL_DRAW_FLAT) ? 1 : 0, g_atmo->known_flat);
+    uniform_int(g_atmo->alpha_test, (state->flags & OT_HAL_DRAW_ALPHA_TEST) ? 1 : 0, g_atmo->known_alpha_test);
+    uniform_float(g_atmo->alpha_ref, state->alpha_ref / 255.0f, g_atmo->known_alpha_ref);
+    uniform_int(g_atmo->coverage, coverage ? 1 : 0, g_atmo->known_coverage);
     const int cls = static_cast<int>((state->flags & OT_HAL_DRAW_ATMOSPHERE_CLASS_MASK) >> OT_HAL_ATMOSPHERE_CLASS_SHIFT);
     int clamped = cls > 2 ? 0 : cls;
     // a pane (a window, a skylight, a painted view of the outside: 2026-12-05) is the world outside: the sky's grade
     if (clamped == OT_HAL_ATMOSPHERE_WORLD && g_lit_watch && state->texture != OT_HAL_INVALID_HANDLE && state->texture < kMaxTextures && g_textures[state->texture].daylight == 1) {
         clamped = OT_HAL_ATMOSPHERE_SKY;
     }
-    if (g_atmo_look_dirty || g_atmo_class_set != clamped) {
+    if (g_atmo->look_sent != g_atmo_scene_serial || g_atmo->class_set != clamped) {
         const float *grade = g_atmo_look.grade[clamped];
         const float *tone = g_atmo_look.tone[clamped];
-        gl.glUniform4f(g_atmo_grade, grade[0], grade[1], grade[2], grade[3]);
-        gl.glUniform4f(g_atmo_tone, tone[0], tone[1], tone[2], tone[3]);
+        gl.glUniform4f(g_atmo->grade, grade[0], grade[1], grade[2], grade[3]);
+        gl.glUniform4f(g_atmo->tone, tone[0], tone[1], tone[2], tone[3]);
         // the sky and the distant scenery have no fog of their own and take none from the haze
-        gl.glUniform4f(g_atmo_fog, g_atmo_look.fog[0], g_atmo_look.fog[1], g_atmo_look.fog[2], clamped == OT_HAL_ATMOSPHERE_SKY ? 0.0f : g_atmo_look.fog[3]);
-        gl.glUniform1f(g_atmo_distance, g_atmo_look.distance);
-        g_atmo_class_set = clamped;
-        g_atmo_look_dirty = false;
+        gl.glUniform4f(g_atmo->fog, g_atmo_look.fog[0], g_atmo_look.fog[1], g_atmo_look.fog[2], clamped == OT_HAL_ATMOSPHERE_SKY ? 0.0f : g_atmo_look.fog[3]);
+        gl.glUniform1f(g_atmo->distance, g_atmo_look.distance);
+        g_atmo->class_set = clamped;
+        g_atmo->look_sent = g_atmo_scene_serial;
     }
 }
 
@@ -5397,7 +5580,7 @@ bool depth_first(uint32_t runs) {
     gl.glDepthMask(GL_TRUE);
     gl.glMultiDrawArrays(GL_TRIANGLES, g_depth_firsts, g_depth_counts, static_cast<GLsizei>(ranges));
     gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    gl.glUseProgram(g_atmo_current ? g_atmo_program : g_program);   // the replay sets every other state again (replay_reset)
+    gl.glUseProgram(g_atmo_current ? g_atmo->name : g_program);   // the replay sets every other state again (replay_reset)
     return true;
 }
 
@@ -5542,16 +5725,19 @@ void apply_run(const DrawRun &run, ReplayState &c) {
         }
     }
     if (run.atmosphere) {
-        if (!g_atmo_current) {
-            gl.glUseProgram(g_atmo_program);
+        const AtmoUse use = atmosphere_use(state);
+        const int kind = g_atmo_kinds == 0 || use.surf != 0 ? kAtmoFull : use.sky != 0 ? kAtmoSky : use.lamps > 0 ? kAtmoLamps : kAtmoPlain;
+        if (!g_atmo_current || g_atmo != g_atmo_programs + kind) {
+            g_atmo = g_atmo_programs + kind;
+            gl.glUseProgram(g_atmo->name);
             g_atmo_current = true;
             ++g_stats.program_switches;
         }
-        set_atmosphere_uniforms(state, run.mode, run.coverage, c);
-        if (g_glow_programs && (run.glow[0] != c.atmo_glow[0] || run.glow[1] != c.atmo_glow[1])) {
-            c.atmo_glow[0] = run.glow[0];
-            c.atmo_glow[1] = run.glow[1];
-            gl.glUniform4f(g_atmo_glow, run.glow[0], run.glow[1], 0.0f, 0.0f);
+        set_atmosphere_uniforms(state, run.mode, run.coverage, use);
+        if (g_glow_programs && (run.glow[0] != g_atmo->known_glow[0] || run.glow[1] != g_atmo->known_glow[1])) {
+            g_atmo->known_glow[0] = run.glow[0];
+            g_atmo->known_glow[1] = run.glow[1];
+            gl.glUniform4f(g_atmo->glow, run.glow[0], run.glow[1], 0.0f, 0.0f);
         }
     }
 }
@@ -5619,6 +5805,7 @@ void flush_draws() {
         gl.glDepthRange(0.0, 1.0);
     }
     g_depth_cleared[2] = wrote ? 0 : g_depth_cleared[2];
+    g_world_depth_fresh = g_world_depth_fresh && !wrote;
 }
 
 // A draw of the game: its CPU side now (the occlusion's bookkeeping, a paletted re-upload, a mip chain, the sky band, the lamps), its GL state worked out, and its vertices
@@ -5674,11 +5861,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if ((state->flags & OT_HAL_DRAW_SOFT) && g_soft_ready) {
         // E9: the depth the world has so far, copied for the draw to read (it tests the live one): what is queued is drawn first
         flush_draws();
-        gl.glDisable(GL_SCISSOR_TEST);
-        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
-        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_world_depth_fbo);
-        gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
+        copy_depth();
         gl.glEnable(GL_SCISSOR_TEST);
         gl.glActiveTexture(GL_TEXTURE1);
         gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
@@ -5809,7 +5992,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
         }
         run.mode = (state->flags & OT_HAL_DRAW_MODULATE) ? ((state->flags & OT_HAL_DRAW_MODULATE_2X) ? 3 : 2) : 1;
     }
-    run.atmosphere = (state->flags & OT_HAL_DRAW_ATMOSPHERE) != 0 && g_atmo_program != 0 && g_atmo_look_valid;
+    run.atmosphere = (state->flags & OT_HAL_DRAW_ATMOSPHERE) != 0 && g_atmo_built && g_atmo_look_valid;
     // E4: what in the world gives off light. An additive world draw glows whole (the game's glows, sparks, beams); a lit texture its bright texels
     if (g_glow_ready && glow_world) {
         const bool additive = (state->flags & OT_HAL_DRAW_BLEND) && state->dst_factor == OT_HAL_FACTOR_ONE && state->blend_op == OT_HAL_BLEND_OP_ADD;
@@ -6043,8 +6226,8 @@ void OT_HAL_CALL video_present(void) {
         g_sampler_bound = false;
     }
     GLuint source = resolved_target();
-    GLuint source_texture = g_resolve_texture;
-    if (g_dither_fbo != 0 && g_resolve_texture != 0) {
+    GLuint source_texture = g_resolve_texture != 0 ? g_resolve_texture : g_color_texture;
+    if (g_dither_fbo != 0 && source_texture != 0) {
         // the PlayStation dither: the resolved picture into the dithered copy, which is then what the present scales
         gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_dither_fbo);
         gl.glViewport(0, 0, g_target_width, g_target_height);
@@ -6055,7 +6238,7 @@ void OT_HAL_CALL video_present(void) {
         gl.glUseProgram(g_dither_program);
         gl.glUniform2i(g_dither_size, g_target_width, g_target_height);
         gl.glActiveTexture(GL_TEXTURE0);
-        gl.glBindTexture(GL_TEXTURE_2D, g_resolve_texture);
+        gl.glBindTexture(GL_TEXTURE_2D, source_texture);
         gl.glBindVertexArray(g_present_array);
         gl.glDrawArrays(GL_TRIANGLES, 0, 3);
         gl.glBindVertexArray(g_vertex_array);
@@ -6072,7 +6255,7 @@ void OT_HAL_CALL video_present(void) {
     }
     const float ratio_x = shown_width > 0 ? static_cast<float>(g_target_width) / static_cast<float>(shown_width) : 1.0f;
     const float ratio_y = shown_height > 0 ? static_cast<float>(g_target_height) / static_cast<float>(shown_height) : 1.0f;
-    if ((ratio_x > 1.001f || ratio_y > 1.001f) && g_options.present_filter != OT_HAL_SDL_PRESENT_NEAREST && g_downsample_program != 0 && g_resolve_texture != 0 && shown_width > 0 &&
+    if ((ratio_x > 1.001f || ratio_y > 1.001f) && g_options.present_filter != OT_HAL_SDL_PRESENT_NEAREST && g_downsample_program != 0 && source_texture != 0 && shown_width > 0 &&
         shown_height > 0) {
         // a target larger than the picture's rectangle: a box filter over each output pixel's footprint (it takes the place of every scaling but nearest, so the
         // launcher sends smooth at Native, the only size that is as large as the window or larger: the pixel looks never meet it)
@@ -6115,7 +6298,7 @@ void OT_HAL_CALL video_present(void) {
         gl.glBindVertexArray(g_vertex_array);
         gl.glUseProgram(g_program);
         gl.glViewport(0, 0, g_target_width, g_target_height);
-    } else if (g_options.present_filter == OT_HAL_SDL_PRESENT_SHARP && g_present_program != 0 && g_resolve_texture != 0 && shown_width > 0 && shown_height > 0) {
+    } else if (g_options.present_filter == OT_HAL_SDL_PRESENT_SHARP && g_present_program != 0 && source_texture != 0 && shown_width > 0 && shown_height > 0) {
         gl.glViewport(left, bottom, shown_width, shown_height);
         gl.glDisable(GL_BLEND);
         gl.glDisable(GL_DEPTH_TEST);
@@ -6302,7 +6485,9 @@ inline float lamp_min(float a, float b) { return a < b ? a : b; }   // the VC6 h
 inline float lamp_max(float a, float b) { return a > b ? a : b; }
 void lamp_grid_upload() {
     g_lamp_grid_dirty = false;
-    g_atmo_lamps_sent = ~0u;
+    for (AtmoProgram &program : g_atmo_programs) {
+        program.lamps_sent = ~0u;
+    }
     static int index[kMaxLamps];
     int count = 0;
     float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
@@ -6446,7 +6631,6 @@ extern "C" void ot_hal_sdl_video_gl_atmosphere(const OtHalAtmosphere *look) {
     ++g_atmo_scene_serial;   // a new camera and lamp lists: sent again at the next draw that uses them
     g_atmo_scene_serial = g_atmo_scene_serial == ~0u ? 0u : g_atmo_scene_serial;
     g_atmo_look_valid = true;
-    g_atmo_look_dirty = true;
     if (look->level != g_sky_level) {
         g_sky_level = look->level;
         for (int bin = 0; bin < kSkyBins; ++bin) {
@@ -6526,7 +6710,9 @@ extern "C" void ot_hal_sdl_video_gl_cover(const OtHalCover *cover) {
     g_cover_at[1] = cover->min_z;
     g_cover_at[2] = 1.0f / cover->cell;
     g_cover_at[3] = kCoverRoof;
-    g_atmo_surface_sent = ~0u;
+    for (AtmoProgram &program : g_atmo_programs) {
+        program.surface_sent = ~0u;
+    }
     printf("video: cover map of level %d, %dx%d cells of %.0f\n", static_cast<int>(cover->level), static_cast<int>(cover->width), static_cast<int>(cover->height), cover->cell);
 }
 
