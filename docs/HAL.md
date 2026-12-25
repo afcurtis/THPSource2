@@ -487,6 +487,14 @@ preferred backend, OpenGL 3.3 the fallback.
   rotation alone and the projection words (`atmosphere::build_sky`, `SkyView`); the list
   is not in the recorded stream. The skater's shadow (selector bit 2, no texture) is
   sent with its colour and alpha scaled by `atmosphere::shadow_strength`.
+  The list and the clouds carry `OT_HAL_DRAW_BACKGROUND`: they are laid out in screen pixels
+  like the 2D layer, and without it the GL backend took them for the HUD's first draw and ran
+  the full-screen passes (glow, haze, lens, occlusion) twice a frame on a level with distant
+  scenery (THPS4's Alcatraz at night: 11 ms in place of 6 on an Intel UHD 620, 2026-12-25).
+  `OT_FPS=log` prints the check: `1.00 occlusion passes (0.00 late)`; its "ambient occlusion"
+  time is all of these passes, not the occlusion alone.
+- **The passes' copies.** The glow and the shafts read the target's colour and light mask as
+  textures; only a multisampled target is copied (resolved) for them first.
 - **The sky behind the sky models** (W3 follow-up, same option and conditions). Right after
   the clear, `DrawKit::backdrop_pass` draws one opaque grid of untextured triangles (no
   depth test or write, not in the recorded stream) coloured by each corner's view ray:

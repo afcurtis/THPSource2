@@ -967,7 +967,7 @@ void DrawKit::sky_pass() {
     if (!sky_vertices_.empty()) {
         OtHalDrawState state{};
         state.texture = OT_HAL_INVALID_HANDLE;
-        state.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_SKY_LIGHT;   // E4b: the glow knows the sun, the moon and the stars by it
+        state.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_SKY_LIGHT | OT_HAL_DRAW_BACKGROUND;   // E4b: the glow knows the sun, the moon and the stars by it
         state.src_factor = OT_HAL_FACTOR_ONE;
         state.dst_factor = OT_HAL_FACTOR_ONE;
         state.blend_op = OT_HAL_BLEND_OP_ADD;
@@ -980,7 +980,7 @@ void DrawKit::sky_pass() {
         if (!cloud_vertices_.empty()) {
             OtHalDrawState state{};
             state.texture = OT_HAL_INVALID_HANDLE;
-            state.flags = OT_HAL_DRAW_BLEND;
+            state.flags = OT_HAL_DRAW_BLEND | OT_HAL_DRAW_BACKGROUND;
             state.src_factor = OT_HAL_FACTOR_SRC_ALPHA;
             state.dst_factor = OT_HAL_FACTOR_INV_SRC_ALPHA;
             state.blend_op = OT_HAL_BLEND_OP_ADD;

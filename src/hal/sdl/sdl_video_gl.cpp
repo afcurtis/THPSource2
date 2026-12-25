@@ -981,6 +981,7 @@ GLuint g_vertex_array = 0;
 GLuint g_vertex_buffer = 0;
 GLuint g_framebuffer = 0;
 GLuint g_color_buffer = 0;
+GLuint g_color_texture = 0;       // single-sampled with the glow or the shafts: the target's colour is this texture (and g_color_buffer 0), read by them without a copy
 GLuint g_depth_buffer = 0;
 GLint g_uniform_target = -1;
 GLint g_uniform_mode = -1;
@@ -1183,7 +1184,8 @@ bool g_glow_programs = false;        // the draw programs were built with o_mask
 GLint g_uniform_glow = -1;           // u_glow of the plain program
 GLint g_atmo_glow = -1;              // of the atmosphere program
 GLuint g_mask_buffer = 0;            // the target's second colour attachment (multisampled with it)
-GLuint g_glow_copy[2] = {0, 0};      // single-sample copies of the colour and the mask
+GLuint g_mask_texture = 0;           // the same when it is single-sampled (g_mask_buffer 0)
+GLuint g_glow_copy[2] = {0, 0};      // single-sample copies of the colour and the mask (only of a multisampled target)
 GLuint g_glow_copy_fbo[2] = {0, 0};
 GLuint g_glow_tex[kGlowLevels] = {};
 GLuint g_glow_fbo[kGlowLevels] = {};
@@ -1717,7 +1719,13 @@ GLenum gl_topology(uint32_t topology) {
 void release_target() {
     if (g_framebuffer != 0) {
         gl.glDeleteFramebuffers(1, &g_framebuffer);
-        gl.glDeleteRenderbuffers(1, &g_color_buffer);
+        if (g_color_texture != 0) {
+            gl.glDeleteTextures(1, &g_color_texture);
+            g_color_texture = 0;
+        } else {
+            gl.glDeleteRenderbuffers(1, &g_color_buffer);
+        }
+        g_color_buffer = 0;
         if (g_depth_texture != 0) {
             gl.glDeleteTextures(1, &g_depth_texture);
             g_depth_texture = 0;
@@ -2014,18 +2022,28 @@ bool ensure_glow_programs() {
     return g_glow_prefilter != 0 && g_glow_down != 0 && g_glow_up != 0 && g_glow_composite != 0 && g_glow_streak_program != 0;
 }
 
-// The glow's buffers: the copies at full size, the levels from half down. False when one is incomplete (the glow stays off)
+// A single-sample RGBA8 texture read with linear filtering: the target's colour and mask, or their copies
+GLuint make_colour_texture(int32_t width, int32_t height) {
+    GLuint name = 0;
+    gl.glGenTextures(1, &name);
+    gl.glBindTexture(GL_TEXTURE_2D, name);
+    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    return name;
+}
+
+// The glow's buffers: the copies at full size (of a multisampled target), the levels from half down. False when one is incomplete (the glow stays off)
 bool create_glow_buffers(int32_t width, int32_t height) {
     bool complete = true;
-    gl.glGenFramebuffers(2, g_glow_copy_fbo);
-    for (int k = 0; k < 2; ++k) {
-        gl.glGenTextures(1, &g_glow_copy[k]);
-        gl.glBindTexture(GL_TEXTURE_2D, g_glow_copy[k]);
-        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    const int copies = g_color_texture != 0 ? 0 : 2;
+    if (copies != 0) {
+        gl.glGenFramebuffers(2, g_glow_copy_fbo);
+    }
+    for (int k = 0; k < copies; ++k) {
+        g_glow_copy[k] = make_colour_texture(width, height);
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_copy_fbo[k]);
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_glow_copy[k], 0);
         complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
@@ -2064,8 +2082,8 @@ bool create_glow_buffers(int32_t width, int32_t height) {
 }
 
 void release_glow_buffers() {
-    if (g_glow_copy_fbo[0] != 0) {
-        gl.glDeleteFramebuffers(2, g_glow_copy_fbo);
+    if (g_glow_fbo[0] != 0) {
+        gl.glDeleteFramebuffers(2, g_glow_copy_fbo);   // 0 (no copies) is ignored
         gl.glDeleteTextures(2, g_glow_copy);
         gl.glDeleteFramebuffers(kGlowLevels, g_glow_fbo);
         gl.glDeleteTextures(kGlowLevels, g_glow_tex);
@@ -2085,6 +2103,10 @@ void release_glow_buffers() {
     if (g_mask_buffer != 0) {
         gl.glDeleteRenderbuffers(1, &g_mask_buffer);
         g_mask_buffer = 0;
+    }
+    if (g_mask_texture != 0) {
+        gl.glDeleteTextures(1, &g_mask_texture);
+        g_mask_texture = 0;
     }
     g_glow_ready = false;
 }
@@ -2120,17 +2142,13 @@ bool ensure_shaft_programs() {
 
 bool create_shaft_buffers(int32_t width, int32_t height) {
     bool complete = true;
-    gl.glGenFramebuffers(1, &g_shaft_copy_fbo);
-    gl.glGenTextures(1, &g_shaft_copy);
-    gl.glBindTexture(GL_TEXTURE_2D, g_shaft_copy);
-    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, 0);
-    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    gl.glBindFramebuffer(GL_FRAMEBUFFER, g_shaft_copy_fbo);
-    gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_shaft_copy, 0);
-    complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (g_color_texture == 0) {
+        gl.glGenFramebuffers(1, &g_shaft_copy_fbo);
+        g_shaft_copy = make_colour_texture(width, height);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, g_shaft_copy_fbo);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_shaft_copy, 0);
+        complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
     g_shaft_size[0] = (width + 1) / 2;
     g_shaft_size[1] = (height + 1) / 2;
     gl.glGenFramebuffers(2, g_shaft_fbo);
@@ -2150,8 +2168,8 @@ bool create_shaft_buffers(int32_t width, int32_t height) {
 }
 
 void release_shaft_buffers() {
-    if (g_shaft_copy_fbo != 0) {
-        gl.glDeleteFramebuffers(1, &g_shaft_copy_fbo);
+    if (g_shaft_fbo[0] != 0) {
+        gl.glDeleteFramebuffers(1, &g_shaft_copy_fbo);   // 0 (no copy) is ignored
         gl.glDeleteTextures(1, &g_shaft_copy);
         gl.glDeleteFramebuffers(2, g_shaft_fbo);
         gl.glDeleteTextures(2, g_shaft_tex);
@@ -2300,12 +2318,16 @@ bool create_target(int32_t width, int32_t height) {
     const bool shafts_on = g_options.sun_shafts != 0 && ensure_shaft_programs();
     const bool occlusion = ao_on || debug_on || haze_on || lens_on || glow_on || shafts_on || g_soft_programs;   // the depth is a texture (E9: the soft draws read its copy)
     gl.glGenFramebuffers(1, &g_framebuffer);
-    gl.glGenRenderbuffers(1, &g_color_buffer);
-    gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
-    if (g_samples != 0) {
-        gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
+    if (g_samples == 0 && (glow_on || shafts_on)) {
+        g_color_texture = make_colour_texture(width, height);
     } else {
-        gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+        gl.glGenRenderbuffers(1, &g_color_buffer);
+        gl.glBindRenderbuffer(GL_RENDERBUFFER, g_color_buffer);
+        if (g_samples != 0) {
+            gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
+        } else {
+            gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+        }
     }
     if (occlusion) {
         const GLenum kind = g_samples != 0 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
@@ -2328,17 +2350,22 @@ bool create_target(int32_t width, int32_t height) {
         }
     }
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
-    gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g_color_buffer);
+    if (g_color_texture != 0) {
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_color_texture, 0);
+    } else {
+        gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, g_color_buffer);
+    }
     if (glow_on) {
         // E4: the light mask, the draws' second output
-        gl.glGenRenderbuffers(1, &g_mask_buffer);
-        gl.glBindRenderbuffer(GL_RENDERBUFFER, g_mask_buffer);
         if (g_samples != 0) {
+            gl.glGenRenderbuffers(1, &g_mask_buffer);
+            gl.glBindRenderbuffer(GL_RENDERBUFFER, g_mask_buffer);
             gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, g_samples, GL_RGBA8, width, height);
+            gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, g_mask_buffer);
         } else {
-            gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+            g_mask_texture = make_colour_texture(width, height);
+            gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, g_mask_texture, 0);
         }
-        gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, g_mask_buffer);
         const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
         gl.glDrawBuffers(2, both);
     }
@@ -2910,14 +2937,16 @@ void glow_pass() {
     }
     gl.glDisable(GL_SCISSOR_TEST);
     gl.glDisable(GL_BLEND);
-    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
-    for (int k = 0; k < 2; ++k) {
-        gl.glReadBuffer(k == 0 ? GL_COLOR_ATTACHMENT0 : GL_COLOR_ATTACHMENT1);
-        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_glow_copy_fbo[k]);
-        gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (g_color_texture == 0) {
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+        for (int k = 0; k < 2; ++k) {
+            gl.glReadBuffer(k == 0 ? GL_COLOR_ATTACHMENT0 : GL_COLOR_ATTACHMENT1);
+            gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_glow_copy_fbo[k]);
+            gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+        gl.glReadBuffer(GL_COLOR_ATTACHMENT0);
     }
-    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
-    gl.glReadBuffer(GL_COLOR_ATTACHMENT0);
     // the source, at half resolution
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_glow_fbo[0]);
     gl.glViewport(0, 0, g_glow_size[0][0], g_glow_size[0][1]);
@@ -2933,9 +2962,9 @@ void glow_pass() {
     gl.glActiveTexture(GL_TEXTURE3);
     gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
     gl.glActiveTexture(GL_TEXTURE1);
-    gl.glBindTexture(GL_TEXTURE_2D, g_glow_copy[1]);
+    gl.glBindTexture(GL_TEXTURE_2D, g_mask_texture != 0 ? g_mask_texture : g_glow_copy[1]);
     gl.glActiveTexture(GL_TEXTURE0);
-    gl.glBindTexture(GL_TEXTURE_2D, g_glow_copy[0]);
+    gl.glBindTexture(GL_TEXTURE_2D, g_color_texture != 0 ? g_color_texture : g_glow_copy[0]);
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     // down
     gl.glUseProgram(g_glow_down);
@@ -3013,10 +3042,12 @@ void shaft_pass() {
     }
     gl.glDisable(GL_SCISSOR_TEST);
     gl.glDisable(GL_BLEND);
-    gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
-    gl.glReadBuffer(GL_COLOR_ATTACHMENT0);
-    gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_shaft_copy_fbo);
-    gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (g_color_texture == 0) {
+        gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, g_framebuffer);
+        gl.glReadBuffer(GL_COLOR_ATTACHMENT0);
+        gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_shaft_copy_fbo);
+        gl.glBlitFramebuffer(0, 0, g_target_width, g_target_height, 0, 0, g_target_width, g_target_height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    }
     // the source
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_shaft_fbo[0]);
     gl.glViewport(0, 0, g_shaft_size[0], g_shaft_size[1]);
@@ -3027,7 +3058,7 @@ void shaft_pass() {
     gl.glActiveTexture(GL_TEXTURE1);
     gl.glBindTexture(GL_TEXTURE_2D, g_world_depth);
     gl.glActiveTexture(GL_TEXTURE0);
-    gl.glBindTexture(GL_TEXTURE_2D, g_shaft_copy);
+    gl.glBindTexture(GL_TEXTURE_2D, g_color_texture != 0 ? g_color_texture : g_shaft_copy);
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     // the rays
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_shaft_fbo[1]);
@@ -3105,7 +3136,7 @@ void world_pass_apply() {
     gl.glBindVertexArray(g_present_array);
     gl.glActiveTexture(GL_TEXTURE0);
     const GLenum colour_only = GL_COLOR_ATTACHMENT0;
-    if (g_mask_buffer != 0) {   // the passes write the colour alone: the mask keeps the draws' lights until the glow has read it
+    if (g_mask_buffer != 0 || g_mask_texture != 0) {   // the passes write the colour alone: the mask keeps the draws' lights until the glow has read it
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         gl.glDrawBuffers(1, &colour_only);
     }
@@ -3127,7 +3158,7 @@ void world_pass_apply() {
     if (g_debug_ready) {
         debug_pass();
     }
-    if (g_mask_buffer != 0) {
+    if (g_mask_buffer != 0 || g_mask_texture != 0) {
         const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
         gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
         gl.glDrawBuffers(2, both);
@@ -4502,7 +4533,7 @@ void OT_HAL_CALL video_begin_frame(void) {
         scissor_mode(0, 0, g_mode.width, g_mode.height);
     }
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
-    if (g_mask_buffer != 0) {
+    if (g_mask_buffer != 0 || g_mask_texture != 0) {
         // E4: a frame starts with no light in the mask, whether or not the game clears its colour
         const GLfloat none[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         gl.glDisable(GL_SCISSOR_TEST);
@@ -4537,7 +4568,7 @@ void OT_HAL_CALL video_clear(uint32_t flags, uint32_t color, float depth, const 
         mask |= GL_DEPTH_BUFFER_BIT;
     }
     if (mask != 0) {
-        if (g_mask_buffer != 0 && (mask & GL_COLOR_BUFFER_BIT)) {
+        if ((g_mask_buffer != 0 || g_mask_texture != 0) && (mask & GL_COLOR_BUFFER_BIT)) {
             // E4: glClear would give the mask the clear colour; it gets none (no light)
             const GLenum colour_only = GL_COLOR_ATTACHMENT0;
             const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
@@ -5345,7 +5376,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
                 g_world_rect[2] = g_scissor[0] + g_scissor[2] > g_world_rect[2] ? g_scissor[0] + g_scissor[2] : g_world_rect[2];
                 g_world_rect[3] = g_scissor[1] + g_scissor[3] > g_world_rect[3] ? g_scissor[1] + g_scissor[3] : g_world_rect[3];
             }
-        } else if (g_world_pending) {
+        } else if (g_world_pending && !(state->flags & OT_HAL_DRAW_BACKGROUND)) {   // the host's sky comes between a level's distant scenery and its world: no 2D layer yet
             world_pass_apply();   // the queued world draws are flushed first
         }
     }
