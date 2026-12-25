@@ -569,7 +569,7 @@ public:
                    (file == stem + ".bin" || file.rfind(stem + " (track ", 0) == 0 || sheet.second.find(file) != std::string::npos);
         });
     }
-    bool drop_unasked = false;   // --drop: a disc is added whole, no question
+    bool drop_unasked = false;   // --drop with --screenshot: a disc is added whole, no question
     void take_drops() {
         while (!drops.empty() && !task.running && !task.finished && !searching() && !importing_levels() && !disc_asked) {
             const Drop drop = drops.front();
@@ -11790,7 +11790,12 @@ private:
             settings.stats_imperial = imperial == 1;
         }
         check_row("Start in fullscreen", "Switch any time with F11, Alt+Enter or by holding View.", settings.start_in_console);
+        const bool reminded = settings.show_reminders;
         check_row("Show reminders", "On the home page: discs you haven't added, and upscaling the textures.", settings.show_reminders);
+        if (settings.show_reminders && !reminded) {   // ticked back on: they show now, not once an earlier Not now's week is over
+            settings.discs_reminder_off.clear();
+            settings.upscale_reminder_off.clear();
+        }
 
         section("Updates and support");
         row("Version", nullptr);
@@ -12790,7 +12795,7 @@ int main(int argc, char** argv) {
         app.dropped(path.c_str());
     }
     if (!drop.empty()) {
-        app.drop_unasked = true;
+        app.drop_unasked = !screenshot.empty();
         app.drop_complete();
     }
 

@@ -8,7 +8,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
 1. **Finding the game files.** The setup screen is a drop zone (a dashed box that lights up while a file is dragged over the window:
    `SDL_EVENT_DROP_BEGIN`/`POSITION`) with two buttons of the same size in it: **Choose a file...** opens a file dialog for anything the game can come
    from, **Choose a folder...** a folder dialog; a file or folder dropped on the window (`SDL_EVENT_DROP_FILE`) counts the same. The dialogs open in the
-   folder of the last pick, else the game folder, else Downloads. `--drop PATH` acts as a drop at start (a disc is added whole, without the question; with `--page setup --screenshot`, the
+   folder of the last pick, else the game folder, else Downloads. `--drop PATH` acts as a drop at start (with `--screenshot` a disc is added whole, without the question; with `--page setup --screenshot`, the
    picture waits for the folder search). `resolve_pick`
    (`core/game_files.hpp`) turns the pick into a folder or a file, and says what it did:
    - a folder: an installed game (`THawk2.exe` beside `ALL.PKR`; movies in `med\Movies` or `Movies`), copied in as a disc is (2026-12-24, so the install folder is portable; used where it was before, and a `GameDir` an older setup stored still is: `own_game_folder`), or the disc as a drive letter or a

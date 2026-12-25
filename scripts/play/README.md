@@ -138,6 +138,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
 | `wine/killgates.sh`, `wine/kill_trace.sh`, `wine/kill_probe.sh` | stop a stuck gates run / capture trace chain / retail GDB probe and its leaked Xvfb and Wine (by PID) |
 | `wine/umedia.py TAG [custom]` | a Hangar idle run whose media folder has a name that is not ASCII (a linked folder named `Gäme`) |
 | `wine/badmusic.sh` (`wine/badmusic.py`) | unplayable songs in the custom soundtrack: the game's own music must still play |
+| `wine/gui.py K OUT STEP ... -- PROGRAM.exe [ARGS]` | the launcher or a game it starts, used as a player does on a screen of its own (Xvfb: mouse, keys, pictures, steps followed from a file); no input script, so the real pointer and the launcher's own starts can be seen |
 
 ## retail/: the original game
 
