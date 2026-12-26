@@ -80,7 +80,7 @@ Plan: `plans/Complete/Enhancements/graphics2[complete].md` (plans folder), G5. T
 24-bit bitmap of `Data\Unpacked\data\newtex` and `\newbmp` (up to 256 a side, bottom row first, the key colour R > 0xf7, G = 0, B > 0xf7 written as black with alpha 0), builds the
 1555 surface the game builds, takes its key (`src/hal/texture_key_hash.h`: the same hash the dump and the pack use) and writes the bitmap's own 8-bit texels as
 `Data\TrueColour\<key>.png`, opaque unless the bitmap has key-colour texels. No dump and no census are needed: the key comes from the file. The GL backend's texture pack then draws
-that picture for the texture (the cut-out class is taken from the original, so fences keep their edges). About 1,500 files, 38 MB, 10 s through WSL (a few seconds native); a bitmap
+that picture for the texture (the cut-out class is taken from the original, so fences keep their edges). About 1,500 files, 38 MB, made on every core (2026-12-26: 0.4 s on 12 threads, 1.8 s on 2; 3.2 s on one core before); a bitmap
 that no level loads (the park editor's and Bullring's unused ones) writes a file nobody asks for.
 
 **The upscaler starts from them.** `upscale::Options::originals`: a `<key>.png` there of the dump's size is the original the pipeline bleeds, pads, upscales and colour-matches
@@ -88,7 +88,7 @@ instead of the dump's 15-bit one. The button (`run_upscale_task`) makes `Data\Tr
 is current and the dump is the install's. The stamp gets a line `originals true-colour`, so a set made from the dump alone is another set (and is replaced at the next run).
 
 `OT_TEXTURE_PACK` may name up to six folders joined by `|`; the first that holds a key supplies the picture. The launcher passes `<upscaled>|<true colour>`, so an upscaled
-picture wins for a key both hold. The set is made at PLAY (the thread that starts the game, one log line) when `stamp.txt` is missing or names another version or another number
+picture wins for a key both hold. The set is made at PLAY (the thread that starts the game, one log line; the "Preparing" window counts the bitmaps and has Skip, `fonts.md`) when `stamp.txt` is missing or names another version or another number
 of bitmaps; "True-colour textures" is greyed with the PlayStation textures (15-bit at source). Measured: 1,255 keys of the set are keys of the census dump (the rest are textures the
 census never loads); in Hangar and NYC (headless, 960 lines) 84 and 63 textures are drawn from it and a frame differs from the 15-bit one by at most 5 of 255 (the cut loses up to 7),
 visible as mottling in smooth concrete and sky when the contrast is stretched.

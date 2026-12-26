@@ -745,11 +745,14 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale, Progress* 
     }
     // a font with hints is redrawn (its style measured once here); the rest keep their original look
     // a font's style takes seconds to measure (the rim's calibration): every font on its own thread
+    const auto stopped = [progress] { return progress != nullptr && progress->cancel; };
     std::vector<font_redraw::Redraw> redraws(fonts.size());
     {
         std::vector<std::thread> measuring;
         for (std::size_t f = 0; f < fonts.size(); ++f) {
-            measuring.emplace_back([&redraws, &fonts, f] { redraws[f] = font_redraw::prepare(fonts[f]); });
+            measuring.emplace_back([&redraws, &fonts, &stopped, f] {
+                if (!stopped()) redraws[f] = font_redraw::prepare(fonts[f]);
+            });
         }
         for (std::thread& t : measuring) t.join();
     }
@@ -775,7 +778,7 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale, Progress* 
     std::mutex merge;
     auto worker = [&] {
         Result mine;
-        for (std::size_t i; (i = next.fetch_add(1)) < work.size();) {
+        for (std::size_t i; !stopped() && (i = next.fetch_add(1)) < work.size();) {
             if (progress != nullptr) ++progress->done;
             const Glyph& glyph = *work[i].second;
             if (glyph.width <= 0 || glyph.height <= 0 || glyph.layers.empty() || !exact(glyph)) {
@@ -815,6 +818,10 @@ Result build(const fs::path& fnt_dir, const fs::path& out, int scale, Progress* 
     for (unsigned t = 1; t < cores; ++t) threads.emplace_back(worker);
     worker();
     for (std::thread& t : threads) t.join();
+    if (stopped()) {   // no stamp: made again from the start next time
+        result.cancelled = true;
+        return result;
+    }
     // Arcade COMPETITION's medals, drawn at the set's scale (medal_redraw.hpp)
     for (const medal_redraw::Medal& medal : medal_redraw::kMedals) {
         char key[17];

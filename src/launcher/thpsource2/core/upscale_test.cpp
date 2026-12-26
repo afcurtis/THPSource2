@@ -561,7 +561,9 @@ void test_true_colour() {
     CHECK(tc::build(root, out).unchanged == 2);   // a second run writes nothing
     write_bytes(root / "newtex" / "D.BMP", make_bmp(16, 16, std::vector<std::uint8_t>(16 * 16 * 3, 77)));
     CHECK(!tc::is_current(root, out));   // a new bitmap makes the set old
-    CHECK(tc::build(root, out, [](int done, int) { return done < 1; }).cancelled);   // cancel stops
+    CHECK(tc::build(root, out, [](int started, int) { return started < 1; }).cancelled && !tc::is_current(root, out));   // cancel stops, with no new stamp
+    const tc::Result rest = tc::build(root, out);   // and the next run makes only what is missing
+    CHECK(rest.written == 1 && rest.unchanged == 2 && !rest.cancelled && tc::is_current(root, out));
     fs::remove_all(root, ec);
 }
 

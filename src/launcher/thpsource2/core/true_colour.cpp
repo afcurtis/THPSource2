@@ -3,11 +3,14 @@
 #include "hal/texture_key_hash.h"
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <set>
 #include <system_error>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -111,33 +114,51 @@ Result build(const fs::path& package_data, const fs::path& out, const std::funct
     std::error_code ec;
     fs::create_directories(out, ec);
     const std::vector<fs::path> files = list_bitmaps(package_data);
+    // Every core takes the next bitmap. Two bitmaps can have one key: the first in the list keeps it, so the keys are claimed in the list's order
     std::set<std::uint64_t> seen;
-    int done = 0;
-    for (const fs::path& file : files) {
-        if (progress && !progress(done, static_cast<int>(files.size()))) {
-            result.cancelled = true;
-            return result;
+    std::mutex mutex;   // everything below, `seen` and `result`
+    std::condition_variable claimed;
+    std::size_t next = 0, turn = 0;
+    const auto worker = [&] {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (!result.cancelled && next < files.size()) {
+            if (progress && !progress(static_cast<int>(next), static_cast<int>(files.size()))) {
+                result.cancelled = true;
+                break;
+            }
+            const std::size_t mine = next++;
+            lock.unlock();
+            std::vector<std::uint8_t> bytes;
+            std::uint64_t key = 0;
+            png::Image picture;
+            bool keyed = false;
+            const bool usable = read_file(files[mine], bytes) && convert(bytes, key, picture, keyed);
+            lock.lock();
+            claimed.wait(lock, [&] { return turn == mine; });
+            const bool first = usable && seen.insert(key).second;
+            ++turn;
+            claimed.notify_all();
+            if (first) {
+                lock.unlock();
+                const fs::path target = out / (key_text(key) + ".png");
+                std::error_code exists_ec;
+                const bool there = fs::is_regular_file(target, exists_ec);
+                std::string error;
+                const bool written = !there && png::write(target, picture, keyed, error);
+                lock.lock();
+                ++(there ? result.unchanged : written ? result.written : result.failed);
+            } else {
+                ++result.skipped;
+            }
         }
-        ++done;
-        std::vector<std::uint8_t> bytes;
-        std::uint64_t key = 0;
-        png::Image picture;
-        bool keyed = false;
-        if (!read_file(file, bytes) || !convert(bytes, key, picture, keyed) || !seen.insert(key).second) {
-            ++result.skipped;
-            continue;
-        }
-        const fs::path target = out / (key_text(key) + ".png");
-        if (fs::is_regular_file(target, ec)) {
-            ++result.unchanged;
-            continue;
-        }
-        std::string error;
-        if (png::write(target, picture, keyed, error)) {
-            ++result.written;
-        } else {
-            ++result.failed;
-        }
+    };
+    std::vector<std::thread> threads;
+    for (unsigned t = 1; t < std::clamp(std::thread::hardware_concurrency(), 1u, 16u); ++t) {
+        threads.emplace_back(worker);
+    }
+    worker();
+    for (std::thread& t : threads) {
+        t.join();
     }
     if (result.failed == 0 && !result.cancelled) {
         write_stamp(package_data, out);

@@ -13,6 +13,12 @@ date" and disabled when it is current (a redraw would make the same set), "Updat
 hints, medals, PAUSED, a new picture) raises `kVersion`** (`vector_font.hpp`), or the button stays disabled and players keep the old set. PLAY uses whatever set exists, also one of another resolution or version. `OT_TEXTURE_PACK` puts
 this folder first, so redrawn glyphs replace the same texture keys while the game's shadow, colour, scale and effects remain.
 
+**Skip** (2026-12-26): the "Preparing" window of PLAY has Skip, which asks first (the work goes on behind the question; when it ends first the game starts). Skipped, the game starts
+with the true-color pictures written so far and without the vector fonts; neither set has its stamp, so the next PLAY goes on: the textures from where they stopped, the fonts from the
+start. `Task::skip`, `vector_font::Progress::cancel`; `--page preparing` and `preparing:skip` draw the window.
+**Time** (4x, 2026-12-26): 3.4 s on 12 threads, 8.7 s on 2 (11.3 and 26.7 before, 80% of it `calibrate_rim`, before the bar moved: 151 tries of the rim a font, each measuring every
+pixel against every segment). It now stops a try that cannot win and passes over segments out of reach; the set is byte for byte the same.
+
 The set is rebuilt for the current screen scale. Fonts without a hints file keep their original traced or exact bitmap. TIME and SCORE
 have drawn hints in F7 for the clock and score digits. LTISYMBOL has none: its glyphs are S G J K, arrows, diagonal arrows and a red plus, not pad
 symbols, and the pad-symbol hints written for it in F7 (removed 2026-12-18) replaced arrows with the wrong shapes.

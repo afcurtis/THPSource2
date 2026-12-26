@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <functional>
 #include <sstream>
@@ -1091,29 +1092,78 @@ void calibrate_rim(const vector_font::Font& font, Redraw& r) {
     for (const vector_font::Glyph& g : font.glyphs) {
         if (g.width > 0 && g.height > 0 && !hints_of(r.hints, g.index).exact) fitted.emplace_back(&g, flatten(fit(g, r.style, r.hints)));
     }
-    auto misses = [&](const font_style::Style& st) {
-        int wrong = 0;
-        for (const auto& [g, segs] : fitted) {
-            for (int y = 0; y < g->height; ++y) {
-                for (int x = 0; x < g->width; ++x) {
-                    const P p{x + 0.5, y + 0.5};
-                    const bool drawn = signed_distance(segs, p) > 0 || in_rim(segs, st, p);
-                    wrong += drawn != (g->psx[static_cast<std::size_t>(y * g->width + x)] != 0);
+    // A width or an offset is tried 151 times a font, so what does not change with it is worked out once: the pixels in the body, and for the width's
+    // turn (the offset stands still) each pixel's distance. A try stops when it can no longer win.
+    struct Dot {
+        const std::vector<Seg>* segs;
+        P p;
+        bool opaque;
+    };
+    std::vector<Dot> dots;   // the pixels outside the body: only the rim can cover them
+    int in_body = 0;         // body pixels the original leaves transparent: wrong whatever the rim
+    for (const auto& [g, segs] : fitted) {
+        for (int y = 0; y < g->height; ++y) {
+            for (int x = 0; x < g->width; ++x) {
+                const P p{x + 0.5, y + 0.5};
+                const bool opaque = g->psx[static_cast<std::size_t>(y * g->width + x)] != 0;
+                if (signed_distance(segs, p) > 0) {
+                    in_body += !opaque;
+                } else {
+                    dots.push_back({&segs, p, opaque});
                 }
             }
         }
+    }
+    // in_rim's answer without its distances: a segment whose box is out of reach is passed over, and one within reach settles it
+    auto covers = [](const Dot& dot, const font_style::Style& st) {
+        const P q = dot.p - P{st.rim_dx, st.rim_dy};
+        bool inside = false;
+        for (const Seg& s : *dot.segs) {
+            if ((s.a.y > q.y) != (s.b.y > q.y)) {
+                const double x = s.a.x + (q.y - s.a.y) / (s.b.y - s.a.y) * (s.b.x - s.a.x);
+                if (x > q.x) inside = !inside;
+            }
+            if (std::min(s.a.x, s.b.x) - q.x >= st.rim || q.x - std::max(s.a.x, s.b.x) >= st.rim || std::min(s.a.y, s.b.y) - q.y >= st.rim ||
+                q.y - std::max(s.a.y, s.b.y) >= st.rim) {
+                continue;
+            }
+            if ((st.glow ? len(q - nearest_on_segment(q, s.a, s.b)) : square_distance_to_segment(q, s.a, s.b)) < st.rim) return true;
+        }
+        return inside;
+    };
+    auto misses = [&](const font_style::Style& st, int limit) {
+        int wrong = in_body;
+        for (const Dot& dot : dots) {
+            if (wrong >= limit) break;
+            wrong += covers(dot, st) != dot.opaque;
+        }
         return wrong;
     };
+    // The rim width past which in_rim covers the dot, at the style's offset
+    auto reach = [](const Dot& dot, const font_style::Style& st) {
+        const P q = dot.p - P{st.rim_dx, st.rim_dy};
+        const double d = signed_distance(*dot.segs, q);
+        if (st.glow) return -d;
+        return d > 0 ? -1e30 : square_distance(*dot.segs, q);
+    };
     font_style::Style st = r.style;
-    int best = misses(st);
+    int best = misses(st, std::numeric_limits<int>::max());
+    std::vector<double> reaches(dots.size());
     for (int round = 0; round < 2; ++round) {
         for (double* value : {&st.rim, &st.rim_dx, &st.rim_dy}) {
             const double was = *value;
             double pick = was;
+            if (value == &st.rim) std::transform(dots.begin(), dots.end(), reaches.begin(), [&](const Dot& dot) { return reach(dot, st); });
             for (int k = -12; k <= 12; ++k) {
+                if (k == 0) continue;   // `was` itself: the best so far
                 *value = was + k * 0.05;
-                if (value == &st.rim && *value < 0.3) continue;
-                const int m = misses(st);
+                int m = in_body;
+                if (value == &st.rim) {
+                    if (*value < 0.3) continue;
+                    for (std::size_t i = 0; i < dots.size(); ++i) m += (reaches[i] < *value) != dots[i].opaque;
+                } else {
+                    m = misses(st, best);
+                }
                 if (m < best) best = m, pick = *value;
             }
             *value = pick;

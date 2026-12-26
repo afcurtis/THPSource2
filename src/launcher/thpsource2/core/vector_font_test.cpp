@@ -553,6 +553,10 @@ void build_set() {
     CHECK(both.fonts == 2 && both.written == 2 + 3 && both.failed == 0);
     CHECK(progress.total == 2 && progress.done == 2);
     CHECK(vf::is_current(root / "fnt", out, 3));
+    progress.cancel = true;   // the launcher's Skip: no stamp, so the next PLAY makes the set
+    CHECK(vf::build(root / "fnt", out, 3, &progress).cancelled && !fs::exists(out / "stamp.txt"));
+    progress.cancel = false;
+    CHECK(!vf::build(root / "fnt", out, 3, &progress).cancelled && vf::is_current(root / "fnt", out, 3));
     fs::remove_all(root, ec);
 }
 

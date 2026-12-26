@@ -31,7 +31,8 @@ struct Result {
     bool cancelled = false;
 };
 
-// Every .bmp under <package_data>\newtex and <package_data>\newbmp. `progress(done, total)` returns false to stop.
+// Every .bmp under <package_data>\newtex and <package_data>\newbmp. Made on every core; `progress(started, total)`, called by one thread at a time,
+// returns false to stop: what is written stays, and the next build() goes on from there.
 Result build(const std::filesystem::path& package_data, const std::filesystem::path& out, const std::function<bool(int, int)>& progress = {});
 
 // `out` holds a complete set made by this version for the bitmaps now in `package_data` (stamp.txt says: version and how many bitmaps)

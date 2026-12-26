@@ -97,12 +97,14 @@ struct Result {
     int skipped = 0;     // glyphs not exact, or empty
     int failed = 0;      // a file that would not parse, or a picture that would not write
     std::string error;   // the first failure
+    bool cancelled = false;   // Progress::cancel was set
 };
 
 // Glyphs drawn so far of all to draw, for a progress bar (read on another thread)
 struct Progress {
     std::atomic<int> done{0};
     std::atomic<int> total{0};
+    std::atomic<bool> cancel{false};   // set it to stop: build() returns with `cancelled` and no stamp
 };
 
 // The fonts are <fnt_dir>\<NAME>.FNT (the unpacked game files' data folder; any case) and the copies the screens' packs carry (<fnt_dir>\*.PRE: the

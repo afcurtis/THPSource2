@@ -327,7 +327,10 @@ struct Task {
     std::atomic<bool> game_started{false};
     ImportProgress progress;
     UpscaleProgress upscale;   // Kind::Upscale (upscale_task.hpp)
-    std::atomic<bool> preparing{false};   // Kind::Play: true-color textures made before the game starts (the task window shows while it is set)
+    std::atomic<bool> preparing{false};   // Kind::Play: true-color textures and vector fonts made before the game starts (the task window shows while it is set)
+    std::atomic<bool> skip{false};        // Kind::Play: Skip pressed: the game starts without what is not made yet
+    bool skip_asked = false;              // the task window shows Skip's warning
+    std::atomic<int> colour_done{0}, colour_total{0};   // Kind::Play: the bitmaps read so far
     vector_font::Progress fonts;          // Kind::Fonts: the vector fonts drawn so far
     bool ok = false;           // set by the worker before `finished`
     std::string error;
@@ -2729,6 +2732,11 @@ private:
         const int fonts_size = fonts_scale();
         task.fonts.done = 0;
         task.fonts.total = 0;
+        task.fonts.cancel = false;
+        task.colour_done = 0;
+        task.colour_total = 0;
+        task.skip = false;
+        task.skip_asked = false;
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
@@ -2756,14 +2764,19 @@ private:
                 // seconds, once: the unpacked bitmaps again in all 24 bits (a new import or a new version makes it again)
                 task.add("Preparing true-color textures...");
                 task.preparing = true;
-                const true_colour::Result made = true_colour::build(colour_source, colour_out);
+                const true_colour::Result made = true_colour::build(colour_source, colour_out, [this](int started, int total) {
+                    task.colour_done = started;
+                    task.colour_total = total;
+                    return !task.skip;
+                });
+                task.colour_total = 0;   // the bar is the fonts' now
                 task.preparing = !fonts_from.empty();   // (the window stays up for the fonts)
-                task.add("True-color textures: " + std::to_string(made.written) + " written, " + std::to_string(made.failed) + " failed.");
+                task.add("True-color textures: " + std::to_string(made.written) + " written, " + std::to_string(made.failed) + " failed." + (made.cancelled ? " Skipped the rest." : ""));
             }
             if (!fonts_from.empty()) {   // seconds, once
-                task.add("Drawing the vector fonts...");
                 std::string why;
-                try {
+                if (!task.skip) try {
+                    task.add("Drawing the vector fonts...");
                     const vector_font::Result made = vector_font::build(fonts_from, fonts_out, fonts_size, &task.fonts);
                     why = made.error;
                     task.add("Vector fonts: " + std::to_string(made.written) + " letters at " + std::to_string(fonts_size) + "x.");
@@ -2771,8 +2784,12 @@ private:
                     why = problem.what();
                 }
                 if (!fs::is_regular_file(fonts_out / "stamp.txt", ec)) {   // the game starts with its own; not tried again until the launcher is
-                    fonts_failed = true;
-                    task.add("Drawing the vector fonts failed: " + why);
+                    if (task.skip) {   // the next PLAY makes them
+                        task.add("Vector fonts: skipped.");
+                    } else {
+                        fonts_failed = true;
+                        task.add("Drawing the vector fonts failed: " + why);
+                    }
                     const std::string folder = utf8_of(fonts_out);
                     for (auto& [name, value] : environment) {
                         if (name == "OT_TEXTURE_PACK" && value.rfind(folder, 0) == 0) {
@@ -4319,6 +4336,15 @@ private:
         } else if (page.rfind("adddisc:", 0) == 0) {   // --page adddisc:PATH: System with the question asked of that disc image
             (void)use_level_disc(path_from_utf8(page.substr(8)));
             page = "system";
+        } else if (page == "preparing" || page == "preparing:skip") {   // --page preparing: the window of the first PLAY, part way; :skip with Skip's warning
+            task.skip_asked = page.size() > 9;
+            task.kind = Task::Kind::Play;
+            task.add("Preparing true-color textures...");
+            task.colour_total = 1677;
+            task.colour_done = 612;
+            task.preparing = true;
+            task.running = true;
+            page.clear();
         } else if (page == "newdiscs") {   // --page newdiscs: System as the home page's Add discs... opens it
             page = "system";
             glow_discs = true;
@@ -5671,6 +5697,7 @@ private:
         }
         task.fonts.done = 0;
         task.fonts.total = 0;
+        task.fonts.cancel = false;
         const fs::path source = fonts_source(), out = where.data() / "VectorFonts";
         const int scale = fonts_scale();
         task.thread = std::thread([this, source, out, scale] {
@@ -12605,6 +12632,10 @@ private:
                                   opentony::scores::thousands(static_cast<std::int64_t>(all));
                     }
                     ImGui::ProgressBar(static_cast<float>(std::min(1.0, static_cast<double>(done) / static_cast<double>(all))), ImVec2(-FLT_MIN, 0), overlay.c_str());
+                } else if (task.kind == Task::Kind::Play && task.colour_total != 0) {
+                    const int done = task.colour_done, all = std::max(1, task.colour_total.load());
+                    const std::string overlay = "Preparing textures: " + opentony::scores::thousands(done) + " of " + opentony::scores::thousands(all);
+                    ImGui::ProgressBar(static_cast<float>(done) / static_cast<float>(all), ImVec2(-FLT_MIN, 0), overlay.c_str());
                 } else if ((task.kind == Task::Kind::Fonts || task.kind == Task::Kind::Play) && task.fonts.total != 0) {
                     const int done = std::min(task.fonts.done.load(), task.fonts.total.load()), all = task.fonts.total;
                     const std::string overlay = "Drawing vector fonts: " + std::to_string(done) + " of " + std::to_string(all) + " letters";
@@ -12619,7 +12650,11 @@ private:
                 ImGui::TextWrapped("%s", task.error.empty() ? "Failed" : task.error.c_str());
                 ImGui::PopStyleColor();
             }
-            ImGui::BeginChild("##log", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 1.3f), ImGuiChildFlags_Borders);
+            const bool skippable = task.kind == Task::Kind::Play && task.running;
+            const bool warning = skippable && task.skip_asked && !task.skip;
+            constexpr const char* kSkipWarning = "Skip for now? The game will start with some original textures and lettering. The rest can be done the next time you play.";
+            const float warning_h = warning ? ImGui::CalcTextSize(kSkipWarning, nullptr, false, ImGui::GetContentRegionAvail().x).y + ImGui::GetStyle().ItemSpacing.y : 0.0f;
+            ImGui::BeginChild("##log", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() * 1.3f - warning_h), ImGuiChildFlags_Borders);
             for (const std::string& line : task.lines()) {
                 ImGui::TextUnformatted(line.c_str());
             }
@@ -12628,7 +12663,25 @@ private:
             }
             pad_scroll();
             ImGui::EndChild();
-            if (task.running) {
+            if (warning) {   // the work goes on behind the question; when it ends first, the game starts
+                ImGui::PushStyleColor(ImGuiCol_Text, kNote);
+                ImGui::TextWrapped("%s", kSkipWarning);
+                ImGui::PopStyleColor();
+                if (button("Keep going", nullptr, px(120.0f))) {
+                    task.skip_asked = false;
+                }
+                ImGui::SameLine();
+                if (button("Skip###skipnow", nullptr, px(120.0f))) {
+                    task.skip = true;
+                    task.fonts.cancel = true;
+                }
+            } else if (skippable) {
+                ImGui::BeginDisabled(task.skip);
+                if (button(task.skip ? "Skipping...###skip" : "Skip###skip", "Start the game now and finish this another time.", px(120.0f))) {
+                    task.skip_asked = true;
+                }
+                ImGui::EndDisabled();
+            } else if (task.running) {
                 ImGui::BeginDisabled(task.kind != Task::Kind::Import && task.kind != Task::Kind::Upscale);
                 if (button("Cancel", nullptr, px(120.0f))) {
                     task.progress.cancel = true;
