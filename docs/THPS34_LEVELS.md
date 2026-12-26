@@ -80,6 +80,11 @@ Nothing read out of the discs is committed, in `tests/` neither: tests that need
 - **Script opcodes:** THPS3's nine TRGs use only opcodes THPS2's files use. THPS4's (seven of eight; not `a9xxx`) add 0x12c (no operands),
   0x12d (one u16), 0x12e (no operands), in type-6 nodes (e.g. College node 1103 `... 2e01 ffff`). The dispatcher asserts "Unknown command"
   (`trig.cpp(2493)`) and steps over the opcode word only, so 0x12d's operand is then read as a command.
+- **London's lightning** (node 41, a 0xcb script object; the only 0x429c of THPS4): waits a random time up to 500 frames, then a script fade of 0x78 grey for 2 frames, and within
+  a second three more (3, 1, 1 frames); no thunder in the script (its pulses 42 and 43 name a sky object no node of London makes). THPS4's exe adds the grey as it is (0x80037ac8,
+  0x80037c58: THPS2's code). The PC's gamma table made 0x78 into about 0xaf, a white screen: `FileLoader::fade_draw` undoes the table on THPS4's rows (`level_set::before_gamma`,
+  2026-12-26). `Fade_Update` in play steps on 30 Hz frames, so every level's script flashes last as long at any frame rate. `tony`'s TRG decoder gives no script for type-1 nodes:
+  search the bytes for an opcode.
 - **Power-up kinds** (type-5 node, byte +2): THPS3 uses only THPS2's (4, 5, 6, 10, 15, 16, 24, 26). THPS4 adds 1 (14 nodes), 2 (28), 3 (14),
   7 (14), 17 (14), 21 (46), 22 (73), 23 (49), and uses 0x21 (79). 1, 2, 2, 3, 7 two per level may be COMBO's letters (a guess).
 - **Rio's type-1000 nodes:** 16 (827..843), two chains, `{type, links, position, 6 zero bytes, 0x4100}`: THPS2's car-road points (L2 below).

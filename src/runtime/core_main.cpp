@@ -705,7 +705,10 @@ void CoreKit::game_gameplay_update() {
             draw_smoothed();
         }
     } else {
-        engine(0x004498f0);
+        // a fade is counted in 30 Hz frames, as the script that starts it is (London's lightning was over in 8 ms at 240 fps)
+        if (framepacing::runs_30hz_frame([&] { return global_word(m_, 0x0056a940); })) {
+            engine(0x004498f0);
+        }
         clear_explosion_stack();
         // F1.5F: the world objects and effects update on 30 Hz frames only (see framepacing::runs_30hz_frame); with the flag off `gate` is retail's straight line
         const bool gate = framepacing::pacing().count_30hz;

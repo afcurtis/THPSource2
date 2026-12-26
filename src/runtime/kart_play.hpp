@@ -18,6 +18,8 @@ public:
 
     // The skater's physics frame's stand-in (WorldKit::skater_update): the cart driven, the skater `self` put where it is, the level's triggers passed
     void frame(std::uint32_t self);
+    // In frame()'s place while the level's opening shot plays: the cart at the start, the view the shot's
+    void wait_for_shot(std::uint32_t self);
     // The model, in the view being drawn (CoreKit::render_stage)
     void draw();
     // The camera, into the view's record before the view begins, and how wide it sees into the viewport's (CoreKit::render_stage). end_view puts the width back

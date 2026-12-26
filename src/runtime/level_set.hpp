@@ -86,6 +86,16 @@ constexpr std::uint32_t kPacketSkyModel = 0x08000000u;
 
 // `level` is a THPS3 level of the set in play: its power-ups 0x18 (a deck) and 0x1a (a stat point) are no cash (plans FixBatchDec22.md B3)
 [[nodiscard]] inline bool thps3_row(std::int32_t level) noexcept { return host_options().level_set == kThps3 && set_row(level); }
+[[nodiscard]] inline bool thps4_row(std::int32_t level) noexcept { return host_options().level_set == kThps4 && set_row(level); }
+// The colour level that the PC's gamma table (`shown(level)`, rising, 0..255) turns into `wanted`, or the first above it
+template <typename Shown>
+[[nodiscard]] std::uint32_t before_gamma(std::uint32_t wanted, Shown&& shown) {
+    std::uint32_t level = 0;
+    while (level < 255 && shown(level) < wanted) {
+        ++level;
+    }
+    return level;
+}
 [[nodiscard]] constexpr bool thps3_item(std::uint32_t kind) noexcept { return kind == 0x18 || kind == 0x1a; }
 
 // THPS4's Alcatraz (row 2) keeps the inside of its prison, reached only by teleports, as a separate block in the air over the bay, where the PSX's draw distance never

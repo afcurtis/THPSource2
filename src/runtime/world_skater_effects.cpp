@@ -393,6 +393,9 @@ void WorldKit::skater_update(Word self) {
         // minute, not the session's two. retail_fixes: a single session (game mode 3) keeps the two minutes WorldKit::skater_construct gave it (0x1c3e)
         const bool session = host_options().retail_fixes && global_word(m_, 0x00533f38) == 3;
         skater_view(m_, self).set_field_2cc8(static_cast<Word>(global_word(m_, kFrameClock) + (session ? 0x1c3eu : 0xe2eu)));
+        if (ride::drives()) {   // not retail: a ride waits at the start for the shot (plans golfcart.md)
+            kart::KartPlay(m_, s_).wait_for_shot(self);
+        }
         return;
     }
     set_global_word(m_, kCurrentSkater, self);

@@ -612,7 +612,25 @@ void KartPlay::light(Word model, const Axes& turn, double all) {
     }
 }
 
-// The game's free camera, a replay and Arcade's home keep the game's view
+// The level's opening shot (Chopper Drop's plays at its first start and at every Retry) keeps the skater still, so frame() does not run: the cart stands at the start he was put on, as he does on
+// foot, and the shot is the game's. The ride's own camera has no place until the cart moves: it would hold the view from before the Retry (2026-12-26)
+void KartPlay::wait_for_shot(Word self) {
+    Playing& p = playing();
+    if ((ride::state().start_given && !p.placed) || (p.placed && !p.looked)) {
+        return;
+    }
+    const Word active = global_word(m_, kPhysicsActive);
+    set_global_word(m_, kPhysicsActive, 1);
+    set_global_word(m_, kQueryOwner, 0);
+    place_at_skater(self);
+    set_global_word(m_, kPhysicsActive, active);
+    p.marks.clear();
+    p.looked = false;
+    p.braking = 0.0;
+    p.shown = 0;
+}
+
+// The game's free camera, a replay, a level's opening shot and Arcade's home keep the game's view
 bool KartPlay::viewing() const {
     return playing().placed && playing().looked && !playing().home && global_word(m_, kFreeCamera) == 0 && !host_options().arcade_menu_view;
 }

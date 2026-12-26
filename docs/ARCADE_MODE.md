@@ -411,6 +411,8 @@ file and shown nowhere (`load_scores`: `is_park`), and level-13 visits, which co
 - **Lip walls** (2026-12-25). The levels stand an invisible one-sided wall (surface 0x40, not drawn) on the lip of every pipe, facing in; over Hangar's middle half pipe (z -4178, -2805) the cart passed the first from behind and hit the
   second. The skater in the air passes them all. `KartPlay::query` passes one where `open_beyond` finds no wall within 330 and ground at 132 and 330 past it; the rest hold. A face's 0x80 is the opposite in memory
   (`psx_env_kit.cpp`): set, it is drawn. `qs/lip_walls.py` lists a level's from its file.
+- **An opening shot** (2026-12-26; Chopper Drop's, at the start and at every Retry): `skater_update` returns before `frame()` for its 130 frames, so `KartPlay::wait_for_shot` stands the cart at the start and
+  `viewing()` is false until it moves. Before, the view from before the Retry stood still for those 4.3 s.
 - **Hit by traffic** (`Kart::smash`, `Tuning::smash_*`; `kart_play.cpp` reads the car's own speed, +0x4c, from the car in the skater's +0x29b8). Cars go about 2400 units a second. Met faster than 420 it is thrown along the
   car's way and up (a taxi: 550 up, 1.6 s, 2 turns over), tumbles freely for 62 % of the flight, then the air's help brings it onto its wheels, and landing takes half its way; slower is a push. Not by the same car again until
   0.7 s after it is down. A ride is met 70 units out from its middle, a skater 20 (`traffic_interaction`). `OT_RIDE_TRACE=1` prints `ride hit:`, `=2` the traffic (`traffic:`).
