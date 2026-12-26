@@ -15,6 +15,8 @@ earned live and logged once. Cases:
     ease      Private Carrera's second special of two, the first in another visit
     speed     the fifth level with a 100% speed run, the Hangar's under four minutes
     right, wrong   the last six of THPS1's 36 goals in a speed run with THPS1's moves, with THPS4's; the other set's trophy is not earned
+    manual    the last ten of THPS2's 50 goals in a speed run with THPS2's moves
+    small     zero stats: the 25th gap, School II's, landed
     zero      zero stats as the launcher sets them (Arcade, [Arcade] Stats and DeckPremium): a run, a combo (the fourth moveset's too), 25 bails; a first run with one stat at 1 marks no visit
     humble    zero stats in Arcade's CAREER, the Hangar's ten goals; the same with the deck bonus on earns nothing
     talent    zero stats in Marseille's contest: the third gold
@@ -204,8 +206,7 @@ def career() -> bool:
         seed.visit(0, skater, records=(("goal", "9. 100% Goals and Cash"),))
     seed.write(folder)
     (folder / "arcade_career.tsv").write_text(CAREER_HEADER + "".join(f"0\t{level}\t1023\t0\t0\n" for level in (1, 3, 4, 6)))
-    keys = [{"poll": 750, "key": "enter", "hold": 2}, {"poll": 850, "key": "up", "hold": 2}] + [{"poll": 850 + 40 * k, "key": "up", "hold": 2} for k in range(1, 9)]
-    keys.append({"poll": 1250, "key": "enter", "hold": 2})
+    keys = [{"poll": 750, "key": "enter", "hold": 2}, {"poll": 1250, "key": "enter", "hold": 2}]   # (the page opens on the Hangar)
     text = run("kinds-career", 3500, keys, {**files(folder), "OT_ARCADE": "1", "OT_CAREER_TEST": "600:0x3ff"})
     return verdict("career", folder, text, ["t2.barrel_of_laughs", "t2.directors_cut", "t2.sick_note", "t2.team_rider", "t2.turning_pro"])
 
@@ -258,6 +259,25 @@ def gaps() -> bool:
     pokes, at = sweeps(skater, start + 60, [school[3302], school[3302], school[3302], school[3300]], 0.1, 0, 0x10000)
     text = run("kinds-gaps", at + 400, [], {**quick(1, 12), **files(folder), "OT_POKE_AT_POLL": ",".join(pokes), "OT_RESOLVER_WATCH": "00414c50"})
     return verdict("gaps", folder, text, ["sk.the_leap", "sk.mind_the_gap", "sk.connect_four"])
+
+
+def small_gap() -> bool:
+    folder, seed = folder_of("small"), Seed()
+    names = re.findall(r'"((?:[^"\\]|\\.)*)"', re.search(r"kGapNames2\[\] = \{(.*?)\};", (ROOT / "src/launcher/gap_names.hpp").read_text()).group(1))
+    seed.visit(2, 0, counters="tricks=1\tzero_stats=1", records=tuple(("gap", n) for n in names[:24]))
+    seed.write(folder)
+    boot = quick(1, 12)
+    start, skater = skater_at("small", boot)
+    school = gap_places(DATA / "SKSL2_T.TRG", DATA / "SKSL2.PSX")
+    pokes, at = sweeps(skater, start + 60, [school[3302]], 0.1, 0, 0x10000)
+    seen = run("kinds-small-b", start + 60, [], {**boot, "OT_WATCH_WORDS": ",".join(f"{skater + k:08x}" for k in (8, 12, 16))})
+    home = [re.findall(rf"watch poll \d+: {skater + k:08x} \w+ -> (\w+)", seen)[-1] for k in (8, 12, 16)]
+    x, y, z = (struct.unpack(">i", bytes.fromhex(word))[0] >> 12 for word in home)
+    pokes += placed(f"to:{x},{y - 40},{z}", at, skater)   # the line ends on the flat where he began: at zero stats the roof's landing is a bail
+    stats = 0x00568A6C + 12 * 0x104 + 0x38   # his record's ten stat bytes: a quick start does not take the launcher's (Arcade's) stats
+    pokes += [f"{poll}:{stats + k:08x}=0x0" for poll in range(max(1, start - 6), start + 1) for k in (0, 4, 6)]
+    text = run("kinds-small", at + 400, [], {**boot, **files(folder), "OT_POKE_AT_POLL": ",".join(pokes)})
+    return verdict("small", folder, text, ["sk.small_gap"])
 
 
 def burnside() -> bool:
@@ -328,6 +348,15 @@ def not_earned(folder: Path, names: list[str]) -> bool:
     got = [i for i in names if file.exists() and f"\n{i}\t" in file.read_text()]
     print(f"{'FAIL' if got else 'ok  '} not earned: {' '.join(names)}")
     return not got
+
+
+def manual() -> bool:
+    folder, seed = folder_of("manual"), Seed()
+    for level in (1, 3, 4, 6):
+        seed.visit(level, 0, records=tuple(("goal", f"{goal}. A goal") for goal in range(10)))
+    seed.write(folder)
+    env = {**quick(0, 0), **files(folder), "OT_MOVES": "thps2", "OT_QUICK_MODE": "speedrun", "OT_SPEED_RUN_TEST": "400", "OT_POKE_AT_POLL": "800:0055fd7c=0x3ff"}   # (the poke: moveset's)
+    return verdict("manual", folder, run("kinds-manual", 1300, [], env), ["t2.manual_labour"])
 
 
 def moveset(case: str, moves: str, wanted: str, other: str) -> bool:
@@ -417,7 +446,7 @@ def main() -> int:
         imported = Path(args[at + 1]).resolve()
         del args[at : at + 2]
     cases = {"many": many, "pair": pair, "career": career, "contest2": lambda: contest("thps2", imported), "contest1": lambda: contest("thps1", imported),
-             "contest3": lambda: contest("thps3", imported), "held": held, "gaps": gaps, "burnside": burnside, "island": lambda: island(imported), "thps4": lambda: fliers(imported),
+             "contest3": lambda: contest("thps3", imported), "held": held, "gaps": gaps, "small": small_gap, "manual": manual, "burnside": burnside, "island": lambda: island(imported), "thps4": lambda: fliers(imported),
              "ease": ease, "speed": speed, "right": lambda: moveset("right", "thps1", "t1.no_manual", "t1.back_to_the_future"),
              "wrong": lambda: moveset("wrong", "thps4", "t1.back_to_the_future", "t1.no_manual"), "zero": zero, "humble": humble, "talent": talent, "lip": lip, "pro": pro}
     if any(a not in cases for a in args):
