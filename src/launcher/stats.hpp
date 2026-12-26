@@ -2747,12 +2747,12 @@ inline int skater_count(const std::vector<int>& skaters) {
 // "3 / 19 skaters", of 23 with every disc
 inline std::string skater_count_text(int count) { return std::to_string(count) + " / " + std::to_string(skater_total()) + " skaters"; }
 
-// A level's completion: every gap of the game's checklist found (any skater), every goal got with each skater there is (skater_total), and on a contest a gold with each one,
-// each one item. `total` 0: the level has none of them (Downhill Jam, the Skate Park, the Warehouse, a park)
+// A level's completion: every gap of the game's checklist found, every goal got, and on a contest a gold, each once and with any skater (a skater's own share is
+// career_share's and game_gaps'). `total` 0: the level has none of them (Downhill Jam, the Skate Park, the Warehouse, a park)
 struct Completion {
     int gaps = 0, gaps_total = 0;
-    int goals = 0, goals_total = 0;   // goal-skater pairs: 10 goals x skater_total() on a goal level
-    int golds = 0, golds_total = 0;   // skaters with a gold: of skater_total() on a contest
+    int goals = 0, goals_total = 0;   // 10 on a goal level (in a sum over skaters: goal-skater pairs)
+    int golds = 0, golds_total = 0;   // 1 on a contest (in a sum over skaters: golds a skater a contest)
     int shared = 0, shared_total = 0;   // golds that are among the goals already (THPS4's contests are goals of its career): counted once
     int got() const { return gaps + goals + golds - shared; }
     int total() const { return gaps_total + goals_total + golds_total - shared_total; }
@@ -2787,14 +2787,14 @@ inline Completion level_completion(const std::vector<Visit>& visits, const std::
         out.gaps += g.found() ? 1 : 0;
     }
     if (level_goals(level) != nullptr) {
-        out.goals_total = level_goal_count(level) * skater_total();
+        out.goals_total = level_goal_count(level);
         for (const GoalRow& g : goal_checklist(here, level, saved)) {
-            out.goals += g.got ? skater_count(g.time.skater_ids) : 0;
+            out.goals += g.got && skater_count(g.time.skater_ids) > 0 ? 1 : 0;   // by a counted skater
         }
     }
     if (is_contest_level(level)) {
-        out.golds_total = skater_total();
-        out.golds = skater_count(contest_golds(runs, level, saved).skaters);
+        out.golds_total = 1;
+        out.golds = skater_count(contest_golds(runs, level, saved).skaters) > 0 ? 1 : 0;
     }
     return out;
 }

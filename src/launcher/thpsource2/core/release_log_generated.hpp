@@ -67,6 +67,7 @@ THPS1+2+3+4. Every game of the first generation is back, and better than it ever
 
 - Custom soundtrack: add any folder of music (.mp3, .flac and more)
 - New Movies and Music pages: watch every video, play all the music
+- Progress: a level's goals and golds now count once, with any skater. Overall counts every skater
 
 ## ⚡ Under the hood
 

@@ -55,7 +55,7 @@ See "Its own goals (A10)".
 - F6: FREE SKATE and SINGLE SESSION on THPS4's levels are plain. `OT_THPS4_CAREER` is a quick start's switch only and keeps its progress for the session.
 
 - F7: a skater's Completion in the launcher counts THPS4's 196 goals once an import has them (105 items before), as the game's PROGRESS adds them: the percentage drops on the new
-  import. A level's counts each goal with each skater there is (19, 23 with every disc), as THPS1's and THPS2's. "Career: N / 105" stays THPS1's and THPS2's; THPS4 has a block of its own under it.
+  import. A level's counts each goal once, got by any skater, as THPS1's and THPS2's. "Career: N / 105" stays THPS1's and THPS2's; THPS4 has a block of its own under it.
 - F7: a line of the save that does not read is passed over without a word in the launcher (the game keeps it in the file). (F8: Lifetime's "Career goals completed" counts THPS4's too.)
 
 - F8: THPS4's gap conditions (its cancel bits) hold on THPS4's levels in **every** mode, not only in its career: with THPS2's reading, kicker and manual gaps there could not be

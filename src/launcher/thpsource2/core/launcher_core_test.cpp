@@ -3135,10 +3135,10 @@ void test_stats(const fs::path& scratch) {
         spidey.records = {{"goal", 1000, "4. Barrel Hunt"}, {"gap", 2, "[BIG LIGHT HOPPER]"}, {"gap", 1, "[SOME GAP]"}};   // a name not on the list counts nothing
         files.masks[19][0] = 0x010;
         const st::Completion hangar_done = st::level_completion({g1, g2, g3, g4, spidey}, {}, 0, files);
-        CHECK(hangar_done.goals_total == 190 && hangar_done.goals == 4 && hangar_done.gaps == 1 && hangar_done.gaps_total == st::level_gap_total(0) &&
-              hangar_done.golds_total == 0 && hangar_done.total() == 190 + st::level_gap_total(0) && hangar_done.got() == 5);
+        CHECK(hangar_done.goals_total == 10 && hangar_done.goals == 3 && hangar_done.gaps == 1 && hangar_done.gaps_total == st::level_gap_total(0) &&
+              hangar_done.golds_total == 0 && hangar_done.total() == 10 + st::level_gap_total(0) && hangar_done.got() == 4);
         const st::Completion street = st::level_completion({}, {silver, gold, other, again, third, single}, 5);
-        CHECK(street.golds == 2 && street.golds_total == 19 && street.goals_total == 0 && street.total() == 19 + st::level_gap_total(5));
+        CHECK(street.golds == 1 && street.golds_total == 1 && street.goals_total == 0 && street.total() == 1 + st::level_gap_total(5));
         CHECK(st::level_completion({}, {}, 13).total() == 0);   // a park: no goals, no gaps, no medal
         CHECK(st::percent_of(0, 10) == "0%" && st::percent_of(199, 200) == "99%" && st::percent_of(3, 3) == "100%" && st::percent_of(1, 0) == "-");
     }
@@ -3367,7 +3367,7 @@ void test_stats(const fs::path& scratch) {
         const auto gaps = st::level_gaps({v}, 0, all);
         CHECK(std::count_if(gaps.begin(), gaps.end(), [](const st::GapFound& g) { return g.found(); }) == 2 && gaps[6].saved && gaps[6].times == 0 && gaps[6].name == "Halfpipe Hangtime");
         const st::Completion hangar = st::level_completion({v}, {}, 0, all);
-        CHECK(hangar.goals == 4 && hangar.gaps == 2 && st::level_completion({}, {}, 7, all).golds == 1 && st::level_completion({}, {}, 1, all).gaps == 1);
+        CHECK(hangar.goals == 2 && hangar.gaps == 2 && st::level_completion({}, {}, 7, all).golds == 1 && st::level_completion({}, {}, 1, all).gaps == 1);
         CHECK(st::goals_got({v}, all) == 4 && st::goals_got({}, {}) == 0);
         // the bits of a save the game wrote (2026-12-22, headless): a career that completed ROLLIN GAP and WINGTIP HANGTIME in the Hangar, LEAP OF FAITH and DROP OUT ROOF
         // GAP in School II; the names are the ones the game showed for them
@@ -3404,7 +3404,7 @@ void test_stats(const fs::path& scratch) {
         CHECK(std::count_if(found.begin(), found.end(), [](const st::GapFound& g) { return g.times > 0; }) == 1 &&
               std::find_if(found.begin(), found.end(), [](const st::GapFound& g) { return g.name == "Kicker Gap"; })->times == 3);
         const st::Completion ware_done = st::level_completion({ware}, {}, 14);
-        CHECK(ware_done.gaps == 1 && ware_done.gaps_total == 16 && ware_done.goals_total == 6 * 19 && st::level_completion({ware}, {}, 18).gaps == 0);
+        CHECK(ware_done.gaps == 1 && ware_done.gaps_total == 16 && ware_done.goals_total == 6 && st::level_completion({ware}, {}, 18).gaps == 0);
     }
     // THPS3's imported levels: gap names from gaps.bin rows at run time, by id; headers dropped; a long name cut to the game's 35; cleared with no rows
     {
@@ -3474,12 +3474,12 @@ void test_stats(const fs::path& scratch) {
         st::set_imported_goals(levels);
         for (int level = 23; level < 32; ++level) {
             const bool goals = level == 23 || level == 24 || level == 26 || level == 27 || level == 29;
-            CHECK(st::level_goal_count(level) == (goals ? 10 : 0) && st::level_completion({}, {}, level).goals_total == (goals ? 190 : 0));
+            CHECK(st::level_goal_count(level) == (goals ? 10 : 0) && st::level_completion({}, {}, level).goals_total == (goals ? 10 : 0));
         }
         const auto rows = st::goal_checklist({v, w}, 23, files);
         CHECK(rows.size() == 10 && rows[0].got && rows[0].words == "Test 0" && rows[0].time.best == 4000 && rows[0].time.skater_ids.size() == 2 && rows[6].got && !rows[1].got &&
               rows[6].words == ls::imported_goal_text(levels[0].goals[6]) && rows[6].words.find("Cannonball") == std::string::npos);
-        CHECK(st::level_completion({v, w}, {}, 23, files).goals == 3 && st::goals_got({v, w}, files) == 3 && st::goals_got({v, w}, {}) == 0 && st::level_goal_count(32) == 0 && st::level_goal_count(14) == 6);
+        CHECK(st::level_completion({v, w}, {}, 23, files).goals == 2 && st::goals_got({v, w}, files) == 3 && st::goals_got({v, w}, {}) == 0 && st::level_goal_count(32) == 0 && st::level_goal_count(14) == 6);
         const st::Career tony = st::skater_career({v, w}, 0, {}, files);
         CHECK(tony.total == 145 && tony.got == 2 && tony.rows.size() == 25 && tony.rows[17].level == 23 && tony.rows[17].got == 2 && tony.rows[17].missing.size() == 8);
         CHECK(st::skater_career({v, w}, 0, {}, {}, false).total == 92);   // the disc's levels taken away
@@ -6647,7 +6647,7 @@ void test_ps1_levels(const fs::path& scratch) {
             fs::create_directories(saves);
             p.load(set / t4::kFile, saves, false);
             CHECK(!p.empty() && p.goals_of(32) == 28 && p.goals_of(39) == 0 && p.goals_of(31) == 0 && p.goals_of(40) == 0 && p.goals_of(3) == 0);
-            CHECK(p.totals(0).goals == 0 && p.totals(0).goals_of == 7 * 28 && p.totals(0).open == 1 && p.level_completion(32) == std::pair(0, 28 * 19) && p.opened_by(32).size() == 19);
+            CHECK(p.totals(0).goals == 0 && p.totals(0).goals_of == 7 * 28 && p.totals(0).open == 1 && p.level_completion(32) == std::pair(0, 28) && p.opened_by(32).size() == 19);
             CHECK(p.rows(32).size() == 28 && p.rows(32)[0].name == "A Goal" && p.rows(39).empty() && p.missing(0, 32).size() == 28 && !fs::exists(saves / "arcade_career4.tsv"));
             const std::string text = "# THPSource2 arcade career THPS4 v1\nskater\tlevel\tbought\tpaid\tgoals\titems\n0\t0\t0\t0\t536870919\t0\n0\t1\t1\t2\t1\t0\n16\t0\t0\t0\t7\t0\n"
                                      "3\t0\t0\t0\t1\t0\nrubbish\n5\t0\t0\t0\n5\t9\t0\t0\t1\t0\n40\t0\t0\t0\t1\t0\n";
@@ -6679,7 +6679,7 @@ void test_ps1_levels(const fs::path& scratch) {
                 CHECK(won.gold_skaters(33) == std::vector<int>{0} && !won.gold_skaters(32) && !won.gold_skaters(39) && !won.gold_skaters(2) && won.share(5).golds == 0);
             }
             CHECK(p.goals_got(0, 32) == 3 && p.medal(0, 32) == 2 && p.open(0, 33) && !p.open(3, 33) && p.opened_by(33) == std::vector<int>{0} && p.missing(0, 32).size() == 25);
-            CHECK(p.level_completion(32) == std::pair(4, 28 * 19) && p.rows(32)[0].skaters == (std::vector<int>{0, 3}));   // (16, the skater the game never offers, is not counted)
+            CHECK(p.level_completion(32) == std::pair(3, 28) && p.goals_got_by_all(32) == 4 && p.rows(32)[0].skaters == (std::vector<int>{0, 3}));   // (16, the skater the game never offers, is not counted)
             CHECK(read_file(saves / "arcade_career4.tsv") == text);
             p.load({}, saves, true);
             CHECK(p.with_medals(others, 0).levels == 9 && p.with_medals(others, 0).silvers == 0);
@@ -7408,7 +7408,7 @@ void test_new_skaters(const fs::path& scratch) {
         saved.masks[20][0] = 0x008;
         saved.masks[21][5] = 0x400;
         const st::Completion hangar = st::level_completion({}, {}, 0, saved), street = st::level_completion({}, {}, 5, saved);
-        CHECK(hangar.goals_total == 230 && hangar.goals == 1 && street.golds_total == 23 && street.golds == 1);
+        CHECK(hangar.goals_total == 10 && hangar.goals == 1 && street.golds_total == 1 && street.golds == 1);
         ns::table()[1].there = ns::table()[2].there = false;
         CHECK(st::level_completion({}, {}, 5, saved).golds == 0);
     }

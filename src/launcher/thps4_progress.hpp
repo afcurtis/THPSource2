@@ -83,13 +83,19 @@ public:
         }
         return std::nullopt;
     }
-    // got and all, over every skater the launcher counts (stats.hpp is_counted_skater), as the other levels' goals are
+    // got by any skater and all, as the other levels' goals are (stats.hpp level_completion)
     [[nodiscard]] std::pair<int, int> level_completion(int level) const {
+        const std::vector<Row> all = rows(level);
+        const auto got = std::count_if(all.begin(), all.end(), [](const Row& r) { return !r.skaters.empty(); });
+        return {static_cast<int>(got), goals_of(level)};
+    }
+    // a level's goals got, a goal once a skater (Lifetime's count)
+    [[nodiscard]] int goals_got_by_all(int level) const {
         int got = 0;
         for (const int skater : skaters()) {
             got += goals_got(skater, level);
         }
-        return {got, goals_of(level) * opentony::stats::skater_total()};
+        return got;
     }
     [[nodiscard]] std::vector<int> opened_by(int level) const {
         std::vector<int> out;
