@@ -1,6 +1,8 @@
 // Part of opentony_launcher_core_test: THPS1's Dreamcast .PSX files converted (core/psx6_convert.hpp), on a made-up file; every .PSX of the player's unpacked ALL.PKR (none may have the
 // flag of runtime/wide_face.hpp); and, when OPENTONY_PSX6 is "IN|OUT", every version 6 file of the folder IN into OUT/files and OUT/textures (a mod's files and an OT_TEXTURE_PACK)
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -11,6 +13,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "hal/texture_key_hash.h"
@@ -18,8 +21,9 @@
 #include "psx6_convert.hpp"
 #include "pvr.hpp"
 #include "runtime/style_models.hpp"
+#include "runtime/trick_list.hpp"
 #include "runtime/wide_face.hpp"
-#include "skater_model.hpp"
+#include "skater_figure.hpp"
 
 using namespace thpsource2;
 namespace fs = std::filesystem;
@@ -482,6 +486,94 @@ std::vector<std::uint8_t> made_skater6(bool boombox) {
     return b;
 }
 
+// The player select's bank, made up: four idles of three frames, everyone standing as his joints are; in the first a right arm goes out at the last frame, the third hangs upside down
+Bytes made_idles() {
+    namespace styles = opentony::runtime::styles;
+    namespace tl = opentony::runtime::trick_list;
+    constexpr std::array<std::size_t, 19> kFrom{0, 0, 3, 1, 0, 6, 4, 0, 7, 10, 11, 8, 13, 14, 8, 8, 0, 16, 16};
+    Bytes table, streams;
+    put(table, 4, 4);
+    for (int idle = 0; idle < 4; ++idle) {
+        std::vector<tl::Frame> frames(3);
+        for (std::size_t f = 0; f < 3; ++f) {
+            for (std::size_t bone = 0; bone < 19; ++bone) {
+                const styles::Joint& at = styles::kJoints[bone];
+                const styles::Joint from = bone == 0 ? styles::Joint{"", 0, 0, 0} : styles::kJoints[kFrom[bone]];
+                frames[f][bone] = {0, 0, static_cast<std::int16_t>(idle == 2 ? 2048 : 0), static_cast<std::int16_t>((at.x - from.x) * 16), static_cast<std::int16_t>((at.y - from.y) * 16),
+                                   static_cast<std::int16_t>((at.z - from.z) * 16)};
+            }
+            if (idle == 0 && f == 2) {   // (each bone's angles are its own whole turn: the arm's three go together)
+                frames[f][12][2] = frames[f][13][2] = frames[f][14][2] = 1024;
+            }
+        }
+        const tl::Animation packed = tl::encode(frames);
+        put(table, static_cast<std::uint32_t>(4 + 4 * 8 + streams.size()), 4);
+        put(table, 3, 4);
+        streams.insert(streams.end(), packed.data.begin(), packed.data.end());
+    }
+    streams.resize((streams.size() + 3) & ~std::size_t{3});
+    Bytes b;
+    put(b, 0, 4);
+    put(b, 8, 4);
+    put(b, 0x2c, 4);
+    put(b, static_cast<std::uint32_t>(table.size() + streams.size()), 4);
+    b.insert(b.end(), table.begin(), table.end());
+    b.insert(b.end(), streams.begin(), streams.end());
+    put(b, 0xffffffff, 4);
+    return b;
+}
+
+// The launcher's skater in the player select's idle (core/skater_model.hpp, core/skater_figure.hpp)
+void test_idle(const Bytes& file, const std::vector<std::string>& parts) {
+    const Bytes idles = made_idles();
+    SkaterModel model;
+    CHECK(model.load(file) && model.frames() == 1);
+    // not his parts, or no idles: as he stood
+    std::vector<std::string> odd = parts;
+    std::replace(odd.begin(), odd.end(), std::string("head"), std::string("hat"));
+    CHECK(!model.pose(odd, idles, 0) && !model.pose({}, idles, 0) && !model.pose(parts, {}, 0) && model.frames() == 1);
+    for (std::size_t size = 0; size < idles.size() - 8; size += 7) {
+        CHECK(!model.pose(parts, Bytes(idles.begin(), idles.begin() + static_cast<std::ptrdiff_t>(size)), 0));
+    }
+    CHECK(model.pose(parts, idles, 0) && model.frames() == 3 && !model.hanging());
+    // all in one place, as broad as the arm goes: still, then moved, and nobody shifted
+    std::array<ModelPicture, 3> shown;
+    for (int k = 0; k < 3; ++k) {
+        CHECK(model.draw(k, 170, shown[static_cast<std::size_t>(k)]) && shown[static_cast<std::size_t>(k)].width == model.width(170));
+    }
+    CHECK(shown[0].rgba == shown[1].rgba && shown[0].rgba != shown[2].rgba);
+    const auto seen = [](const ModelPicture& p, int from, int to) {
+        int n = 0;
+        for (int y = 0; y < p.height; ++y) {
+            for (int x = from; x < to; ++x) {
+                n += p.rgba[static_cast<std::size_t>(y * p.width + x) * 4 + 3] != 0 ? 1 : 0;
+            }
+        }
+        return n;
+    };
+    CHECK(seen(shown[0], 0, 20) == 0 && seen(shown[2], 0, 20) > 0);   // the hand, out at the left
+    CHECK(!model.draw(3, 170, shown[0]) && !model.draw(-1, 170, shown[0]));
+    // the figure: the first picture until all are there, then thirty a second, round and round
+    {
+        SkaterFigure figure(model, 170);
+        CHECK(figure.good() && figure.frame_at(1000) == 0);
+        std::uint64_t now = 1000;
+        for (int k = 0; k < 2000 && figure.frame_at(now) == 0; ++k) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            now += 40;   // (past one frame, short of two)
+        }
+        CHECK(figure.frame_at(now) == 1 && figure.frame_at(now + 34) == 2 && figure.frame_at(now + 67) == 0);
+        CHECK(figure.picture(2).rgba == shown[2].rgba);
+    }
+    {
+        SkaterFigure left(model, 400);   // gone while it is drawn
+        CHECK(left.frame_at(0) == 0);
+    }
+    CHECK(!SkaterFigure(SkaterModel(), 170).good());
+    SkaterModel hangs;
+    CHECK(hangs.load(file) && hangs.pose(parts, idles, 19) && hangs.hanging() && hangs.width(170) > 0);
+}
+
 int test_skaters() {
     namespace styles = opentony::runtime::styles;
     const std::vector<std::string> expected{"pelvis", "right_shoe", "right_shin", "stomach", "chest", "right_hand", "right_forearm", "right_bicep", "left_hand", "left_forearm",
@@ -497,6 +589,7 @@ int test_skaters() {
             names.insert(names.begin() + 3, "right_hand");
         }
         CHECK(styles::fit_dreamcast(made.file, parts) && parts == names);
+        test_idle(made.file, parts);
         const std::size_t board = get(before, 12 + 19 * 36 + 4 + 4 * (boombox ? 17 : 16), 4) + 28 + 4 * 8;   // its one face: the picture turned upside down
         int changed = 0;
         for (std::size_t c = 0; c < 4; ++c) {

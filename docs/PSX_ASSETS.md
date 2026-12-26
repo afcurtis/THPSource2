@@ -91,7 +91,11 @@ has the kinds, folder names, versions, manifest reading and the tables' readers 
 
 ## Skater models as pictures (the launcher)
 
-`core/skater_model.cpp` draws a skater's `.psx` on the CPU (10 ms at 340 pixels): `skater_model_file` (THPS2's names by row and style are a table there), `draw_skater_model`. All 81 looks the launcher offers draw.
+`core/skater_model.cpp` draws a skater's `.psx` on the CPU (5 to 10 ms at 340 pixels): `skater_model_file` (THPS2's names by row and style are a table there), `SkaterModel` (`draw_skater_model`: a file as it stands).
+- **The idle** (2026-12-26) is the player select's: `ANIMS_FE.PSX`, four animations of 49, 46, 50 and 90 frames at 30 a second, in sk2anim's packed form and part order (`trick_list::read_bank`, `decode`). Which one and the heading are in the
+  skater table (+0x164, +0x160; `kStances`): 0 for all but Steamer (1) and Spider-Man (2, hanging from his web: its top is cut off and faded). **A bone's three angles are its whole turn**, not one on top of its parent's; only its offset is turned
+  by the parent. Parts by the `.psh`'s names; THPS1's PC files go through `fit_thps1` first. A file with parts the idle lacks, or no `ANIMS_FE.PSX`: one frame, as it stands. Looked at: every THPS2 look, THPS1's of the PC data, THPS3's and
+  THPS4's (77); not those of THPS1's Dreamcast disc.
 - **The file is a standing pose:** part k is model k (not the object's model field), hung at the object's place / 4096; vertices are 1/16. A vertex with flag 1 goes in a list all parts share, in file order;
   one with flag 2 is entry `y` of that list. A face's texture is by its name's place in the names' table, its corners four u,v pairs (`tony/assets.py` reads those wrongly); 0x7c1f is see-through.
 - **The skateboard is left out** (`board_parts`), as the deck's art is on its underside only: the launcher shows the deck beside him. Found by shape, as the parts' order and names differ: the board is the long flat part

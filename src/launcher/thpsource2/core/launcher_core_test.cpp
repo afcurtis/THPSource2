@@ -24,6 +24,7 @@
 #include "lzma_test_vectors.inc"
 #include "neversoft_wad.hpp"
 #include "deck_library.hpp"
+#include "runtime/style_models.hpp"
 #include "skater_model.hpp"
 #include "film_library.hpp"
 #include "media_files.hpp"
@@ -5885,7 +5886,7 @@ std::vector<std::uint8_t> small_model(int colour) {
     return b;
 }
 
-void test_skater_model(const fs::path& scratch) {
+void test_skater_model(const fs::path& scratch, const char* tricks) {
     using thpsource2::draw_skater_model;
     thpsource2::ModelPicture picture;
     const std::vector<std::uint8_t> red = small_model(1);
@@ -5942,6 +5943,26 @@ void test_skater_model(const fs::path& scratch) {
     CHECK(skater_model_file(data, imported, 0, 0, "thps4:hawk2") == data / "HAWK2.PSX");   // not here: the THPS2 style is worn
     CHECK(skater_model_file(data, imported, 20, 0, "").filename() == "bam.psx");
     CHECK(skater_model_file(data, imported, 13, 0, "").empty() && skater_model_file(data, imported, 1, 0, "").empty());
+    // the game's own files, where they are: every look of THPS2's and THPS1's skaters has the player select's idle
+    if (const fs::path own = fs::path(tricks != nullptr ? tricks : "").parent_path(); fs::exists(own / "ANIMS_FE.PSX")) {
+        int looks = 0;
+        const auto moves = [&](int who, int look, const std::string& ref) {
+            if (const fs::path file = skater_model_file(own, {}, who, look, ref); !file.empty()) {
+                thpsource2::SkaterModel model;
+                CHECK(model.load(file, own, who) && model.frames() >= 46 && model.width(340) > 100 && model.width(340) < 190 && model.hanging() == (who == 19));
+                ++looks;
+            }
+        };
+        for (int who = 0; who < 20; ++who) {
+            for (int look = 0; look < 4; ++look) {
+                moves(who, look, "");
+            }
+            for (const auto* style : thpsource2::skater_styles(own, {}, who)) {
+                moves(who, 0, opentony::runtime::styles::format(opentony::runtime::styles::ref_of(*style)));
+            }
+        }
+        CHECK(looks > 35);
+    }
 }
 
 void test_films(const fs::path& scratch) {
@@ -7323,7 +7344,7 @@ int main(int argc, char** argv) {
     test_new_skaters(scratch);
     test_films(scratch);
     test_songs(scratch);
-    test_skater_model(scratch);
+    test_skater_model(scratch, argc > 1 ? argv[1] : nullptr);
     test_styles(scratch);
     test_ps1_sound();
     test_ps1_gaps();

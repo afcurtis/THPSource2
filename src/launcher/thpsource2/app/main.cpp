@@ -21,7 +21,7 @@
 #include "bindings.hpp"
 #include "deck_library.hpp"
 #include "disk_room.hpp"
-#include "skater_model.hpp"
+#include "skater_figure.hpp"
 #include "film_library.hpp"
 #include "media_files.hpp"
 #include "film_player.hpp"
@@ -1170,7 +1170,14 @@ private:
     std::vector<thpsource2::Deck> deck_list;              // the deck page's, read when it first opens (forget_decks after an import or Remove)
     std::map<std::string, SDL_Texture*> deck_textures;    // by picture file
     int deck_loads = 0;                                   // textures made this frame
-    std::map<std::string, SDL_Texture*> model_textures;   // Settings > Player's skaters (skater_picture) by file and height, null when the file gives none
+    // The skaters shown (skater_shown) by file and height, the last few looked at; `figure` null when the file gives none
+    struct ShownSkater {
+        std::unique_ptr<thpsource2::SkaterFigure> figure;
+        SDL_Texture* texture = nullptr;
+        int frame = -1;                    // the one in the texture
+        Uint64 first_seen = 0, seen = 0;   // (since when without a break, and last)
+    };
+    std::map<std::string, ShownSkater> skaters_shown;
     // the entry lit in the open Skater or Style list, shown at the right until the list closes; nothing is chosen by it
     int skater_lit = -1;                                  // -1: neither list open
     int look_lit = 0;
@@ -8568,40 +8575,76 @@ private:
 
     // Settings > Player (plans ArcadeMode.md A5): the player's choices, once on the home page. The skater, style and Arcade's time and weather are the keys Arcade's
     // own Settings in the game write ([Game] QuickSkater, QuickLook, ShuffleSkater; [Arcade]); the launcher reads them again after every run
-    // `who`'s in-game model in that style, `height` pixels tall (core/skater_model.hpp); null when there is none (a custom skater)
-    SDL_Texture* skater_picture(int who, int look, const std::string& ref, int height) {
+    // `who`'s in-game model in that style at this moment of his idle, about `height` pixels tall (core/skater_figure.hpp); null when there is none (a custom skater)
+    const ShownSkater* skater_shown(int who, int look, const std::string& ref, int height) {
+        height = std::clamp((height + 15) / 16 * 16, 16, 1024);   // (a window being resized asks for new heights: not one each)
         const fs::path file = skater_model_file(deck_data(), imported_root(), who, look, ref, !settings.use_psx_textures && dreamcast_has(opentony::runtime::imported::kSkaters));
         const std::string key = utf8_of(file) + ":" + std::to_string(height);
-        if (const auto found = model_textures.find(key); found != model_textures.end()) {
-            return found->second;
-        }
-        if (model_textures.size() >= 40) {   // (a resized window asks for new heights)
-            forget_models();
-        }
-        SDL_Texture* texture = nullptr;
-        std::ifstream in(file, std::ios::binary);
-        const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-        thpsource2::ModelPicture picture;
-        if (draw_skater_model(bytes, height, picture)) {
-            texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, picture.width, picture.height);
-            if (texture != nullptr) {
-                SDL_UpdateTexture(texture, nullptr, picture.rgba.data(), picture.width * 4);
-                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-                SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+        const Uint64 now = SDL_GetTicks();
+        auto at = skaters_shown.find(key);
+        if (at == skaters_shown.end()) {
+            if (skaters_shown.size() >= 4) {   // (a skater's pictures are some tens of MB on a large screen)
+                const auto oldest = std::min_element(skaters_shown.begin(), skaters_shown.end(), [](const auto& a, const auto& b) { return a.second.seen < b.second.seen; });
+                SDL_DestroyTexture(oldest->second.texture);
+                skaters_shown.erase(oldest);
+            }
+            at = skaters_shown.try_emplace(key).first;
+            thpsource2::SkaterModel model;
+            if (model.load(file, deck_data(), who)) {
+                auto figure = std::make_unique<thpsource2::SkaterFigure>(std::move(model), height);
+                if (figure->good()) {
+                    const thpsource2::ModelPicture& first = figure->picture(0);
+                    at->second.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, first.width, first.height);
+                    if (at->second.texture != nullptr) {
+                        SDL_SetTextureBlendMode(at->second.texture, SDL_BLENDMODE_BLEND);
+                        SDL_SetTextureScaleMode(at->second.texture, SDL_SCALEMODE_LINEAR);
+                        at->second.figure = std::move(figure);
+                    }
+                }
             }
         }
-        model_textures.emplace(key, texture);
-        return texture;
+        ShownSkater& shown = at->second;
+        if (now - shown.seen > 500) {
+            shown.first_seen = now;
+        }
+        shown.seen = now;
+        if (shown.figure == nullptr) {
+            return nullptr;
+        }
+        // moving once he has been looked at for a moment: a list run through draws one picture each
+        if (const int frame = now - shown.first_seen < 150 ? std::max(shown.frame, 0) : shown.figure->frame_at(now); frame != shown.frame) {
+            const thpsource2::ModelPicture& picture = shown.figure->picture(frame);
+            SDL_UpdateTexture(shown.texture, nullptr, picture.rgba.data(), picture.width * 4);
+            shown.frame = frame;
+        }
+        return &shown;
     }
     void forget_models() {
-        for (const auto& [key, texture] : model_textures) {
-            SDL_DestroyTexture(texture);
+        for (const auto& [key, shown] : skaters_shown) {
+            SDL_DestroyTexture(shown.texture);
         }
-        model_textures.clear();
+        skaters_shown.clear();
+    }
+    // Him in the place at `at`, standing on its lower edge with a soft shadow under his feet (Spider-Man hangs from its upper one)
+    void draw_skater(const ShownSkater& skater, ImVec2 at, ImVec2 place) const {
+        const auto w = static_cast<float>(skater.texture->w), h = static_cast<float>(skater.texture->h);
+        const float fit = std::min(place.x / w, place.y / h);
+        const ImVec2 size(w * fit, h * fit);
+        const ImVec2 from(std::floor(at.x + (place.x - size.x) * 0.5f), std::floor(skater.figure->hanging() ? at.y : at.y + place.y - size.y));
+        ImDrawList* const draw = ImGui::GetWindowDrawList();
+        if (!skater.figure->hanging()) {
+            const ImVec2 feet(from.x + size.x * 0.5f, from.y + size.y * 0.975f);
+            for (int k = 0; k < 8; ++k) {
+                const float wide = 1.0f - static_cast<float>(k) * 0.1f;
+                draw->AddEllipseFilled(feet, ImVec2(size.x * 0.56f * wide, size.y * 0.034f * wide), ImGui::GetColorU32(ImVec4(0, 0, 0, light() ? 0.03f : 0.075f)), 0.0f, 48);
+            }
+        }
+        draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(skater.texture)), from, ImVec2(from.x + size.x, from.y + size.y), ImVec2(0, 0), ImVec2(1, 1),
+                       ImGui::GetColorU32(ImVec4(1, 1, 1, 1)));   // (greyed with the rest while a task runs)
     }
     // The skater and, at his right, his deck, as tall as he is, in a place `scale` of its full size: the chosen ones, or those lit in an open list. What a Shuffle
     // leaves open is not drawn
-    static constexpr float kSkaterTall = 340.0f, kSkaterBroad = 125.0f, kDeckGap = 32.0f;   // (at 100 %; his place is as broad for every skater, so the deck stands still)
+    static constexpr float kSkaterTall = 340.0f, kSkaterBroad = 160.0f, kDeckGap = 24.0f;   // (at 100 %; his place is as broad for every skater, so the deck stands still)
     void player_pictures(ImVec2 at, float scale) {
         const bool lit = skater_lit >= 0;
         if (settings.shuffle_skater) {
@@ -8613,11 +8656,8 @@ private:
         ImDrawList* const draw = ImGui::GetWindowDrawList();
         const bool any_style = settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2;
         const int look = std::min(lit ? look_lit : settings.quick_look, skater_style_count(who) - 1);
-        if (SDL_Texture* const model = any_style ? nullptr : skater_picture(who, look, lit ? style_lit : settings.arcade_style_refs[k], static_cast<int>(px(kSkaterTall)))) {
-            const float fit = std::min(1.0f, broad / (static_cast<float>(model->w) * scale)) * scale;
-            const ImVec2 size(static_cast<float>(model->w) * fit, static_cast<float>(model->h) * fit);
-            const ImVec2 from(std::floor(at.x + (broad - size.x) * 0.5f), std::floor(at.y + tall - size.y));
-            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(model)), from, ImVec2(from.x + size.x, from.y + size.y));
+        if (const ShownSkater* const skater = any_style ? nullptr : skater_shown(who, look, lit ? style_lit : settings.arcade_style_refs[k], static_cast<int>(px(kSkaterTall)))) {
+            draw_skater(*skater, at, ImVec2(broad, tall));
         }
         const DeckShown shown = deck_shown(-1, who);
         if (SDL_Texture* const deck = shown.shuffled ? nullptr : deck_texture(shown.deck.art)) {
@@ -8825,12 +8865,9 @@ private:
         const char* struck = nullptr;
         const char* after = nullptr;
     };
-    // A card with a button of its own in its top `nav_top`: for the keys and the controller it sits under that (last_card_button's way), so Up goes to the button
-    static bool card_button(const char* name, ImVec2 size, float nav_top) {
-        const ImVec2 min = ImGui::GetCursorScreenPos();
-        const ImRect all(min, ImVec2(min.x + size.x, min.y + size.y)), nav(ImVec2(min.x, min.y + nav_top), all.Max);
+    // An invisible button that the keys and the controller find at `nav` instead of at its whole place
+    static bool placed_button(const char* name, const ImRect& all, const ImRect& nav) {
         const ImGuiID id = ImGui::GetID(name);
-        ImGui::ItemSize(size);
         if (!ImGui::ItemAdd(all, id, &nav)) {
             return false;
         }
@@ -8839,31 +8876,79 @@ private:
         ImGui::RenderNavCursor(all, id);
         return pressed;
     }
-    // On Arcade's card: who you skate as, a button at the top right that opens Settings > Player, and his model under it where there is room
-    void home_skater(ImVec2 card, ImVec2 size) {
+    // A card with a button of its own in its top `nav_top`: for the keys and the controller it sits under that (last_card_button's way), so Up goes to the button
+    static bool card_button(const char* name, ImVec2 size, float nav_top) {
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const ImRect all(min, ImVec2(min.x + size.x, min.y + size.y)), nav(ImVec2(min.x, min.y + nav_top), all.Max);
+        ImGui::ItemSize(size);
+        return placed_button(name, all, nav);
+    }
+    // How broad a big card's words are (mode_card's title and the line under it)
+    float card_words(const char* title, const std::string& line) {
+        const float base = ImGui::GetStyle().FontSizeBase, size = base * 2.0f;
+        float wide = 0.0f;
+        if (!(settings.game_font_titles && game_title_font.load(renderer, where.package_data() / "data") && game_title_font.text_width(title, size, wide))) {
+            wide = (g_heading_font != nullptr ? g_heading_font : ImGui::GetFont())->CalcTextSizeA(size, FLT_MAX, 0.0f, title).x;
+        }
+        return std::max(wide, ImGui::GetFont()->CalcTextSizeA(base, FLT_MAX, 0.0f, line.c_str()).x);
+    }
+    // On Arcade's card: who you skate as and on what, his model and the deck at the right under an Edit Skater button. All of it is that button: it opens Settings > Player.
+    // `words`: how broad the card's title is, which they stay clear of
+    void home_skater(ImVec2 card, ImVec2 size, float words) {
         const float edge = px(16.0f), button_h = ImGui::GetFrameHeight();
         const int who = chosen_skater(settings);
-        const float most = size.x - px(110.0f) - edge;   // (clear of the card's icon)
-        const std::string label = shortened_end("Skater: " + (settings.shuffle_skater ? std::string("Shuffle") : skater_list_name(who)), most - ImGui::GetStyle().FramePadding.x * 2.0f);
-        const float wide = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-        const ImVec2 after = ImGui::GetCursorScreenPos();
-        ImGui::SetCursorScreenPos(ImVec2(std::floor(card.x + size.x - edge - wide), std::floor(card.y + edge)));
-        if (ImGui::Button((label + "###homeskater").c_str(), ImVec2(wide, button_h))) {
-            page = "player";
-        }
-        tooltip("Change your Arcade Mode skater, style and deck.");
-        ImGui::SetCursorScreenPos(after);   // (the next card follows)
-        const float top = card.y + edge + button_h + px(8.0f), tall = card.y + size.y - px(12.0f) - top;
         const auto k = static_cast<std::size_t>(std::clamp(who, 0, static_cast<int>(kSkaterSlots) - 1));
         const bool any_style = settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2;
-        if (settings.shuffle_skater || any_style || tall < px(90.0f)) {
+        const char* const label = settings.shuffle_skater ? "Skater: Shuffle" : "Edit Skater";
+        const float label_w = ImGui::CalcTextSize(label).x, button_w = label_w + px(28.0f);
+        // the skater and the deck, as tall as the card leaves them; smaller together where the title needs the room
+        const float top = card.y + edge + button_h + px(10.0f);
+        float tall = card.y + size.y - px(14.0f) - top;
+        const ShownSkater* skater = nullptr;
+        SDL_Texture* deck = nullptr;
+        if (!settings.shuffle_skater && tall >= px(70.0f)) {
+            skater = any_style ? nullptr : skater_shown(who, std::min(settings.quick_look, skater_style_count(who) - 1), settings.arcade_style_refs[k], static_cast<int>(tall));
+            const DeckShown shown = deck_shown(-1, who);
+            deck = shown.shuffled ? nullptr : deck_texture(shown.deck.art);
+        }
+        const float skater_part = skater == nullptr ? 0.0f : static_cast<float>(skater->texture->w) / static_cast<float>(skater->texture->h);
+        const float deck_part = deck == nullptr ? 0.0f : 0.25f, gap_part = skater != nullptr && deck != nullptr ? 0.09f : 0.0f;
+        const float parts = skater_part + gap_part + deck_part;
+        if (parts > 0.0f) {
+            const float room = size.x - edge - px(27.0f) - words - px(20.0f);
+            tall = std::min(tall, room / parts);
+            if (tall < px(70.0f)) {
+                tall = 0.0f;
+            }
+        }
+        const bool pictures = parts > 0.0f && tall > 0.0f;
+        const float broad = std::max(button_w, pictures ? std::ceil(parts * tall) : 0.0f);
+        const ImVec2 at(std::floor(card.x + size.x - edge - broad), std::floor(card.y + edge));
+        const ImRect chip(at, ImVec2(at.x + broad, at.y + button_h));
+        const ImRect all(at, ImVec2(chip.Max.x, pictures ? card.y + size.y - px(10.0f) : chip.Max.y));
+        if (placed_button("##homeskater", all, chip)) {
+            page = "player";
+        }
+        tooltip("Change your Arcade Mode skater, style, deck and tricks.");
+        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused(), down = hot && ImGui::IsItemActive();
+        ImDrawList* const draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(chip.Min, chip.Max, ImGui::GetColorU32(down ? ImGuiCol_ButtonActive : hot ? ImGuiCol_ButtonHovered : ImGuiCol_Button), ImGui::GetStyle().FrameRounding);
+        if (const float line = ImGui::GetStyle().FrameBorderSize; line > 0.0f) {
+            draw->AddRect(chip.Min, chip.Max, ImGui::GetColorU32(ImGuiCol_Border), ImGui::GetStyle().FrameRounding, line);
+        }
+        draw->AddText(ImVec2(std::floor(chip.Min.x + (broad - label_w) * 0.5f), chip.Min.y + ImGui::GetStyle().FramePadding.y), ImGui::GetColorU32(ImGuiCol_Text), label);
+        if (!pictures) {
             return;
         }
-        if (SDL_Texture* const model = skater_picture(who, std::min(settings.quick_look, skater_style_count(who) - 1), settings.arcade_style_refs[k], static_cast<int>(px(kSkaterTall)))) {
-            const float fit = tall / static_cast<float>(model->h);
-            const ImVec2 shown(static_cast<float>(model->w) * fit, tall);
-            const ImVec2 from(std::floor(card.x + size.x - edge - std::max(shown.x, std::min(wide, px(150.0f))) * 0.5f - shown.x * 0.5f), std::floor(top));
-            ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(model)), from, ImVec2(from.x + shown.x, from.y + shown.y));
+        float x = std::floor(at.x + (broad - parts * tall) * 0.5f);
+        const float y = std::floor(card.y + size.y - px(14.0f) - tall);
+        if (skater != nullptr) {
+            draw_skater(*skater, ImVec2(x, y), ImVec2(skater_part * tall, tall));
+            x = std::floor(x + (skater_part + gap_part) * tall);
+        }
+        if (deck != nullptr) {
+            draw->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(deck)), ImVec2(x, y), ImVec2(x + tall * 0.25f, y + tall), ImVec2(0, 0), ImVec2(1, 1),
+                           ImGui::GetColorU32(ImVec4(1, 1, 1, 1)));
         }
     }
     // A home page card: the theme's surface with the mode's colour washed in from the left, a strip down the left edge, a drawn icon, the title and the
@@ -9013,7 +9098,7 @@ private:
         }
         nav_spot(1, 0, true);
         tooltip("Start the full game from the title screen.");
-        home_skater(arcade_at, ImVec2(half, big_h));
+        home_skater(arcade_at, ImVec2(half, big_h), card_words("Arcade Mode", arcade_games + " Restored"));
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
