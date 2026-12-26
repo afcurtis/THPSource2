@@ -1073,7 +1073,7 @@ private:
     SDL_GamepadType pad_type = SDL_GAMEPAD_TYPE_STANDARD;   // the last controller used: its buttons' labels (Xbox letters, PlayStation shapes)
     int initials_edit = -1;       // Console mode's initials: the letter being changed (0..2), -1 none
     int initials_edit_frame = -1; // the frame the change began (its own press does not end it)
-    int last_mode = -1;           // the way to start last used: -1 Classic Mode, 0..3 the quick starts (scripts only), kLastModeSplit, kLastModeArcade (Console mode focuses it on the home page)
+    int last_mode = 5;            // (Arcade, the first card, until a game is started) the way to start last used: -1 Classic Mode, 0..3 the quick starts (scripts only), kLastModeSplit, kLastModeArcade (Console mode focuses it on the home page)
     static constexpr int kLastModeSplit = 4;
     static constexpr int kLastModeArcade = 5;   // the Arcade tile (its nav spot is side 1's 6)
     bool focus_home = false;      // focus last_mode's button at the next home page
@@ -4172,16 +4172,16 @@ private:
         }
     }
 
-    // A slim notice over the home page: a line and two buttons. 1 or 2: the button pressed
-    int home_notice(const char* id, const char* text, const char* first, const char* first_tip, const char* second, const char* second_tip) {
+    // A slim notice under the home page's cards: a line and two buttons, in the accent colour when something is wrong. 1 or 2: the button pressed
+    int home_notice(const char* id, float width, bool wrong, const char* text, const char* first, const char* first_tip, const char* second, const char* second_tip) {
         ImGui::PushID(id);
-        ImGui::PushStyleColor(ImGuiCol_Border, kAccent);
-        ImGui::BeginChild("##notice", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
+        ImGui::PushStyleColor(ImGuiCol_Border, wrong ? kAccent : ImGui::GetStyle().Colors[ImGuiCol_Border]);
+        ImGui::BeginChild("##notice", ImVec2(width, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened);
         const ImGuiStyle& style = ImGui::GetStyle();
         const float buttons = ImGui::CalcTextSize(first).x + ImGui::CalcTextSize(second).x + style.FramePadding.x * 4.0f + style.ItemSpacing.x + ImGui::GetFontSize();
         const std::string shown = shortened_end(text, ImGui::GetContentRegionAvail().x - buttons);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(kAccent, "%s", shown.c_str());
+        ImGui::TextColored(wrong ? kAccent : ImGui::GetStyle().Colors[ImGuiCol_Text], "%s", shown.c_str());
         if (shown != text) {
             tooltip(text);
         }
@@ -4199,7 +4199,7 @@ private:
     // The home page's line while an imported disc was read by an older version and has more to give. What could not be read from the image is not asked for again
     // (System says it). Not now hides it until the launcher is started again
     bool disc_notice_hidden = false;
-    bool disc_notice() {   // true while it is shown
+    bool disc_notice(float width) {   // true while it is shown
         namespace ls = opentony::runtime::level_set;
         if (disc_notice_hidden || !home_shown() || importing_levels() || task.running) {
             return false;
@@ -4232,7 +4232,7 @@ private:
         const std::string text = !damaged.empty() ? "Your " + listed(damaged) + " level files are damaged. Add the " + (damaged.size() == 1 ? "disc" : "discs") + " again to play them."
                                  : discs.size() == 1 ? "Your " + discs[0] + " disc has more to add: " + listed(more) + "."
                                                      : "Your " + listed(discs) + " discs have more to add.";
-        const int pressed = home_notice("disc", text.c_str(), "Update...", "Choose the disc image again to add what's missing.", "Not now", "You can also do this in Settings > System.");
+        const int pressed = home_notice("disc", width, !damaged.empty(), text.c_str(), "Update...", "Choose the disc image again to add what's missing.", "Not now", "You can also do this in Settings > System.");
         if (pressed == 1) {   // System's own Update, on its page
             page = "system";
             open_dialog(Pick::Ps1Disc);
@@ -4247,7 +4247,7 @@ private:
     bool discs_offered = false;   // by the setup page, in this run of the launcher
     bool glow_discs = false;   // until System is left
     int glow_frame = -1;       // the last frame System was drawn with it
-    bool new_discs_notice() {   // true while it is shown
+    bool new_discs_notice(float width) {   // true while it is shown
         namespace ls = opentony::runtime::level_set;
         if (!settings.show_reminders || discs_offered || reminder_hidden(settings.discs_reminder_off, today_text()) || !home_shown() || importing_levels() || task.running) {
             return false;
@@ -4263,7 +4263,7 @@ private:
         }
         const bool levels = missing.size() > 1 || missing[0] != "THPS1";   // (THPS1's levels are THPS2's already)
         const std::string text = "Add your " + listed(missing) + (missing.size() == 1 ? " disc" : " discs") + " for more " + (levels ? "levels, " : "") + "songs and decks.";
-        const int pressed = home_notice("newdiscs", text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "Hides this for a week. You can add discs any time in Settings > System.");
+        const int pressed = home_notice("newdiscs", width, false, text.c_str(), "Add discs...", "Opens Settings > System.", "Not now", "Hides this for a week. You can add discs any time in Settings > System.");
         if (pressed == 2) {
             settings.discs_reminder_off = today_text();
         }
@@ -4278,12 +4278,12 @@ private:
     // The home page's reminder to upscale the textures, once a game has been played and until a set exists. Upscale now opens Graphics at its Textures section; Not now
     // hides it for a week, System's Show reminders for good
     bool scroll_to_textures = false;   // graphics_tab scrolls its Textures section into view once
-    void upscale_banner() {
+    bool upscale_banner(float width) {   // true while it is shown
         if (!settings.show_reminders || reminder_hidden(settings.upscale_reminder_off, today_text()) || !home_shown() || last_run.empty() ||
             upscale_setup::set_exists(upscale_state())) {
-            return;
+            return false;
         }
-        const int pressed = home_notice("upscale", "Upscale the textures for a sharper picture.", "Upscale now", "Opens Graphics > Textures.", "Not now",
+        const int pressed = home_notice("upscale", width, false, "Upscale the textures for a sharper picture.", "Upscale now", "Opens Graphics > Textures.", "Not now",
                                         "Hides this for a week. You can also do this in Settings > Graphics.");
         if (pressed == 1) {
             page = "graphics";
@@ -4291,6 +4291,7 @@ private:
         } else if (pressed == 2) {
             settings.upscale_reminder_off = today_text();
         }
+        return true;
     }
 
     void main_screen() {
@@ -4299,10 +4300,6 @@ private:
         }
         update_banner();
         whats_new_banner();
-        const bool discs = disc_notice() || new_discs_notice();   // one line about discs at a time
-        if (!discs || ImGui::GetMainViewport()->WorkSize.y >= px(600.0f)) {   // the smallest window keeps its cards: one line there
-            upscale_banner();
-        }
         // --page: the old tab names still open the page that holds them
         static const std::pair<const char*, const char*> kAliases[] = {{"sound", "audio"}, {"game", "gameplay"}, {"files", "system"}, {"gamepad", "controls"},
                                                                          {"keyboard", "controls"}, {"hotkeys", "controls"}};
@@ -8520,10 +8517,12 @@ private:
         }
     }
 
-    // The home page (the four doors, redrawn 2026-12-12): two big cards (Classic Mode, Arcade Mode) side by side, two small ones (Split Screen, Network Play)
-    // under them, the Last run card at full width below. One column when narrow. The width is capped and centred on a very wide window. The player's
+    // The home page (the four doors, redrawn 2026-12-12): two big cards (Arcade Mode, Classic Mode) side by side, two small ones (Split Screen, Network Play)
+    // under them, the Last run card at full width below, then the reminders. One column when narrow. The width is capped and centred on a very wide window. The player's
     // choices (initials, skater, tricks, time of day, weather) are Settings > Player.
-    float home_overflow = 0.0f;   // home_play's big cards: the scroll overflow left with the Last run card up, taken off them
+    float home_overflow = 0.0f;   // home_play's big cards: the scroll overflow left with the Last run card or a reminder up, taken off them
+    float notices_h = 0.0f;       // the reminders' height as last drawn, 0 with none
+    int notices_frame = 0;        // the frame it last changed: the scroll range follows a frame later
     void home_page() {
         nav_now = HomeNav{};
         for (auto& side : nav_now.y) {
@@ -8547,7 +8546,20 @@ private:
             ImGui::Dummy(ImVec2(0.0f, 0.0f));   // the card leaves the cursor set by hand: an item after it, as ImGui wants
         }
         // what the estimate above missed (padding, the build stamp): the overflow seen this frame is taken off the big cards next frame
-        home_overflow = last_card ? std::min(home_overflow + ImGui::GetScrollMaxY(), px(200.0f)) : 0.0f;
+        const float notices_top = ImGui::GetCursorPosY();
+        const bool discs = disc_notice(width) || new_discs_notice(width);   // one line about discs at a time
+        const bool upscale = (!discs || ImGui::GetMainViewport()->WorkSize.y >= px(600.0f)) && upscale_banner(width);   // the smallest window: one line
+        const float shown = discs || upscale ? ImGui::GetCursorPosY() - notices_top : 0.0f;
+        if (std::fabs(shown - notices_h) > 0.5f) {
+            notices_h = shown;
+            notices_frame = ImGui::GetFrameCount();
+            home_overflow = 0.0f;
+        }
+        if (!last_card && notices_h <= 0.0f) {
+            home_overflow = 0.0f;
+        } else if (ImGui::GetFrameCount() > notices_frame + 2) {
+            home_overflow = std::min(home_overflow + ImGui::GetScrollMaxY(), px(200.0f));
+        }
         if (indent > 0.0f) {
             ImGui::Unindent(indent);
         }
@@ -8813,15 +8825,56 @@ private:
         const char* struck = nullptr;
         const char* after = nullptr;
     };
+    // A card with a button of its own in its top `nav_top`: for the keys and the controller it sits under that (last_card_button's way), so Up goes to the button
+    static bool card_button(const char* name, ImVec2 size, float nav_top) {
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const ImRect all(min, ImVec2(min.x + size.x, min.y + size.y)), nav(ImVec2(min.x, min.y + nav_top), all.Max);
+        const ImGuiID id = ImGui::GetID(name);
+        ImGui::ItemSize(size);
+        if (!ImGui::ItemAdd(all, id, &nav)) {
+            return false;
+        }
+        bool hovered = false, held = false;
+        const bool pressed = ImGui::ButtonBehavior(all, id, &hovered, &held);
+        ImGui::RenderNavCursor(all, id);
+        return pressed;
+    }
+    // On Arcade's card: who you skate as, a button at the top right that opens Settings > Player, and his model under it where there is room
+    void home_skater(ImVec2 card, ImVec2 size) {
+        const float edge = px(16.0f), button_h = ImGui::GetFrameHeight();
+        const int who = chosen_skater(settings);
+        const float most = size.x - px(110.0f) - edge;   // (clear of the card's icon)
+        const std::string label = shortened_end("Skater: " + (settings.shuffle_skater ? std::string("Shuffle") : skater_list_name(who)), most - ImGui::GetStyle().FramePadding.x * 2.0f);
+        const float wide = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        const ImVec2 after = ImGui::GetCursorScreenPos();
+        ImGui::SetCursorScreenPos(ImVec2(std::floor(card.x + size.x - edge - wide), std::floor(card.y + edge)));
+        if (ImGui::Button((label + "###homeskater").c_str(), ImVec2(wide, button_h))) {
+            page = "player";
+        }
+        tooltip("Change your Arcade Mode skater, style and deck.");
+        ImGui::SetCursorScreenPos(after);   // (the next card follows)
+        const float top = card.y + edge + button_h + px(8.0f), tall = card.y + size.y - px(12.0f) - top;
+        const auto k = static_cast<std::size_t>(std::clamp(who, 0, static_cast<int>(kSkaterSlots) - 1));
+        const bool any_style = settings.arcade_shuffle_style && skater_style_count(who) + static_cast<int>(skater_styles(deck_data(), imported_root(), who).size()) >= 2;
+        if (settings.shuffle_skater || any_style || tall < px(90.0f)) {
+            return;
+        }
+        if (SDL_Texture* const model = skater_picture(who, std::min(settings.quick_look, skater_style_count(who) - 1), settings.arcade_style_refs[k], static_cast<int>(px(kSkaterTall)))) {
+            const float fit = tall / static_cast<float>(model->h);
+            const ImVec2 shown(static_cast<float>(model->w) * fit, tall);
+            const ImVec2 from(std::floor(card.x + size.x - edge - std::max(shown.x, std::min(wide, px(150.0f))) * 0.5f - shown.x * 0.5f), std::floor(top));
+            ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(model)), from, ImVec2(from.x + shown.x, from.y + shown.y));
+        }
+    }
     // A home page card: the theme's surface with the mode's colour washed in from the left, a strip down the left edge, a drawn icon, the title and the
     // line under it left-aligned. Big: the icon at the top left, the words at the bottom. Small: icon and words in one row. Disabled: grey, a COMING SOON pill
     bool mode_card(const char* id, const char* title, const CardLine& what, CardIcon icon, const ImVec4& colour, ImVec2 size, bool big, bool arrow = false,
-                   bool soon = false) {
+                   bool soon = false, float nav_top = 0.0f) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-        const bool pressed = ImGui::Button(id, size);
+        const bool pressed = nav_top > 0.0f ? card_button(id, size, nav_top) : ImGui::Button(id, size);
         ImGui::PopStyleColor(4);
         const bool hot = !soon && (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) || ImGui::IsItemFocused());
         const bool down = hot && ImGui::IsItemActive();
@@ -8920,43 +8973,47 @@ private:
         (void)w;
         return pressed;
     }
-    // Play (the four doors): Classic Mode and Arcade Mode big, side by side; Split Screen and Network Play smaller under them. One column when narrow
+    // Play (the four doors): Arcade Mode and Classic Mode big, side by side; Split Screen and Network Play smaller under them. One column when narrow
     void home_play(float width) {
         const bool blocked = starts_blocked();
         const bool running = task.kind == Task::Kind::Play && task.running;
         const bool wide = width >= px(760.0f);
         const float spacing = px(18.0f);
         // fixed heights: the cards do not follow the window's size (a short window squeezed the big cards' icons into their titles). With the Last run
-        // card up the big cards give back their empty middle, down to px(150), so the card fits under them without a scrollbar at the default size
+        // card or a reminder up the big cards give back their empty middle, down to px(150), so the card fits under them without a scrollbar at the default size
         const float small_h = std::floor(px(124.0f));
         float big_h = std::floor(px(wide ? 248.0f : 200.0f));
-        if (wide && last_card) {
-            const float room = ImGui::GetContentRegionAvail().y - px(4.0f) - small_h - spacing * 2.0f - px(4.0f) - last_card_height() - px(2.0f) - home_overflow;
+        if (wide && (last_card || notices_h > 0.0f)) {
+            const float room = ImGui::GetContentRegionAvail().y - px(4.0f) - small_h - spacing * 2.0f - (last_card ? px(4.0f) + last_card_height() : 0.0f) - notices_h - px(2.0f) - home_overflow;
             big_h = std::floor(std::clamp(room, px(150.0f), big_h));
         }
         const float half = wide ? std::floor((width - spacing) * 0.5f) : width;
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, spacing));
         ImGui::BeginDisabled(task.running || blocked || !check.usable());
-        focus_mode(-1);
-        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", CardLine{"The original THPS2 game"}, CardIcon::Play, kCareer,
-                      ImVec2(half, big_h), true)) {
-            start_play();
-        }
-        nav_spot(1, 0, true);
-        tooltip("Start the full game from the title screen.");
-        if (wide) {
-            ImGui::SameLine();
-        }
+        const ImVec2 arcade_at = ImGui::GetCursorScreenPos();
+        const float chip_low = px(16.0f) + ImGui::GetFrameHeight() + px(4.0f);   // the skater's button ends here, from the card's top
+        ImGui::SetNextItemAllowOverlap();   // the skater's button over it takes the pointer first
         focus_mode(kLastModeArcade);
         // the games Arcade plays: THPS1+2, and +3 / +4 for each PSX disc imported
         const std::string arcade_games = std::string("THPS1+2") + (levels_in(opentony::runtime::level_set::kThps3) ? "+3" : "") +
                                          (levels_in(opentony::runtime::level_set::kThps4) ? "+4" : "");
         if (mode_card("##arcade", running && last_mode == kLastModeArcade ? "Running" : "Arcade Mode", CardLine{arcade_games.c_str(), nullptr, "Restored"}, CardIcon::Stopwatch,
-                      kArcade, ImVec2(wide ? width - half - spacing : width, big_h), true)) {
+                      kArcade, ImVec2(half, big_h), true, false, false, chip_low)) {
             start_play(-1, false, true);
         }
         nav_spot(1, kLastModeArcade + 1, true);
-        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate. Every skater is unlocked and every stat is at 10. Your save isn't affected.");
+        tooltip("Career, Speed Run, Gap Attack, Single Session and Free Skate. Every skater is unlocked. Your THPS2 progress carries into Classic Mode.");
+        if (wide) {
+            ImGui::SameLine();
+        }
+        focus_mode(-1);
+        if (mode_card("##classic", running && last_mode == -1 ? "Running" : "Classic Mode", CardLine{"The original THPS2 game"}, CardIcon::Play, kCareer,
+                      ImVec2(wide ? width - half - spacing : width, big_h), true)) {
+            start_play();
+        }
+        nav_spot(1, 0, true);
+        tooltip("Start the full game from the title screen.");
+        home_skater(arcade_at, ImVec2(half, big_h));
         nav_target(1, 8);
         if (home_focus && last_mode == kLastModeSplit) {
             ImGui::SetKeyboardFocusHere();
@@ -12422,7 +12479,7 @@ private:
         }
         ImGui::SetCursorPos(ImVec2(std::max(left, right - width), top));   // placed, not SameLine's: the status text may have moved the line
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
-        const bool done = view == View::Settings || view == View::Tricks || view == View::Split || view == View::ArcadeStats || view == View::Decks;   // pages that change something say Done; the boards say Back
+        const bool done = view == View::Settings || view == View::Tricks || view == View::ArcadeStats || view == View::Decks;   // pages that change something say Done; the boards say Back, and Split Screen, where Done beside Start reads as "ready"
         if (ImGui::Button(done ? "Done" : "Back", ImVec2(width, button_height)) && !stats_back()) {
             go_home();
         }

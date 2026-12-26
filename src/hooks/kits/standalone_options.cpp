@@ -271,40 +271,6 @@ bool skater_waits(const ArcadeSettingsState& a) {
     return a.next.skater != a.loaded.skater || a.next.look != a.loaded.look || a.next.style_ref != a.loaded.style_ref || a.next.deck != a.loaded.deck || a.next.deck_ref != a.loaded.deck_ref;
 }
 
-// Back with a skater or style not applied: the one on screen chosen again
-void arcade_settings_discard() {
-    ArcadeSettingsState& a = g_arcade_settings;
-    if (a.next.ride != a.loaded.ride || a.next.paint != a.loaded.paint) {
-        if (a.next.ride != a.loaded.ride) {
-            a.choice.ride = a.ride_word;
-        }
-        if (a.loaded.ride == runtime::ride::Ride::kKart) {
-            a.choice.paint = a.loaded.paint;
-        }
-        arcade::mount(a.next, a.choice);
-    }
-    if (!skater_waits(a)) {
-        return;   // (a Shuffle skater stays one)
-    }
-    a.choice.skater = a.loaded.skater;
-    a.choice.look = a.loaded.look;
-    a.choice.random_skater = false;
-    if (!a.loaded.style_ref.empty() || arcade::style_worn(a.choice, a.loaded.skater) >= 0) {   // (a named style whose disc is gone stays named)
-        a.choice.style_refs[arcade::row_of(a.loaded.skater)] = a.loaded.style_ref;
-    }
-    a.choice.random_style = a.written.random_style;
-    if (a.choice.random_style) {   // the style on screen was drawn: the file's own choice stays
-        a.choice.look = std::min(a.written.look, thpsource2::skater_style_count(a.loaded.skater) - 1);
-        a.choice.style_refs = a.written.style_refs;
-    }
-    a.next.skater = a.loaded.skater;
-    a.next.look = a.loaded.look;
-    a.next.style_ref = a.loaded.style_ref;
-    a.next.deck = a.loaded.deck;
-    a.next.deck_ref = a.loaded.deck_ref;
-    a.next.truck = a.loaded.truck;
-}
-
 void arcade_settings_close() {
     ArcadeSettingsState& a = g_arcade_settings;
     if (a.choice == a.written || a.path.empty()) {
@@ -396,7 +362,6 @@ void arcade_settings_boot(GameOptions& o) {
     runtime::host_options().arcade_settings_close = arcade_settings_close;
     runtime::host_options().arcade_pick = arcade_pick;
     runtime::host_options().arcade_settings_skater = arcade_settings_skater;
-    runtime::host_options().arcade_settings_discard = arcade_settings_discard;
     runtime::host_options().arcade_career_state = career_state;   // CAREER (A11; standalone_challenge.cpp)
     runtime::host_options().arcade_career_buy = thps4_career_buy;   // its THPS4 page (THPS4career.md F6; standalone_thps4.cpp)
     runtime::host_options().arcade_progress_skaters = progress_skaters;     // PROGRESS (standalone_challenge.cpp)

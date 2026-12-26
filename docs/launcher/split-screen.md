@@ -8,7 +8,7 @@ Two players on one PC, the screen divided, each with their own keyboard or contr
 Multiplayer goes to the network lobby, which stays as it is). The plan and the facts it rests on: the plans folder's `plans/Splitscreen.md`.
 
 - **The launcher.** Under the home page's four quick starts, a **Together** heading and the orange **Split Screen** tile (a chevron: it opens a page). The page (back
-  arrow and Done, like Edit Tricks; `View::Split`, `split_page` in `main.cpp`) has its own copies of everything; the home page's form does not drive it. Game: Mode (Free
+  arrow and Back (Done until 2026-12-26), like Edit Tricks; `View::Split`, `split_page` in `main.cpp`) has its own copies of everything; the home page's form does not drive it. Game: Mode (Free
   Skate, Trick Attack, Graffiti, Tag, Horse, then the new modes Combo Duel and Gap Hunt, with a line on how each is played), Time limit (Trick Attack, Graffiti, Tag and
   the new modes: the game's four), Word (Horse), Level with
   Shuffle (THPS2's levels, then THPS1's nine as "THPS1 Warehouse" .. "THPS1 Roswell", plans thps1.md T4: Downhill Jam, Skatepark Chicago ("THPS1 Skatepark Chicago") and Warehouse are listed once, as THPS1's; Shuffle

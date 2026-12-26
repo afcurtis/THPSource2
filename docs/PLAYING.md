@@ -32,7 +32,7 @@ On Linux the programs have no `.exe`. It needs glibc 2.39 or later (Ubuntu 24.04
 The home page has four doors:
 
 - **Arcade Mode** starts in New York, beside a menu: Career, Speed Run, Gap Attack, Single Session, Free Skate, Settings, Progress. Everything is unlocked, every stat is 10 and
-  your save is untouched. It includes THPS1's nine levels, played with THPS2's moves. Career has a page for each game (THPS3's and THPS4's once their discs are added, below):
+  your THPS2 progress carries into Classic Mode. Its card shows your skater: press the name to change them. It includes THPS1's nine levels, played with THPS2's moves. Career has a page for each game (THPS3's and THPS4's once their discs are added, below):
   its levels and contests in the original order, opened as the original opened them, each contest's best medal kept and its prize paid. Each skater
   has a career of their own.
   THPS4's career works its own way: see **THPS4's career**.

@@ -246,7 +246,7 @@ std::string arcade_to_beat(int mode, int level) {
     const sc::Board board = kBoards[mode >= 0 && mode < 6 ? mode : 1];
     const std::vector<sc::Record> all = arcade_results::board_runs(file.records, level, board, moves_tag(level));   // with the house rows (Score, Combo)
     if (all.empty()) {
-        return mode == 5 ? "NO GAP ATTACK YET" : "NO SCORE YET";
+        return mode == 5 ? "NO GAP ATTACK YET" : mode == 2 ? "NO TIME YET" : "NO SCORE YET";
     }
     auto value = [](const sc::Record& r) {
         return r.mode == sc::Mode::Competition ? sc::judged_text(r.judged) : sc::is_speed_run(r.mode) ? sc::run_time(r.time_ms) : sc::thousands(r.score);

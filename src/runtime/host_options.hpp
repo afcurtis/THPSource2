@@ -170,8 +170,6 @@ struct HostOptions {
     // row (-1 the main menu; with arcade_reopen_main, the main menu on SETTINGS). arcade_open_levels: a goal screen's Back in Arcade: home at the level's
     // first frame (QUIT's trip, FrontScreens::arcade_line_go)
     bool (*arcade_settings_skater)() = nullptr;
-    // Back from Settings with the skater or style not applied (the APPLY row, 2026-12-12): the one on screen chosen again
-    void (*arcade_settings_discard)() = nullptr;
     int arcade_reopen_settings = -1;
     bool arcade_reopen_main = false;
     int arcade_home_list = -1;   // the mode whose level list the home opens in after a level (the end menu's CHANGE LEVEL, FrontScreens::arcade_line_go); -1: the Arcade menu on CAREER

@@ -1739,8 +1739,8 @@ void FrontScreens::host_texts_display(void (*lines)(std::vector<HostOptions::Arc
 }
 
 // Arcade's Settings (A4): a row a line, "LABEL  VALUE" (the host's rows: host_options.hpp arcade_setting), left and right (or a click) step the value. The home shows
-// it (2026-12-11): the time and weather at once (the host), a new skater or style by reloading the home when APPLY (the last row while one waits) is chosen; Back drops it, Settings reopened on
-// the row. Back writes THPSource2.ini and is the main menu again, on SETTINGS (after the reload, when a skater step is still waiting). The lines take the
+// it (2026-12-11): the time and weather at once (the host), a new skater or style by reloading the home when APPLY (the last row while one waits) is chosen; Settings reopened on
+// the row. Back writes THPSource2.ini and is the main menu again, on SETTINGS (after the reload, when a skater step is still waiting: 2026-12-26, dropped before). The lines take the
 // quick level names' slots, as a level list does.
 void FrontScreens::arcade_settings_open(std::uint32_t line) {
     const auto setting = host_options().arcade_setting;
@@ -1802,11 +1802,12 @@ void FrontScreens::arcade_settings_update(const Buttons& buttons) {
     const bool skater_new = host_options().arcade_settings_skater != nullptr && host_options().arcade_settings_skater();
     if (b.back != 0) {
         play(2);
-        if (skater_new && host_options().arcade_settings_discard != nullptr) {
-            host_options().arcade_settings_discard();   // not applied: the skater on screen stays
-        }
         if (host_options().arcade_settings_close != nullptr) {
             host_options().arcade_settings_close();
+        }
+        if (skater_new) {
+            reload_home(-1);   // a new skater or style not yet applied: applied on the way out
+            return;
         }
         arcade_menu_open(kArcadeSettings);
         return;
