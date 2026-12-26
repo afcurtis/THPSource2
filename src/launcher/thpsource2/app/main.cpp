@@ -330,6 +330,7 @@ struct Task {
     std::atomic<bool> preparing{false};   // Kind::Play: true-color textures and vector fonts made before the game starts (the task window shows while it is set)
     std::atomic<bool> skip{false};        // Kind::Play: Skip pressed: the game starts without what is not made yet
     bool skip_asked = false;              // the task window shows Skip's warning
+    std::uint64_t skip_from = 0;          // SDL_GetTicks() from which Skip shows: a fast PC is done before
     std::atomic<int> colour_done{0}, colour_total{0};   // Kind::Play: the bitmaps read so far
     vector_font::Progress fonts;          // Kind::Fonts: the vector fonts drawn so far
     bool ok = false;           // set by the worker before `finished`
@@ -2737,6 +2738,7 @@ private:
         task.colour_total = 0;
         task.skip = false;
         task.skip_asked = false;
+        task.skip_from = SDL_GetTicks() + 5000;
         auto environment = launch_environment(launch, utf8_of(where.screenshots()), desktop != nullptr ? desktop->h : 0, utf8_of(music_root()),
                                               utf8_of(where.scores()), pack ? utf8_of(where.upscaled()) : std::string(),
                                               colour ? utf8_of(where.true_colour()) : std::string(), utf8_of(where.config() / "Atmosphere" / "lit_textures.txt"),
@@ -4336,8 +4338,9 @@ private:
         } else if (page.rfind("adddisc:", 0) == 0) {   // --page adddisc:PATH: System with the question asked of that disc image
             (void)use_level_disc(path_from_utf8(page.substr(8)));
             page = "system";
-        } else if (page == "preparing" || page == "preparing:skip") {   // --page preparing: the window of the first PLAY, part way; :skip with Skip's warning
-            task.skip_asked = page.size() > 9;
+        } else if (page == "preparing" || page == "preparing:skip" || page == "preparing:early") {   // --page preparing: the window of the first PLAY, part way; :skip with Skip's warning; :early before Skip shows
+            task.skip_asked = page == "preparing:skip";
+            task.skip_from = page == "preparing:early" ? SDL_GetTicks() + 600000 : 0;
             task.kind = Task::Kind::Play;
             task.add("Preparing true-color textures...");
             task.colour_total = 1677;
@@ -12675,6 +12678,8 @@ private:
                     task.skip = true;
                     task.fonts.cancel = true;
                 }
+            } else if (skippable && SDL_GetTicks() < task.skip_from) {
+                ImGui::Dummy(ImVec2(0, ImGui::GetFrameHeight()));   // Skip's place
             } else if (skippable) {
                 ImGui::BeginDisabled(task.skip);
                 if (button(task.skip ? "Skipping...###skip" : "Skip###skip", "Start the game now and finish this another time.", px(120.0f))) {
