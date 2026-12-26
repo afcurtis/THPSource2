@@ -56,6 +56,7 @@ inline constexpr const char* kMagic = "# THPSource2 stats v1";
 inline constexpr const char* kFileName = "stats.tsv";   // not a *.SAV: the memory card's scan of "<Saves>\*.SAV" passes it by
 inline constexpr const char* kSessionKey = "session";
 inline constexpr const char* kRulesKey = "rules";   // the moves of the visit where not THPS2's (plans PSXAssets.md A7): 1, 3, 4 that game's
+inline constexpr const char* kZeroStatsKey = "zero_stats";   // 1: every stat at 0 and no deck bonus from the visit's start to its end (the trophies ask for it)
 inline constexpr const char* kGapKey = "gap";   // a record line per gap landed in the visit: value the times, text the gap's name (S5); not a record
 inline constexpr const char* kGoalKey = "goal"; // a record line per career goal got in the visit: value the ms into it, text "N. the goal's words" (S12); not a record
 inline constexpr int kLevelCount = opentony::scores::kLevelCount;
@@ -480,7 +481,7 @@ inline void add(Totals& t, const Visit& v) {
     t.millis += v.millis;
     t.marked_visits += v.cheat ? 1 : 0;
     for (const auto& [key, value] : v.counters) {
-        if (key != kSessionKey && key != kRulesKey) {   // a session's number is an id, not an amount; nor are the moves
+        if (key != kSessionKey && key != kRulesKey && key != kZeroStatsKey) {   // a session's number is an id, not an amount; nor are the moves and the stats
             t.counters[key] += value;
         }
     }

@@ -1,6 +1,6 @@
 # Trophies
 
-183 trophies in five sets (Skater, THPS1, THPS2, THPS3, THPS4), each set with a platinum of its own. The launcher's Trophies page shows them; the game earns them live, with a card
+198 trophies in five sets (Skater, THPS1, THPS2, THPS3, THPS4), each set with a platinum of its own. The launcher's Trophies page shows them; the game earns them live, with a card
 and a chime. Plan: `plans\trophies.md` (the person's plans folder: the lists as tables, why each number is what it is). What holds everywhere:
 
 - **One table, one evaluator**, `src/launcher/trophies.hpp`, for the launcher and the game: no trophy logic in `main.cpp` or in the video DLL.
@@ -33,6 +33,14 @@ unchanged: the visit in play. Never `add` a visit still open: sums would count t
   is trusted whole: Arcade keeps nothing got with a cheat on since 2026-12-24 (docs/ARCADE_MODE.md "One career"). Left open: with `stats.tsv` deleted a `*.SAV`'s cheated goal counts again, and a gap a `*.SAV` holds from a cheat visit counts.
 - **An imported set is there** only with its gaps and its goals (`Import::there`: `gaps.bin` with `goals.bin`, or `goals4.bin`). Otherwise nothing mentions it; its log lines stay.
 - **THPS4:** gap ids below 1000 (the goals' own) and `0x1000` kinds (spine transfers) are not counted (`stats::counted_gap_level`). HORSE and contests go by the goal's type, not its row; a pro's own goal has `skater >= 0`.
+
+- **One moveset** (`Rule::moves`, `with_moves(game, rule)`; 2026-12-26): only what a visit or a run did with that game's moves (`rules` in both files; none: THPS2's). A career file does not say, so its goals count for
+  no moveset; a speed run's do, through its visit's `goal` records (`Career::give_goal` sets the word for a speed run too, THPS1's "100% Goals" with the fifth goal). Moves changed within a visit: `rules` 9, nobody's.
+  THPS4 has no speed run: a goal a skater has counts for the moves it was first got with. `EachMoves`: a combo with each of the four.
+- **Zero stats** (`Rule::zero_stats`): `zero_stats=1` in `stats.tsv`, `zero` in the score file's 16th column `stats`. The collector reads what the skater rides (`zero_stats_now`: the record's ten stat bytes, the skater's
+  ten bonus shorts +0x29f8 from the best owned deck, the override word) at every poll; one that is above 0 ends it for the visit. A full special meter's bonus is left out. A career file's medals and goals do not count.
+  The launcher: Settings > Player > Stats at 0, Deck bonus off (`trophy_board.hpp how_to` says it under an opened row).
+- What such a rule needs of the totals is kept apart in `World` (`goals_[book(rule)]`, `gaps_[1]`).
 
 ## The log (`Saves\trophies.tsv`)
 

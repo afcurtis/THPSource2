@@ -325,6 +325,63 @@ void test_runs() {
     fs::remove_all(folder);
 }
 
+// zero stats: only a visit that had them from its start, live; a stat, a deck or other moves in the middle end it
+void test_zero_stats() {
+    const fs::path folder = fresh_folder("zero");
+    Game g(folder);
+    CHECK(g.load() == 0);
+    static Game* playing = nullptr;
+    playing = &g;
+    sco::zero_stats_in_play = [] { return playing->collector.zero_stats(); };
+    const auto run = [&g](std::int64_t score) {
+        rec::RunEnd end;
+        end.mode = 3;
+        end.score = score;
+        end.skater = 0;
+        end.initials = "ABC";
+        g.recorder.poll(rec::kStatusPlaying, -1, false);
+        g.recorder.run_end(end, g.wall);
+    };
+    g.level(0);   // a stat is not 0
+    g.bail(30);
+    g.line(kLine, 60'000);
+    run(110'000);
+    CHECK(g.count("sk.gravity_wins") == 0 && g.count("sk.zero_hero") == 0 && g.count("sk.bare_minimum") == 0 && g.count("sk.on_the_board") == 1);
+    g.s.zero_stats = true;   // turned to 0 with the visit begun: not that one, the next
+    g.line(kLine, 70'000);
+    CHECK(!g.collector.zero_stats() && g.count("sk.zero_hero") == 0);
+    g.level(0);
+    CHECK(g.collector.zero_stats());
+    g.bail(24);
+    CHECK(g.count("sk.gravity_wins") == 0);
+    g.bail(1);
+    CHECK(g.count("sk.gravity_wins") == 1);
+    g.s.zero_stats = false;   // a stat point: nothing after it
+    g.line(kLine, 80'000);
+    g.s.zero_stats = true;
+    g.line(kLine, 90'000);
+    run(120'000);
+    CHECK(g.count("sk.zero_hero") == 0 && g.count("sk.bare_minimum") == 0);
+    g.level(0);
+    g.line(kLine, 50'000);
+    CHECK(g.count("sk.zero_hero") == 1);
+    run(130'000);
+    CHECK(g.count("sk.bare_minimum") == 1 && g.count("sk.something_from_nothing") == 0);
+    g.shell();
+    const auto visits = st::load(folder / st::kFileName).visits;
+    CHECK(visits.size() == 3 && visits[0].counter(st::kZeroStatsKey) == 0 && visits[1].counter(st::kZeroStatsKey) == 0 && visits[2].counter(st::kZeroStatsKey) == 1);
+    // the moves changed in the middle: nobody's
+    g.s.rules = 3;
+    g.level(0);
+    g.line(kLine, 150'000);
+    g.s.rules = 4;
+    g.line(kLine, 160'000);
+    g.shell();
+    CHECK(st::load(folder / st::kFileName).visits.back().counter(st::kRulesKey) == 9);
+    sco::zero_stats_in_play = nullptr;
+    fs::remove_all(folder);
+}
+
 // goals, gaps, and the sets that are there only with their import
 void test_goals_and_imports() {
     tr::Import discs;
@@ -434,6 +491,7 @@ int main() {
     test_sums_count_once();
     test_the_world_comes_late();
     test_runs();
+    test_zero_stats();
     test_goals_and_imports();
     test_a_platinum_follows();
     test_the_visit_in_play_is_the_files();

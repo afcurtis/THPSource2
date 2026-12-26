@@ -60,6 +60,7 @@ enum class Kind {
     Levels,        // the levels visited
     Score,         // a run's score (career and single runs)
     Combo,
+    EachMoves,     // the movesets with a combo of `number` points
     SpeedRunUnder, // a 100% speed run in less than `target` ms
     SpeedRuns,     // the levels with a speed run (`flag`: a 100% one)
     Medal,         // the best medal of a contest
@@ -91,6 +92,8 @@ struct Rule {
     int number_to = 0;
     Stat stat = Stat::Tricks;
     bool flag = false;
+    int moves = 0;                // only what was done with that game's moves, 1..4; 0 any
+    bool zero_stats = false;      // only what was done with every stat at 0 and no deck bonus
     std::array<const char*, 3> names{};   // tricks as TRICKS.BIN has them, gaps as gap_names.hpp has them without the brackets
 };
 
@@ -181,6 +184,16 @@ constexpr Rule score(std::int64_t n, std::uint64_t levels = kAnyLevel, int skate
     return make(Kind::Score, n, levels, skater, skater_to);
 }
 constexpr Rule combo(std::int64_t n) { return make(Kind::Combo, n); }
+constexpr Rule each_moves(int n) { return make(Kind::EachMoves, 4, kAnyLevel, kAnySkater, kAnySkater, n); }
+// the rule, for one game's moves alone; for zero stats alone
+constexpr Rule with_moves(int game, Rule r) {
+    r.moves = game;
+    return r;
+}
+constexpr Rule zero_stats(Rule r) {
+    r.zero_stats = true;
+    return r;
+}
 constexpr Rule speed_run_under(int level, int ms) { return make(Kind::SpeedRunUnder, ms, on({level})); }
 constexpr Rule speed_runs(std::uint64_t levels, int n, bool all_goals = false) {
     Rule r = make(Kind::SpeedRuns, n, levels);
@@ -325,6 +338,20 @@ inline constexpr Trophy kRows[] = {
      gap(2, {"WALL CRAWLER"}, 19)},
     {"sk.self_made", Set::Skater, Grade::Bronze, "Self-Made", "Score 100,000 in one run with a skater you created.", Emblem::Board,
      score(100'000, kAnyLevel, 13, 15)},
+    {"sk.time_traveller", Set::Skater, Grade::Silver, "Time Traveller", "Land a 100,000 point combo with each of the four movesets.", Emblem::Stopwatch,
+     each_moves(100'000)},
+    {"sk.zero_hero", Set::Skater, Grade::Silver, "Zero Hero", "With zero stats, land a 50,000 point combo.", Emblem::Flame,
+     zero_stats(combo(50'000))},
+    {"sk.bare_minimum", Set::Skater, Grade::Silver, "Bare Minimum", "With zero stats, score 100,000 in one run.", Emblem::Board,
+     zero_stats(score(100'000))},
+    {"sk.something_from_nothing", Set::Skater, Grade::Gold, "Something from Nothing", "With zero stats, score 200,000 in one run.", Emblem::Crown,
+     zero_stats(score(200'000))},
+    {"sk.gravity_wins", Set::Skater, Grade::Bronze, "Gravity Wins", "With zero stats, bail 25 times.", Emblem::Bandage,
+     zero_stats(sum(Stat::Bails, 25))},
+    {"sk.participation", Set::Skater, Grade::Bronze, "Participation Trophy", "With zero stats, win a medal in any contest.", Emblem::Medal,
+     zero_stats(make(Kind::Medal, kBronze))},
+    {"sk.small_gap", Set::Skater, Grade::Silver, "Mind the Small Gap", "With zero stats, find 25 different gaps.", Emblem::Gap,
+     zero_stats(gaps(25, kAnyLevel))},
     {"sk.skater_platinum", Set::Skater, Grade::Platinum, "Skater for Life", "Earn every other trophy in this set.", Emblem::Crown,
      whole_set()},
     // Thps1
@@ -374,6 +401,10 @@ inline constexpr Trophy kRows[] = {
      golds(on({17, 20, 22}))},
     {"t1.original_recipe", Set::Thps1, Grade::Gold, "Original Recipe", "Get all 36 THPS1 career goals with one skater.", Emblem::Crown,
      career(kThps1Career, 36)},
+    {"t1.no_manual", Set::Thps1, Grade::Gold, "No Manual Required", "Get all 36 THPS1 career goals with one skater and the THPS1 moveset, in Career or speed runs.", Emblem::Wheel,
+     with_moves(1, career(kThps1Career, 36))},
+    {"t1.back_to_the_future", Set::Thps1, Grade::Silver, "Back to the Future", "Get all 36 THPS1 career goals with one skater and the THPS4 moveset, in Career or speed runs.", Emblem::Stopwatch,
+     with_moves(4, career(kThps1Career, 36))},
     {"t1.local_knowledge", Set::Thps1, Grade::Silver, "Local Knowledge", "Find every gap in any one THPS1 level.", Emblem::Gap,
      all_gaps(span(14, 22), 1)},
     {"t1.gap_historian", Set::Thps1, Grade::Gold, "Gap Historian", "Find 100 of THPS1's 141 gaps.", Emblem::Gap,
@@ -441,6 +472,12 @@ inline constexpr Trophy kRows[] = {
      golds(on({2, 5, 7}))},
     {"t2.turning_pro", Set::Thps2, Grade::Gold, "Turning Pro", "Get all 50 THPS2 career goals with one skater.", Emblem::Crown,
      career(kThps2Career, 50)},
+    {"t2.manual_labour", Set::Thps2, Grade::Gold, "Manual Labour", "Get all 50 THPS2 career goals with one skater and the THPS2 moveset, in Career or speed runs.", Emblem::Wheel,
+     with_moves(2, career(kThps2Career, 50))},
+    {"t2.humble_beginnings", Set::Thps2, Grade::Silver, "Humble Beginnings", "With zero stats, get all ten Hangar goals with one skater, in Career or speed runs.", Emblem::Crown,
+     zero_stats(career(on({0}), 10))},
+    {"t2.natural_talent", Set::Thps2, Grade::Gold, "Natural Talent", "With zero stats, win gold in Marseille, Skatestreet and The Bullring.", Emblem::Medal,
+     zero_stats(golds(on({2, 5, 7})))},
     {"t2.team_rider", Set::Thps2, Grade::Silver, "Team Rider", "Complete the Hangar 100% with five different skaters.", Emblem::Crown,
      goal_skaters(0, 9, 5)},
     {"t2.five_star", Set::Thps2, Grade::Silver, "Five-Star Getaway", "Finish a 100% speed run on all five THPS2 career levels.", Emblem::Stopwatch,
@@ -498,6 +535,8 @@ inline constexpr Trophy kRows[] = {
      speed_runs(on({23, 24, 26, 27, 29}), 5, true)},
     {"t3.third_time", Set::Thps3, Grade::Gold, "Third Time's the Charm", "Get all 50 THPS3 career goals with one skater.", Emblem::Crown,
      career(kThps3Career, 50)},
+    {"t3.revert_to_type", Set::Thps3, Grade::Gold, "Revert to Type", "Get all 50 THPS3 career goals with one skater and the THPS3 moveset, in Career or speed runs.", Emblem::Ramp,
+     with_moves(3, career(kThps3Career, 50))},
     {"t3.podium_hog", Set::Thps3, Grade::Gold, "Podium Hog", "Win gold in Rio, Skater Island and Tokyo.", Emblem::Medal,
      golds(on({25, 28, 30}))},
     {"t3.gap_tourist", Set::Thps3, Grade::Silver, "Gap Tourist", "Find 60 THPS3 gaps.", Emblem::Gap,
@@ -561,6 +600,10 @@ inline constexpr Trophy kRows[] = {
      career(kThps4Career, 50)},
     {"t4.full_time_job", Set::Thps4, Grade::Silver, "Full-Time Job", "Get 100 THPS4 goals with one skater.", Emblem::Crown,
      career(kThps4Career, 100)},
+    {"t4.by_the_book", Set::Thps4, Grade::Gold, "By the Book", "Get 100 THPS4 goals with one skater and the THPS4 moveset.", Emblem::Letters,
+     with_moves(4, career(kThps4Career, 100))},
+    {"t4.wrong_decade", Set::Thps4, Grade::Silver, "Wrong Decade", "Get 25 THPS4 goals with one skater and the THPS1 moveset.", Emblem::Stopwatch,
+     with_moves(1, career(kThps4Career, 25))},
     {"t4.friends_in_high_places", Set::Thps4, Grade::Gold, "Friends in High Places", "Complete 5 of the pros' own goals. They open after 100 goals.", Emblem::Badge,
      pro_goals(5)},
     {"t4.nothing_left", Set::Thps4, Grade::Gold, "Nothing Left to Do", "Complete three THPS4 career levels 100%.", Emblem::Crown,

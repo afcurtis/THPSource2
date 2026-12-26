@@ -9,6 +9,7 @@ void KartPlay::frame(std::uint32_t) {}
 void KartPlay::draw() {}
 void KartPlay::begin_view(std::uint32_t, std::uint32_t) {}
 void KartPlay::end_view(std::uint32_t) {}
+void KartPlay::wait_for_shot(std::uint32_t) {}
 void forget() {}
 void bailed() {}
 void next_view() {}

@@ -121,6 +121,8 @@ struct Facts {
     bool all_goals = false;            // the speed run was a 100% one
     int medal = 0;                     // stats.hpp medal_rank
     std::uint32_t goals = 0;           // a bit a goal: the level's list from 0, THPS4's row
+    int moves = 0;                     // whose moves it was done with, 1..4; 0 where nobody can say (a save, moves changed on the way)
+    bool zero_stats = false;           // ridden with every stat at 0 and no deck bonus, all of it
 };
 
 // How far a trophy is. `value` of `target`; a speed run's is the best time, met below the target, 0 for none yet
@@ -216,6 +218,9 @@ public:
         f.millis = v.millis;
         f.day = st::day_number(v.date).value_or(-1);
         f.hour = st::hour_of(v.date);
+        const std::int64_t rules = v.counter(st::kRulesKey);   // (none: THPS2's)
+        f.moves = rules <= 0 ? 2 : rules <= 4 ? static_cast<int>(rules) : 0;
+        f.zero_stats = v.counter(st::kZeroStatsKey) == 1;
         for (const auto& [key, value] : v.counters) {
             if (const int k = stat_of(key, 0, kFirstRecord); k >= 0) {
                 f.stats[static_cast<std::size_t>(k)] = std::max<std::int64_t>(value, 0);
@@ -258,6 +263,8 @@ public:
         f.date = r.date;
         f.level = level;
         f.skater = r.skater;
+        f.moves = r.rules.empty() ? 2 : r.rules == "thps1" ? 1 : r.rules == "thps3" ? 3 : r.rules == "thps4" ? 4 : 0;
+        f.zero_stats = r.zero_stats;
         if (sc::on_score_board(r)) {
             f.score = r.score;
         } else if (r.mode == sc::Mode::Combo) {
@@ -308,10 +315,20 @@ public:
             last_day_ = std::max(last_day_, f.day);
         }
         if (f.level >= 0 && f.level < kLevels) {
-            goals_[skater][static_cast<std::size_t>(f.level)] |= f.goals;
+            const std::size_t level = static_cast<std::size_t>(f.level);
+            goals_[0][skater][level] |= f.goals;
+            if (f.moves != 0) {
+                goals_[static_cast<std::size_t>(f.moves)][skater][level] |= f.goals;
+            }
+            if (f.zero_stats) {
+                goals_[kZeroBook][skater][level] |= f.goals;
+            }
         }
         for (const int gap : f.gaps) {
-            gaps_.set(static_cast<std::size_t>(gap));
+            gaps_[0].set(static_cast<std::size_t>(gap));
+            if (f.zero_stats) {
+                gaps_[1].set(static_cast<std::size_t>(gap));
+            }
         }
         for (const Facts::Landed& t : f.tricks) {
             if (t.trick >= 0) {
@@ -381,11 +398,18 @@ public:
                 }
             }
             break;
+        case Kind::EachMoves:
+            for (int game = 1; game <= 4; ++game) {
+                if ((t.have & bit(game)) == 0) {
+                    out.push_back({-1, -1, -1, "THPS" + std::to_string(game) + " moveset"});
+                }
+            }
+            break;
         case Kind::Career: {   // of the skater who has the most
             const int best = career_leader(rule);
             for (int level = 0; level < kLevels; ++level) {
                 for (int goal = 0; (rule.levels & bit(level)) != 0 && goal < 32; ++goal) {
-                    if ((career_goals(level) & ~goals_[slot(best)][static_cast<std::size_t>(level)] & (1u << goal)) != 0) {
+                    if ((career_goals(level) & ~goals_[book(rule)][slot(best)][static_cast<std::size_t>(level)] & (1u << goal)) != 0) {
                         out.push_back({level, best, goal, {}});
                     }
                 }
@@ -429,6 +453,9 @@ private:
     };
 
     static constexpr std::uint64_t bit(int k) { return k >= 0 && k < 64 ? std::uint64_t{1} << k : 0; }
+    // which of `goals_` a rule goes by: with any moves, one game's, or zero stats
+    static constexpr std::size_t kZeroBook = 5;
+    static std::size_t book(const Rule& rule) { return rule.zero_stats ? kZeroBook : static_cast<std::size_t>(rule.moves); }
     static std::size_t slot(int skater) { return static_cast<std::size_t>(skater >= 0 && skater < kSkaters - 1 ? skater : kSkaters - 1); }
     static bool met(const Rule& rule, std::int64_t value) {
         return rule.kind == Kind::SpeedRunUnder ? value > 0 && value < rule.target : rule.kind != Kind::WholeSet && value >= rule.target;
@@ -541,7 +568,7 @@ private:
         int n = 0;
         for (int level = 0; level < kLevels; ++level) {
             if ((rule.levels & bit(level)) != 0) {
-                n += rules::count((goals_[skater][static_cast<std::size_t>(level)] | (now != nullptr && now->level == level ? now->goals : 0u)) & career_goals(level));
+                n += rules::count((goals_[book(rule)][skater][static_cast<std::size_t>(level)] | (now != nullptr && now->level == level ? now->goals : 0u)) & career_goals(level));
             }
         }
         return n;
@@ -552,6 +579,9 @@ private:
             return;
         }
         if (rule.skater != kAnySkater && (f.skater < rule.skater || f.skater > rule.skater_to)) {
+            return;
+        }
+        if ((rule.moves != 0 && f.moves != rule.moves) || (rule.zero_stats && !f.zero_stats)) {
             return;
         }
         const auto have = [&t](std::uint64_t more) {
@@ -615,6 +645,11 @@ private:
             break;
         case Kind::Score: top(f.score); break;
         case Kind::Combo: top(f.combo); break;
+        case Kind::EachMoves:
+            if (f.moves != 0 && f.combo >= rule.number) {
+                have(bit(f.moves));
+            }
+            break;
         case Kind::SpeedRunUnder:
             if (f.speed_run_ms > 0 && f.all_goals && (t.value == 0 || f.speed_run_ms < t.value)) {
                 t.value = f.speed_run_ms;
@@ -646,14 +681,15 @@ private:
             if (f.gaps.empty()) {
                 break;
             }
+            const std::bitset<kMaxGaps>& before = gaps_[rule.zero_stats ? 1 : 0];
             std::array<int, kLevels> found{}, all{};
             for (std::size_t gap = 0; gap < gap_levels_.size(); ++gap) {
                 const std::size_t level = static_cast<std::size_t>(gap_levels_[gap]);
                 ++all[level];
-                found[level] += gaps_.test(gap) ? 1 : 0;
+                found[level] += before.test(gap) ? 1 : 0;
             }
             for (const int gap : f.gaps) {
-                found[static_cast<std::size_t>(gap_levels_[static_cast<std::size_t>(gap)])] += gaps_.test(static_cast<std::size_t>(gap)) ? 0 : 1;
+                found[static_cast<std::size_t>(gap_levels_[static_cast<std::size_t>(gap)])] += before.test(static_cast<std::size_t>(gap)) ? 0 : 1;
             }
             t.value = 0;
             for (std::size_t level = 0; level < found.size(); ++level) {
@@ -682,8 +718,8 @@ private:
             int n = 0;
             for (std::size_t level = 0; level < pro_goals_.size() && f.goals != 0; ++level) {
                 std::uint32_t got = static_cast<int>(level) == f.level ? f.goals : 0u;
-                for (std::size_t skater = 0; pro_goals_[level] != 0 && skater < goals_.size(); ++skater) {
-                    got |= goals_[skater][level];
+                for (std::size_t skater = 0; pro_goals_[level] != 0 && skater < goals_[0].size(); ++skater) {
+                    got |= goals_[0][skater][level];
                 }
                 n += rules::count(got & pro_goals_[level]);
             }
@@ -702,9 +738,9 @@ private:
     std::vector<Name> tricks_;
     std::array<std::map<std::string, int>, 3> keys_;
     std::array<std::bitset<kMaxTricks>, 3> seen_;            // by Tricks: the different ones landed
-    std::bitset<kMaxGaps> gaps_;                             // found
+    std::array<std::bitset<kMaxGaps>, 2> gaps_;              // found, and found with zero stats
     std::array<std::int64_t, kSkaters> skater_ms_{};
-    std::array<std::array<std::uint32_t, kLevels>, kSkaters> goals_{};
+    std::array<std::array<std::array<std::uint32_t, kLevels>, kSkaters>, kZeroBook + 1> goals_{};   // by `book`
     std::array<int, kLevels> horse_{}, contest_{};           // THPS4's rows, -1 none
     std::array<std::uint32_t, kLevels> pro_goals_{};
     std::int64_t last_day_ = -1;

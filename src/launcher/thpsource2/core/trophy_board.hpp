@@ -176,6 +176,23 @@ inline std::string how_far(std::size_t trophy, const Progress& p, st::Units unit
     return {};
 }
 
+// what to set in the launcher for a trophy that asks for a moveset or for zero stats, empty for the others
+inline std::string how_to(std::size_t trophy) {
+    const Trophy& t = kRows[trophy];
+    if (t.rule.zero_stats) {
+        return "Zero stats: in Settings > Player > Stats, set all ten stats to 0 and turn the deck bonus off. It is for Arcade Mode.";
+    }
+    if (t.rule.kind == Kind::EachMoves) {
+        return "The moveset is in Settings > Player.";
+    }
+    if (t.rule.moves == 0) {
+        return {};
+    }
+    const std::string set = "Set Moveset in Settings > Player to THPS" + std::to_string(t.rule.moves) + ". ";
+    return set + (t.set == Set::Thps4 ? "THPS4 has no speed runs, so a goal this skater already has can't count again. Another skater starts afresh."
+                                      : "A goal this skater already has counts when you get it again in a speed run.");
+}
+
 // the level a trophy is about, -1 for none or several
 inline int level_of(std::size_t trophy, const Import& import) {
     const Rule& rule = kRows[trophy].rule;
@@ -202,7 +219,8 @@ enum class ScoreBoard { None, Scores, SpeedRuns, Competitions, Combos };
 inline ScoreBoard score_board(std::size_t trophy) {
     switch (kRows[trophy].rule.kind) {
     case Kind::Score: return ScoreBoard::Scores;
-    case Kind::Combo: return ScoreBoard::Combos;
+    case Kind::Combo:
+    case Kind::EachMoves: return ScoreBoard::Combos;
     case Kind::SpeedRunUnder:
     case Kind::SpeedRuns: return ScoreBoard::SpeedRuns;
     case Kind::Medal:

@@ -151,6 +151,7 @@ struct Sample {
     std::int32_t level = 0;           // 0x0056a898, or 13 in the custom park (0x005614c4 not 0)
     bool cheat = false;               // the cheat list (0x0056a374) has one on
     int rules = 0;                    // the moves in play where not THPS2's (moves_presets.hpp): 1, 3, 4, 9 custom
+    bool zero_stats = false;          // all ten stats at 0 and no deck bonus, as the skater rides now
     bool have_player = false;
     std::int32_t skater = -1;         // player +0x2cc0
     std::uint32_t landed = 0;         // player +0x172 (u16): tricks landed this level loop
@@ -287,6 +288,8 @@ public:
     void set_gap_sink(GapSink sink) { gap_sink_ = std::move(sink); }
     void set_visit_sink(VisitSink sink) { visit_sink_ = std::move(sink); }
 
+    // the open visit, or the last one, has had zero stats from its start (stats::kZeroStatsKey)
+    bool zero_stats() const { return visit_.counters.contains(stats::kZeroStatsKey); }
     bool open() const { return open_; }
     std::int64_t visits_written() const { return written_; }
     std::int64_t ticks() const { return ticks_; }
@@ -349,6 +352,10 @@ private:
         if (s.rules != 0) {   // whose moves (plans PSXAssets.md A7): 1, 3, 4 that game's; none, THPS2's
             visit_.counters[stats::kRulesKey] = s.rules;
         }
+        if (s.zero_stats) {
+            visit_.counters[stats::kZeroStatsKey] = 1;
+        }
+        rules_ = s.rules;
         mode_ = s.mode;
         level_ = s.level;
         skater_ = s.skater;
@@ -430,6 +437,12 @@ private:
 
     void step(const Sample& s) {
         visit_.cheat = visit_.cheat || s.cheat;   // the pause menu is where a cheat is typed: every poll of the visit looks
+        if (!s.zero_stats) {
+            visit_.counters.erase(stats::kZeroStatsKey);   // a stat point or a deck in the middle of it: no longer a visit with none
+        }
+        if (s.rules != rules_) {
+            visit_.counters[stats::kRulesKey] = 9;   // the moves changed in the middle of it: nobody's
+        }
         const bool skating = is_skating(s);
         if (skating) {
             motion(s);
@@ -949,6 +962,7 @@ private:
     std::uint32_t mode_ = 0;
     std::int32_t level_ = 0;
     std::int32_t skater_ = -1;
+    int rules_ = 0;            // the moves it began with
     std::uint32_t last_time_ = 0;
     std::int64_t ticks_ = 0;
     std::int64_t checkpoint_ticks_ = 0;

@@ -634,6 +634,11 @@ void TrophiesPage::details(std::size_t trophy) {
         }
         ImGui::TextUnformatted(text.c_str());
     } else {
+        if (const std::string how = tr::how_to(trophy); !how.empty()) {
+            ImGui::PushTextWrapPos(right - ImGui::GetWindowPos().x);
+            ImGui::TextUnformatted(how.c_str());
+            ImGui::PopTextWrapPos();
+        }
         const std::vector<tr::ToGo> parts = tr::to_go(trophy, world_);
         if (rule.kind == tr::Kind::Career) {
             skater = world_.career_leader(rule);

@@ -31,6 +31,7 @@
 // levels (the same files and scoring; THPS2 only carried them in its tables, the person 2026-12-13: always THPS1's, as_thps1).
 // rules (plans PSXAssets.md A7): the moves the run was played with where they are not THPS2's: "thps1", "thps3" or "thps4" (runtime/moves_presets.hpp);
 // empty or missing is THPS2's, which every run before the column was. Only such a run's line writes it (padded with empty columns). Each is a board of its own.
+// stats: "zero" for a run ridden with every stat at 0 and no deck bonus (the trophies ask for it: stats.hpp kZeroStatsKey); only such a run's line writes it.
 // "thps3" and "thps4" (plans THPS3+4.md L5b): the same for the imported THPS3 and THPS4 levels, rows 0..8 and 0..7, in memory 23 + row and 32 + row.
 #pragma once
 
@@ -54,10 +55,12 @@ namespace opentony::scores {
 
 inline constexpr const char* kMagic = "# THPSource2 scores v2";
 inline constexpr const char* kFileName = "highscores.tsv";
-inline constexpr std::array<const char*, 15> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name", "initials",
-                                                         "score", "time_ms", "judged", "medal",      "tricks", "splits",      "set",        "rules"};
+inline constexpr std::array<const char*, 16> kColumns = {"date",  "mode",    "level",  "level_name", "skater", "skater_name", "initials",
+                                                         "score", "time_ms", "judged", "medal",      "tricks", "splits",      "set",        "rules",
+                                                         "stats"};
 inline constexpr std::size_t kSetColumn = 13;
 inline constexpr std::size_t kRulesColumn = 14;
+inline constexpr std::size_t kStatsColumn = 15;
 inline constexpr std::size_t kFirstSessionColumn = 8;   // time_ms: the columns from here on came with the speed run and the competition (tricks with the combo)
 inline constexpr int kLevelCount = 14;      // the game's 14 score tables: levels 0..12 and 13 for every park editor level
 inline constexpr int kCustomParkLevel = 13;
@@ -195,6 +198,7 @@ struct Record {
     std::vector<Split> splits; // a speed run's goals in the order got; empty none
     std::size_t order = 0;     // the line's place among the file's runs (0 first): the reader's, not written. Ties go to the earlier run
     std::string rules;         // whose moves (the rules column): empty THPS2's
+    bool zero_stats = false;   // every stat at 0 and no deck bonus (the stats column)
     bool house = false;        // a placeholder row the game's Arcade boards add (arcade_results.hpp house_rows): never in the file, never the player's
 };
 
@@ -204,6 +208,8 @@ inline bool on_score_board(const Record& r) { return r.mode == Mode::Career || r
 
 // The moves a run on `level` is played with (the rules column), told by the game's host (standalone_moves.cpp); none: THPS2's
 inline std::string (*rules_in_play)(int level) = nullptr;
+// Whether the visit in play, or the one just over, was ridden with zero stats all through (standalone_stats.cpp); none: no
+inline bool (*zero_stats_in_play)() = nullptr;
 
 // A record for a run that ended now, its names filled in from the lists above
 inline Record make_record(Mode mode, int level, int skater, std::string_view initials, std::int64_t score, std::time_t when) {
@@ -221,6 +227,7 @@ inline Record make_record(Mode mode, int level, int skater, std::string_view ini
     r.initials = std::string(initials);
     r.score = score;
     r.rules = rules_in_play != nullptr ? rules_in_play(r.level) : std::string();
+    r.zero_stats = zero_stats_in_play != nullptr && zero_stats_in_play();
     return r;
 }
 
@@ -356,12 +363,16 @@ inline std::string format_line(const Record& r) {
         pad_to(kRulesColumn);
         line += detail::clean(r.rules);
     }
+    if (r.zero_stats) {
+        pad_to(kStatsColumn);
+        line += "zero";
+    }
     return line;
 }
 
 // Where each known column is in a line: -1 when the file does not have it. The file's column line sets it; before one, the order of kColumns.
 struct Columns {
-    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+    std::array<int, kColumns.size()> at{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 
     bool has_session_columns() const {
         for (std::size_t k = kFirstSessionColumn; k < kSetColumn; ++k) {
@@ -475,6 +486,7 @@ inline std::optional<Record> parse_line(std::string_view line, const Columns& co
     r.skater_name = field(5) && !field(5)->empty() ? current_skater_name(*field(5)) : skater_name(r.skater);
     r.initials = std::string(field(6).value_or(""));
     r.rules = std::string(field(kRulesColumn).value_or(""));   // a word it does not know too: not THPS2's moves, so not on THPS2's boards
+    r.zero_stats = field(kStatsColumn).value_or("") == "zero";
     return r;
 }
 
@@ -545,7 +557,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
         if (!old.empty() && old.back() != '\n') {
             text = "\n";
         }
-        if (has_session_columns(record.mode) || level_set_of(record.level) != 0 || !record.rules.empty()) {
+        if (has_session_columns(record.mode) || level_set_of(record.level) != 0 || !record.rules.empty() || record.zero_stats) {
             // the file's columns as a reader will take them at its end: a column line from before the session columns would hide this run's time, total or tricks
             Columns columns;
             bool named = false;
@@ -568,7 +580,7 @@ inline bool append(const std::filesystem::path& path, const Record& record, std:
                 }
             }
             if (named && (!columns.has_session_columns() || (level_set_of(record.level) != 0 && columns.at[kSetColumn] < 0) ||
-                          (!record.rules.empty() && columns.at[kRulesColumn] < 0))) {
+                          (!record.rules.empty() && columns.at[kRulesColumn] < 0) || (record.zero_stats && columns.at[kStatsColumn] < 0))) {
                 const std::string header = header_text();
                 text += header.substr(header.find('\n') + 1);   // the column line again (not the magic line)
             }

@@ -58,6 +58,7 @@
 #include <random>
 #include <set>
 #include <tuple>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -3590,7 +3591,7 @@ void test_scores(const fs::path& scratch) {
         std::ifstream in(file, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         CHECK(text.rfind(sc::header_text(), 0) == 0);
-        CHECK(text.find("# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\trules\n") == 0);
+        CHECK(text.find("# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\trules\tstats\n") == 0);
         CHECK(std::count(text.begin(), text.end(), '\n') == 4);
     }
     // a bad line in the middle (the player's edit, with no line end) is skipped and counted, the next append starts a line of its own
@@ -3816,7 +3817,7 @@ void test_scores(const fs::path& scratch) {
         CHECK(both.bad_lines == 0 && both.records.size() == 3 && both.records[0].rules.empty() && both.records[2].rules == "thps4");
         std::ifstream in(old, std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        CHECK(text.find("\tset\trules\n") != std::string::npos && text.find("\tset\trules\n") == text.rfind("\tset\trules\n"));
+        CHECK(text.find("\tset\trules\tstats\n") != std::string::npos && text.find("\tset\trules\tstats\n") == text.rfind("\tset\trules\tstats\n"));
         CHECK((sc::rules_of(both.records) == std::vector<std::string>{"", "thps4"}) && sc::with_rules(both.records, "").size() == 1);
         CHECK((sc::moves_offered(both.records) == std::vector<std::string>{"thps1", "", "thps3", "thps4"}) && sc::moves_offered({}) == sc::moves_offered(both.records));
         // both games' bests are new bests, and a placing counts only its own moves
@@ -4813,10 +4814,10 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
             CHECK(id.find('\t') == std::string::npos && id.rfind(t.set == tr::Set::Skater ? "sk." : t.set == tr::Set::Thps1 ? "t1." : t.set == tr::Set::Thps2 ? "t2." : t.set == tr::Set::Thps3 ? "t3." : "t4.", 0) == 0);
             CHECK((t.grade == tr::Grade::Platinum) == (t.rule.kind == tr::Kind::WholeSet) && t.rule.target > 0 && std::string(t.words).back() == '.');
         }
-        CHECK(tr::kCount == 183 && ids.size() == tr::kCount && names.size() == tr::kCount && tr::find("sk.nothing") == -1);
-        CHECK(tr::grade_counts(tr::Set::Skater) == (std::array{30, 26, 5, 1}) && tr::grade_counts(tr::Set::Thps1) == (std::array{12, 12, 3, 1}));
-        CHECK(tr::grade_counts(tr::Set::Thps2) == (std::array{12, 17, 3, 1}) && tr::grade_counts(tr::Set::Thps3) == (std::array{12, 12, 3, 1}));
-        CHECK(tr::grade_counts(tr::Set::Thps4) == (std::array{14, 14, 3, 1}));
+        CHECK(tr::kCount == 198 && ids.size() == tr::kCount && names.size() == tr::kCount && tr::find("sk.nothing") == -1);
+        CHECK(tr::grade_counts(tr::Set::Skater) == (std::array{32, 30, 6, 1}) && tr::grade_counts(tr::Set::Thps1) == (std::array{12, 13, 4, 1}));
+        CHECK(tr::grade_counts(tr::Set::Thps2) == (std::array{12, 18, 5, 1}) && tr::grade_counts(tr::Set::Thps3) == (std::array{12, 12, 4, 1}));
+        CHECK(tr::grade_counts(tr::Set::Thps4) == (std::array{14, 15, 4, 1}));
         const tr::World world;
         for (std::size_t k = 0; k < tr::kCount; ++k) {   // every THPS1 and THPS2 gap is on its level's list
             if (!world.gaps_known(k) && tr::kRows[k].rule.kind != tr::Kind::GapId) {
@@ -5103,6 +5104,112 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         four.career4.of(3).merge(1, 0x000fffff, 0);
         CHECK(value("t4.freelancer", four).value == 28 + 20 + 3 && value("t4.freelancer", four).skater == 3 && value("t4.nothing_left", four).value == 1);
     }
+    {   // the right moves and the wrong ones: only what a visit or a run got with them, and one skater's
+        const auto moved = [](st::Visit v, int rules) {
+            if (rules != 0) {
+                v.counters["rules"] = rules;
+            }
+            return v;
+        };
+        const std::vector<int> ten = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}, six = {0, 1, 2, 3, 4, 5};
+        const auto career = [&](std::initializer_list<int> levels, const std::vector<int>& goals, int rules, int skater) {
+            std::vector<st::Visit> out;
+            for (const int level : levels) {
+                out.push_back(moved(with_goals(level, skater, goals), rules));
+            }
+            return out;
+        };
+        const auto last = [](std::vector<st::Visit> visits, const st::Visit& v) {   // the last one in another way
+            visits.back() = v;
+            return visits;
+        };
+        struct Case {
+            const char* id;
+            std::vector<st::Visit> enough;
+            int right, wrong;
+        };
+        for (const Case& c : {Case{"t1.no_manual", career({14, 15, 16, 18, 19, 21}, six, 1, 2), 1, 0}, Case{"t1.back_to_the_future", career({14, 15, 16, 18, 19, 21}, six, 4, 2), 4, 3},
+                              Case{"t2.manual_labour", career({0, 1, 3, 4, 6}, ten, 0, 2), 0, 9}, Case{"t3.revert_to_type", career({23, 24, 26, 27, 29}, ten, 3, 2), 3, 4}}) {
+            const st::Visit& end = c.enough.back();
+            std::vector<int> most = end.level < 23 && end.level >= 14 ? six : ten;
+            most.pop_back();
+            by_visits(c.id, last(c.enough, moved(with_goals(end.level, 2, end.level < 23 && end.level >= 14 ? six : ten), c.wrong)), c.enough);   // the wrong moves
+            by_visits(c.id, last(c.enough, moved(with_goals(end.level, 2, most), c.right)), c.enough);                                           // a goal short
+            by_visits(c.id, last(c.enough, moved(with_goals(end.level, 3, ten), c.right)), c.enough);                                            // another skater
+        }
+        std::vector<int> all28(28), five(5), four(4);
+        std::iota(all28.begin(), all28.end(), 0);
+        std::iota(five.begin(), five.end(), 0);
+        std::iota(four.begin(), four.end(), 0);
+        std::vector<int> sixteen(all28.begin(), all28.begin() + 16), fifteen(all28.begin(), all28.begin() + 15), twenty(all28.begin(), all28.begin() + 20);
+        std::vector<st::Visit> book = career({32, 33, 34}, all28, 4, 2);
+        std::vector<st::Visit> short_book = book;
+        book.push_back(moved(with_goals(35, 2, sixteen), 4));
+        short_book.push_back(moved(with_goals(35, 2, fifteen), 4));
+        short_book.push_back(moved(with_goals(35, 2, sixteen), 0));
+        by_visits("t4.by_the_book", short_book, book);
+        by_visits("t4.wrong_decade", {moved(with_goals(32, 2, twenty), 1), moved(with_goals(33, 2, four), 1), moved(with_goals(33, 2, five), 4)},
+                  {moved(with_goals(32, 2, twenty), 1), moved(with_goals(33, 2, five), 1)});
+        tr::Sources saved;   // a save does not say with which moves
+        for (const int level : {0, 1, 3, 4, 6}) {
+            saved.career.of(1).merge(level, 0x3ff, 0, 0);
+        }
+        CHECK(value("t2.turning_pro", saved).met && value("t2.manual_labour", saved).value == 0);
+        saved.visits = {moved(with_goals(0, 1, {4}), 0), moved(with_goals(0, 1, {5}), 3)};
+        const std::vector<tr::Part> to_go = tr::build_world(discs, saved).missing(at("t2.manual_labour"));
+        CHECK(value("t2.manual_labour", saved).value == 1 && to_go.size() == 49 && to_go[0].skater == 1);
+
+        // a big combo with each: a visit's or the score file's
+        const auto combo = [&](int rules, std::int64_t n) { return moved(with_record("best_combo", n), rules); };
+        by_visits("sk.time_traveller", {combo(0, 100000), combo(1, 100000), combo(3, 100000), combo(4, 99999), combo(9, 900000)},
+                  {combo(0, 100000), combo(1, 100000), combo(3, 100000), combo(4, 100000)});
+        std::vector<sc::Record> runs(4, run(sc::Mode::Combo, 0, 0, 100000));
+        runs[1].rules = "thps1";
+        runs[2].rules = "thps3";
+        std::vector<sc::Record> other = runs;
+        runs[3].rules = "thps4";
+        other[3].rules = "custom";
+        by_runs("sk.time_traveller", other, runs);
+        tr::Sources three;
+        three.runs = other;
+        const std::vector<tr::Part> left = tr::build_world(discs, three).missing(at("sk.time_traveller"));
+        CHECK(left.size() == 1 && left[0].name == "THPS4 moveset");
+    }
+    {   // zero stats: the same done with any is nothing
+        const auto zero = [](st::Visit v) {
+            v.counters["zero_stats"] = 1;
+            return v;
+        };
+        by_visits("sk.zero_hero", {with_record("best_combo", 90000), zero(with_record("best_combo", 49999))}, {zero(with_record("best_combo", 50000))});
+        by_visits("sk.gravity_wins", {with_count(0, 0, "bails", 90), zero(with_count(0, 0, "bails", 24))}, {zero(with_count(0, 0, "bails", 24)), zero(with_count(3, 1, "bails", 1))});
+        by_visits("t2.humble_beginnings", {zero(with_goals(0, 1, {0, 1, 2, 3, 4, 5, 6, 7, 8})), with_goals(0, 1, {9}), zero(with_goals(0, 2, {9}))},
+                  {zero(with_goals(0, 1, {0, 1, 2, 3, 4, 5, 6, 7, 8})), zero(with_goals(0, 1, {9}))});
+        const std::vector<std::string> many(st::kGapNames[9], st::kGapNames[9] + 25), most(many.begin(), many.end() - 1);
+        by_visits("sk.small_gap", {zero(with_gaps(9, 0, most)), with_gaps(9, 0, many)}, {with_gaps(9, 0, many), zero(with_gaps(9, 0, most)), zero(with_gaps(9, 0, {many.back()}))});
+        const auto with_none = [](sc::Record r, const char* medal = "") {
+            r.zero_stats = true;
+            r.medal = medal;
+            return r;
+        };
+        const auto medal = [&](int level, const char* what, bool none) {
+            sc::Record r = with_none(run(sc::Mode::Competition, level, 0, 1), what);
+            r.zero_stats = none;
+            return r;
+        };
+        by_runs("sk.bare_minimum", {run(sc::Mode::Single, 0, 0, 900000), with_none(run(sc::Mode::Single, 0, 0, 99999))}, {with_none(run(sc::Mode::Career, 0, 0, 100000))});
+        by_runs("sk.something_from_nothing", {run(sc::Mode::Single, 0, 0, 900000), with_none(run(sc::Mode::Single, 0, 0, 199999))}, {with_none(run(sc::Mode::Single, 0, 0, 200000))});
+        by_runs("sk.zero_hero", {run(sc::Mode::Combo, 0, 0, 90000)}, {with_none(run(sc::Mode::Combo, 0, 0, 50000))});
+        by_runs("sk.participation", {medal(2, "gold", false), medal(2, "none", true), medal(0, "gold", true)}, {medal(28, "bronze", true)});
+        by_runs("t2.natural_talent", {medal(2, "gold", true), medal(5, "gold", true), medal(7, "gold", false), medal(7, "silver", true)}, {medal(2, "gold", true), medal(5, "gold", true), medal(7, "gold", true)});
+        // the score file's column: there and back, a file from before it, a line without it as it was
+        const fs::path file = scratch / "zero_scores.tsv";
+        fs::remove(file);
+        const sc::Record plain = run(sc::Mode::Single, 0, 0, 5000);
+        std::ofstream(file, std::ios::binary) << "# THPSource2 scores v2\ndate\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\trules\n";
+        CHECK(sc::format_line(plain).find("\t\t\t\t") == std::string::npos && sc::append(file, plain) && sc::append(file, with_none(plain)) && sc::append(file, plain));
+        const sc::File back = sc::load(file);
+        CHECK(back.bad_lines == 0 && back.records.size() == 3 && !back.records[0].zero_stats && back.records[1].zero_stats && back.records[1].rules.empty() && !back.records[2].zero_stats);
+    }
     {   // what counts for nothing, and the order: a cheat, a park; the first time by date, whatever the file's order
         tr::Sources from;
         from.visits = {visit(0, 0), visit(sc::kCustomParkLevel, 0)};
@@ -5146,7 +5253,7 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         CHECK(tr::platinums_due(bare, log, tr::How::Play).empty());
         log.entries.pop_back();
         const tr::Progress p = tr::progress(at("t3.thps3_platinum"), world, log);
-        CHECK(last == at("t3.world_tour") && !p.met && p.value == 26 && p.target == 27 && tr::reconcile(world, log).empty());
+        CHECK(last == at("t3.world_tour") && !p.met && p.value == 27 && p.target == 28 && tr::reconcile(world, log).empty());
         // the last trophy and its platinum in one go
         tr::Sources from;
         for (int level = 23; level < 32; ++level) {
@@ -5253,7 +5360,7 @@ void test_trophy_board() {
     const tr::Board board(world, log, 1);
 
     CHECK(board.there(tr::Set::Thps2) && !board.there(tr::Set::Thps3));
-    CHECK(board.count(tr::Set::Skater).got == 3 && board.count(tr::Set::Skater).of == 62 && board.count().got == 3 && board.count().of == 123);
+    CHECK(board.count(tr::Set::Skater).got == 3 && board.count(tr::Set::Skater).of == 69 && board.count().got == 3 && board.count().of == 135);
     CHECK(board.count(tr::Grade::Bronze).got == 2 && board.count(tr::Grade::Gold).got == 1 && board.count(tr::Grade::Platinum).of == 3);
     CHECK(!board[at("sk.linked_up")].fresh && board[at("sk.combination_lock")].fresh && board.fresh([](const auto&, const auto&) { return true; }) == 2);
     CHECK(board.fresh_past(tr::Grade::Bronze) == 1 && board.fresh_past(tr::Grade::Gold) == 0);
@@ -5261,8 +5368,8 @@ void test_trophy_board() {
 
     // the platinum is not a row; earned by the records alone is not earned until it is logged
     const auto all = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::List);
-    CHECK(all.size() == 61 && all.front() == at("sk.linked_up"));
-    CHECK(board.rows(tr::Set::Skater, tr::Show::Earned, tr::Order::List).size() == 3 && board.rows(tr::Set::Skater, tr::Show::ToEarn, tr::Order::List).size() == 58);
+    CHECK(all.size() == 68 && all.front() == at("sk.linked_up"));
+    CHECK(board.rows(tr::Set::Skater, tr::Show::Earned, tr::Order::List).size() == 3 && board.rows(tr::Set::Skater, tr::Show::ToEarn, tr::Order::List).size() == 65);
     CHECK(board.rows(tr::Set::Thps1, tr::Show::Earned, tr::Order::List).empty());
     const auto newest = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Newest);
     CHECK(newest[0] == at("sk.one_breath") && newest[1] == at("sk.linked_up") && newest[2] == at("sk.combination_lock") && newest[3] == at("sk.six_figures"));
@@ -5270,7 +5377,7 @@ void test_trophy_board() {
     CHECK(tr::kRows[grades[0]].grade == tr::Grade::Gold && grades[0] == at("sk.one_breath") && tr::kRows[grades.back()].grade == tr::Grade::Bronze);
     const auto closest = board.rows(tr::Set::Skater, tr::Show::All, tr::Order::Closest);
     CHECK(place(closest, at("sk.filibuster")) < place(closest, at("sk.road_rash")) && place(closest, at("sk.road_rash")) < place(closest, at("sk.textbook")) &&
-          place(closest, at("sk.linked_up")) >= 58);
+          place(closest, at("sk.linked_up")) >= 65);
     const auto near = board.nearly(tr::Set::Skater);   // 19 / 20 and what the visit met, but 499 / 1,000 is under half
     CHECK(near.size() == 3 && place(near, at("sk.textbook")) == 3 && board.nearly(tr::Set::Thps2).empty());
 
@@ -5282,6 +5389,8 @@ void test_trophy_board() {
     p.value = 245460;
     CHECK(tr::how_far(at("t2.hangar_time"), p, st::Units::metric) == "Best: 4:05.46");
     CHECK(tr::level_of(at("t2.vive_la_planche"), world.import()) == 2 && tr::level_of(at("t2.road_trip"), world.import()) == -1 && tr::level_of(at("sk.linked_up"), world.import()) == -1);
+    CHECK(tr::how_to(at("sk.linked_up")).empty() && tr::how_to(at("sk.zero_hero")).find("deck bonus off") != std::string::npos);
+    CHECK(tr::how_to(at("t1.back_to_the_future")).find("to THPS4.") != std::string::npos && tr::how_to(at("t4.wrong_decade")).find("no speed runs") != std::string::npos);
     CHECK(tr::skater_of(at("sk.the_leap")) == 12 && tr::skater_of(at("sk.roll_call")) == -1 && tr::skater_of(at("sk.linked_up")) == -1);
     CHECK(tr::score_board(at("sk.linked_up")) == tr::ScoreBoard::Combos && tr::score_board(at("t2.road_trip")) == tr::ScoreBoard::None);
 

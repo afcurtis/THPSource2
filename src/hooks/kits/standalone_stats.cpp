@@ -81,6 +81,9 @@ constexpr std::uint32_t kSkaterPerfect = 0x3078;
 constexpr std::uint32_t kSkaterSloppy = 0x307c;
 constexpr std::uint32_t kCareerRecords = 0x00568a6c;      // a character's career record, 0x104 bytes: +0x04 all cash earned
 constexpr std::uint32_t kCareerRecordSize = 0x104;
+constexpr std::uint32_t kCareerRecordStats = 0x38;    // its ten stat bytes, 0..10 (runtime/skater_stats.cpp profile_value reads them, times ten)
+constexpr std::uint32_t kSkaterStatBonus = 0x29f8;    // the skater's own: ten shorts on top of them, in tenths: the best owned deck's (init_stats)
+constexpr std::uint32_t kStatOverride = 0x0056b7f4;   // every stat is this level when it is not 0
 constexpr std::uint32_t kSkaterSpecial = 0x2f70;      // the special meter while it is full (S12): its bits above the low 12
 constexpr std::uint32_t kGoalsGot = 0x0055fd7c;       // career: a bit per goal got this level (Career::count_things clears it at the level's start)
 constexpr std::uint32_t kLevelTable = 0x0053c1f8;     // the static level table: 0x1ac a level, ten goal rows of 0x18 from +0xb8, +0x10 the goal's text
@@ -356,6 +359,7 @@ void install() {
     g_collector->set_combo_sink([](std::int32_t level, std::int32_t skater, std::int64_t points, std::uint32_t tricks) {
         scores_combo(level, skater, points, static_cast<int>(tricks));
     });
+    opentony::scores::zero_stats_in_play = [] { return g_collector && g_collector->zero_stats(); };
     g_stats_path = std::filesystem::path(file);
     read_saved_gaps();
     g_new_gap_message = environment_wide(L"OT_NEW_GAP") == L"1";
@@ -376,6 +380,20 @@ bool cheat_on_now() {
 
 // the player's address is trusted only inside the game's image and heap, with the whole object before the arena's top
 bool plausible_object(std::uint32_t address) { return address >= 0x00400000u && address < 0x7ff00000u - kSkaterReach; }
+
+// Whether the skater rides with nothing at all: what profile_value makes a stat of, for one player. The bonus of a full special meter is a trick's to earn, no stat
+bool zero_stats_now(std::uint32_t player, std::int32_t row) {
+    if (row < 0 || row >= 20 || retail<std::uint32_t>(kStatOverride) != 0) {
+        return false;
+    }
+    const std::uint32_t stats = kCareerRecords + static_cast<std::uint32_t>(row) * kCareerRecordSize + kCareerRecordStats;
+    for (std::uint32_t k = 0; k < 10; ++k) {
+        if (static_cast<std::int8_t>(retail<std::uint8_t>(stats + k)) > 0 || retail<std::int16_t>(player + kSkaterStatBonus + 2 * k) > 0) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // The trick stack and the best combo's text of the player at one poll (S5). Reads only.
 class GuestStack final : public statscol::StackReader {
@@ -497,6 +515,7 @@ void stats_each_poll() {
             // (a speed run gives its cash back to the record every poll: what it gave back is added, so the stats count it as earned)
             s.cash = retail<std::uint32_t>(kCareerRecords + static_cast<std::uint32_t>(s.skater) * kCareerRecordSize + 4) + speed_run_cash_taken(s.skater);
         }
+        s.zero_stats = zero_stats_now(s.player, s.skater);
         s.skater = skater_of_row(s.skater);   // (the cash above by the game's row: who it is by the files' number)
         if (s.mode == 1) {
             s.goals = thps4_active() ? thps4_goals_of_run() : retail<std::uint32_t>(kGoalsGot) & 0x3ffu;

@@ -20,6 +20,8 @@ include it):
 
 **The `rules` column (plans PSXAssets.md A7):** a 15th, last on the column line: `thps1`, `thps3` or `thps4` for a run played with those moves (`docs/MOVES.md`), written only on those lines; empty or missing is THPS2's. Imported tricks alone never tag a run. A new best, a placing and TO BEAT count runs of the same moves only (`with_rules`, `new_bests`). The game's boards show the moves chosen now, the launcher's Leaderboard opens on All movesets (every run ranked together, a Moves column says whose; `board_rules` none) and has a list for one game's alone, always there with every choice whatever runs there are (`moves_offered`: THPS1, THPS2, THPS3, THPS4; one with no runs says so; 2026-12-25). An older build passes the column by (it shows a tagged run among the rest). A file without it gets the new column line before the next line written.
 
+**The `stats` column (2026-12-26):** a 16th: `zero` for a run ridden with every stat at 0 and no deck bonus (the trophies, `docs/launcher/trophies.md`), written only on those lines; no board goes by it.
+
 `date` is local time; `mode` is `career`, `single`, `speedrun` (a Goals Speed Run to every goal but the 100% one), `speedrun_cash` (one to 100%),
 `competition` or `combo`; `level` 0 to 12, 13 for a park editor level ("Custom park"); `skater` is the game's character number; 20 on are the discs' skaters (docs/PSX_ASSETS.md "New skaters"); `initials` keep their spaces. A speed run's
 `time_ms` is its game time and its `score` the trick score when it ended; a competition's `judged` is the judges' total in tenths (178.6), `medal` gold, silver,

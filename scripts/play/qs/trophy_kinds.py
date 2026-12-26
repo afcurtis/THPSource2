@@ -14,6 +14,10 @@ earned live and logged once. Cases:
     thps4     THPS4's College in its career (thps34/sweep4.py), the fliers
     ease      Private Carrera's second special of two, the first in another visit
     speed     the fifth level with a 100% speed run, the Hangar's under four minutes
+    right, wrong   the last six of THPS1's 36 goals in a speed run with THPS1's moves, with THPS4's; the other set's trophy is not earned
+    zero      zero stats as the launcher sets them (Arcade, [Arcade] Stats and DeckPremium): a run, a combo (the fourth moveset's too), 25 bails; a first run with one stat at 1 marks no visit
+    humble    zero stats in Arcade's CAREER, the Hangar's ten goals; the same with the deck bonus on earns nothing
+    talent    zero stats in Marseille's contest: the third gold
     lip, pro  Kona's tombstone with the 50th lip trick, Tony Hawk's goal with the fifth of the pros': need RIDES and build/psx-assets/imported
 About a minute a case (contests three). DIR: default build/thps4-import, which must have THPS3 and THPS4.
 """
@@ -50,7 +54,7 @@ class Seed:
     """A stats.tsv and a highscores.tsv of made-up play"""
 
     def __init__(self) -> None:
-        self.stats, self.scores, self.count = ["# THPSource2 stats v1"], ["# THPSource2 scores v1", "date\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\trules"], 0
+        self.stats, self.scores, self.count = ["# THPSource2 stats v1"], ["# THPSource2 scores v1", "date\tmode\tlevel\tlevel_name\tskater\tskater_name\tinitials\tscore\ttime_ms\tjudged\tmedal\ttricks\tsplits\tset\trules\tstats"], 0
 
     def visit(self, level: int, skater: int, day: int = 1, seconds: int = 70, counters: str = "tricks=1", tricks: tuple = (), records: tuple = ()) -> None:
         self.count += 1
@@ -312,6 +316,83 @@ def thps4(case: str, level: int, row: int, imported: Path, wanted: list[str], se
     return verdict(case, folder, (ROOT / f"build/play/thps34/career4/goals{level}_{row}/run.txt").read_text(), wanted)
 
 
+def settings(folder: Path, stats: str, bonus: int) -> dict[str, str]:
+    """The launcher's settings file with Edit Stats' ten stats, the same for all twenty skaters, and the deck bonus"""
+    file = folder / "THPSource2.ini"
+    file.write_text(f"[Game]\r\nQuickSkater=0\r\nQuickLook=0\r\n[Arcade]\r\nStats={','.join([stats] * 20)}\r\nDeckPremium={','.join([str(bonus)] * 20)}\r\n")
+    return {"OPENTONY_SETTINGS": sw._wine_z_path(file)}
+
+
+def not_earned(folder: Path, names: list[str]) -> bool:
+    file = folder / "trophies.tsv"
+    got = [i for i in names if file.exists() and f"\n{i}\t" in file.read_text()]
+    print(f"{'FAIL' if got else 'ok  '} not earned: {' '.join(names)}")
+    return not got
+
+
+def moveset(case: str, moves: str, wanted: str, other: str) -> bool:
+    folder, seed = folder_of(case), Seed()
+    for level in (15, 16, 18, 19, 21):
+        for rules in (1, 4):
+            seed.visit(level, 0, counters=f"tricks=1\trules={rules}", records=tuple(("goal", f"{goal}. A goal") for goal in range(6)))
+    seed.write(folder)
+    # the switch gives a speed run its goals in the career's record alone: the word that Career::give_goal sets with it is poked
+    env = {**quick(0, 0), **files(folder), "OT_LEVEL_SET": "thps1", "OT_MOVES": moves, "OT_QUICK_MODE": "speedrun", "OT_SPEED_RUN_TEST": "400", "OT_POKE_AT_POLL": "800:0055fd7c=0x3f"}
+    return all([verdict(case, folder, run(f"kinds-{case}", 1300, [], env), [wanted]), not_earned(folder, [other])])
+
+
+def zero() -> bool:
+    folder, seed = folder_of("zero"), Seed()
+    for rules in (1, 3, 4):
+        seed.visit(0, 0, counters=f"tricks=1\trules={rules}")
+        seed.stats.append(f"record\t{10**12 + seed.count}\tbest_combo\t100000\t")
+    keys = [{"poll": 760, "key": "down", "hold": 3}, {"poll": 775, "key": "down", "hold": 3}, {"poll": 790, "key": "down", "hold": 3}, {"poll": 820, "key": "enter", "hold": 3}, {"poll": 920, "key": "enter", "hold": 3}]
+    boot = {"OT_ARCADE": "1", "OT_INITIALS": "TST"}
+    seed.write(folder)
+    text = run("kinds-zero-a", 1800, keys, {**files(folder), **boot, **settings(folder, "0000000001", 0), "OT_WATCH_WORDS": f"{PLAYER:08x}"})
+    (folder / "run-one.txt").write_text(text)
+    unmarked = "zero_stats" not in (folder / "stats.tsv").read_text() and "stats 0 0 0 0 0 0 0 0 0 1, deck bonus off" in text
+    print(f"{'ok  ' if unmarked else 'FAIL'} zero: one stat at 1, no visit marked")
+    live = [(int(p), int(v, 16)) for p, v in re.findall(r"watch poll (\d+): 0056a960 \w+ -> (\w+)", text) if int(v, 16) != 0]
+    start, skater = live[-1]
+    done = start + 3000
+    seed.write(folder)
+    (folder / "trophies.tsv").unlink(missing_ok=True)
+    keys += [{"poll": p, "key": "enter", "hold": 2} for p in range(done + 1200, done + 3000, 150)]
+    pokes = [f"{done}:{skater + 0x16C:08x}={200_000:#x}", f"{start + 400}:{skater + 0x174:08x}={(3 << 16) + 25:#x}", f"{start + 500}:{skater + 0x178:08x}={100_000:#x}"]
+    text = run("kinds-zero", done + 3000, keys, {**files(folder), **boot, **settings(folder, "0000000000", 0), "OT_POKE_AT_POLL": ",".join(pokes)})
+    rode = "stats 0 0 0 0 0 0 0 0 0 0, deck bonus off" in text and "zero_stats=1" in (folder / "stats.tsv").read_text()
+    return all([verdict("zero", folder, text, ["sk.gravity_wins", "sk.zero_hero", "sk.time_traveller", "sk.bare_minimum", "sk.something_from_nothing"]), rode, unmarked])
+
+
+def humble() -> bool:
+    right = []
+    for case, bonus in (("humble", 0), ("humble-deck", 1)):
+        folder, seed = folder_of(case), Seed()
+        seed.write(folder)
+        keys = [{"poll": 750, "key": "enter", "hold": 2}, {"poll": 1250, "key": "enter", "hold": 2}]   # (the page opens on the Hangar)
+        text = run(f"kinds-{case}", 3500, keys, {**files(folder), "OT_ARCADE": "1", "OT_CAREER_TEST": "600:0x3ff", **settings(folder, "0000000000", bonus)})
+        right.append(verdict(case, folder, text, ["t2.barrel_of_laughs", *([] if bonus else ["t2.humble_beginnings"])]))
+        right.append(not_earned(folder, ["t2.humble_beginnings"]) if bonus else "zero_stats=1" in (folder / "stats.tsv").read_text())
+    return all(right)
+
+
+def talent() -> bool:
+    folder, seed = folder_of("talent"), Seed()
+    for level in (5, 7):
+        seed.scores.append(f"2026-10-01 13:00:00\tcompetition\t{level}\tL\t0\tS\tAAA\t60000\t\t950\tgold\t\t\t\t\tzero")
+    seed.write(folder)
+    (folder / "arcade_career.tsv").write_text(CAREER_HEADER + GAMES["thps2"]["seed"])
+    keys, poll = [{"poll": 750, "key": "enter", "hold": 2}], 850
+    for _ in range(GAMES["thps2"]["downs"]):
+        keys.append({"poll": poll, "key": "down", "hold": 2})
+        poll += 40
+    keys.append({"poll": poll + 60, "key": "enter", "hold": 2})
+    keys += [{"poll": p, "key": "enter", "hold": 2} for p in range(poll + 600, 15000, 300)]
+    text = run("kinds-talent", 15000, keys, {**files(folder), "OT_ARCADE": "1", "OT_INITIALS": "TST", "OT_COMPETITION_TEST": "60000", **settings(folder, "0000000000", 0)})
+    return verdict("talent", folder, text, ["t2.natural_talent"])   # (the seed's golds are the medal: past play)
+
+
 def fliers(imported: Path) -> bool:
     return thps4("thps4", 0, 3, imported, ["t4.party_planner"], Seed())
 
@@ -337,7 +418,8 @@ def main() -> int:
         del args[at : at + 2]
     cases = {"many": many, "pair": pair, "career": career, "contest2": lambda: contest("thps2", imported), "contest1": lambda: contest("thps1", imported),
              "contest3": lambda: contest("thps3", imported), "held": held, "gaps": gaps, "burnside": burnside, "island": lambda: island(imported), "thps4": lambda: fliers(imported),
-             "ease": ease, "speed": speed, "lip": lip, "pro": pro}
+             "ease": ease, "speed": speed, "right": lambda: moveset("right", "thps1", "t1.no_manual", "t1.back_to_the_future"),
+             "wrong": lambda: moveset("wrong", "thps4", "t1.back_to_the_future", "t1.no_manual"), "zero": zero, "humble": humble, "talent": talent, "lip": lip, "pro": pro}
     if any(a not in cases for a in args):
         print(__doc__)
         return 2
