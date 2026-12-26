@@ -6,8 +6,14 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <exception>
+#include <mutex>
+#include <system_error>
+#include <thread>
 
 namespace thpsource2 {
 
@@ -180,6 +186,126 @@ bool lzma_raw(const std::uint8_t* in, std::size_t in_size, std::uint8_t* out, st
 }
 
 }  // namespace
+
+// The hunks after the one being read, unpacked by a thread a core while the caller writes. Only the caller reads the file and adds to or takes from `jobs_`
+class ChdFile::Ahead {
+public:
+    explicit Ahead(ChdFile& chd) : chd_(chd) {
+        const unsigned cores = std::min(std::thread::hardware_concurrency(), 16u);
+        for (unsigned t = 0; cores > 1 && t < cores; ++t) {
+            try {
+                threads_.emplace_back([this] { work(); });
+            } catch (const std::system_error&) {   // (no more threads to have: those there do it, or the caller alone)
+                break;
+            }
+        }
+    }
+    ~Ahead() {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+        }
+        wake_.notify_all();
+        for (std::thread& t : threads_) {
+            t.join();
+        }
+    }
+    Ahead(const Ahead&) = delete;
+    Ahead& operator=(const Ahead&) = delete;
+
+    // `hunk` into `out` if it was asked for before; those before it are dropped, all of them after a jump. False: not here
+    bool take(std::uint32_t hunk, std::vector<std::uint8_t>& out, bool& ok, std::string& error) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (!jobs_.empty() && jobs_.front()->hunk != hunk) {
+            jobs_.pop_front();
+        }
+        if (jobs_.empty()) {
+            return false;
+        }
+        const std::shared_ptr<Job> job = std::move(jobs_.front());
+        jobs_.pop_front();
+        if (job->state == Job::kWaiting) {   // no thread has come to it: done here
+            job->state = Job::kTaken;
+            lock.unlock();
+            run(*job);
+        } else {
+            done_.wait(lock, [&] { return job->state == Job::kDone; });
+        }
+        out = std::move(job->out);
+        ok = job->ok;
+        error = std::move(job->error);
+        return true;
+    }
+
+    // Asks for the hunks from `from` on until `count` are on their way
+    void ask(std::uint32_t from, std::uint32_t count) {
+        count = std::min(count, static_cast<std::uint32_t>(threads_.size()) * 4);
+        const std::uint32_t have = static_cast<std::uint32_t>(jobs_.size());   // (only this thread changes the list)
+        for (std::uint32_t k = have; k < count && from + k < chd_.hunk_count(); ++k) {
+            if (chd_.map_[from + k].length > 2 * static_cast<std::uint64_t>(chd_.hunk_bytes_)) {
+                break;   // a damaged map: its turn will tell, one at a time
+            }
+            auto job = std::make_shared<Job>();
+            job->hunk = from + k;
+            if (!chd_.load(job->hunk, job->packed, job->error)) {
+                job->state = Job::kDone;
+            }
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                jobs_.push_back(std::move(job));
+            }
+            wake_.notify_one();
+        }
+    }
+
+private:
+    struct Job {
+        enum State { kWaiting, kTaken, kDone };
+        std::uint32_t hunk = 0;
+        State state = kWaiting;
+        Packed packed;
+        std::vector<std::uint8_t> out;
+        std::string error;
+        bool ok = false;
+    };
+    void run(Job& job) const {
+        try {
+            job.ok = chd_.decode(job.packed, job.out, job.error);
+        } catch (const std::exception& problem) {   // (no memory left)
+            job.ok = false;
+            job.error = problem.what();
+        }
+    }
+    void work() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        while (true) {
+            std::shared_ptr<Job> job;
+            wake_.wait(lock, [&] {
+                const auto it = std::find_if(jobs_.begin(), jobs_.end(), [](const auto& each) { return each->state == Job::kWaiting; });
+                job = it == jobs_.end() ? nullptr : *it;
+                return stop_ || job != nullptr;
+            });
+            if (stop_) {
+                return;
+            }
+            job->state = Job::kTaken;
+            lock.unlock();
+            run(*job);
+            lock.lock();
+            job->state = Job::kDone;
+            done_.notify_one();
+        }
+    }
+
+    ChdFile& chd_;
+    std::mutex mutex_;
+    std::condition_variable wake_, done_;
+    std::deque<std::shared_ptr<Job>> jobs_;   // hunks in a row
+    bool stop_ = false;
+    std::vector<std::thread> threads_;
+};
+
+ChdFile::~ChdFile() = default;
 
 std::uint16_t ChdFile::crc16(const std::uint8_t* data, std::size_t size) {
     std::uint16_t crc = 0xffff;
@@ -426,7 +552,7 @@ bool ChdFile::decode_map(std::uint64_t map_offset) {
     return true;
 }
 
-bool ChdFile::unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, std::vector<std::uint8_t>& out) {
+bool ChdFile::unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, std::vector<std::uint8_t>& out, std::string& error) const {
     const std::size_t size = hunk_bytes_;
     if (codec == kZlib) {
         return inflate_raw(in.data(), in.size(), out.data(), size);
@@ -450,14 +576,14 @@ bool ChdFile::unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, s
         return true;
     }
     if (codec != kCdzl && codec != kCdlz) {
-        error_ = "a hunk is packed with " + codec_name(codec) + ", which this launcher cannot read (make the CHD again with chdman's default "
+        error = "a hunk is packed with " + codec_name(codec) + ", which this launcher cannot read (make the CHD again with chdman's default "
                  "codecs, or use the .bin/.cue: chdman extractcd)";
         return false;
     }
     // {ECC bits: a bit a frame}{the sector data's packed size: 2 bytes, or 3 when a hunk is 64 KB or more}{sector data}{subcode}
     const std::uint32_t frames = hunk_bytes_ / kFrame;
     if (frames == 0 || hunk_bytes_ % kFrame != 0) {
-        error_ = "a CD hunk of " + std::to_string(hunk_bytes_) + " bytes";
+        error = "a CD hunk of " + std::to_string(hunk_bytes_) + " bytes";
         return false;
     }
     const std::size_t ecc_bytes = (frames + 7) / 8, length_bytes = size < 65536 ? 2 : 3, header = ecc_bytes + length_bytes;
@@ -485,48 +611,57 @@ bool ChdFile::unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, s
 
 bool ChdFile::is_flac(std::uint32_t hunk) const { return hunk < map_.size() && map_[hunk].type < 4 && codecs_[map_[hunk].type] == kCdfl; }
 
-bool ChdFile::read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out) {
-    error_.clear();   // (a damaged hunk fails the file it is in, not those after it)
+bool ChdFile::load(std::uint32_t hunk, Packed& packed, std::string& error) {
     if (hunk >= map_.size()) {
-        error_ = "a read past the CHD's end";
+        error = "a read past the CHD's end";
         return false;
     }
-    out.assign(hunk_bytes_, 0);
     MapEntry e = map_[hunk];
     for (int depth = 0; e.type == 5; ++depth) {   // a copy of an earlier hunk
         if (e.offset >= map_.size() || depth > 64) {
-            error_ = "the CHD's hunk map is damaged";
+            error = "the CHD's hunk map is damaged";
             return false;
         }
         hunk = static_cast<std::uint32_t>(e.offset);
         e = map_[hunk];
     }
+    packed.hunk = hunk;
+    packed.entry = e;
     if (e.type == 7) {
         return true;
     }
     if (e.type == 6) {
-        error_ = "a hunk is in a parent CHD";
+        error = "a hunk is in a parent CHD";
         return false;
     }
-    std::vector<std::uint8_t> packed(e.length);
+    packed.bytes.resize(e.length);
     file_.clear();
     file_.seekg(static_cast<std::streamoff>(e.offset));
-    file_.read(reinterpret_cast<char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+    file_.read(reinterpret_cast<char*>(packed.bytes.data()), static_cast<std::streamsize>(packed.bytes.size()));
     if (!file_) {
-        error_ = "the CHD is cut short";
+        error = "the CHD is cut short";
         return false;
     }
+    return true;
+}
+
+bool ChdFile::decode(Packed& packed, std::vector<std::uint8_t>& out, std::string& error) const {
+    const MapEntry& e = packed.entry;
     if (e.type == 8) {
-        out = std::move(packed);
+        out = std::move(packed.bytes);
         return true;
     }
     if (e.type == 4) {
-        out = std::move(packed);
+        out = std::move(packed.bytes);
     } else {
+        out.assign(hunk_bytes_, 0);
+        if (e.type == 7) {
+            return true;
+        }
         const std::uint32_t codec = codecs_[e.type];
-        if (!unpack(codec, packed, out)) {
-            if (error_.empty()) {
-                error_ = "hunk " + std::to_string(hunk) + " is damaged (" + codec_name(codec) + ")";
+        if (!unpack(codec, packed.bytes, out, error)) {
+            if (error.empty()) {
+                error = "hunk " + std::to_string(packed.hunk) + " is damaged (" + codec_name(codec) + ")";
             }
             return false;
         }
@@ -535,10 +670,31 @@ bool ChdFile::read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out) {
         }
     }
     if (crc16(out.data(), out.size()) != e.crc) {
-        error_ = "hunk " + std::to_string(hunk) + " is damaged (its check fails)";
+        error = "hunk " + std::to_string(packed.hunk) + " is damaged (its check fails)";
         return false;
     }
     return true;
+}
+
+bool ChdFile::read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out) {
+    error_.clear();   // (a damaged hunk fails the file it is in, not those after it)
+    Packed packed;
+    return load(hunk, packed, error_) && decode(packed, out, error_);
+}
+
+bool ChdFile::next_hunk(std::uint32_t hunk) {
+    run_ = hunk == last_ + 1 ? std::min(run_ + 1, 1024u) : 0;
+    last_ = hunk;
+    bool ok = false;
+    error_.clear();
+    const bool here = ahead_ && ahead_->take(hunk, cache_, ok, error_);
+    if (run_ >= 4) {   // further ahead the longer it has gone straight on: little is unpacked for nothing where a file ends
+        if (!ahead_) {
+            ahead_ = std::make_unique<Ahead>(*this);
+        }
+        ahead_->ask(hunk + 1, run_);
+    }
+    return here ? ok : read_hunk(hunk, cache_);
 }
 
 bool ChdFile::read(std::uint64_t at, std::uint8_t* out, std::size_t size) {
@@ -550,7 +706,7 @@ bool ChdFile::read(std::uint64_t at, std::uint8_t* out, std::size_t size) {
         const auto hunk = static_cast<std::uint32_t>(at / hunk_bytes_);
         if (hunk != cached_) {
             cached_ = 0xffffffffu;
-            if (!read_hunk(hunk, cache_)) {
+            if (!next_hunk(hunk)) {
                 return false;
             }
             cached_ = hunk;

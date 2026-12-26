@@ -6508,6 +6508,39 @@ void test_ps1_levels(const fs::path& scratch) {
     const fs::path chd = scratch / "thps4.chd";
     write_chd(chd, disc, false);
 
+    // read straight on (the next hunks unpacked on other threads), with jumps, and with bytes damaged: what each hunk gives by itself, errors too
+    {
+        std::string whole = read_file(chd);
+        for (std::size_t k = whole.size() / 2; k < whole.size() / 2 + 40000 && k < whole.size(); k += 9000) {
+            whole[k] = static_cast<char>(whole[k] ^ 0x55);
+        }
+        std::ofstream(scratch / "bytes.chd", std::ios::binary) << whole;
+        int failed = 0;
+        for (const char* name : {"thps4.chd", "bytes.chd"}) {
+            std::string why;
+            const auto on = ChdFile::open(scratch / name, why), alone = ChdFile::open(scratch / name, why);
+            CHECK(on && alone && on->hunk_count() > 30);
+            if (!on || !alone) {
+                continue;
+            }
+            const std::uint32_t hunks = on->hunk_count();
+            std::vector<std::uint32_t> order;
+            for (std::uint32_t h = 0; h < hunks; ++h) order.push_back(h);
+            for (std::uint32_t h = 3; h < 20; ++h) order.push_back(h);
+            for (std::uint32_t h = 22; h < hunks; ++h) order.push_back(h);   // a little on, among those asked for
+            for (std::uint32_t h = 0; h < 12; ++h) order.push_back(h);       // left with hunks on their way
+            bool same = true;
+            for (const std::uint32_t h : order) {
+                std::vector<std::uint8_t> a(on->hunk_bytes()), b;
+                const bool got_a = on->read(static_cast<std::uint64_t>(h) * on->hunk_bytes(), a.data(), a.size()), got_b = alone->read_hunk(h, b);
+                same = same && got_a == got_b && on->error() == alone->error() && (!got_a || a == b);
+                failed += got_a ? 0 : 1;
+            }
+            CHECK(same);
+            CHECK((failed != 0) == (std::string(name) == "bytes.chd"));
+        }
+    }
+
     // the CHD reads as a disc: frame 16's descriptor, the root, a file across hunks
     std::string error;
     auto image = DiscImage::open(chd, error);

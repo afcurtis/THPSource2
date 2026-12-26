@@ -15,6 +15,7 @@ namespace thpsource2 {
 
 class ChdFile {
 public:
+    ~ChdFile();
     static bool is_chd(const std::filesystem::path& path);
     static std::unique_ptr<ChdFile> open(const std::filesystem::path& path, std::string& error);
 
@@ -33,7 +34,8 @@ public:
     };
     const std::vector<Track>& gd_tracks() const { return gd_tracks_; }
 
-    // `size` bytes from logical offset `at` (hunks unpacked as needed; the last one is kept); false with error() set when a hunk cannot be read
+    // `size` bytes from logical offset `at` (hunks unpacked as needed; the last one is kept, and a read that goes straight on has
+    // the next ones unpacked on the other cores meanwhile); one thread at a time; false with error() set when a hunk cannot be read
     bool read(std::uint64_t at, std::uint8_t* out, std::size_t size);
     bool read_hunk(std::uint32_t hunk, std::vector<std::uint8_t>& out);
     bool is_flac(std::uint32_t hunk) const;   // packed as sound (cdfl)
@@ -51,7 +53,17 @@ private:
     };
     bool decode_map(std::uint64_t map_offset);
     void read_gd_tracks(std::uint64_t at);
-    bool unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, std::vector<std::uint8_t>& out);
+    // A hunk on its way: load() reads it from the file (the caller's thread only), decode() unpacks and checks it (any thread)
+    struct Packed {
+        std::uint32_t hunk = 0;   // the one it is a copy of, if it is
+        MapEntry entry;
+        std::vector<std::uint8_t> bytes;
+    };
+    bool load(std::uint32_t hunk, Packed& packed, std::string& error);
+    bool decode(Packed& packed, std::vector<std::uint8_t>& out, std::string& error) const;
+    bool unpack(std::uint32_t codec, const std::vector<std::uint8_t>& in, std::vector<std::uint8_t>& out, std::string& error) const;
+    class Ahead;
+    bool next_hunk(std::uint32_t hunk);   // `hunk` into cache_
 
     std::ifstream file_;
     std::uint32_t codecs_[4] = {};
@@ -61,7 +73,10 @@ private:
     std::vector<Track> gd_tracks_;
     std::vector<std::uint8_t> cache_;
     std::uint32_t cached_ = 0xffffffffu;
+    std::uint32_t last_ = 0xffffffffu;   // the hunk read before, and how many in a row led to it
+    std::uint32_t run_ = 0;
     std::string error_;
+    std::unique_ptr<Ahead> ahead_;   // made by the first long read; last, so its threads end before what they read
 };
 
 }  // namespace thpsource2

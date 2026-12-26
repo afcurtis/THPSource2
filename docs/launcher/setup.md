@@ -18,7 +18,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
      `.mdf`), 2336-byte Mode 2 or 2448 bytes with the subchannel; an image that starts late (a pregap, a container header such as `.nrg`) is found by
      searching its first 8 MB for the volume descriptor. A `.cue` sheet stands for its data track (the `FILE` before the first `MODE1`/`MODE2` track);
      an audio track (`Track 2.bin`) for the data track a cue sheet beside it names, or its own name points to (`Track 1`/`Track 01`). A CD CHD v5
-     (`core/chd.cpp`: the Huffman-coded hunk map, plain/copy hunks, `zlib`, `lzma`, `cdzl`, `cdlz`; no FLAC, no parent) reads as 2448-byte frames
+     (`core/chd.cpp`: the Huffman-coded hunk map, plain/copy hunks, `zlib`, `lzma`, `cdzl`, `cdlz`, `cdfl`; no parent; a read that goes straight on has the next hunks unpacked by a thread a core, `ChdFile::Ahead`, the file itself read by the caller only) reads as 2448-byte frames
      under the same ISO 9660 reader;
    - an Inno Setup installer, such as the "repacks" of download sites (`core/inno_setup.cpp`, Inno Setup 5.0 to 6.x): its files are read out of it,
      nothing is installed or run. The loader table gives the setup header; its two CRC-checked LZMA blocks are the entries and the data entries. The
