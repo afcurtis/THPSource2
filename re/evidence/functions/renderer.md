@@ -409,9 +409,9 @@ geometry witness is the `0x004d14d0` call above.
 ## Native pre-backend packet boundary
 
 The native recreation now carries this proven portion of the path in
-[`render_packet_builder.hpp`](../../src/trg/render_packet_builder.hpp) and
+[`render_packet_builder.hpp`](../../../src/trg/render_packet_builder.hpp) and
 `render_packet_builder.cpp`. `GameplaySession::render_packets()` obtains the
-current [`LevelRenderSnapshot`](../../src/trg/level_render_snapshot.hpp) from
+current [`LevelRenderSnapshot`](../../../src/trg/level_render_snapshot.hpp) from
 the loaded TRG/PSX runtime and turns each face into a renderer packet. The
 builder applies the recovered Q12 object-position/camera transform, preserves
 the `0xb0` polygon format and the three-or-four vertex decision, carries the

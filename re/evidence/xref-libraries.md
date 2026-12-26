@@ -2,7 +2,7 @@
 
 Status: reviewed 2026-10-07. Canonical build `executables.thps2_pc`. Inputs: `scripts/match_library_signatures.py`
 (`re/xref/library-matches.yml`), `re/symbols/scope.yml`, `re/xref/attribution.yml`, `re/xref/milestones.yml`;
-policy in `docs/phases/PHASE_4_SUMMARY.md` ("Scope and the completion target").
+policy in the plans folder's archived `PHASE_4_SUMMARY.md` ("Scope and the completion target").
 
 ## C runtime: byte equality with the VC6 libraries
 
@@ -122,6 +122,6 @@ bytes before this milestone). Its attribution proposals:
 * Everything else (the runs the evidence cannot place) stays unattributed and is assigned to a sub-milestone by
   its neighbours in `milestones.yml`, with the reason in the row.
 
-Function and byte counts per sub-milestone are produced by `tony xref coverage`; `docs/phases/PHASE_4_SUMMARY.md` has
+Function and byte counts per sub-milestone are produced by `tony xref coverage`; the plans folder's archived `PHASE_4_SUMMARY.md` has
 the table. Natives inside a tagged range (`CRT_SplitPath`, `CRT_StrICmp`, `ResourceStream_Close`,
 `PKR2_SeekResource`, `PKR2_ReadResource`, the eleven `d3dfunc` natives) are in scope by definition.

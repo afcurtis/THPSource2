@@ -28,6 +28,10 @@ __pycache__/
 .venv/
 *.egg-info/
 
+# Logs and local secrets
+*.log
+.env
+
 # IDE / OS
 .idea/
 .vscode/
@@ -56,6 +60,7 @@ __pycache__/
 /release/
 /dist/
 *.zip
+*.tar.gz
 *.sha256
 
 # Crash leftovers: a Windows redirect to NUL, Linux core dumps from Wine/gdb runs, minidumps
@@ -69,3 +74,14 @@ __pycache__/
 *.[Dd][Ll][Ll]
 *.[Pp][Kk][Rr]
 *.[Ii][Mm][Gg]
+
+# Disc images (the launcher imports discs of four games), game archives, PSX models and saves
+*.[Cc][Hh][Dd]
+*.[Cc][Uu][Ee]
+*.[Bb][Ii][Nn]
+*.[Ii][Ss][Oo]
+*.[Gg][Dd][Ii]
+*.[Cc][Dd][Ii]
+*.[Pp][Ss][Xx]
+*.[Ww][Aa][Dd]
+*.[Ss][Aa][Vv]

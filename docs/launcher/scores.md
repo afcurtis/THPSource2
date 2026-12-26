@@ -4,7 +4,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## Scores
 
-Plan: `docs/plans/highscores.md` (THPS2 docs). The game keeps its score tables in the save image, so without a loaded save they are lost. The score file
+Plan: `plans/Complete/Enhancements/highscores[complete].md` (plans folder). The game keeps its score tables in the save image, so without a loaded save they are lost. The score file
 keeps every finished run instead, with no save: `<install>\Saves\highscores.tsv`, UTF-8, tab separated, one line a run, appended by the game the moment a run
 ends and never rewritten. The format, the writer and the reader are one header, `src/launcher/scores.hpp` (standard library only: the launcher and the game's DLL
 include it):

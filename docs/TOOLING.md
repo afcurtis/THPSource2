@@ -13,7 +13,7 @@
 | WineDbg | Win32 debugging bridge | supplied by Wine |
 | GDB with Python | runtime RE | system package |
 | file / 7-Zip / xorriso / libcdio | disc-image inspection | system packages |
-| CMake / Ninja / Clang | future reconstruction | system packages |
+| CMake / Ninja / Clang | the native, hooked and standalone builds | system packages |
 | Visual C++ 6.0 SP3 | matching retail compiler/linker | pinned media extracted under `.tools/vc6` and run with Wine |
 | jq / ripgrep | trace/decomp inspection | system packages |
 
@@ -29,6 +29,19 @@ PyGhidra installation used by linked worktrees. Running an editable `tony`
 entry point from another environment is allowed for lightweight commands, but
 `tony doctor` reports a `python-env` warning and points back to the wrapper when
 Ghidra/PyGhidra operations may be unavailable there.
+
+Decompile one function with `tony ghidra decompile 0x0041c2d0 --output build/ghidra/decomp/game-loop.c` (stdout without `--output`).
+Generated decompilation stays under `build/`; only reviewed conclusions go into `re/evidence/`.
+
+## Build identity
+
+Every address and structure claim belongs to one executable build. `tony media identify --record` and
+`tony exe identify game/installed/<exe> --record` record hashes, `tony verify` checks them. Never mix addresses of other
+regional, demo or patched builds without recording the mapping. Never change the canonical files in `game/`: probe asset or data semantics on
+a copy in `build/experiments/<name>/`, one field at a time, with both hashes, the mutation and the observation recorded.
+
+`tony exe patch-nocd` checks the retail hash and writes `THawk2.nocd.exe` beside it (CD audio-TOC gate bypassed); `tony run` and
+`tony play` use that copy by themselves.
 
 ## Wine
 
@@ -165,6 +178,17 @@ tony replay native build/recordings/retail/run.otrec
 Native divergence is expected until the corresponding behavior is recovered;
 the command reports only the first captured field that differs.
 
+### Recording format
+
+Canonical: binary **OTREC2** (first eight bytes `OTREC2\0\0`). The versioned header holds bounded section offsets for the initial
+state, frame index, snapshots, event/timer data and metadata. A frame keeps normalized before/after snapshots and, when captured
+in-process, the original `0x3210` player blobs and six-word timing observations. Causal events are length-delimited
+(`type`, `version`, `size`, frame, phase), so a new event does not resize existing frames.
+
+`tony.recording.load_recording(path)` is the format boundary: OTREC2, legacy JSONL `.otrec` and fixed-layout `.otcap` all come back as the same
+`Recording`/`RecordingFrame`. JSONL is an export and debug view (`tony record dump`, `tony record export-json`); the GDB adapter still
+reads it, in-process captures write OTREC2.
+
 ## Scenario manifests
 
 First-class bounded runs live under `re/scenarios/`. A manifest describes the
@@ -205,23 +229,36 @@ The archived Microsoft media remains subject to its original licensing; availabi
 
 `tony doctor` checks that GDB has embedded Python support. `tony debug` runs WineDbg's GDB proxy with a fixed local port, then connects GDB and loads `re/gdb/bootstrap.gdb`.
 
+Attach to a running game with `tony debug --pid auto` (`auto` asks WineDbg for the Windows PID; a manual PID is the one
+`winedbg --command "info proc"` shows, not the Linux PID).
+
+Helpers of `re/gdb/bootstrap.py` in the GDB session (addresses are the canonical retail build's; the probes: `re/README.md`):
+
+```text
+tony-thps2                          known addresses and build identity
+tony-bp-thps2 level_loop            break at a named address (cd_check, physics_dispatch, ...)
+tony-bp 0x004bb240 temporary        one-shot address breakpoint
+tony-modules                        loaded Wine module ranges
+tony-read32 0x004bb240              a little-endian uint32
+tony-hexdump 0x004bb240 32          print a memory region
+tony-dump 0x004bb240 32 build/x.bin save raw memory
+```
+
+## Asset explorer
+
+A local browser view of extracted asset packages (models, scene and collision meshes, textures, blockmap):
+
+```bash
+tony assets extract-psx build/assets/all-pkr/files/data/SKB1.PSX --output build/assets/psx-skb1 --force
+tony assets explore --open                         # every package under build/assets
+tony assets explore build/assets/psx-skb1 --open   # one package
+```
+
+Serves `127.0.0.1:8765` (`--host`, `--port`); stop with Ctrl-C.
+
 ## Disc images
 
 `tony media identify` never writes the image and records the detected layout. `tony media tracks` reports the ISO filesystem volume and any raw sectors beyond it as unclassified regions. `tony media list` probes the normalized filesystem without modifying the source. `tony media extract` writes to `build/` only: raw Mode 2/Form 1 CD images are converted from 2352-byte sectors to 2048-byte ISO payloads, then extracted with xorriso. Each extraction writes a manifest containing source/output hashes, sector parameters, raw-tail metadata, and tool versions.
-
-## Not initial dependencies
-
-Do not add these until a concrete need appears:
-
-- Frida
-- DynamoRIO
-- Intel PIN
-- QEMU/86Box
-- PCSX-Redux
-- SDL
-- PartyMod or other THPS projects as Git submodules
-
-External research can still be consulted; see `references/README.md`.
 
 ## Bootstrap coverage
 

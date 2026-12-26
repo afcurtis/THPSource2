@@ -337,8 +337,8 @@ shared vertex table.
 ## Native reconstruction and tests
 
 `RenderPacketBuilder` in
-[`render_packet_builder.hpp`](../../src/trg/render_packet_builder.hpp) and
-[`render_packet_builder.cpp`](../../src/trg/render_packet_builder.cpp) models
+[`render_packet_builder.hpp`](../../../src/trg/render_packet_builder.hpp) and
+[`render_packet_builder.cpp`](../../../src/trg/render_packet_builder.cpp) models
 the pre-backend record boundary. It:
 
 - accepts raw PSX-space face vertices, Q16 object position, and camera state;

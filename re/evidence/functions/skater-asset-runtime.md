@@ -464,7 +464,7 @@ parts unchanged. The native test walks the real 106-manifest corpus in
 addition to the HAWK2 and C_TAXI witnesses.
 
 The player queue lifecycle is implemented in
-[`player_resource_spool.hpp`](../../src/runtime/player_resource_spool.hpp) and
+[`player_resource_spool.hpp`](../../../src/runtime/player_resource_spool.hpp) and
 `player_resource_spool.cpp`. It preserves the `0xa10` manager image, 0x40
 entries at 0x28-byte stride, processed/name/mode/handle/heap offsets, the
 separate requested-size staging word, and the loading/wait/idle state

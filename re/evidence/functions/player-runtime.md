@@ -227,7 +227,7 @@ that should be added only as each consumer proves it.
 - `inferred`: the public C++ class names and the complete object layout.
 
 The native player asset bridge is implemented in
-[`skater_asset_runtime.hpp`](../../src/runtime/skater_asset_runtime.hpp) and
+[`skater_asset_runtime.hpp`](../../../src/runtime/skater_asset_runtime.hpp) and
 `skater_asset_runtime.cpp`. It owns the selected PSX region, parses the
 animation/model PSH manifests, preserves the name-based model-to-animation
 part remap, resolves a mapped part to the PSX model table, and writes the

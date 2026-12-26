@@ -212,6 +212,6 @@ interfaces), and the statically linked C runtime.
   each vtable slot, not a fixed address list); given the static audit's own
   already-clean result (0 contradictions, 3.0) and this session's cost/risk
   budget, that larger tool is deferred, not built — see
-  docs/phases/PHASE_3_SUMMARY.md.
+  the plans folder's archived PHASE_3_SUMMARY.md.
 - Unit attribution relies on assert paths; functions without one carry the
   link-order bracket (`pc\pcinput.cpp .. pc\pcmovie.cpp`).

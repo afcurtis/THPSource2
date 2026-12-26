@@ -4,7 +4,7 @@ Part of the launcher's doc; the index, the install folder and where each area is
 
 ## Upscaled textures
 
-Plan: `docs/plans/textureupscale.md` (THPS2 docs). The game draws a larger picture for a texture whose key (a hash of its texels) has a PNG in
+Plan: `plans/Complete/Enhancements/textureupscale[complete].md` (plans folder). The game draws a larger picture for a texture whose key (a hash of its texels) has a PNG in
 `OT_TEXTURE_PACK` (the GL backend, `sdl_video_gl.cpp`). The launcher makes that set from the dump, by each key's class in the class table (`world` or `2d`):
 
     THPSource2.exe --upscale-textures [--model3d NAME] [--model2d NAME] [--scale 2|4] [--alpha model|bicubic] [--keys FILE]
@@ -75,7 +75,7 @@ launcher's own environment (the test `.cmd` files of T2 to T4.5) still wins over
 
 ## True-colour textures
 
-Plan: `docs/plans/graphics2[complete].md`, G5. The PC port's level textures (`newtex\`, 1,458 files) and some skater parts (`newbmp\`) are 24-bit bitmaps, but `TextureKit`
+Plan: `plans/Complete/Enhancements/graphics2[complete].md` (plans folder), G5. The PC port's level textures (`newtex\`, 1,458 files) and some skater parts (`newbmp\`) are 24-bit bitmaps, but `TextureKit`
 (`upload_rgb_pixels`, 0x004d9310) writes them into a 16-bit 1555 surface, five bits a channel, and the backend stores that as it is. `core/true_colour.{hpp,cpp}` reads each
 24-bit bitmap of `Data\Unpacked\data\newtex` and `\newbmp` (up to 256 a side, bottom row first, the key colour R > 0xf7, G = 0, B > 0xf7 written as black with alpha 0), builds the
 1555 surface the game builds, takes its key (`src/hal/texture_key_hash.h`: the same hash the dump and the pack use) and writes the bitmap's own 8-bit texels as

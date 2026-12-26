@@ -1,6 +1,6 @@
 """Dynamic call-site coverage tracer: an independent runtime cross-check of
 the static boundary audit (re/notes/platform-boundary.md, "Residual risk";
-docs/phases/PHASE_3_SUMMARY.md, housekeeping item 3).
+the plans folder's archived PHASE_3_SUMMARY.md, housekeeping item 3).
 
 `tony hal trace sites` writes every canonical-build call-site address from
 `re/config/hal_boundary.yml`'s generated inventory (874 sites: COM calls,
@@ -18,7 +18,7 @@ This proves the listed sites are real (retail's own code reaches them, not
 just Ghidra's static reading of it); it cannot discover a site the audit
 failed to list; a dynamic check that could do that would need to intercept
 every method of every live COM interface regardless of address, which
-docs/phases/PHASE_3_SUMMARY.md defers with its reasoning.
+the plans folder's archived PHASE_3_SUMMARY.md defers with its reasoning.
 """
 
 from __future__ import annotations

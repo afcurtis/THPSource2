@@ -120,18 +120,18 @@ modeled separately by the camera/frame contract.
 
 ## Native reconstruction and test
 
-[`render_command_dispatch.hpp`](../../src/trg/render_command_dispatch.hpp) and
-[`render_command_dispatch.cpp`](../../src/trg/render_command_dispatch.cpp)
+[`render_command_dispatch.hpp`](../../../src/trg/render_command_dispatch.hpp) and
+[`render_command_dispatch.cpp`](../../../src/trg/render_command_dispatch.cpp)
 implement the portable table and state decode. They intentionally do not
 call Direct3D, allocate retail polygon records, or infer the bucket classifier;
 the latter is covered by the packet-submission native seam.
 The tests in
-[`render_command_dispatch_test.cpp`](../../src/trg/render_command_dispatch_test.cpp)
+[`render_command_dispatch_test.cpp`](../../../src/trg/render_command_dispatch_test.cpp)
 covers a textured triangle with low state bits, a textured Gouraud quad, the
 variable-count `0xb0` path, a disabled command, and an uninstalled opcode
 slot while asserting source/list order and preserved raw fields.
 The arena-linked success and rollback fixtures in
-[`render_polygon_bucket_test.cpp`](../../src/trg/render_polygon_bucket_test.cpp)
+[`render_polygon_bucket_test.cpp`](../../../src/trg/render_polygon_bucket_test.cpp)
 also feed the recovered prepend chain into this dispatcher and assert forward
 consumption, slot reuse, and the absence of a rejected node.
 

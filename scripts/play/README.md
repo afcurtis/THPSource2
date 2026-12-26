@@ -13,7 +13,7 @@ in one folder per topic. `docs/WORKING.md` and its sections name them; this file
   `build/<milestone code>/`; that day the scripts were sorted into these topics, the one-offs of finished milestones were deleted, and every
   reference was rewritten (a scratch file nobody kept is named with "lost"). For an old path in a note, `git log --diff-filter=RD --stat --
   scripts/play` shows where a script went or the commit that deleted it; `git show <that commit>^:<old path>` brings a deleted one back.
-- **Recovering an untracked file:** Claude transcripts (`~/.claude/projects/*/*.jsonl` and `/mnt/c/Users/austi/.claude/projects/*/`, about 30
+- **Recovering an untracked file:** Claude transcripts (`~/.claude/projects/*/*.jsonl` and `/mnt/c/Users/<user>/.claude/projects/*/`, about 30
   days kept) hold every Write/Edit and heredoc, and the output of every `cat`. 2026-12-09 rebuilt `capture/run_gdb_level.py` and
   `capture/capfn.sh` from them; replaying them in order is a short script.
 - **Rewritten:** `capture/trg_trace.py` (2026-12-09, from `capture/traffic_update_trace.py`): replays clean against the TRG fixtures but is not

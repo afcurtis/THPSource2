@@ -2,7 +2,7 @@
 
 This document is the canonical process for turning retail THPS2 behavior into
 exact matching source and maintainable native THPSource2 code. It complements
-the observation workflow in `docs/WORKFLOW.md` and the byte-ownership rules in
+the tool commands in `docs/TOOLING.md` and the byte-ownership rules in
 `match/POLICY.md`. For the compact operational entry point, use
 `docs/SLICE_WORKFLOW.md`.
 
