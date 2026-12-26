@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -554,22 +555,72 @@ void test_idle(const Bytes& file, const std::vector<std::string>& parts) {
     CHECK(seen(shown[0], 0, 20) == 0 && seen(shown[2], 0, 20) > 0);   // the hand, out at the left
     CHECK(!model.draw(3, 170, shown[0]) && !model.draw(-1, 170, shown[0]));
     // the figure: the first picture until all are there, then thirty a second, round and round
+    const auto same = [&](SkaterModel& out) { out = model; return true; };
     {
-        SkaterFigure figure(model, 170);
-        CHECK(figure.good() && figure.frame_at(1000) == 0);
+        SkaterFigure figure(same, 170);
+        figure.wait();
+        CHECK(figure.good() && !figure.failed() && figure.picture(0).rgba == shown[0].rgba && figure.frame_at(1000) == 0);
         std::uint64_t now = 1000;
         for (int k = 0; k < 2000 && figure.frame_at(now) == 0; ++k) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            now += 40;   // (past one frame, short of two)
+            now += 17;
         }
         CHECK(figure.frame_at(now) == 1 && figure.frame_at(now + 34) == 2 && figure.frame_at(now + 67) == 0);
         CHECK(figure.picture(2).rgba == shown[2].rgba);
     }
+    {   // rested before he was all drawn, then looked at again: the rest of him still comes
+        SkaterFigure figure(same, 400);
+        figure.rest();
+        for (int k = 0; k < 2000 && figure.busy(); ++k) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(!figure.busy());
+        figure.want();
+        figure.wait();
+        std::uint64_t now = 0;
+        for (int k = 0; k < 2000 && figure.frame_at(now) == 0; ++k) {
+            if (k == 0) {
+                figure.rest();
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            now += 17;
+        }
+        CHECK(figure.good() && figure.frame_at(now) == 1);
+    }
     {
-        SkaterFigure left(model, 400);   // gone while it is drawn
+        SkaterFigure left(same, 400);   // gone while he is drawn
         CHECK(left.frame_at(0) == 0);
     }
-    CHECK(!SkaterFigure(SkaterModel(), 170).good());
+    {
+        SkaterFigure none([](SkaterModel&) { return false; }, 170);
+        none.wait();
+        CHECK(none.failed() && !none.good() && none.frame_at(0) == 0);
+    }
+    // even: on a 60 Hz screen whose frames come a little early and late, wherever the steps begin between them, two frames a picture; and thirty a second on any screen
+    for (int phase = 0; phase < 34; ++phase) {
+        EvenLoop loop(30.0);
+        std::size_t last = loop.at(0.0, 49);
+        (void)loop.at(phase * 0.5, 49);
+        int held = 0, uneven = 0;
+        for (int k = 1; k <= 1200; ++k) {
+            const std::size_t at = loop.at(phase * 0.5 + std::floor(k * 1000.0 / 60.0 + (k * 7 % 5 - 2) * 0.5), 49);
+            ++held;
+            if (at != last) {
+                uneven += k > 120 && (held != 2 || at != (last + 1) % 49) ? 1 : 0;
+                held = 0;
+                last = at;
+            }
+        }
+        CHECK(uneven == 0);
+    }
+    for (const double hz : {24.0, 59.94, 75.0, 120.0, 144.0, 165.0, 240.0}) {
+        EvenLoop loop(30.0);
+        std::size_t at = 0;
+        for (int k = 0; k <= static_cast<int>(hz * 20.0); ++k) {
+            at = loop.at(k * 1000.0 / hz, 100000);
+        }
+        CHECK(at >= 597 && at <= 603);
+    }
     SkaterModel hangs;
     CHECK(hangs.load(file) && hangs.pose(parts, idles, 19) && hangs.hanging() && hangs.width(170) > 0);
 }

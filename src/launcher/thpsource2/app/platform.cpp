@@ -412,6 +412,15 @@ unsigned long current_process_id() {
     return GetCurrentProcessId();
 }
 
+double process_cpu_seconds() {
+    FILETIME created, ended, kernel, user;
+    if (GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user) == 0) {
+        return 0.0;
+    }
+    const auto ticks = [](const FILETIME& t) { return static_cast<double>(static_cast<std::uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime); };
+    return (ticks(kernel) + ticks(user)) * 1e-7;   // (of 100 ns)
+}
+
 std::string last_session_line(const fs::path& sessions_file) {
     std::ifstream in(sessions_file);
     std::string line, last;

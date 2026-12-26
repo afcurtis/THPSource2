@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <thread>
 
@@ -407,6 +408,12 @@ void folder_request_done() {
 
 unsigned long current_process_id() {
     return static_cast<unsigned long>(getpid());
+}
+
+double process_cpu_seconds() {
+    timespec used{};
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &used);
+    return static_cast<double>(used.tv_sec) + static_cast<double>(used.tv_nsec) * 1e-9;
 }
 
 std::string last_session_line(const fs::path& sessions_file) {

@@ -25,6 +25,7 @@
 #include "film_library.hpp"
 #include "media_files.hpp"
 #include "film_player.hpp"
+#include "frame_times.hpp"
 #include "song_library.hpp"
 #include "song_player.hpp"
 #include "music_deck.hpp"
@@ -398,6 +399,7 @@ public:
     SDL_Renderer* renderer = nullptr;
     bool quit = false;
     std::string page;   // --page: the tab (or "setup") shown first; the screenshot mode of the tests uses it
+    bool still_pictures = false;   // a --screenshot: every skater is waited for
     std::string controls_page;   // the Controls tab's page to show first (gamepad, keyboard, hotkeys)
     bool play_requested = false;   // --play: start the game at once with the saved settings (a desktop shortcut that skips the launcher's page)
     float scale = 1.0f;            // every size in the layout is multiplied by it: the display's content scale, or Console mode's (rescale)
@@ -1178,6 +1180,7 @@ private:
         Uint64 first_seen = 0, seen = 0;   // (since when without a break, and last)
     };
     std::map<std::string, ShownSkater> skaters_shown;
+    std::string skater_last;       // the one whose picture was shown last
     // the entry lit in the open Skater or Style list, shown at the right until the list closes; nothing is chosen by it
     int skater_lit = -1;                                  // -1: neither list open
     int look_lit = 0;
@@ -8584,23 +8587,23 @@ private:
         auto at = skaters_shown.find(key);
         if (at == skaters_shown.end()) {
             if (skaters_shown.size() >= 4) {   // (a skater's pictures are some tens of MB on a large screen)
-                const auto oldest = std::min_element(skaters_shown.begin(), skaters_shown.end(), [](const auto& a, const auto& b) { return a.second.seen < b.second.seen; });
-                SDL_DestroyTexture(oldest->second.texture);
-                skaters_shown.erase(oldest);
-            }
-            at = skaters_shown.try_emplace(key).first;
-            thpsource2::SkaterModel model;
-            if (model.load(file, deck_data(), who)) {
-                auto figure = std::make_unique<thpsource2::SkaterFigure>(std::move(model), height);
-                if (figure->good()) {
-                    const thpsource2::ModelPicture& first = figure->picture(0);
-                    at->second.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, first.width, first.height);
-                    if (at->second.texture != nullptr) {
-                        SDL_SetTextureBlendMode(at->second.texture, SDL_BLENDMODE_BLEND);
-                        SDL_SetTextureScaleMode(at->second.texture, SDL_SCALEMODE_LINEAR);
-                        at->second.figure = std::move(figure);
+                auto oldest = skaters_shown.end();
+                for (auto it = skaters_shown.begin(); it != skaters_shown.end(); ++it) {
+                    if (it->first != skater_last && !it->second.figure->busy() && (oldest == skaters_shown.end() || it->second.seen < oldest->second.seen)) {
+                        oldest = it;
                     }
                 }
+                if (oldest != skaters_shown.end()) {   // (all being drawn: one more for now, rather than wait here)
+                    SDL_DestroyTexture(oldest->second.texture);
+                    skaters_shown.erase(oldest);
+                }
+            }
+            at = skaters_shown.try_emplace(key).first;
+            at->second.figure = std::make_unique<thpsource2::SkaterFigure>([file, data = deck_data(), who](thpsource2::SkaterModel& model) { return model.load(file, data, who); }, height);
+        }
+        for (auto& [other, one] : skaters_shown) {
+            if (other != key) {
+                one.figure->rest();
             }
         }
         ShownSkater& shown = at->second;
@@ -8608,9 +8611,30 @@ private:
             shown.first_seen = now;
         }
         shown.seen = now;
-        if (shown.figure == nullptr) {
-            return nullptr;
+        // read and drawn beside the launcher's frames; until his first picture is there, some hundredths of a second, the one before him stays (with none: waited for)
+        const auto before = skaters_shown.find(skater_last);
+        const bool bridged = !still_pictures && before != skaters_shown.end() && before != at && now - before->second.seen < 500 && before->second.texture != nullptr;
+        shown.figure->want();
+        if (!bridged) {
+            shown.figure->wait();
         }
+        if (!shown.figure->good()) {
+            if (shown.figure->failed()) {
+                return nullptr;
+            }
+            before->second.seen = now;
+            return &before->second;
+        }
+        if (shown.texture == nullptr) {
+            const thpsource2::ModelPicture& first = shown.figure->picture(0);
+            shown.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, first.width, first.height);
+            if (shown.texture == nullptr) {
+                return nullptr;
+            }
+            SDL_SetTextureBlendMode(shown.texture, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(shown.texture, SDL_SCALEMODE_LINEAR);
+        }
+        skater_last = key;
         // moving once he has been looked at for a moment: a list run through draws one picture each
         if (const int frame = now - shown.first_seen < 150 ? std::max(shown.frame, 0) : shown.figure->frame_at(now); frame != shown.frame) {
             const thpsource2::ModelPicture& picture = shown.figure->picture(frame);
@@ -8624,6 +8648,7 @@ private:
             SDL_DestroyTexture(shown.texture);
         }
         skaters_shown.clear();
+        skater_last.clear();
     }
     // Him in the place at `at`, standing on its lower edge with a soft shadow under his feet (Spider-Man hangs from its upper one)
     void draw_skater(const ShownSkater& skater, ImVec2 at, ImVec2 place) const {
@@ -12791,6 +12816,7 @@ int main(int argc, char** argv) {
     bool no_update_check = false;   // --no-update-check: no web request at start (a --screenshot makes none either)
     std::string pretend_version;    // --pretend-version v0.1: the update check compares the newest release with this instead of the launcher's own version (a test of the update)
     bool update_now = false;        // --update-now: with a newer release, download it and restart into it without a click (a test of the update)
+    FrameTimes times;               // --time-frames SECONDS FILE: the page's frame times and the launcher's CPU use written to FILE, then it quits; --keys come one a second
     std::vector<std::string> drop;  // --drop PATH: as if PATH were dragged onto the window at start, several of them together (a --screenshot of the setup screen's search)
     for (int k = 1; k < argc; ++k) {
         const std::string argument = argv[k];
@@ -12812,6 +12838,11 @@ int main(int argc, char** argv) {
             pretend_version = argv[++k];
         } else if (argument == "--update-now") {
             update_now = true;
+        } else if (argument == "--time-frames" && k + 2 < argc) {
+            const double seconds = std::atof(argv[++k]);
+            times.start(seconds, path_from_utf8(argv[++k]));
+        } else if (argument == "--pace" && k + 1 < argc) {
+            times.pace(std::atof(argv[++k]));
         } else if (argument == "--drop" && k + 1 < argc) {
             drop.emplace_back(argv[++k]);
         }
@@ -12824,7 +12855,7 @@ int main(int argc, char** argv) {
         return upscale_exit;
     }
     // one launcher an install folder: a second start brings the first one's window forward and ends (a --screenshot writes nothing the other has open)
-    if (screenshot.empty()) {
+    if (screenshot.empty() && !times.on()) {
         const FolderClaim claim = claim_folder(install.root, install.build(), play);
         if (claim == FolderClaim::Shown) {
             return 0;
@@ -12865,7 +12896,7 @@ int main(int argc, char** argv) {
         }
     }
 #endif
-    SDL_SetRenderVSync(renderer, 1);
+    SDL_SetRenderVSync(renderer, times.paced() ? 0 : 1);
     SDL_SetWindowMinimumSize(window, static_cast<int>(880 * scale), static_cast<int>(480 * scale));
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     SDL_ShowWindow(window);
@@ -12909,8 +12940,9 @@ int main(int argc, char** argv) {
     app.font_px = font_px;
     app.logo = load_logo(renderer);
     app.page = page;
+    app.still_pictures = !screenshot.empty();
     app.play_requested = play;
-    app.update_check_allowed = !no_update_check && screenshot.empty();
+    app.update_check_allowed = !no_update_check && screenshot.empty() && !times.on();
     if (!pretend_version.empty() && update::parse_version(pretend_version)) {
         app.running_version = pretend_version;
     }
@@ -12932,6 +12964,9 @@ int main(int argc, char** argv) {
     bool hidden = false;
     int frames = 0;
     while (!app.quit) {
+        if (times.on()) {
+            times.begin();
+        }
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             app.note_input(event);
@@ -12992,7 +13027,9 @@ int main(int argc, char** argv) {
         if (hover_x >= 0.0f) {
             io.AddMousePosEvent(hover_x, hover_y);
         }
-        if (const int at = frames - 8; !screenshot.empty() && at >= 0 && at / 6 < static_cast<int>(keys.size()) && at % 3 == 0) {   // down for three frames, up for three
+        // (timing: a key a second once settled, counted in the same steps)
+        const int timed = times.on() ? times.key_step(6) : -1;
+        if (const int at = times.on() ? timed : frames - 8; (!screenshot.empty() || times.on()) && at >= 0 && at / 6 < static_cast<int>(keys.size()) && at % 3 == 0) {   // down for three frames, up for three
             static constexpr std::pair<char, ImGuiKey> kKeys[] = {{'u', ImGuiKey_UpArrow}, {'d', ImGuiKey_DownArrow}, {'l', ImGuiKey_LeftArrow}, {'r', ImGuiKey_RightArrow},
                                                                   {'s', ImGuiKey_Space}, {'e', ImGuiKey_Enter}, {'x', ImGuiKey_Escape}, {'U', ImGuiKey_GamepadDpadUp},
                                                                   {'D', ImGuiKey_GamepadDpadDown}, {'L', ImGuiKey_GamepadDpadLeft}, {'R', ImGuiKey_GamepadDpadRight},
@@ -13025,7 +13062,14 @@ int main(int argc, char** argv) {
             }
             app.quit = true;
         }
+        if (times.on()) {
+            times.drawn();
+        }
         SDL_RenderPresent(renderer);
+        if (times.on() && times.shown()) {
+            times.write();
+            app.quit = true;
+        }
     }
     app.shutdown();
     if (app.logo != nullptr) {

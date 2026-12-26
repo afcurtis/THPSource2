@@ -75,3 +75,13 @@ Retail writes its prints, numbers filled, to `THPCERR.LOG` beside the exe (`buil
 `build/gw/NN/disc/SETUP/data`): `scripts/play/retail/level_log.sh`; a level's sounds: `scripts/play/retail/bank_table.py`. Our log fills a format's
 numbers only when the port passes them (`log_line(format, value)`, as `SFX_PlayX` does). The file and line are the last ones stamped, not always the
 assertion's own: `m3dcolij.cpp(613): Divide by zero in CQuadBit::OrientUsing` was the shadow quad (`Object_SpriteUpdate`).
+
+## The launcher's own frames
+
+`THPSource2.exe --page PAGE [--keys dd] [--pace 60] --time-frames SECONDS FILE` writes a summary line (work: all of a frame but the wait for the screen; CPU of one core) and a line a frame,
+the first two seconds left out of the summary (`app/frame_times.hpp`); `--keys` come one a second. On Windows from WSL: `scripts/play/perf/launcher_times.sh`. A locked PC shows about four frames
+a second: `PACE=60` there.
+
+Measured 2026-12-26 (i5-12600, RTX 5070 Ti, PC locked, so paced at 60): Home 1.4 ms of work a frame and 11 % of one core, Settings > Player 1.2 ms, the deck page 0.6 ms, Progress 3.3 ms. File lookups
+(`ps1_levels_imported` 8 times a frame on Home, `skater_model_file`, `skater_styles`, `describe_deck`) are about half of Home's 1.4 ms: 0.05 to 0.2 ms each on Windows, and only slow under Wine with
+`Data` on `/mnt/c`. **Not cached on purpose:** nothing to gain a player sees, and a stale skater, style or deck to lose. Opening a page costs once: the deck page 0.17 s (`load_decks`), Progress 0.09 s.

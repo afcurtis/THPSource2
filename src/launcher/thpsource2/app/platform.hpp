@@ -39,6 +39,8 @@ void folder_request_done();
 
 // This process's id (the update script waits for it to close)
 unsigned long current_process_id();
+// The processor time this process has used, all its threads together
+double process_cpu_seconds();
 
 // Windows' measurement system for the user's region (Settings > Time & language > Region): true for US units (the United States, Liberia, Myanmar), false for
 // metric or when Windows cannot say. The Stats units' default until the player picks one.
