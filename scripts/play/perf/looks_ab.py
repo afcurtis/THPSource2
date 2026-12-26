@@ -1,6 +1,6 @@
 """looks_ab.py gpu|cpu LEVEL TURNS LOOK [LOOK ...] [VAR=value ...]: what launcher options cost a weak PC, on one build (TAG=... in the environment, default the last set up as w0).
 
-LOOK: enhanced, potato (core/settings.cpp, apply_preset 0 and 3), or enhanced-PART[-PART...] with a PART left out of Enhanced: ao, light (haze, grain, vignette, glow, sun rays), mist (and dust),
+LOOK: enhanced (core/settings.cpp, apply_preset 0), least (Enhanced without its dear parts), or enhanced-PART[-PART...] with a PART left out of Enhanced: ao, light (haze, grain, vignette, glow, sun rays), mist (and dust),
 lamps (Enhanced night lighting), msaa, fog150, fog275, fog500 (the game's fog in place of none). gpu: intel.py on this PC's Intel graphics at 2628 x 1476 with the graphics chip the limit: read `frame`.
 cpu: through zink with the processor held slow (slow_ab.sh's SLOW=87), 60 fps cap: read `busy` (update + drawing + video calls), `frame` and `draws`. Night with snow. Every look is compared over
 the same half seconds of play, those in which the first look drew 3000 or more. Turns go back and forth. About 12 s a run."""
@@ -21,7 +21,7 @@ ENHANCED = {"OT_AMBIENT_OCCLUSION": "high", "OT_MSAA": "2", "OT_ALPHA_TO_COVERAG
             "OT_ATMOSPHERE": SKY + ",mist=0.40"}   # the rest: intel.py's laptop look
 PARTS = {"ao": {"OT_AMBIENT_OCCLUSION": "off"}, "light": NO_LIGHT, "mist": NO_MIST, "lamps": {"OT_NIGHT_LIGHTS": "0"}, "msaa": {"OT_MSAA": "0", "OT_ALPHA_TO_COVERAGE": "0"},
          "fog150": {"OT_FOG_DISTANCE": "150", "OT_DETAIL_DISTANCE": "100"}, "fog275": {"OT_FOG_DISTANCE": "275"}, "fog500": {"OT_FOG_DISTANCE": "500"}}
-LOOKS = {"enhanced": [], "potato": ["ao", "light", "mist", "msaa", "fog150"]}
+LOOKS = {"enhanced": [], "least": ["ao", "light", "mist", "msaa", "fog150"]}
 SLOW = ROOT / "build/play/perf/slow/slow.so"
 
 

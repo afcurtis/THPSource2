@@ -133,8 +133,7 @@ Every change is saved as you make it. Hover over an option to see what it does.
 - **Player:** your initials, skater, style, deck, tricks, moves, and the time of day and weather.
 
 **Presets** (bottom left): **Enhanced** is the default: widescreen, 60 fps, 2x anti-aliasing and no fog. If your PC can take more, raise the frame rate or turn on
-Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV, with its button pictures. **Potato PC** is for old laptops and PCs: Enhanced with
-the PC game's fog and without anti-aliasing, ambient occlusion, haze, glow, film grain, mist and upscaled textures. Change anything and **Save as...** keeps it as your own preset.
+Supersampling (Graphics); if it can't, lower the frame rate. **Original PC** is the game as it ran in 2000. **Original PSX** is the console on a CRT TV, with its button pictures. Change anything and **Save as...** keeps it as your own preset.
 
 **Upscaled textures:** Graphics > **Upscale textures...** downloads an AI upscaler (about 36 MB), and makes sharper textures on your PC. It needs a graphics card with Vulkan and takes
 15 to 30 minutes once. Then tick **Upscaled textures**.

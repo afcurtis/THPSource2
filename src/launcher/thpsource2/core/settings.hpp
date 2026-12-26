@@ -364,7 +364,7 @@ std::string normalize_initials(std::string_view text);
 // weather (not part of the match: Enhanced leaves them as they are). A preset the player saves also keeps those and the sound (CustomPreset::extras).
 // 0 Enhanced (everything at its most at 60 fps, with the upscaled textures once they exist), 1 Original PC (the game as it ran), 2 Original PlayStation (the console on a TV:
 // 512 x 240, its textures, fog and dither, the CRT). A new settings file is Enhanced (default_settings() holds its values, with no upscaled set).
-constexpr int kPresetCount = 4;
+constexpr int kPresetCount = 3;
 extern const std::array<const char*, kPresetCount> kPresetNames;
 // upscaled_available: Data\Upscaled holds a set, which Enhanced turns on
 void apply_preset(Settings& settings, int preset, bool upscaled_available = false);
@@ -390,7 +390,6 @@ bool custom_preset_matches(const CustomPreset& preset, const Settings& settings)
 constexpr std::size_t kPresetNameMax = 32;
 // 1..kPresetNameMax characters, no surrounding spaces, no brackets, not a built-in's name (in any case)
 bool preset_name_valid(std::string_view name);
-// A player's preset called Potato PC, from before the built-in one took the name, is read as "Potato PC (own)": kept, and told apart in the list
 std::vector<CustomPreset> read_presets(const IniFile& ini);
 IniFile write_presets(const std::vector<CustomPreset>& presets);
 Settings read_settings(const IniFile& ini);

@@ -12024,7 +12024,7 @@ private:
         credits_popup();
     }
 
-    // The footer's Presets: Enhanced, Original PC, Original PSX, Potato PC and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
+    // The footer's Presets: Enhanced, Original PC, Original PSX and the person's own, in one list. Picking one sets its options (core/settings.hpp, apply_preset:
     // the look and feel, not the window, controls or unlocks; a preset of the person's also holds the FPS counter, HUD ticks, time of day and weather, effects and sound), and like every change it is saved at once. The list shows the preset the options match, or
     // "Custom (unsaved)". Save as... names the options as a preset of the person's own (or replaces one of that name); Delete removes the own preset shown.
     void presets_bar() {
@@ -12032,8 +12032,7 @@ private:
         static constexpr const char* kBuiltInTips[kPresetCount] = {
             "The modern look: widescreen, 60 fps, anti-aliasing, no fog, maximum detail and a free camera.",
             "The original PC release: 640 x 480, 4:3, 30 fps, nothing added.",
-            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither, nothing added.",
-            "The modern look for old laptops and PCs: widescreen, 60 fps, the PC game's fog, no anti-aliasing, fewer effects."};
+            "The PSX on a CRT: 512 x 240, 4:3, 30 fps, original textures and dither, nothing added."};
         const bool upscaled = upscale_setup::set_exists(upscale_state());
         const int built_in = preset_of(settings, upscaled);
         int own = -1;
