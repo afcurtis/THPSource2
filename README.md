@@ -39,8 +39,6 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 
 - **Speed Run:** get every goal on a level as fast as you can. Split times show how you're doing against your best
 - **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
-- **Combo Duel** (Split Screen): the biggest single combo wins
-- **Gap Hunt** (Split Screen): whoever lands the most different gaps wins
 - **Drive the School II golf cart** on any level in Arcade Mode's Free Skate
 
 ## The games
