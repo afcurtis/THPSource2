@@ -3,6 +3,8 @@
 Mesa's Direct3D 12 driver in WSL (`GALLIUM_DRIVER=d3d12`, adapter "Intel") runs GL on the integrated GPU with no monitor on it and no window (SDL's offscreen driver), and its timer
 queries work: the weak GPU that the laptop players have, which the RTX rig (windows_rig.sh) cannot stand in for. `tony linux build` first; setup TAG lays that build out in
 build/play/perf/intel/TAG (its game files hard links to build/linux-smoke's, made by `tony linux smoke`), so an old and a new build stay side by side.
+--zink: through OpenGL on Vulkan, the driver path the Linux build takes on a laptop's Intel graphics (docs/LINUX.md), here on the processor (lavapipe) with a small picture: the
+processor's cost of the driver, `video calls` in the frame split; its GPU numbers mean nothing.
 One run at a time: they share the GPU. The desktop's own use of the Intel GPU, if a monitor hangs on it, shows in the numbers; run A, B, A."""
 
 import argparse
@@ -20,6 +22,8 @@ OFF = {"OT_MSAA": "0", "OT_ALPHA_TO_COVERAGE": "0", "OT_SUPERSAMPLE": "1"}
 # the laptop player's settings (2026-12-25): 1752 x 984, every effect but ambient occlusion
 LAPTOP = OFF | {"OT_HAZE": "70", "OT_FILM_GRAIN": "30", "OT_VIGNETTE": "50", "OT_GLOW": "5", "OT_SUN_SHAFTS": "5", "OT_AMBIENT_FX": "40", "OT_TEXTURE_FILTER": "sharp",
                 "OT_ATMOSPHERE": "hour=21.25,weather=clear,intensity=0.4,wind=0.0,wet=0.6,cover=0.6,mist=0.40"}
+ZINK = {"MESA_LOADER_DRIVER_OVERRIDE": "zink", "GALLIUM_DRIVER": "zink", "LIBGL_ALWAYS_SOFTWARE": "1", "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.json", "LP_NUM_THREADS": "4",
+        "OT_WINDOW_SIZE": "438x246"}
 LOOKS = {"laptop": LAPTOP, "plain": OFF, "nofx": OFF | {"OT_ATMOSPHERE": LAPTOP["OT_ATMOSPHERE"], "OT_TEXTURE_FILTER": "sharp"}}
 
 
@@ -55,7 +59,7 @@ def run(args: argparse.Namespace) -> None:
                         "OT_QUICK_START": f"{args.level},1", "OT_QUICK_MODE": "single", "OT_UNLOCK": "levels,skaters,cheats", "OT_FRAME_RATE": "60", "OT_AUDIO": "off",
                         "OT_WINDOW_MODE": "windowed", "OT_WINDOW_SIZE": "1752x984", "OT_ASPECT": "window", "OT_INTERNAL_RESOLUTION": "window", "OT_FOG_DISTANCE": "off",
                         "OT_DETAIL_DISTANCE": "max", "OT_VSYNC": "0", "OT_FPS": "log", "OT_SPIKE_FRAMES": str(args.frames), "OT_AUTOKICK": "2"}
-    env |= LOOKS[args.look] | dict(pair.split("=", 1) for pair in args.var)
+    env |= (ZINK if args.zink else {}) | LOOKS[args.look] | dict(pair.split("=", 1) for pair in args.var)
     if args.script:
         env["OT_INPUT_LOG"] = str(args.script.resolve())
     done = subprocess.run([str(target / "Build/opentony"), "--root", str(target), "--game-dir", str(target / "Data/Game")], env=env, cwd=target, capture_output=True, text=True,
@@ -64,8 +68,8 @@ def run(args: argparse.Namespace) -> None:
     text = runs[-1].read_text(errors="replace") if runs else done.stdout + done.stderr
     (target / f"{label}.txt").write_text(text)
     gpu = next((line for line in text.splitlines() if line.startswith("video: GPU")), "no GPU line")
-    if "Intel" not in gpu:
-        print("NOT on the Intel GPU:", gpu)
+    if ("zink" if args.zink else "Intel") not in gpu:
+        print("NOT on the driver asked for:", gpu)
     if done.returncode:
         print("exit", done.returncode, (done.stdout + done.stderr)[-500:])
     show(args.tag, label)
@@ -80,6 +84,7 @@ def main() -> None:
     parser.add_argument("--look", default="laptop", choices=sorted(LOOKS))
     parser.add_argument("--label", default="")
     parser.add_argument("--script", type=Path)
+    parser.add_argument("--zink", action="store_true")
     parser.add_argument("var", nargs="*")
     args = parser.parse_intermixed_args()
     if args.what == "setup":

@@ -62,7 +62,7 @@ typedef struct OtHalSdlVideoOptions {
     int (*pack_original)(int32_t width, int32_t height, const void *pixels, void *original);
     void (*pack_recolour)(int which, uint32_t *pixels, size_t count);
     int32_t texture_pack_log;  /* 1, with a pack: one stdout line `video: pack use: <key> <w>x<h> replaced|missed 2d|world` the first time each hashed texture is drawn in 2D and in the world, and again (`replaced`) when a picture decoded on the worker thread is applied after it was logged `missed` */
-    int32_t time_draws;        /* 1: the stats' draw_us and swap_us count the time spent in video_draw and in the swap (a measurement; the default makes no timer call) */
+    int32_t time_draws;        /* 1: the stats' swap_us counts the time spent in the swap (a measurement; the default makes no timer call) */
     int32_t ambient_occlusion; /* an experiment: 0 off, 1 low (8 taps), 2 high (12 taps). The depth buffer becomes a texture; once per viewport, before the first 2D draw that follows a world
                                draw (and at a depth clear and at the present), a half-resolution occlusion pass over a copy of the depth darkens the colour where surfaces meet.
                                The 2D layer is drawn after it and is not touched. Off: no GL call differs */
@@ -153,13 +153,12 @@ typedef struct OtHalVideoStats {
     uint64_t pack_bytes;   /* their size on the GPU: RGBA level 0, a third more with mip maps */
     uint64_t pack_us;      /* microseconds spent in the pack's hashing, decoding and uploading, in all */
     uint64_t mip_us;       /* microseconds spent building mip chains, in all */
-    uint64_t draw_us;      /* time_draws: microseconds spent inside video_draw (the CPU side of the GL calls, driver stalls included), in all */
     uint64_t swap_us;      /* time_draws: microseconds spent in SDL_GL_SwapWindow (the wait for the display or for a GPU that is behind), in all */
     uint32_t ao_passes;    /* ambient occlusion: passes run, in all */
     uint32_t ao_late;      /* ... of those, passes after which another world draw followed in the same frame (a second pass darkens the same pixels again) */
     /* Where a frame's time goes (the FPS log's split lines). The counts are always kept; the times only with time_draws. */
     uint64_t present_us;   /* time_draws: microseconds in video_present before the swap (the occlusion at the present, the dither, the scaling to the window), in all */
-    uint64_t ao_us;        /* time_draws: microseconds of CPU in the ambient occlusion passes, in all (inside draw_us, present_us or a clear, wherever the pass ran) */
+    uint64_t ao_us;        /* time_draws: microseconds of CPU in the ambient occlusion passes, in all (inside a draw, present_us or a clear, wherever the pass ran) */
     uint32_t atmo_draws;   /* the game's draws in the atmosphere's program */
     uint32_t atmo_lamp_draws; /* GL calls in it lit by the lamps (a run of draws is one call: gl_draws) */
     uint32_t atmo_sky_draws;  /* GL calls in it that sent the sky band (a sky draw is a call of its own) */

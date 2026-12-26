@@ -1329,7 +1329,6 @@ uint32_t g_pack_frame_uploads = 0;
 uint32_t g_pack_burst_frame = 0;
 bool g_pack_burst_seen = false;
 void pack_worker_stop();   // joins the decoding threads, drops what it had not delivered
-uint64_t g_draw_ticks = 0; // time_draws: ticks inside video_draw
 uint64_t g_swap_ticks = 0; // time_draws: ticks inside SDL_GL_SwapWindow
 uint64_t g_present_ticks = 0; // time_draws: ticks inside video_present before the swap
 uint64_t g_ao_ticks = 0;      // time_draws: ticks inside the ambient occlusion passes
@@ -1421,6 +1420,29 @@ int32_t g_depth_cleared[4] = {0, 0, 0, 0};   // the rectangle whose depth was cl
 GLint *g_depth_firsts = 0;     // the pre-pass's ranges of the queue
 GLsizei *g_depth_counts = 0;
 uint32_t g_depth_room = 0;
+// A draw also joins an earlier run than the last (2026-12-26): find_run. What a run covers of the picture, in tiles, says which runs a draw may be moved before; its
+// vertices are then in pieces of the queue, put together at the flush.
+const int kRunTiles = 64;
+struct RunCover {
+    uint64_t rows[kRunTiles];     // the tiles its draws' boxes touch (rows outside top..bottom are not set)
+    float nearest[kRunTiles];     // the nearest depth in each row (reversed: the largest)
+    int top, bottom;              // none: top > bottom
+    bool solid;                   // every draw of it covers what is behind it (draw_covers)
+    uint32_t key;                 // run_key
+    uint32_t head, tail;          // its pieces
+};
+struct RunPiece {
+    uint32_t first, count, next;
+};
+RunCover *g_covers = 0;        // one for each of g_runs
+uint32_t g_cover_room = 0;
+RunPiece *g_pieces = 0;
+uint32_t g_piece_count = 0;
+uint32_t g_piece_room = 0;
+OtHalVertex *g_ordered = 0;    // the queue in the runs' order (order_queue)
+uint32_t g_ordered_room = 0;
+bool g_moved = false;          // a run has more than one piece
+int g_reach = 64;              // how many runs back a draw looks; OT_GL_REACH=N, 0: only the last one (read at video_init)
 void flush_draws();
 
 // the plain program current again after a run of atmosphere draws
@@ -3386,6 +3408,8 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
         if (g_depth_first == 0) {
             printf("video: no depth pre-pass (OT_GL_DEPTH_FIRST=0)\n");
         }
+        const char *reach = getenv("OT_GL_REACH");
+        g_reach = reach != 0 ? atoi(reach) : 64;
         const char *kinds = getenv("OT_GL_KINDS");
         g_atmo_kinds = (kinds != 0 && strcmp(kinds, "0") == 0) ? 0 : 1;
     }
@@ -3410,7 +3434,6 @@ int OT_HAL_CALL video_init(const OtHalVideoMode *mode) {
     g_pack_burst_frame = 0;
     g_pack_burst_seen = false;
     g_mip_ticks = 0;
-    g_draw_ticks = 0;
     g_swap_ticks = 0;
     g_present_ticks = 0;
     g_ao_ticks = 0;
@@ -3504,10 +3527,21 @@ void OT_HAL_CALL video_shutdown(void) {
     stop_driver_messages();   // the callback is not called on a context that is gone
     OT_SDL(SDL_free)(g_runs);
     OT_SDL(SDL_free)(g_queue);
+    OT_SDL(SDL_free)(g_covers);
+    OT_SDL(SDL_free)(g_pieces);
+    OT_SDL(SDL_free)(g_ordered);
     g_runs = 0;
     g_queue = 0;
+    g_covers = 0;
+    g_pieces = 0;
+    g_ordered = 0;
     g_run_room = 0;
     g_queue_room = 0;
+    g_cover_room = 0;
+    g_piece_room = 0;
+    g_piece_count = 0;
+    g_ordered_room = 0;
+    g_moved = false;
     leave_atmosphere();
     names_release();
     for (uint32_t index = 1; index < kMaxTextures; ++index) {
@@ -5432,6 +5466,132 @@ bool run_covers(const DrawRun &run) {
     return true;
 }
 
+// ---- a draw joins an earlier run -----------------------------------------------------------------------------------------------------------------------------------------
+// Four breaks in five between runs are a change of texture, back and forth between the few a street is made of, and a run costs a laptop's driver 4 us of the processor.
+// A draw goes to the end of an earlier run with its state when that cannot be seen: every run it is moved before either touches none of its tiles, or is solid as the draw
+// is and lies wholly behind it there (then the depth test gives the pixel to the draw whichever comes first). Ties of depth, cut-outs, glows and the 2D layer keep the
+// game's order wherever they share a tile.
+struct DrawCover {
+    uint64_t columns;
+    int top, bottom;
+    float farthest, nearest;
+    bool solid;
+};
+
+uint32_t run_key(const DrawRun &run) {
+    uint32_t key = run.state.texture * 2654435761u;
+    key ^= run.state.flags * 40503u;
+    return key ^ (run.state.src_factor << 8) ^ (run.state.dst_factor << 14) ^ (static_cast<uint32_t>(run.mode) << 20);
+}
+
+// Whether every pixel of this draw replaces what is behind it, by the depth test and at its vertices' own depth
+bool draw_covers(const DrawRun &run) {
+    const uint32_t needed = OT_HAL_DRAW_DEPTH_TEST | OT_HAL_DRAW_DEPTH_WRITE | OT_HAL_DRAW_DEPTH_GREATER | OT_HAL_DRAW_PERSPECTIVE;
+    return (run.state.flags & needed) == needed && !(run.textured && g_textures[run.state.texture].pending != 0) && run_covers(run) && run_depth_offset(run) == 0.0f;
+}
+
+void draw_cover(const DrawRun &run, const OtHalVertex *v, uint32_t count, DrawCover *out) {
+    float lo[2] = {v[0].x, v[0].y}, hi[2] = {v[0].x, v[0].y};
+    out->farthest = out->nearest = v[0].z;
+    bool whole = false;   // a vertex that says nothing of where the draw is (behind the eye, not a number): anywhere
+    for (uint32_t k = 0; k < count; ++k) {
+        whole = whole || !(v[k].rhw > 0.0f) || !(v[k].x - v[k].x == 0.0f) || !(v[k].y - v[k].y == 0.0f) || !(v[k].z - v[k].z == 0.0f);
+        lo[0] = v[k].x < lo[0] ? v[k].x : lo[0];
+        lo[1] = v[k].y < lo[1] ? v[k].y : lo[1];
+        hi[0] = v[k].x > hi[0] ? v[k].x : hi[0];
+        hi[1] = v[k].y > hi[1] ? v[k].y : hi[1];
+        out->farthest = v[k].z < out->farthest ? v[k].z : out->farthest;
+        out->nearest = v[k].z > out->nearest ? v[k].z : out->nearest;
+    }
+    out->solid = !whole && draw_covers(run);
+    int from[2] = {0, 0}, to[2] = {kRunTiles - 1, kRunTiles - 1};
+    const float size[2] = {static_cast<float>(g_mode.width), static_cast<float>(g_mode.height)};
+    for (int axis = 0; axis < 2 && !whole; ++axis) {   // a pixel wider each way: the vertices sit at the pixels' corners
+        const float first = (lo[axis] - 1.0f) / size[axis] * kRunTiles, last = (hi[axis] + 2.0f) / size[axis] * kRunTiles;
+        from[axis] = !(first > 0.0f) ? 0 : first >= kRunTiles ? kRunTiles : static_cast<int>(first);
+        to[axis] = !(last > 0.0f) ? -1 : last >= kRunTiles ? kRunTiles - 1 : static_cast<int>(last);
+    }
+    if (from[0] > to[0] || from[1] > to[1]) {   // outside the picture
+        out->columns = 0;
+        out->top = 0;
+        out->bottom = -1;
+        return;
+    }
+    out->columns = (~static_cast<uint64_t>(0) >> (kRunTiles - 1 - (to[0] - from[0]))) << from[0];
+    out->top = from[1];
+    out->bottom = to[1];
+}
+
+// The run this draw joins, or -1: a new one
+int find_run(const DrawRun &run, const DrawCover &cover, uint32_t key) {
+    if (!run.open || g_run_count == 0) {
+        return -1;
+    }
+    const int last = static_cast<int>(g_run_count) - 1;
+    const int end = last - g_reach < 0 ? 0 : last - g_reach;
+    for (int index = last; index >= end; --index) {
+        const RunCover &other = g_covers[index];
+        if (other.key == key && g_runs[index].open && same_run(g_runs[index], run)) {
+            return index;
+        }
+        const int top = cover.top > other.top ? cover.top : other.top;
+        const int bottom = cover.bottom < other.bottom ? cover.bottom : other.bottom;
+        const bool by_depth = cover.solid && other.solid;
+        for (int row = top; row <= bottom; ++row) {
+            if ((other.rows[row] & cover.columns) != 0 && !(by_depth && cover.farthest > other.nearest[row] * 1.0001f)) {
+                return -1;
+            }
+        }
+    }
+    return -1;
+}
+
+void cover_add(RunCover &run, const DrawCover &draw) {
+    if (draw.top > draw.bottom) {
+        return;
+    }
+    if (run.top > run.bottom) {
+        run.top = draw.top;
+        run.bottom = draw.top - 1;
+    }
+    while (run.top > draw.top) {
+        --run.top;
+        run.rows[run.top] = 0;
+        run.nearest[run.top] = 0.0f;
+    }
+    while (run.bottom < draw.bottom) {
+        ++run.bottom;
+        run.rows[run.bottom] = 0;
+        run.nearest[run.bottom] = 0.0f;
+    }
+    for (int row = draw.top; row <= draw.bottom; ++row) {
+        run.rows[row] |= draw.columns;
+        run.nearest[row] = draw.nearest > run.nearest[row] ? draw.nearest : run.nearest[row];
+    }
+}
+
+// The queue put in the runs' order, each run's vertices together again; false without the memory for it
+bool order_queue(uint32_t runs) {
+    if (!grow(g_ordered, g_ordered_room, 0, g_queued)) {
+        return false;
+    }
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < runs; ++index) {
+        g_runs[index].first = at;
+        for (uint32_t piece = g_covers[index].head; piece != 0; piece = g_pieces[piece - 1].next) {
+            memcpy(g_ordered + at, g_queue + g_pieces[piece - 1].first, static_cast<size_t>(g_pieces[piece - 1].count) * sizeof(OtHalVertex));
+            at += g_pieces[piece - 1].count;
+        }
+    }
+    OtHalVertex *const queue = g_queue;
+    const uint32_t room = g_queue_room;
+    g_queue = g_ordered;
+    g_queue_room = g_ordered_room;
+    g_ordered = queue;
+    g_ordered_room = room;
+    return true;
+}
+
 bool grow_ranges() {
     const uint32_t room = g_depth_room == 0 ? 1024u : g_depth_room * 2u;
     GLint *firsts = static_cast<GLint *>(OT_SDL(SDL_malloc)(room * sizeof(GLint)));
@@ -5764,7 +5924,15 @@ void flush_draws() {
     }
     ++g_flushes;
     const uint32_t runs = g_run_count;
+    if (g_moved && !order_queue(runs)) {
+        set_error("video: no memory for the draw queue");
+        g_run_count = g_queued = g_piece_count = 0;
+        g_moved = false;
+        return;
+    }
     g_run_count = 0;
+    g_piece_count = 0;
+    g_moved = false;
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     gl.glActiveTexture(GL_TEXTURE0);
     gl.glBindBuffer(GL_ARRAY_BUFFER, g_vertex_buffer);
@@ -6033,8 +6201,12 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (queued == 0) {
         return;   // a fan of fewer than three vertices draws nothing
     }
-    const bool join = g_run_count != 0 && g_runs[g_run_count - 1].open && run.open && same_run(g_runs[g_run_count - 1], run);
-    if (!grow(g_queue, g_queue_room, g_queued, queued) || (!join && !grow(g_runs, g_run_room, g_run_count, 1u))) {
+    DrawCover cover;
+    draw_cover(run, vertices, count, &cover);
+    const uint32_t key = run_key(run);
+    const int joined = find_run(run, cover, key);
+    if (!grow(g_queue, g_queue_room, g_queued, queued) || !grow(g_pieces, g_piece_room, g_piece_count, 1u) ||
+        (joined < 0 && (!grow(g_runs, g_run_room, g_run_count, 1u) || !grow(g_covers, g_cover_room, g_run_count, 1u)))) {
         set_error("video: no memory for the draw queue");
         return;
     }
@@ -6053,10 +6225,31 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
         g_textures[state->texture].queued_in = g_flushes;
         g_queued_pending = g_queued_pending || g_textures[state->texture].pending != 0;
     }
-    if (join) {
-        g_runs[g_run_count - 1].count += queued;
-        g_runs[g_run_count - 1].opaque = g_runs[g_run_count - 1].opaque && run.opaque;
+    if (joined >= 0) {
+        RunCover &to = g_covers[joined];
+        RunPiece &tail = g_pieces[to.tail - 1];
+        g_runs[joined].count += queued;
+        g_runs[joined].opaque = g_runs[joined].opaque && run.opaque;
+        if (tail.first + tail.count == g_queued) {
+            tail.count += queued;
+        } else {
+            const RunPiece piece = {g_queued, queued, 0};
+            g_pieces[g_piece_count++] = piece;
+            tail.next = to.tail = g_piece_count;
+            g_moved = true;
+        }
+        to.solid = to.solid && cover.solid;
+        cover_add(to, cover);
     } else {
+        const RunPiece piece = {g_queued, queued, 0};
+        g_pieces[g_piece_count++] = piece;
+        RunCover &to = g_covers[g_run_count];
+        to.top = 0;
+        to.bottom = -1;
+        to.solid = cover.solid;
+        to.key = key;
+        to.head = to.tail = g_piece_count;
+        cover_add(to, cover);
         run.first = g_queued;
         run.count = queued;
         g_runs[g_run_count++] = run;
@@ -6068,14 +6261,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
 }
 
 void OT_HAL_CALL video_draw(const OtHalDrawState *state, uint32_t topology, const OtHalVertex *vertices, uint32_t count) {
-    if (!g_options.time_draws) {
-        draw_impl(state, topology, vertices, count);
-        return;
-    }
-    const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
     draw_impl(state, topology, vertices, count);
-    g_draw_ticks += OT_SDL(SDL_GetPerformanceCounter)() - start;
-    g_stats.draw_us = g_draw_ticks * 1000000u / OT_SDL(SDL_GetPerformanceFrequency)();
 }
 
 void OT_HAL_CALL video_draw_sprite(const OtHalDrawState *state, const OtHalRect *source, const OtHalRect *target,

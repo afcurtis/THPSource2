@@ -70,6 +70,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <sched.h>
+
 #include "win32_posix.h"
 #endif
 
@@ -137,6 +139,36 @@ std::int64_t split_now() {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     return now.QuadPart;
+}
+
+// The FPS log's " | processor 1400 MHz, on battery": the clock of the core this thread is on. A laptop on battery halves it, and every time of the split line grows alike,
+// which reads as a slow build without this (2026-12-26). Linux only; empty where the system does not say.
+std::string processor_state() {
+#ifdef _WIN32
+    return {};
+#else
+    const auto number = [](const std::string& path) {
+        long value = -1;
+        if (std::FILE* file = std::fopen(path.c_str(), "r")) {
+            if (std::fscanf(file, "%ld", &value) != 1) {
+                value = -1;
+            }
+            std::fclose(file);
+        }
+        return value;
+    };
+    std::string out;
+    if (const long khz = number("/sys/devices/system/cpu/cpu" + std::to_string(sched_getcpu()) + "/cpufreq/scaling_cur_freq"); khz > 0) {
+        out = " | processor " + std::to_string(khz / 1000) + " MHz";
+    }
+    for (const char* supply : {"AC", "ACAD", "AC0", "ADP0", "ADP1"}) {   // the names the mains have
+        if (const long online = number(std::string("/sys/class/power_supply/") + supply + "/online"); online >= 0) {
+            out += online != 0 ? ", on mains" : ", on battery";
+            break;
+        }
+    }
+    return out;
+#endif
 }
 
 struct SplitTimer {
@@ -357,18 +389,18 @@ void count_fps() {
         g_fps = static_cast<std::uint32_t>(static_cast<double>(g_frames_counted) / elapsed + 0.5);
         if (g_log_fps) {
             // G6: the backend's draws, vertices and the time in video_draw and in the swap, per frame over this half second
-            static std::uint64_t last_draws = 0, last_gl_draws = 0, last_vertices = 0, last_draw_us = 0, last_swap_us = 0;
+            static std::uint64_t last_draws = 0, last_gl_draws = 0, last_vertices = 0, last_swap_us = 0;
             static std::uint32_t last_ao = 0, last_ao_late = 0;
             const OtHalVideoStats* stats = ot_hal_sdl_video_stats();
             const double frames = static_cast<double>(g_frames_counted);
-            if (stats->draws < last_draws || stats->draw_us < last_draw_us) {
-                last_draws = last_gl_draws = last_vertices = last_draw_us = last_swap_us = 0;   // the backend was restarted (a mode change): its counters began again
+            if (stats->draws < last_draws) {
+                last_draws = last_gl_draws = last_vertices = last_swap_us = 0;   // the backend was restarted (a mode change): its counters began again
                 last_ao = last_ao_late = 0;
             }
             std::printf("video: fps %u (frames %.2f to %.2f ms) | per frame: %.0f draws (%.0f GL calls), %.0f vertices, %.3f ms in draw, %.3f ms in swap", static_cast<unsigned>(g_fps),
                         g_frame_shortest * 1000.0, g_frame_longest * 1000.0, static_cast<double>(stats->draws - last_draws) / frames,
                         static_cast<double>(stats->gl_draws - last_gl_draws) / frames,
-                        static_cast<double>(stats->vertices - last_vertices) / frames, static_cast<double>(stats->draw_us - last_draw_us) / 1000.0 / frames,
+                        static_cast<double>(stats->vertices - last_vertices) / frames, 1000.0 * static_cast<double>(g_split.kinds[kSplitDraw]) / static_cast<double>(frequency.QuadPart) / frames,
                         static_cast<double>(stats->swap_us - last_swap_us) / 1000.0 / frames);
             if (stats->ao_passes != 0) {   // ambient occlusion: the passes per frame, and how many of them were followed by more world draws in the same frame
                 std::printf(", %.2f occlusion passes (%.2f late)", static_cast<double>(stats->ao_passes - last_ao) / frames, static_cast<double>(stats->ao_late - last_ao_late) / frames);
@@ -394,7 +426,7 @@ void count_fps() {
             const std::uint32_t gpu_frames = stats->gpu_frames - last_gpu_frames;
             const double per_gpu = gpu_frames != 0 ? 1000.0 * static_cast<double>(gpu_frames) : 0.0;
             std::printf("video: frame split %.2f ms | game update %.2f (frame limiter wait %.2f), game drawing %.2f | video calls %.2f (draws %.2f, clears %.2f, textures %.2f, other %.2f)"
-                        " | present %.2f (swap %.2f, ambient occlusion %.2f) | GPU %.2f (ambient occlusion %.2f, present %.2f; %u frames timed, %u not ready)\n",
+                        " | present %.2f (swap %.2f, ambient occlusion %.2f) | GPU %.2f (ambient occlusion %.2f, present %.2f; %u frames timed, %u not ready)%s\n",
                         elapsed * 1000.0 / frames, update_ms - wait_ms, wait_ms, static_cast<double>(g_split.drawing) * tick_ms,
                         static_cast<double>(g_split.kinds[kSplitDraw] + g_split.kinds[kSplitClear] + g_split.kinds[kSplitTexture] + g_split.kinds[kSplitOther]) * tick_ms,
                         static_cast<double>(g_split.kinds[kSplitDraw]) * tick_ms, static_cast<double>(g_split.kinds[kSplitClear]) * tick_ms,
@@ -403,7 +435,7 @@ void count_fps() {
                         per_gpu != 0.0 ? static_cast<double>(stats->gpu_us - last_gpu_us) / per_gpu : 0.0,
                         per_gpu != 0.0 ? static_cast<double>(stats->gpu_ao_us - last_gpu_ao_us) / per_gpu : 0.0,
                         per_gpu != 0.0 ? static_cast<double>(stats->gpu_present_us - last_gpu_present_us) / per_gpu : 0.0, static_cast<unsigned>(gpu_frames),
-                        static_cast<unsigned>(stats->gpu_dropped - last_gpu_dropped));
+                        static_cast<unsigned>(stats->gpu_dropped - last_gpu_dropped), processor_state().c_str());
             std::printf("video: atmosphere per frame: %.0f draws in its program (%.0f GL calls lit by the lamps, %.0f with the sky band), %.0f program switches, %.1f lamp searches; "
                         "%u lamps found, %u lighting the scene; %.1f paletted re-uploads\n",
                         static_cast<double>(stats->atmo_draws - last_atmo) / frames, static_cast<double>(stats->atmo_lamp_draws - last_atmo_lamp) / frames,
@@ -432,7 +464,6 @@ void count_fps() {
             last_draws = stats->draws;
             last_gl_draws = stats->gl_draws;
             last_vertices = stats->vertices;
-            last_draw_us = stats->draw_us;
             last_swap_us = stats->swap_us;
             last_ao = stats->ao_passes;
             last_ao_late = stats->ao_late;
@@ -1136,7 +1167,7 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
         const bool diagnostics = diag::start(kits);   // OT_DIAG (the launcher's Debug mode): the FPS log's lines without the counter, and standalone_diag.cpp's
         g_show_fps = std::getenv("OT_FPS") != nullptr && std::strcmp(std::getenv("OT_FPS"), "0") != 0 && *std::getenv("OT_FPS") != '\0';
         g_log_fps = g_show_fps || diagnostics;   // the launcher's FPS counter sets OT_FPS=1: its run.txt then carries the half-second lines too
-        options.time_draws = g_log_fps ? 1 : 0;   // OT_FPS=log also reports draws a frame and the time spent in the draw calls (G6)
+        options.time_draws = g_log_fps ? 1 : 0;   // OT_FPS=log also reports the time in the swap and the GPU's (G6)
         g_split.on = g_log_fps;                    // ... and where each frame's time goes (the frame split lines)
         const char* driver = std::getenv("OT_DIAG_DRIVER");   // 0: the diagnostics without the driver's debug messages
         options.diagnostics = diagnostics && !(driver != nullptr && std::strcmp(driver, "0") == 0) ? 1 : 0;

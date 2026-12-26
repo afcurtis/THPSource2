@@ -306,10 +306,19 @@ preferred backend, OpenGL 3.3 the fallback.
   A triangle that an earlier cut-out may hide stays out of the pre-pass, or
   the cut-out's soft edge loses what it is blended over.
   `OT_GL_DEPTH_FIRST=0` turns it off (0 pixels differ). The FPS log's first
-  line shows the game's draws and the GL calls they became. What still
-  breaks most runs is the texture: in a New York replay about four in five
-  breaks are a texture change, so a long view's GL calls are about half its
-  draws; fewer would need textures in arrays.
+  line shows the game's draws and the GL calls they became.
+
+  A draw also joins an earlier run (2026-12-26, `find_run`): four in five
+  breaks are a texture change, back and forth between the few a street is
+  made of. A draw looks up to 64 runs back for one with its state and stops
+  at the first it may not be moved before: one that shares a tile (64 x 64
+  over the picture) with it, unless both are solid and that run lies wholly
+  behind the draw in those rows. The queue is put in the runs' order at the
+  flush (`order_queue`). New York at night: 1,460 to 1,060 calls, 0 pixels
+  differ (six levels and looks, MSAA, occlusion, rain, the Arcade menu).
+  `OT_GL_REACH=N` sets how far back, 0 only the last run. What still breaks
+  runs is mostly solid neighbours that share an edge (60%): telling them
+  apart needs triangle tests that cost more than the calls.
 - **Image oracle.** `src/hal/oracle/d3d7_stream.cpp` replays a recorded frame
   onto any `OtHalVideoBackend` (host-tested with a recording backend);
   `opentony_video_replay.exe` does it with the SDL backend under Wine;
