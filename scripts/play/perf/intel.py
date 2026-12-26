@@ -5,6 +5,7 @@ queries work: the weak GPU that the laptop players have, which the RTX rig (wind
 build/play/perf/intel/TAG (its game files hard links to build/linux-smoke's, made by `tony linux smoke`), so an old and a new build stay side by side.
 --zink: through OpenGL on Vulkan, the driver path the Linux build takes on a laptop's Intel graphics (docs/LINUX.md), here on the processor (lavapipe) with a small picture: the
 processor's cost of the driver, `video calls` in the frame split; its GPU numbers mean nothing.
+`GPU 0.00`: the frames came faster than the chip finishes them and no timer was ready; cap below what it reaches (`OT_FRAME_RATE=120`) to read the passes.
 One run at a time: they share the GPU. The desktop's own use of the Intel GPU, if a monitor hangs on it, shows in the numbers; run A, B, A."""
 
 import argparse

@@ -517,6 +517,14 @@ preferred backend, OpenGL 3.3 the fallback.
   Only a multisampled target is copied (resolved) for them. `copy_depth` makes the depth copy the
   soft draws test against once per change of the depth. The light mask is one channel (`GL_R8`).
   On an Intel UHD 770 the passes went from 2.1 to 1.4 ms, the present from 0.57 to 0.25.
+  The sun shafts (2026-12-26): the source and the rays are one channel (`GL_R16F`; the sun's colour is
+  in the composite) and the rays' 48 taps run at a quarter of the resolution, not half. On a UHD 770 at
+  1752 x 984 the shafts went from 2.5 to 0.7 ms (one channel alone: 1.8); on a UHD 620 laptop they had
+  cost 5.5 of 17.4 ms. At strength 100 with the sun in view no pixel moves by more than 6 of 255 (12 at 640 x 480). They run
+  only with the sun ahead: time them at `hour=17.5`, level 3 (New York) or `hour=18.5`, level 2.
+  The glow's levels and streaks are `GL_R11F_G11F_B10F`, half the bytes of RGBA16F (0.05 ms there; no
+  bands at glow 100 at night and in rain). All the passes with the sun ahead: 3.9 to 2.05 ms, now even
+  (glow 0.6, shafts 0.7, haze 0.4, grain and vignette 0.4).
   Tried and left out: haze, glow, shafts, grain and vignette in one pass from the colour texture
   into a second target: 5% slower than the separate blends there (three rounds, Marseille).
 - **A program for each kind of draw** (2026-12-26). The atmosphere's shader text is built four

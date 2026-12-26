@@ -868,8 +868,8 @@ const char *kGlowCompositeFragmentShader =
     "}\n";
 
 // E5, sun shafts (enhancedgraphics.md): light from the sky round the sun, smeared towards the sun's place on screen, so what stands in front of the sky (geometry has
-// depth, the sky has none) cuts rays out of it. The source, at half resolution: sky pixels (the far depth, as the glow's) weighted by how near the sun they are, times
-// a warm sun's colour (a dark cloud over the sun gives less). Only with a chosen hour, outdoors (the look's glow[3]).
+// depth, the sky has none) cuts rays out of it. The source, at half resolution: sky pixels (the far depth, as the glow's) weighted by how near the sun they are (a dark
+// cloud over the sun gives less): one number a pixel, the warm sun's colour is the composite's. Only with a chosen hour, outdoors (the look's glow[3]).
 const char *kShaftSourceFragmentShader =
     "#version 330 core\n"
     "in vec2 v_uv;\n"
@@ -887,8 +887,7 @@ const char *kShaftSourceFragmentShader =
     "    float near_sun = pow(t, 16.0) * 0.45 + pow(t, 400.0) * 3.0;\n"
     "    vec3 c = texture(u_color, v_uv).rgb;\n"
     "    float b = max(c.r, max(c.g, c.b));\n"   // a cloud drawn over the sun dims it
-    "    vec3 sun = vec3(1.0, 0.86, 0.66) * (0.35 + 0.65 * smoothstep(0.25, 0.85, b));\n"
-    "    o_color = vec4(sun * (sky * near_sun), 1.0);\n"
+    "    o_color = vec4(sky * near_sun * (0.35 + 0.65 * smoothstep(0.25, 0.85, b)), 0.0, 0.0, 1.0);\n"
     "}\n";
 
 // The radial blur: each pixel gathers the source along the way to the sun (u_sun_uv, which may be off the screen), the far taps weaker; a per-pixel start offset hides the
@@ -905,14 +904,14 @@ const char *kShaftBlurFragmentShader =
     "    vec2 step_uv = (u_sun_uv - v_uv) * (u_blur.x / float(taps));\n"
     "    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
     "    vec2 uv = v_uv + step_uv * jitter;\n"
-    "    vec3 sum = vec3(0.0);\n"
+    "    float sum = 0.0;\n"
     "    float w = 1.0;\n"
     "    for (int k = 0; k < taps; ++k) {\n"
-    "        sum += texture(u_src, uv).rgb * w;\n"
+    "        sum += texture(u_src, uv).r * w;\n"
     "        w *= u_blur.y;\n"
     "        uv += step_uv;\n"
     "    }\n"
-    "    o_color = vec4(sum * (2.0 / float(taps)), 1.0);\n"
+    "    o_color = vec4(sum * (2.0 / float(taps)), 0.0, 0.0, 1.0);\n"
     "}\n";
 
 // The rays over the world (blend ONE, ONE inside the view's world): u_gain is the strength, the tint and the fade as the sun leaves the screen
@@ -923,7 +922,7 @@ const char *kShaftCompositeFragmentShader =
     "uniform vec4 u_gain;\n"
     "out vec4 o_color;\n"
     "void main() {\n"
-    "    o_color = vec4(texture(u_src, v_uv).rgb * u_gain.rgb, 0.0);\n"
+    "    o_color = vec4(texture(u_src, v_uv).r * vec3(1.0, 0.86, 0.66) * u_gain.rgb, 0.0);\n"
     "}\n";
 
 const char *kWorldDebugFragmentShader =
@@ -1238,12 +1237,12 @@ GLint g_glow_u_size = -1, g_glow_u_proj = -1, g_glow_u_sun = -1, g_glow_u_params
 bool g_glow_tried = false;
 bool g_glow_ready = false;
 void release_glow_buffers();
-// E5, sun shafts (g_options.sun_shafts): a resolved copy of the colour, the sky's light round the sun and its radial blur (half resolution), and the programs
+// E5, sun shafts (g_options.sun_shafts): a resolved copy of the colour, the sky's light round the sun and its radial blur, and the programs
 const float kShaftsMost = 1.4f;      // the composite's gain at 100 (50: 0.7)
 const float kShaftsLength = 0.9f;    // how far towards the sun a pixel gathers (of the way there)
 GLuint g_shaft_copy = 0, g_shaft_copy_fbo = 0;
 GLuint g_shaft_tex[2] = {0, 0}, g_shaft_fbo[2] = {0, 0};
-int32_t g_shaft_size[2] = {0, 0};
+int32_t g_shaft_size[2][2] = {};     // the source's (half) and the rays' (a quarter: 48 taps a pixel, and too smooth to show it)
 GLuint g_shaft_source = 0, g_shaft_blur = 0, g_shaft_composite = 0;
 GLint g_shaft_u_size = -1, g_shaft_u_proj = -1, g_shaft_u_sun = -1, g_shaft_u_sun_uv = -1, g_shaft_u_blur = -1, g_shaft_u_gain = -1;
 bool g_shaft_tried = false;
@@ -2130,7 +2129,7 @@ bool create_glow_buffers(int32_t width, int32_t height) {
         g_glow_size[k][0] = w;
         g_glow_size[k][1] = h;
         gl.glBindTexture(GL_TEXTURE_2D, g_glow_tex[k]);
-        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, 0);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, w, h, 0, GL_RGB, GL_FLOAT, 0);   // half the bytes of RGBA16F; nothing reads an alpha
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2143,7 +2142,7 @@ bool create_glow_buffers(int32_t width, int32_t height) {
     gl.glGenFramebuffers(1, &g_glow_streak_fbo);
     gl.glGenTextures(1, &g_glow_streak);
     gl.glBindTexture(GL_TEXTURE_2D, g_glow_streak);
-    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, g_glow_size[0][0], g_glow_size[0][1], 0, GL_RGBA, GL_FLOAT, 0);
+    gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, g_glow_size[0][0], g_glow_size[0][1], 0, GL_RGB, GL_FLOAT, 0);
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -2222,13 +2221,16 @@ bool create_shaft_buffers(int32_t width, int32_t height) {
         gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g_shaft_copy, 0);
         complete = complete && gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
-    g_shaft_size[0] = (width + 1) / 2;
-    g_shaft_size[1] = (height + 1) / 2;
+    for (int k = 0; k < 2; ++k) {
+        const int32_t part = k == 0 ? 2 : 4;
+        g_shaft_size[k][0] = (width + part - 1) / part;
+        g_shaft_size[k][1] = (height + part - 1) / part;
+    }
     gl.glGenFramebuffers(2, g_shaft_fbo);
     gl.glGenTextures(2, g_shaft_tex);
     for (int k = 0; k < 2; ++k) {
         gl.glBindTexture(GL_TEXTURE_2D, g_shaft_tex[k]);
-        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, g_shaft_size[0], g_shaft_size[1], 0, GL_RGBA, GL_FLOAT, 0);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_R16F, g_shaft_size[k][0], g_shaft_size[k][1], 0, GL_RED, GL_FLOAT, 0);
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -3113,7 +3115,7 @@ void glow_pass() {
 
 // E5: the sun shafts of this view, only with a chosen hour outdoors (the look's glow[3], which DrawKit sets with the atmosphere's hour), the sun above the horizon and in
 // front of the camera, and a sky not hidden by cloud (glow[1]: 0 overcast, in rain and snow). The rays fade as the sun leaves the screen, so a turn of the camera never
-// pops them. The colour is copied out (resolved), the source and the blur made at half resolution, added over the view's world.
+// pops them. The colour is copied out (resolved), the source made at half resolution and the blur at a quarter, added over the view's world.
 void shaft_pass() {
     if (!g_look_valid || g_look.level < 0 || !(g_look.glow[3] > 0.5f) || !(g_look.sun[3] > 0.0f) || !(g_look.glow[1] > 0.0f) || !(g_look.projection[0] > 0.0f) ||
         g_world_rect[2] <= g_world_rect[0] || g_world_rect[3] <= g_world_rect[1]) {
@@ -3147,7 +3149,7 @@ void shaft_pass() {
     }
     // the source
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_shaft_fbo[0]);
-    gl.glViewport(0, 0, g_shaft_size[0], g_shaft_size[1]);
+    gl.glViewport(0, 0, g_shaft_size[0][0], g_shaft_size[0][1]);
     gl.glUseProgram(g_shaft_source);
     gl.glUniform4f(g_shaft_u_size, static_cast<float>(g_target_width), static_cast<float>(g_target_height), static_cast<float>(g_mode.width), static_cast<float>(g_mode.height));
     gl.glUniform4fv(g_shaft_u_proj, 1, g_look.projection);
@@ -3159,6 +3161,7 @@ void shaft_pass() {
     gl.glDrawArrays(GL_TRIANGLES, 0, 3);
     // the rays
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_shaft_fbo[1]);
+    gl.glViewport(0, 0, g_shaft_size[1][0], g_shaft_size[1][1]);
     gl.glUseProgram(g_shaft_blur);
     gl.glUniform2f(g_shaft_u_sun_uv, sun_u, sun_v);
     gl.glUniform4f(g_shaft_u_blur, kShaftsLength, 0.965f, 0.0f, 0.0f);
