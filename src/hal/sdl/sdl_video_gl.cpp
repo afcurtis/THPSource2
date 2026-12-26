@@ -191,10 +191,12 @@ const char *kAtmosphereFragmentShader =
     "uniform float u_lamp_gain;\n" // how much of it this draw takes (the skater a little less than the world) x the night's strength
     // enhancedlights.md L3: every lamp of the level. u_lamp_data (unit 4): a texel a lamp in one row (lamp_pack: the place's three floats, then the colour and the reach
     // in one word: one read a lamp, 2026-12-25; it was two, and one more for its index). u_lamp_grid (unit 5): an x/z grid, kLampCellTexels texels of four 16-bit numbers a
-    // cell side by side: the count, then up to 24 lamp indices; u_lamp_at: the grid's corner x, z, 1 / cell
+    // cell side by side: the count (its low 8 bits; above it the first and last slab of height the cell's pools reach, 4 bits each), then up to 24 lamp indices; u_lamp_at: the
+    // grid's corner x, z, 1 / cell; u_lamp_box: the lowest height a pool reaches, 1 / slab, the cells across and down (textureSize asks the sampler)
     "uniform usampler2D u_lamp_data;\n"
     "uniform usampler2D u_lamp_grid;\n"
     "uniform vec4 u_lamp_at;\n"
+    "uniform vec4 u_lamp_box;\n"
     "uniform int u_sky_on;\n"    // a sky model of a level whose sky class is only sky models (W3 follow-up): recolour it and (1; not 2) fade its band's edges into the sky behind
     "uniform vec4 u_sky_h;\n"    // the sky behind: rgb at the horizon
     "uniform vec4 u_sky_z;\n"    // rgb overhead, w how far the texels are turned grey
@@ -248,6 +250,12 @@ const char *kAtmosphereFragmentShader =
     "}\n"
     // lamp_pack's colour (its top two bits are the reach: kLampReach, kBulbReach, kFloodReach)
     "vec3 lamp_colour(uint word) { return vec3(float(word & 1023u), float((word >> 10) & 1023u), float((word >> 20) & 1023u)) * (2.5 / 1023.0); }\n"
+    // the face's direction from the screen derivatives' product n: a unit long (nl: its length before; 0: none) and turned toward the camera
+    "void face_normal(vec3 p, inout vec3 n, out float nl) {\n"
+    "    nl = length(n);\n"
+    "    n = nl > 0.0 ? n / nl : vec3(0.0, -1.0, 0.0);\n"
+    "    if (dot(n, u_view_pos.xyz - p) < 0.0) n = -n;\n"
+    "}\n"
     "void main() {\n"
     "    vec4 color = u_flat != 0 ? v_flat_color : v_color;\n"
     "    vec3 light = color.rgb;\n"
@@ -267,42 +275,46 @@ const char *kAtmosphereFragmentShader =
     "        vec3 v = vec3(px.x - u_proj.y, px.y - u_proj.z, u_proj.x) / gl_FragCoord.w;\n"
     "        p = u_view_pos.xyz + vec3(dot(u_view_inv[0].xyz, v), dot(u_view_inv[1].xyz, v), dot(u_view_inv[2].xyz, v));\n"
     "        n = cross(dFdx(p), dFdy(p));\n"
-    "        nl = length(n);\n"
-    "        n = nl > 0.0 ? n / nl : vec3(0.0, -1.0, 0.0);\n"
-    "        if (dot(n, u_view_pos.xyz - p) < 0.0) n = -n;\n"
+    "        if (OT_SURF) face_normal(p, n, nl);\n"
     "    }\n"
     // 2026-12-19: not on a lit face (a window, a lamp): it glows already, and its own lamp sits 16 units off it, where the derivative normal's noise far away
     // turned its pool on and off from frame to frame (a New York window flickered)
     "    if (OT_LAMPS && (u_lit.w < 0.5 || u_lit.w > 2.5)) {\n"
     "        ivec2 cell = ivec2(floor((p.xz - u_lamp_at.xy) * u_lamp_at.z));\n"
-    "        ivec2 cells = textureSize(u_lamp_grid, 0);\n"
-    "        cells.x /= 7;\n"
+    "        ivec2 cells = ivec2(u_lamp_box.zw);\n"
     "        uvec4 four = uvec4(0u);\n"
     "        if (cell.x >= 0 && cell.y >= 0 && cell.x < cells.x && cell.y < cells.y) four = texelFetch(u_lamp_grid, ivec2(cell.x * 7, cell.y), 0);\n"
-    "        int count = int(four.x);\n"
+    // most pixels have no lamp (three in four of Tokyo's faces): above or below every pool of the cell its list is not read, and all that only lamps need is worked out in here
+    "        int slab = int(floor((p.y - u_lamp_box.x) * u_lamp_box.y));\n"
+    "        int count = slab >= int((four.x >> 8) & 15u) && slab <= int(four.x >> 12) ? int(four.x & 255u) : 0;\n"
+    "        if (count > 0) {\n"
+    "            if (!OT_SURF) face_normal(p, n, nl);\n"
     // the lamps of one kind (colour and reach: a level has a few) lie together in a cell's list, so the colour is worked out once a kind and only the strengths are summed
-    "        uint kind = 0u;\n"
-    "        float per_reach = 0.0;\n"
-    "        float sum = 0.0;\n"
-    "        for (int k = 1; k <= count; ++k) {\n"
-    "            if ((k & 3) == 0) four = texelFetch(u_lamp_grid, ivec2(cell.x * 7 + (k >> 2), cell.y), 0);\n"
-    "            uvec4 at = texelFetch(u_lamp_data, ivec2(int(four[k & 3]), 0), 0);\n"
-    "            if (at.w != kind) {\n"
-    "                lamp += lamp_colour(kind) * sum;\n"
-    "                sum = 0.0;\n"
-    "                kind = at.w;\n"
-    "                per_reach = 1.0 / ((kind >> 30) == 0u ? 650.0 : (kind >> 30) == 1u ? 1900.0 : 4200.0);\n"
+    "            uint kind = 0u;\n"
+    "            float per_reach = 0.0;\n"
+    "            float sum = 0.0;\n"
+    "            for (int k = 1; k <= count; ++k) {\n"
+    // the next index is moved into x: an index worked out in the shader (four[k & 3]) is dear on Intel graphics
+    "                if ((k & 3) == 0) four = texelFetch(u_lamp_grid, ivec2(cell.x * 7 + (k >> 2), cell.y), 0);\n"
+    "                else four = four.yzwx;\n"
+    "                uvec4 at = texelFetch(u_lamp_data, ivec2(int(four.x), 0), 0);\n"
+    "                if (at.w != kind) {\n"
+    "                    lamp += lamp_colour(kind) * sum;\n"
+    "                    sum = 0.0;\n"
+    "                    kind = at.w;\n"
+    "                    per_reach = 1.0 / ((kind >> 30) == 0u ? 650.0 : (kind >> 30) == 1u ? 1900.0 : 4200.0);\n"
+    "                }\n"
+    "                vec3 d = uintBitsToFloat(at.xyz) - p;\n"
+    "                float dd = dot(d, d);\n"
+    "                float per = inversesqrt(max(dd, 1.0));\n"
+    "                float f = max(1.0 - dd * per * per_reach, 0.0);\n"
+    "                float t = clamp(dot(n, d) * per * (1.0 / 0.6) + (0.2 / 0.6), 0.0, 1.0);\n"
+    "                sum += f * f * (nl > 0.0 ? t * t * (3.0 - 2.0 * t) : 0.5);\n"
     "            }\n"
-    "            vec3 d = uintBitsToFloat(at.xyz) - p;\n"
-    "            float dd = dot(d, d);\n"
-    "            float per = inversesqrt(max(dd, 1.0));\n"
-    "            float f = max(1.0 - dd * per * per_reach, 0.0);\n"
-    "            float t = clamp(dot(n, d) * per * (1.0 / 0.6) + (0.2 / 0.6), 0.0, 1.0);\n"
-    "            sum += f * f * (nl > 0.0 ? t * t * (3.0 - 2.0 * t) : 0.5);\n"
+    "            lamp += lamp_colour(kind) * sum;\n"
+    "            lamp *= u_lamp_gain * (u_mode == 3 ? 0.5 : 1.0);\n"
+    "            light += lamp;\n"
     "        }\n"
-    "        lamp += lamp_colour(kind) * sum;\n"
-    "        lamp *= u_lamp_gain * (u_mode == 3 ? 0.5 : 1.0);\n"
-    "        light += lamp;\n"
     "    }\n"
     "    float fog = clamp(1.0 - v_fog, 0.0, 1.0);\n"
     "    if (u_fog.w > 0.0) fog = max(fog, u_fog.w * clamp((u_distance / gl_FragCoord.w - 0.1) / 0.9, 0.0, 1.0));\n"
@@ -1060,7 +1072,7 @@ struct AtmoProgram {
     GLuint name;
     GLint target, mode, flat, alpha_test, alpha_ref, coverage, grade, tone, fog, distance;
     GLint sky_on, sky_h, sky_z, sky_band, surf, surface, reflect, cover_at;
-    GLint lit_kind, lamp_gain, lit, view_pos, view_inv, proj, screen, lamps, lamp_at, glow;
+    GLint lit_kind, lamp_gain, lit, view_pos, view_inv, proj, screen, lamps, lamp_at, lamp_box, glow;
     // what the program holds: the look (its serial, ~0u: none) its grade, camera, lamp grid and surface came from, the class whose grade it has (-1: none)
     uint32_t look_sent, view_sent, lamps_sent, surface_sent;
     int32_t view_sent_target[2];
@@ -1149,11 +1161,13 @@ int g_lamps_shown = 0;               // the confirmed lamps lighting this scene 
 const int kLampCellLamps = 24;       // at most this many lamps a cell; past that the strongest at the cell's centre are kept
 const int kLampCellTexels = 7;       // RGBA16UI texels a cell: the count, then the indices (1 + 24 = 25 numbers)
 const int kLampGridMax = 128;        // cells a side at most
+const int kLampSlabs = 16;           // slabs of height a cell's span of its pools is told in (four bits each end)
 GLuint g_lamp_data_texture = 0;
 GLuint g_lamp_grid_texture = 0;
 bool g_lamp_grid_dirty = true;
 int g_lamp_grid_lamps = 0;           // the lamps in the textures (0: none made, nothing lights)
 float g_lamp_at[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+float g_lamp_box[4] = {0.0f, 0.0f, 0.0f, 0.0f};   // the lamps' heights: the lowest y their pools reach, 1 / a slab of them (kLampSlabs); the grid's cells across and down
 // enhancedlights.md L2: the level's lamp table (ot_hal_sdl_video_gl_lamps), read from its faces at load: put in g_lamps confirmed when its level's first look comes (or at once,
 // if that level is already up); at most half the list, the rest is left for the lamps found as they are drawn (on cars and props, which the table cannot hold)
 const int kMaxTableLamps = kMaxLamps / 2;
@@ -5181,6 +5195,7 @@ bool build_atmosphere_kind(int kind) {
     made.screen = gl.glGetUniformLocation(made.name, "u_screen");
     made.lamps = gl.glGetUniformLocation(made.name, "u_lamps");
     made.lamp_at = gl.glGetUniformLocation(made.name, "u_lamp_at");
+    made.lamp_box = gl.glGetUniformLocation(made.name, "u_lamp_box");
     made.glow = gl.glGetUniformLocation(made.name, "u_glow");
     if (g_glow_programs) {
         gl.glUniform4f(made.glow, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -5395,6 +5410,7 @@ void set_atmosphere_lights(const OtHalDrawState *state, const AtmoUse &use) {
         if (g_atmo->lamps_sent != g_atmo_scene_serial) {
             g_atmo->lamps_sent = g_atmo_scene_serial;
             gl.glUniform4fv(g_atmo->lamp_at, 1, g_lamp_at);
+            gl.glUniform4fv(g_atmo->lamp_box, 1, g_lamp_box);
         }
     }
 }
@@ -7114,6 +7130,7 @@ void lamp_grid_upload() {
     static int index[kMaxLamps];
     int count = 0;
     float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f};
+    float low = 1e30f, high = -1e30f;   // the heights the pools reach
     for (int k = 0; k < g_lamp_count; ++k) {
         if (!g_lamps[k].confirmed) {
             continue;   // not yet seen in one place long enough (or a moving light)
@@ -7124,6 +7141,8 @@ void lamp_grid_upload() {
         lo[1] = lamp_min(lo[1], z - r);
         hi[0] = lamp_max(hi[0], x + r);
         hi[1] = lamp_max(hi[1], z + r);
+        low = lamp_min(low, g_lamps[k].pos[1] - r);
+        high = lamp_max(high, g_lamps[k].pos[1] + r);
     }
     g_lamp_grid_lamps = 0;
     if (count == 0) {
@@ -7132,6 +7151,8 @@ void lamp_grid_upload() {
     float cell = lamp_max(hi[0] - lo[0], hi[1] - lo[1]) / static_cast<float>(kLampGridMax);
     cell = cell < 64.0f ? 64.0f : cell * 1.001f;
     const int gw = static_cast<int>((hi[0] - lo[0]) / cell) + 1, gh = static_cast<int>((hi[1] - lo[1]) / cell) + 1;
+    low -= 1.0f;
+    const float slab = (high + 1.0f - low) / static_cast<float>(kLampSlabs);
     const float warm[3] = {1.0f, 0.88f, 0.7f};
     static uint32_t data[kMaxLamps * 4];
     static float strength[kMaxLamps];
@@ -7162,9 +7183,11 @@ void lamp_grid_upload() {
     const size_t cells = static_cast<size_t>(gw) * static_cast<size_t>(gh);
     uint16_t *grid = static_cast<uint16_t *>(calloc(cells * kLampCellTexels * 4, sizeof(uint16_t)));
     float *score = static_cast<float *>(malloc(cells * kLampCellLamps * sizeof(float)));
-    if (grid == nullptr || score == nullptr) {
+    uint8_t *spans = static_cast<uint8_t *>(calloc(cells, 2));   // each cell's slabs that a pool reaches: 15 - the first, the last
+    if (grid == nullptr || score == nullptr || spans == nullptr) {
         free(grid);
         free(score);
+        free(spans);
         return;
     }
     int crowded = 0, most = 0;
@@ -7179,7 +7202,8 @@ void lamp_grid_upload() {
                 // the circle against the cell: the cell's nearest point to the lamp
                 const float ax = lo[0] + cx * cell, az = lo[1] + cz * cell;
                 const float nx = lamp_min(lamp_max(x, ax), ax + cell) - x, nz = lamp_min(lamp_max(z, az), az + cell) - z;
-                if (nx * nx + nz * nz >= r * r) {
+                const float across = r * r - nx * nx - nz * nz;
+                if (across <= 0.0f) {
                     continue;
                 }
                 const float mx = ax + 0.5f * cell - x, mz = az + 0.5f * cell - z;
@@ -7187,6 +7211,11 @@ void lamp_grid_upload() {
                 f = f < 0.0f ? 0.0f : f;
                 const float s = bright * (f * f + 0.01f);
                 const size_t c = static_cast<size_t>(cz) * gw + cx;
+                const float half = sqrtf(across) + 1.0f;   // how far up and down the pool goes at the cell's nearest point; a unit more for the pixel's rounding
+                const int bottom = static_cast<int>((lamp.pos[1] - half - low) / slab), top = static_cast<int>((lamp.pos[1] + half - low) / slab);
+                const uint8_t from_top = static_cast<uint8_t>(kLampSlabs - 1 - (bottom < 0 ? 0 : bottom)), upto = static_cast<uint8_t>(top >= kLampSlabs ? kLampSlabs - 1 : top);
+                spans[c * 2] = from_top > spans[c * 2] ? from_top : spans[c * 2];
+                spans[c * 2 + 1] = upto > spans[c * 2 + 1] ? upto : spans[c * 2 + 1];
                 uint16_t *list = grid + c * kLampCellTexels * 4;
                 float *scores = score + c * kLampCellLamps;
                 int n = static_cast<int>(list[0]);
@@ -7209,6 +7238,11 @@ void lamp_grid_upload() {
             }
         }
     }
+    for (size_t c = 0; c < cells; ++c) {
+        uint16_t &head = grid[c * kLampCellTexels * 4];
+        head = static_cast<uint16_t>(head | ((kLampSlabs - 1 - spans[c * 2]) << 8) | (spans[c * 2 + 1] << 12));
+    }
+    free(spans);
     free(score);
     if (g_lamp_data_texture == 0) {
         gl.glGenTextures(1, &g_lamp_data_texture);
@@ -7237,6 +7271,10 @@ void lamp_grid_upload() {
     g_lamp_at[1] = lo[1];
     g_lamp_at[2] = 1.0f / cell;
     g_lamp_at[3] = 0.0f;
+    g_lamp_box[0] = low;
+    g_lamp_box[1] = 1.0f / slab;
+    g_lamp_box[2] = static_cast<float>(gw);
+    g_lamp_box[3] = static_cast<float>(gh);
     g_lamp_grid_lamps = count;
     printf("video: lamp grid of level %d: %d lamps, %dx%d cells of %.0f, at most %d a cell%s\n", static_cast<int>(g_lamp_level), count, gw, gh, cell, most,
            crowded > 0 ? " (some cells crowded: the strongest kept)" : "");

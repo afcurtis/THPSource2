@@ -591,7 +591,11 @@ preferred backend, OpenGL 3.3 the fallback.
   x/z grid of cells listing the lamps whose pool covers each (at most 24); a projected world or
   skater pixel adds `colour x (1 - d / reach)^2 x facing` for its cell's lamps. Kind gains are
   baked in `lamp_grid_upload`: floodlight 1.5 (2.2 washed the Bullring ramp out once all 21
-  pools lit it), bulb 2.4, others 1.0. Nothing of this runs without the option, and with
+  pools lit it), bulb 2.4, others 1.0. **What it costs** (2026-12-26): at night the lamps were half of
+  Tokyo's world GPU time, two thirds of that on pixels no lamp reaches (the reads, the normal, the
+  loop's set-up), not in the loop. So a cell's count carries the span of heights its pools reach (16 slabs,
+  `u_lamp_box`) and the normal is finished only when a lamp is left: the lamps' share 1.55 to 0.85 ms
+  on a UHD 770 at 2628 x 1476, 0 pixels differ. Shorter lists (a finer or a 3D grid) hardly help. Nothing of this runs without the option, and with
   the level's own hour (`lit` zero) a lit texture is drawn as any other.
   Do not filter the lit faces by surface flags (windows and signs are zone faces: New York lost 41 of 83 lamps).
   Dev switches: `OT_LAMP_DUMP=<prefix>` (Windows path) writes `<prefix>_L<level>.tsv` (faces, then merged lamps), `OT_LAMP_DUMP_ALL=1` adds unlit
