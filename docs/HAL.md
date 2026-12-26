@@ -316,9 +316,21 @@ preferred backend, OpenGL 3.3 the fallback.
   behind the draw in those rows. The queue is put in the runs' order at the
   flush (`order_queue`). New York at night: 1,460 to 1,060 calls, 0 pixels
   differ (six levels and looks, MSAA, occlusion, rain, the Arcade menu).
-  `OT_GL_REACH=N` sets how far back, 0 only the last run. What still breaks
-  runs is mostly solid neighbours that share an edge (60%): telling them
-  apart needs triangle tests that cost more than the calls.
+  `OT_GL_REACH=N` sets how far back, 0 only the last run.
+  Solid neighbours that share an edge broke 60% of the runs; they are now
+  compared face by face (`faces_tie`, `OT_GL_FACES=0` turns it off): two solid
+  draws may change places unless they overlap in one plane, where their depths
+  tie and the later one shows (without that test a line of 45 pixels changed in
+  one picture of 16). At most 32 faces are compared a draw. New York: 850 to
+  560 calls, 0 pixels differ (40 pictures, eight levels, MSAA with occlusion).
+
+  **The upload on Mesa** (2026-12-26, `upload_queue`, `OT_GL_STREAM=0`): Mesa
+  runs GL calls on a thread of its own, and a large `glBufferData` waits for
+  that thread, half of the video calls' time. The queue is written to a
+  persistently mapped buffer instead, a part a frame, four parts, a fence each.
+  Only on Mesa: at the fence NVIDIA's threaded driver would wait. The replay
+  itself costs the game's thread 0.06 ms there: the driver's cost shows as the
+  wait in the swap, so `video calls` alone is not the measure, add `swap`.
 - **Image oracle.** `src/hal/oracle/d3d7_stream.cpp` replays a recorded frame
   onto any `OtHalVideoBackend` (host-tested with a recording backend);
   `opentony_video_replay.exe` does it with the SDL backend under Wine;
