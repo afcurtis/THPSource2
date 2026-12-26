@@ -5141,15 +5141,15 @@ void test_trophies(const fs::path& scratch, const char* tricks_bin, const char* 
         std::iota(all28.begin(), all28.end(), 0);
         std::iota(five.begin(), five.end(), 0);
         std::iota(four.begin(), four.end(), 0);
-        std::vector<int> sixteen(all28.begin(), all28.begin() + 16), fifteen(all28.begin(), all28.begin() + 15), twenty(all28.begin(), all28.begin() + 20);
+        std::vector<int> sixteen(all28.begin(), all28.begin() + 16), fifteen(all28.begin(), all28.begin() + 15);
         std::vector<st::Visit> book = career({32, 33, 34}, all28, 4, 2);
         std::vector<st::Visit> short_book = book;
         book.push_back(moved(with_goals(35, 2, sixteen), 4));
         short_book.push_back(moved(with_goals(35, 2, fifteen), 4));
         short_book.push_back(moved(with_goals(35, 2, sixteen), 0));
         by_visits("t4.by_the_book", short_book, book);
-        by_visits("t4.wrong_decade", {moved(with_goals(32, 2, twenty), 1), moved(with_goals(33, 2, four), 1), moved(with_goals(33, 2, five), 4)},
-                  {moved(with_goals(32, 2, twenty), 1), moved(with_goals(33, 2, five), 1)});
+        by_visits("t4.wrong_decade", {moved(with_goals(32, 2, ten), 1), moved(with_goals(33, 2, four), 1), moved(with_goals(33, 2, five), 4)},
+                  {moved(with_goals(32, 2, ten), 1), moved(with_goals(33, 2, five), 1)});
         tr::Sources saved;   // a save does not say with which moves
         for (const int level : {0, 1, 3, 4, 6}) {
             saved.career.of(1).merge(level, 0x3ff, 0, 0);

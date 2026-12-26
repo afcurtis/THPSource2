@@ -294,8 +294,6 @@ int main() {
                    !far_room_hidden(1, 20934, 3000),
                "Alcatraz's prison is hidden from the island only");
         expect(thps4_row(6) && !thps4_row(9), "THPS4's rows");
-        const auto doubled = [](std::uint32_t level) { return level < 128 ? level * 2 : 255u; };
-        expect(before_gamma(0x78, doubled) == 0x3c && before_gamma(0, doubled) == 0 && before_gamma(255, doubled) == 128 && before_gamma(0x79, doubled) == 0x3d, "the level the gamma makes the wanted one of");
         host_options().level_set = kThps3;
         expect(!thps4_row(6), "a THPS3 row is no THPS4 row");
         expect(!far_room_hidden(2, 20934, 3000), "THPS3's row 2 has no such room");

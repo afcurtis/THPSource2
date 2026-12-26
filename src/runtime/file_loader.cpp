@@ -1,6 +1,5 @@
 #include "auto_views.hpp"
 #include "file_loader.hpp"
-#include "level_set.hpp"
 #include "seam_addresses_generated.hpp"
 
 #include "player_spooler.hpp"
@@ -23,8 +22,6 @@ constexpr std::uint32_t kBackendRead = 0x004e7ad0;          // read(handle, buff
 constexpr std::uint32_t kPump = 0x00489a10;                 // the engine's per-wait pump
 constexpr std::uint32_t kDrawRect = 0x004e8730;             // draw a rectangle (rect, colour, 0, 0)
 constexpr std::uint32_t kProgress = 0x0045d690;             // LoadingScreen_UpdateProgress()
-constexpr std::uint32_t kCurrentLevel = 0x0056a898;          // the level's row
-constexpr std::uint32_t kColorLevelRed = 0x006a00b4;         // the PC's gamma table, level << 16 (the three channels' are alike)
 constexpr const char* kAlloc = "alloc";                     // FileIO_AllocLoadedBuffer(size, heap, 1, 0)
 
 }  // namespace
@@ -202,15 +199,9 @@ void FileLoader::fade_draw() {
     }
     set_global_word(m_, kArenaCursor, second + 0x10);
     set_byte_at(m_, at + 7, 0x2a);
-    // Not retail: a THPS4 level's script fade (London's lightning, the one level with any) adds what it adds on the PlayStation, not what the PC's gamma makes of it: 0x78 came out as 0xaf, a white screen
-    const bool as_disc = host_options().level_set == level_set::kThps4 && global_word(m_, kFadeFlash) == 0 && level_set::thps4_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)));
-    const auto channel = [&](std::uint32_t word) {
-        const std::uint32_t value = global_word(m_, word) >> 16 & 0xff;
-        return as_disc ? level_set::before_gamma(value, [&](std::uint32_t level) { return word_at(m_, kColorLevelRed + 4 * level) >> 16 & 0xff; }) : value;
-    };
-    set_byte_at(m_, at + 4, channel(kFadeA));
-    set_byte_at(m_, at + 5, channel(kFadeB));
-    set_byte_at(m_, at + 6, channel(kFadeC));
+    set_byte_at(m_, at + 4, global_word(m_, kFadeA) >> 16);
+    set_byte_at(m_, at + 5, global_word(m_, kFadeB) >> 16);
+    set_byte_at(m_, at + 6, global_word(m_, kFadeC) >> 16);
     const std::uint32_t width = global_half(m_, kFadeWidth);
     const std::uint32_t height = global_half(m_, kFadeHeight);
     const std::uint32_t screen_w = global_word(m_, kScreenWidth);

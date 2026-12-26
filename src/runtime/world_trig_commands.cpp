@@ -691,7 +691,9 @@ void WorldKit::trg_interpret_command_stream(Word stream, Word index, Word mode) 
             break;
         }
         case 0x83:
-            engine(kScriptObjectClearFlag, {half_at(m_, at)});
+            if (!level_set::thps4_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)))) {   // Not retail: London's sky lit by its lightning (THPS4's only use) stays hidden (docs/THPS34_LEVELS.md)
+                engine(kScriptObjectClearFlag, {half_at(m_, at)});
+            }
             at += 2;
             break;
         case 0x84:

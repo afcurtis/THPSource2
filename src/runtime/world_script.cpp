@@ -638,6 +638,10 @@ Word WorldKit::base_script_command(Word self, Word command) {
         check(false, 0x00524248);
         return 1;
     case 0x429c: {
+        if (level_set::thps4_row(static_cast<std::int32_t>(global_word(m_, kLevel)))) {   // Not retail: London's lightning (THPS4's only flashes) is left out; the weather is ours (docs/THPS34_LEVELS.md)
+            baddy_at(m_, self).set_field_17c(static_cast<Word>(cursor() + 10));
+            return 1;
+        }
         // the six arguments as retail pushes them: the three bytes are loaded into registers that hold other values (the cursor, the fourth and the sixth argument), so their upper bits come along
         const Word at = cursor();
         const Word fourth = half_at(m_, at + 6), sixth = half_at(m_, at + 8);
