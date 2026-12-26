@@ -23,7 +23,6 @@ THPS1+2+3+4. Every game of the first generation is back, and better than it ever
 - THPS1's levels and THPS1 outfits with the Dreamcast version's sharper textures and models
 - About 450 more decks, more outfits, the soundtracks, movies, and loading pictures
 - New skaters: Bam Margera, Wolverine, a clown and a chef
-- Discs already added with an earlier test build: press Update once (on the home page or in Settings > System) and choose the disc image again, to get what that build did not read yet
 
 ## 🕹️ Arcade Mode
 
@@ -97,7 +96,7 @@ THPS1+2+3+4. Every game of the first generation is back, and better than it ever
 - A freeze after watching a replay
 - Closing the window during the intro ends the game
 - Original parks with a long gap name can be saved in the Park Editor
-- The launcher starts, and updates, from folders with letters such as Russian or Greek
+- Updating works from folders with letters such as Russian or Greek. If Update now fails there on 1.2.1, download 1.3.0 by hand
 - Controllers can reach every part of the launcher's pages
 
 Updating keeps your settings, saves and scores.
