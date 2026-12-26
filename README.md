@@ -4,7 +4,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Platforms: Windows 10/11 and Linux, 64-bit](https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux%20(64--bit)-blue)
 
-**A full decompilation of Tony Hawk's Pro Skater 2 rebuilt into a native modern game** [x32|PC|2000] → [x64|PC|Portable]. Any resolution or aspect ratio, up to 240fps, unlimited draw distance, texture upscaling, new game modes and much more. Bring your own copy of the game.
+## THPS1+2+3+4, restored
+
+The original generation of Tony Hawk's Pro Skater, together in one game. These aren't remakes: it's the original levels on the original engine.
+THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run natively on modern Windows and Linux.
 
 <table>
 <tr>
@@ -22,7 +25,47 @@
 > **No game files are included.** You need your own copy of the PC game. THPSource2 is a fan project, not affiliated with or endorsed by
 > Activision, Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
 
-## The originals, your way
+## Stand-out features
+
+- **Four games, one skater.** Take your skater, tricks and deck through levels from THPS1, 2, 3 and 4
+- **A career for every game**, including THPS4's free-roam goals with no two-minute clock
+- **Moves on any level.** Reverts in the Hangar, spine transfers in the Warehouse, or each level played the way it was made
+- **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and AI-upscaled textures
+- **Time of day and weather**, from a clear sunrise to a snowy night
+- **Gap Attack**, a new mode where only gaps score, and every gap glows
+- **Split Screen** for two players, and a **Park Editor** with far bigger parks
+- **184 trophies**, leaderboards and progress for every level and skater
+
+## The games
+
+THPS2 is the one you need. Add any of the other discs you own and their levels, skaters and songs join it.
+
+| Game | What you need | What you get |
+|---|---|---|
+| **THPS1** | Dreamcast disc (optional) | Its levels and skaters, decks, songs and movies |
+| **THPS2** | PC version (required) | The original game, plus its levels in Arcade Mode and Split Screen |
+| **THPS3** | PlayStation disc (optional) | Every level and its career, Bam Margera and Wolverine, tricks, decks, songs and movies |
+| **THPS4** | PlayStation disc (optional) | Every level, the free-roam career, a clown and a chef, tricks, decks, songs and movies |
+
+## Ways to play
+
+- **Arcade Mode:** pick a level and go. Career, Single Session, Speed Run, Gap Attack and Free Skate, with everything unlocked. There's a golf cart too
+- **Classic Mode:** THPS2 as you remember it, menus, career and saves included, with your settings applied
+- **Split Screen:** Free Skate, Trick Attack, Graffiti, Tag, Horse, Combo Duel and Gap Hunt
+- **Park Editor:** parks up to 100x100, stacks up to 10 high, 32 gaps, and undo
+
+## Get playing
+
+1. Download `thpsource2-win64.zip` (Windows) or `thpsource2-linux-x86_64.tar.gz` (Linux) from the
+   [latest release](https://github.com/afcurtis/THPSource2/releases/latest) and unpack it anywhere.
+2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux) and drop your copy of THPS2 onto the window. An installed game, a disc image, an
+   installer, a `.zip` or a whole folder all work.
+3. Pick **Arcade Mode** or **Classic Mode**. Drop your other discs on the window whenever you like.
+
+You need the English PC version of THPS2, either the original 2000 release or the Activision Value re-release. German and Korean releases are
+not supported yet. Disc formats and everything else are in the [player's guide](docs/PLAYING.md).
+
+## Old school or new
 
 <table>
 <tr>
@@ -35,64 +78,8 @@
 </tr>
 </table>
 
-Both originals are presets in the launcher, so you can still play it exactly the way it was. Every setting can be tweaked, so
-you can also keep the look you love and add what you want: a higher frame rate, widescreen, a CRT filter, or anything in between.
-
-## Features
-
-### Graphics and performance
-
-- Up to 240 fps, with physics, timers and the world running at the original speed at any frame rate
-- Any resolution and aspect ratio, including widescreen and ultrawide
-- Unlimited draw distance: no fog, no pop-in
-- Supersampling, anti-aliasing, ambient occlusion and anisotropic filtering
-- Full-color textures: drawn from the 24-bit originals instead of the 15-bit versions the game used
-- One-button AI texture upscaling, run locally on your PC
-- Original PC and Original PSX presets, plus a curved CRT screen filter
-
-### Gameplay
-
-- Arcade Mode: straight into a level from an in-game menu; Career (each game's levels and contests in its own order, opened as the original opened them: cash in THPS2, goals in THPS1 and THPS3, a medal after a contest; THPS4's is its own free-roam career, below), Single Session, Gap Attack, Free Skate and Goals Speed Run, everything unlocked,
-  a results screen with your rank, splits and initials, and an in-game Progress menu: every level's best runs and medal, and each skater's cash
-- Gap Attack: two minutes to score from gaps alone, each different gap paying its own points once, with every gap glowing where it starts and ends (also in Split Screen's Gap Hunt)
-- Classic Mode: the original THPS2 game, with its menus, career and saves, with every new setting applied
-- THPS1's nine career levels, from your own THPS2 files: every one in Arcade Mode and Split Screen
-- THPS3's and THPS4's levels, from your own PlayStation discs
-- THPS4's career: free roam with no two-minute clock, goal icons to ride up to, contests with medals, and goal points that buy the next level. It is
-  played with THPS4's own moves and tricks; a few goals out of reach here are made easier
-- Your PlayStation discs of THPS3 and THPS4 also bring their decks, outfits, tricks, songs and movies, and four more skaters: Bam Margera, Wolverine, a clown and a chef. Your Dreamcast disc of THPS1 brings its sharper levels and skaters, decks, songs, movies and loading pictures
-- Moves of the later games, if you want them: manuals only, reverts, or everything THPS4 has (spine transfers, pivots, double flips). THPS2's own are the default
-- Split Screen Multiplayer on one PC: Free Skate, Trick Attack, Graffiti, Tag, Horse, plus the new Combo Duel and Gap Hunt
-- Time of day: dawn, midday, sunset, night, or Day to Night
-- Weather: Clear, Overcast, Rainy or Snowy, with matching sound
-- Six camera views, first person among them, and a free camera on the right stick
-- Park Editor: parks up to 100x100, stacks up to 10 high, 32 gaps, undo, and a change of size that keeps your park
-
-### Launcher
-
-- Progress tracking: completion per level and skater, records, top tricks, gaps found and career goals
-- Trophies: 184 to earn across five sets, with a card and a chime in the game, and what you have already done counted
-- Leaderboard: scores, combos, speed-run times and competition medals for each level
-- Native controller support (Xbox, PlayStation and others) with full button and key rebinding, and your controller's buttons shown in the game
-- Configurable hotkeys
-
-### Music
-
-- The soundtracks of THPS1, THPS3 and THPS4, from your own discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation), for any level or each on its own game's levels
-- Custom soundtrack: add any folder of music (MP3, M4A, FLAC, OGG, WAV, WMA and more); RETHAWED music packs work as-is
-- Now-playing titles with an optional music visualiser
-
-### Fixes to the original game
-
-- Stability: memory overflows that could crash the original in busy scenes are fixed
-- Accurate timers across every mode and level
-- Correct stereo positioning, matching the PlayStation version
-- Cleaner world audio, with level sound glitches fixed
-
-### Portable
-
-- Native 64-bit build for Windows and Linux (no Wine)
-- One self-contained folder: settings, saves and mods stay with it
+Both originals are presets, so you can play it exactly the way it was. Or keep the look you love and change only what you want: frame rate,
+widescreen, a CRT filter, anti-aliasing, ambient occlusion and more.
 
 ## The launcher
 
@@ -107,32 +94,15 @@ you can also keep the look you love and add what you want: a higher frame rate, 
 </tr>
 </table>
 
-## Get playing
+Settings, progress, trophies, leaderboards and each disc's movies and music are all in one place. It works with Xbox, PlayStation and other
+controllers, takes your own music folder, and keeps everything in one portable folder. It also fixes a few of the original's rough edges, such
+as crashes in busy scenes and timer and stereo bugs.
 
-1. Download `thpsource2-win64.zip` (Windows) or `thpsource2-linux-x86_64.tar.gz` (Linux) from the
-   [latest release](https://github.com/afcurtis/THPSource2/releases/latest) and unpack it anywhere.
-2. Run `THPSource2.exe` (Windows) or `THPSource2` (Linux), and drop your game onto the window (or **Choose a file...** / **Choose a folder...**):
-   `THawk2.exe` in an installed copy, a disc image (`.iso`, `.bin`, `.cue`), an installer, a `.zip` of any of these, or just the folder you downloaded
-   them to: the launcher looks through it and picks the best copy.
-3. Pick **Arcade Mode** or **Classic Mode** on the launcher's home page.
-
-**Which copy of the game?** The English PC version of Tony Hawk's Pro Skater 2: the Activision Value re-release or the original 2000 release, as an
-installed game, a disc, a disc image or a download of either. The German and Korean releases are not supported yet. The player's guide,
-[docs/PLAYING.md](docs/PLAYING.md), has the details.
-
-## Coming soon
-
-- **Network Play**: two players on two PCs, over LAN and then the internet
-- **More levels**, and **custom levels**
-- **Android build**
-
-## Something wrong? or a good idea?
+## Something wrong, or a good idea?
 
 If the game crashes, the launcher's **Report on GitHub** button zips the logs and opens the bug report form: drag the zip in. Nothing is sent
-for you. For anything else, please [open an issue](https://github.com/afcurtis/THPSource2/issues/new?template=bug.md) and attach the logs from
-`Logs/runs` in the THPSource2 folder. By default the last two runs and the last three crashes are kept.
-
-Ideas and suggestions are welcome: post them in [Discussions](https://github.com/afcurtis/THPSource2/discussions).
+for you. For anything else, [open an issue](https://github.com/afcurtis/THPSource2/issues/new?template=bug.md) and attach the logs from
+`Logs/runs`. Ideas are welcome in [Discussions](https://github.com/afcurtis/THPSource2/discussions).
 
 ## Credits
 
