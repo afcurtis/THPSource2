@@ -1,5 +1,6 @@
 // The player's options of the standalone (standalone_options.hpp; docs/LAUNCHER.md, "What the game reads").
 #include "dreamcast_files.hpp"
+#include "standalone_music.hpp"
 #include "standalone_options.hpp"
 #include "standalone_scores.hpp"
 #include "standalone_trick_list.hpp"
@@ -889,6 +890,7 @@ void write_look(int look) {
 // A random level track to start the music on, not always the first. The game's next-track step moves on from the group and track it holds, so the one before the
 // pick is written; with no level track on the disc (or the level-picked music) nothing changes.
 void shuffle_first_song() {
+    music_new_start();   // the pick is no step from the last level's track: the custom soundtrack goes one song on, wherever it lands
     std::uint32_t usable[32];
     std::uint32_t count = 0;
     for (std::uint32_t index = 0x10; index < 32; ++index) {
@@ -899,7 +901,8 @@ void shuffle_first_song() {
     if (count < 2) {
         return;
     }
-    const std::uint32_t pick = usable[std::random_device{}() % count];
+    const char* fixed = std::getenv("OT_MUSIC_FIRST_TEST");   // a test switch: always this one of the usable tracks (0 based), as a random pick that lands on the last one again
+    const std::uint32_t pick = usable[(fixed != nullptr && *fixed != '\0' ? static_cast<std::uint32_t>(std::atoi(fixed)) : std::random_device{}()) % count];
     const std::uint32_t before = pick - 1;
     retail<std::uint32_t>(kXaGroup) = before / 8;
     retail<std::uint32_t>(kXaTrack) = before % 8;

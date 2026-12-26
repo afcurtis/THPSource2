@@ -41,6 +41,10 @@ struct MusicLevelScope {
     bool on;
 };
 
+// A quick start or a level pick is about to start the game's music on a random track (standalone_options.cpp shuffle_first_song): the playlist's next song is a step on,
+// also when the random track is the last one again or the one before it
+void music_new_start();
+
 // Every input poll: the song's name, once a new song has started, through the game's own message layer (standalone_platform.cpp)
 void music_each_poll();
 

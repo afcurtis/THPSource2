@@ -568,6 +568,14 @@ void music_level_running(bool running) {
     }
 }
 
+void music_new_start() {
+    for (auto& [game, list] : g.lists) {
+        if (list.order != nullptr) {
+            list.order->come_back();
+        }
+    }
+}
+
 MusicChoice music_choice(const std::string& name) {
     if (!g.read) {
         read_switches();

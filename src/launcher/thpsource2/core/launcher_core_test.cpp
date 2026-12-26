@@ -2218,6 +2218,12 @@ void test_music(const fs::path& scratch) {
         CHECK(list.request(30, walk, random) == 0);                                       // a jump (a new level's start): on
         CHECK(list.request(16, walk, random) == 1);                                       // the game's own wrap 30 -> 16 is a step on
         CHECK(list.request(30, walk, random) == 0);                                       // and 16 -> 30 a step back
+        for (const int track : {29, 29, 28, 30}) {   // new levels on random tracks (come_back): always on, never the same song or a step back
+            const int place = list.place();
+            list.come_back();
+            (void)list.request(track, walk, random);
+            CHECK(list.moved() && list.place() == (place + 1) % 4);
+        }
         // a song that cannot be played is passed over: one on, the game's place kept (its next track is still a step on)
         CHECK(list.advance(random) == 1 && list.moved() && list.advance(random) == 2 && list.advance(random) == 3 && list.advance(random) == 0);
         CHECK(list.request(16, walk, random) == 1);

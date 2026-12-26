@@ -364,7 +364,7 @@ public:
         }
     }
 
-    // Another playlist was in use since: whatever the game asks for next is a step on from here
+    // Another playlist was in use since, or a level starts on a random track: whatever the game asks for next is a step on from here
     void come_back() { last_ = -1; }
 
     // one song on, as the game's next track would go (a song that cannot be played is passed over this way); the game's own place (`last_`) is kept
