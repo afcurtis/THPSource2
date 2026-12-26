@@ -137,6 +137,11 @@ int ot_hal_sdl_video_gl_memory(int32_t *total_mb, int32_t *free_mb, int32_t *evi
  * on the driver's thread; this is called on the game's. */
 int ot_hal_sdl_video_gl_driver_message(char *text, int capacity);
 
+/* The parts of the draws' time. The first four are measured at one draw in 16 (the clock's own cost taken off) and scaled up, the last four at every flush. */
+enum OtHalVideoPart { OT_HAL_SDL_PART_STATE, OT_HAL_SDL_PART_COVER, OT_HAL_SDL_PART_SEARCH, OT_HAL_SDL_PART_QUEUE,
+                      OT_HAL_SDL_PART_ORDER, OT_HAL_SDL_PART_UPLOAD, OT_HAL_SDL_PART_DEPTH, OT_HAL_SDL_PART_REPLAY,
+                      OT_HAL_SDL_PART_CLOCK, /* the split's own clock around each draw: one reading of the two falls within its `draws` time */
+                      OT_HAL_SDL_PARTS };
 typedef struct OtHalVideoStats {
     uint32_t frames;
     uint32_t draws;
@@ -179,6 +184,7 @@ typedef struct OtHalVideoStats {
     uint32_t driver_messages; /* options.diagnostics: the driver's debug messages, in all; of them errors and performance warnings */
     uint32_t driver_errors;
     uint32_t driver_performance;
+    uint64_t part_ns[OT_HAL_SDL_PARTS]; /* time_draws: nanoseconds of the parts of a queued draw and of the flush, in all (OtHalVideoPart) */
 } OtHalVideoStats;
 const OtHalVideoStats *ot_hal_sdl_video_stats(void);
 

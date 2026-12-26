@@ -442,6 +442,17 @@ void count_fps() {
                         static_cast<double>(stats->atmo_sky_draws - last_atmo_sky) / frames, static_cast<double>(stats->program_switches - last_switches) / frames,
                         static_cast<double>(stats->lit_harvests - last_harvests) / frames, static_cast<unsigned>(stats->lamps), static_cast<unsigned>(stats->lamps_shown),
                         static_cast<double>(stats->indexed_uploads - last_indexed) / frames);
+            // the draws' own parts (sdl_video_gl.cpp, parts_start): which of them a slow processor spends the video calls in
+            static std::uint64_t last_parts[OT_HAL_SDL_PARTS] = {};
+            double parts[OT_HAL_SDL_PARTS];
+            for (int part = 0; part < OT_HAL_SDL_PARTS; ++part) {
+                last_parts[part] = stats->part_ns[part] < last_parts[part] ? 0 : last_parts[part];   // the backend was restarted
+                parts[part] = static_cast<double>(stats->part_ns[part] - last_parts[part]) / 1e6 / frames;
+                last_parts[part] = stats->part_ns[part];
+            }
+            std::printf("video: draw parts per frame (ms): each draw: state %.2f, cover %.2f, search %.2f, queue %.2f | flush: order %.2f, upload %.2f, depth first %.2f, replay %.2f"
+                        " | this log's clock %.2f\n", parts[OT_HAL_SDL_PART_STATE], parts[OT_HAL_SDL_PART_COVER], parts[OT_HAL_SDL_PART_SEARCH], parts[OT_HAL_SDL_PART_QUEUE],
+                        parts[OT_HAL_SDL_PART_ORDER], parts[OT_HAL_SDL_PART_UPLOAD], parts[OT_HAL_SDL_PART_DEPTH], parts[OT_HAL_SDL_PART_REPLAY], parts[OT_HAL_SDL_PART_CLOCK]);
             last_present_us = stats->present_us;
             last_ao_us = stats->ao_us;
             last_wait_us = wait_us;

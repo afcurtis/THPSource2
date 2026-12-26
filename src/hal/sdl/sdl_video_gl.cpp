@@ -6181,6 +6181,58 @@ void apply_run(const DrawRun &run, ReplayState &c) {
     }
 }
 
+// The FPS log's "draw parts" line (2026-12-26): where the draws' own time goes, on the machine that has the problem. A draw is timed one time in kPartEvery, so that the
+// clock is not what is measured; a flush always.
+const uint32_t kPartEvery = 16;
+struct PartClock {
+    uint64_t at;        // 0: not timing
+    uint64_t clock;     // what one reading of the clock costs
+    uint32_t flushes;
+    uint64_t spent[4];
+};
+
+uint64_t part_ns(uint64_t ticks) {
+    static const uint64_t frequency = OT_SDL(SDL_GetPerformanceFrequency)();
+    return static_cast<uint64_t>(static_cast<double>(ticks) * 1e9 / static_cast<double>(frequency));
+}
+
+void parts_start(PartClock &c) {
+    c.at = 0;
+    if (g_options.time_draws && g_stats.draws % kPartEvery == 0) {
+        const uint64_t before = OT_SDL(SDL_GetPerformanceCounter)();
+        c.at = OT_SDL(SDL_GetPerformanceCounter)();
+        c.clock = c.at - before;
+        c.flushes = g_flushes;
+    }
+}
+
+void parts_mark(PartClock &c, int part) {
+    if (c.at != 0) {
+        const uint64_t now = OT_SDL(SDL_GetPerformanceCounter)();
+        const uint64_t spent = now - c.at;
+        c.spent[part] = spent > c.clock ? spent - c.clock : 0;
+        c.at = now;
+    }
+}
+
+void parts_end(PartClock &c) {
+    parts_mark(c, OT_HAL_SDL_PART_QUEUE);
+    if (c.at != 0 && c.flushes == g_flushes) {   // a flush within the draw is in its own parts
+        for (int part = 0; part < 4; ++part) {
+            g_stats.part_ns[part] += part_ns(c.spent[part]) * kPartEvery;
+        }
+        g_stats.part_ns[OT_HAL_SDL_PART_CLOCK] += part_ns(c.clock) * kPartEvery;
+    }
+}
+
+void flush_mark(uint64_t &at, int part) {
+    if (at != 0) {
+        const uint64_t now = OT_SDL(SDL_GetPerformanceCounter)();
+        g_stats.part_ns[part] += part_ns(now - at);
+        at = now;
+    }
+}
+
 // The queued runs to the GPU, in the order they came: their vertices in one upload, then each run's state (only what changed) and one call
 void flush_draws() {
     if (g_run_count == 0) {
@@ -6202,6 +6254,7 @@ void flush_draws() {
         }
     }
     ++g_flushes;
+    uint64_t clock = g_options.time_draws ? OT_SDL(SDL_GetPerformanceCounter)() : 0;
     const uint32_t runs = g_run_count;
     if (g_moved && !order_queue(runs)) {
         set_error("video: no memory for the draw queue");
@@ -6213,9 +6266,11 @@ void flush_draws() {
     g_piece_count = 0;
     g_face_count = 0;
     g_moved = false;
+    flush_mark(clock, OT_HAL_SDL_PART_ORDER);
     gl.glBindFramebuffer(GL_FRAMEBUFFER, g_framebuffer);
     gl.glActiveTexture(GL_TEXTURE0);
     const uint32_t base = upload_queue();
+    flush_mark(clock, OT_HAL_SDL_PART_UPLOAD);
     g_queued = 0;
     bool behind = false;   // the sky, drawn first and untested over a depth just cleared, need not be shaded where the pre-pass has put a wall
     if (g_depth_first != 0) {
@@ -6226,6 +6281,7 @@ void flush_draws() {
                            g_scissor[0] + g_scissor[2] <= g_depth_cleared[0] + g_depth_cleared[2] && g_scissor[1] + g_scissor[3] <= g_depth_cleared[1] + g_depth_cleared[3];
         behind = depth_first(runs, base) && clean;
     }
+    flush_mark(clock, OT_HAL_SDL_PART_DEPTH);
     bool wrote = behind;
     ReplayState c;
     replay_reset(c);
@@ -6253,6 +6309,7 @@ void flush_draws() {
     }
     g_depth_cleared[2] = wrote ? 0 : g_depth_cleared[2];
     g_world_depth_fresh = g_world_depth_fresh && !wrote;
+    flush_mark(clock, OT_HAL_SDL_PART_REPLAY);
 }
 
 // A draw of the game: its CPU side now (the occlusion's bookkeeping, a paletted re-upload, a mip chain, the sky band, the lamps), its GL state worked out, and its vertices
@@ -6261,6 +6318,8 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (count == 0) {
         return;
     }
+    PartClock parts = {};
+    parts_start(parts);
     bool glow_world = false;   // E4: a world draw (the world pass's own test below)
     if (g_world_ready) {
         // the world pass: the world is what has a reciprocal depth other than 1; its occlusion is made before the 2D layer (HUD, menus) is drawn over it
@@ -6480,10 +6539,13 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
     if (queued == 0) {
         return;   // a fan of fewer than three vertices draws nothing
     }
+    parts_mark(parts, OT_HAL_SDL_PART_STATE);
     DrawCover cover;
     draw_cover(run, vertices, count, &cover);
+    parts_mark(parts, OT_HAL_SDL_PART_COVER);
     const uint32_t key = run_key(run);
     const int joined = find_run(run, cover, vertices, count, key);
+    parts_mark(parts, OT_HAL_SDL_PART_SEARCH);
     if (!grow(g_queue, g_queue_room, g_queued, queued) || !grow(g_pieces, g_piece_room, g_piece_count, 1u) ||
         !grow(g_faces, g_face_room, g_face_count, 1u) ||
         (joined < 0 && (!grow(g_runs, g_run_room, g_run_count, 1u) || !grow(g_covers, g_cover_room, g_run_count, 1u)))) {
@@ -6540,6 +6602,7 @@ void draw_impl(const OtHalDrawState *state, uint32_t topology, const OtHalVertex
         g_runs[g_run_count++] = run;
     }
     g_queued += queued;
+    parts_end(parts);
     if (sky || g_batching == 0) {
         flush_draws();   // the next sky draw widens the band this one is drawn with
     }
