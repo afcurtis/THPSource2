@@ -939,7 +939,7 @@ FolderScan scan_folder(const fs::path& folder) {
 std::uint64_t import_room(const ImportPlan& plan, const fs::path& destination) {
     constexpr std::uint64_t kGame = 600ull << 20;   // the whole game: 563 MB
     if (!plan.unpack.empty()) {   // what is inside is known once it is unpacked: a disc image holds no more than its size, an installer is compressed
-        return plan.unpack_bytes + (is_disc_image_name(plan.inner) ? std::min(plan.unpack_bytes, kGame) : kGame);
+        return (plan.kept.empty() ? plan.unpack_bytes : 0) + (is_disc_image_name(plan.inner) ? std::min(plan.unpack_bytes, kGame) : kGame);
     }
     std::uint64_t need = 0;
     for (const ImportItem& item : plan.items) {
@@ -974,10 +974,21 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
         if (!zip) {
             return false;
         }
-        const fs::path temporary = destination / ".unpacking";
-        fs::remove_all(temporary, ec);
+        const auto kept = [&](const std::string& name) { return plan.kept / fs::path(name).filename(); };
+        const bool there = !plan.kept.empty() && std::all_of(plan.unpack.begin(), plan.unpack.end(), [&](const std::string& name) {
+            const ZipArchive::Entry* entry = zip->find(name);
+            std::error_code gone;
+            return entry != nullptr && fs::file_size(kept(name), gone) == entry->size && !gone;
+        });
+        const fs::path temporary = there ? plan.kept : destination / ".unpacking";
+        if (!there) {
+            fs::remove_all(temporary, ec);
+        }
         bool ok = true;
         for (const std::string& name : plan.unpack) {
+            if (there) {   // the check has unpacked them
+                break;
+            }
             const ZipArchive::Entry* entry = zip->find(name);
             say("Unpacking " + fs::path(name).filename().string() + " from the zip...");
             if (entry == nullptr || !zip->extract(*entry, temporary / fs::path(name), keep_going, error)) {
@@ -989,7 +1000,7 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
             }
         }
         if (ok) {
-            ImportPlan inner = plan_import(temporary / fs::path(plan.inner));
+            ImportPlan inner = plan_import(there ? kept(plan.inner) : temporary / fs::path(plan.inner));
             inner.media = plan.media;
             if (!inner.error.empty()) {
                 error = inner.error;
@@ -1134,7 +1145,8 @@ bool run_import(const ImportPlan& plan, const fs::path& destination, ImportProgr
 namespace {
 
 // THawk2.exe of the plan, from wherever it is; `scratch` holds what had to be unpacked to get at it (the caller removes it)
-std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop) {
+// `whole` (may be null): what a zip holds is unpacked to its end, unless its exe cannot be used; set when it all is in `scratch`
+std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop, bool* whole = nullptr) {
     std::vector<std::uint8_t> bytes = planned_exe(plan);
     if (!bytes.empty()) {
         return bytes;
@@ -1180,6 +1192,9 @@ std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& sc
                 return bytes;
             }
         }
+        if (whole != nullptr) {
+            *whole = true;
+        }
         const ImportPlan installer = plan_installer(inner);
         return installer.error.empty() ? exe_of_plan(installer, scratch / "exe", stop) : bytes;
     }
@@ -1206,7 +1221,8 @@ std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& sc
         }
         return image->read(*exe, bytes, 16u << 20);
     };
-    zip->stream(
+    bool got = false;
+    const bool all = zip->stream(
         *entry,
         [&](const std::uint8_t* data, std::size_t n) {
             out.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(n));
@@ -1214,10 +1230,12 @@ std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& sc
             if (!out || (stop != nullptr && stop->load())) {
                 return false;
             }
-            if (written >= next_try) {
+            if (!got && written >= next_try) {
                 next_try = written + (8u << 20);
                 if (try_read()) {
-                    return false;   // got it: the rest is not needed
+                    std::string sha256;
+                    got = true;
+                    return whole != nullptr && build_supported(build_of_exe_bytes(bytes, sha256));   // the rest is for the import, if there is to be one
                 }
                 bytes.clear();
             }
@@ -1227,21 +1245,30 @@ std::vector<std::uint8_t> exe_of_plan(const ImportPlan& plan, const fs::path& sc
     if (bytes.empty() && out && written == entry->size) {
         try_read();
     }
+    out.close();
+    if (whole != nullptr) {
+        *whole = all && out && written == entry->size;
+    }
     return bytes;
 }
 
 }  // namespace
 
-std::string check_planned_exe(const ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop) {
-    std::vector<std::uint8_t> bytes = exe_of_plan(plan, scratch, stop);
+std::string check_planned_exe(ImportPlan& plan, const fs::path& scratch, const std::atomic<bool>* stop, bool keep) {
     std::error_code ec;
-    fs::remove_all(scratch, ec);
-    if (bytes.empty()) {
-        return {};
-    }
+    fs::remove_all(scratch, ec);   // (one kept for an import that never came)
+    plan.kept.clear();
+    bool whole = false;
+    std::vector<std::uint8_t> bytes = exe_of_plan(plan, scratch, stop, keep ? &whole : nullptr);
     std::string sha256;
-    const GameBuild build = build_of_exe_bytes(std::move(bytes), sha256);
-    return build_supported(build) ? std::string() : build_problem(build, sha256);
+    const bool read = !bytes.empty();
+    const GameBuild build = read ? build_of_exe_bytes(std::move(bytes), sha256) : GameBuild::Unknown;
+    if (whole && read && build_supported(build) && (stop == nullptr || !stop->load())) {
+        plan.kept = scratch;
+    } else {
+        fs::remove_all(scratch, ec);
+    }
+    return !read || build_supported(build) ? std::string() : build_problem(build, sha256);
 }
 
 }  // namespace thpsource2

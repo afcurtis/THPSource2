@@ -20,7 +20,7 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
      an audio track (`Track 2.bin`) for the data track a cue sheet beside it names, or its own name points to (`Track 1`/`Track 01`). A CD CHD v5
      (`core/chd.cpp`: the Huffman-coded hunk map, plain/copy hunks, `zlib`, `lzma`, `cdzl`, `cdlz`, `cdfl`; no parent; a read that goes straight on has the next hunks unpacked by a thread a core, `ChdFile::Ahead`, the file itself read by the caller only) reads as 2448-byte frames
      under the same ISO 9660 reader;
-   - an Inno Setup installer, such as the "repacks" of download sites (`core/inno_setup.cpp`, Inno Setup 5.0 to 6.x): its files are read out of it,
+   - an Inno Setup installer, such as the "repacks" of download sites (`core/inno_setup.cpp`, Inno Setup 5.0 to 6.x): its files are read out of it (a chunk a core, a repack has one a file: 61 files in 7 s, not 22),
      nothing is installed or run. The loader table gives the setup header; its two CRC-checked LZMA blocks are the entries and the data entries. The
      launcher finds the file entries by their destination string (`{app}\...` after an empty source), unpacks each file's chunk (`zlb\x1a`, LZMA1,
      LZMA2 or zlib, in the setup program or its `-N.bin` slices; `core/lzma.cpp` is the decoder), undoes the x86 call filter, and checks the file
@@ -49,8 +49,8 @@ THPS2 is in, with Continue, unless all three discs are there (`setup_done`); ope
    common "Win_ISO_EN" image). Any other, a copy-protected one whose data cannot be read included (the SafeDisc 2 pressing, or any unknown exe with
    SafeDisc's `BoG_` marker), is refused before anything is imported, with the German and Korean releases named and the player pointed to another
    release: `check_planned_exe` (on another thread, "Checking the game files...") reads the exe straight out of a folder, disc image or zip, takes it
-   alone out of an installer, and unpacks a disc image inside a zip into `Data\Game\.checking` only until its `SETUP\data\THawk2.exe` can be read (then
-   removes it). Only a copy that passes is offered: the **To** line shows `Data\Game` (fixed, not editable) and **Import** starts it; picking another file
+   alone out of an installer, and unpacks a disc image inside a zip into `Data\Game\.checking` only until its `SETUP\data\THawk2.exe` can be read, then
+   on to its end: what a zip holds stays there for the import (`ImportPlan::kept`), which removes it; `forget_plan` and closing the launcher do too (a refused copy's goes at once). Only a copy that passes is offered: the **To** line shows `Data\Game` (fixed, not editable) and **Import** starts it; picking another file
    or folder replaces it. The import checks the exe again as soon as it is copied.
    The launcher then runs `opentony.exe --prepare` once.
 

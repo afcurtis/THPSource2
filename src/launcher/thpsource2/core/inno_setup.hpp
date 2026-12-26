@@ -37,7 +37,8 @@ public:
     const std::vector<File>& files() const { return files_; }
     const std::string& version() const { return version_text_; }
 
-    // Writes each wanted file (an index into files()) to its path, in the order of the data; `progress` gets the bytes written and may stop it
+    // Writes each wanted file (an index into files()) to its path, a chunk of the data on each core (a repack has one a file); `progress` gets the bytes
+    // written, from any thread but one at a time, and may stop it
     bool extract(const std::vector<std::pair<std::size_t, std::filesystem::path>>& wanted, const std::function<bool(std::uint64_t)>& progress,
                  std::string& error);
 
@@ -52,6 +53,13 @@ private:
     InnoInstaller() = default;
     bool read_headers(std::string& error);
     bool open_slices(std::string& error);
+    struct Want {
+        std::uint32_t location;
+        std::filesystem::path target;
+    };
+    // One chunk's files, `wants` in the order of its data; any thread
+    bool extract_chunk(std::uint32_t slice, std::uint32_t offset, const std::vector<Want>& wants, const std::function<bool(std::uint64_t)>& progress,
+                       std::string& error) const;
 
     std::filesystem::path exe_;
     std::string version_text_;

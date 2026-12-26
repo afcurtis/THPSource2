@@ -8,10 +8,14 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <condition_variable>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <system_error>
+#include <thread>
 
 namespace thpsource2 {
 
@@ -626,10 +630,6 @@ bool InnoInstaller::open_slices(std::string& error) {
 bool InnoInstaller::extract(const std::vector<std::pair<std::size_t, fs::path>>& wanted, const std::function<bool(std::uint64_t)>& progress,
                             std::string& error) {
     // the wanted files by chunk, each chunk's in the order of the data
-    struct Want {
-        std::uint32_t location;
-        fs::path target;
-    };
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<Want>> chunks;
     for (const auto& [index, target] : wanted) {
         if (index >= files_.size()) {
@@ -643,12 +643,82 @@ bool InnoInstaller::extract(const std::vector<std::pair<std::size_t, fs::path>>&
         }
         chunks[{d.first_slice, d.chunk_offset}].push_back({files_[index].location, target});
     }
-    SliceReader reader(exe_, data_offset_, slices_);
-    std::error_code ec;
+    // the largest first, so that none of them is begun when the others are done
+    struct Chunk {
+        std::uint32_t slice, offset;
+        std::uint64_t end = 0;   // what has to be unpacked of it; its dictionary and a file held whole are no larger
+        std::vector<Want> wants;
+    };
+    std::vector<Chunk> work;
     for (auto& [where, wants] : chunks) {
         std::sort(wants.begin(), wants.end(), [&](const Want& a, const Want& b) { return data_[a.location].file_offset < data_[b.location].file_offset; });
+        Chunk chunk{where.first, where.second, 0, std::move(wants)};
+        for (const Want& w : chunk.wants) {
+            chunk.end = std::max(chunk.end, data_[w.location].file_offset + data_[w.location].file_size);
+        }
+        work.push_back(std::move(chunk));
+    }
+    std::stable_sort(work.begin(), work.end(), [](const Chunk& a, const Chunk& b) { return a.end > b.end; });
+
+    constexpr std::uint64_t kAtOnce = 512ull << 20;   // bytes of the chunks being unpacked: the memory they can take
+    std::mutex mutex;
+    std::condition_variable freed;
+    std::size_t next = 0;
+    std::uint64_t busy = 0;
+    bool failed = false;
+    const std::function<bool(std::uint64_t)> step = [&](std::uint64_t bytes) {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return !failed && (!progress || progress(bytes));
+    };
+    const auto worker = [&] {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (true) {
+            freed.wait(lock, [&] { return failed || next == work.size() || busy == 0 || busy + work[next].end <= kAtOnce; });
+            if (failed || next == work.size()) {
+                return;
+            }
+            const Chunk& chunk = work[next++];
+            busy += chunk.end;
+            lock.unlock();
+            std::string why;
+            bool ok = false;
+            try {
+                ok = extract_chunk(chunk.slice, chunk.offset, chunk.wants, step, why);
+            } catch (const std::exception& problem) {   // (no memory left)
+                why = problem.what();
+            }
+            lock.lock();
+            busy -= chunk.end;
+            if (!ok && !failed) {   // the first reason is the one told; the others stop because of it
+                failed = true;
+                error = why;
+            }
+            freed.notify_all();
+        }
+    };
+    std::vector<std::thread> threads;
+    const std::size_t cores = std::min<std::size_t>(std::clamp(std::thread::hardware_concurrency(), 1u, 16u), work.size());
+    for (std::size_t t = 1; t < cores; ++t) {
+        try {
+            threads.emplace_back(worker);
+        } catch (const std::system_error&) {   // (no more threads to have)
+            break;
+        }
+    }
+    worker();
+    for (std::thread& t : threads) {
+        t.join();
+    }
+    return !failed;
+}
+
+bool InnoInstaller::extract_chunk(std::uint32_t slice, std::uint32_t offset, const std::vector<Want>& wants, const std::function<bool(std::uint64_t)>& progress,
+                                  std::string& error) const {
+    std::error_code ec;
+    SliceReader reader(exe_, data_offset_, slices_);
+    {
         const Data& first = data_[wants.front().location];
-        if (!reader.seek(where.first, where.second, error)) {
+        if (!reader.seek(slice, offset, error)) {
             return false;
         }
         std::uint8_t magic[4];
@@ -696,10 +766,15 @@ bool InnoInstaller::extract(const std::vector<std::pair<std::size_t, fs::path>>&
             }
             return true;
         };
-        auto hash = [&](const std::uint8_t* p, std::size_t n) {
-            sha1.update(p, n);
-            md5.update(p, n);
-            crc = crc32(crc, p, static_cast<uInt>(n));
+        auto hash = [&](const std::uint8_t* p, std::size_t n) {   // the one the installer has of this file (a SHA-256 is taken of the written file)
+            const std::size_t kind = data_[wants[next].location].checksum.size();
+            if (kind == 20) {
+                sha1.update(p, n);
+            } else if (kind == 16) {
+                md5.update(p, n);
+            } else if (kind == 4) {
+                crc = crc32(crc, p, static_cast<uInt>(n));
+            }
         };
         auto finish_file = [&] {
             const Want& w = wants[next];

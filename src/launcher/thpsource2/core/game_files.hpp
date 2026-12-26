@@ -73,6 +73,7 @@ struct ImportPlan {
     std::vector<std::string> unpack;
     std::string inner;
     std::uint64_t unpack_bytes = 0;
+    std::filesystem::path kept;     // the folder check_planned_exe left them in, whole (their names without folders); run_import reads and removes it. Empty: none
     bool media = true;              // the movies and the songs too; false: everything else, and what is in the destination already stays
     std::string note;               // what the source turned out to be, for the player (empty for a plain folder or disc image)
     std::uint64_t total_bytes() const;   // of what is copied
@@ -127,8 +128,9 @@ struct ImportProgress {
 };
 // Why the plan's THawk2.exe cannot be used, found before anything is imported: read straight out of a folder, disc image or zip, taken alone out of an
 // installer, or (a disc image or installer inside a zip) unpacked into `scratch` only as far as needed and removed after. Empty when it can be used or
-// could not be read. `stop` (may be null) ends it early.
-std::string check_planned_exe(const ImportPlan& plan, const std::filesystem::path& scratch, const std::atomic<bool>* stop = nullptr);
+// could not be read. `stop` (may be null) ends it early. `keep`: of a copy that can be used all is unpacked, and it stays in `scratch` for the import (plan.kept);
+// the caller removes the folder if there is none
+std::string check_planned_exe(ImportPlan& plan, const std::filesystem::path& scratch, const std::atomic<bool>* stop = nullptr, bool keep = false);
 // copies the plan's files into `destination` (existing files of the same size are kept); false with `error` on the first failure
 bool run_import(const ImportPlan& plan, const std::filesystem::path& destination, ImportProgress& progress, std::string& error);
 

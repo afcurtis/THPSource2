@@ -16,15 +16,19 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <system_error>
+#include <thread>
 
 namespace thpsource2 {
 
@@ -160,25 +164,120 @@ bool copy(const Ps1Disc& disc, Writer& out, const std::string& name) {
 
 // ---- the kinds: each gives its count, 0 with `why` when the disc has none ----
 
-// Each texture's full-colour picture, <key>.png, once
-void put_pictures(Writer& out, const psx6::Converted& made, std::set<std::uint64_t>& written) {
-    for (const psx6::TexturePicture& p : made.pictures) {
-        if (written.insert(p.key).second) {
-            char key[24];
-            std::snprintf(key, sizeof key, "%016llx.png", static_cast<unsigned long long>(p.key));
-            out.put(key, png::encode(p.picture, p.alpha));
+// A Dreamcast file converted, its textures' pictures as PNG files
+struct Made {
+    std::vector<std::uint8_t> file;
+    std::vector<std::pair<std::uint64_t, std::vector<std::uint8_t>>> pictures;   // (key, file)
+};
+
+// Files of a Dreamcast disc converted on every core while the caller writes them. The disc is read by the caller's thread only, all of them first (some 30 MB)
+class Conversions {
+public:
+    Conversions(const Ps1Disc& disc, const std::vector<std::string>& names) : jobs_(names.size()) {
+        for (std::size_t k = 0; k < names.size(); ++k) {
+            const auto entry = disc.wad.find(names[k]);
+            jobs_[k].name = names[k];
+            jobs_[k].read = entry && disc.wad.read(*entry, jobs_[k].bytes);
+        }
+        const std::size_t cores = std::min<std::size_t>(std::min(std::thread::hardware_concurrency(), 16u), jobs_.size());
+        for (std::size_t t = 1; t < cores; ++t) {
+            try {
+                threads_.emplace_back([this] {
+                    while (one()) {
+                    }
+                });
+            } catch (const std::system_error&) {   // (no more threads to have)
+                break;
+            }
         }
     }
-}
-bool convert(const Ps1Disc& disc, const std::string& name, psx6::Converted& made, std::string& why) {
-    const auto entry = disc.wad.find(name);
-    std::vector<std::uint8_t> bytes;
-    std::string error = "cannot read it";
-    if (entry && disc.wad.read(*entry, bytes) && psx6::convert(bytes, made, error)) {
+    ~Conversions() {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            next_ = jobs_.size();   // (stopped, or a level left out: the others are not begun)
+        }
+        for (std::thread& t : threads_) {
+            t.join();
+        }
+    }
+    Conversions(const Conversions&) = delete;
+    Conversions& operator=(const Conversions&) = delete;
+
+    // Names[k], waited for; once each. False with the reason added to `why`
+    bool take(std::size_t k, Made& made, std::string& why) {
+        while (true) {
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                if (jobs_[k].done) {
+                    break;
+                }
+            }
+            if (!one()) {   // none left to help with
+                std::unique_lock<std::mutex> lock(mutex_);
+                done_.wait(lock, [&] { return jobs_[k].done; });
+            }
+        }
+        Job& job = jobs_[k];
+        if (!job.ok) {
+            why += (why.empty() ? "" : ", ") + job.name + ": " + job.error;
+            return false;
+        }
+        made = std::move(job.made);
         return true;
     }
-    why += (why.empty() ? "" : ", ") + name + ": " + error;
-    return false;
+
+private:
+    struct Job {
+        std::string name;
+        std::vector<std::uint8_t> bytes;
+        bool read = false, ok = false, done = false;
+        std::string error = "cannot read it";
+        Made made;
+    };
+    bool one() {   // converts the next; false when there is none
+        std::size_t k = 0;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            if (next_ >= jobs_.size()) {
+                return false;
+            }
+            k = next_++;
+        }
+        Job& job = jobs_[k];
+        try {
+            psx6::Converted converted;
+            if (job.read && psx6::convert(job.bytes, converted, job.error)) {
+                job.made.file = std::move(converted.file);
+                for (const psx6::TexturePicture& p : converted.pictures) {
+                    job.made.pictures.emplace_back(p.key, png::encode(p.picture, p.alpha));
+                }
+                job.ok = true;
+            }
+        } catch (const std::exception& problem) {   // (no memory left)
+            job.error = problem.what();
+        }
+        job.bytes = {};
+        const std::lock_guard<std::mutex> lock(mutex_);
+        job.done = true;
+        done_.notify_all();
+        return true;
+    }
+    std::vector<Job> jobs_;
+    std::mutex mutex_;
+    std::condition_variable done_;
+    std::size_t next_ = 0;
+    std::vector<std::thread> threads_;
+};
+
+// Each texture's full-colour picture, <key>.png, once
+void put_pictures(Writer& out, const Made& made, std::set<std::uint64_t>& written) {
+    for (const auto& [id, file] : made.pictures) {
+        if (written.insert(id).second) {
+            char key[24];
+            std::snprintf(key, sizeof key, "%016llx.png", static_cast<unsigned long long>(id));
+            out.put(key, file);
+        }
+    }
 }
 
 // THPS1's twelve from its Dreamcast disc, converted, each with a .psh of its own and its textures' pictures beside it (a texture pack, as levels\ is). One that does not
@@ -187,11 +286,18 @@ int read_dreamcast_skaters(const Ps1Disc& disc, Writer& out, std::string& why) {
     namespace styles = opentony::runtime::styles;
     std::set<std::uint64_t> written;
     int count = 0;
+    std::vector<std::string> names;
     for (const styles::Entry& e : styles::kStyles) {
-        const std::string model = e.model;
-        psx6::Converted made;
+        if (e.game == 1) {
+            names.push_back(std::string(e.model) + ".psx");
+        }
+    }
+    Conversions conversions(disc, names);
+    for (std::size_t k = 0; k < names.size(); ++k) {
+        const std::string model = names[k].substr(0, names[k].size() - 4);
+        Made made;
         std::vector<std::string> parts;
-        if (e.game != 1 || !convert(disc, model + ".psx", made, why)) {
+        if (!conversions.take(k, made, why)) {
             continue;
         }
         if (!styles::fit_dreamcast(made.file, parts)) {
@@ -199,9 +305,9 @@ int read_dreamcast_skaters(const Ps1Disc& disc, Writer& out, std::string& why) {
             continue;
         }
         put_pictures(out, made, written);
-        const std::string names = styles::write_parts(model, parts);
+        const std::string part_names = styles::write_parts(model, parts);
         out.put(model + ".psx", made.file);
-        out.put(model + ".psh", std::vector<std::uint8_t>(names.begin(), names.end()));
+        out.put(model + ".psh", part_names);
         if (!out.step(0) || out.failed()) {
             return 0;
         }
@@ -567,10 +673,12 @@ int read_pictures(const Ps1Disc& disc, Writer& out, std::string& why) {
 int read_dreamcast_items(const Ps1Disc& disc, Writer& out, std::string& why) {
     std::set<std::uint64_t> written;
     int count = 0;
-    for (const char* name : {"items.psx", "skmedals.psx"}) {
-        if (psx6::Converted made; convert(disc, name, made, why)) {
+    const std::vector<std::string> names{"items.psx", "skmedals.psx"};
+    Conversions conversions(disc, names);
+    for (std::size_t k = 0; k < names.size(); ++k) {
+        if (Made made; conversions.take(k, made, why)) {
             put_pictures(out, made, written);
-            count += out.put(name, made.file) ? 1 : 0;
+            count += out.put(names[k], made.file) ? 1 : 0;
         }
     }
     if (count != 0) {
@@ -670,17 +778,30 @@ int read_films(const Ps1Disc& disc, Writer& out, std::string& why) {
 // THPS1's Dreamcast levels and cars, converted (imported::dreamcast). A level with a file that is missing or does not convert is left out whole: the PC game's is played
 int read_levels(const Ps1Disc& disc, Writer& out, std::string& why) {
     std::set<std::uint64_t> written;
-    const auto take = [&](const std::vector<const char*>& names) {   // every one of them, or nothing
-        std::vector<psx6::Converted> made;
-        for (const char* name : names) {
+    std::vector<std::string> names;
+    std::vector<std::size_t> ends;   // of each level's files in `names`, then of each car's one
+    for (const auto& level : im::dreamcast::kLevelFiles) {
+        std::copy_if(level.begin(), level.end(), std::back_inserter(names), [](const char* name) { return name != nullptr; });
+        ends.push_back(names.size());
+    }
+    const std::size_t levels = ends.size();
+    for (const char* car : im::dreamcast::kCarFiles) {
+        names.push_back(car);
+        ends.push_back(names.size());
+    }
+    Conversions conversions(disc, names);
+    const auto take = [&](std::size_t group) {   // every one of its files, or nothing
+        const std::size_t first = group == 0 ? 0 : ends[group - 1];
+        std::vector<Made> made;
+        for (std::size_t k = first; k < ends[group]; ++k) {
             made.emplace_back();
-            if (!convert(disc, name, made.back(), why) || !out.step(0)) {
+            if (!conversions.take(k, made.back(), why) || !out.step(0)) {
                 return false;
             }
         }
-        for (std::size_t k = 0; k < names.size(); ++k) {
+        for (std::size_t k = 0; k < made.size(); ++k) {
             put_pictures(out, made[k], written);
-            out.put(names[k], made[k].file);
+            out.put(names[first + k], made[k].file);
             if (!out.step(0)) {
                 return false;
             }
@@ -688,16 +809,14 @@ int read_levels(const Ps1Disc& disc, Writer& out, std::string& why) {
         return !out.failed();
     };
     int count = 0;
-    for (const auto& level : im::dreamcast::kLevelFiles) {
-        std::vector<const char*> names;
-        std::copy_if(level.begin(), level.end(), std::back_inserter(names), [](const char* name) { return name != nullptr; });
-        count += take(names) ? 1 : 0;
+    for (std::size_t level = 0; level < levels; ++level) {
+        count += take(level) ? 1 : 0;
         if (out.stopped() || out.failed()) {
             return 0;
         }
     }
-    for (const char* car : im::dreamcast::kCarFiles) {
-        take({car});
+    for (std::size_t car = levels; car < ends.size(); ++car) {
+        take(car);
     }
     if (count != 0) {
         why.clear();   // (the levels left out show in the count)

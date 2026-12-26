@@ -424,6 +424,11 @@ public:
         config = IniFile::load(where.ini());
         settings_unread = config.unreadable();
         tidy_imports(imported_root());
+        std::error_code checked_ec;
+        const auto checked = fs::last_write_time(checking_folder(), checked_ec);
+        if (!checked_ec && fs::file_time_type::clock::now() - checked > std::chrono::hours(1)) {   // left by a launcher that did not close by itself, not by one open now
+            fs::remove_all(checking_folder(), checked_ec);
+        }
         find_new_skaters(imported_root());
         settings = read_settings(config);
         if (!config.get("Launcher", "StatsUnits").has_value()) {
@@ -739,6 +744,8 @@ public:
         if (task.thread.joinable()) {
             task.thread.join();   // an import stops at the cancel; the launcher cannot be closed while the game runs (its window is hidden then)
         }
+        poll_check();   // (a check that ended as the window closed: its plan is forgotten with what it kept)
+        forget_plan();
         game_title_font.release();
         film.close();
         song.close();
@@ -1590,7 +1597,7 @@ private:
         last_pick_folder = fs::is_directory(picked, ec) ? picked : picked.parent_path();
         const PickedSource pick = resolve_pick(picked);
         if (!pick.error.empty()) {
-            plan.reset();
+            forget_plan();
             show_setup_message(pick.error, true);
             return;
         }
@@ -1598,14 +1605,14 @@ private:
             const fs::path& folder = pick.folder;
             const GameCheck found = check_game_folder(folder, where.unpacked());
             if (found.usable() && own_game_folder(folder)) {
-                plan.reset();
+                forget_plan();
                 show_setup_message(pick.note, false);
                 use_game_folder(folder);
                 return;
             }
             const ImportPlan p = plan_import(folder);
             if (!found.exe.empty() && (!found.exe_supported() || !p.error.empty())) {
-                plan.reset();
+                forget_plan();
                 show_setup_message(utf8_of(folder) + ": " + found.summary(), true);
                 return;
             }
@@ -2339,8 +2346,19 @@ private:
         ImGui::EndPopup();
     }
 
-    void start_scan(const fs::path& folder) {
+    // The plan is not wanted (or done): what its check unpacked for the import goes too
+    fs::path checking_folder() const { return where.game() / ".checking"; }
+    void forget_plan() {
+        const bool kept = plan && !plan->kept.empty() && !task.running;
         plan.reset();
+        if (kept) {
+            std::error_code ec;
+            fs::remove_all(checking_folder(), ec);
+        }
+    }
+
+    void start_scan(const fs::path& folder) {
+        forget_plan();
         scanning_folder = folder;
         scanning = std::async(std::launch::async, [folder] { return scan_folder(folder); });
         show_setup_message("Looking for the game in " + utf8_of(folder) + "...", false);
@@ -2385,7 +2403,7 @@ private:
             // the folder it plays from already
             const fs::path folder = chosen.path;
             found_sources.clear();
-            plan.reset();
+            forget_plan();
             show_setup_message("", false);
             use_game_folder(folder);
             return;
@@ -2409,11 +2427,11 @@ private:
 
     // plans the import and checks its THawk2.exe first (on another thread): only a copy that will work is offered; `message` is shown when it is
     void prepare_import(const fs::path& source, const std::string& message) {
-        plan.reset();
+        forget_plan();
         checked_message = message;
         stop_checking = false;
         show_setup_message("Checking " + utf8_of(source.filename().empty() ? source : source.filename()) + "...", false);
-        const fs::path scratch = where.game() / ".checking";
+        const fs::path scratch = checking_folder();
         const fs::path target = path_from_utf8(destination);
         checking = std::async(std::launch::async, [source, scratch, target, this] {
             ImportPlan p = plan_import(source);
@@ -2421,7 +2439,7 @@ private:
                 p.error = game_room_problem(p, target);
             }
             if (p.error.empty()) {
-                if (std::string problem = check_planned_exe(p, scratch, &stop_checking); !problem.empty()) {
+                if (std::string problem = check_planned_exe(p, scratch, &stop_checking, true); !problem.empty()) {
                     p.error = problem + ".";
                 }
             }
@@ -2459,7 +2477,7 @@ private:
     void setup_done() {
         namespace ls = opentony::runtime::level_set;
         const auto here = [this](int set) { return ps1_levels_imported(imported_root(), set); };
-        plan.reset();
+        forget_plan();
         show_setup_message("", false);
         if (!first_setup || (here(ls::kThps1) && here(ls::kThps3) && here(ls::kThps4))) {
             discs_offered = discs_offered || first_setup;
@@ -2829,7 +2847,7 @@ private:
         switch (task.kind) {
         case Task::Kind::Import:
             if (task.ok) {
-                plan.reset();
+                forget_plan();
                 settings.game_dir = stored_game_dir(path_from_utf8(destination));
                 game_title_font.release();
                 game_title_font.attempted = false;

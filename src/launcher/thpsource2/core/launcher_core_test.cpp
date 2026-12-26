@@ -1450,7 +1450,7 @@ void record(std::vector<std::uint8_t>& sector, std::size_t& at, const std::strin
     at += length;
 }
 
-// sectors: 16 primary descriptor, 17 terminator, 18 root, 19 SETUP, 20 DATA, 21 THAWK2.EXE, 22.. ALL.PKR
+// sectors: 16 primary descriptor, 17 terminator, 18 root, 19 SETUP, 20 DATA, 21 THAWK2.EXE (one of more than a sector: 24 on), 22.. ALL.PKR
 std::vector<std::vector<std::uint8_t>> build_iso(const std::string& exe, const std::string& pkr) {
     std::vector<std::vector<std::uint8_t>> sectors(24, std::vector<std::uint8_t>(2048, 0));
     auto& pvd = sectors[16];
@@ -1472,9 +1472,13 @@ std::vector<std::vector<std::uint8_t>> build_iso(const std::string& exe, const s
     at = 0;
     record(sectors[20], at, std::string(1, '\0'), 20, 2048, true);
     record(sectors[20], at, std::string(1, '\1'), 19, 2048, true);
-    record(sectors[20], at, "THAWK2.EXE;1", 21, static_cast<std::uint32_t>(exe.size()), false);
+    record(sectors[20], at, "THAWK2.EXE;1", exe.size() > 2048 ? 24 : 21, static_cast<std::uint32_t>(exe.size()), false);
     record(sectors[20], at, "ALL.PKR;1", 22, static_cast<std::uint32_t>(pkr.size()), false);
-    std::memcpy(sectors[21].data(), exe.data(), exe.size());
+    std::memcpy(sectors[21].data(), exe.data(), std::min<std::size_t>(exe.size(), 2048));
+    for (std::size_t from = 0; exe.size() > 2048 && from < exe.size(); from += 2048) {
+        sectors.emplace_back(2048, 0);
+        std::memcpy(sectors.back().data(), exe.data() + from, std::min<std::size_t>(exe.size() - from, 2048));
+    }
     std::memcpy(sectors[22].data(), pkr.data(), std::min<std::size_t>(pkr.size(), 2048));
     if (pkr.size() > 2048) {
         std::memcpy(sectors[23].data(), pkr.data() + 2048, pkr.size() - 2048);
@@ -1750,6 +1754,27 @@ void test_zip(const fs::path& scratch) {
     CHECK(!run_import(plan, disc_game, progress, error) && error.find("isn't a version THPSource2 can use") != std::string::npos);
     CHECK(read_file(disc_game / "THawk2.exe") == "MZ disc exe" && !fs::exists(disc_game / ".unpacking") && said.size() == 2);
 
+    // kept for the import (`keep`): never a copy that cannot be used; one that can (OPENTONY_THAWK2_EXE) is not unpacked twice, and is unpacked again if it has gone
+    CHECK(!check_planned_exe(plan, scratch / "check", nullptr, true).empty() && plan.kept.empty() && !fs::exists(scratch / "check"));
+    if (const char* real = std::getenv("OPENTONY_THAWK2_EXE"); real != nullptr && *real != '\0') {
+        write_image(scratch / "zip-real.bin", build_iso(read_file(real), "pkr"), 2352, 24);
+        write_zip(scratch / "real.zip", {{"Game.bin", read_file(scratch / "zip-real.bin"), true}});
+        for (const bool gone : {false, true}) {
+            plan = plan_import(scratch / "real.zip");
+            const std::uint64_t room = import_room(plan, disc_game);
+            CHECK(check_planned_exe(plan, scratch / "check", nullptr, true).empty() && plan.kept == scratch / "check" && import_room(plan, disc_game) < room);
+            CHECK(read_file(scratch / "check" / "Game.bin") == read_file(scratch / "zip-real.bin"));
+            if (gone) {
+                fs::remove_all(plan.kept);
+            }
+            said.clear();
+            fs::remove_all(disc_game);
+            CHECK(run_import(plan, disc_game, progress, error) && read_file(disc_game / "THawk2.exe") == read_file(real) && read_file(disc_game / "ALL.PKR") == "pkr");
+            CHECK(said.size() == (gone ? 2u : 1u) && !fs::exists(scratch / "check") && !fs::exists(disc_game / ".unpacking"));
+        }
+        CHECK(check_planned_exe(plan, scratch / "check").empty() && plan.kept.empty() && !fs::exists(scratch / "check"));
+    }
+
     write_zip(scratch / "nothing.zip", {{"readme.txt", "hi", true}});
     CHECK(plan_import(scratch / "nothing.zip").error.find("no game files") != std::string::npos);
     write_zip(scratch / "nested.zip", {{"THPS2.7z", "7z", false}});
@@ -1967,6 +1992,14 @@ void test_real_installer(const fs::path& scratch) {
     CHECK(exe < installer->files().size() && installer->extract({{exe, scratch / "inno" / "THawk2.exe"}}, {}, error));
     std::string sha;
     CHECK(build_supported(build_of_exe(scratch / "inno" / "THawk2.exe", sha)));
+    // every file, the chunks side by side (each checked against the installer's own sum), and stopped half-way: nothing half-written stays
+    ImportProgress progress;
+    CHECK(run_import(plan, scratch / "inno-all", progress, error) && progress.done == plan.total_bytes());
+    progress.cancel = true;
+    CHECK(!run_import(plan, scratch / "inno-stopped", progress, error) && error == "cancelled");
+    for (const fs::directory_entry& left : fs::recursive_directory_iterator(scratch / "inno-stopped")) {
+        CHECK(left.path().extension() != ".part");
+    }
 }
 
 void test_real_tables() {
