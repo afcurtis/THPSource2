@@ -1,5 +1,6 @@
 /* slow_threads.c: a slow processor for one process, the machine untouched (LD_PRELOAD, built and used by slow_ab.sh). Every SLOW_PERIOD_US the game thread and Mesa's three
- * (GL, driver, submit) get a SIGURG whose handler holds them for SLOW_SHARE percent of the period, from SLOW_AFTER seconds on: held during a load, Mesa crashed once.
+ * (GL, driver, submit) get a SIGURG whose handler holds them for SLOW_SHARE percent of the period, from SLOW_AFTER seconds on: held during a load, Mesa crashed once (libgallium 26.0.8 +cdd093,
+ * a build without the held swap; not seen again in 14 loads).
  * lavapipe (the graphics chip's part) runs on. The held time counts as processor time in the log's thread numbers. */
 #define _GNU_SOURCE
 #include <dirent.h>

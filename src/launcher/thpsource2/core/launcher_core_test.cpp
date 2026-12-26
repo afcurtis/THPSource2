@@ -1056,7 +1056,7 @@ void test_settings() {
                 apply_preset(on, which, upscaled);
                 IniFile file;
                 write_settings(file, on);
-                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 ? 1 : which == 1 ? 0 : 4));
+                CHECK(file.get_int("Gamepad", "ButtonIcons", -1) == on.button_icons && on.button_icons == (which == 0 || which == 3 ? 1 : which == 1 ? 0 : 4));
                 CHECK(preset_of(without(file), upscaled) == which && without(file).button_icons == on.button_icons);
                 file.set("Gamepad", "ButtonIcons", "3");
                 CHECK(preset_of(read_settings(file), upscaled) == -1 && read_settings(file).button_icons == 3);
@@ -4248,6 +4248,56 @@ void test_scores(const fs::path& scratch) {
         d.frame_rate = 60;
         d.aspect = 3;
         CHECK(preset_of(d) == -1);
+        // Potato PC: Enhanced less the dear parts; the rest, what no preset holds and the player's hours and weathers as they were
+        {
+            CHECK(kPresetCount == 4 && std::string(kPresetNames[3]) == "Potato PC" && !preset_name_valid("potato pc"));
+            Settings e = default_settings(), was = default_settings();
+            was.vsync = 1;
+            was.windowed = true;
+            was.music_level = 2;
+            was.time_of_day = 3;
+            was.weather = 2;
+            was.shuffle_weather = true;
+            was.arcade_time_of_day = 2;
+            was.arcade_weather = 3;
+            was.arcade_shuffle_time_of_day = true;
+            was.show_fps = true;
+            Settings p = was;
+            apply_preset(p, 3, true);
+            CHECK(preset_of(p, true) == 3 && preset_of(e) == 0 && !same_preset_options(p, e));
+            CHECK(p.msaa == 0 && !p.smooth_cutouts && p.supersample == 100 && p.ambient_occlusion == 0 && p.fog_distance == 150 && p.anisotropy == 16 && p.texture_filter == 1);
+            CHECK(!p.haze && !p.film_grain && !p.glow && !p.sun_shafts && !p.ambient_effects && !p.ground_mist && p.night_lights && !p.upscaled_textures);
+            CHECK(p.vector_fonts && p.true_colour && p.new_gap_message && p.trophy_popups && p.trophy_sound);
+            CHECK(p.vsync == 1 && p.windowed && p.music_level == 2 && p.time_of_day == 3 && p.weather == 2 && p.shuffle_weather && p.arcade_time_of_day == 2 && p.arcade_weather == 3 &&
+                  p.arcade_shuffle_time_of_day && p.show_fps);
+            Settings back = p;   // every other preset option is Enhanced's
+            back.msaa = e.msaa;
+            back.smooth_cutouts = e.smooth_cutouts;
+            back.ambient_occlusion = e.ambient_occlusion;
+            back.fog_distance = e.fog_distance;
+            back.upscaled_textures = e.upscaled_textures;
+            CHECK(same_preset_options(back, e));
+            CHECK(value(launch_environment(p, "", 0, "", "", "", ""), "OT_FOG_DISTANCE") == "150" && value(launch_environment(p, "", 0, "", "", "", ""), "OT_DETAIL_DISTANCE") == "100" &&
+                  value(launch_environment(p, "", 0, "", "", "", ""), "OT_NIGHT_LIGHTS").empty() && value(launch_environment(p, "", 0, "", "", "", ""), "OT_AMBIENT_OCCLUSION") == "off");
+            IniFile file;
+            write_settings(file, p);
+            const Settings read = read_settings(IniFile::parse(file.text()));   // saved and read back: still named, the effects still off
+            CHECK(preset_of(read, true) == 3 && !read.haze && read.night_lights && !read.ground_mist && read.arcade_weather == 3);
+            p.msaa = 2;
+            CHECK(preset_of(p, true) == -1);
+            for (const char* version : {"2", "3", "4"}) {   // a file from before the preset stays on Enhanced
+                IniFile old;
+                write_settings(old, default_settings());
+                old.set("Launcher", "SettingsVersion", version);
+                CHECK(preset_of(read_settings(old)) == 0 && read_settings(old).night_lights && read_settings(old).haze);
+            }
+            // a player's own preset of that name, from before: kept under another, beside the built-in one, whatever else is there
+            const std::vector<CustomPreset> own = read_presets(IniFile::parse("[Potato PC]\nMSAA=8\nHaze=1\n[Potato PC (own)]\nMSAA=4\n[Other]\nMSAA=2\n"));
+            CHECK(own.size() == 3 && own[0].name == "Potato PC (own 2)" && own[0].values.msaa == 8 && own[1].name == "Potato PC (own)" && own[1].values.msaa == 4 && own[2].name == "Other");
+            const std::vector<CustomPreset> again = read_presets(IniFile::parse(write_presets(own).text()));
+            CHECK(again.size() == 3 && again[0].name == "Potato PC (own 2)" && again[0].values.msaa == 8 && again[0].values.haze);
+            CHECK(read_presets(IniFile::parse("[potato pc]\nMSAA=8\n"))[0].name == "potato pc (own)");
+        }
         // names: not empty, not a built-in's, no brackets or surrounding spaces
         CHECK(preset_name_valid("My look") && !preset_name_valid("") && !preset_name_valid("enhanced") && !preset_name_valid("Original PSX") &&
               !preset_name_valid(" a") && !preset_name_valid("[a]") && !preset_name_valid(std::string(kPresetNameMax + 1, 'x')));

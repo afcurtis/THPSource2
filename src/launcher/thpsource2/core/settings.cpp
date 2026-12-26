@@ -706,7 +706,10 @@ Settings default_settings() {
     return Settings{};
 }
 
-const std::array<const char*, kPresetCount> kPresetNames = {"Enhanced", "Original PC", "Original PSX"};
+const std::array<const char*, kPresetCount> kPresetNames = {"Enhanced", "Original PC", "Original PSX", "Potato PC"};
+namespace {
+constexpr int kPotatoPreset = 3;
+}
 
 void copy_preset_options(const Settings& from, Settings& to) {
     to.aspect = from.aspect;
@@ -817,7 +820,8 @@ constexpr PresetExtra kPresetExtras[kPresetExtraCount] = {
 bool same_preset_options(const Settings& a, const Settings& b) { return preset_options(a) == preset_options(b); }
 
 void apply_preset(Settings& s, int preset, bool upscaled_available) {
-    const bool enhanced = preset == 0, psx = preset == 2;
+    // Potato PC (2026-12-26): the modern look for an old laptop or PC, that is Enhanced less what costs most (measured: docs/launcher/settings.md, "Presets")
+    const bool potato = preset == kPotatoPreset, enhanced = preset == 0 || potato, psx = preset == 2;
     // Display: Enhanced the window's own shape and the HUD at the edges, 60 fps (every display holds it) and the song title; the originals 4:3, the
     // HUD at the game's own size and 30 fps; none of them shows the balance meter (a player can tick it)
     s.aspect = enhanced ? 0 : 1;
@@ -828,8 +832,8 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     // Graphics: Enhanced everything at its most but supersampling (off: 2x took a laptop i5-8250U from 60 to 15 fps), with the PC's sharper textures (the upscaled set once it has been made); Original PC as it ran (640 x 480, PC
     // colour and fog); Original PSX the console on a TV (512 x 240, its own textures unfiltered, its colour, fog and dither, through the CRT)
     s.internal_resolution = enhanced ? 2 : psx ? 0 : 1;
-    s.msaa = enhanced ? 2 : 0;
-    s.smooth_cutouts = enhanced;
+    s.msaa = enhanced && !potato ? 2 : 0;
+    s.smooth_cutouts = enhanced && !potato;
     s.supersample = 100;
     s.texture_filter = psx ? 0 : 1;
     s.anisotropy = enhanced ? 16 : 0;
@@ -838,12 +842,12 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
     s.crt_curve = psx;
     s.psx_colour = preset != 1;
     s.use_psx_textures = psx;
-    s.fog_distance = enhanced ? kFogOffDistance : psx ? 100 : 150;
+    s.fog_distance = enhanced && !potato ? kFogOffDistance : psx ? 100 : 150;
     s.psx_dither = psx;
-    s.ambient_occlusion = enhanced ? 2 : 0;
+    s.ambient_occlusion = enhanced && !potato ? 2 : 0;
     s.true_colour = enhanced;
     s.vector_fonts = enhanced;   // no part of the match (kPresetExtras)
-    s.upscaled_textures = enhanced && upscaled_available;
+    s.upscaled_textures = enhanced && !potato && upscaled_available;   // they lengthen a slow PC's loads; the true-colour ones do not
     // Gameplay: neither original had the camera stick; Enhanced autokick on until a brake stops the skater, the originals plain on; every preset plays the intro movies
     s.camera_stick = enhanced;
     s.autokick = enhanced ? 2 : 1;
@@ -865,15 +869,19 @@ void apply_preset(Settings& s, int preset, bool upscaled_available) {
         s.arcade_weather = 0;
         s.arcade_shuffle_time_of_day = s.arcade_shuffle_weather = false;
     } else {
-        // Enhanced: the new gap message, the trophy card and every picture effect on, at the strengths THPSource2.ini holds
+        // Enhanced: the new gap message, the trophy card and every picture effect on, at the strengths THPSource2.ini holds. Potato PC: the effects off but
+        // the night lighting, which costs little
         s.new_gap_message = true;
         s.trophy_popups = s.trophy_sound = true;
-        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = true;
+        s.haze = s.film_grain = s.glow = s.sun_shafts = s.ambient_effects = s.ground_mist = !potato;
         s.night_lights = true;   // v1.2.0: Enhanced night lighting is part of Enhanced
         // Arcade at the PC's own hour under a clear sky (v1.2.0); Classic Mode's time of day and weather stay the player's
-        s.arcade_time_of_day = kRealTimeOfDay;
-        s.arcade_weather = 4;
-        s.arcade_shuffle_time_of_day = s.arcade_shuffle_weather = false;
+        // (Potato PC leaves Arcade's to the player as well)
+        if (!potato) {
+            s.arcade_time_of_day = kRealTimeOfDay;
+            s.arcade_weather = 4;
+            s.arcade_shuffle_time_of_day = s.arcade_shuffle_weather = false;
+        }
     }
 }
 
@@ -921,8 +929,17 @@ bool preset_name_valid(std::string_view name) {
 
 std::vector<CustomPreset> read_presets(const IniFile& ini) {
     std::vector<CustomPreset> presets;
-    for (const std::string& section : ini.sections()) {
-        if (!preset_name_valid(section)) {
+    const std::vector<std::string> sections = ini.sections();
+    for (const std::string& section : sections) {
+        std::string name = section;
+        if (equal_nocase(section, kPresetNames[kPotatoPreset])) {   // the player's own, from before the built-in one
+            const auto taken = [&](const std::string& other) { return equal_nocase(other, name); };
+            name = section + " (own)";
+            for (int k = 2; std::any_of(sections.begin(), sections.end(), taken); ++k) {
+                name = section + " (own " + std::to_string(k) + ")";
+            }
+        }
+        if (!preset_name_valid(name)) {
             continue;
         }
         // the preset's keys over a file of defaults, read as THPSource2.ini is: a key it lacks is the default, a value out of range is corrected the same way
@@ -940,14 +957,14 @@ std::vector<CustomPreset> read_presets(const IniFile& ini) {
                 held.set(k);
             }
         }
-        presets.push_back(CustomPreset{section, read_settings(file), held});
+        presets.push_back(CustomPreset{name, read_settings(file), held});
     }
     return presets;
 }
 
 IniFile write_presets(const std::vector<CustomPreset>& presets) {
     IniFile ini = IniFile::parse(
-        "; THPSource2's own presets (the launcher's Presets list, under Enhanced, Original PC and Original PSX). One section a preset, holding the keys of\r\n"
+        "; THPSource2's own presets (the launcher's Presets list, under the built-in ones). One section a preset, holding the keys of\r\n"
         "; THPSource2.ini that a preset sets. A key a section lacks leaves that setting as it is when the preset is picked.\r\n");
     for (const CustomPreset& preset : presets) {
         if (!preset_name_valid(preset.name)) {
