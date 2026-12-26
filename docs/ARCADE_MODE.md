@@ -246,6 +246,8 @@ The main menu's line is PROGRESS now ("Progress" below), status 0x46.
     Not in a quick start, Arcade, a Split Screen, a scenario or without `OT_SCORES_FILE`; a career file (or, before `# cheats checked`, a `stats.tsv`) that cannot be read, or is damaged with no spare: nothing
     is added. The file also holds what Arcade took from every other `.SAV`, so a loaded career gets that too. Log: `classic: Arcade's THPS2 progress is added to the loaded career: 22 goals, 1 medals, $14800
     (2 skaters)`, `classic: the loaded career has all of ...`, `classic: ... cannot be read ...`. Checked by `launcher_core_test`.
+    **Stats never cross (2026-12-26, the person's ask):** the join leaves the record's stat bytes (+0x38) alone, and cash comes only as what the goals paid, to spend in Classic. Arcade's career in memory has every
+    skater at 10 (`write_max_stats`, `write_arcade_stats`), so no `.SAV` may be written from it: `user_file_locked` holds under `OT_ARCADE` too (it asked for `OT_QUICK_START` alone, which the launcher leaves empty for Arcade).
   - **Cheats (2026-12-24).** From the poll a cheat is on, a CAREER run keeps nothing (`CareerRun::cheat`, as THPS4's); what it got before stays. The goals screen says "A CHEAT WAS ON: GOALS AFTER IT ARE NOT KEPT"
     (`arcade_run_note`). Goals an older build kept are taken out once (`drop_cheat_goals`, then the file says `# cheats checked`) and can be got again; the levels they opened stay open (`# opened` lines).
   - **Not kept.** `kits/career_store.hpp`: a career file that cannot be read or written makes the Arcade menu say "YOUR PROGRESS IS NOT BEING SAVED" (`arcade_notice`); tried again every two seconds of the

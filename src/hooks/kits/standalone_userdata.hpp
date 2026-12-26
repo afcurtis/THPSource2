@@ -94,12 +94,13 @@ inline std::string user_path(const std::string& path) {
     return slashed(folder) + "/" + name;
 }
 
-// A quick start (OT_QUICK_START) never changes a save (*.SAV) or a custom park (*.PRK): its menus grey every way to one (host_options.hpp quick_play), and the file calls
+// A quick start (OT_QUICK_START) or Arcade (OT_ARCADE, which the launcher starts with OT_QUICK_START empty; its career in memory has every skater's stats at the maximum) never changes a save (*.SAV) or a custom park (*.PRK): its menus grey every way to one (host_options.hpp quick_play), and the file calls
 // refuse to create, write, update or delete one as well, so nothing a quick start does reaches the career. Reading one is left alone. `path` is any spelling of the
 // file; the first refusal is logged.
 inline bool user_file_locked(const std::string& path) {
     using namespace userdata_detail;
-    if (environment("OT_QUICK_START") == nullptr) {
+    const char* arcade = environment("OT_ARCADE");
+    if (environment("OT_QUICK_START") == nullptr && (arcade == nullptr || std::string(arcade) == "0")) {
         return false;
     }
     const std::string leaf = lower(path.substr(path.find_last_of("/\\") == std::string::npos ? 0 : path.find_last_of("/\\") + 1));

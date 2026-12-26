@@ -3238,6 +3238,9 @@ void test_stats(const fs::path& scratch) {
                 arcade.own(ac::kShared).merge(0, 0x3ff, 0, 0);
                 // Tony has the first goal, its cash partly spent, a silver at Marseille and a better medal at Skatestreet; Bob has nothing; Rune (5) is in the save alone
                 std::vector<std::uint8_t> loaded = save({{mask(0, 0), 0x001}, {mask(0, 2), 0x1800}, {mask(0, 5), 0x800}, {4, 1}, {4 + 4, 5000}, {4 + 8, 1000}, {mask(5, 1), 0x007}});
+                for (std::size_t k = 0; k < 20; ++k) {   // Tony's and Bob's stat points (+0x38), as bought: Arcade's progress never changes them
+                    loaded[0x204 + (k / 10) * 0x104 + 0x38 + k % 10] = static_cast<std::uint8_t>(2 + k % 7);
+                }
                 const std::vector<std::uint8_t> untouched = loaded;
                 const st::ImageJoin first = st::join_into_image(image_of(loaded), arcade, {});
                 const int goal_cash = 200 + 500 + 50 + 50, tony_cash = goal_cash + 2750;   // two goals, two icons, gold's own step over silver
@@ -3246,6 +3249,9 @@ void test_stats(const fs::path& scratch) {
                 CHECK(now.masks[0][0] == 0x007 && now.cash[0][0][0] == 0x3 && std::string(now.medal(0, 2)) == "gold" && std::string(now.medal(0, 5)) == "silver" && now.masks[1][1] == 0x003);
                 CHECK(word(loaded, 0, 4) == 5000 + tony_cash && word(loaded, 0, 8) == 1000 + tony_cash && word(loaded, 1, 4) == 550 && word(loaded, 1, 8) == 550);
                 CHECK(loaded[0x204] == 3 && loaded[0x204 + 3] == 1 && loaded[0x204 + 0x104] == 2);   // the record's goals and golds, which the unlocks count
+                for (const std::size_t at : {std::size_t{0x204 + 0x38}, std::size_t{0x204 + 0x104 + 0x38}}) {
+                    CHECK(std::equal(loaded.data() + at, loaded.data() + at + 10, untouched.data() + at));   // the stats
+                }
                 // every other skater, the gaps and the rest of the image as they were
                 CHECK(std::equal(loaded.begin() + 0x204 + 2 * 0x104, loaded.end(), untouched.begin() + 0x204 + 2 * 0x104));
                 // loaded again, or saved and loaded: nothing new, and Arcade learns only what Classic had

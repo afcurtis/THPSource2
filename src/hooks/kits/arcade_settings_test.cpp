@@ -1,6 +1,7 @@
 // Arcade Mode's Settings (arcade_settings.hpp, plans ArcadeMode.md A4): the rows, the steps round through RANDOM, the INI round trip that leaves every other line
 // alone, and the rolls of a level pick.
 #include "arcade_settings.hpp"
+#include "standalone_userdata.hpp"
 
 #include <cstdio>
 #include <set>
@@ -380,6 +381,18 @@ int main() {
         namespace rd = opentony::runtime::ride;
         CHECK(rd::has_mode(Ride::kKart, 0) && !rd::has_mode(Ride::kKart, 1) && !rd::has_mode(Ride::kKart, 5) && rd::has_mode(Ride::kSkater, 1));
     }
+
+#ifndef _WIN32
+    {   // the player's saves are read-only in Arcade too, which the launcher starts with OT_QUICK_START empty; Classic Mode writes them
+        const auto locked = [](const char* quick, const char* mode, const char* path) {
+            setenv("OT_QUICK_START", quick, 1);
+            setenv("OT_ARCADE", mode, 1);
+            return opentony::kitdll::user_file_locked(path);
+        };
+        CHECK(locked("", "1", "/x/A.SAV") && locked("", "1", "/x/A.PRK") && locked("3,0", "", "/x/A.SAV") && locked("3,0", "1", "/x/A.SAV"));
+        CHECK(!locked("", "", "/x/A.SAV") && !locked("", "0", "/x/A.SAV") && !locked("", "1", "/x/TH2_OPT.CFG"));
+    }
+#endif
 
     if (failures == 0) {
         std::printf("arcade_settings_test: ok\n");
