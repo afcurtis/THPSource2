@@ -313,8 +313,8 @@ preferred backend, OpenGL 3.3 the fallback.
   made of. A draw looks up to 64 runs back for one with its state and stops
   at the first it may not be moved before: one that shares a tile (64 x 64
   over the picture) with it, unless both are solid and that run lies wholly
-  behind the draw in those rows. The queue is put in the runs' order at the
-  flush (`order_queue`). New York at night: 1,460 to 1,060 calls, 0 pixels
+  behind the draw in those rows. The queue is put in the runs' order as it
+  is uploaded (`place_queue`). New York at night: 1,460 to 1,060 calls, 0 pixels
   differ (six levels and looks, MSAA, occlusion, rain, the Arcade menu).
   `OT_GL_REACH=N` sets how far back, 0 only the last run.
   Solid neighbours that share an edge broke 60% of the runs; they are now
@@ -323,6 +323,10 @@ preferred backend, OpenGL 3.3 the fallback.
   tie and the later one shows (without that test a line of 45 pixels changed in
   one picture of 16). At most 32 faces are compared a draw. New York: 850 to
   560 calls, 0 pixels differ (40 pictures, eight levels, MSAA with occlusion).
+  The search costs the game's thread most of a draw (`video: draw parts per
+  frame` in the FPS log): it first looks up the last run with the draw's state
+  (`g_run_slots`), then asks only the runs after it, from a 32-byte brief each
+  (`RunBrief`). New York, a draw: 7 runs passed, 1.7 faces compared.
 
   **The upload on Mesa** (2026-12-26, `upload_queue`, `OT_GL_STREAM=0`): Mesa
   runs GL calls on a thread of its own, and a large `glBufferData` waits for
