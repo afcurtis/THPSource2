@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "direct_memory.hpp"
 #include "level_set.hpp"
 #include "host_options.hpp"
 #include "render_kit.hpp"
@@ -24,6 +25,7 @@
 namespace opentony::runtime::renderkit {
 
 using namespace opentony::runtime::autoviews;
+using guest::float_in;
 
 namespace {
 
@@ -142,9 +144,10 @@ struct Edges {
     float right, bottom, left, top;
 };
 
-Edges edges(const RetailMemory& m) {
-    const Word vp = guest::read_scalar<std::uint32_t>(m, kViewportEdges);
-    return {static_cast<float>(guest::read_scalar<std::uint16_t>(m, vp)), static_cast<float>(guest::read_scalar<std::uint16_t>(m, vp + 2)), static_cast<float>(guest::read_scalar<std::uint16_t>(m, vp + 4)), static_cast<float>(guest::read_scalar<std::uint16_t>(m, vp + 6))};
+template <typename M>
+Edges edges(const M& m) {
+    const Word vp = global_word(m, kViewportEdges);
+    return {static_cast<float>(half_at(m, vp)), static_cast<float>(half_at(m, vp + 2)), static_cast<float>(half_at(m, vp + 4)), static_cast<float>(half_at(m, vp + 6))};
 }
 
 // 1 left of the viewport, 2 right, 4 above, 8 below, each `fild edge; fcomp coordinate` (the strip vertices and the near clip); an ordinary vertex of M3D_TransformVertices compares x with
@@ -256,89 +259,90 @@ void RenderKit::model_submit_state(Word model, Word flags) {
 
 // 0x004d29e0 M3D_TransformVertices(vertices, count, flag) (cdecl): each 8-byte source vertex (x, y, z shorts, then its flags) into its record: projected through the matrix (flag 0x01 keeps a copy in
 // the secondary heap), named in the secondary heap (flag 0x02), or (flag 0x10) offset from a projected vertex along the line to another, perpendicular to it, by z pixels at its scale
-void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
-    const Word flags = global_word(m_, kModelFlags);
-    const float near_depth = float_at(kNearDepth);
-    const float yon = float_at(kYon);
+template <typename M>
+void RenderKit::model_transform_vertices_in(M m, Word vertices, std::int32_t count) {
+    const Word flags = global_word(m, kModelFlags);
+    const float near_depth = float_in(m, kNearDepth);
+    const float yon = float_in(m, kYon);
     // the numbers every vertex uses, read once: the loop writes only the vertex records and the secondary heap
-    const Edges e = edges(m_);
+    const Edges e = edges(m);
     std::array<float, 9> matrix{};
     for (Word k = 0; k < 9; ++k) {
-        matrix[k] = float_at(kMatrix + 4 * k);
+        matrix[k] = float_in(m, kMatrix + 4 * k);
     }
-    const std::array<float, 3> translation{float_at(kTranslation), float_at(kTranslation + 4), float_at(kTranslation + 8)};
-    const float depth_scale = float_at(kDepthScale);
-    const float centre_x = float_at(kCentreX);
-    const float centre_y = float_at(kCentreY);
+    const std::array<float, 3> translation{float_in(m, kTranslation), float_in(m, kTranslation + 4), float_in(m, kTranslation + 8)};
+    const float depth_scale = float_in(m, kDepthScale);
+    const float centre_x = float_in(m, kCentreX);
+    const float centre_y = float_in(m, kCentreY);
     for (std::int32_t i = 0; i < count; ++i) {
         const Word source = vertices + 8 * static_cast<Word>(i);
         const Word record = kVertexHeap + kRecordSize * static_cast<Word>(i);
-        const std::uint16_t source_flags = half_at(m_, source + 6);
-        set_word_at(m_, record + 0x10, static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(source_flags))));
+        const std::uint16_t source_flags = half_at(m, source + 6);
+        set_word_at(m, record + 0x10, static_cast<Word>(static_cast<std::int32_t>(static_cast<std::int16_t>(source_flags))));
         if ((source_flags & 0x10) != 0) {
             const auto resolve = [&](Word index) {
                 const Word at = kVertexHeap + kRecordSize * index;
-                const Word other = word_at(m_, at + 0x18);
+                const Word other = word_at(m, at + 0x18);
                 return other != 0 ? other : at;
             };
-            const Word first = resolve(half_at(m_, source) >> 3);
-            const Word second = resolve(half_at(m_, source + 2) >> 3);
-            const double z = short_at(m_, source + 4);
-            const float dx = subf(float_at(second), float_at(first));
-            const float ndy = -subf(float_at(second + 4), float_at(first + 4));
+            const Word first = resolve(half_at(m, source) >> 3);
+            const Word second = resolve(half_at(m, source + 2) >> 3);
+            const double z = short_at(m, source + 4);
+            const float dx = subf(float_in(m, second), float_in(m, first));
+            const float ndy = -subf(float_in(m, second + 4), float_in(m, first + 4));
             const float length = static_cast<float>(std::sqrt(static_cast<double>(addf(mulf(ndy, ndy), mulf(dx, dx)))));
-            const float scale = float_at(first + 0xc);
+            const float scale = float_in(m, first + 0xc);
             const float term_x = mulf(mulf(divf(dx, length), z), scale);
             const float term_y = mulf(mulf(divf(ndy, length), z), scale);
-            set_word_at(m_, record, float_bits(addf(term_y, float_at(first))));
-            set_word_at(m_, record + 4, float_bits(addf(term_x, float_at(first + 4))));
-            set_word_at(m_, record + 8, word_at(m_, first + 8));
-            set_word_at(m_, record + 0xc, word_at(m_, first + 0xc));
-            set_word_at(m_, record + 0x18, 0);
-            const float depth = float_at(record + 8);
-            Word clip = edge_flags(e, float_at(record), float_at(record + 4), false);
+            set_word_at(m, record, float_bits(addf(term_y, float_in(m, first))));
+            set_word_at(m, record + 4, float_bits(addf(term_x, float_in(m, first + 4))));
+            set_word_at(m, record + 8, word_at(m, first + 8));
+            set_word_at(m, record + 0xc, word_at(m, first + 0xc));
+            set_word_at(m, record + 0x18, 0);
+            const float depth = float_in(m, record + 8);
+            Word clip = edge_flags(e, float_in(m, record), float_in(m, record + 4), false);
             if (c0(depth, near_depth)) {
                 clip |= 0x10;
             }
             if ((flags & 0x10) == 0 && !c0(depth, yon)) {
                 clip |= 0x20;
             }
-            set_word_at(m_, record + 0x14, clip);
-            set_word_at(m_, record + 0x14, (word_at(m_, first + 0x14) & 0x100) | clip);
+            set_word_at(m, record + 0x14, clip);
+            set_word_at(m, record + 0x14, (word_at(m, first + 0x14) & 0x100) | clip);
             continue;
         }
         if ((source_flags & 2) != 0) {
-            set_word_at(m_, record + 0x18, kSecondaryHeap + static_cast<Word>(int_at(m_, source) >> 3) * kRecordSize);
+            set_word_at(m, record + 0x18, kSecondaryHeap + static_cast<Word>(int_at(m, source) >> 3) * kRecordSize);
             continue;
         }
-        const float x = static_cast<float>(short_at(m_, source));
-        const float y = static_cast<float>(short_at(m_, source + 2));
-        const float z = static_cast<float>(short_at(m_, source + 4));
+        const float x = static_cast<float>(short_at(m, source));
+        const float y = static_cast<float>(short_at(m, source + 2));
+        const float z = static_cast<float>(short_at(m, source + 4));
         const auto row = [&](std::size_t base, float bias) __attribute__((always_inline)) {
             const float sum = addf(mulf(matrix[base + 2], z), mulf(matrix[base + 1], y));
             return addf(addf(sum, mulf(matrix[base], x)), bias);
         };
-        set_word_at(m_, record, float_bits(row(0, translation[0])));
-        set_word_at(m_, record + 4, float_bits(row(3, translation[1])));
-        set_word_at(m_, record + 8, float_bits(row(6, translation[2])));
+        set_word_at(m, record, float_bits(row(0, translation[0])));
+        set_word_at(m, record + 4, float_bits(row(3, translation[1])));
+        set_word_at(m, record + 8, float_bits(row(6, translation[2])));
         bool back = false;
         if ((flags & 0x40) != 0) {
-            const float lhs = addf(mulf(float_at(kBackVector + 8), float_at(record + 8)), mulf(float_at(kBackVector), float_at(record)));
-            const float dot = addf(lhs, mulf(float_at(kBackVector + 4), float_at(record + 4)));
-            const float bias = subf(float_at(kBackBias), int_at(m_, global_word(m_, kCamera) + 8));
-            back = !c0_or_c3(addf(dot, bias), float_at(kWindingThreshold));
+            const float lhs = addf(mulf(float_in(m, kBackVector + 8), float_in(m, record + 8)), mulf(float_in(m, kBackVector), float_in(m, record)));
+            const float dot = addf(lhs, mulf(float_in(m, kBackVector + 4), float_in(m, record + 4)));
+            const float bias = subf(float_in(m, kBackBias), int_at(m, global_word(m, kCamera) + 8));
+            back = !c0_or_c3(addf(dot, bias), float_in(m, kWindingThreshold));
         }
-        const float depth = float_at(record + 8);
+        const float depth = float_in(m, record + 8);
         const float scale = divf(depth_scale, depth);
         if ((flags & 0x10) != 0) {
-            set_word_at(m_, record + 4, float_bits(mulf(float_at(kYScale), float_at(record + 4))));
+            set_word_at(m, record + 4, float_bits(mulf(float_in(m, kYScale), float_in(m, record + 4))));
         }
-        set_word_at(m_, record + 0x18, 0);
-        const float sx = addf(mulf(scale, float_at(record)), centre_x);
-        set_word_at(m_, record, float_bits(sx));
-        const float sy = addf(mulf(scale, float_at(record + 4)), centre_y);
-        set_word_at(m_, record + 4, float_bits(sy));
-        set_word_at(m_, record + 0xc, float_bits(scale));
+        set_word_at(m, record + 0x18, 0);
+        const float sx = addf(mulf(scale, float_in(m, record)), centre_x);
+        set_word_at(m, record, float_bits(sx));
+        const float sy = addf(mulf(scale, float_in(m, record + 4)), centre_y);
+        set_word_at(m, record + 4, float_bits(sy));
+        set_word_at(m, record + 0xc, float_bits(scale));
         Word clip = edge_flags(e, sx, sy, true);
         if (c0(depth, near_depth)) {
             clip |= 0x10;
@@ -349,58 +353,60 @@ void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
         if (back) {
             clip |= 0x100;
         }
-        set_word_at(m_, record + 0x14, clip);
-        if ((byte_at(m_, source + 6) & 1) != 0) {
-            const Word cursor = global_word(m_, kSecondaryCursor);
-            m_.copy(cursor, record, kRecordSize);
-            set_global_word(m_, kSecondaryCursor, cursor + kRecordSize);
+        set_word_at(m, record + 0x14, clip);
+        if ((byte_at(m, source + 6) & 1) != 0) {
+            const Word cursor = global_word(m, kSecondaryCursor);
+            m.copy(cursor, record, kRecordSize);
+            set_global_word(m, kSecondaryCursor, cursor + kRecordSize);
         }
     }
 }
 
 // 0x004d18b0 M3D_SubmitFacePolygons: the model's pushback, then for each face its selector (the face's word masked by the selector source); a face with a 0xc0 bit is coloured and built
-void RenderKit::model_submit_faces() {
-    const std::int32_t row = level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)));
-    const Word index = static_cast<Word>(row) * 2000 + level_set::pushback_model(row, global_word(m_, kModelId));
-    set_global_word(m_, kModelPushback, static_cast<Word>(static_cast<std::int32_t>(short_at(m_, kPushbacks + 2 * index))));
-    Word face = global_word(m_, kFaces);
-    Word source = global_word(m_, kSelectorSource);
-    for (Word k = 0; k < half_at(m_, global_word(m_, kModel) + 6); ++k) {
-        Word selector = ((source >> 16) & half_at(m_, face) & ~wide_face::kFlag) | (source & 0xffffu);
-        set_global_word(m_, kSelector, selector);
-        if ((global_byte(m_, kModelFlags) & 8) != 0) {
+template <typename M>
+void RenderKit::model_submit_faces_in(M m) {
+    const std::int32_t row = level_set::render_row(static_cast<std::int32_t>(global_word(m, kCurrentLevel)));
+    const Word index = static_cast<Word>(row) * 2000 + level_set::pushback_model(row, global_word(m, kModelId));
+    set_global_word(m, kModelPushback, static_cast<Word>(static_cast<std::int32_t>(short_at(m, kPushbacks + 2 * index))));
+    Word face = global_word(m, kFaces);
+    Word source = global_word(m, kSelectorSource);
+    for (Word k = 0; k < half_at(m, global_word(m, kModel) + 6); ++k) {
+        Word selector = ((source >> 16) & half_at(m, face) & ~wide_face::kFlag) | (source & 0xffffu);
+        set_global_word(m, kSelector, selector);
+        if ((global_byte(m, kModelFlags) & 8) != 0) {
             selector &= 0xfffffffeu;
-            set_global_word(m_, kSelector, selector);
+            set_global_word(m, kSelector, selector);
         }
         if ((selector & 0xc0) != 0) {
-            model_face_colour(face);
-            model_build_polygon(face);
-            source = global_word(m_, kSelectorSource);
+            model_face_colour_in<M>(m, face);
+            model_build_polygon_in<M>(m, face);
+            source = global_word(m, kSelectorSource);
         }
-        const Word length = half_at(m_, face + 2);
+        const Word length = half_at(m, face + 2);
         if (length == 0) {
             throw std::runtime_error("M3D_SubmitFacePolygons: a face record of length 0 (retail walks it for ever)");
         }
         face += length;
-        set_global_word(m_, kFacesWalked, global_word(m_, kFacesWalked) + 1);
+        set_global_word(m, kFacesWalked, global_word(m, kFacesWalked) + 1);
     }
 }
 
 // 0x004d1960 M3D_ResolveFaceColor(face) (cdecl): the four corner colours at 0x00580888: the model colour (state bit 0x200), the face's colour or its ramp entries (selector 0x800), the background's level
 // tint (state bit 0x10), then lit by the scene colour (selector 0x08), the light of the face (0x04) or of each corner (both)
-void RenderKit::model_face_colour(Word face) {
-    const Word flags = global_word(m_, kModelFlags);
-    const Word selector = global_word(m_, kSelector);
+template <typename M>
+void RenderKit::model_face_colour_in(M m, Word face) {
+    const Word flags = global_word(m, kModelFlags);
+    const Word selector = global_word(m, kSelector);
     const auto colour = [&](Word corner) { return kFaceColours + 4 * corner; };
     const auto set_all = [&](Word value) {
         for (Word corner = 0; corner < 4; ++corner) {
-            set_word_at(m_, colour(corner), value);
+            set_word_at(m, colour(corner), value);
         }
     };
     if ((flags & 0x200) != 0) {
         Word low = 0x80;
         Word blue = 0;
-        const Word word = global_word(m_, kModelColour);
+        const Word word = global_word(m, kModelColour);
         if (word != 0) {
             blue = (word >> 16) & 0xffu;
             low = word;
@@ -418,25 +424,25 @@ void RenderKit::model_face_colour(Word face) {
         set_all((low & 0xff00u) | blue | ((low | 0xffffff00u) << 16));
         return;
     }
-    const Word word = word_at(m_, face + 8);
+    const Word word = word_at(m, face + 8);
     if ((selector & 0x800) == 0) {
         set_all(swap_red_blue(word));
     } else {
-        const Word ramp = global_word(m_, kRamp);
-        set_word_at(m_, colour(0), swap_red_blue(word_at(m_, ramp + 4 * (word & 0xffu))));
-        set_word_at(m_, colour(1), swap_red_blue(word_at(m_, ramp + 4 * ((word >> 8) & 0xffu))));
-        set_word_at(m_, colour(2), swap_red_blue(word_at(m_, ramp + 4 * ((word >> 16) & 0xffu))));
+        const Word ramp = global_word(m, kRamp);
+        set_word_at(m, colour(0), swap_red_blue(word_at(m, ramp + 4 * (word & 0xffu))));
+        set_word_at(m, colour(1), swap_red_blue(word_at(m, ramp + 4 * ((word >> 8) & 0xffu))));
+        set_word_at(m, colour(2), swap_red_blue(word_at(m, ramp + 4 * ((word >> 16) & 0xffu))));
         if ((selector & 0x10) == 0) {
-            set_word_at(m_, colour(3), swap_red_blue(word_at(m_, ramp + 4 * (word_at(m_, face + 8) >> 24))));
+            set_word_at(m, colour(3), swap_red_blue(word_at(m, ramp + 4 * (word_at(m, face + 8) >> 24))));
         }
     }
     if ((flags & 0x10) != 0) {
-        const Word level = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))));
+        const Word level = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m, kCurrentLevel))));
         if (level == 3) {
             for (Word corner = 0; corner < 4; ++corner) {
                 for (Word byte = 0; byte < 3; ++byte) {
                     const Word at = colour(corner) + byte;
-                    set_byte_at(m_, at, (static_cast<Word>(byte_at(m_, at)) * 0xffu) >> 7);
+                    set_byte_at(m, at, (static_cast<Word>(byte_at(m, at)) * 0xffu) >> 7);
                 }
             }
         } else if (level == 6) {
@@ -445,30 +451,31 @@ void RenderKit::model_face_colour(Word face) {
     }
     const auto modulate_all = [&](const auto& light) {
         for (Word corner = 0; corner < 4; ++corner) {
-            set_word_at(m_, colour(corner), modulate(word_at(m_, colour(corner)), light(corner)));
+            set_word_at(m, colour(corner), modulate(word_at(m, colour(corner)), light(corner)));
         }
     };
     if ((selector & 4) == 0) {
         if ((selector & 8) == 0) {
             return;
         }
-        const Word scene = swap_red_blue(global_word(m_, kSceneColour));
+        const Word scene = swap_red_blue(global_word(m, kSceneColour));
         modulate_all([&](Word) { return scene; });
     } else if ((selector & 8) == 0) {
-        const Word light = word_at(m_, kLights + 4 * (static_cast<Word>(half_at(m_, face + 0xc)) >> 3));
+        const Word light = word_at(m, kLights + 4 * (static_cast<Word>(half_at(m, face + 0xc)) >> 3));
         modulate_all([&](Word) { return light; });
     } else {
-        modulate_all([&](Word corner) { return word_at(m_, kLights + 4 * byte_at(m_, face + 4 + corner)); });
+        modulate_all([&](Word corner) { return word_at(m, kLights + 4 * byte_at(m, face + 4 + corner)); });
     }
 }
 
 // the next arena slot (the cursor moves on); retail logs the overflow and then writes through a null slot.
 // With an enlarged arena (HostOptions::poly_buffer_area_scale above 1, docs: THPS2 post_phase_5/polybuffer.md P4) the face is dropped instead: 0 is answered (no slot), the drop is counted,
 // and retail's own message is logged once per level (Init_Cleanup starts the next count). The frame draws a polygon short rather than the program stopping.
-Word RenderKit::model_allocate_polygon() {
-    const Word cursor = global_word(m_, kArenaCursor);
-    if (cursor < global_word(m_, kArenaEnd)) {
-        set_global_word(m_, kArenaCursor, cursor + kSlotSize);
+template <typename M>
+Word RenderKit::model_allocate_polygon_in(M m) {
+    const Word cursor = global_word(m, kArenaCursor);
+    if (cursor < global_word(m, kArenaEnd)) {
+        set_global_word(m, kArenaCursor, cursor + kSlotSize);
         return cursor;
     }
     HostOptions& host = host_options();
@@ -487,118 +494,120 @@ Word RenderKit::model_allocate_polygon() {
 // 0x004d1d40 M3D_BuildD3DPolygon(face) (cdecl): a 0xb0 packet in the next arena slot (word 2 the selector and the state's flags, word 4 the material, word 5 the corner count, then per corner the
 // projected record, the colour and for a textured face its texture coordinates at the texel centre); a face wholly behind the near plane or wholly outside one edge gives its slot back; the hardware
 // renderer draws a textured quad as two triangles (v0, v1, v3 then v3, v1, v2)
-void RenderKit::model_build_polygon(Word face) {
-    const Word selector = global_word(m_, kSelector);
+template <typename M>
+void RenderKit::model_build_polygon_in(M m, Word face) {
+    const Word selector = global_word(m, kSelector);
     const bool textured = (selector & 1) != 0;
     Word all = 0;
     Word any = 0;
-    const Word slot = model_allocate_polygon();
+    const Word slot = model_allocate_polygon_in<M>(m);
     if (slot == 0) {
         return;   // the enlarged arena is full: the face is dropped (model_allocate_polygon)
     }
-    set_byte_at(m_, slot + 7, 0xb0);
-    set_word_at(m_, slot + 8, selector);
-    set_word_at(m_, slot + 0x14, (selector & 0x10) != 0 ? 3u : 4u);
-    const Word flags = global_word(m_, kModelFlags);
+    set_byte_at(m, slot + 7, 0xb0);
+    set_word_at(m, slot + 8, selector);
+    set_word_at(m, slot + 0x14, (selector & 0x10) != 0 ? 3u : 4u);
+    const Word flags = global_word(m, kModelFlags);
     if ((flags & 0x400) != 0) {
-        set_word_at(m_, slot + 8, word_at(m_, slot + 8) | 0x80000000u);
+        set_word_at(m, slot + 8, word_at(m, slot + 8) | 0x80000000u);
     }
     if ((flags & 0x200) != 0) {
-        const Word before = word_at(m_, slot + 8);
-        set_word_at(m_, slot + 8, before & 0xcfffffffu);
-        if ((global_byte(m_, kFaceStateBits) & 1) != 0) {
-            set_word_at(m_, slot + 8, (before & 0xcfffffffu) | 0x10000000u);
+        const Word before = word_at(m, slot + 8);
+        set_word_at(m, slot + 8, before & 0xcfffffffu);
+        if ((global_byte(m, kFaceStateBits) & 1) != 0) {
+            set_word_at(m, slot + 8, (before & 0xcfffffffu) | 0x10000000u);
         }
-        if ((global_byte(m_, kFaceStateBits) & 2) != 0) {
-            set_word_at(m_, slot + 8, word_at(m_, slot + 8) | 0x20000000u);
+        if ((global_byte(m, kFaceStateBits) & 2) != 0) {
+            set_word_at(m, slot + 8, word_at(m, slot + 8) | 0x20000000u);
         }
     }
-    const std::int32_t software = global_int(m_, kSoftwareRenderer);
+    const std::int32_t software = global_int(m, kSoftwareRenderer);
     if (software != 0 && (flags & 0x80) != 0) {
-        set_word_at(m_, slot + 8, word_at(m_, slot + 8) | 0x40000000u);
+        set_word_at(m, slot + 8, word_at(m, slot + 8) | 0x40000000u);
     }
     Word texture = 0;
     bool wide = false;   // not retail: a face with 16-bit coordinates (wide_face.hpp: THPS1's Dreamcast files)
     if (textured) {
-        set_word_at(m_, slot + 0x10, word_at(m_, face + 0x10));
-        texture = word_at(m_, word_at(m_, face + 0x10) + 0x14);
-        wide = (half_at(m_, face) & wide_face::kFlag) != 0;
+        set_word_at(m, slot + 0x10, word_at(m, face + 0x10));
+        texture = word_at(m, word_at(m, face + 0x10) + 0x14);
+        wide = (half_at(m, face) & wide_face::kFlag) != 0;
     } else {
-        set_word_at(m_, slot + 0x10, 0);
+        set_word_at(m, slot + 0x10, 0);
     }
-    const Word state = word_at(m_, slot + 8);
-    const std::int32_t count = int_at(m_, slot + 0x14);
+    const Word state = word_at(m, slot + 8);
+    const std::int32_t count = int_at(m, slot + 0x14);
     Word out = slot + 0x18;
     for (std::int32_t corner = 0; corner < count; ++corner) {
-        const Word source = count == 4 ? word_at(m_, kQuadOrder + 4 * static_cast<Word>(corner)) : static_cast<Word>(corner);
-        Word record = kVertexHeap + kRecordSize * byte_at(m_, face + 4 + source);
-        if (const Word other = word_at(m_, record + 0x18); other != 0) {
+        const Word source = count == 4 ? word_at(m, kQuadOrder + 4 * static_cast<Word>(corner)) : static_cast<Word>(corner);
+        Word record = kVertexHeap + kRecordSize * byte_at(m, face + 4 + source);
+        if (const Word other = word_at(m, record + 0x18); other != 0) {
             record = other;
         }
-        const Word clip = word_at(m_, record + 0x14);
+        const Word clip = word_at(m, record + 0x14);
         all = corner != 0 ? (all & clip) : clip;
         any |= clip;
         for (Word w = 0; w < 16; w += 4) {
-            set_word_at(m_, out + w, word_at(m_, record + w));
+            set_word_at(m, out + w, word_at(m, record + w));
         }
-        Word value = word_at(m_, kFaceColours + 4 * source);
-        set_word_at(m_, out + 0x10, value);
-        if ((state & 0x1c0) == 0x140 && global_int(m_, kSoftwareRenderer) == 0) {
+        Word value = word_at(m, kFaceColours + 4 * source);
+        set_word_at(m, out + 0x10, value);
+        if ((state & 0x1c0) == 0x140 && global_int(m, kSoftwareRenderer) == 0) {
             const Word r = std::min<Word>(((value >> 16) & 0xffu) * 5, 0xff);
             const Word g = std::min<Word>(((value >> 8) & 0xffu) * 5, 0xff);
             const Word b = std::min<Word>((value & 0xffu) * 5, 0xff);
             value = ((((r | 0xffffff00u) << 8) | g) << 8) | b;
-            set_word_at(m_, out + 0x10, value);
+            set_word_at(m, out + 0x10, value);
         }
         if ((flags & 8) != 0) {
-            set_word_at(m_, out + 0x10, global_word(m_, kGrey));
+            set_word_at(m, out + 0x10, global_word(m, kGrey));
         }
         if (wide) {
             const Word pair = face + wide_face::kPairs + 4 * source;
-            set_word_at(m_, out + 0x14, float_bits(static_cast<float>(half_at(m_, pair)) / static_cast<float>(wide_face::kRepeat)));
-            set_word_at(m_, out + 0x18, float_bits(static_cast<float>(half_at(m_, pair + 2)) / static_cast<float>(wide_face::kRepeat)));
+            set_word_at(m, out + 0x14, float_bits(static_cast<float>(half_at(m, pair)) / static_cast<float>(wide_face::kRepeat)));
+            set_word_at(m, out + 0x18, float_bits(static_cast<float>(half_at(m, pair + 2)) / static_cast<float>(wide_face::kRepeat)));
             out += 0x1c;
         } else if (textured) {
-            set_word_at(m_, out + 0x14, float_bits(divf(addf(byte_at(m_, face + 0x14 + 2 * source), kHalf), short_at(m_, texture + 0x14))));
-            set_word_at(m_, out + 0x18, float_bits(divf(addf(byte_at(m_, face + 0x15 + 2 * source), kHalf), short_at(m_, texture + 0x16))));
+            set_word_at(m, out + 0x14, float_bits(divf(addf(byte_at(m, face + 0x14 + 2 * source), kHalf), short_at(m, texture + 0x14))));
+            set_word_at(m, out + 0x18, float_bits(divf(addf(byte_at(m, face + 0x15 + 2 * source), kHalf), short_at(m, texture + 0x16))));
             out += 0x1c;
         } else {
             out += 0x14;
         }
     }
     if ((all & 0x10) != 0 || ((all & 0x3f) != 0 && (any & 0x10) == 0)) {
-        set_global_word(m_, kArenaCursor, global_word(m_, kArenaCursor) - kSlotSize);
+        set_global_word(m, kArenaCursor, global_word(m, kArenaCursor) - kSlotSize);
         return;
     }
-    if (textured && int_at(m_, slot + 0x14) == 4 && (software == 0 || software > 1)) {
+    if (textured && int_at(m, slot + 0x14) == 4 && (software == 0 || software > 1)) {
         std::array<std::uint8_t, kSlotSize> original;
-        m_.read(slot, original);
-        m_.copy(slot + 0x50, slot + 0x6c, 0x1c);
-        set_word_at(m_, slot + 0x14, 3);
-        model_clip_and_bucket(slot, face, any);
-        const Word second = model_allocate_polygon();
+        m.read(slot, original);
+        m.copy(slot + 0x50, slot + 0x6c, 0x1c);
+        set_word_at(m, slot + 0x14, 3);
+        model_clip_and_bucket_in<M>(m, slot, face, any);
+        const Word second = model_allocate_polygon_in<M>(m);
         if (second == 0) {
             return;   // the first triangle is in; the second is dropped
         }
-        m_.write(second, original);
-        m_.copy(second + 0x18, second + 0x6c, 0x1c);
-        set_word_at(m_, second + 0x14, 3);
-        model_clip_and_bucket(second, face, any);
+        m.write(second, original);
+        m.copy(second + 0x18, second + 0x6c, 0x1c);
+        set_word_at(m, second + 0x14, 3);
+        model_clip_and_bucket_in<M>(m, second, face, any);
         return;
     }
-    model_clip_and_bucket(slot, face, any);
+    model_clip_and_bucket_in<M>(m, slot, face, any);
 }
 
 // 0x004d20f0 M3D_ClipAndBucketPolygon(polygon, face, clip) (cdecl): the near clip when a corner is behind the near plane, the winding test (both triangles of a quad must agree before a quad is
 // dropped), the depth offset of the selector's 0x6000 field, the bucket, the flat-texture rewrite of word 2, and the link at the head of the bucket
-void RenderKit::model_clip_and_bucket(Word polygon, Word face, Word clip) {
-    if ((clip & 0x10) != 0 && model_clip_near_plane(polygon) == 0) {
-        set_global_word(m_, kArenaCursor, global_word(m_, kArenaCursor) - kSlotSize);
+template <typename M>
+void RenderKit::model_clip_and_bucket_in(M m, Word polygon, Word face, Word clip) {
+    if ((clip & 0x10) != 0 && model_clip_near_plane_in<M>(m, polygon) == 0) {
+        set_global_word(m, kArenaCursor, global_word(m, kArenaCursor) - kSlotSize);
         return;
     }
-    const std::int32_t count = int_at(m_, polygon + 0x14);
-    const Word stride = word_at(m_, polygon + 0x10) != 0 ? 7 : 5;
-    const auto x = [&](Word word) { return float_at(polygon + 4 * word); };
+    const std::int32_t count = int_at(m, polygon + 0x14);
+    const Word stride = word_at(m, polygon + 0x10) != 0 ? 7 : 5;
+    const auto x = [&](Word word) { return float_in(m, polygon + 4 * word); };
     const Word v0 = 6;
     const Word v1 = 6 + stride;
     const Word v2 = 6 + 2 * stride;
@@ -608,7 +617,7 @@ void RenderKit::model_clip_and_bucket(Word polygon, Word face, Word clip) {
     const float b = subf(x(v1 + 1), x(v0 + 1));
     const float c = subf(x(last), x(v0));
     const float d = subf(x(last + 1), x(v0 + 1));
-    const float threshold = float_at(kWindingThreshold);
+    const float threshold = float_in(m, kWindingThreshold);
     bool reject = c0_or_c3(subf(mulf(d, a), mulf(c, b)), threshold);
     bool keep = false;
     if (count > 3) {
@@ -619,54 +628,55 @@ void RenderKit::model_clip_and_bucket(Word polygon, Word face, Word clip) {
         keep = c0_or_c3(subf(mulf(h, f), mulf(k, e)), threshold) != reject;
     }
     if (!keep) {
-        if (global_half(m_, kReverseWinding) != 0) {
+        if (global_half(m, kReverseWinding) != 0) {
             reject = !reject;
         }
         if (reject) {
-            set_global_word(m_, kArenaCursor, global_word(m_, kArenaCursor) - kSlotSize);
+            set_global_word(m, kArenaCursor, global_word(m, kArenaCursor) - kSlotSize);
             return;
         }
     }
     std::int32_t offset = 0;
-    switch (global_word(m_, kSelector) & 0x6000) {
-    case 0x2000: offset = global_short(m_, kDepthOffset2000); break;
-    case 0x4000: offset = global_short(m_, kDepthOffset4000); break;
-    case 0x6000: offset = global_short(m_, kDepthOffset6000); break;
+    switch (global_word(m, kSelector) & 0x6000) {
+    case 0x2000: offset = global_short(m, kDepthOffset2000); break;
+    case 0x4000: offset = global_short(m, kDepthOffset4000); break;
+    case 0x6000: offset = global_short(m, kDepthOffset6000); break;
     default: break;
     }
-    const Word bucket = model_classify_depth(polygon, face, float_bits(static_cast<float>(offset)), 0);
-    const Word level = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel))));
-    const Word material = word_at(m_, polygon + 0x10);
+    const Word bucket = model_classify_depth_in<M>(m, polygon, face, float_bits(static_cast<float>(offset)), 0);
+    const Word level = static_cast<Word>(level_set::render_row(static_cast<std::int32_t>(global_word(m, kCurrentLevel))));
+    const Word material = word_at(m, polygon + 0x10);
     if (level != 6 && level != 10 && material != 0) {
-        const Word state = word_at(m_, polygon + 8);
-        if ((state & 0x1c0) == 0x40 && (word_at(m_, word_at(m_, material + 0x14) + 0x10) & 0x110) == 0) {
-            set_word_at(m_, polygon + 8, (state & 0xffffffbfu) | 0x80u);
+        const Word state = word_at(m, polygon + 8);
+        if ((state & 0x1c0) == 0x40 && (word_at(m, word_at(m, material + 0x14) + 0x10) & 0x110) == 0) {
+            set_word_at(m, polygon + 8, (state & 0xffffffbfu) | 0x80u);
         }
     }
-    const Word entry = global_word(m_, kBucketHeads) + 8 * bucket;
-    set_word_at(m_, polygon, word_at(m_, entry));
-    set_word_at(m_, entry, polygon);
+    const Word entry = global_word(m, kBucketHeads) + 8 * bucket;
+    set_word_at(m, polygon, word_at(m, entry));
+    set_word_at(m, entry, polygon);
     // Presentation (not retail; no effect on memory): a part-width view's polygon on a wide screen follows the view into the 4:3 layout when it is drawn
-    const Word vp = global_word(m_, kViewportEdges);
-    drawkit::presentation_view_polygon(polygon, static_cast<std::int16_t>(half_at(m_, vp + 4)), static_cast<std::int16_t>(half_at(m_, vp)));
+    const Word vp = global_word(m, kViewportEdges);
+    drawkit::presentation_view_polygon(polygon, static_cast<std::int16_t>(half_at(m, vp + 4)), static_cast<std::int16_t>(half_at(m, vp)));
 }
 
 // 0x004d2310 M3D_ClipPolygonNearPlane(polygon) (cdecl): the corners back to camera space (a copy of the slot on the stack), the polygon cut at the near depth (the colours' low three bytes and the
 // texture coordinates interpolated, M3D_InterpolatePolygonEdge 0x004d25c0), projected again; the polygon, or 0 when fewer than three corners remain, more than six, or all are outside one edge
-Word RenderKit::model_clip_near_plane(Word polygon) {
-    const float near_depth = float_at(kNearDepth);
+template <typename M>
+Word RenderKit::model_clip_near_plane_in(M m, Word polygon) {
+    const float near_depth = float_in(m, kNearDepth);
     std::array<Word, kSlotWords> local{};
     for (std::size_t w = 0; w < kSlotWords; ++w) {
-        local[w] = word_at(m_, polygon + 4 * static_cast<Word>(w));
+        local[w] = word_at(m, polygon + 4 * static_cast<Word>(w));
     }
     const auto at = [&](std::size_t w) { return float_from(local.at(w)); };
     const bool textured = local[4] != 0;
     const std::size_t stride = textured ? 7 : 5;
     const std::int32_t count = static_cast<std::int32_t>(local[5]);
-    const float centre_x = float_at(kCentreX);
-    const float centre_y = float_at(kCentreY);
-    const float depth_scale = float_at(kDepthScale);
-    const float unit = float_at(kUnitScale);
+    const float centre_x = float_in(m, kCentreX);
+    const float centre_y = float_in(m, kCentreY);
+    const float depth_scale = float_in(m, kDepthScale);
+    const float unit = float_in(m, kUnitScale);
     for (std::int32_t i = 0; i < count; ++i) {
         const std::size_t base = 6 + static_cast<std::size_t>(i) * stride;
         const float factor = divf(unit, at(base + 3));
@@ -677,24 +687,24 @@ Word RenderKit::model_clip_near_plane(Word polygon) {
     const auto out = [&](std::size_t w) { return polygon + 4 * static_cast<Word>(w); };
     // 0x004d25c0 M3D_InterpolatePolygonEdge(out, current, next, near, textured)
     const auto interpolate = [&](std::size_t dst, std::size_t cur, std::size_t next) {
-        set_word_at(m_, out(dst + 3), float_bits(near_depth));
+        set_word_at(m, out(dst + 3), float_bits(near_depth));
         const float t = divf(subf(near_depth, at(cur + 3)), subf(at(next + 3), at(cur + 3)));
-        set_word_at(m_, out(dst), float_bits(addf(mulf(subf(at(next), at(cur)), t), at(cur))));
-        set_word_at(m_, out(dst + 1), float_bits(addf(mulf(subf(at(next + 1), at(cur + 1)), t), at(cur + 1))));
+        set_word_at(m, out(dst), float_bits(addf(mulf(subf(at(next), at(cur)), t), at(cur))));
+        set_word_at(m, out(dst + 1), float_bits(addf(mulf(subf(at(next + 1), at(cur + 1)), t), at(cur + 1))));
         for (const Word byte : {2u, 1u, 0u}) {
             const Word from = (local.at(cur + 4) >> (8 * byte)) & 0xffu;
             const Word to = (local.at(next + 4) >> (8 * byte)) & 0xffu;
             const std::int32_t delta = ftol(mulf(static_cast<double>(to) - static_cast<double>(from), t));
-            set_byte_at(m_, out(dst + 4) + byte, static_cast<Word>(delta) + from);
+            set_byte_at(m, out(dst + 4) + byte, static_cast<Word>(delta) + from);
         }
         if (textured) {
-            set_word_at(m_, out(dst + 5), float_bits(addf(mulf(subf(at(next + 5), at(cur + 5)), t), at(cur + 5))));
-            set_word_at(m_, out(dst + 6), float_bits(addf(mulf(subf(at(next + 6), at(cur + 6)), t), at(cur + 6))));
+            set_word_at(m, out(dst + 5), float_bits(addf(mulf(subf(at(next + 5), at(cur + 5)), t), at(cur + 5))));
+            set_word_at(m, out(dst + 6), float_bits(addf(mulf(subf(at(next + 6), at(cur + 6)), t), at(cur + 6))));
         }
     };
     const auto copy_corner = [&](std::size_t dst, std::size_t src) {
         for (std::size_t w = 0; w < stride; ++w) {
-            set_word_at(m_, out(dst + w), local.at(src + w));
+            set_word_at(m, out(dst + w), local.at(src + w));
         }
     };
     std::int32_t produced = 0;
@@ -724,46 +734,47 @@ Word RenderKit::model_clip_near_plane(Word polygon) {
         Word all = 0;
         for (std::int32_t i = 0; i < produced; ++i) {
             const std::size_t base = 6 + static_cast<std::size_t>(i) * stride;
-            const float depth = float_at(out(base + 3));
-            set_word_at(m_, out(base + 2), float_bits(depth));
+            const float depth = float_in(m, out(base + 3));
+            set_word_at(m, out(base + 2), float_bits(depth));
             const float scale = divf(depth_scale, depth);
-            set_word_at(m_, out(base + 3), float_bits(scale));
-            const float sx = addf(mulf(scale, float_at(out(base))), centre_x);
-            set_word_at(m_, out(base), float_bits(sx));
-            const float sy = addf(mulf(float_at(out(base + 1)), scale), centre_y);
-            set_word_at(m_, out(base + 1), float_bits(sy));
-            const Word flags = edge_flags(edges(m_), sx, sy, false);
+            set_word_at(m, out(base + 3), float_bits(scale));
+            const float sx = addf(mulf(scale, float_in(m, out(base))), centre_x);
+            set_word_at(m, out(base), float_bits(sx));
+            const float sy = addf(mulf(float_in(m, out(base + 1)), scale), centre_y);
+            set_word_at(m, out(base + 1), float_bits(sy));
+            const Word flags = edge_flags(edges(m), sx, sy, false);
             all = i == 0 ? flags : (all & flags);
         }
         result = all != 0 ? 0u : static_cast<Word>(produced);
     }
-    set_word_at(m_, polygon + 0x14, result);
+    set_word_at(m, polygon + 0x14, result);
     return result >= 3 && result <= 6 ? polygon : 0u;
 }
 
 // 0x004d26b0 M3D_ClassifyPolygonDepth(polygon, face, offset, depth) (cdecl; the last two floats): the depth mode (1 a texture's, 2 state bits 0x88, 3 the back faces and state bit 0x20, 4 the
 // background), each corner's depth adjusted, scaled and turned into the reciprocal the draw tests (at most 0.99), and the bucket of the farthest corner (the nearest for an untextured mode-1
 // model with no pushback), a quarter of its depth
-Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, Word depth_bits) {
-    const Word selector = global_word(m_, kSelector);
+template <typename M>
+Word RenderKit::model_classify_depth_in(M m, Word polygon, Word face, Word offset_bits, Word depth_bits) {
+    const Word selector = global_word(m, kSelector);
     const bool textured = (selector & 1) != 0;
     bool texture_mode;
     if (!textured) {
         texture_mode = ((selector >> 6) & 1) != 0;
     } else {
-        texture_mode = !((selector & 0x40) == 0 && (byte_at(m_, word_at(m_, word_at(m_, face + 0x10) + 0x14) + 0x10) & 0x10) != 0);
+        texture_mode = !((selector & 0x40) == 0 && (byte_at(m, word_at(m, word_at(m, face + 0x10) + 0x14) + 0x10) & 0x10) != 0);
     }
-    const Word flags = global_word(m_, kModelFlags);
+    const Word flags = global_word(m, kModelFlags);
     bool back = ((flags >> 5) & 1) != 0;
-    const std::int32_t count = int_at(m_, polygon + 0x14);
+    const std::int32_t count = int_at(m, polygon + 0x14);
     if ((flags & 0x40) != 0) {
         bool any_back = false;
         for (std::int32_t k = 0; k < count; ++k) {
-            Word record = kVertexHeap + kRecordSize * byte_at(m_, face + 4 + static_cast<Word>(k));
-            if (const Word other = word_at(m_, record + 0x18); other != 0) {
+            Word record = kVertexHeap + kRecordSize * byte_at(m, face + 4 + static_cast<Word>(k));
+            if (const Word other = word_at(m, record + 0x18); other != 0) {
                 record = other;
             }
-            if ((word_at(m_, record + 0x14) & 0x100) != 0) {
+            if ((word_at(m, record + 0x14) & 0x100) != 0) {
                 any_back = true;
             }
         }
@@ -780,96 +791,99 @@ Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, 
     }
     if ((flags & 0x10) != 0) {
         mode = 4;
-        set_word_at(m_, polygon + 8, word_at(m_, polygon + 8) | 0x80000000u);
-        if (level_set::imported() && level_set::imported_row(static_cast<std::int32_t>(global_word(m_, kCurrentLevel)))) {
-            set_word_at(m_, polygon + 8, word_at(m_, polygon + 8) | level_set::kPacketSkyModel);
+        set_word_at(m, polygon + 8, word_at(m, polygon + 8) | 0x80000000u);
+        if (level_set::imported() && level_set::imported_row(static_cast<std::int32_t>(global_word(m, kCurrentLevel)))) {
+            set_word_at(m, polygon + 8, word_at(m, polygon + 8) | level_set::kPacketSkyModel);
         }
     }
     const Word stride = textured ? 0x1c : 0x14;
     const float offset = float_from(offset_bits);
     float selected = float_from(depth_bits);
-    if (global_int(m_, kSoftwareRenderer) != 0) {
+    if (global_int(m, kSoftwareRenderer) != 0) {
         for (std::int32_t k = 0; k < count; ++k) {
             const Word corner = polygon + 0x18 + stride * static_cast<Word>(k);
-            if (k == 0 || c0(selected, float_at(corner + 8))) {
-                selected = float_at(corner + 8);
+            if (k == 0 || c0(selected, float_in(m, corner + 8))) {
+                selected = float_in(m, corner + 8);
             }
             if (depth_bits != 0) {
-                set_word_at(m_, corner + 0x10, depth_bits);
+                set_word_at(m, corner + 0x10, depth_bits);
             }
         }
         if (mode == 3) {
-            selected = addf(addf(selected, float_at(kZPushback)), offset);
+            selected = addf(addf(selected, float_in(m, kZPushback)), offset);
         } else if (mode == 4) {
             selected = addf(kForcedDepth, offset);
         } else {
             selected = addf(selected, offset);
         }
     } else {
-        const Word texture_mode_word = global_word(m_, kTextureMode);
+        const Word texture_mode_word = global_word(m, kTextureMode);
         bool nearest = false;
-        float scale = float_at(kUnitScale);
+        float scale = float_in(m, kUnitScale);
         float adjust = offset;
-        if (texture_mode_word == 0 && global_word(m_, kCurrentLevel) != 0xd) {
+        if (texture_mode_word == 0 && global_word(m, kCurrentLevel) != 0xd) {
             adjust = 0.0f;
             if ((flags & 0x800) != 0) {
-                adjust = static_cast<float>(global_int(m_, kModelPushback));
+                adjust = static_cast<float>(global_int(m, kModelPushback));
             }
         }
         switch (mode) {
         case 1:
             scale = kModeOneScale;
-            if (texture_mode_word == 0 && global_word(m_, kModelPushback) == 0) {
+            if (texture_mode_word == 0 && global_word(m, kModelPushback) == 0) {
                 nearest = true;
             }
             break;
         case 2:
-            scale = (engine_value(kVideoPlaying) & 0xffu) != 0 ? kModeOneScale : kModeTwoScale;
+            if (video_playing_ < 0) {
+                video_playing_ = (engine_value(kVideoPlaying) & 0xffu) != 0 ? 1 : 0;
+            }
+            scale = video_playing_ != 0 ? kModeOneScale : kModeTwoScale;
             break;
         case 3:
-            adjust = addf(float_at(kZPushback), adjust);
+            adjust = addf(float_in(m, kZPushback), adjust);
             break;
         case 4:
-            adjust = background_depth(kForcedDepth, float_at(kYon));   // the game's 16380 unless the host puts the sky behind a far plane beyond it (host_options.hpp)
+            adjust = background_depth(kForcedDepth, float_in(m, kYon));   // the game's 16380 unless the host puts the sky behind a far plane beyond it (host_options.hpp)
             break;
         default:
             break;
         }
-        if (global_word(m_, kTextureMode) != 0) {
+        if (global_word(m, kTextureMode) != 0) {
             nearest = false;
         }
-        const float near_depth = float_at(kNearDepth);
-        const bool pull_capped = mode == 2 && global_word(m_, kNumberOfPlayers) == 2 && !host_options().retail_two_player_levels;
+        const float near_depth = float_in(m, kNearDepth);
+        const bool pull_capped = mode == 2 && global_word(m, kNumberOfPlayers) == 2 && !host_options().retail_two_player_levels;
         // a THPS3 or THPS4 level's own faces (the environment list, 0x800): the order the level gives faces in one plane (level_set.hpp)
-        const auto row = static_cast<std::int32_t>(global_word(m_, kCurrentLevel));
+        const auto row = static_cast<std::int32_t>(global_word(m, kCurrentLevel));
         const bool own_face = (flags & 0x800) != 0 && mode != 2 && mode != 4 && texture_mode_word == 0 && level_set::imported_row(row);
-        const float lift = own_face && offset == 0.0f ? level_set::lies_on_top(row, global_word(m_, kModelId)) : -1.0f;
+        const float lift = own_face && offset == 0.0f ? level_set::lies_on_top(row, global_word(m, kModelId)) : -1.0f;
         const float order = lift >= 0.0f ? level_set::kOnTopOffset : offset;
         const bool ordered = own_face && order != 0.0f;
         for (std::int32_t k = 0; k < count; ++k) {
             const Word z = polygon + 0x18 + stride * static_cast<Word>(k) + 8;
-            const float raw = addf(adjust, float_at(z));
+            const float raw = addf(adjust, float_in(m, z));
             const float depth = pull_capped && raw > kSkaterPullDepth ? addf(subf(raw, kSkaterPullDepth), mulf(kSkaterPullDepth, scale)) : mulf(raw, scale);
-            set_word_at(m_, z, float_bits(depth));
+            set_word_at(m, z, float_bits(depth));
             if (depth_bits != 0) {
-                set_word_at(m_, z + 8, depth_bits);
+                set_word_at(m, z + 8, depth_bits);
             }
             if (nearest ? (k == 0 || c0(depth, selected)) : (k == 0 || !c0_or_c3(depth, selected))) {
                 selected = depth;
             }
             if (c0(depth, near_depth)) {
-                set_word_at(m_, z, float_bits(near_depth));
+                set_word_at(m, z, float_bits(near_depth));
             }
-            float reciprocal = divf(near_depth, float_at(z));
+            float reciprocal = divf(near_depth, float_in(m, z));
             if (lift > 0.0f && raw - lift > near_depth) {
                 reciprocal = divf(near_depth, mulf(raw - lift, scale));
             }
             if (ordered) {
                 reciprocal = level_set::ordered_reciprocal(reciprocal, order);
             }
-            set_word_at(m_, z, float_bits(reciprocal));
+            set_word_at(m, z, float_bits(reciprocal));
             if (!c0_or_c3(reciprocal, float_from(kReciprocalCap))) {
-                set_word_at(m_, z, kReciprocalCap);
+                set_word_at(m, z, kReciprocalCap);
             }
         }
     }
@@ -882,6 +896,43 @@ Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, 
         bucket = 0xfff;
     }
     return static_cast<Word>(bucket);
+}
+
+// The chain's functions as retail calls them: each over the memory as it is (direct_memory.hpp)
+void RenderKit::model_transform_vertices(Word vertices, std::int32_t count) {
+    guest::with_memory(m_, [&](auto& m) { return model_transform_vertices_in<guest::MemoryParameter<decltype(m)>>(m, vertices, count); });
+}
+
+void RenderKit::model_submit_faces() {
+    video_playing_ = -1;
+    guest::with_memory(m_, [&](auto& m) { return model_submit_faces_in<guest::MemoryParameter<decltype(m)>>(m); });
+}
+
+void RenderKit::model_face_colour(Word face) {
+    guest::with_memory(m_, [&](auto& m) { return model_face_colour_in<guest::MemoryParameter<decltype(m)>>(m, face); });
+}
+
+Word RenderKit::model_allocate_polygon() {
+    return guest::with_memory(m_, [&](auto& m) { return model_allocate_polygon_in<guest::MemoryParameter<decltype(m)>>(m); });
+}
+
+void RenderKit::model_build_polygon(Word face) {
+    video_playing_ = -1;
+    guest::with_memory(m_, [&](auto& m) { return model_build_polygon_in<guest::MemoryParameter<decltype(m)>>(m, face); });
+}
+
+void RenderKit::model_clip_and_bucket(Word polygon, Word face, Word clip) {
+    video_playing_ = -1;
+    guest::with_memory(m_, [&](auto& m) { return model_clip_and_bucket_in<guest::MemoryParameter<decltype(m)>>(m, polygon, face, clip); });
+}
+
+Word RenderKit::model_clip_near_plane(Word polygon) {
+    return guest::with_memory(m_, [&](auto& m) { return model_clip_near_plane_in<guest::MemoryParameter<decltype(m)>>(m, polygon); });
+}
+
+Word RenderKit::model_classify_depth(Word polygon, Word face, Word offset_bits, Word depth_bits) {
+    video_playing_ = -1;
+    return guest::with_memory(m_, [&](auto& m) { return model_classify_depth_in<guest::MemoryParameter<decltype(m)>>(m, polygon, face, offset_bits, depth_bits); });
 }
 
 }  // namespace opentony::runtime::renderkit

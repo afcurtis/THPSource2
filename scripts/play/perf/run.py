@@ -2,6 +2,8 @@
 
 python scripts/play/perf/run.py TAG LEVEL POLLS [SCRIPT] [VAR=value ...]
   LEVEL: the quick start's level (1 = School II, 3 = New York). SCRIPT: an input script (scripts/input_log_to_script.py), or `-` for standing still.
+  DELIVERIES=N: the whole run's length, the boot included, in place of 2 * POLLS + 4000 (1700: New York's 3000+ draws at its start, about 25 s).
+  KITS=FOLDER: the opentony_spike.exe and DLLs of that folder (a copy of an earlier build/hooks/kits64), for cpu_ab.py.
   OT_PROFILE=1 is turned into a samples file: build/play/perf/TAG/samples.txt (name it with scripts/play/perf/profile.py).
   -> build/play/perf/TAG/run.txt; prints the `video: frame split` lines' averages.
 """
@@ -31,9 +33,13 @@ for pair in sys.argv[4:]:
     if "=" in pair:
         key, value = pair.split("=", 1)
         extra[key] = value
+if "KITS" in extra:
+    kits = ROOT / extra.pop("KITS")
+    sb.kits_dir = lambda: kits
+deliveries = int(extra.pop("DELIVERIES", 2 * polls + 4000))
 if extra.get("OT_PROFILE") == "1":
     extra["OT_PROFILE"] = sw._wine_z_path(d / "samples.txt")
-document = {"name": f"perf{tag}", "deliveries": 2 * polls + 4000, "every": 2000, "keys": [], "masks": []}
+document = {"name": f"perf{tag}", "deliveries": deliveries, "every": 2000, "keys": [], "masks": []}
 finished, text = sb.run_standalone(f"perf-{tag}", document, extra=extra)
 (d / "run.txt").write_text(text)
 rows = []

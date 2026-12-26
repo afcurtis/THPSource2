@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "direct_memory.hpp"
 #include "render_kit.hpp"
 #include "host_options.hpp"
 #include "model_subunit.hpp"
@@ -512,7 +513,8 @@ void RenderKit::render_model(Word object) {
 // 0x00563a18 (as M3d_RenderBackground does), loads the lights, and submits the model unrotated, turned or in the "variant" way, with the object's depth offsets (bytes at +0x1c, +0x1d, +0x1e, times 32)
 // pushed into the frame's three depth words around the submission. The local position / matrix are stack words in retail: the fourth word of the position at 0x00563b04 and fourteen bytes of the matrix
 // copy at 0x00563a18 (when the object is turned) are stack leftovers.
-void RenderKit::render_objects(Word list) {
+template <typename M>
+void RenderKit::render_objects_in(M m, Word list) {
     constexpr Word kView = 0x005620e0;
     constexpr Word kRotation = 0x006a3e10;
     constexpr Word kIr = 0x006a3eb0;
@@ -523,119 +525,119 @@ void RenderKit::render_objects(Word list) {
         return;
     }
     for (Word k = 0; k < 18; k += 2) {
-        set_half_at(m_, kGteLight + k, half_at(m_, kLightSource + k));
-        set_half_at(m_, kGteColour + k, half_at(m_, kColourSource + k));
+        set_half_at(m, kGteLight + k, half_at(m, kLightSource + k));
+        set_half_at(m, kGteColour + k, half_at(m, kColourSource + k));
     }
-    set_global_word(m_, 0x006a3e50, 0);
-    set_global_word(m_, kGteBackground, u(static_cast<std::int16_t>(global_half(m_, 0x00563a96)) >> 1));
-    set_global_word(m_, kGteBackground + 4, u(static_cast<std::int16_t>(global_half(m_, 0x00563a9e)) >> 1));
-    m3d_.cull_objects_to_view(list, list == global_word(m_, 0x0055f6bc) ? 1u : (global_word(m_, 0x0055fa3c) != 0 ? 0x3fu : 0u) + 1);
-    const bool environment = list == global_word(m_, 0x0056db28);
+    set_global_word(m, 0x006a3e50, 0);
+    set_global_word(m, kGteBackground, u(static_cast<std::int16_t>(global_half(m, 0x00563a96)) >> 1));
+    set_global_word(m, kGteBackground + 4, u(static_cast<std::int16_t>(global_half(m, 0x00563a9e)) >> 1));
+    m3d_.cull_objects_to_view(list, list == global_word(m, 0x0055f6bc) ? 1u : (global_word(m, 0x0055fa3c) != 0 ? 0x3fu : 0u) + 1);
+    const bool environment = list == global_word(m, 0x0056db28);
     if (environment) {
-        engine(0x00461cf0, {global_word(m_, 0x00537c80)});
-        engine(0x00461cf0, {global_word(m_, 0x00537c84)});
+        engine(0x00461cf0, {global_word(m, 0x00537c80)});
+        engine(0x00461cf0, {global_word(m, 0x00537c84)});
     }
-    set_global_half(m_, 0x00563a54, global_half(m_, 0x00563a44));
-    set_global_half(m_, 0x00563a10, global_half(m_, 0x0056209c));
-    set_global_half(m_, 0x00563a64, global_half(m_, 0x00564368));
-    set_global_half(m_, 0x00563a7c, global_half(m_, 0x0056436a));
-    set_global_half(m_, 0x00563a88, global_half(m_, 0x0056436c));
-    set_global_word(m_, 0x00563a80, global_word(m_, 0x00563ae4));
-    set_global_half(m_, 0x00563b08, 0);
-    set_global_word(m_, 0x00563a14, global_word(m_, 0x00563b34));
-    set_global_word(m_, 0x00563ae8, global_word(m_, 0x00563a60));
-    set_global_word(m_, 0x00564380, global_word(m_, 0x0056437c));
+    set_global_half(m, 0x00563a54, global_half(m, 0x00563a44));
+    set_global_half(m, 0x00563a10, global_half(m, 0x0056209c));
+    set_global_half(m, 0x00563a64, global_half(m, 0x00564368));
+    set_global_half(m, 0x00563a7c, global_half(m, 0x0056436a));
+    set_global_half(m, 0x00563a88, global_half(m, 0x0056436c));
+    set_global_word(m, 0x00563a80, global_word(m, 0x00563ae4));
+    set_global_half(m, 0x00563b08, 0);
+    set_global_word(m, 0x00563a14, global_word(m, 0x00563b34));
+    set_global_word(m, 0x00563ae8, global_word(m, 0x00563a60));
+    set_global_word(m, 0x00564380, global_word(m, 0x0056437c));
     const Word matrix_home = kScratch + 0x130;       // the object's own matrix (nine shorts)
     const Word product = kScratch + 0x110;          // the view matrix, then the product (32 bytes)
     const Word position = kScratch + 0x154;          // the position relative to the view (three dwords and a fourth, unwritten)
     const auto reset_pushbacks = [&]() {
-        set_global_half(m_, 0x00563a64, global_half(m_, 0x00564368));
-        set_global_half(m_, 0x00563a7c, global_half(m_, 0x0056436a));
-        set_global_half(m_, 0x00563a88, global_half(m_, 0x0056436c));
+        set_global_half(m, 0x00563a64, global_half(m, 0x00564368));
+        set_global_half(m, 0x00563a7c, global_half(m, 0x0056436a));
+        set_global_half(m, 0x00563a88, global_half(m, 0x0056436c));
     };
     Word object = list;
     do {
-        set_global_word(m_, 0x0056437c, global_word(m_, 0x00564380));
-        const Word region = byte_at(m_, object + 0x1f);
-        if ((byte_at(m_, object + 5) & 0x80) == 0 && byte_at(m_, 0x0056d432 + region * 0x44) != 0) {
-            set_global_word(m_, 0x005620a4, environment ? 0x800u : 0u);
-            set_global_word(m_, 0x00563a78, half_at(m_, object + 0x1a));
-            const Word flags = half_at(m_, object + 4);
+        set_global_word(m, 0x0056437c, global_word(m, 0x00564380));
+        const Word region = byte_at(m, object + 0x1f);
+        if ((byte_at(m, object + 5) & 0x80) == 0 && byte_at(m, 0x0056d432 + region * 0x44) != 0) {
+            set_global_word(m, 0x005620a4, environment ? 0x800u : 0u);
+            set_global_word(m, 0x00563a78, half_at(m, object + 0x1a));
+            const Word flags = half_at(m, object + 4);
             Word state = 0xffff0000;
             if ((flags & 0x80) != 0) {
                 state = (((flags & 0x400) != 0 ? 0x80008u : 0u) + 0xfff70004u);
             } else if ((flags & 0x400) != 0) {
-                set_global_word(m_, 0x00563a74, word_at(m_, object + 0x24));
+                set_global_word(m, 0x00563a74, word_at(m, object + 0x24));
                 state = 0xfffb0008;
             }
             state &= 0xfffffffd;
             state |= 0x210000;
-            if ((byte_at(m_, object + 5) & 8) != 0) {
-                state = (((word_at(m_, object + 0x30) ^ state) & 0x180) ^ state) | 0x40;
+            if ((byte_at(m, object + 5) & 8) != 0) {
+                state = (((word_at(m, object + 0x30) ^ state) & 0x180) ^ state) | 0x40;
             }
-            set_global_word(m_, 0x00564358, state);
-            set_global_word(m_, 0x00563a8c, (byte_at(m_, object + 4) >> 3) & 1);
-            if ((byte_at(m_, object + 4) & 2) != 0) {
-                set_global_half(m_, 0x005620b6, u(s(word_at(m_, object == global_word(m_, 0x0056a960) ? 0x00533f90 : 0x00533f94)) >> 12) - half_at(m_, global_word(m_, kView) + 8));
-                if (word_at(m_, object + 0x14c) != 0) {
-                    set_global_word(m_, 0x005620a4, global_word(m_, 0x005620a4) | 0x80);
+            set_global_word(m, 0x00564358, state);
+            set_global_word(m, 0x00563a8c, (byte_at(m, object + 4) >> 3) & 1);
+            if ((byte_at(m, object + 4) & 2) != 0) {
+                set_global_half(m, 0x005620b6, u(s(word_at(m, object == global_word(m, 0x0056a960) ? 0x00533f90 : 0x00533f94)) >> 12) - half_at(m, global_word(m, kView) + 8));
+                if (word_at(m, object + 0x14c) != 0) {
+                    set_global_word(m, 0x005620a4, global_word(m, 0x005620a4) | 0x80);
                 }
                 engine(0x004610f0, {object});
-                if (global_word(m_, 0x00563a8c) != 0) {
-                    const Word saved = half_at(m_, object + 4);
-                    set_half_at(m_, object + 4, saved | 0x400);
-                    const Word level = global_word(m_, 0x0056a898);
+                if (global_word(m, 0x00563a8c) != 0) {
+                    const Word saved = half_at(m, object + 4);
+                    set_half_at(m, object + 4, saved | 0x400);
+                    const Word level = global_word(m, 0x0056a898);
                     const Word colour = level == 0 ? (((0xau << 8) | 0xd) << 8) | 8 : (((0x22u << 8) | 0x20) << 8) | 0x20;
-                    set_word_at(m_, object + 0x24, colour);
-                    set_global_word(m_, 0x00533908, 0);
-                    set_global_word(m_, 0x00563a74, word_at(m_, object + 0x24));
-                    set_global_word(m_, 0x00564358, (state & 0xfffbffff) | 8);
-                    const Word kept = byte_at(m_, object + 0xdc);
-                    set_byte_at(m_, object + 0xdc, 0);
+                    set_word_at(m, object + 0x24, colour);
+                    set_global_word(m, 0x00533908, 0);
+                    set_global_word(m, 0x00563a74, word_at(m, object + 0x24));
+                    set_global_word(m, 0x00564358, (state & 0xfffbffff) | 8);
+                    const Word kept = byte_at(m, object + 0xdc);
+                    set_byte_at(m, object + 0xdc, 0);
                     engine(0x004610f0, {object});
-                    set_byte_at(m_, object + 0xdc, kept);
-                    set_global_word(m_, 0x00533908, 0xffff);
-                    set_half_at(m_, object + 4, saved);
+                    set_byte_at(m, object + 0xdc, kept);
+                    set_global_word(m, 0x00533908, 0xffff);
+                    set_half_at(m, object + 4, saved);
                 }
-                object = word_at(m_, object + 0x20);
+                object = word_at(m, object + 0x20);
                 continue;
             }
-            Word model = word_at(m_, word_at(m_, kModelTables + region * 0x44) + half_at(m_, object + 0x1a) * 4);
-            if ((half_at(m_, model) & 0x20) != 0) {
-                object = word_at(m_, object + 0x20);
+            Word model = word_at(m, word_at(m, kModelTables + region * 0x44) + half_at(m, object + 0x1a) * 4);
+            if ((half_at(m, model) & 0x20) != 0) {
+                object = word_at(m, object + 0x20);
                 continue;
             }
-            if ((half_at(m_, model) & 0x200) != 0) {
-                set_global_word(m_, 0x00563a4c, 1);
+            if ((half_at(m, model) & 0x200) != 0) {
+                set_global_word(m, 0x00563a4c, 1);
             }
-            if ((half_at(m_, model) & 0x400) != 0) {
-                set_global_word(m_, 0x0056437c, 1);
+            if ((half_at(m, model) & 0x400) != 0) {
+                set_global_word(m, 0x0056437c, 1);
             }
-            if ((global_byte(m_, 0x00562108) & 1) != 0) {
-                set_global_word(m_, 0x00562098, global_word(m_, 0x005620ac));
-                set_global_word(m_, 0x005620a4, global_word(m_, 0x005620a4) | 0x40);
-                set_global_word(m_, 0x005620a8, global_word(m_, 0x00563b38));
+            if ((global_byte(m, 0x00562108) & 1) != 0) {
+                set_global_word(m, 0x00562098, global_word(m, 0x005620ac));
+                set_global_word(m, 0x005620a4, global_word(m, 0x005620a4) | 0x40);
+                set_global_word(m, 0x005620a8, global_word(m, 0x00563b38));
             }
-            const Word view = global_word(m_, kView);
+            const Word view = global_word(m, kView);
             for (Word k = 0; k < 18; k += 2) {
-                set_half_at(m_, kRotation + k, half_at(m_, view + 0x74 + k));
+                set_half_at(m, kRotation + k, half_at(m, view + 0x74 + k));
             }
-            set_global_word(m_, 0x006a3ea0, 0);
-            set_global_word(m_, 0x006a3ea4, 0);
-            set_global_word(m_, 0x006a3ea8, 0);
-            const Word x = u((s(word_at(m_, object + 8)) >> 12) - s(word_at(m_, view + 4)));
-            const Word y = u((s(word_at(m_, object + 0xc)) >> 12) - s(word_at(m_, view + 8)));
-            const Word z = u((s(word_at(m_, object + 0x10)) >> 12) - s(word_at(m_, view + 0xc)));
-            set_word_at(m_, position, x);
-            set_word_at(m_, position + 4, y);
-            set_word_at(m_, position + 8, z);
-            set_global_half(m_, 0x006a3e58, x);
-            set_global_half(m_, 0x006a3e5a, y);
-            set_global_half(m_, 0x006a3e5c, z);
+            set_global_word(m, 0x006a3ea0, 0);
+            set_global_word(m, 0x006a3ea4, 0);
+            set_global_word(m, 0x006a3ea8, 0);
+            const Word x = u((s(word_at(m, object + 8)) >> 12) - s(word_at(m, view + 4)));
+            const Word y = u((s(word_at(m, object + 0xc)) >> 12) - s(word_at(m, view + 8)));
+            const Word z = u((s(word_at(m, object + 0x10)) >> 12) - s(word_at(m, view + 0xc)));
+            set_word_at(m, position, x);
+            set_word_at(m, position + 4, y);
+            set_word_at(m, position + 8, z);
+            set_global_half(m, 0x006a3e58, x);
+            set_global_half(m, 0x006a3e5a, y);
+            set_global_half(m, 0x006a3e5c, z);
             math().rtv0();
-            Word mac1 = global_word(m_, 0x006a3eb8);
-            Word mac2 = global_word(m_, 0x006a3ebc);
-            std::int32_t depth = s(global_word(m_, 0x006a3ec0));
+            Word mac1 = global_word(m, 0x006a3eb8);
+            Word mac2 = global_word(m, 0x006a3ebc);
+            std::int32_t depth = s(global_word(m, 0x006a3ec0));
             // An object past the GTE's 16-bit reach only gets here when the host stretched the cull box (cull_reach, host_options.hpp); its halves above wrapped, so the
             // rotation the game uses (the level of detail's depth, the turned object's translation) is made again from the whole position, as rtv0 would with a wide vector
             const std::int32_t whole[3] = {s(x), s(y), s(z)};
@@ -644,7 +646,7 @@ void RenderKit::render_objects(Word list) {
                 for (Word r = 0; r < 3; ++r) {
                     std::int64_t sum = 0;
                     for (Word c = 0; c < 3; ++c) {
-                        sum += static_cast<std::int64_t>(static_cast<std::int16_t>(half_at(m_, kRotation + 2 * (r * 3 + c)))) * whole[c];
+                        sum += static_cast<std::int64_t>(static_cast<std::int16_t>(half_at(m, kRotation + 2 * (r * 3 + c)))) * whole[c];
                     }
                     wide[r] = static_cast<std::int32_t>(sum >> 12);
                 }
@@ -652,19 +654,19 @@ void RenderKit::render_objects(Word list) {
                 mac2 = u(wide[1]);
                 depth = wide[2];
             }
-            set_global_word(m_, 0x00563af8, x);
-            set_global_word(m_, 0x00563afc, y);
-            set_global_word(m_, 0x00563b00, z);
-            set_global_word(m_, 0x00563b04, word_at(m_, position + 12));
+            set_global_word(m, 0x00563af8, x);
+            set_global_word(m, 0x00563afc, y);
+            set_global_word(m, 0x00563b00, z);
+            set_global_word(m, 0x00563b04, word_at(m, position + 12));
             unspecified_.emplace_back(0x00563b04, 4);
             // the level of detail: a model carries (+0x18) the distance at which the next model (+0x1a) replaces it, in units of the viewport's scale divided by 191; a negative distance scales by a frame factor
-            const Word edges = global_word(m_, kEdges);
-            const std::int32_t scale = half_at(m_, edges + 0xe);
-            const auto next_model = [&](Word at) { return word_at(m_, word_at(m_, kModelTables + region * 0x44) + half_at(m_, at + 0x1a) * 4); };
-            const auto quotient = [&](Word at) { return (static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m_, at + 0x18))) * scale) / 191; };
+            const Word edges = global_word(m, kEdges);
+            const std::int32_t scale = half_at(m, edges + 0xe);
+            const auto next_model = [&](Word at) { return word_at(m, word_at(m, kModelTables + region * 0x44) + half_at(m, at + 0x1a) * 4); };
+            const auto quotient = [&](Word at) { return (static_cast<std::int32_t>(static_cast<std::int16_t>(half_at(m, at + 0x18))) * scale) / 191; };
             const auto scaled_limit = [&](Word at) {
                 const std::int32_t narrowed = static_cast<std::int16_t>(quotient(at));
-                return -(s(u(narrowed) * global_word(m_, 0x00563a3c)) >> 10);
+                return -(s(u(narrowed) * global_word(m, 0x00563a3c)) >> 10);
             };
             // HostOptions::detail_distance stretches every one of these distances (at the game's 100 percent nothing is computed). It gives way to the game's own distances while the polygon
             // arena is three quarters used, so keeping more objects detailed cannot fill it (an overflow stops the game).
@@ -672,66 +674,66 @@ void RenderKit::render_objects(Word list) {
                 if (host_options().detail_distance == 100) {
                     return limit;
                 }
-                const Word capacity = global_word(m_, 0x00561150);
-                const Word used = global_word(m_, 0x00560fd0) - (global_word(m_, 0x00568628) - capacity);
+                const Word capacity = global_word(m, 0x00561150);
+                const Word used = global_word(m, 0x00560fd0) - (global_word(m, 0x00568628) - capacity);
                 return used < capacity / 4 * 3 ? detail_reach(limit) : limit;
             };
             bool too_far = false;
-            if (static_cast<std::int16_t>(half_at(m_, model + 0x18)) < 0) {
-                while (depth > reach(scaled_limit(model)) && half_at(m_, model + 0x1a) != 0xffff) {
+            if (static_cast<std::int16_t>(half_at(m, model + 0x18)) < 0) {
+                while (depth > reach(scaled_limit(model)) && half_at(m, model + 0x1a) != 0xffff) {
                     model = next_model(model);
                 }
-                const std::int32_t limit = static_cast<std::int16_t>(half_at(m_, model + 0x18)) < 0 ? scaled_limit(model) : quotient(model);
-                too_far = depth > reach(limit) && half_at(m_, model + 0x1a) == 0xffff;
+                const std::int32_t limit = static_cast<std::int16_t>(half_at(m, model + 0x18)) < 0 ? scaled_limit(model) : quotient(model);
+                too_far = depth > reach(limit) && half_at(m, model + 0x1a) == 0xffff;
             } else {
-                while (depth > reach(quotient(model)) && half_at(m_, model + 0x1a) != 0xffff) {
+                while (depth > reach(quotient(model)) && half_at(m, model + 0x1a) != 0xffff) {
                     model = next_model(model);
                 }
-                too_far = depth > reach(quotient(model)) && half_at(m_, model + 0x1a) == 0xffff;
+                too_far = depth > reach(quotient(model)) && half_at(m, model + 0x1a) == 0xffff;
             }
             if (too_far) {
-                object = word_at(m_, object + 0x20);
+                object = word_at(m, object + 0x20);
                 continue;
             }
-            const bool turned = half_at(m_, object + 0x14) != 0 || half_at(m_, object + 0x16) != 0 || half_at(m_, object + 0x18) != 0;
-            const bool plain = half_at(m_, model + 2) <= 100 && (byte_at(m_, model + 1) & 1) == 0 && (half_at(m_, object + 4) & 0x480) == 0 &&
-                               s(u(depth) - u(s(word_at(m_, model + 8)) >> 12)) > static_cast<std::int32_t>(half_at(m_, edges + 0xa) / 10);
-            set_global_word(m_, 0x00563ae0, plain && !turned ? 1 : 0);
+            const bool turned = half_at(m, object + 0x14) != 0 || half_at(m, object + 0x16) != 0 || half_at(m, object + 0x18) != 0;
+            const bool plain = half_at(m, model + 2) <= 100 && (byte_at(m, model + 1) & 1) == 0 && (half_at(m, object + 4) & 0x480) == 0 &&
+                               s(u(depth) - u(s(word_at(m, model + 8)) >> 12)) > static_cast<std::int32_t>(half_at(m, edges + 0xa) / 10);
+            set_global_word(m, 0x00563ae0, plain && !turned ? 1 : 0);
             const auto load_view = [&]() {
                 for (Word k = 0; k < 18; k += 2) {
-                    set_half_at(m_, kRotation + k, half_at(m_, view + 0x74 + k));
+                    set_half_at(m, kRotation + k, half_at(m, view + 0x74 + k));
                 }
             };
             // the object's matrix turned by the matrix in RT, a column at a time: row r of column c at (2 * c + 6 * r)
             const auto turn = [&](Word source, Word destination) {
                 for (Word column = 0; column < 3; ++column) {
                     for (Word row = 0; row < 3; ++row) {
-                        set_half_at(m_, kIr + 2 * row, half_at(m_, source + 2 * column + 6 * row));
+                        set_half_at(m, kIr + 2 * row, half_at(m, source + 2 * column + 6 * row));
                     }
                     math().rtir();
                     for (Word row = 0; row < 3; ++row) {
-                        set_half_at(m_, destination + 2 * column + 6 * row, half_at(m_, kIr + 2 * row));
+                        set_half_at(m, destination + 2 * column + 6 * row, half_at(m, kIr + 2 * row));
                     }
                 }
             };
             const auto load_product = [&]() {
                 for (Word k = 0; k < 18; k += 2) {
-                    set_half_at(m_, kRotation + k, half_at(m_, product + k));
+                    set_half_at(m, kRotation + k, half_at(m, product + k));
                 }
             };
             if (!turned) {
                 for (Word k = 0; k < 32; k += 4) {
-                    set_word_at(m_, product + k, word_at(m_, view + 0x74 + k));
+                    set_word_at(m, product + k, word_at(m, view + 0x74 + k));
                 }
                 m3d_.set_identity_matrix(matrix_home);
-                if ((byte_at(m_, object + 5) & 2) != 0) {
+                if ((byte_at(m, object + 5) & 2) != 0) {
                     m3d_.scale_object_matrix(object, matrix_home);
                     turn(matrix_home, product);
                     load_product();
                 }
             } else {
                 m3d_.rotation_from_angles(object + 0x14, matrix_home);
-                if ((byte_at(m_, object + 5) & 2) != 0) {
+                if ((byte_at(m, object + 5) & 2) != 0) {
                     m3d_.scale_object_matrix(object, matrix_home);
                 }
                 load_view();
@@ -740,54 +742,54 @@ void RenderKit::render_objects(Word list) {
                 unspecified_.emplace_back(0x00563a18 + 18, 14);
             }
             for (Word k = 0; k < 32; k += 4) {
-                set_word_at(m_, 0x00563a18 + k, word_at(m_, product + k));
+                set_word_at(m, 0x00563a18 + k, word_at(m, product + k));
             }
-            const Word colours = word_at(m_, 0x0056d450 + region * 0x44);
-            set_global_word(m_, 0x00563a58, colours);
-            set_global_word(m_, 0x00563a84, colours);
-            const Word item_matrix = word_at(m_, object + 0x40);
-            if ((byte_at(m_, model) & 4) != 0 || (byte_at(m_, object + 4) & 0x80) != 0) {
+            const Word colours = word_at(m, 0x0056d450 + region * 0x44);
+            set_global_word(m, 0x00563a58, colours);
+            set_global_word(m, 0x00563a84, colours);
+            const Word item_matrix = word_at(m, object + 0x40);
+            if ((byte_at(m, model) & 4) != 0 || (byte_at(m, object + 4) & 0x80) != 0) {
                 if (!turned) {
                     for (Word k = 0; k < 18; k += 2) {
-                        set_half_at(m_, kGteLight + k, half_at(m_, item_matrix + k));
+                        set_half_at(m, kGteLight + k, half_at(m, item_matrix + k));
                     }
                 } else {
                     for (Word k = 0; k < 18; k += 2) {
-                        set_half_at(m_, kRotation + k, half_at(m_, item_matrix + k));
+                        set_half_at(m, kRotation + k, half_at(m, item_matrix + k));
                     }
                     turn(matrix_home, kGteLight);
                 }
                 for (Word k = 0; k < 18; k += 2) {
-                    set_half_at(m_, kGteColour + k, half_at(m_, item_matrix + 0x14 + k));
+                    set_half_at(m, kGteColour + k, half_at(m, item_matrix + 0x14 + k));
                 }
                 m3d_.set_background_colour(item_matrix + 0x28);
-                engine(0x004d11d0, {model + half_at(m_, model + 2) * 8 + 0x1c, half_at(m_, model + 4), 0, 0});
+                engine(0x004d11d0, {model + half_at(m, model + 2) * 8 + 0x1c, half_at(m, model + 4), 0, 0});
             }
-            const Word saved_width = half_at(m_, edges + 0xa);
-            const bool fade = (byte_at(m_, object + 5) & 0x20) != 0;
+            const Word saved_width = half_at(m, edges + 0xa);
+            const bool fade = (byte_at(m, object + 5) & 0x20) != 0;
             if (fade) {
-                set_global_half(m_, 0x00563b08, 0);
-                set_global_half(m_, 0x00563a54, 0x7fff);
-                set_half_at(m_, edges + 0xa, 0x7fff);
-                set_global_word(m_, 0x005620a4, global_word(m_, 0x005620a4) | 0x400);
+                set_global_half(m, 0x00563b08, 0);
+                set_global_half(m, 0x00563a54, 0x7fff);
+                set_half_at(m, edges + 0xa, 0x7fff);
+                set_global_word(m, 0x005620a4, global_word(m, 0x005620a4) | 0x400);
             }
             const auto push_offsets = [&]() {
-                const std::int32_t first = static_cast<std::int8_t>(byte_at(m_, object + 0x1c));
-                const std::int32_t second = static_cast<std::int8_t>(byte_at(m_, object + 0x1e));
-                const std::int32_t third = static_cast<std::int8_t>(byte_at(m_, object + 0x1d));
+                const std::int32_t first = static_cast<std::int8_t>(byte_at(m, object + 0x1c));
+                const std::int32_t second = static_cast<std::int8_t>(byte_at(m, object + 0x1e));
+                const std::int32_t third = static_cast<std::int8_t>(byte_at(m, object + 0x1d));
                 if (first != 0) {
-                    set_global_half(m_, 0x00563a64, u(first << 5));
+                    set_global_half(m, 0x00563a64, u(first << 5));
                 }
                 if (second != 0) {
-                    set_global_half(m_, 0x00563a7c, u(second << 5));
+                    set_global_half(m, 0x00563a7c, u(second << 5));
                 }
                 if (third != 0) {
-                    set_global_half(m_, 0x00563a88, u(third << 5));
+                    set_global_half(m, 0x00563a88, u(third << 5));
                 }
                 return first != 0 || second != 0 || third != 0;
             };
-            const auto any_offset = [&]() { return byte_at(m_, object + 0x1c) != 0 || byte_at(m_, object + 0x1e) != 0 || byte_at(m_, object + 0x1d) != 0; };
-            if (global_word(m_, 0x00563ae0) != 0) {
+            const auto any_offset = [&]() { return byte_at(m, object + 0x1c) != 0 || byte_at(m, object + 0x1e) != 0 || byte_at(m, object + 0x1d) != 0; };
+            if (global_word(m, 0x00563ae0) != 0) {
                 // (the model is close and plain, the object unturned: the variant)
                 if (any_offset()) {
                     push_offsets();
@@ -796,7 +798,7 @@ void RenderKit::render_objects(Word list) {
                 } else {
                     engine(0x00461a90, {model, position});
                 }
-            } else if (!turned && (byte_at(m_, object + 5) & 2) == 0) {
+            } else if (!turned && (byte_at(m, object + 5) & 2) == 0) {
                 if (any_offset()) {
                     push_offsets();
                     engine(0x00461b70, {model, position});
@@ -805,9 +807,9 @@ void RenderKit::render_objects(Word list) {
                     engine(0x00461b70, {model, position});
                 }
             } else {
-                set_global_word(m_, 0x006a3ea0, mac1);
-                set_global_word(m_, 0x006a3ea4, mac2);
-                set_global_word(m_, 0x006a3ea8, static_cast<Word>(depth));
+                set_global_word(m, 0x006a3ea0, mac1);
+                set_global_word(m, 0x006a3ea4, mac2);
+                set_global_word(m, 0x006a3ea8, static_cast<Word>(depth));
                 if (any_offset()) {
                     push_offsets();
                     engine(0x00461a50, {model});
@@ -817,13 +819,17 @@ void RenderKit::render_objects(Word list) {
                 }
             }
             if (fade) {
-                set_global_half(m_, 0x00563a54, global_half(m_, 0x00563a44));
-                set_global_half(m_, 0x00563b08, 0);
-                set_half_at(m_, global_word(m_, kEdges) + 0xa, saved_width);
+                set_global_half(m, 0x00563a54, global_half(m, 0x00563a44));
+                set_global_half(m, 0x00563b08, 0);
+                set_half_at(m, global_word(m, kEdges) + 0xa, saved_width);
             }
         }
-        object = word_at(m_, object + 0x20);
+        object = word_at(m, object + 0x20);
     } while (object != 0);
+}
+
+void RenderKit::render_objects(Word list) {
+    guest::with_memory(m_, [&](auto& m) { return render_objects_in<guest::MemoryParameter<decltype(m)>>(m, list); });
 }
 
 }  // namespace opentony::runtime::renderkit

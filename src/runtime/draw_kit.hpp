@@ -170,7 +170,6 @@ private:
     void stage(bool textured, std::uint32_t count, bool closes);         // the handlers' D3DTLVERTEX staging buffers (8d)
     void handler_tail(std::uint32_t descriptor);                        // the caches and the texture binding of a drawn PSX primitive
     void bind_texture(std::uint32_t descriptor);
-    void general_texture_tail(std::uint32_t flags, std::uint32_t descriptor);
     void emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t count);
     void fit_flat(std::uint32_t count);                                  // Presentation: a 2D primitive's corners from the wide screen to the middle
     void place_hud_group(HostOptions::HudGroup& group, float screen, float hud, float height);   // the point an element of the in-level HUD is placed about (host_options.hpp)
@@ -193,8 +192,24 @@ private:
     [[nodiscard]] FogScale fog_scale() const;
     [[nodiscard]] static int fog_level(const FogScale& scale, float rhw);
     [[nodiscard]] int fog_level(float rhw) const { return fog_level(fog_scale(), rhw); }
-    [[nodiscard]] std::uint32_t fogged(std::uint32_t colour, std::uint32_t alpha, int fog) const;
     [[nodiscard]] float f32(std::uint32_t address) const;
+    // what runs per polygon or per vertex, over the memory it is given: guest::DirectMemory, or RetailMemory& (direct_memory.hpp); the names without `_in` choose
+    template <typename M>
+    void colour_blend_mode_in(M m, std::uint32_t mode);
+    template <typename M>
+    void depth_mode_in(M m, std::uint32_t mode);
+    template <typename M>
+    [[nodiscard]] std::uint32_t level_in(M m, std::uint32_t colour) const;
+    template <typename M>
+    [[nodiscard]] FogScale fog_scale_in(M m) const;
+    template <typename M>
+    [[nodiscard]] std::uint32_t fogged_in(M m, std::uint32_t colour, std::uint32_t alpha, int fog) const;
+    template <typename M>
+    void general_texture_tail_in(M m, std::uint32_t flags, std::uint32_t descriptor);
+    template <typename M>
+    void walk_in(M m, std::uint32_t list);
+    template <typename M>
+    void general_polygon_in(M m, std::uint32_t packet);
     [[nodiscard]] std::uint32_t hal_texture(std::uint32_t surface);
     void software_renderer_check() const;
 

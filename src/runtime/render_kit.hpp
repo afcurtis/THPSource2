@@ -206,7 +206,27 @@ private:
     Word get_free_slot(Word count_address, Word flags, Word message);
     void free_slot(Word palette, Word count_address, Word x_address, Word y_address, Word flags, Word message);
     Word device_colour(Word colour);
+    // render_objects and the model chain over the memory they are given: guest::DirectMemory, or RetailMemory& (direct_memory.hpp); the names without `_in` choose
+    template <typename M>
+    void render_objects_in(M m, Word list);
+    template <typename M>
+    void model_transform_vertices_in(M m, Word vertices, std::int32_t count);
+    template <typename M>
+    void model_submit_faces_in(M m);
+    template <typename M>
+    void model_face_colour_in(M m, Word face);
+    template <typename M>
+    Word model_allocate_polygon_in(M m);
+    template <typename M>
+    void model_build_polygon_in(M m, Word face);
+    template <typename M>
+    void model_clip_and_bucket_in(M m, Word polygon, Word face, Word clip);
+    template <typename M>
+    Word model_clip_near_plane_in(M m, Word polygon);
+    template <typename M>
+    Word model_classify_depth_in(M m, Word polygon, Word face, Word offset_bits, Word depth_bits);
     Word model_allocate_polygon();
+    int video_playing_ = -1;   // Video_Playing's answer for the submission being drawn, asked once by its first face that needs it (a skater's every face did); -1: not asked
     Word bone_pose(Word model, Word anims, Word anim, Word bone, Word bones);
     void hook_to_world(Word model, Word out);
     // the bytes at an address as the text of a reported call (a record handed to a service)

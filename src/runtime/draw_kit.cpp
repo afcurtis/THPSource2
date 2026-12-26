@@ -1,4 +1,5 @@
 #include "auto_views.hpp"
+#include "direct_memory.hpp"
 #include "atmosphere.hpp"
 #include "weather_guest.hpp"
 #include "frame_pacing.hpp"
@@ -29,6 +30,7 @@
 namespace opentony::runtime::drawkit {
 
 using namespace opentony::runtime::autoviews;
+using guest::float_in;
 
 namespace {
 
@@ -1109,20 +1111,35 @@ void DrawKit::draw_polygon_list(std::uint32_t list) {
     walk(list);
 }
 
+template <typename M>
+void DrawKit::colour_blend_mode_in(M m, std::uint32_t mode) {
+    if (global_word(m, kColorBlendCache) != mode) {
+        set_global_word(m, kColorBlendCache, mode);
+    }
+}
+
 void DrawKit::colour_blend_mode(std::uint32_t mode) {
-    if (global_word(m_, kColorBlendCache) != mode) {
-        set_global_word(m_, kColorBlendCache, mode);
+    guest::with_memory(m_, [&](auto& m) { return colour_blend_mode_in<guest::MemoryParameter<decltype(m)>>(m, mode); });
+}
+
+template <typename M>
+void DrawKit::depth_mode_in(M m, std::uint32_t mode) {
+    if (global_word(m, kDepthCache) != mode) {
+        set_global_word(m, kDepthCache, mode);
     }
 }
 
 void DrawKit::depth_mode(std::uint32_t mode) {
-    if (global_word(m_, kDepthCache) != mode) {
-        set_global_word(m_, kDepthCache, mode);
-    }
+    guest::with_memory(m_, [&](auto& m) { return depth_mode_in<guest::MemoryParameter<decltype(m)>>(m, mode); });
+}
+
+template <typename M>
+std::uint32_t DrawKit::level_in(M m, std::uint32_t colour) const {
+    return word_at(m, kColorLevelRed + 4 * ((colour >> 16) & 0xff)) | word_at(m, kColorLevelGreen + 4 * ((colour >> 8) & 0xff)) | word_at(m, kColorLevelBlue + 4 * (colour & 0xff));
 }
 
 std::uint32_t DrawKit::level(std::uint32_t colour) const {
-    return word_at(m_, kColorLevelRed + 4 * ((colour >> 16) & 0xff)) | word_at(m_, kColorLevelGreen + 4 * ((colour >> 8) & 0xff)) | word_at(m_, kColorLevelBlue + 4 * (colour & 0xff));
+    return guest::with_memory(m_, [&](auto& m) { return level_in<guest::MemoryParameter<decltype(m)>>(m, colour); });
 }
 
 std::uint32_t DrawKit::packet_colour(std::uint32_t packet, std::uint32_t offset, std::uint32_t alpha) const {
@@ -1132,18 +1149,23 @@ std::uint32_t DrawKit::packet_colour(std::uint32_t packet, std::uint32_t offset,
 
 // The depth-cue level of a vertex, or -1: retail's x87 sequence at 0x004d6a89..0x004d6b17 at the walk's single precision. Every operand is a binary32 value and every result was
 // rounded to binary32, which is what the float operations below do
-DrawKit::FogScale DrawKit::fog_scale() const {
+template <typename M>
+DrawKit::FogScale DrawKit::fog_scale_in(M m) const {
     FogScale scale;
-    scale.threshold = f32(kFogThreshold);
-    scale.unit = f32(kUnitScale);
+    scale.threshold = float_in(m, kFogThreshold);
+    scale.unit = float_in(m, kUnitScale);
     scale.on = scale.threshold < scale.unit;
     if (scale.on) {
-        const std::uint32_t edges = global_word(m_, kViewportEdges);
-        scale.far_edge = static_cast<float>(half_at(m_, edges + 0xe));
-        scale.reach = static_cast<float>(half_at(m_, edges + 0xa)) * f32(kFogYonScale);
+        const std::uint32_t edges = global_word(m, kViewportEdges);
+        scale.far_edge = static_cast<float>(half_at(m, edges + 0xe));
+        scale.reach = static_cast<float>(half_at(m, edges + 0xa)) * float_in(m, kFogYonScale);
         scale.fade = scale.unit - scale.threshold;
     }
     return scale;
+}
+
+DrawKit::FogScale DrawKit::fog_scale() const {
+    return guest::with_memory(m_, [&](auto& m) { return fog_scale_in<guest::MemoryParameter<decltype(m)>>(m); });
 }
 
 int DrawKit::fog_level(const FogScale& scale, float rhw) {
@@ -1167,19 +1189,22 @@ int DrawKit::fog_level(const FogScale& scale, float rhw) {
     return static_cast<int>(static_cast<std::int64_t>(scaled));
 }
 
-std::uint32_t DrawKit::fogged(std::uint32_t colour, std::uint32_t alpha, int fog) const {
+template <typename M>
+std::uint32_t DrawKit::fogged_in(M m, std::uint32_t colour, std::uint32_t alpha, int fog) const {
     const auto i = static_cast<std::uint32_t>(fog);
-    return word_at(m_, kRedFog + 4 * (((colour >> 16) & 0xff) * 256u + i)) | word_at(m_, kGreenFog + 4 * (((colour >> 8) & 0xff) * 256u + i)) |
-           word_at(m_, kAlphaFog + 4 * ((alpha >> 24) * 256u + i)) | word_at(m_, kBlueFog + 4 * ((colour & 0xff) * 256u + i));
+    return word_at(m, kRedFog + 4 * (((colour >> 16) & 0xff) * 256u + i)) | word_at(m, kGreenFog + 4 * (((colour >> 8) & 0xff) * 256u + i)) |
+           word_at(m, kAlphaFog + 4 * ((alpha >> 24) * 256u + i)) | word_at(m, kBlueFog + 4 * ((colour & 0xff) * 256u + i));
 }
 
 void DrawKit::emit(OtHalDrawState state, std::uint32_t topology, std::uint32_t count) {
     const bool flat_draw = flat_next_;
-    std::uint8_t head[sizeof(OtHalDrawState) + 8];
-    std::memcpy(head, &state, sizeof state);
-    std::memcpy(head + sizeof state, &topology, 4);
-    std::memcpy(head + sizeof state + 4, &count, 4);
-    record(kDraw, head, sizeof head, fan_, count * sizeof(OtHalVertex));
+    if (g_output.record) {
+        std::uint8_t head[sizeof(OtHalDrawState) + 8];
+        std::memcpy(head, &state, sizeof state);
+        std::memcpy(head + sizeof state, &topology, 4);
+        std::memcpy(head + sizeof state + 4, &count, 4);
+        record(kDraw, head, sizeof head, fan_, count * sizeof(OtHalVertex));
+    }
     if (!flat_next_) {
         scene_projected_ = true;
     }
@@ -1406,9 +1431,15 @@ void DrawKit::unsupported(std::uint32_t command, std::uint32_t reason) {
     ++g_counters.unsupported;
 }
 
-void DrawKit::walk(std::uint32_t list) {
-    for (std::uint32_t packet = list; packet != 0; packet = word_at(m_, packet)) {
-        if (word_at(m_, packet + 4) == 0) {
+template <typename M>
+void DrawKit::walk_in(M m, std::uint32_t list) {
+    for (std::uint32_t packet = list; packet != 0; packet = word_at(m, packet)) {
+        if constexpr (std::is_same_v<M, guest::DirectMemory>) {
+            if (const std::uint32_t next = word_at(m, packet); next != 0) {
+                m.prefetch(next, 0xc0);   // the packets lie in the order the models were built, not the order they are drawn: each is a cache miss
+            }
+        }
+        if (word_at(m, packet + 4) == 0) {
             continue;
         }
         // the HUD, with "HUD off" (host_options.hpp): the packet is walked as usual, so the state it leaves for the next one is the game's, and only its draws are dropped
@@ -1430,45 +1461,45 @@ void DrawKit::walk(std::uint32_t list) {
             }
         }
         ++g_counters.packets;
-        const std::uint32_t command = byte_at(m_, packet + 7);
+        const std::uint32_t command = byte_at(m, packet + 7);
         if ((command & 0x80) == 0) {
             // a PSX packet: the walk sets the state, then the handler draws it
             const std::uint32_t kind = command & 0xfcu;
             const bool line = kind == 0x40 || kind == 0x48 || kind == 0x4c || kind == 0x50;
-            set_global_word(m_, kPacketFlags, 0);
-            set_global_byte(m_, kPacketRaw, command & 1);
+            set_global_word(m, kPacketFlags, 0);
+            set_global_byte(m, kPacketRaw, command & 1);
             const bool textured = !line && (command & 4) != 0;
             std::uint32_t tpage = 0;
             if (textured) {
-                if (global_word(m_, kAlphaStageCache) != 1) {
-                    set_global_word(m_, kAlphaStageCache, 1);
+                if (global_word(m, kAlphaStageCache) != 1) {
+                    set_global_word(m, kAlphaStageCache, 1);
                 }
-                tpage = (kind & 0x10) != 0 ? half_at(m_, packet + 0x1a) : half_at(m_, packet + 0x16);
-            } else if (global_word(m_, kAlphaStageCache) != 0) {
-                set_global_word(m_, kAlphaStageCache, 0);
+                tpage = (kind & 0x10) != 0 ? half_at(m, packet + 0x1a) : half_at(m, packet + 0x16);
+            } else if (global_word(m, kAlphaStageCache) != 0) {
+                set_global_word(m, kAlphaStageCache, 0);
             }
             std::uint32_t alpha = 0xff000000u;
             int colour_mode = 1;
             int depth = kDepthWrite;
             if ((command & 2) != 0) {
                 depth = kDepthTest;
-                if (global_word(m_, kDepthCache) != 1) {
-                    set_global_word(m_, kDepthCache, 1);
+                if (global_word(m, kDepthCache) != 1) {
+                    set_global_word(m, kDepthCache, 1);
                 }
                 if (textured) {
-                    set_global_word(m_, kTexpageBlendMode, (tpage >> 5) & 3u);
+                    set_global_word(m, kTexpageBlendMode, (tpage >> 5) & 3u);
                 }
-                switch (global_word(m_, kTexpageBlendMode)) {
+                switch (global_word(m, kTexpageBlendMode)) {
                 case 0: alpha = 0x80000000u; colour_mode = 1; break;
                 case 1: alpha = 0xff000000u; colour_mode = 2; break;
                 case 2: alpha = 0; colour_mode = 4; break;
                 default: alpha = 0x40000000u; colour_mode = 2; break;
                 }
-                set_global_word(m_, kPolyAlpha, alpha);
+                set_global_word(m, kPolyAlpha, alpha);
                 colour_blend_mode(static_cast<std::uint32_t>(colour_mode));
-                set_global_word(m_, kPacketFlags, global_word(m_, kPacketFlags) | (8u | (global_word(m_, kTexpageBlendMode) << 4)));
+                set_global_word(m, kPacketFlags, global_word(m, kPacketFlags) | (8u | (global_word(m, kTexpageBlendMode) << 4)));
             } else {
-                set_global_word(m_, kPolyAlpha, 0xff000000u);
+                set_global_word(m, kPolyAlpha, 0xff000000u);
                 colour_blend_mode(1);
                 depth_mode(kDepthWrite);
             }
@@ -1486,9 +1517,9 @@ void DrawKit::walk(std::uint32_t list) {
                 unsupported(command, kUnknownPacket);
             }
         } else if (command == 0xe1) {
-            set_global_word(m_, kTexpageBlendMode, (word_at(m_, packet + 4) >> 5) & 3u);
-            const std::uint32_t texture = word_at(m_, packet + 0xc);
-            set_global_word(m_, kTextureDescriptor, texture != 0 ? word_at(m_, texture + 0x14) : 0);
+            set_global_word(m, kTexpageBlendMode, (word_at(m, packet + 4) >> 5) & 3u);
+            const std::uint32_t texture = word_at(m, packet + 0xc);
+            set_global_word(m, kTextureDescriptor, texture != 0 ? word_at(m, texture + 0x14) : 0);
         } else if (command == 0xe3) {
             viewport(packet);
         } else if ((command & 0xfc) == 0xb0) {
@@ -1497,6 +1528,10 @@ void DrawKit::walk(std::uint32_t list) {
             unsupported(command, kUnknownPacket);     // the dispatch table's empty handler (0x004d7420)
         }
     }
+}
+
+void DrawKit::walk(std::uint32_t list) {
+    guest::with_memory(m_, [&](auto& m) { return walk_in<guest::MemoryParameter<decltype(m)>>(m, list); });
 }
 
 // A controller button in a line of text (FontTools::draw_button): its picture as many pixels tall as the polygon, on whole pixels, so it is as sharp as it was drawn
@@ -1539,12 +1574,13 @@ void DrawKit::button_polygon(std::uint32_t packet) {
 }
 
 // 0xB0: a PC polygon of pre-transformed vertices (D3D_DrawGeneralPolygon, 0x004d68b0)
-void DrawKit::general_polygon(std::uint32_t packet) {
-    if (word_at(m_, packet + 0x10) == frontend::kButtonRecord) {
+template <typename M>
+void DrawKit::general_polygon_in(M m, std::uint32_t packet) {
+    if (word_at(m, packet + 0x10) == frontend::kButtonRecord) {
         button_polygon(packet);
         return;
     }
-    const std::uint32_t flags = word_at(m_, packet + 8);
+    const std::uint32_t flags = word_at(m, packet + 8);
     if ((flags & 0x30000000u) != 0) {
         general_outline(packet);   // 0x004d68d5 / 0x004d68e9: the outline first; mode 1 is the outline alone (the park editor's piece under the cursor)
         if ((flags & 0x30000000u) == 0x10000000u) {
@@ -1558,32 +1594,32 @@ void DrawKit::general_polygon(std::uint32_t packet) {
     if ((flags & 0x40u) == 0) {
         alpha = 0xff000000u;
         colour_blend(state, 1);
-        colour_blend_mode(1);
-        depth_mode(kDepthWrite);
+        colour_blend_mode_in<M>(m, 1);
+        depth_mode_in<M>(m, kDepthWrite);
         depth_rule = kDepthWrite;
     } else {
         depth_rule = kDepthTest;
-        if (global_word(m_, kDepthCache) != 1) {
-            set_global_word(m_, kDepthCache, 1);
+        if (global_word(m, kDepthCache) != 1) {
+            set_global_word(m, kDepthCache, 1);
         }
         switch (flags & 0x180u) {
-        case 0x100u: alpha = 0; colour_blend(state, 4); colour_blend_mode(4); break;
-        case 0x000u: alpha = 0x80000000u; colour_blend(state, 1); colour_blend_mode(1); break;
-        case 0x080u: alpha = 0xff000000u; colour_blend(state, 2); colour_blend_mode(2); break;
-        default: alpha = 0x40000000u; colour_blend(state, 2); colour_blend_mode(2); break;
+        case 0x100u: alpha = 0; colour_blend(state, 4); colour_blend_mode_in<M>(m, 4); break;
+        case 0x000u: alpha = 0x80000000u; colour_blend(state, 1); colour_blend_mode_in<M>(m, 1); break;
+        case 0x080u: alpha = 0xff000000u; colour_blend(state, 2); colour_blend_mode_in<M>(m, 2); break;
+        default: alpha = 0x40000000u; colour_blend(state, 2); colour_blend_mode_in<M>(m, 2); break;
         }
     }
-    const std::uint32_t texture_record = word_at(m_, packet + 0x10);
-    const std::uint32_t count = word_at(m_, packet + 0x14);
+    const std::uint32_t texture_record = word_at(m, packet + 0x10);
+    const std::uint32_t count = word_at(m, packet + 0x14);
     if (host_options().retail_fixes && (flags & 0x1c0u) == 0x40u && texture_record != 0 && g_output.texture_solid != nullptr) {
         // retail_fixes: a half-and-half polygon of a solid thing's texture (HalTextureCache kSolidKeys: Philadelphia's THPS sculpture) is drawn as an opaque one. The
         // PlayStation blends only its texels with the semi-transparency bit; the PC port blends the whole polygon and the sculpture is see-through
-        const std::uint32_t descriptor = word_at(m_, texture_record + 0x14);
-        if (descriptor != 0 && g_output.texture_solid(word_at(m_, descriptor))) {
+        const std::uint32_t descriptor = word_at(m, texture_record + 0x14);
+        if (descriptor != 0 && g_output.texture_solid(word_at(m, descriptor))) {
             alpha = 0xff000000u;
             colour_blend(state, 1);
-            colour_blend_mode(1);
-            depth_mode(kDepthWrite);
+            colour_blend_mode_in<M>(m, 1);
+            depth_mode_in<M>(m, kDepthWrite);
             depth_rule = kDepthWrite;
         }
     }
@@ -1592,24 +1628,24 @@ void DrawKit::general_polygon(std::uint32_t packet) {
         return;
     }
     const std::uint32_t stride = texture_record != 0 ? 28u : 20u;
-    const FogScale fog_numbers = (flags & 0x80000000u) == 0 ? fog_scale() : FogScale{};
+    const FogScale fog_numbers = (flags & 0x80000000u) == 0 ? fog_scale_in<M>(m) : FogScale{};
     bool all_clear = true;
     bool flat = true;   // every reciprocal depth exactly 1: a rectangle of the 2D layer laid out in screen pixels (D3D_BuildSpriteQuad, 0x004d7990), not a projected face
     for (std::uint32_t k = 0; k < count; ++k) {
         const std::uint32_t source = packet + 0x18 + k * stride;
         OtHalVertex& vertex = fan_[k];
-        vertex.x = f32(source);
-        vertex.y = f32(source + 4);
-        vertex.z = f32(source + 8);
-        vertex.rhw = f32(source + 12);
-        flat = flat && word_at(m_, source + 12) == 0x3f800000u;
-        std::uint32_t colour = (word_at(m_, source + 16) & 0x00ffffffu) | alpha;
+        vertex.x = float_in(m, source);
+        vertex.y = float_in(m, source + 4);
+        vertex.z = float_in(m, source + 8);
+        vertex.rhw = float_in(m, source + 12);
+        flat = flat && word_at(m, source + 12) == 0x3f800000u;
+        std::uint32_t colour = (word_at(m, source + 16) & 0x00ffffffu) | alpha;
         const std::uint32_t unfogged = colour;
         int fog_used = 0;
         if ((flags & 0x80000000u) == 0) {
             const int fog = fog_level(fog_numbers, vertex.rhw);
             if (fog >= 0) {
-                colour = fogged(colour, alpha, fog);
+                colour = fogged_in<M>(m, colour, alpha, fog);
                 fog_used = fog;
             }
         }
@@ -1620,24 +1656,24 @@ void DrawKit::general_polygon(std::uint32_t packet) {
         if (atmosphere_active_) {
             // the light: the colour before the fog (the video mixes the fog in after the grade), the alpha as the fog's table left it
             light_plain_[k] = (unfogged & 0x00ffffffu) | (colour & 0xff000000u);
-            light_[k] = levels ? (level(unfogged) | (colour & 0xff000000u)) : light_plain_[k];
+            light_[k] = levels ? (level_in<M>(m, unfogged) | (colour & 0xff000000u)) : light_plain_[k];
             fog_amount_[k] = static_cast<std::uint8_t>(fog_used > 255 ? 255 : fog_used);
         }
         if (levels) {
-            colour = level(colour) | (colour & 0xff000000u);
+            colour = level_in<M>(m, colour) | (colour & 0xff000000u);
         }
-        set_word_at(m_, source + 16, colour);   // retail stores each stage (the alpha, the fog, the levels) back into the packet's vertex
+        set_word_at(m, source + 16, colour);   // retail stores each stage (the alpha, the fog, the levels) back into the packet's vertex
         vertex.color = colour;
         vertex.specular = 0xff000000u;
-        vertex.u = texture_record != 0 ? f32(source + 20) : 0.0f;
-        vertex.v = texture_record != 0 ? f32(source + 24) : 0.0f;
+        vertex.u = texture_record != 0 ? float_in(m, source + 20) : 0.0f;
+        vertex.v = texture_record != 0 ? float_in(m, source + 24) : 0.0f;
     }
     if (texture_record != 0) {
         if (alpha != 0 && all_clear) {
             ++g_counters.faded;
             return;   // every vertex faded out (before the texture state: a faded polygon binds nothing)
         }
-        const std::uint32_t descriptor = word_at(m_, texture_record + 0x14);
+        const std::uint32_t descriptor = word_at(m, texture_record + 0x14);
         // The level select's video box: retail's CreateBinkSurface gives the movie's record (0x006a69f8) a descriptor over a DirectDraw surface; the program has the picture in a
         // HAL texture instead (g_output.movie_texture), which this quad shows.
         const std::uint32_t movie = descriptor == 0 && texture_record == kMovieRecord && g_output.movie_texture != nullptr ? g_output.movie_texture() : 0;
@@ -1653,20 +1689,20 @@ void DrawKit::general_polygon(std::uint32_t packet) {
             }
             return;
         }
-        general_texture_tail(flags, descriptor);
-        state.texture = descriptor != 0 ? word_at(m_, descriptor) : movie;   // the game's surface (the store's handle)
+        general_texture_tail_in<M>(m, flags, descriptor);
+        state.texture = descriptor != 0 ? word_at(m, descriptor) : movie;   // the game's surface (the store's handle)
         texture_is_hal_ = descriptor == 0;
         state.flags |= OT_HAL_DRAW_MODULATE | OT_HAL_DRAW_FILTER;
         if ((flags & 0x20u) != 0) {
             state.flags |= OT_HAL_DRAW_WRAP;
         }
-        if (descriptor != 0 && (byte_at(m_, descriptor + 0x10) & 0x10u) == 0 && depth_rule == kDepthWrite) {
+        if (descriptor != 0 && (byte_at(m, descriptor + 0x10) & 0x10u) == 0 && depth_rule == kDepthWrite) {
             depth_rule = kDepthTest;
         }
     } else {
         handler_tail(0);   // the untextured state after the vertices (0x004d70d0), then the alpha stage goes back to "select" whatever the caches said (found by tony/draw_oracle.py)
-        if (global_word(m_, kAlphaStageCache) != 0) {
-            set_global_word(m_, kAlphaStageCache, 0);
+        if (global_word(m, kAlphaStageCache) != 0) {
+            set_global_word(m, kAlphaStageCache, 0);
         }
     }
     depth(state, depth_rule);
@@ -1688,7 +1724,7 @@ void DrawKit::general_polygon(std::uint32_t packet) {
     }
     if (flat) {
         fit_flat(count);
-    } else if (texture_record != 0 && psx_texture(word_at(m_, texture_record + 0x14))) {
+    } else if (texture_record != 0 && psx_texture(word_at(m, texture_record + 0x14))) {
         // Presentation::psx_colour: the colours as they were before the levels (the alpha and the fog stay), doubled by the video
         for (std::uint32_t k = 0; k < count; ++k) {
             fan_[k].color = plain_[k];
@@ -1698,6 +1734,10 @@ void DrawKit::general_polygon(std::uint32_t packet) {
     emit(state, OT_HAL_TRIANGLE_FAN, count);
     double_colour_ = false;
     view_shift_ = 0.0f;
+}
+
+void DrawKit::general_polygon(std::uint32_t packet) {
+    guest::with_memory(m_, [&](auto& m) { return general_polygon_in<guest::MemoryParameter<decltype(m)>>(m, packet); });
 }
 
 // 0x004d71f0: a general polygon's outline. Each vertex's position, depth and colour as the packet holds them (before the polygon's alpha, fog and levels: retail draws the
@@ -1745,29 +1785,30 @@ void DrawKit::general_outline(std::uint32_t packet) {
 
 // The textured general polygon's state after its vertices and the faded test (0x004d6dbb..0x004d6eb6): the caches of a textured draw, the alpha stage, the address mode the
 // packet's wrap flag asks for (0x006a04b4 set while it wraps), and the descriptor itself bound
-void DrawKit::general_texture_tail(std::uint32_t flags, std::uint32_t descriptor) {
-    if (global_word(m_, kCacheA) != 3) {
-        set_global_word(m_, kCacheA, 3);
-        if (global_word(m_, kCacheF) != 1) {
-            set_global_word(m_, kCacheF, 1);
+template <typename M>
+void DrawKit::general_texture_tail_in(M m, std::uint32_t flags, std::uint32_t descriptor) {
+    if (global_word(m, kCacheA) != 3) {
+        set_global_word(m, kCacheA, 3);
+        if (global_word(m, kCacheF) != 1) {
+            set_global_word(m, kCacheF, 1);
         }
-        if (global_word(m_, kCacheG) != 1) {
-            set_global_word(m_, kCacheG, 1);
+        if (global_word(m, kCacheG) != 1) {
+            set_global_word(m, kCacheG, 1);
         }
     }
-    if (global_word(m_, kAlphaStageCache) != 1) {
-        set_global_word(m_, kAlphaStageCache, 1);
+    if (global_word(m, kAlphaStageCache) != 1) {
+        set_global_word(m, kAlphaStageCache, 1);
     }
     if ((flags & 0x20u) != 0) {
-        if (global_byte(m_, kStagesSet) == 0) {
-            set_global_byte(m_, kStagesSet, 1);
+        if (global_byte(m, kStagesSet) == 0) {
+            set_global_byte(m, kStagesSet, 1);
         }
-    } else if (global_byte(m_, kStagesSet) != 0) {
-        set_global_byte(m_, kStagesSet, 0);
+    } else if (global_byte(m, kStagesSet) != 0) {
+        set_global_byte(m, kStagesSet, 0);
     }
-    if (global_word(m_, kBoundTexture) != descriptor) {
-        set_global_word(m_, kBoundTexture, descriptor);
-        set_global_word(m_, kBindings, global_word(m_, kBindings) + 1);
+    if (global_word(m, kBoundTexture) != descriptor) {
+        set_global_word(m, kBoundTexture, descriptor);
+        set_global_word(m, kBindings, global_word(m, kBindings) + 1);
     }
 }
 

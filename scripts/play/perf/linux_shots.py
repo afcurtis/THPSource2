@@ -1,7 +1,8 @@
 """linux_shots.py TAG NAME LEVEL FRAMES [VAR=value ...]: pictures of a Linux build laid out by intel.py's setup, on a lockstep clock, drawn by the processor (llvmpipe).
 
 FRAMES: a comma list, e.g. 200,300,400 -> build/play/perf/shots/NAME/TAG/frame_NNNNN.png. Two builds' folders are compared with same_frames.py: a drawing speed-up that
-must not move a pixel. A build against itself differs nowhere (film grain is off: its seed is the clock). About 10 s a run; four at once are fine."""
+must not move a pixel. A build against itself differs nowhere (film grain is off: its seed is the clock). About 10 s a run; four at once are fine,
+but a build's first run alone: it unpacks the game's files into the build's folder."""
 
 import os
 import struct

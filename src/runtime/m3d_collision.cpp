@@ -579,6 +579,19 @@ void M3dKit::cull_objects_to_view(Word objects, Word mask) {
                         if (plane == 0 && (flags & 0x2000) != 0) {
                             continue;
                         }
+                        if (single) {
+                            const float* n = normals_single[plane];
+                            const float beyond = plane < 2 ? offsets_single[plane] : as_float(kDefaultOffset);
+                            bool all = true;
+                            for (Word corner = 0; corner < 8 && all; ++corner) {
+                                const float cx = (corner & 4) ? box_low[0] : box_high[0], cy = (corner & 2) ? box_low[1] : box_high[1], cz = (corner & 1) ? box_low[2] : box_high[2];
+                                float dot = n[2] * cz + n[0] * cx;
+                                dot = dot + n[1] * cy;
+                                all = dot + beyond < -radius;
+                            }
+                            outside = all;
+                            continue;
+                        }
                         const long double nx = normals[plane][0];
                         const long double ny = normals[plane][1];
                         const long double nz = normals[plane][2];

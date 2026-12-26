@@ -226,7 +226,6 @@ void RenderKit::submit_geometry_packets(Word packets, std::int32_t count, Word l
     const long double q = float_at(0x00518910);
     const float zero = float_at(0x00518484);
     const float one = float_at(0x00518d70);
-    const long double scale = float_at(0x00519938);
     float background[3];
     for (Word k = 0; k < 3; ++k) {
         background[k] = f32(r(static_cast<long double>(s(word_at(m_, 0x006a3e48 + 4 * k))) * q));
@@ -251,60 +250,71 @@ void RenderKit::submit_geometry_packets(Word packets, std::int32_t count, Word l
     if (count <= 0) {
         return;
     }
-    Word output = kColours;
-    Word packet = packets;
-    for (std::int32_t k = 0; k < count; ++k, packet += 8, output += 4) {
-        const std::int32_t flags = static_cast<std::int16_t>(half_at(m_, packet + 6));
-        if ((flags & 2) != 0) {
-            set_word_at(m_, output, word_at(m_, kTable + 4 * u(s(word_at(m_, packet)) >> 3)));
-            continue;
+    // `Real`: what the x87's registers held. At 24 bits (the game's own while it draws) every operand and every rounded result is a binary32 value, so each step is one float operation
+    // and `r` has nothing left to round; the colours are far inside 32 bits, so `whole` is the truncation the store of a 64-bit integer made
+    const auto light_all = [&]<typename Real>(Real, const auto& r, const auto& whole) {
+        const auto q = static_cast<Real>(float_at(0x00518910));
+        const auto scale = static_cast<Real>(float_at(0x00519938));
+        Word output = kColours;
+        Word packet = packets;
+        for (std::int32_t k = 0; k < count; ++k, packet += 8, output += 4) {
+            const std::int32_t flags = static_cast<std::int16_t>(half_at(m_, packet + 6));
+            if ((flags & 2) != 0) {
+                set_word_at(m_, output, word_at(m_, kTable + 4 * u(s(word_at(m_, packet)) >> 3)));
+                continue;
+            }
+            const Real nx = r(static_cast<Real>(static_cast<std::int16_t>(half_at(m_, packet))) * q);
+            const Real ny = r(static_cast<Real>(static_cast<std::int16_t>(half_at(m_, packet + 2))) * q);
+            const Real nz = r(static_cast<Real>(static_cast<std::int16_t>(half_at(m_, packet + 4))) * q);
+            auto row = [&](int a, int b, int c) {
+                Real t = r(static_cast<Real>(lighting[c]) * nz);
+                t = r(t + r(static_cast<Real>(lighting[b]) * ny));
+                return r(t + r(static_cast<Real>(lighting[a]) * nx));
+            };
+            float l0 = f32(row(0, 1, 2));
+            float l1 = f32(row(3, 4, 5));
+            Real l2 = row(6, 7, 8);
+            if (l0 < zero) {
+                l0 = 0.0f;
+            }
+            if (l1 < zero) {
+                l1 = 0.0f;
+            }
+            if (l2 < static_cast<Real>(zero)) {
+                l2 = zero;
+            }
+            auto shade = [&](int a, int b, int c, float bg) {
+                Real t = r(static_cast<Real>(colour[c]) * l2);
+                t = r(t + r(static_cast<Real>(colour[b]) * static_cast<Real>(l1)));
+                t = r(t + r(static_cast<Real>(colour[a]) * static_cast<Real>(l0)));
+                return r(t + static_cast<Real>(bg));
+            };
+            float c0 = f32(shade(0, 1, 2, background[0]));
+            float c1 = f32(shade(3, 4, 5, background[1]));
+            Real c2 = shade(6, 7, 8, background[2]);
+            if (!(c0 <= one)) {
+                c0 = 1.0f;
+            }
+            if (!(c1 <= one)) {
+                c1 = 1.0f;
+            }
+            if (!(c2 <= static_cast<Real>(one))) {
+                c2 = one;
+            }
+            set_byte_at(m_, output + 2, u(whole(r(static_cast<Real>(c0) * scale))));
+            set_byte_at(m_, output + 1, u(whole(r(static_cast<Real>(c1) * scale))));
+            set_byte_at(m_, output, u(whole(r(c2 * scale))));
+            if ((flags & 1) != 0) {
+                const Word cursor = global_word(m_, kCursorAddress);
+                set_word_at(m_, cursor, word_at(m_, output));
+                set_global_word(m_, kCursorAddress, cursor + 4);
+            }
         }
-        const long double nx = r(static_cast<long double>(static_cast<std::int16_t>(half_at(m_, packet))) * q);
-        const long double ny = r(static_cast<long double>(static_cast<std::int16_t>(half_at(m_, packet + 2))) * q);
-        const long double nz = r(static_cast<long double>(static_cast<std::int16_t>(half_at(m_, packet + 4))) * q);
-        auto row = [&](int a, int b, int c) {
-            long double t = r(static_cast<long double>(lighting[c]) * nz);
-            t = r(t + r(static_cast<long double>(lighting[b]) * ny));
-            return r(t + r(static_cast<long double>(lighting[a]) * nx));
-        };
-        float l0 = f32(row(0, 1, 2));
-        float l1 = f32(row(3, 4, 5));
-        long double l2 = row(6, 7, 8);
-        if (l0 < zero) {
-            l0 = 0.0f;
-        }
-        if (l1 < zero) {
-            l1 = 0.0f;
-        }
-        if (l2 < static_cast<long double>(zero)) {
-            l2 = zero;
-        }
-        auto shade = [&](int a, int b, int c, float bg) {
-            long double t = r(static_cast<long double>(colour[c]) * l2);
-            t = r(t + r(static_cast<long double>(colour[b]) * static_cast<long double>(l1)));
-            t = r(t + r(static_cast<long double>(colour[a]) * static_cast<long double>(l0)));
-            return r(t + static_cast<long double>(bg));
-        };
-        float c0 = f32(shade(0, 1, 2, background[0]));
-        float c1 = f32(shade(3, 4, 5, background[1]));
-        long double c2 = shade(6, 7, 8, background[2]);
-        if (!(c0 <= one)) {
-            c0 = 1.0f;
-        }
-        if (!(c1 <= one)) {
-            c1 = 1.0f;
-        }
-        if (!(c2 <= static_cast<long double>(one))) {
-            c2 = one;
-        }
-        set_byte_at(m_, output + 2, u(mathkit::x87::ftol(r(static_cast<long double>(c0) * scale))));
-        set_byte_at(m_, output + 1, u(mathkit::x87::ftol(r(static_cast<long double>(c1) * scale))));
-        set_byte_at(m_, output, u(mathkit::x87::ftol(r(c2 * scale))));
-        if ((flags & 1) != 0) {
-            const Word cursor = global_word(m_, kCursorAddress);
-            set_word_at(m_, cursor, word_at(m_, output));
-            set_global_word(m_, kCursorAddress, cursor + 4);
-        }
+    };
+    if (math().precision() == mathkit::x87::Precision::k24) {
+        light_all(0.0f, [](float value) { return value; }, [](float value) { return static_cast<std::int32_t>(value); });
+    } else {
+        light_all(0.0L, r, [](long double value) { return mathkit::x87::ftol(value); });
     }
 }
 

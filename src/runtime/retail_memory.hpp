@@ -79,6 +79,8 @@ public:
     [[nodiscard]] std::uintptr_t arena_base() const noexcept { return arena_base_; }
 #if OPENTONY_GUEST_MEMORY_FLAT
     [[nodiscard]] static constexpr bool live() noexcept { return true; }
+    // no alias window and no guard: the byte at address A is at `arena_base() + A` (direct_memory.hpp)
+    [[nodiscard]] bool plain() const noexcept { return plain_; }
 #else
     [[nodiscard]] bool live() const noexcept { return live_; }
 #endif
