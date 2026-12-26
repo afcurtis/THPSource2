@@ -10,7 +10,7 @@ struct BundledRelease {
 };
 
 inline constexpr BundledRelease kBundledReleases[] = {
-    {"v1.3.0", "2026-12-24", R"NOTES(# THPSource2 v1.3.0
+    {"v1.3.0", "2026-12-26", R"NOTES(# THPSource2 v1.3.0
 
 THPS1+2+3+4. Every game of the first generation is back, and better than it ever was. No game files are included. You still need your own copy of THPS2 for PC. The other games' discs (THPS1 on Dreamcast, THPS3 and THPS4 on PlayStation) are optional.
 
