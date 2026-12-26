@@ -71,7 +71,9 @@ Part of the launcher's doc; the index, the install folder and where each area is
   prints the shortest and longest frame of each half second (`video: fps 120 (frames 7.10 to 9.60 ms)`) with the game's draws a frame and the GL calls they became (batched: `docs/HAL.md`; `OT_GL_BATCH=0` one call each), then (its line ends with the processor's clock and `on battery` or `on mains` on Linux: a laptop on battery halves the clock, and every time in the line doubles) where the frame's time went (`video: frame split`: the game's
   update less the limiter's wait, the game's drawing, the backend's calls by kind, the present and swap, and the GPU's own time from timestamp queries read a few frames
   late, idle gaps included) and the atmosphere's per-frame counts (`video: atmosphere per frame`: draws in its program, GL calls lit by the lamps, program switches, lamp searches, lamps), and the parts of the split's `draws` time (`video: draw parts per frame`, `sdl_video_gl.cpp` `parts_start`: working out a draw's state, its cover,
-  the search for a run to join, the queue, timed at one draw in 16 and scaled up; then the flush's order, upload, depth pre-pass and replay, and what the log's own clock costs), and the window line is followed by the desktop's refresh rate
+  the search for a run to join, the queue, timed at one draw in 16 and scaled up; then the flush's order, upload, depth pre-pass and replay, and what the log's own clock costs),
+  the swap (`video: swap per frame`: its time, how much of it the game's thread worked rather than waited, how often it came after the next update (`docs/HAL.md` "The held swap on Mesa"), and on Linux
+  the processor time of Mesa's three threads), and the window line is followed by the desktop's refresh rate
   and the vertical sync setting. The launcher warns under the frame rate when vertical sync is not off and the display's refresh is not a whole multiple of the rate
   (`frame_rate_judders`: 120 or 60 on a 144 Hz display).
   `OT_PROFILE=<file>` (diagnosis, not a launcher setting) samples the game's thread about every millisecond, with the stack, and writes the samples at exit;

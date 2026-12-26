@@ -3,6 +3,7 @@
 #include "hal.h"
 #include "input.h"
 #include "movie.h"
+#include "sdl/swap_hold.h"
 
 #include <cstdio>
 #include <cstring>
@@ -299,7 +300,28 @@ void test_audio_limit() {
 
 } // namespace
 
+// The swap left for after the next update: made at the limiter's wait when it fits there
+void test_swap_hold() {
+    opentony::SwapHold hold;
+    hold.held();
+    CHECK(hold.fits(0));   // nothing known yet: tried, and so measured
+    hold.shown_early(4000);
+    hold.held();
+    CHECK(!hold.fits(3000));
+    CHECK(hold.fits(3000));   // a second wait with nothing drawn between: shown whatever it takes
+    hold.held();
+    CHECK(hold.fits(4000));
+    hold.shown_early(12000);
+    CHECK(hold.usual_us == 5000);
+    int frames = 0;
+    for (hold.held(); !hold.fits(4000) && frames < 100; hold.held(), ++frames) {
+        hold.shown_late();   // one slow swap does not keep it late for good
+    }
+    CHECK(frames > 5 && frames < 40);
+}
+
 int main() {
+    test_swap_hold();
     test_audio_gains();
     test_audio_render();
     test_audio_limit();

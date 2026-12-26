@@ -67,6 +67,7 @@ std::uint64_t now_micros() { return platform_realtime() ? wall_micros() : g_cloc
 // Realtime with a frame rate set: wait until the wall clock reaches `deadline` (microseconds of wall_micros). A high-resolution waitable timer to 1 ms before it (about 0.5 ms
 // accurate), then a yield to it; measured 0 to 1 us late. CREATE_WAITABLE_TIMER_HIGH_RESOLUTION (0x2) is Windows 10 1803: without it, Sleep(1) while more than 4 ms remain, then
 // the yield.
+void(__cdecl* g_before_wait)(std::uint32_t) = nullptr;   // the video layer's: told how long the limiter is about to wait (ot_standalone_set_before_wait)
 std::uint64_t g_limiter_wait_micros = 0;   // the time spent in wait_until, in all (ot_standalone_limiter_wait_us: the FPS log's frame split)
 
 #ifndef _WIN32
@@ -296,6 +297,9 @@ std::uint32_t deliver_tick(const char* site) {
             if (target > frame_time) {
                 const double left = target - frame_time;
                 const std::uint64_t deadline = now + static_cast<std::uint64_t>(left * 1000000.0 / 60.0);
+                if (g_before_wait != nullptr) {   // a held swap is made now, if it fits
+                    g_before_wait(static_cast<std::uint32_t>(left * 1000000.0 / 60.0));
+                }
                 wait_until(deadline);
                 // The wait ends at the deadline: the accumulators go to it now and the clock resumes from it, so the scene the limiter lets through is stamped with the deadline itself
                 // (the frame accumulator exactly: the limiter compares with it). Left to the next call, the time the message pump and the loop take after the wait would be added first
@@ -677,6 +681,7 @@ bool call_seam(std::uint32_t address, const runtime::CallArgs& args, const std::
 
 // The microseconds the frame limiter has waited (wait_until), in all: the video DLL's FPS log takes it out of the game's own time
 extern "C" __declspec(dllexport) std::uint64_t __cdecl ot_standalone_limiter_wait_us() { return opentony::kitdll::g_limiter_wait_micros; }
+extern "C" __declspec(dllexport) void __cdecl ot_standalone_set_before_wait(void(__cdecl* told)(std::uint32_t)) { opentony::kitdll::g_before_wait = told; }
 
 // 7c: write `size` bytes from `base` to `path` after the `tick`-th Game_FrameTick (its timer delivery included), then end the process: the standalone's memory image,
 // for the comparison with the session probe's at the same delivery (tony/standalone_frame.py)

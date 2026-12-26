@@ -6,6 +6,7 @@
 
 #include "../texture_key_hash.h"
 #include "lit_textures.h"
+#include "swap_hold.h"
 
 #if defined(__SSE2__)
 #include <emmintrin.h>
@@ -56,7 +57,7 @@ namespace {
 #define OT_GL_FUNCTIONS(X)                                                                                         \
     X(glGetString) X(glGetError) X(glViewport) X(glScissor) X(glEnable) X(glDisable) X(glClearColor)              \
     X(glClearDepth) X(glClear) X(glBlendFuncSeparate) X(glBlendEquation) X(glDepthFunc) X(glDepthMask) X(glPolygonOffset)            \
-    X(glFinish) X(glGenTextures) X(glDeleteTextures) X(glBindTexture) X(glTexImage2D) X(glTexSubImage2D) X(glTexParameteri)  \
+    X(glFinish) X(glFlush) X(glGenTextures) X(glDeleteTextures) X(glBindTexture) X(glTexImage2D) X(glTexSubImage2D) X(glTexParameteri)  \
     X(glPixelStorei) X(glActiveTexture) X(glReadPixels) X(glCreateShader) X(glShaderSource) X(glCompileShader)    \
     X(glGetShaderiv) X(glGetShaderInfoLog) X(glCreateProgram) X(glAttachShader) X(glLinkProgram)                  \
     X(glGetProgramiv) X(glGetProgramInfoLog) X(glUseProgram) X(glGetUniformLocation) X(glUniform1i)               \
@@ -1023,6 +1024,7 @@ bool g_name_made = false;      // a texture was made since the last begin_frame
 // the frames after it do not pay for the load's uploads (the driver's thread 50-80 ms behind; one call in the next frame waited for it: texture_create, then with the name
 // pool a texture_update or a draw, 35-55 ms, measured on the rig 2026-12-01)
 const uint32_t kLoadCreates = 32;
+const uint32_t kHoldCreates = 8;   // a frame that made this many shows at once, and one made after it shows a held one: a load may be starting (show_held)
 uint32_t g_frame_creates = 0;
 GLuint g_program = 0;
 GLuint g_vertex_array = 0;
@@ -1346,6 +1348,13 @@ uint32_t g_pack_burst_frame = 0;
 bool g_pack_burst_seen = false;
 void pack_worker_stop();   // joins the decoding threads, drops what it had not delivered
 uint64_t g_swap_ticks = 0; // time_draws: ticks inside SDL_GL_SwapWindow
+uint64_t g_swap_own_ns = 0; // time_draws: the calling thread's processor time inside it (Linux): the rest is waiting
+// The swap that waits for the next update (swap_hold.h)
+opentony::SwapHold g_hold;
+bool g_hold_mesa = false;            // the driver is Mesa and OT_SWAP_HOLD is not 0 (read at stream_start)
+bool g_hold_wanted = false;          // the host says when its limiter waits (ot_hal_sdl_video_gl_hold_swaps)
+uint32_t g_hold_draws = 0;           // g_stats.draws at the last present
+SDL_Window *g_held_window = 0;       // the window whose swap is still to come
 uint64_t g_present_ticks = 0; // time_draws: ticks inside video_present before the swap
 uint64_t g_ao_ticks = 0;      // time_draws: ticks inside the ambient occlusion passes
 // time_draws: the GPU's own clock (GL 3.3 timestamp queries) at the frame's start, at the present's start, just before the swap and around each occlusion pass. Each frame
@@ -1518,6 +1527,11 @@ void stream_start() {
     memset(g_stream_fence, 0, sizeof(g_stream_fence));
     const char *wanted = getenv("OT_GL_STREAM");
     const char *version = reinterpret_cast<const char *>(gl.glGetString(GL_VERSION));
+    const char *hold = getenv("OT_SWAP_HOLD");
+    g_hold = opentony::SwapHold();
+    g_hold_draws = 0;
+    g_held_window = 0;
+    g_hold_mesa = version != 0 && strstr(version, "Mesa") != 0 && (hold == 0 || strcmp(hold, "0") != 0);
     if ((wanted != 0 && strcmp(wanted, "0") == 0) || version == 0 || strstr(version, "Mesa") == 0) {
         return;
     }
@@ -1650,6 +1664,43 @@ void stream_next_frame() {
         }
         g_stream_api.drop(fence);
         fence = 0;
+    }
+}
+
+uint64_t thread_work_ns() {
+#ifdef __linux__
+    timespec now;
+    return clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0 ? static_cast<uint64_t>(now.tv_sec) * 1000000000u + static_cast<uint64_t>(now.tv_nsec) : 0;
+#else
+    return 0;
+#endif
+}
+
+// The swap itself, at the present or, held, later; the microseconds it took
+uint32_t swap_window(SDL_Window *window) {
+    const uint64_t frequency = OT_SDL(SDL_GetPerformanceFrequency)();
+    const uint64_t work = g_options.time_draws ? thread_work_ns() : 0;
+    const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
+    OT_SDL(SDL_GL_SwapWindow)(window);
+    const uint64_t spent = OT_SDL(SDL_GetPerformanceCounter)() - start;
+    if (g_options.time_draws) {
+        g_swap_ticks += spent;
+        g_stats.swap_us = g_swap_ticks * 1000000u / frequency;
+        g_swap_own_ns += thread_work_ns() - work;
+        g_stats.swap_own_us = g_swap_own_ns / 1000u;
+    }
+    stream_next_frame();
+    return static_cast<uint32_t>(spent * 1000000u / frequency);
+}
+
+// The held swap, if there is one: before anything that draws, reads the picture, or waits
+void show_held() {
+    if (g_held_window != 0) {
+        SDL_Window *window = g_held_window;
+        g_held_window = 0;
+        swap_window(window);
+        g_hold.shown_late();
+        ++g_stats.swaps_late;
     }
 }
 
@@ -3504,7 +3555,9 @@ void names_fill() {
 
 GLuint name_take() {
     g_name_made = true;
-    ++g_frame_creates;
+    if (++g_frame_creates == kHoldCreates) {
+        show_held();
+    }
     if (g_name_count == 0) {
         names_fill();   // a pool used up between calm frames: made now, as before
     }
@@ -3739,6 +3792,7 @@ void OT_HAL_CALL video_shutdown(void) {
     }
     memset(g_run_slots, 0, sizeof(g_run_slots));
     g_run_count = 0;   // nothing is shown after this
+    g_held_window = 0;
     g_queued = 0;
     stop_driver_messages();   // the callback is not called on a context that is gone
     OT_SDL(SDL_free)(g_runs);
@@ -5000,6 +5054,7 @@ void OT_HAL_CALL video_palette_destroy(OtHalHandle handle) {
 }
 
 void OT_HAL_CALL video_begin_frame(void) {
+    show_held();
     flush_draws();
     names_between_frames();
     pack_take();   // pictures the worker has decoded since the last frame
@@ -5030,6 +5085,7 @@ void OT_HAL_CALL video_begin_frame(void) {
 }
 
 void OT_HAL_CALL video_clear(uint32_t flags, uint32_t color, float depth, const OtHalRect *area) {
+    show_held();
     flush_draws();
     GLbitfield mask = 0;
     if (g_world_pending && (flags & OT_HAL_CLEAR_DEPTH)) {
@@ -6330,6 +6386,7 @@ void flush_draws() {
     if (g_run_count == 0) {
         return;
     }
+    show_held();
     if (g_queued_pending) {
         g_queued_pending = false;
         for (uint32_t index = 0; index < g_run_count; ++index) {
@@ -6828,6 +6885,7 @@ void draw_overlay(int left, int right, int top, int window_height) {
 }
 
 void OT_HAL_CALL video_present(void) {
+    show_held();
     flush_draws();
     leave_atmosphere();
     SDL_Window *window = ot_hal_sdl_window_get();
@@ -6991,13 +7049,16 @@ void OT_HAL_CALL video_present(void) {
         const uint64_t start = OT_SDL(SDL_GetPerformanceCounter)();
         g_present_ticks += start - present_from;
         g_stats.present_us = g_present_ticks * 1000000u / OT_SDL(SDL_GetPerformanceFrequency)();
-        OT_SDL(SDL_GL_SwapWindow)(window);
-        g_swap_ticks += OT_SDL(SDL_GetPerformanceCounter)() - start;
-        g_stats.swap_us = g_swap_ticks * 1000000u / OT_SDL(SDL_GetPerformanceFrequency)();
-    } else {
-        OT_SDL(SDL_GL_SwapWindow)(window);
     }
-    stream_next_frame();
+    const uint32_t draws = g_stats.draws - g_hold_draws;
+    g_hold_draws = g_stats.draws;
+    if (g_hold_mesa && g_hold_wanted && draws >= opentony::kSwapHoldDraws && g_frame_creates < kHoldCreates) {
+        gl.glFlush();   // Mesa's threads record and submit the frame meanwhile
+        g_held_window = window;
+        g_hold.held();
+    } else {
+        swap_window(window);
+    }
     if (g_frame_creates >= kLoadCreates) {
         gl.glFinish();   // a load: the driver catches up now, with the picture shown (kLoadCreates)
     }
@@ -7005,6 +7066,7 @@ void OT_HAL_CALL video_present(void) {
 }
 
 int OT_HAL_CALL video_read_back(OtHalImage *image) {
+    show_held();
     flush_draws();
     leave_atmosphere();
     if (g_read_back == 0) {
@@ -7050,6 +7112,26 @@ extern "C" int ot_hal_sdl_video_gl_capture_shown(OtHalImage *image) {
     image->format = OT_HAL_PIXEL_ARGB8888;
     image->pixels = g_shown_pixels;
     return 1;
+}
+
+extern "C" void ot_hal_sdl_video_gl_hold_swaps(int on) {
+    g_hold_wanted = on != 0;
+}
+
+extern "C" int ot_hal_sdl_video_gl_before_wait(uint32_t microseconds) {
+    if (g_held_window == 0 || !g_hold.fits(microseconds)) {
+        return 0;
+    }
+    SDL_Window *window = g_held_window;
+    g_held_window = 0;
+    g_hold.shown_early(swap_window(window));
+    return 1;
+}
+
+extern "C" int ot_hal_sdl_video_gl_show_held(void) {
+    const int held = g_held_window != 0;
+    show_held();
+    return held;
 }
 
 extern "C" void ot_hal_sdl_video_gl_overlay(const OtHalOverlay *overlay) {

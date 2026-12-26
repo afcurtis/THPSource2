@@ -335,6 +335,20 @@ preferred backend, OpenGL 3.3 the fallback.
   Only on Mesa: at the fence NVIDIA's threaded driver would wait. The replay
   itself costs the game's thread 0.06 ms there: the driver's cost shows as the
   wait in the swap, so `video calls` alone is not the measure, add `swap`.
+
+  **The held swap on Mesa** (2026-12-26, `swap_hold.h`, `OT_SWAP_HOLD=0` turns
+  it off): `SDL_GL_SwapWindow` first waits until Mesa's threads have recorded
+  and submitted the frame (Mesa 25.2.8: `kopperSwapBuffersWithDamage` calls
+  `_mesa_glthread_finish`; `dri_flush` flushes without `ASYNC`, so `tc_flush`
+  waits for the driver thread and `zink_flush` for the submit thread; then the
+  wait for the GPU to finish the frame before). They get the frame's calls only
+  at the flush, just before. So a present of 1,500 draws or more ends in
+  `glFlush`, which only hands the work over, and the swap comes at the next
+  `begin_frame`, after the game's update; or at once when the frame limiter is
+  about to wait long enough for it (`ot_hal_sdl_video_gl_before_wait`), so a
+  machine that keeps up shows its frame as early as before. Whatever draws,
+  reads back or loads textures (8 in a frame) makes a held swap first. The FPS
+  log's `video: swap per frame` line tells waiting from work.
 - **Image oracle.** `src/hal/oracle/d3d7_stream.cpp` replays a recorded frame
   onto any `OtHalVideoBackend` (host-tested with a recording backend);
   `opentony_video_replay.exe` does it with the SDL backend under Wine;

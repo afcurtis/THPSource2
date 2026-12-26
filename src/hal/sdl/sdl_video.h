@@ -128,6 +128,12 @@ typedef struct OtHalOverlay {
 /* For the next present only; 0 = none. Never called, no GL call differs. */
 void ot_hal_sdl_video_gl_overlay(const OtHalOverlay *overlay);
 int ot_hal_sdl_video_gl_overlay_shown(OtHalImage *image);
+/* On Mesa a present that drew much may leave its swap for after the next update (swap_hold.h). For a host that calls before_wait each time its frame limiter is about to
+ * wait; off (0) until asked for. before_wait: 1 if the swap was made there. */
+void ot_hal_sdl_video_gl_hold_swaps(int on);
+int ot_hal_sdl_video_gl_before_wait(uint32_t microseconds);
+/* The held swap, made now (the backend's own calls do it as needed: a host calls it to time it). 1 if there was one. */
+int ot_hal_sdl_video_gl_show_held(void);
 /* The part of the window the picture covers, in window pixels (0 x 0 without a window). */
 void ot_hal_sdl_video_gl_shown_size(int32_t *width, int32_t *height);
 /* The video memory as the driver says (GL_NVX_gpu_memory_info: all four; GL_ATI_meminfo: free only, the rest -1): 0 when it says nothing. A glGet: the
@@ -159,6 +165,8 @@ typedef struct OtHalVideoStats {
     uint64_t pack_us;      /* microseconds spent in the pack's hashing, decoding and uploading, in all */
     uint64_t mip_us;       /* microseconds spent building mip chains, in all */
     uint64_t swap_us;      /* time_draws: microseconds spent in SDL_GL_SwapWindow (the wait for the display or for a GPU that is behind), in all */
+    uint64_t swap_own_us;  /* time_draws, Linux: the calling thread's own processor time in there, in all; the rest of swap_us is waiting */
+    uint32_t swaps_late;   /* swaps that came after the next update (swap_hold.h) */
     uint32_t ao_passes;    /* ambient occlusion: passes run, in all */
     uint32_t ao_late;      /* ... of those, passes after which another world draw followed in the same frame (a second pass darkens the same pixels again) */
     /* Where a frame's time goes (the FPS log's split lines). The counts are always kept; the times only with time_draws. */

@@ -171,6 +171,65 @@ std::string processor_state() {
 #endif
 }
 
+// The FPS log's " | Mesa's threads: GL 1.90, driver 2.31, submit 0.80": processor milliseconds a frame of each since the last call. They record a frame one after the other
+// (gl0, gdrv0, then zink's zfq0), and the swap waits for all three. Linux with Mesa only; empty elsewhere.
+std::string driver_threads(double frames) {
+#ifdef _WIN32
+    static_cast<void>(frames);
+    return {};
+#else
+    struct Thread {
+        std::string schedstat;
+        std::size_t kind;
+        std::uint64_t last;
+    };
+    static const char* const kMarks[] = {":gl", ":gdrv", ":zfq"};
+    static const char* const kNames[] = {"GL", "driver", "submit"};
+    static std::vector<Thread> threads;
+    static unsigned calls = 0;
+    const auto worked = [](const std::string& path) {
+        unsigned long long value = 0;
+        if (std::FILE* file = std::fopen(path.c_str(), "r")) {
+            if (std::fscanf(file, "%llu", &value) != 1) {
+                value = 0;
+            }
+            std::fclose(file);
+        }
+        return static_cast<std::uint64_t>(value);
+    };
+    if (threads.empty() && calls++ % 20 == 0) {   // they start with the context: looked for until found, every ten seconds
+        std::error_code error;
+        for (const auto& task : std::filesystem::directory_iterator("/proc/self/task", error)) {
+            char name[32] = {};
+            if (std::FILE* file = std::fopen((task.path() / "comm").c_str(), "r")) {
+                static_cast<void>(std::fread(name, 1, sizeof name - 1, file));
+                std::fclose(file);
+            }
+            for (std::size_t kind = 0; kind < std::size(kMarks); ++kind) {
+                if (std::strstr(name, kMarks[kind]) != nullptr) {
+                    const std::string path = (task.path() / "schedstat").string();
+                    threads.push_back({path, kind, worked(path)});
+                }
+            }
+        }
+        return {};
+    }
+    double spent[std::size(kMarks)] = {};
+    for (Thread& thread : threads) {
+        const std::uint64_t now = worked(thread.schedstat);
+        spent[thread.kind] += now > thread.last ? static_cast<double>(now - thread.last) / 1e6 / frames : 0.0;
+        thread.last = now;
+    }
+    std::string out;
+    for (std::size_t kind = 0; !threads.empty() && kind < std::size(kMarks); ++kind) {
+        char text[48];
+        std::snprintf(text, sizeof text, "%s %s %.2f", kind == 0 ? " | Mesa's threads:" : ",", kNames[kind], spent[kind]);
+        out += text;
+    }
+    return out;
+#endif
+}
+
 struct SplitTimer {
     SplitKind kind;
     diag::Call call;
@@ -195,6 +254,21 @@ void split_first_draw() {
         g_split.first_draw = split_now();
         g_split.video_at_first = g_split.video_total;
     }
+}
+
+// A swap the present left for later (ot_hal_sdl_video_gl_hold_swaps) is the present's time still, wherever it is made
+template <typename Swap>
+void split_held_swap(Swap&& swap) {
+    const std::int64_t from = g_split.on ? split_now() : 0;
+    if (swap() != 0 && g_split.on) {
+        const std::int64_t spent = split_now() - from;
+        g_split.video_total += spent;
+        g_split.present += spent;
+    }
+}
+
+void __cdecl before_wait(std::uint32_t microseconds) {
+    split_held_swap([&] { return ot_hal_sdl_video_gl_before_wait(microseconds); });
 }
 
 // at the present's start: the update and the drawing of this frame, less the backend's calls in each
@@ -297,6 +371,7 @@ void OT_HAL_CALL rec_palette_destroy(OtHalHandle palette) {
 }
 void OT_HAL_CALL rec_begin_frame() {
     g_frame = FrameCounts{};
+    split_held_swap([] { return ot_hal_sdl_video_gl_show_held(); });
     const SplitTimer timed(kSplitOther, diag::kCallBeginFrame);
     if (g_inner != nullptr) g_inner->begin_frame();
 }
@@ -453,6 +528,17 @@ void count_fps() {
             std::printf("video: draw parts per frame (ms): each draw: state %.2f, cover %.2f, search %.2f, queue %.2f | flush: order %.2f, upload %.2f, depth first %.2f, replay %.2f"
                         " | this log's clock %.2f\n", parts[OT_HAL_SDL_PART_STATE], parts[OT_HAL_SDL_PART_COVER], parts[OT_HAL_SDL_PART_SEARCH], parts[OT_HAL_SDL_PART_QUEUE],
                         parts[OT_HAL_SDL_PART_ORDER], parts[OT_HAL_SDL_PART_UPLOAD], parts[OT_HAL_SDL_PART_DEPTH], parts[OT_HAL_SDL_PART_REPLAY], parts[OT_HAL_SDL_PART_CLOCK]);
+            // the swap: waiting or work, and what the driver's own threads did meanwhile (Linux)
+            static std::uint64_t last_own_us = 0;
+            static std::uint32_t last_late = 0;
+            if (stats->swap_own_us < last_own_us || stats->swaps_late < last_late) {
+                last_own_us = last_late = 0;
+            }
+            std::printf("video: swap per frame (ms): %.2f, of it this thread's own work %.2f, after the next update in %.0f%% of the frames%s\n", swap_ms,
+                        static_cast<double>(stats->swap_own_us - last_own_us) / 1000.0 / frames, 100.0 * static_cast<double>(stats->swaps_late - last_late) / frames,
+                        driver_threads(frames).c_str());
+            last_own_us = stats->swap_own_us;
+            last_late = stats->swaps_late;
             last_present_us = stats->present_us;
             last_ao_us = stats->ao_us;
             last_wait_us = wait_us;
@@ -1265,6 +1351,11 @@ extern "C" __declspec(dllexport) bool __cdecl standalone_video_start(HMODULE kit
     texdump::start(kits);
     if (g_inner != nullptr) {
         trophycard::start(kits, g_show_fps, g_pack_utf8);
+    }
+    if (const auto set_before_wait = reinterpret_cast<void(__cdecl*)(void(__cdecl*)(std::uint32_t))>(GetProcAddress(kits, "ot_standalone_set_before_wait"));
+        set_before_wait != nullptr && g_inner != nullptr && show) {
+        set_before_wait(&before_wait);
+        ot_hal_sdl_video_gl_hold_swaps(1);
     }
     set_video(&kRecording);
     // OT_VIDEO_NORECORD=1 (with OT_VIDEO_DIR, which a headless run needs to start the SDL video): no frame stream is kept, as in the player's run (perf/run.py times the game with it)
