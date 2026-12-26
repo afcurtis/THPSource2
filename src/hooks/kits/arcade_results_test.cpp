@@ -45,6 +45,9 @@ int main() {
         CHECK(s.entry);
         CHECK(s.rows.size() == 5 && s.rows[0].you && s.rows[1].value == "20,000");
         CHECK(s.title == "SINGLE SESSION  NY CITY");
+        CHECK(s.moveset == "THPS2 MOVESET" && lines(s).front().text == s.moveset);
+        in.run.rules = "thps4";
+        CHECK(build({}, in).moveset == "THPS4 MOVESET");
         CHECK(s.result == "50,000");
         CHECK(letters(s) == "AFC");
     }

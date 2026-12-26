@@ -201,14 +201,14 @@ int main() {
     CHECK(skaters.size() == 19 && times.size() == 7 && weathers.size() == 4 && !weathers.count(0));
 
     {   // the deck, trucks and moves are the launcher's: the game reads them and writes none of their keys (2026-12-23)
-        IniFile ini = IniFile::parse("[Game]\nMoves=match\nMovesCustom=revert\n[Arcade]\nDecks=3\nTrucks=2\n[Skater thps3:bam]\nDeck=4\nTrucks=0\n");
+        IniFile ini = IniFile::parse("[Game]\nMoves=match\n[Arcade]\nDecks=3\nTrucks=2\n[Skater thps3:bam]\nDeck=4\nTrucks=0\n");
         Choice d = from_ini(ini);
-        CHECK(d.moves == opentony::runtime::moves::Choice::match && d.moves_custom == opentony::runtime::moves::kRevert && d.decks[0] == 3 && d.trucks[0] == 2 && d.decks[20] == 4);
+        CHECK(d.moves == opentony::runtime::moves::Choice::match && d.decks[0] == 3 && d.trucks[0] == 2 && d.decks[20] == 4);
         d.moves = opentony::runtime::moves::Choice::thps1;
         d.decks.fill(1);
         d.trucks.fill(1);
         to_ini(ini, d);
-        CHECK(ini.get_string("Game", "Moves") == "match" && ini.get_string("Game", "MovesCustom") == "revert" && ini.get_string("Arcade", "Decks") == "3" &&
+        CHECK(ini.get_string("Game", "Moves") == "match" && ini.get_string("Arcade", "Decks") == "3" &&
               ini.get_string("Arcade", "Trucks") == "2" && ini.get_int("Skater thps3:bam", "Deck", -1) == 4 && ini.get_int("Skater thps3:bam", "Trucks", -1) == 0);
         CHECK(from_ini(IniFile::parse("")).moves == opentony::runtime::moves::Choice::match);
     }

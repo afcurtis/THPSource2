@@ -88,26 +88,19 @@ void test_presets() {
     CHECK(preset(1) == kPhysics && preset(2) == kManual && preset(3) == (kManual | kRevert | kPhysics) &&
           preset(4) == (kManual | kRevert | kLevelOut | kSpine | kPivot | kGrindExtend | kLipExtend | kMultiFlip | kPhysics));
     CHECK(HostOptions{}.move_bits == preset(2));
-    CHECK(resolve(Choice::thps2, 0, 4) == Rules{} && resolve(Choice::match, 0, 2) == Rules{});
-    CHECK(resolve(Choice::match, 0, 3).tag == "thps3" && resolve(Choice::match, 0, 3).bits == preset(3));
-    CHECK(resolve(Choice::thps1, 0, 4).tag == "thps1" && resolve(Choice::thps1, 0, 4).bits == kPhysics);
-    CHECK(resolve(Choice::custom, kThps2, 4) == Rules{});   // a mix that is THPS2's is not another
-    CHECK(resolve(Choice::custom, parse_switches("manual,balance_meter"), 4) == Rules{});   // an older file's balance meter: Display > HUD's now
-    CHECK(resolve(Choice::custom, kRevert, 1).tag == "custom" && resolve(Choice::custom, kRevert, 1).game == 4);
-    CHECK(parse_switches("manual,junk,level_out") == (kManual | kLevelOut) && format_switches(kManual | kLevelOut) == "manual,level_out");
-    CHECK(parse_choice("match") == Choice::match && parse_choice("junk") == Choice::thps2 && tag_name("") == "THPS2 moveset" && tag_name("thps3") == "THPS3 moveset");
+    CHECK(resolve(Choice::thps2, 4) == Rules{} && resolve(Choice::match, 2) == Rules{});
+    CHECK(resolve(Choice::match, 3).tag == "thps3" && resolve(Choice::match, 3).bits == preset(3));
+    CHECK(resolve(Choice::thps1, 4).tag == "thps1" && resolve(Choice::thps1, 4).bits == kPhysics);
+    CHECK(format_switches(kManual | kLevelOut) == "manual,level_out");
+    CHECK(parse_choice("match") == Choice::match && parse_choice("custom") == Choice::thps2 && tag_name("") == "THPS2 moveset" && tag_name("thps3") == "THPS3 moveset");
 }
 
 // Speed and jump (X1): whose numbers a run has, its tag, and the rows against the other games' own formulas (whole levels, THPS1's integers)
 void test_numbers() {
     using namespace moves;
     CHECK(HostOptions{}.physics_game == 2 && &numbers() == &kNumbers[1]);
-    CHECK(resolve(Choice::thps2, kPhysics, 1).physics == 2 && resolve(Choice::thps1, 0, 4).physics == 1 && resolve(Choice::thps3, 0, 2).physics == 3 && resolve(Choice::thps4, 0, 1).physics == 4);
-    CHECK(resolve(Choice::match, 0, 1).physics == 1 && resolve(Choice::match, 0, 2) == Rules{});
-    const Rules only = resolve(Choice::custom, kThps2 | kPhysics, 1);   // THPS2's moves and only this switch: never THPS2's boards
-    CHECK(only.tag == "custom" && only.physics == 1 && resolve(Choice::custom, kThps2 | kPhysics, 2).tag == "custom");
-    CHECK(resolve(Choice::custom, kThps2 | kPhysics, 0).physics == 2 && resolve(Choice::custom, kRevert, 1).physics == 2);
-    CHECK((parse_switches("manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,balance_meter") & kPhysics) == 0);   // an older file's
+    CHECK(resolve(Choice::thps2, 1).physics == 2 && resolve(Choice::thps1, 4).physics == 1 && resolve(Choice::thps3, 2).physics == 3 && resolve(Choice::thps4, 1).physics == 4);
+    CHECK(resolve(Choice::match, 1).physics == 1 && resolve(Choice::match, 2) == Rules{});
     CHECK(kNumbers[2].drop_step == 200 && kNumbers[2].soft_limit == 390 && kNumbers[3].drop_step == 0 && kNumbers[3].soft_limit == 370);
     const Numbers& one = kNumbers[0];
     for (int level = 0; level <= 10; ++level) {

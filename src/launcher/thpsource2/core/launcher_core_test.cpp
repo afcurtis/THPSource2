@@ -3066,7 +3066,7 @@ void test_stats(const fs::path& scratch) {
             CHECK(together.size() == 3 && together[0].rules == "thps4" && together[1].rules == "thps3" && together[2].rules.empty());
             CHECK(st::contest_bests(mixed, {}, 22, std::nullopt).total->judged == 520 && st::contest_bests(mixed, {}, 22, "").total->judged == 500 &&
                   st::contest_bests(mixed, {}, 22, "thps3").total->judged == 510);
-            CHECK(opentony::runtime::moves::tag_game("") == "THPS2" && opentony::runtime::moves::tag_game("thps4") == "THPS4" && opentony::runtime::moves::tag_name("custom") == "Custom moveset");
+            CHECK(opentony::runtime::moves::tag_game("") == "THPS2" && opentony::runtime::moves::tag_game("thps4") == "THPS4" && opentony::runtime::moves::tag_name("thps4") == "THPS4 moveset");
         }
         CHECK(st::percent_tenth(0, 0) == "-" && st::percent_tenth(168, 2791) == "6.0%" && st::percent_tenth(2790, 2791) == "99.9%" && st::percent_tenth(5, 5) == "100%" && st::percent_tenth(1, 2791) == "0.0%");
         CHECK(st::is_contest_level(2) && st::is_contest_level(5) && st::is_contest_level(7) && st::is_contest_level(17) && st::is_contest_level(28) && !st::is_contest_level(0) && !st::is_contest_level(8) &&
@@ -3806,7 +3806,7 @@ void test_scores(const fs::path& scratch) {
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         CHECK(text.find("\tset\trules\n") != std::string::npos && text.find("\tset\trules\n") == text.rfind("\tset\trules\n"));
         CHECK((sc::rules_of(both.records) == std::vector<std::string>{"", "thps4"}) && sc::with_rules(both.records, "").size() == 1);
-        CHECK((sc::moves_offered(both.records) == std::vector<std::string>{"thps1", "", "thps3", "thps4", "custom"}) && sc::moves_offered({}) == sc::moves_offered(both.records));
+        CHECK((sc::moves_offered(both.records) == std::vector<std::string>{"thps1", "", "thps3", "thps4"}) && sc::moves_offered({}) == sc::moves_offered(both.records));
         // both games' bests are new bests, and a placing counts only its own moves
         CHECK(sc::new_bests(both.records, 0).size() == 2 && sc::placing(both.records, both.records[0]).rank == 1 && sc::placing(both.records, both.records[2]).rank == 2 &&
               sc::placing(both.records, both.records[2]).of == 2);
@@ -3828,8 +3828,7 @@ void test_scores(const fs::path& scratch) {
         CHECK(moves_env(s) == "thps3");
         s.moves = "thps2";
         CHECK(moves_env(s).empty());
-        CHECK(read_settings(IniFile::parse("[Game]\nMoves=junk\nMovesCustom=revert,junk\n")).moves == "thps2" &&
-              read_settings(IniFile::parse("[Game]\nMoves=junk\nMovesCustom=revert,junk\n")).moves_custom == "revert");
+        CHECK(read_settings(IniFile::parse("[Game]\nMoves=junk\n")).moves == "thps2");
     }
 
     // the combos: a visit's biggest (any mode), by points, the trick count shown; an old file's column line given the tricks column once

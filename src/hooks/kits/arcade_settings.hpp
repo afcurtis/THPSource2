@@ -44,9 +44,8 @@ struct Choice {
     thpsource2::PerSkater<std::string> style_refs{};
     thpsource2::PerSkater<std::vector<std::string>> styles_here{};
     std::string drawn;
-    // the moves ([Game] Moves, MovesCustom; plans PSXAssets.md A7): the launcher's Moveset row, the Split Screen's too
+    // the moves ([Game] Moves; plans PSXAssets.md A7): the launcher's Moveset row, the Split Screen's too
     runtime::moves::Choice moves = runtime::moves::Choice::thps2;
-    std::uint32_t moves_custom = runtime::moves::kThps2;
     // what is ridden (plans golfcart.md C4), as the file's word: one this build does not know ("bmx") is the skater and stays in the file until RIDE is stepped.
     // Never drawn by RANDOM. The skater's rows keep their values under another ride
     std::string ride = runtime::ride::kRideNames[0];
@@ -268,7 +267,6 @@ inline void step(Choice& c, Row row, int direction) {
     c.style_refs = s.arcade_style_refs;
     c.trucks = s.arcade_trucks;
     c.moves = runtime::moves::parse_choice(s.moves);
-    c.moves_custom = runtime::moves::parse_switches(s.moves_custom);
     c.ride = s.arcade_ride;
     c.paint = name_at(runtime::kart::model::kPaintNames, s.arcade_kart_paint);
     return c;

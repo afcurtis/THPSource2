@@ -9895,7 +9895,7 @@ private:
     }
 
     // The Moveset row (plans PSXAssets.md A7; runtime/moves_presets.hpp; [Game] Moves): Settings > Player and the Split Screen page, one setting for both. What the
-    // choice is heads its tooltip; Custom: a box a move, in two columns
+    // choice is heads its tooltip
     void moves_rows() {
         namespace moves = opentony::runtime::moves;
         static constexpr const char* kTip = "Moves, speed and jump in Arcade Mode and Split Screen. Each has its own leaderboards. Some THPS4 Career goals need the THPS4 moves.";
@@ -9906,33 +9906,6 @@ private:
             settings.moves = moves::kChoiceKeys[static_cast<std::size_t>(choice)];
         }
         tooltip((std::string(moves::kChoiceNames[static_cast<std::size_t>(choice)]) + ": " + moves::kChoiceTexts[static_cast<std::size_t>(choice)] + "\n" + kTip).c_str());
-        if (settings.moves != "custom") {
-            return;
-        }
-        std::uint32_t bits = moves::parse_switches(settings.moves_custom);
-        // two columns, each as broad as its own longest line; with too little room beside the player's pictures the block starts further left, under the label
-        constexpr int columns = 2;
-        std::array<float, columns> broad{};
-        for (std::size_t k = 0; k < moves::kMoves.size(); ++k) {
-            broad[k % columns] = std::max(broad[k % columns], ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(moves::kMoves[k].label).x);
-        }
-        const float second = broad[0] + px(18.0f);
-        const float row_left = ImGui::GetCursorPosX(), room = ImGui::GetContentRegionAvail().x;
-        const float left = row_left + std::clamp(room - second - broad[1], 0.0f, label_width());
-        int at = 0;
-        for (const moves::Move& m : moves::kMoves) {
-            if (at % columns != 0) {
-                ImGui::SameLine();
-            }
-            ImGui::SetCursorPosX(left + second * static_cast<float>(at % columns));
-            bool on = (bits & m.bit) != 0;
-            if (ImGui::Checkbox(m.label, &on)) {
-                bits = on ? bits | m.bit : bits & ~m.bit;
-                settings.moves_custom = moves::format_switches(bits);
-            }
-            tooltip(m.tip);
-            ++at;
-        }
     }
 
     // Settings > Player's Stats row: Arcade's stats (one table for every skater) and the button to the Edit Stats page

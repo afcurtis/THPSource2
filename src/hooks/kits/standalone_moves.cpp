@@ -21,7 +21,6 @@ namespace moves = runtime::moves;
 struct Setting {
     bool installed = false;
     moves::Choice choice = moves::Choice::thps2;
-    std::uint32_t custom = moves::kThps2;
 };
 Setting& setting() {
     static Setting s;
@@ -44,7 +43,7 @@ std::uint32_t moves_text(const char* text) {
 
 moves::Rules rules_on(int level_game) {
     const Setting& s = setting();
-    return s.installed ? moves::resolve(s.choice, s.custom, level_game) : moves::Rules{};
+    return s.installed ? moves::resolve(s.choice, level_game) : moves::Rules{};
 }
 
 // HostOptions::before_animations
@@ -57,19 +56,16 @@ void before_animations() {
 
 void moves_install() {
     const char* choice = std::getenv("OT_MOVES");
-    const char* custom = std::getenv("OT_MOVES_CUSTOM");
     Setting& s = setting();
     s.installed = true;
     s.choice = moves::parse_choice(choice != nullptr ? choice : "");
-    s.custom = custom != nullptr ? moves::parse_switches(custom) : moves::kThps2;
     runtime::host_options().moves_text = moves_text;
     runtime::host_options().before_animations = before_animations;
     scores::rules_in_play = moves_tag;
 }
 
-void moves_choose(moves::Choice choice, std::uint32_t custom) {
+void moves_choose(moves::Choice choice) {
     setting().choice = choice;
-    setting().custom = custom;
 }
 
 void moves_each_poll() {

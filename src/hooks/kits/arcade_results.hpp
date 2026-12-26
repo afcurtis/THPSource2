@@ -111,6 +111,7 @@ struct SplitLine {
 
 struct Screen {
     std::string title;           // "SINGLE SESSION  NY CITY"
+    std::string moveset;         // "THPS4 MOVESET": whose runs the board below ranks (board_runs)
     std::string result;          // "151,230", "2:31.05", "178.6 GOLD"
     std::string status;          // "#3 OF 41", "NEW BEST", "CHEATS ON - NOT RECORDED"
     Tone status_tone = Tone::Plain;
@@ -365,6 +366,7 @@ inline Screen build(const std::vector<sc::Record>& file, const Input& in) {
     run.order = house_order(run.order);
     const sc::Board board = sc::board_of(run);
     out.title = std::string(mode_title(in)) + "  " + upper(std::string(sc::level_name(run.level)));
+    out.moveset = upper(opentony::runtime::moves::tag_name(run.rules));
     const bool has_value = !(in.card && run.score <= 0);
     if (in.card) {
         out.result = has_value ? "BEST COMBO " + sc::thousands(run.score) + (run.tricks > 0 ? "  " + std::to_string(run.tricks) + " TRICKS" : "") : "NO COMBO";
@@ -559,6 +561,9 @@ constexpr std::int32_t kSplitStep = 0x0b;
 inline std::vector<Text> lines(const Screen& s, bool extended_font_characters = false, bool button_line = false) {
     std::vector<Text> out;
     const std::int32_t shift = s.splits.empty() ? 0 : kSplitShift;
+    if (!s.moveset.empty()) {
+        out.push_back(text(s.moveset, 0x100, 0x10, 0x90, 0x9a, 0x9a, 0x9a));
+    }
     out.push_back(text(s.title, 0x100, 0x1c, 0xc0, 0x96, 0x64, 0x19));
     out.push_back(text(s.result, 0x100, 0x34, 0x140, 0xe0, 0xe0, 0xe0));
     std::uint8_t r, g, b;

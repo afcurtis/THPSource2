@@ -332,7 +332,7 @@ void arcade_settings_boot(GameOptions& o) {
     }
     a.written = a.choice;
     if (!a.path.empty()) {
-        moves_choose(a.choice.moves, a.choice.moves_custom);
+        moves_choose(a.choice.moves);
     }
     static std::mt19937 random{std::random_device{}()};
     a.loaded = arcade::roll(a.choice, static_cast<std::uint32_t>(random()));

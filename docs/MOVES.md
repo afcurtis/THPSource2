@@ -4,7 +4,7 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 
 ## The setting
 
-`[Game] Moves` = `thps1|thps2|thps3|thps4|match|custom`, default `match` (2026-12-24; `thps2` before, never released); `MovesCustom` the switches of Custom. One setting for Arcade and Split Screen (both players); Classic Mode never has it.
+`[Game] Moves` = `thps1|thps2|thps3|thps4|match`, default `match` (2026-12-24; `thps2` before, never released). Custom (a mix of single moves, `MovesCustom`) was taken out 2026-12-26 before any release had it. One setting for Arcade and Split Screen (both players); Classic Mode never has it.
 
 | Preset | Moves |
 |---|---|
@@ -13,14 +13,13 @@ Agent notes (plan PSXAssets.md A7, A8, A9; X1; next A10 THPS4's CAREER).
 | THPS3 | manuals, revert, its speed and jump |
 | THPS4 | manuals, revert, level out, spine transfer, pivot, grind extensions, lip extensions, double and triple flips, its speed and jump |
 
-- **`runtime/moves_presets.hpp`** (launcher, host and runtime): the bits, the table `kMoves` (bit, key, label, tip, the games that have it), `resolve(choice, custom, level's game, forced)` -> `Rules{bits, game, tag, physics}`.
-  `game` is whose numbers a move of two games goes by (custom: THPS4's). A custom mix equal to THPS2's is THPS2's, untagged. The launcher calls the setting Moveset (2026-12-23); the grind meter is Display > HUD's alone (`grind_meter`).
-- **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`, `OT_MOVES_CUSTOM`; Arcade and quick starts), `moves_choose` (Arcade's boot, from the settings file), `moves_each_poll` (writes `host_options().move_bits` and
+- **`runtime/moves_presets.hpp`** (launcher, host and runtime): the bits, the table `kMoves` (bit, key, the games that have it), `resolve(choice, level's game)` -> `Rules{bits, game, tag, physics}`.
+  `game` is whose numbers a move of two games goes by. The launcher calls the setting Moveset (2026-12-23); the grind meter is Display > HUD's alone (`grind_meter`).
+- **`hooks/kits/standalone_moves.cpp`**: `moves_install` (`OT_MOVES`; Arcade and quick starts), `moves_choose` (Arcade's boot, from the settings file), `moves_each_poll` (writes `host_options().move_bits` and
   `moves_game`, `physics_game` for the level in play), `moves_tag` (the score file's `rules`). Log line: `moves: thps4 (manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump), numbers of THPS4, speed and jump of THPS4`.
 - **CAREER** goes by the setting as every mode does (the person, 2026-12-24; THPS4's was held to THPS4's moves before, `moves_force`, gone). THPS4's disc goals need its moves: with a choice that lacks
   any (`host_options().thps4_moves_missing`) its CAREER page says SOME GOALS NEED THE THPS4 MOVESET.
-- **A new move**: a bit, a `kMoves` row, code that asks `moves::on(bit)`. The launcher's switches, `MovesCustom`, the presets and the log follow the table. No row before the move works. An older file's
-  `MovesCustom` leaves the new move off.
+- **A new move**: a bit, a `kMoves` row, code that asks `moves::on(bit)`. The presets and the log follow the table. No row before the move works.
 
 ## In the runtime
 
@@ -65,7 +64,7 @@ skater; `moves::find` (nullptr when he has none) is for code that sees every mod
 ## Speed and jump of the game (X1)
 
 The switch `speed_and_jump` (bit `kPhysics`): `runtime/moves_numbers.hpp`, one row of `Numbers` a game; `moves::numbers()` is the row in play (`host_options().physics_game`, from `Rules::physics`). The ported functions read the
-numbers there and THPS2's row is what its machine code has, so with it nothing changes. A preset goes by its own game; **Custom by the game the level is from** (`Rules::physics`; THPS2's on its own and custom parks), always tagged `custom`.
+numbers there and THPS2's row is what its machine code has, so with it nothing changes. A preset goes by its own game.
 Everything else of THPS1, THPS3 and THPS4 that was compared is THPS2's to the number (below).
 
 All four run the same clock (`TimeScale` 256 a 1/30 s: THPS1 0x80025440, THPS3 0x8003b824, THPS4 0x8003e26c, THPS2 `core_main.cpp`) in the same units (speed 1/4096 of a unit a 1/30 s frame), so no number is converted but THPS1's stats: its level

@@ -237,10 +237,9 @@ struct Settings {
     // (runtime/kart_model.hpp kPaintNames), chosen in the game's Settings. Words, kept as they are: one from a newer version survives this launcher
     std::string arcade_ride = "skater";
     std::string arcade_kart_paint = "cream";
-    // [Game] Moves, MovesCustom (plans PSXAssets.md A7, runtime/moves_presets.hpp): whose moves Arcade and the Split Screen are played with (kChoiceKeys: thps1, thps2,
-    // thps3, thps4, match the level's game, custom) and the custom mix's switches ("manual,revert"). Written by Arcade's Settings too
+    // [Game] Moves (plans PSXAssets.md A7, runtime/moves_presets.hpp): whose moves Arcade and the Split Screen are played with (kChoiceKeys: thps1, thps2,
+    // thps3, thps4, match the level's game). Written by Arcade's Settings too
     std::string moves = "match";
-    std::string moves_custom = "manual,revert,level_out,spine_transfer,pivot,grind_extension,lip_extension,multi_flip,speed_and_jump,balance_meter";
     int film_volume = 80;   // [Launcher] FilmVolume: the Movies page's movies, 0..100
     bool film_autoplay = false;   // [Launcher] MoviesAutoplay: on to the next at a movie's end
     int song_volume = 80;         // [Launcher] SongVolume, SongShuffle, SongRepeat: the launcher's music player (core/song_library.hpp SongRepeat), none of the game's

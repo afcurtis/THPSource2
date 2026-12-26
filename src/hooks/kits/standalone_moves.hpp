@@ -9,10 +9,10 @@
 
 namespace opentony::kitdll {
 
-// OT_MOVES (moves_presets.hpp kChoiceKeys) and OT_MOVES_CUSTOM ("manual,revert"): the start's choice. never in Classic Mode
+// OT_MOVES (moves_presets.hpp kChoiceKeys): the start's choice. never in Classic Mode
 void moves_install();
 // Arcade's Settings: the choice from now on
-void moves_choose(runtime::moves::Choice choice, std::uint32_t custom);
+void moves_choose(runtime::moves::Choice choice);
 // The level in play's rules put in the runtime's options; every poll
 void moves_each_poll();
 // The score file's `rules` of a run on a level (its id in the files, scores.hpp): "" THPS2's moves

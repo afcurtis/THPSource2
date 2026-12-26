@@ -346,7 +346,7 @@ private:
         visit_.level_name = opentony::scores::level_name(s.level);
         visit_.skater = s.skater;
         visit_.skater_name = opentony::scores::skater_name(s.skater);
-        if (s.rules != 0) {   // whose moves (plans PSXAssets.md A7): 1, 3, 4 that game's, 9 a custom mix; none, THPS2's
+        if (s.rules != 0) {   // whose moves (plans PSXAssets.md A7): 1, 3, 4 that game's; none, THPS2's
             visit_.counters[stats::kRulesKey] = s.rules;
         }
         mode_ = s.mode;

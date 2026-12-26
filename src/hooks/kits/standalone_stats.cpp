@@ -472,7 +472,7 @@ void stats_each_poll() {
     }
     s.cheat = cheat_on_now();
     const std::string rules = moves_tag(s.level);
-    s.rules = rules.empty() ? 0 : rules == "custom" ? 9 : rules.back() - '0';
+    s.rules = rules.empty() ? 0 : rules.back() - '0';
     if (statscol::in_level_loop(s) && plausible_object(s.player)) {   // the player is followed only while the loop runs
         s.have_player = true;
         s.skater = static_cast<std::int32_t>(retail<std::uint32_t>(s.player + kSkaterCharacter));

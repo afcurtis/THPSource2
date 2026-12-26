@@ -29,7 +29,7 @@
 // missing is THPS2. Only THPS1 lines write it (padded with empty columns). In memory a THPS1 run's level is 14 + its row (kThps1First), so every board, list and
 // lookup by level number keeps one number a level. THPS2 lines on Downhill Jam (10), Skatepark Chicago (11) and Warehouse (12), career runs too, read as the THPS1
 // levels (the same files and scoring; THPS2 only carried them in its tables, the person 2026-12-13: always THPS1's, as_thps1).
-// rules (plans PSXAssets.md A7): the moves the run was played with where they are not THPS2's: "thps1", "thps3", "thps4" or "custom" (runtime/moves_presets.hpp);
+// rules (plans PSXAssets.md A7): the moves the run was played with where they are not THPS2's: "thps1", "thps3" or "thps4" (runtime/moves_presets.hpp);
 // empty or missing is THPS2's, which every run before the column was. Only such a run's line writes it (padded with empty columns). Each is a board of its own.
 // "thps3" and "thps4" (plans THPS3+4.md L5b): the same for the imported THPS3 and THPS4 levels, rows 0..8 and 0..7, in memory 23 + row and 32 + row.
 #pragma once
@@ -643,13 +643,13 @@ inline std::vector<std::string> rules_of(const std::vector<Record>& records) {
             out.push_back(r.rules);
         }
     }
-    std::sort(out.begin() + 1, out.end(), [](const std::string& a, const std::string& b) { return (a == "custom") != (b == "custom") ? b == "custom" : a < b; });
+    std::sort(out.begin() + 1, out.end());
     return out;
 }
 
-// What the Leaderboard's Moveset list offers, whatever runs there are: THPS1, THPS2, THPS3, THPS4, Custom; then any other the file has
+// What the Leaderboard's Moveset list offers, whatever runs there are: THPS1, THPS2, THPS3, THPS4; then any other the file has
 inline std::vector<std::string> moves_offered(const std::vector<Record>& records) {
-    std::vector<std::string> out{"thps1", "", "thps3", "thps4", "custom"};
+    std::vector<std::string> out{"thps1", "", "thps3", "thps4"};
     for (const std::string& rules : rules_of(records)) {
         if (std::find(out.begin(), out.end(), rules) == out.end()) {
             out.push_back(rules);

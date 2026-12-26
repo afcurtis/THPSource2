@@ -55,7 +55,7 @@ namespace opentony::stats {
 inline constexpr const char* kMagic = "# THPSource2 stats v1";
 inline constexpr const char* kFileName = "stats.tsv";   // not a *.SAV: the memory card's scan of "<Saves>\*.SAV" passes it by
 inline constexpr const char* kSessionKey = "session";
-inline constexpr const char* kRulesKey = "rules";   // the moves of the visit where not THPS2's (plans PSXAssets.md A7): 1, 3, 4 that game's, 9 a custom mix
+inline constexpr const char* kRulesKey = "rules";   // the moves of the visit where not THPS2's (plans PSXAssets.md A7): 1, 3, 4 that game's
 inline constexpr const char* kGapKey = "gap";   // a record line per gap landed in the visit: value the times, text the gap's name (S5); not a record
 inline constexpr const char* kGoalKey = "goal"; // a record line per career goal got in the visit: value the ms into it, text "N. the goal's words" (S12); not a record
 inline constexpr int kLevelCount = opentony::scores::kLevelCount;
@@ -2851,7 +2851,7 @@ inline ContestBests contest_bests(const std::vector<opentony::scores::Record>& r
     std::vector<Visit> contests;
     for (const Visit& v : visits) {
         const std::int64_t moves = std::max<std::int64_t>(v.counter(kRulesKey), 0);
-        const std::string tag = moves == 0 ? std::string() : moves == 9 ? std::string("custom") : "thps" + std::to_string(moves);
+        const std::string tag = moves == 0 ? std::string() : "thps" + std::to_string(moves);
         if (v.mode == "career" && (!rules || tag == *rules) && is_contest_level(progress_level(v.level)) && here(progress_level(v.level))) {
             contests.push_back(v);
         }

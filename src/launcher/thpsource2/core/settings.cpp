@@ -325,7 +325,6 @@ void copy_arcade_keys(Settings& to, const Settings& from) {
     to.arcade_ride = from.arcade_ride;
     to.arcade_kart_paint = from.arcade_kart_paint;
     to.moves = from.moves;
-    to.moves_custom = from.moves_custom;
     to.arcade_stats = from.arcade_stats;
     to.arcade_vanilla_stats = from.arcade_vanilla_stats;
     to.arcade_deck_premium = from.arcade_deck_premium;
@@ -1095,7 +1094,6 @@ Settings read_settings(const IniFile& ini) {
     {
         namespace moves = opentony::runtime::moves;
         s.moves = moves::kChoiceKeys[static_cast<std::size_t>(moves::parse_choice(ini.get_string(kGame, "Moves", d.moves)))];
-        s.moves_custom = moves::format_switches(moves::parse_switches(ini.get_string(kGame, "MovesCustom", d.moves_custom)));
     }
     s.arcade_time_of_day = std::clamp(ini.get_int("Arcade", "TimeOfDay", d.arcade_time_of_day), 0, static_cast<int>(kArcadeTimeNames.size()) - 1);
     s.arcade_weather = std::clamp(ini.get_int("Arcade", "Weather", d.arcade_weather), 0, static_cast<int>(kWeatherNames.size()) - 1);
@@ -1354,7 +1352,6 @@ void write_settings(IniFile& ini, const Settings& settings) {
     ini.set(kGame, "QuickTrickSet", s.quick_trick_set);
     ini.set(kGame, "QuickTrickGame", std::to_string(s.quick_trick_game));
     ini.set(kGame, "Moves", s.moves);
-    ini.set(kGame, "MovesCustom", s.moves_custom);
     ini.set_int("Arcade", "TimeOfDay", s.arcade_time_of_day);
     ini.set_int("Arcade", "Weather", s.arcade_weather);
     ini.set_bool("Arcade", "ShuffleTimeOfDay", s.arcade_shuffle_time_of_day);
@@ -1670,7 +1667,6 @@ std::vector<std::pair<std::string, std::string>> launch_environment(const Settin
     env.emplace_back("OT_NEW_SKATERS", split || arcade ? s.default_tricks : "");   // the skaters' own tricks past THPS2's (TrickCatalog::default_tricks_text)
     // the moves (standalone_moves.cpp): Arcade and the Split Screen only; unset, THPS2's
     env.emplace_back("OT_MOVES", (split || arcade) && s.moves != "thps2" ? s.moves : "");
-    env.emplace_back("OT_MOVES_CUSTOM", (split || arcade) && s.moves == "custom" ? s.moves_custom : "");
     env.emplace_back("OT_QUICK_WAIT", s.quick_start && (s.quick_mode == 1 || s.quick_mode == 3) ? "1" : "");   // the rules screen waits for the player's PLAY (no Back)
     env.emplace_back("OT_FPS", s.show_fps && !s.hide_hud ? "1" : "");   // the HUD's master switch hides the counter too
     env.emplace_back("OT_HIDE_HUD", s.hide_hud ? "1" : "");
