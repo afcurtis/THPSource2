@@ -25,23 +25,23 @@ THPSource2 is a full decompilation of the PC version of THPS2, rebuilt to run na
 > **No game files are included.** You need your own copy of the PC game. THPSource2 is a fan project, not affiliated with or endorsed by
 > Activision, Neversoft or Tony Hawk. Tony Hawk's Pro Skater is a trademark of Activision.
 
-## New game modes
-
-- **Speed Run:** get every goal on a level as fast as you can. Split times show how you're doing against your best
-- **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
-- **Combo Duel** (Split Screen): the biggest single combo wins
-- **Gap Hunt** (Split Screen): whoever lands the most different gaps wins
-
 ## The good stuff
 
 - **Four games, one skater.** Take your skater, tricks and deck through levels from THPS1, 2, 3 and 4
 - **A career for every game**, including THPS4's free-roam goals with no two-minute clock
 - **Moves on any level.** Reverts in the Hangar, spine transfers in the Warehouse, or each level played the way it was made
 - **Modern looks.** Up to 240 fps, any resolution including ultrawide, no fog, and AI-upscaled textures
-- **Drive the School II golf cart** on any level in Arcade Mode's Free Skate
 - **Time of day and weather**, from a clear sunrise to a snowy night
 - **Split Screen** for two players, and a **Park Editor** with far bigger parks
 - **184 trophies**, leaderboards and progress for every level and skater
+
+## New game modes
+
+- **Speed Run:** get every goal on a level as fast as you can. Split times show how you're doing against your best
+- **Gap Attack:** two minutes, and only gaps score. Every gap glows so you can hunt them down
+- **Combo Duel** (Split Screen): the biggest single combo wins
+- **Gap Hunt** (Split Screen): whoever lands the most different gaps wins
+- **Drive the School II golf cart** on any level in Arcade Mode's Free Skate
 
 ## The games
 
